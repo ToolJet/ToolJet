@@ -81,7 +81,7 @@ const isPopoverOpen = () => screen.queryByText('Edit Column') !== null;
 describe.each([
   ['Table column-settings popover', 'table-column-popover-basic'],
   ['KeyValuePair field-settings popover', 'popover-basic-2'],
-])('Edit Column/Field popover closes on a click inside a portaled Select/ReactDatePicker (%s)', (_label, popoverId) => {
+])('[Table-BUG-014] Edit Column/Field popover closes on a click inside a portaled Select/ReactDatePicker (%s)', (_label, popoverId) => {
   let session;
 
   beforeEach(() => {
