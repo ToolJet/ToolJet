@@ -59,6 +59,7 @@ export function AddNewRow({
   const clearAddNewRowDetails = useTableStore((state) => state.clearAddNewRowDetails, shallow);
   const removeAddNewRowDetail = useTableStore((state) => state.removeAddNewRowDetail, shallow);
   const updateShouldPersistAddNewRow = useTableStore((state) => state.updateShouldPersistAddNewRow, shallow);
+  const disableAddNewRowSave = useTableStore((state) => state.getTableProperties(id)?.disableAddNewRowSave, shallow);
   const addNewRowColumns = useTableStore((state) => state.getTableProperties(id)?.addNewRowColumns, shallow);
   const placement = resolveAddNewRowIn(useTableStore((state) => state.getTableProperties(id)?.addNewRowIn, shallow));
   const multiRow = !!useTableStore((state) => state.getTableProperties(id)?.allowAddingMultipleRows, shallow);
@@ -405,6 +406,7 @@ export function AddNewRow({
     <AddNewRowForm
       variant={variant}
       saving={saving}
+      saveDisabled={!!disableAddNewRowSave}
       closing={closing}
       fields={fields}
       rows={
