@@ -4,6 +4,7 @@ import OverlayTrigger from 'react-bootstrap/OverlayTrigger';
 import { noop } from 'lodash';
 import { isCellContentOverflowing, placeCaretAtEnd } from '../utils';
 import useStore from '@/AppBuilder/_stores/store';
+import { ValidationErrorTooltip } from '../ValidationErrorTooltip';
 
 /**
  * StringRenderer - Pure string value renderer with editing support
@@ -231,9 +232,7 @@ export const StringRenderer = ({
         )}
       </div>
       {widgetType !== 'KeyValuePair' && !effectiveIsValid && (
-        <div className="invalid-feedback text-truncate" onClick={focusInput}>
-          {effectiveValidationError}
-        </div>
+        <ValidationErrorTooltip message={effectiveValidationError} onClick={focusInput} />
       )}
     </div>
   );

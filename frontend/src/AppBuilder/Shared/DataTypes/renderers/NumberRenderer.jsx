@@ -4,6 +4,7 @@ import OverlayTrigger from 'react-bootstrap/OverlayTrigger';
 import SolidIcon from '@/_ui/Icon/SolidIcons';
 import { noop } from 'lodash';
 import useStore from '@/AppBuilder/_stores/store';
+import { ValidationErrorTooltip } from '../ValidationErrorTooltip';
 
 /**
  * Utility function to generate input step for decimal places
@@ -264,7 +265,7 @@ export const NumberRenderer = ({
           </div>
         </div>
         {!effectiveIsValid && widgetType !== 'KeyValuePair' && (
-          <div className="invalid-feedback text-truncate">{effectiveValidationError}</div>
+          <ValidationErrorTooltip message={effectiveValidationError} />
         )}
       </div>
     );

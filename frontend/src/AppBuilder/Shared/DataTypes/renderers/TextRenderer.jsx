@@ -4,6 +4,7 @@ import DOMPurify from 'dompurify';
 import OverlayTrigger from 'react-bootstrap/OverlayTrigger';
 import { isCellContentOverflowing } from '../utils';
 import useStore from '@/AppBuilder/_stores/store';
+import { ValidationErrorTooltip } from '../ValidationErrorTooltip';
 
 /**
  * TextRenderer - Pure multiline text value renderer with editing support
@@ -233,9 +234,7 @@ export const TextRenderer = ({
           {renderContent()}
         </div>
         {isEditable && !effectiveIsValid && widgetType !== 'KeyValuePair' && (
-          <div className="invalid-feedback text-truncate" onClick={focusInput}>
-            {effectiveValidationError}
-          </div>
+          <ValidationErrorTooltip message={effectiveValidationError} onClick={focusInput} />
         )}
       </div>
     </OverlayTrigger>

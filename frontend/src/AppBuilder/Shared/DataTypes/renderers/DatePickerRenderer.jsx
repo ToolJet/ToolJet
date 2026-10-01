@@ -7,6 +7,7 @@ import SolidIcon from '@/_ui/Icon/SolidIcons';
 import CustomDatePickerHeader from '@/AppBuilder/Widgets/NewTable/_components/DataTypes/_components/CustomDatePickerHeader';
 import 'react-datepicker/dist/react-datepicker.css';
 import OverlayTrigger from 'react-bootstrap/OverlayTrigger';
+import { ValidationErrorTooltip } from '../ValidationErrorTooltip';
 
 const DISABLED_DATE_FORMAT = 'MM/DD/YYYY';
 
@@ -464,7 +465,7 @@ export const DatePickerRenderer = ({
           }}
         />
         {isEditable && !isValid && widgetType !== 'KeyValuePair' && (
-          <div className="invalid-feedback-date text-truncate">{validationError}</div>
+          <ValidationErrorTooltip message={validationError} className="invalid-feedback-date" />
         )}
       </div>
     </OverlayTrigger>
