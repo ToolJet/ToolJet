@@ -77,6 +77,7 @@ const Container = React.memo(
     );
     const isFlexContainer = componentType === 'FlexContainer';
     const setCurrentDragCanvasId = useGridStore((state) => state.actions.setCurrentDragCanvasId);
+    const setIsHoveringRestrictedDropTarget = useGridStore((state) => state.actions.setIsHoveringRestrictedDropTarget);
     const setFlexContainerDropTarget = useStore((state) => state.setFlexContainerDropTarget, shallow);
     const flexDirection = useStore(
       (state) => (isFlexContainer ? (state.getResolvedComponent?.(id)?.properties?.direction ?? 'column') : 'column'),
@@ -142,8 +143,16 @@ const Container = React.memo(
         if (isFlexContainer) {
           setFlexContainerDropTarget(null);
         }
+        setIsHoveringRestrictedDropTarget(false);
       }
-    }, [id, isDragging, deactivateMoveableGhost, isFlexContainer, setFlexContainerDropTarget]);
+    }, [
+      id,
+      isDragging,
+      deactivateMoveableGhost,
+      isFlexContainer,
+      setFlexContainerDropTarget,
+      setIsHoveringRestrictedDropTarget,
+    ]);
 
     useEffect(() => {
       if (id !== 'canvas' || !isDragging || !clientOffset || !draggedItem?.component?.defaultSize) return;
@@ -179,21 +188,37 @@ const Container = React.memo(
 
     // Only a row after the first of a row-scoped widget is a read-only mirror (row 0 is the editable one). A canvas
     // with no row index is not a row at all: a pack or library component's named drop area (ToolJet.Slot).
+    const isRowScopedNonEditableInstance = useMemo(
+      () => index !== null && index !== 0 && ROW_SCOPED_WIDGET_TYPES.includes(componentType),
+      [index, componentType]
+    );
+
     const isContainerReadOnly = useMemo(() => {
-      const isMirrorRow = index !== null && index !== 0 && ROW_SCOPED_WIDGET_TYPES.includes(componentType);
-      return isMirrorRow || currentMode === 'view';
-    }, [index, componentType, currentMode]);
+      return isRowScopedNonEditableInstance || currentMode === 'view';
+    }, [isRowScopedNonEditableInstance, currentMode]);
 
     const [{ isOverCurrent }, drop] = useDrop({
       accept: 'box',
       canDrop: () => !isContainerReadOnly,
       hover: (item, monitor) => {
-        if (isContainerReadOnly) return;
+        if (isContainerReadOnly) {
+          if (isRowScopedNonEditableInstance) {
+            const clientOffset = monitor.getClientOffset();
+            if (clientOffset) {
+              const canvasId = findNewParentIdFromMousePosition(clientOffset.x, clientOffset.y, id);
+              if (canvasId === id) {
+                setIsHoveringRestrictedDropTarget(true);
+              }
+            }
+          }
+          return;
+        }
         const clientOffset = monitor.getClientOffset();
 
         if (clientOffset) {
           const canvasId = findNewParentIdFromMousePosition(clientOffset.x, clientOffset.y, id);
           if (canvasId === id) {
+            setIsHoveringRestrictedDropTarget(false);
             setCurrentDragCanvasId(id);
 
             // FlexContainer: compute and publish insertion index (rAF-throttled)
@@ -337,6 +362,7 @@ const Container = React.memo(
         id={id === 'canvas' ? 'real-canvas' : `canvas-${id}`}
         data-cy="real-canvas"
         data-parentId={id}
+        data-row-scoped-readonly={isRowScopedNonEditableInstance || undefined}
         canvas-height={canvasHeight}
         onClick={handleCanvasClick}
         component-type={componentType}
