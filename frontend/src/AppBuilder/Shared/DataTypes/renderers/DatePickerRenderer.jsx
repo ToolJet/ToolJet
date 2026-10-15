@@ -292,6 +292,8 @@ export const DatePickerRenderer = ({
       );
       const typedMoment =
         isTimeChecked && timeZoneDisplay ? moment.tz(value, typedFormat, timeZoneDisplay) : moment(value, typedFormat);
+      // Unparseable text is discarded, so the input reverts to the previous value.
+      if (value && !typedMoment.isValid()) return;
       const typedDay = typedMoment.format('YYYY-MM-DD');
       if (excludedDates.some((excluded) => moment(excluded).format('YYYY-MM-DD') === typedDay)) {
         toast.error(`${typedMoment.format(DISABLED_DATE_FORMAT)} is a disabled date. Please enter a valid date`);
