@@ -121,7 +121,6 @@ export default function generateColumnsData({
   searchText,
   columnForAddNewRow = false,
   datePickerPortalId,
-  t,
   moduleId = 'canvas',
 }) {
   const _getResolvedValue = useStore.getState().getResolvedValue;
