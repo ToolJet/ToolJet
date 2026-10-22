@@ -131,6 +131,7 @@ export const createInitSlice = (set, get) => ({
           columnBackgroundColor = '#F6F8FA',
           padding = 'default',
           selectedRowColor = 'var(--cc-surface2-surface)',
+          rowBackgroundColor,
         } = styles;
 
         state.components[id].styles.borderRadius = Number.parseFloat(borderRadius);
@@ -152,6 +153,8 @@ export const createInitSlice = (set, get) => ({
         state.components[id].styles.selectedRowColor = selectedRowColor;
         // The footer drops its pager on a one-page shadcn-look table (footerPlan), so it needs the look.
         state.components[id].styles.tableLook = styles.tableLook;
+
+        state.components[id].styles.rowBackgroundColor = rowBackgroundColor;
       },
       false,
       { type: 'setStyles', payload: { id, styles } }
