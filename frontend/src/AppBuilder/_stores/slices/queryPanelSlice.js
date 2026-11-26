@@ -801,6 +801,7 @@ export const createQueryPanelSlice = (set, get) => ({
 
       // eslint-disable-next-line no-unused-vars
       return new Promise(function (resolve, reject) {
+        get().markQueryRun(queryId, moduleId);
         if (shouldSetPreviewData) {
           setPreviewLoading(true);
           queryPreviewData && setPreviewData('');

@@ -70,6 +70,7 @@ const QueryManager = ({ mode, darkMode, surface = 'bottom' }) => {
       <QueryManagerHeader darkMode={darkMode} setActiveTab={setActiveTab} activeTab={activeTab} />
       <CodeHinterContext.Provider
         value={{
+          queryId: selectedQuery?.id,
           parameters: selectedQuery?.options?.parameters?.reduce(
             (parameters, parameter) => ({
               ...parameters,

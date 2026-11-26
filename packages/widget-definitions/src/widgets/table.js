@@ -596,6 +596,8 @@ export const tableConfig = {
       params: [
         {
           handle: 'page',
+          jsType: 'number',
+          optional: true,
           displayName: 'Page',
           defaultValue: '{{1}}',
         },
@@ -702,9 +704,10 @@ export const tableConfig = {
       handle: 'setSort',
       displayName: 'Set sort',
       params: [
-        { handle: 'columnKey', displayName: 'Column key' },
+        { handle: 'columnKey', displayName: 'Column key', jsType: 'string', optional: true },
         {
           handle: 'direction',
+          optional: true,
           displayName: 'Order',
           options: [
             { name: 'Ascending', value: 'asc' },

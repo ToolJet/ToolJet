@@ -4,4 +4,4 @@ import { createContext } from 'react';
 // inside a column popover. Used for:
 //   - rowData/cellValue autocomplete hints (via codeHinterSlice)
 //   - rowData/cellValue preview resolution (via SingleLineCodeEditor customVariables)
-export const TableColumnContext = createContext(null);
+export const TableColumnContext = createContext(/** @type {{ tableId?: string, columnKey?: string } | null} */ (null));

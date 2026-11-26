@@ -350,6 +350,20 @@ export const createResolvedSlice = (set, get) => {
       });
       get().rebuildQueryHints(moduleId, queryId);
     },
+    hasQueryRun: (queryId, moduleId = 'canvas') =>
+      get().resolvedStore.modules[moduleId]?.queryRunMarks?.[queryId] === true,
+    markQueryRun: (queryId, moduleId = 'canvas') => {
+      if (get().hasQueryRun(queryId, moduleId)) return;
+      set(
+        (state) => {
+          const module = state.resolvedStore.modules[moduleId];
+          module.queryRunMarks ??= {};
+          module.queryRunMarks[queryId] = true;
+        },
+        false,
+        'markQueryRun'
+      );
+    },
     initialiseResolvedQuery: (querIds, moduleId = 'canvas') => {
       const defaultObject = {};
       querIds.forEach((queryId) => {
@@ -362,6 +376,7 @@ export const createResolvedSlice = (set, get) => {
       });
       set((state) => {
         state.resolvedStore.modules[moduleId].exposedValues.queries = defaultObject;
+        state.resolvedStore.modules[moduleId].queryRunMarks = {};
       });
     },
     setResolvedComponent: (componentId, data, moduleId = 'canvas') => {
