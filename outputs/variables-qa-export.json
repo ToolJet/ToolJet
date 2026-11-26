@@ -1,0 +1,561 @@
+{
+  "app": [
+    {
+      "definition": {
+        "appV2": {
+          "id": "235276ff-fc28-460c-85ed-4579c4f6ff00",
+          "type": "front-end",
+          "name": "Variables Visual QA 26 Nov",
+          "slug": "235276ff-fc28-460c-85ed-4579c4f6ff00",
+          "isPublic": false,
+          "isMaintenanceOn": false,
+          "icon": "menuhome",
+          "organizationId": "bd74bac3-04e7-497c-a12c-b05d679c2509",
+          "currentVersionId": null,
+          "userId": "a7eea48e-529a-446d-8d62-5b854ef35c45",
+          "workflowApiToken": null,
+          "workflowEnabled": false,
+          "isInitialisedFromPrompt": false,
+          "appGeneratedFromPrompt": false,
+          "buildMode": "visual",
+          "co_relation_id": "c9f0303c-8854-4526-9f58-bb3cbc600faa",
+          "buildCompletionEmailSentAt": null,
+          "appBuilderMode": "visual",
+          "aiGenerationMetadata": null,
+          "createdAt": "2026-11-26T17:06:57.696Z",
+          "creationMode": "DEFAULT",
+          "appVersions": [
+            {
+              "id": "f1f19bbb-9675-4b75-8250-0a238161c700",
+              "co_relation_id": "c9f0303c-8854-4526-9f58-bb3cbc600faa",
+              "name": "qa-v2",
+              "definition": null,
+              "globalSettings": {
+                "appInMaintenance": false,
+                "canvasMaxWidth": 100,
+                "canvasMaxWidthType": "%",
+                "canvasMaxHeight": 2400,
+                "canvasBackgroundColor": "var(--cc-appBackground-surface)",
+                "backgroundFxQuery": "",
+                "appMode": "light",
+                "variables": {
+                  "source": {
+                    "value": "9",
+                    "fxActive": false
+                  },
+                  "direct": {
+                    "value": "{{variables.source * 2}}",
+                    "fxActive": false
+                  },
+                  "space": {
+                    "value": "{{variables .source * 2}}",
+                    "fxActive": false
+                  },
+                  "bracket": {
+                    "value": "{{variables [\"source\"] * 2}}",
+                    "fxActive": false
+                  },
+                  "selfSpaced": {
+                    "value": "{{variables .selfSpaced}}",
+                    "fxActive": false
+                  },
+                  "falseValue": {
+                    "value": "false",
+                    "fxActive": false
+                  },
+                  "nullValue": {
+                    "value": "null",
+                    "fxActive": false
+                  },
+                  "object": {
+                    "value": "{{({a: 1})}}",
+                    "fxActive": false
+                  },
+                  "list": {
+                    "value": "{{[1,2,3]}}",
+                    "fxActive": false
+                  },
+                  "literal": {
+                    "value": "variables.source",
+                    "fxActive": false
+                  },
+                  "syntaxError": {
+                    "value": "{{variables.source +}}",
+                    "fxActive": false
+                  },
+                  "missing": {
+                    "value": "{{variables.doesNotExist.value}}",
+                    "fxActive": false
+                  },
+                  "fromQuery": {
+                    "value": "{{queries.f9ae5406-4960-46fb-ac78-f7e005a11cc1.data.count}}",
+                    "fxActive": false
+                  },
+                  "fromQuerySpaced": {
+                    "value": "{{queries .runjs1.data.count}}",
+                    "fxActive": false
+                  },
+                  "greeting": {
+                    "value": "{{\"Hi \" + components.c02ffd47-3a1a-468d-b261-d00a53bbd995.value}}",
+                    "fxActive": false
+                  },
+                  "greetingSpaced": {
+                    "value": "{{\"Hi \" + components .input1.value}}",
+                    "fxActive": false
+                  },
+                  "failedSave": {
+                    "value": "1",
+                    "fxActive": false
+                  }
+                }
+              },
+              "pageSettings": null,
+              "showViewerNavigation": true,
+              "homePageId": "8b142107-e981-4ab8-abef-9e78a97ef1f5",
+              "versionType": "version",
+              "appId": "235276ff-fc28-460c-85ed-4579c4f6ff00",
+              "currentEnvironmentId": "819bb49e-49bd-471f-8f20-1eb0beac4a6f",
+              "promotedFrom": null,
+              "parentVersionId": "9d22911e-4aff-4b1f-b8fc-e7597688232a",
+              "createdBy": "a7eea48e-529a-446d-8d62-5b854ef35c45",
+              "status": "DRAFT",
+              "description": null,
+              "publishedAt": null,
+              "releasedAt": null,
+              "isStub": false,
+              "branchId": "f64d6a03-5637-4311-9d6c-2aebd975fc8e",
+              "moduleReferenceId": null,
+              "gitTreeSha": null,
+              "sourceTag": null,
+              "workflowEnabled": false,
+              "isSynced": false
+            }
+          ],
+          "__loaded": true,
+          "components": [
+            {
+              "id": "c02ffd47-3a1a-468d-b261-d00a53bbd995",
+              "co_relation_id": "2f3a757b-6e50-4d21-9c93-41015a5e40be",
+              "name": "input1",
+              "type": "PackComponent",
+              "pageId": "8b142107-e981-4ab8-abef-9e78a97ef1f5",
+              "parent": null,
+              "properties": {
+                "pack": {
+                  "value": "shadcn"
+                },
+                "componentName": {
+                  "value": "Input"
+                },
+                "visibility": {
+                  "value": "{{true}}"
+                },
+                "collapseWhenHidden": {
+                  "value": "{{false}}"
+                },
+                "loadingState": {
+                  "value": "{{false}}"
+                },
+                "disabledState": {
+                  "value": "{{false}}"
+                },
+                "dynamicHeight": {
+                  "value": "{{false}}"
+                },
+                "label": {
+                  "value": "Label"
+                },
+                "description": {
+                  "value": ""
+                },
+                "placeholder": {
+                  "value": "Enter text"
+                },
+                "defaultValue": {
+                  "value": ""
+                },
+                "inputType": {
+                  "value": "text"
+                },
+                "showClearBtn": {
+                  "value": "{{false}}"
+                }
+              },
+              "general": {},
+              "styles": {
+                "boxShadow": {
+                  "value": "0px 0px 0px 0px #00000040"
+                },
+                "labelColor": {
+                  "value": "var(--cc-primary-text)"
+                },
+                "helpTextColor": {
+                  "value": "var(--cc-placeholder-text)"
+                },
+                "backgroundColor": {
+                  "value": "var(--cc-surface1-surface)"
+                },
+                "textColor": {
+                  "value": "var(--cc-primary-text)"
+                },
+                "placeholderColor": {
+                  "value": "var(--cc-placeholder-text)"
+                },
+                "borderColor": {
+                  "value": "var(--cc-default-border)"
+                },
+                "accentColor": {
+                  "value": "var(--cc-primary-brand)"
+                },
+                "errorColor": {
+                  "value": "var(--cc-error-systemStatus)"
+                },
+                "borderRadius": {
+                  "value": ""
+                }
+              },
+              "generalStyles": {
+                "boxShadow": {
+                  "value": "0px 0px 0px 0px #00000040"
+                }
+              },
+              "displayPreferences": {
+                "showOnDesktop": {
+                  "value": "{{true}}"
+                },
+                "showOnMobile": {
+                  "value": "{{false}}"
+                }
+              },
+              "validation": {},
+              "layouts": [
+                {
+                  "id": "1d474b00-d841-4ca6-8b9e-6095a1956a06",
+                  "co_relation_id": null,
+                  "type": "desktop",
+                  "top": 160,
+                  "left": 17,
+                  "width": 10,
+                  "height": 70,
+                  "widthPx": null,
+                  "fillWidth": null,
+                  "grow": null,
+                  "minWidthPx": null,
+                  "componentId": "c02ffd47-3a1a-468d-b261-d00a53bbd995",
+                  "dimensionUnit": "count",
+                  "updatedAt": "2026-11-26T17:12:57.639Z"
+                },
+                {
+                  "id": "15dc271b-338b-4de4-b674-6fb1d13bccf7",
+                  "co_relation_id": null,
+                  "type": "mobile",
+                  "top": 160,
+                  "left": 17,
+                  "width": 10,
+                  "height": 70,
+                  "widthPx": null,
+                  "fillWidth": null,
+                  "grow": null,
+                  "minWidthPx": null,
+                  "componentId": "c02ffd47-3a1a-468d-b261-d00a53bbd995",
+                  "dimensionUnit": "count",
+                  "updatedAt": "2026-11-26T17:12:57.639Z"
+                }
+              ]
+            },
+            {
+              "id": "d4535693-6037-4747-8424-9068853907a3",
+              "co_relation_id": "43dd7976-05b1-4b7d-ad0b-986c42afbc08",
+              "name": "input1",
+              "type": "PackComponent",
+              "pageId": "494ba837-a894-4616-abf4-75e393991da6",
+              "parent": null,
+              "properties": {
+                "pack": {
+                  "value": "shadcn"
+                },
+                "componentName": {
+                  "value": "Input"
+                },
+                "visibility": {
+                  "value": "{{true}}"
+                },
+                "collapseWhenHidden": {
+                  "value": "{{false}}"
+                },
+                "loadingState": {
+                  "value": "{{false}}"
+                },
+                "disabledState": {
+                  "value": "{{false}}"
+                },
+                "dynamicHeight": {
+                  "value": "{{false}}"
+                },
+                "label": {
+                  "value": "Label"
+                },
+                "description": {
+                  "value": ""
+                },
+                "placeholder": {
+                  "value": "Enter text"
+                },
+                "defaultValue": {
+                  "value": ""
+                },
+                "inputType": {
+                  "value": "text"
+                },
+                "showClearBtn": {
+                  "value": "{{false}}"
+                }
+              },
+              "general": {},
+              "styles": {
+                "boxShadow": {
+                  "value": "0px 0px 0px 0px #00000040"
+                },
+                "labelColor": {
+                  "value": "var(--cc-primary-text)"
+                },
+                "helpTextColor": {
+                  "value": "var(--cc-placeholder-text)"
+                },
+                "backgroundColor": {
+                  "value": "var(--cc-surface1-surface)"
+                },
+                "textColor": {
+                  "value": "var(--cc-primary-text)"
+                },
+                "placeholderColor": {
+                  "value": "var(--cc-placeholder-text)"
+                },
+                "borderColor": {
+                  "value": "var(--cc-default-border)"
+                },
+                "accentColor": {
+                  "value": "var(--cc-primary-brand)"
+                },
+                "errorColor": {
+                  "value": "var(--cc-error-systemStatus)"
+                },
+                "borderRadius": {
+                  "value": ""
+                }
+              },
+              "generalStyles": {
+                "boxShadow": {
+                  "value": "0px 0px 0px 0px #00000040"
+                }
+              },
+              "displayPreferences": {
+                "showOnDesktop": {
+                  "value": "{{true}}"
+                },
+                "showOnMobile": {
+                  "value": "{{false}}"
+                }
+              },
+              "validation": {},
+              "layouts": [
+                {
+                  "id": "8a152245-c73b-4ea0-8b34-baa62e7cc6b4",
+                  "co_relation_id": null,
+                  "type": "desktop",
+                  "top": 160,
+                  "left": 17,
+                  "width": 10,
+                  "height": 70,
+                  "widthPx": null,
+                  "fillWidth": null,
+                  "grow": null,
+                  "minWidthPx": null,
+                  "componentId": "d4535693-6037-4747-8424-9068853907a3",
+                  "dimensionUnit": "count",
+                  "updatedAt": "2026-11-26T17:12:57.639Z"
+                },
+                {
+                  "id": "7a6d8c03-8813-4716-be21-c99001333183",
+                  "co_relation_id": null,
+                  "type": "mobile",
+                  "top": 160,
+                  "left": 17,
+                  "width": 10,
+                  "height": 70,
+                  "widthPx": null,
+                  "fillWidth": null,
+                  "grow": null,
+                  "minWidthPx": null,
+                  "componentId": "d4535693-6037-4747-8424-9068853907a3",
+                  "dimensionUnit": "count",
+                  "updatedAt": "2026-11-26T17:12:57.639Z"
+                }
+              ]
+            }
+          ],
+          "pages": [
+            {
+              "id": "8b142107-e981-4ab8-abef-9e78a97ef1f5",
+              "name": "Home",
+              "handle": "home",
+              "index": 1,
+              "disabled": false,
+              "hidden": false,
+              "icon": null,
+              "autoComputeLayout": true,
+              "appVersionId": "f1f19bbb-9675-4b75-8250-0a238161c700",
+              "pageGroupIndex": 1,
+              "pageGroupId": null,
+              "isPageGroup": false,
+              "url": null,
+              "openIn": "new_tab",
+              "type": "default",
+              "pageHeader": null,
+              "pageFooter": null,
+              "variables": {
+                "source": {
+                  "value": "3",
+                  "fxActive": false
+                }
+              },
+              "appId": "235276ff-fc28-460c-85ed-4579c4f6ff00",
+              "targetCorelationId": null,
+              "co_relation_id": null
+            },
+            {
+              "id": "494ba837-a894-4616-abf4-75e393991da6",
+              "name": "Home (copy)",
+              "handle": "home-copy",
+              "index": 2,
+              "disabled": false,
+              "hidden": false,
+              "icon": "IconFile",
+              "autoComputeLayout": true,
+              "appVersionId": "f1f19bbb-9675-4b75-8250-0a238161c700",
+              "pageGroupIndex": null,
+              "pageGroupId": null,
+              "isPageGroup": false,
+              "url": null,
+              "openIn": "new_tab",
+              "type": "default",
+              "pageHeader": null,
+              "pageFooter": null,
+              "variables": {
+                "source": {
+                  "value": "7",
+                  "fxActive": false
+                }
+              },
+              "appId": "235276ff-fc28-460c-85ed-4579c4f6ff00",
+              "targetCorelationId": null,
+              "co_relation_id": null
+            }
+          ],
+          "events": [],
+          "dataQueries": [
+            {
+              "id": "f9ae5406-4960-46fb-ac78-f7e005a11cc1",
+              "name": "runjs1",
+              "options": {
+                "code": "await actions.setVariable('direct', 99); return {count: 4};",
+                "parameters": []
+              },
+              "dataSourceId": "b0891899-03d0-411f-99d6-3122e5ebbf64",
+              "appVersionId": "f1f19bbb-9675-4b75-8250-0a238161c700",
+              "co_relation_id": null,
+              "kind": "runjs",
+              "dataSourceType": "static"
+            }
+          ],
+          "dataSources": [
+            {
+              "id": "b0891899-03d0-411f-99d6-3122e5ebbf64",
+              "co_relation_id": "b0891899-03d0-411f-99d6-3122e5ebbf64",
+              "name": "runjsdefault",
+              "kind": "runjs",
+              "type": "static",
+              "pluginId": null,
+              "appVersionId": null,
+              "organizationId": "bd74bac3-04e7-497c-a12c-b05d679c2509",
+              "scope": "global",
+              "is_dummy": false
+            }
+          ],
+          "dataQueryFolders": [],
+          "dataQueryFolderMappings": [
+            {
+              "id": "712352d7-2d9d-42b7-a3f1-cf0579e4260e",
+              "parentId": null,
+              "childId": "f9ae5406-4960-46fb-ac78-f7e005a11cc1",
+              "childType": "query",
+              "index": 0,
+              "co_relation_id": null,
+              "createdAt": "2026-11-26T17:12:57.639Z",
+              "updatedAt": "2026-11-26T17:12:57.639Z"
+            }
+          ],
+          "appEnvironments": [
+            {
+              "id": "819bb49e-49bd-471f-8f20-1eb0beac4a6f",
+              "organizationId": "bd74bac3-04e7-497c-a12c-b05d679c2509",
+              "name": "development",
+              "isDefault": false,
+              "priority": 1,
+              "enabled": true
+            },
+            {
+              "id": "2bdcc42f-3e4b-416e-a554-8a6c2e679d34",
+              "organizationId": "bd74bac3-04e7-497c-a12c-b05d679c2509",
+              "name": "staging",
+              "isDefault": false,
+              "priority": 2,
+              "enabled": true
+            },
+            {
+              "id": "88130f71-39ec-4349-929b-cd9066e9b2f6",
+              "organizationId": "bd74bac3-04e7-497c-a12c-b05d679c2509",
+              "name": "production",
+              "isDefault": true,
+              "priority": 3,
+              "enabled": true
+            }
+          ],
+          "dataSourceOptions": [
+            {
+              "id": "fbc7c8ca-4543-4c65-8ba4-b3264ab6930c",
+              "options": {},
+              "environmentId": "819bb49e-49bd-471f-8f20-1eb0beac4a6f",
+              "dataSourceId": "b0891899-03d0-411f-99d6-3122e5ebbf64",
+              "createdAt": "2026-11-24T09:16:33.817Z",
+              "updatedAt": "2026-11-24T09:16:33.817Z"
+            },
+            {
+              "id": "311f3aed-13ad-412a-bfb0-f68c83553395",
+              "options": {},
+              "environmentId": "2bdcc42f-3e4b-416e-a554-8a6c2e679d34",
+              "dataSourceId": "b0891899-03d0-411f-99d6-3122e5ebbf64",
+              "createdAt": "2026-11-24T09:16:33.817Z",
+              "updatedAt": "2026-11-24T09:16:33.817Z"
+            },
+            {
+              "id": "de90a48b-f560-47ca-8598-d01179793cbe",
+              "options": {},
+              "environmentId": "88130f71-39ec-4349-929b-cd9066e9b2f6",
+              "dataSourceId": "b0891899-03d0-411f-99d6-3122e5ebbf64",
+              "createdAt": "2026-11-24T09:16:33.817Z",
+              "updatedAt": "2026-11-24T09:16:33.817Z"
+            }
+          ],
+          "schemaDetails": {
+            "multiPages": true,
+            "multiEnv": true,
+            "globalDataSources": true
+          },
+          "modules": []
+        }
+      }
+    }
+  ],
+  "tooljet_version": "4.0.4-beta-ee"
+}

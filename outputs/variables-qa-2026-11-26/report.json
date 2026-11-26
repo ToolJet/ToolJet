@@ -1,0 +1,114 @@
+{
+  "checkout": "/Users/johnsoncherian/Documents/workspace/ToolJet-dev",
+  "head": "e334cd55d7",
+  "state": "plus six existing uncommitted UI/test/doc files; no source edits made during QA",
+  "apps": {
+    "visual": "http://localhost:8082/devs-workspace/apps/235276ff-fc28-460c-85ed-4579c4f6ff00?branch=main",
+    "react": "http://localhost:8082/devs-workspace/apps/48c8f389-4db4-44ca-bffd-c368930f6e28?branch=main",
+    "clone": "http://localhost:8082/devs-workspace/apps/21c71412-9990-4187-a38a-0476bce80c9f?branch=main",
+    "import": "http://localhost:8082/devs-workspace/apps/3966ece6-e914-4054-8af3-301006700d64?branch=main",
+    "module": "http://localhost:8082/devs-workspace/apps/bf35add6-cf7a-480a-9f65-ba0cb5bd9c3e?branch=main"
+  },
+  "automated": {
+    "focused": {
+      "suites": 6,
+      "tests": 77,
+      "exit": 0
+    },
+    "broad": {
+      "suites": 136,
+      "tests": 1202,
+      "assertions": "all passed",
+      "exit": "nonzero: pre-existing asynchronous logging after teardown"
+    },
+    "design_detector": []
+  },
+  "browser_passes": [
+    "React Variables rail absent",
+    "create/details docs href",
+    "app/page creation toast exact wording",
+    "same name allowed in distinct scopes",
+    "duplicate same scope blocked",
+    "toString/valueOf/__proto__/constructor blocked",
+    "leading digit/space/dot names blocked",
+    "compact self-cycle rejected",
+    "number/zero/boolean/null/object/array/static text/empty values",
+    "static literal has no dependency graph edge",
+    "normal variable-to-variable propagation",
+    "normal query output propagation",
+    "normal input-to-variable propagation",
+    "compact dependency Uses shown",
+    "rename warning includes affected references including whitespace forms; cancel preserves original",
+    "delete undo redo",
+    "runtime setVariable propagation",
+    "runtime override reset on source recomputation",
+    "reload definitions and types",
+    "page clone preserves page map",
+    "cloned page edit isolated from original",
+    "saved version read-only with docs accessible",
+    "new version draft retains app/page definitions",
+    "delete remains deleted after saved/draft version switching",
+    "simulated save failure rolls back create and shows form/header errors without success toast",
+    "retry after save failure succeeds and clears header error",
+    "app clone retains definitions/references",
+    "export/import round trip retains variables/types/expressions",
+    "module create disallows Page scope",
+    "no duplicate-name flicker seen by MutationObserver on successful create",
+    "name focus/blur dimensions identical",
+    "dark/light UI",
+    "long scope label ellipsis and tooltip"
+  ],
+  "findings": [
+    {
+      "priority": "P1",
+      "title": "Whitespace before member access bypasses reference parsing",
+      "confirmed": true,
+      "repro": "source=5; direct={{variables.source*2}} and space={{variables .source*2}} both 10; source=8 gives direct=16, space=10; variables [\"source\"] also stays10",
+      "impact": [
+        "stale dependent values",
+        "Uses/Used by missing",
+        "spaced self and two-variable cycles accepted",
+        "spaced queries/components resolve as empty strings"
+      ],
+      "root": "_stores/ast.js:34-41 quick-check requires immediate member operator and returns empty refs before AST parsing",
+      "recommendation": "Make quick-check whitespace/comment-safe or remove unsafe early return; regression-test shared parser and runtime/cycles/graph for every namespace."
+    },
+    {
+      "priority": "P2",
+      "title": "Details preview mixes Initial value with live override",
+      "confirmed": true,
+      "repro": "setVariable direct=99; initial expression source*2 shown with preview99 without Current value label"
+    },
+    {
+      "priority": "P2",
+      "title": "Variable inputs lack accessible field names",
+      "confirmed": true,
+      "evidence": "Name textbox has empty id and aria-label and no labels; getByRole textbox name Name returns0"
+    },
+    {
+      "priority": "P3",
+      "title": "Module details still show inapplicable disabled Page scope",
+      "confirmed": true,
+      "repro": "create module app variable; create offers App only; details shows App and disabled Page Home"
+    },
+    {
+      "priority": "UX gap",
+      "title": "Failed evaluation appears as String Empty string in list",
+      "confirmed": true,
+      "repro": "invalid syntax and missing property show red Cannot evaluate in form but saved list looks identical to intentional empty string",
+      "recommendation": "Distinguish evaluation error from an intentional empty value; saving unresolved expressions may remain allowed."
+    }
+  ],
+  "not_exercised_live": [
+    "GitSync remote push/pull (opened sync dialog then cancelled; no remote commit)",
+    "published/released app role matrix",
+    "module embedding/multiple module instances",
+    "multiplayer simultaneous edits",
+    "production upgrade from existing release"
+  ],
+  "notes": [
+    "Browser QA created only dedicated local test apps/module and modified those. Existing user demo not modified.",
+    "No source changes, commits, pushes, issue filing, or messages to other services.",
+    "Browser network/console contains unrelated existing errors; no claim of globally clean console."
+  ]
+}

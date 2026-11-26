@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dynamic nav item · ToolJet mockup</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f8fa;color:#1b2434;font:14px Inter,system-ui,sans-serif}header{height:52px;background:white;border-bottom:1px solid #dce1e8;display:flex;align-items:center;padding:0 18px;gap:16px}header b{color:#4055d6}main{display:grid;grid-template-columns:52px 246px minmax(340px,510px) minmax(220px,1fr);min-height:calc(100vh - 52px)}nav,aside,section{background:white;border-right:1px solid #dce1e8}nav{padding:12px 5px;text-align:center;font-size:11px}nav div{padding:9px 0;background:#edf0ff;color:#334ac6;border-radius:5px}aside{display:flex;flex-direction:column;padding:14px 12px;position:relative}h1,h2{font-size:15px;margin:0}h2{margin-bottom:16px}.row{padding:9px 10px;border-radius:6px}.active{background:#edf0ff;color:#3045c4}.bottom{margin-top:auto;display:flex;gap:6px}button,input,textarea{font:inherit;color:inherit}button{background:white;border:1px solid #d3d9e3;border-radius:6px;padding:8px 12px;cursor:pointer}.bottom button:first-child{flex:1}.panel-head{height:48px;border-bottom:1px solid #e5e8ef;display:flex;align-items:center;justify-content:space-between;padding:0 16px}.close{border:0;font-size:20px;padding:0 5px}.form{padding:16px}label{display:block;font-weight:600;margin:0 0 7px}input,textarea{width:100%;border:1px solid #d3d9e3;border-radius:6px;background:white;padding:9px 10px}input{margin-bottom:18px}textarea{font:12px/1.55 ui-monospace,monospace;background:#f8f9fc;height:355px;resize:vertical;white-space:pre}small{display:block;color:#526078;line-height:1.5;margin:7px 0 0}.preview{padding:24px 20px}.card{background:white;border:1px solid #dce1e8;border-radius:8px;padding:16px;max-width:380px}.status{min-height:20px;margin:9px 0;color:#40506b}.error{color:#aa271d}.sub{margin:6px 0 13px;color:#526078}.preview button{display:block;width:100%;text-align:left;border:0;padding:8px}.preview button:hover{background:#edf0ff}.children{padding-left:16px;border-left:1px solid #e3e7ef;margin-left:8px}summary{cursor:pointer;padding:8px}.menu{position:absolute;bottom:52px;left:12px;right:12px;border:1px solid #dce1e8;border-radius:8px;background:white;padding:8px;box-shadow:0 5px 18px #1b24341a}.menu button{width:100%;margin-top:6px;text-align:left}.title{margin-bottom:12px}@media(max-width:920px){main{grid-template-columns:45px 190px 1fr}.preview{grid-column:3;padding-top:12px}.bottom{margin-top:24px}}@media(max-width:640px){main{display:block}nav{display:none}aside{border-bottom:1px solid #dce1e8}.preview{padding:16px}}
+</style>
+<header><b>ToolJet</b><span>Sales dashboard</span></header>
+<main>
+<nav><div>▤<br>Pages</div></nav>
+<aside><h2>Pages</h2><div class="row">⌂ &nbsp; Home</div><div class="row">▤ &nbsp; Reports</div><div class="row active" id="item">≡ &nbsp; Sales navigation</div><div class="bottom"><button type="button" id="newPage">＋ New page</button><button type="button" aria-label="Add nav item" id="more">⋮</button></div><div class="menu" id="menu" hidden><strong>Add new nav item</strong><button id="dynamic">Add dynamic nav item</button></div></aside>
+<section id="panel"><div class="panel-head"><h1>New dynamic nav item</h1><button type="button" class="close" id="close" aria-label="Close settings">×</button></div>
+<div class="form"><label for="label">Label</label><input id="label" value="Sales navigation"><label for="items">Items</label><textarea id="items" aria-describedby="hint" spellcheck="false"></textarea><small id="hint">Enter a JSON array or bind a query result, for example <code>{{queries.getNavigation.data}}</code>. URL items open in a new tab unless <code>newTab</code> is false.</small><p class="status" id="validation" role="status"></p></div></section>
+<div class="preview"><div class="card"><h2>Menu preview</h2><p class="sub">Click an item to see what it does.</p><div id="preview"></div><p class="status" id="result" role="status"></p></div></div>
+</main>
+<script>
+const items = document.getElementById('items');
+const preview = document.getElementById('preview');
+const result = document.getElementById('result');
+const validation = document.getElementById('validation');
+items.value = `[
+  { "type": "default", "label": "Reports",
+    "handle": "reports" },
+  { "type": "group", "label": "Resources",
+    "pages": [
+      { "type": "url", "label": "Documentation",
+        "url": "https://docs.example.com" }
+    ]
+  },
+  { "type": "custom", "label": "North sales",
+    "events": [
+      { "setVariable": "region", "value": "north" },
+      { "switchPage": "reports" }
+    ]
+  }
+]`;
+function render(entries, parent) {
+  for (const entry of entries) {
+    if (!entry || typeof entry.label !== 'string') throw Error('Give each item a label.');
+    if (entry.type === 'group') {
+      if (!Array.isArray(entry.pages)) throw Error('A group needs a pages array.');
+      const folder = document.createElement('details');
+      folder.open = true;
+      const summary = document.createElement('summary');
+      summary.textContent = entry.label;
+      const children = document.createElement('div');
+      children.className = 'children';
+      render(entry.pages, children);
+      folder.append(summary, children);
+      parent.append(folder);
+      continue;
+    }
+    const button = document.createElement('button');
+    button.textContent = entry.label + (entry.type === 'url' && entry.newTab !== false ? ' ↗' : '');
+    button.onclick = () => {
+      if (entry.type === 'url') result.textContent = 'Opens in ' + (entry.newTab === false ? 'the current tab' : 'a new tab') + '.';
+      else if (entry.type === 'custom') result.textContent = (entry.events || []).map(event => {
+        if ('setVariable' in event) return 'Set ' + event.setVariable + ' to ' + JSON.stringify(event.value);
+        if ('switchPage' in event) return 'Open ' + event.switchPage;
+        if ('runQuery' in event) return 'Run ' + event.runQuery;
+        return 'Unknown action';
+      }).join(' → ');
+      else result.textContent = 'Opens ' + entry.handle + '.';
+    };
+    parent.append(button);
+  }
+}
+function refresh() {
+  preview.replaceChildren();
+  result.textContent = '';
+  validation.classList.remove('error');
+  const value = items.value.trim();
+  if (value.startsWith('{{') && value.endsWith('}}')) {
+    validation.textContent = 'Query binding. Preview resolves in ToolJet.';
+    return;
+  }
+  try {
+    const entries = JSON.parse(value);
+    if (!Array.isArray(entries)) throw Error('Items must be a JSON array.');
+    const fragment = document.createDocumentFragment();
+    render(entries, fragment);
+    preview.append(fragment);
+    validation.textContent = entries.length ? '' : 'The menu is empty.';
+  } catch (error) {
+    validation.classList.add('error');
+    validation.textContent = error instanceof SyntaxError ? 'Enter valid JSON to preview the menu.' : error.message;
+  }
+}
+const byId = id => document.getElementById(id);
+items.addEventListener('input', refresh);
+byId('label').oninput = event => byId('item').textContent = '≡   ' + event.target.value;
+byId('more').onclick = () => byId('menu').hidden = !byId('menu').hidden;
+byId('dynamic').onclick = () => { byId('panel').style.visibility = ''; byId('menu').hidden = true; byId('label').focus(); };
+byId('close').onclick = () => byId('panel').style.visibility = 'hidden';
+byId('item').onclick = () => byId('panel').style.visibility = '';
+byId('newPage').onclick = () => byId('menu').hidden = false;
+refresh();
+</script>
+</html>
