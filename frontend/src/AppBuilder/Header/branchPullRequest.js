@@ -23,6 +23,13 @@ export const pullRequestAction = (status) => {
   };
 };
 
+// The commit ToolJet's pull request comment approves, once every app is approved and the pull request is open.
+export const approvedCommitNote = (status) => {
+  const comment = status?.reviewComment;
+  if (comment?.state !== 'approved' || !comment.commit) return null;
+  return `Approved for commit ${comment.commit.slice(0, 7)}. A new commit needs a new approval.`;
+};
+
 // Provider config reads come from the shared helpers (GitHub, GitLab and Bitbucket).
 export const resolveDefaultBranchName = (orgGit) => getGitDefaultBranch(orgGit) || 'main';
 // Only assert a provider when one is actually known/enabled; otherwise leave it undefined so
