@@ -240,12 +240,12 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
               dataSource.options,
               dataSource.id,
               user?.id,
-              user?.organizationId,
+              organizationId,
               environmentId
             );
             const dataSourceOptions = await this.appEnvironmentUtilService.getOptions(
               dataSource.id,
-              user.organizationId,
+              organizationId,
               environmentId
             );
             dataSource.options = dataSourceOptions.options;
