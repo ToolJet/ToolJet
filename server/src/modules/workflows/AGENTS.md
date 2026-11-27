@@ -82,6 +82,7 @@ Workflows are visual automations: a graph of nodes/edges stored as an app-versio
 - Triggering a DRAFT or feature-branch version is allowed — the restriction was only ever two frontend lines. The environment gate still applies: a draft sits at development priority, so `?environment=production` is rejected.
 - **`workflow_schedules.app_id` is nullable for one release.** The previous release inserts schedules without it during an async upgrade, so schedule queries resolve the app via `COALESCE(schedule.app_id, version.app_id)` and an edit backfills it. Follow-up: next release, backfill from `workflow_id` and `SET NOT NULL`.
 - `WorkflowWebhooksService.updateWorkflow` writes the **version row** (feature branch → that branch's BRANCH row, otherwise the default-branch draft). Only the token backfill still writes `apps`.
+- `IAgentNodeService.executeAgentNode` takes one `AgentRunContext` (`interfaces/IAgentNodeService.ts`); EE narrows its log and termination-registry types (`ee/workflows/services/agent/types.ts`). Add new agent inputs to the context, not as parameters.
 
 ## Human-in-the-loop (HITL)
 
