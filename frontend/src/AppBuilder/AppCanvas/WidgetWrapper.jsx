@@ -165,7 +165,6 @@ const WidgetWrapper = memo(
           { alignItems: flexAlignItems, equalHeights: flexEqualHeights },
           componentType,
           state.getResolvedComponent(id, resolveIndex, moduleId)?.properties,
-          mode,
           packRole
         ),
       shallow

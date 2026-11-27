@@ -1,4 +1,5 @@
 /* eslint-disable react-hooks/exhaustive-deps */
+import { isContentSized } from '@/AppBuilder/_helpers/dynamicHeightPolicy';
 import React, { useEffect, useRef, useState } from 'react';
 import 'draft-js/dist/Draft.css';
 import { DraftEditor } from './DraftEditor';
@@ -15,7 +16,6 @@ export default function RichTextEditor({
   setExposedVariables,
   dataCy,
   currentLayout,
-  currentMode,
   subContainerIndex,
   componentType,
 }) {
@@ -23,7 +23,7 @@ export default function RichTextEditor({
   const { visibility, disabledState, boxShadow } = styles;
   const placeholder = properties.placeholder;
   const defaultValue = properties?.defaultValue ?? '';
-  const isDynamicHeightEnabled = properties.dynamicHeight && currentMode === 'view';
+  const isDynamicHeightEnabled = isContentSized(properties.dynamicHeight);
   const [currentValue, setCurrentValue] = useState(defaultValue);
 
   const [isDisabled, setIsDisabled] = useState(disabledState);

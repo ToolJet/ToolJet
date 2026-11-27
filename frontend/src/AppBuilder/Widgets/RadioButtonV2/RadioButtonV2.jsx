@@ -1,3 +1,4 @@
+import { isContentSized } from '@/AppBuilder/_helpers/dynamicHeightPolicy';
 import React, { useEffect, useMemo, useState, useRef, useId } from 'react';
 import Label from '@/_ui/Label';
 import cx from 'classnames';
@@ -29,7 +30,6 @@ export const RadioButtonV2 = ({
   height,
   width,
   currentLayout,
-  currentMode,
   subContainerIndex,
   componentType,
 }) => {
@@ -70,7 +70,7 @@ export const RadioButtonV2 = ({
 
   // The options container grows when options stack (column) or wrap to new rows;
   // the observer fires on those height changes for dynamic height
-  const isDynamicHeightEnabled = properties.dynamicHeight && currentMode === 'view';
+  const isDynamicHeightEnabled = isContentSized(properties.dynamicHeight);
   const heightChangeValue = useHeightObserver(radioBtnRef, isDynamicHeightEnabled);
 
   useDynamicHeight({

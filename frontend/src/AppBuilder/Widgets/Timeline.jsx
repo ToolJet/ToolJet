@@ -1,3 +1,4 @@
+import { isContentSized } from '@/AppBuilder/_helpers/dynamicHeightPolicy';
 import React from 'react';
 import { isArray } from 'lodash';
 import { getSafeRenderableValue } from './utils';
@@ -12,7 +13,6 @@ export const Timeline = function Timeline({
   styles,
   dataCy,
   currentLayout,
-  currentMode,
   subContainerIndex,
   componentType,
 }) {
@@ -21,7 +21,7 @@ export const Timeline = function Timeline({
 
   const darkModeStyle = darkMode && 'text-white-50';
 
-  const isDynamicHeightEnabled = properties.dynamicHeight && currentMode === 'view';
+  const isDynamicHeightEnabled = isContentSized(properties.dynamicHeight);
   // Timeline height is a function of its items (and whether dates show). Trigger the reflow
   // off that data rather than a DOM observer — width changes are already a hook dependency,
   // so text re-wrapping on resize is still re-measured.

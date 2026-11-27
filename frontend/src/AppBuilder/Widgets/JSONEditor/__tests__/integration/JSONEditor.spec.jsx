@@ -357,20 +357,20 @@ describe('JSONEditor widget', () => {
     expect(container$(container)).toHaveStyle({ backgroundColor: '#102030', border: '1px solid #ff0000' });
   });
 
-  test('[JSONEditor-DYN-001] dynamic height is inert on the canvas and active in the viewer', async () => {
-    // Break this catches: dropping the currentMode gate resizes components under a builder while they
-    // are laying the page out; ignoring view mode clips the JSON it is meant to reveal.
-    const editor = await mounted(
-      jsonEditor.render({ properties: { dynamicHeight: binding('{{true}}') }, currentMode: 'edit' }).container
-    );
-    expect(container$(editor)).toHaveStyle({ height: '196px' });
+  test('[JSONEditor-DYN-001] with Dynamic height on, the JSONEditor sizes to its content in the editor as in the viewer; with it off, it keeps its authored pixel height in both', async () => {
+    // Break this catches: restoring the `currentMode === 'view'` gate on JSONEditor's Dynamic height
+    // pins the editor-canvas copy to its authored box while the viewer grows to fit its JSON.
+    for (const currentMode of ['edit', 'view']) {
+      jsonEditor.teardown();
+      jsonEditor.setup();
+      const rendered = await mounted(
+        jsonEditor.render({ properties: { dynamicHeight: binding('{{true}}') }, currentMode }).container
+      );
+      expect(container$(rendered)).toHaveStyle({ height: '100%' });
 
-    jsonEditor.teardown();
-    jsonEditor.setup();
-    const viewer = await mounted(
-      jsonEditor.render({ properties: { dynamicHeight: binding('{{true}}') }, currentMode: 'view' }).container
-    );
-    expect(container$(viewer)).toHaveStyle({ height: '100%' });
+      await setProperty('dynamicHeight', '{{false}}');
+      await waitFor(() => expect(container$(rendered)).toHaveStyle({ height: '196px' }));
+    }
   });
 
   test('[JSONEditor-FORM-001] a JSONEditor inside a Form contributes its JSON to the Form data', async () => {

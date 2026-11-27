@@ -338,23 +338,20 @@ describe('CodeEditor widget', () => {
   });
 
   describe('dynamic height', () => {
-    test('[CodeEditor-DYN-001] dynamic height is inert on the canvas and active in the viewer', async () => {
-      // Break this catches: dropping the currentMode gate resizes components under a builder while they
-      // are laying the page out; ignoring view mode clips the content it is meant to reveal.
-      const editor = await mounted(
-        codeEditor.render({ properties: { dynamicHeight: binding('{{true}}') }, currentMode: 'edit' }).container
-      );
-      expect(wrapper(editor)).toHaveStyle({ height: `${WIDGET_HEIGHT - 4}px` });
+    test('[CodeEditor-DYN-001] with Dynamic height on, the CodeEditor sizes to its content in the editor as in the viewer; with it off, it keeps its authored pixel height in both', async () => {
+      // Break this catches: restoring the `currentMode === 'view'` gate on CodeEditor's Dynamic height
+      // pins the editor-canvas copy to its authored box while the viewer grows to fit its content.
+      for (const currentMode of ['edit', 'view']) {
+        codeEditor.teardown();
+        codeEditor.setup();
+        const rendered = await mounted(
+          codeEditor.render({ properties: { dynamicHeight: binding('{{true}}') }, currentMode }).container
+        );
+        expect(wrapper(rendered)).toHaveStyle({ height: '100%' });
 
-      codeEditor.teardown();
-      codeEditor.setup();
-      const viewer = await mounted(
-        codeEditor.render({ properties: { dynamicHeight: binding('{{true}}') }, currentMode: 'view' }).container
-      );
-      expect(wrapper(viewer)).toHaveStyle({ height: '100%' });
-
-      await setProperty('dynamicHeight', '{{false}}');
-      await waitFor(() => expect(wrapper(viewer)).toHaveStyle({ height: `${WIDGET_HEIGHT - 4}px` }));
+        await setProperty('dynamicHeight', '{{false}}');
+        await waitFor(() => expect(wrapper(rendered)).toHaveStyle({ height: `${WIDGET_HEIGHT - 4}px` }));
+      }
     });
 
     test('[CodeEditor-DYN-002] the 320px scroll cap is lifted only by dynamic height', async () => {

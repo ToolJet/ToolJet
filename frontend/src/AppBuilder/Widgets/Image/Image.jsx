@@ -1,4 +1,5 @@
 /* eslint-disable import/no-unresolved */
+import { isContentSized } from '@/AppBuilder/_helpers/dynamicHeightPolicy';
 import React, { useRef, useEffect, useState } from 'react';
 import LazyLoad, { forceCheck } from 'react-lazyload';
 import { TransformWrapper, TransformComponent } from 'react-zoom-pan-pinch';
@@ -24,7 +25,6 @@ export default function Image({
   dataCy,
   id,
   currentLayout,
-  currentMode,
   subContainerIndex,
   componentType,
 }) {
@@ -70,7 +70,7 @@ export default function Image({
   // aspect-ratio height at the current width (instead of the authored fixed box).
   // We measure the wrapper (imageRef) — it grows once the image loads at its natural
   // size — and reflow siblings. Enabled only in view mode.
-  const isDynamicHeightEnabled = properties.dynamicHeight && currentMode === 'view';
+  const isDynamicHeightEnabled = isContentSized(properties.dynamicHeight);
   const heightChangeValue = useHeightObserver(imageRef, isDynamicHeightEnabled);
 
   useDynamicHeight({

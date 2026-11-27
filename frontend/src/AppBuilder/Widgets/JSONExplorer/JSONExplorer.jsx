@@ -1,3 +1,4 @@
+import { isContentSized } from '@/AppBuilder/_helpers/dynamicHeightPolicy';
 import React, { useState, useEffect, useRef } from 'react';
 import { JSONTree } from 'react-json-tree';
 import { getBase16Theme } from 'react-base16-styling';
@@ -17,7 +18,6 @@ export const JSONExplorer = function JSONExplorer(props) {
     setExposedVariables,
     currentLayout,
     width,
-    currentMode,
     subContainerIndex,
     componentType,
   } = props;
@@ -27,7 +27,7 @@ export const JSONExplorer = function JSONExplorer(props) {
   const { backgroundColor, borderColor, borderRadius, boxShadow } = styles;
 
   // ===== STATE MANAGEMENT =====
-  const isDynamicHeightEnabled = properties.dynamicHeight && currentMode === 'view';
+  const isDynamicHeightEnabled = isContentSized(properties.dynamicHeight);
   const [exposedVariablesTemporaryState, setExposedVariablesTemporaryState] = useState({
     isLoading: loadingState,
     isVisible: visibility,

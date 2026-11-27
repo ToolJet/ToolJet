@@ -625,23 +625,27 @@ describe('Text: dynamic height', () => {
   beforeEach(widget.setup);
   afterEach(widget.teardown);
 
-  test('[Text-DH-001] dynamic height applies in the viewer and not in the editor', async () => {
-    // Break this catches: dropping the `currentMode === 'view'` gate
-    // (Text.jsx:64). Every Text on the editor canvas would start resizing itself
-    // away from the height the builder dragged it to.
-    widget.render({
-      properties: { text: binding('x'), dynamicHeight: binding('{{true}}') },
-      currentMode: 'edit',
-    });
-    await waitFor(() => expect(root()).not.toBeNull());
-    expect(root()).toHaveStyle({ height: '36px' });
+  test('[Text-DH-001] with dynamic height on, Text sizes to its content in the editor as in the viewer; with it off, it keeps its drawn height in both', async () => {
+    // Break this catches: restoring the `currentMode === 'view'` gate on Text's
+    // Dynamic height. A builder who turns Dynamic height on would see the Text
+    // clipped at its drawn height on the canvas and only grow in the viewer.
+    for (const currentMode of ['edit', 'view']) {
+      widget.render({
+        properties: { text: binding('x'), dynamicHeight: binding('{{true}}') },
+        currentMode,
+      });
+      await waitFor(() => expect(root()).not.toBeNull());
+      expect(root()).toHaveStyle({ height: 'auto', minHeight: '36px' });
+      expect(section().style.overflowY).toBe(''); // no clipping: content may overflow visibly
 
-    widget.render({
-      properties: { text: binding('x'), dynamicHeight: binding('{{true}}') },
-      currentMode: 'view',
-    });
-    await waitFor(() => expect(root()).not.toBeNull());
-    expect(root()).toHaveStyle({ height: 'auto', minHeight: '36px' });
+      widget.render({
+        properties: { text: binding('x'), dynamicHeight: binding('{{false}}') },
+        currentMode,
+      });
+      await waitFor(() => expect(root()).toHaveStyle({ height: '36px' }));
+      expect(root().style.minHeight).toBe('');
+      expect(section().style.overflowY).not.toBe('');
+    }
   });
 
   test('[Text-DH-002] turning dynamic height off releases its observers', async () => {

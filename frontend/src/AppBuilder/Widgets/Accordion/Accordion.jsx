@@ -1,3 +1,4 @@
+import { isContentSized } from '@/AppBuilder/_helpers/dynamicHeightPolicy';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Container as ContainerComponent } from '@/AppBuilder/AppCanvas/Container';
 import Spinner from '@/_ui/Spinner';
@@ -53,11 +54,11 @@ export const Accordion = ({
     }));
   };
 
-  // Dynamic height - always enable position adjustments in view mode for accordion
-  const isDynamicHeightEnabled = dynamicHeight && currentMode === 'view';
-  const shouldAdjustPositions = currentMode === 'view';
+  // An Accordion always asks for dynamic height passes, in the editor as in the viewer: opening or closing it changes
+  // its height (its contract follows `isExpanded`), whatever its Dynamic height property says.
+  const isDynamicHeightEnabled = isContentSized(dynamicHeight);
   useDynamicHeight({
-    isDynamicHeightEnabled: shouldAdjustPositions,
+    isDynamicHeightEnabled: true,
     id,
     height,
     currentLayout,

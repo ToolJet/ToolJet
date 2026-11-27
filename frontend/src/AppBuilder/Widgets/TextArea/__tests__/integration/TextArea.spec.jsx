@@ -94,29 +94,31 @@ describe('the multi-line control', () => {
 });
 
 describe('dynamic height', () => {
-  // Break this catches: dropping the `currentMode === 'view'` half of the gate, which
-  // would let components resize under a builder while they are laying out a page —
-  // 89d705a454 added that gate deliberately.
+  // Break this catches: restoring the `currentMode === 'view'` gate on TextArea's Dynamic
+  // height, so a builder who turns it on sees the field keep its drawn height on the canvas
+  // and only grow in the viewer.
   //
   // Only the GATE is asserted. jsdom measures scrollHeight and getComputedStyle as
   // zero, so the resulting height is meaningless here and belongs to TextArea-BRW-001.
   // The observable signal is the early return: a closed gate pins the authored 100%.
-  test('[TextArea-DYN-001] dynamic height applies in the Viewer and is inert on the canvas', async () => {
-    harness.render({
-      properties: { value: binding('some text'), dynamicHeight: binding('{{true}}') },
-      currentMode: 'edit',
-    });
-    await waitFor(() => expect(field()).toBeTruthy());
-    await drain();
-    expect(field().style.height).toBe('100%'); // gate closed: authored height kept
+  test('[TextArea-DYN-001] with dynamic height on, the field sizes to its content in the editor as in the viewer; with it off, it keeps its authored height in both', async () => {
+    for (const currentMode of ['edit', 'view']) {
+      harness.render({
+        properties: { value: binding('some text'), dynamicHeight: binding('{{true}}') },
+        currentMode,
+      });
+      await waitFor(() => expect(field()).toBeTruthy());
+      await drain();
+      expect(field().style.height).not.toBe('100%'); // gate open: height is computed
 
-    harness.render({
-      properties: { value: binding('some text'), dynamicHeight: binding('{{true}}') },
-      currentMode: 'view',
-    });
-    await waitFor(() => expect(field()).toBeTruthy());
-    await drain();
-    expect(field().style.height).not.toBe('100%'); // gate open: height is computed
+      harness.render({
+        properties: { value: binding('some text'), dynamicHeight: binding('{{false}}') },
+        currentMode,
+      });
+      await waitFor(() => expect(field()).toBeTruthy());
+      await drain();
+      expect(field().style.height).toBe('100%'); // gate closed: authored height kept
+    }
   });
 
   // Second mount for the same scenario: the gate is live, not just mount-time, so
@@ -942,44 +944,49 @@ describe('accessibility and async', () => {
     expect(callCount('focusCalls')).toBe(1);
   });
 
-  // Break this catches: dropping the `!dynamicHeight` early return in useHeightObserver,
-  // so every textarea on a page pays for a ResizeObserver and a MutationObserver it does
-  // not use; or dropping the effect's cleanup, so those observers outlive the widget.
+  // Break this catches: restoring the `currentMode === 'view'` gate on TextArea's Dynamic
+  // height, so the editor canvas never observes the field and it cannot size to its content
+  // there; dropping the `!dynamicHeight` early return in useHeightObserver, so every
+  // textarea on a page pays for a ResizeObserver and a MutationObserver it does not use;
+  // or dropping the effect's cleanup, so those observers outlive the widget.
   //
   // The observers are the reason this dimension is APPLICABLE at all. Their EFFECT —
   // the resulting pixel height — is browser-owned and belongs to TextArea-BRW-001/002,
   // because jsdom reports zero for every measurement involved. What is assertable here
-  // is the lifecycle: attached only when the gate is open, released on unmount.
-  test('[TextArea-ASYNC-002] the height observers attach only with dynamic height on, and are released on unmount', async () => {
-    const observeSpy = jest.spyOn(window.ResizeObserver.prototype, 'observe');
-    const disconnectSpy = jest.spyOn(window.ResizeObserver.prototype, 'disconnect');
-    try {
-      // Gate closed on the canvas: nothing is observed.
-      harness.render({
-        properties: { value: binding('some text'), dynamicHeight: binding('{{true}}') },
-        currentMode: 'edit',
-      });
-      await waitFor(() => expect(field()).toBeTruthy());
-      await drain();
-      expect(observeSpy).not.toHaveBeenCalled();
+  // is the lifecycle: attached whenever the gate is open, released on unmount.
+  //
+  // `harness.render()` re-renders rather than remounts, so each mode gets its own mount.
+  test.each(['edit', 'view'])(
+    '[TextArea-ASYNC-002] the height observers attach whenever dynamic height is on, in either mode, and are released on unmount (%s)',
+    async (currentMode) => {
+      const observeSpy = jest.spyOn(window.ResizeObserver.prototype, 'observe');
+      const disconnectSpy = jest.spyOn(window.ResizeObserver.prototype, 'disconnect');
+      try {
+        // Dynamic height off: nothing is observed.
+        harness.render({
+          properties: { value: binding('some text'), dynamicHeight: binding('{{false}}') },
+          currentMode,
+        });
+        await waitFor(() => expect(field()).toBeTruthy());
+        await drain();
+        expect(observeSpy).not.toHaveBeenCalled();
 
-      // Gate open in the Viewer: the element is observed.
-      const root = harness.render({
-        properties: { value: binding('some text'), dynamicHeight: binding('{{true}}') },
-        currentMode: 'view',
-      });
-      await waitFor(() => expect(field()).toBeTruthy());
-      await drain();
-      expect(observeSpy).toHaveBeenCalled();
+        // Dynamic height on: the element is observed.
+        const root = harness.render({
+          properties: { value: binding('some text'), dynamicHeight: binding('{{true}}') },
+          currentMode,
+        });
+        await waitFor(() => expect(observeSpy).toHaveBeenCalled());
 
-      // Unmount releases it.
-      const disconnectsBefore = disconnectSpy.mock.calls.length;
-      root.unmount();
-      await drain();
-      expect(disconnectSpy.mock.calls.length).toBeGreaterThan(disconnectsBefore);
-    } finally {
-      observeSpy.mockRestore();
-      disconnectSpy.mockRestore();
+        // Unmount releases it.
+        const disconnectsBefore = disconnectSpy.mock.calls.length;
+        root.unmount();
+        await drain();
+        expect(disconnectSpy.mock.calls.length).toBeGreaterThan(disconnectsBefore);
+      } finally {
+        observeSpy.mockRestore();
+        disconnectSpy.mockRestore();
+      }
     }
-  });
+  );
 });

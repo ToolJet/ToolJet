@@ -1,3 +1,4 @@
+import { isContentSized } from '@/AppBuilder/_helpers/dynamicHeightPolicy';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import CreatableSelect from 'react-select/creatable';
 import './tagsInput.scss';
@@ -35,7 +36,6 @@ const TagsInput = ({
   validation,
   componentName,
   currentLayout,
-  currentMode,
   subContainerIndex,
   componentType,
 }) => {
@@ -96,7 +96,7 @@ const TagsInput = ({
   const [focusedOptionIndex, setFocusedOptionIndex] = useState(-1); // -1 means no option focused
 
   // Dynamic height support - only enabled in view mode (same as TextArea)
-  const isDynamicHeightEnabled = dynamicHeight && currentMode === 'view';
+  const isDynamicHeightEnabled = isContentSized(dynamicHeight);
   const heightChangeValue = useHeightObserver(tagsRef, isDynamicHeightEnabled);
 
   useDynamicHeight({

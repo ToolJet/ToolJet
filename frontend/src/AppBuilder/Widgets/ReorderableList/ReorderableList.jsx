@@ -1,3 +1,4 @@
+import { isContentSized } from '@/AppBuilder/_helpers/dynamicHeightPolicy';
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import cx from 'classnames';
@@ -23,7 +24,6 @@ export const ReorderableList = (props) => {
     height,
     width,
     currentLayout,
-    currentMode,
     subContainerIndex,
     componentType,
   } = props;
@@ -52,7 +52,7 @@ export const ReorderableList = (props) => {
   // Ref for portal container
   const portalRef = useRef(null);
 
-  const isDynamicHeightEnabled = properties.dynamicHeight && currentMode === 'view';
+  const isDynamicHeightEnabled = isContentSized(properties.dynamicHeight);
   // Item labels can be Markdown/HTML, so a rendered item's height isn't a pure function of the
   // options string (rich markup, wrapping, async content). Observe the rendered container like
   // a Text widget. NOTE: observe this new ref, NOT the Droppable's innerRef (react-beautiful-dnd owns that one).

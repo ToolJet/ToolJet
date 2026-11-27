@@ -1,3 +1,4 @@
+import { isContentSized } from '@/AppBuilder/_helpers/dynamicHeightPolicy';
 import React, { useLayoutEffect, useCallback } from 'react';
 import { BaseInput } from './BaseComponents/BaseInput';
 import { useInput } from './BaseComponents/hooks/useInput';
@@ -6,9 +7,9 @@ import { useHeightObserver } from '@/_hooks/useHeightObserver';
 
 export const TextArea = (props) => {
   const inputLogic = useInput(props);
-  const { properties, height, width, id, currentLayout, currentMode, subContainerIndex, componentType } = props;
+  const { properties, height, width, id, currentLayout, subContainerIndex, componentType } = props;
   const { inputRef, value } = inputLogic;
-  const isDynamicHeightEnabled = properties.dynamicHeight && currentMode === 'view';
+  const isDynamicHeightEnabled = isContentSized(properties.dynamicHeight);
 
   const heightChangeValue = useHeightObserver(inputRef, isDynamicHeightEnabled);
   const resizeTextArea = useCallback(() => {

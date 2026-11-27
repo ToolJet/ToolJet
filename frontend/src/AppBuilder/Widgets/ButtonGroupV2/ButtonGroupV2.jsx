@@ -1,4 +1,5 @@
 /* eslint-disable react-hooks/exhaustive-deps */
+import { isContentSized } from '@/AppBuilder/_helpers/dynamicHeightPolicy';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getModifiedColor, getSafeRenderableValue } from '@/AppBuilder/Widgets/utils';
 import { useBatchedUpdateEffectArray } from '@/_hooks/useBatchedUpdateEffectArray';
@@ -29,7 +30,6 @@ export const ButtonGroupV2 = (props) => {
     validation,
     darkMode,
     currentLayout,
-    currentMode,
     subContainerIndex,
     componentType,
   } = props;
@@ -104,7 +104,7 @@ export const ButtonGroupV2 = (props) => {
   // Only Column/Wrap grow vertically (more options -> more rows).
   // Row lays the buttons out on a single line with horizontal scroll,
   // so its height is fixed so gate it out entirely so nothing reflows for row.
-  const isDynamicHeightEnabled = properties.dynamicHeight && currentMode === 'view' && layout !== 'row';
+  const isDynamicHeightEnabled = isContentSized(properties.dynamicHeight) && layout !== 'row';
   const heightChangeValue = useHeightObserver(groupRef, isDynamicHeightEnabled);
 
   useDynamicHeight({

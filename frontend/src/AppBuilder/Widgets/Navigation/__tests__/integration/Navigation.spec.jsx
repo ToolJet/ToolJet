@@ -460,25 +460,33 @@ describe('Navigation widget — style-driven container behaviour and compatibili
   beforeEach(() => widget.setup());
   afterEach(() => widget.teardown());
 
-  test('[Navigation-STYLE-001] dynamicHeight switches the container to auto height with visible overflow, only in view mode', async () => {
-    const { container: viewContainer } = widget.render({
-      styles: { orientation: binding('vertical') },
-      properties: { dynamicHeight: binding('{{true}}') },
-      currentMode: 'view',
-    });
-    await within(viewContainer).findByText('Option 1');
-    const viewRoot = viewContainer.querySelector('.navigation-widget');
-    expect(viewRoot.style.height).toBe('auto');
-    expect(viewRoot.style.overflow).toBe('visible');
+  test('[Navigation-STYLE-001] with dynamicHeight on, the container sizes to its content (auto height, drawn height as minimum, visible overflow) in the editor as in the viewer; with it off, it keeps its drawn height in both', async () => {
+    // Break this catches: restoring the `currentMode === 'view'` gate on Navigation's Dynamic
+    // height. A builder who turns Dynamic height on would see a vertical Navigation clipped and
+    // scrolling at its drawn height on the canvas, and only grow in the viewer.
+    for (const currentMode of ['edit', 'view']) {
+      const { container: onContainer } = widget.render({
+        styles: { orientation: binding('vertical') },
+        properties: { dynamicHeight: binding('{{true}}') },
+        currentMode,
+      });
+      await within(onContainer).findByText('Option 1');
+      const onRoot = onContainer.querySelector('.navigation-widget');
+      expect(onRoot.style.height).toBe('auto');
+      expect(onRoot.style.minHeight).not.toBe('');
+      expect(onRoot.style.overflow).toBe('visible');
 
-    const { container: editContainer } = widget.render({
-      styles: { orientation: binding('vertical') },
-      properties: { dynamicHeight: binding('{{true}}') },
-      currentMode: 'edit',
-    });
-    await within(editContainer).findByText('Option 1');
-    const editRoot = editContainer.querySelector('.navigation-widget');
-    expect(editRoot.style.height).toBe('100%');
+      const { container: offContainer } = widget.render({
+        styles: { orientation: binding('vertical') },
+        properties: { dynamicHeight: binding('{{false}}') },
+        currentMode,
+      });
+      await within(offContainer).findByText('Option 1');
+      const offRoot = offContainer.querySelector('.navigation-widget');
+      expect(offRoot.style.height).toBe('100%');
+      expect(offRoot.style.minHeight).toBe('');
+      expect(offRoot.style.overflow).toBe('auto');
+    }
   });
 
   test('[Navigation-STYLE-002] Container background/border/radius/padding reach the DOM as real inline style, respecting an explicit 0', async () => {

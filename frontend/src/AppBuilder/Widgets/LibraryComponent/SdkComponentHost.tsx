@@ -6,6 +6,7 @@ import { shallow } from 'zustand/shallow';
 import { cn } from '@/lib/utils';
 import { useBatchedUpdateEffectArray } from '@/_hooks/useBatchedUpdateEffectArray';
 import { useDynamicHeight } from '@/_hooks/useDynamicHeight';
+import { isContentSized } from '@/AppBuilder/_helpers/dynamicHeightPolicy';
 import { useHeightObserver } from '@/_hooks/useHeightObserver';
 import type { LibraryManifest } from '@/AppBuilder/types/libraryComponent.types';
 import { canFitContent, holdsComponentsInPlace, holdsComponentsInPopup } from '@/AppBuilder/_helpers/sdkComponentTypes';
@@ -480,13 +481,13 @@ const SdkComponentHost = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shellReady, componentProps, componentStyles]);
 
-  // Dynamic height, in a released app: the component draws at its content's height and the box follows it. One that
+  // Dynamic height (in the editor as in a released app): the component draws at its content's height and the box follows it. One that
   // holds components in place (a Card, Tabs) fits around them: its drop areas take their components' height
   // (LibrarySlotCanvas) and it never draws shorter than its box, as a native Container. Before, a pack container kept
   // its drawn height and its components scrolled inside it (QA: Dynamic height did nothing on pack containers).
   // A height the component gives a drop area (an accordion section's, a dialog body's) becomes its minimum
   // (inlineRuntime dropAreaStyle), and a list's rows grow with their components (usePackHost).
-  const fitsDynamicHeight = isInline && properties.dynamicHeight === true && currentMode === 'view';
+  const fitsDynamicHeight = isInline && isContentSized(properties.dynamicHeight);
   const fit = fitsDynamicHeight && canFitContent(manifestComponent);
   const fitsSlots = fitsDynamicHeight && holdsComponentsInPlace(manifestComponent);
   // A dialog's body grows with its components, as a native Modal's does; the widget's own box (its trigger) keeps its size.

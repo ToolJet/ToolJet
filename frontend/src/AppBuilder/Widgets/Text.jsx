@@ -1,3 +1,4 @@
+import { isContentSized } from '@/AppBuilder/_helpers/dynamicHeightPolicy';
 import React, { useState, useEffect, useRef } from 'react';
 import DOMPurify from 'dompurify';
 // eslint-disable-next-line import/no-unresolved
@@ -31,7 +32,6 @@ export const Text = function Text({
   setExposedVariables,
   dataCy,
   currentLayout,
-  currentMode,
   subContainerIndex,
   componentType,
 }) {
@@ -64,7 +64,7 @@ export const Text = function Text({
   const [isLoading, setLoading] = useState(loadingState);
   const [isDisabled, setIsDisabled] = useState(disabledState);
   const color = ['#000', '#000000'].includes(textColor) ? (darkMode ? '#fff' : '#000') : textColor;
-  const isDynamicHeightEnabled = properties.dynamicHeight && currentMode === 'view';
+  const isDynamicHeightEnabled = isContentSized(properties.dynamicHeight);
   count = count + 1;
 
   // Create ref for height observation
