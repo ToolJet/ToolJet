@@ -1,4 +1,8 @@
+import type { Response } from 'express';
+import type * as ivm from 'isolated-vm';
 import { WorkflowExecutionNode } from '@entities/workflow_execution_node.entity';
+import { WorkflowExecution } from '@entities/workflow_execution.entity';
+import { User } from '@entities/user.entity';
 import { AddLogFunction } from './IWorkflowExecutionsService';
 
 /**
@@ -30,32 +34,46 @@ export interface AgentAIModelConfig {
   [key: string]: any;
 }
 
+/** Records a tool call's result on the tool's node of the canvas. */
+export type OnToolExecuted = (
+  toolNodeIdOnDefinition: string,
+  result: { status: 'ok'; data: unknown },
+  state: Record<string, unknown>
+) => Promise<void>;
+
+/** The parts of a workflow definition the agent reads to find its model and tools. */
+export interface AgentWorkflowDefinition {
+  nodes?: Array<{ id: string; data?: { idOnDefinition?: string } }>;
+  edges?: Array<{ source: string; target: string; targetHandle?: string | null }>;
+  queries?: Array<{ id: string; idOnDefinition: string }>;
+}
+
+/** Everything one agent run needs. EE narrows the log and termination-registry types. */
+export interface AgentRunContext<TLog = unknown, TTerminationRegistry = unknown> {
+  node: WorkflowExecutionNode;
+  state: Record<string, unknown>;
+  addLog: AddLogFunction;
+  organizationId: string;
+  environmentId: string;
+  workflowDefinition: AgentWorkflowDefinition;
+  /** Null for node previews, which have no tool nodes to update. */
+  onToolExecuted: OnToolExecuted | null;
+  createAddLogFunction: (logs: TLog[], currentNode?: WorkflowExecutionNode) => AddLogFunction;
+  logs: TLog[];
+  jsRuntime: { bundleContent?: string | null; isolate?: ivm.Isolate | null; context?: ivm.Context | null };
+  executionControl: { terminationRegistry?: TTerminationRegistry | null; executionId?: string | null };
+  execution?: WorkflowExecution | null;
+  user?: User | null;
+  response?: Response | null;
+  executionStartTime?: Date | null;
+}
+
+export interface AgentNodeResult {
+  status: 'ok' | 'failed';
+  data: unknown;
+  error?: { message: string; stack?: string };
+}
+
 export interface IAgentNodeService {
-  executeAgentNode(
-    currentNode: WorkflowExecutionNode,
-    nodeState: Record<string, any>,
-    addLog: AddLogFunction,
-    organizationId: string,
-    environmentId: string,
-    workflowDefinition: any,
-    onToolExecuted: (toolNodeIdOnDefinition: string, result: any, state: Record<string, any>) => Promise<void>,
-    createAddLogFunction: any,
-    logs: any[],
-    bundleContent?: string | null,
-    isolate?: any | null,
-    context?: any | null,
-    execution?: any | null,
-    user?: any | null,
-    response?: any | null,
-    executionStartTime?: Date | null,
-    terminationRegistry?: any | null,
-    executionId?: string | null
-  ): Promise<{
-    status: string;
-    data: any;
-    error?: {
-      message: string;
-      stack?: string;
-    };
-  }>;
+  executeAgentNode(ctx: AgentRunContext): Promise<AgentNodeResult>;
 }
