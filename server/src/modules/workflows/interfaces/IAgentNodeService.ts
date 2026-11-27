@@ -71,7 +71,8 @@ export interface AgentRunContext<TLog = unknown, TTerminationRegistry = unknown>
 export interface AgentNodeResult {
   status: 'ok' | 'failed';
   data: unknown;
-  error?: { message: string; stack?: string };
+  /** `rawOutput` is the model's last text when its output did not match the output schema. */
+  error?: { message: string; stack?: string; rawOutput?: string };
 }
 
 export interface IAgentNodeService {
