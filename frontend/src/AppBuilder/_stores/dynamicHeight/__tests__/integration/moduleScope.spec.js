@@ -181,6 +181,16 @@ describe('dynamic height: module scope', () => {
       expect(scopeOf().knownHeight(ACCORDION, null, { height: 52 })).toBe(52);
     });
 
+    it('[DynamicHeight-SCOPE-026] is its drawn height while it is hidden in the editor, whatever it rendered', () => {
+      // The editor draws a hidden widget as a thin strip, and the widgets below keep the room it was drawn with.
+      s().setExposedValue('grows', 'isVisible', false);
+      s().setCurrentMode('edit', 'canvas');
+      expect(scopeOf().knownHeight('grows', null, { height: 120 })).toBe(40);
+      // The viewer does not draw it, and keeps the room it last took.
+      s().setCurrentMode('view', 'canvas');
+      expect(scopeOf().knownHeight('grows', null, { height: 120 })).toBe(120);
+    });
+
     it('[DynamicHeight-SCOPE-021] sizes to its content by the rule the canvas draws it with', () => {
       // WidgetWrapper draws a widget at its rendered height by dynamicHeightPolicy.fitsContentInView, so the engine
       // must place it at that height too, or the widgets under it overlap it or leave a gap.

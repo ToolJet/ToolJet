@@ -1,7 +1,8 @@
 /**
- * The canvas box WidgetWrapper draws for a widget that sizes to its content: in the viewer it is drawn at
- * height: auto, so it follows what the widget draws (dynamicHeightPolicy.boxFollowsContentInView). A container keeps
- * the height the engine works out from its children, and the editor keeps drawing every box at its layout height.
+ * The canvas box WidgetWrapper draws for a widget that sizes to its content: in the viewer and the editor alike it is
+ * drawn at height: auto, so it follows what the widget draws (dynamicHeightPolicy.boxFollowsContent). A container
+ * keeps the height the engine works out from its children. A hidden widget is not drawn in the viewer, and is drawn as
+ * a thin strip in the editor, whatever its content.
  */
 import React from 'react';
 import { waitFor } from '@testing-library/react';
@@ -88,10 +89,10 @@ describe('the canvas box of a widget that sizes to its content', () => {
     await waitFor(() => expect(box('container1')).toHaveStyle({ height: '120px' }));
   });
 
-  it('[DynamicHeight-BOX-005] keeps the layout height in the editor', async () => {
+  it('[DynamicHeight-BOX-005] follows the content in the editor, as in the viewer', async () => {
     seedOne('html1', 'Html', { ...DH, rawHtml: binding('<p>Hello</p>') });
     renderIn('edit', 'html1');
-    await waitFor(() => expect(box('html1')).toHaveStyle({ height: '120px' }));
+    await waitFor(() => expect(box('html1')).toHaveStyle({ height: 'auto' }));
   });
 
   it('[DynamicHeight-BOX-006] lets the slot of a FlexContainer child follow its content, not its measured height', async () => {
@@ -99,5 +100,32 @@ describe('the canvas box of a widget that sizes to its content', () => {
     useStore.getState().setTemporaryLayouts({ text1: { height: 300 } });
     renderIn('view', 'text1', { layoutMode: 'flex', flexDirection: 'column', containerWidth: 600 });
     await waitFor(() => expect(box('text1')).toHaveStyle({ flex: '0 0 auto', height: 'auto', minHeight: '120px' }));
+  });
+  it('[DynamicHeight-BOX-007] stays a thin strip in the editor while hidden, whatever its content', async () => {
+    seedOne('text1', 'Text', { ...DH, text: binding('Hello'), visibility: binding('{{false}}') });
+    renderIn('edit', 'text1');
+    await waitFor(() => expect(box('text1')).toHaveStyle({ height: '0px' }));
+  });
+
+  it('[DynamicHeight-BOX-008] lets the slot of a FlexContainer child follow its content in the editor', async () => {
+    seedOne('text1', 'Text', { ...DH, text: binding('Hello') });
+    renderIn('edit', 'text1', { layoutMode: 'flex', flexDirection: 'column', containerWidth: 600 });
+    await waitFor(() => expect(box('text1')).toHaveStyle({ flex: '0 0 auto', height: 'auto', minHeight: '120px' }));
+  });
+
+  it('[DynamicHeight-BOX-009] keeps a hidden FlexContainer child a thin strip in the editor', async () => {
+    seedOne('text1', 'Text', { ...DH, text: binding('Hello'), visibility: binding('{{false}}') });
+    renderIn('edit', 'text1', { layoutMode: 'flex', flexDirection: 'column', containerWidth: 600 });
+    // The strip is the slot's 0px basis; following its content would size the slot from the widget instead.
+    await waitFor(() => expect(box('text1')).toHaveStyle({ flex: '0 0 0px' }));
+    expect(box('text1').style.height).not.toBe('auto');
+    expect(box('text1').style.minHeight).not.toBe('120px');
+  });
+
+  it('[DynamicHeight-BOX-010] is drawn in the editor at the top the engine placed it at', async () => {
+    seedOne('html1', 'Html', { ...DH, rawHtml: binding('<p>Hello</p>') });
+    useStore.getState().setTemporaryLayouts({ html1: { top: 200, height: 300 } });
+    renderIn('edit', 'html1');
+    await waitFor(() => expect(box('html1')).toHaveStyle({ transform: 'translate(0px, 200px)' }));
   });
 });

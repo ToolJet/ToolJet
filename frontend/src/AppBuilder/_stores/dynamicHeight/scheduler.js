@@ -85,11 +85,15 @@ export const createDynamicHeightScheduler = (options) => {
    * Asks for a widget to be sized again on the next frame: with `height` when the browser measured it. Asked about
    * twice in one frame, it is solved once, with the latest height known.
    *
+   * Without a height, a watched widget is sized at the height last measured for it. The browser reports a size only
+   * when it changes, so a widget drawn again at its last size reports nothing: one shown again in the editor, placed
+   * at its drawn height while it was hidden (moduleScope.knownHeight), would otherwise keep that height.
+   *
    * @param {{id: string, contextIndices?: Array<number>|null, moduleId?: string, height?: number}} change
    */
   const scheduleDynamicHeight = ({ id, contextIndices = null, moduleId = 'canvas', height }) => {
     const key = getDynamicLayoutKey(id, contextIndices, '', moduleId);
-    const latestHeight = height ?? pendingChanges.get(key)?.height;
+    const latestHeight = height ?? pendingChanges.get(key)?.height ?? registry.measuredHeight(key);
     pendingChanges.set(key, { id, contextIndices, moduleId, height: latestHeight });
     requestFlush();
   };

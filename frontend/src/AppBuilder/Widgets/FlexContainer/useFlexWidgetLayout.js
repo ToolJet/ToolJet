@@ -50,12 +50,13 @@ export const useFlexWidgetLayout = ({
   // If the flex item keeps using the authored layout height here, the child
   // may visually grow internally while the flex item's basis stays stale; the
   // parent FlexContainer then computes the same old height and any widget below
-  // it remains in place. In viewer mode, prefer the temporary height so flex
+  // it remains in place. With dynamic height on, prefer the temporary height so flex
   // layout and dynamic-height reflow agree on the child's actual size.
   //
   // A child whose box follows its content is the exception: its slot follows the content itself, and the height it is
   // drawn at is only its floor (followContentInSlot).
-  const slotFollowsContent = dynamicHeight && followsContent; // a hidden child's slot is not drawn in the viewer
+  // A hidden child's slot is the editor's strip (the viewer does not draw it), whatever its content.
+  const slotFollowsContent = dynamicHeight && followsContent && !!visibility;
   const visibleHeightPx =
     dynamicHeight && !slotFollowsContent
       ? (temporaryHeight ?? height ?? flexLayoutData.height ?? 100)

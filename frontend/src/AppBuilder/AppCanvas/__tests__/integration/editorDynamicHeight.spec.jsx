@@ -1,7 +1,8 @@
 /**
  * Dynamic height in the editor (Phase C): a widget with Dynamic height on takes part in the editor as it does in the
  * viewer. Its canvas box is watched by the app's height registry, and the height reported for it is the height it is
- * placed at.
+ * placed at. A hidden one is drawn as a thin strip and keeps the room it was drawn with (decision D7), and takes its
+ * content's height again when shown.
  *
  * Real store, scheduler, engine, WidgetWrapper and widgets. The browser is faked: a ResizeObserver whose reports each
  * spec delivers (the session's `observers` capability installs one that never reports).
@@ -148,4 +149,75 @@ describe('dynamic height in the editor', () => {
       expect(s().temporaryLayouts.w1).toEqual({ top: 0, height: 300 });
     }
   );
+  describe('a widget hidden in the editor', () => {
+    // A Text with Dynamic height drawn 40 tall, and a Button 20px under it.
+    const seedPage = () => {
+      const text = componentDefinition('w1', 'widget1', 'Text', { dynamicHeight: binding('{{true}}') });
+      text.layouts = { desktop: { top: 0, left: 0, width: 10, height: 40 } };
+      const below = componentDefinition('w2', 'widget2', 'Button');
+      below.layouts = { desktop: { top: 60, left: 0, width: 10, height: 40 } };
+      seedApp({ w1: text, w2: below });
+      s().setEditorLoading(false, 'canvas');
+      s().setCurrentMode('edit', 'canvas');
+    };
+    const renderText = () =>
+      session.render(
+        <WidgetWrapper
+          id="w1"
+          moduleId="canvas"
+          mode="edit"
+          currentLayout="desktop"
+          gridWidth={20}
+          inCanvas
+          onOptionChange={() => {}}
+          onOptionsChange={() => {}}
+        />
+      );
+    // Renders the Text and has its box report 300.
+    const growTo300 = async () => {
+      renderText();
+      const box = await waitFor(() => {
+        const element = document.querySelector('.ele-w1');
+        expect(element).not.toBeNull();
+        return element;
+      });
+      const registry = await waitFor(() => {
+        const observer = watching(box);
+        expect(observer).toBeDefined();
+        return observer;
+      });
+      act(() => registry.callback([{ target: box, borderBoxSize: [{ blockSize: 300 }] }]));
+      s().getDynamicHeightScheduler().flush();
+      expect(s().temporaryLayouts.w2).toEqual({ top: 320, height: 40 });
+    };
+    // The designer turns its Visibility property off or on.
+    const setVisible = async (visible) => {
+      act(() =>
+        s().setComponentProperty('w1', 'visibility', `{{${visible}}}`, 'properties', 'value', false, 'canvas', {
+          skipUndoRedo: true,
+          saveAfterAction: false,
+        })
+      );
+      // The widget asks for a pass when it is shown or hidden.
+      await waitFor(() => {
+        s().getDynamicHeightScheduler().flush();
+        expect(s().temporaryLayouts.w1.height).toBe(visible ? 300 : 40);
+      });
+    };
+
+    it('[DynamicHeight-EDITOR-002] keeps the room it was drawn with, whatever its content', async () => {
+      seedPage();
+      await growTo300();
+      await setVisible(false);
+      expect(s().temporaryLayouts.w2).toEqual({ top: 60, height: 40 });
+    });
+
+    it('[DynamicHeight-EDITOR-003] takes its content height again when shown, without a new report', async () => {
+      seedPage();
+      await growTo300();
+      await setVisible(false);
+      await setVisible(true);
+      expect(s().temporaryLayouts.w2).toEqual({ top: 320, height: 40 });
+    });
+  });
 });

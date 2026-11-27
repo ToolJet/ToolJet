@@ -71,6 +71,9 @@ export const createModuleScope = (state, moduleId, currentLayout) => {
   const getExposed = (id, contextIndices, property) =>
     state.getExposedPropertyForAdditionalActions(id, contextIndices, property, moduleId);
 
+  // Whether the module is shown in the editor, which draws a hidden widget (knownHeight).
+  const isEdited = state.modeStore?.modules?.[moduleId]?.currentMode === 'edit';
+
   const savedHeights = new Map();
   const depths = new Map();
   const lists = new Map(); // widget id → the lists around it (listsAround)
@@ -191,10 +194,17 @@ export const createModuleScope = (state, moduleId, currentLayout) => {
   // FlexContainer card or row), plus an Accordion following being opened and
   // closed. Any other rule would place it at one height while it is drawn at
   // another.
+  //
+  // A hidden widget in the editor is drawn as a thin strip, and keeps the room
+  // it was drawn with whatever its content (decision D7). The viewer does not
+  // draw it, and keeps the room it last took. Visibility is only read for a
+  // widget that would otherwise keep its rendered height.
   const knownHeight = (id, contextIndices, renderedLayout) => {
     const properties = getResolvedComponent(id, contextIndices)?.properties;
     const sizesToContent = fitsContentInView(typeOf(id), properties) || contractOf(id)?.followsExpansion === true;
-    return sizesToContent && renderedLayout?.height > 0 ? renderedLayout.height : savedHeight(id);
+    if (!sizesToContent || !(renderedLayout?.height > 0)) return savedHeight(id);
+    if (isEdited && !isVisible(id, contextIndices)) return savedHeight(id);
+    return renderedLayout.height;
   };
 
   return {

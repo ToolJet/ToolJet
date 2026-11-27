@@ -208,6 +208,22 @@ describe('dynamic height scheduler', () => {
       expect(temps().b).toEqual({ top: 170, height: 40 });
     });
 
+    it('[DynamicHeight-SCHED-027] sizes a widget asked about without a height at the height last measured for it', () => {
+      // Shown again in the editor: it was placed at its drawn height while hidden, and its box reports nothing new
+      // when it is drawn again at the size it last reported.
+      seedApp(page());
+      const element = document.createElement('div');
+      scheduler.observe(element, { key: 'a', id: 'a', contextIndices: null, moduleId: 'canvas' });
+      reportSizes([element, 100]);
+      frames.next();
+      s().setTemporaryLayouts({ a: { top: 0, height: 40 }, b: { top: 60, height: 40 } });
+
+      scheduler.scheduleDynamicHeight({ id: 'a' });
+      frames.next();
+      expect(temps().a).toEqual({ top: 0, height: 100 });
+      expect(temps().b).toEqual({ top: 120, height: 40 });
+    });
+
     it('[DynamicHeight-SCHED-021] waits again, the same three frames, for a widget watched later', () => {
       seedApp(page());
       const [a, lost, c] = ['a', 'lost', 'c'].map(() => document.createElement('div'));

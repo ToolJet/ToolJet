@@ -108,5 +108,16 @@ export const createHeightRegistry = (options) => {
   // drawn for now, keeps its last real height. The scheduler hands these to a pass that places a whole module again.
   const measuredHeights = () => lastReports.values();
 
-  return { observe, unobserve, setFrozen, isAwaitingMeasurement, forgetAwaitedMeasurements, measuredHeights };
+  // The last height reported for one widget, by its key, or undefined.
+  const measuredHeight = (key) => lastReports.get(key)?.height;
+
+  return {
+    observe,
+    unobserve,
+    setFrozen,
+    isAwaitingMeasurement,
+    forgetAwaitedMeasurements,
+    measuredHeights,
+    measuredHeight,
+  };
 };
