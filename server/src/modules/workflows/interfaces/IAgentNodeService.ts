@@ -68,11 +68,37 @@ export interface AgentRunContext<TLog = unknown, TTerminationRegistry = unknown>
   executionStartTime?: Date | null;
 }
 
+/** One thing the agent did: a tool call, its final answer, or a retry to fix output that failed the schema. */
+export interface AgentStep {
+  /** 1-based, in the order things happened. */
+  index: number;
+  kind: 'tool-call' | 'text' | 'output-retry';
+  toolName?: string;
+  input?: unknown;
+  /** For a tool call, exactly what the model saw (after the tool's transform and size limit). */
+  output?: unknown;
+  error?: string;
+  durationMs: number;
+}
+
+export interface AgentUsage {
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  durationMs: number;
+  /** Model steps in the main loop (output retries not included). */
+  stepCount: number;
+  /** The step limit the run used: Max steps, plus one when an output schema is set. */
+  stepLimit: number;
+}
+
 export interface AgentNodeResult {
   status: 'ok' | 'failed';
   data: unknown;
   /** `rawOutput` is the model's last text when its output did not match the output schema. */
   error?: { message: string; stack?: string; rawOutput?: string };
+  steps: AgentStep[];
+  usage: AgentUsage;
 }
 
 export interface IAgentNodeService {
