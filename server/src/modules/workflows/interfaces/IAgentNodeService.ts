@@ -26,7 +26,7 @@ export interface AgentAIModelConfig {
   maxSteps?: number;
   /** Maximum retry attempts for API calls */
   maxRetries?: number;
-  /** Timeout in milliseconds */
+  /** Timeout in seconds */
   timeout?: number;
   /** Stop sequences to end generation */
   stopSequences?: string[];
