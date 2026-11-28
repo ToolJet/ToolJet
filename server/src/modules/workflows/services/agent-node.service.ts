@@ -3,7 +3,6 @@ import { AgentNodeResult, IAgentNodeService } from '../interfaces/IAgentNodeServ
 
 @Injectable()
 export class AgentNodeService implements IAgentNodeService {
-  // Takes no parameters: a method with fewer parameters still implements the interface.
   async executeAgentNode(): Promise<AgentNodeResult> {
     throw new Error('Method not implemented.');
   }
