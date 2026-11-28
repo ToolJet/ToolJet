@@ -152,13 +152,16 @@ describe('Modules — Inspector', () => {
     openInspector();
     cy.hideTooltip();
 
-    // The module input is its own Inspector group now, not a node under Globals.
+    // The module input is its own Inspector group now, not a node under Globals. It is the last
+    // group, below the fold of the Inspector list, so scroll to it first.
+    cy.get('[data-cy="inspector-input-expand-button"]').scrollIntoView();
     cy.get('[data-cy="inspector-input-expand-button"]').should('be.visible').and('contain.text', 'Input');
     openNode('input');
 
     // The defined Input contract item ("input1") shows up as real, resolved
     // data under the Input node — proof the module-only `input` global
     // carries live contract data, not just an empty namespace.
+    cy.get(inspectorSelectors.inspectorSubNode('input1')).scrollIntoView();
     cy.get(inspectorSelectors.inspectorSubNode('input1')).should('be.visible');
   });
 });

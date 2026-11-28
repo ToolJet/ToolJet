@@ -205,6 +205,12 @@ const tooltipOpened = (selector) =>
       })
   );
 
+// A hoverable Radix tooltip closes only on a pointer move after the one that leaves its trigger, so move twice.
+const moveMouseAway = () => {
+  cy.get("body").realMouseMove(5, 5, { position: "topLeft" });
+  cy.get("body").realMouseMove(10, 10, { position: "topLeft" });
+};
+
 // In the editor the tooltip is the Radix app-builder tooltip, opened by a real pointer on the button's wrapper.
 // Hover twice: a Radix tooltip that just closed ignores the first move onto the next trigger. The version
 // popover re-renders when its versions request returns, which closes the tooltip, so hover again until it opens.
@@ -213,7 +219,7 @@ const hoverUntilTooltip = (selector, tries = 4) => {
   cy.get(selector).parent().realHover({ position: "left" });
   tooltipOpened(selector).then((opened) => {
     if (!opened && tries > 1) {
-      cy.get("body").realMouseMove(-10000, -10000, { position: "topLeft" });
+      moveMouseAway();
       hoverUntilTooltip(selector, tries - 1);
     }
   });
@@ -224,7 +230,7 @@ const assertRestrictedTooltip = (selector, env) => {
   cy.get(selector).should("be.disabled");
   hoverUntilTooltip(selector);
   cy.get(".app-builder-tooltip").should("be.visible").and("contain", message);
-  cy.get("body").realMouseMove(-10000, -10000, { position: "topLeft" });
+  moveMouseAway();
   cy.contains(".app-builder-tooltip", message).should("not.exist");
 };
 
