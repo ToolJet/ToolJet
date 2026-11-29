@@ -13,7 +13,6 @@ export const workflowExecutionsService = {
   enableWebhook,
   previewQueryNode,
   getPaginatedExecutions,
-  getRunInputKeys,
   getPaginatedNodes,
   trigger,
   streamSSE,
@@ -98,12 +97,6 @@ function getPaginatedExecutions(appVersionId, page = 1, perPage = 10, filter = n
   const params = new URLSearchParams({ appVersionId, page, per_page: perPage });
   if (filter) params.set('filter', JSON.stringify(filter));
   return fetch(`${config.apiUrl}/workflow_executions?${params}`, requestOptions).then(handleResponse);
-}
-
-function getRunInputKeys(appVersionId) {
-  const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
-  const params = new URLSearchParams({ appVersionId });
-  return fetch(`${config.apiUrl}/workflow_executions/input-keys?${params}`, requestOptions).then(handleResponse);
 }
 
 function getPaginatedNodes(executionId, page = 1, perPage = 20) {
