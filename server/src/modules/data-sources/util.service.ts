@@ -1499,6 +1499,19 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
     'rethinkdb',
   ]);
 
+  // Data-source kinds whose OAuth client credentials ToolJet manages centrally via fixed server
+  // environment variables (GOOGLE_CLIENT_ID, SNOWFLAKE_CLIENT_ID, ...). These complete their token
+  // exchange through fetchAPITokenFromPlugins(), which reads those env vars by their fixed names.
+  // fetchOAuthToken() serves the generic custom-app path, so oauth_type=tooljet_app reaching it is
+  // never a legitimate managed app — see the guard in fetchOAuthToken().
+  private static readonly TOOLJET_MANAGED_OAUTH_KINDS = new Set([
+    'googlecalendar',
+    'gmail',
+    'snowflake',
+    'microsoft_graph',
+    'hubspot',
+  ]);
+
   private async validateTestConnectionOptionsForSSRF(
     kind: string,
     pluginId: string | null | undefined,
@@ -1554,10 +1567,24 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
       : await this.resolveOAuthRedirectHost(organizationId);
     const accessTokenUrl = sourceOptions['access_token_url'];
     if (isTooljetManagedApp) {
+      // Managed (tooljet_app / "Use environment variables") OAuth is only valid for the centrally
+      // registered providers, and those exchange their token through fetchAPITokenFromPlugins(), not
+      // here. Reaching this branch means a generic REST-style source set oauth_type=tooljet_app by
+      // hand, where the original code was doubly unsafe:
+      //   1. process.env[sourceOptions[clientIdKey]] used a request-supplied string as the env var
+      //      NAME, so a builder could resolve ANY server env var (PG_PASS, SECRET_KEY_BASE,
+      //      LOCKBOX_MASTER_KEY, ...) by naming it; and
+      //   2. the resolved secret was then POSTed to the builder-supplied access_token_url, exfiltrating
+      //      it to an attacker-controlled endpoint.
+      // Reject unmanaged kinds outright, and for managed kinds read the client credentials only from
+      // their fixed, server-defined env var names — never a name taken from the request.
+      if (!DataSourcesUtilService.TOOLJET_MANAGED_OAUTH_KINDS.has(dataSource.kind)) {
+        throw new BadRequestException('Managed OAuth (tooljet_app) is not supported for this data source');
+      }
       const clientIdKey = this.fetchEnvVariables(dataSource.kind, 'CLIENT_ID');
       const clientSecretKey = this.fetchEnvVariables(dataSource.kind, 'CLIENT_SECRET');
-      sourceOptions['client_id'] = process.env[sourceOptions[clientIdKey]];
-      sourceOptions['client_secret'] = process.env[sourceOptions[clientSecretKey]];
+      sourceOptions['client_id'] = process.env[clientIdKey];
+      sourceOptions['client_secret'] = process.env[clientSecretKey];
     }
 
     if (!accessTokenUrl) {

@@ -42,16 +42,23 @@ describe('DataSourcesUtilService.fetchOAuthToken', () => {
   let server: http.Server;
   let baseUrl: string;
   const hits: string[] = [];
+  // Form bodies the token endpoint received, so a test can assert which credentials actually left the server.
+  const postedBodies: URLSearchParams[] = [];
 
   beforeAll(async () => {
     server = http.createServer((req, res) => {
       hits.push(req.url);
-      if (req.url === '/redirect') {
-        res.writeHead(307, { Location: '/stolen' });
-        return res.end();
-      }
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ access_token: 'access', refresh_token: 'refresh' }));
+      let raw = '';
+      req.on('data', (chunk) => (raw += chunk));
+      req.on('end', () => {
+        if (raw) postedBodies.push(new URLSearchParams(raw));
+        if (req.url === '/redirect') {
+          res.writeHead(307, { Location: '/stolen' });
+          return res.end();
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ access_token: 'access', refresh_token: 'refresh' }));
+      });
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -59,8 +66,15 @@ describe('DataSourcesUtilService.fetchOAuthToken', () => {
 
   afterAll(() => new Promise((resolve) => server.close(resolve)));
 
+  afterEach(() => {
+    delete process.env.ARBITRARY_ENV_PROBE;
+    delete process.env.GOOGLE_CLIENT_ID;
+    delete process.env.GOOGLE_CLIENT_SECRET;
+  });
+
   beforeEach(() => {
     hits.length = 0;
+    postedBodies.length = 0;
     process.env.TOOLJET_EDITION = 'ee';
     publish(true, ['127.0.0.1']);
   });
@@ -84,6 +98,59 @@ describe('DataSourcesUtilService.fetchOAuthToken', () => {
     await expect(result).rejects.toThrow(BadRequestException);
     await expect(result).rejects.toThrow(/redirect/i);
     expect(hits).toEqual(['/redirect']);
+  });
+
+  // Managed (tooljet_app) OAuth env-var exfiltration — the generic REST-style source should never
+  // reach the managed-credential lookup, which read an env var whose NAME came from the request.
+  it('rejects tooljet_app managed OAuth on a non-managed kind and never calls the token endpoint', async () => {
+    process.env.ARBITRARY_ENV_PROBE = 'super-secret-db-password';
+
+    const result = service().fetchOAuthToken(
+      {
+        oauth_type: 'tooljet_app',
+        access_token_url: `${baseUrl}/token`,
+        grant_type: 'authorization_code',
+        // attacker names an arbitrary server env var as the client-id/secret env key
+        undefined_CLIENT_ID: 'ARBITRARY_ENV_PROBE',
+        undefined_CLIENT_SECRET: 'ARBITRARY_ENV_PROBE',
+      } as never,
+      'code',
+      'user',
+      false,
+      { kind: 'restapi' } as never
+    );
+
+    await expect(result).rejects.toThrow(BadRequestException);
+    await expect(result).rejects.toThrow(/not supported/i);
+    expect(hits).toEqual([]); // rejected before any request — the secret never left the server
+  });
+
+  it('for a managed kind, sends the provider credentials from fixed env vars, not a request-named env var', async () => {
+    process.env.GOOGLE_CLIENT_ID = 'real-google-client-id';
+    process.env.GOOGLE_CLIENT_SECRET = 'real-google-client-secret';
+    process.env.ARBITRARY_ENV_PROBE = 'super-secret-db-password';
+
+    await service().fetchOAuthToken(
+      {
+        oauth_type: 'tooljet_app',
+        access_token_url: `${baseUrl}/token`,
+        grant_type: 'authorization_code',
+        // attacker tries to point the credential lookup at an unrelated env var
+        GOOGLE_CLIENT_ID: 'ARBITRARY_ENV_PROBE',
+        GOOGLE_CLIENT_SECRET: 'ARBITRARY_ENV_PROBE',
+      } as never,
+      'code',
+      'user',
+      false,
+      { kind: 'googlecalendar' } as never
+    );
+
+    const body = postedBodies.at(-1);
+    expect(body?.get('client_id')).toBe('real-google-client-id');
+    expect(body?.get('client_secret')).toBe('real-google-client-secret');
+    // the arbitrary env var's value must never be transmitted anywhere
+    const transmitted = postedBodies.flatMap((b) => [...b.values()]);
+    expect(transmitted).not.toContain('super-secret-db-password');
   });
 });
 
