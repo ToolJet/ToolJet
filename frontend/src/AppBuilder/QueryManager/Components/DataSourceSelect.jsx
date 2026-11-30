@@ -14,6 +14,7 @@ import SolidIcon from '@/_ui/Icon/SolidIcons';
 import { DynamicIcon } from 'lucide-react/dynamic.mjs';
 import { ToolTip } from '@/_components';
 import { buildDataSourceFolderGroups } from './dataSourceFolderGrouping';
+import { SCRIPT_QUERY_KINDS, useScriptQueriesHidden } from '../_hooks/useScriptQueriesHidden';
 
 const ITEM_HEIGHTS = {
   'defaults-header': 40,
@@ -55,6 +56,7 @@ function DataSourceSelect({
   const dataSourceFolders = dataSourceFoldersProp ?? storeDataSourceFolders;
   const createFolder = useStore((state) => state.queryFolders?.createFolder);
   const currentVersionId = useStore((state) => state.currentVersionId);
+  const scriptQueriesHidden = useScriptQueriesHidden();
 
   const [userDefinedSources, setUserDefinedSources] = useState(
     [...dataSources, ...globalDataSources, !!sampleDataSource && sampleDataSource].filter(Boolean)
@@ -134,7 +136,10 @@ function DataSourceSelect({
     const term = searchTerm.toLowerCase();
 
     // Defaults section
-    const staticSources = dataSources?.filter((gds) => gds.type === DATA_SOURCE_TYPE.STATIC) || [];
+    const staticSources =
+      dataSources?.filter(
+        (gds) => gds.type === DATA_SOURCE_TYPE.STATIC && !(scriptQueriesHidden && SCRIPT_QUERY_KINDS.has(gds.kind))
+      ) || [];
     const defaultsList = workflowDataSources ? defaultDataSources || [] : staticSources;
     const filteredDefaults = searchTerm
       ? defaultsList.filter((ds) => {
@@ -212,6 +217,7 @@ function DataSourceSelect({
     createFolder,
     dataSourceFolders,
     expandedFolders,
+    scriptQueriesHidden,
   ]);
 
   const listHeight = useMemo(

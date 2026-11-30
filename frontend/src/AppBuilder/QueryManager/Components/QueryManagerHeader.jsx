@@ -24,6 +24,7 @@ import { useAppDataStore } from '@/_stores/appDataStore';
 import TooljetAi from '@/_ui/Icon/solidIcons/TooljetAI';
 import { useIsAiBlockedOnDefaultBranch } from '@/_hooks/useIsAiBlockedOnDefaultBranch';
 import { useWriteQueryEntry } from '@/AppBuilder/QueryManager/_hooks/useWriteQueryEntry';
+import { useScriptQueriesHidden } from '@/AppBuilder/QueryManager/_hooks/useScriptQueriesHidden';
 
 const ICON_ONLY_BUTTON_BREAKPOINT = 700;
 
@@ -39,6 +40,7 @@ export const QueryManagerHeader = forwardRef(({ darkMode, setActiveTab, activeTa
   const setShowCreateQuery = useStore((state) => state.queryPanel.setShowCreateQuery);
   const queryName = selectedQuery?.name ?? '';
   const shouldFreeze = useStore((state) => state.getShouldFreeze(false, isModuleEditor));
+  const scriptQueriesHidden = useScriptQueriesHidden();
 
   const headerRef = useRef(null);
   const headerWidth = useContainerWidth(headerRef);
@@ -111,7 +113,10 @@ export const QueryManagerHeader = forwardRef(({ darkMode, setActiveTab, activeTa
       id: 2,
       key: 'transformation',
       label: 'Transformation',
-      condition: !TRANSFORMATION_DISABLED_KINDS.has(selectedQuery?.kind),
+      // A React builder app hides it too, unless the query already has one on: the tab is where it's turned off.
+      condition:
+        !TRANSFORMATION_DISABLED_KINDS.has(selectedQuery?.kind) &&
+        (!scriptQueriesHidden || !!selectedQuery?.options?.enableTransformation),
     },
     { id: 3, key: 'settings', label: 'Settings' },
   ];

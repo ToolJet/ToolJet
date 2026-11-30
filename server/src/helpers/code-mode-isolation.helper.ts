@@ -69,3 +69,13 @@ export function resolveCodeModeIsolation(env: NodeJS.ProcessEnv = process.env): 
 
   return { mode, strictBindings: cloud || !strictOff, messages };
 }
+
+/**
+ * Whether a code app's released view runs strict, which refuses RunJS, RunPy and transformations on the page (the
+ * frontend's strictMode.ts, turned on by strictInMode('view')). Where it does, the server refuses to add them to a code
+ * app, and the editor doesn't offer them: they could never run for the app's viewers.
+ */
+export function codeAppsRefuseScripts(env: NodeJS.ProcessEnv = process.env): boolean {
+  const { mode, strictBindings } = resolveCodeModeIsolation(env);
+  return mode !== 'off' && strictBindings;
+}
