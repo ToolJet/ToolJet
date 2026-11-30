@@ -100,57 +100,51 @@ describe('DataSourcesUtilService.fetchOAuthToken', () => {
     expect(hits).toEqual(['/redirect']);
   });
 
-  // Managed (tooljet_app) OAuth env-var exfiltration — the generic REST-style source should never
-  // reach the managed-credential lookup, which read an env var whose NAME came from the request.
-  it('rejects tooljet_app managed OAuth on a non-managed kind and never calls the token endpoint', async () => {
-    process.env.ARBITRARY_ENV_PROBE = 'super-secret-db-password';
-
-    const result = service().fetchOAuthToken(
+  // Managed (tooljet_app) OAuth is completed centrally via the provider's own fixed token endpoint,
+  // never through fetchOAuthToken(), which only ever has a request-supplied access_token_url. So a
+  // managed exchange here is always a leak — of an arbitrary env var (unmanaged kind naming one) or of
+  // ToolJet's managed client secret (a managed kind like gmail/googlecalendar). It must be rejected for
+  // every kind, before any request leaves the server.
+  const fetchManaged = (kind: string, extraOptions: Record<string, string> = {}) =>
+    service().fetchOAuthToken(
       {
         oauth_type: 'tooljet_app',
         access_token_url: `${baseUrl}/token`,
         grant_type: 'authorization_code',
-        // attacker names an arbitrary server env var as the client-id/secret env key
-        undefined_CLIENT_ID: 'ARBITRARY_ENV_PROBE',
-        undefined_CLIENT_SECRET: 'ARBITRARY_ENV_PROBE',
+        ...extraOptions,
       } as never,
       'code',
       'user',
       false,
-      { kind: 'restapi' } as never
+      { kind } as never
     );
+
+  it('rejects tooljet_app on an unmanaged kind and never calls the token endpoint', async () => {
+    process.env.ARBITRARY_ENV_PROBE = 'super-secret-db-password';
+
+    // attacker names an arbitrary server env var as the client-id/secret env key
+    const result = fetchManaged('restapi', {
+      undefined_CLIENT_ID: 'ARBITRARY_ENV_PROBE',
+      undefined_CLIENT_SECRET: 'ARBITRARY_ENV_PROBE',
+    });
 
     await expect(result).rejects.toThrow(BadRequestException);
     await expect(result).rejects.toThrow(/not supported/i);
     expect(hits).toEqual([]); // rejected before any request — the secret never left the server
   });
 
-  it('for a managed kind, sends the provider credentials from fixed env vars, not a request-named env var', async () => {
+  it('rejects tooljet_app on a managed kind (gmail) so the managed client secret is never sent to the request URL', async () => {
+    // worktree-managed Google credentials present, as in a real deployment
     process.env.GOOGLE_CLIENT_ID = 'real-google-client-id';
     process.env.GOOGLE_CLIENT_SECRET = 'real-google-client-secret';
-    process.env.ARBITRARY_ENV_PROBE = 'super-secret-db-password';
 
-    await service().fetchOAuthToken(
-      {
-        oauth_type: 'tooljet_app',
-        access_token_url: `${baseUrl}/token`,
-        grant_type: 'authorization_code',
-        // attacker tries to point the credential lookup at an unrelated env var
-        GOOGLE_CLIENT_ID: 'ARBITRARY_ENV_PROBE',
-        GOOGLE_CLIENT_SECRET: 'ARBITRARY_ENV_PROBE',
-      } as never,
-      'code',
-      'user',
-      false,
-      { kind: 'googlecalendar' } as never
-    );
+    // gmail is in the env-prefix map but is NOT a routed managed provider, so it falls to fetchOAuthToken.
+    const result = fetchManaged('gmail');
 
-    const body = postedBodies.at(-1);
-    expect(body?.get('client_id')).toBe('real-google-client-id');
-    expect(body?.get('client_secret')).toBe('real-google-client-secret');
-    // the arbitrary env var's value must never be transmitted anywhere
-    const transmitted = postedBodies.flatMap((b) => [...b.values()]);
-    expect(transmitted).not.toContain('super-secret-db-password');
+    await expect(result).rejects.toThrow(BadRequestException);
+    await expect(result).rejects.toThrow(/not supported/i);
+    expect(hits).toEqual([]); // nothing posted — the managed secret never reached the request URL
+    expect(postedBodies).toHaveLength(0);
   });
 });
 
