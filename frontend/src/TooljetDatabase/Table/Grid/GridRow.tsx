@@ -17,6 +17,8 @@ import {
   type GridRow as GridRowData,
 } from './useTableGrid';
 
+export type CellSaveStatus = 'saving' | 'error';
+
 type GridRowProps = {
   row: Row<GridRowData>;
   /** Pixels from the top of the body. */
@@ -34,6 +36,9 @@ type GridRowProps = {
   focusedColumnId: string | null;
   /** The focused cell of this row is being edited. */
   isEditing: boolean;
+  /** The cell of this row whose save is running or just finished, and how it went. Primitives, so the memo sees a change. */
+  saveColumnId: string | null;
+  saveStatus: CellSaveStatus | null;
   /** Stable callbacks: this row is memoised. */
   onFocusCell: (rowIndex: number, columnId: string) => void;
   onEditCell: (rowIndex: number, columnId: string) => void;
@@ -64,6 +69,8 @@ function GridRowComponent({
   canSelect,
   focusedColumnId,
   isEditing,
+  saveColumnId,
+  saveStatus,
   onFocusCell,
   onEditCell,
   onSaveCell,
@@ -86,6 +93,7 @@ function GridRowComponent({
         const isSelect = column.id === SELECT_COLUMN_ID;
         const isFocused = column.id === focusedColumnId;
         const isEditingCell = isFocused && isEditing;
+        const status = column.id === saveColumnId ? saveStatus : null;
         // The pinned key cell is the id cell: its value on the left, the expand button on the right.
         const isIdCell = pinned && !isSelect && !!meta;
         return (
@@ -94,15 +102,17 @@ function GridRowComponent({
             id={cellDomId(row.index, columnIndex)}
             role="gridcell"
             data-cy={cellDataCy(row, column.id)}
+            data-save-status={status ?? undefined}
             className={cn(
-              'tw-flex tw-shrink-0 tw-items-center tw-overflow-hidden tw-border-0 tw-border-b tw-border-solid tw-border-border-weak tw-bg-page-weak',
+              'tw-group/cell tw-flex tw-shrink-0 tw-items-center tw-overflow-hidden tw-border-0 tw-border-b tw-border-solid tw-border-border-weak tw-bg-page-weak',
               'tw-font-body-large',
               isSelect ? 'tw-pl-4' : isEditingCell ? 'tw-p-0' : 'tw-px-3',
-              pinned && 'tw-sticky tw-z-10',
+              pinned ? 'tw-sticky tw-z-10' : 'tw-relative',
               column.getIsLastColumn('left') && 'tw-border-r',
               isSelected && SELECTED_OVERLAY,
               !isSelected && !pinned && !isSelect && HOVER_OVERLAY,
-              isFocused && CELL_RING,
+              // While editing, the editor draws the one ring and fills the whole cell, bottom border included.
+              isEditingCell ? 'tw-border-b-0' : isFocused && CELL_RING,
               isIdCell && 'tw-justify-between tw-gap-1',
               !isIdCell && meta && isNumericType(meta.column.dataType) && 'tw-justify-end'
             )}
@@ -146,6 +156,17 @@ function GridRowComponent({
                   )}
                 </>
               ))
+            )}
+            {status === 'saving' && (
+              // The ring's bottom edge is the track. --interactive-focus-outline is the same blue as accent-strong, so a
+              // segment of that blue would vanish on it: a lighter tint of it (half-way to --text-on-solid, white in both
+              // themes) runs along it. A tint of the token, not --border-accent-weak, which is 40% alpha in dark mode.
+              <span
+                aria-hidden
+                className="tw-pointer-events-none tw-absolute tw-inset-x-0 tw-bottom-0 tw-z-[1] tw-h-0.5 tw-overflow-hidden tw-bg-interactive-focus-outline"
+              >
+                <span className="tjdb-grid-refetch-bar tw-absolute tw-inset-y-0 tw-left-0 tw-w-[55%] tw-bg-[color-mix(in_srgb,var(--background-accent-strong)_50%,var(--text-on-solid))]" />
+              </span>
             )}
           </div>
         );

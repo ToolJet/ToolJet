@@ -16,7 +16,13 @@ import {
   type CellMode,
 } from './cellDraft';
 
-export const CELL_RING = 'tw-shadow-[inset_0_0_0_2px_var(--interactive-focus-outline)]';
+// A refused save (`data-save-status="error"` on the cell, set by `GridRow`) turns the editor red: the focus ring stays
+// as the outer 1px line, the danger border inside it (Figma cell error state).
+export const CELL_RING = [
+  'tw-shadow-[inset_0_0_0_2px_var(--interactive-focus-outline)]',
+  'group-data-[save-status=error]/cell:tw-bg-background-error-weak',
+  'group-data-[save-status=error]/cell:tw-shadow-[inset_0_0_0_1px_var(--interactive-focus-outline),inset_0_0_0_2px_var(--border-danger-strong)]',
+].join(' ');
 
 /** The editor's draft state: the reducer-free hook every editor shares. */
 export const useCellDraft = (value: unknown, dataType: string) => {

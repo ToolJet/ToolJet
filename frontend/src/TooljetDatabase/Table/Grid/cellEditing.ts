@@ -38,7 +38,6 @@ export const buildRowFilter = (primaryKeys: string[], row: GridRow): string => {
 
 type SaveCellArgs = {
   tableId: string;
-  tableName: string;
   primaryKeys: string[];
   row: GridRow;
   columnName: string;
@@ -48,10 +47,10 @@ type SaveCellArgs = {
   environmentId?: string | null;
 };
 
-// Resolves with the value the cell now holds once it is saved, or null when it was not. A refusal has been toasted.
+// Resolves with the value the cell now holds once it is saved, or null when it was not. A refusal has been toasted
+// (a server refusal always reads the same: the grid marks the cell, the reason is not shown).
 export const saveCellValue = async ({
   tableId,
-  tableName,
   primaryKeys,
   row,
   columnName,
@@ -89,7 +88,7 @@ export const saveCellValue = async ({
     failure = error;
   }
   if (failure) {
-    toast.error(failure?.message ?? `Failed to update table "${tableName}"`);
+    toast.error('Cell could not be updated. Try again!');
     return null;
   }
 

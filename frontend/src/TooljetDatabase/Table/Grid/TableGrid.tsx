@@ -19,6 +19,7 @@ import {
   type CellNavAction,
   type CellNavState,
 } from './cellNavigation';
+import type { CellSaveStatus } from './GridRow';
 import { hasEditableKey, hasExactKeyValues, isEditableColumn, saveCellValue, toStoredValue } from './cellEditing';
 import { EditRowDrawer } from './EditRowDrawer';
 import { GridBody } from './GridBody';
@@ -175,6 +176,8 @@ export function TableGrid({
   const latest = useRef({ tableRows, columnsByName, primaryKeys, canEdit, cell, editingRowId });
   latest.current = { tableRows, columnsByName, primaryKeys, canEdit, cell, editingRowId };
   const savingRef = useRef(false);
+  // Running line while a save is out, a red cell when it is refused (until the editor closes).
+  const [saveState, setSaveState] = useState<{ rowId: string; columnId: string; status: CellSaveStatus } | null>(null);
 
   // The id cell's expand button: the row opens in the edit drawer, under the same rules as the bar's Edit.
   const openRow = useCallback((rowId: string) => {
@@ -201,6 +204,7 @@ export function TableGrid({
     const open = latest.current.cell;
     if (open?.editing) dispatch({ type: 'focus', rowIndex: open.rowIndex, columnId: open.columnId });
     dispatch({ type: 'stopEditing' });
+    setSaveState((state) => (state?.status === 'error' ? null : state));
     focusGrid();
   }, [dispatch, focusGrid]);
 
@@ -243,10 +247,11 @@ export function TableGrid({
       }
 
       savingRef.current = true;
+      setSaveState({ rowId, columnId, status: 'saving' });
+      let succeeded = false;
       try {
         const saved = await saveCellValue({
           tableId,
-          tableName: selectedTable.table_name ?? '',
           primaryKeys,
           row,
           columnName: columnId,
@@ -255,6 +260,7 @@ export function TableGrid({
           environmentId,
         });
         if (!saved) return false;
+        succeeded = true;
         // Written into the cache instead of refetching, so the row keeps its place even under a sort on this column.
         patchCachedRow(
           queryClient,
@@ -265,12 +271,14 @@ export function TableGrid({
         // The save can resolve after the editor was closed and another opened: only close the one that finished.
         const { cell: open, editingRowId: openRowId } = latest.current;
         if (open?.editing && openRowId === rowId && open.columnId === columnId) stopEditing();
+        setSaveState(null);
         return true;
       } finally {
+        if (!succeeded) setSaveState({ rowId, columnId, status: 'error' });
         savingRef.current = false;
       }
     },
-    [selectedTable.id, selectedTable.table_name, primaryKeys, queryClient, environmentId, organizationId, stopEditing]
+    [selectedTable.id, primaryKeys, queryClient, environmentId, organizationId, stopEditing]
   );
 
   const editCell = useCallback(
@@ -390,6 +398,7 @@ export function TableGrid({
               canSelectRows={canSelectRows}
               dimmed={isRefetching}
               cell={cell}
+              saveState={saveState}
               onFocusCell={focusCell}
               onEditCell={editCell}
               onSaveCell={saveCell}

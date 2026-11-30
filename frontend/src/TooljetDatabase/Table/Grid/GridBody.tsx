@@ -4,7 +4,7 @@ import type { Virtualizer } from '@tanstack/react-virtual';
 import { cn } from '@/lib/utils';
 import type { CellNavState } from './cellNavigation';
 import type { CellPayload } from './cells/cellDraft';
-import { GridRow } from './GridRow';
+import { GridRow, type CellSaveStatus } from './GridRow';
 import type { GridRow as GridRowData } from './useTableGrid';
 
 type GridBodyProps = {
@@ -17,6 +17,8 @@ type GridBodyProps = {
   dimmed?: boolean;
   /** The focused cell. Each row gets only the part of it that concerns the row. */
   cell: CellNavState;
+  /** The cell whose save is running or just finished. */
+  saveState: { rowId: string; columnId: string; status: CellSaveStatus } | null;
   onFocusCell: (rowIndex: number, columnId: string) => void;
   onEditCell: (rowIndex: number, columnId: string) => void;
   onSaveCell: (rowId: string, columnId: string, payload: CellPayload) => Promise<boolean>;
@@ -33,6 +35,7 @@ export function GridBody({
   canSelectRows,
   dimmed = false,
   cell,
+  saveState,
   onFocusCell,
   onEditCell,
   onSaveCell,
@@ -65,6 +68,8 @@ export function GridBody({
             canSelect={canSelectRows}
             focusedColumnId={focusedHere ? cell.columnId : null}
             isEditing={focusedHere && cell.editing}
+            saveColumnId={saveState?.rowId === row.id ? saveState.columnId : null}
+            saveStatus={saveState?.rowId === row.id ? saveState.status : null}
             onFocusCell={onFocusCell}
             onEditCell={onEditCell}
             onSaveCell={onSaveCell}

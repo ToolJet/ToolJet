@@ -334,6 +334,7 @@ describe('TableGrid | cell navigation and editing', () => {
       expect(cellAt('1', 'title')).toHaveTextContent('Edited');
       expect(cellAt('2', 'title')).toHaveTextContent('NULL');
       expect(toast.success).toHaveBeenCalledWith('Column edited successfully');
+      expect(cellAt('1', 'title')).not.toHaveAttribute('data-save-status');
       expect(reads).toHaveLength(readsBefore);
       expect(focusedCell()).toBe(cellAt('1', 'title'));
     });
@@ -371,11 +372,12 @@ describe('TableGrid | cell navigation and editing', () => {
 
       await userEvent.type(field('title'), '!{Enter}');
 
-      await waitFor(() => expect(toast.error).toHaveBeenCalledWith('value too long'));
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Cell could not be updated. Try again!'));
       expect(editor()).toBeInTheDocument();
       expect(field('title')).toHaveValue('First post!');
       expect(cellAt('1', 'title')).not.toHaveTextContent('First post!');
       expect(toast.success).not.toHaveBeenCalled();
+      expect(cellAt('1', 'title')).toHaveAttribute('data-save-status', 'error');
     });
 
     it('sets a nullable column to NULL', async () => {
