@@ -450,6 +450,17 @@
   margin-right: 4px;
 }
 
+// The Share button sits in a Bootstrap .navbar-nav, which takes a 48px min-height, and a .nav-item, which takes a
+// white background. 48px is taller than the header's content box, so that white box painted over the header's
+// bottom border. Size the wrapper to its button and leave the header's own background showing.
+.header-container .preview-share-wrap.navbar-nav {
+  min-height: 0;
+
+  .nav-item {
+    background: transparent;
+  }
+}
+
 .header-container .header-share-separator {
   display: block;
   margin-right: 12px;
