@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import React, { lazy, useState } from 'react';
 import { Grid2x2, ListTodo } from 'lucide-react';
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/Rocket/Tabs/Tabs';
-import { withEditionSpecificComponent } from '@/modules/common/helpers/withEditionSpecificComponent';
+import { pickEditionSpecificComponent } from '@/modules/common/helpers/pickEditionSpecificComponent';
 import ItemsList from '@/pages/AppsDashboard/ItemsList/ItemsList';
 import CollapseFoldersButton from './CollapseFoldersButton';
 import GridView from './GridView';
@@ -45,12 +45,12 @@ function ListAndGridTabs({ appType }: { appType: TAppType }) {
   );
 }
 
-// EE swaps this for its Workflows / Approvals / Executions tabs.
-function WorkflowsTabs() {
-  return <ListAndGridTabs appType="workflow" />;
-}
-
-const EditionWorkflowsTabs = withEditionSpecificComponent(WorkflowsTabs, 'Workflows');
+// EE adds the Approvals and Executions tabs, loaded on demand.
+const EditionWorkflowsTabs = pickEditionSpecificComponent({
+  ce: () => <ListAndGridTabs appType="workflow" />,
+  ee: lazy(() => import('@ee/modules/Workflows/components/WorkflowsTabs')),
+  cloudSameAsEE: true,
+});
 
 export default function ViewTabs({ appType }: { appType: TAppType }) {
   if (appType === 'workflow') return <EditionWorkflowsTabs />;
