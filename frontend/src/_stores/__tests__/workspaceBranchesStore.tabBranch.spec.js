@@ -78,3 +78,23 @@ describe("a tab's branch", () => {
     expect(await resolveBranch(loadPage().store)).toBe('feat-branch-1');
   });
 });
+
+// Team testing, 2026-11-30: the compare view opens each version in a frame on that version's branch. A frame shares
+// the tab's sessionStorage, so it must not leave its branch behind as the tab's branch.
+describe('a page inside a frame', () => {
+  beforeEach(() => sessionStorage.clear());
+  afterEach(() => jest.restoreAllMocks());
+
+  it("opens on its own branch without changing the tab's branch", () => {
+    openUrl('/workspace-1?branch=main');
+    loadPage().activeBranch.setActiveBranch(MAIN);
+    expect(JSON.parse(sessionStorage.getItem('tj-tab-branch'))).toMatchObject({ name: 'main' });
+
+    jest.spyOn(window, 'top', 'get').mockReturnValue({});
+    openUrl('/applications/app-1?branch=feat-branch-1');
+    const frame = loadPage().activeBranch;
+    frame.setActiveBranch(FEATURE);
+    expect(frame.getActiveBranchId()).toBe(FEATURE.id);
+    expect(JSON.parse(sessionStorage.getItem('tj-tab-branch'))).toMatchObject({ name: 'main' });
+  });
+});
