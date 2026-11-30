@@ -19,7 +19,8 @@ export interface AgentModelList {
 
 /**
  * Configuration for AI model used in agent node
- * Extracted from AI model datasource connected to agent via 'ai-model' handle
+ * Extracted from the AI model data source connected to the agent via the 'ai-model' handle,
+ * or via the 'ai-model-backup' handle for the backup model
  */
 export interface AgentAIModelConfig {
   /** AI provider (e.g., 'openai', 'anthropic', 'gemini', 'mistral_ai') */
@@ -109,7 +110,7 @@ export interface AgentUsage {
   stepCount: number;
   /** The step limit the run used: Max steps, plus one when an output schema is set. */
   stepLimit: number;
-  /** True when the main model failed and the backup model finished the run. */
+  /** True when the run switched to the backup model (even if the backup then also failed). */
   usedBackupModel: boolean;
 }
 
