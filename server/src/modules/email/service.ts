@@ -431,11 +431,13 @@ export class EmailService implements IEmailService {
    */
   async sendVersionReviewEmail(payload: SendVersionReviewEmailPayload) {
     const { to, name, actorName, reason, note, appName, appSlug, workspaceSlug, organizationId } = payload;
-    const { reviewId, reviewTitle, versionName } = payload;
+    const { reviewId, reviewTitle, versionName, branchName } = payload;
     await this.init(organizationId);
     const host = await getHostForOrganization(organizationId, this.customDomainCacheService);
     const basePath = this.SUB_PATH ? this.SUB_PATH : '/';
-    const reviewUrl = `${this.stripTrailingSlash(host)}${basePath}${workspaceSlug}/apps/${appSlug}?review=${reviewId}`;
+    const reviewUrl = `${this.stripTrailingSlash(host)}${basePath}${workspaceSlug}/apps/${appSlug}?review=${reviewId}${
+      branchName ? `&branch=${encodeURIComponent(branchName)}` : ''
+    }`;
     const copy = {
       review_requested: [`${actorName} asked you to review ${versionName} of ${appName}`, 'Review changes'],
       mentioned: [`${actorName} mentioned you in a review of ${appName}`, 'Open the review'],

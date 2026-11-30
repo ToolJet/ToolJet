@@ -95,6 +95,8 @@ export interface SendVersionReviewEmailPayload {
   reviewId: string;
   reviewTitle: string;
   versionName: string;
+  /** The git branch the reviewed version is on; the link opens the app there. Absent off git. */
+  branchName?: string | null;
 }
 
 export interface SendUserBannedEmailPayload {
