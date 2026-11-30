@@ -1,4 +1,4 @@
-import { tableConfig } from '@/AppBuilder/WidgetManager/widgets/table';
+import { tableConfig } from '@tooljet/widget-definitions';
 import useTableStore from '../tableStore';
 
 const TABLE_ID = 'addrowform-config-table';

@@ -11,7 +11,7 @@ jest.mock('../../../Elements/Code', () => ({
 import React from 'react';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { tableConfig } from '@/AppBuilder/WidgetManager/widgets/table';
+import { tableConfig } from '@tooljet/widget-definitions';
 import { Table } from '../Table';
 import useTableStore from '@/AppBuilder/Widgets/NewTable/_stores/tableStore';
 

@@ -1,4 +1,4 @@
-import { tableConfig } from '@/AppBuilder/WidgetManager/widgets/table';
+import { tableConfig } from '@tooljet/widget-definitions';
 import useStore from '@/AppBuilder/_stores/store';
 import { seedApp, componentDefinition, drainExposedValueBatch } from '@/test/app-builder';
 
