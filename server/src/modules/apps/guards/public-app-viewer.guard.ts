@@ -2,7 +2,11 @@ import { createParamDecorator, ExecutionContext, Injectable } from '@nestjs/comm
 import { AuthGuard } from '@nestjs/passport';
 import { User } from '@entities/user.entity';
 
-export type PublicAppViewerRequest = { user?: User; tj_app?: { isPublic?: boolean }; tj_public_app_viewer?: User };
+export type PublicAppViewerRequest = {
+  user?: User;
+  tj_app?: { isPublic?: boolean; organizationId?: string };
+  tj_public_app_viewer?: User;
+};
 
 /**
  * On a public app AppAuthGuard skips login, so a signed-in workspace member is anonymous there.
@@ -15,7 +19,10 @@ export class PublicAppViewerGuard extends AuthGuard('jwt') {
     const request = context.switchToHttp().getRequest<PublicAppViewerRequest>();
     if (!request.tj_app?.isPublic || request.user) return true;
     try {
-      if (await super.canActivate(context)) request.tj_public_app_viewer = request.user;
+      // JWT checks membership of the tj-workspace-id header workspace (the user's current one), not the app's.
+      const isAppWorkspaceMember =
+        (await super.canActivate(context)) && request.user?.organizationId === request.tj_app.organizationId;
+      if (isAppWorkspaceMember) request.tj_public_app_viewer = request.user;
     } catch {
       // Not signed in, or not a member of the app's workspace: stays anonymous.
     }
