@@ -145,7 +145,6 @@ function GridRowComponent({
                     value={cell.getValue()}
                     isPrimaryKey={meta.isPrimaryKey}
                     formatValue={meta.column.formatValue}
-                    isFocused={isFocused}
                   />
                   {isIdCell && canSelect && (
                     <ExpandRowButton
