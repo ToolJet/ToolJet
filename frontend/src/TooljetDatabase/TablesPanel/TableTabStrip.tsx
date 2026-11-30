@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import { Menu, PanelLeftOpen, Plus, Table } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/Rocket/Button/Button';
 import { ClosableTabs } from '@/components/ui/Rocket/ClosableTabs/ClosableTabs';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/Rocket/Popover/Popover';
 import { useTooljetDatabaseContext, type TjdbTable } from '../TooljetDatabaseContext';
 import { OpenTabsList, TAB_STRIP_POPOVER_CLASS } from './TabStripPopovers';
+import { PANEL_EASING, PANEL_MOTION } from './panelMotion';
 import { TablePickerPopover } from './TablePickerPopover';
 
 export interface TableTabStripProps {
@@ -42,8 +44,20 @@ export function TableTabStrip({ panelCollapsed, onExpandPanel }: TableTabStripPr
       className="tw-flex tw-h-12 tw-shrink-0 tw-items-center tw-gap-1 tw-border-0 tw-border-b tw-border-solid tw-border-border-weak tw-bg-page-weak tw-pl-2 tw-pr-4"
       data-cy="table-tab-strip"
     >
-      {panelCollapsed && (
-        <div className="tw-flex tw-shrink-0 tw-items-center tw-pr-2">
+      {/* Always mounted, so it can enter and leave with the panel's slide: its width (the tabs follow it) and opacity run
+          on the panel's motion. Open, it is out of the tab order and the accessibility tree (`invisible` flips when the
+          exit ends and when the entry starts; `aria-hidden` covers what CSS alone does not, e.g. specs). */}
+      <div
+        aria-hidden={!panelCollapsed}
+        className={cn(
+          'tw-flex tw-shrink-0 tw-items-center tw-overflow-hidden tw-transition-[width,opacity,visibility]',
+          PANEL_MOTION,
+          panelCollapsed ? 'tw-w-10 tw-opacity-100' : 'tw-invisible tw-w-0 tw-opacity-0'
+        )}
+        style={PANEL_EASING}
+      >
+        {/* The 8px gap to the tabs is inside the box: padding on the box itself would not collapse with its width. */}
+        <div className="tw-shrink-0 tw-pr-2">
           <Button
             variant="ghost"
             size="medium"
@@ -55,7 +69,7 @@ export function TableTabStrip({ panelCollapsed, onExpandPanel }: TableTabStripPr
             <PanelLeftOpen />
           </Button>
         </div>
-      )}
+      </div>
       <ClosableTabs
         aria-label="Open tables"
         tabs={openTables.map((table) => ({

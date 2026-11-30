@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Rocket/Button/Button';
 import { EmptyAndNoResultsState } from '@/components/ui/Rocket/EmptyAndNoResultsState/EmptyAndNoResultsState';
 import { Spinner } from '@/components/ui/Rocket/Spinner/Spinner';
 import { TablesPanel } from '../TablesPanel/TablesPanel';
+import { PANEL_EASING, PANEL_MOTION } from '../TablesPanel/panelMotion';
 import { TableTabStrip } from '../TablesPanel/TableTabStrip';
 import { TablePickerPopover } from '../TablesPanel/TablePickerPopover';
 import CreateTableDrawer from '../Drawers/CreateTableDrawer';
@@ -51,9 +52,32 @@ const TooljetDatabasePage = ({ totalTables }) => {
 
   return (
     <div className="tw-flex tw-h-[calc(100vh-48px)]">
-      {!isPanelCollapsed && <TablesPanel onCollapse={() => setIsPanelCollapsed(true)} />}
+      {/* The panel stays mounted and slides, like the drawers (300ms, see PANEL_MOTION). The
+          outer box animates its width, so the content area follows in the same motion; the inner one slides the panel
+          itself. `visibility` flips when the slide ends (to hidden) or starts (to visible), so a closed panel takes no
+          focus. One element per job and no stagger: the rows are just there. */}
       <div
-        className={cx('tw-min-w-0 tw-flex-1 animation-fade database-page-content-wrap vh-100')}
+        className={cx(
+          'tw-h-full tw-shrink-0 tw-overflow-hidden tw-transition-[width,visibility]',
+          PANEL_MOTION,
+          isPanelCollapsed ? 'tw-invisible tw-w-0' : 'tw-w-[232px]'
+        )}
+        style={PANEL_EASING}
+        data-cy="tables-panel-slide"
+      >
+        <div
+          className={cx(
+            'tw-h-full tw-w-[232px] tw-transition-transform',
+            PANEL_MOTION,
+            isPanelCollapsed && '-tw-translate-x-full'
+          )}
+          style={PANEL_EASING}
+        >
+          <TablesPanel onCollapse={() => setIsPanelCollapsed(true)} />
+        </div>
+      </div>
+      <div
+        className="tw-min-w-0 tw-flex-1 database-page-content-wrap vh-100"
         style={{ '--tjdb-above-table': '48px' }}
       >
         <TableTabStrip panelCollapsed={isPanelCollapsed} onExpandPanel={() => setIsPanelCollapsed(false)} />
