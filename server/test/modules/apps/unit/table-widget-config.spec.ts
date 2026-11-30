@@ -1,7 +1,8 @@
-import { tableConfig } from 'src/modules/apps/services/widget-config/table';
+import { tableConfig } from '@tooljet/widget-definitions';
 
-// App load merges this copy's definition defaults into saved Tables and shows its property list in the Inspector
-describe('Table widget config (server copy): showRecordCount', () => {
+// App load merges the shared config's definition defaults into saved Tables and shows its property list in the
+// Inspector. New Tables get showRecordCount on drop instead (frontend NEW_WIDGET_PROPERTY_DEFAULTS).
+describe('Table widget config (shared with the server): showRecordCount', () => {
   it('is in the property list, so the Inspector can render the toggle', () => {
     expect(tableConfig.properties).toHaveProperty('showRecordCount');
   });
