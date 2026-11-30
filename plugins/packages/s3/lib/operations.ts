@@ -13,6 +13,7 @@ import {
   ListObjectsV2CommandInput,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { encodeObjectBody } from '@tooljet-plugins/common';
 import { QueryOptions } from './types';
 import { Readable } from 'stream';
 
@@ -56,27 +57,23 @@ export async function createBucket(client: S3Client, options: QueryOptions): Pro
   return await client.send(command);
 }
 
-export async function getObject(client: S3Client, options: QueryOptions): Promise<object> {
-  // Helper function to convert a ReadableStream to a string
-  const streamToString = (stream: Readable): Promise<string> =>
-    new Promise((resolve, reject) => {
-      const chunks: Buffer[] = [];
-      stream.on('data', (chunk: Buffer) => chunks.push(chunk));
-      stream.on('error', reject);
-      stream.on('end', () => resolve(Buffer.concat(chunks).toString('utf-8')));
-    });
+const streamToBuffer = (stream: Readable): Promise<Buffer> =>
+  new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    stream.on('data', (chunk: Buffer) => chunks.push(Buffer.from(chunk)));
+    stream.on('error', reject);
+    stream.on('end', () => resolve(Buffer.concat(chunks)));
+  });
 
+export async function getObject(client: S3Client, options: QueryOptions): Promise<object> {
   const params: GetObjectCommandInput = {
     Bucket: options.bucket,
     Key: options.key,
   };
 
-  const command = new GetObjectCommand(params);
-  const data = await client.send(command);
-
-  // Convert the ReadableStream to a string
-  const bodyContents = await streamToString(data.Body as Readable);
-  return { ...data, Body: bodyContents };
+  const data = await client.send(new GetObjectCommand(params));
+  const bytes = await streamToBuffer(data.Body as Readable);
+  return { ...data, ...encodeObjectBody(bytes, data.ContentType) };
 }
 
 export async function uploadObject(client: S3Client, options: QueryOptions): Promise<object> {
