@@ -1,5 +1,6 @@
 import { fitsContentInView } from '@/AppBuilder/_helpers/dynamicHeightPolicy';
 import { heightContractOf } from './contracts';
+import { roundUpToGridRow } from './gridRowFill';
 import { listviewRowCount } from './listviewHeight';
 import { resolveWidgetVisibility } from './visibility';
 
@@ -205,7 +206,8 @@ export const createModuleScope = (state, moduleId, currentLayout) => {
     const sizesToContent = fitsContentInView(typeOf(id), properties) || contractOf(id)?.followsExpansion === true;
     if (!sizesToContent || !(renderedLayout?.height > 0)) return savedHeight(id);
     if (isEdited && !isVisible(id, contextIndices)) return savedHeight(id);
-    return renderedLayout.height;
+    // Content decides it, so it takes whole grid rows (D9): its box is filled to match (gridRowFill.js).
+    return roundUpToGridRow(renderedLayout.height);
   };
 
   return {

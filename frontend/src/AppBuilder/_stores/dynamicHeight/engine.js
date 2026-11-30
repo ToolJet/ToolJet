@@ -1,3 +1,4 @@
+import { ui2RowFloor } from '@/AppBuilder/_helpers/dynamicHeightPolicy';
 import { getContentSlotId, resolveContainerHeight } from './containerHeight';
 import { resolveFlexContainerHeight } from './flexContainerHeight';
 import { getDynamicLayoutKey, normalizeLayoutContext } from './layoutKeys';
@@ -7,6 +8,7 @@ import { createArrangementCache } from './arrangement';
 import { createModuleScope } from './moduleScope';
 import { contentBottom, solveTops } from './solver';
 import { createWorkQueue } from './workQueue';
+import { toGridRows } from './gridRowFill';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Dynamic height engine: turns a batch of height changes into one
@@ -290,9 +292,14 @@ const createPass = (state, { measureWidth }) => {
     const { rowFit } = scope.contractOf(list);
     if (rowFit === 'host') return;
     const properties = scope.getResolvedComponent(list, outerContextOf(rowContext))?.properties;
-    const height = rowFit
+    const fitted = rowFit
       ? ui2RowHeight({ componentType: scope.typeOf(list), properties, contentBottom, anyHidden })
       : listviewRowHeight({ contentBottom, properties, savedHeight: scope.savedHeight(list) });
+    // Whole grid rows (D9), unless it is the row height the author set.
+    const setHeight = rowFit
+      ? ui2RowFloor(scope.typeOf(list), properties)
+      : (properties?.rowHeight ?? scope.savedHeight(list));
+    const height = toGridRows(fitted, setHeight);
     const rowKey = layoutKeyOf(scope, list, rowContext);
     heights.set(rowKey, height);
     if (temporaryLayouts[rowKey]?.height !== height) patch[rowKey] = { height };
@@ -340,7 +347,11 @@ const createPass = (state, { measureWidth }) => {
     } else {
       // A list whose own code draws its rows measures its own height, like a leaf.
       const sizedFromContent = contract && !contract.measured;
-      height = sizedFromContent ? containerHeight(scope, id, context, key) : leafHeight(scope, id, context, key);
+      // A container sized from its content takes whole grid rows (D9), unless it is at the height it was drawn at.
+      // A leaf's height is in whole rows already (moduleScope.knownHeight).
+      height = sizedFromContent
+        ? toGridRows(containerHeight(scope, id, context, key), scope.savedHeight(id))
+        : leafHeight(scope, id, context, key);
     }
     heights.set(key, height);
 

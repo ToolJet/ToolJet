@@ -184,7 +184,8 @@ describe('dynamic height: module scope', () => {
     });
 
     it('[DynamicHeight-SCOPE-015] follows an Accordion opening and closing, Dynamic height on or off', () => {
-      expect(scopeOf().knownHeight(ACCORDION, null, { height: 52 })).toBe(52);
+      // Drawn at 52 when closed: 60 in whole grid rows (D9).
+      expect(scopeOf().knownHeight(ACCORDION, null, { height: 52 })).toBe(60);
     });
 
     it('[DynamicHeight-SCOPE-026] is its drawn height while it is hidden in the editor, whatever it rendered', () => {

@@ -553,7 +553,8 @@ describe('dynamic height scheduler', () => {
       drawBox(`ele-${FLEX}`, 1288);
       scheduler.scheduleDynamicHeight({ id: FLEX });
       frames.next();
-      expect(temps()[FLEX]).toEqual({ top: 0, height: 50 + 8 + 50 + 30 });
+      // 50 + 8 + 50 + 30 = 138, in whole grid rows (D9).
+      expect(temps()[FLEX]).toEqual({ top: 0, height: 140 });
     });
 
     it('[DynamicHeight-SCHED-017] reads the box of that widget in that row and module only', () => {
