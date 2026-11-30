@@ -4,11 +4,12 @@ import { shallow } from 'zustand/shallow';
 import cx from 'classnames';
 import Tooltip from 'react-bootstrap/Tooltip';
 import './rightSidebarToggle.scss';
-import { Plus, PencilRuler, BookOpen } from 'lucide-react';
+import { Plus, PencilRuler, BookOpen, Code } from 'lucide-react';
 import { RIGHT_SIDE_BAR_TAB } from '@/AppBuilder/RightSideBar/rightSidebarConstants';
 import { useModuleContext } from '@/AppBuilder/_contexts/ModuleContext';
 import { SidebarItem } from './SidebarItem';
-import { useCodeMode, useStyleInspectorRail } from '@/AppBuilder/_helpers/codeModeHooks';
+import { useCodeMode, useCodePanelRail, useStyleInspectorRail } from '@/AppBuilder/_helpers/codeModeHooks';
+import { useExclusivePanel } from '@/AppBuilder/_helpers/exclusivePanels';
 
 const RightSidebarToggle = ({ darkMode = false }) => {
   const [isRightSidebarOpen, setRightSidebarOpen] = useStore(
@@ -26,6 +27,13 @@ const RightSidebarToggle = ({ darkMode = false }) => {
   // Code mode: the item is the style inspector's (open, pick, close), not Component properties.
   const styleInspectorRail = useStyleInspectorRail();
   const styleInspector = codeMode ? styleInspectorRail : null;
+  // Code mode: the Code item (shows and hides the Code panel) sits above the rail's other items.
+  const codePanelRail = useCodePanelRail();
+  const codePanel = codeMode ? codePanelRail : null;
+  // The right sidebar is one of the editor's right-side panels: opening it closes the others, and theirs close it.
+  useExclusivePanel('right-sidebar', isRightSidebarOpen, () =>
+    styleInspector?.close ? styleInspector.close() : setRightSidebarOpen(false)
+  );
 
   const handleToggle = (item) => {
     setActiveRightSideBarTab(item);
@@ -43,6 +51,28 @@ const RightSidebarToggle = ({ darkMode = false }) => {
       }`}
       data-cy="right-sidebar-inspector"
     >
+      {codePanel && (
+        <SidebarItem
+          selectedSidebarItem={codePanel.active}
+          onClick={codePanel.toggle}
+          darkMode={darkMode}
+          icon="code"
+          iconOnly
+          tip={codePanel.tip}
+          disabled={codePanel.disabled}
+          aria-label="Code"
+          aria-pressed={codePanel.active}
+          aria-keyshortcuts={codePanel.shortcut}
+          data-cy="editor-code-button"
+        >
+          <Code
+            width="16"
+            height="16"
+            className={codePanel.active ? 'tw-text-icon-accent' : 'tw-text-icon-strong'}
+            style={{ opacity: codePanel.disabled ? '0.5' : undefined }}
+          />
+        </SidebarItem>
+      )}
       {!codeMode && (
         <SidebarItem
           selectedSidebarItem={activeRightSideBarTab === RIGHT_SIDE_BAR_TAB.COMPONENTS}
