@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils';
 import { SearchInput } from '@/components/ui/Rocket/SearchInput/SearchInput';
 import { ROCKET_SCROLLBAR } from '@/components/ui/Rocket/scrollbar';
 import Tooltip from '@/components/ui/Rocket/Tooltip';
+import { Tag } from '@/components/ui/Rocket/Tag/Tag';
 import TruncatedText from '@/components/ui/Rocket/Tooltip/TruncatedText';
 import type { TjdbTable } from '../TooljetDatabaseContext';
 
@@ -13,9 +14,11 @@ export const TAB_STRIP_POPOVER_CLASS = 'tw-w-72 tw-gap-0 tw-p-0';
 interface PickerRowProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   icon: ReactNode;
   selected?: boolean;
+  /** After the label, outside its truncation (a tag). */
+  trailing?: ReactNode;
 }
 
-function PickerRow({ icon, selected = false, className, children, ...props }: PickerRowProps) {
+function PickerRow({ icon, selected = false, trailing, className, children, ...props }: PickerRowProps) {
   return (
     <button
       type="button"
@@ -38,6 +41,7 @@ function PickerRow({ icon, selected = false, className, children, ...props }: Pi
       <TruncatedText as="span" content={children} className="tw-min-w-0 tw-flex-1">
         {children}
       </TruncatedText>
+      {trailing}
     </button>
   );
 }
@@ -115,7 +119,8 @@ export interface OpenTabsListProps {
   onCloseAll: () => void;
 }
 
-// What is open, and the two bulk closes. "Close other tabs" has nothing to do with a single tab.
+// What is open, and the two bulk closes. "Close all except current" has nothing to do with a single tab; the Current tag
+// on the active row says which one it keeps.
 export function OpenTabsList({ tabs, activeId, onPick, onCloseOthers, onCloseAll }: OpenTabsListProps) {
   return (
     <>
@@ -132,7 +137,7 @@ export function OpenTabsList({ tabs, activeId, onPick, onCloseOthers, onCloseAll
             <PickerRow
               key={table.id}
               icon={<Table />}
-              selected={table.id === activeId}
+              trailing={table.id === activeId && <Tag variant="background">Current</Tag>}
               onClick={() => onPick(table)}
               data-cy={`open-tabs-${table.table_name}`}
             >
@@ -144,7 +149,7 @@ export function OpenTabsList({ tabs, activeId, onPick, onCloseOthers, onCloseAll
       <Divider />
       <div className="tw-flex tw-flex-col tw-gap-2 tw-p-2">
         <PickerRow icon={<X />} disabled={tabs.length < 2} onClick={onCloseOthers} data-cy="close-other-tabs">
-          Close other tabs
+          Close all except current
         </PickerRow>
         <PickerRow icon={<X />} onClick={onCloseAll} data-cy="close-all-tabs">
           Close all tabs

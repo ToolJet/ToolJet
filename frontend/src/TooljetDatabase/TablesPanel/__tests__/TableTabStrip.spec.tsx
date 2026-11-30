@@ -230,17 +230,27 @@ describe('TableTabStrip | open tabs menu', () => {
     render(<Harness open={[ORDERS, USERS, INVOICES]} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Open tabs and tab actions' }));
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Close other tabs' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Close all except current' }));
 
     expect(screen.getAllByRole('tab')).toHaveLength(1);
     expect(screen.getByRole('tab', { name: 'orders' })).toBeInTheDocument();
+  });
+
+  it('tags only the active table as Current in the open-tabs menu', async () => {
+    render(<Harness open={[ORDERS, USERS, INVOICES]} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Open tabs and tab actions' }));
+
+    await screen.findByRole('button', { name: 'Close all except current' });
+    const list = document.querySelector<HTMLElement>('[data-cy="open-tabs-list"]') as HTMLElement;
+    expect(within(list).getAllByText('Current')).toHaveLength(1);
+    expect(within(list).getByText('Current').closest('button')).toHaveTextContent('orders');
   });
 
   it('cannot close other tabs when only one is open', async () => {
     render(<Harness open={[ORDERS]} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Open tabs and tab actions' }));
 
-    expect(await screen.findByRole('button', { name: 'Close other tabs' })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: 'Close all except current' })).toBeDisabled();
   });
 
   it('closes all tabs and leaves no table open', async () => {
@@ -347,13 +357,13 @@ describe('TableTabStrip | unsaved changes', () => {
     await waitFor(() => expect(activeTable()).toHaveTextContent('Invoices'));
   });
 
-  it('asks before the open-tabs menu closes every tab, but not for "Close other tabs"', async () => {
+  it('asks before the open-tabs menu closes every tab, but not for "Close all except current"', async () => {
     render(<Harness />);
     await screen.findByRole('tab', { name: 'orders' });
     markDirty();
 
     await userEvent.click(screen.getByRole('button', { name: 'Open tabs and tab actions' }));
-    await userEvent.click(await screen.findByRole('button', { name: 'Close other tabs' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Close all except current' }));
     expect(dialog()).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Open tabs and tab actions' }));
