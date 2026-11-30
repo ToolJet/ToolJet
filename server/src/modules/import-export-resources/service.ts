@@ -12,6 +12,7 @@ import { AUDIT_LOGS_REQUEST_CONTEXT_KEY } from '@modules/app/constants';
 import { AppsRepository } from '@modules/apps/repository';
 import { EntityManager } from 'typeorm';
 import { dbTransactionWrap } from '@helpers/database.helper';
+import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 
 interface ExportedJoinTable {
   from?: { name?: string };
@@ -199,6 +200,18 @@ export class ImportExportResourcesService {
     // Reject cross-org organization_id (tj-ee#5465).
     if (importResourcesDto.organization_id !== user.organizationId) {
       throw new ForbiddenException('Cannot import resources into a different organization.');
+    }
+
+    const { branchId } = importResourcesDto;
+    if (
+      branchId &&
+      !(await dbTransactionWrap(
+        (m: EntityManager) =>
+          m.count(WorkspaceBranch, { where: { id: branchId, organizationId: user.organizationId } }),
+        manager
+      ))
+    ) {
+      throw new BadRequestException('Branch not found in this workspace');
     }
 
     let tableNameMapping: Record<string, { id: string }> = {};
