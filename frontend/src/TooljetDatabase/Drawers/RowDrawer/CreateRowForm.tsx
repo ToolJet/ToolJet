@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { toast } from 'react-hot-toast';
+import { CornerDownLeft } from 'lucide-react';
 import { tooljetDatabaseService } from '@/_services/tooljetDatabase.service';
 import { DrawerShell } from '../TableDrawer/DrawerShell';
 import { useTooljetDatabaseContext } from '../../TooljetDatabaseContext';
@@ -58,7 +59,8 @@ export function CreateRowForm({ onCreate, onClose }: CreateRowFormProps) {
           {'   '}
         </span>
       )}
-      Shift + ⏎ Create row and add another
+      Shift + <CornerDownLeft aria-hidden className="tw-mx-0.5 tw-inline tw-size-3.5 tw-align-text-bottom" /> Create row and add
+      another
     </p>
   );
 
