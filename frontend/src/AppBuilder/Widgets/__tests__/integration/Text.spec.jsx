@@ -648,6 +648,25 @@ describe('Text: dynamic height', () => {
     }
   });
 
+  test('[Text-DH-003] with dynamic height on, a Text that fits its content draws exactly its drawn height', async () => {
+    // Break this catches: the section's minimum height ignoring the root's 1px top and bottom borders. The root
+    // then grows 2px past its drawn height, and dynamic height's whole grid rows turn those 2px into a whole extra
+    // row the moment Dynamic height is turned on. jsdom does no layout, so the arithmetic is asserted: the section's
+    // minimum is the root's less its 2px of borders.
+    widget.render({ properties: { text: binding('x'), dynamicHeight: binding('{{true}}') } });
+    await waitFor(() => expect(root()).not.toBeNull());
+    expect(root()).toHaveStyle({ minHeight: '36px', border: '1px solid' });
+    expect(section()).toHaveStyle({ minHeight: '34px' });
+
+    // Padding none: the root's minimum is the whole 40px box, and the section follows it.
+    widget.render({
+      properties: { text: binding('x'), dynamicHeight: binding('{{true}}') },
+      styles: { padding: binding('none') },
+    });
+    await waitFor(() => expect(root()).toHaveStyle({ minHeight: '40px' }));
+    expect(section()).toHaveStyle({ minHeight: '38px' });
+  });
+
   test('[Text-DH-002] turning dynamic height off releases its observers', async () => {
     // Break this catches: dropping the cleanup return from useHeightObserver
     // (useHeightObserver.jsx:74-78). Each toggle would leak a ResizeObserver and

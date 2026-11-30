@@ -136,6 +136,95 @@ describe('dynamic height', () => {
 
     await waitFor(() => expect(field().style.height).toBe('100%'));
   });
+
+  // Break this catches: the field growing to its exact content height. Dynamic height then places the widget in the
+  // next whole grid row and draws the rest as empty space under the field's border, a visible gap (D-04). Also: the
+  // space around the field read with the field at `auto`, where a side label's column can decide the box.
+  //
+  // jsdom lays nothing out (D-05), so the test gives the widget what a browser would measure: the content's scroll
+  // height, and a box (`.canvas-component`) as tall as the field plus a fixed space around it (label, padding,
+  // message), never shorter than `floor` (a side label's column). The widget is drawn 40px high: its field fits 36px
+  // of content.
+  describe('[TextArea-DYN-003] whole grid rows', () => {
+    const sizes = { content: 0, around: 37, floor: 0 };
+    const px = (element) => parseFloat(element.style.height) || 0;
+    let restore;
+
+    beforeEach(() => {
+      const offsetHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
+      Object.defineProperty(HTMLTextAreaElement.prototype, 'scrollHeight', {
+        configurable: true,
+        get: () => sizes.content,
+      });
+      Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+        configurable: true,
+        get() {
+          if (this.tagName === 'TEXTAREA') return px(this);
+          if (this.classList.contains('canvas-component')) {
+            return Math.max(sizes.floor, sizes.around + px(this.querySelector('textarea')));
+          }
+          return 0;
+        },
+      });
+      restore = () => {
+        delete HTMLTextAreaElement.prototype.scrollHeight;
+        Object.defineProperty(HTMLElement.prototype, 'offsetHeight', offsetHeight);
+      };
+    });
+    afterEach(() => restore());
+
+    // Sets the content height the browser would measure, then types so the widget sizes its field again.
+    const typeContent = async (contentHeight, value) => {
+      sizes.content = contentHeight;
+      await harness.act('setText', value);
+      await drain();
+    };
+    const boxHeight = () => Math.max(sizes.floor, sizes.around + px(field()));
+
+    test('[TextArea-DYN-003] grows and shrinks the field so the whole widget ends on a grid row', async () => {
+      Object.assign(sizes, { around: 37, floor: 0 });
+      harness.render({ properties: { value: binding('a'), dynamicHeight: binding('{{true}}') } });
+      await waitFor(() => expect(field()).toBeTruthy());
+
+      // 180 of content and 37 around it is 217: the field takes the rest of the 220 row.
+      await typeContent(180, 'grown');
+      expect(field().style.height).toBe('183px');
+      expect(boxHeight()).toBe(220);
+
+      // Shrinks back in whole rows: 120 + 37 = 157, so 160.
+      await typeContent(120, 'shorter');
+      expect(field().style.height).toBe('123px');
+
+      // Content that fits keeps the field at its drawn 36px at least, and still ends the widget on a row: 36 + 37 = 73.
+      await typeContent(10, 'short');
+      expect(field().style.height).toBe('43px');
+      expect(boxHeight()).toBe(80);
+    });
+
+    test('[TextArea-DYN-003] fits the row whatever space the label and padding take around the field', async () => {
+      // A label on top takes more room around the field than one on the side.
+      Object.assign(sizes, { around: 52, floor: 0 });
+      harness.render({ properties: { value: binding('a'), dynamicHeight: binding('{{true}}') } });
+      await waitFor(() => expect(field()).toBeTruthy());
+
+      await typeContent(180, 'grown');
+      // 180 + 52 = 232, so 240.
+      expect(field().style.height).toBe('188px');
+      expect(boxHeight()).toBe(240);
+    });
+
+    test('[TextArea-DYN-003] measures the space around the field with the field at its content height', async () => {
+      // A side label's column is 120 tall: with the field collapsed to `auto` it decides the box, and the space around
+      // the field would read as 120 rather than 37 (found in the D9 browser trial).
+      Object.assign(sizes, { around: 37, floor: 120 });
+      harness.render({ properties: { value: binding('a'), dynamicHeight: binding('{{true}}') } });
+      await waitFor(() => expect(field()).toBeTruthy());
+
+      await typeContent(180, 'grown');
+      expect(field().style.height).toBe('183px');
+      expect(boxHeight()).toBe(220);
+    });
+  });
 });
 
 describe('default value', () => {
