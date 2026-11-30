@@ -36,6 +36,6 @@ export function useRootAppsQueryOptions(appType: TAppType) {
 }
 
 // `index.tsx` and `GridView` both call this with the same params, so they share one cache entry and one request.
-export function useRootAppsQuery(appType: TAppType) {
-  return useQuery(useRootAppsQueryOptions(appType));
+export function useRootAppsQuery(appType: TAppType, { enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery({ ...useRootAppsQueryOptions(appType), enabled });
 }
