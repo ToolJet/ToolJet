@@ -49,6 +49,7 @@ import useStore from '@/AppBuilder/_stores/store';
 import useTransientStore from '@/AppBuilder/_stores/transientStore';
 import './Grid.css';
 import { useGroupedTargetsScrollHandler } from './hooks/useGroupedTargetsScrollHandler';
+import { useOutlinesFollowPlacement } from './hooks/useOutlinesFollowPlacement';
 import { useCanvasAutoScroll } from './hooks/useCanvasAutoScroll';
 import {
   NO_OF_GRIDS,
@@ -667,6 +668,8 @@ export default function Grid({ gridWidth, currentLayout, mainCanvasWidth }) {
   };
 
   useGroupedTargetsScrollHandler(groupedTargets, boxList, moveableRef);
+  // The selection outline follows a widget that dynamic height moves or grows.
+  useOutlinesFollowPlacement(moveableRef);
   if (mode !== 'edit') return null;
   return (
     <>

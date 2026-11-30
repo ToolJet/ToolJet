@@ -46,8 +46,8 @@ const isEdited = (state, moduleId) => state.modeStore?.modules?.[moduleId]?.curr
 
 // Whether the designer is dragging or resizing a widget, or a group of them. Passes wait until it is let go: the
 // editor draws what the pointer does, and a widget dragged over others would otherwise be chased by them, and one being
-// resized reports every size it passes through.
-const isMidGesture = (state) =>
+// resized reports every size it passes through. The selection outline waits too (useOutlinesFollowPlacement).
+export const isMidGesture = (state) =>
   !!(state.draggingComponentId || state.resizingComponentId || state.isGroupDragging || state.isGroupResizing);
 
 // The components of the page a module shows, read from a store snapshot (the store's own getter reads the live
