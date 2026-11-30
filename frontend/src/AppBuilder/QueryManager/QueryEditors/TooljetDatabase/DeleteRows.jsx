@@ -54,7 +54,7 @@ export const DeleteRows = React.memo(({ darkMode }) => {
           Filter
         </label>
 
-        <div className="field-container flex-grow-1  mb-2 col">
+        <div className="field-container flex-grow-1 mb-2 col d-flex flex-column custom-gap-8">
           {isEmpty(deleteRowsOptions?.where_filters || {}) && <NoCondition />}
           {!isEmpty(deleteRowsOptions?.where_filters || {}) &&
             Object.values(deleteRowsOptions?.where_filters || {}).map((filter) => (
@@ -77,7 +77,7 @@ export const DeleteRows = React.memo(({ darkMode }) => {
             onClick={() => {
               addNewFilterConditionPair();
             }}
-            className={isEmpty(deleteRowsOptions?.where_filters || {}) ? '' : 'mt-2'}
+            className="align-self-start"
           >
             Add Condition
           </RadixButton>

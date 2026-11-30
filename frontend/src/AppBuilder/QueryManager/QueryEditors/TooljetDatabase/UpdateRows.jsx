@@ -81,7 +81,7 @@ export const UpdateRows = React.memo(({ darkMode }) => {
           Filter
         </label>
 
-        <div className="field-container flex-grow-1 col d-flex custom-gap-6 flex-column">
+        <div className="field-container flex-grow-1 col d-flex custom-gap-8 flex-column">
           {isEmpty(updateRowsOptions?.where_filters || {}) && <NoCondition />}
           {!isEmpty(updateRowsOptions?.where_filters) &&
             Object.values(updateRowsOptions?.where_filters || {}).map((filter) => (

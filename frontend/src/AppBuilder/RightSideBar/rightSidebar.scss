@@ -30,6 +30,25 @@
   width: var(--query-right-panel-width, min(496px, calc(100vw - 54px))) !important;
 }
 
+// Draw the vertical divider over the query panel so horizontal dividers can meet it
+// without a border taking up space in the panel layout.
+.editor .editor-sidebar.right-panel-shell--query {
+  border-left: 0;
+
+  > .query-panel-resize-handle {
+    background: transparent;
+  }
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 1px;
+    background: var(--border-weak);
+    pointer-events: none;
+  }
+}
+
 // Grab zone on the query panel's left edge; dragging it widens the panel up to the left rail.
 .query-panel-resize-handle {
   position: absolute;
