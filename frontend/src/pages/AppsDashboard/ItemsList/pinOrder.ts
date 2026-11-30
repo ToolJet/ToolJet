@@ -16,7 +16,11 @@ export const canReorderPins = ({ searchQuery, currentPage, pinnedRowCount, pinne
   searchQuery.trim() === '' && currentPage === 1 && pinnedRowCount > 1 && pinnedRowCount === pinnedTotal;
 
 // Pinned rows lead the root page, so moving one reorders that prefix and leaves the rest as is.
-export function movePinnedItem(items: ListItem[], fromIndex: number, toIndex: number): ListItem[] {
+export function movePinnedItem<T extends Pick<ListItem, 'pinned'>>(
+  items: T[],
+  fromIndex: number,
+  toIndex: number
+): T[] {
   const pinned = items.filter((item) => item.pinned);
   const unpinned = items.filter((item) => !item.pinned);
   return [...arrayMove(pinned, fromIndex, toIndex), ...unpinned];
