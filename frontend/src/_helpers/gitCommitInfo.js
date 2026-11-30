@@ -30,3 +30,20 @@ export function commitFromBranch(branch) {
     at: pick(branch, 'workspacePullAt', 'workspace_pull_at'),
   };
 }
+
+/**
+ * Whether a version has content not yet in git: edited since its last push, or a feature-branch
+ * draft that was never pushed. Mirrors the server's app-list check (stampHasUncommittedChanges).
+ * Feature-branch drafts copied through createVersion keep isSynced=false but not the dirty flag.
+ * Unsynced default-branch drafts are left out: apps made before git sync was enabled are unsynced
+ * there too. Pull stubs are placeholders, not content.
+ */
+export function versionHasUncommittedChanges(version) {
+  if (!version) return false;
+  if (pick(version, 'hasUncommittedChanges', 'has_uncommitted_changes') === true) return true;
+  return (
+    pick(version, 'versionType', 'version_type') === 'branch' &&
+    pick(version, 'isSynced', 'is_synced') === false &&
+    pick(version, 'isStub', 'is_stub') !== true
+  );
+}

@@ -1,4 +1,4 @@
-import { commitFromBranch, commitFromVersion } from '../gitCommitInfo';
+import { commitFromBranch, commitFromVersion, versionHasUncommittedChanges } from '../gitCommitInfo';
 
 describe('commitFromVersion', () => {
   it('should read the camelCase fields the versions endpoint returns', () => {
@@ -53,5 +53,39 @@ describe('commitFromBranch', () => {
   it('should return null for a branch that has never been pulled', () => {
     expect(commitFromBranch({ name: 'feature/dashboard' })).toBeNull();
     expect(commitFromBranch(null)).toBeNull();
+  });
+});
+
+describe('versionHasUncommittedChanges', () => {
+  it('should be true when the draft carries the dirty flag', () => {
+    expect(versionHasUncommittedChanges({ versionType: 'version', isSynced: true, hasUncommittedChanges: true })).toBe(
+      true
+    );
+  });
+
+  // Feature-branch drafts copied through createVersion keep isSynced=false but not the flag.
+  it('should be true for a never-pushed feature-branch draft without the flag', () => {
+    expect(versionHasUncommittedChanges({ versionType: 'branch', isSynced: false, hasUncommittedChanges: false })).toBe(
+      true
+    );
+    expect(versionHasUncommittedChanges({ version_type: 'branch', is_synced: false })).toBe(true);
+  });
+
+  it('should be false for a pushed feature-branch draft with no edits', () => {
+    expect(versionHasUncommittedChanges({ versionType: 'branch', isSynced: true, hasUncommittedChanges: false })).toBe(
+      false
+    );
+  });
+
+  // Apps from before git sync was enabled are unsynced on the default branch; they must not all light up.
+  it('should be false for an unsynced default-branch draft', () => {
+    expect(
+      versionHasUncommittedChanges({ versionType: 'version', isSynced: false, hasUncommittedChanges: false })
+    ).toBe(false);
+  });
+
+  it('should be false for a pull stub and for no version', () => {
+    expect(versionHasUncommittedChanges({ versionType: 'branch', isSynced: false, isStub: true })).toBe(false);
+    expect(versionHasUncommittedChanges(null)).toBe(false);
   });
 });

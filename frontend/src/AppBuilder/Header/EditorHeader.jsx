@@ -12,7 +12,7 @@ import { useModuleContext } from '@/AppBuilder/_contexts/ModuleContext';
 import { BranchDropdown } from './BranchDropdown';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { GitCommitStatusTag } from '@/_ui/GitCommitStatusTag';
-import { commitFromVersion } from '@/_helpers/gitCommitInfo';
+import { commitFromVersion, versionHasUncommittedChanges } from '@/_helpers/gitCommitInfo';
 import './styles/style.scss';
 
 import SaveIndicator from './SaveIndicator';
@@ -170,7 +170,7 @@ export const EditorHeader = ({ darkMode, appType }) => {
                   {!isModuleEditor && <PreviewAndShareIcons />}
                   {showGitStatusTag && (
                     <GitCommitStatusTag
-                      hasUncommittedChanges={draftVersion?.hasUncommittedChanges === true}
+                      hasUncommittedChanges={versionHasUncommittedChanges(draftVersion)}
                       commit={commitFromVersion(draftVersion)}
                       darkMode={darkMode}
                     />
