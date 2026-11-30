@@ -266,3 +266,26 @@
 .dynamic-height-settling .moveable-box {
   transition: transform 150ms ease-out;
 }
+
+/* The minimum being set while a grown widget's bottom edge is dragged below its content (helpers/minimumGuide.js, D11). */
+.dynamic-height-minimum-guide {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: flex-end;
+  border-top: 1px dashed var(--border-accent-strong);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.dynamic-height-minimum-guide > span {
+  transform: translateY(-50%);
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--background-accent-strong);
+  color: var(--text-on-solid);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+}

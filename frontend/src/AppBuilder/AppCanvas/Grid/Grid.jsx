@@ -53,6 +53,7 @@ import { measureVisibleOutlines, useOutlinesFollowPlacement } from './hooks/useO
 import { landingTopFor, planGridDrop, planGridResize } from '@/AppBuilder/_stores/dynamicHeight/dropPlan';
 import { getDynamicLayoutKey } from '@/AppBuilder/_stores/dynamicHeight/layoutKeys';
 import { releaseResizedBox } from './helpers/releaseResizedBox';
+import { boxHeightWhileResizing, draggedHeight, hideMinimumGuide, showMinimumGuide } from './helpers/minimumGuide';
 import { cancelSettle, settleAfterDrop } from './helpers/settleAfterDrop';
 import { useCanvasAutoScroll } from './hooks/useCanvasAutoScroll';
 import {
@@ -130,6 +131,8 @@ export default function Grid({ gridWidth, currentLayout, mainCanvasWidth }) {
   const isPageMenuHidden = useStore((state) => state?.getPagesSidebarVisibility(moduleId), shallow);
   const groupedTargets = [...findHighestLevelofSelection().map((component) => '.ele-' + component.id)];
   const isGroupResizingRef = useRef(false);
+  // Where a resize started: the box's height and the pointer, so the dragged height follows the pointer (minimumGuide).
+  const resizeStartRef = useRef(null);
   const isGroupDraggingRef = useRef(false);
   const { scheduleFlexContainerDropTargetUpdate, cancelFlexContainerDropTargetUpdate, clearFlexContainerDropTarget } =
     useFlexContainerDropTarget({ moduleId });
@@ -805,6 +808,21 @@ export default function Grid({ gridWidth, currentLayout, mainCanvasWidth }) {
           if (e.width > 0) e.target.style.width = `${e.width}px`;
           if (e.height > 0) e.target.style.height = `${e.height}px`;
 
+          // The bottom edge of a widget that grew with its content, dragged below that content, sets its minimum
+          // (D3): the box stays at its content's height and a dashed line shows the minimum (D11), so nothing jumps
+          // on release.
+          if (e.direction[1] === 1 && e.height > 0) {
+            const grownTo = drawn.height > currentWidget.height ? drawn.height : null;
+            if (grownTo != null && resizeStartRef.current) {
+              const dragged = draggedHeight({ ...resizeStartRef.current, clientY: e.clientY });
+              resizeStartRef.current.dragged = dragged;
+              e.target.style.height = `${boxHeightWhileResizing({ dragged, grownTo })}px`;
+              // Drawn in the ghost: the box itself is hidden while it is resized (WidgetWrapper), the ghost shows it.
+              const guideHost = document.getElementById('moveable-ghost-widget') ?? e.target;
+              showMinimumGuide(guideHost, { minimum: dragged, content: grownTo });
+            }
+          }
+
           positionGhostElement(e.target, 'moveable-ghost-widget');
         }}
         onResizeStart={(e) => {
@@ -830,9 +848,14 @@ export default function Grid({ gridWidth, currentLayout, mainCanvasWidth }) {
           // While its edge is dragged the box is held at the dragged height: dynamic height ignores what it measures
           // (and draws no fill there) until the resize is saved and the box follows its content again.
           setDynamicHeightFrozen(e.target.id, true);
+          resizeStartRef.current = { startHeight: e.target.offsetHeight, startY: e.clientY, dragged: null };
           e.setMin([gridWidth, GRID_HEIGHT]);
         }}
         onResizeEnd={(e) => {
+          hideMinimumGuide(e.target);
+          hideMinimumGuide(document.getElementById('moveable-ghost-widget'));
+          const resizeStart = resizeStartRef.current;
+          resizeStartRef.current = null;
           // Measured again from the next frame on, once the box is back at its content's height (releaseResizedBox).
           setDynamicHeightFrozen(e.target.id, false);
           try {
@@ -870,7 +893,8 @@ export default function Grid({ gridWidth, currentLayout, mainCanvasWidth }) {
 
             const height = gridResizeEndHeight({
               direction: directions,
-              lastHeight: e?.lastEvent?.height,
+              // Where the pointer took the bottom edge, when the box was held at its content (minimumGuide).
+              lastHeight: resizeStart?.dragged ?? e?.lastEvent?.height,
               currentHeight: currentWidget?.height,
               topAlignmentAddedHeight,
               gridHeight: GRID_HEIGHT,
