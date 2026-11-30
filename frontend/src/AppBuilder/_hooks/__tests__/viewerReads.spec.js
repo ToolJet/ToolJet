@@ -24,7 +24,7 @@ describe('the reads a viewer makes after its app definition', () => {
     createViewerReads({ early: true, ...ids });
     expect(appEnvironmentService.getEnvironment).toHaveBeenCalledWith('env-1', { slug: 'crm' });
     expect(orgEnvironmentConstantService.getConstantsFromEnvironment).toHaveBeenCalledWith('env-1');
-    expect(dataqueryService.getAll).toHaveBeenCalledWith('ver-1', 'view');
+    expect(dataqueryService.getAll).toHaveBeenCalledWith('ver-1', 'view', undefined);
   });
 
   it('answers each read from the one already started', async () => {
@@ -44,7 +44,7 @@ describe('the reads a viewer makes after its app definition', () => {
     await reads.constants('env-2');
     await reads.queries('ver-2', 'view');
     expect(orgEnvironmentConstantService.getConstantsFromEnvironment).toHaveBeenLastCalledWith('env-2');
-    expect(dataqueryService.getAll).toHaveBeenLastCalledWith('ver-2', 'view');
+    expect(dataqueryService.getAll).toHaveBeenLastCalledWith('ver-2', 'view', undefined);
   });
 
   it('starts nothing early otherwise, and reads each when asked', async () => {
@@ -53,7 +53,16 @@ describe('the reads a viewer makes after its app definition', () => {
     expect(orgEnvironmentConstantService.getConstantsFromEnvironment).not.toHaveBeenCalled();
     expect(dataqueryService.getAll).not.toHaveBeenCalled();
     await reads.queries('ver-1', 'view');
-    expect(dataqueryService.getAll).toHaveBeenCalledWith('ver-1', 'view');
+    expect(dataqueryService.getAll).toHaveBeenCalledWith('ver-1', 'view', undefined);
+  });
+
+  // The early query read started before View as was threaded through, so a preview loaded the Builder's queries.
+  it('sends the View as choice with the early query read and with a fresh one', async () => {
+    const viewAsTarget = { kind: 'group', id: 'g-1', label: 'Sales' };
+    const reads = createViewerReads({ early: true, ...ids, viewAsTarget });
+    expect(dataqueryService.getAll).toHaveBeenCalledWith('ver-1', 'view', viewAsTarget);
+    await reads.queries('ver-2', 'view');
+    expect(dataqueryService.getAll).toHaveBeenLastCalledWith('ver-2', 'view', viewAsTarget);
   });
 
   it('fails a read where it is used, never before', async () => {

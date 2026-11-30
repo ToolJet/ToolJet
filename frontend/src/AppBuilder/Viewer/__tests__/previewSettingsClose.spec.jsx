@@ -3,7 +3,14 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import PreviewSettings from '../PreviewSettings';
 
 jest.mock('@/AppBuilder/_stores/store', () => {
-  const state = { setShowUndoRedoBtn: () => {}, editingVersion: null, selectedVersion: null };
+  const state = {
+    setShowUndoRedoBtn: () => {},
+    editingVersion: null,
+    selectedVersion: null,
+    // Read by the View as chip in the preview bar.
+    appStore: { modules: { canvas: {} } },
+    viewAs: null,
+  };
   const useStore = (select) => select(state);
   useStore.getState = () => state;
   return { __esModule: true, default: useStore };
@@ -31,6 +38,24 @@ describe('Preview settings', () => {
       await waitFor(() => expect(screen.queryByText('Preview settings')).toBeNull());
     } finally {
       frame.remove();
+    }
+  });
+
+  // QA 2026-11-30: in the mobile layout, picking someone in View as made the drawer jerk. The bar's Navbar parts were
+  // inline `as` components, a new type on every render, so each re-render remounted the drawer and replayed its slide.
+  it('keep the mobile bar mounted across re-renders', () => {
+    // The drawer reads breakpoints through matchMedia, which jsdom lacks.
+    window.matchMedia = (media) => ({ matches: false, media, addListener() {}, removeListener() {} });
+    try {
+      const { rerender } = render(<PreviewSettings isMobileLayout showHeader darkMode={false} />);
+      const bar = document.querySelector('.released-version-no-header-mbl-preview');
+
+      rerender(<PreviewSettings isMobileLayout showHeader darkMode={false} />);
+
+      expect(bar).not.toBeNull();
+      expect(document.querySelector('.released-version-no-header-mbl-preview')).toBe(bar);
+    } finally {
+      delete window.matchMedia;
     }
   });
 });

@@ -15,12 +15,13 @@ const unwrap = async (settled) => {
 // The environment, constants and queries a viewer reads after its app definition. With `early` (it already knows the
 // environment and version), all three start at once, alongside the definition, instead of one after another after
 // it. Each is used only if the definition asks for the same environment or version; otherwise it is read afresh.
-export const createViewerReads = ({ early, environmentId, versionId, slug, mode }) => {
+// viewAsTarget: the View as choice, if any. Both query reads send it, so an early read is not made as the Builder.
+export const createViewerReads = ({ early, environmentId, versionId, slug, mode, viewAsTarget }) => {
   const started = early
     ? {
         environment: settle(appEnvironmentService.getEnvironment(environmentId, { slug })),
         constants: settle(orgEnvironmentConstantService.getConstantsFromEnvironment(environmentId)),
-        queries: settle(dataqueryService.getAll(versionId, mode)),
+        queries: settle(dataqueryService.getAll(versionId, mode, viewAsTarget)),
       }
     : null;
   return {
@@ -35,6 +36,6 @@ export const createViewerReads = ({ early, environmentId, versionId, slug, mode 
     queries: (id, readMode) =>
       started && id === versionId && readMode === mode
         ? unwrap(started.queries)
-        : dataqueryService.getAll(id, readMode),
+        : dataqueryService.getAll(id, readMode, viewAsTarget),
   };
 };

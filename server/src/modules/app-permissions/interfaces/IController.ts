@@ -1,9 +1,9 @@
 import { User } from '@entities/user.entity';
 import { Response } from 'express';
-import { CreatePermissionDto } from '../dto';
+import { CreatePermissionDto, FetchAppPermissionUsersQueryDto } from '../dto';
 
 export interface IAppPermissionsController {
-  fetchUsers(user: User, appId: string, response: Response): Promise<any>;
+  fetchUsers(user: User, appId: string, response: Response, query: FetchAppPermissionUsersQueryDto): Promise<any>;
 
   fetchUserGroups(user: User, appId: string, response: Response): Promise<any>;
 
