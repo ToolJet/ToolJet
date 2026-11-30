@@ -867,8 +867,9 @@ export const tableConfig = {
       addNewRowIn: { value: 'table' },
       allowAddingMultipleRows: { value: '{{true}}' },
       showRefreshButton: { value: '{{false}}' },
-      // only here, not in the server copy: its defaults are merged into saved Tables on load
-      showRecordCount: { value: '{{true}}' },
+      // showRecordCount is deliberately absent: the server merges these defaults into saved Tables on
+      // load, and a Table with no value must keep following pagination. New Tables get it on drop
+      // (addNewWidgetToTheEditor).
       allowSelection: { value: '{{true}}' },
       visibility: { value: '{{true}}' },
 

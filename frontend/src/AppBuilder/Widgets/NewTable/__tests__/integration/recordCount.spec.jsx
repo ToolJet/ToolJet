@@ -5,10 +5,12 @@
 import { screen } from '@testing-library/react';
 import { createWidgetHarness, binding } from '../../../__tests__/integration/widgetHarness';
 import { componentTypeDefinitionMap } from '@/AppBuilder/WidgetManager/componentTypes';
+import { NEW_WIDGET_PROPERTY_DEFAULTS } from '@/AppBuilder/AppCanvas/appCanvasConstants';
 
-// Seeded by hand so a spec can leave showRecordCount out completely, as in an app saved before it existed
-const { showRecordCount: newTableShowRecordCount, ...savedBeforeProperty } =
-  componentTypeDefinitionMap.Table.definition.properties;
+// The shared definition has no showRecordCount (see Table-RECCOUNT-009), so it seeds a Table saved before it existed
+const savedBeforeProperty = componentTypeDefinitionMap.Table.definition.properties;
+// what a Table dropped on the canvas gets (addNewWidgetToTheEditor)
+const newTableShowRecordCount = NEW_WIDGET_PROPERTY_DEFAULTS.Table.showRecordCount;
 
 const widget = createWidgetHarness({
   componentType: 'Table',
@@ -96,5 +98,12 @@ describe('Table-RECCOUNT Show record count set by the builder', () => {
   test('Table-RECCOUNT-008 a new Table shows the count', async () => {
     await renderTable({ showRecordCount: newTableShowRecordCount });
     expect(count()).toHaveTextContent('3 Records');
+  });
+
+  // The server merges definition defaults into saved Tables on load, so a default here would turn the
+  // count on for every Table saved before the property existed.
+  test('Table-RECCOUNT-009 the shared definition leaves showRecordCount unset', () => {
+    expect(componentTypeDefinitionMap.Table.definition.properties).not.toHaveProperty('showRecordCount');
+    expect(newTableShowRecordCount).toEqual({ value: '{{true}}' });
   });
 });

@@ -92,3 +92,10 @@ export const PAGE_CANVAS_HEADER_FOOTER_PADDING = 5;
 
 // Progress widgets whose label property is seeded with the widget's own value binding on drop.
 export const PROGRESS_LABEL_KEYS = { CircularProgressBar: 'text', ProgressBar: 'label' };
+
+// Property values set only when a widget is dropped on the canvas. They stay out of the shared widget
+// definition because the server merges definition defaults into saved components on load: a Table saved
+// before "Show record count" existed has no value and must keep showing its count only with pagination.
+export const NEW_WIDGET_PROPERTY_DEFAULTS = {
+  Table: { showRecordCount: { value: '{{true}}' } },
+};
