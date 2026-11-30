@@ -168,4 +168,68 @@ describe('ComponentsController | components and the build mode', () => {
       expect(row.flag).toBe('{{true}}');
     });
   });
+
+  describe('POST /api/v2/resources/clone | an app made before the build modes were kept apart', () => {
+    // Older builds let code into a visual app beside its visual components. ReconcileCodeModeBuildMode switched such
+    // apps to Code mode and left the visual components in place.
+    let appId: string;
+    let textId: string;
+
+    beforeAll(async () => {
+      let version: AppVersion;
+      ({ appId, version } = await seedApp('code-page-mixed', 'visual'));
+      const rootId = uuidv4();
+      textId = uuidv4();
+      expect((await create(appId, version, rootId, rootComponent({ codePage: { value: '{{false}}' } }))).status).toBe(
+        201
+      );
+      const text = { ...rootComponent({}), type: 'Text', properties: { text: { value: 'Shipping cut-off: 4 pm' } } };
+      expect((await create(appId, version, textId, text)).status).toBe(201);
+      const { manager } = getDefaultDataSource();
+      await manager.query(
+        `UPDATE components SET properties = jsonb_set(properties::jsonb, '{codePage}', '{"value": "{{true}}"}')::json
+          WHERE id = $1`,
+        [rootId]
+      );
+      await manager.query(
+        `INSERT INTO event_handlers (name, index, event, app_version_id, source_id, target)
+         VALUES ('onClick', 0, '{"eventId": "onClick", "actionId": "show-alert"}', $1, $2, 'component')`,
+        [version.id, textId]
+      );
+      await manager.query("UPDATE apps SET build_mode = 'code' WHERE id = $1", [appId]);
+    });
+
+    it('should clone it as a Code mode app that keeps its code page and drops the visual components and their events', async () => {
+      const res = await asAdmin(
+        agent()
+          .post('/api/v2/resources/clone')
+          .send({ app: [{ id: appId, name: 'Warehouse orders copy' }], organization_id: workspaceId })
+      );
+      expect(res.status).toBe(201);
+
+      const cloneId = res.body.imports.app[0].id;
+      const { manager } = getDefaultDataSource();
+      const [clone] = await manager.query('SELECT build_mode FROM apps WHERE id = $1', [cloneId]);
+      const components = await manager.query(
+        `SELECT c.type, c.properties::json -> 'codePage' ->> 'value' AS flag
+           FROM components c
+           JOIN pages p ON p.id = c.page_id
+           JOIN app_versions v ON v.id = p.app_version_id
+          WHERE v.app_id = $1`,
+        [cloneId]
+      );
+      const [{ events }] = await manager.query(
+        `SELECT count(*)::int AS events FROM event_handlers e
+           JOIN app_versions v ON v.id = e.app_version_id
+          WHERE v.app_id = $1 AND e.target = 'component'`,
+        [cloneId]
+      );
+
+      expect(clone.build_mode).toBe('code');
+      expect(components).toEqual([{ type: 'LibraryComponent', flag: '{{true}}' }]);
+      expect(events).toBe(0);
+      // The app it was cloned from is left as it was.
+      expect(await componentCount(textId)).toBe(1);
+    });
+  });
 });

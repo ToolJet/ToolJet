@@ -1720,8 +1720,8 @@ export class AppImportExportService {
   /*
     Settles an imported app's build mode. An app with a code page is a Code mode app whatever its file says: a file
     exported before apps had a build mode carries the code page alone. A Code mode app holds nothing but its code
-    pages' roots, so a file that mixes them with visual components is refused (ComponentsService.assertFitsBuildMode
-    keeps the same rule for later writes). App security and the editor can then go by apps.build_mode.
+    pages' roots, so visual components in such a file are dropped (ComponentsService.assertFitsBuildMode keeps the same
+    rule for later writes). App security and the editor can then go by apps.build_mode.
     Reads the app's root pack and library components as text and parses them here: a NUL in one would fail a JSON
     operator in SQL.
   */
@@ -1745,23 +1745,26 @@ export class AppImportExportService {
       }
     };
     const candidates = roots.map((root) => ({ id: root.id, type: root.type, properties: parse(root.properties) }));
-    const codePages = candidates.filter(isCodePageRoot).length;
-    if (app?.build_mode !== 'code' && !codePages) return;
+    const codePages = candidates.filter(isCodePageRoot).map((root) => root.id);
+    if (app?.build_mode !== 'code' && !codePages.length) return;
 
-    // Anything that is not a top-level pack or library component is visual; so is such a root without `codePage`.
-    const [{ others }] = await manager.query(
-      `SELECT EXISTS (
-         SELECT 1 FROM components c
-           JOIN pages p ON p.id = c.page_id
-           JOIN app_versions v ON v.id = p.app_version_id
-          WHERE v.app_id = $1
-            AND (c.type NOT IN ('LibraryComponent', 'PackComponent') OR (c.parent IS NOT NULL AND c.parent <> ''))
-       ) AS others`,
-      [appId]
+    // A Code mode app holds only its code pages. One made before the two modes were kept apart can hold visual
+    // components too (anything else, a code page's children included); they are dropped, so the app imports, clones
+    // and pulls as the Code mode app it is. Layouts and component permissions go with them by cascade.
+    const visual: { id: string }[] = await manager.query(
+      `SELECT c.id FROM components c
+         JOIN pages p ON p.id = c.page_id
+         JOIN app_versions v ON v.id = p.app_version_id
+        WHERE v.app_id = $1
+          AND c.id <> ALL($2::uuid[])`,
+      [appId, codePages]
     );
-    if (others || codePages < candidates.length) {
-      throw new BadRequestException(
-        'This app mixes code with visual components, so it cannot be imported. A Code mode app holds only its code, and a visual app holds no code.'
+    if (visual.length) {
+      const ids = visual.map((row) => row.id);
+      await manager.query('DELETE FROM event_handlers WHERE source_id = ANY($1::text[])', [ids]);
+      await manager.query('DELETE FROM components WHERE id = ANY($1::uuid[])', [ids]);
+      this.transactionLogger.warn(
+        `[app-import] Dropped ${ids.length} visual component(s) from Code mode app ${appId}, which holds only its code.`
       );
     }
     if (app?.build_mode !== 'code') await manager.update(App, { id: appId }, { buildMode: 'code' });
