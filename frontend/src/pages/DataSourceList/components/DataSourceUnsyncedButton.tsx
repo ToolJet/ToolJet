@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import { RefreshCcw } from 'lucide-react';
 
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
@@ -27,14 +26,12 @@ interface DataSourceUnsyncedButtonProps {
 
 // Same rule and push flow as the old data sources page (modules/dataSources/components/LIstItem).
 export default function DataSourceUnsyncedButton({ dataSource }: DataSourceUnsyncedButtonProps) {
-  const queryClient = useQueryClient();
   const [isPushModalOpen, setIsPushModalOpen] = useState(false);
 
   const currentBranch = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => state.currentBranch);
   const isGitSyncConfigured = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => state.isGitSyncConfigured);
 
   const isOnDefaultBranch = !!(currentBranch?.is_default || currentBranch?.isDefault);
-  // Strict `false`: a missing `is_synced` (list API not sending it yet) means unknown, not unsynced.
   const isUnsynced = isGitSyncConfigured && !!currentBranch && isOnDefaultBranch && dataSource.is_synced === false;
 
   if (!isUnsynced || !PushAppsModal) return null;
@@ -57,10 +54,7 @@ export default function DataSourceUnsyncedButton({ dataSource }: DataSourceUnsyn
         onClose={() => setIsPushModalOpen(false)}
         resourceType="datasource"
         resourceName={dataSource.name}
-        onSuccess={() => {
-          setIsPushModalOpen(false);
-          queryClient.invalidateQueries({ queryKey: ['dataSourcesV2'] });
-        }}
+        onSuccess={() => setIsPushModalOpen(false)}
       />
     </>
   );

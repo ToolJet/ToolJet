@@ -94,7 +94,7 @@ export default function DataSourceBulkDeleteDialog({
           <p data-cy="modal-message" className="tw-mb-0 tw-font-body-default tw-text-text-default">
             {kind === 'folder'
               ? `You are about to delete ${selectedRowIds.length} ${pluralize(selectedRowIds.length, noun)}. Their datasources will move out of the folders and won't be deleted.`
-              : `You are about to delete ${selectedRowIds.length} ${pluralize(selectedRowIds.length, noun)}. This action cannot be undone and may break apps that use them.`}
+              : `You are about to delete ${selectedRowIds.length} ${pluralize(selectedRowIds.length, noun)}. This action cannot be undone. Are you sure you want to proceed?`}
           </p>
         </div>
       )}

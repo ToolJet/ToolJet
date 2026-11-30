@@ -67,6 +67,58 @@ export function useDeleteDataSourceFolder() {
   });
 }
 
+// Single delete through the v1 endpoint (branch id appended by the service); the dialog has already checked for dependent queries.
+export function useDeleteDataSource() {
+  const queryClient = useQueryClient();
+
+  return useMutation<unknown, ServiceRejection, { dataSourceId: string }>({
+    mutationFn: ({ dataSourceId }) => globalDatasourceService.deleteDataSource(dataSourceId),
+    onError: (error) => {
+      toast.error(error?.error || 'Could not delete the datasource.');
+    },
+    onSuccess: () => {
+      toast.success('Data Source Deleted');
+      queryClient.invalidateQueries({ queryKey: DATA_SOURCES_QUERY_KEY });
+    },
+  });
+}
+
+// Folder membership changes also stale the folder picker's options (they list each folder's contents).
+const FOLDER_OPTIONS_QUERY_KEY = ['dataSourceFolders'];
+
+// v1 add-to-folder: idempotent, and the backend moves the data source if it is already in another folder.
+export function useMoveDataSourceToFolder() {
+  const queryClient = useQueryClient();
+
+  return useMutation<unknown, ServiceRejection, { dataSourceId: string; folderId: string }>({
+    mutationFn: ({ dataSourceId, folderId }) => dataSourceFolderService.addToFolder(dataSourceId, folderId),
+    onError: (error) => {
+      toast.error(error?.error || 'Could not move the datasource to the folder.');
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: DATA_SOURCES_QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: FOLDER_OPTIONS_QUERY_KEY });
+    },
+  });
+}
+
+// v1 remove-from-folder: the data source becomes a stray one on this branch.
+export function useRemoveDataSourceFromFolder() {
+  const queryClient = useQueryClient();
+
+  return useMutation<unknown, ServiceRejection, { dataSourceId: string; folderId: string }>({
+    mutationFn: ({ dataSourceId, folderId }) => dataSourceFolderService.removeFromFolder(dataSourceId, folderId),
+    onError: (error) => {
+      toast.error(error?.error || 'Could not remove the datasource from the folder.');
+    },
+    onSuccess: () => {
+      toast.success('Datasource removed from folder.');
+      queryClient.invalidateQueries({ queryKey: DATA_SOURCES_QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: FOLDER_OPTIONS_QUERY_KEY });
+    },
+  });
+}
+
 const showPinError = (error: ServiceRejection) => {
   toast.error(error?.error || 'Something went wrong. Please try again.');
 };

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ExpandedState, Row } from '@tanstack/react-table';
 import { Database, SearchX } from 'lucide-react';
 
@@ -7,6 +7,15 @@ import { Button } from '@/components/ui/Button/Button';
 import { Separator } from '@/components/ui/Rocket/Separator/Separator';
 import Layout from '@/_ui/Layout';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
+import { subscribeLiveNotifications } from '@/_stores/notificationsStore';
+import {
+  canCreateDataSource,
+  canDeleteDataSource,
+  canReadDataSource,
+  canUpdateDataSource,
+} from '@/_helpers/global-datasources';
+import { useDataSourceAccessGuard } from '@/_hooks/useDataSourceAccessGuard';
+import { fetchAndSetWindowTitle, pageTitles } from '@white-label/whiteLabelling';
 import type { IWorkspaceBranchesStore } from '@/_stores/types/workspaceBranchesStore';
 import { useHeaderSearchConfig } from '@/_hooks/useHeaderSearchConfig';
 import { dataSourcesQueryOptions } from '@/_services/globalDatasource.queries';
@@ -14,10 +23,12 @@ import type { DataSourceListItem } from '@/_services/types/globalDatasource.type
 import { useDataSourcesDashboardStore } from '@/_stores/dataSourcesDashboardStore';
 import { useSearchStore } from '@/_stores/searchStore';
 import Tooltip from '@/components/ui/Rocket/Tooltip';
+import { DOCKED_SEPARATOR_CLASS } from '@/pages/components/DataTable/constants';
 import { DataTable } from '@/pages/components/DataTable/DataTable';
 import PageFooter from '@/pages/components/PageFooter';
 import PageHeader from '@/pages/components/PageHeader';
 import EmptyState from '@/pages/components/EmptyState';
+import WorkspaceLockedBanner from '@/_ui/WorkspaceLockedBanner';
 import { ROOT_PAGE_SIZE } from '@/pages/AppsDashboard/helper';
 
 import { dataSourceColumns, getDataSourceRowId } from './columns';
@@ -26,7 +37,7 @@ import { useDataSourceRowSelection } from './hooks/useDataSourceRowSelection';
 import { countPageRowsOfKind, getSelectedKind } from './selection';
 import AddNewMenu from './components/AddNewMenu';
 import DataSourceSelectionBar from './components/DataSourceSelectionBar';
-import FolderActionsDialog from './components/FolderActionsDialog';
+import Dialogs from './Dialogs';
 import FolderChildren from './FolderChildren';
 import SortableDataSourceRow from './SortableDataSourceRow';
 
@@ -56,12 +67,44 @@ export default function DataSourceList({ darkMode, switchDarkMode }: TDataSource
   const search = useSearchStore((state) => state.debouncedSearchQuery);
   const branchId = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => state.activeBranchId);
   const isSearching = search !== '';
-  const isFolderDialogOpen = useDataSourcesDashboardStore((state) => Boolean(state.folderDialogState.type));
+
+  const queryClient = useQueryClient();
+  // Same gate as the detail page: a user with no data source permission is sent home.
+  useDataSourceAccessGuard(
+    Boolean(canReadDataSource() || canUpdateDataSource() || canCreateDataSource() || canDeleteDataSource())
+  );
+
+  useEffect(() => {
+    fetchAndSetWindowTitle({ page: pageTitles.DATA_SOURCES });
+  }, []);
+
+  // A git pull only enqueues a job and keeps the same branch id, so refetch when its completion notification arrives.
+  useEffect(() => {
+    const unsubscribe = subscribeLiveNotifications(
+      (n: { type?: string; metadata?: { source?: string; action?: string } }) => {
+        const meta = n?.metadata;
+
+        if (n?.type !== 'success' || meta?.source !== 'git-sync' || meta.action !== 'git-pull-branch') return;
+
+        queryClient.invalidateQueries({ queryKey: ['dataSourcesV2'] });
+        queryClient.invalidateQueries({ queryKey: ['dataSourceFolders'] });
+      }
+    );
+
+    return () => {
+      unsubscribe();
+    };
+  }, [queryClient]);
 
   // A new search or branch starts from the first page.
   useEffect(() => {
     setCurrentPage(1);
   }, [search, branchId]);
+
+  // A search can drop folders from the page, so open folders collapse.
+  useEffect(() => {
+    setExpanded({});
+  }, [search]);
 
   const rootQueryOptions = dataSourcesQueryOptions({ pageNo: currentPage, pageSize: ROOT_PAGE_SIZE, search, branchId });
   const { data, isLoading } = useQuery(rootQueryOptions);
@@ -101,11 +144,8 @@ export default function DataSourceList({ darkMode, switchDarkMode }: TDataSource
     }
   }, [isLoading, currentPage, items.length, totalCount]);
 
-  // Search results are flat, so folders only expand while browsing.
-  const getRowCanExpand = useCallback(
-    (row: Row<DataSourceListItem>) => !isSearching && row.original.kind === 'folder',
-    [isSearching]
-  );
+  // Search results still list the matching folders, so they expand too (to all their data sources).
+  const getRowCanExpand = useCallback((row: Row<DataSourceListItem>) => row.original.kind === 'folder', []);
 
   return (
     <Layout
@@ -115,6 +155,8 @@ export default function DataSourceList({ darkMode, switchDarkMode }: TDataSource
       darkMode={darkMode}
       switchDarkMode={switchDarkMode}
     >
+      <WorkspaceLockedBanner showNewBanner pageContext="data sources" />
+
       <main className="tw-flex tw-min-h-0 tw-flex-1 tw-flex-col tw-gap-4 tw-pt-10">
         <PageHeader
           title="Data sources"
@@ -182,7 +224,7 @@ export default function DataSourceList({ darkMode, switchDarkMode }: TDataSource
               // Pinned rows come first, so the divider goes after the last one (and its open children).
               renderRowSeparator={(row, nextRow) =>
                 row.original.pinned && nextRow && !nextRow.original.pinned ? (
-                  <Separator decorative className="tw-my-2" />
+                  <Separator decorative className={DOCKED_SEPARATOR_CLASS} />
                 ) : null
               }
               overlay={
@@ -221,7 +263,7 @@ export default function DataSourceList({ darkMode, switchDarkMode }: TDataSource
           </>
         )}
       </main>
-      {isFolderDialogOpen && <FolderActionsDialog open={isFolderDialogOpen} />}
+      <Dialogs />
     </Layout>
   );
 }

@@ -1,16 +1,19 @@
 import React from 'react';
 import type { Row } from '@tanstack/react-table';
-import { ChevronDown, ChevronRight, Folder, FolderOpen } from 'lucide-react';
+import { ChevronDown, ChevronRight, Folder, FolderOpen, TriangleAlert } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 import { getSvgIcon } from '@/_helpers/appUtils';
 import { decodeEntities } from '@/_helpers/utils';
+import Tooltip from '@/components/ui/Rocket/Tooltip';
 import TruncatedText from '@/components/ui/Rocket/Tooltip/TruncatedText';
 
 import DataSourcePinButton from './components/DataSourcePinButton';
 import DataSourceUnsyncedButton from './components/DataSourceUnsyncedButton';
 import DataSourceRowActions, { REVEAL_ON_ROW_HOVER_CLASS } from './DataSourceRowActions';
 import type { DataSourceListItem } from '@/_services/types/globalDatasource.types';
+
+const DUMMY_LABEL = 'Undefined data source';
 
 const ICON_SLOT_CLASS = 'tw-flex tw-size-5 tw-shrink-0 tw-items-center tw-justify-center';
 
@@ -26,7 +29,13 @@ export default function DataSourceNameCell({ row, depth }: DataSourceNameCellPro
   const FolderIcon = isExpanded ? FolderOpen : Folder;
   const ChevronIcon = isExpanded ? ChevronDown : ChevronRight;
 
-  const dsName = decodeEntities(item.name);
+  // A dummy is a placeholder for a data source that exists in git but isn't pulled onto this branch yet.
+  const isDummy = item.kind === 'data_source' && item.is_dummy;
+  const dsName = isDummy ? DUMMY_LABEL : decodeEntities(item.name);
+  const dummyMessage =
+    item.kind === 'data_source' && item.co_relation_id
+      ? `Data source #${item.co_relation_id} is missing, pull from git to resolve this`
+      : 'Data source is missing, pull from git to resolve this';
 
   return (
     <div className={cn('tw-flex tw-w-full tw-min-w-0 tw-items-center', depth > 0 && 'tw-pl-6')}>
@@ -59,6 +68,13 @@ export default function DataSourceNameCell({ row, depth }: DataSourceNameCellPro
       </TruncatedText>
       {/* Status buttons trail the name, pin first (as in the apps list). */}
       <div className="tw-flex tw-shrink-0 tw-items-center tw-gap-1 tw-pl-2">
+        {isDummy && (
+          <Tooltip arrow content={dummyMessage}>
+            <span className="tw-flex tw-items-center" data-cy="dummy-ds-warning-icon">
+              <TriangleAlert size={14} className="tw-text-[var(--icon-warning)]" />
+            </span>
+          </Tooltip>
+        )}
         {/* Pinned items show the pin at rest; others reveal it with the rest of the row actions. */}
         <DataSourcePinButton item={item} className={cn(!item.pinned && `tw-hidden ${REVEAL_ON_ROW_HOVER_CLASS}`)} />
         {item.kind === 'data_source' && <DataSourceUnsyncedButton dataSource={item} />}

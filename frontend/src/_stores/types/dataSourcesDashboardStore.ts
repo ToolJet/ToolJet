@@ -12,7 +12,38 @@ export interface IDataSourceFolderDialogState {
   folderHasItemsOnBranch: string[];
 }
 
+export interface IDataSourceDeleteTarget {
+  id: string;
+  name: string;
+  /** Drives whether a default branch asks to switch branch first. */
+  isSynced: boolean;
+}
+
+export interface IDataSourceMoveTarget {
+  id: string;
+  name: string;
+  /** The folder it sits in now (hidden from the picker); null for a stray data source. */
+  folderId: string | null;
+  folderName: string | null;
+}
+
+export interface IDataSourceRemoveTarget {
+  id: string;
+  name: string;
+  folderId: string;
+  folderName: string;
+}
+
 export interface IDataSourcesDashboardStore {
+  /** The data source a row's "Remove from folder" opened the confirmation for; null = closed. */
+  dataSourceRemoveTarget: IDataSourceRemoveTarget | null;
+  setDataSourceRemoveTarget: (target: IDataSourceRemoveTarget | null) => void;
+  /** The data source a row's "Move to folder" opened the dialog for; null = closed. */
+  dataSourceMoveTarget: IDataSourceMoveTarget | null;
+  setDataSourceMoveTarget: (target: IDataSourceMoveTarget | null) => void;
+  /** The data source a row's "Delete datasource" opened the delete flow for; null = no flow open. */
+  dataSourceDeleteTarget: IDataSourceDeleteTarget | null;
+  setDataSourceDeleteTarget: (target: IDataSourceDeleteTarget | null) => void;
   folderDialogState: IDataSourceFolderDialogState;
   setFolderDialogState: (updatedState: Partial<IDataSourceFolderDialogState>) => void;
   resetFolderDialogState: () => void;
@@ -25,7 +56,7 @@ export interface IDataSourcesDashboardStore {
 
 export type IDataSourcesDashboardStoreInitialState = Pick<
   IDataSourcesDashboardStore,
-  'folderDialogState' | 'rowSelection'
+  'folderDialogState' | 'rowSelection' | 'dataSourceDeleteTarget' | 'dataSourceMoveTarget' | 'dataSourceRemoveTarget'
 >;
 
 // Mirrors createZustandStoreWithImmer, which wraps the creator as devtools(immer(...)).

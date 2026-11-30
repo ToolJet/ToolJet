@@ -15,17 +15,25 @@ interface BaseEntry {
   pinned: boolean;
 }
 
+/** Mirrors the server's `DataSourceTypes`. */
+export type DataSourceType = 'static' | 'default' | 'sample';
+
 export interface DataSourceEntry extends BaseEntry {
   kind: 'data_source';
   /** Type of the data source: "postgresql", "restapi", "mongodb"... Key into `allSvgs` for built-in ones. */
   data_source_kind: string;
   /** Marketplace plugin id, else null. */
   plugin_id: string | null;
-  /** Root and search only: the folder it lives in. */
+  /** `sample` is the built-in sample data source; the others are workspace-created. */
+  type: DataSourceType;
+  /** Root and search only: the folder it lives in, null when it is not in one. */
   folder?: DataSourceRef | null;
   actions: { edit: boolean; delete: boolean; pin: boolean };
-  /** False until the data source is pushed to git. Not sent by the API yet, so treat a missing value as unknown. */
-  is_synced?: boolean;
+  /** False until the data source is pushed to git. */
+  is_synced: boolean;
+  is_dummy: boolean;
+  /** Links the data source's copies across git branches; null when it has none. */
+  co_relation_id: string | null;
 }
 
 export interface FolderEntry extends BaseEntry {

@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { FolderInput, FolderOutput, Pin, Trash } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
+import { authenticationService } from '@/_services/authentication.service';
+import { hasBuilderRole } from '@/_helpers/utils';
 import { usePinDataSourceResources } from '@/_services/globalDatasource.mutations';
 import { useDataSourcesDashboardStore } from '@/_stores/dataSourcesDashboardStore';
 import type { DataSourcePinKind } from '@/_services/types/globalDatasource.types';
@@ -47,6 +49,10 @@ export default function DataSourceSelectionBar({
   const { mutate: pinResources, isPending: isPinning } = usePinDataSourceResources();
   // As in the apps list: delete, move and remove are disabled on a locked branch (the server refuses move/remove there).
   const { isBranchLocked } = useIsWorkspaceBranchLocked();
+
+  // Bulk delete is for builder role only.
+  const role = authenticationService.currentSessionValue?.role ?? '';
+  const canBulkDelete = hasBuilderRole(role ?? {});
 
   const selectedRowCount = selectedRowIds.length;
   const label =
@@ -117,15 +123,17 @@ export default function DataSourceSelectionBar({
         />
       )}
 
-      <Button
-        variant="dangerSecondary"
-        size="small"
-        disabled={isBranchLocked}
-        onClick={() => setIsDeleteDialogOpen(true)}
-      >
-        <Trash size={12} className="tw-text-icon-danger" />
-        Delete
-      </Button>
+      {canBulkDelete && (
+        <Button
+          variant="dangerSecondary"
+          size="small"
+          disabled={isBranchLocked}
+          onClick={() => setIsDeleteDialogOpen(true)}
+        >
+          <Trash size={12} className="tw-text-icon-danger" />
+          Delete
+        </Button>
+      )}
 
       {folderAction && (
         <DataSourceBulkFolderActionDialog

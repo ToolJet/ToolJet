@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/Button/Button';
 import { Spinner } from '@/components/ui/Rocket/Spinner/Spinner';
 import { useDataTableContext } from '@/pages/components/DataTable/DataTableContext';
+import DataTableStatusRow from '@/pages/components/DataTable/DataTableStatusRow';
 
 export type FolderStatusVariant = 'loading' | 'empty' | 'error';
 
@@ -27,26 +28,27 @@ export default function FolderStatusRow({ variant, onRetry, className, style }: 
   const { columnCount } = useDataTableContext();
 
   return (
-    <div role="row" className={cn('tw-flex tw-h-7 tw-items-center tw-px-[58px]', className)} style={style}>
-      <div
-        role="gridcell"
-        aria-colspan={columnCount}
-        aria-live="polite"
-        className={cn(
-          'tw-flex tw-items-center tw-gap-1.5',
-          variant === 'loading'
-            ? 'tw-font-title-default tw-text-text-accent'
-            : 'tw-font-body-default tw-text-text-placeholder tw-italic'
-        )}
-      >
-        {variant === 'loading' && <Spinner aria-hidden className="tw-size-3.5 tw-text-icon-accent" />}
-        {MESSAGES[variant]}
-        {variant === 'error' && (
-          <Button variant="ghostBrand" size="small" onClick={onRetry}>
-            Retry
-          </Button>
-        )}
-      </div>
-    </div>
+    <DataTableStatusRow
+      className={className}
+      style={style}
+      dockedCellProps={{ 'aria-colspan': columnCount, 'aria-live': 'polite' }}
+      dockedCellClassName={cn(
+        'tw-gap-1.5 tw-pl-[58px]',
+        variant === 'loading'
+          ? 'tw-font-title-default tw-text-text-accent'
+          : 'tw-font-body-default tw-text-text-placeholder tw-italic'
+      )}
+      dockedContent={
+        <>
+          {variant === 'loading' && <Spinner aria-hidden className="tw-size-3.5 tw-text-icon-accent" />}
+          {MESSAGES[variant]}
+          {variant === 'error' && (
+            <Button variant="ghostBrand" size="small" onClick={onRetry}>
+              Retry
+            </Button>
+          )}
+        </>
+      }
+    />
   );
 }

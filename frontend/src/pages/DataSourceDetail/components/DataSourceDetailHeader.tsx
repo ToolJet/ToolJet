@@ -3,9 +3,9 @@ import { ArrowLeft, PenLine, TriangleAlert } from 'lucide-react';
 
 import { Button } from '@/components/ui/Button/Button';
 import { cn } from '@/lib/utils';
-import DropdownMenu, { type DropdownMenuSection } from '@/components/ui/Rocket/DropdownMenu';
 import Tooltip from '@/components/ui/Rocket/Tooltip';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
+import EnvironmentSelect from './EnvironmentSelect';
 import { TestConnection } from '@/modules/dataSources/components/DataSourceManager/TestConnection';
 import type { DataSourcePageHeaderContext } from '@/modules/dataSources/components/DataSourceManager/DataSourceManager';
 
@@ -23,8 +23,6 @@ interface DataSourceDetailHeaderProps {
 }
 
 const HELPER_TEXT = 'Only the base URL is required to save.';
-
-const capitalize = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
 
 // Data sources are global settings: on a feature branch they follow the PR flow instead of being version controlled.
 function useIsGlobalSettingOnFeatureBranch() {
@@ -45,6 +43,9 @@ export default function DataSourceDetailHeader({ context, onBack, onActionsSlotC
     isNameDisabled,
     onNameChange,
     docLink,
+    isSampleDb,
+    onCreateSampleApp,
+    isCreatingSampleApp,
     environments,
     currentEnvironment,
     onEnvironmentChange,
@@ -54,24 +55,6 @@ export default function DataSourceDetailHeader({ context, onBack, onActionsSlotC
     isSaveDisabled,
   } = context;
   const isFeatureBranch = useIsGlobalSettingOnFeatureBranch();
-
-  const environmentSections: DropdownMenuSection[] = [
-    {
-      id: 'environments',
-      type: 'radio',
-      value: currentEnvironment?.id ?? '',
-      onValueChange: (id) => {
-        const environment = environments.find((env) => env.id === id);
-        if (environment) onEnvironmentChange(environment);
-      },
-      items: environments.map((env) => ({
-        value: env.id,
-        label: capitalize(env.name),
-        disabled: env.enabled === false,
-        'data-cy': `${env.name}-label`,
-      })),
-    },
-  ];
 
   return (
     <header className="tw-flex tw-h-[7.5rem] tw-shrink-0 tw-items-center tw-justify-between tw-gap-4 tw-border-0 tw-border-b tw-border-solid tw-border-border-weak tw-pl-11 tw-pr-20">
@@ -92,12 +75,19 @@ export default function DataSourceDetailHeader({ context, onBack, onActionsSlotC
           </span>
           <div className="tw-min-w-0">
             <div className="tw-flex tw-items-center tw-gap-2.5">
-              {/* Plain text by default. The box (hover, focus) starts at the icon tile's gap and pads the text inward, as in the design; growing it leftwards would overlap the tile. */}
+              {/* Plain text by default; the box appears on hover/focus as in the design (45px hover, 47px focus, 2px gap to the helper text). Idle negative margins cancel the box's padding and border so the text doesn't move; hover/focus drop them, so the helper text moves down by design. Padding, margin and min-width are transitioned to keep that smooth. */}
               <label
                 className={cn(
-                  '-tw-ml-px -tw-my-[5px] tw-flex tw-min-w-0 tw-items-center tw-gap-2.5 tw-rounded-lg tw-border tw-border-solid tw-border-transparent tw-px-0 tw-py-1',
+                  '-tw-ml-px -tw-my-[5px] tw-flex tw-min-w-0 tw-max-w-80 tw-items-center tw-gap-2.5 tw-rounded-lg tw-border tw-border-solid tw-border-transparent tw-px-0 tw-py-1',
                   !isNameDisabled &&
-                    'tw-cursor-text hover:tw-ml-0 hover:tw-border-border-default hover:tw-px-3 focus-within:tw-ml-0 focus-within:tw-px-3 focus-within:tw-min-w-80 focus-within:tw-border-border-accent-strong focus-within:tw-shadow-[0_0_0_1px_var(--border-accent-strong)] focus-within:hover:tw-border-border-accent-strong'
+                    cn(
+                      'tw-cursor-text tw-transition-[margin,padding,min-width,border-color,box-shadow] tw-duration-150 tw-ease-out motion-reduce:tw-transition-none',
+                      'hover:tw-my-0 hover:tw-ml-0 hover:tw-border-border-default hover:tw-px-3',
+                      // The 1px inset ring plus the 1px border make the design's 2px focus border without growing the box.
+                      'focus-within:tw-my-0 focus-within:tw-ml-0 focus-within:tw-w-80 focus-within:tw-border-border-accent-strong focus-within:tw-px-[13px] focus-within:tw-py-[5px] focus-within:tw-shadow-[inset_0_0_0_1px_var(--border-accent-strong)]',
+                      // `hover` is ordered after `focus-within` in Tailwind, so keep the focus values while both apply.
+                      'focus-within:hover:tw-border-border-accent-strong focus-within:hover:tw-px-[13px] focus-within:hover:tw-py-[5px]'
+                    )
                 )}
               >
                 <input
@@ -134,34 +124,33 @@ export default function DataSourceDetailHeader({ context, onBack, onActionsSlotC
               )}
             </div>
             {/* TODO(pending): same copy for every data source until per-source text exists. See PENDING.md. */}
-            <p className="tw-m-0 tw-mt-0.5 tw-font-body-default tw-text-text-placeholder">
-              {HELPER_TEXT}{' '}
-              <a
-                className="tw-text-text-accent tw-underline hover:tw-text-text-accent"
-                href={docLink}
-                target="_blank"
-                rel="noreferrer"
-                data-cy="link-read-documentation"
-              >
-                Read the setup guide.
-              </a>
-            </p>
+            {!isSampleDb && (
+              <p className="tw-m-0 tw-mt-0.5 tw-font-body-default tw-text-text-placeholder">
+                {HELPER_TEXT}{' '}
+                <a
+                  className="tw-text-text-accent tw-underline hover:tw-text-text-accent"
+                  href={docLink}
+                  target="_blank"
+                  rel="noreferrer"
+                  data-cy="link-read-documentation"
+                >
+                  Read the setup guide.
+                </a>
+              </p>
+            )}
           </div>
         </div>
       </div>
 
       <div className="tw-flex tw-shrink-0 tw-items-center tw-gap-2.5">
         {environments.length > 1 && (
-          <DropdownMenu
-            align="end"
-            trigger={
-              <Button isLucid variant="secondary" trailingIcon="chevron-down" data-cy="environment-select">
-                {capitalize(currentEnvironment?.name ?? '')}
-              </Button>
-            }
-            sections={environmentSections}
+          <EnvironmentSelect
+            environments={environments}
+            currentEnvironment={currentEnvironment}
+            onEnvironmentChange={onEnvironmentChange}
           />
         )}
+
         {testConnectionProps && (
           <TestConnection
             {...testConnectionProps}
@@ -179,7 +168,20 @@ export default function DataSourceDetailHeader({ context, onBack, onActionsSlotC
             )}
           />
         )}
+
         <div ref={onActionsSlotChange} className="tw-flex tw-items-center tw-gap-2.5 empty:tw-hidden" />
+        {onCreateSampleApp && (
+          <Button
+            isLucid
+            variant="secondary"
+            leadingIcon="blocks"
+            isLoading={isCreatingSampleApp}
+            onClick={onCreateSampleApp}
+            data-cy="create-sample-app-button"
+          >
+            Create sample application
+          </Button>
+        )}
         {onSave && (
           <Button
             isLucid

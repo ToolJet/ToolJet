@@ -4,12 +4,8 @@ import userEvent from '@testing-library/user-event';
 
 import DataSourceUnsyncedButton from '../DataSourceUnsyncedButton';
 
-const mockInvalidateQueries = jest.fn();
 let mockBranchState;
 
-jest.mock('@tanstack/react-query', () => ({
-  useQueryClient: () => ({ invalidateQueries: mockInvalidateQueries }),
-}));
 jest.mock('@/_stores/workspaceBranchesStore', () => ({
   useWorkspaceBranchesStore: (selector) => selector(mockBranchState),
 }));
@@ -44,7 +40,6 @@ const dataSource = (overrides = {}) => ({
 const defaultBranch = { id: 'b-main', is_default: true };
 
 beforeEach(() => {
-  mockInvalidateQueries.mockClear();
   mockBranchState = { isGitSyncConfigured: true, currentBranch: defaultBranch };
 });
 
@@ -66,7 +61,7 @@ describe('DataSourceUnsyncedButton', () => {
     expect(screen.queryByRole('button', { name: /to git/ })).not.toBeInTheDocument();
   });
 
-  test('opens the data source push modal and refreshes the list after a push', async () => {
+  test('opens the data source push modal and closes it after a push', async () => {
     render(<DataSourceUnsyncedButton dataSource={dataSource()} />);
     await userEvent.click(screen.getByRole('button', { name: 'Push orders_db to git' }));
 
@@ -74,6 +69,5 @@ describe('DataSourceUnsyncedButton', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Push' }));
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: ['dataSourcesV2'] });
   });
 });

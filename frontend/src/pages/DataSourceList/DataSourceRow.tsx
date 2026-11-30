@@ -12,6 +12,8 @@ import {
   DOCKED_EDGE_SHADOW_CLASS,
   DOCKED_GUTTER_CLASS,
   GUTTER_CLASS,
+  OFFSET_DOCKED_COLUMN_CLASS,
+  OFFSET_DOCKED_GUTTER_CLASS,
 } from '@/pages/components/DataTable/constants';
 import { useDataTableContext } from '@/pages/components/DataTable/DataTableContext';
 import type { DataTableColumnMeta } from '@/pages/components/DataTable/types';
@@ -54,6 +56,8 @@ export default function DataSourceRow({
   const { gridTemplateColumns } = useDataTableContext();
   const hasSelection = useDataSourcesDashboardStore((state) => Object.keys(state.rowSelection).length > 0);
   const isSelected = row.getIsSelected();
+  // A folder's rows sit in their own scroll box, which `sticky` would dock to instead of the table.
+  const isInFolderScrollBox = level > 1;
 
   return (
     <div
@@ -65,7 +69,14 @@ export default function DataSourceRow({
       className={cn('tw-group tw--ml-[70px] tw-flex tw-h-10 tw-items-center', className)}
       style={style}
     >
-      <div role="gridcell" className={cn(GUTTER_CLASS, 'tw-h-full tw-items-center', DOCKED_GUTTER_CLASS)}>
+      <div
+        role="gridcell"
+        className={cn(
+          GUTTER_CLASS,
+          'tw-h-full tw-items-center',
+          isInFolderScrollBox ? OFFSET_DOCKED_GUTTER_CLASS : DOCKED_GUTTER_CLASS
+        )}
+      >
         {/* The dragged row keeps its hover look by matching the open-menu hover lock (as in the apps list). */}
         {isDragging && <span hidden data-state="open" />}
         {dragHandle && (
@@ -106,12 +117,15 @@ export default function DataSourceRow({
               key={cell.id}
               role="gridcell"
               className={cn(
-                'tw-min-w-0 tw-truncate tw-font-body-default tw-text-text-placeholder',
+                'tw-min-w-0 tw-font-body-default tw-text-text-placeholder',
+                // The docked cell's edge shadow is a pseudo-element outside the cell, which `truncate` would clip;
+                // the name inside truncates itself.
+                !isDockedCell && 'tw-truncate',
                 isDockedCell && [
                   'tw-flex tw-h-full tw-items-center tw-pl-2 tw-pr-7',
                   NAME_CELL_BACKGROUND_CLASS,
                   DOCKED_EDGE_SHADOW_CLASS,
-                  DOCKED_COLUMN_CLASS,
+                  isInFolderScrollBox ? OFFSET_DOCKED_COLUMN_CLASS : DOCKED_COLUMN_CLASS,
                 ]
               )}
             >

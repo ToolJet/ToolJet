@@ -121,7 +121,7 @@ describe('data source FolderActionsDialog', () => {
 
       await userEvent.click(screen.getByRole('button', { name: 'Delete folder' }));
 
-      expect(await screen.findByText('Folder with data sources cannot be deleted')).toBeInTheDocument();
+      expect(await screen.findByText('Folder cannot be deleted')).toBeInTheDocument();
       expect(screen.getByText('main', { selector: 'li' })).toBeInTheDocument();
       expect(screen.getByText('feature-x')).toBeInTheDocument();
       expect(toast.error).not.toHaveBeenCalled();

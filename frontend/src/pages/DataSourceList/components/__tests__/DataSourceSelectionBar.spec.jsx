@@ -7,7 +7,15 @@ import DataSourceSelectionBar from '../DataSourceSelectionBar';
 const mockPin = jest.fn();
 const mockClearSelection = jest.fn();
 let mockIsBranchLocked = false;
+let mockSession = { role: { name: 'builder' } };
 
+jest.mock('@/_services/authentication.service', () => ({
+  authenticationService: {
+    get currentSessionValue() {
+      return mockSession;
+    },
+  },
+}));
 jest.mock('@/_services/globalDatasource.mutations', () => ({
   usePinDataSourceResources: () => ({ mutate: mockPin, isPending: false }),
 }));
@@ -44,6 +52,7 @@ const renderBar = (props = {}) =>
 beforeEach(() => {
   jest.clearAllMocks();
   mockIsBranchLocked = false;
+  mockSession = { role: { name: 'builder' } };
 });
 
 describe('DataSourceSelectionBar', () => {
@@ -87,5 +96,15 @@ describe('DataSourceSelectionBar', () => {
     expect(screen.getByRole('button', { name: 'Move to folder' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Remove from folder' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Pin' })).toBeEnabled();
+  });
+
+  test.each([
+    ['an end user', { role: { name: 'end-user' } }, false],
+    ['a builder', { role: { name: 'builder' } }, true],
+    ['an admin', { admin: true, role: { name: 'admin' } }, false],
+  ])('shows delete for %s: %s', (_label, session, visible) => {
+    mockSession = session;
+    renderBar();
+    expect(screen.queryByRole('button', { name: 'Delete' }) !== null).toBe(visible);
   });
 });

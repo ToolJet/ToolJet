@@ -18,10 +18,28 @@ const folderDialogInitialState: IDataSourceFolderDialogState = {
 const initialState: IDataSourcesDashboardStoreInitialState = {
   folderDialogState: { ...folderDialogInitialState },
   rowSelection: {},
+  dataSourceDeleteTarget: null,
+  dataSourceMoveTarget: null,
+  dataSourceRemoveTarget: null,
 };
 
 const createDataSourcesDashboardStore: DataSourcesDashboardStoreCreator = (set, get) => ({
   ...initialState,
+  setDataSourceRemoveTarget: (target) => {
+    set((state) => {
+      state.dataSourceRemoveTarget = target;
+    });
+  },
+  setDataSourceMoveTarget: (target) => {
+    set((state) => {
+      state.dataSourceMoveTarget = target;
+    });
+  },
+  setDataSourceDeleteTarget: (target) => {
+    set((state) => {
+      state.dataSourceDeleteTarget = target;
+    });
+  },
   setFolderDialogState: (updatedState) => {
     set((state) => {
       state.folderDialogState = { ...state.folderDialogState, ...updatedState };

@@ -15,13 +15,12 @@ import { getWorkspaceId, returnDevelopmentEnv } from '@/_helpers/utils';
 import { appEnvironmentService } from '@/_services/app_environment.service';
 import { authenticationService } from '@/_services/authentication.service';
 import { globalDatasourceService } from '@/_services/globalDatasource.service';
-import { licenseService } from '@/_services/license.service';
 import { useLicenseStore } from '@/_stores/licenseStore';
 import { subscribeLiveNotifications } from '@/_stores/notificationsStore';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { TJLoader } from '@/_ui/TJLoader/TJLoader';
 import { WorkspaceLockedBanner } from '@/_ui/WorkspaceLockedBanner';
-import { fetchEdition } from '@/modules/common/helpers/utils';
+import { useDataSourceAccessGuard } from '@/_hooks/useDataSourceAccessGuard';
 import {
   DataSourceManager,
   type DataSourceEnvironment,
@@ -59,8 +58,6 @@ interface BreadCrumbContextValue {
 
 const classes = { contentContainer: 'tw-h-dvh tw-flex tw-flex-col', contentBody: 'tw-pt-0' };
 
-const NO_ACCESS_MESSAGE = "You don't have access to GDS, contact your workspace admin to add data sources";
-
 // The list endpoint returns `connection_limit`; the form reads `connectionLimit`.
 function withConnectionLimit(dataSource: DataSourceManagerDataSource): DataSourceManagerDataSource {
   const connectionLimit = dataSource.options?.connection_limit;
@@ -94,7 +91,6 @@ export default function DataSourceDetail({ darkMode, switchDarkMode }: DataSourc
   const [dataSource, setDataSource] = useState<DataSourceManagerDataSource | null>(null);
   const [environments, setEnvironments] = useState<DataSourceEnvironment[]>([]);
   const [currentEnvironment, setCurrentEnvironment] = useState<DataSourceEnvironment | null>(null);
-  const [featureAccess, setFeatureAccess] = useState<Record<string, unknown>>({});
   const [environmentLoading, setEnvironmentLoading] = useState(false);
   // Only the latest request may update the form, so a slow response can't overwrite a newer one.
   const latestRequestRef = useRef(0);
@@ -105,6 +101,7 @@ export default function DataSourceDetail({ darkMode, switchDarkMode }: DataSourc
   const isWorkspaceBranchLocked = useIsWorkspaceBranchLocked();
 
   const hasAccess = Boolean(dataSourceId && (canReadDataSource(dataSourceId) || canUpdateDataSource(dataSourceId)));
+  const { featureAccess } = useDataSourceAccessGuard(hasAccess);
   const developmentEnvironment = useMemo(
     () => returnDevelopmentEnv(environments) ?? environments[0] ?? null,
     [environments]
@@ -151,16 +148,7 @@ export default function DataSourceDetail({ darkMode, switchDarkMode }: DataSourc
   );
 
   useEffect(() => {
-    if (hasAccess) return;
-    toast.error(NO_ACCESS_MESSAGE);
-    navigate(`/${getWorkspaceId()}${fetchEdition() === 'ce' ? '/' : '/home'}`);
-  }, [hasAccess, navigate]);
-
-  useEffect(() => {
     if (!hasAccess) return;
-    licenseService.getFeatureAccess().then((data: { licenseStatus?: Record<string, unknown> } | undefined) => {
-      setFeatureAccess({ ...data?.licenseStatus, ...data });
-    });
     appEnvironmentService.getAllEnvironments().then((data: { environments?: DataSourceEnvironment[] } | undefined) => {
       setEnvironments(data?.environments ?? []);
     });
