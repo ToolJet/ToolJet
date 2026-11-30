@@ -10,7 +10,6 @@ import {
   getQueryDetailsClassName,
   getQueryDetailsStyle,
   getQueryDetailsOverflowStyle,
-  getQueryTypographyClassName,
   isCodeQueryLayout,
   PREVIEW_PANEL,
 } from '@/AppBuilder/panelLayout';
@@ -18,7 +17,7 @@ import DataSourcePicker from './DataSourcePicker';
 import { Transformation } from './Transformation';
 import Preview from './Preview';
 import { ChangeDataSource } from './ChangeDataSource';
-import { CustomToggleSwitch } from './CustomToggleSwitch';
+import { QuerySettingsToggle } from './CustomToggleSwitch';
 import { customToggles, mockDataQueryAsComponent, RestAPIToggles } from '../constants';
 import { DataSourceTypes } from '@/modules/common/components/DataSourceComponents';
 import SuccessNotificationInputs from './SuccessNotificationInputs';
@@ -619,7 +618,7 @@ const CustomToggleFlag = ({
   return (
     <div data-param={action} className="query-manager-settings-toggles">
       <div className={cx({ 'toggle-fx-row': fx && onFxToggle, 'fx-active': fxMode })}>
-        <CustomToggleSwitch
+        <QuerySettingsToggle
           dataCy={dataCy}
           isChecked={flag}
           toggleSwitchFunction={(flag) => {
@@ -632,10 +631,6 @@ const CustomToggleFlag = ({
           label={t(translatedLabel, label)}
           subLabel={subLabel}
           disabled={fxMode}
-          classes={{
-            toggleLabel: getQueryTypographyClassName('label'),
-            toggleSubLabel: getQueryTypographyClassName('helper'),
-          }}
         />
         {fx && onFxToggle && <FxButton active={!!fxMode} onPress={onFxToggle} dataCy={dataCy} />}
       </div>

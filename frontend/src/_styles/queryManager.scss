@@ -2399,6 +2399,18 @@ $border-radius: 4px;
 }
 
 // custom-toggle-switch for query manager
+.query-settings-toggle {
+  .switch {
+    flex-shrink: 0;
+    align-self: flex-start;
+    margin-top: 2px;
+  }
+
+  .query-field-label {
+    margin: 0;
+  }
+}
+
 .custom-toggle-switch {
   display: flex;
 

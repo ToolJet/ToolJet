@@ -1,7 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import CodeHinter from '@/AppBuilder/CodeEditor';
-import { CustomToggleSwitch } from './CustomToggleSwitch';
+import { QuerySettingsToggle } from './CustomToggleSwitch';
 
 // Revealed directly under the "Run this query periodically" toggle.
 // When fx is active, shows the expression editor for the toggle value itself
@@ -29,10 +29,9 @@ export default function PeriodicRunInputs({ options, darkMode, optionchanged }) 
           />
         </div>
       )}
-      <div data-param="queryRunInterval" className="tw-flex tw-items-center tw-gap-[5px] tw-pl-[34px]">
-        {/* form-label is the query manager's label style; ! beats its `.query-details .form-label` 100px width */}
+      <div data-param="queryRunInterval" className="query-option-field tw-flex tw-items-center tw-pl-[34px]">
         <label className="form-label tw-items-center !tw-w-[132px]" data-cy="label-time-interval-input">
-          {t('editor.queryManager.timeInterval', 'Time interval ( ms )')}
+          {t('editor.queryManager.timeInterval', 'Time interval (ms)')}
         </label>
         <div className="tw-grow tw-max-w-[530px]">
           <CodeHinter
@@ -44,12 +43,8 @@ export default function PeriodicRunInputs({ options, darkMode, optionchanged }) 
           />
         </div>
       </div>
-      <div data-param="pauseAfterFailures" className="tw-flex tw-items-start tw-gap-[5px] tw-pl-[34px]">
-        {/* items-start + a fixed label height keep the label level with the input, not the subtext */}
-        <label
-          className="form-label tw-items-center !tw-w-[132px] tw-h-[32px]"
-          data-cy="label-pause-after-failures-input"
-        >
+      <div data-param="pauseAfterFailures" className="query-option-field tw-flex tw-items-start tw-pl-[34px]">
+        <label className="form-label tw-items-center !tw-w-[132px]" data-cy="label-pause-after-failures-input">
           {t('editor.queryManager.pauseAfterFailures', 'Pause after failures')}
         </label>
         <div className="tw-grow tw-max-w-[530px]">
@@ -67,7 +62,7 @@ export default function PeriodicRunInputs({ options, darkMode, optionchanged }) 
         </div>
       </div>
       <div data-param="runPeriodicallyInBackground" className="tw-pl-[34px]">
-        <CustomToggleSwitch
+        <QuerySettingsToggle
           action="runPeriodicallyInBackground"
           dataCy="run-periodically-in-background"
           isChecked={!!options?.runPeriodicallyInBackground}
