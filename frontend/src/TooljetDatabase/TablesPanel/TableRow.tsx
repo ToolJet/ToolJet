@@ -99,7 +99,7 @@ export function TableRow({ table, onSelect, onAction, canEditTjdb, canEditSchema
       className={cn(
         'tw-group tw-flex tw-h-8 tw-shrink-0 tw-cursor-pointer tw-items-center tw-gap-2 tw-rounded-md tw-py-[7px] tw-pl-2',
         // The "…" takes 2px from the row's edge while it shows, and the label gives up that room (Figma list item).
-        'tw-pr-2 hover:tw-bg-interactive-hover hover:tw-pr-0.5 focus-within:tw-pr-0.5 has-[[data-state=open]]:tw-pr-0.5'
+        'tw-pr-2 hover:tw-bg-interactive-hover hover:tw-pr-0.5 has-[:focus-visible]:tw-pr-0.5 has-[[data-state=open]]:tw-pr-0.5'
       )}
     >
       <button
@@ -130,8 +130,9 @@ export function TableRow({ table, onSelect, onAction, canEditTjdb, canEditSchema
             onClick={(event) => event.stopPropagation()}
             className={cn(
               'tw-shrink-0',
-              // Not rendered (so no room reserved) until the row is hovered, focused or its menu is open.
-              'tw-hidden group-hover:tw-inline-flex group-focus-within:tw-inline-flex data-[state=open]:tw-inline-flex'
+              // Not rendered (so no room reserved) until the row is hovered, keyboard-focused or its menu is open. A click focuses the
+              // row's button but is not :focus-visible, so a clicked row does not keep the "…" (there is no selected state).
+              'tw-hidden group-hover:tw-inline-flex group-has-[:focus-visible]:tw-inline-flex data-[state=open]:tw-inline-flex'
             )}
           >
             <EllipsisVertical />
