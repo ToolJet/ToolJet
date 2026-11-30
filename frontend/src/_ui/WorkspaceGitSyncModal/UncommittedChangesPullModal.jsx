@@ -4,6 +4,7 @@ import { AlertCircle, ExternalLink } from 'lucide-react';
 import { ButtonSolid } from '@/_ui/AppButton/AppButton';
 import SolidIcon from '@/_ui/Icon/SolidIcons';
 import { getWorkspaceId } from '@/_helpers/utils';
+import { appendBranchName } from '@/_helpers/active-branch';
 
 // Same icon set WorkspacePullConflictModal uses for the same resource types.
 const TYPE_ICON_MAP = {
@@ -14,10 +15,16 @@ const TYPE_ICON_MAP = {
 };
 
 // Apps, modules and workflows share the editor route (slug-based); datasources have their own page.
-function resourceUrl(resource) {
+// The link carries `?branch=<name>`: a new tab has no branch of its own and would otherwise open on
+// the user's last-used branch, which another tab may have switched away from the blocked pull's.
+function resourceUrl(resource, branchName) {
   const workspaceId = getWorkspaceId();
-  if (resource.type === 'datasource') return `/${workspaceId}/data-sources/${resource.id}`;
-  return `/${workspaceId}/apps/${resource.slug || resource.id}`;
+  const path =
+    resource.type === 'datasource'
+      ? `/${workspaceId}/data-sources/${resource.id}`
+      : `/${workspaceId}/apps/${resource.slug || resource.id}`;
+  // undefined (not null) so appendBranchName falls back to the current URL's branch.
+  return appendBranchName(path, branchName || undefined);
 }
 
 /**
@@ -25,8 +32,10 @@ function resourceUrl(resource) {
  * changes — see assertNoUncommittedChangesForPull (server/ee/workspace-branches/service.ts).
  * Unlike the single-resource save-version block, a pull can span many resources across types,
  * so this lists all of them instead of offering one auto-commit action.
+ *
+ * @param branchName the workspace branch the pull was blocked on; Open links open resources there.
  */
-export function UncommittedChangesPullModal({ show, resources, onClose }) {
+export function UncommittedChangesPullModal({ show, resources, branchName, onClose }) {
   if (!show) return null;
 
   return (
@@ -71,7 +80,7 @@ export function UncommittedChangesPullModal({ show, resources, onClose }) {
                     </span>
                   </div>
                   <a
-                    href={resourceUrl(resource)}
+                    href={resourceUrl(resource, branchName)}
                     target="_blank"
                     rel="noreferrer"
                     className="tj-text-sm d-flex align-items-center"
