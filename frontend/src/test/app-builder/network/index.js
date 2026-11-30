@@ -11,8 +11,11 @@ export function defineNetworkScenario(routes) {
     }
     // `json` may be a function so a route can answer differently across a
     // single test — e.g. a licence endpoint the test flips between calls,
-    // which is the only public way to move `license.featureAccess`.
-    return factory(url, () => HttpResponse.json(typeof json === 'function' ? json() : json, { status }));
+    // which is the only public way to move `license.featureAccess`. It gets
+    // the request, so a route can answer by query string like the server does.
+    return factory(url, ({ request }) =>
+      HttpResponse.json(typeof json === 'function' ? json({ request }) : json, { status })
+    );
   });
 }
 

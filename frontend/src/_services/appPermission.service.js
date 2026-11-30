@@ -25,11 +25,13 @@ function getPagePermission(appId, pageId) {
   );
 }
 
-function getUsers(appId, type) {
+function getUsers(appId, type, params) {
   const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
-  return fetch(appendBranchParam(`${config.apiUrl}/app-permissions/${appId}/pages/${type}`), requestOptions).then(
-    handleResponse
-  );
+  const query = params ? `?${new URLSearchParams(params)}` : '';
+  return fetch(
+    appendBranchParam(`${config.apiUrl}/app-permissions/${appId}/pages/${type}${query}`),
+    requestOptions
+  ).then(handleResponse);
 }
 
 function createPagePermission(appId, pageId, body) {

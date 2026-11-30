@@ -24,7 +24,8 @@ function useViewAsAvailable(appId) {
 
 const userLabel = (user) => [user.firstName, user.lastName].filter(Boolean).join(' ') || user.email;
 
-// Only users and groups who can open the app are offered: the server rejects anyone else.
+// Only users and groups who can open the app are offered: the server rejects anyone else. That
+// includes invited users who haven't joined yet, so the user list asks for active members only.
 function useViewAsOptions(appId, enabled) {
   const [lists, setLists] = useState({ groups: [], users: [] });
 
@@ -33,7 +34,7 @@ function useViewAsOptions(appId, enabled) {
     let cancelled = false;
     Promise.all([
       appPermissionService.getUsers(appId, 'user-groups').catch(() => []),
-      appPermissionService.getUsers(appId, 'users').catch(() => []),
+      appPermissionService.getUsers(appId, 'users', { status: 'active' }).catch(() => []),
     ]).then(([groups, users]) => {
       if (cancelled) return;
       setLists({
@@ -90,7 +91,9 @@ function OptionSection({ title, options, selectedValue, onSelect }) {
 // Same shape as the Version and Environment controls beside it: a ghost button with an accent
 // icon and the current value. Applying a choice saves it, then onApply rebuilds the app in place
 // for the new identity, so nothing loaded for the previous one survives.
-export default function ViewAsPicker({ onApply, showDivider = false }) {
+// inDrawer: the mobile Preview settings drawer, where each control is a full-width, centred row
+// under a horizontal rule. The rule renders here so it goes away with the picker when unavailable.
+export default function ViewAsPicker({ onApply, showDivider = false, inDrawer = false }) {
   const appId = useCanvasAppId();
   const available = useViewAsAvailable(appId);
   const target = useStore((state) => state.viewAs?.target);
@@ -123,6 +126,7 @@ export default function ViewAsPicker({ onApply, showDivider = false }) {
   return (
     <>
       {showDivider && <div className="navbar-seperator"></div>}
+      {inDrawer && <hr className="m-0" />}
       <Popover.Root
         open={open}
         onOpenChange={(next) => {
@@ -133,7 +137,11 @@ export default function ViewAsPicker({ onApply, showDivider = false }) {
         <Popover.Trigger asChild>
           <Button
             variant="ghost"
-            className="d-inline-flex align-items-center !tw-px-3 tw-max-w-[180px]"
+            className={
+              inDrawer
+                ? 'd-flex align-items-center justify-content-center !tw-px-3 tw-w-full'
+                : 'd-inline-flex align-items-center !tw-px-3 tw-max-w-[180px]'
+            }
             aria-label="View as"
             data-cy="preview-view-as"
           >
@@ -143,7 +151,7 @@ export default function ViewAsPicker({ onApply, showDivider = false }) {
         </Popover.Trigger>
         {/* Not portaled: Preview settings closes on clicks outside itself, which a portal would be. */}
         <Popover.Content
-          align="start"
+          align={inDrawer ? 'center' : 'start'}
           sideOffset={4}
           className="tw-z-[2000] tw-w-60 tw-overflow-hidden tw-rounded-md tw-border tw-border-solid tw-border-border-weak tw-bg-background-surface-layer-01 tw-shadow-elevation-400"
         >

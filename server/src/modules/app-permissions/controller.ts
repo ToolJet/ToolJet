@@ -20,7 +20,7 @@ import { MODULES } from '@modules/app/constants/modules';
 import { InitFeature } from '@modules/app/decorators/init-feature.decorator';
 import { FEATURE_KEY } from './constants';
 import { JwtAuthGuard } from '@modules/session/guards/jwt-auth.guard';
-import { CreatePermissionDto } from './dto';
+import { CreatePermissionDto, FetchAppPermissionUsersQueryDto } from './dto';
 import { ValidAppGuard } from './guards/valid-app.guard';
 
 @InitModule(MODULES.APP_PERMISSIONS)
@@ -34,7 +34,8 @@ export class AppPermissionsController implements IAppPermissionsController {
   async fetchUsers(
     @User() user,
     @Param('appId') appId: string,
-    @Res({ passthrough: true }) response: Response
+    @Res({ passthrough: true }) response: Response,
+    @Query() query: FetchAppPermissionUsersQueryDto
   ): Promise<any> {
     throw new NotFoundException();
   }

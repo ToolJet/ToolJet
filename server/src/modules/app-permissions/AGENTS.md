@@ -45,6 +45,9 @@ View as needs both decorators; `@ViewAsSubject()` without `@ResolveViewAs()` thr
   `APP_PERMISSIONS_*`), requester can manage the app's permissions (same rule as `ability/index.ts`),
   and the target is an active member or groups of the app's workspace that can open the app.
   "Not found" and "other workspace" return the same 400, so the header can't probe for ids.
+- `GET :appId/pages/users` lists invited members too (page/component/query rules may name them).
+  The View as picker passes `?status=active` (`FetchAppPermissionUsersQueryDto`), so it offers only
+  users `resolve()` accepts. Keep the two rules in step.
 - Released apps (`GET /apps/slugs/:slug`, `POST /data-queries/:id/run`) and embedded modules
   (`getVersionByStableIds`) never read the header. Keep it that way; it is part of the security model.
 - Embedded modules are never simulated: EE `getVersion` evaluates the modules it bundles for the

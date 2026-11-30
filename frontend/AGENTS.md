@@ -201,6 +201,8 @@ Widget-level CSS class (shipped 2026-06):
 "View as" preview (2026-10):
 
 - Builders pick **one user or one group** in Preview settings; never combined. Hidden unless the licence has an app-permission feature and the user can edit the app; the server re-checks everything
+- Only **active** members are offered: the picker asks `pages/users?status=active`, since the server rejects invited users. The same endpoint without the filter (permission modal) still lists invited users
+- In the mobile layout, Preview settings is a top drawer that sizes to its rows (environment, version, View as, layout); `ViewAsPicker inDrawer` renders its own divider and a full-width centred row
 - The choice is **session-only**: sessionStorage per app (`tj-view-as:<appId>`), never in the URL, so copied preview links are unaffected
 - Applying or exiting **rebuilds the app in place** (`reloadViewAs` → the in-place refresh in `useAppData`, the same one hot reload uses): the preview bar stays up and only the canvas shows a loader, so nothing blinks. The store is cleaned, exposed values reset, in-flight queries aborted and on-load queries re-run, so no component, query result or global from the previous identity survives. The current page is kept if the new identity can open it, otherwise the preview moves to the first page they can
 - The `x-tj-view-as` header goes only on version load, query list and query run, in view mode, for the canvas app. Embedded modules are never simulated

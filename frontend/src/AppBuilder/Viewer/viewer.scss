@@ -103,11 +103,15 @@
 .offcanvas {
 
   background-color: var(--base) !important;
-  max-height: 150px !important;
 
   &.offcanvas-top {
     left: calc(50vw - 225px) !important;
     width: 450px;
+    // Fit the rows (environment, version, View as, layout) rather than a fixed height that clips
+    // the last one behind a scrollbar. Bootstrap pins .offcanvas to bottom: 0, which would stretch
+    // an auto height to the full viewport.
+    height: auto !important;
+    bottom: auto !important;
 
     @media screen and (max-width: 768px) {
       left: unset !important;
@@ -132,10 +136,8 @@
     flex-direction: column;
     height: 100%;
     gap: 8px;
-
-    @media screen and (max-width: 768px) {
-      overflow: visible;
-    }
+    // The View as menu renders inside the drawer (it is not portaled), so the drawer must not clip it.
+    overflow: visible;
   }
 }
 

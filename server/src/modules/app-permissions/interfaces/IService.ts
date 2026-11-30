@@ -1,9 +1,13 @@
 import { User } from '@entities/user.entity';
-import { AppPermissionUserResponseDto, CreatePermissionDto } from '../dto';
+import { AppPermissionUserResponseDto, CreatePermissionDto, FetchAppPermissionUsersOptions } from '../dto';
 import { PERMISSION_ENTITY_TYPE } from '../constants';
 
 export interface IAppPermissionsService {
-  fetchUsers(appId: string, user: User): Promise<AppPermissionUserResponseDto[]>;
+  fetchUsers(
+    appId: string,
+    user: User,
+    options?: FetchAppPermissionUsersOptions
+  ): Promise<AppPermissionUserResponseDto[]>;
 
   fetchUserGroups(appId: string, user: User): Promise<any>;
 

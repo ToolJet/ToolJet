@@ -21,6 +21,31 @@ const AppEnvironments = lazy(() =>
 );
 const ViewAsPicker = lazy(() => import('./ViewAs/ViewAsPicker'));
 
+// The mobile bar's Navbar parts live at module level so their component type is stable. Passed
+// inline as `as={(props) => ...}`, each re-render of PreviewSettings made a new type, so React
+// remounted the drawer and it replayed its slide-in, e.g. twice while View as reloads the app.
+const MobileNavbarShell = React.forwardRef(function MobileNavbarShell({ children }, ref) {
+  return <div ref={ref}>{children}</div>;
+});
+
+const MobilePreviewToggle = React.forwardRef(function MobilePreviewToggle({ onClick, showHeader, onApplyViewAs }, ref) {
+  return (
+    <div
+      ref={ref}
+      className="released-version-no-header-mbl-preview"
+      style={{ backgroundColor: 'var(--slate5)', top: '7px', left: showHeader ? '61%' : '41%' }}
+    >
+      <span className="preview-chip" style={{ color: 'var(--slate11)' }} data-cy="preview-chip">
+        Preview
+      </span>
+      <ViewAsChip onApply={onApplyViewAs} />
+      <span style={{ marginLeft: '12px', cursor: 'pointer' }} onClick={onClick} data-cy="preview-settings">
+        <Icon name="settings" height={12} width={12} fill="var(--icon-weak)" />
+      </span>
+    </div>
+  );
+});
+
 const PreviewSettings = ({ isMobileLayout, showHeader, darkMode }) => {
   const appType = useAppType();
   const { setShowUndoRedoBtn, editingVersion, selectedVersion, reloadViewAs } = useStore(
@@ -98,28 +123,9 @@ const PreviewSettings = ({ isMobileLayout, showHeader, darkMode }) => {
         expand={false}
         expanded={previewNavbar}
         onToggle={togglePreviewNavbar}
-        as={(props) => <div>{props.children}</div>}
+        as={MobileNavbarShell}
       >
-        <Navbar.Toggle
-          as={(props) => (
-            <div
-              className="released-version-no-header-mbl-preview"
-              style={{ backgroundColor: 'var(--slate5)', top: '7px', left: showHeader ? '61%' : '41%' }}
-            >
-              <span className="preview-chip" style={{ color: 'var(--slate11)' }} data-cy="preview-chip">
-                Preview
-              </span>
-              <ViewAsChip onApply={reloadViewAs} />
-              <span
-                style={{ marginLeft: '12px', cursor: 'pointer' }}
-                onClick={props.onClick}
-                data-cy="preview-settings"
-              >
-                <Icon name="settings" height={12} width={12} fill="var(--icon-weak)" />
-              </span>
-            </div>
-          )}
-        />
+        <Navbar.Toggle as={MobilePreviewToggle} showHeader={showHeader} onApplyViewAs={reloadViewAs} />
         <Navbar.Offcanvas placement="top" className={classNames({ 'dark-theme theme-dark': darkMode })}>
           <Offcanvas.Header>
             <div className="w-100 d-flex align-self-start justify-content-between">
@@ -139,9 +145,7 @@ const PreviewSettings = ({ isMobileLayout, showHeader, darkMode }) => {
                 <span>
                   <AppVersionsManager darkMode={darkMode} />
                 </span>
-                <span className="tw-px-2 tw-py-2">
-                  <ViewAsPicker onApply={reloadViewAs} />
-                </span>
+                <ViewAsPicker onApply={reloadViewAs} inDrawer />
               </Suspense>
 
               <div

@@ -13,6 +13,16 @@ const ALICE = {
   lastName: 'Ng',
   email: 'alice@example.com',
 };
+// Invited but not yet joined: View as rejects them, so the picker must not offer them.
+const BOB_INVITED = {
+  id: '33333333-3333-4333-8333-333333333333',
+  firstName: 'Bob',
+  lastName: 'Invited',
+  email: 'bob@example.com',
+};
+// Like the server: invited members are listed unless the caller asks for active ones only.
+const usersWithAccess = ({ request }) =>
+  new URL(request.url).searchParams.get('status') === 'active' ? [ALICE] : [ALICE, BOB_INVITED];
 
 let featureAccess;
 
@@ -32,7 +42,7 @@ const scenario = defineAppBuilderScenario({
     network: [
       { url: '*/license/access', json: () => featureAccess },
       { url: `*/app-permissions/${APP_ID}/pages/user-groups`, json: [SALES] },
-      { url: `*/app-permissions/${APP_ID}/pages/users`, json: [ALICE] },
+      { url: `*/app-permissions/${APP_ID}/pages/users`, json: usersWithAccess },
     ],
   },
 });
@@ -78,6 +88,25 @@ describe('View as', () => {
 
     expect(readViewAs(APP_ID)).toEqual({ kind: 'group', id: SALES.id, label: 'Sales' });
     expect(onApply).toHaveBeenCalledTimes(1);
+  });
+
+  test('[VAS-010] does not offer invited users, whom View as cannot simulate', async () => {
+    const test = await setup();
+    test.render(<ViewAsPicker onApply={jest.fn()} />);
+
+    await test.user.click(await screen.findByRole('button', { name: 'View as' }));
+
+    expect(await screen.findByRole('option', { name: 'Alice Ng' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Bob Invited' })).not.toBeInTheDocument();
+  });
+
+  test('[VAS-011] in the mobile drawer, sits on its own full-width row under a divider', async () => {
+    const test = await setup();
+    const { container } = test.render(<ViewAsPicker onApply={jest.fn()} inDrawer />);
+
+    const trigger = await screen.findByRole('button', { name: 'View as' });
+    expect(trigger).toHaveClass('tw-w-full');
+    expect(container.querySelector('hr')).toBeInTheDocument();
   });
 
   test('[VAS-004] applies a user', async () => {
