@@ -612,7 +612,8 @@ export default class LicenseBase {
     if (this.IsBasicPlan) {
       return !!this.BASIC_PLAN_TERMS.features?.appUsageAnalytics;
     }
-    return this._isAppUsageAnalytics;
+    const isEnterpriseOrTrial = this.isEnterprisePlan || this.licenseType === LICENSE_TYPE.TRIAL;
+    return isEnterpriseOrTrial && this._isAppUsageAnalytics;
   }
 
   public get multiPlayerEdit(): boolean {

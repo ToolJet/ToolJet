@@ -1,6 +1,6 @@
 # app-usage-analytics module
 
-Workspace-admin dashboards of how released apps are used (glossary: **Usage analytics**, **App open**, **Active user**, **Lifecycle group**, **Reach**). EE/Cloud only, licence field `APP_USAGE_ANALYTICS` (`appUsageAnalytics` feature key; off on the free/basic plans). V1 counts app opens; V2 will add query runs in a separate table.
+Workspace-admin dashboards of how released apps are used (glossary: **Usage analytics**, **App open**, **Active user**, **Lifecycle group**, **Reach**). EE/Cloud only, licence field `APP_USAGE_ANALYTICS` (`appUsageAnalytics` feature key). Enterprise only (and trial): self-hosted licence type enterprise, Cloud any plan outside the self-serve tiers (`isEnterprisePlan`). V1 counts app opens; V2 will add query runs in a separate table.
 
 ## Key files
 
@@ -22,7 +22,7 @@ Workspace-admin dashboards of how released apps are used (glossary: **Usage anal
 ## Invariants & gotchas
 
 - Tracking never blocks or fails a request: the emit is sync fire-and-forget and the listener swallows queue errors.
-- Emit only from `validateReleasedApp`. `/apps/slugs/:slug` is cached in the browser (IndexedDB), so it would undercount; editor and preview use `validate-private-app-access`. Public apps skip JWT in `AppAuthGuard`; `PublicAppViewerGuard` resolves a signed-in workspace member anyway into `tj_public_app_viewer` (never `request.user`, so permission checks stay anonymous), only when the `tj-workspace-id` workspace the JWT checked is the app's: the header is the user's current workspace, so a member of another workspace stays anonymous. Anonymous visitors are never tracked.
+- Emit only from `validateReleasedApp`. `/apps/slugs/:slug` is cached in the browser (IndexedDB), so it would undercount; editor and preview use `validate-private-app-access`. Public apps skip JWT in `AppAuthGuard`; `PublicAppViewerGuard` resolves a signed-in workspace member anyway into `tj_public_app_viewer` (never `request.user`, so permission checks stay anonymous). `AppAuthGuard` sets `tj-workspace-id` to the app's workspace, so users of other workspaces stay anonymous; a member counts only if the released-app access check (`VALIDATE_RELEASED_APP_ACCESS`) passes, else they are a public user. Anonymous visitors are never tracked.
 - "Production" = opened through the released link. Without multi-environment licensing a release may come from the development environment.
 - Upserts are idempotent (`LEAST`/`GREATEST`, no counters); a retried batch changes nothing. Inserts join `apps`/`users` so a deleted app or user skips its rows instead of failing the batch. Rows go in key order so concurrent batches cannot deadlock.
 - Every repository read filters on the workspace; app-scoped reads add `app_id` on top, so a caller that skips `requireApp` still cannot read another workspace's app.
