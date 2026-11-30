@@ -27,3 +27,13 @@ export const promoteErrorMessage = (error, fallback) => {
   const details = typeof raw === 'object' ? raw?.details : message;
   return { message, details: details || message };
 };
+
+// Why the dialog lists these tables. A table the app doesn't query (`needed_by_app: false`) is listed only because
+// a table the app does query references it.
+export const missingTablesHelp = (tables) => {
+  const parents = tables.filter((table) => table.needed_by_app === false);
+  if (!parents.length) return 'The app reads them there.';
+  const names = parents.map((table) => table.name).join(', ');
+  const needed = `${names} ${parents.length === 1 ? 'is' : 'are'} needed by other tables.`;
+  return parents.length === tables.length ? needed : `The app reads the rest there; ${needed}`;
+};

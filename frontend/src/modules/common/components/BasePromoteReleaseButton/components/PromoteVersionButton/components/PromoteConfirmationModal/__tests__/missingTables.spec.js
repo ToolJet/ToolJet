@@ -1,4 +1,4 @@
-import { missingTablesFrom, promoteErrorMessage, promoteTablesOneUp } from '../missingTables';
+import { missingTablesFrom, missingTablesHelp, promoteErrorMessage, promoteTablesOneUp } from '../missingTables';
 
 describe('promote blocked on tables the target environment does not have', () => {
   const blocked = {
@@ -51,5 +51,29 @@ describe('promoteErrorMessage', () => {
       details: 'vendors',
     });
     expect(promoteErrorMessage({}, 'fallback')).toEqual({ message: 'fallback', details: 'fallback' });
+  });
+});
+
+describe('missingTablesHelp', () => {
+  it('says the app reads the tables when it queries every one of them', () => {
+    expect(missingTablesHelp([{ name: 'A' }, { name: 'B', needed_by_app: true }])).toBe('The app reads them there.');
+  });
+
+  it('describes a table the app does not query as needed by other tables', () => {
+    expect(
+      missingTablesHelp([
+        { name: 'B', needed_by_app: false },
+        { name: 'A', needed_by_app: true },
+      ])
+    ).toBe('The app reads the rest there; B is needed by other tables.');
+  });
+
+  it('does not claim the app reads tables that are only parents', () => {
+    expect(
+      missingTablesHelp([
+        { name: 'B', needed_by_app: false },
+        { name: 'C', needed_by_app: false },
+      ])
+    ).toBe('B, C are needed by other tables.');
   });
 });

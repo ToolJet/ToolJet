@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { ButtonSolid } from '@/_ui/AppButton/AppButton';
 import { gitSyncService, authenticationService, tooljetDatabaseService, appVersionService } from '@/_services';
 import { getPrivateRoute } from '@/_helpers/routes';
-import { missingTablesFrom, promoteErrorMessage, promoteTablesOneUp } from './missingTables';
+import { missingTablesFrom, missingTablesHelp, promoteErrorMessage, promoteTablesOneUp } from './missingTables';
 import { toast } from 'react-hot-toast';
 import ArrowRight from '@/_ui/Icon/solidIcons/ArrowRight';
 import '@/_styles/versions.scss';
@@ -326,8 +326,8 @@ const PromoteConfirmationModal = React.memo(({ data, onClose, editingVersion }) 
               })}
             </ul>
             <div className="promote-missing-tables__help">
-              The app reads them there. Promoting the tables copies their structure to {capitalize(data?.target?.name)},
-              without any rows, and then promotes the app.{' '}
+              {missingTablesHelp(missingTables)} Promoting the tables copies their structure to{' '}
+              {capitalize(data?.target?.name)}, without any rows, and then promotes the app.{' '}
               <a href={getPrivateRoute('database')} target="_blank" rel="noreferrer" data-cy="open-tooljet-database">
                 Open ToolJet Database
               </a>

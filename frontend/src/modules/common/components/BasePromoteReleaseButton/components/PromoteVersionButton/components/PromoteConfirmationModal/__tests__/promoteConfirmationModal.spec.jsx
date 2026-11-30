@@ -104,6 +104,19 @@ describe('the Promote tables button in the banner', () => {
     expect(alert).toHaveTextContent('Promotes observations first');
   });
 
+  it('does not say the app reads a table that is only listed because another table needs it', async () => {
+    render(<PromoteConfirmationModal data={data} onClose={jest.fn()} />);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('The app reads the rest there; observations is needed by other tables.');
+    expect(alert).not.toHaveTextContent('The app reads them there.');
+  });
+
+  it('keeps saying the app reads the tables when it queries all of them', async () => {
+    mockServices.getMissingTablesForPromote.mockResolvedValue({ tables: [sites, { ...actions, depends_on: [] }] });
+    render(<PromoteConfirmationModal data={data} onClose={jest.fn()} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('The app reads them there.');
+  });
+
   it('says Promote table when only one table is listed', async () => {
     mockServices.getMissingTablesForPromote.mockResolvedValue({ tables: [sites] });
     render(<PromoteConfirmationModal data={data} onClose={jest.fn()} />);
