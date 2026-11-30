@@ -30,11 +30,11 @@ const server = setupServer(
 beforeAll(() => server.listen({ onUnhandledRequest: 'bypass' }));
 afterAll(() => server.close());
 
-const switchTo = (selectedEnvironment, versionEnvironmentId) => {
+const switchTo = (selectedEnvironment, versionEnvironmentId, options) => {
   environmentOfNextVersion = versionEnvironmentId;
   useStore.setState({ environments: [DEV, STAGING, PROD], selectedEnvironment, versionsPromotedToEnvironment: [] });
   return new Promise((resolve, reject) =>
-    useStore.getState().changeEditorVersionAction('app-1', 'ver-draft', resolve, reject)
+    useStore.getState().changeEditorVersionAction('app-1', 'ver-draft', resolve, reject, 'canvas', options)
   );
 };
 
@@ -44,8 +44,13 @@ describe('changeEditorVersionAction environment', () => {
     expect(useStore.getState().selectedEnvironment.name).toBe('development');
   });
 
-  it('keeps the selected environment when the version is available there', async () => {
-    await switchTo(STAGING, PROD.id);
+  it('keeps the selected environment after an explicit environment switch', async () => {
+    await switchTo(STAGING, PROD.id, { keepSelectedEnvironment: true });
     expect(useStore.getState().selectedEnvironment.name).toBe('staging');
+  });
+
+  it('follows the version environment on a plain version switch', async () => {
+    await switchTo(DEV, PROD.id);
+    expect(useStore.getState().selectedEnvironment.name).toBe('production');
   });
 });
