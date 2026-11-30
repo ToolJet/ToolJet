@@ -20,6 +20,8 @@ export const FEATURES: FeaturesConfig = {
         REVIEW_AUDIT_KEYS.REOPENED,
         REVIEW_AUDIT_KEYS.MERGED_WITHOUT_APPROVAL,
         REVIEW_AUDIT_KEYS.APPROVALS_RESET,
+        REVIEW_AUDIT_KEYS.REVIEWERS_CHANGED,
+        REVIEW_AUDIT_KEYS.INVALIDATED,
       ],
     },
     // One endpoint records an approval, a request for changes or a dismissal.
