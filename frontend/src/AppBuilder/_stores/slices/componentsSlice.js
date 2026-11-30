@@ -1924,7 +1924,7 @@ export const createComponentsSlice = (set, get) => ({
     componentLayouts,
     newParentId,
     moduleId = 'canvas',
-    { skipUndoRedo = false, updateParent = false, saveAfterAction = true, targetLayout } = {}
+    { skipUndoRedo = false, updateParent = false, saveAfterAction = true, targetLayout, keepInPlace } = {}
   ) => {
     const {
       saveComponentChanges,
@@ -2103,6 +2103,23 @@ export const createComponentsSlice = (set, get) => ({
 
             // ============ Parent update logic ends ============
           });
+
+          // Every layout written here was just positioned. The server stamps its own updatedAt when it saves; until
+          // then this one orders widgets saved at the same spot (dynamicHeight/solver.js compareBoxes).
+          const positionedAt = new Date().toISOString();
+          Object.keys(componentLayouts).forEach((componentId) => {
+            const layout = page.components[componentId]?.layouts?.[layoutKey];
+            if (layout) layout.updatedAt = positionedAt;
+          });
+
+          // Widgets a dynamic height drop keeps where they are drawn (dropPlan.js): only their saved top changes, in
+          // this same undo step. Never re-parented: they stay in their own canvas. The whole layout is replaced, as
+          // above: undo replays a layout patch as a whole layout.
+          Object.entries(keepInPlace ?? {}).forEach(([componentId, top]) => {
+            const component = page.components[componentId];
+            const layout = component?.layouts?.[layoutKey];
+            if (layout) component.layouts[layoutKey] = { ...layout, top, updatedAt: positionedAt };
+          });
         }
       }, skipUndoRedo),
       false,
@@ -2193,6 +2210,9 @@ export const createComponentsSlice = (set, get) => ({
       };
       return acc;
     }, {});
+    Object.entries(keepInPlace ?? {}).forEach(([componentId, top]) => {
+      diff[componentId] = { layouts: { [layoutKey]: { top } } };
+    });
     if (saveAfterAction) {
       // Check if we need to batch multiple operations together
       if (updateParent) {

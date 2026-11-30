@@ -50,6 +50,7 @@ import useTransientStore from '@/AppBuilder/_stores/transientStore';
 import './Grid.css';
 import { useGroupedTargetsScrollHandler } from './hooks/useGroupedTargetsScrollHandler';
 import { useOutlinesFollowPlacement } from './hooks/useOutlinesFollowPlacement';
+import { planGridDrop } from '@/AppBuilder/_stores/dynamicHeight/dropPlan';
 import { useCanvasAutoScroll } from './hooks/useCanvasAutoScroll';
 import {
   NO_OF_GRIDS,
@@ -444,6 +445,7 @@ export default function Grid({ gridWidth, currentLayout, mainCanvasWidth }) {
     (boxPositions) => {
       let newParent = null;
       let oldParent = null;
+      let keepInPlace;
       const updatedLayouts = boxPositions.reduce((layouts, { id, x, y, parent }) => {
         const currentWidget = boxList.find((box) => box.id === id);
         const containerWidth = parent ? useGridStore.getState().subContainerWidths[parent] : gridWidth;
@@ -495,12 +497,27 @@ export default function Grid({ gridWidth, currentLayout, mainCanvasWidth }) {
             height: _height,
           });
         } else {
+          // One widget dropped on a grid: saved at the top that draws it where it was let go, at the height it is
+          // drawn at, with every other widget kept where it is drawn (dynamicHeight/dropPlan.js). A group drop is
+          // saved as it was let go (C9).
+          const plan =
+            boxPositions.length === 1
+              ? planGridDrop(useStore.getState(), {
+                  moduleId,
+                  id,
+                  parent: newParent,
+                  left: _left,
+                  width: _width,
+                  visibleTop: y,
+                })
+              : null;
           layouts[id] = {
             width: _width,
-            height: _height,
-            top: y,
+            height: plan?.height ?? _height,
+            top: plan?.top ?? y,
             left: _left,
           };
+          keepInPlace = plan?.keepInPlace;
         }
 
         return layouts;
@@ -508,7 +525,7 @@ export default function Grid({ gridWidth, currentLayout, mainCanvasWidth }) {
       // Only set updateParent to true when the parent actually changed
       // This avoids unnecessary batch updates for simple drag operations within the same parent
       const hasParentChanged = newParent !== oldParent;
-      setComponentLayout(updatedLayouts, newParent, undefined, { updateParent: hasParentChanged });
+      setComponentLayout(updatedLayouts, newParent, undefined, { updateParent: hasParentChanged, keepInPlace });
 
       incrementCanvasUpdater();
     },

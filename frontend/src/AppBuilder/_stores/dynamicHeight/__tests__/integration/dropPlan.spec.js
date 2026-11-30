@@ -1,0 +1,147 @@
+/**
+ * Where a widget dropped on a dynamic height canvas is saved (decisions D2, D4, D5): at the top that draws it where it
+ * was dropped, at the height it is drawn at, with every other widget kept where it is drawn.
+ *
+ * Runs on the real composed store, seeded through `seedApp`. A dynamic height pass draws the page first; the plan is
+ * then applied with setComponentLayout and the page drawn again, as the editor does.
+ */
+import useStore from '@/AppBuilder/_stores/store';
+import { seedApp, binding } from '@/test/app-builder';
+import { flushDynamicHeight } from '../../engine';
+import { planGridDrop } from '../../dropPlan';
+import { uuid, widget } from './dynamicHeightPage';
+
+const s = () => useStore.getState();
+const pass = (changes) => flushDynamicHeight(useStore.getState, { changes });
+const drawnTop = (id) =>
+  s().temporaryLayouts[id]?.top ?? s().getCurrentPageComponents('canvas')[id].layouts.desktop.top;
+const saved = (id) => s().getCurrentPageComponents('canvas')[id].layouts.desktop;
+
+const DH = { dynamicHeight: binding('{{true}}') };
+const FLEX = uuid(1);
+
+// Saves a plan as Grid does, then draws the whole page again.
+const drop = (id, plan, { left, width = 10 } = {}) => {
+  s().setComponentLayout({ [id]: { top: plan.top, left, width, height: plan.height } }, null, 'canvas', {
+    saveAfterAction: false,
+    keepInPlace: plan.keepInPlace,
+  });
+  flushDynamicHeight(useStore.getState, { fullModules: ['canvas'] });
+};
+
+describe('dynamic height: where a dropped widget is saved', () => {
+  // t (columns 0–19) is saved at 0–40 and grows to 0–90; x sits 20 px under it, pushed to 110; w is elsewhere.
+  const page = (extra = {}) => {
+    seedApp({
+      t: widget('t', 'Text', { top: 0, left: 0, width: 20, properties: DH }),
+      x: widget('x', 'Button', { top: 60, left: 0, width: 10 }),
+      w: widget('w', 'Button', { top: 400, left: 30, width: 10 }),
+      ...extra,
+    });
+    pass([{ id: 't', height: 90 }]);
+  };
+
+  it('[DynamicHeight-DROP-001] saves the top that draws a widget where it was dropped, under a grown widget', () => {
+    page();
+    // Dropped in column 10, 20 px under t's drawn bottom.
+    const plan = planGridDrop(s(), { id: 'w', parent: null, left: 10, width: 10, visibleTop: 110 });
+    expect(plan.top).toBe(60);
+    drop('w', plan, { left: 10 });
+    expect(drawnTop('w')).toBe(110);
+  });
+
+  it('[DynamicHeight-DROP-002] saves a moved widget at the height it has grown to (D2)', () => {
+    page();
+    const plan = planGridDrop(s(), { id: 't', parent: null, left: 20, width: 20, visibleTop: 0 });
+    expect(plan.height).toBe(90);
+  });
+
+  it('[DynamicHeight-DROP-003] keeps the widgets a moved widget was pushing where they are drawn (D4)', () => {
+    page();
+    const plan = planGridDrop(s(), { id: 't', parent: null, left: 20, width: 20, visibleTop: 0 });
+    // x was drawn at 110 only because t grew; without t above it, it is saved at 110 to stay there.
+    expect(plan.keepInPlace).toEqual({ x: 110 });
+    drop('t', plan, { left: 20, width: 20 });
+    expect(drawnTop('x')).toBe(110);
+  });
+
+  it('[DynamicHeight-DROP-004] keeps the widgets under the spot it lands on where they are drawn (D4)', () => {
+    // t covers columns 0–9 here. w lands across columns 5–14, 20 px under t's drawn bottom: saved at 60, pushed by
+    // t's growth. y (columns 10–19, not under t) sits 20 px under where w is saved, so w would push it down by 50.
+    page({
+      t: widget('t', 'Text', { top: 0, left: 0, width: 10, properties: DH }),
+      y: widget('y', 'Button', { top: 120, left: 10, width: 10 }),
+    });
+    const plan = planGridDrop(s(), { id: 'w', parent: null, left: 5, width: 10, visibleTop: 110 });
+    expect(plan).toMatchObject({ top: 60, keepInPlace: { y: 70 } });
+    drop('w', plan, { left: 5 });
+    expect(drawnTop('w')).toBe(110);
+    expect(drawnTop('y')).toBe(120);
+  });
+
+  it('[DynamicHeight-DROP-005] lands a drop on a grown widget’s top band at the first spot that works (D5)', () => {
+    page();
+    // Columns 10–19 are t's too; nothing under t there. A drop at 20 lands at 50.
+    const plan = planGridDrop(s(), { id: 'w', parent: null, left: 10, width: 10, visibleTop: 20 });
+    expect(plan).toMatchObject({ top: 0, renderedTop: 50 });
+  });
+
+  it('[DynamicHeight-DROP-006] changes nothing about a drop where nothing grew', () => {
+    seedApp({
+      t: widget('t', 'Text', { top: 0, left: 0, width: 20 }),
+      x: widget('x', 'Button', { top: 60, left: 0, width: 10 }),
+      w: widget('w', 'Button', { top: 400, left: 30, width: 10 }),
+    });
+    const plan = planGridDrop(s(), { id: 'w', parent: null, left: 0, width: 10, visibleTop: 130 });
+    expect(plan).toEqual({ top: 130, height: 40, renderedTop: 130, keepInPlace: {} });
+  });
+
+  it('[DynamicHeight-DROP-007] leaves a drop into a FlexContainer to its own rules', () => {
+    page({ [FLEX]: widget(FLEX, 'FlexContainer', { top: 200, left: 0, width: 20, height: 100 }) });
+    expect(planGridDrop(s(), { id: 'w', parent: FLEX, left: 0, width: 10, visibleTop: 0 })).toBeNull();
+  });
+});
+
+describe('setComponentLayout: widgets kept in place by a drop', () => {
+  beforeEach(() => {
+    seedApp({
+      t: widget('t', 'Text', { top: 0, left: 0, width: 20 }),
+      x: widget('x', 'Button', { top: 60, left: 0, width: 10 }),
+    });
+  });
+
+  it('[DynamicHeight-DROP-008] saves them in the same step as the move, so one undo puts both back', () => {
+    s().setComponentLayout({ t: { top: 0, left: 20, width: 20, height: 90 } }, null, 'canvas', {
+      saveAfterAction: false,
+      keepInPlace: { x: 110 },
+    });
+    expect(saved('x').top).toBe(110);
+    s().handleUndo();
+    expect(saved('t')).toMatchObject({ left: 0, height: 40 });
+    expect(saved('x').top).toBe(60);
+  });
+
+  it('[DynamicHeight-DROP-009] sends them to the server with the move, in one request', () => {
+    const saveComponentChanges = jest.fn();
+    useStore.setState({ saveComponentChanges });
+    s().setComponentLayout({ t: { top: 0, left: 20, width: 20, height: 90 } }, null, 'canvas', {
+      keepInPlace: { x: 110 },
+    });
+    expect(saveComponentChanges).toHaveBeenCalledTimes(1);
+    expect(saveComponentChanges.mock.calls[0][0]).toEqual({
+      t: { layouts: { desktop: { top: 0, left: 20, width: 20, height: 90 } } },
+      x: { layouts: { desktop: { top: 110 } } },
+    });
+  });
+
+  it('[DynamicHeight-DROP-010] marks every layout it writes as just positioned, in the store only', () => {
+    const before = Date.now();
+    s().setComponentLayout({ t: { top: 0, left: 20, width: 20, height: 90 } }, null, 'canvas', {
+      saveAfterAction: false,
+      keepInPlace: { x: 110 },
+    });
+    // The server stamps its own updatedAt on save; the store's copy orders widgets saved at one spot until then.
+    expect(new Date(saved('t').updatedAt).getTime()).toBeGreaterThanOrEqual(before);
+    expect(new Date(saved('x').updatedAt).getTime()).toBeGreaterThanOrEqual(before);
+  });
+});
