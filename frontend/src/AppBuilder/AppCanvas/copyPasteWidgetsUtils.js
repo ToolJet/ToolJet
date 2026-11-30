@@ -1,4 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
+import { drawnLayoutFor, savedTopForNewWidget } from '@/AppBuilder/_stores/dynamicHeight/dropPlan';
 import { deepClone } from '@/_helpers/utilities/utils.helpers';
 import { componentTypes } from '../WidgetManager';
 import useStore from '@/AppBuilder/_stores/store';
@@ -134,17 +135,22 @@ const isChildOfTabsOrCalendar = (component, allComponents = [], componentParentI
   return false;
 };
 
-function calculateComponentPosition(component, existingComponents, layout, targetParentId) {
+// A pasted or duplicated widget goes to the first free spot, at or below where it is pasted, in what the editor
+// draws: with dynamic height a widget can be drawn taller, or lower, than it is saved. `startTop` is where it is
+// pasted: the click, else where the copied widget is drawn (`drawnTop`). Free means clear of every widget's drawn box.
+// The spot found is then saved at the top that draws the widget there (dynamicHeight/dropPlan.js).
+function calculateComponentPosition(component, existingComponents, layout, targetParentId, { drawnTop } = {}) {
   const MAX_ITERATIONS = 1000;
   let safetyCounter = 0;
 
   const parentId = component.component?.parent ? component.component.parent : 'canvas';
   const gridWidth = useGridStore.getState().subContainerWidths[parentId];
   const lastCanvasClickPosition = useStore.getState().lastCanvasClickPosition;
+  const state = useStore.getState();
 
-  // Initialize position either from click or component layout
+  // Initialize position either from click or where the copied widget is drawn
   let newLeft = component.layouts[layout].left;
-  let newTop = component.layouts[layout].top;
+  let newTop = drawnTop ?? component.layouts[layout].top;
 
   if (lastCanvasClickPosition && (!component.component?.parent || component.component?.parent === targetParentId)) {
     newLeft = Math.round(lastCanvasClickPosition.x / gridWidth);
@@ -157,30 +163,36 @@ function calculateComponentPosition(component, existingComponents, layout, targe
   newLeft = Math.max(0, newLeft);
   newTop = Math.max(0, newTop);
 
-  // Sort components once for efficient overlap checking
-  const sortedComponents = existingComponents.sort((a, b) => {
-    return a.layouts[layout].top - b.layouts[layout].top;
-  });
+  // Each widget's drawn box, sorted once
+  const drawnBoxes = existingComponents
+    .map((existing) => {
+      const drawn = (existing.id && drawnLayoutFor(state, existing.id)) || existing.layouts[layout];
+      return {
+        top: drawn.top,
+        height: drawn.height,
+        left: existing.layouts[layout].left,
+        width: existing.layouts[layout].width,
+      };
+    })
+    .sort((a, b) => a.top - b.top);
 
   let foundSpace = false;
   while (!foundSpace && safetyCounter < MAX_ITERATIONS) {
     foundSpace = true;
     safetyCounter++;
 
-    const hasOverlap = sortedComponents.some((existing) => {
+    const hasOverlap = drawnBoxes.some((existing) => {
       // Skip distant components
-      if (Math.abs(existing.layouts[layout].top - newTop) > 1000) {
+      if (Math.abs(existing.top - newTop) > 1000) {
         return false;
       }
 
-      const existingTop = existing.layouts[layout].top;
-      const existingBottom = existingTop + existing.layouts[layout].height;
-      const existingLeft = existing.layouts[layout].left;
-      const existingRight = existingLeft + existing.layouts[layout].width;
+      const existingBottom = existing.top + existing.height;
+      const existingRight = existing.left + existing.width;
       const newBottom = newTop + component.layouts[layout].height;
       const newRight = newLeft + component.layouts[layout].width;
 
-      return newTop < existingBottom && newBottom > existingTop && newLeft < existingRight && newRight > existingLeft;
+      return newTop < existingBottom && newBottom > existing.top && newLeft < existingRight && newRight > existing.left;
     });
 
     if (hasOverlap) {
@@ -196,7 +208,15 @@ function calculateComponentPosition(component, existingComponents, layout, targe
     newLeft = 0;
   }
 
-  return { newTop, newLeft };
+  // Saved at the top that draws it at the free spot found.
+  const saved = savedTopForNewWidget(state, {
+    id: component.id,
+    parent: component.component?.parent ?? null,
+    left: newLeft,
+    width: component.layouts[layout].width,
+    visibleTop: newTop,
+  });
+  return { newTop: saved?.savedTop ?? newTop, newLeft };
 }
 
 function calculateGroupPosition(components, existingComponents, layout, targetParentId) {
@@ -331,7 +351,8 @@ export async function pasteComponents(targetParentId, copiedComponentObj) {
   }
 
   const componentIdMappingSet = new Map(),
-    formComponentIds = new Set();
+    formComponentIds = new Set(),
+    sourceDrawnTops = new Map(); // pasted id → where the copied widget is drawn
 
   pastedComponents.forEach((component) => {
     component = deepClone(component);
@@ -423,9 +444,15 @@ export async function pasteComponents(targetParentId, copiedComponentObj) {
       }
     }
 
+    // A copy of a grown widget is saved at the height it is drawn at, as a moved one is (dynamic height D2).
+    const sourceDrawn = drawnLayoutFor(useStore.getState(), component.id);
+    const height = Math.max(component.layouts[currentLayout].height ?? 0, sourceDrawn?.height ?? 0);
+    if (sourceDrawn) sourceDrawnTops.set(newComponentId, sourceDrawn.top);
+
     component.layouts[currentLayout] = {
       ...component.layouts[currentLayout],
       width,
+      height,
     };
 
     const newComponent = {
@@ -467,10 +494,12 @@ export async function pasteComponents(targetParentId, copiedComponentObj) {
       let existingComponents = [];
 
       // Include all components for position calculation
+      // With their ids, to read where each is drawn
+      const withIds = Object.entries(components).map(([id, c]) => ({ ...c, id }));
       if (component.component.parent) {
-        existingComponents = Object.values(components).filter((c) => c.component.parent === component.component.parent);
+        existingComponents = withIds.filter((c) => c.component.parent === component.component.parent);
       } else {
-        existingComponents = Object.values(components);
+        existingComponents = withIds;
       }
 
       // NOTE: this used to read `finalComponentWithUpdatedLayout || []` — a TDZ
@@ -504,7 +533,9 @@ export async function pasteComponents(targetParentId, copiedComponentObj) {
         };
       } else {
         // Handle single component positioning
-        const { newTop, newLeft } = calculateComponentPosition(component, existingComponents, layout, targetParentId);
+        const { newTop, newLeft } = calculateComponentPosition(component, existingComponents, layout, targetParentId, {
+          drawnTop: sourceDrawnTops.get(component.id),
+        });
         return {
           ...component,
           layouts: {

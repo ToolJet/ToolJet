@@ -185,3 +185,29 @@ export const planGridResize = (state, { moduleId = 'canvas', id, left, width, vi
   );
   return { top: savedTop, height, renderedTop, keepInPlace };
 };
+
+/**
+ * Where a widget is drawn now, in its canvas: where dynamic height placed it, else its saved layout.
+ * @returns {{ top: number, height: number } | null}  null for a widget not on the page
+ */
+export const drawnLayoutFor = (state, id, moduleId = 'canvas') => {
+  const saved = state.getCurrentPageComponents(moduleId)?.[id]?.layouts?.[state.currentLayout];
+  const drawn = state.temporaryLayouts?.[getDynamicLayoutKey(id, null, '', moduleId)];
+  if (!saved && !drawn) return null;
+  return { top: drawn?.top ?? saved?.top ?? 0, height: drawn?.height ?? saved?.height ?? 0 };
+};
+
+/**
+ * Where a widget that is not on the page yet (added, pasted, duplicated) is saved to be drawn at `visibleTop`, as a
+ * drop is: under a grown widget that is not the drawn top itself.
+ *
+ * @param {object} state  the store's state
+ * @param {object} widget  `id` (its new id), `parent`, `left`, `width`, `visibleTop`, and `moduleId`, as for a drop
+ * @returns {{ savedTop: number, renderedTop: number } | null}  null where the canvas is not a grid
+ */
+export const savedTopForNewWidget = (state, { moduleId = 'canvas', id, parent, left, width, visibleTop }) => {
+  const context = dropContext(state, moduleId, id);
+  if (!isGridCanvas(context.scope, parent ?? null)) return null;
+  const { savedTop, renderedTop } = context.land(parent ?? null, { left, width, visibleTop });
+  return { savedTop, renderedTop };
+};
