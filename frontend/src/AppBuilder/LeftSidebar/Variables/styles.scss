@@ -21,6 +21,10 @@
     padding-bottom: 48px;
   }
 
+  .dependency-section-body > .dependency-row + .dependency-row {
+    margin-top: 3px;
+  }
+
   .dependency-row .dependency-row-tag {
     white-space: nowrap;
     overflow: hidden;
