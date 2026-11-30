@@ -72,7 +72,8 @@ export default function AppsDashboard({ appType }: IAppsDashboardProps) {
 
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const { data: rootApps, isLoading: isRootAppsLoading } = useRootAppsQuery(appType);
+  // Approvals/Executions don't show the workflow list.
+  const { data: rootApps, isLoading: isRootAppsLoading } = useRootAppsQuery(appType, { enabled: !isWorkflowSubTab });
 
   // A new search or app type starts from the first page.
   useEffect(() => {

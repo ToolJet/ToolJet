@@ -45,9 +45,8 @@ function ListAndGridTabs({ appType }: { appType: TAppType }) {
   );
 }
 
-// EE adds the Approvals and Executions tabs, loaded on demand.
+// Workflows is EE-only; its tabs load on demand.
 const EditionWorkflowsTabs = pickEditionSpecificComponent({
-  ce: () => <ListAndGridTabs appType="workflow" />,
   ee: lazy(() => import('@ee/modules/Workflows/components/WorkflowsTabs')),
   cloudSameAsEE: true,
 });
