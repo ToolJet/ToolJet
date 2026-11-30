@@ -139,9 +139,14 @@ export class VersionService implements IVersionService {
   /** Enterprise editions also check review and security policy before the first release write. */
   async checkReleasePolicies(_app: App, _version: AppVersion, _promotionCount: number): Promise<void> {}
 
-  // Every branch's rows, the current branch's first, for a read-only comparison between branches.
+  // Every branch's rows, the current branch's first, for a read-only comparison between branches. A branch pulled but
+  // not opened yet has only a placeholder (`isStub`); it is listed last, for the compare view to fill from git when
+  // picked (POST /workspace-branches/ensure-draft).
   private async getVersionsOfEveryBranch(appId: string, currentBranchId?: string): Promise<AppVersion[]> {
-    const rows = await this.versionRepository.getVersionsInApp(appId);
+    const rows = [
+      ...(await this.versionRepository.getVersionsInApp(appId)),
+      ...(await this.versionRepository.getStubsInApp(appId)),
+    ];
     if (!currentBranchId) return rows;
     return [
       ...rows.filter((v) => v.branchId === currentBranchId),
