@@ -26,6 +26,8 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
 | `services/tooljet-db-environment-assignment.service.ts` | Rollout migration B: re-points a migration-A relation to the highest-priority environment and clones a development twin. Also owns the two org-scoped read routes. |
 | `services/tooljet-db-promote.service.ts` (CE stub, real logic in `server/ee/tooljet-db/services/`) | `POST .../table/:tableId/promote` — computes and replays the missing migration set into the next-priority environment. |
 | `helpers/table-schema-snapshot.ts` | Introspects a relation's current shape; shared byte-identical between the recorder and baseline synthesis. |
+| `helpers/foreign-key-parents.ts` | Pure: pairs a migration's request foreign keys with the same keys in its own `resulting_schema` and returns the relation each was bound to. Fails closed (no match, or two parents) - never falls back to the name. |
+| `helpers/foreign-key-parent-lookup.ts` | `findForeignKeyParents`: relation id -> table (`co_relation_id`, name, `deleted`), dropped tables included. One query for replay and for the promote listing. |
 | `helpers/reconcile-columns.ts` | Mints a uuid for a raw-SQL-introduced column after DDL runs. Kept out of both callers' files — an inter-file import between them previously broke NestJS DI non-deterministically. |
 | `controller.ts` | `/proxy/*` (PostgREST passthrough) plus the DDL/DML REST endpoints. |
 
@@ -133,8 +135,8 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
 - **Promote never leaves a ghost relation.** `has_relation` (and the resolver, and the app-promote block)
   mean "a relation row exists", so a row with no table behind it reads as "available in staging".
   `promote` therefore (1) rejects with 400 `Promote "<parent>" first` before creating anything when a missing
-  migration references a table with no relation in the target (`referencedTablesOf`: embedded FKs by name,
-  baseline/raw-SQL `refs` by co_relation_id) - all-or-nothing on FK order; (2) if replay still fails, deletes the
+  migration references a table with no relation in the target (`referencedTablesOf`: FK parents as the relations the
+  migration's own `resulting_schema` says they were bound to, baseline/raw-SQL `refs` by co_relation_id) - all-or-nothing on FK order; (2) if replay still fails, deletes the
   target relation only when no physical table backs it (`discardRelationIfNothingMaterialized`) - a relation
   backing a real table is never deleted, its id is the physical name. The frontend refetches tables and migrations on a failed promote too.
   The reference lookup is `findUnpromotedReferences` (CE, `tooljet-db-promote.service.ts`); the EE gate and the app-promote dialog's table list (`orderByDependencies`, parents first) both call it, so they cannot disagree on what a table is waiting on.
@@ -237,4 +239,5 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   environment or relation discriminator. It is unique per workspace among live tables only
   (partial index `organization_id_co_relation_id_unique`): a dropped (soft-deleted) table keeps it,
   and re-importing or pulling that table reuses it.
-- Promote/replay FK parents — a migration stores its parent by the name it had when the key was created. Resolve it with `findTablesByStoredName` (falls back to rename history); live requests must use current names.
+- A foreign key's parent is identified by the migration's own `resulting_schema`, never by `request.foreign_keys[].referenced_table_name`. That name is the parent's name when the key was created: a rename makes it stale and a new table can take it. Replay (`fkSpecsFromRecordedMigration`) and the promote listing (`referencedTablesOf` / `findUnpromotedReferences`) both resolve relation id -> `co_relation_id`. A dropped parent fails replay with a 400 naming it; the listing leaves it out. Live requests still name tables by current display name.
+- `applyMigrations` seeds `priorSchema` from the confirmed migration ahead of the first missing one (`schemaBeforeFirstMigration`), so an incremental promote replays `drop_column`, `edit_column` and foreign-key updates with the right "before".
