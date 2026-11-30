@@ -11,6 +11,12 @@ export interface AgentModelOption {
   label: string;
 }
 
+export interface AgentModelList {
+  models: AgentModelOption[];
+  defaultModel: string;
+  error?: string;
+}
+
 /**
  * Configuration for AI model used in agent node
  * Extracted from AI model datasource connected to agent via 'ai-model' handle
@@ -109,4 +115,5 @@ export interface AgentNodeResult {
 
 export interface IAgentNodeService {
   executeAgentNode(ctx: AgentRunContext): Promise<AgentNodeResult>;
+  listModels(organizationId: string, dataSourceId: string, environmentId: string): Promise<AgentModelList>;
 }
