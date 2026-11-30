@@ -237,3 +237,4 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   environment or relation discriminator. It is unique per workspace among live tables only
   (partial index `organization_id_co_relation_id_unique`): a dropped (soft-deleted) table keeps it,
   and re-importing or pulling that table reuses it.
+- Promote/replay FK parents — a migration stores its parent by the name it had when the key was created. Resolve it with `findTablesByStoredName` (falls back to rename history); live requests must use current names.

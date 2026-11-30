@@ -61,6 +61,7 @@ import { TOOLJET_EDITIONS } from '@modules/app/constants';
 import { buildTableSchemaSnapshot, fetchForeignKeys, TableSchemaSnapshot } from '../helpers/table-schema-snapshot';
 import { assertStructuredTypeChangeAllowed, normalizeRequestedType } from '../helpers/column-type-change';
 import { TooljetDbMigrationRecorderService, StructuredMigrationPayload } from './tooljet-db-migration-recorder.service';
+import { findTablesByStoredName } from './tooljet-db-promote.service';
 import { reconcileColumns } from '../helpers/reconcile-columns';
 import { InternalTableMigration } from 'src/entities/internal_table_migration.entity';
 import { InternalTableRepository } from '../repository';
@@ -2252,7 +2253,8 @@ export class TooljetDbTableOperationsService {
   protected async resolveForeignKeyCoRelationIds(
     foreignKeys: TooljetDatabaseForeignKey[],
     organizationId: string,
-    manager: EntityManager
+    manager: EntityManager,
+    options?: { replay?: boolean }
   ): Promise<FkSpec[]> {
     if (!foreignKeys?.length) return [];
 
@@ -2260,7 +2262,8 @@ export class TooljetDbTableOperationsService {
     const coRelationIdByTableName = await this.resolveForeignKeyReferenceIds(
       referencedTableNames,
       organizationId,
-      manager
+      manager,
+      options
     );
 
     return foreignKeys.map((foreignKey) => this.toFkSpec(foreignKey, coRelationIdByTableName));
@@ -2757,16 +2760,18 @@ export class TooljetDbTableOperationsService {
   protected async resolveForeignKeyReferenceIds(
     referencedTableNames: string[],
     organizationId: string,
-    manager: EntityManager
+    manager: EntityManager,
+    { replay = false }: { replay?: boolean } = {}
   ): Promise<Record<string, string>> {
     if (!referencedTableNames.length) return {};
-    const tables = await manager.find(InternalTable, {
-      where: { organizationId, tableName: In(referencedTableNames) },
-      select: ['tableName', 'co_relation_id'],
+    // A replayed migration carries the parent's name from when the key was created, so a parent renamed
+    // since still resolves. A live request must name the parent as it is called now.
+    const tables = await findTablesByStoredName(organizationId, referencedTableNames, manager, {
+      includeRenamed: replay,
     });
 
     const coRelationIdByTableName: Record<string, string> = {};
-    for (const table of tables) coRelationIdByTableName[table.tableName] = table.co_relation_id;
+    for (const [name, table] of tables) coRelationIdByTableName[name] = table.co_relation_id;
 
     const missing = referencedTableNames.filter((name) => !coRelationIdByTableName[name]);
     if (missing.length) {
@@ -3264,7 +3269,8 @@ export class TooljetDbTableOperationsService {
         const foreignKeys = await this.resolveForeignKeyCoRelationIds(
           request.foreign_keys || [],
           organizationId,
-          appManager
+          appManager,
+          { replay: true }
         );
         await this.applyCreateTable(
           { organizationId, columns: request.columns, columnNames, columnConfigurations, foreignKeys },
@@ -3289,7 +3295,8 @@ export class TooljetDbTableOperationsService {
         const foreignKeys = await this.resolveForeignKeyCoRelationIds(
           request.foreign_keys || [],
           organizationId,
-          appManager
+          appManager,
+          { replay: true }
         );
         await this.applyAddColumn(
           { organizationId, column: request.column, columnUuid, foreignKeys },
@@ -3348,7 +3355,8 @@ export class TooljetDbTableOperationsService {
         const foreign_keys = await this.resolveForeignKeyCoRelationIds(
           request.foreign_keys,
           organizationId,
-          appManager
+          appManager,
+          { replay: true }
         );
         const targetInternalTable =
           targetRelation.internalTable ?? (await this.targetInternalTable(targetRelation, appManager));
@@ -3376,7 +3384,8 @@ export class TooljetDbTableOperationsService {
         const foreign_keys = await this.resolveForeignKeyCoRelationIds(
           request.foreign_keys,
           organizationId,
-          appManager
+          appManager,
+          { replay: true }
         );
         const targetInternalTable =
           targetRelation.internalTable ?? (await this.targetInternalTable(targetRelation, appManager));

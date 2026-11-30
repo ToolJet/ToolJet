@@ -105,6 +105,53 @@ export function referencedTablesOf(migrations: InternalTableMigration[]): {
 }
 
 /**
+ * Display name -> table, for the names a stored foreign key refers to. A migration records its parent by the
+ * name it had when the key was created, so a parent renamed since then is no longer found by its current name:
+ * a name nothing carries now resolves to the table that was renamed away from it. A current name always wins.
+ */
+export async function findTablesByStoredName(
+  organizationId: string,
+  names: string[],
+  manager: EntityManager,
+  { includeRenamed = true }: { includeRenamed?: boolean } = {}
+): Promise<Map<string, InternalTable>> {
+  const byName = new Map<string, InternalTable>();
+  if (!names.length) return byName;
+
+  const current = await manager.find(InternalTable, { where: { organizationId, tableName: In(names) } });
+  for (const table of current) byName.set(table.tableName, table);
+
+  const unresolved = names.filter((name) => !byName.has(name));
+  if (!unresolved.length || !includeRenamed) return byName;
+
+  const renames: Array<{ internal_table_id: string; former_name: string }> = await manager
+    .createQueryBuilder(InternalTableMigration, 'm')
+    .innerJoin(InternalTable, 't', 't.id = m.internal_table_id')
+    .select('m.internal_table_id', 'internal_table_id')
+    .addSelect("m.payload->'request'->>'table_name'", 'former_name')
+    .where('t.organization_id = :organizationId', { organizationId })
+    .andWhere("m.kind = 'structured'")
+    .andWhere("m.payload->>'action' = 'edit_table'")
+    .andWhere("m.payload->'request'->>'new_table_name' IS NOT NULL")
+    .andWhere("m.payload->'request'->>'table_name' IN (:...unresolved)", { unresolved })
+    .orderBy('m.sequence', 'ASC')
+    .addOrderBy('m.id', 'ASC')
+    .getRawMany();
+  if (!renames.length) return byName;
+
+  const renamedTables = await manager.find(InternalTable, {
+    where: { organizationId, id: In(renames.map((rename) => rename.internal_table_id)) },
+  });
+  const tableById = new Map(renamedTables.map((table) => [table.id, table]));
+  // Ascending order: when two tables were each renamed away from the same name, the later rename wins.
+  for (const rename of renames) {
+    const table = tableById.get(rename.internal_table_id);
+    if (table) byName.set(rename.former_name, table);
+  }
+  return byName;
+}
+
+/**
  * The tables `internalTable`'s missing migrations reference that the target environment lacks.
  * A self-reference never counts; a crashed promote's pending application counts as missing, which only over-includes.
  */
@@ -121,15 +168,13 @@ export async function findUnpromotedReferences(
   });
   const missing = await computeMissingMigrations(internalTable.id, sourceRelation, existingTarget, manager);
   const { tableNames, coRelationIds } = referencedTablesOf(missing);
-  const referenceFilters = [
-    ...(tableNames.length ? [{ organizationId, tableName: In(tableNames) }] : []),
-    ...(coRelationIds.length ? [{ organizationId, co_relation_id: In(coRelationIds) }] : []),
-  ];
-  if (!referenceFilters.length) return [];
-
-  const referencedTables = (await manager.find(InternalTable, { where: referenceFilters })).filter(
-    (table) => table.id !== internalTable.id
-  );
+  const byStoredName = await findTablesByStoredName(organizationId, tableNames, manager);
+  const byCoRelationId = coRelationIds.length
+    ? await manager.find(InternalTable, { where: { organizationId, co_relation_id: In(coRelationIds) } })
+    : [];
+  const referencedTables = [
+    ...new Map([...byStoredName.values(), ...byCoRelationId].map((table) => [table.id, table])).values(),
+  ].filter((table) => table.id !== internalTable.id);
   if (!referencedTables.length) return [];
 
   const targetRelations = await manager.find(InternalTableRelation, {
