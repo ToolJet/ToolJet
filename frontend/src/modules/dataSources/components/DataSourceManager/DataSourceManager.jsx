@@ -67,6 +67,7 @@ import { DataSourcePageActionsContext } from './DataSourcePageActionsContext';
 import { generateCypressDataCy } from '../../../common/helpers/cypressHelpers';
 import posthogHelper from '@/modules/common/helpers/posthogHelper';
 import SampleDataSourceBody from './SampleDataSourceBody';
+import SampleDataSourceCard from './SampleDataSourceCard';
 
 export class DataSourceManagerComponent extends React.Component {
   constructor(props) {
@@ -1137,13 +1138,18 @@ export class DataSourceManagerComponent extends React.Component {
           <div className="datasource-manager-container tw-flex tw-min-h-0 tw-flex-1 tw-flex-col">
             {this.props.renderPageHeader?.({
               dataSourceId: selectedDataSource.id,
-              icon: getSvgIcon(dataSourceMeta?.kind?.toLowerCase(), 35, 35, selectedDataSourceIcon),
+              icon: isSampleDb ? (
+                <img src="assets/images/tj-logo.svg" alt="" />
+              ) : (
+                getSvgIcon(dataSourceMeta?.kind?.toLowerCase(), 35, 35, selectedDataSourceIcon)
+              ),
               name: selectedDataSource.is_dummy ? 'Undefined data source' : decodeEntities(selectedDataSource.name),
               isDummy: Boolean(selectedDataSource.is_dummy),
               dummyMessage: selectedDataSource.co_relation_id
                 ? `Data source #${selectedDataSource.co_relation_id} is missing, pull from git to resolve this`
                 : 'Data source is missing, pull from git to resolve this',
               isNameDisabled:
+                isSampleDb ||
                 (this.props.isWorkspaceBranchLocked &&
                   (selectedDataSource?.is_synced === true || selectedDataSource?.isSynced === true)) ||
                 !canUpdateDataSource(selectedDataSource.id) ||
@@ -1151,6 +1157,9 @@ export class DataSourceManagerComponent extends React.Component {
               onNameChange: this.onNameChanged,
               docLink,
               isSampleDb,
+              onCreateSampleApp:
+                isSampleDb && this.props.showCreateSampleAppBtn !== false ? this.createSampleApp : null,
+              isCreatingSampleApp: Boolean(this.state.creatingApp),
               environments: isSampleDb ? [] : (this.props.environments ?? []),
               currentEnvironment: this.props.currentEnvironment,
               // Goes through `handleActions` so unsaved changes prompt before the environment switches.
@@ -1176,13 +1185,13 @@ export class DataSourceManagerComponent extends React.Component {
             })}
 
             <div className="datasource-modal-container datasource-edit-modal datasource-page-form tw-min-h-0 tw-flex-1 tw-overflow-auto tw-px-20 tw-pb-12 tw-pt-12">
-              <div className="tw-max-w-[45.875rem]">
+              <div className={cn(isSampleDb ? 'tw-mx-auto tw-max-w-[50rem]' : 'tw-max-w-[45.875rem]')}>
                 {this.props.environmentLoading ? (
                   <DataSourceLoader />
                 ) : (
                   <>
                     {isSampleDb ? (
-                      this.renderSampleDBModal()
+                      <SampleDataSourceCard docLink={docLink} />
                     ) : (
                       <div className="dataSourceWrapper">
                         {this.renderSourceComponent(selectedDataSource.kind, isPlugin)}

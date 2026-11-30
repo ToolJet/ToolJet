@@ -40,6 +40,9 @@ export interface DataSourcePageHeaderContext {
   onNameChange: (name: string) => void;
   docLink: string;
   isSampleDb: boolean;
+  /** Null unless this is the sample data source and the page allows creating the sample app. */
+  onCreateSampleApp: (() => void) | null;
+  isCreatingSampleApp: boolean;
   /** Empty for sample data sources. */
   environments: Array<DataSourceEnvironment & { enabled?: boolean }>;
   currentEnvironment?: DataSourceEnvironment | null;
