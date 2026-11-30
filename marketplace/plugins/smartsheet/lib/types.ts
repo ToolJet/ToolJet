@@ -7,8 +7,6 @@ export type SourceOptions = {
   client_id?: string;
   client_secret?: string;
   redirect_url?: string;
-  access_token_url?: string;
-  auth_url?: string;
   access_token?: string;
   refresh_token?: string;
   region?: Region;

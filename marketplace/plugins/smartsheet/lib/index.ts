@@ -72,10 +72,7 @@ export default class Smartsheet implements QueryService {
     if (isMultiAuthEnabled) {
       const tokenData = this.option(sourceOptions, 'tokenData');
       const currentToken = getCurrentToken(true, tokenData, context?.user?.id ?? '', context?.app?.isPublic ?? false);
-      if (currentToken?.access_token) return currentToken.access_token;
-      // No user context (e.g. testConnection), so any token on the datasource is enough
-      // to prove the grant is still good. Mirror the same fallback getRefreshToken uses.
-      return Array.isArray(tokenData) ? tokenData[0]?.access_token : undefined;
+      return currentToken?.access_token;
     }
     const authType = this.option(sourceOptions, 'auth_type');
     if (authType === 'personal_access_token') {
@@ -91,9 +88,8 @@ export default class Smartsheet implements QueryService {
     if (isMultiAuthEnabled) {
       const tokenData = this.option(sourceOptions, 'tokenData');
       const currentToken = getCurrentToken(true, tokenData, userId ?? '', isAppPublic ?? false);
-      if (currentToken?.refresh_token) return currentToken.refresh_token;
-      // No user in context: testConnection is the only caller in that state, and any token
-      // on the datasource is enough to prove the grant still works.
+      if (currentToken?.refresh_token || userId) return currentToken?.refresh_token;
+      // testConnection has no user, so any token on the data source proves the grant works.
       return Array.isArray(tokenData) ? tokenData[0]?.refresh_token : undefined;
     }
     const tokenData = this.option(sourceOptions, 'tokenData');
@@ -127,7 +123,7 @@ export default class Smartsheet implements QueryService {
 
     const scopes = String(this.option(sourceOptions, 'scopes') || '').trim();
     const region = this.region(sourceOptions);
-    const authBase = this.option(sourceOptions, 'auth_url') || this.authUrlForRegion(region);
+    const authBase = this.authUrlForRegion(region);
     const url = new URL(authBase);
     url.searchParams.set('response_type', 'code');
     url.searchParams.set('client_id', clientId);
@@ -153,7 +149,7 @@ export default class Smartsheet implements QueryService {
     const clientId = this.option(sourceOptions, 'client_id');
     const clientSecret = this.option(sourceOptions, 'client_secret');
     const region = this.region(sourceOptions);
-    const tokenUrl = this.option(sourceOptions, 'access_token_url') || this.tokenUrlForRegion(region);
+    const tokenUrl = this.tokenUrlForRegion(region);
 
     if (!clientId || !clientSecret) {
       throw new QueryError('Invalid configuration', 'Missing Smartsheet OAuth credentials.', {
@@ -161,7 +157,6 @@ export default class Smartsheet implements QueryService {
       });
     }
 
-    // access_token_url is user-supplied and carries the client secret, so validate it for SSRF.
     await validateUrlForSSRF(tokenUrl);
 
     try {
@@ -207,7 +202,7 @@ export default class Smartsheet implements QueryService {
     const clientId = this.option(sourceOptions, 'client_id');
     const clientSecret = this.option(sourceOptions, 'client_secret');
     const region = this.region(sourceOptions);
-    const tokenUrl = this.option(sourceOptions, 'access_token_url') || this.tokenUrlForRegion(region);
+    const tokenUrl = this.tokenUrlForRegion(region);
 
     if (!refreshToken) {
       throw new OAuthUnauthorizedClientError(
@@ -270,7 +265,9 @@ export default class Smartsheet implements QueryService {
   }
 
   async testConnection(sourceOptions: SourceOptions): Promise<ConnectionTestResult> {
-    const accessToken = this.getAccessToken(sourceOptions);
+    const tokenData = this.option(sourceOptions, 'tokenData');
+    const accessToken =
+      this.getAccessToken(sourceOptions) ?? (Array.isArray(tokenData) ? tokenData[0]?.access_token : undefined);
 
     if (!accessToken) {
       const authType = this.option(sourceOptions, 'auth_type');
@@ -378,10 +375,7 @@ export default class Smartsheet implements QueryService {
     return collect(schema);
   }
 
-  // Array bodies (e.g. bulk row add) are passed through untouched. For object bodies,
-  // every field the endpoint picker emits as a string is parsed back to the structured
-  // value the API expects wherever the OpenAPI schema or the value's own shape indicates
-  // it should be an object or array.
+  // Array bodies pass through untouched; strings are parsed back when the schema or value shape says object/array.
   private coerceStructuredFields(
     queryOptions: QueryOptions,
     bodyParams: Record<string, any> | unknown[]
@@ -461,8 +455,7 @@ export default class Smartsheet implements QueryService {
       return null;
     }
 
-    // Preserve a real Buffer object; fall back to string-based decoding for base64 or utf-8
-    // strings coming from the UI.
+    // Preserve a real Buffer; fall back to string decoding (base64 or utf-8) for values coming from the UI.
     let buffer: Buffer;
     if (Buffer.isBuffer(bufferSource)) {
       buffer = bufferSource;

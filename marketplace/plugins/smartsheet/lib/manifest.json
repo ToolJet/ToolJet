@@ -20,15 +20,6 @@
         "type": "string",
         "encrypted": true
       },
-      "redirect_url": {
-        "type": "string"
-      },
-      "access_token_url": {
-        "type": "string"
-      },
-      "auth_url": {
-        "type": "string"
-      },
       "scopes": {
         "type": "string"
       },
@@ -54,9 +45,6 @@
     },
     "grant_type": {
       "value": "authorization_code"
-    },
-    "redirect_url": {
-      "value": ""
     },
     "scopes": {
       "value": "READ_SHEETS WRITE_SHEETS CREATE_SHEETS READ_USERS ADMIN_USERS READ_CONTACTS ADMIN_WEBHOOKS"
