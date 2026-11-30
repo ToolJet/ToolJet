@@ -5,6 +5,12 @@ import { WorkflowExecution } from '@entities/workflow_execution.entity';
 import { User } from '@entities/user.entity';
 import { AddLogFunction } from './IWorkflowExecutionsService';
 
+/** A model a provider offers, as shown in the AI model panel. */
+export interface AgentModelOption {
+  id: string;
+  label: string;
+}
+
 /**
  * Configuration for AI model used in agent node
  * Extracted from AI model datasource connected to agent via 'ai-model' handle
@@ -14,8 +20,8 @@ export interface AgentAIModelConfig {
   provider: string;
   /** Model name/identifier (e.g., 'gpt-4', 'claude-3-opus') */
   model: string;
-  /** API key for the provider (decrypted from datasource options) */
-  apiKey: string;
+  /** Provider credentials, picked from the decrypted data source options by the provider registry */
+  credentials: Record<string, string>;
   /** Sampling temperature (0-1, higher = more random) */
   temperature?: number;
   /** Maximum tokens to generate */
