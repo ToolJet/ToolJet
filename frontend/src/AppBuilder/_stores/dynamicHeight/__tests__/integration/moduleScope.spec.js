@@ -142,6 +142,12 @@ describe('dynamic height: module scope', () => {
     expect(scope.isCollapsible('fixed', null)).toBe(false);
   });
 
+  it('[DynamicHeight-SCOPE-027] collapses nothing in the editor, where Collapse when hidden is not built yet', () => {
+    seedApp({ ...PAGE, title: widget('title', 'Text', { properties: { collapseWhenHidden: binding('{{true}}') } }) });
+    s().setCurrentMode('edit', 'canvas');
+    expect(scopeOf().isCollapsible('title', null)).toBe(false);
+  });
+
   it('[DynamicHeight-SCOPE-010] knows a Form generated from a JSON schema', () => {
     expect(scopeOf().isJsonSchemaForm(FORM)).toBe(true);
     // Generated from a binding that resolves to the schema option, or not generated at all.

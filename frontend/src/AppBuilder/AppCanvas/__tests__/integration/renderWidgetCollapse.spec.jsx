@@ -103,7 +103,7 @@ describe('RenderWidget: collapse when hidden', () => {
     expect(temps()['b-0']).toBeUndefined();
   });
 
-  it('[DynamicHeight-COLLAPSE-003] asks for nothing in the editor, where dynamic height does not run yet', () => {
+  it('[DynamicHeight-COLLAPSE-003] asks for nothing in the editor, where Collapse when hidden is not built yet', () => {
     seedApp({
       a: widget('a', 'Text', { top: 0, properties: COLLAPSES }),
       b: widget('b', 'Text', { top: 60 }),

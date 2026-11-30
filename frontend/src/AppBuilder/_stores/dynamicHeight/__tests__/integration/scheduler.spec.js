@@ -384,18 +384,19 @@ describe('dynamic height scheduler', () => {
     });
   });
 
-  describe('modules being edited (until dynamic height runs in the editor, Phase C)', () => {
-    it('[DynamicHeight-SCHED-025] leaves a module alone while it is edited', () => {
+  describe('modules being edited', () => {
+    it('[DynamicHeight-SCHED-025] places a module being edited whole when its saved layout changes, as in the viewer', () => {
       seedApp(page());
       s().setCurrentMode('edit', 'canvas');
+      s().setTemporaryLayouts({ a: { top: 0, height: 100 } });
       const stop = useStore.subscribe(scheduler.watchSavedLayouts);
       s().setComponentLayout({ b: { top: 100, left: 0, width: 10, height: 40 } }, undefined, 'canvas', {
         skipUndoRedo: true,
         saveAfterAction: false,
       });
-      s().setTemporaryLayouts({ a: { top: 0, height: 100 } });
-      s().clearTemporaryLayouts();
-      expect(frames.request).not.toHaveBeenCalled();
+      expect(frames.request).toHaveBeenCalledTimes(1);
+      frames.next();
+      expect(temps().b).toEqual({ top: 160, height: 40 });
       stop();
     });
 
@@ -410,6 +411,46 @@ describe('dynamic height scheduler', () => {
       frames.next();
       expect(temps().b).toEqual({ top: 120, height: 40 });
       stop();
+    });
+
+    it('[DynamicHeight-SCHED-028] places a module whole again when it is back in the editor, by the editor’s rules', () => {
+      // `a` grew to 100 in the preview and is hidden: the viewer keeps the room it took, the editor its drawn height.
+      seedApp({
+        ...page(),
+        a: widget('a', 'Text', { top: 0, properties: { ...DH, visibility: binding('{{false}}') } }),
+      });
+      s().setTemporaryLayouts({ a: { top: 0, height: 100 }, b: { top: 120, height: 40 } });
+      const stop = useStore.subscribe(scheduler.watchSavedLayouts);
+
+      s().setCurrentMode('edit', 'canvas');
+      expect(frames.request).toHaveBeenCalledTimes(1);
+      frames.next();
+      expect(temps().b).toEqual({ top: 60, height: 40 });
+      stop();
+    });
+
+    // While a widget is dragged or resized the editor draws what the pointer does: the widgets around it stay put.
+    describe.each([
+      ['a widget is dragged', (on) => s().setDraggingComponentId(on ? 'c' : null)],
+      ['a widget is resized', (on) => s().setResizingComponentId(on ? 'c' : null)],
+      ['a group is dragged', (on) => s().setIsGroupDragging(on)],
+      ['a group is resized', (on) => s().setIsGroupResizing(on)],
+    ])('while %s', (_, setGesture) => {
+      it('[DynamicHeight-SCHED-029] holds every pass, and runs what was asked for once it is let go', () => {
+        seedApp(page());
+        s().setCurrentMode('edit', 'canvas');
+        const stop = useStore.subscribe(scheduler.watchSavedLayouts);
+        setGesture(true);
+        scheduler.scheduleDynamicHeight({ id: 'a', height: 100 });
+        frames.next();
+        scheduler.flush();
+        expect(temps()).toEqual({});
+
+        setGesture(false);
+        frames.next();
+        expect(temps().b).toEqual({ top: 120, height: 40 });
+        stop();
+      });
     });
   });
 

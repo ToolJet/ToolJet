@@ -175,8 +175,9 @@ export const createModuleScope = (state, moduleId, currentLayout) => {
       getExposedPropertyForAdditionalActions: getExposed,
     });
 
+  // Collapse when hidden is not built in the editor yet: there a hidden widget keeps its room (knownHeight).
   const isCollapsible = (id, contextIndices) =>
-    getResolvedComponent(id, contextIndices)?.properties?.collapseWhenHidden === true;
+    !isEdited && getResolvedComponent(id, contextIndices)?.properties?.collapseWhenHidden === true;
 
   const isJsonSchemaForm = (id) => {
     const generateFormFrom = components[id]?.component?.definition?.properties?.generateFormFrom?.value;
