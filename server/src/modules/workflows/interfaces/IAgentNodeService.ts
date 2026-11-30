@@ -95,6 +95,8 @@ export interface AgentStep {
 
 export interface AgentUsage {
   inputTokens: number;
+  /** Input tokens the provider read from its prompt cache (part of inputTokens). */
+  cachedInputTokens: number;
   outputTokens: number;
   totalTokens: number;
   durationMs: number;
