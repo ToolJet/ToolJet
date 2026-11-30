@@ -34,7 +34,7 @@ Workspace-admin dashboards of how released apps are used (glossary: **Usage anal
 - When a range's previous period starts before the oldest kept month, `range.previousAvailable` is false and previous-period numbers (count, trend, retention, previous series) are null/empty rather than undercounted. The lifecycle split can still move users from Retained to Reactivated in that case.
 - Workspaces whose plan lacks the feature keep only `UNLICENSED_RETENTION_DAYS` (60) of daily rows (scheduler trim after partition upkeep). The licence is read with `{ strict: true }`, so a failed Cloud licence fetch skips the workspace instead of deleting its history.
 - Reach denominator: active workspace members in groups with view/edit on the app (or all apps) plus the admin group; computed from today's permissions.
-- TODO: the licence check is switched off for now (`APP_USAGE_ANALYTICS_LICENCE_CHECK = false` in `licensing/configs/LicenseBase.ts`), so every EE/Cloud workspace is licensed. Turn it back on before release.
+- The licence check is on (`APP_USAGE_ANALYTICS_LICENCE_CHECK` in `licensing/configs/LicenseBase.ts`). Setting it to false licenses every EE/Cloud workspace.
 - Env: `ANALYTICS_ENABLED=false` stops collection and shows the "turned off" page (default on). There is no separate UI switch: the dashboards show as soon as the workspace is licensed.
 
 ## Tests
