@@ -85,7 +85,8 @@ export interface SendVersionReviewEmailPayload {
     | 'rereview_requested'
     | 'approvals_reset'
     | 'approvals_reset_commit'
-    | 'approvals_reset_pull';
+    | 'approvals_reset_pull'
+    | 'merged_unapproved';
   /** The comment, note or reason with mentions written as @Name; null when there is none. */
   note: string | null;
   appName: string;
