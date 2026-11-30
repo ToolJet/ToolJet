@@ -102,7 +102,7 @@ test('opening a variable keeps its list and search on the left and edits on the 
 test('creation stays on the right, preserves list search and shows the saved details', async () => {
   const session = await setup();
   await session.user.type(screen.getByPlaceholderText('Search variables'), 'source');
-  await session.user.click(screen.getByRole('button', { name: 'New variable', exact: true }));
+  await session.user.click(screen.getByRole('button', { name: 'Add', exact: true }));
   const name = screen.getByPlaceholderText('e.g. selectedOrderId');
   const documentation = screen.getByRole('link', { name: 'Variables documentation' });
   expect(documentation).toHaveAttribute('href', 'https://docs.tooljet.com/docs/actions/set-page-variable/');

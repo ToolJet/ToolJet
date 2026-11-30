@@ -121,7 +121,7 @@ test.each(['app', 'page'])('%s controls and store mutations respect editor freez
   const { session, definition } = await setup(scope);
   session.render(<VariablesWorkspace moduleId="canvas" onClose={() => {}} />);
   await session.store.act('setIsEditorFreezed', true);
-  expect(screen.getByRole('button', { name: 'New variable', exact: true })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Add', exact: true })).toBeDisabled();
   expect(screen.getByRole('button', { name: `New ${scope} variable` })).toBeDisabled();
   await session.user.click(screen.getByRole('button', { name: /^threshold/ }));
   expect(screen.getByDisplayValue('threshold')).toBeDisabled();
@@ -160,7 +160,7 @@ test('modules offer only app variables in the panel and create form', async () =
   expect(screen.queryByRole('button', { name: 'New page variable' })).not.toBeInTheDocument();
   expect(screen.queryByText(/Page variables/)).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'New app variable' })).toBeVisible();
-  await session.user.click(screen.getByRole('button', { name: 'New variable', exact: true }));
+  await session.user.click(screen.getByRole('button', { name: 'Add', exact: true }));
   expect(screen.queryByRole('radio', { name: /Page/ })).not.toBeInTheDocument();
   expect(screen.queryByText('Page · Home')).not.toBeInTheDocument();
 });

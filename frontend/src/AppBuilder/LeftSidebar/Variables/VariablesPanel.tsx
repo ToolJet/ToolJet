@@ -156,7 +156,7 @@ const VariablesPanel = ({ darkMode, onClose, moduleId }: VariablesPanelProps) =>
           divider={false}
         >
           <ButtonComponent
-            aria-label="New variable"
+            aria-label="Add"
             leadingIcon="plus"
             isLucid
             size={addButtonPresentation.size}
@@ -166,7 +166,7 @@ const VariablesPanel = ({ darkMode, onClose, moduleId }: VariablesPanelProps) =>
             disabled={readOnly}
             data-cy="variables-new-button"
           >
-            New variable
+            Add
           </ButtonComponent>
         </PanelHeader>
         <div className="inspector-header-search">
