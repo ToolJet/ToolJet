@@ -484,6 +484,13 @@ export class AppsService implements IAppsService {
     await dbTransactionWrap(async (manager: EntityManager) => {
       const { versionToBeReleased } = versionReleaseDto;
       const { id: appId } = app;
+      // Lock the app row so release serializes with a concurrent version delete
+      await manager
+        .createQueryBuilder(App, 'app')
+        .select(['app.id'])
+        .where('app.id = :id', { id: appId })
+        .setLock('pessimistic_write')
+        .getOne();
       //check if the app version is eligible for release
       const currentEnvironment: AppEnvironment = await manager
         .createQueryBuilder(AppEnvironment, 'app_environments')
@@ -514,7 +521,7 @@ export class AppsService implements IAppsService {
       }
 
       // Get version details for audit log
-      const releasedVersion = await this.versionRepository.findVersion(versionToBeReleased);
+      const releasedVersion = await this.versionRepository.findVersion(versionToBeReleased, manager);
 
       await manager.update(App, appId, { currentVersionId: versionToBeReleased });
 

@@ -1,0 +1,22 @@
+server/src/modules/apps in ToolJet/ToolJet
+
+What must hold:
+
+1. A released version can never be deleted, and its name and definition can never be changed. The only change
+   allowed on it is switching back to it with no new content. A release that happens at the same time as a
+   delete or edit of that version does not get around this rule.
+2. Deleting a version is refused if that version is released when the delete commits. A release that happens
+   at the same time does not let the delete go through.
+3. An app always keeps at least one version. Deleting the only version is refused, and two concurrent deletes
+   of different versions of a two-version app never leave the app with no versions.
+
+What we assume:
+
+4. Transactions run at PostgreSQL's default read-committed level, and the code takes no row or advisory locks.
+   A count or existence check only sees rows that are already committed, so it does not block a concurrent
+   insert.
+5. Several server and worker instances run the same code against one database. Clients (several tabs, retries
+   after a timeout, double clicks) can send the same create, update or delete request more than once, or at
+   the same time.
+6. PostgreSQL enforces that version names are unique within an app and app names are unique within a
+   workspace. It deletes versions when their app is deleted, and schedules when their version is deleted.

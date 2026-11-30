@@ -285,6 +285,19 @@ export class AppsUtilService implements IAppsUtilService {
     cleanObject(updatableParams);
     return await dbTransactionWrap(async (manager: EntityManager) => {
       if (updatableParams.currentVersionId) {
+        // Lock the app row so release serializes with a concurrent version delete
+        await manager
+          .createQueryBuilder(App, 'app')
+          .select(['app.id'])
+          .where('app.id = :id', { id: appId })
+          .setLock('pessimistic_write')
+          .getOne();
+
+        const versionExists = await manager.count(AppVersion, { where: { id: currentVersionId, appId } });
+        if (!versionExists) {
+          throw new NotFoundException('App version not found');
+        }
+
         //check if the app version is eligible for release
         const currentEnvironment: AppEnvironment = await this.getEnvironmentOfVersion(currentVersionId, manager);
 
