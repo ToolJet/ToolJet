@@ -461,6 +461,11 @@ export class EmailService implements IEmailService {
         `${actorName} pulled new changes into ${versionName} of ${appName}, so its approval was reset`,
         'Review changes',
       ],
+      // The merge happened in git, so no ToolJet user is named.
+      merged_unapproved: [
+        `The pull request for ${versionName} of ${appName} was merged in git before it was approved`,
+        'Open the review',
+      ],
     }[reason];
     if (!copy) return;
     const [headline, buttonText] = copy;

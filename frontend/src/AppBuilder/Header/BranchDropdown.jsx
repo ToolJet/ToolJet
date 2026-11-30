@@ -18,7 +18,7 @@ import { AlertTriangle, Tag, Info, ExternalLink } from 'lucide-react';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { workspaceBranchesService } from '@/_services/workspace_branches.service';
 import { pullRequestAction, pullRequestUrl, resolveDefaultBranchName } from './branchPullRequest';
-import { saveVersionAction } from './branchSaveVersion';
+import { saveVersionAction, useSaveGate } from './branchSaveVersion';
 
 export function BranchDropdown({ appId, organizationId }) {
   const [showDropdown, setShowDropdown] = useState(false);
@@ -35,7 +35,6 @@ export function BranchDropdown({ appId, organizationId }) {
   // The branch's pull request and its apps' reviews: Create pull request waits for every committed app's approval.
   const [reviewStatus, setReviewStatus] = useState(null);
   // Whether this branch draft may be saved as a version: Save version waits for its approved review.
-  const [saveGate, setSaveGate] = useState(null);
   const dropdownRef = useRef(null);
   const buttonRef = useRef(null);
   const popoverRef = useRef(null);
@@ -179,18 +178,7 @@ export function BranchDropdown({ appId, organizationId }) {
   const prAction = pullRequestAction(reviewStatus);
 
   const draftId = selectedVersion?.id;
-  useEffect(() => {
-    if (!showDropdown || !isMultiBranchingEnabled || activeBranchIsDefault || !appId || !draftId) return;
-    let cancelled = false;
-    setSaveGate(null);
-    workspaceBranchesService
-      .getSaveGate(appId, draftId)
-      .then((gate) => !cancelled && setSaveGate(gate))
-      .catch(() => !cancelled && setSaveGate(null));
-    return () => {
-      cancelled = true;
-    };
-  }, [showDropdown, isMultiBranchingEnabled, activeBranchIsDefault, appId, draftId]);
+  const saveGate = useSaveGate(appId, draftId, showDropdown && isMultiBranchingEnabled && !activeBranchIsDefault);
   const saveAction = saveVersionAction(saveGate);
 
   // Reset commit state when dropdown closes

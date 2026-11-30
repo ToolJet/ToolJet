@@ -17,6 +17,7 @@ import { IconArrowBarToDown } from '@tabler/icons-react';
 import { useModuleContext } from '@/AppBuilder/_contexts/ModuleContext';
 import { useCodeMode } from '@/AppBuilder/_helpers/codeModeHooks';
 import { useVersionActionRequest } from '@/AppBuilder/_utils/versionActions';
+import { saveVersionAction, useSaveGate } from '@/AppBuilder/Header/branchSaveVersion';
 
 const VersionDropdownItem = ({
   version,
@@ -36,6 +37,7 @@ const VersionDropdownItem = ({
   gitStatus,
   onPull,
   isPulling = false,
+  appId,
 }) => {
   const releasedVersionId = useStore((state) => state.releasedVersionId);
   const versions = useVersionManagerStore((state) => state.versions);
@@ -155,11 +157,19 @@ const VersionDropdownItem = ({
 
   const isCodeApp = useCodeMode();
   const isSaveVersionBlockedByDevPin = canCreateVersion && devPinnedLibrariesCount > 0 && !isCodeApp;
+  // Where the workspace needs reviewers, only an approved draft is saved: the button says so before the modal opens.
+  const saveGate = useSaveGate(appId, version.id, canCreateVersion && showActions && !isEditorReadOnly);
+  const saveAction = saveVersionAction(saveGate);
+  const saveBlockedReason = isSaveVersionBlockedByDevPin
+    ? `Cannot save: ${devPinnedLibrariesCount} custom component librar${
+        devPinnedLibrariesCount === 1 ? 'y is' : 'ies are'
+      } pinned to a developer preview build. Select a published revision before saving this version.`
+    : saveAction.reason;
   // The review panel's next step after an approval of a draft: the same Save version this row's button does.
   useVersionActionRequest(
     'save',
     version.id,
-    () => canCreateVersion && !isEditorReadOnly && !isSaveVersionBlockedByDevPin && onCreateVersion?.(version)
+    () => canCreateVersion && !isEditorReadOnly && !saveBlockedReason && onCreateVersion?.(version)
   );
 
   const renderMenu = (
@@ -440,26 +450,20 @@ const VersionDropdownItem = ({
                     {/* Create version button - shown for drafts */}
                     {canCreateVersion && (
                       <ToolTip
-                        message={
-                          isSaveVersionBlockedByDevPin
-                            ? `Cannot save: ${devPinnedLibrariesCount} custom component librar${
-                                devPinnedLibrariesCount === 1 ? 'y is' : 'ies are'
-                              } pinned to a developer preview build. Select a published revision before saving this version.`
-                            : ''
-                        }
+                        message={saveBlockedReason ?? ''}
                         placement="bottom"
-                        show={isSaveVersionBlockedByDevPin}
+                        show={!!saveBlockedReason}
                         width="280px"
                       >
                         <span>
                           <Button
                             variant="outline"
                             size="small"
-                            disabled={isEditorReadOnly || isSaveVersionBlockedByDevPin}
+                            disabled={isEditorReadOnly || !!saveBlockedReason}
                             className={cx('version-action-btn', { 'dark-theme theme-dark': darkMode })}
                             onClick={(e) => {
                               e.stopPropagation();
-                              if (isSaveVersionBlockedByDevPin) return;
+                              if (saveBlockedReason) return;
                               setOpenMenuVersionId?.(null);
                               onCreateVersion?.(version);
                             }}
