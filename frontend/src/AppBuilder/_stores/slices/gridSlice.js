@@ -1,4 +1,5 @@
 import { NO_OF_GRIDS } from '@/AppBuilder/AppCanvas/appCanvasConstants';
+import { drawnLayoutFor, planGridDrop } from '@/AppBuilder/_stores/dynamicHeight/dropPlan';
 import { debounce } from 'lodash';
 import { createDynamicHeightScheduler } from '../dynamicHeight/scheduler';
 
@@ -76,6 +77,7 @@ export const createGridSlice = (set, get) => {
       const { setComponentLayout, currentLayout, getSelectedComponentsDefinition, debouncedIncrementCanvasUpdater } =
         get();
       let layouts = {};
+      let keepInPlace;
       const selectedComponents = getSelectedComponentsDefinition();
       selectedComponents.forEach((selectedComponent) => {
         const componentId = selectedComponent?.id;
@@ -103,20 +105,34 @@ export const createGridSlice = (set, get) => {
           return;
         }
 
+        // Inside a container: not past the bottom of its canvas.
         const movedElement = document.getElementById(componentId);
-        const parentElm = movedElement.closest('.real-canvas');
-        if (selectedComponent?.component?.parent && parentElm.scrollHeight < top + movedElement.clientHeight) {
+        const parentElm = movedElement?.closest('.real-canvas');
+        if (selectedComponent?.component?.parent && parentElm?.scrollHeight < top + movedElement.clientHeight) {
           return;
         }
+        // One widget is moved as a one-row drag is (dynamicHeight/dropPlan.js): one row or column from where it is
+        // drawn, saved at the top behind that, at the height it is drawn at (D2), the rest kept where drawn (D4). A
+        // group moves as it is saved (C9).
+        const plan =
+          selectedComponents.length === 1
+            ? planGridDrop(get(), {
+                id: componentId,
+                parent: selectedComponent?.component?.parent ?? null,
+                left,
+                width,
+                visibleTop:
+                  (drawnLayoutFor(get(), componentId)?.top ?? top) +
+                  (top - selectedComponent.layouts[currentLayout].top),
+              })
+            : null;
+        keepInPlace = plan?.keepInPlace;
         layouts = {
           ...layouts,
-          [componentId]: {
-            top,
-            left,
-          },
+          [componentId]: plan ? { top: plan.top, left, height: plan.height } : { top, left },
         };
       });
-      setComponentLayout(layouts);
+      setComponentLayout(layouts, undefined, undefined, { keepInPlace });
       debouncedIncrementCanvasUpdater();
     },
     setLastCanvasIdClick: (id) => set(() => ({ lastCanvasIdClick: id })),

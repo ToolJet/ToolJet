@@ -178,6 +178,38 @@ describe('dynamic height: a widget resized by its edge (D3, D4)', () => {
   });
 });
 
+describe('dynamic height: an arrow-key nudge is a one-row drag', () => {
+  // t (columns 0–19) is saved at 0–40 and has grown to 0–90; x sits 20 px under it, pushed to 110.
+  beforeEach(() => {
+    seedApp({
+      t: widget('t', 'Text', { top: 0, left: 0, width: 20, properties: DH }),
+      x: widget('x', 'Button', { top: 60, left: 0, width: 10 }),
+    });
+    pass([{ id: 't', height: 90 }]);
+  });
+  const nudge = (id, key) => {
+    s().setSelectedComponents([id]);
+    s().moveComponentPosition(key);
+    flushDynamicHeight(useStore.getState, { fullModules: ['canvas'] });
+  };
+
+  it('[DynamicHeight-NUDGE-001] moves a grown widget one row where it is drawn, at its grown height, leaving the rest (D2, D4)', () => {
+    nudge('t', 'ArrowDown');
+    expect(saved('t')).toMatchObject({ top: 10, height: 90 });
+    expect(drawnTop('t')).toBe(10);
+    // x stays where it is drawn, now 10 px under t.
+    expect(drawnTop('x')).toBe(110);
+  });
+
+  it('[DynamicHeight-NUDGE-002] moves a widget under a grown one one row where it is drawn', () => {
+    nudge('x', 'ArrowUp');
+    expect(drawnTop('x')).toBe(100);
+    nudge('x', 'ArrowRight');
+    expect(saved('x').left).toBe(1);
+    expect(drawnTop('x')).toBe(100);
+  });
+});
+
 describe('setComponentLayout: widgets kept in place by a drop', () => {
   beforeEach(() => {
     seedApp({
