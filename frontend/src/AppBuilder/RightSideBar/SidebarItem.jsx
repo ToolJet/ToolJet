@@ -9,7 +9,18 @@ import { generateCypressDataCy } from '../../modules/common/helpers/cypressHelpe
 // TODO: remove refs and related dependancies
 export const SidebarItem = forwardRef(
   (
-    { tip = '', selectedSidebarItem, className, icon, iconFill = 'var(--slate8)', text, onClick, children, ...rest },
+    {
+      tip = '',
+      selectedSidebarItem,
+      className,
+      icon,
+      iconFill = 'var(--slate8)',
+      text,
+      onClick,
+      children,
+      'data-cy': dataCy,
+      ...rest
+    },
     ref
   ) => {
     const { t } = useTranslation();
@@ -29,7 +40,9 @@ export const SidebarItem = forwardRef(
           variant="ghost"
           size="default"
           iconOnly
-          data-cy={`right-sidebar-${generateCypressDataCy(typeof tip === 'object' ? icon : tip) || 'unknown'}-button`}
+          data-cy={
+            dataCy ?? `right-sidebar-${generateCypressDataCy(typeof tip === 'object' ? icon : tip) || 'unknown'}-button`
+          }
         >
           {children && (
             <div className={`sidebar-svg-icon  position-relative ${selectedSidebarItem && 'sidebar-item'}`}>
