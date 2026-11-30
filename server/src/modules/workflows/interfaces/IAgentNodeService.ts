@@ -85,6 +85,8 @@ export interface AgentStep {
   /** 1-based, in the order things happened. */
   index: number;
   kind: 'tool-call' | 'text' | 'output-retry';
+  /** `<provider>/<model>` of the model that answered this step. */
+  model: string;
   toolName?: string;
   input?: unknown;
   /** For a tool call, exactly what the model saw (after the tool's transform and size limit). */
@@ -107,6 +109,8 @@ export interface AgentUsage {
   stepCount: number;
   /** The step limit the run used: Max steps, plus one when an output schema is set. */
   stepLimit: number;
+  /** True when the main model failed and the backup model finished the run. */
+  usedBackupModel: boolean;
 }
 
 export interface AgentNodeResult {
