@@ -120,7 +120,8 @@ export const BaseLeftSidebar = ({
   // exit animation ends (isPanelContentMounted drops PANEL_MOTION.durationMs after it closes).
   const lastPanelItemRef = useRef(selectedSidebarItem);
   if (selectedSidebarItem) lastPanelItemRef.current = selectedSidebarItem;
-  const panelItem = selectedSidebarItem ?? (isPanelContentMounted ? lastPanelItemRef.current : null);
+  const activePanel = selectedSidebarItem ?? (isPanelContentMounted ? lastPanelItemRef.current : null);
+  const panelItem = isModuleEditor && activePanel === 'pages' ? null : activePanel;
   const { isLeftPanelOpen, shouldMountLeftPanel } = getLeftPanelState(panelItem, isSidebarOpen);
 
   // Whether the open panel was opened over the chat, so its icon closes it back to the chat.
@@ -304,16 +305,18 @@ export const BaseLeftSidebar = ({
         {/* A React builder app has no visual canvas, so no pages or widget palette (LP-M05, as on main). */}
         {!codeMode && (
           <>
-            <SidebarItem
-              selectedSidebarItem={selectedSidebarItem}
-              onClick={() => handleSelectedSidebarItem('pages')}
-              darkMode={darkMode}
-              panel="pages"
-              className="left-sidebar-item left-sidebar-layout"
-              ref={setSideBarBtnRefs('pages')}
-            >
-              <Files size={16} strokeWidth={1.8} />
-            </SidebarItem>
+            {!isModuleEditor && (
+              <SidebarItem
+                selectedSidebarItem={selectedSidebarItem}
+                onClick={() => handleSelectedSidebarItem('pages')}
+                darkMode={darkMode}
+                panel="pages"
+                className="left-sidebar-item left-sidebar-layout"
+                ref={setSideBarBtnRefs('pages')}
+              >
+                <Files size={16} strokeWidth={1.8} />
+              </SidebarItem>
+            )}
             <SidebarItem
               panel="components"
               selectedSidebarItem={selectedSidebarItem}

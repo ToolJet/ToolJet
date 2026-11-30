@@ -7,6 +7,7 @@ import { act, fireEvent, screen } from '@testing-library/react';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import { BaseLeftSidebar } from '@/AppBuilder/LeftSidebar/LeftSidebar';
+import { ModuleProvider } from '@/AppBuilder/_contexts/ModuleContext';
 import useStore from '@/AppBuilder/_stores/store';
 import { seedApp } from '@/test/app-builder';
 import { createAppBuilderControls } from '@/test/app-builder/controls';
@@ -55,6 +56,18 @@ test('keeps the data-cy hook of every rail item', () => {
     'left-sidebar-app-history-button',
     'left-sidebar-settings-button',
   ]);
+});
+
+test('hides Pages in the module editor and keeps Components and Queries available', () => {
+  render(
+    <ModuleProvider moduleId="canvas" appType="module" isModuleEditor>
+      <BaseLeftSidebar />
+    </ModuleProvider>
+  );
+
+  expect(screen.queryByRole('button', { name: 'Pages' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Components' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Queries' })).toBeInTheDocument();
 });
 
 const RAIL = [
