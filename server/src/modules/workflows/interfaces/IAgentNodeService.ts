@@ -114,6 +114,14 @@ export interface AgentUsage {
   usedBackupModel: boolean;
 }
 
+/** A document the agent was given, as recorded on the node result (never the contents). */
+export interface AgentDocumentSummary {
+  name: string;
+  type: string;
+  sizeBytes: number;
+  source: 'upload' | 'url';
+}
+
 export interface AgentNodeResult {
   status: 'ok' | 'failed';
   data: unknown;
@@ -121,6 +129,8 @@ export interface AgentNodeResult {
   error?: { message: string; stack?: string; rawOutput?: string };
   steps: AgentStep[];
   usage: AgentUsage;
+  /** Present only when documents were attached. */
+  documents?: AgentDocumentSummary[];
 }
 
 export interface IAgentNodeService {
