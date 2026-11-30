@@ -261,3 +261,8 @@
   background-image: linear-gradient(to right, var(--border-weak) 1px, transparent 1px),
     linear-gradient(to bottom, var(--border-weak) 1px, transparent 1px);
 }
+
+/* Widgets a drop moves slide into place instead of jumping (helpers/settleAfterDrop.js, decision D10). */
+.dynamic-height-settling .moveable-box {
+  transition: transform 150ms ease-out;
+}

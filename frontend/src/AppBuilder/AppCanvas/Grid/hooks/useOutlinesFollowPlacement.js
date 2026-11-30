@@ -25,6 +25,9 @@ const visibleOutlines = () => {
   return ids;
 };
 
+/** Measures again the outlines someone can see: after widgets slid into place (settleAfterDrop), say. */
+export const measureVisibleOutlines = (moveable) => measureOutlines(moveable, visibleOutlines());
+
 /**
  * Keeps the selection outline on a widget that dynamic height moves or grows.
  *

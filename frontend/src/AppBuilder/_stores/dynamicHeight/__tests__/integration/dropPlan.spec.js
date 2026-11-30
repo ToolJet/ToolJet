@@ -8,7 +8,7 @@
 import useStore from '@/AppBuilder/_stores/store';
 import { seedApp, binding } from '@/test/app-builder';
 import { flushDynamicHeight } from '../../engine';
-import { planGridDrop } from '../../dropPlan';
+import { landingTopFor, planGridDrop } from '../../dropPlan';
 import { uuid, widget } from './dynamicHeightPage';
 
 const s = () => useStore.getState();
@@ -99,6 +99,31 @@ describe('dynamic height: where a dropped widget is saved', () => {
   it('[DynamicHeight-DROP-007] leaves a drop into a FlexContainer to its own rules', () => {
     page({ [FLEX]: widget(FLEX, 'FlexContainer', { top: 200, left: 0, width: 20, height: 100 }) });
     expect(planGridDrop(s(), { id: 'w', parent: FLEX, left: 0, width: 10, visibleTop: 0 })).toBeNull();
+  });
+});
+
+describe('dynamic height: where the drag preview shows a widget', () => {
+  // t (columns 0–19) is saved at 0–40 and grows to 0–90.
+  beforeEach(() => {
+    seedApp({
+      t: widget('t', 'Text', { top: 0, left: 0, width: 20, properties: DH }),
+      w: widget('w', 'Button', { top: 400, left: 30, width: 10 }),
+      [FLEX]: widget(FLEX, 'FlexContainer', { top: 200, left: 0, width: 20, height: 100 }),
+    });
+    pass([{ id: 't', height: 90 }]);
+  });
+
+  it('[DynamicHeight-LAND-001] shows it where it is dragged, wherever a drop can keep it', () => {
+    expect(landingTopFor(s(), { id: 'w', parent: null, left: 10, width: 10, visibleTop: 110 })).toBe(110);
+    expect(landingTopFor(s(), { id: 'w', parent: null, left: 10, width: 10, visibleTop: 60 })).toBe(60);
+  });
+
+  it('[DynamicHeight-LAND-002] shows it at the first spot that works over a grown widget’s top band (D5)', () => {
+    expect(landingTopFor(s(), { id: 'w', parent: null, left: 10, width: 10, visibleTop: 20 })).toBe(50);
+  });
+
+  it('[DynamicHeight-LAND-003] leaves a FlexContainer to its own rules', () => {
+    expect(landingTopFor(s(), { id: 'w', parent: FLEX, left: 0, width: 10, visibleTop: 0 })).toBeNull();
   });
 });
 

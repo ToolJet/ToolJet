@@ -49,8 +49,9 @@ import useStore from '@/AppBuilder/_stores/store';
 import useTransientStore from '@/AppBuilder/_stores/transientStore';
 import './Grid.css';
 import { useGroupedTargetsScrollHandler } from './hooks/useGroupedTargetsScrollHandler';
-import { useOutlinesFollowPlacement } from './hooks/useOutlinesFollowPlacement';
-import { planGridDrop } from '@/AppBuilder/_stores/dynamicHeight/dropPlan';
+import { measureVisibleOutlines, useOutlinesFollowPlacement } from './hooks/useOutlinesFollowPlacement';
+import { landingTopFor, planGridDrop } from '@/AppBuilder/_stores/dynamicHeight/dropPlan';
+import { settleAfterDrop } from './helpers/settleAfterDrop';
 import { useCanvasAutoScroll } from './hooks/useCanvasAutoScroll';
 import {
   NO_OF_GRIDS,
@@ -1208,6 +1209,8 @@ export default function Grid({ gridWidth, currentLayout, mainCanvasWidth }) {
             console.error('Error in onDragEnd:', error);
           }
 
+          // A container with Dynamic height may grow or shrink with the drop: what moves slides into place (D10).
+          settleAfterDrop(document.getElementById('real-canvas'), () => measureVisibleOutlines(moveableRef.current));
           incrementCanvasUpdater();
         }}
         onDrag={(e) => {
@@ -1340,6 +1343,20 @@ export default function Grid({ gridWidth, currentLayout, mainCanvasWidth }) {
             if (canvasBottomBound !== Infinity) {
               top = Math.min(top, canvasBottomBound - e.target.clientHeight);
             }
+          }
+
+          // Over a grown widget's top band no drop can stay where it is dragged: show where it will land instead
+          // (dynamicHeight/dropPlan.js). Within its own canvas only, where `top` is in that canvas.
+          if (_dragParentId === currentParentId) {
+            const landingTop = landingTopFor(useStore.getState(), {
+              moduleId,
+              id: e.target.id,
+              parent: currentParentId === 'canvas' ? null : currentParentId,
+              left: Math.round(left / _gridWidth),
+              width: currentWidget?.width ?? 1,
+              visibleTop: top,
+            });
+            if (landingTop != null) top = landingTop;
           }
 
           e.target.style.transform = `translate(${left}px, ${top}px)`;
