@@ -94,6 +94,14 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   place `uuidv4()` happens outside raw SQL); `apply` only writes DDL/`configurations` for the one
   relation it's handed. Exception: `editColumn`'s `writeThroughColumnConfigurations` (settings-only,
   fans out to every relation sharing that column uuid) lives in the handler, between `normalize` and `apply`.
+- `column_default` on the column DTOs is typed `string | number | boolean`, but `MatchTypeConstraint`
+  only accepts the strings `'true'`/`'false'` for a boolean column. `validateDefaultValue` normalizes a
+  real boolean, and `sanitizeInput` passes booleans through untouched (sanitize-html parses text and
+  throws `this.buffers[0].slice is not a function` on one). A raw boolean default used to 500 the whole
+  create-table/add-column request; the dashboard never hit it because its inputs send strings.
+- A timestamp default of `now()`/`current_timestamp` must reach the DDL unquoted (`isTimestampExpression`,
+  shared by the DTO's `formatTimestamp` and `prepareColumnListForCreateTable`). Quoted, Postgres
+  evaluates it once at DDL time, so every row gets the table's creation instant instead of the insert time.
 - `drop_table` soft-deletes `internal_tables` and drops the physical table of **every** environment's
   relation, not just development's — once the registry row is soft-deleted nothing can reach a
   survivor again. Its foreign-key blocker checks inbound keys into all of those relations

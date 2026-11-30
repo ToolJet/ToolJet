@@ -21,7 +21,7 @@ import { InternalTable } from 'src/entities/internal_table.entity';
 import { InternalTableRelation } from 'src/entities/internal_table_relation.entity';
 import { AppEnvironment } from 'src/entities/app_environments.entity';
 import { TooljetDbRelationResolverService, tableNotInEnvironmentMessage } from './relation-resolver.service';
-import { formatJoinsJSONBPath, formatJSONB, getTooljetEdition } from 'src/helpers/utils.helper';
+import { formatJoinsJSONBPath, formatJSONB, getTooljetEdition, isTimestampExpression } from 'src/helpers/utils.helper';
 import { isString, isEmpty, camelCase } from 'lodash';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
@@ -2174,10 +2174,9 @@ export class TooljetDbTableOperationsService {
           return {
             data_type,
             // now() must stay an expression: quoted, Postgres would fix it to the table's creation time
-            column_default:
-              typeof column_default === 'string' && /^\s*(now\(\)|current_timestamp)\s*$/i.test(column_default)
-                ? column_default
-                : this.addQuotesIfMissing(column_default),
+            column_default: isTimestampExpression(column_default)
+              ? column_default
+              : this.addQuotesIfMissing(column_default),
           };
         if (isJSONB()) {
           if (typeof column_default === 'object') {
