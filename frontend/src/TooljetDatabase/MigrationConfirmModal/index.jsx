@@ -78,6 +78,10 @@ export function typeChangeDetail(fromType, toType) {
   );
 }
 
+// An inline chip is as tall as its font plus padding and borders (22px) in a 16px line of text, so it would touch the
+// field above. As an inline block it is its 14px line plus the 1px borders: the 16px of the line.
+const HINT_CODE_CLASSES = 'tw-inline-block tw-font-code-regular tw-py-0 !tw-leading-[14px]';
+
 const sqlPlaceholder = (sqlRequired) =>
   sqlRequired ? '-- Required: write the SQL that makes this change' : '-- Write the SQL for schema and data migration';
 
@@ -187,8 +191,8 @@ export default function MigrationConfirmModal({
                 className="tw-m-0 tw-pl-0.5 tw-font-body-small tw-text-text-placeholder"
                 data-testid="migration-confirm-sql-hint"
               >
-                Reference tables as <code className="tw-font-code-regular">{'"{{self}}"'}</code> (this table) or{' '}
-                <code className="tw-font-code-regular">{'"{{table.<name>}}"'}</code> (another table), not by logical
+                Reference tables as <code className={HINT_CODE_CLASSES}>{'"{{self}}"'}</code> (this table) or{' '}
+                <code className={HINT_CODE_CLASSES}>{'"{{table.<name>}}"'}</code> (another table), not by logical
                 name.
               </p>
             </div>
