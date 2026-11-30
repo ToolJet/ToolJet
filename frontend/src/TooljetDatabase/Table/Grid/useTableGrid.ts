@@ -32,6 +32,8 @@ export type GridColumnMeta = {
   isPrimaryKey: boolean;
   isForeignKey: boolean;
   foreignKey?: ForeignKeyTarget;
+  /** What the foreign key points at, for the header icon's tooltip ("customers.id"). */
+  foreignKeyReference?: string;
 };
 
 export const SELECT_COLUMN_ID = 'select';
@@ -49,6 +51,7 @@ type UseTableGridArgs = {
   rows: GridRow[];
   foreignKeyColumns: ReadonlySet<string>;
   foreignKeyTargets: ReadonlyMap<string, ForeignKeyTarget>;
+  foreignKeyReferences?: ReadonlyMap<string, string>;
   sorting: SortingState;
   rowSelection: RowSelectionState;
   onRowSelectionChange: OnChangeFn<RowSelectionState>;
@@ -66,6 +69,7 @@ export const useTableGrid = ({
   rows,
   foreignKeyColumns,
   foreignKeyTargets,
+  foreignKeyReferences,
   sorting,
   rowSelection,
   onRowSelectionChange,
@@ -96,6 +100,7 @@ export const useTableGrid = ({
           isPrimaryKey: primaryKeys.includes(column.accessor),
           isForeignKey: foreignKeyColumns.has(column.accessor),
           foreignKey: foreignKeyTargets.get(column.accessor),
+          foreignKeyReference: foreignKeyReferences?.get(column.accessor),
         };
         return {
           id: column.accessor,
@@ -108,7 +113,7 @@ export const useTableGrid = ({
         };
       }),
     ],
-    [columns, primaryKeys, pinnedKey, foreignKeyColumns, foreignKeyTargets]
+    [columns, primaryKeys, pinnedKey, foreignKeyColumns, foreignKeyTargets, foreignKeyReferences]
   );
 
   const columnPinning = useMemo(

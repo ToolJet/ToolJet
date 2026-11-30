@@ -114,12 +114,30 @@ export function TableGrid({
     return targets;
   }, [foreignKeys]);
 
+  // "customers.id", or "customers (a, b)" for a composite key: the header icon's tooltip says what the column references.
+  const foreignKeyReferences = useMemo(() => {
+    const references = new Map<string, string>();
+    (
+      foreignKeys as { column_names?: string[]; referenced_table_name?: string; referenced_column_names?: string[] }[]
+    ).forEach((key) => {
+      const referencedColumns = key.referenced_column_names ?? [];
+      if (!key.referenced_table_name || referencedColumns.length === 0) return;
+      const reference =
+        referencedColumns.length === 1
+          ? `${key.referenced_table_name}.${referencedColumns[0]}`
+          : `${key.referenced_table_name} (${referencedColumns.join(', ')})`;
+      (key.column_names ?? []).forEach((column) => references.set(column, reference));
+    });
+    return references;
+  }, [foreignKeys]);
+
   const { rowSelection, onRowSelectionChange, clearSelection } = useRowSelection();
   const table = useTableGrid({
     columns,
     rows,
     foreignKeyColumns,
     foreignKeyTargets,
+    foreignKeyReferences,
     sorting,
     rowSelection,
     onRowSelectionChange,

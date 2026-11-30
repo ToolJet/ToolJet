@@ -3,6 +3,7 @@ import type { Header } from '@tanstack/react-table';
 import { ArrowDown, ArrowUp, KeyRound, Link2, MoreVertical, Pencil, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/Rocket/Button/Button';
 import DropdownMenu from '@/components/ui/Rocket/DropdownMenu';
+import Tooltip from '@/components/ui/Rocket/Tooltip';
 import TruncatedText from '@/components/ui/Rocket/Tooltip/TruncatedText';
 import { cn } from '@/lib/utils';
 import { dataTypeIcon } from '../../dataTypeIcons';
@@ -54,7 +55,17 @@ export function HeaderCell({ header, canEditSchema, onEditColumn, onDeleteColumn
           {name}
         </TruncatedText>
         {meta.isForeignKey && (
-          <Link2 role="img" aria-label="Foreign key" className="tw-size-3.5 tw-shrink-0 tw-text-icon-strong" />
+          <Tooltip
+            content={
+              meta.foreignKeyReference
+                ? `Foreign key relation with ${meta.foreignKeyReference}`
+                : 'Foreign key relation'
+            }
+          >
+            <span className="tw-flex tw-shrink-0">
+              <Link2 role="img" aria-label="Foreign key" className="tw-size-3.5 tw-text-icon-strong" />
+            </span>
+          </Tooltip>
         )}
       </div>
       {sorted && (
