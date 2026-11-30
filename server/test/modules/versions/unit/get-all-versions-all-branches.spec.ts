@@ -34,13 +34,30 @@ describe('VersionService.getAllVersions across branches', () => {
     branch: featureB,
   };
 
+  const featureC = { id: 'br-c', name: 'feature/c', isDefault: false };
+  // feature/c was pulled into the workspace but this app was never opened on it: a placeholder row without content.
+  const stubC = {
+    id: 'v-c',
+    status: AppVersionStatus.DRAFT,
+    versionType: AppVersionType.BRANCH,
+    isSynced: true,
+    isStub: true,
+    branchId: featureC.id,
+    branch: featureC,
+  };
+
   const setup = () => {
     const getVersionsInApp = jest.fn(async (_appId: string, branchId?: string) => {
       const all = [mainDraft, draftA, draftB].map((version) => ({ ...version }));
       return branchId ? all.filter((version) => version.branchId === branchId) : all;
     });
+    const getStubsInApp = jest.fn(async () => [{ ...stubC }]);
     const service = Object.assign(Object.create(VersionService.prototype), {
-      versionRepository: { getVersionsInApp, manager: { findOne: jest.fn().mockResolvedValue(mainBranch) } },
+      versionRepository: {
+        getVersionsInApp,
+        getStubsInApp,
+        manager: { findOne: jest.fn().mockResolvedValue(mainBranch) },
+      },
       gitSyncConfigsUtilService: {
         getDetails: jest.fn().mockResolvedValue({ isEnabled: true, options: { defaultBranch: mainBranch } }),
       },
@@ -57,7 +74,19 @@ describe('VersionService.getAllVersions across branches', () => {
   it('lists the drafts of every branch when asked, so one branch can be compared with another', async () => {
     const { service } = setup();
     const { versions } = await (service as any).getAllVersions(app, featureA.id, false, true);
-    expect(versions.map((version) => version.id).sort()).toEqual(['v-a', 'v-b', 'v-main']);
+    expect(versions.map((version) => version.id).sort()).toEqual(['v-a', 'v-b', 'v-c', 'v-main']);
+  });
+
+  it('lists a branch pulled but not opened yet as a placeholder named by its branch, for compare to fill', async () => {
+    const { service } = setup();
+    const { versions } = await (service as any).getAllVersions(app, featureA.id, false, true);
+    expect(versions.find((version) => version.id === 'v-c')).toMatchObject({ isStub: true, displayName: 'feature/c' });
+  });
+
+  it('leaves placeholders out of the current branch list', async () => {
+    const { service } = setup();
+    const { versions } = await service.getAllVersions(app, featureA.id);
+    expect(versions.some((version) => version.isStub)).toBe(false);
   });
 
   it('names a branch draft by its branch', async () => {
@@ -69,7 +98,7 @@ describe('VersionService.getAllVersions across branches', () => {
   it('puts the rows of the current branch first', async () => {
     const { service } = setup();
     const { versions } = await (service as any).getAllVersions(app, featureB.id, false, true);
-    expect(versions).toHaveLength(3);
+    expect(versions).toHaveLength(4);
     expect(versions[0].id).toBe('v-b');
   });
 });
