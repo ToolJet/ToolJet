@@ -1,4 +1,5 @@
 import * as stream from 'stream';
+import { encodeObjectBody } from '@tooljet-plugins/common';
 export async function listBuckets(client, _options) {
   const [buckets, ,] = await client.getBuckets({
     autoPaginate: false,
@@ -12,18 +13,22 @@ export async function listFiles(client, options) {
   return { files: metadata.items };
 }
 export async function getFile(client, options) {
-  // Create a helper function to convert a ReadableStream to a string.
-  const streamToString = (stream) =>
-    new Promise((resolve, reject) => {
-      const chunks = [];
-      stream.on('data', (chunk) => chunks.push(chunk));
-      stream.on('error', reject);
-      stream.on('end', () => resolve(Buffer.concat(chunks).toString('utf-8')));
-    });
-  const data = client.bucket(options['bucket']).file(options['file']).createReadStream();
-  // Convert the ReadableStream to a string.
-  const bodyContents = await streamToString(data);
-  return Object.assign(Object.assign({}, data), { Body: bodyContents });
+  const file = client.bucket(options['bucket']).file(options['file']);
+  // The read stream does not carry the content type; the metadata does.
+  const [metadata] = await file.getMetadata();
+  const stream = file.createReadStream();
+  const bytes = await new Promise<Buffer>((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    stream.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
+    stream.on('error', reject);
+    stream.on('end', () => resolve(Buffer.concat(chunks)));
+  });
+  return Object.assign(
+    {},
+    stream,
+    { ContentType: metadata?.contentType },
+    encodeObjectBody(bytes, metadata?.contentType)
+  );
 }
 export async function uploadFile(client, options) {
   // Get a reference to the bucket
