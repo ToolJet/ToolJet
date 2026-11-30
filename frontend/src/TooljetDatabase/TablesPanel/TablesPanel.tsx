@@ -36,7 +36,8 @@ export function TablesPanel({ onCollapse }: TablesPanelProps) {
 
   const needle = query.trim().toLowerCase();
   const visible = needle ? tables.filter((table) => table.table_name.toLowerCase().includes(needle)) : tables;
-  // Only an environment block explains itself; a missing permission is a different reason.
+  // Only an environment block explains itself (it replaces the button's name as the tooltip); a missing permission is a
+  // different reason.
   const createTooltip = canEditTjdb && !canEditSchema ? SCHEMA_ENV_TOOLTIP : undefined;
 
   const handleCreate = () => {
@@ -56,7 +57,7 @@ export function TablesPanel({ onCollapse }: TablesPanelProps) {
         title="Database"
         actions={
           <>
-            <Tooltip content={createTooltip} isTooltipForInteractiveDisabledElement>
+            <Tooltip content={createTooltip ?? 'Create new table'} isTooltipForInteractiveDisabledElement>
               <Button
                 variant="ghost"
                 size="medium"
