@@ -318,6 +318,8 @@ const WidgetWrapper = memo(
           subcontainer-id={subContainerIndex}
           data-layout-context={serializedLayoutContext}
           data-module-id={moduleId || 'canvas'}
+          // Grid hands a resized box back to React by this (helpers/releaseResizedBox.js).
+          data-follows-content={isGridLayout ? boxFollowsItsContent : undefined}
           style={outerStyle}
           onClickCapture={isModuleViewerWidget && mode === 'edit' ? handleModuleClickCapture : undefined}
           onMouseEnter={() => {

@@ -128,4 +128,15 @@ describe('the canvas box of a widget that sizes to its content', () => {
     renderIn('edit', 'html1');
     await waitFor(() => expect(box('html1')).toHaveStyle({ transform: 'translate(0px, 200px)' }));
   });
+
+  it('[DynamicHeight-BOX-011] says whether it follows its content, for Grid to hand a resized box back to React', async () => {
+    // Grid clears the height Moveable left on a box that follows its content after a resize (releaseResizedBox).
+    seedOne('html1', 'Html', { ...DH, rawHtml: binding('<p>Hello</p>') });
+    renderIn('edit', 'html1');
+    await waitFor(() => expect(box('html1')).toHaveAttribute('data-follows-content', 'true'));
+
+    seedOne('html2', 'Html', { rawHtml: binding('<p>Hello</p>') });
+    renderIn('edit', 'html2');
+    await waitFor(() => expect(box('html2')).toHaveAttribute('data-follows-content', 'false'));
+  });
 });

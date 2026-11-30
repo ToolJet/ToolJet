@@ -8,7 +8,7 @@
 import useStore from '@/AppBuilder/_stores/store';
 import { seedApp, binding } from '@/test/app-builder';
 import { flushDynamicHeight } from '../../engine';
-import { landingTopFor, planGridDrop } from '../../dropPlan';
+import { landingTopFor, planGridDrop, planGridResize } from '../../dropPlan';
 import { uuid, widget } from './dynamicHeightPage';
 
 const s = () => useStore.getState();
@@ -124,6 +124,57 @@ describe('dynamic height: where the drag preview shows a widget', () => {
 
   it('[DynamicHeight-LAND-003] leaves a FlexContainer to its own rules', () => {
     expect(landingTopFor(s(), { id: 'w', parent: FLEX, left: 0, width: 10, visibleTop: 0 })).toBeNull();
+  });
+});
+
+describe('dynamic height: a widget resized by its edge (D3, D4)', () => {
+  // t (columns 0–19) is saved at 0–40 and has grown to 0–90; x sits 20 px under it, pushed to 110.
+  beforeEach(() => {
+    seedApp({
+      t: widget('t', 'Text', { top: 0, left: 0, width: 20, properties: DH }),
+      x: widget('x', 'Button', { top: 60, left: 0, width: 10 }),
+    });
+    pass([{ id: 't', height: 90 }]);
+  });
+
+  // Saves a resize as Grid does, then draws the whole page again.
+  const resize = (plan) => {
+    s().setComponentLayout({ t: { top: plan.top, left: 0, width: 20, height: plan.height } }, null, 'canvas', {
+      saveAfterAction: false,
+      keepInPlace: plan.keepInPlace,
+    });
+    flushDynamicHeight(useStore.getState, { fullModules: ['canvas'] });
+  };
+
+  it('[DynamicHeight-RESIZE-001] saves the dragged height as the minimum, and keeps what is below where it is', () => {
+    // The bottom edge dragged up to 60: the content still needs 90, so the box stays 90.
+    const plan = planGridResize(s(), { id: 't', left: 0, width: 20, visibleTop: 0, height: 60 });
+    expect(plan).toMatchObject({ top: 0, height: 60 });
+    resize(plan);
+    expect(s().temporaryLayouts.t?.height ?? saved('t').height).toBe(90);
+    expect(drawnTop('x')).toBe(110);
+  });
+
+  it('[DynamicHeight-RESIZE-002] lets a box dragged taller than its content cover what is below, which stays put', () => {
+    // The bottom edge dragged down to 300: x stays at 110, under the box (decision D4).
+    const plan = planGridResize(s(), { id: 't', left: 0, width: 20, visibleTop: 0, height: 300 });
+    expect(plan.keepInPlace).toEqual({ x: 110 });
+    resize(plan);
+    // The Text draws at its new 300 px minimum, and the browser reports it.
+    pass([{ id: 't', height: 300 }]);
+    expect(drawnTop('x')).toBe(110);
+  });
+
+  it('[DynamicHeight-RESIZE-003] saves the top that draws where the top edge was dragged to', () => {
+    // t sits under a grown widget g in its columns, pushed by 50: saved at 60, drawn at 110. Its top edge is dragged
+    // up by 20, to 90.
+    seedApp({
+      g: widget('g', 'Text', { top: 0, left: 0, width: 20, properties: DH }),
+      t: widget('t', 'Text', { top: 60, left: 0, width: 20, properties: DH }),
+    });
+    pass([{ id: 'g', height: 90 }]);
+    const plan = planGridResize(s(), { id: 't', left: 0, width: 20, visibleTop: 90, height: 60 });
+    expect(plan).toMatchObject({ top: 40, height: 60 });
   });
 });
 

@@ -143,3 +143,45 @@ export const planGridDrop = (state, { moduleId = 'canvas', id, parent, left, wid
 
   return { top: savedTop, height, renderedTop, keepInPlace };
 };
+
+/**
+ * Where a widget resized by its edge on a grid canvas is saved (decisions D3, D4). The dragged height is saved and acts
+ * as its minimum; the box is drawn at the larger of it and the content the widget has grown to, so it never scrolls.
+ * Every other widget is saved where it is drawn: a box dragged taller covers what is below it, as resizing a static
+ * widget does.
+ *
+ * @param {object} state  the store's state
+ * @param {object} resize
+ * @param {string} [resize.moduleId]
+ * @param {string} resize.id  the resized widget
+ * @param {number} resize.left  its left after the resize, in columns
+ * @param {number} resize.width  its width after the resize, in columns
+ * @param {number} resize.visibleTop  where its top edge is drawn after the resize, on a grid row
+ * @param {number} resize.height  the height it was dragged to, on a grid row
+ * @returns {{ top: number, height: number, renderedTop: number, keepInPlace: Object<string, number> } | null}  null
+ *   where the canvas is not a grid
+ */
+export const planGridResize = (state, { moduleId = 'canvas', id, left, width, visibleTop, height }) => {
+  const { scope, drawnTopOf, drawnHeightOf, boxesOf, land } = dropContext(state, moduleId, id);
+  const canvas = scope.components[id]?.component?.parent ?? null;
+  if (!isGridCanvas(scope, canvas)) return null;
+
+  // Where it is saved: where it was when only the bottom edge moved, else the top that draws the dragged top edge.
+  const unmoved = visibleTop === drawnTopOf(id);
+  const { savedTop, renderedTop } = unmoved
+    ? { savedTop: scope.savedLayout(id)?.top ?? 0, renderedTop: visibleTop }
+    : land(canvas, { left, width, visibleTop });
+
+  // How tall it is drawn: never below the content it has grown to (a widget drawn at its saved height has not grown).
+  const grownTo = drawnHeightOf(id) > scope.savedHeight(id) ? drawnHeightOf(id) : 0;
+  const drawnHeight = Math.max(height, grownTo);
+
+  const resized = { id, top: savedTop, left, width, height, updatedAt: NEWEST };
+  const keepInPlace = keepDrawn(
+    [...boxesOf(canvas), resized],
+    (widgetId) => (widgetId === id ? renderedTop : drawnTopOf(widgetId)),
+    (widgetId) => (widgetId === id ? drawnHeight : drawnHeightOf(widgetId)),
+    id
+  );
+  return { top: savedTop, height, renderedTop, keepInPlace };
+};

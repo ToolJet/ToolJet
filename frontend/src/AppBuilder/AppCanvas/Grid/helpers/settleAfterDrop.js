@@ -25,3 +25,14 @@ export const settleAfterDrop = (canvas, onSettled) => {
     }, SETTLE_MS)
   );
 };
+
+/**
+ * Stops the slide at once: a widget dragged or resized while the canvas still slides would trail the pointer.
+ * @param {HTMLElement | null} canvas  the page's canvas
+ */
+export const cancelSettle = (canvas) => {
+  if (!canvas) return;
+  clearTimeout(timers.get(canvas));
+  timers.delete(canvas);
+  canvas.classList.remove(SETTLING_CLASS);
+};
