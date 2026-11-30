@@ -21,6 +21,7 @@ import {
 } from 'typeorm';
 import { InjectEntityManager } from '@nestjs/typeorm';
 import { InternalTable } from 'src/entities/internal_table.entity';
+import { tablePlaceholderNames } from '../helpers/sql-placeholders';
 import { InternalTableRelation } from 'src/entities/internal_table_relation.entity';
 import { AppEnvironment } from 'src/entities/app_environments.entity';
 import { TooljetDbRelationResolverService, tableNotInEnvironmentMessage } from './relation-resolver.service';
@@ -3154,7 +3155,8 @@ export class TooljetDbTableOperationsService {
     refs: Record<string, string> | undefined,
     organizationId: string,
     targetRelation: InternalTableRelation,
-    appManager: EntityManager
+    appManager: EntityManager,
+    sql?: string
   ): Promise<Map<string, string>> {
     const resolvedIdByPlaceholder = new Map<string, string>();
     for (const [placeholder, coRelationId] of Object.entries(refs || {})) {
@@ -3167,6 +3169,20 @@ export class TooljetDbTableOperationsService {
       );
       resolvedIdByPlaceholder.set(placeholder, sibling.id);
     }
+    // ponytail: a raw SQL migration recorded before `{{table.<name>}}` was listed in refs; found by current name
+    for (const tableName of tablePlaceholderNames(sql ?? '')) {
+      if (resolvedIdByPlaceholder.has(`table.${tableName}`)) continue;
+      const internalTable = await appManager.findOne(InternalTable, { where: { organizationId, tableName } });
+      if (!internalTable) throw new NotFoundException('Internal table not found: ' + tableName);
+      const sibling = await this.relationResolverService.resolveSiblingByCoRelationId(
+        organizationId,
+        internalTable.co_relation_id,
+        targetRelation.environmentId,
+        targetRelation.branchId,
+        appManager
+      );
+      resolvedIdByPlaceholder.set(`table.${tableName}`, sibling.id);
+    }
     resolvedIdByPlaceholder.set('self', targetRelation.id);
     return resolvedIdByPlaceholder;
   }
@@ -3176,7 +3192,7 @@ export class TooljetDbTableOperationsService {
     resolvedIdByPlaceholder: Map<string, string>,
     migrationId: string
   ): string {
-    return ddlOrSql.replace(/\{\{(\w+)\}\}/g, (_match, key) => {
+    return ddlOrSql.replace(/\{\{([\w.-]+)\}\}/g, (_match, key) => {
       const resolved = resolvedIdByPlaceholder.get(key);
       if (!resolved) throw new Error(`Unresolved placeholder "{{${key}}}" in migration ${migrationId}`);
       return resolved;
@@ -3205,7 +3221,8 @@ export class TooljetDbTableOperationsService {
       payload.refs,
       organizationId,
       targetRelation,
-      appManager
+      appManager,
+      payload.sql
     );
     const sql = this.resolvePlaceholders(payload.sql, resolvedIdByPlaceholder, sourceMigration.id);
 

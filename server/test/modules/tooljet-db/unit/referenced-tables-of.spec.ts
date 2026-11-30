@@ -41,7 +41,11 @@ describe('referencedTablesOf', () => {
       ),
     ];
 
-    expect(referencedTablesOf(migrations)).toEqual({ relationIds: ['rel-parent', 'rel-owner'], coRelationIds: [] });
+    expect(referencedTablesOf(migrations)).toEqual({
+      relationIds: ['rel-parent', 'rel-owner'],
+      coRelationIds: [],
+      tableNames: [],
+    });
   });
 
   it('should collect co_relation_ids from the refs of baseline and raw SQL migrations', () => {
@@ -50,7 +54,37 @@ describe('referencedTablesOf', () => {
       migration('raw_sql', { sql: 'SELECT 1', refs: { a: 'co-2', b: 'co-1' } }),
     ];
 
-    expect(referencedTablesOf(migrations)).toEqual({ relationIds: [], coRelationIds: ['co-1', 'co-2'] });
+    expect(referencedTablesOf(migrations)).toEqual({
+      relationIds: [],
+      coRelationIds: ['co-1', 'co-2'],
+      tableNames: [],
+    });
+  });
+
+  it('should collect the co_relation_id a raw SQL migration recorded for a {{table.<name>}} reference, not the name', () => {
+    const migrations = [
+      migration('raw_sql', {
+        sql: 'ALTER TABLE "{{self}}" ADD FOREIGN KEY (p) REFERENCES "{{table.parent}}"(id)',
+        refs: { 'table.parent': 'co-parent' },
+      }),
+    ];
+
+    expect(referencedTablesOf(migrations)).toEqual({ relationIds: [], coRelationIds: ['co-parent'], tableNames: [] });
+  });
+
+  it('should fall back to the table name for a raw SQL migration recorded before its {{table.<name>}} references were listed', () => {
+    const migrations = [
+      migration('raw_sql', {
+        sql: 'ALTER TABLE "{{self}}" ADD FOREIGN KEY (p) REFERENCES "{{table.parent}}"(id); SELECT "{{table.parent}}", "{{table.owner}}"',
+        refs: {},
+      }),
+    ];
+
+    expect(referencedTablesOf(migrations)).toEqual({
+      relationIds: [],
+      coRelationIds: [],
+      tableNames: ['parent', 'owner'],
+    });
   });
 
   it('should report nothing for migrations that reference no other table', () => {
@@ -60,6 +94,6 @@ describe('referencedTablesOf', () => {
       migration('raw_sql', { sql: 'SELECT 1' }),
     ];
 
-    expect(referencedTablesOf(migrations)).toEqual({ relationIds: [], coRelationIds: [] });
+    expect(referencedTablesOf(migrations)).toEqual({ relationIds: [], coRelationIds: [], tableNames: [] });
   });
 });

@@ -42,20 +42,31 @@ import { TooljetDbRelationResolverService } from '@modules/tooljet-db/services/r
 import { AppValidationService } from '@modules/app-validation/service';
 import { VersionSettingsWrite } from '@modules/app-validation/types';
 
-/** A table that resolves in the target environment but hasn't caught up on all its migrations yet. */
-export type TableBehindWarning = { tableId: string; tableName: string; missingCount: number };
+/**
+ * A table that resolves in the target environment but hasn't caught up on all its migrations yet.
+ * `missingParents` names the tables those migrations reference that the target lacks, so promoting
+ * the table would fail until they are promoted first.
+ */
+export type TableBehindWarning = {
+  tableId: string;
+  tableName: string;
+  missingCount: number;
+  missingParents: string[];
+};
 
 const NESTED_WORKFLOW_PINS_BLOCKED = 'NESTED_WORKFLOW_PINS_BLOCKED';
 
-// `neededByApp` is false for a table only the app's tables reference.
-export type PromotableTable = { table: InternalTable; neededByApp: boolean; dependsOn: string[] };
+// `neededByApp` is false for a table only the app's tables reference. `cycleWith` lists the other tables
+// that reference it back, directly or through others: none of them can be promoted first.
+export type PromotableTable = { table: InternalTable; neededByApp: boolean; dependsOn: string[]; cycleWith: string[] };
 
 export const promotableTablesPayload = (promotable: PromotableTable[]) =>
-  promotable.map(({ table, neededByApp, dependsOn }) => ({
+  promotable.map(({ table, neededByApp, dependsOn, cycleWith }) => ({
     id: table.id,
     name: table.tableName,
     needed_by_app: neededByApp,
     depends_on: dependsOn,
+    cycle_with: cycleWith,
   }));
 
 @Injectable()
@@ -996,7 +1007,7 @@ export class VersionUtilService implements IVersionUtilService {
       if (error instanceof ForbiddenException) throw error;
       // Best effort: without the referenced tables the block still names the tables the app queries.
       this.logger.warn(`Could not look up the tables referenced by the missing tables: ${error?.message ?? error}`);
-      promotable = offenders.map((table) => ({ table, neededByApp: true, dependsOn: [] }));
+      promotable = offenders.map((table) => ({ table, neededByApp: true, dependsOn: [], cycleWith: [] }));
     }
     return { resolved, offenders, promotable };
   }
@@ -1052,10 +1063,12 @@ export class VersionUtilService implements IVersionUtilService {
     }
 
     const offenderIds = new Set(offenders.map((table) => table.id));
-    return orderByDependencies([...tableById.keys()], dependsOn).map((id) => ({
+    const { ordered, cycles } = orderByDependencies([...tableById.keys()], dependsOn);
+    return ordered.map((id) => ({
       table: tableById.get(id),
       neededByApp: offenderIds.has(id),
       dependsOn: dependsOn.get(id) ?? [],
+      cycleWith: (cycles.find((cycle) => cycle.includes(id)) ?? []).filter((other) => other !== id),
     }));
   }
 
@@ -1149,7 +1162,7 @@ export class VersionUtilService implements IVersionUtilService {
     const internalTables = await manager.find(InternalTable, {
       where: { id: In(pairs.map((pair) => pair.tableId)) },
     });
-    const tableNameById = new Map(internalTables.map((t) => [t.id, t.tableName]));
+    const tableById = new Map(internalTables.map((t) => [t.id, t]));
 
     const warnings: TableBehindWarning[] = [];
     for (const { tableId, sourceRelationId, targetRelationId } of pairs) {
@@ -1159,10 +1172,29 @@ export class VersionUtilService implements IVersionUtilService {
 
       const missing = await computeMissingMigrations(tableId, sourceRelation, targetRelation, manager);
       if (missing.length) {
+        const table = tableById.get(tableId);
+        let missingParents: InternalTable[] = [];
+        try {
+          if (table) {
+            missingParents = await findUnpromotedReferences(
+              organizationId,
+              table,
+              sourceRelation,
+              targetRelation.environmentId,
+              sourceRelation.branchId,
+              manager,
+              missing
+            );
+          }
+        } catch (error) {
+          // Best effort: the warning still says the table is behind, just without naming what it needs.
+          this.logger.warn(`Could not look up the tables ${tableId} needs: ${error?.message ?? error}`);
+        }
         warnings.push({
           tableId,
-          tableName: tableNameById.get(tableId) ?? tableId,
+          tableName: table?.tableName ?? tableId,
           missingCount: missing.length,
+          missingParents: missingParents.map((parent) => parent.tableName),
         });
       }
     }

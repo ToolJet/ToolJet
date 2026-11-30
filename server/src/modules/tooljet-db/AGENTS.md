@@ -136,10 +136,11 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   mean "a relation row exists", so a row with no table behind it reads as "available in staging".
   `promote` therefore (1) rejects with 400 `Promote "<parent>" first` before creating anything when a missing
   migration references a table with no relation in the target (`referencedTablesOf`: FK parents as the relations the
-  migration's own `resulting_schema` says they were bound to, baseline/raw-SQL `refs` by co_relation_id) - all-or-nothing on FK order; (2) if replay still fails, deletes the
+  migration's own `resulting_schema` says they were bound to, baseline/raw-SQL `refs` by co_relation_id; a raw-SQL `{{table.<name>}}` is recorded in `refs` as `table.<name>` -> co_relation_id, and an older migration without that entry is found by name from its SQL) - all-or-nothing on FK order; (2) if replay still fails, deletes the
   target relation only when no physical table backs it (`discardRelationIfNothingMaterialized`) - a relation
   backing a real table is never deleted, its id is the physical name. The frontend refetches tables and migrations on a failed promote too.
   The reference lookup is `findUnpromotedReferences` (CE, `tooljet-db-promote.service.ts`); the EE gate and the app-promote dialog's table list (`orderByDependencies`, parents first) both call it, so they cannot disagree on what a table is waiting on.
+  Tables that reference each other cannot be promoted in any order: `orderByDependencies` returns them as `cycles`, the dialog disables promote, and the EE gate says so when two tables reference each other directly (a longer loop still gets "promote X first" there). Promote replays a table's whole missing chain, so dropping one foreign key does not get out of a cycle.
 - **No per-environment access control.** TJDB has no environment permissions yet: admins and Builders reach every
   environment. `promote` / `promote/preview` gate on licence only - never on the app's granular `environmentAccess`.
 - HTTP `/proxy/*` serves only admins/builders (dashboard, App Builder editor). App queries reach
