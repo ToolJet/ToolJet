@@ -127,6 +127,16 @@ describe('dynamic height solver: rendered tops', () => {
     expect(topsWith(boxes, { a: 150 }).b).toBe(130);
   });
 
+  it('[DynamicHeight-SOLVE-026] stops an overlapping widget at the top of the one it overlaps, as that one shrinks', () => {
+    // b overlaps the bottom 20 px of a, and keeps that overlap as a grows or shrinks (SOLVE-016), until it reaches a's
+    // top: from there it stays at a's top (decision D5).
+    const boxes = [box('a', 0, 0, 43, 100), box('b', 80, 0, 43, 40)];
+    expect(topsWith(boxes, { a: 30 }).b).toBe(10);
+    expect(topsWith(boxes, { a: 20 }).b).toBe(0);
+    expect(topsWith(boxes, { a: 5 }).b).toBe(0);
+    expect(topsWith(boxes, { a: 150 }).b).toBe(130);
+  });
+
   it('[DynamicHeight-SOLVE-017] leaves widgets in other columns where they are', () => {
     const boxes = [box('a', 0, 0, 10, 100), box('b', 110, 10, 10, 40)];
     expect(topsWith(boxes, { a: 300 }).b).toBe(110);

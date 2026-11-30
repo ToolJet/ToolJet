@@ -83,6 +83,25 @@ const advanceSlot = (slot, box) => {
   slot.push(box);
 };
 
+// The blockers `box` would have if it were saved where it says, among `sortedBoxes` (which it is not one of): the
+// same sweep as buildBlockers, stopped where `box` would sort. For a widget being dropped (placement.js).
+export const blockersAt = (sortedBoxes, box) => {
+  const slots = Array.from({ length: NO_OF_GRIDS }, () => []);
+  for (const other of sortedBoxes) {
+    if (compareBoxes(other, box) >= 0) break;
+    const [first, end] = columnSpan(other);
+    for (let column = first; column < end; column++) advanceSlot(slots[column], other);
+  }
+  const above = new Set();
+  const [first, end] = columnSpan(box);
+  for (let column = first; column < end; column++) {
+    for (const open of slots[column]) {
+      if (overlapsHorizontally(open, box)) above.add(open);
+    }
+  }
+  return [...above];
+};
+
 // Blockers of every box, as a Map of id → boxes. `sortedBoxes` must be in
 // `compareBoxes` order. Depends only on saved layouts, so a caller can keep it
 // until a layout is edited and reuse it for every height change.
@@ -117,6 +136,10 @@ export const buildBlockers = (sortedBoxes) => {
 // reaches lowest wins. Taking the max (not adding the pushes up) is what keeps
 // two side-by-side widgets that both grew from pushing W twice.
 //
+// A W that overlaps a blocker's lower part has a negative gap: it keeps that
+// overlap as the blocker grows or shrinks, but never rises above the blocker's
+// top (decision D5). So each blocker's term is at least top(B).
+//
 // flow(B) is B's current height: what it renders at, its saved height when it
 // does not size to content, 0 when it is hidden and collapses. Nothing is
 // remembered between passes, so the same heights always give the same layout.
@@ -139,13 +162,14 @@ const offsetBelow = (blocker, box, flow) => {
   return box.top - gapBottom(blocker, box.top);
 };
 
-const topFromBlockers = (box, blockersOfBox, tops, flowOf) => {
+export const topFromBlockers = (box, blockersOfBox, tops, flowOf) => {
   if (blockersOfBox.length === 0) return box.top;
 
   let top = -Infinity;
   for (const blocker of blockersOfBox) {
     const flow = flowOf(blocker.id);
-    const pushedTo = tops.get(blocker.id) + flow + offsetBelow(blocker, box, flow);
+    const blockerTop = tops.get(blocker.id);
+    const pushedTo = Math.max(blockerTop, blockerTop + flow + offsetBelow(blocker, box, flow));
     if (pushedTo > top) top = pushedTo;
   }
   return top;
