@@ -257,7 +257,10 @@ describe(`Query Library consumer edge cases${phase ? `: ${phase}` : ''}`, () => 
       });
     libraryPage();
     get('list-query-usagelookup').click();
-    get('query-library-usage').should('contain.text', 'Used by apps (1)').and('contain.text', 'Used by modules (1)');
+    get('query-library-usage').within(() => {
+      cy.contains('button', /^Apps\s*1$/).should('be.visible');
+      cy.contains('button', /^Modules\s*1$/).should('be.visible');
+    });
     picture('library-used-by');
     for (const [kind, name] of [['app', 'Usage app'], ['module', 'Usage module']]) {
       cy.then(() => {
