@@ -44,6 +44,19 @@ describe('parseEvalImport (json)', () => {
   });
 });
 
+describe('parseEvalImport (mixed rows)', () => {
+  it('keeps the valid rows next to the errors of the bad ones', async () => {
+    const text = JSON.stringify([
+      { name: 'good', input: { a: 1 }, expected: { total: 1 } },
+      { name: '', input: {}, expected: {} },
+    ]);
+    await expect(parseEvalImport('json', text)).resolves.toEqual({
+      cases: [{ name: 'good', input: { a: 1 }, expected: { total: { rule: 'exact', value: 1 } } }],
+      errors: [{ row: 2, message: 'name must be 1 to 200 characters' }],
+    });
+  });
+});
+
 describe('parseEvalImport (csv)', () => {
   it('builds nested input and exact expected fields from dotted columns', async () => {
     const text =

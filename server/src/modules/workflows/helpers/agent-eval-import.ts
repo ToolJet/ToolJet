@@ -102,5 +102,5 @@ export async function parseEvalImport(format: 'json' | 'csv', text: string): Pro
       checkCase(i + 1, raw, result);
     });
   }
-  return result.errors.length ? { cases: [], errors: result.errors } : result;
+  return result;
 }
