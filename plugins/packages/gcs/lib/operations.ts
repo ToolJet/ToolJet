@@ -1,5 +1,5 @@
 import * as stream from 'stream';
-import { encodeObjectBody, isTextContentType, MAX_BINARY_OBJECT_BYTES } from '@tooljet-plugins/common';
+import { encodeObjectBody, isDeclaredBinary, MAX_BINARY_OBJECT_BYTES } from '@tooljet-plugins/common';
 export async function listBuckets(client, _options) {
   const [buckets, ,] = await client.getBuckets({
     autoPaginate: false,
@@ -17,7 +17,7 @@ export async function getFile(client, options) {
   // The read stream does not carry the content type; the metadata does.
   const [metadata] = await file.getMetadata();
   const size = Number(metadata?.size ?? 0);
-  if (size > MAX_BINARY_OBJECT_BYTES && !isTextContentType(metadata?.contentType)) {
+  if (size > MAX_BINARY_OBJECT_BYTES && isDeclaredBinary(metadata?.contentType)) {
     throw new Error(
       `Object is ${Math.round(
         size / 1024 / 1024

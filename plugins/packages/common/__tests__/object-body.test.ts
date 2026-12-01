@@ -1,4 +1,4 @@
-import { encodeObjectBody, isTextContentType } from '../lib/object-body';
+import { encodeObjectBody, isDeclaredBinary, isTextContentType } from '../lib/object-body';
 
 const PDF = Buffer.from('%PDF-1.7\n%\xe2\xe3\xcf\xd3\n', 'latin1');
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0xff]);
@@ -77,5 +77,20 @@ describe('encodeObjectBody', () => {
   it('should handle an empty object', () => {
     expect(encodeObjectBody(Buffer.alloc(0), 'application/pdf')).toEqual({ Body: '', BodyEncoding: 'base64' });
     expect(encodeObjectBody(Buffer.alloc(0))).toEqual({ Body: '', BodyEncoding: 'utf-8' });
+  });
+});
+
+describe('isDeclaredBinary', () => {
+  it.each([
+    ['application/pdf', true],
+    ['image/png; name=a.png', true],
+    ['text/csv', false],
+    ['application/ld+json', false],
+    ['application/octet-stream', false],
+    ['binary/octet-stream', false],
+    [undefined, false],
+    ['', false],
+  ])('should treat %s as declared binary: %s', (contentType, expected) => {
+    expect(isDeclaredBinary(contentType)).toBe(expected);
   });
 });

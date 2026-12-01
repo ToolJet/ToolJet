@@ -92,4 +92,15 @@ describe('s3 getObject', () => {
       BodyEncoding: 'utf-8',
     });
   });
+
+  it('should still read an over-limit object with a generic type, letting the bytes decide', async () => {
+    const client = clientReturning({ ContentType: 'binary/octet-stream', ContentLength: 30 * 1024 * 1024 }, [
+      Buffer.from('a,b'),
+    ]);
+
+    await expect(getObject(client, { bucket: 'docs', key: 'big.csv' } as never)).resolves.toMatchObject({
+      Body: 'a,b',
+      BodyEncoding: 'utf-8',
+    });
+  });
 });

@@ -70,4 +70,13 @@ describe('gcs getFile', () => {
 
     await expect(getFile(client, { bucket: 'docs', file: 'big.csv' })).resolves.toMatchObject({ Body: 'a,b' });
   });
+
+  it('should still read an over-limit file with a generic type, letting the bytes decide', async () => {
+    const { client } = clientWith('application/octet-stream', [Buffer.from('a,b')], String(30 * 1024 * 1024));
+
+    await expect(getFile(client, { bucket: 'docs', file: 'big.csv' })).resolves.toMatchObject({
+      Body: 'a,b',
+      BodyEncoding: 'utf-8',
+    });
+  });
 });

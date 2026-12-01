@@ -23,6 +23,15 @@ export function isTextContentType(contentType: string | undefined): boolean {
   return type.startsWith('text/') || TEXT_TYPES.has(type) || type.endsWith('+json') || type.endsWith('+xml');
 }
 
+/**
+ * True when the declared type says binary. A missing or generic octet-stream type is not binary here:
+ * its bytes decide, so the size of a text file stored that way says nothing yet.
+ */
+export function isDeclaredBinary(contentType: string | undefined): boolean {
+  const type = mediaType(contentType);
+  return !!type && !GENERIC_BINARY_TYPES.has(type) && !isTextContentType(type);
+}
+
 const isValidUtf8 = (bytes: Buffer): boolean => {
   try {
     new TextDecoder('utf-8', { fatal: true }).decode(bytes);
