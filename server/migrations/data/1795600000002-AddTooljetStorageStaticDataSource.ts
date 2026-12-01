@@ -13,19 +13,26 @@ const NAME = 'tooljetstoragedefault';
  */
 export class AddTooljetStorageStaticDataSource1795600000002 implements DataMigration {
   public async up(queryRunner: QueryRunner): Promise<void> {
-    const organizations: { id: string }[] = await queryRunner.query(
-      `SELECT o.id FROM organizations o
+    const candidates: { id: string; branch_id: string | null }[] = await queryRunner.query(
+      `SELECT o.id,
+         (SELECT b.id FROM organization_git_sync_branches b WHERE b.organization_id = o.id AND b.is_default = true LIMIT 1) AS branch_id
+       FROM organizations o
        WHERE NOT EXISTS (
          SELECT 1 FROM data_sources ds
          WHERE ds.organization_id = o.id AND ds.kind = $1 AND ds.type = 'static' AND ds.scope = 'global'
        )`,
       [KIND]
     );
+    // A workspace without a default branch cannot get a data source version; skip it rather than abort the upgrade.
+    const organizations = candidates.filter(({ id, branch_id }) => {
+      if (!branch_id) console.warn(`${MIGRATION_NAME}: [WARN] Skipping organization ${id}: no default branch`);
+      return !!branch_id;
+    });
     const total = organizations.length;
     console.log(`${MIGRATION_NAME}: [START] Add ${KIND} static data source: ${total}`);
 
     let done = 0;
-    for (const { id: organizationId } of organizations) {
+    for (const { id: organizationId, branch_id: branchId } of organizations) {
       const [{ id: dataSourceId }] = await queryRunner.query(
         `INSERT INTO data_sources (name, kind, type, scope, organization_id, created_at, updated_at)
          VALUES ($1, $2, 'static', 'global', $3, NOW(), NOW())
@@ -34,11 +41,9 @@ export class AddTooljetStorageStaticDataSource1795600000002 implements DataMigra
       );
       const [{ id: versionId }] = await queryRunner.query(
         `INSERT INTO data_source_versions (data_source_id, name, is_active, branch_id, created_at, updated_at)
-         VALUES ($1, $2, true,
-           (SELECT id FROM organization_git_sync_branches WHERE organization_id = $3 AND is_default = true LIMIT 1),
-           NOW(), NOW())
+         VALUES ($1, $2, true, $3, NOW(), NOW())
          RETURNING id`,
-        [dataSourceId, NAME, organizationId]
+        [dataSourceId, NAME, branchId]
       );
       await queryRunner.query(
         `INSERT INTO data_source_version_options (data_source_version_id, environment_id, options, created_at, updated_at)
