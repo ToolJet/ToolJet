@@ -8,7 +8,11 @@ export type AgentEvalVariant = {
   userPrompt?: string;
   model?: { dataSourceId: string; model: string };
 };
-/** What a run executes, fixed when it starts so later suite or workflow edits don't change it. */
+/**
+ * What a run executes. The Agent node, the tool settings, the judge and the case list are fixed when the
+ * run starts; the workflow's edges and queries, each case's input, expected values and stubs are read when
+ * the job runs.
+ */
 export type AgentEvalRunSnapshot = {
   appVersionId: string;
   environmentId: string;
@@ -17,6 +21,8 @@ export type AgentEvalRunSnapshot = {
   node: Record<string, unknown>;
   tools: Record<string, AgentEvalToolSetting>;
   judge: AgentEvalJudge | null;
+  /** The suite's case ids at start, in position order; a case added later is not run, one deleted is skipped. */
+  caseIds: string[];
 };
 /** One variant's totals over a finished run. */
 export type AgentEvalVariantTotals = {

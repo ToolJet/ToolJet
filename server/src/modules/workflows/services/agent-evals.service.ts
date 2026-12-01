@@ -4,6 +4,9 @@ import {
   AgentEvalCaseDto,
   AgentEvalCaseListResponseDto,
   AgentEvalImportResponseDto,
+  AgentEvalRunDto,
+  AgentEvalRunListResponseDto,
+  AgentEvalRunSummaryDto,
   AgentEvalSuiteDto,
   AgentEvalSuiteListResponseDto,
   AgentEvalTargetDto,
@@ -42,6 +45,18 @@ export class AgentEvalsService implements IAgentEvalsService {
     throw new Error('Method not implemented.');
   }
   async importCases(): Promise<AgentEvalImportResponseDto> {
+    throw new Error('Method not implemented.');
+  }
+  async startRun(): Promise<AgentEvalRunSummaryDto> {
+    throw new Error('Method not implemented.');
+  }
+  async listRuns(): Promise<AgentEvalRunListResponseDto> {
+    throw new Error('Method not implemented.');
+  }
+  async getRun(): Promise<AgentEvalRunDto> {
+    throw new Error('Method not implemented.');
+  }
+  async cancelRun(): Promise<AgentEvalRunSummaryDto> {
     throw new Error('Method not implemented.');
   }
 }
