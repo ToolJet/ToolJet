@@ -74,6 +74,25 @@ describe('AppScopeControl', () => {
     render(<AppScopeControl scope="app" allReleasedAppsTaken onChange={onChange} />);
 
     expect(option('All released apps')).toBeDisabled();
+    expect(option('All released apps')).toHaveClass('data-[disabled]:tw-opacity-50');
+    expect(option('Single app')).toBeEnabled();
     expect(byCy('app-nav-item-scope-hint')).toHaveTextContent('This app already has an All released apps item.');
+  });
+
+  it('explains on hover why All released apps is disabled', async () => {
+    render(<AppScopeControl scope="app" allReleasedAppsTaken onChange={jest.fn()} />);
+
+    fireEvent.mouseOver(byCy('app-nav-item-scope-all_apps'));
+
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('An app can have only one.');
+  });
+
+  it('shows no tooltip on an option the builder can pick', async () => {
+    render(<AppScopeControl scope="app" allReleasedAppsTaken={false} onChange={jest.fn()} />);
+
+    fireEvent.mouseOver(byCy('app-nav-item-scope-all_apps'));
+
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(screen.queryByRole('tooltip')).toBeNull();
   });
 });

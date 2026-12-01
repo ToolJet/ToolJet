@@ -673,6 +673,8 @@ export const AddEditPagePopup = forwardRef(
               </div>
             )}
             <HidePageOnNavigation
+              // The right panel keeps this editor mounted from item to item; start each item's field afresh.
+              key={page?.id}
               hidden={page?.hidden}
               disabled={['default', 'custom'].includes(type) ? page?.disabled : false}
               page={page}
@@ -924,20 +926,29 @@ const APP_SCOPES = [
 // "Add ToolJet app" links one app, or expands into every released app the viewer can open.
 // Saved type 'app' is Single app and 'all_apps' is All released apps; an app holds at most one
 // All released apps item, so that option is disabled once another item has it.
+const ALL_RELEASED_APPS_TAKEN = 'This app already has an All released apps item. An app can have only one.';
+
 export const AppScopeControl = ({ scope, allReleasedAppsTaken, onChange }) => (
   <div className="pb-2" data-cy="app-nav-item-scope">
     <label className="form-label">Scope</label>
     <ToggleGroup onValueChange={onChange} defaultValue={scope} className="tw-w-full">
-      {APP_SCOPES.map((option) => (
-        <ToggleGroupItem
-          key={option.value}
-          value={option.value}
-          className="tw-flex-1"
-          disabled={option.value === ALL_APPS_TYPE && allReleasedAppsTaken && scope !== ALL_APPS_TYPE}
-        >
-          {option.label}
-        </ToggleGroupItem>
-      ))}
+      {APP_SCOPES.map((option) => {
+        const disabled = option.value === ALL_APPS_TYPE && allReleasedAppsTaken && scope !== ALL_APPS_TYPE;
+        return (
+          // A disabled button gets no pointer events, so the tooltip hangs on this wrapper instead.
+          <ToolTip key={option.value} message={ALL_RELEASED_APPS_TAKEN} placement="bottom" show={disabled}>
+            <span className="tw-flex tw-flex-1" data-cy={`app-nav-item-scope-${option.value}`}>
+              <ToggleGroupItem
+                value={option.value}
+                className="tw-w-full data-[disabled]:tw-cursor-not-allowed data-[disabled]:tw-opacity-50"
+                disabled={disabled}
+              >
+                {option.label}
+              </ToggleGroupItem>
+            </span>
+          </ToolTip>
+        );
+      })}
     </ToggleGroup>
     {scope === ALL_APPS_TYPE && (
       <div className="tj-text-xxsm tw-mt-1 tw-text-[var(--text-placeholder)]" data-cy="app-nav-item-scope-hint">

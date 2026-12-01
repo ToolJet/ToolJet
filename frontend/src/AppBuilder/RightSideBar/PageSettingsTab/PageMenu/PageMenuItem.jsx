@@ -22,7 +22,8 @@ import { ALL_APPS_ITEM_NAME } from '@/AppBuilder/AppCanvas/PageMenu/allAppsNavIt
 
 export const PAGE_TYPES = {
   default: '',
-  app: 'TJ app',
+  app: 'App',
+  all_apps: 'All apps',
   url: 'URL',
   custom: 'Custom',
 };
@@ -34,6 +35,14 @@ export const PageMenuItem = withRouter(
     const isHomePage = page.id === homePageId;
     const currentPageId = useStore((state) => state.modules[moduleId].currentPageId);
     const isCurrentPage = page.id === currentPageId;
+    // The row whose configuration the right panel shows is the selected one; with none shown, the current
+    // page. A nav item never becomes the current page, so this is how its row shows it was picked.
+    const configuredPageId = useStore((state) =>
+      state.isRightSidebarOpen && state.activeRightSideBarTab === RIGHT_SIDE_BAR_TAB.PAGE_CONFIGURATION
+        ? state.editingPage?.id
+        : undefined
+    );
+    const isSelected = configuredPageId ? page.id === configuredPageId : isCurrentPage;
     const isHidden = useStore((state) => state.getPagesVisibility('canvas', page?.id));
     const isDisabled = page?.disabled ?? false;
     // One "All apps" item per app: it is not a page you can open, duplicate or restrict on its own.
@@ -71,7 +80,7 @@ export const PageMenuItem = withRouter(
         return (
           <Grid2x2
             {...props}
-            className="tw-h-[16px] tw-w-[16px] tw-mr-[6px] tw-shrink-0 tw-text-[var(--icon-accent)]"
+            className="tw-h-[16px] tw-w-[16px] tw-mr-[6px] tw-shrink-0 tw-text-[var(--icons-default)]"
           />
         );
       }
@@ -96,7 +105,7 @@ export const PageMenuItem = withRouter(
       };
 
       switch (true) {
-        case isCurrentPage: {
+        case isSelected: {
           return {
             ...baseStyles,
             text: {
@@ -137,7 +146,7 @@ export const PageMenuItem = withRouter(
           };
         }
       }
-    }, [styles, isCurrentPage, isHovered, page.id, editingPage?.id]);
+    }, [styles, isSelected, isHovered, page.id, editingPage?.id]);
 
     const computedStyles = computeStyles();
 
@@ -215,8 +224,7 @@ export const PageMenuItem = withRouter(
         <div
           className={cx('page-menu-item', {
             'dark-theme theme-dark': darkMode,
-            'is-selected': isCurrentPage,
-            '!tw-bg-background-accent-weak tw-rounded-[6px]': isAllApps,
+            'is-selected': isSelected,
           })}
           aria-current={isCurrentPage ? 'page' : undefined}
           data-page-id={page?.id}
