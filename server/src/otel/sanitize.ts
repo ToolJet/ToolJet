@@ -1,5 +1,5 @@
 const CREDENTIAL_KEYS =
-  /^(?:password|current_password|new_password|token|access_token|refresh_token|subject_token|actor_token|id_token|client_secret|code|code_verifier|code_challenge|state|ticket|bootstrap|nonce|clientSecret|csrfToken|secret|authorization|cookie|tj_oauth_viewer|x-tooljet-delegation|x-tooljet-oauth-csrf)$/i;
+  /^(?:password|current_password|new_password|token|access_token|refresh_token|subject_token|actor_token|id_token|client_secret|code|code_verifier|code_challenge|state|ticket|bootstrap|nonce|clientSecret|csrfToken|secret|sig|authorization|cookie|tj_oauth_viewer|x-tooljet-delegation|x-tooljet-oauth-csrf)$/i;
 
 /** Keep credential-bearing OAuth requests out of trace attributes. */
 export function sanitizeTraceObject(value: any): any {
@@ -12,6 +12,9 @@ export function sanitizeTraceObject(value: any): any {
   );
 }
 
+/** A public file link carries its credential in the path: `/api/storage/public/<token>`. */
+const STORAGE_PUBLIC_LINK = /(\/storage\/public\/)[^/?#]+/;
+
 /** Remove authorization parameters and browser interaction handles from HTTP telemetry. */
 export function sanitizeOAuthUrl(value: unknown): unknown {
   if (typeof value !== 'string' || !value) return value;
@@ -20,8 +23,11 @@ export function sanitizeOAuthUrl(value: unknown): unknown {
     const oauthPath = /\/(?:mcp-oauth|mcp\/consent)(?:\/|$)/.test(url.pathname);
     const oauthReturn = /(?:mcp(?:%2f|\/)consent)/i.test(url.search);
     const secretQuery = [...url.searchParams.keys()].some((key) => CREDENTIAL_KEYS.test(key));
-    if (!oauthPath && !oauthReturn && !secretQuery) return value;
-    const path = url.pathname.replace(/(\/mcp-oauth\/interactions\/)[^/]+/, '$1[REDACTED]');
+    const storageLink = STORAGE_PUBLIC_LINK.test(url.pathname);
+    if (!oauthPath && !oauthReturn && !secretQuery && !storageLink) return value;
+    const path = url.pathname
+      .replace(/(\/mcp-oauth\/interactions\/)[^/]+/, '$1[REDACTED]')
+      .replace(STORAGE_PUBLIC_LINK, '$1[REDACTED]');
     return value.startsWith('/') ? path : `${url.origin}${path}`;
   } catch {
     return '[REDACTED URL]';
@@ -31,11 +37,12 @@ export function sanitizeOAuthUrl(value: unknown): unknown {
 export function sanitizeOAuthRequest(request: any): any {
   const url = sanitizeOAuthUrl(request.url);
   const oauth = typeof request.url === 'string' && request.url.includes('/mcp-oauth/');
+  const secretParams = oauth || (typeof request.url === 'string' && STORAGE_PUBLIC_LINK.test(request.url));
   return {
     ...request,
     url,
     ...(request.query ? { query: oauth ? '[REDACTED]' : sanitizeTraceObject(request.query) } : {}),
-    ...(request.params && oauth ? { params: '[REDACTED]' } : {}),
+    ...(request.params && secretParams ? { params: '[REDACTED]' } : {}),
     ...(request.body ? { body: sanitizeTraceObject(request.body) } : {}),
     ...(request.headers ? { headers: { ...request.headers, referer: sanitizeOAuthUrl(request.headers.referer) } } : {}),
   };

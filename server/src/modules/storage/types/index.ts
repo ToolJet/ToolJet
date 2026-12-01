@@ -107,6 +107,18 @@ export interface StorageObjectContent {
   data: Buffer;
 }
 
+/** A change to one file: a new key (builder+), a new public status (admin only), or both. At least one is required. */
+export interface StorageObjectUpdateInput {
+  key?: string;
+  isPublic?: boolean;
+}
+
+/** Who is acting, for the checks the ability guard can't make per field (only an admin may change public status). */
+export interface StorageActor {
+  userId?: string;
+  isAdmin: boolean;
+}
+
 export interface StorageObjectListQuery extends StorageObjectListOptions {
   environmentId?: string;
 }

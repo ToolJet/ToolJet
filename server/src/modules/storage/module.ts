@@ -9,15 +9,18 @@ export class StorageModule extends SubModule {
     const cacheKey = this.buildCacheKey(configs, isMainImport);
     const cached = this.getCachedModule(cacheKey);
     if (cached) return cached;
-    const { StorageController, StorageService } = await this.getProviders(configs, 'storage', [
+    // CE's public.controller is empty: public and signed links exist only where the EE controller does.
+    const { StorageController, StoragePublicController, StorageService } = await this.getProviders(configs, 'storage', [
       'controller',
+      'public.controller',
       'service',
     ]);
+    const controllers = [StorageController, ...(StoragePublicController ? [StoragePublicController] : [])];
     return this.cacheModule(cacheKey, {
       module: StorageModule,
       imports: [await AppEnvironmentsModule.register(configs)],
       providers: [{ provide: StorageServiceBase, useClass: StorageService }, FeatureAbilityFactory],
-      controllers: isMainImport ? [StorageController] : [],
+      controllers: isMainImport ? controllers : [],
       exports: [StorageServiceBase],
     });
   }

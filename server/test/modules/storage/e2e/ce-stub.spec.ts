@@ -43,4 +43,12 @@ describe('Storage on CE', () => {
 
     expect(statuses).toEqual(routes.map(([method, url]) => `${method.toUpperCase()} ${url} 501`));
   });
+
+  it('has no public or signed file links', async () => {
+    const id = '00000000-0000-4000-8000-000000000000';
+    const publicLink = await request(app.getHttpServer()).get(`/api/storage/public/${'A'.repeat(43)}`);
+    const signedLink = await request(app.getHttpServer()).get(`/api/storage/signed/${id}?exp=1&sig=${'a'.repeat(64)}`);
+
+    expect([publicLink.status, signedLink.status]).toEqual([404, 404]);
+  });
 });

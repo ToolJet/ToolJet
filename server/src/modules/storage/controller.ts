@@ -9,6 +9,7 @@ import {
   StorageBucketListQuery,
   StorageBucketUpdateInput,
   StorageObjectListQuery,
+  StorageObjectUpdateInput,
   StorageSettingsInput,
 } from './types';
 
@@ -91,8 +92,13 @@ export class StorageController {
 
   @UseGuards(JwtAuthGuard)
   @Patch('objects/:id')
-  async updateObject(@User() user, @Param('id') id: string, @Body() body: { key?: string }): Promise<unknown> {
-    return this.storageService.renameObject(user.organizationId, id, body?.key, user.id);
+  async updateObject(
+    @User() user,
+    @Param('id') id: string,
+    @Body() body: StorageObjectUpdateInput,
+    ..._rest: unknown[]
+  ): Promise<unknown> {
+    return this.storageService.updateObject(user.organizationId, id, body ?? {}, { userId: user.id, isAdmin: false });
   }
 
   @UseGuards(JwtAuthGuard)

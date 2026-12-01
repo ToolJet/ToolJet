@@ -7,7 +7,9 @@ import {
   StorageObjectContent,
   StorageObjectListOptions,
   StorageObjectPage,
+  StorageActor,
   StorageObjectPutInput,
+  StorageObjectUpdateInput,
   StorageObjectView,
   StorageSettingsInput,
   StorageSettingsView,
@@ -92,6 +94,32 @@ export class StorageService {
   }
 
   async deleteObject(organizationId: string, objectId: string, userId?: string): Promise<void> {
+    throw new NotImplementedException();
+  }
+
+  async updateObject(
+    organizationId: string,
+    objectId: string,
+    patch: StorageObjectUpdateInput,
+    actor: StorageActor
+  ): Promise<StorageObjectView> {
+    throw new NotImplementedException();
+  }
+
+  async setPublic(
+    organizationId: string,
+    objectId: string,
+    isPublic: boolean,
+    actor: StorageActor
+  ): Promise<StorageObjectView> {
+    throw new NotImplementedException();
+  }
+
+  async getPublicContent(token: unknown): Promise<StorageObjectContent> {
+    throw new NotImplementedException();
+  }
+
+  async getSignedContent(objectId: string, exp: unknown, sig: unknown): Promise<StorageObjectContent> {
     throw new NotImplementedException();
   }
 }
