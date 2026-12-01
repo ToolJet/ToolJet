@@ -22,7 +22,8 @@ import { McpOAuthThrottleGuard } from './throttle.guard';
 import { McpOAuthAccountGuard } from './account.guard';
 import { JwtAuthGuard } from '@modules/session/guards/jwt-auth.guard';
 import { McpOAuthService } from './service';
-import { OAuthFailure, OAuthRedirectFailure } from './protocol';
+import { instanceChooser } from './instance-chooser';
+import { equalSecret, stringParam, OAuthFailure, OAuthRedirectFailure } from './protocol';
 import { User } from '@entities/user.entity';
 import { BootstrapInput, ConsentInput, ViewerInput, WorkspaceInput } from './dto';
 
@@ -117,6 +118,62 @@ export class McpOAuthController {
   async authorize(@Query() query: Record<string, unknown>, @Res() res: Response) {
     this.headers(res);
     const flow = await this.oauth.start(query);
+    if (flow.csrf) this.bindBrowser(res, flow);
+    res.redirect(flow.location);
+  }
+  @Get('hosted/choose')
+  async choose(@Query('request') raw: string, @Req() req: Request, @Res() res: Response) {
+    const id = stringParam(raw, 'request');
+    const csrf = req.cookies?.[this.oauth.cookieName(id)];
+    const { client } = await this.oauth.hosted.choice(id, csrf);
+    this.renderChooser(res, id, csrf, client.name);
+  }
+  private renderChooser(res: Response, id: string, csrf: string, clientName: string, error = '') {
+    this.headers(res);
+    res.set(
+      'Content-Security-Policy',
+      "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+    );
+    res.type('html').send(instanceChooser(this.oauth.settings().issuer, id, csrf, clientName, error));
+  }
+  @Post('hosted/choose')
+  async chooseInstance(@Body() body: Record<string, unknown>, @Req() req: Request, @Res() res: Response) {
+    this.headers(res);
+    const id = stringParam(body.request, 'request');
+    const csrf = req.cookies?.[this.oauth.cookieName(id)];
+    if (
+      !req.is('application/x-www-form-urlencoded') ||
+      req.headers.origin !== new URL(this.oauth.settings().issuer).origin ||
+      !equalSecret(csrf, stringParam(body.csrf, 'csrf'))
+    )
+      throw new OAuthFailure('access_denied', 'Invalid browser request', 403);
+    const hosted = this.oauth.hosted;
+    const { params, client } = await hosted.choice(id, csrf);
+    let target: ReturnType<typeof hosted.find>;
+    if (body.destination === 'instance') {
+      try {
+        target = hosted.find(body.url);
+      } catch (error) {
+        if (!(error instanceof OAuthFailure)) throw error;
+        res.status(400);
+        return this.renderChooser(res, id, csrf, client.name, error.message);
+      }
+    } else if (body.destination !== 'cloud') throw new OAuthFailure('invalid_request', 'Choose an instance');
+    await hosted.choice(id, csrf, true);
+    const flow = target ? await hosted.handoff(params, client, target) : await this.oauth.start(params, false);
+    res.clearCookie(this.oauth.cookieName(id), { path: new URL(this.oauth.settings().issuer).pathname });
+    if (flow.csrf) this.bindBrowser(res, flow);
+    res.redirect(303, flow.location);
+  }
+  @Post('hosted/requests')
+  async hostedRequest(@Body() body: Record<string, unknown>, @Req() req: Request, @Res() res: Response) {
+    this.headers(res);
+    res.status(201).json(await this.oauth.hosted.receive(body, req.headers.authorization));
+  }
+  @Get('hosted/open')
+  async openHosted(@Query('ticket') ticket: string, @Res() res: Response) {
+    this.headers(res);
+    const flow = await this.oauth.openHosted(ticket);
     this.bindBrowser(res, flow);
     res.redirect(flow.location);
   }

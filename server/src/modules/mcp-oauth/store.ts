@@ -11,6 +11,7 @@ export interface OAuthGrant {
   authentication: Record<string, unknown>;
   expires_at: Date;
   revoked_at: Date | null;
+  user_mfa_enabled: boolean;
 }
 export type OAuthArtifactKind = 'interaction' | 'code' | 'access' | 'refresh';
 export interface OAuthArtifact {
@@ -69,7 +70,7 @@ export class OAuthStore {
   }
   async activeGrant(id: string, lock = false): Promise<OAuthGrant> {
     const [grant] = await this.manager.query(
-      `SELECT g.* FROM mcp_oauth_grants g JOIN mcp_oauth_clients c ON c.id = g.client_id
+      `SELECT g.*, u.mfa_enabled AS user_mfa_enabled FROM mcp_oauth_grants g JOIN mcp_oauth_clients c ON c.id = g.client_id
        JOIN users u ON u.id = g.user_id JOIN organizations o ON o.id = g.organization_id
        WHERE g.id = $1 AND g.revoked_at IS NULL AND g.expires_at > now() AND NOT c.disabled
          AND u.status = 'active' AND o.status = 'active'

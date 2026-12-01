@@ -20,7 +20,7 @@ export class McpOAuthIdentityService {
     private readonly jwt: JwtService,
     private readonly users: UserRepository,
     @Inject('MCP_LOGIN_CONFIGS')
-    private readonly loginConfigs: Pick<ILoginConfigsUtilService, 'fetchOrganizationDetails'>
+    private readonly loginConfigs: Pick<ILoginConfigsUtilService, 'fetchOrganizationDetails' | 'isPasswordMfaLicensed'>
   ) {}
   private settings() {
     return parseOAuthSettings(this.config);
@@ -31,7 +31,16 @@ export class McpOAuthIdentityService {
       if (!policies.has(grant.organization_id))
         policies.set(grant.organization_id, loadLoginPolicy(this.dataSource, this.loginConfigs, grant.organization_id));
       const policy = await policies.get(grant.organization_id);
-      if (grant.authentication.policyFingerprint !== policy.fingerprint) {
+      if (
+        grant.authentication.policyFingerprint !== policy.fingerprint ||
+        (policy.passwordMfa &&
+          grant.user_mfa_enabled &&
+          grant.authentication.method === 'form' &&
+          !grant.authentication.mfaVerified) ||
+        (grant.client_id.startsWith('tj_hosted_') &&
+          (!grant.authentication.hostedIssuer ||
+            grant.authentication.hostedIssuer !== this.config.get('MCP_OAUTH_HOSTED_ISSUER')))
+      ) {
         throw new RejectedOAuthGrant(grant.id, 'Workspace login policy changed; reconnect the client');
       }
     });

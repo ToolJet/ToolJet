@@ -1,3 +1,5 @@
+import { HostedOAuthFlow, promoteOAuthClient, prunePendingOAuthClients } from './hosted-flow';
+import { HOSTED_PREFIX, hostedInstances } from './hosted';
 import { isMcpOAuthEnabled } from './http-security';
 import { REFRESH_RETRY_SECONDS, sealRefreshRetry, openRefreshRetry } from './refresh-retry';
 import { McpOAuthIdentityService } from './identity.service';
@@ -61,14 +63,17 @@ export class McpOAuthService implements OnModuleInit {
     private readonly config: ConfigService,
     private readonly jwt: JwtService,
     @Inject('MCP_LOGIN_CONFIGS')
-    private readonly loginConfigs: Pick<ILoginConfigsUtilService, 'fetchOrganizationDetails'>,
+    private readonly loginConfigs: Pick<ILoginConfigsUtilService, 'fetchOrganizationDetails' | 'isPasswordMfaLicensed'>,
     @Optional()
     @Inject('MCP_CUSTOM_DOMAINS')
     private readonly customDomains?: { resolveCustomDomain(domain: string): Promise<{ organizationId: string }> }
   ) {}
 
   onModuleInit() {
-    if (this.enabled()) this.settings();
+    if (this.enabled()) {
+      this.settings();
+      hostedInstances(this.config);
+    }
   }
 
   @Cron('0 4 * * *')
@@ -127,6 +132,11 @@ export class McpOAuthService implements OnModuleInit {
       throw new UnauthorizedException('Sign in to this workspace again before authorizing a connection');
     }
     const policy = await this.loginPolicy(organizationId);
+    if (evidence.method === 'form' && policy.passwordMfa && !evidence.mfaVerified) {
+      const [account] = await this.dataSource.query('SELECT mfa_enabled FROM users WHERE id=$1', [user.id]);
+      if (!account || account.mfa_enabled)
+        throw new UnauthorizedException('Sign in using MFA before connecting this client');
+    }
     let sourcePolicy = policy;
     if (evidence.organizationId !== organizationId) {
       try {
@@ -189,7 +199,16 @@ export class McpOAuthService implements OnModuleInit {
       if (!policies.has(grant.organization_id))
         policies.set(grant.organization_id, this.loginPolicy(grant.organization_id));
       const policy = await policies.get(grant.organization_id);
-      if (grant.authentication.policyFingerprint !== policy.fingerprint) {
+      if (
+        grant.authentication.policyFingerprint !== policy.fingerprint ||
+        (policy.passwordMfa &&
+          grant.user_mfa_enabled &&
+          grant.authentication.method === 'form' &&
+          !grant.authentication.mfaVerified) ||
+        (grant.client_id.startsWith('tj_hosted_') &&
+          (!grant.authentication.hostedIssuer ||
+            grant.authentication.hostedIssuer !== this.config.get('MCP_OAUTH_HOSTED_ISSUER')))
+      ) {
         throw new RejectedOAuthGrant(grant.id, 'Workspace login policy changed; reconnect the client');
       }
     });
@@ -305,11 +324,7 @@ export class McpOAuthService implements OnModuleInit {
       await manager.query("SELECT pg_advisory_xact_lock(hashtext('mcp-oauth-registration'))");
       // Pending clients are a bounded rolling cache, not consumers of the approved-client quota.
       // Evict expired/oldest pending entries synchronously so junk registrations cannot close onboarding.
-      await manager.query(`DELETE FROM mcp_oauth_clients WHERE first_authorized_at IS NULL
-        AND created_at < now() - interval '1 hour'`);
-      await manager.query(`DELETE FROM mcp_oauth_clients WHERE id IN (
-        SELECT id FROM mcp_oauth_clients WHERE first_authorized_at IS NULL
-        ORDER BY created_at DESC, id DESC OFFSET 999)`);
+      await prunePendingOAuthClients(manager);
       await manager.query(
         `INSERT INTO mcp_oauth_clients
         (id,name,redirect_uris,token_endpoint_auth_method,client_secret_hash) VALUES ($1,$2,$3,$4,$5)`,
@@ -342,13 +357,29 @@ export class McpOAuthService implements OnModuleInit {
     if (!org) throw new OAuthFailure('invalid_target', 'Workspace is unavailable');
     return org;
   }
-  async start(query: Record<string, unknown>) {
+  get hosted() {
+    return new HostedOAuthFlow(this.config, this.dataSource, this.settings());
+  }
+
+  async openHosted(ticket: string) {
+    this.assertEnabled();
+    return this.dataSource.transaction(async (manager) => {
+      const params = await this.hosted.redeemTicket(stringParam(ticket, 'ticket'), manager);
+      const org = params.resource === this.settings().resource ? null : await this.workspace(params.resource, manager);
+      return this.createInteraction(params, org, manager);
+    });
+  }
+  async start(query: Record<string, unknown>, offerInstances = true) {
     this.settings();
     const clientId = stringParam(query.client_id, 'client_id');
     const redirectUri = stringParam(query.redirect_uri, 'redirect_uri');
     const store = this.store();
     const client = await store.client(clientId);
-    if (!client || !client.redirectUris.some((registered) => matchesRedirectUri(redirectUri, registered)))
+    if (
+      !client ||
+      client.id.startsWith('tj_hosted_') ||
+      !client.redirectUris.some((registered) => matchesRedirectUri(redirectUri, registered))
+    )
       throw new OAuthFailure('invalid_client', 'Unregistered client or redirect URI');
     const parsed = await (async () => {
       try {
@@ -371,8 +402,10 @@ export class McpOAuthService implements OnModuleInit {
           throw new OAuthFailure('invalid_request', 'Authorization Code with S256 PKCE is required');
         }
         const scopes = scopesParam(query.scope);
-        const org = params.resource === this.settings().resource ? null : await this.workspace(params.resource);
-        return { params, scopes, org };
+        const instance = this.hosted.shortcut(params.resource);
+        const org =
+          instance || params.resource === this.settings().resource ? null : await this.workspace(params.resource);
+        return { params, scopes, org, instance };
       } catch (error) {
         if (!(error instanceof OAuthFailure)) throw error;
         const redirect = new URL(redirectUri);
@@ -383,8 +416,11 @@ export class McpOAuthService implements OnModuleInit {
         throw new OAuthRedirectFailure(error, redirect.href);
       }
     })();
-    const { params, scopes, org } = parsed;
-    return this.createInteraction({ ...params, scope: scopes.join(' ') }, org);
+    const { params, scopes, org, instance } = parsed;
+    const validated = { ...params, scope: scopes.join(' ') };
+    if (instance) return this.hosted.handoff(validated, client, instance);
+    if (offerInstances && this.hosted.available(params.resource)) return this.hosted.chooser(validated, client);
+    return this.createInteraction(validated, org);
   }
   private async createInteraction(
     params: Record<string, string>,
@@ -558,7 +594,7 @@ export class McpOAuthService implements OnModuleInit {
       await this.store(manager).consume(row.id);
       const redirect = new URL(row.payload.params.redirect_uri);
       redirect.searchParams.set('state', row.payload.params.state);
-      redirect.searchParams.set('iss', this.settings().issuer);
+      redirect.searchParams.set('iss', row.payload.params.hostedIssuer || this.settings().issuer);
       redirect.searchParams.set('error', 'access_denied');
       return { redirectUrl: redirect.href };
     });
@@ -705,7 +741,7 @@ export class McpOAuthService implements OnModuleInit {
       const params = interaction.payload.params;
       const redirect = new URL(params.redirect_uri);
       redirect.searchParams.set('state', params.state);
-      redirect.searchParams.set('iss', issuer);
+      redirect.searchParams.set('iss', params.hostedIssuer || issuer);
       if (!allow) {
         redirect.searchParams.set('error', 'access_denied');
         return { redirectUrl: redirect.href };
@@ -716,19 +752,7 @@ export class McpOAuthService implements OnModuleInit {
         [user.sessionId, user.id]
       );
       if (!session) throw new UnauthorizedException();
-      const [capacity] = await manager.query(
-        `SELECT
-        (SELECT count(*) FROM mcp_oauth_clients WHERE first_authorized_at IS NOT NULL) AS approved,
-        (SELECT first_authorized_at IS NOT NULL FROM mcp_oauth_clients WHERE id = $1) AS existing`,
-        [interaction.client_id]
-      );
-      if (!capacity.existing && Number(capacity.approved) >= 10000)
-        throw new OAuthFailure('temporarily_unavailable', 'Approved client limit reached', 503);
-      // Lock the client before the grant's policy lock, matching the client-disable transaction.
-      await manager.query(
-        'UPDATE mcp_oauth_clients SET first_authorized_at = now() WHERE id = $1 AND first_authorized_at IS NULL',
-        [interaction.client_id]
-      );
+      await promoteOAuthClient(manager, interaction.client_id);
       await lockMcpOAuthConsent(manager);
       await manager.query(
         `INSERT INTO mcp_oauth_grants(id,client_id,user_id,organization_id,resource,scopes,authentication,expires_at)
@@ -740,7 +764,9 @@ export class McpOAuthService implements OnModuleInit {
           user.organizationId,
           params.resource,
           JSON.stringify(params.scope.split(' ')),
-          JSON.stringify(authentication),
+          JSON.stringify(
+            params.hostedIssuer ? { ...authentication, hostedIssuer: params.hostedIssuer } : authentication
+          ),
           new Date(Date.now() + GRANT_SECONDS * 1000),
         ]
       );
@@ -755,7 +781,10 @@ export class McpOAuthService implements OnModuleInit {
       const code = await createOAuthEngine(store, params.resource).authorize(request, new OAuth2Server.Response(), {
         authenticateHandler: { handle: async () => ({ id: user.id, grantId }) },
       });
-      redirect.searchParams.set('code', code.authorizationCode);
+      redirect.searchParams.set(
+        'code',
+        params.hostedCapsule ? params.hostedCapsule + '.' + code.authorizationCode : code.authorizationCode
+      );
       return { redirectUrl: redirect.href };
     });
   }
@@ -826,6 +855,10 @@ export class McpOAuthService implements OnModuleInit {
       throw new OAuthFailure('unsupported_grant_type', 'Only authorization_code and refresh_token are supported');
     const raw = stringParam(body[kind === 'code' ? 'code' : 'refresh_token'], kind);
     const resource = stringParam(body.resource, 'resource');
+    if (raw.startsWith(HOSTED_PREFIX[kind])) {
+      const { client } = await this.authenticateClient(body, authorization);
+      return this.hosted.token(kind, raw, body, client);
+    }
     const result = await this.dataSource.transaction(async (manager) => {
       const store = this.store(manager);
       const { client, credentials } = await this.authenticateClient(body, authorization, store);
@@ -946,6 +979,9 @@ export class McpOAuthService implements OnModuleInit {
     const raw = stringParam(body.token, 'token');
     const store = this.store();
     const { client } = await this.authenticateClient(body, authorization, store);
+    for (const kind of ['access', 'refresh'] as const) {
+      if (raw.startsWith(HOSTED_PREFIX[kind])) return this.hosted.revoke(kind, raw, client);
+    }
     const artifact = (await store.artifact(raw, 'refresh')) || (await store.artifact(raw, 'access'));
     if (artifact?.client_id === client.id) await store.revoke(artifact.grant_id);
   }
@@ -964,6 +1000,7 @@ export class McpOAuthService implements OnModuleInit {
     }
     const raw = stringParam(body.subject_token, 'subject_token');
     const resource = stringParam(body.resource, 'resource');
+    if (raw.startsWith(HOSTED_PREFIX.access)) return this.hosted.exchange(raw, resource);
     const store = this.store();
     const artifact = await store.artifact(raw, 'access');
     if (!artifact || artifact.expires_at <= new Date())

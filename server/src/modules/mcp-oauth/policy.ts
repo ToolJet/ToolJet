@@ -7,7 +7,7 @@ import { isValidPasswordDomain, isValidSSODomain } from '@helpers/login-domain';
 
 export async function loadLoginPolicy(
   dataSource: DataSource,
-  loginConfigs: Pick<ILoginConfigsUtilService, 'fetchOrganizationDetails'>,
+  loginConfigs: Pick<ILoginConfigsUtilService, 'fetchOrganizationDetails' | 'isPasswordMfaLicensed'>,
   organizationId: string
 ) {
   const configs: any = await loginConfigs.fetchOrganizationDetails(organizationId, [true, false], true, true);
@@ -47,7 +47,11 @@ export async function loadLoginPolicy(
      FROM sso_config_oidc_group_sync WHERE organization_id = $1 OR organization_id IS NULL ORDER BY id`,
     [organizationId]
   );
+  const passwordMfa =
+    instancePolicy.some((row) => row.key === 'MFA_ENABLED' && row.value === 'true') &&
+    !!(await loginConfigs.isPasswordMfaLicensed?.());
   return {
+    passwordMfa,
     providers,
     requiresWorkspaceAuthentication: (method: string, providerId: string | null) =>
       method === 'openid' &&
@@ -80,6 +84,7 @@ export async function loadLoginPolicy(
       canonicalJson({
         providers: providers.sort((a, b) => `${a.type}:${a.id || ''}`.localeCompare(`${b.type}:${b.id || ''}`)),
         version: 1,
+        ...(passwordMfa ? { passwordMfa } : {}),
         workspacePolicy,
         instancePolicy,
         storedProviders: storedProviders.map((provider) => ({
