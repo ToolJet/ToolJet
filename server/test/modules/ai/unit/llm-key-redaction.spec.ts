@@ -13,6 +13,9 @@ it('redacts the LLM settings credential and the agent configuration envelope fro
   const sanitized = sanitizeOAuthRequest(request);
   expect(sanitized.body).toBe('[REDACTED]');
   expect(sanitized.headers['x-tooljet-llm-config']).toBe('[REDACTED]');
+  expect(sanitizeTraceObject({ 'x-tooljet-attachment-token': encoded })).toEqual({
+    'x-tooljet-attachment-token': '[REDACTED]',
+  });
   expect(sanitizeTraceObject({ apikey })).toEqual({ apikey: '[REDACTED]' });
   expect(isLlmKeyRequest('https://tools.example.invalid/team/api/ai/update-key?source=form')).toBe(true);
 });
