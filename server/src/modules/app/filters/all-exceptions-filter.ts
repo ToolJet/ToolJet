@@ -51,6 +51,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
       // AppValidationException: clients (e.g. the MCP) need the full problem list.
       const validationIssues = Array.isArray(exception?.response?.issues) ? exception.response.issues : undefined;
       const validationWarnings = Array.isArray(exception?.response?.warnings) ? exception.response.warnings : [];
+      // Workspace pull: where a blocked/failed pull spent its time (PullDiagnostics).
+      const diagnostics = exception?.response?.diagnostics;
 
       if (exception instanceof HttpException) {
         errorResponse = { status: exception.getStatus(), message };
@@ -72,6 +74,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         ...(statement && { statement }),
         ...(organizationSlug && { organizationSlug }),
         ...(validationIssues && { issues: validationIssues, warnings: validationWarnings }),
+        ...(diagnostics && { diagnostics }),
       });
     } catch (error) {
       this.logger.error('Error while processing uncaught exception', (error as any).stack);
