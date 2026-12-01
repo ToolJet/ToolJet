@@ -50,6 +50,17 @@ export function shouldFallBackToSse(error: unknown): boolean {
   return typeof status === 'number' && status >= 400 && status < 500 && ![401, 403, 429].includes(status);
 }
 
+const hasHeader = (headers: RequestInit['headers'], name: string): boolean => {
+  if (!headers) return false;
+  if (headers instanceof Headers) return headers.has(name);
+  if (Array.isArray(headers)) return headers.some(([key]) => key.toLowerCase() === name);
+  return Object.keys(headers).some((key) => key.toLowerCase() === name);
+};
+
+/** A GET without Last-Event-ID opens the listen stream; with it, the GET resumes a call's own stream. */
+export const isListenStreamRequest = (init?: RequestInit): boolean =>
+  (init?.method ?? 'POST').toUpperCase() === 'GET' && !hasHeader(init?.headers, 'last-event-id');
+
 export type McpSession = {
   client: McpClient;
   close: () => Promise<void>;
@@ -91,14 +102,15 @@ export async function openSession(
     }
   };
 
-  // Answer GET with 405 locally: the SDK then skips the optional server-to-client listen stream silently and can't
-  // resume a stream via GET. A proxy dropping that stream would otherwise report "SSE stream disconnected" and look
-  // like a lost call, so every such message left is the call's own POST response stream.
-  const noGetFetch: typeof fetch = (input, init) =>
-    (init?.method ?? 'POST').toUpperCase() === 'GET'
+  // Answer a GET that opens the optional server-to-client listen stream with 405 locally: the SDK then skips it
+  // silently. A proxy dropping that stream would otherwise report "SSE stream disconnected" and look like a lost
+  // call, so every such message left is the call's own POST response stream. A GET with Last-Event-ID resumes that
+  // POST stream after the server closed it gracefully, so it goes through to the server.
+  const noListenFetch: typeof fetch = (input, init) =>
+    isListenStreamRequest(init)
       ? Promise.resolve(new Response(null, { status: 405, statusText: 'Method Not Allowed' }))
       : fetch(input, init);
-  const streamable = new StreamableHTTPClientTransport(url, { fetch: noGetFetch, requestInit });
+  const streamable = new StreamableHTTPClientTransport(url, { fetch: noListenFetch, requestInit });
   try {
     const client = await connect(streamable);
     return {

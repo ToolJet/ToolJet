@@ -3,7 +3,7 @@
  */
 import net, { AddressInfo } from 'net';
 import Mcp from '../lib';
-import { requestHeaders, shouldFallBackToSse } from '../lib/session';
+import { isListenStreamRequest, requestHeaders, shouldFallBackToSse } from '../lib/session';
 import { StreamableHTTPError } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { allowLoopback, clearSsrf, strictSsrf } from './helpers/ssrf';
 import { startTestMcpServer, TestMcpServer, TOOLS } from './helpers/test-mcp-server';
@@ -57,6 +57,17 @@ describe('shouldFallBackToSse', () => {
     expect(shouldFallBackToSse(new StreamableHTTPError(429, 'x'))).toBe(false);
     expect(shouldFallBackToSse(new StreamableHTTPError(500, 'x'))).toBe(false);
     expect(shouldFallBackToSse(new Error('fetch failed'))).toBe(false);
+  });
+});
+
+describe('isListenStreamRequest', () => {
+  it('should block a GET without Last-Event-ID but let a resumption GET through, in every header form', () => {
+    expect(isListenStreamRequest({ method: 'GET', headers: new Headers({ accept: 'text/event-stream' }) })).toBe(true);
+    expect(isListenStreamRequest({ method: 'GET' })).toBe(true);
+    expect(isListenStreamRequest({ method: 'GET', headers: new Headers({ 'last-event-id': '1' }) })).toBe(false);
+    expect(isListenStreamRequest({ method: 'GET', headers: { 'Last-Event-ID': '1' } })).toBe(false);
+    expect(isListenStreamRequest({ method: 'get', headers: [['last-event-id', '1']] })).toBe(false);
+    expect(isListenStreamRequest({ method: 'POST' })).toBe(false);
   });
 });
 

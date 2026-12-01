@@ -85,6 +85,29 @@ describe('run', () => {
     expect(result).toEqual({ status: 'ok', data: { received: { id: 7, note: '{{secrets.x}}', extra: '5' } } });
   });
 
+  it('should not let an empty pinned value override the model argument', async () => {
+    const result = await service.run(
+      source(),
+      {
+        savedTool: encodeSavedTool(saved('echo')),
+        arguments: { id: '' },
+        modelArguments: encodeModelArguments({ id: 7 }),
+      },
+      'ds-1'
+    );
+    expect(result).toEqual({ status: 'ok', data: { received: { id: 7 } } });
+  });
+
+  it('should still send a required-but-empty value from a plain query without model arguments', async () => {
+    await expect(call('echo', { id: '' })).resolves.toEqual({ status: 'ok', data: { received: { id: '' } } });
+  });
+
+  it('should resume a response stream the server closed gracefully', async () => {
+    await expect(
+      service.run({ url: server.url('/resumable'), auth_type: 'none' }, { savedTool: encodeSavedTool(saved('resume')) }, 'ds-1')
+    ).resolves.toEqual({ status: 'ok', data: 'resumed' });
+  }, 15_000);
+
   it('should fail clearly when the model arguments are unreadable', async () => {
     await expect(
       service.run(source(), { savedTool: encodeSavedTool(saved('echo')), modelArguments: 'not base64 !!' }, 'ds-1')

@@ -43,8 +43,15 @@ export default class Mcp implements QueryService {
       }
       modelArgs = decoded;
     }
-    // Pinned values (the builder's, already resolved) win over the model's.
-    const args = { ...modelArgs, ...prepareArguments(queryOptions.arguments, tool.inputSchema) };
+    // Pinned values (the builder's, already resolved) win over the model's, but only when filled: an empty pinned
+    // value never blanks what the model sent. Without model arguments (a plain app query) everything prepared is sent.
+    const pinned = prepareArguments(queryOptions.arguments, tool.inputSchema);
+    const args: Record<string, unknown> = { ...modelArgs };
+    for (const [name, value] of Object.entries(pinned)) {
+      if (queryOptions.modelArguments === undefined || (value !== undefined && value !== null && value !== '')) {
+        args[name] = value;
+      }
+    }
 
     let session: McpSession | undefined;
     let phase: McpPhase = 'connect';

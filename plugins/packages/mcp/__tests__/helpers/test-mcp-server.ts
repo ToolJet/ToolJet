@@ -1,7 +1,9 @@
 import http from 'http';
+import { randomUUID } from 'crypto';
 import { AddressInfo } from 'net';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { InMemoryEventStore } from '@modelcontextprotocol/sdk/examples/shared/inMemoryEventStore.js';
 import { SSEServerTransport } from '@modelcontextprotocol/sdk/server/sse.js';
 import { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError } from '@modelcontextprotocol/sdk/types.js';
 
@@ -27,6 +29,7 @@ export const TOOLS = [
   { name: 'slow', description: 'Waits until cancelled', inputSchema: emptyObject },
   { name: 'big', description: 'Returns 200 KB of text', inputSchema: emptyObject },
   { name: 'drop', description: 'Drops the connection mid-call', inputSchema: emptyObject },
+  { name: 'resume', description: 'Closes its response stream gracefully; only on /resumable', inputSchema: emptyObject },
 ];
 const PAGE_SIZE = 5;
 
@@ -84,6 +87,12 @@ function buildServer(listDelayMs = 0, dropConnection?: () => void): Server {
         dropConnection?.();
         await waitOrAbort(5_000, extra.signal);
         return { content: [] };
+      case 'resume':
+        // Close the POST response stream gracefully after the priming event; the client must resume it with GET.
+        await extra.sendNotification({ method: 'notifications/message', params: { level: 'info', data: 'working' } });
+        extra.closeSSEStream?.();
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        return { content: [{ type: 'text', text: 'resumed' }] };
       case 'big':
         return { content: [{ type: 'text', text: 'x'.repeat(200_000) }] };
       default:
@@ -101,6 +110,7 @@ export async function startTestMcpServer(
 ): Promise<TestMcpServer> {
   const requests: RecordedRequest[] = [];
   const sseTransports = new Map<string, SSEServerTransport>();
+  const resumable = new Map<string, StreamableHTTPServerTransport>();
 
   const httpServer = http.createServer(async (req, res) => {
     const { pathname, searchParams } = new URL(req.url ?? '/', 'http://127.0.0.1');
@@ -118,6 +128,26 @@ export async function startTestMcpServer(
         void server.close();
       });
       await server.connect(transport);
+      await transport.handleRequest(req, res);
+      return;
+    }
+    if (pathname === '/resumable') {
+      // A stateful server with an event store, so a stream closed mid-call can be resumed with GET + Last-Event-ID.
+      const sessionId = req.headers['mcp-session-id'];
+      let transport = typeof sessionId === 'string' ? resumable.get(sessionId) : undefined;
+      if (!transport) {
+        const created: StreamableHTTPServerTransport = new StreamableHTTPServerTransport({
+          sessionIdGenerator: () => randomUUID(),
+          eventStore: new InMemoryEventStore(),
+          retryInterval: 50,
+          onsessioninitialized: (id) => void resumable.set(id, created),
+        });
+        created.onclose = () => {
+          if (created.sessionId) resumable.delete(created.sessionId);
+        };
+        await buildServer().connect(created);
+        transport = created;
+      }
       await transport.handleRequest(req, res);
       return;
     }

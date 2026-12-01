@@ -11,8 +11,8 @@ export class StreamLostError extends Error {
 
 // What the MCP SDK reports through onerror when the stream carrying a request's response is gone for good.
 // Other onerror events (a timer-driven reconnect attempt, one unparsable message, a failed client POST) leave
-// the call able to finish. The Streamable HTTP session never opens the optional GET listen stream (see session.ts),
-// so these messages can only concern the call's own POST response stream.
+// the call able to finish. The Streamable HTTP session never opens the optional GET listen stream (see session.ts;
+// only a Last-Event-ID resumption GET reaches the server), so these messages concern the call's own response stream.
 const FATAL_STREAMABLE_PREFIXES = ['SSE stream disconnected', 'Maximum reconnection attempts', 'Failed to reconnect:'];
 
 export function isFatalStreamError(error: unknown, transport: McpTransportKind): boolean {
