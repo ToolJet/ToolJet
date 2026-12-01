@@ -33,6 +33,7 @@ const WEB_GLOBALS = [
   'clearImmediate',
   'BroadcastChannel',
   'WebAssembly',
+  'crypto',
   'CompressionStream',
   'DecompressionStream',
 ];

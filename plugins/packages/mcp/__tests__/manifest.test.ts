@@ -1,3 +1,6 @@
+/**
+ * @jest-environment ./packages/mcp/__tests__/helpers/node-web-environment.js
+ */
 import manifest from '../lib/manifest.json';
 import operations from '../lib/operations.json';
 import Mcp from '../lib';
