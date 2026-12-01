@@ -48,6 +48,24 @@ function normalize(name) {
   return name.toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
+// Widgets/ folders and files whose name is not the widget's definition file name or component.
+// A spec in loadWidgetDefinitions.spec.js fails when a new one appears without an entry here.
+const RUNTIME_WIDGET_ALIASES = {
+  Date: ['DatePickerV2', 'DatetimePickerV2', 'DaterangePicker', 'TimePicker'],
+  DraftEditor: ['RichTextEditor'],
+  NewTable: ['Table'],
+  PhoneCurrency: ['PhoneInput', 'CurrencyInput'],
+  Rating: ['StarRating'],
+  TabNavItem: ['Tabs'],
+  Toggle: ['ToggleSwitch'],
+  ToggleV2: ['ToggleSwitchV2'],
+};
+
+// The names a Widgets/ folder or file (or a folder or file in a test path) stands for.
+function runtimeWidgetNames(entry) {
+  return [entry, ...(RUNTIME_WIDGET_ALIASES[entry] ?? [])];
+}
+
 // The widget a code path belongs to, or null for code shared by every widget. Widget folders
 // and files under Widgets/ are PascalCase; lowercase entries and BaseComponents are shared.
 function widgetOf(filePath, loadDefinition) {
@@ -59,7 +77,7 @@ function widgetOf(filePath, loadDefinition) {
   }
   if (filePath.startsWith(WIDGETS_ROOT)) {
     const entry = filePath.slice(WIDGETS_ROOT.length).split('/')[0].split('.')[0];
-    if (/^[A-Z]/.test(entry) && entry !== 'BaseComponents') return { label: entry, names: [entry] };
+    if (/^[A-Z]/.test(entry) && entry !== 'BaseComponents') return { label: entry, names: runtimeWidgetNames(entry) };
   }
   return null;
 }
@@ -70,7 +88,9 @@ function widgetOf(filePath, loadDefinition) {
 function testBelongsTo(testPath, widget) {
   if (!APP_BUILDER_TESTS.some((root) => testPath.startsWith(root))) return false;
   if (!widget) return true;
-  const segments = new Set(testPath.split('/').map((segment) => normalize(segment.split('.')[0])));
+  const segments = new Set(
+    testPath.split('/').flatMap((segment) => runtimeWidgetNames(segment.split('.')[0]).map(normalize))
+  );
   return widget.names.some((name) => segments.has(normalize(name)));
 }
 
@@ -154,4 +174,13 @@ function checkWidgetTests({ changedFiles, loadDefinition, readTest, exclusions =
   return { errors, notes };
 }
 
-module.exports = { checkWidgetTests, isDefinitionPath, isTestPath, isWidgetCodePath, surfaceKeys, OVERRIDE_LABEL };
+module.exports = {
+  checkWidgetTests,
+  isDefinitionPath,
+  isTestPath,
+  isWidgetCodePath,
+  normalizeWidgetName: normalize,
+  runtimeWidgetNames,
+  surfaceKeys,
+  OVERRIDE_LABEL,
+};

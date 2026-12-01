@@ -145,6 +145,35 @@ describe('widget test gate — changed widget code needs a changed test for that
     ).toEqual([]);
   });
 
+  test('matches a runtime file named differently from its widget through the alias map', () => {
+    const toggleSpec = 'frontend/src/AppBuilder/Widgets/__tests__/integration/ToggleSwitchV2.spec.jsx';
+
+    expect(
+      run({
+        changed: [
+          ['modified', 'frontend/src/AppBuilder/Widgets/ToggleV2.jsx'],
+          ['modified', toggleSpec],
+        ],
+      }).errors
+    ).toEqual([]);
+  });
+
+  test('counts a spec in an aliased folder for that widget’s definition', () => {
+    const tableDefinition = 'packages/widget-definitions/src/widgets/table.js';
+    const tableSpec = 'frontend/src/AppBuilder/Widgets/NewTable/__tests__/footerPlan.spec.js';
+
+    expect(
+      run({
+        changed: [
+          ['modified', tableDefinition],
+          ['modified', tableSpec],
+        ],
+        base: { [tableDefinition]: definition({ component: 'Table' }) },
+        head: { [tableDefinition]: { ...definition({ component: 'Table' }), displayName: 'Table 2' } },
+      }).errors
+    ).toEqual([]);
+  });
+
   test('needs a test for each changed widget', () => {
     const { errors } = run({
       changed: [

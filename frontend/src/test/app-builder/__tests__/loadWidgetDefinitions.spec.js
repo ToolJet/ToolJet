@@ -67,6 +67,45 @@ export const BUTTON_TYPES = ['primary'];
     ]);
   });
 
+  test('every widget folder and file under Widgets/ names a definition, directly or through an alias', () => {
+    const repo = path.resolve(__dirname, '../../../../..');
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'widget-names-'));
+    try {
+      fs.cpSync(
+        path.join(repo, 'packages/widget-definitions/src'),
+        path.join(scratch, 'packages/widget-definitions/src'),
+        {
+          recursive: true,
+        }
+      );
+      const script = `
+        const fs = require('fs');
+        const { importDefinitions } = require(${JSON.stringify(require.resolve('../loadWidgetDefinitions'))});
+        const { runtimeWidgetNames, normalizeWidgetName } = require(${JSON.stringify(require.resolve('../widgetTestGate'))});
+        const dir = 'packages/widget-definitions/src/widgets';
+        const files = fs.readdirSync(${JSON.stringify(scratch)} + '/' + dir).map((file) => dir + '/' + file);
+        importDefinitions(${JSON.stringify(scratch)}, files).then((loaded) => {
+          const known = new Set();
+          for (const [file, configs] of loaded) {
+            known.add(normalizeWidgetName(file.split('/').pop().split('.')[0]));
+            for (const { component } of configs) known.add(normalizeWidgetName(component));
+          }
+          const entries = fs.readdirSync(${JSON.stringify(path.join(repo, 'frontend/src/AppBuilder/Widgets'))})
+            .filter((entry) => /^[A-Z]/.test(entry) && entry !== 'BaseComponents' && /^[^.]+(\\.[jt]sx?)?$/.test(entry))
+            .map((entry) => entry.split('.')[0]);
+          const unnamed = entries.filter((entry) => !runtimeWidgetNames(entry).some((name) => known.has(normalizeWidgetName(name))));
+          process.stdout.write(JSON.stringify(unnamed));
+        });
+      `;
+      const unnamed = JSON.parse(execFileSync(process.execPath, ['-e', script], { encoding: 'utf8' }));
+
+      // Anything listed here needs an entry in RUNTIME_WIDGET_ALIASES (widgetTestGate.js).
+      expect(unnamed).toEqual([]);
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
   test('returns null for a definition that does not exist on that side', () => {
     const missing = `${WIDGETS}/missing.js`;
 

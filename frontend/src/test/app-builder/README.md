@@ -13,7 +13,9 @@ at the PR's diff, so widgets without tests today never fail on their own:
   `cypress-tests/cypress/e2e/happyPath/appbuilder/` whose path has a folder or file named after the
   widget (`Widgets/Tabs/__tests__/…`, `Rating/__tests__/StarRating.spec.jsx`,
   `components/button/….cy.js`). A widget is named by its `Widgets/` folder or file and by its
-  definition's file name and `component`. Shared code (lowercase `Widgets/` entries, `BaseComponents`,
+  definition's file name and `component`, plus `RUNTIME_WIDGET_ALIASES` in `widgetTestGate.js` where a
+  folder or file name differs (`ToggleV2` → ToggleSwitchV2); a spec fails when a new one has no alias.
+  Shared code (lowercase `Widgets/` entries, `BaseComponents`,
   definition helpers such as `utils.js`) accepts any of those App Builder tests. The
   `no-tests-needed` label waives this rule for refactors, copy, and styling; say why in the PR
   description.
