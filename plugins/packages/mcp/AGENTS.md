@@ -14,6 +14,8 @@ ToolJet as an MCP **client**: a builder connects a remote MCP server and each qu
 | `lib/saved-tool.ts` | Encode and decode the saved tool copy (`options.savedTool`); the query editor and the Agent node use the same format |
 | `lib/arguments.ts`, `lib/result.ts` | Pure: argument clean-up and coercion by schema type; tool result mapping |
 
+The query editor lives in `frontend/src/AppBuilder/QueryManager/QueryEditors/Mcp/` (`mcpTool.js` mirrors `lib/saved-tool.ts`; both tests share one encoded vector). App Builder and Workflows use the same editor through `allSources.Mcp`.
+
 ## Invariants
 
 - Every request goes through `createMcpFetch`. Don't pass the SDK another `fetch`, and don't let it follow redirects.
