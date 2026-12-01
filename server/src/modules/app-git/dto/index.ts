@@ -4,9 +4,17 @@ import { IsString, IsNotEmpty, IsBoolean, IsOptional, Matches } from 'class-vali
 const NO_PATH_TRAVERSAL = /^(?!.*\.\.)[^/\\]*$/;
 const NO_PATH_TRAVERSAL_MESSAGE = 'Name must not contain "/", "\\" or ".."';
 
+// A push's app name is the resource's own name, and a '/' in it is only possible for content
+// that predates name validation. Those names must surface as the structured 409 invalid_name
+// conflict (checkUnsyncedAppPushConflicts) the push modal renders, not as a flat 400 — so this
+// rule blocks only the traversal vectors ('..' and '\') and leaves '/' to that check. '/' alone
+// cannot escape: the name is always interpolated under a base directory, and '..' is rejected here.
+const NO_TRAVERSAL_ALLOWING_SLASH = /^(?!.*\.\.)[^\\]*$/;
+const NO_TRAVERSAL_ALLOWING_SLASH_MESSAGE = 'Name must not contain "\\" or ".."';
+
 export class AppGitPushDto {
   @IsString()
-  @Matches(NO_PATH_TRAVERSAL, { message: NO_PATH_TRAVERSAL_MESSAGE })
+  @Matches(NO_TRAVERSAL_ALLOWING_SLASH, { message: NO_TRAVERSAL_ALLOWING_SLASH_MESSAGE })
   gitAppName: string;
 
   @IsString()
