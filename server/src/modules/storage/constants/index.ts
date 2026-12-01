@@ -1,0 +1,22 @@
+export enum FEATURE_KEY {
+  GET_SETTINGS = 'GET_SETTINGS',
+  UPDATE_SETTINGS = 'UPDATE_SETTINGS',
+  LIST_BUCKETS = 'LIST_BUCKETS',
+  CREATE_BUCKET = 'CREATE_BUCKET',
+  UPDATE_BUCKET = 'UPDATE_BUCKET',
+  DELETE_BUCKET = 'DELETE_BUCKET',
+  LIST_OBJECTS = 'LIST_OBJECTS',
+  UPLOAD_OBJECT = 'UPLOAD_OBJECT',
+  DOWNLOAD_OBJECT = 'DOWNLOAD_OBJECT',
+  UPDATE_OBJECT = 'UPDATE_OBJECT',
+  DELETE_OBJECT = 'DELETE_OBJECT',
+  PUBLIC_DOWNLOAD = 'PUBLIC_DOWNLOAD',
+  SIGNED_DOWNLOAD = 'SIGNED_DOWNLOAD',
+}
+
+/** The only file types Storage accepts, detected from the file's bytes. A bucket may narrow this set, never widen it. */
+export const STORAGE_FILE_TYPES = ['pdf', 'png', 'jpeg', 'gif', 'webp'] as const;
+export type StorageFileType = (typeof STORAGE_FILE_TYPES)[number];
+
+/** 3 to 63 characters: lower-case letters, digits and hyphens, starting and ending with a letter or digit. */
+export const BUCKET_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;

@@ -58,6 +58,7 @@ import { WorkflowsModule } from '@modules/workflows/module';
 import { AiModule } from '@modules/ai/module';
 import { CustomStylesModule } from '@modules/custom-styles/module';
 import { CodePageSecurityModule } from '@modules/code-page-security/module';
+import { StorageModule } from '@modules/storage/module';
 import { AppSecurityModule } from '@modules/app-security/module';
 import { CodeModeSourceModule } from '@modules/code-mode-source/module';
 import { CustomComponentLibrariesModule } from '@modules/custom-component-libraries/module';
@@ -171,6 +172,7 @@ export class AppModule implements OnModuleInit, NestModule {
       await AiModule.register(configs, true),
       await CustomStylesModule.register(configs, true),
       await CodePageSecurityModule.register(configs, true),
+      await StorageModule.register(configs, true),
       await AppSecurityModule.register(configs, true),
       await CodeModeSourceModule.register(configs, true),
       await CustomComponentLibrariesModule.register(configs, true),

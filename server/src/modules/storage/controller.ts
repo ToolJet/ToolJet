@@ -1,0 +1,59 @@
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { InitModule } from '@modules/app/decorators/init-module';
+import { MODULES } from '@modules/app/constants/modules';
+import { User } from '@modules/app/decorators/user.decorator';
+import { JwtAuthGuard } from '@modules/session/guards/jwt-auth.guard';
+import { StorageService } from './service';
+import {
+  StorageBucketCreateInput,
+  StorageBucketListQuery,
+  StorageBucketUpdateInput,
+  StorageSettingsInput,
+} from './types';
+
+/*
+  CE stub: the same routes as ee/storage/controller.ts, each answering 501 through the CE service. The EE controller
+  extends this one and redeclares every route with its guards, DTOs and serialization.
+*/
+@InitModule(MODULES.STORAGE)
+@Controller('storage')
+export class StorageController {
+  constructor(protected readonly storageService: StorageService) {}
+
+  @UseGuards(JwtAuthGuard)
+  @Get('settings')
+  async getSettings(@User() user): Promise<unknown> {
+    return this.storageService.getSettings(user.organizationId);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Patch('settings')
+  async updateSettings(@User() user, @Body() body: StorageSettingsInput): Promise<unknown> {
+    return this.storageService.updateSettings(user.organizationId, body, user.id);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('buckets')
+  async listBuckets(@User() user, @Query() query: StorageBucketListQuery): Promise<unknown> {
+    return this.storageService.listBuckets(user.organizationId, query?.environmentId);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('buckets')
+  async createBucket(@User() user, @Body() body: StorageBucketCreateInput): Promise<unknown> {
+    return this.storageService.createBucket(user.organizationId, body, user.id);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Patch('buckets/:id')
+  async updateBucket(@User() user, @Param('id') id: string, @Body() body: StorageBucketUpdateInput): Promise<unknown> {
+    return this.storageService.updateBucket(user.organizationId, id, body, user.id);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(204)
+  @Delete('buckets/:id')
+  async deleteBucket(@User() user, @Param('id') id: string): Promise<void> {
+    return this.storageService.deleteBucket(user.organizationId, id, user.id);
+  }
+}
