@@ -4,6 +4,12 @@ import { AppEnvironment } from '@entities/app_environments.entity';
 import { User } from '@entities/user.entity';
 import { dbTransactionWrap } from '@helpers/database.helper';
 import { redactSecretValues } from '@helpers/utils.helper';
+import {
+  collectCredentialValues,
+  maskErrorDataForViewer,
+  maskMetadataForViewer,
+  redactRequestCredentials,
+} from '@helpers/query-request-metadata.helper';
 import { AppEnvironmentUtilService } from '@modules/app-environments/util.service';
 import { VersionRepository } from '@modules/versions/repository';
 import { BadRequestException, Injectable, UnauthorizedException } from '@nestjs/common';
@@ -26,6 +32,74 @@ import { AbortControllerHandler } from '@helpers/abortqueryhandler.helper';
 import { AppVersion } from '@entities/app_version.entity';
 import { ListTablesDto } from './dto';
 import { DataSourceTypes, SAMPLE_SQL_DISABLED_KEY } from '@modules/data-sources/constants';
+
+// Plugins whose raw SQL gets user-supplied {{}} values bound as parameters instead of interpolated.
+// `fields`: option keys holding the SQL text. `isSql`: whether the query is in raw-SQL mode.
+// `placeholder`: the driver's bind marker for the Nth parameter (0-based).
+// `positional`: the driver binds by order of appearance, so every occurrence gets its own parameter.
+type SqlParamConfig = {
+  fields: string[];
+  isSql: (options: any) => boolean;
+  placeholder: (index: number, options: any, value: unknown) => string;
+  positional?: boolean;
+};
+
+const namedColon = (index: number) => `:tj_param_${index}`;
+const namedAt = (index: number) => `@tj_param_${index}`;
+const positionalMark: SqlParamConfig['placeholder'] = () => '?';
+
+// ClickHouse placeholders carry a type; the value's JS type picks it.
+const clickHouseType = (value: unknown) => {
+  if (typeof value === 'number') return Number.isInteger(value) ? 'Int64' : 'Float64';
+  if (typeof value === 'boolean') return 'Bool';
+  return value === null || value === undefined ? 'Nullable(String)' : 'String';
+};
+
+const knexSqlMode: SqlParamConfig = { fields: ['query'], isSql: (o) => o?.mode === 'sql', placeholder: namedColon };
+
+const SQL_PARAMETERIZED_PLUGINS: Record<string, SqlParamConfig> = {
+  postgresql: knexSqlMode,
+  oracledb: knexSqlMode,
+  mysql: knexSqlMode,
+  mssql: knexSqlMode,
+  mariadb: knexSqlMode,
+  ibmdb: knexSqlMode,
+  // Old Databricks queries have no `mode`; anything that isn't GUI runs as SQL.
+  databricks: { fields: ['sql_query', 'query'], isSql: (o) => o?.mode !== 'gui', placeholder: namedColon },
+  // GUI mode's `query` operation also runs raw SQL with query_params.
+  bigquery: {
+    fields: ['query'],
+    isSql: (o) => o?.mode === 'sql' || (o?.mode === 'gui' && o?.operation === 'query'),
+    placeholder: namedAt,
+  },
+  // Spanner's PostgreSQL dialect binds by position ($1, $2, …) in query_params order.
+  spanner: {
+    fields: ['sql'],
+    isSql: () => true,
+    placeholder: (index, o) => (o?.dialect === 'postgresql' ? `$${index + 1}` : namedAt(index)),
+  },
+  supabase: {
+    fields: ['query'],
+    isSql: (o) => !o?.operation || o.operation === 'sql_query',
+    placeholder: namedColon,
+  },
+  // Snowflake :1, :2 … bind by 1-based position in query_params and can repeat.
+  snowflake: { fields: ['query'], isSql: (o) => o?.mode !== 'gui', placeholder: (index) => `:${index + 1}` },
+  athena: { fields: ['query'], isSql: () => true, placeholder: positionalMark, positional: true },
+  saphana: { fields: ['query'], isSql: () => true, placeholder: positionalMark, positional: true },
+  clickhouse: {
+    fields: ['query'],
+    isSql: (o) => o?.operation === 'sql',
+    placeholder: (index, _o, value) => `{tj_param_${index}:${clickHouseType(value)}}`,
+  },
+  awsredshift: { fields: ['sql_query'], isSql: () => true, placeholder: namedColon },
+  couchbase: {
+    fields: ['query'],
+    isSql: (o) => o?.operation === 'query',
+    placeholder: (index) => `$tj_param_${index}`,
+  },
+  cosmosdb: { fields: ['query'], isSql: (o) => o?.operation === 'query_database', placeholder: namedAt },
+};
 
 @Injectable()
 export class DataQueriesUtilService implements IDataQueriesUtilService {
@@ -83,6 +157,8 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
     let abortCtrl = null;
     // Resolved secret plaintexts, collected during resolution and scrubbed from the returned metadata.
     const collectedSecretValues: string[] = [];
+    // Data source header, parameter and auth values: scrubbed from the request parts of the response only.
+    const credentialValues: string[] = [];
 
     // Hoist these variables to function scope for access in finally block
     let dataSource: DataSource;
@@ -145,6 +221,7 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
         dataSourceOptions.id,
         collectedSecretValues
       );
+      collectCredentialValues(sourceOptions, credentialValues);
 
       const isTooljetManagedApp = sourceOptions['oauth_type'] === 'tooljet_app';
       if (!isTooljetManagedApp) {
@@ -311,8 +388,10 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
               environmentId,
               user,
               opts,
-              dataSourceOptions.id
+              dataSourceOptions.id,
+              collectedSecretValues
             ));
+            collectCredentialValues(sourceOptions, credentialValues);
             if (sourceOptions['oauth_type'] !== 'tooljet_app') {
               sourceOptions['tj_redirect_host'] =
                 await this.dataSourceUtilService.resolveOAuthRedirectHost(organizationId);
@@ -418,21 +497,40 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
       }
 
       // Scrub resolved secrets from metadata before returning.
-      result['metadata'] = redactSecretValues(result['metadata'], collectedSecretValues);
+      result['metadata'] = redactRequestCredentials(
+        redactSecretValues(result['metadata'], collectedSecretValues),
+        credentialValues
+      );
+      // An end user gets the shape of the request, not the values; the editor shows credential-free values.
+      if (mode !== 'edit') result['metadata'] = maskMetadataForViewer(result['metadata']);
 
       return result;
     } catch (queryError) {
       // Null if we threw before it was built. Unguarded, that TypeError masked the real error.
       abortCtrl?.cleanup();
+      // Scrub first: the audit log and the metrics read this same error object.
+      if (queryError?.metadata) {
+        queryError.metadata = redactRequestCredentials(
+          redactSecretValues(queryError.metadata, collectedSecretValues),
+          credentialValues
+        );
+      }
+      if (queryError?.data) {
+        queryError.data = redactRequestCredentials(
+          redactSecretValues(queryError.data, collectedSecretValues),
+          credentialValues
+        );
+      }
       queryStatus.setFailure({
         message: queryError?.message,
         description: queryError?.description,
         data: queryError?.data,
         stack: queryError?.stack,
       });
-      // Error metadata (e.g. restapi handleError) carries the request too — scrub it before returning.
-      if (queryError && queryError.metadata) {
-        queryError.metadata = redactSecretValues(queryError.metadata, collectedSecretValues);
+      // An end user gets the shape of the failed request, not the values.
+      if (mode !== 'edit') {
+        if (queryError?.metadata) queryError.metadata = maskMetadataForViewer(queryError.metadata);
+        if (queryError?.data) queryError.data = maskErrorDataForViewer(queryError.data);
       }
       throw queryError;
     } finally {
@@ -485,6 +583,7 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
       dataSourceType?: string;
       appMode?: string;
       environmentId?: string;
+      cacheStatus?: string;
     }
   ): Promise<void> {
     // Runs inside every query's finally block. Bail before the two cached name lookups so
@@ -515,6 +614,7 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
         queryText: parsedQueryOptions?.['query'] || '',
         queryType: parsedQueryOptions?.['mode'] || 'unknown',
         versionName: dataQuery?.appVersion?.name,
+        cacheStatus: context.cacheStatus,
       });
     } catch (error) {
       // Observability must never break query execution
@@ -603,7 +703,8 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
       environmentId,
       user,
       opts,
-      collectedSecretValues
+      collectedSecretValues,
+      dataSource?.kind
     );
     const service = await this.pluginsSelectorService.getService(dataSource.pluginId, dataSource.kind);
 
@@ -676,7 +777,8 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
     environmentId?: string,
     user?: User,
     opts?: DataQueryExecutionOptions,
-    collectedSecretValues?: string[]
+    collectedSecretValues?: string[],
+    pluginKind?: string
   ): Promise<object> {
     // If workflow bundle context is available, use the enhanced template resolution
     if (opts?.workflow?.bundleContent || opts?.workflow?.isolate || opts?.workflow?.context) {
@@ -703,12 +805,21 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
         organization_id,
         environmentId,
         user,
-        collectedSecretValues
+        collectedSecretValues,
+        pluginKind
       );
     }
 
     // Fallback to original logic for non-bundle contexts
-    return this.parseQueryOptionsInternal(object, options, organization_id, environmentId, user, collectedSecretValues);
+    return this.parseQueryOptionsInternal(
+      object,
+      options,
+      organization_id,
+      environmentId,
+      user,
+      collectedSecretValues,
+      pluginKind
+    );
   }
 
   private async parseQueryOptionsInternal(
@@ -717,7 +828,8 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
     organization_id: string,
     environmentId?: string,
     user?: User,
-    collectedSecretValues?: string[]
+    collectedSecretValues?: string[],
+    pluginKind?: string
   ): Promise<object> {
     const stack: any[] = [{ obj: object, key: null, parent: null }];
 
@@ -776,6 +888,39 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
           }
         }
 
+        // SQL injection prevention: inside a SQL-mode query, bind user-supplied {{}} values as
+        // named parameters instead of interpolating them into the SQL text. Runs after (b) so
+        // constants/secrets/globals.server are already resolved server-side and never bound
+        // from client-supplied values.
+        const sqlParamConfig = SQL_PARAMETERIZED_PLUGINS[pluginKind ?? ''];
+        if (sqlParamConfig?.fields.includes(key) && sqlParamConfig.isSql(parent)) {
+          const params: [string, any][] = Array.isArray(parent.query_params) ? [...parent.query_params] : [];
+          const indexByVariable = new Map<string, number>();
+          let bound = false;
+
+          // '{{var}}' / "{{var}}" lose their quotes: a bind param inside a string literal is not bound.
+          const parameterizedQuery = resolvedValue.replace(/(['"]?)(\{\{.*?\}\})\1/gs, (match, _quote, variable) => {
+            const optionKey = variable.replace(/\n/g, ' ');
+            if (!Object.prototype.hasOwnProperty.call(options, optionKey)) return match;
+            const value = (options as any)[optionKey];
+            // Positional markers (?) need one value per occurrence; named markers reuse one value.
+            let index = sqlParamConfig.positional ? undefined : indexByVariable.get(variable);
+            if (index === undefined) {
+              index = params.length;
+              params.push([`tj_param_${index}`, value]);
+              indexByVariable.set(variable, index);
+            }
+            bound = true;
+            return sqlParamConfig.placeholder(index, parent, value);
+          });
+
+          if (bound) {
+            parent[key] = parameterizedQuery;
+            parent.query_params = params;
+            continue;
+          }
+        }
+
         // d: Simple variable replacement for single {{variable}}
         if (
           typeof resolvedValue === 'string' &&
@@ -815,10 +960,11 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
             // Check type of replacement and assign accordingly
             if (typeof replacement === 'string' || typeof replacement === 'number') {
               // If replacement is a string, perform the replace
-              resolvedValue = resolvedValue.replace(variable, String(replacement));
+              // Replacer function: a plain string would read `$&` and `$'` as patterns.
+              resolvedValue = resolvedValue.replace(variable, () => String(replacement));
             } else {
               // If replacement is an object or an array, assign the whole value to resolvedValue
-              resolvedValue = resolvedValue.replace(variable, JSON.stringify(replacement));
+              resolvedValue = resolvedValue.replace(variable, () => JSON.stringify(replacement));
             }
           }
           if (parent && key !== null) {
