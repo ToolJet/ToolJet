@@ -119,13 +119,16 @@ describe('Select app from the Pages list row (mode: edit)', () => {
     // The store resets after each test; the list would drop the row then, so do the same.
     return page ? <PageMenuItem page={page} darkMode={false} /> : null;
   };
+  // The right panel shows the item's configuration once a row opens it (RightSideBar.jsx).
+  const PanelEditor = () => {
+    const isOpen = useStore((s) => s.newPagePopupConfig?.show && !!s.editingPage);
+    return isOpen ? <AddEditPagePopup darkMode={false} embedded onClose={() => {}} /> : null;
+  };
 
-  // Known bug (also on main): the edit popup is portaled but sits inside the row in the React
-  // tree, so choosing an option bubbles to the row's onClick (PageMenuItem.jsx,
-  // `handleOpenPopup(page?.type || 'page', page)`), which resets editingPage to the row's
-  // pre-update `page`. The popup then shows the previous target until the next choice.
-  // When fixed, this test passes and jest reports it red: change `test.failing` to `test`.
-  test.failing('shows the chosen app after the first choice', async () => {
+  // The row opens the item in the right panel, beside the list. When the editor was a popup inside
+  // the row, choosing an option bubbled to the row's onClick, which reset editingPage to the row's
+  // previous page, so the first choice did not show until the second.
+  test('shows the chosen app after the first choice', async () => {
     seedEditing();
     state().setEditingPage(null);
     state().setNewPagePopupConfig({ show: false, mode: null, type: null });
@@ -147,10 +150,12 @@ describe('Select app from the Pages list row (mode: edit)', () => {
       };
     });
 
+    // The Pages list row and the right panel's embedded editor, as the editor lays them out.
     const view = await act(async () =>
       render(
         <MemoryRouter>
           <Row />
+          <PanelEditor />
         </MemoryRouter>
       )
     );

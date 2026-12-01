@@ -69,20 +69,6 @@ describe('AppScopeControl', () => {
     expect(onChange).toHaveBeenCalledWith('all_apps');
   });
 
-  it('keeps the scope click from reaching the row, which would re-open the popup with the old type', () => {
-    const onChange = jest.fn();
-    const onRowClick = jest.fn();
-    render(
-      <div onClick={onRowClick}>
-        <AppScopeControl scope="all_apps" allReleasedAppsTaken={false} onChange={onChange} />
-      </div>
-    );
-
-    fireEvent.click(option('Single app'));
-    expect(onChange).toHaveBeenCalledWith('app');
-    expect(onRowClick).not.toHaveBeenCalled();
-  });
-
   it('disables All released apps when another item in the app already has it', () => {
     const onChange = jest.fn();
     render(<AppScopeControl scope="app" allReleasedAppsTaken onChange={onChange} />);

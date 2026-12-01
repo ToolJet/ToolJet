@@ -3,6 +3,7 @@ import {
   IsEnum,
   IsNotEmpty,
   IsNumber,
+  IsObject,
   IsOptional,
   IsString,
   IsUrl,
@@ -10,6 +11,8 @@ import {
   MaxLength,
   ValidateIf,
 } from 'class-validator';
+import type { PageVariableDefinition } from '@entities/page.entity';
+import { KeepVariableMapAsSent } from '@helpers/variable-definition-map.helper';
 
 // 1. Define your enums here in the same file
 export enum PageOpenIn {
@@ -55,6 +58,11 @@ export class CreatePageDto {
 
   @IsOptional()
   pageFooter: Record<string, any>;
+
+  @IsOptional()
+  @IsObject()
+  @KeepVariableMapAsSent()
+  variables: Record<string, PageVariableDefinition>;
 
   @IsOptional()
   isPageGroup: boolean;

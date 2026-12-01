@@ -100,6 +100,7 @@ export class PageHelperService implements IPageHelperService {
     page.groupByFolder = dto.groupByFolder ?? false;
     page.disabled = false;
     page.hidden = false;
+    page.variables = dto.variables ?? null;
     page.pageHeader = {
       showOnDesktop: false,
       showOnMobile: false,

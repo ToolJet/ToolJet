@@ -42,6 +42,8 @@ export interface Terms {
     github?: boolean;
     observability?: boolean;
     queryFolders?: boolean;
+    queryResponseCache?: boolean;
+    automaticSsoLogin?: boolean;
   };
   type?: LICENSE_TYPE;
   plan?: {
@@ -55,6 +57,7 @@ export interface Terms {
     pages: {
       enabled: boolean;
       count: number | string;
+      groupCount?: number | string;
       features: {
         appHeaderAndLogo: boolean;
         addNavGroup: boolean;
@@ -94,6 +97,8 @@ export interface Terms {
     generatedFrom?: 'API';
     customerId?: string;
     createdBy?: string;
+    // Monthly AI credits per builder; set on cloud licenses sold on the plan limits from the cutoff.
+    aiCreditsPerBuilder?: number;
   };
   workflows?: {
     enabled?: boolean;

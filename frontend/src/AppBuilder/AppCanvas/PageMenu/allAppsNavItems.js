@@ -30,7 +30,7 @@ export const canSwitchAppNavItemScope = (pages, pageId, scope) =>
  */
 export const referencesAppContext = (value) =>
   typeof value === 'string' && value.includes('{{') && /(^|[^\w$.])app\s*[.[]/.test(value);
-// Same app-window glyph as "Add nav item ToolJet app": each generated entry is a link to one app.
+// Same app-window glyph as "Add ToolJet app": each generated entry is a link to one app.
 // Fixed for now; per-app icons would need the app's icon on the menu-apps response.
 export const GENERATED_APP_ICON = 'IconAppWindow';
 const FOLDER_ICON = 'IconFolder';
