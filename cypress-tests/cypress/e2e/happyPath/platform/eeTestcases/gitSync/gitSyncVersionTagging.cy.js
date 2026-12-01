@@ -144,22 +144,16 @@ describe(
         expect(verPart, "version part is normalized").to.equal(normalizeForTag(VERSION_V1));
       });
 
-      // Create v2 draft
+      // Save v2. Saving v1 already created a fresh draft on master (named after
+      // the branch in the menu), and a branch holds one draft at a time, so
+      // "Create draft version" is disabled: save that draft as v2 instead.
       cy.get('[data-cy="version-name"]').eq(0).should("be.visible").click();
       cy.wait(300);
-      cy.get('[data-cy="create-draft-version-button"]').should("be.visible").click();
-      cy.get('[data-cy="create-draft-version-from-input-field"]').click();
-      cy.contains(`[id*="react-select-"]`, VERSION_V1).click();
-      cy.get('[data-cy="version-name-input-field"]').clear().type(VERSION_V2);
-      cy.get('[data-cy="create-draft-version-create-button"]').click();
-
-      // Save v2
-      cy.get('[data-cy="version-name"]').eq(0).should("be.visible").click();
-      cy.wait(300);
-      cy.get(`[data-cy="${VERSION_V2}-save-version-button"]`, { timeout: 10000 })
-        .should("be.visible")
+      cy.get('[data-cy$="-save-version-button"]', { timeout: 10000 })
+        .filter(":visible")
+        .first()
         .click();
-      cy.get('[data-cy="version-name-input-field"]').should("have.value", VERSION_V2);
+      cy.get('[data-cy="version-name-input-field"]').clear().type(VERSION_V2);
       cy.get('[data-cy="create-version-save-button"]').click();
       cy.verifyToastMessage(".go3958317564", "Version Created successfully");
 

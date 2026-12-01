@@ -1396,7 +1396,11 @@ Cypress.Commands.add("apiSaveAppVersion", (appId, versionId, versionName, branch
     return cy
       .request({
         method: "PUT",
-        url: `${Cypress.env("server_host")}/api/v2/apps/${appId}/versions/${versionId}`,
+        // In a git workspace (branchId given) save through the git-aware app-git
+        // route, which also creates the git tag; /api/v2/apps saves without one.
+        url: branchId
+          ? `${Cypress.env("server_host")}/api/app-git/${appId}/versions/${versionId}`
+          : `${Cypress.env("server_host")}/api/v2/apps/${appId}/versions/${versionId}`,
         headers: reqHeaders,
         qs: branchQs,
         body: { name: versionName, status: "PUBLISHED" },
