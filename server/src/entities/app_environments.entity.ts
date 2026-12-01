@@ -44,4 +44,6 @@ export class AppEnvironment extends BaseEntity {
   organization: Organization;
 
   appVersionsCount: number;
+
+  allowEdit: boolean;
 }

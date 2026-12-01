@@ -13,7 +13,7 @@ Owns `AppEnvironment` (development → staging → production, priority-ordered,
 |---|---|
 | `controller.ts` | `GET init`, `GET /`, `GET :id/versions`, `POST post-action/:action`, `GET :id`, `GET default` |
 | `service.ts` | `init`, `processActions` (`version_deleted`, `environment_changed`), `getAll`, `getVersionsByEnvironment` |
-| `util.service.ts` | `assertOwnedByOrganization`, `getAll`, `get` (memoised per request), `getSelectedVersion`, `init` |
+| `util.service.ts` | `assertOwnedByOrganization`, `getAll`, `get` (memoised per request), `getSelectedVersion`, `init`, effective-setup resolver (below) |
 | `ability/` | Feature-level CASL only (role → feature key). No per-resource ownership. |
 | `guards/public_app_environment.guard.ts` | Lets public-app viewers call `GET :id` / `GET default` without a session |
 
@@ -31,6 +31,18 @@ Owns `AppEnvironment` (development → staging → production, priority-ordered,
 - The frontend reads `response.editorVersion.app.id` from EE `init`; keep the `app` relation loaded.
 - Partial `App` reads must retain `organizationId`: `AppsSubscriber.afterLoad` uses it to resolve workspace git configuration, including when calculating environment button visibility.
 - `GET :id` / `GET default` are already workspace-scoped through `get(organizationId, …)`.
+
+## Effective-setup resolver
+
+`AppEnvironmentUtilService.getEffectiveSetup(orgId)` is the single source of truth for which envs
+are usable, independent of the raw stored `enabled` column: `getEffectiveSetup`, `isEnabled`,
+`canEdit`, `getEditableEnv`, `getFirstEnabledEnv`, `getNextEnabledEnv`, `canRelease`. Unlicensed
+workspaces (CE, free, expired) collapse to one forced enabled+editable env via the private
+`#unlicensedSetup` (currently Development; `canRelease` is unconditionally `true` for them —
+release isn't gated on licence). Licensed workspaces use the stored `enabled` per row. Memoised
+per request (`tj_appenv_memo`, keyed with licence state) — call it freely, it only queries once
+per request. `getAll` returns all 3 rows (including disabled ones, for locked tabs) with effective
+`enabled` and `allowEdit` overlaid from `getEffectiveSetup`.
 
 ## Related modules
 

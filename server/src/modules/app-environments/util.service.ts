@@ -2,7 +2,7 @@ import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/commo
 import { EntityManager, FindOptionsOrderValue } from 'typeorm';
 import { AppEnvironment } from 'src/entities/app_environments.entity';
 import { dbTransactionWrap, getConnectionInstance } from 'src/helpers/database.helper';
-import { IAppEnvironmentUtilService } from './interfaces/IUtilService';
+import { EffectiveEnvironment, EffectiveEnvironmentSetup, IAppEnvironmentUtilService } from './interfaces/IUtilService';
 import { AppVersion, AppVersionType } from '@entities/app_version.entity';
 import { App } from '@entities/app.entity';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
@@ -62,7 +62,7 @@ export class AppEnvironmentUtilService implements IAppEnvironmentUtilService {
 
   async getByPriority(organizationId: string, ASC = true, manager?: EntityManager): Promise<AppEnvironment> {
     const memoKey = `byPriority:${organizationId}:${ASC ? 'ASC' : 'DESC'}`;
-    const cached = this.#getMemo(memoKey);
+    const cached = this.#getMemo<AppEnvironment>(memoKey);
     if (cached) return cached;
 
     const m = manager ?? getConnectionInstance().manager;
@@ -84,17 +84,17 @@ export class AppEnvironmentUtilService implements IAppEnvironmentUtilService {
     return m.find(AppEnvironment, { where: { organizationId } });
   }
 
-  #getMemo(key: string): AppEnvironment | undefined {
+  #getMemo<T>(key: string): T | undefined {
     const ctx = RequestContext.currentContext;
-    const memo = ctx?.res?.locals?.[ENV_MEMO_KEY] as Record<string, AppEnvironment> | undefined;
-    return memo?.[key];
+    const memo = ctx?.res?.locals?.[ENV_MEMO_KEY] as Record<string, unknown> | undefined;
+    return memo?.[key] as T | undefined;
   }
 
-  #setMemo(key: string, env: AppEnvironment): void {
+  #setMemo<T>(key: string, value: T): void {
     const ctx = RequestContext.currentContext;
     if (!ctx) return;
-    const memo = (ctx.res?.locals?.[ENV_MEMO_KEY] as Record<string, AppEnvironment>) ?? {};
-    memo[key] = env;
+    const memo = (ctx.res?.locals?.[ENV_MEMO_KEY] as Record<string, unknown>) ?? {};
+    memo[key] = value;
     RequestContext.setLocals(ENV_MEMO_KEY, memo);
   }
 
@@ -229,7 +229,7 @@ export class AppEnvironmentUtilService implements IAppEnvironmentUtilService {
     );
 
     const memoKey = `get:${organizationId}:${id ?? '_'}:${isMultiEnvironmentEnabled ? 'multi' : 'single'}:${priorityCheck ? 'pri' : 'def'}`;
-    const cached = this.#getMemo(memoKey);
+    const cached = this.#getMemo<AppEnvironment>(memoKey);
     if (cached) return cached;
 
     const m = manager ?? getConnectionInstance().manager;
@@ -245,12 +245,128 @@ export class AppEnvironmentUtilService implements IAppEnvironmentUtilService {
     return env;
   }
 
+  /**
+   * Resolves which environments are usable and which one is editable, independent of the
+   * raw stored `enabled` column: unlicensed workspaces always collapse to a single forced
+   * environment (see #unlicensedSetup). Licensed workspaces use the stored setup as-is.
+   */
+  async getEffectiveSetup(organizationId: string, manager?: EntityManager): Promise<EffectiveEnvironmentSetup> {
+    const isMultiEnvEnabled = await this.licenseTermsService.getLicenseTerms(
+      LICENSE_FIELD.MULTI_ENVIRONMENT,
+      organizationId
+    );
+
+    const memoKey = `effectiveSetup:${organizationId}:${isMultiEnvEnabled ? 'multi' : 'single'}`;
+    const cached = this.#getMemo<EffectiveEnvironmentSetup>(memoKey);
+    if (cached) return cached;
+
+    const m = manager ?? getConnectionInstance().manager;
+
+    if (!isMultiEnvEnabled) {
+      const setup = await this.#unlicensedSetup(organizationId, m);
+      this.#setMemo(memoKey, setup);
+      return setup;
+    }
+
+    const rows = await m.find(AppEnvironment, {
+      where: { organizationId },
+      order: { priority: 'ASC' },
+    });
+    const envs: EffectiveEnvironment[] = rows.map((env) => ({
+      id: env.id,
+      name: env.name,
+      priority: env.priority,
+      isDefault: env.isDefault,
+      enabled: env.enabled,
+    }));
+    // organizations.environment_editing_enabled is added in Task 4; until then editing is always on.
+    const editingEnabled = true;
+    const firstEnabled = envs.filter((env) => env.enabled).sort((a, b) => a.priority - b.priority)[0];
+    const setup: EffectiveEnvironmentSetup = {
+      envs,
+      editingEnabled,
+      editableEnvId: editingEnabled && firstEnabled ? firstEnabled.id : null,
+      licensed: true,
+    };
+
+    this.#setMemo(memoKey, setup);
+    return setup;
+  }
+
+  /** Forces a single enabled, editable environment for workspaces without the multi-environment licence. */
+  async #unlicensedSetup(organizationId: string, manager: EntityManager): Promise<EffectiveEnvironmentSetup> {
+    const rows = await manager.find(AppEnvironment, {
+      where: { organizationId },
+      order: { priority: 'ASC' },
+    });
+    const envs: EffectiveEnvironment[] = rows.map((env) => ({
+      id: env.id,
+      name: env.name,
+      priority: env.priority,
+      isDefault: env.isDefault,
+      enabled: env.priority === 1,
+    }));
+    const forcedEnv = envs.find((env) => env.priority === 1);
+    return {
+      envs,
+      editingEnabled: true,
+      editableEnvId: forcedEnv?.id ?? null,
+      licensed: false,
+    };
+  }
+
+  async isEnabled(organizationId: string, environmentId: string, manager?: EntityManager): Promise<boolean> {
+    const { envs } = await this.getEffectiveSetup(organizationId, manager);
+    return envs.some((env) => env.id === environmentId && env.enabled);
+  }
+
+  async canEdit(organizationId: string, environmentId: string, manager?: EntityManager): Promise<boolean> {
+    const { editableEnvId } = await this.getEffectiveSetup(organizationId, manager);
+    return environmentId === editableEnvId;
+  }
+
+  async getEditableEnv(organizationId: string, manager?: EntityManager): Promise<AppEnvironment | null> {
+    const { editableEnvId } = await this.getEffectiveSetup(organizationId, manager);
+    if (!editableEnvId) return null;
+    const m = manager ?? getConnectionInstance().manager;
+    return m.findOne(AppEnvironment, { where: { id: editableEnvId } });
+  }
+
+  async getFirstEnabledEnv(organizationId: string, manager?: EntityManager): Promise<AppEnvironment | null> {
+    const { envs } = await this.getEffectiveSetup(organizationId, manager);
+    const first = envs.filter((env) => env.enabled).sort((a, b) => a.priority - b.priority)[0];
+    if (!first) return null;
+    const m = manager ?? getConnectionInstance().manager;
+    return m.findOne(AppEnvironment, { where: { id: first.id } });
+  }
+
+  async getNextEnabledEnv(
+    organizationId: string,
+    environmentId: string,
+    manager?: EntityManager
+  ): Promise<AppEnvironment | null> {
+    const { envs } = await this.getEffectiveSetup(organizationId, manager);
+    const current = envs.find((env) => env.id === environmentId);
+    if (!current) return null;
+    const next = envs
+      .filter((env) => env.enabled && env.priority > current.priority)
+      .sort((a, b) => a.priority - b.priority)[0];
+    if (!next) return null;
+    const m = manager ?? getConnectionInstance().manager;
+    return m.findOne(AppEnvironment, { where: { id: next.id } });
+  }
+
+  async canRelease(organizationId: string, manager?: EntityManager): Promise<boolean> {
+    const { envs, licensed } = await this.getEffectiveSetup(organizationId, manager);
+    if (!licensed) return true;
+    return envs.some((env) => env.isDefault && env.enabled);
+  }
+
   async getAll(organizationId: string, appId?: string, manager?: EntityManager): Promise<AppEnvironment[]> {
     return await dbTransactionWrap(async (manager: EntityManager) => {
       const appEnvironments = await manager.find(AppEnvironment, {
         where: {
           organizationId,
-          enabled: true,
         },
         order: {
           priority: 'ASC',
@@ -270,6 +386,13 @@ export class AppEnvironmentUtilService implements IAppEnvironmentUtilService {
 
           appEnvironment.appVersionsCount = count;
         }
+      }
+
+      const { envs, editableEnvId } = await this.getEffectiveSetup(organizationId, manager);
+      const effectiveById = new Map(envs.map((env) => [env.id, env]));
+      for (const appEnvironment of appEnvironments) {
+        appEnvironment.enabled = effectiveById.get(appEnvironment.id)?.enabled ?? appEnvironment.enabled;
+        appEnvironment.allowEdit = appEnvironment.id === editableEnvId;
       }
 
       return appEnvironments;
