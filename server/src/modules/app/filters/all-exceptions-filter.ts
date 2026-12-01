@@ -3,6 +3,7 @@ import { ExceptionFilter, Catch, ArgumentsHost, HttpException, HttpStatus } from
 import { SentryExceptionCaptured } from '@sentry/nestjs';
 import { Logger } from 'nestjs-pino';
 import { QueryFailedError } from 'typeorm';
+import { sanitizeOAuthUrl } from '@otel/sanitize';
 
 interface ErrorResponse {
   message: string;
@@ -30,8 +31,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
       this.logger.error(
         {
           method: request.method,
-          url: request.url,
-          headers: request.headers,
+          // Same redaction as the request log: file links and OAuth flows carry credentials in the URL.
+          url: sanitizeOAuthUrl(request.url),
+          headers: request.headers && { ...request.headers, referer: sanitizeOAuthUrl(request.headers.referer) },
           exception,
         },
         exception.stack

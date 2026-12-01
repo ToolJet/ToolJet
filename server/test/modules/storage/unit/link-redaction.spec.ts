@@ -1,3 +1,5 @@
+import { InternalServerErrorException, NotFoundException } from '@nestjs/common';
+import { AllExceptionsFilter } from '@modules/app/filters/all-exceptions-filter';
 import { isUntracedRequestUrl, sanitizeOAuthRequest, sanitizeOAuthUrl } from '@otel/sanitize';
 
 const token = 'Q2xhdWRlIHdhcyBoZXJlIGFuZCBsZWZ0IGEgdG9rZW4x';
@@ -54,6 +56,49 @@ describe('request log redaction for storage links', () => {
       download: false,
       settings: false,
       missing: false,
+    });
+  });
+
+  describe('exception logs', () => {
+    function loggedRequestFor(url: string, exception: Error) {
+      const logger = { error: jest.fn() } as any;
+      const response = { status: jest.fn(), json: jest.fn() };
+      response.status.mockReturnValue(response);
+      const host = {
+        switchToHttp: () => ({
+          getResponse: () => response,
+          getRequest: () => ({ method: 'GET', url, headers: { referer: url } }),
+        }),
+      } as any;
+      new AllExceptionsFilter(logger).catch(exception, host);
+      return logger.error.mock.calls[0][0];
+    }
+
+    it.each([
+      ['a 404', () => new NotFoundException()],
+      ['a 500', () => new InternalServerErrorException('db timeout')],
+    ])('keeps a public link token out of the log on %s', (_label, makeError) => {
+      const logged = loggedRequestFor(`/api/storage/public/${token}`, makeError());
+
+      expect(logged).toMatchObject({
+        url: '/api/storage/public/[REDACTED]',
+        headers: { referer: '/api/storage/public/[REDACTED]' },
+      });
+      expect(JSON.stringify(logged)).not.toContain(token);
+    });
+
+    it.each([
+      ['a 404', () => new NotFoundException()],
+      ['a 500', () => new InternalServerErrorException('db timeout')],
+    ])('keeps a signed link signature out of the log on %s', (_label, makeError) => {
+      const logged = loggedRequestFor(`/api/storage/signed/x?exp=1800000000&sig=${sig}`, makeError());
+
+      expect(logged).toMatchObject({ url: '/api/storage/signed/x', headers: { referer: '/api/storage/signed/x' } });
+      expect(JSON.stringify(logged)).not.toContain(sig);
+    });
+
+    it('logs other URLs unchanged', () => {
+      expect(loggedRequestFor('/api/apps/1', new NotFoundException()).url).toBe('/api/apps/1');
     });
   });
 });
