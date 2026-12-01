@@ -1,5 +1,5 @@
 import '@/test/setupMsw';
-import React from 'react';
+import React, { useState } from 'react';
 import { act, cleanup, screen, waitFor } from '@testing-library/react';
 import { delay, http, HttpResponse } from 'msw';
 import { server } from '@/test/msw/server';
@@ -130,9 +130,9 @@ editorTest('keeps showing the saved tool when listing fails, with the error next
 });
 
 editorTest('shows a fallback message when the request itself fails', async () => {
-  server.use(http.post(INVOKE, () => HttpResponse.json({}, { status: 500 })));
+  server.use(listTools({ status: 'failed' }));
   renderEditor();
-  await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not list the tools');
 });
 
 const savedCopy = (tool) => encodeSavedTool({ ...tool, savedAt: '2026-12-01T00:00:00.000Z' });
@@ -238,3 +238,87 @@ editorTest(
     });
   }
 );
+
+const JSON_TOOL = {
+  name: 'search',
+  description: 'Searches',
+  inputSchema: { type: 'object', properties: { filters: { type: 'object' } } },
+};
+
+editorTest('an object argument is a multi-line editor and typing into it writes the text', async () => {
+  server.use(listTools({ status: 'ok', data: [JSON_TOOL] }));
+  const optionsChanged = renderEditor({ savedTool: savedCopy(JSON_TOOL), arguments: {} });
+  await screen.findByText('filters');
+  expect(document.querySelector('.codehinter-multi-line-input')).not.toBeNull();
+  const [field] = await screen.findAllByRole('textbox');
+  await userEvent.click(field);
+  await userEvent.keyboard('7');
+  await userEvent.tab();
+  await waitFor(() => expect(optionsChanged).toHaveBeenCalled());
+  expect(optionsChanged.mock.calls.at(-1)[0].arguments).toEqual({ filters: '7' });
+});
+
+editorTest('the previous server tools are gone when the new data source fails to list', async () => {
+  server.use(
+    http.post(INVOKE, ({ params }) =>
+      HttpResponse.json(
+        params.id === 'ds-1' ? { status: 'ok', data: TOOLS } : { status: 'failed', errorMessage: 'ds-2 is down' }
+      )
+    )
+  );
+  const optionsChanged = jest.fn();
+  const { rerender } = render(editorElement({}, optionsChanged, 'ds-1'));
+  await userEvent.click(await screen.findByText('Select a tool'));
+  expect(await screen.findByText('Create invoice')).toBeInTheDocument();
+  await userEvent.keyboard('{Escape}');
+  rerender(editorElement({}, optionsChanged, 'ds-2'));
+  expect(await screen.findByText('ds-2 is down')).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('combobox', { name: 'Tool' }));
+  expect(screen.queryByText('Create invoice')).not.toBeInTheDocument();
+  expect(screen.queryByText('ping')).not.toBeInTheDocument();
+});
+
+editorTest('refresh keeps an argument edited while the list was loading', async () => {
+  const updated = { ...TOOLS[0], description: 'Creates an invoice in the ledger' };
+  server.use(
+    http.post(INVOKE, async () => {
+      await delay(300);
+      return HttpResponse.json({ status: 'ok', data: [updated, TOOLS[1]] });
+    })
+  );
+  const writes = [];
+  const Harness = () => {
+    const [options, setOptions] = useState({ savedTool: savedCopy(TOOLS[0]), arguments: { amount: '5' } });
+    return editorElement(
+      options,
+      (next) => {
+        writes.push(next);
+        setOptions(next);
+      },
+      'ds-1'
+    );
+  };
+  render(<Harness />);
+  const refresh = await screen.findByRole('button', { name: 'Refresh tool' });
+  await waitFor(() => expect(refresh).not.toBeDisabled());
+  await userEvent.click(refresh);
+  await waitFor(() => expect(refresh).toBeDisabled());
+  const [amountField] = screen.getAllByRole('textbox');
+  await userEvent.click(amountField);
+  await userEvent.keyboard('9');
+  await userEvent.tab();
+  await waitFor(() => expect(writes.length).toBeGreaterThan(0));
+  expect(await screen.findByText('Tool updated.')).toBeInTheDocument();
+  expect(writes.at(-1).arguments).toEqual({ amount: '95' });
+  expect(decodeSavedTool(writes.at(-1).savedTool)).toMatchObject({ description: updated.description });
+});
+
+editorTest('a saved copy whose description and title are not text does not crash the editor', async () => {
+  server.use(listTools({ status: 'ok', data: TOOLS }));
+  renderEditor({
+    savedTool: savedCopy({ ...TOOLS[0], title: { a: 1 }, description: { b: 2 } }),
+    arguments: {},
+  });
+  expect(await screen.findByText('amount')).toBeInTheDocument();
+  expect(screen.getByText('create_invoice')).toBeInTheDocument();
+});

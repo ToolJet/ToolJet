@@ -34,6 +34,8 @@ export const Mcp = ({ options, optionsChanged, selectedDataSource, currentEnviro
   const environmentId = currentEnvironment?.id;
 
   const latestRequest = useRef(0);
+  const latestOptions = useRef(options);
+  latestOptions.current = options;
 
   const loadTools = useCallback(async () => {
     const request = ++latestRequest.current;
@@ -46,6 +48,7 @@ export const Mcp = ({ options, optionsChanged, selectedDataSource, currentEnviro
       return list;
     } catch (error) {
       if (request !== latestRequest.current) return null;
+      setTools(null);
       setListError(error?.error || error?.message || LIST_FALLBACK);
       return null;
     } finally {
@@ -55,6 +58,7 @@ export const Mcp = ({ options, optionsChanged, selectedDataSource, currentEnviro
 
   useEffect(() => {
     setRefreshNotice(null);
+    setTools(null);
     if (dataSourceId) loadTools();
   }, [dataSourceId, loadTools]);
 
@@ -88,9 +92,10 @@ export const Mcp = ({ options, optionsChanged, selectedDataSource, currentEnviro
     if (!list) return;
     const result = compareTools(savedTool, list);
     if (result.status === 'updated') {
-      const { arguments: kept, removed } = reconcileArguments(args, result.tool.inputSchema);
+      const current = latestOptions.current ?? {};
+      const { arguments: kept, removed } = reconcileArguments(current.arguments ?? {}, result.tool.inputSchema);
       optionsChanged({
-        ...options,
+        ...current,
         savedTool: encodeSavedTool({ ...result.tool, savedAt: new Date().toISOString() }),
         arguments: kept,
       });

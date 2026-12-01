@@ -1,7 +1,6 @@
 import { SavedTool } from './types';
 
-// Stored as base64 so ToolJet's {{ }} resolution (which walks every string in query options) never
-// touches text that came from the MCP server. The query editor and the Agent node use the same format.
+// base64 on purpose: ToolJet's {{ }} resolution walks every string in query options and must not touch server text.
 export function encodeSavedTool(tool: SavedTool): string {
   const { name, title, description, inputSchema, savedAt } = tool;
   const ordered = {
