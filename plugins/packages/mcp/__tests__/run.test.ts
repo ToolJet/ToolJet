@@ -133,6 +133,21 @@ describe('run', () => {
       'The response is larger than the 10000 bytes allowed'
     );
   });
+
+  it.each([
+    ['Streamable HTTP', '/mcp'],
+    ['legacy SSE', '/sse'],
+  ])(
+    'should fail fast when the %s connection drops mid-call',
+    async (_label, path) => {
+      const started = Date.now();
+      await expect(
+        service.run({ url: server.url(path), auth_type: 'none' }, { savedTool: encodeSavedTool(saved('drop')) }, 'ds-1')
+      ).rejects.toThrow('The connection to the MCP server dropped before the tool answered');
+      expect(Date.now() - started).toBeLessThan(3_000);
+    },
+    10_000
+  );
 });
 
 describe('isMissingToolMessage', () => {

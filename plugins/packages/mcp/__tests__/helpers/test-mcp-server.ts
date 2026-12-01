@@ -26,6 +26,7 @@ export const TOOLS = [
   { name: 'bad_params', description: 'Rejects its arguments', inputSchema: emptyObject },
   { name: 'slow', description: 'Waits until cancelled', inputSchema: emptyObject },
   { name: 'big', description: 'Returns 200 KB of text', inputSchema: emptyObject },
+  { name: 'drop', description: 'Drops the connection mid-call', inputSchema: emptyObject },
 ];
 const PAGE_SIZE = 5;
 
@@ -41,8 +42,8 @@ const waitOrAbort = (ms: number, signal: AbortSignal): Promise<void> =>
     signal.addEventListener('abort', done);
   });
 
-function buildServer(listDelayMs = 0): Server {
-  const server = new Server({ name: 'tooljet-test', version: '1.0.0' }, { capabilities: { tools: {} } });
+function buildServer(listDelayMs = 0, dropConnection?: () => void): Server {
+  const server = new Server({ name: 'tooljet-test', version: '1.0.0' }, { capabilities: { tools: {}, logging: {} } });
   server.setRequestHandler(ListToolsRequestSchema, async (request, extra) => {
     if (listDelayMs) await waitOrAbort(listDelayMs, extra.signal);
     const start = request.params?.cursor ? Number(request.params.cursor) : 0;
@@ -76,6 +77,13 @@ function buildServer(listDelayMs = 0): Server {
       case 'slow':
         await waitOrAbort(5_000, extra.signal);
         return { content: [] };
+      case 'drop':
+        // Open the response stream first, then cut the connection so the response can never arrive.
+        await extra.sendNotification({ method: 'notifications/message', params: { level: 'info', data: 'working' } });
+        await new Promise((resolve) => setTimeout(resolve, 20)); // let the notification reach the client
+        dropConnection?.();
+        await waitOrAbort(5_000, extra.signal);
+        return { content: [] };
       case 'big':
         return { content: [{ type: 'text', text: 'x'.repeat(200_000) }] };
       default:
@@ -104,7 +112,7 @@ export async function startTestMcpServer(
     }
     if (pathname === '/mcp') {
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
-      const server = buildServer(options.listDelayMs);
+      const server = buildServer(options.listDelayMs, () => res.socket?.destroy());
       res.on('close', () => {
         void transport.close();
         void server.close();
@@ -117,7 +125,7 @@ export async function startTestMcpServer(
       const transport = new SSEServerTransport('/messages', res);
       sseTransports.set(transport.sessionId, transport);
       res.on('close', () => sseTransports.delete(transport.sessionId));
-      await buildServer(options.listDelayMs).connect(transport);
+      await buildServer(options.listDelayMs, () => res.socket?.destroy()).connect(transport);
       return;
     }
     if (pathname === '/sse') {

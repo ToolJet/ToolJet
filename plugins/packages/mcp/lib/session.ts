@@ -11,6 +11,7 @@ import {
 import { createMcpFetch } from './fetch';
 import { NotAnMcpServerError } from './errors';
 import { SourceOptions } from './types';
+import { McpTransportKind } from './stream-errors';
 
 export const CONNECT_TIMEOUT_MS = 15_000;
 const CLIENT_INFO = { name: 'ToolJet', version: '1.0.0' };
@@ -49,7 +50,12 @@ export function shouldFallBackToSse(error: unknown): boolean {
   return typeof status === 'number' && status >= 400 && status < 500 && ![401, 403, 429].includes(status);
 }
 
-export type McpSession = { client: McpClient; close: () => Promise<void>; exceeded: () => boolean };
+export type McpSession = {
+  client: McpClient;
+  close: () => Promise<void>;
+  exceeded: () => boolean;
+  transport: McpTransportKind;
+};
 
 const parseServerUrl = (raw: string): URL => {
   try {
@@ -91,6 +97,7 @@ export async function openSession(
     return {
       client,
       exceeded,
+      transport: 'streamable-http',
       close: async () => {
         await streamable.terminateSession().catch(() => undefined);
         await client.close().catch(() => undefined);
@@ -102,7 +109,7 @@ export async function openSession(
 
   try {
     const client = await connect(new SSEClientTransport(url, { fetch, requestInit }));
-    return { client, exceeded, close: () => client.close().catch(() => undefined) };
+    return { client, exceeded, transport: 'sse', close: () => client.close().catch(() => undefined) };
   } catch (error) {
     if (shouldFallBackToSse(error)) throw new NotAnMcpServerError(`${url.origin}${url.pathname}`);
     throw error;

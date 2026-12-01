@@ -7,6 +7,7 @@ import {
 } from '@tooljet-plugins/common';
 import { openSession, McpSession } from './session';
 import { isMissingToolMessage, McpPhase, missingToolMessage, toQueryError } from './errors';
+import { isFatalStreamError, StreamLostError } from './stream-errors';
 import { prepareArguments } from './arguments';
 import { decodeModelArguments, decodeSavedTool } from './saved-tool';
 import { CallToolResultLike, mapToolResult, toolErrorText } from './result';
@@ -48,6 +49,7 @@ export default class Mcp implements QueryService {
     let session: McpSession | undefined;
     let phase: McpPhase = 'connect';
     let forwardAbort: (() => void) | undefined;
+    let capHit: AbortController | undefined;
     try {
       session = await openSession(sourceOptions, {
         signal: context?.signal,
@@ -57,15 +59,17 @@ export default class Mcp implements QueryService {
       // The SDK reports a broken response stream through onerror and leaves the request pending, so
       // abort the call ourselves once the response cap has been hit.
       const current = session;
-      const capHit = new AbortController();
-      current.client.onerror = () => {
-        if (current.exceeded()) capHit.abort();
+      const abortCall = new AbortController();
+      capHit = abortCall;
+      current.client.onerror = (error) => {
+        if (current.exceeded()) abortCall.abort();
+        else if (isFatalStreamError(error, current.transport)) abortCall.abort(new StreamLostError());
       };
-      forwardAbort = () => capHit.abort(context.signal.reason);
+      forwardAbort = () => abortCall.abort(context.signal.reason);
       if (context?.signal?.aborted) forwardAbort();
       else context?.signal?.addEventListener('abort', forwardAbort, { once: true });
       const result = (await session.client.callTool({ name: tool.name, arguments: args }, undefined, {
-        signal: capHit.signal,
+        signal: abortCall.signal,
         timeout: CALL_TIMEOUT_MS,
         resetTimeoutOnProgress: true,
       })) as CallToolResultLike;
@@ -77,7 +81,9 @@ export default class Mcp implements QueryService {
       }
       return { status: 'ok', data: mapToolResult(result) as object };
     } catch (error) {
-      const cause = session?.exceeded() ? new ResponseTooLargeError(context.maxResponseBytes) : error;
+      const reason = capHit?.signal.reason;
+      const lost = error instanceof StreamLostError ? error : reason instanceof StreamLostError ? reason : undefined;
+      const cause = session?.exceeded() ? new ResponseTooLargeError(context.maxResponseBytes) : lost ?? error;
       throw toQueryError(cause, { url: sourceOptions.url, phase, toolName: tool.name });
     } finally {
       if (forwardAbort) context?.signal?.removeEventListener('abort', forwardAbort);
