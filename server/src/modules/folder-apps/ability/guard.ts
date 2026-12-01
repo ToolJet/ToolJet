@@ -80,20 +80,11 @@ export class FeatureAbilityGuard extends AbilityGuard {
         where: { id: In(appIds), organizationId: request.user.organizationId },
         select: ['id', 'userId', 'type', 'organizationId'],
       });
-      if (apps.length !== new Set(appIds).size) return false;
-
-      if (request.body?.app_id) {
-        // Single-app path: creating also requires the caller to own the app; deleting only
-        // requires folder ownership (app workspace membership is already enforced above).
-        const app = apps[0];
-        request.tj_allow_owner_folder_app_create = folderOwnedByUser && app.userId === request.user.id;
-        request.tj_allow_owner_folder_app_delete = folderOwnedByUser;
-        request.tj_folder_app_type_mismatch = !!(folder.type && app.type && folder.type !== app.type);
-      } else {
-        // Bulk path (app_ids): folder ownership is sufficient — the frontend already
-        // gates on canModifyApp before surfacing the "Add to folder" option.
-        request.tj_allow_owner_folder_app_create = folderOwnedByUser;
-      }
+      const allFound = apps.length === new Set(appIds).size;
+      request.tj_allow_owner_folder_app_create =
+        folderOwnedByUser && allFound && apps.every((app) => app.userId === request.user.id);
+      request.tj_allow_owner_folder_app_delete = folderOwnedByUser && allFound;
+      request.tj_folder_app_type_mismatch = !!folder?.type && apps.some((app) => app.type && app.type !== folder.type);
     }
 
     return super.canActivate(context);
