@@ -4,7 +4,7 @@
 import Mcp from '../lib';
 import { isMissingToolMessage, toQueryError } from '../lib/errors';
 import { ErrorCode, McpError, StreamableHTTPClientTransport } from '../lib/sdk';
-import { encodeSavedTool } from '../lib/saved-tool';
+import { encodeModelArguments, encodeSavedTool } from '../lib/saved-tool';
 import { allowLoopback, clearSsrf } from './helpers/ssrf';
 import { startTestMcpServer, TestMcpServer, TOOLS } from './helpers/test-mcp-server';
 
@@ -70,6 +70,25 @@ describe('run', () => {
     await expect(service.run(source(), { savedTool: 'not base64 !!' })).rejects.toThrow(
       "The saved tool can't be read. Choose the tool again in the query."
     );
+  });
+
+  it('should send the model arguments with pinned values winning, without coercing the model values', async () => {
+    const result = await service.run(
+      source(),
+      {
+        savedTool: encodeSavedTool(saved('echo')),
+        arguments: { id: '7', note: '' },
+        modelArguments: encodeModelArguments({ id: 99, note: '{{secrets.x}}', extra: '5' }),
+      },
+      'ds-1'
+    );
+    expect(result).toEqual({ status: 'ok', data: { received: { id: 7, note: '{{secrets.x}}', extra: '5' } } });
+  });
+
+  it('should fail clearly when the model arguments are unreadable', async () => {
+    await expect(
+      service.run(source(), { savedTool: encodeSavedTool(saved('echo')), modelArguments: 'not base64 !!' }, 'ds-1')
+    ).rejects.toThrow("The agent's arguments for this tool can't be read.");
   });
 
   it('should stop when the query is cancelled', async () => {

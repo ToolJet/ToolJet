@@ -29,3 +29,19 @@ export function decodeSavedTool(value: unknown): SavedTool | undefined {
     return undefined;
   }
 }
+
+// The Agent node's arguments travel the same way: base64 keeps the workflow engine from resolving any
+// {{ }} the model wrote, which would otherwise read workflow state or secrets.
+export function encodeModelArguments(args: Record<string, unknown>): string {
+  return Buffer.from(JSON.stringify(args), 'utf8').toString('base64');
+}
+
+export function decodeModelArguments(value: unknown): Record<string, unknown> | undefined {
+  if (typeof value !== 'string' || value === '' || !/^[A-Za-z0-9+/]+={0,2}$/.test(value)) return undefined;
+  try {
+    const args = JSON.parse(Buffer.from(value, 'base64').toString('utf8'));
+    return args && typeof args === 'object' && !Array.isArray(args) ? (args as Record<string, unknown>) : undefined;
+  } catch {
+    return undefined;
+  }
+}

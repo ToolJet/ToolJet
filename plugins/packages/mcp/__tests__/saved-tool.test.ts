@@ -1,4 +1,4 @@
-import { decodeSavedTool, encodeSavedTool } from '../lib/saved-tool';
+import { decodeModelArguments, decodeSavedTool, encodeModelArguments, encodeSavedTool } from '../lib/saved-tool';
 
 const VECTOR_TOOL = {
   name: 'echo',
@@ -38,5 +38,23 @@ describe('saved tool copy', () => {
     expect(decodeSavedTool(Buffer.from('{"name":1}').toString('base64'))).toBeUndefined();
     expect(decodeSavedTool(Buffer.from('{"name":"x"}').toString('base64'))).toBeUndefined();
     expect(decodeSavedTool({ name: 'echo' })).toBeUndefined();
+  });
+});
+
+describe('model arguments', () => {
+  it('should round-trip typed values and keep template text as plain text', () => {
+    const args = { id: 7, paid: false, tags: ['a'], note: '{{secrets.api_key}}', nested: { x: null } };
+    const encoded = encodeModelArguments(args);
+    expect(encoded).not.toContain('{');
+    expect(decodeModelArguments(encoded)).toEqual(args);
+  });
+
+  it('should return undefined for anything that is not an encoded object', () => {
+    expect(decodeModelArguments(undefined)).toBeUndefined();
+    expect(decodeModelArguments('')).toBeUndefined();
+    expect(decodeModelArguments('not base64 !!')).toBeUndefined();
+    expect(decodeModelArguments(Buffer.from('[1,2]').toString('base64'))).toBeUndefined();
+    expect(decodeModelArguments(Buffer.from('5').toString('base64'))).toBeUndefined();
+    expect(decodeModelArguments({ id: 1 })).toBeUndefined();
   });
 });

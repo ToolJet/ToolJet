@@ -8,7 +8,7 @@ import {
 import { openSession, McpSession } from './session';
 import { isMissingToolMessage, McpPhase, missingToolMessage, toQueryError } from './errors';
 import { prepareArguments } from './arguments';
-import { decodeSavedTool } from './saved-tool';
+import { decodeModelArguments, decodeSavedTool } from './saved-tool';
 import { CallToolResultLike, mapToolResult, toolErrorText } from './result';
 import { JsonSchema, ListedTool, QueryOptions, SourceOptions } from './types';
 
@@ -33,7 +33,17 @@ export default class Mcp implements QueryService {
       const message = "The saved tool can't be read. Choose the tool again in the query.";
       throw new QueryError(message, message, {});
     }
-    const args = prepareArguments(queryOptions.arguments, tool.inputSchema);
+    let modelArgs: Record<string, unknown> = {};
+    if (queryOptions.modelArguments !== undefined) {
+      const decoded = decodeModelArguments(queryOptions.modelArguments);
+      if (!decoded) {
+        const message = "The agent's arguments for this tool can't be read.";
+        throw new QueryError(message, message, {});
+      }
+      modelArgs = decoded;
+    }
+    // Pinned values (the builder's, already resolved) win over the model's.
+    const args = { ...modelArgs, ...prepareArguments(queryOptions.arguments, tool.inputSchema) };
 
     let session: McpSession | undefined;
     let phase: McpPhase = 'connect';
