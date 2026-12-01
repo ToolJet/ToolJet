@@ -339,6 +339,13 @@ export class HostedOAuthFlow {
       },
       true
     );
+    const seconds = Math.min(ACCESS_SECONDS, Number(response.expires_in));
+    if (!Number.isInteger(seconds) || seconds < 1)
+      throw new OAuthFailure(
+        'temporarily_unavailable',
+        'The installation returned an invalid delegation lifetime',
+        503
+      );
     return {
       access_token: stringParam(response.access_token, 'access_token'),
       organization_id: stringParam(response.organization_id, 'organization_id'),
@@ -348,7 +355,7 @@ export class HostedOAuthFlow {
       user_id: stringParam(response.user_id, 'user_id'),
       issued_token_type: 'urn:ietf:params:oauth:token-type:access_token',
       token_type: 'Bearer',
-      expires_in: Math.min(ACCESS_SECONDS, Number(response.expires_in)),
+      expires_in: seconds,
       scope: binding.scope,
       grant_id: stringParam(response.grant_id, 'grant_id'),
       hosted_instance_url: instance.url,

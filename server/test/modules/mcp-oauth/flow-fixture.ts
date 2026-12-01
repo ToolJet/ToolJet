@@ -364,6 +364,11 @@ export function oauthFlowTests(registerTests?: (context: () => McpOAuthFlowConte
               subject_token: tokens.access_token,
               resource: audience,
             };
+            fetcher.mockResolvedValueOnce(Response.json({ expires_in: null }));
+            await expect(cloud.exchange(exchangeBody, 'Bearer ' + exchangeSecret)).rejects.toMatchObject({
+              error: 'temporarily_unavailable',
+              status: 503,
+            });
             expect(await cloud.exchange(exchangeBody, 'Bearer ' + exchangeSecret)).toMatchObject({
               hosted_instance_url: instance.url,
               organization_id: organizationId,
