@@ -17,7 +17,8 @@ ToolJet as an MCP **client**: a builder connects a remote MCP server and each qu
 
 - Every request goes through `createMcpFetch`. Don't pass the SDK another `fetch`, and don't let it follow redirects.
 - SSRF follows the instance setting and admin allowlist, like REST API. There is no MCP-specific switch.
-- A connection lives for one call (`openSession` … `close()` in `finally`). There is no pooling.
+- A connection lives for one call (`openSession` … `close()` in `finally`). There is no pooling. `close()` gives the Streamable HTTP session DELETE `TERMINATE_BUDGET_MS` (2 s), then closes the client, which aborts it: a server that never answers the DELETE can't hold the caller.
+- Listing reads at most `MAX_TOOL_PAGES` (20) pages. A server still sending a `nextCursor` after that fails the listing instead of returning a partial list (a partial list would silently hide the rest from the tool picker).
 - The query saves a copy of the tool (`options.tool`: name, description, inputSchema, savedAt); `run` never lists tools first.
 - Only `lib/sdk.ts` may import `@modelcontextprotocol/sdk`; importing it elsewhere breaks the plugins build and can split the SDK's error classes so `instanceof` checks fail.
 - Sign-in is none, bearer token (encrypted) or custom headers (not encrypted, like REST API). MCP OAuth is not supported yet.
