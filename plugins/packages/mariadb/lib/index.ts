@@ -13,6 +13,13 @@ import { SourceOptions, QueryOptions } from './types';
 import { Client } from 'ssh2';
 const mariadb = require('mariadb');
 
+// Driver options a builder must never be able to push onto the pool via `connection_options`.
+// `permitLocalInfile` turns on `LOAD DATA LOCAL INFILE`, which lets a malicious MariaDB server make
+// this backend read arbitrary files off its own filesystem (e.g. /proc/self/environ, leaking PG_PASS /
+// SECRET_KEY_BASE / LOCKBOX_MASTER_KEY) and upload them. `infileStreamFactory` is the same capability
+// under another name. Compared case-insensitively against the user-supplied keys.
+const BLOCKED_CONNECTION_OPTION_KEYS = new Set(['permitlocalinfile', 'infilestreamfactory']);
+
 // ─── SSH helper (mirrors MySQL implementation) ────────────────────────────────
 
 function createSSHStream(sourceOptions: SourceOptions): Promise<{ client: Client; stream: NodeJS.ReadWriteStream }> {
@@ -132,9 +139,13 @@ export default class Mariadb implements QueryService {
   private connectionOptions(sourceOptions: SourceOptions) {
     const _connectionOptions = (sourceOptions?.connection_options || []).filter((o) => o.some((e) => !isEmpty(e)));
     const connectionOptions = Object.fromEntries(_connectionOptions);
-    Object.keys(connectionOptions).forEach((key) =>
-      connectionOptions[key] === '' ? delete connectionOptions[key] : {}
-    );
+    Object.keys(connectionOptions).forEach((key) => {
+      // Drop empty values, and strip any security-sensitive driver flag a builder tried to inject
+      // (see BLOCKED_CONNECTION_OPTION_KEYS) so it can never override the pool configuration below.
+      if (connectionOptions[key] === '' || BLOCKED_CONNECTION_OPTION_KEYS.has(key.toLowerCase())) {
+        delete connectionOptions[key];
+      }
+    });
     return connectionOptions;
   }
 
@@ -558,6 +569,8 @@ export default class Mariadb implements QueryService {
         const pool = mariadb.createPool({
           ...poolConfig,
           ...this.connectionOptions(sourceOptions),
+          // Authoritative over connection_options: never honour a server's LOCAL INFILE file request.
+          permitLocalInfile: false,
         });
         pool.on('error', (error: any) => console.error(error));
         return pool;
@@ -586,6 +599,8 @@ export default class Mariadb implements QueryService {
       const pool = mariadb.createPool({
         ...poolConfig,
         ...this.connectionOptions(sourceOptions),
+        // Authoritative over connection_options: never honour a server's LOCAL INFILE file request.
+        permitLocalInfile: false,
       });
       pool.on('error', (error: any) => console.error(error));
       return pool;
