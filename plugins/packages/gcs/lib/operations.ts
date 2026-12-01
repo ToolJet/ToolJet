@@ -1,5 +1,5 @@
 import * as stream from 'stream';
-import { encodeObjectBody } from '@tooljet-plugins/common';
+import { encodeObjectBody, isTextContentType, MAX_BINARY_OBJECT_BYTES } from '@tooljet-plugins/common';
 export async function listBuckets(client, _options) {
   const [buckets, ,] = await client.getBuckets({
     autoPaginate: false,
@@ -16,19 +16,22 @@ export async function getFile(client, options) {
   const file = client.bucket(options['bucket']).file(options['file']);
   // The read stream does not carry the content type; the metadata does.
   const [metadata] = await file.getMetadata();
+  const size = Number(metadata?.size ?? 0);
+  if (size > MAX_BINARY_OBJECT_BYTES && !isTextContentType(metadata?.contentType)) {
+    throw new Error(
+      `Object is ${Math.round(
+        size / 1024 / 1024
+      )} MB; binary objects over 25 MB cannot be read through this query. Use a signed URL instead.`
+    );
+  }
   const stream = file.createReadStream();
   const bytes = await new Promise<Buffer>((resolve, reject) => {
     const chunks: Buffer[] = [];
-    stream.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
+    stream.on('data', (chunk) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
     stream.on('error', reject);
     stream.on('end', () => resolve(Buffer.concat(chunks)));
   });
-  return Object.assign(
-    {},
-    stream,
-    { ContentType: metadata?.contentType },
-    encodeObjectBody(bytes, metadata?.contentType)
-  );
+  return { ContentType: metadata?.contentType, ...encodeObjectBody(bytes, metadata?.contentType) };
 }
 export async function uploadFile(client, options) {
   // Get a reference to the bucket

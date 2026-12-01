@@ -12,7 +12,15 @@ describe('isTextContentType', () => {
     ['application/xml', true],
     ['application/javascript', true],
     ['application/x-yaml', true],
+    ['application/json; charset=utf-8', true],
+    ['application/ld+json', true],
+    ['application/vnd.api+json', true],
+    ['image/svg+xml', true],
+    ['application/x-ndjson', true],
+    ['application/yaml', true],
+    ['application/sql', true],
     ['application/pdf', false],
+    ['application/pdf; name=a.pdf', false],
     ['image/png', false],
     ['application/octet-stream', false],
     [undefined, false],
@@ -34,9 +42,28 @@ describe('encodeObjectBody', () => {
     expect(encodeObjectBody(PDF, 'application/pdf')).toEqual({ Body: PDF.toString('base64'), BodyEncoding: 'base64' });
   });
 
-  it('should return base64 for a binary content type even when the bytes happen to be valid UTF-8', () => {
+  it.each(['application/octet-stream', 'binary/octet-stream', 'Application/Octet-Stream; x=1', undefined])(
+    'should sniff the bytes for %s: text as UTF-8, invalid UTF-8 as base64',
+    (contentType) => {
+      const csv = Buffer.from('a,b\n1,2', 'utf-8');
+      expect(encodeObjectBody(csv, contentType)).toEqual({ Body: 'a,b\n1,2', BodyEncoding: 'utf-8' });
+      expect(encodeObjectBody(PDF, contentType)).toEqual({ Body: PDF.toString('base64'), BodyEncoding: 'base64' });
+    }
+  );
+
+  it.each(['application/ld+json', 'image/svg+xml', 'application/vnd.api+json', 'application/x-ndjson'])(
+    'should read %s as text',
+    (contentType) => {
+      expect(encodeObjectBody(Buffer.from('{"a":1}', 'utf-8'), contentType)).toEqual({
+        Body: '{"a":1}',
+        BodyEncoding: 'utf-8',
+      });
+    }
+  );
+
+  it('should return base64 for a specific binary content type even when the bytes are valid UTF-8', () => {
     const bytes = Buffer.from('plain bytes', 'utf-8');
-    expect(encodeObjectBody(bytes, 'application/octet-stream')).toEqual({
+    expect(encodeObjectBody(bytes, 'application/pdf')).toEqual({
       Body: bytes.toString('base64'),
       BodyEncoding: 'base64',
     });
