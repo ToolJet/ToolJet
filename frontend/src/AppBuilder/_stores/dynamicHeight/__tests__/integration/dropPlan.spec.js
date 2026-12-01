@@ -8,7 +8,7 @@
 import useStore from '@/AppBuilder/_stores/store';
 import { seedApp, binding } from '@/test/app-builder';
 import { flushDynamicHeight } from '../../engine';
-import { landingTopFor, planGridDrop, planGridResize } from '../../dropPlan';
+import { landingTopFor, planGridDrop, planGridResize, planGroupDrop } from '../../dropPlan';
 import { uuid, widget } from './dynamicHeightPage';
 
 const s = () => useStore.getState();
@@ -207,6 +207,109 @@ describe('dynamic height: an arrow-key nudge is a one-row drag', () => {
     nudge('x', 'ArrowRight');
     expect(saved('x').left).toBe(1);
     expect(drawnTop('x')).toBe(100);
+  });
+});
+
+describe('dynamic height: a group dragged or nudged together (C9)', () => {
+  // t (columns 0–19) is saved at 0–40 and grows to 0–90; x (columns 0–9) and y (columns 10–19) sit 20 px under it,
+  // pushed to 110; v and w are far away.
+  beforeEach(() => {
+    seedApp({
+      t: widget('t', 'Text', { top: 0, left: 0, width: 20, properties: DH }),
+      x: widget('x', 'Button', { top: 60, left: 0, width: 10 }),
+      y: widget('y', 'Button', { top: 60, left: 10, width: 10 }),
+      w: widget('w', 'Button', { top: 400, left: 30, width: 10 }),
+      v: widget('v', 'Button', { top: 440, left: 30, width: 10 }),
+    });
+    pass([{ id: 't', height: 90 }]);
+  });
+
+  // Saves a group plan as Grid does, then draws the whole page again.
+  const dropGroup = (plan, columns) => {
+    const layouts = Object.fromEntries(
+      Object.entries(plan.layouts).map(([id, { top, height }]) => [id, { top, height, ...columns[id] }])
+    );
+    s().setComponentLayout(layouts, null, 'canvas', { saveAfterAction: false, keepInPlace: plan.keepInPlace });
+    flushDynamicHeight(useStore.getState, { fullModules: ['canvas'] });
+  };
+
+  it('[DynamicHeight-GROUP-001] keeps the gap it is drawn with, a grown widget saved at its grown height (D2)', () => {
+    // t and x, as drawn (0 and 110), dragged right by 20 columns.
+    const columns = { t: { left: 20, width: 20 }, x: { left: 20, width: 10 } };
+    const plan = planGroupDrop(s(), {
+      parent: null,
+      widgets: [
+        { id: 't', ...columns.t, visibleTop: 0 },
+        { id: 'x', ...columns.x, visibleTop: 110 },
+      ],
+    });
+    expect(plan.layouts.t).toMatchObject({ top: 0, height: 90 });
+    dropGroup(plan, columns);
+    expect(drawnTop('t')).toBe(0);
+    expect(drawnTop('x')).toBe(110);
+  });
+
+  it('[DynamicHeight-GROUP-002] keeps every widget outside the group where it is drawn (D4)', () => {
+    // y was drawn at 110 only because t grew; t and x leave for columns 20–39, lower down.
+    const columns = { t: { left: 20, width: 20 }, x: { left: 20, width: 10 } };
+    const plan = planGroupDrop(s(), {
+      parent: null,
+      widgets: [
+        { id: 't', ...columns.t, visibleTop: 200 },
+        { id: 'x', ...columns.x, visibleTop: 310 },
+      ],
+    });
+    expect(plan.keepInPlace).toEqual({ y: 110 });
+    dropGroup(plan, columns);
+    expect(drawnTop('y')).toBe(110);
+  });
+
+  it('[DynamicHeight-GROUP-003] moves the whole group below a grown widget’s top band, keeping its gaps (D5)', () => {
+    // w and v (40 px apart) dropped into columns 10–19 with w over t's top band, at 20: w can only land at 50, so v
+    // lands 30 px lower too, at 90.
+    const columns = { w: { left: 10, width: 10 }, v: { left: 10, width: 10 } };
+    const plan = planGroupDrop(s(), {
+      parent: null,
+      widgets: [
+        { id: 'w', ...columns.w, visibleTop: 20 },
+        { id: 'v', ...columns.v, visibleTop: 60 },
+      ],
+    });
+    expect(plan.layouts.w.renderedTop).toBe(50);
+    expect(plan.layouts.v.renderedTop).toBe(90);
+  });
+
+  it('[DynamicHeight-GROUP-005] lands a widget under another of the group where it is drawn, when that one is pushed', () => {
+    // a (columns 10–29) sits under t, pushed from 60 to 110; b (columns 20–29, clear of t) sits 20 px under a, so a
+    // pushes it from 120 to 170. Both dragged down one row.
+    seedApp({
+      t: widget('t', 'Text', { top: 0, left: 0, width: 20, properties: DH }),
+      a: widget('a', 'Button', { top: 60, left: 10, width: 20 }),
+      b: widget('b', 'Button', { top: 120, left: 20, width: 10 }),
+    });
+    pass([{ id: 't', height: 90 }]);
+    const columns = { a: { left: 10, width: 20 }, b: { left: 20, width: 10 } };
+    const plan = planGroupDrop(s(), {
+      parent: null,
+      widgets: [
+        { id: 'a', ...columns.a, visibleTop: 120 },
+        { id: 'b', ...columns.b, visibleTop: 180 },
+      ],
+    });
+    dropGroup(plan, columns);
+    expect(drawnTop('a')).toBe(120);
+    expect(drawnTop('b')).toBe(180);
+  });
+
+  it('[DynamicHeight-GROUP-004] nudges a multi-selection one row from where each is drawn, a grown widget at its grown height', () => {
+    s().setSelectedComponents(['t', 'x']);
+    s().moveComponentPosition('ArrowDown');
+    flushDynamicHeight(useStore.getState, { fullModules: ['canvas'] });
+    expect(saved('t')).toMatchObject({ top: 10, height: 90 });
+    expect(drawnTop('t')).toBe(10);
+    expect(drawnTop('x')).toBe(120);
+    // y, left behind, stays where it is drawn.
+    expect(drawnTop('y')).toBe(110);
   });
 });
 

@@ -18,6 +18,11 @@ import { blockersAt, sortBoxes, topFromBlockers } from './solver';
 //     is drawn (D4): the ones the moved widget was pushing, and the ones under
 //     the spot it lands on.
 //
+// A group lands as one (C9): each widget where it was let go, at the height it
+// is drawn at, so the gaps between them stay as they are drawn. Where one of them
+// can only land below a grown widget's top band (D5), the whole group moves that
+// much lower.
+//
 // Only grid canvases: a List view's rows and a FlexContainer place their
 // children by their own rules. Widgets kept in place are those of the canvas the
 // widget lands on, and of the one it left when that is the same canvas or the
@@ -35,14 +40,14 @@ const isGridCanvas = (scope, canvasId) => {
   return content !== 'flex' && content !== 'rows';
 };
 
-// Saved tops that keep every widget of one canvas (but `movedId`) where it is drawn now, given `boxes` as they will
-// be saved. In saved order, so each widget's blockers are already where they will stay.
-const keepDrawn = (boxes, drawnTop, flowOf, movedId) => {
+// Saved tops that keep every widget of one canvas (but the `moved` ones) where it is drawn now, given `boxes` as they
+// will be saved. In saved order, so each widget's blockers are already where they will stay.
+const keepDrawn = (boxes, drawnTop, flowOf, moved) => {
   const keep = {};
   const current = boxes.map((box) => ({ ...box }));
   const tops = new Map(current.map((box) => [box.id, drawnTop(box.id)]));
   for (const box of sortBoxes(current)) {
-    if (box.id === movedId) continue;
+    if (moved.has(box.id)) continue;
     const others = sortBoxes(current.filter((other) => other.id !== box.id));
     const wouldDraw = topFromBlockers(box, blockersAt(others, box), tops, flowOf);
     if (wouldDraw === tops.get(box.id)) continue;
@@ -53,8 +58,10 @@ const keepDrawn = (boxes, drawnTop, flowOf, movedId) => {
   return keep;
 };
 
-// What a drop on one module reads: each widget's saved box, and where and how tall it is drawn now.
-const dropContext = (state, moduleId, id) => {
+// What a drop on one module reads: each widget's saved box, and where and how tall it is drawn now. `ids` are the
+// widgets dropped.
+const dropContext = (state, moduleId, ids) => {
+  const dropped = new Set(ids);
   const scope = createModuleScope(state, moduleId, state.currentLayout);
   const temporaryLayouts = state.temporaryLayouts ?? {};
   const drawn = (widgetId) => temporaryLayouts[getDynamicLayoutKey(widgetId, null, '', moduleId)];
@@ -72,14 +79,14 @@ const dropContext = (state, moduleId, id) => {
       updatedAt: layout.updatedAt,
     };
   };
-  // A canvas's widgets but the dropped one.
+  // A canvas's widgets but the dropped ones.
   const boxesOf = (canvasId) =>
     scope
       .childrenOf(canvasId)
-      .filter((widgetId) => widgetId !== id && scope.savedLayout(widgetId))
+      .filter((widgetId) => !dropped.has(widgetId) && scope.savedLayout(widgetId))
       .map(boxOf);
-  // Where the dropped widget lands on `canvasId`, and the widgets already there.
-  const land = (canvasId, { left, width, visibleTop }) => {
+  // Where one dropped widget, `id`, lands on `canvasId`, and the widgets already there.
+  const land = (canvasId, { id, left, width, visibleTop }) => {
     const others = boxesOf(canvasId);
     const landing = savedTopFor({
       boxes: others,
@@ -103,45 +110,99 @@ const dropContext = (state, moduleId, id) => {
  * @returns {number | null}  the top it is drawn at, in the canvas; null where the canvas is not a grid
  */
 export const landingTopFor = (state, { moduleId = 'canvas', id, parent, left, width, visibleTop }) => {
-  const context = dropContext(state, moduleId, id);
+  const context = dropContext(state, moduleId, [id]);
   if (!isGridCanvas(context.scope, parent ?? null)) return null;
-  return context.land(parent ?? null, { left, width, visibleTop }).renderedTop;
+  return context.land(parent ?? null, { id, left, width, visibleTop }).renderedTop;
 };
 
 /**
- * Where a widget dropped on a grid canvas is saved, and which others are saved with it to stay where they are drawn.
+ * Where widgets dropped together on a grid canvas are saved, and which others are saved with them to stay where they are
+ * drawn. One widget is a group of one.
  *
  * @param {object} state  the store's state
  * @param {object} drop
  * @param {string} [drop.moduleId]
- * @param {string} drop.id  the dropped widget
- * @param {string | null} drop.parent  the canvas it lands on: null for the page, else its container's slot
- * @param {number} drop.left  its new left, in columns
- * @param {number} drop.width  its new width, in columns
- * @param {number} drop.visibleTop  where its top was let go, in the canvas, on a grid row
+ * @param {string | null} drop.parent  the canvas they land on: null for the page, else its container's slot
+ * @param {Array<{ id: string, left: number, width: number, visibleTop: number }>} drop.widgets  each one's new left and
+ *   width, in columns, and where its top was let go, in the canvas, on a grid row
+ * @returns {{ layouts: Object<string, { top: number, height: number, renderedTop: number }>,
+ *   keepInPlace: Object<string, number> } | null}  null where the canvas is not a grid
+ */
+export const planGroupDrop = (state, { moduleId = 'canvas', parent, widgets }) => {
+  const ids = widgets.map((widget) => widget.id);
+  const { scope, drawnTopOf, drawnHeightOf, boxesOf } = dropContext(state, moduleId, ids);
+  const toCanvas = parent ?? null;
+  if (!isGridCanvas(scope, toCanvas)) return null;
+
+  // Each is saved at the height it is drawn at, never below the one it was saved at (D2).
+  const heights = new Map(ids.map((id) => [id, Math.max(scope.savedHeight(id), drawnHeightOf(id))]));
+  const flowOf = (id) => heights.get(id) ?? drawnHeightOf(id);
+  const others = boxesOf(toCanvas);
+  // Top to bottom, so each lands with the ones above it already where they land.
+  const order = [...widgets].sort((a, b) => a.visibleTop - b.visibleTop || a.left - b.left);
+
+  // Lands the group `shift` px below where it was let go.
+  const landAll = (shift) => {
+    const placed = [];
+    const tops = new Map(others.map((box) => [box.id, drawnTopOf(box.id)]));
+    const layouts = {};
+    for (const { id, left, width, visibleTop } of order) {
+      const { savedTop, renderedTop } = savedTopFor({
+        boxes: [...others, ...placed],
+        tops,
+        flowOf,
+        box: { id, left, width },
+        visibleTop: visibleTop + shift,
+        step: GRID_HEIGHT,
+      });
+      placed.push({ id, top: savedTop, left, width, height: heights.get(id), updatedAt: NEWEST });
+      tops.set(id, renderedTop);
+      layouts[id] = { top: savedTop, height: heights.get(id), renderedTop };
+    }
+    return { placed, tops, layouts };
+  };
+
+  // Where one of them can only land lower (a grown widget's top band, D5), the whole group goes that much lower, so its
+  // gaps stay. Each try lands at least one more of them where it was let go, so this ends within one try per widget.
+  let shift = 0;
+  let landed = landAll(shift);
+  for (let tries = 0; tries < order.length; tries++) {
+    const lower = Math.max(...order.map(({ id, visibleTop }) => landed.layouts[id].renderedTop - visibleTop - shift));
+    if (lower <= 0) break;
+    shift += lower;
+    landed = landAll(shift);
+  }
+
+  // Everything else stays where it is drawn (D4): on the canvas they land on when none of them leaves its canvas,
+  // otherwise on the ones they leave (review note 28).
+  const moved = new Set(ids);
+  const drawnTop = (id) => landed.tops.get(id) ?? drawnTopOf(id);
+  const fromCanvases = new Set(ids.map((id) => scope.components[id]?.component?.parent ?? null));
+  const keepInPlace =
+    fromCanvases.size === 1 && fromCanvases.has(toCanvas)
+      ? keepDrawn([...others, ...landed.placed], drawnTop, flowOf, moved)
+      : Object.assign(
+          {},
+          ...[...fromCanvases]
+            .filter((canvasId) => canvasId !== toCanvas)
+            .map((canvasId) => keepDrawn(boxesOf(canvasId), drawnTop, flowOf, moved))
+        );
+
+  return { layouts: landed.layouts, keepInPlace };
+};
+
+/**
+ * Where one widget dropped on a grid canvas is saved, and which others are saved with it to stay where they are drawn.
+ *
+ * @param {object} state  the store's state
+ * @param {object} drop  `moduleId`, `parent`, and the widget's `id`, `left`, `width` and `visibleTop`, as for
+ *   planGroupDrop
  * @returns {{ top: number, height: number, renderedTop: number, keepInPlace: Object<string, number> } | null}  null
  *   where the canvas is not a grid
  */
 export const planGridDrop = (state, { moduleId = 'canvas', id, parent, left, width, visibleTop }) => {
-  const { scope, drawnTopOf, drawnHeightOf, boxesOf, land } = dropContext(state, moduleId, id);
-  const toCanvas = parent ?? null;
-  if (!isGridCanvas(scope, toCanvas)) return null;
-  const fromCanvas = scope.components[id]?.component?.parent ?? null;
-
-  // Where it is saved, and at what height: the one it is drawn at, never below the one it was saved at (D2).
-  const { savedTop, renderedTop, others } = land(toCanvas, { left, width, visibleTop });
-  const height = Math.max(scope.savedHeight(id), drawnHeightOf(id));
-
-  // Everything else stays where it is drawn (D4).
-  const moved = { id, top: savedTop, left, width, height, updatedAt: NEWEST };
-  const drawnTop = (widgetId) => (widgetId === id ? renderedTop : drawnTopOf(widgetId));
-  const flowOf = (widgetId) => (widgetId === id ? height : drawnHeightOf(widgetId));
-  const keepInPlace =
-    fromCanvas === toCanvas
-      ? keepDrawn([...others, moved], drawnTop, flowOf, id)
-      : keepDrawn(boxesOf(fromCanvas), drawnTop, flowOf, id);
-
-  return { top: savedTop, height, renderedTop, keepInPlace };
+  const plan = planGroupDrop(state, { moduleId, parent, widgets: [{ id, left, width, visibleTop }] });
+  return plan && { ...plan.layouts[id], keepInPlace: plan.keepInPlace };
 };
 
 /**
@@ -162,7 +223,7 @@ export const planGridDrop = (state, { moduleId = 'canvas', id, parent, left, wid
  *   where the canvas is not a grid
  */
 export const planGridResize = (state, { moduleId = 'canvas', id, left, width, visibleTop, height }) => {
-  const { scope, drawnTopOf, drawnHeightOf, boxesOf, land } = dropContext(state, moduleId, id);
+  const { scope, drawnTopOf, drawnHeightOf, boxesOf, land } = dropContext(state, moduleId, [id]);
   const canvas = scope.components[id]?.component?.parent ?? null;
   if (!isGridCanvas(scope, canvas)) return null;
 
@@ -170,7 +231,7 @@ export const planGridResize = (state, { moduleId = 'canvas', id, left, width, vi
   const unmoved = visibleTop === drawnTopOf(id);
   const { savedTop, renderedTop } = unmoved
     ? { savedTop: scope.savedLayout(id)?.top ?? 0, renderedTop: visibleTop }
-    : land(canvas, { left, width, visibleTop });
+    : land(canvas, { id, left, width, visibleTop });
 
   // How tall it is drawn: never below the content it has grown to (a widget drawn at its saved height has not grown).
   const grownTo = drawnHeightOf(id) > scope.savedHeight(id) ? drawnHeightOf(id) : 0;
@@ -181,7 +242,7 @@ export const planGridResize = (state, { moduleId = 'canvas', id, left, width, vi
     [...boxesOf(canvas), resized],
     (widgetId) => (widgetId === id ? renderedTop : drawnTopOf(widgetId)),
     (widgetId) => (widgetId === id ? drawnHeight : drawnHeightOf(widgetId)),
-    id
+    new Set([id])
   );
   return { top: savedTop, height, renderedTop, keepInPlace };
 };
@@ -206,8 +267,8 @@ export const drawnLayoutFor = (state, id, moduleId = 'canvas') => {
  * @returns {{ savedTop: number, renderedTop: number } | null}  null where the canvas is not a grid
  */
 export const savedTopForNewWidget = (state, { moduleId = 'canvas', id, parent, left, width, visibleTop }) => {
-  const context = dropContext(state, moduleId, id);
+  const context = dropContext(state, moduleId, [id]);
   if (!isGridCanvas(context.scope, parent ?? null)) return null;
-  const { savedTop, renderedTop } = context.land(parent ?? null, { left, width, visibleTop });
+  const { savedTop, renderedTop } = context.land(parent ?? null, { id, left, width, visibleTop });
   return { savedTop, renderedTop };
 };
