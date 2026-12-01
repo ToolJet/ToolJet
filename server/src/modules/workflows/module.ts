@@ -98,6 +98,8 @@ export class WorkflowsModule extends SubModule {
       WorkflowApprovalsController,
       AgentSkillsService,
       AgentSkillsController,
+      AgentEvalsService,
+      AgentEvalsController,
       WorkflowApprovalTimeoutService,
       WorkflowApprovalTimeoutProcessor,
       ApprovalTimeoutBootstrapService,
@@ -134,6 +136,8 @@ export class WorkflowsModule extends SubModule {
       'controllers/workflow-approvals.controller',
       'services/agent-skills.service',
       'controllers/agent-skills.controller',
+      'services/agent-evals.service',
+      'controllers/agent-evals.controller',
       'services/workflow-approval-timeout.service',
       'processors/workflow-approval-timeout.processor',
       'services/approval-timeout-bootstrap.service',
@@ -269,6 +273,7 @@ export class WorkflowsModule extends SubModule {
         WorkflowExecutionRepository,
         WorkflowApprovalsService,
         AgentSkillsService,
+        AgentEvalsService,
         WorkflowApprovalTimeoutService,
         ExecutionQuotaService,
         QueueDepthTracker,
@@ -304,6 +309,7 @@ export class WorkflowsModule extends SubModule {
         WorkflowBundlesController,
         WorkflowApprovalsController,
         AgentSkillsController,
+        AgentEvalsController,
       ],
     });
   }

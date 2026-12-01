@@ -1,0 +1,146 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  NotImplementedException,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
+import type { Response } from 'express';
+import { InitModule } from '@modules/app/decorators/init-module';
+import { InitFeature } from '@modules/app/decorators/init-feature.decorator';
+import { MODULES } from '@modules/app/constants/modules';
+import { FEATURE_KEY } from '@modules/workflows/constants';
+import { JwtAuthGuard } from '@modules/session/guards/jwt-auth.guard';
+import { FeatureAbilityGuard } from '../ability/app/guard';
+import { User } from '@modules/app/decorators/user.decorator';
+import { User as UserEntity } from '@entities/user.entity';
+import {
+  AgentEvalCaseDto,
+  AgentEvalCaseListResponseDto,
+  AgentEvalImportResponseDto,
+  AgentEvalSuiteDto,
+  AgentEvalSuiteListResponseDto,
+  AgentEvalTargetDto,
+  CreateAgentEvalCaseDto,
+  CreateAgentEvalSuiteDto,
+  ImportAgentEvalCasesDto,
+  UpdateAgentEvalCaseDto,
+  UpdateAgentEvalSuiteDto,
+} from '@modules/workflows/dto/agent-evals.dto';
+
+@Controller('agent-eval-suites')
+@InitModule(MODULES.WORKFLOWS)
+export class AgentEvalsController {
+  constructor() {}
+
+  @InitFeature(FEATURE_KEY.AGENT_EVALS)
+  @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
+  @Get()
+  async list(@User() user: UserEntity): Promise<AgentEvalSuiteListResponseDto> {
+    throw new NotImplementedException();
+  }
+
+  @InitFeature(FEATURE_KEY.AGENT_EVALS)
+  @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
+  @Post()
+  async create(@User() user: UserEntity, @Body() dto: CreateAgentEvalSuiteDto): Promise<AgentEvalSuiteDto> {
+    throw new NotImplementedException();
+  }
+
+  @InitFeature(FEATURE_KEY.AGENT_EVALS)
+  @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
+  @Get(':id/target')
+  async target(@User() user: UserEntity, @Param('id', ParseUUIDPipe) id: string): Promise<AgentEvalTargetDto> {
+    throw new NotImplementedException();
+  }
+
+  @InitFeature(FEATURE_KEY.AGENT_EVALS)
+  @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
+  @Get(':id/cases')
+  async listCases(
+    @User() user: UserEntity,
+    @Param('id', ParseUUIDPipe) id: string
+  ): Promise<AgentEvalCaseListResponseDto> {
+    throw new NotImplementedException();
+  }
+
+  @InitFeature(FEATURE_KEY.AGENT_EVALS)
+  @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
+  @Post(':id/cases/import')
+  async importCases(
+    @User() user: UserEntity,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ImportAgentEvalCasesDto,
+    @Res({ passthrough: true }) res: Response
+  ): Promise<AgentEvalImportResponseDto> {
+    throw new NotImplementedException();
+  }
+
+  @InitFeature(FEATURE_KEY.AGENT_EVALS)
+  @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
+  @Post(':id/cases')
+  async createCase(
+    @User() user: UserEntity,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CreateAgentEvalCaseDto
+  ): Promise<AgentEvalCaseDto> {
+    throw new NotImplementedException();
+  }
+
+  @InitFeature(FEATURE_KEY.AGENT_EVALS)
+  @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
+  @Patch(':id/cases/:caseId')
+  async updateCase(
+    @User() user: UserEntity,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('caseId', ParseUUIDPipe) caseId: string,
+    @Body() dto: UpdateAgentEvalCaseDto
+  ): Promise<AgentEvalCaseDto> {
+    throw new NotImplementedException();
+  }
+
+  @InitFeature(FEATURE_KEY.AGENT_EVALS)
+  @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
+  @Delete(':id/cases/:caseId')
+  @HttpCode(204)
+  async removeCase(
+    @User() user: UserEntity,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('caseId', ParseUUIDPipe) caseId: string
+  ): Promise<void> {
+    throw new NotImplementedException();
+  }
+
+  @InitFeature(FEATURE_KEY.AGENT_EVALS)
+  @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
+  @Get(':id')
+  async get(@User() user: UserEntity, @Param('id', ParseUUIDPipe) id: string): Promise<AgentEvalSuiteDto> {
+    throw new NotImplementedException();
+  }
+
+  @InitFeature(FEATURE_KEY.AGENT_EVALS)
+  @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
+  @Patch(':id')
+  async update(
+    @User() user: UserEntity,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateAgentEvalSuiteDto
+  ): Promise<AgentEvalSuiteDto> {
+    throw new NotImplementedException();
+  }
+
+  @InitFeature(FEATURE_KEY.AGENT_EVALS)
+  @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
+  @Delete(':id')
+  @HttpCode(204)
+  async remove(@User() user: UserEntity, @Param('id', ParseUUIDPipe) id: string): Promise<void> {
+    throw new NotImplementedException();
+  }
+}

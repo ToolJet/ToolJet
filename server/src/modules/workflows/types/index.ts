@@ -65,6 +65,7 @@ interface Features {
   [FEATURE_KEY.LIST_WORKFLOW_CONSUMERS]: FeatureConfig;
   [FEATURE_KEY.LIST_AGENT_MODELS]: FeatureConfig;
   [FEATURE_KEY.AGENT_SKILLS]: FeatureConfig;
+  [FEATURE_KEY.AGENT_EVALS]: FeatureConfig;
 }
 
 export interface FeaturesConfig {
