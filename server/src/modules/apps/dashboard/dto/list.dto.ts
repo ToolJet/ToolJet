@@ -47,6 +47,7 @@ export class DashboardEntryDto {
   @Expose() name: string;
   @Expose() slug?: string;
   @Expose() icon?: string | null;
+  @Expose({ name: 'build_mode' }) buildMode?: 'visual' | 'code';
   @Expose() folder?: RefDto | null;
   @Expose({ name: 'released_version' }) releasedVersion?: string | null;
   @Expose({ name: 'app_count' }) appCount?: number;

@@ -178,6 +178,7 @@ const buildApp = (seed: number, folder: FolderItem | null, pinned: boolean): App
     name,
     slug: toSlug(name),
     icon: ICONS[seed % ICONS.length],
+    build_mode: seed % 4 === 0 ? 'code' : 'visual',
     folder: folder ? { id: folder.id, name: folder.name } : null,
     released_version: releasedVersion,
     last_modified_at: hoursAgo(seed * 3 + 1),

@@ -60,6 +60,7 @@ export interface AppItem {
   name: string;
   slug: string;
   icon: string;
+  build_mode: 'visual' | 'code';
   /** null = stray app (not in any folder) */
   folder: FolderRef | null;
   released_version: string | null;

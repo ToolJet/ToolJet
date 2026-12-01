@@ -9,7 +9,7 @@ import { appsV2InfiniteQueryOptions } from '@/_services/hooks/appsServiceHooks';
 import { FOLDER_PAGE_SIZE } from '@/pages/AppsDashboard/helper';
 import { isAppItem } from '@/pages/AppsDashboard/items';
 import { useSharedRowSelection } from './hooks/useSharedRowSelection';
-import { columns, getRowId } from './columns';
+import { getColumns, getRowId } from './columns';
 import ItemRow from './ItemRow';
 import { FolderSkeletonRow, FolderStatusRow } from './FolderStatusRow';
 
@@ -44,7 +44,7 @@ export default function FolderChildren({ folder, appType }) {
   const status = getStatus(folderQuery);
   const table = useReactTable({
     data: items,
-    columns,
+    columns: getColumns(appType),
     getRowId,
     getCoreRowModel: getCoreRowModel(),
     meta: tableMeta,

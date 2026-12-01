@@ -2,6 +2,9 @@ import React from 'react';
 import moment from 'moment';
 
 import TruncatedText from '@/components/ui/Rocket/Tooltip/TruncatedText';
+import { authenticationService } from '@/_services/authentication.service';
+import { fetchEdition } from '@/modules/common/helpers/utils';
+import { canShowBuildModeTag } from '@/HomePage/appCardActions';
 import ItemNameCell from './ItemNameCell';
 
 // "1 hour ago" / "Yesterday" / "3 days ago" / "2 weeks ago", then an absolute date after a month.
@@ -13,6 +16,8 @@ function formatLastModified(isoDate) {
   return date.format('MMM D, YYYY');
 }
 
+const BUILD_MODE_LABELS = { visual: 'Visual builder', code: 'React builder' };
+
 // Info columns keep a fixed width, so overflowing values truncate and show the full text in a tooltip.
 const renderTruncatedText = (text) => (
   <TruncatedText as="span" className="tw-block" content={text}>
@@ -23,7 +28,7 @@ const renderTruncatedText = (text) => (
 // `meta.width` is a CSS grid track shared by header and rows so columns stay aligned.
 // `meta.sortField` matches the sort value prefix (e.g. `modified` in `modified_desc`) to show the header sort icon.
 // `meta.docked` keeps the column fixed on the left while the others scroll sideways.
-export const columns = [
+const allColumns = [
   {
     id: 'name',
     header: 'Name',
@@ -34,6 +39,14 @@ export const columns = [
     cell: ({ row, table }) => (
       <ItemNameCell row={row} depth={table.options.meta?.depth ?? 0} appType={table.options.meta?.appType} />
     ),
+  },
+  {
+    id: 'type',
+    header: 'Type',
+    // Folders have no build mode, so they stay blank.
+    accessorFn: (item) => (item.kind === 'app' ? BUILD_MODE_LABELS[item.build_mode] : ''),
+    meta: { width: '160px' },
+    cell: ({ getValue }) => renderTruncatedText(getValue()),
   },
   {
     id: 'lastModified',
@@ -65,6 +78,16 @@ export const columns = [
     cell: ({ getValue }) => renderTruncatedText(getValue()),
   },
 ];
+
+// Only front-end apps have a build mode; modules and workflows always read as visual. Same role check as the
+// legacy AppCard badge, and React builder apps are EE only. Both arrays are module constants so the table gets a stable reference.
+const columnsWithoutType = allColumns.filter((column) => column.id !== 'type');
+export const getColumns = (appType) =>
+  appType === 'front-end' &&
+  fetchEdition() !== 'ce' &&
+  canShowBuildModeTag({ role: authenticationService.currentSessionValue?.role })
+    ? allColumns
+    : columnsWithoutType;
 
 // Kind-prefixed because folder and app ids come from different tables and may collide.
 export const getRowId = (item) => `${item.kind}:${item.id}`;

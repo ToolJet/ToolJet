@@ -3,6 +3,10 @@ import React from 'react';
 import { cn } from '@/lib/utils';
 import TruncatedText from '@/components/ui/Rocket/Tooltip/TruncatedText';
 
+import { authenticationService } from '@/_services/authentication.service';
+import { canShowBuildModeTag } from '@/HomePage/appCardActions';
+
+import BuildModeTag from './BuildModeTag';
 import FolderTag from './FolderTag';
 import PinUnpinButton from './PinUnpinButton';
 import ItemActionsMenu from './ItemActionsMenu';
@@ -48,6 +52,9 @@ export default function DashboardCard({
               {name}
             </TruncatedText>
 
+            {item.itemKind === 'app' &&
+              item.itemDetails.build_mode === 'code' &&
+              canShowBuildModeTag({ role: authenticationService.currentSessionValue?.role }) && <BuildModeTag />}
             {folderName && <FolderTag folderName={folderName} />}
           </div>
 

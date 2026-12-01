@@ -22,6 +22,7 @@ export const makeApp = (id: string, overrides: Partial<AppItem> = {}): AppItem =
   name: `App ${id}`,
   slug: `app-${id}`,
   icon: 'layout',
+  build_mode: 'visual',
   folder: null,
   released_version: null,
   created_at: '2026-01-01T00:00:00Z',

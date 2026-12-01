@@ -23,8 +23,10 @@ import {
   useRenameApp,
 } from '@/_services/hooks/appsServiceHooks';
 import { useAppsStore } from '@/_stores/appsStore';
+import { useLicenseStore } from '@/_stores/licenseStore';
 import { useInstallDependentPlugins, useUninstallPlugins } from '@/_services/hooks/pluginsServiceHooks';
 import { useDeployTemplateApp, useFetchTemplateDependentPlugins } from '@/_services/hooks/libraryAppServiceHooks';
+import CreateAppModeChoice from '@ee/modules/CodeMode/modules/AiBuilder/components/BuildModeChooser/CreateAppModeChoice';
 
 import Collapsible from './Collapsible';
 import ActionDialog from './ActionDialog';
@@ -43,8 +45,11 @@ export default function AppCRUDActionDialog({ open, defaultAppType, limits }) {
   const branchActions = useWorkspaceBranchesStore((state) => state.actions);
   const currentBranch = useWorkspaceBranchesStore((state) => state.currentBranch);
 
+  const hasCodeModeAccess = useLicenseStore((state) => state.featureAccess?.codeModeApps === true);
+
   const appType = appDetails?.type ?? defaultAppType;
   const appTypeDisplayName = appTypeToDisplayNameMapping[appType];
+  const showBuildModeToggle = appType === 'front-end' && hasCodeModeAccess;
 
   const { data: templateDependentPlugins } = useFetchTemplateDependentPlugins(
     actionType === 'create-from-template' && appDetails?.id
@@ -63,12 +68,17 @@ export default function AppCRUDActionDialog({ open, defaultAppType, limits }) {
   // const inputRef = useRef();
   const [name, setName] = useState(appDetails?.name ?? '');
   const [errorText, setErrorText] = useState('');
+  const [appBuildMode, setAppBuildMode] = useState('code');
+
   const handleResetState = () => {
     resetAppDialogState();
   };
+
   const handle409Error = (error) => {
-    error?.statusCode === 409 && setErrorText(`${capitalize(appTypeDisplayName)} name already exists`);
+    (error?.statusCode === 409 || /name is already taken/i.test(String(error?.error ?? error?.data?.message ?? ''))) &&
+      setErrorText(`${capitalize(appTypeDisplayName)} name already exists`);
   };
+
   const handleNameChange = (e) => {
     const inputValue = e.target.value;
     const trimmedName = inputValue?.trim();
@@ -78,6 +88,7 @@ export default function AppCRUDActionDialog({ open, defaultAppType, limits }) {
       setErrorText(error?.errorMsg || '');
     }
   };
+
   const handleSubmitForm = async (e) => {
     e.preventDefault();
     const formattedAppName = name?.trim().replace(/\s+/g, ' ');
@@ -101,7 +112,13 @@ export default function AppCRUDActionDialog({ open, defaultAppType, limits }) {
 
         createNewApp(
           {
-            body: { name: formattedAppName, type: appType, icon: sample(appIconConfig.iconList), prompt: undefined },
+            body: {
+              name: formattedAppName,
+              type: appType,
+              icon: sample(appIconConfig.iconList),
+              prompt: undefined,
+              ...(showBuildModeToggle && { buildMode: appBuildMode }),
+            },
             // This will remain false in every case post git sync branching implementation change refer: https://github.com/ToolJet/ToolJet/pull/15361/changes#diff-9cdf23554d644a3e168cc72f2f6eab4912bd0ca96c499fa3e894888959c6ff04
             isCommitEnabled: false,
           },
@@ -310,6 +327,9 @@ export default function AppCRUDActionDialog({ open, defaultAppType, limits }) {
           appName={name}
           errorText={errorText}
           actionType={actionType}
+          appBuildMode={appBuildMode}
+          setAppBuildMode={setAppBuildMode}
+          showBuildModeToggle={showBuildModeToggle}
           isNameInputDisabled={isFormBeingSubmitted}
           onSubmit={handleSubmitForm}
           onNameChange={handleNameChange}
@@ -343,6 +363,9 @@ function CreateRenameCloneImportBody({
   appName,
   errorText,
   isNameInputDisabled,
+  appBuildMode,
+  setAppBuildMode,
+  showBuildModeToggle,
   onSubmit,
   onNameChange,
   dependentPlugins,
@@ -356,10 +379,19 @@ function CreateRenameCloneImportBody({
 
   return (
     <form id={`${actionType}-${appType}-form`} className="tw-px-6 tw-py-4" onSubmit={onSubmit}>
+      {showBuildModeToggle && appBuildMode && (
+        <CreateAppModeChoice
+          value={appBuildMode}
+          onChange={setAppBuildMode}
+          classes={{ label: 'tw-font-title-default tw-text-text-default', toggleGroup: 'tw-mb-4' }}
+        />
+      )}
+
       <Field>
         <FieldLabel htmlFor={`${appType}-name`} data-cy={`${generateCypressDataCy(appTypeDisplayName)}-name-label`}>
           {`${capitalize(appTypeDisplayName)} name`}
         </FieldLabel>
+
         <Input
           autoFocus
           type="text"

@@ -14,7 +14,7 @@ import { DataTable } from '@/pages/components/DataTable/DataTable';
 import { useListQueryParams } from './hooks/useListQueryParams';
 import { usePinReorder } from './hooks/usePinReorder';
 import { useSharedRowSelection } from './hooks/useSharedRowSelection';
-import { columns, getRowId } from './columns';
+import { getColumns, getRowId } from './columns';
 import SortableItemRow from './SortableItemRow';
 import FolderChildren from './FolderChildren';
 import SelectionBar from './SelectionBar';
@@ -100,7 +100,7 @@ export default function ItemsList({ appType }) {
       </div> */}
 
       <DataTable
-        columns={columns}
+        columns={getColumns(appType)}
         data={items}
         getRowId={getRowId}
         ariaLabel="Apps and folders"

@@ -157,6 +157,15 @@ export function useCreateApp() {
 
       queryClient.invalidateQueries({ queryKey: ['appsV2', { appType: variables?.body?.type }] });
 
+      // Never a silent downgrade: an app asked for in Code mode that the server stored as visual says so.
+      const wasDowngradedToVisual =
+        variables?.body?.buildMode === 'code' && (response?.buildMode ?? response?.build_mode) !== 'code';
+
+      wasDowngradedToVisual &&
+        toast.error(
+          'This server created the app in Visual builder. Ask an admin to update ToolJet to use React builder.'
+        );
+
       posthogHelper.captureEvent('click_new_app', {
         workspace_id:
           authenticationService?.currentUserValue?.organization_id ||

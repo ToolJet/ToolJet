@@ -239,6 +239,7 @@ export class DashboardService {
         git,
         slug: r.slug,
         icon: r.icon,
+        buildMode: r.build_mode,
         folder: ref(folders, r.folder_id),
         releasedVersion: r.current_version_id ? (versions.get(r.current_version_id) ?? null) : null,
         actions: appActions(permissions, scope.type, scope.userId, {
