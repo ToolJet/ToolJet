@@ -20,6 +20,34 @@ import * as snowflake from 'snowflake-sdk';
 import * as crypto from 'crypto';
 import got from 'got';
 
+// Managed (tooljet_app) Snowflake OAuth sends the instance's own
+// SNOWFLAKE_CLIENT_ID/SNOWFLAKE_CLIENT_SECRET to the token endpoint. Snowflake token
+// URLs are per-account (https://<account>.snowflakecomputing.com/oauth/token-request),
+// so the URL is necessarily supplied by the data-source creator — but it must still be a
+// Snowflake endpoint. Without this check a creator could point access_token_url at a host
+// they control and exfiltrate the managed client secret (SSRF protection alone only blocks
+// internal addresses, not an external attacker-controlled host). Custom-app OAuth is
+// unaffected: there the creator exchanges their own credentials, not the managed ones.
+const SNOWFLAKE_TOKEN_HOST_SUFFIX = '.snowflakecomputing.com';
+
+function assertManagedSnowflakeTokenUrl(accessTokenUrl: string): void {
+  let parsed: URL;
+  try {
+    parsed = new URL(accessTokenUrl);
+  } catch {
+    throw new QueryError('Invalid access token URL', 'access_token_url is not a valid URL', {});
+  }
+  const host = parsed.hostname.toLowerCase();
+  const isSnowflakeHost = host === 'snowflakecomputing.com' || host.endsWith(SNOWFLAKE_TOKEN_HOST_SUFFIX);
+  if (parsed.protocol !== 'https:' || !isSnowflakeHost) {
+    throw new QueryError(
+      'Untrusted token URL',
+      'Managed Snowflake OAuth can only exchange credentials with a Snowflake token endpoint (https://*.snowflakecomputing.com).',
+      {}
+    );
+  }
+}
+
 export default class Snowflake implements QueryService {
   async connExecuteAsync(connection: snowflake.Connection, options: any) {
     return new Promise((resolve, reject) => {
@@ -639,6 +667,10 @@ export default class Snowflake implements QueryService {
     }
 
     const access_token_url = getOptionValue('access_token_url');
+    // Managed OAuth must only send the instance's managed secret to a Snowflake endpoint.
+    if (isTooljetManagedApp) {
+      assertManagedSnowflakeTokenUrl(access_token_url);
+    }
     // SSRF Protection: same shape as the server-core OAuth token exchange
     // (GHSA-gfwc-3frw-hp8v) — client_id/client_secret go out in this request.
     await validateUrlForSSRF(access_token_url);
@@ -749,6 +781,10 @@ export default class Snowflake implements QueryService {
       throw new QueryError('Access token URL missing', 'access_token_url is required for token refresh', {});
     }
 
+    // Managed OAuth must only send the instance's managed secret to a Snowflake endpoint.
+    if (isTooljetManagedApp) {
+      assertManagedSnowflakeTokenUrl(access_token_url);
+    }
     // SSRF Protection: same token-refresh sink as fetchOAuthToken's code exchange.
     await validateUrlForSSRF(access_token_url);
 

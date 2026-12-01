@@ -112,7 +112,16 @@ function getPaginatedNodes(executionId, page = 1, perPage = 20) {
   ).then(handleResponse);
 }
 
-function trigger(workflowAppId, params, environmentId, queryId, syncExecution = true, workflowVersionId = null) {
+// refreshCache (EE response cache): drop every cached response of the query, run, and cache this result.
+function trigger(
+  workflowAppId,
+  params,
+  environmentId,
+  queryId,
+  syncExecution = true,
+  workflowVersionId = null,
+  refreshCache = false
+) {
   const currentSession = authenticationService.currentSessionValue;
   const body = {
     appId: workflowAppId,
@@ -125,6 +134,7 @@ function trigger(workflowAppId, params, environmentId, queryId, syncExecution = 
     queryId,
     syncExecution,
     ...(workflowVersionId ? { appVersionId: workflowVersionId } : {}),
+    ...(refreshCache ? { cacheControl: 'refresh' } : {}),
   };
   const requestOptions = { method: 'POST', headers: authHeader(), body: JSON.stringify(body), credentials: 'include' };
   return fetch(`${config.apiUrl}/workflow_executions/${workflowAppId}/trigger`, requestOptions).then(handleResponse);
@@ -162,7 +172,13 @@ function terminate(executionId) {
 }
 
 function streamSSE(workflowExecutionId) {
-  return new EventSource(`${config.apiUrl}/workflow_executions/${workflowExecutionId}/stream`, {
+  // EventSource sends the auth cookie (withCredentials) but cannot set the tj-workspace-id header,
+  // so the active workspace rides as a query param; WorkflowSseAuthGuard promotes it to the header.
+  const currentSession = authenticationService.currentSessionValue;
+  const workspaceId = currentSession?.current_organization_id;
+  const url = new URL(`${config.apiUrl}/workflow_executions/${workflowExecutionId}/stream`, window.location.origin);
+  if (workspaceId) url.searchParams.set('tj-workspace-id', workspaceId);
+  return new EventSource(url.toString(), {
     withCredentials: true,
   });
 }
