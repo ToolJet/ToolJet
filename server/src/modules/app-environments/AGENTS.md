@@ -53,6 +53,7 @@ Git pulls land versions in `getFirstEnabledEnv` (`platform-git-sync/pull.service
 `GET/PUT /app-environments/setup` (`dto/update-setup.dto.ts`): stored + effective setup + licence flag; PUT body keyed by priority.
 Super admin, or workspace admin on cloud. PUT needs `MULTI_ENVIRONMENT` (451), is PAT-denied, audits `ENVIRONMENT_UPDATE`.
 Self-hosted PUT writes every workspace (env rows by priority + `organizations.environment_editing_enabled`); cloud only its own.
+UI: `frontend/ee/modules/InstanceSettings/pages/ManageEnvironmentsPage` (Settings → Environments; cloud: workspace settings).
 Real PUT is EE (`ee/app-environments/service.ts`); CE throws 501. Declared above `GET /:id`. After writing, `clearMemo()` so the
 response sees the saved setup. New workspaces: `seedOrgEnvironmentsAndDefaultBranch` copies the oldest workspace on licensed
 self-hosted, else Production only.

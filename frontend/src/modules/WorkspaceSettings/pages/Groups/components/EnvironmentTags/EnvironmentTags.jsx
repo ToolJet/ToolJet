@@ -1,4 +1,6 @@
 import React from 'react';
+import { TriangleAlert } from 'lucide-react';
+import { ToolTip } from '@/_components/ToolTip';
 import '../../resources/styles/group-permissions.styles.scss';
 
 const ENVIRONMENT_CONFIG = [
@@ -8,7 +10,7 @@ const ENVIRONMENT_CONFIG = [
   { key: 'canAccessReleased', label: 'Released app', dataCy: 'env-tag-released' },
 ];
 
-function EnvironmentTags({ permissions, isAll = false, resourceType = 'app' }) {
+function EnvironmentTags({ permissions, isAll = false, resourceType = 'app', environmentOptions }) {
   const appsPermissions = permissions?.appsGroupPermissions;
 
   if (!appsPermissions) {
@@ -31,11 +33,20 @@ function EnvironmentTags({ permissions, isAll = false, resourceType = 'app' }) {
 
   return (
     <div className="environment-tags-container" data-cy="environment-tags">
-      {activeEnvironments.map((env) => (
-        <div key={env.key} className="environment-tag" data-cy={env.dataCy}>
-          <span className="environment-tag-label">{env.label}</span>
-        </div>
-      ))}
+      {activeEnvironments.map((env) =>
+        !environmentOptions || environmentOptions.some((option) => option.value === env.key) ? (
+          <div key={env.key} className="environment-tag" data-cy={env.dataCy}>
+            <span className="environment-tag-label">{env.label}</span>
+          </div>
+        ) : (
+          <ToolTip key={env.key} message="This permission is not applicable since the environment is disabled">
+            <div className="environment-tag environment-tag-disabled" data-cy={env.dataCy}>
+              <span className="environment-tag-label">{env.label}</span>
+              <TriangleAlert size={12} className="tw-text-icon-warning" />
+            </div>
+          </ToolTip>
+        )
+      )}
     </div>
   );
 }

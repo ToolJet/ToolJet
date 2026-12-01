@@ -6,6 +6,7 @@ jest.mock('@/_services', () => ({
     fetchAddableApps: jest.fn(() => Promise.resolve([])),
     fetchGranularPermissions: jest.fn(() => Promise.resolve([])),
   },
+  appEnvironmentService: { getAllEnvironments: jest.fn(() => Promise.resolve({ environments: [] })) },
   authenticationService: { currentSessionValue: { admin: true } },
 }));
 

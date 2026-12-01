@@ -11,6 +11,7 @@ function AppPermissionsActions({
   initialPermissionState,
   selectedEnvironments,
   setSelectedEnvironments,
+  environmentOptions,
   groupName,
   isBuilderLevel,
   hasEndUsers,
@@ -120,6 +121,8 @@ function AppPermissionsActions({
         <EnvironmentSelect
           value={selectedEnvironments}
           onChange={setSelectedEnvironments}
+          options={environmentOptions}
+          disabled={environmentOptions?.length === 1}
           allowSelectAll={true}
           groupName={groupName}
           isBuilderLevel={isBuilderLevel}

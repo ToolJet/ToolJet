@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import Select, { components } from 'react-select';
 import { OverlayTrigger, Tooltip as BSTooltip } from 'react-bootstrap';
+import { getEnabledEnvironments, isReleaseEnvironment } from '@/_helpers/environmentAccess';
 import './appSelect.theme.scss';
 
 const ENVIRONMENT_OPTIONS = [
@@ -9,6 +10,37 @@ const ENVIRONMENT_OPTIONS = [
   { label: 'Production', value: 'canAccessProduction', key: 'canAccessProduction' },
   { label: 'Released app', value: 'canAccessReleased', key: 'canAccessReleased' },
 ];
+
+const ENVIRONMENT_KEY_BY_NAME = {
+  development: 'canAccessDevelopment',
+  staging: 'canAccessStaging',
+  production: 'canAccessProduction',
+};
+
+const environmentKey = (environment) =>
+  (environment?.is_default ?? environment?.isDefault)
+    ? 'canAccessProduction'
+    : ENVIRONMENT_KEY_BY_NAME[environment?.name?.toLowerCase()];
+
+// Options a workspace can grant: its enabled environments, plus Released app while Production is enabled.
+// Every option until the environments load.
+export const getEnvironmentOptions = (environments) => {
+  if (!environments) return ENVIRONMENT_OPTIONS;
+  const keys = getEnabledEnvironments(environments).map(environmentKey);
+  if (environments.some(isReleaseEnvironment)) keys.push('canAccessReleased');
+  return ENVIRONMENT_OPTIONS.filter((option) => keys.includes(option.value));
+};
+
+// Selected options become flags; flags for options not offered keep their stored value.
+export const getEnvironmentPermissions = (selected = [], options = ENVIRONMENT_OPTIONS, stored = {}) => {
+  const selectedKeys = selected.filter((env) => !env.isAllField).map((env) => env.value);
+  return Object.fromEntries(
+    ENVIRONMENT_OPTIONS.map(({ value }) => [
+      value,
+      options.some((option) => option.value === value) ? selectedKeys.includes(value) : !!stored?.[value],
+    ])
+  );
+};
 
 export function EnvironmentSelect(props) {
   const darkMode = localStorage.getItem('darkMode') === 'true';

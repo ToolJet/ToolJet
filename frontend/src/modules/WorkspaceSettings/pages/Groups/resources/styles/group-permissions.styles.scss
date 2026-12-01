@@ -446,6 +446,18 @@
     color: var(--slate11);
     text-align: center;
   }
+
+  &.environment-tag-disabled {
+    gap: 4px;
+
+    .environment-tag-label {
+      color: var(--text-disabled);
+    }
+  }
+}
+
+.hide-environment-column .environment-column {
+  display: none;
 }
 
 .manage-resource-body {

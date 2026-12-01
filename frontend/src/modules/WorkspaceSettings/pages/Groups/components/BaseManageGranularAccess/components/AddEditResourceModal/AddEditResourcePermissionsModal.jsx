@@ -12,6 +12,7 @@ import WorkflowFolderPermissionsActions from './WorkflowFolderPermissionActionCo
 import ModuleFolderPermissionsActions from './ModuleFolderPermissionActionContainer';
 import DataSourceFolderPermissionsActions from './DataSourceFolderPermissionActionContainer';
 import { RESOURCE_TYPE } from '../../../../constants';
+import { getEnvironmentOptions } from '@/_ui/Modal/EnvironmentSelect';
 
 function AddEditResourcePermissionsModal({
   handleClose,
@@ -134,6 +135,7 @@ function AddEditResourcePermissionsModal({
             initialPermissionState={initialPermissionState}
             selectedEnvironments={selectedEnvironments}
             setSelectedEnvironments={setSelectedEnvironments}
+            environmentOptions={getEnvironmentOptions(currentState?.environments)}
             groupName={groupName}
             isBuilderLevel={isBuilderLevel}
             hasEndUsers={hasEndUsers}
