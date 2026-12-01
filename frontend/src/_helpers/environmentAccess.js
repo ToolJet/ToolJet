@@ -219,3 +219,14 @@ export const getNextEnabledEnvironment = (environments = [], environment) =>
 // Release happens only in Production, and only while it is enabled.
 export const isReleaseEnvironment = (environment) =>
   !!(environment?.isDefault ?? environment?.is_default) && !!environment?.enabled;
+
+// Data source and constant tabs. On a licensed workspace, a git branch whose values are edited for
+// every environment (see selectShowsAllEnvironments) lists all of them, none locked.
+export const getOptionEnvironmentTabs = (
+  environments = [],
+  { isLicensed = false, showAllEnvironments = false } = {}
+) => {
+  const showAll = isLicensed && showAllEnvironments;
+  const listed = showAll ? (environments ?? []) : getListedEnvironments(environments, isLicensed);
+  return listed.map((environment) => ({ environment, locked: !showAll && isEnvironmentLocked(environment) }));
+};

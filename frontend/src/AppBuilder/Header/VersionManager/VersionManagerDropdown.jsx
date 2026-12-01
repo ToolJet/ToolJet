@@ -24,7 +24,7 @@ import { useVersionManagerStore } from '@/_stores/versionManagerStore';
 import useStore from '@/AppBuilder/_stores/store';
 import { useModuleContext } from '@/AppBuilder/_contexts/ModuleContext';
 import { EnvironmentSwitcher } from '@/modules/Appbuilder/components';
-import { getListedEnvironments, isEnvironmentLocked } from '@/_helpers/environmentAccess';
+import { getEditableEnvironment, getListedEnvironments, isEnvironmentLocked } from '@/_helpers/environmentAccess';
 import { isMultiEnvLicensed } from '@/_helpers/multiEnvLicense';
 import './style.scss';
 
@@ -130,6 +130,8 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
   }, [loading]);
 
   const viewedEnvironment = selectedEnvironmentFilter || currentEnvironment;
+  const isEditableEnvironmentView =
+    !!viewedEnvironment && getEditableEnvironment(environments)?.id === viewedEnvironment.id;
   const listedEnvironments = getListedEnvironments(environments, isMultiEnvLicensed(featureAccess));
   const viewedEnvironmentIndex = listedEnvironments.findIndex((env) => env.id === viewedEnvironment?.id);
   // Versions in a locked environment can be browsed but not opened or acted on.
@@ -205,8 +207,7 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
 
   const mergedVersions = useMemo(() => {
     const gitOnlyItems = [];
-    const isDevelopmentView = (selectedEnvironmentFilter || currentEnvironment)?.name === 'development';
-    if (isDevelopmentView) {
+    if (isEditableEnvironmentView) {
       gitVersionStatus.forEach((status, versionName) => {
         if (!status.isLocal) {
           if (searchQuery && !versionName.toLowerCase().includes(searchQuery.toLowerCase())) return;
@@ -222,7 +223,7 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
       });
     }
     return [...filteredVersions, ...gitOnlyItems];
-  }, [filteredVersions, gitVersionStatus, searchQuery, selectedEnvironmentFilter, currentEnvironment]);
+  }, [filteredVersions, gitVersionStatus, searchQuery, isEditableEnvironmentView]);
 
   // Helper to close dropdown and reset UI state
   const closeDropdown = () => {
@@ -614,7 +615,7 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
             <span className="tj-text-sm" style={{ fontWeight: 500, color: 'var(--text-default)' }}>
               Versions
             </span>
-            {(selectedEnvironmentFilter || currentEnvironment)?.name === 'development' && hasSyncedDraft && (
+            {isEditableEnvironmentView && hasSyncedDraft && (
               <ToolTip message="See all versions in git remote" placement="top">
                 <span>
                   <Button

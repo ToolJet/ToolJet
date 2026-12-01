@@ -18,6 +18,7 @@ import { SubModule } from '@modules/app/sub-module';
 import { FolderAppsModule } from '@modules/folder-apps/module';
 import { FoldersModule } from '@modules/folders/module';
 import { WebhookSkipFlagModule } from '@modules/git-sync-webhooks/webhook-skip-flag.module';
+import { AppEnvironmentsModule } from '@modules/app-environments/module';
 export class AppGitModule extends SubModule {
   static async register(configs?: { IS_GET_CONTEXT: boolean }, isMainImport: boolean = false): Promise<DynamicModule> {
     const cacheKey = this.buildCacheKey(configs, isMainImport);
@@ -75,6 +76,7 @@ export class AppGitModule extends SubModule {
         await ImportExportResourcesModule.register(configs),
         await VersionModule.register(configs),
         await WebhookSkipFlagModule.register(configs),
+        await AppEnvironmentsModule.register(configs),
       ],
       controllers: isMainImport ? [AppGitController, AppGitVersionsController] : [],
       providers: [

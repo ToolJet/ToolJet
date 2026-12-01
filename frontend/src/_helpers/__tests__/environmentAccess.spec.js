@@ -11,6 +11,7 @@ import {
   getWorkingEnvironment,
   getNextEnabledEnvironment,
   isReleaseEnvironment,
+  getOptionEnvironmentTabs,
 } from '../environmentAccess';
 
 const unlicensed = [
@@ -69,5 +70,30 @@ describe('environment state helpers', () => {
     expect(isReleaseEnvironment(unlicensed[2])).toBe(true);
     expect(isReleaseEnvironment({ ...stagingFirst[0], enabled: false })).toBe(false);
     expect(isReleaseEnvironment({ ...stagingFirst[2], priority: 3 })).toBe(false);
+  });
+});
+
+describe('data source and constant tabs', () => {
+  const tabs = (environments, options) =>
+    getOptionEnvironmentTabs(environments, options).map(({ environment, locked }) => [environment.id, locked]);
+
+  it('licensed lists enabled envs; with every env shown, lists all three unlocked', () => {
+    expect(tabs(stagingFirst, { isLicensed: true })).toEqual([
+      ['prod', false],
+      ['stg', false],
+    ]);
+    expect(tabs(stagingFirst, { isLicensed: true, showAllEnvironments: true })).toEqual([
+      ['prod', false],
+      ['dev', false],
+      ['stg', false],
+    ]);
+  });
+
+  it('unlicensed lists all three with the disabled ones locked, git or not', () => {
+    expect(tabs(unlicensed, { isLicensed: false, showAllEnvironments: true })).toEqual([
+      ['dev', true],
+      ['stg', true],
+      ['prod', false],
+    ]);
   });
 });

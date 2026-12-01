@@ -1,5 +1,6 @@
 import { gitSyncService } from '@/_services';
 import { setActiveBranch } from '@/_helpers/active-branch';
+import { getWorkingEnvironment } from '@/_helpers/environmentAccess';
 import useStore from '@/AppBuilder/_stores/store';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 
@@ -161,10 +162,9 @@ export const createBranchSlice = (set, get) => ({
     try {
       const state = get();
 
-      // Get Development environment - branches ALWAYS work in Development
-      const developmentEnv = state.environments?.find((env) => env.name === 'Development' || env.priority === 1);
+      const developmentEnv = getWorkingEnvironment(state.environments);
       if (!developmentEnv) {
-        throw new Error('Development environment not found');
+        throw new Error('No environment is open for editing');
       }
 
       // Get development versions to find the branch version
@@ -358,10 +358,9 @@ export const createBranchSlice = (set, get) => ({
         throw new Error('No versions found for the default branch. Please create a version first.');
       }
 
-      // Get Development environment
-      const developmentEnv = state.environments?.find((env) => env.name === 'Development' || env.priority === 1);
+      const developmentEnv = getWorkingEnvironment(state.environments);
       if (!developmentEnv) {
-        throw new Error('Development environment not found');
+        throw new Error('No environment is open for editing');
       }
 
       // Check if already on this version AND in Development environment

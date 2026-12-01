@@ -14,6 +14,7 @@ import VersionManagerDropdown from '@/AppBuilder/Header/VersionManager/VersionMa
 import { ModuleProvider } from '@/AppBuilder/_contexts/ModuleContext';
 import { createAppBuilderControls } from '@/test/app-builder/controls';
 import { render, userEvent } from '@/test/test-utils';
+import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 
 const API = 'http://localhost:3000/api';
 const controls = createAppBuilderControls();
@@ -241,6 +242,32 @@ describe('environment tabs follow the enabled environments', () => {
     expect(within(list).queryByRole('button', { name: /Save version|Promote|Release|options/ })).toBeNull();
     expect(versionRequests).toEqual([]);
     expect(state().selectedEnvironment).toMatchObject({ id: 'env-prod' });
+  });
+
+  eeTest('git refresh is offered in the editable environment, wherever it sits', async () => {
+    act(() => useWorkspaceBranchesStore.setState({ orgGitConfig: { is_git_sync_configured: true } }));
+    try {
+      await reinit({
+        environments: [
+          { ...development, enabled: false },
+          { ...staging, enabled: false },
+          { ...production, allowEdit: true },
+        ],
+        editorEnvironment: { ...production, allowEdit: true },
+        multiEnvironment: false,
+      });
+      server.use(
+        http.get(`${API}/app-environments/env-prod/versions`, () => HttpResponse.json({ appVersions: [draft] }))
+      );
+      await act(() => state().fetchDevelopmentVersions('app-1'));
+      const user = userEvent.setup();
+      await user.click(anySwitcher());
+      const list = await versionList();
+
+      expect(await within(list).findByRole('button', { name: 'Refresh' })).toBeInTheDocument();
+    } finally {
+      act(() => useWorkspaceBranchesStore.setState({ orgGitConfig: null }));
+    }
   });
 
   eeTest('promote skips a disabled environment and is hidden when no enabled environment follows', async () => {

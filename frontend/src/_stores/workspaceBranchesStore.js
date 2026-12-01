@@ -108,6 +108,14 @@ function resolveActiveBranch(branches, serverActiveBranchId) {
   return resolveCurrentBranch(branches, serverActiveBranchId);
 }
 
+// Git holds data source and constant values for every environment. They are edited on a feature
+// branch or in single-branch mode; on the default branch of a multi-branch workspace they are read-only.
+export const selectShowsAllEnvironments = (state) => {
+  if (!state.isGitSyncConfigured || !state.currentBranch) return false;
+  const isDefault = state.currentBranch.is_default ?? state.currentBranch.isDefault;
+  return !isDefault || state.isMultiBranchingEnabled === false;
+};
+
 export const useWorkspaceBranchesStore = create(
   zustandDevTools(
     (set, get) => ({

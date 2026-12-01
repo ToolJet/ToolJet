@@ -46,6 +46,7 @@ per request. `getAll` returns all 3 rows (including disabled ones, for locked ta
 `enabled` and `allowEdit` overlaid from `getEffectiveSetup`.
 `calculateButtonVisibility` shows promote only with a next enabled env and release only when `canRelease`.
 The editing-version pick (`AppsSubscriber.afterLoad`, dashboard `hydrateEditingVersionInBulk`) prefers a version in an enabled env.
+Git pulls land versions in `getFirstEnabledEnv` (`platform-git-sync/pull.service.ts` `getLandingEnvironment`, app-git `importAndAttachVersion`); data source options on pull are written to enabled envs only (`workspace-git-sync-adapter.deserializeDataSources`).
 
 ## Setup API
 

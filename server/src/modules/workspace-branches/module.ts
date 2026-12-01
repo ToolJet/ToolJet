@@ -16,6 +16,7 @@ import { GitSyncConfigsModule } from '@modules/git-sync-configs/module';
 import { NotificationsModule } from '@modules/notifications/module';
 import { getTooljetEdition } from '@helpers/utils.helper';
 import { TOOLJET_EDITIONS } from '@modules/app/constants';
+import { AppEnvironmentsModule } from '@modules/app-environments/module';
 
 export class WorkspaceBranchesModule extends SubModule {
   static async register(configs?: { IS_GET_CONTEXT: boolean }, isMainImport?: boolean): Promise<DynamicModule> {
@@ -67,6 +68,7 @@ export class WorkspaceBranchesModule extends SubModule {
         await WebhookSkipFlagModule.register(configs),
         await GitSyncConfigsModule.register(configs),
         await NotificationsModule.register(configs),
+        await AppEnvironmentsModule.register(configs),
       ],
       controllers: isMainImport ? [WorkspaceBranchController] : [],
       providers: [

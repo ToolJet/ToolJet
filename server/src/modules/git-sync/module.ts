@@ -13,6 +13,7 @@ import { FeatureAbilityFactory } from './ability';
 import { getImportPath, TOOLJET_EDITIONS } from '@modules/app/constants';
 import { getTooljetEdition } from '@helpers/utils.helper';
 import { GitSyncConfigsModule } from '@modules/git-sync-configs/module';
+import { AppEnvironmentsModule } from '@modules/app-environments/module';
 
 export class GitSyncModule extends SubModule {
   static async register(configs?: { IS_GET_CONTEXT: boolean }, isMainImport: boolean = false): Promise<DynamicModule> {
@@ -69,6 +70,7 @@ export class GitSyncModule extends SubModule {
         await AppsModule.register(configs),
         await VersionModule.register(configs),
         await PluginsModule.register(configs),
+        await AppEnvironmentsModule.register(configs),
       ],
       controllers: isMainImport ? [GitSyncController] : [],
       providers: [
