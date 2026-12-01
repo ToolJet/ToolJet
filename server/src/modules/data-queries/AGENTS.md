@@ -140,6 +140,8 @@ the right plugin, per-Environment credentials, and `{{ }}` templates before invo
   anonymously only from the module's released version.
 - Delete removes query events first (`deleteDataQueryEvents`) inside the same transaction.
 - `after*` history hooks are fire-and-forget — never await them in request flow.
+- Ids in a body never decide scope. `POST /workflow-node` has no `:versionId`: `ValidateQueryAppGuard` hands `body.app_version_id` to `findById`, so the version must belong to the authorised `app_id`, and EE `create` checks `folder_id` is in that version before writing anything. Pinned by `ee/test/modules/data-queries/e2e/workflow-node-scope.spec.ts`.
+- `list-tables` has a data source but no app, so `tj_app` is unset. EE `ValidateEnvironmentAccessGuard` then uses group-level environment access only (a builder always keeps development). Run and preview always have `tj_app`. Pinned by `list-tables-environment.spec.ts` and the guard's unit spec.
 - Never abbreviate `data_source` as `ds`.
 - **Builder run saves options only for app editors.** The app guard and the data source guard both write `request.tj_ability`, and the data source guard runs last, so the app guard also keeps its ability in `request.tj_app_ability`. `runQueryOnBuilder` saves options only with app `UPDATE_ONE` and data source `UPDATE_ONE`; `mode=view` can skip the save but never enables it.
 
@@ -149,5 +151,5 @@ the right plugin, per-Environment credentials, and `{{ }}` templates before invo
 - `app-environments` — per-Environment data source option resolution (`getOptions`)
 - `versions` / `apps` — version scoping, promoted-version checks, app type (workflow vs app)
 - `app-permissions` + `app-history` (EE) — query-level permissions; change history hooks
-- `data-query-folders` (EE) — folder mappings created/removed with queries
+- `data-query-folders` (EE) — folder mappings created/removed with queries; folder permissions reuse `defineAppQueryAbility` (`ability/app/index.ts`)
 - `tooljet-db`, `plugins` — ToolJet Database operations service; marketplace plugin loading
