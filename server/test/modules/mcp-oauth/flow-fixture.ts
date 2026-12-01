@@ -348,12 +348,23 @@ export function oauthFlowTests(registerTests?: (context: () => McpOAuthFlowConte
             await expect(
               cloud.exchange({ ...exchangeBody, resource: resourceBase + '/other' }, 'Bearer ' + exchangeSecret)
             ).rejects.toThrow();
+            await expect(
+              cloud.token({
+                grant_type: 'refresh_token',
+                client_id: client.client_id,
+                refresh_token: tokens.refresh_token,
+                resource: audience,
+                scope: 'apps workflows',
+              })
+            ).rejects.toMatchObject({ error: 'invalid_scope' });
             const renewed = await cloud.token({
               grant_type: 'refresh_token',
               client_id: client.client_id,
               refresh_token: tokens.refresh_token,
               resource: audience,
+              scope: 'apps',
             });
+            expect(renewed.scope).toBe('apps');
             await cloud.revoke({ token: renewed.refresh_token, client_id: client.client_id });
             await expect(
               cloud.exchange({ ...exchangeBody, subject_token: renewed.access_token }, 'Bearer ' + exchangeSecret)
