@@ -3,6 +3,7 @@ import { AppVersion } from 'src/entities/app_version.entity';
 import { AppEnvironmentActionParametersDto } from '../dto';
 import { IAppEnvironmentResponse } from './IAppEnvironmentResponse';
 import { EntityManager } from 'typeorm';
+import { EnvironmentSetupResponseDto, UpdateEnvironmentSetupDto } from '../dto/update-setup.dto';
 
 export interface IAppEnvironmentService {
   init(editingVersionId: string, organizationId: string, user?: any): Promise<IAppEnvironmentResponse>;
@@ -24,4 +25,6 @@ export interface IAppEnvironmentService {
   getVersionsByEnvironment(organizationId: string, appId: string, currentEnvironmentId?: string): Promise<AppVersion[]>;
   delete(id: string, organizationId: string): Promise<any>;
   getVersion(id: string): Promise<AppVersion>;
+  getSetup(organizationId: string, manager?: EntityManager): Promise<EnvironmentSetupResponseDto>;
+  updateSetup(user: any, updateEnvironmentSetupDto: UpdateEnvironmentSetupDto): Promise<EnvironmentSetupResponseDto>;
 }

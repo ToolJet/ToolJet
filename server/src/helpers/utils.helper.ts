@@ -189,17 +189,43 @@ export const ceAppEnvironments = [{ name: 'production', isDefault: true, priorit
 /**
  * Every organization needs the 3 app_environments rows and a default workspace branch to have
  * anything to key an internal_table_relations row against. Idempotent so
- * it's safe to call from every organization-creation path and from a backfill migration alike —
- * no license check here, gating happens at read time, not at creation.
+ * it's safe to call from every organization-creation path and from a backfill migration alike.
+ * New environments start on Production only, except on a licensed self-hosted instance, where they
+ * copy the oldest workspace's setup (the setup API keeps every self-hosted workspace the same).
  */
 export async function seedOrgEnvironmentsAndDefaultBranch(
   organizationId: string,
-  manager: EntityManager
+  manager: EntityManager,
+  multiEnvironmentLicensed = false
 ): Promise<void> {
   const environmentCount = await manager.count(AppEnvironment, { where: { organizationId } });
   if (!environmentCount) {
+    const template: Array<{ priority: number; enabled: boolean; environment_editing_enabled: boolean }> =
+      multiEnvironmentLicensed && getTooljetEdition() !== 'cloud'
+        ? await manager.query(
+            `SELECT e.priority, e.enabled, o.environment_editing_enabled
+               FROM app_environments e
+               JOIN organizations o ON o.id = e.organization_id
+              WHERE o.id = (
+                SELECT oldest.id FROM organizations oldest
+                 WHERE oldest.id <> $1
+                   AND EXISTS (SELECT 1 FROM app_environments a WHERE a.organization_id = oldest.id)
+                 ORDER BY oldest.created_at ASC
+                 LIMIT 1
+              )`,
+            [organizationId]
+          )
+        : [];
     for (const env of defaultAppEnvironments) {
-      await manager.save(manager.create(AppEnvironment, { organizationId, ...env }));
+      const copied = template.find((row) => row.priority === env.priority);
+      const enabled = copied ? copied.enabled : env.isDefault;
+      await manager.save(manager.create(AppEnvironment, { organizationId, ...env, enabled }));
+    }
+    if (template.length) {
+      await manager.query('UPDATE organizations SET environment_editing_enabled = $2 WHERE id = $1', [
+        organizationId,
+        template[0].environment_editing_enabled,
+      ]);
     }
   }
 

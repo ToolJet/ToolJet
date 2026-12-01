@@ -1,4 +1,5 @@
 import { CreateAppEnvironmentDto, UpdateAppEnvironmentDto, AppEnvironmentActionParametersDto } from '../dto';
+import { EnvironmentSetupResponseDto, UpdateEnvironmentSetupDto } from '../dto/update-setup.dto';
 
 export interface IAppEnvironmentsController {
   init(user: any, editingVersionId: string): Promise<any>;
@@ -14,4 +15,6 @@ export interface IAppEnvironmentsController {
   update(user: any, id: string, versionId: string, updateAppEnvironmentDto: UpdateAppEnvironmentDto): Promise<any>;
   delete(user: any, id: string, versionId: string): Promise<any>;
   getEnvironmentById(user: any, id: string, req: any): Promise<any>;
+  getSetup(user: any): Promise<EnvironmentSetupResponseDto>;
+  updateSetup(user: any, updateEnvironmentSetupDto: UpdateEnvironmentSetupDto): Promise<EnvironmentSetupResponseDto>;
 }

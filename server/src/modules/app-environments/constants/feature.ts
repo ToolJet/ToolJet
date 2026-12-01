@@ -14,5 +14,7 @@ export const FEATURES: FeaturesConfig = {
     [FEATURE_KEY.UPDATE]: { license: LICENSE_FIELD.VALID },
     [FEATURE_KEY.DELETE]: { license: LICENSE_FIELD.VALID },
     [FEATURE_KEY.GET_BY_ID]: {},
+    [FEATURE_KEY.GET_SETUP]: {},
+    [FEATURE_KEY.UPDATE_SETUP]: { license: LICENSE_FIELD.MULTI_ENVIRONMENT, auditLogsKey: 'ENVIRONMENT_UPDATE' },
   },
 };

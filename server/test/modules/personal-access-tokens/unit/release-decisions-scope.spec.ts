@@ -9,6 +9,7 @@ import { ForbiddenException } from '@nestjs/common';
 import { MODULES } from '@modules/app/constants/modules';
 import { FEATURE_KEY as APP_SECURITY_FEATURE } from '@modules/app-security/constants';
 import { FEATURE_KEY as VERSION_FEATURE } from '@modules/versions/constants';
+import { FEATURE_KEY as APP_ENVIRONMENT_FEATURE } from '@modules/app-environments/constants';
 import { PAT_DENIED_FEATURES, patCanAccess } from '@modules/personal-access-tokens/constants/scopes';
 import { PatScopeInterceptor } from '@modules/personal-access-tokens/interceptors/pat-scope.interceptor';
 import { McpOAuthScopeInterceptor } from '@modules/mcp-oauth/scope.interceptor';
@@ -17,6 +18,7 @@ const BROWSER_ONLY: [MODULES, string][] = [
   [MODULES.APP_SECURITY, APP_SECURITY_FEATURE.OVERRIDE_GATE],
   [MODULES.VERSION, VERSION_FEATURE.REVIEW_APPROVE],
   [MODULES.VERSION, VERSION_FEATURE.REVIEW_OVERRIDE],
+  [MODULES.APP_ENVIRONMENTS, APP_ENVIRONMENT_FEATURE.UPDATE_SETUP],
 ];
 
 const stillReachable = (module: MODULES, features: Record<string, string>) =>

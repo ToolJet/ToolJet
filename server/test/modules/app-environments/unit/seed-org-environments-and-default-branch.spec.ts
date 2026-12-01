@@ -3,6 +3,7 @@ import { INestApplication } from '@nestjs/common';
 import { seedOrgEnvironmentsAndDefaultBranch, defaultAppEnvironments } from '@helpers/utils.helper';
 import { AppEnvironment } from '@entities/app_environments.entity';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
+import { Organization } from '@entities/organization.entity';
 import { createUser, initTestApp, closeTestApp, getDefaultDataSource } from 'test-helper';
 
 // Every organization needs the 3 app_environments rows and a default WorkspaceBranch to have
@@ -156,5 +157,75 @@ describe('seedOrgEnvironmentsAndDefaultBranch', () => {
     await seedOrgEnvironmentsAndDefaultBranch(organizationId, getDefaultDataSource().manager);
     expect(await environmentsFor(organizationId)).toHaveLength(3);
     expect(await defaultBranchesFor(organizationId)).toHaveLength(1);
+  });
+
+  describe('which environments a new workspace starts with', () => {
+    const previousEdition = process.env.TOOLJET_EDITION;
+    afterEach(() => {
+      process.env.TOOLJET_EDITION = previousEdition;
+    });
+
+    const enabledOf = async (organizationId: string) =>
+      (await environmentsFor(organizationId)).map((e) => [e.priority, e.enabled]);
+    const editingOf = async (organizationId: string) =>
+      (await getDefaultDataSource().manager.findOneOrFail(Organization, { where: { id: organizationId } }))
+        .environmentEditingEnabled;
+
+    async function oldestWorkspace(enabled: Record<number, boolean>, editing: boolean): Promise<string> {
+      const manager = getDefaultDataSource().manager;
+      const organizationId = await newOrg();
+      await seedOrgEnvironmentsAndDefaultBranch(organizationId, manager);
+      for (const [priority, value] of Object.entries(enabled)) {
+        await manager.update(AppEnvironment, { organizationId, priority: Number(priority) }, { enabled: value });
+      }
+      await manager.update(
+        Organization,
+        { id: organizationId },
+        { createdAt: new Date('2000-01-01'), environmentEditingEnabled: editing }
+      );
+      return organizationId;
+    }
+
+    it('starts on Production only without the multi-environment licence', async () => {
+      process.env.TOOLJET_EDITION = 'ee';
+      const organizationId = await newOrg();
+
+      await seedOrgEnvironmentsAndDefaultBranch(organizationId, getDefaultDataSource().manager);
+
+      expect(await enabledOf(organizationId)).toEqual([
+        [1, false],
+        [2, false],
+        [3, true],
+      ]);
+    });
+
+    it('copies the oldest workspace on a licensed self-hosted instance', async () => {
+      process.env.TOOLJET_EDITION = 'ee';
+      await oldestWorkspace({ 1: true, 2: false, 3: true }, false);
+      const organizationId = await newOrg();
+
+      await seedOrgEnvironmentsAndDefaultBranch(organizationId, getDefaultDataSource().manager, true);
+
+      expect(await enabledOf(organizationId)).toEqual([
+        [1, true],
+        [2, false],
+        [3, true],
+      ]);
+      expect(await editingOf(organizationId)).toBe(false);
+    });
+
+    it('starts on Production only on cloud, even when licensed', async () => {
+      process.env.TOOLJET_EDITION = 'cloud';
+      await oldestWorkspace({ 1: true, 2: true, 3: true }, true);
+      const organizationId = await newOrg();
+
+      await seedOrgEnvironmentsAndDefaultBranch(organizationId, getDefaultDataSource().manager, true);
+
+      expect(await enabledOf(organizationId)).toEqual([
+        [1, false],
+        [2, false],
+        [3, true],
+      ]);
+    });
   });
 });

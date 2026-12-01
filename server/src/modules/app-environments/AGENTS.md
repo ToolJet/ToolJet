@@ -11,7 +11,7 @@ Owns `AppEnvironment` (development → staging → production, priority-ordered,
 
 | File | Role |
 |---|---|
-| `controller.ts` | `GET init`, `GET /`, `GET :id/versions`, `POST post-action/:action`, `GET :id`, `GET default` |
+| `controller.ts` | `GET init`, `GET /`, `GET :id/versions`, `POST post-action/:action`, `GET/PUT setup`, `GET :id`, `GET default` |
 | `service.ts` | `init`, `processActions` (`version_deleted`, `environment_changed`), `getAll`, `getVersionsByEnvironment` |
 | `util.service.ts` | `assertOwnedByOrganization`, `getAll`, `get` (memoised per request), `getSelectedVersion`, `init`, effective-setup resolver (below) |
 | `ability/` | Feature-level CASL only (role → feature key). No per-resource ownership. |
@@ -40,10 +40,19 @@ are usable, independent of the raw stored `enabled` column: `getEffectiveSetup`,
 workspaces (CE, free, expired) collapse to Production as the one enabled+editable env via the private
 `#unlicensedSetup` (`canRelease` is unconditionally `true` for them — release isn't gated on licence).
 `get(org, null, …)` (no id, priorityCheck or unlicensed) and `resolveEnvironmentId` (no id) return the
-editable env, 400 when none; `resolveEnvironmentId` 403s a disabled env. Licensed workspaces use the stored `enabled` per row. Memoised
+editable env, 400 when none; `resolveEnvironmentId` 403s a disabled env. Licensed workspaces use the stored `enabled` per row and the workspace `environmentEditingEnabled` flag. Memoised
 per request (`tj_appenv_memo`, keyed with licence state) — call it freely, it only queries once
 per request. `getAll` returns all 3 rows (including disabled ones, for locked tabs) with effective
 `enabled` and `allowEdit` overlaid from `getEffectiveSetup`.
+
+## Setup API
+
+`GET/PUT /app-environments/setup` (`dto/update-setup.dto.ts`): stored + effective setup + licence flag; PUT body keyed by priority.
+Super admin, or workspace admin on cloud. PUT needs `MULTI_ENVIRONMENT` (451), is PAT-denied, audits `ENVIRONMENT_UPDATE`.
+Self-hosted PUT writes every workspace (env rows by priority + `organizations.environment_editing_enabled`); cloud only its own.
+Real PUT is EE (`ee/app-environments/service.ts`); CE throws 501. Declared above `GET /:id`. After writing, `clearMemo()` so the
+response sees the saved setup. New workspaces: `seedOrgEnvironmentsAndDefaultBranch` copies the oldest workspace on licensed
+self-hosted, else Production only. Builders get the editable env (not Development) on editable apps (`ee/ability/app-permissions.util.ts`).
 
 ## Related modules
 

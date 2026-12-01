@@ -166,7 +166,7 @@ describe('AppEnvironmentUtilService effective environment setup', () => {
   describe('memoisation', () => {
     it('issues no query on a second resolver call within the same request', async () => {
       const findSpy = jest.fn().mockResolvedValue([devEnv, stagingEnv, prodEnv]);
-      const manager = { find: findSpy } as unknown as EntityManager;
+      const manager = { find: findSpy, findOne: jest.fn().mockResolvedValue(null) } as unknown as EntityManager;
       const service = new AppEnvironmentUtilService(licenseTermsService(true));
 
       await inRequest(async () => {
@@ -179,7 +179,7 @@ describe('AppEnvironmentUtilService effective environment setup', () => {
 
     it('queries again outside of a request context, since there is nothing to memoise into', async () => {
       const findSpy = jest.fn().mockResolvedValue([devEnv, stagingEnv, prodEnv]);
-      const manager = { find: findSpy } as unknown as EntityManager;
+      const manager = { find: findSpy, findOne: jest.fn().mockResolvedValue(null) } as unknown as EntityManager;
       const service = new AppEnvironmentUtilService(licenseTermsService(true));
 
       await service.getEffectiveSetup(organizationId, manager);

@@ -1,4 +1,17 @@
-import { Controller, Get, UseGuards, Post, Put, Delete, Param, Body, Query, Req } from '@nestjs/common';
+import {
+  ClassSerializerInterceptor,
+  Controller,
+  Get,
+  UseGuards,
+  UseInterceptors,
+  Post,
+  Put,
+  Delete,
+  Param,
+  Body,
+  Query,
+  Req,
+} from '@nestjs/common';
 import { decamelizeKeys } from 'humps';
 import { JwtAuthGuard } from '@modules/session/guards/jwt-auth.guard';
 import { User, UserEntity } from '@modules/app/decorators/user.decorator';
@@ -13,6 +26,7 @@ import { FeatureAbilityGuard } from './ability/guard';
 import { FEATURE_KEY } from './constants';
 import { MODULES } from '@modules/app/constants/modules';
 import { PublicAppEnvironmentGuard } from './guards/public_app_environment.guard';
+import { EnvironmentSetupResponseDto, UpdateEnvironmentSetupDto } from './dto/update-setup.dto';
 
 @Controller('app-environments')
 @InitModule(MODULES.APP_ENVIRONMENTS)
@@ -95,6 +109,25 @@ export class AppEnvironmentsController implements IAppEnvironmentsController {
   @InitFeature(FEATURE_KEY.DELETE)
   async delete(@User() user, @Param('id') id: string, @Param('versionId') versionId: string): Promise<any> {
     throw new NotFoundException();
+  }
+
+  @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
+  @UseInterceptors(ClassSerializerInterceptor)
+  @InitFeature(FEATURE_KEY.GET_SETUP)
+  @Get('setup')
+  async getSetup(@User() user: UserEntity): Promise<EnvironmentSetupResponseDto> {
+    return await this.appEnvironmentServices.getSetup(user.organizationId);
+  }
+
+  @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
+  @UseInterceptors(ClassSerializerInterceptor)
+  @InitFeature(FEATURE_KEY.UPDATE_SETUP)
+  @Put('setup')
+  async updateSetup(
+    @User() user: UserEntity,
+    @Body() updateEnvironmentSetupDto: UpdateEnvironmentSetupDto
+  ): Promise<EnvironmentSetupResponseDto> {
+    return await this.appEnvironmentServices.updateSetup(user, updateEnvironmentSetupDto);
   }
 
   @UseGuards(PublicAppEnvironmentGuard, FeatureAbilityGuard)

@@ -10,6 +10,7 @@ import { FEATURE_KEY as LIBRARY_FEATURE } from '@modules/custom-component-librar
 import { FEATURE_KEY as APP_FEATURE } from '@modules/apps/constants';
 import { FEATURE_KEY as DATA_QUERY_FOLDER_FEATURE } from '@modules/data-query-folders/constants';
 import { FEATURE_KEY as APP_SECURITY_FEATURE } from '@modules/app-security/constants';
+import { FEATURE_KEY as APP_ENVIRONMENT_FEATURE } from '@modules/app-environments/constants';
 
 /**
  * What a WORKSPACE personal access token may reach.
@@ -268,6 +269,8 @@ export const PAT_DENIED_FEATURES: Partial<Record<MODULES, ReadonlySet<string>>> 
   [MODULES.APP_SECURITY]: new Set<string>([APP_SECURITY_FEATURE.OVERRIDE_GATE]),
   // Approving a review, and releasing without one. Review reads, comments and the rest stay available.
   [MODULES.VERSION]: new Set<string>([VERSION_FEATURE.REVIEW_APPROVE, VERSION_FEATURE.REVIEW_OVERRIDE]),
+  // Which environments are enabled, and whether editing is allowed.
+  [MODULES.APP_ENVIRONMENTS]: new Set<string>([APP_ENVIRONMENT_FEATURE.UPDATE_SETUP]),
 };
 
 /** Which bundle a module belongs to, for the denial message. Undefined if unassigned. */

@@ -65,6 +65,9 @@ export class Organization extends BaseEntity {
   })
   status: string;
 
+  @Column({ name: 'environment_editing_enabled', default: true })
+  environmentEditingEnabled: boolean;
+
   @CreateDateColumn({ default: () => 'now()', name: 'created_at' })
   createdAt: Date;
 

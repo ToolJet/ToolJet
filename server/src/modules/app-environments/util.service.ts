@@ -5,6 +5,7 @@ import { dbTransactionWrap, getConnectionInstance } from 'src/helpers/database.h
 import { EffectiveEnvironment, EffectiveEnvironmentSetup, IAppEnvironmentUtilService } from './interfaces/IUtilService';
 import { AppVersion, AppVersionType } from '@entities/app_version.entity';
 import { App } from '@entities/app.entity';
+import { Organization } from '@entities/organization.entity';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { FindOneOptions } from 'typeorm';
 import { LICENSE_FIELD } from '@modules/licensing/constants';
@@ -88,6 +89,11 @@ export class AppEnvironmentUtilService implements IAppEnvironmentUtilService {
     const ctx = RequestContext.currentContext;
     const memo = ctx?.res?.locals?.[ENV_MEMO_KEY] as Record<string, unknown> | undefined;
     return memo?.[key] as T | undefined;
+  }
+
+  /** Drops this request's memoised environment reads, so reads after a setup change see the saved setup. */
+  clearMemo(): void {
+    if (RequestContext.currentContext) RequestContext.setLocals(ENV_MEMO_KEY, {});
   }
 
   #setMemo<T>(key: string, value: T): void {
@@ -284,8 +290,11 @@ export class AppEnvironmentUtilService implements IAppEnvironmentUtilService {
       isDefault: env.isDefault,
       enabled: env.enabled,
     }));
-    // organizations.environment_editing_enabled is added in Task 4; until then editing is always on.
-    const editingEnabled = true;
+    const organization = await m.findOne(Organization, {
+      where: { id: organizationId },
+      select: ['id', 'environmentEditingEnabled'],
+    });
+    const editingEnabled = organization?.environmentEditingEnabled ?? true;
     const firstEnabled = envs.filter((env) => env.enabled).sort((a, b) => a.priority - b.priority)[0];
     const setup: EffectiveEnvironmentSetup = {
       envs,

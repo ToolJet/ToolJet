@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, NotImplementedException } from '@nestjs/common';
 import { AppEnvironment } from 'src/entities/app_environments.entity';
 import { EntityManager, FindOneOptions, In } from 'typeorm';
 import { AppVersion, AppVersionType } from 'src/entities/app_version.entity';
@@ -10,6 +10,29 @@ import { IAppEnvironmentResponse } from './interfaces/IAppEnvironmentResponse';
 import { AppEnvironmentUtilService } from './util.service';
 import { LicenseTermsService } from '@modules/licensing/interfaces/IService';
 import { LICENSE_FIELD } from '@modules/licensing/constants';
+import { Organization } from '@entities/organization.entity';
+import {
+  EffectiveEnvironmentSetupResponseDto,
+  EnvironmentSetupEnvironmentResponseDto,
+  EnvironmentSetupResponseDto,
+  StoredEnvironmentSetupResponseDto,
+  UpdateEnvironmentSetupDto,
+} from './dto/update-setup.dto';
+
+const toEnvironmentResponse = (env: {
+  id: string;
+  name: string;
+  priority: number;
+  isDefault: boolean;
+  enabled: boolean;
+}): EnvironmentSetupEnvironmentResponseDto =>
+  Object.assign(new EnvironmentSetupEnvironmentResponseDto(), {
+    id: env.id,
+    name: env.name,
+    priority: env.priority,
+    isDefault: env.isDefault,
+    enabled: env.enabled,
+  });
 
 @Injectable()
 export class AppEnvironmentService implements IAppEnvironmentService {
@@ -289,5 +312,36 @@ export class AppEnvironmentService implements IAppEnvironmentService {
 
   async getVersion(id: string): Promise<any> {
     throw new Error('Method not implemented.');
+  }
+
+  async getSetup(organizationId: string, manager?: EntityManager): Promise<EnvironmentSetupResponseDto> {
+    return await dbTransactionWrap(async (manager: EntityManager) => {
+      const rows = await manager.find(AppEnvironment, { where: { organizationId }, order: { priority: 'ASC' } });
+      const organization = await manager.findOneOrFail(Organization, {
+        where: { id: organizationId },
+        select: ['id', 'environmentEditingEnabled'],
+      });
+      const effective = await this.appEnvironmentUtilService.getEffectiveSetup(organizationId, manager);
+
+      return Object.assign(new EnvironmentSetupResponseDto(), {
+        licensed: effective.licensed,
+        stored: Object.assign(new StoredEnvironmentSetupResponseDto(), {
+          editingEnabled: organization.environmentEditingEnabled,
+          environments: rows.map(toEnvironmentResponse),
+        }),
+        effective: Object.assign(new EffectiveEnvironmentSetupResponseDto(), {
+          editingEnabled: effective.editingEnabled,
+          editableEnvironmentId: effective.editableEnvId,
+          environments: effective.envs.map(toEnvironmentResponse),
+        }),
+      });
+    }, manager);
+  }
+
+  async updateSetup(
+    user: any,
+    updateEnvironmentSetupDto: UpdateEnvironmentSetupDto
+  ): Promise<EnvironmentSetupResponseDto> {
+    throw new NotImplementedException();
   }
 }

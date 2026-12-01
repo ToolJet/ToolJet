@@ -153,6 +153,7 @@
   "data | appEnvironments | GET_ALL | GET | /app-environments | version=(default) | src/modules/app-environments/controller.ts | AppEnvironmentsController.index",
   "data | appEnvironments | GET_BY_ID | GET | /app-environments/:id | version=(default) | src/modules/app-environments/controller.ts | AppEnvironmentsController.getEnvironmentById",
   "data | appEnvironments | GET_DEFAULT | GET | /app-environments/default | version=(default) | src/modules/app-environments/controller.ts | AppEnvironmentsController.getDefaultEnvironment",
+  "data | appEnvironments | GET_SETUP | GET | /app-environments/setup | version=(default) | src/modules/app-environments/controller.ts | AppEnvironmentsController.getSetup",
   "data | appEnvironments | GET_VERSIONS_BY_ENVIRONMENT | GET | /app-environments/:id/versions | version=(default) | src/modules/app-environments/controller.ts | AppEnvironmentsController.getVersionsByEnvironment",
   "data | appEnvironments | INIT | GET | /app-environments/init | version=(default) | src/modules/app-environments/controller.ts | AppEnvironmentsController.init",
   "data | appEnvironments | POST_ACTION | POST | /app-environments/post-action/:action | version=(default) | src/modules/app-environments/controller.ts | AppEnvironmentsController.environmentActions",
