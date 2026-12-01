@@ -48,6 +48,8 @@ Query results can be transformed using transformations. Read our transformations
 
 Reads the content of a file from GCS.
 
+The content is returned in `Body`. Text files (and files whose bytes are valid UTF-8 when the content type is missing or `application/octet-stream`) come back as a UTF-8 string with `BodyEncoding: "utf-8"`; anything else, such as PDFs and images, comes back as base64 with `BodyEncoding: "base64"`. Binary files over 25 MB are rejected; use a signed URL instead.
+
 #### Required Parameter
 - **Bucket**
 - **File Name**
