@@ -95,6 +95,8 @@ export interface AgentRunContext<TLog = unknown, TTerminationRegistry = unknown>
   modelOverride?: AgentModelOverride | null;
   /** Keyed by tool node id on the workflow definition. When set, a tool missing from it is stubbed. */
   toolOverrides?: Record<string, AgentToolOverride> | null;
+  /** Stops the model call when it fires, like the step deadline of a recorded run (used by evals). */
+  abortSignal?: AbortSignal | null;
 }
 
 /** One thing the agent did: a tool call, its final answer, or a retry to fix output that failed the schema. */
