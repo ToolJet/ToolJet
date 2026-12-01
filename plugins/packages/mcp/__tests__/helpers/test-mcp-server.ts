@@ -29,10 +29,22 @@ export const TOOLS = [
 ];
 const PAGE_SIZE = 5;
 
+// Server-side waits end when the request is cancelled or its connection closes, so no timer outlives a test.
+const waitOrAbort = (ms: number, signal: AbortSignal): Promise<void> =>
+  new Promise<void>((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    signal.addEventListener('abort', done);
+  });
+
 function buildServer(listDelayMs = 0): Server {
   const server = new Server({ name: 'tooljet-test', version: '1.0.0' }, { capabilities: { tools: {} } });
-  server.setRequestHandler(ListToolsRequestSchema, async (request) => {
-    if (listDelayMs) await new Promise((resolve) => setTimeout(resolve, listDelayMs));
+  server.setRequestHandler(ListToolsRequestSchema, async (request, extra) => {
+    if (listDelayMs) await waitOrAbort(listDelayMs, extra.signal);
     const start = request.params?.cursor ? Number(request.params.cursor) : 0;
     const next = start + PAGE_SIZE < TOOLS.length ? String(start + PAGE_SIZE) : undefined;
     return { tools: TOOLS.slice(start, start + PAGE_SIZE), ...(next ? { nextCursor: next } : {}) };
@@ -62,13 +74,7 @@ function buildServer(listDelayMs = 0): Server {
       case 'bad_params':
         throw new McpError(ErrorCode.InvalidParams, 'id must be a number');
       case 'slow':
-        await new Promise<void>((resolve) => {
-          const timer = setTimeout(resolve, 5_000);
-          extra.signal.addEventListener('abort', () => {
-            clearTimeout(timer);
-            resolve();
-          });
-        });
+        await waitOrAbort(5_000, extra.signal);
         return { content: [] };
       case 'big':
         return { content: [{ type: 'text', text: 'x'.repeat(200_000) }] };

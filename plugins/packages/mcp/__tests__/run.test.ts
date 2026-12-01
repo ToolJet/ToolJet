@@ -2,8 +2,8 @@
  * @jest-environment ./packages/mcp/__tests__/helpers/node-web-environment.js
  */
 import Mcp from '../lib';
-import { isMissingToolMessage } from '../lib/errors';
-import { StreamableHTTPClientTransport } from '../lib/sdk';
+import { isMissingToolMessage, toQueryError } from '../lib/errors';
+import { ErrorCode, McpError, StreamableHTTPClientTransport } from '../lib/sdk';
 import { allowLoopback, clearSsrf } from './helpers/ssrf';
 import { startTestMcpServer, TestMcpServer, TOOLS } from './helpers/test-mcp-server';
 
@@ -119,5 +119,28 @@ describe('isMissingToolMessage', () => {
   it("should not treat a tool's own not-found text as a missing tool", () => {
     expect(isMissingToolMessage('search: page not found', 'search')).toBe(false);
     expect(isMissingToolMessage('Tool axb not found', 'a.b')).toBe(false);
+  });
+
+  it('should only count unknown-tool wording that names this tool', () => {
+    expect(isMissingToolMessage('No such tool "retired_tool"', 'retired_tool')).toBe(true);
+    expect(isMissingToolMessage('Unknown tool: child_tool', 'proxy')).toBe(false);
+    expect(isMissingToolMessage('Unknown tool: proxy_v2', 'proxy')).toBe(false);
+    expect(isMissingToolMessage('no such tool', 'proxy')).toBe(false);
+  });
+});
+
+describe('toQueryError for cancellation', () => {
+  const context = { url: 'https://mcp.example.com/mcp', phase: 'call' as const, toolName: 'orders' };
+
+  it('should treat only the SDK cancellation as a cancelled query', () => {
+    expect(
+      toQueryError(new McpError(ErrorCode.RequestTimeout, 'AbortError: This operation was aborted'), context).message
+    ).toBe('The query was cancelled');
+  });
+
+  it('should keep a server error that merely mentions cancelling', () => {
+    expect(toQueryError(new McpError(ErrorCode.InvalidParams, 'Order 12 was cancelled'), context).message).toBe(
+      'Order 12 was cancelled (MCP error -32602)'
+    );
   });
 });

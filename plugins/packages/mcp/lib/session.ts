@@ -61,14 +61,16 @@ const parseServerUrl = (raw: string): URL => {
   throw new QueryError('Enter a valid http or https MCP server URL', 'Enter a valid http or https MCP server URL', {});
 };
 
+const URL_CREDENTIALS_MESSAGE =
+  'Remove the username and password from the server URL; use a bearer token or custom headers instead';
+
 export async function openSession(
   sourceOptions: SourceOptions,
   options: { signal?: AbortSignal; maxResponseBytes?: number }
 ): Promise<McpSession> {
   const url = parseServerUrl(sourceOptions.url);
-  // fetch refuses URLs with userinfo and its error quotes the URL, so credentials in the URL are never sent.
-  url.username = '';
-  url.password = '';
+  // fetch can't send credentials from the URL, and its error would quote them; say so plainly instead.
+  if (url.username || url.password) throw new QueryError(URL_CREDENTIALS_MESSAGE, URL_CREDENTIALS_MESSAGE, {});
   const { fetch, exceeded } = createMcpFetch({ maxResponseBytes: options.maxResponseBytes });
   const requestInit = { headers: requestHeaders(sourceOptions) };
 

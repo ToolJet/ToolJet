@@ -28,15 +28,23 @@ export const missingToolMessage = (toolName: string): string =>
 
 const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** Only tool-specific wording counts: a tool's own "page not found" must not read as "tool is gone". */
-export const isMissingToolMessage = (message: string, toolName: string): boolean =>
-  /\bunknown tool\b/i.test(message) ||
-  /\bno such tool\b/i.test(message) ||
-  new RegExp(`\\btool\\s+["'\`]?${escapeRegExp(toolName)}["'\`]?\\s+(not found|disabled)`, 'i').test(message);
+/**
+ * Only wording that names this tool counts: a tool's own "page not found", or a proxy tool's
+ * "Unknown tool: <other>", must not read as "this tool is gone".
+ */
+export const isMissingToolMessage = (message: string, toolName: string): boolean => {
+  const name = `["'\`]?${escapeRegExp(toolName)}["'\`]?`;
+  return (
+    new RegExp(`\\b(unknown tool|no such tool)\\s*:?\\s*${name}(?![\\w.-])`, 'i').test(message) ||
+    new RegExp(`\\btool\\s+${name}\\s+(not found|disabled)`, 'i').test(message)
+  );
+};
 
+// The SDK reports a cancelled request as McpError(RequestTimeout, "AbortError: …"); other McpErrors that
+// mention "cancelled" are the server's own messages and must reach the user unchanged.
 const isAbort = (error: unknown): boolean =>
   (error as { name?: string })?.name === 'AbortError' ||
-  (error instanceof McpError && /cancel|abort/i.test(error.message));
+  (error instanceof McpError && error.code === ErrorCode.RequestTimeout && /cancel|abort/i.test(error.message));
 
 export const LIST_TIMEOUT_MESSAGE = 'The MCP server did not list its tools in time';
 

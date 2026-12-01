@@ -112,15 +112,26 @@ describe('testConnection', () => {
     });
   });
 
-  it('should not echo credentials from the URL when it is not an MCP server', async () => {
-    const url = open.url('/not-mcp').replace('http://', 'http://user:pass@') + '?api_key=secret#frag';
+  it('should not echo the query string or fragment when the URL is not an MCP server', async () => {
+    const url = `${open.url('/not-mcp')}?api_key=secret#frag`;
     const result = await service.testConnection({ url, auth_type: 'none' });
     expect(result).toEqual({
       status: 'failed',
       message: `${open.url('/not-mcp')} doesn't look like an MCP server (no Streamable HTTP or SSE endpoint)`,
     });
     const text = JSON.stringify(result);
-    for (const leaked of ['api_key', 'secret', 'user:pass', 'frag']) expect(text).not.toContain(leaked);
+    for (const leaked of ['api_key', 'secret', 'frag']) expect(text).not.toContain(leaked);
+  });
+
+  it('should refuse a URL with a username or password before connecting', async () => {
+    const url = open.url('/mcp').replace('http://', 'http://user:s3cret@');
+    const result = await service.testConnection({ url, auth_type: 'none' });
+    expect(result).toEqual({
+      status: 'failed',
+      message: 'Remove the username and password from the server URL; use a bearer token or custom headers instead',
+    });
+    expect(JSON.stringify(result)).not.toContain('s3cret');
+    expect(open.requests).toHaveLength(0);
   });
 
   it('should name only the header when a bearer token has an invalid character', async () => {
