@@ -49,7 +49,7 @@ export default function AppCRUDActionDialog({ open, defaultAppType, limits }) {
 
   const appType = appDetails?.type ?? defaultAppType;
   const appTypeDisplayName = appTypeToDisplayNameMapping[appType];
-  const showBuildModeToggle = appType === 'front-end' && hasCodeModeAccess;
+  const showBuildModeToggle = appType === 'front-end' && actionType === 'create' && hasCodeModeAccess;
 
   const { data: templateDependentPlugins } = useFetchTemplateDependentPlugins(
     actionType === 'create-from-template' && appDetails?.id
