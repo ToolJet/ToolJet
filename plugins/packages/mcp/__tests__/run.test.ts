@@ -4,6 +4,7 @@
 import Mcp from '../lib';
 import { isMissingToolMessage, toQueryError } from '../lib/errors';
 import { ErrorCode, McpError, StreamableHTTPClientTransport } from '../lib/sdk';
+import { encodeSavedTool } from '../lib/saved-tool';
 import { allowLoopback, clearSsrf } from './helpers/ssrf';
 import { startTestMcpServer, TestMcpServer, TOOLS } from './helpers/test-mcp-server';
 
@@ -16,7 +17,7 @@ const saved = (name: string) => {
 };
 const source = () => ({ url: server.url('/mcp'), auth_type: 'none' as const });
 const call = (name: string, args?: Record<string, unknown>, context?: Record<string, unknown>) =>
-  service.run(source(), { tool: saved(name), arguments: args }, 'ds-1', undefined, context);
+  service.run(source(), { savedTool: encodeSavedTool(saved(name)), arguments: args }, 'ds-1', undefined, context);
 
 beforeAll(async () => {
   server = await startTestMcpServer();
@@ -63,6 +64,12 @@ describe('run', () => {
 
   it('should ask for a tool when none is chosen', async () => {
     await expect(service.run(source(), {})).rejects.toThrow('Choose a tool for this query');
+  });
+
+  it('should ask for the tool again when the saved copy is unreadable', async () => {
+    await expect(service.run(source(), { savedTool: 'not base64 !!' })).rejects.toThrow(
+      "The saved tool can't be read. Choose the tool again in the query."
+    );
   });
 
   it('should stop when the query is cancelled', async () => {

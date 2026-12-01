@@ -8,6 +8,7 @@ import {
 import { openSession, McpSession } from './session';
 import { isMissingToolMessage, McpPhase, missingToolMessage, toQueryError } from './errors';
 import { prepareArguments } from './arguments';
+import { decodeSavedTool } from './saved-tool';
 import { CallToolResultLike, mapToolResult, toolErrorText } from './result';
 import { JsonSchema, ListedTool, QueryOptions, SourceOptions } from './types';
 
@@ -24,9 +25,13 @@ export default class Mcp implements QueryService {
     _dataSourceUpdatedAt?: string,
     context?: { signal?: AbortSignal; maxResponseBytes?: number }
   ): Promise<QueryResult> {
-    const tool = queryOptions?.tool;
-    if (!tool?.name) {
+    if (!queryOptions?.savedTool) {
       throw new QueryError('Choose a tool for this query', 'Choose a tool for this query', {});
+    }
+    const tool = decodeSavedTool(queryOptions.savedTool);
+    if (!tool) {
+      const message = "The saved tool can't be read. Choose the tool again in the query.";
+      throw new QueryError(message, message, {});
     }
     const args = prepareArguments(queryOptions.arguments, tool.inputSchema);
 
