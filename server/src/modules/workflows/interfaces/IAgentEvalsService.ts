@@ -1,4 +1,5 @@
 import { User } from '@entities/user.entity';
+import { UserPermissions } from '@modules/ability/types';
 import {
   AgentEvalCaseDto,
   AgentEvalCaseListResponseDto,
@@ -13,16 +14,27 @@ import {
   UpdateAgentEvalSuiteDto,
 } from '../dto/agent-evals.dto';
 
+/** Who is calling: the session user and the permissions resolved for the request by the ability guard. */
+export interface AgentEvalCaller {
+  user: User;
+  permissions: UserPermissions;
+}
+
 export interface IAgentEvalsService {
-  list(organizationId: string): Promise<AgentEvalSuiteListResponseDto>;
-  get(organizationId: string, id: string): Promise<AgentEvalSuiteDto>;
-  create(user: User, dto: CreateAgentEvalSuiteDto): Promise<AgentEvalSuiteDto>;
-  update(user: User, id: string, dto: UpdateAgentEvalSuiteDto): Promise<AgentEvalSuiteDto>;
-  remove(organizationId: string, id: string): Promise<void>;
-  target(organizationId: string, id: string): Promise<AgentEvalTargetDto>;
-  listCases(organizationId: string, id: string): Promise<AgentEvalCaseListResponseDto>;
-  createCase(user: User, id: string, dto: CreateAgentEvalCaseDto): Promise<AgentEvalCaseDto>;
-  updateCase(user: User, id: string, caseId: string, dto: UpdateAgentEvalCaseDto): Promise<AgentEvalCaseDto>;
-  removeCase(organizationId: string, id: string, caseId: string): Promise<void>;
-  importCases(user: User, id: string, dto: ImportAgentEvalCasesDto): Promise<AgentEvalImportResponseDto>;
+  list(caller: AgentEvalCaller): Promise<AgentEvalSuiteListResponseDto>;
+  get(caller: AgentEvalCaller, id: string): Promise<AgentEvalSuiteDto>;
+  create(caller: AgentEvalCaller, dto: CreateAgentEvalSuiteDto): Promise<AgentEvalSuiteDto>;
+  update(caller: AgentEvalCaller, id: string, dto: UpdateAgentEvalSuiteDto): Promise<AgentEvalSuiteDto>;
+  remove(caller: AgentEvalCaller, id: string): Promise<void>;
+  target(caller: AgentEvalCaller, id: string): Promise<AgentEvalTargetDto>;
+  listCases(caller: AgentEvalCaller, id: string): Promise<AgentEvalCaseListResponseDto>;
+  createCase(caller: AgentEvalCaller, id: string, dto: CreateAgentEvalCaseDto): Promise<AgentEvalCaseDto>;
+  updateCase(
+    caller: AgentEvalCaller,
+    id: string,
+    caseId: string,
+    dto: UpdateAgentEvalCaseDto
+  ): Promise<AgentEvalCaseDto>;
+  removeCase(caller: AgentEvalCaller, id: string, caseId: string): Promise<void>;
+  importCases(caller: AgentEvalCaller, id: string, dto: ImportAgentEvalCasesDto): Promise<AgentEvalImportResponseDto>;
 }

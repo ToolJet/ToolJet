@@ -21,6 +21,8 @@ import { JwtAuthGuard } from '@modules/session/guards/jwt-auth.guard';
 import { FeatureAbilityGuard } from '../ability/app/guard';
 import { User } from '@modules/app/decorators/user.decorator';
 import { User as UserEntity } from '@entities/user.entity';
+import { UserPermissionsDecorator } from '@modules/app/decorators/user-permission.decorator';
+import { UserPermissions } from '@modules/ability/types';
 import {
   AgentEvalCaseDto,
   AgentEvalCaseListResponseDto,
@@ -43,21 +45,32 @@ export class AgentEvalsController {
   @InitFeature(FEATURE_KEY.AGENT_EVALS)
   @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
   @Get()
-  async list(@User() user: UserEntity): Promise<AgentEvalSuiteListResponseDto> {
+  async list(
+    @User() user: UserEntity,
+    @UserPermissionsDecorator() permissions: UserPermissions
+  ): Promise<AgentEvalSuiteListResponseDto> {
     throw new NotImplementedException();
   }
 
   @InitFeature(FEATURE_KEY.AGENT_EVALS)
   @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
   @Post()
-  async create(@User() user: UserEntity, @Body() dto: CreateAgentEvalSuiteDto): Promise<AgentEvalSuiteDto> {
+  async create(
+    @User() user: UserEntity,
+    @UserPermissionsDecorator() permissions: UserPermissions,
+    @Body() dto: CreateAgentEvalSuiteDto
+  ): Promise<AgentEvalSuiteDto> {
     throw new NotImplementedException();
   }
 
   @InitFeature(FEATURE_KEY.AGENT_EVALS)
   @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
   @Get(':id/target')
-  async target(@User() user: UserEntity, @Param('id', ParseUUIDPipe) id: string): Promise<AgentEvalTargetDto> {
+  async target(
+    @User() user: UserEntity,
+    @UserPermissionsDecorator() permissions: UserPermissions,
+    @Param('id', ParseUUIDPipe) id: string
+  ): Promise<AgentEvalTargetDto> {
     throw new NotImplementedException();
   }
 
@@ -66,6 +79,7 @@ export class AgentEvalsController {
   @Get(':id/cases')
   async listCases(
     @User() user: UserEntity,
+    @UserPermissionsDecorator() permissions: UserPermissions,
     @Param('id', ParseUUIDPipe) id: string
   ): Promise<AgentEvalCaseListResponseDto> {
     throw new NotImplementedException();
@@ -76,6 +90,7 @@ export class AgentEvalsController {
   @Post(':id/cases/import')
   async importCases(
     @User() user: UserEntity,
+    @UserPermissionsDecorator() permissions: UserPermissions,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ImportAgentEvalCasesDto,
     @Res({ passthrough: true }) res: Response
@@ -88,6 +103,7 @@ export class AgentEvalsController {
   @Post(':id/cases')
   async createCase(
     @User() user: UserEntity,
+    @UserPermissionsDecorator() permissions: UserPermissions,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: CreateAgentEvalCaseDto
   ): Promise<AgentEvalCaseDto> {
@@ -99,6 +115,7 @@ export class AgentEvalsController {
   @Patch(':id/cases/:caseId')
   async updateCase(
     @User() user: UserEntity,
+    @UserPermissionsDecorator() permissions: UserPermissions,
     @Param('id', ParseUUIDPipe) id: string,
     @Param('caseId', ParseUUIDPipe) caseId: string,
     @Body() dto: UpdateAgentEvalCaseDto
@@ -112,6 +129,7 @@ export class AgentEvalsController {
   @HttpCode(204)
   async removeCase(
     @User() user: UserEntity,
+    @UserPermissionsDecorator() permissions: UserPermissions,
     @Param('id', ParseUUIDPipe) id: string,
     @Param('caseId', ParseUUIDPipe) caseId: string
   ): Promise<void> {
@@ -121,7 +139,11 @@ export class AgentEvalsController {
   @InitFeature(FEATURE_KEY.AGENT_EVALS)
   @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
   @Get(':id')
-  async get(@User() user: UserEntity, @Param('id', ParseUUIDPipe) id: string): Promise<AgentEvalSuiteDto> {
+  async get(
+    @User() user: UserEntity,
+    @UserPermissionsDecorator() permissions: UserPermissions,
+    @Param('id', ParseUUIDPipe) id: string
+  ): Promise<AgentEvalSuiteDto> {
     throw new NotImplementedException();
   }
 
@@ -130,6 +152,7 @@ export class AgentEvalsController {
   @Patch(':id')
   async update(
     @User() user: UserEntity,
+    @UserPermissionsDecorator() permissions: UserPermissions,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateAgentEvalSuiteDto
   ): Promise<AgentEvalSuiteDto> {
@@ -140,7 +163,11 @@ export class AgentEvalsController {
   @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
   @Delete(':id')
   @HttpCode(204)
-  async remove(@User() user: UserEntity, @Param('id', ParseUUIDPipe) id: string): Promise<void> {
+  async remove(
+    @User() user: UserEntity,
+    @UserPermissionsDecorator() permissions: UserPermissions,
+    @Param('id', ParseUUIDPipe) id: string
+  ): Promise<void> {
     throw new NotImplementedException();
   }
 }

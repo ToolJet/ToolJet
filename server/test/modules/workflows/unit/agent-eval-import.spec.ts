@@ -101,3 +101,20 @@ describe('parseEvalImport prototype columns', () => {
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
   });
 });
+
+describe('parseEvalImport (csv blank lines)', () => {
+  it('skips blank lines but keeps counting them, so a bad row reports its line in the file', async () => {
+    await expect(parseEvalImport('csv', 'name,input.a\nGood,1\n\n,2\n')).resolves.toEqual({
+      cases: [{ name: 'Good', input: { a: 1 }, expected: {} }],
+      errors: [{ row: 3, message: 'name must be 1 to 200 characters' }],
+    });
+  });
+});
+
+describe('parseEvalImport (json prototype keys in input)', () => {
+  it('reports a prototype key nested in a row input', async () => {
+    await expect(
+      parseEvalImport('json', '[{"name":"x","input":{"a":{"__proto__":{"x":1}}},"expected":{}}]')
+    ).resolves.toEqual({ cases: [], errors: [{ row: 1, message: 'input: "a.__proto__" is not allowed' }] });
+  });
+});

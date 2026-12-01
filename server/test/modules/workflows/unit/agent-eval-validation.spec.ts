@@ -80,3 +80,35 @@ describe('validateExpected prototype keys', () => {
     ]);
   });
 });
+
+describe('validateCaseInput prototype keys', () => {
+  it('rejects a prototype key at any depth with its path', () => {
+    expect(validateCaseInput(JSON.parse('{"a":{"__proto__":{"x":1}}}'))).toEqual([
+      'input: "a.__proto__" is not allowed',
+    ]);
+    expect(validateCaseInput({ list: [{ constructor: 1 }] })).toEqual(['input: "list.0.constructor" is not allowed']);
+    expect(validateCaseInput({ prototype: 1 })).toEqual(['input: "prototype" is not allowed']);
+  });
+});
+
+describe('size caps across a whole value', () => {
+  it('caps expected at 200 KB in total', () => {
+    expect(validateExpected({ a: { rule: 'exact', value: 'x'.repeat(204_800) } })).toEqual([
+      'expected must be at most 200 KB',
+    ]);
+    expect(validateExpected({ a: { rule: 'oneOf', values: ['x'.repeat(204_800)] } })).toEqual([
+      'expected must be at most 200 KB',
+    ]);
+  });
+
+  it('caps the tool settings at 200 KB in total, only once every entry passes', () => {
+    const half = { mode: 'stub', result: 'x'.repeat(110_000) };
+    expect(validateToolSettings({ n1: half, n2: half }, 'tools')).toEqual(['tools must be at most 200 KB in total']);
+    expect(validateToolSettings({ n1: { result: half.result }, n2: { result: half.result } }, 'stubs')).toEqual([
+      'stubs must be at most 200 KB in total',
+    ]);
+    expect(validateToolSettings({ n1: { mode: 'stub', result: 'x'.repeat(204_800) } }, 'tools')).toEqual([
+      'tools.n1: result is larger than 200 KB',
+    ]);
+  });
+});

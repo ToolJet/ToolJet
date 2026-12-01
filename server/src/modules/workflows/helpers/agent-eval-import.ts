@@ -51,10 +51,13 @@ const setPath = (target: Record<string, unknown>, path: string[], value: unknown
   node[path[path.length - 1]] = value;
 };
 
+const isBlankRow = (cells: string[]) => cells.every((cell) => cell === '');
+
+// Blank lines are kept (ignoreEmpty would drop them) so row numbers match the lines of the file.
 const readCsv = (text: string): Promise<string[][]> =>
   new Promise((resolve, reject) => {
     const rows: string[][] = [];
-    parseString(text, { headers: false, ignoreEmpty: true, trim: true })
+    parseString(text, { headers: false, ignoreEmpty: false, trim: true })
       .on('error', reject)
       .on('data', (row: string[]) => rows.push(row))
       .on('end', () => resolve(rows));
@@ -78,7 +81,10 @@ export async function parseEvalImport(format: 'json' | 'csv', text: string): Pro
     } catch {
       return { cases: [], errors: [{ row: 0, message: 'The file is not valid CSV' }] };
     }
-    const [header = [], ...body] = rows;
+    // The header is the first non-blank row; data rows are numbered from the line after it, blank ones included.
+    const headerIndex = rows.findIndex((cells) => !isBlankRow(cells));
+    const header = headerIndex === -1 ? [] : rows[headerIndex];
+    const body = headerIndex === -1 ? [] : rows.slice(headerIndex + 1);
     if (!header.includes('name')) return { cases: [], errors: [{ row: 0, message: 'The CSV needs a name column' }] };
     const forbidden = header.find(
       (column) =>
@@ -88,6 +94,7 @@ export async function parseEvalImport(format: 'json' | 'csv', text: string): Pro
     if (forbidden !== undefined)
       return { cases: [], errors: [{ row: 0, message: `Column "${forbidden}" is not allowed` }] };
     body.forEach((cells, i) => {
+      if (isBlankRow(cells)) return;
       const raw: { name?: unknown; input: Record<string, unknown>; expected: Record<string, unknown> } = {
         input: {},
         expected: {},

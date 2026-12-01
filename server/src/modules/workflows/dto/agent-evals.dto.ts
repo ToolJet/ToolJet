@@ -10,6 +10,7 @@ import {
   IsUUID,
   MaxLength,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import type { AgentEvalJudge, AgentEvalToolSetting } from '@entities/agent_eval_suite.entity';
@@ -20,6 +21,9 @@ export const AGENT_EVAL_CASE_NAME_MAX = 200;
 export const AGENT_EVAL_IMPORT_TEXT_MAX = 2_000_000;
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
+
+// Like @IsOptional, but only for a missing field: an explicit null still has to pass the field's checks (400).
+const IsOmittable = () => ValidateIf((_: unknown, value: unknown) => value !== undefined);
 
 export class AgentEvalJudgeDto {
   @IsUUID()
@@ -52,24 +56,24 @@ export class CreateAgentEvalSuiteDto {
   judge?: AgentEvalJudge | null;
 
   // Deep validation (mode, result size) lives in validateToolSettings.
-  @IsOptional()
+  @IsOmittable()
   @IsObject()
   tools?: Record<string, AgentEvalToolSetting>;
 }
 
 export class UpdateAgentEvalSuiteDto {
-  @IsOptional()
+  @IsOmittable()
   @Transform(trim)
   @IsString()
   @IsNotEmpty()
   @MaxLength(AGENT_EVAL_SUITE_NAME_MAX)
   name?: string;
 
-  @IsOptional()
+  @IsOmittable()
   @IsUUID()
   workflowId?: string;
 
-  @IsOptional()
+  @IsOmittable()
   @IsString()
   @IsNotEmpty()
   @MaxLength(255)
@@ -80,7 +84,7 @@ export class UpdateAgentEvalSuiteDto {
   @Type(() => AgentEvalJudgeDto)
   judge?: AgentEvalJudge | null;
 
-  @IsOptional()
+  @IsOmittable()
   @IsObject()
   tools?: Record<string, AgentEvalToolSetting>;
 }
@@ -104,18 +108,18 @@ export class CreateAgentEvalCaseDto {
 }
 
 export class UpdateAgentEvalCaseDto {
-  @IsOptional()
+  @IsOmittable()
   @Transform(trim)
   @IsString()
   @IsNotEmpty()
   @MaxLength(AGENT_EVAL_CASE_NAME_MAX)
   name?: string;
 
-  @IsOptional()
+  @IsOmittable()
   @IsObject()
   input?: Record<string, unknown>;
 
-  @IsOptional()
+  @IsOmittable()
   @IsObject()
   expected?: Record<string, AgentEvalExpectedField>;
 
@@ -123,7 +127,7 @@ export class UpdateAgentEvalCaseDto {
   @IsObject()
   stubs?: Record<string, Pick<AgentEvalToolSetting, 'result'>> | null;
 
-  @IsOptional()
+  @IsOmittable()
   @IsInt()
   @Min(0)
   position?: number;
