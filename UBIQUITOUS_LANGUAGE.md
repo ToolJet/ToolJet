@@ -158,6 +158,7 @@ The "Also appears as" column maps only names that genuinely occur in code, docs,
 | **Human Node** | A workflow node that pauses a run to await a person's decision (custom outcomes) and optional structured input; the run suspends until resolved via the approval API (`type: 'human'`, EE feature) | HITL node |
 | **Approval Request** | A decision a suspended workflow run waits on — at most one pending per (execution, node); statuses `pending`, `resolved`, `expired`, `cancelled`. Resolved through the approval API either by its `token` (link route, session optional) or by id from the approvals dashboard (`WorkflowApprovalRequest`, `workflow_approval_requests`) | Approval |
 | **Waiting** (execution status) | Non-terminal status of a workflow execution suspended at a **Human Node**, awaiting input (`status='waiting'`, `executed=false`) | — |
+| **Skill** | A named, workspace-wide block of instructions for the workflow Agent node (`agent_skills`, `AgentSkill`). Pasted into a prompt with `{{skills.<name>}}`, or listed on the node (`options.skills`) for the model to load with the `load_skill` tool. Managed on the Workflows → Skills page; edits apply to every run at once | Agent skill |
 
 ## AI Features
 
