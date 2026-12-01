@@ -23,7 +23,7 @@ const renderAt = (path) =>
   );
 
 describe('Header section title', () => {
-  it.each(['/ws-1/workflows', '/ws-1/workflows/approvals', '/ws-1/workflows/executions'])(
+  it.each(['/ws-1/workflows', '/ws-1/workflows/approvals', '/ws-1/workflows/executions', '/ws-1/workflows/skills'])(
     'names the Workflows section on %s',
     (path) => {
       const { container } = renderAt(path);

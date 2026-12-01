@@ -64,6 +64,7 @@ function Header({
       case 'workflows':
       case 'approvals':
       case 'executions':
+      case 'skills':
         return 'Workflows';
       case 'workspace-constants':
         return 'Workspace constants';
