@@ -1,6 +1,6 @@
 import { parseString } from 'fast-csv';
 import type { AgentEvalExpectedField } from '@entities/agent_eval_case.entity';
-import { validateCaseInput, validateExpected } from './agent-eval-validation';
+import { hasForbiddenSegment, isPlainObject, validateCaseInput, validateExpected } from './agent-eval-validation';
 
 export type ImportedCase = {
   name: string;
@@ -8,9 +8,6 @@ export type ImportedCase = {
   expected: Record<string, AgentEvalExpectedField>;
 };
 export type ImportResult = { cases: ImportedCase[]; errors: { row: number; message: string }[] };
-
-const isPlainObject = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === 'object' && !Array.isArray(value);
 
 // A plain value means "exact"; an object with a rule is kept as written.
 const expandExpected = (expected: Record<string, unknown>): Record<string, AgentEvalExpectedField> =>
@@ -83,6 +80,13 @@ export async function parseEvalImport(format: 'json' | 'csv', text: string): Pro
     }
     const [header = [], ...body] = rows;
     if (!header.includes('name')) return { cases: [], errors: [{ row: 0, message: 'The CSV needs a name column' }] };
+    const forbidden = header.find(
+      (column) =>
+        (column.startsWith('input.') || column.startsWith('expected.')) &&
+        hasForbiddenSegment(column.slice(column.indexOf('.') + 1))
+    );
+    if (forbidden !== undefined)
+      return { cases: [], errors: [{ row: 0, message: `Column "${forbidden}" is not allowed` }] };
     body.forEach((cells, i) => {
       const raw: { name?: unknown; input: Record<string, unknown>; expected: Record<string, unknown> } = {
         input: {},

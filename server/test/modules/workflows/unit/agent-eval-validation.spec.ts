@@ -72,3 +72,11 @@ describe('validateToolSettings', () => {
     ]);
   });
 });
+
+describe('validateExpected prototype keys', () => {
+  it('rejects a __proto__ key as an own field path', () => {
+    expect(validateExpected(JSON.parse('{"__proto__": {"rule":"exact","value":1}}'))).toEqual([
+      'expected: "__proto__" is not a field path',
+    ]);
+  });
+});

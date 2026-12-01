@@ -6,8 +6,14 @@ export const EVAL_RUBRIC_MAX = 2000;
 export const EVAL_FIELD_PATH = /^[A-Za-z_$][\w$]*(\.([A-Za-z_$][\w$]*|\d+))*$/;
 const RULES: AgentEvalExpectedField['rule'][] = ['exact', 'number', 'contains', 'oneOf', 'ignore', 'judge'];
 
-const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+export const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
+
+// Segments that would reach Object.prototype when used as keys on a plain object.
+export const FORBIDDEN_PATH_SEGMENTS = new Set(['__proto__', 'constructor', 'prototype']);
+
+export const hasForbiddenSegment = (path: string): boolean =>
+  path.split('.').some((segment) => FORBIDDEN_PATH_SEGMENTS.has(segment));
 
 export const jsonBytes = (value: unknown): number => Buffer.byteLength(JSON.stringify(value ?? null), 'utf8');
 
@@ -45,7 +51,7 @@ export function validateExpected(expected: unknown): string[] {
   if (!isPlainObject(expected)) return ['expected must be an object'];
   const errors: string[] = [];
   for (const [path, field] of Object.entries(expected)) {
-    if (!EVAL_FIELD_PATH.test(path)) {
+    if (hasForbiddenSegment(path) || !EVAL_FIELD_PATH.test(path)) {
       errors.push(`expected: "${path}" is not a field path`);
       continue;
     }

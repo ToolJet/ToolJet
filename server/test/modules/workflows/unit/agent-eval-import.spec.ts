@@ -78,3 +78,13 @@ describe('parseEvalImport (csv)', () => {
     });
   });
 });
+
+describe('parseEvalImport prototype columns', () => {
+  it('rejects a __proto__ column and does not pollute Object.prototype', async () => {
+    await expect(parseEvalImport('csv', 'name,input.__proto__.polluted\nx,1\n')).resolves.toEqual({
+      cases: [],
+      errors: [{ row: 0, message: 'Column "input.__proto__.polluted" is not allowed' }],
+    });
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  });
+});
