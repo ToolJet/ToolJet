@@ -60,6 +60,14 @@ Each env the PUT turns on (per workspace, from the stored rows) gets its ToolJet
 (`tjdb-env-seed-queue.service.ts`): one BullMQ job per (workspace, env), jobId `tjdb-env-seed:<org>:<env>`, processor
 only on `WORKER=true`; with no worker the copy runs inside the PUT's transaction. Response `tjdb_copy_jobs_enqueued`. Builders get the editable env (not Development) on editable apps (`ee/ability/app-permissions.util.ts`).
 
+## Saving drafts on editor load
+
+EE `init` with `editor=true` (sent only by the app, module and workflow editors) saves the app's DRAFTs in enabled envs other than
+the editable one (`saveDraftsOutsideEditableEnv`): status → PUBLISHED, name kept. Skips BRANCH rows, `apps.current_version_id`,
+disabled envs, editing off, PAT/AI sessions and users who cannot edit the app. Per-app advisory lock + `status = 'DRAFT'` recheck.
+Git apps re-seed through `VersionUtilService.handleDefaultBranchPublish`, resolved via `ModuleRef` (versions imports this module).
+Audits `APP_VERSION_CREATE` with no user after commit.
+
 ## Related modules
 
 - `versions` — owns `AppVersion`; `currentEnvironmentId` links a version to an environment.

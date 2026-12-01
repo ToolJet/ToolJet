@@ -927,7 +927,7 @@ const useAppData = (
         // fetchDataSources(appData.editing_version.id, editorEnvironment.id);
         if (!isPublicAccess && !moduleMode) {
           const envFromQueryParams = mode === 'view' && new URLSearchParams(location?.search)?.get('env');
-          useStore.getState().init(versionIdToInit, envFromQueryParams);
+          useStore.getState().init(versionIdToInit, envFromQueryParams, isEditorEnvironmentInit(mode));
           // Only the editor Query Manager/DataSourcePicker consume globalDataSources — no viewer path reads it.
           mode === 'edit' && fetchGlobalDataSources(appData.organization_id, versionIdToInit, editorEnvironment.id);
         } else if (!isPublicAccess && moduleMode && moduleId === 'canvas') {
@@ -936,7 +936,7 @@ const useAppData = (
           const versionIdToInit = appData.editing_version?.id || appData.current_version_id;
           // init() populates selectedVersion and selectedEnvironment, which useAppPreviewLink
           // needs to build the preview URL with correct ?version=...&env=... params.
-          useStore.getState().init(versionIdToInit);
+          useStore.getState().init(versionIdToInit, null, isEditorEnvironmentInit(mode));
           mode === 'edit' && fetchGlobalDataSources(appData.organization_id, versionIdToInit, editorEnvironment.id);
         }
         if (!moduleMode || moduleId === 'canvas') {
@@ -1346,6 +1346,11 @@ const useAppData = (
 };
 
 export default useAppData;
+
+// Only editor loads ask the server to save drafts whose environment is no longer editable.
+export function isEditorEnvironmentInit(mode) {
+  return mode === 'edit';
+}
 
 export function isEmbeddedModuleInstance(mode, moduleMode) {
   // As of now this would be True only when Viewer is mounted by ModuleViewer for an embedded module (module

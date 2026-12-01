@@ -286,7 +286,7 @@ export class VersionUtilService implements IVersionUtilService {
    *
    * DB operations go through repositories; only the orchestration lives here.
    */
-  private async handleDefaultBranchPublish(appVersion: AppVersion, manager: EntityManager): Promise<void> {
+  async handleDefaultBranchPublish(appVersion: AppVersion, manager: EntityManager): Promise<void> {
     if (appVersion.versionType !== AppVersionType.VERSION) return;
     if (!appVersion.branchId) return;
     // Unsynced apps (never pushed to git) behave like a non-git workspace — publishing

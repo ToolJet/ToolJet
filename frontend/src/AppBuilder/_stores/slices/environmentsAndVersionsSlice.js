@@ -45,9 +45,9 @@ const initialState = {
 export const createEnvironmentsAndVersionsSlice = (set, get) => ({
   ...initialState,
 
-  init: async (editingVersionId, envFromQueryParams) => {
+  init: async (editingVersionId, envFromQueryParams, editor = false) => {
     try {
-      const response = await appEnvironmentService.init(editingVersionId, envFromQueryParams);
+      const response = await appEnvironmentService.init(editingVersionId, envFromQueryParams, editor);
 
       const previewInitialEnvironmentId = !envFromQueryParams
         ? null
