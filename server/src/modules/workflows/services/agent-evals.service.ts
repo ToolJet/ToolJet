@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { IAgentEvalsService } from '../interfaces/IAgentEvalsService';
 import {
   AgentEvalCaseDto,
+  AgentEvalModelSourcesDto,
+  AgentEvalWorkflowAgentNodesDto,
   AgentEvalCaseListResponseDto,
   AgentEvalImportResponseDto,
   AgentEvalRunDto,
@@ -30,6 +32,12 @@ export class AgentEvalsService implements IAgentEvalsService {
     throw new Error('Method not implemented.');
   }
   async target(): Promise<AgentEvalTargetDto> {
+    throw new Error('Method not implemented.');
+  }
+  async workflowAgentNodes(): Promise<AgentEvalWorkflowAgentNodesDto> {
+    throw new Error('Method not implemented.');
+  }
+  async modelSources(): Promise<AgentEvalModelSourcesDto> {
     throw new Error('Method not implemented.');
   }
   async listCases(): Promise<AgentEvalCaseListResponseDto> {

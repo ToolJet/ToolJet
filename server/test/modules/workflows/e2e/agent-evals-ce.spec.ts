@@ -31,6 +31,17 @@ describe('AgentEvalsController in the community edition', () => {
     }
   );
 
+  it.each([['/workflows/00000000-0000-4000-8000-000000000000/agent-nodes'], ['/model-sources']])(
+    'should answer 403 to an admin on GET /api/agent-eval-suites%s',
+    async (path) => {
+      await request(app.getHttpServer())
+        .get(`/api/agent-eval-suites${path}`)
+        .set('Cookie', cookie)
+        .set('tj-workspace-id', workspaceId)
+        .expect(403);
+    }
+  );
+
   it('should answer 403 to an admin on POST /api/agent-eval-suites/:id/runs', async () => {
     await request(app.getHttpServer())
       .post('/api/agent-eval-suites/00000000-0000-4000-8000-000000000000/runs')

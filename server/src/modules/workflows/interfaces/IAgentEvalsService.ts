@@ -2,6 +2,8 @@ import { User } from '@entities/user.entity';
 import { UserPermissions } from '@modules/ability/types';
 import {
   AgentEvalCaseDto,
+  AgentEvalModelSourcesDto,
+  AgentEvalWorkflowAgentNodesDto,
   AgentEvalCaseListResponseDto,
   AgentEvalImportResponseDto,
   AgentEvalRunDto,
@@ -31,6 +33,8 @@ export interface IAgentEvalsService {
   update(caller: AgentEvalCaller, id: string, dto: UpdateAgentEvalSuiteDto): Promise<AgentEvalSuiteDto>;
   remove(caller: AgentEvalCaller, id: string): Promise<void>;
   target(caller: AgentEvalCaller, id: string): Promise<AgentEvalTargetDto>;
+  workflowAgentNodes(caller: AgentEvalCaller, workflowId: string): Promise<AgentEvalWorkflowAgentNodesDto>;
+  modelSources(caller: AgentEvalCaller): Promise<AgentEvalModelSourcesDto>;
   listCases(caller: AgentEvalCaller, id: string): Promise<AgentEvalCaseListResponseDto>;
   createCase(caller: AgentEvalCaller, id: string, dto: CreateAgentEvalCaseDto): Promise<AgentEvalCaseDto>;
   updateCase(
