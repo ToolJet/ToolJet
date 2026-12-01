@@ -25,6 +25,10 @@ const initialState = {
   // git. One value for the whole branch, from the server, so every dashboard page shows the same
   // git status tag. Refreshed by refreshUncommittedStatus.
   branchHasUncommittedChanges: false,
+  // Set when the builder opened an app that is behind the workspace pull commit but was not
+  // updated because it has uncommitted changes: { appId, commitSha, commitMessage }. Drives the
+  // AppBehindWorkspacePullModal; cleared when the user closes it.
+  appOpenPullSkipped: null,
   // When false (single-branch mode) only the default branch is available; the UI hides feature
   // branches and disables branch create / switch. Defaults to true (multi-branch).
   isMultiBranchingEnabled: true,
@@ -312,6 +316,10 @@ export const useWorkspaceBranchesStore = create(
 
         setHasUnsyncedDatasources(value) {
           set({ hasUnsyncedDatasources: value });
+        },
+
+        setAppOpenPullSkipped(value) {
+          set({ appOpenPullSkipped: value ?? null });
         },
 
         // Re-reads the active branch's uncommitted status. A response for a branch the user has

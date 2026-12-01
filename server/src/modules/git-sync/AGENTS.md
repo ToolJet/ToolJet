@@ -123,8 +123,13 @@ logic is in `server/ee/git-sync/`.
   hydrations ignore it, and pull inside an app never sets it (it pulls HEAD). A real draft is pulled
   at X only when `isDraftBehindWorkspacePull` says so: compared by `app_versions.synced_commit_sha`
   and mirror ancestry, never by time; drafts edited since the pull, or whose ancestry is unknown, are
-  kept. Push, pull and hydration write `synced_commit_sha`/`_message`/`synced_at`; the export
+  kept, and when such a kept draft is behind X the open response carries `workspace_pull_skipped`
+  (the builder's AppBehindWorkspacePullModal). Push, pull and hydration write `synced_commit_sha`/`_message`/`synced_at`; the export
   blacklist keeps them out of git. `last_synced_commit` is not X: a single-app push moves it too.
+  A workspace push (data sources, deletions) becomes X only when its commit's parent is X — the
+  pre-push rebase may pull in commits this workspace never pulled — and then stamps the pushed
+  data sources' `git_tree_sha`. Re-applying data sources from git never overwrites one flagged
+  `has_uncommitted_changes`.
   The builder header's git status tag shows that version's `synced_commit_*`; the dashboard's shows
   the branch's `workspace_pull_commit_*`, and its "Uncommitted changes" state comes from
   `GET /workspace-branches/:id/uncommitted-status` (one answer per branch, same on every page) (`frontend/src/_ui/GitCommitStatusTag`). A null SHA has
