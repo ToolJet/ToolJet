@@ -293,7 +293,11 @@ Cypress.Commands.add("gitSyncCreateBranchViaUI", (branchName) => {
   cy.contains("button", "Create branch").click();
 
   cy.get(GS.branchNameInput).should("not.exist");
-  cy.get(GS.wsCurrentBranch).should("contain.text", branchName);
+  // Branch creation is a background job: the header stays on the current
+  // branch and a notification arrives when the branch is ready. Wait for it,
+  // then switch to it from the branch menu like a user would.
+  cy.gitSyncWaitForBranch(branchName);
+  cy.gitSyncSwitchBranch(branchName);
   cy.log(`[gitSync] Branch '${branchName}' created via UI`);
 });
 
