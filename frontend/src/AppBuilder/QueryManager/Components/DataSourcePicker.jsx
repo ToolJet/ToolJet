@@ -196,7 +196,7 @@ function DataSourcePicker({ darkMode }) {
 
   if (librarySource) {
     return (
-      <div className="tw-flex tw-flex-col tw-gap-3" data-cy="library-consumer-picker">
+      <div className="library-consumer-picker tw-flex tw-flex-col tw-gap-3" data-cy="library-consumer-picker">
         <Library options={libraryOptions} optionsChanged={setLibraryOptions} darkMode={darkMode} />
         {librarySourceError && <div role="alert">{librarySourceError}</div>}
         <div className="tw-flex tw-justify-end tw-gap-2">

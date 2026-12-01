@@ -57,18 +57,7 @@ it('persists standalone folders and query placement in the originating workspace
   expect(state().queryFolders.folders).toEqual([]);
 });
 
-it('deletes child queries through library routes before deleting their folder', async () => {
-  const removed = [];
-  server.use(
-    http.delete(`${config.apiUrl}/query-library/queries/query`, () => {
-      removed.push('query');
-      return HttpResponse.json({});
-    }),
-    http.delete(`${config.apiUrl}/query-library/folders/folder`, () => {
-      removed.push('folder');
-      return HttpResponse.json({});
-    })
-  );
+const seedFolderWithQuery = () => {
   state().queryLibrary.beginLibrarySession('workspace-a');
   state().dataQuery.setQueries([{ id: 'query', name: 'query', kind: 'restapi', options: {} }]);
   state().queryFolders.setFolders([{ id: 'folder', name: 'Folder' }]);
@@ -77,7 +66,35 @@ it('deletes child queries through library routes before deleting their folder', 
   ]);
   state().setQueryMapping('canvas');
   state().initialiseResolvedQuery(['query'], 'canvas');
+};
+
+it('deletes a folder and its queries in one all-or-nothing request', async () => {
+  const removed = [];
+  server.use(
+    http.delete(`${config.apiUrl}/query-library/queries/query`, () => {
+      removed.push('query');
+      return HttpResponse.json({});
+    }),
+    http.delete(`${config.apiUrl}/query-library/folders/folder`, ({ request }) => {
+      removed.push(`folder${new URL(request.url).search}`);
+      return HttpResponse.json({});
+    })
+  );
+  seedFolderWithQuery();
   state().queryFolders.deleteFolder('folder', 'folder_and_queries');
-  await waitFor(() => expect(removed).toEqual(['query', 'folder']));
+  await waitFor(() => expect(removed).toEqual(['folder?withQueries=true']));
   expect(state().dataQuery.queries.modules.canvas).toEqual([]);
+});
+
+// QA QL-04: one in-use query used to leave the others deleted while the list put them all back.
+it('keeps the folder and every query when the server refuses because one is in use', async () => {
+  server.use(
+    http.delete(`${config.apiUrl}/query-library/folders/folder`, () =>
+      HttpResponse.json({ message: 'Used by 1 app(s): Orders · v1' }, { status: 409 })
+    )
+  );
+  seedFolderWithQuery();
+  state().queryFolders.deleteFolder('folder', 'folder_and_queries');
+  await waitFor(() => expect(state().queryFolders.folders).toEqual([{ id: 'folder', name: 'Folder' }]));
+  expect(state().dataQuery.queries.modules.canvas).toEqual([expect.objectContaining({ id: 'query', name: 'query' })]);
 });

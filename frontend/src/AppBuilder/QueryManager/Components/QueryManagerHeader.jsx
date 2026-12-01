@@ -224,6 +224,8 @@ const QueryHeaderOptionsMenu = ({ selectedQuery, appId, darkMode, disabled }) =>
   const toggleQueryPermissionModal = useStore((state) => state.queryPanel.toggleQueryPermissionModal);
   const setEntityToViewDependencies = useStore((state) => state.setEntityToViewDependencies);
   const hasAppPermissionQuery = useStore((state) => state?.license?.featureAccess?.appPermissionQuery ?? false);
+  // The library page has no app: no dependency graph to show and no app permissions to set (QA QL-07).
+  const inLibrary = useStore(isQueryLibraryMode);
 
   const actions = [
     {
@@ -241,13 +243,13 @@ const QueryHeaderOptionsMenu = ({ selectedQuery, appId, darkMode, disabled }) =>
         setPreviewData(null);
       },
     },
-    {
+    !inLibrary && {
       label: 'View dependencies',
       icon: Waypoints,
       dataCy: 'query-header-view-dependencies-button',
       onSelect: () => setEntityToViewDependencies?.({ kind: 'query', id: selectedQuery.id }),
     },
-    {
+    !inLibrary && {
       label: 'Query permission',
       icon: Lock,
       dataCy: 'query-header-permission-button',
@@ -267,7 +269,7 @@ const QueryHeaderOptionsMenu = ({ selectedQuery, appId, darkMode, disabled }) =>
       destructive: true,
       onSelect: () => deleteDataQuery(selectedQuery.id),
     },
-  ];
+  ].filter(Boolean);
 
   return (
     <DropdownMenu.Root modal={false}>

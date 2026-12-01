@@ -9,13 +9,8 @@ export class AddLibraryQueryLifecycle1792600000000 implements MigrationInterface
       new TableColumn({ name: 'created_from_version_id', type: 'uuid', isNullable: true }),
       new TableColumn({ name: 'description', type: 'varchar', length: '500', isNullable: true }),
     ]);
+    // The key to app_environments is added by AddLibraryQueryForeignKeys1796108120000 (it would lock that table).
     await queryRunner.createForeignKeys('library_query_versions', [
-      new TableForeignKey({
-        columnNames: ['current_environment_id'],
-        referencedTableName: 'app_environments',
-        referencedColumnNames: ['id'],
-        onDelete: 'SET NULL',
-      }),
       new TableForeignKey({
         columnNames: ['created_from_version_id'],
         referencedTableName: 'library_query_versions',
@@ -57,12 +52,6 @@ export class AddLibraryQueryLifecycle1792600000000 implements MigrationInterface
           {
             columnNames: ['created_from_version_id'],
             referencedTableName: 'library_query_versions',
-            referencedColumnNames: ['id'],
-            onDelete: 'SET NULL',
-          },
-          {
-            columnNames: ['data_source_id'],
-            referencedTableName: 'data_sources',
             referencedColumnNames: ['id'],
             onDelete: 'SET NULL',
           },

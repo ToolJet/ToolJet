@@ -1,4 +1,4 @@
-import { Exclude, Expose, plainToInstance } from 'class-transformer';
+import { Exclude, Expose, plainToInstance, Transform } from 'class-transformer';
 import {
   IsString,
   IsNotEmpty,
@@ -27,12 +27,16 @@ export const MaxJsonLength = (max: number) =>
     },
   });
 
+// Names are stored trimmed, so ' orders ' and 'orders' are the same name.
+const trimName = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
+
 export class LibraryFolderDto {
   @IsString()
   @IsNotEmpty()
   @MaxLength(255)
   @Matches(/\S/)
   @NotContains('\n')
+  @Transform(trimName)
   name: string;
 }
 export class CreateLibraryQueryDto extends LibraryFolderDto {
@@ -57,6 +61,7 @@ export class UpdateLibraryQueryDto {
   @MaxLength(255)
   @Matches(/\S/)
   @NotContains('\n')
+  @Transform(trimName)
   name?: string;
   @IsOptional()
   @IsUUID()

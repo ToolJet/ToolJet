@@ -54,5 +54,7 @@ export const libraryQueryService = {
   listFolders: (context) => request('folders', 'GET', undefined, context),
   createFolder: (name, context) => request('folders', 'POST', { name }, context),
   renameFolder: (id, name, context) => request(`folders/${id}`, 'PATCH', { name }, context),
-  deleteFolder: (id, context) => request(`folders/${id}`, 'DELETE', undefined, context),
+  // withQueries: the server deletes the folder's queries too, or nothing when any of them is in use.
+  deleteFolder: (id, context, { withQueries = false } = {}) =>
+    request(`folders/${id}${withQueries ? '?withQueries=true' : ''}`, 'DELETE', undefined, context),
 };

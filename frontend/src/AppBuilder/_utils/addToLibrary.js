@@ -225,8 +225,9 @@ export function planAddToLibrary(query, ctx) {
   // Rewrites every app-state template in one string in a single pass over the original text. A template in a field
   // that never runs just becomes an unused input.
   const convertString = (text) => {
-    // getDynamicVariables returns `{{ }}` matches or `%%` matches, never both, so look for `%%` on its own.
-    if (/%%[\s\S]*?%%/.test(text)) {
+    // getDynamicVariables returns `{{ }}` matches or `%%` matches, never both, so look for `%%` on its own. Only a
+    // `%%client.x%%` / `%%server.x%%` reference is an expression; SQL such as LIKE '%%' || x || '%%' is plain text.
+    if (/%%\s*(?:client|server)\.[^%]*%%/.test(text)) {
       block('Uses %% expressions, which a library query cannot resolve.');
       return text;
     }

@@ -2,6 +2,8 @@ import { MigrationInterface, QueryRunner, Table } from 'typeorm';
 
 // Workspace-owned query identities and immutable saved snapshots.
 // Rows are soft-deleted, and version numbers are never reused.
+// Keys to existing tables (organizations, data_sources) are added by AddLibraryQueryForeignKeys1796108120000: adding one
+// here would take SHARE ROW EXCLUSIVE on the referenced table and stop its writes while the old release serves.
 export class CreateLibraryQueryVersions1792500000000 implements MigrationInterface {
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.createTable(
@@ -15,14 +17,6 @@ export class CreateLibraryQueryVersions1792500000000 implements MigrationInterfa
           { name: 'updated_at', type: 'timestamp', default: 'now()' },
         ],
         uniques: [{ name: 'UQ_library_query_folders_workspace_name', columnNames: ['organization_id', 'name'] }],
-        foreignKeys: [
-          {
-            columnNames: ['organization_id'],
-            referencedTableName: 'organizations',
-            referencedColumnNames: ['id'],
-            onDelete: 'CASCADE',
-          },
-        ],
       }),
       true
     );
@@ -46,12 +40,6 @@ export class CreateLibraryQueryVersions1792500000000 implements MigrationInterfa
         ],
         indices: [{ name: 'IDX_library_queries_folder_id', columnNames: ['folder_id'] }],
         foreignKeys: [
-          {
-            columnNames: ['organization_id'],
-            referencedTableName: 'organizations',
-            referencedColumnNames: ['id'],
-            onDelete: 'CASCADE',
-          },
           {
             columnNames: ['folder_id'],
             referencedTableName: 'library_query_folders',
@@ -88,13 +76,6 @@ export class CreateLibraryQueryVersions1792500000000 implements MigrationInterfa
             referencedTableName: 'library_queries',
             referencedColumnNames: ['id'],
             onDelete: 'CASCADE',
-          },
-          {
-            // A deleted data source leaves the snapshot in place; running it then reports the source as gone.
-            columnNames: ['data_source_id'],
-            referencedTableName: 'data_sources',
-            referencedColumnNames: ['id'],
-            onDelete: 'SET NULL',
           },
         ],
       }),

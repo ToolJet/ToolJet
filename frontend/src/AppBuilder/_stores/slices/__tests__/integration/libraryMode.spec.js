@@ -278,3 +278,32 @@ it('duplicates a server-loaded library query from its viewed draft', async () =>
   });
   expect(state().dataQuery.queries.modules.canvas.map(({ id }) => id)).toContain('copy');
 });
+
+// QA QL-06: duplicating a query never opened sent kind: undefined, because its versions were not loaded yet.
+it('duplicates a library query that was never opened by loading its versions first', async () => {
+  const seen = [];
+  server.use(
+    http.post(`${config.apiUrl}/query-library/queries`, async ({ request }) => {
+      const body = await request.json();
+      seen.push(body);
+      if (!body.kind) return HttpResponse.json({ error: 'kind must be a string' }, { status: 400 });
+      return HttpResponse.json({ id: 'copy', name: body.name, draftId: 'copy-draft' });
+    }),
+    http.get(`${config.apiUrl}/query-library/queries/copy/versions`, () =>
+      HttpResponse.json({ drafts: [{ ...draft, id: 'copy-draft' }], versions: [] })
+    )
+  );
+  state().queryLibrary.beginLibrarySession('workspace-a');
+  state().queryLibrary.setLibraryEnvironments([{ id: 'development', name: 'development', priority: 1 }]);
+  state().dataQuery.setQueries([identity]);
+  state().setQueryMapping('canvas');
+  state().initialiseResolvedQuery(['q1'], 'canvas');
+  await state().dataQuery.duplicateQuery('q1');
+  expect(seen).toHaveLength(1);
+  expect(seen[0]).toMatchObject({
+    name: 'query_copy',
+    kind: 'restapi',
+    dataSourceId: 'source-a',
+    options: { url: 'draft' },
+  });
+});

@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { isEqual } from 'lodash';
 import { EntityManager, In } from 'typeorm';
 import { DataQuery } from '@entities/data_query.entity';
 import { DataSource } from '@entities/data_source.entity';
@@ -282,9 +283,59 @@ export function matchLibraryQuery<
   return (
     free.find((query) => (query.coRelationId ?? query.co_relation_id) === key) ??
     free.find((query) => query.id === incoming.id) ??
-    free.find((query) => query.name === incoming.name) ??
+    free.find((query) => libraryNameKey(query.name) === libraryNameKey(incoming.name)) ??
     null
   );
+}
+
+// True when the match came from identity (co_relation_id or id), not from the name fallback.
+export function isLibraryIdentityMatch(
+  query: { id: string; coRelationId?: string | null },
+  incoming: Pick<LibraryExportQuery, 'id' | 'coRelationId'>
+): boolean {
+  return query.id === incoming.id || (query.coRelationId ?? null) === (incoming.coRelationId ?? incoming.id);
+}
+
+type LibrarySnapshotContent = LibraryExportSnapshot & { name: string; description?: string | null };
+const snapshotContent = ({ kind, dataSourceId, options, description }: LibrarySnapshotContent) => ({
+  kind,
+  dataSourceId,
+  options,
+  description: description ?? null,
+});
+
+// A name-only match is the same query only when no incoming snapshot clashes with a local one: same name but other
+// content, or same name with the other status. Otherwise it is an unrelated query that happens to share the name.
+export function libraryQueryFits(
+  local: { versions: LibrarySnapshotContent[]; drafts: LibrarySnapshotContent[] },
+  incoming: { versions: LibrarySnapshotContent[]; drafts: LibrarySnapshotContent[] }
+): boolean {
+  const clashes = (
+    snapshots: LibrarySnapshotContent[],
+    same: LibrarySnapshotContent[],
+    other: LibrarySnapshotContent[]
+  ) =>
+    snapshots.some(
+      (snapshot) =>
+        other.some((row) => row.name === snapshot.name) ||
+        same.some((row) => row.name === snapshot.name && !isEqual(snapshotContent(row), snapshotContent(snapshot)))
+    );
+  return (
+    !clashes(incoming.versions, local.versions, local.drafts) && !clashes(incoming.drafts, local.drafts, local.versions)
+  );
+}
+
+// Library query names are unique per workspace ignoring case and surrounding spaces.
+export const libraryNameKey = (name: string) => name.trim().toLowerCase();
+
+// The first of name, name_1, name_2, … no local query uses yet, kept within the 255-character name limit.
+export function freeLibraryQueryName(existing: { name: string }[], name: string): string {
+  const taken = new Set(existing.map((query) => libraryNameKey(query.name)));
+  for (let index = 0; ; index++) {
+    const suffix = index ? `_${index}` : '';
+    const candidate = `${name.slice(0, 255 - suffix.length)}${suffix}`;
+    if (!taken.has(libraryNameKey(candidate))) return candidate;
+  }
 }
 
 // A snapshot's data source is exported only when it is a global one, so an id that maps to nothing becomes null.

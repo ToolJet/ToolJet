@@ -83,7 +83,7 @@ export class QueryLibraryService {
   renameFolder(user: User, folderId: string, name: string): Promise<LibraryQueryFolder> {
     throw new NotImplementedException('Query Library is unavailable');
   }
-  async deleteFolder(user: User, folderId: string): Promise<void> {
+  async deleteFolder(user: User, folderId: string, withQueries = false): Promise<void> {
     throw new NotImplementedException('Query Library is unavailable');
   }
   // Non-throwing check for flows that skip library work instead of failing (app import/export).

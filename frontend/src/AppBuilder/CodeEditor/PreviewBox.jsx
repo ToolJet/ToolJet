@@ -361,6 +361,7 @@ const PreviewContainer = ({
   wrapperWidth,
   overlayKey,
   isInsideQueryManager,
+  previewAbove = false,
   ...restProps
 }) => {
   const {
@@ -619,7 +620,11 @@ const PreviewContainer = ({
     </Popover>
   );
 
-  const initialPlacement = isInsideQueryManager ? 'bottom-start' : previewPlacement || 'left';
+  const initialPlacement = previewAbove
+    ? 'top-start'
+    : isInsideQueryManager
+      ? 'bottom-start'
+      : previewPlacement || 'left';
   const hasValue = currentValue !== '' && currentValue !== undefined && currentValue !== null;
 
   return (

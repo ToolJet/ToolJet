@@ -90,6 +90,10 @@ describe('planAddToLibrary - blocked', () => {
     expect(r.blocked.join(' ')).toMatch(/parameters/);
   });
 
+  // QA QL-10: two %% in SQL text used to look like an expression.
+  it('allows SQL text that only contains %%', () => {
+    expect(plan('postgresql', 'q', { query: "SELECT * FROM t WHERE name LIKE '%%' || x || '%%'" }).blocked).toEqual([]);
+  });
   it('blocks %% even when the string also has a {{ }} template', () => {
     const r = plan('restapi', 'q', { url: `%%server.x%%/{{components.${U1}.value}}` });
     expect(r.blocked.length).toBeGreaterThan(0);
