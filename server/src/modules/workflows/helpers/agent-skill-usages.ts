@@ -1,4 +1,8 @@
-type AgentNodeShape = { id?: unknown; type?: unknown; data?: { label?: unknown; options?: unknown } };
+type AgentNodeShape = {
+  id?: unknown;
+  type?: unknown;
+  data?: { nodeName?: unknown; label?: unknown; options?: unknown };
+};
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -19,7 +23,9 @@ export function findAgentSkillUsage(definition: unknown, name: string): string[]
     );
     const listed = Array.isArray(options.skills) && options.skills.includes(name);
     if (!pasted && !listed) continue;
-    const label = typeof data.label === 'string' && data.label ? data.label : String(node.id);
+    // The canvas name is `nodeName`; `label` is the generic node type title.
+    const named = [data.nodeName, data.label].find((value) => typeof value === 'string' && value);
+    const label = typeof named === 'string' ? named : String(node.id);
     if (!labels.includes(label)) labels.push(label);
   }
   return labels;

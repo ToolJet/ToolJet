@@ -22,6 +22,19 @@ describe('findAgentSkillUsage', () => {
     expect(findAgentSkillUsage(definition, 'invoice_rules')).toEqual(['sys', 'user', 'doc']);
   });
 
+  it('should name the node by its canvas name, then its label, then its id', () => {
+    const options = { skills: ['invoice_rules'] };
+    const definition = {
+      nodes: [
+        { id: 'n1', type: 'agent', data: { label: 'Agent', nodeName: 'agent1', options } },
+        { id: 'n2', type: 'agent', data: { label: 'Agent', options } },
+        { id: 'n3', type: 'agent', data: { options } },
+      ],
+    };
+
+    expect(findAgentSkillUsage(definition, 'invoice_rules')).toEqual(['agent1', 'Agent', 'n3']);
+  });
+
   it('should find a skill on the load list', () => {
     expect(findAgentSkillUsage({ nodes: [agent('a', { skills: ['invoice_rules'] })] }, 'invoice_rules')).toEqual(['a']);
   });
