@@ -21,8 +21,6 @@ export interface WorkflowLimits {
     maxStateBytes: number;
     /** A data-source response a workflow query may receive (HTTP plugins stop reading past it). */
     maxResponseBytes: number;
-    /** What a Python step may print/return. */
-    maxPythonOutputBytes: number;
     /**
      * An optional cap on each step (query, agent call, Python run) below the run's remaining time.
      * 0 = none: a step may use whatever time its run has left (decision D40).
@@ -100,7 +98,6 @@ export const DEFAULT_WORKFLOW_LIMITS: WorkflowLimits = Object.freeze({
     maxNodeResultBytes: 5 * MB,
     maxStateBytes: 20 * MB,
     maxResponseBytes: 10 * MB,
-    maxPythonOutputBytes: 16 * MB,
     stepTimeoutMs: 0,
     syncQueueWaitSeconds: 30,
   },
@@ -157,7 +154,6 @@ export const WORKFLOW_LIMIT_ENV_VARS: Record<LimitPath, string> = {
   'run.maxNodeResultBytes': 'WORKFLOW_LIMIT_MAX_NODE_RESULT_BYTES',
   'run.maxStateBytes': 'WORKFLOW_LIMIT_MAX_STATE_BYTES',
   'run.maxResponseBytes': 'WORKFLOW_LIMIT_MAX_RESPONSE_BYTES',
-  'run.maxPythonOutputBytes': 'WORKFLOW_LIMIT_MAX_PYTHON_OUTPUT_BYTES',
   'run.stepTimeoutMs': 'WORKFLOW_LIMIT_STEP_TIMEOUT_MS',
   'run.syncQueueWaitSeconds': 'WORKFLOW_LIMIT_SYNC_QUEUE_WAIT_SECONDS',
   'trigger.maxPayloadBytes': 'WORKFLOW_LIMIT_MAX_PAYLOAD_BYTES',
