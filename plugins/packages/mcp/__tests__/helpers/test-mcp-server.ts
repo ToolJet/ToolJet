@@ -35,7 +35,7 @@ function buildServer(): Server {
     const next = start + PAGE_SIZE < TOOLS.length ? String(start + PAGE_SIZE) : undefined;
     return { tools: TOOLS.slice(start, start + PAGE_SIZE), ...(next ? { nextCursor: next } : {}) };
   });
-  server.setRequestHandler(CallToolRequestSchema, async (request) => {
+  server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
     const args = request.params.arguments ?? {};
     switch (request.params.name) {
       case 'echo':
@@ -58,7 +58,13 @@ function buildServer(): Server {
       case 'bad_params':
         throw new McpError(ErrorCode.InvalidParams, 'id must be a number');
       case 'slow':
-        await new Promise((resolve) => setTimeout(resolve, 5_000));
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, 5_000);
+          extra.signal.addEventListener('abort', () => {
+            clearTimeout(timer);
+            resolve();
+          });
+        });
         return { content: [] };
       case 'big':
         return { content: [{ type: 'text', text: 'x'.repeat(200_000) }] };

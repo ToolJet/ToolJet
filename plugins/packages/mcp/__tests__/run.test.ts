@@ -1,0 +1,86 @@
+/**
+ * @jest-environment ./packages/mcp/__tests__/helpers/node-web-environment.js
+ */
+import Mcp from '../lib';
+import { isMissingToolMessage } from '../lib/errors';
+import { allowLoopback, clearSsrf } from './helpers/ssrf';
+import { startTestMcpServer, TestMcpServer, TOOLS } from './helpers/test-mcp-server';
+
+const service = new Mcp();
+let server: TestMcpServer;
+
+const saved = (name: string) => {
+  const tool = TOOLS.find((t) => t.name === name) ?? { name, description: '', inputSchema: { type: 'object' } };
+  return { ...tool, savedAt: '2026-12-01T00:00:00.000Z' };
+};
+const source = () => ({ url: server.url('/mcp'), auth_type: 'none' as const });
+const call = (name: string, args?: Record<string, unknown>, context?: Record<string, unknown>) =>
+  service.run(source(), { tool: saved(name), arguments: args }, 'ds-1', undefined, context);
+
+beforeAll(async () => {
+  server = await startTestMcpServer();
+});
+
+afterAll(async () => {
+  clearSsrf();
+  await server.close();
+});
+
+beforeEach(() => allowLoopback());
+
+describe('run', () => {
+  it('should send prepared arguments and return structured content', async () => {
+    await expect(call('echo', { id: '7', note: '' })).resolves.toEqual({
+      status: 'ok',
+      data: { received: { id: 7 } },
+    });
+  });
+
+  it('should map text, plain, several blocks and images', async () => {
+    await expect(call('text_json')).resolves.toEqual({ status: 'ok', data: { total: 3 } });
+    await expect(call('plain')).resolves.toEqual({ status: 'ok', data: 'hello' });
+    await expect(call('multi')).resolves.toEqual({ status: 'ok', data: ['one', { two: 2 }] });
+    await expect(call('image')).resolves.toEqual({
+      status: 'ok',
+      data: { type: 'image', mimeType: 'image/png', data: 'iVBORw0KGgo=' },
+    });
+  });
+
+  it('should fail with the tool text when the tool reports an error', async () => {
+    await expect(call('fails')).rejects.toThrow('Invoice 9 is locked');
+  });
+
+  it('should show the server message and code for a JSON-RPC error', async () => {
+    await expect(call('bad_params')).rejects.toThrow('id must be a number (MCP error -32602)');
+  });
+
+  it('should say when the saved tool is gone from the server', async () => {
+    await expect(call('retired_tool')).rejects.toThrow(
+      'Tool "retired_tool" isn\'t on the server any more. Refresh the tool in the query.'
+    );
+  });
+
+  it('should ask for a tool when none is chosen', async () => {
+    await expect(service.run(source(), {})).rejects.toThrow('Choose a tool for this query');
+  });
+
+  it('should stop when the query is cancelled', async () => {
+    const controller = new AbortController();
+    const started = Date.now();
+    setTimeout(() => controller.abort(), 200);
+    await expect(call('slow', {}, { signal: controller.signal })).rejects.toThrow();
+    expect(Date.now() - started).toBeLessThan(3_000);
+  });
+
+  it('should refuse a response over the byte cap', async () => {
+    await expect(call('big', {}, { maxResponseBytes: 10_000 })).rejects.toThrow(
+      'The response is larger than the 10000 bytes allowed'
+    );
+  });
+});
+
+describe('isMissingToolMessage', () => {
+  it('should recognise the SDK server and fixture wording', () => {
+    expect(isMissingToolMessage('MCP error -32602: Tool retired_tool not found', 'retired_tool')).toBe(true);
+  });
+});
