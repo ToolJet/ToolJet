@@ -1,6 +1,4 @@
-// The MCP query keeps a copy of the chosen tool in options.savedTool as base64 of its UTF-8 JSON, so
-// ToolJet's {{ }} resolution never touches server-supplied text. Same format as
-// plugins/packages/mcp/lib/saved-tool.ts.
+// Must encode byte for byte like plugins/packages/mcp/lib/saved-tool.ts. base64 keeps {{ }} resolution off server text.
 
 const CHUNK = 0x8000;
 
@@ -34,7 +32,13 @@ export const decodeSavedTool = (value) => {
       tool.inputSchema !== null &&
       typeof tool.inputSchema === 'object' &&
       !Array.isArray(tool.inputSchema);
-    return isTool ? tool : null;
+    if (!isTool) return null;
+    const { title, description, ...rest } = tool;
+    return {
+      ...rest,
+      ...(typeof title === 'string' ? { title } : {}),
+      ...(typeof description === 'string' ? { description } : {}),
+    };
   } catch {
     return null;
   }

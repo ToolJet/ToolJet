@@ -23,11 +23,11 @@
   }
 
   &__required {
-    color: var(--text-danger);
+    color: var(--editor-text-danger, var(--text-danger));
   }
 
   &__error {
-    color: var(--text-danger);
+    color: var(--editor-text-danger, var(--text-danger));
     font-size: 12px;
   }
 
