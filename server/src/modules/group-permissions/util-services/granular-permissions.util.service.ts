@@ -12,7 +12,9 @@ import {
   ValidateResourceAction,
 } from '../types/granular_permissions';
 import { EntityManager, In } from 'typeorm';
+import { AppBase } from '@entities/app_base.entity';
 import { Folder } from '@entities/folder.entity';
+import { DataSource as DataSourceEntity } from '@entities/data_source.entity';
 import { dbTransactionWrap } from '@helpers/database.helper';
 import { GranularPermissions } from '@entities/granular_permissions.entity';
 import { catchDbException } from '@helpers/utils.helper';
@@ -162,6 +164,22 @@ export class GranularPermissionsUtilService implements IGranularPermissionsUtilS
     }, manager);
   }
 
+  // Resource ids arrive in the request body. Resolving them inside the caller's workspace means an id
+  // that belongs to another workspace simply does not resolve, and the whole request is refused.
+  protected async assertIdsInOrganization(
+    entity: typeof AppBase | typeof Folder | typeof DataSourceEntity,
+    ids: string[],
+    organizationId: string,
+    manager: EntityManager
+  ): Promise<void> {
+    const uniqueIds = [...new Set(ids)];
+    if (!uniqueIds.length) return;
+    const found = await manager.find(entity, { where: { id: In(uniqueIds), organizationId }, select: ['id'] });
+    if (found.length !== uniqueIds.length) {
+      throw new BadRequestException('One or more resources do not belong to this workspace');
+    }
+  }
+
   protected async createAppGroupPermission(
     organizationId: string,
     granularPermissions: GranularPermissions,
@@ -202,6 +220,13 @@ export class GranularPermissionsUtilService implements IGranularPermissionsUtilS
         );
       }
 
+      await this.assertIdsInOrganization(
+        AppBase,
+        (resourcesToAdd ?? []).map((app) => app.appId),
+        organizationId,
+        manager
+      );
+
       createAppPermissionsObj.appType = this.getAppTypeFromResourceType(granularPermissions.type);
 
       const appGroupPermissions = await manager.save(
@@ -218,22 +243,6 @@ export class GranularPermissionsUtilService implements IGranularPermissionsUtilS
         );
       }
     }, manager);
-  }
-
-  /** Every folder id must belong to `organizationId`, else the grant is cross-workspace. */
-  protected async assertFoldersInOrganization(
-    folderIds: string[],
-    organizationId: string,
-    manager: EntityManager
-  ): Promise<void> {
-    const uniqueIds = Array.from(new Set(folderIds));
-    if (!uniqueIds.length) return;
-    const matchingCount = await manager.count(Folder, {
-      where: { id: In(uniqueIds), organizationId },
-    });
-    if (matchingCount !== uniqueIds.length) {
-      throw new BadRequestException('One or more folders do not belong to this workspace');
-    }
   }
 
   protected async createFolderGroupPermission(
@@ -264,6 +273,12 @@ export class GranularPermissionsUtilService implements IGranularPermissionsUtilS
         manager,
         granularPermissions.type
       );
+      await this.assertIdsInOrganization(
+        Folder,
+        (resourcesToAdd ?? []).map((folder) => folder.folderId),
+        organizationId,
+        manager
+      );
       const foldersGroupPermissions = await manager.save(
         manager.create(FoldersGroupPermissions, {
           canEditFolder: canEditFolder ?? false,
@@ -276,11 +291,6 @@ export class GranularPermissionsUtilService implements IGranularPermissionsUtilS
       );
 
       if (resourcesToAdd?.length) {
-        await this.assertFoldersInOrganization(
-          resourcesToAdd.map((folder) => folder.folderId),
-          organizationId,
-          manager
-        );
         await manager.insert(
           GroupFolders,
           resourcesToAdd.map((folder) => ({
@@ -690,17 +700,18 @@ export class GranularPermissionsUtilService implements IGranularPermissionsUtilS
         });
       }
 
-      // Delete removed folders
+      // Delete removed folders — only rows that belong to this permission
       if (resourcesToDelete?.length) {
-        await manager.delete(
-          GroupFolders,
-          resourcesToDelete.map((item) => item.id)
-        );
+        await manager.delete(GroupFolders, {
+          id: In(resourcesToDelete.map((item) => item.id)),
+          foldersGroupPermissionsId: foldersGroupPermissions.id,
+        });
       }
 
       // Add new folders
       if (resourcesToAdd?.length) {
-        await this.assertFoldersInOrganization(
+        await this.assertIdsInOrganization(
+          Folder,
           resourcesToAdd.map((folder) => folder.folderId),
           organizationId,
           manager
@@ -768,9 +779,18 @@ export class GranularPermissionsUtilService implements IGranularPermissionsUtilS
         await manager.update(AppsGroupPermissions, appsGroupPermissions.id, actions);
       }
       if (resourcesToDelete?.length) {
-        for (const groupApp of resourcesToDelete) await manager.delete(GroupApps, groupApp.id);
+        await manager.delete(GroupApps, {
+          id: In(resourcesToDelete.map((groupApp) => groupApp.id)),
+          appsGroupPermissionsId: appsGroupPermissions.id,
+        });
       }
       if (resourcesToAdd?.length) {
+        await this.assertIdsInOrganization(
+          AppBase,
+          resourcesToAdd.map((app) => app.appId),
+          organizationId,
+          manager
+        );
         for (const app of resourcesToAdd) {
           await manager.save(
             manager.create(GroupApps, {
@@ -835,7 +855,6 @@ export class GranularPermissionsUtilService implements IGranularPermissionsUtilS
       await this.roleUtilService.changeEndUserToEditor(
         organizationId,
         endUsersList.map((user) => user.id),
-        endUsersList[0].userGroups[0].group.id,
         manager
       );
     }
