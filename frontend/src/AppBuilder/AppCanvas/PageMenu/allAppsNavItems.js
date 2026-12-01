@@ -9,6 +9,27 @@ import {
 } from '@/AppBuilder/_stores/utils';
 
 export const ALL_APPS_TYPE = 'all_apps';
+export const SINGLE_APP_TYPE = 'app';
+// "All released apps" has no label field, so the builder's page list shows this instead of the
+// saved name. The saved name is kept, so switching back to Single app restores the label.
+export const ALL_APPS_ITEM_NAME = 'All Apps';
+
+/**
+ * Whether an "Add ToolJet app" nav item may switch to `scope`. A switch changes only the saved
+ * `type`: label, hide setting, target and open-in stay on the item and carry across, so one
+ * request saves it. An app holds at most one "All released apps" item, since it already lists
+ * every app.
+ */
+export const canSwitchAppNavItemScope = (pages, pageId, scope) =>
+  scope !== ALL_APPS_TYPE || !pages.some((page) => page?.id !== pageId && page?.type === ALL_APPS_TYPE);
+
+/**
+ * Whether a hide expression reads `app`, which exists only for "All released apps", once per
+ * generated link. On a single link it can never resolve, so it is treated as hiding the link,
+ * the same as a failing per-app expression hides that app.
+ */
+export const referencesAppContext = (value) =>
+  typeof value === 'string' && value.includes('{{') && /(^|[^\w$.])app\s*[.[]/.test(value);
 // Same app-window glyph as "Add nav item ToolJet app": each generated entry is a link to one app.
 // Fixed for now; per-app icons would need the app's icon on the menu-apps response.
 export const GENERATED_APP_ICON = 'IconAppWindow';

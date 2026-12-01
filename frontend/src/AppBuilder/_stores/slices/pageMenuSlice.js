@@ -7,6 +7,7 @@ import Fuse from 'fuse.js';
 import _ from 'lodash';
 import { decimalToHex } from '@/AppBuilder/AppCanvas/appCanvasConstants';
 import { isLinkedAppValid } from '../utils';
+import { ALL_APPS_TYPE, canSwitchAppNavItemScope } from '@/AppBuilder/AppCanvas/PageMenu/allAppsNavItems';
 import moment from 'moment';
 
 const createUpdateObject = (appId, versionId, pageId, diff, operation = 'update', type = 'pages') => ({
@@ -29,7 +30,7 @@ const didItemChangePosition = (originalArr, sortedArry) => {
 export const savePageChanges = async (appId, versionId, pageId, diff, operation = 'update', type = 'pages') => {
   const updateObj = createUpdateObject(appId, versionId, pageId, diff, operation, type);
   try {
-    const res = await appVersionService.autoSaveApp(
+    await appVersionService.autoSaveApp(
       updateObj.appId,
       updateObj.versionId,
       updateObj.diff,
@@ -37,9 +38,11 @@ export const savePageChanges = async (appId, versionId, pageId, diff, operation 
       updateObj.pageId,
       updateObj.operation
     );
+    return true;
   } catch (error) {
     toast.error('App could not be saved.');
     console.error('Error updating page:', error);
+    return false;
   }
 };
 
@@ -83,6 +86,35 @@ export const createPageMenuSlice = (set, get) => {
   const updatePageURL = createPageUpdateCommand(['url']);
   const updatePageTarget = createPageUpdateCommand(['openIn']);
   const updatePageGroupByFolder = createPageUpdateCommand(['groupByFolder']);
+  // Local only: changeAppNavItemScope saves the type itself, through a per-item queue.
+  const setPageTypeLocally = createPageUpdateCommand(['type'], () => {}, false);
+
+  // Moves an item to `scope` in the store and keeps its hidden state on the right route: Single
+  // app links are resolved into resolvedStore (with dependencies), All released apps items are
+  // evaluated per generated app by the menu and must have no resolved entry or dependency left.
+  const applyScopeLocally = (pageId, scope) => {
+    setPageTypeLocally(pageId, [scope])(set, get);
+    if (scope === ALL_APPS_TYPE) {
+      // resolvePageHiddenValue registers the dependency under `others.pages.<id>.hidden`.
+      get().dependencyGraph?.modules?.canvas?.graph?.removeLeafNode(`others.pages.${pageId}.hidden`);
+      set((state) => {
+        delete state.resolvedStore.modules.canvas.others.pages[pageId];
+      });
+    } else {
+      const hidden = get().modules.canvas.pages.find((p) => p.id === pageId)?.hidden;
+      const value = hidden !== null && typeof hidden === 'object' ? hidden.value : hidden;
+      get().resolvePageHiddenValue('canvas', true, pageId, value);
+    }
+    // Keep an open popup for this item on the item's scope.
+    const { editingPage, newPagePopupConfig } = get();
+    if (editingPage?.id === pageId && newPagePopupConfig?.mode) {
+      get().setNewPagePopupConfig({ type: scope });
+    }
+  };
+
+  // Per item: saves run one at a time, in the order the builder switched, so the last choice is
+  // the one saved. `confirmed` is the scope the server last accepted; `latest` the last requested.
+  const scopeSaves = new Map();
   const updatePageTargetApp = createPageUpdateCommand(['targetCorelationId']);
 
   const updatePageGroupName = createPageUpdateCommand(['name'], (state) => {});
@@ -251,6 +283,36 @@ export const createPageMenuSlice = (set, get) => {
     updatePageURL: (pageId, value) => updatePageURL(pageId, [value])(set, get),
     updatePageTarget: (pageId, value) => updatePageTarget(pageId, [value])(set, get),
     updatePageGroupByFolder: (pageId, value) => updatePageGroupByFolder(pageId, [value])(set, get),
+    // Switches an "Add ToolJet app" item between one app (type 'app') and all released apps
+    // (type 'all_apps'). Only `type` changes, so one request saves it; label, hide setting, target
+    // and open-in carry across. Returns false when nothing changed (same scope, or a second
+    // "All released apps" item).
+    changeAppNavItemScope: (pageId, scope) => {
+      const pages = get().modules.canvas.pages;
+      const page = pages.find((p) => p.id === pageId);
+      if (!page || page.type === scope || !canSwitchAppNavItemScope(pages, pageId, scope)) return false;
+
+      const queue = scopeSaves.get(pageId) ?? { tail: Promise.resolve(), confirmed: page.type, latest: page.type };
+      scopeSaves.set(pageId, queue);
+      queue.latest = scope;
+      applyScopeLocally(pageId, scope);
+
+      const { appStore, currentVersionId } = get();
+      const appId = appStore.modules.canvas.app.appId;
+      queue.tail = queue.tail.then(async () => {
+        if (await savePageChanges(appId, currentVersionId, pageId, { type: scope })) {
+          queue.confirmed = scope;
+          return;
+        }
+        // Failed. If no newer switch is waiting, put the item back on what the server holds.
+        const current = get().modules.canvas.pages.find((p) => p.id === pageId);
+        if (queue.latest === scope && current && current.type !== queue.confirmed) {
+          queue.latest = queue.confirmed;
+          applyScopeLocally(pageId, queue.confirmed);
+        }
+      });
+      return true;
+    },
     updatePageIcon: (pageId, value) => updatePageIcon(pageId, [value])(set, get),
     updatePageHandle: (pageId, value) => {
       const pageWithSameHandle = get().modules.canvas.pages.some((page) => page.handle === value);

@@ -18,6 +18,7 @@ import { AddEditPagePopup } from './AddNewPagePopup';
 import { ToolTip } from '@/_components';
 import Skip from '@/_ui/Icon/solidIcons/Skip';
 import { generateCypressDataCy } from '@/modules/common/helpers/cypressHelpers.js';
+import { ALL_APPS_ITEM_NAME } from '@/AppBuilder/AppCanvas/PageMenu/allAppsNavItems';
 
 export const PAGE_TYPES = {
   default: '',
@@ -218,7 +219,7 @@ export const PageMenuItem = withRouter(
           <div className="left" data-cy={`pages-name-${generateCypressDataCy(page?.name)}`}>
             <div className="main-page-icon-wrapper">{icon()}</div>
             <OverflowTooltip childrenClassName="page-name" style={{ ...computedStyles?.text }}>
-              {page.name}
+              {isAllApps ? ALL_APPS_ITEM_NAME : page.name}
             </OverflowTooltip>
             <span className="color-slate09 meta-text d-flex align-items-center justify-content-center">
               {linkedAppErrorMessage && (

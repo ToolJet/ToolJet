@@ -1,4 +1,11 @@
-import { buildMenuTree, evaluateAllAppsHidden, expandAllAppsNavItems, toAppContext } from '../allAppsNavItems';
+import {
+  canSwitchAppNavItemScope,
+  referencesAppContext,
+  buildMenuTree,
+  evaluateAllAppsHidden,
+  expandAllAppsNavItems,
+  toAppContext,
+} from '../allAppsNavItems';
 
 const internal = { id: 'f-internal', name: 'Internal' };
 const ops = { id: 'f-ops', name: 'Ops' };
@@ -159,5 +166,42 @@ describe('buildMenuTree', () => {
   it('returns the pages untouched when nothing is grouped', () => {
     const pages = [page(), ...expand([allAppsItem()])];
     expect(buildMenuTree(pages, { navGroupsEnabled: false, buildTree: nestAll })).toBe(pages);
+  });
+});
+
+describe('canSwitchAppNavItemScope', () => {
+  const single = { id: 'p-app', name: 'Payroll link', type: 'app' };
+
+  it('lets a single app link become the All released apps item', () => {
+    expect(canSwitchAppNavItemScope([page(), single], 'p-app', 'all_apps')).toBe(true);
+  });
+
+  it('refuses a second All released apps item in the same app', () => {
+    expect(canSwitchAppNavItemScope([page(), allAppsItem(), single], 'p-app', 'all_apps')).toBe(false);
+  });
+
+  it('always lets an item become a single app link', () => {
+    expect(canSwitchAppNavItemScope([page(), allAppsItem()], 'p-all', 'app')).toBe(true);
+  });
+});
+
+describe('referencesAppContext', () => {
+  it.each([["{{app.folder_name === 'Ops'}}"], ['{{ app.name }}'], ["{{variables.on && app['id'] === 'x'}}"]])(
+    'spots an expression that reads app: %s',
+    (value) => {
+      expect(referencesAppContext(value)).toBe(true);
+    }
+  );
+
+  it.each([
+    ['{{true}}'],
+    ['{{variables.app.name}}'],
+    ['{{components.app1.value}}'],
+    ['{{myapp.name}}'],
+    ['app.name'],
+    [false],
+    [undefined],
+  ])('ignores values that do not: %s', (value) => {
+    expect(referencesAppContext(value)).toBe(false);
   });
 });

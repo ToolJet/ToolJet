@@ -22,7 +22,12 @@ import { ToolTip as InspectorTooltip } from '../../Inspector/Elements/Components
 import { shallow } from 'zustand/shallow';
 import { ScopedVariablesContext } from '@/AppBuilder/CodeEditor/ScopedVariablesContext';
 import { fetchMenuApps } from '@/AppBuilder/AppCanvas/PageMenu/menuAppsRequest';
-import { toAppContext } from '@/AppBuilder/AppCanvas/PageMenu/allAppsNavItems';
+import {
+  ALL_APPS_TYPE,
+  SINGLE_APP_TYPE,
+  referencesAppContext,
+  toAppContext,
+} from '@/AppBuilder/AppCanvas/PageMenu/allAppsNavItems';
 import { Button } from '@/components/ui/Button/Button';
 import SolidIcon from '@/_ui/Icon/SolidIcons';
 
@@ -32,7 +37,7 @@ const POPOVER_TITLES = {
     app: 'New nav item with app',
     url: 'New nav item with URL',
     custom: 'New custom nav item',
-    all_apps: 'All Apps',
+    all_apps: 'New nav item with app',
     group: 'New nav group',
   },
   edit: {
@@ -40,7 +45,7 @@ const POPOVER_TITLES = {
     app: 'Edit nav item',
     url: 'Edit nav item',
     custom: 'Edit nav item',
-    all_apps: 'All Apps',
+    all_apps: 'Edit nav item',
     group: 'Edit nav group',
   },
 };
@@ -75,6 +80,7 @@ export const AddEditPagePopup = forwardRef(({ darkMode, onNestedPopoverOpenChang
   const togglePageFooter = useStore((state) => state.togglePageFooter);
   const updatePageTargetApp = useStore((state) => state.updatePageTargetApp);
   const updatePageGroupByFolder = useStore((state) => state.updatePageGroupByFolder);
+  const changeAppNavItemScope = useStore((state) => state.changeAppNavItemScope);
   const currentPageId = useStore((state) => state.modules[moduleId].currentPageId);
   const setCurrentPageHandle = useStore((state) => state.setCurrentPageHandle);
   const openPageEditPopover = useStore((state) => state.openPageEditPopover);
@@ -277,23 +283,6 @@ export const AddEditPagePopup = forwardRef(({ darkMode, onNestedPopoverOpenChang
     }
   }, [mode, pages, editingPage, addNewPage, isPageGroup, type, appId]);
 
-  //All apps nav item
-  useEffect(() => {
-    if (mode === 'add' && type === 'all_apps' && !hasAutoSavedRef.current) {
-      hasAutoSavedRef.current = true;
-      // Not renamable: the builder sees "All Apps", the menu shows the apps it generates.
-      const newName = 'All Apps';
-      const pageObj = { type: 'all_apps', openIn: 'new_tab', groupByFolder: false, icon: 'IconApps' };
-      addNewPage(newName, kebabCase(newName.toLowerCase()), isPageGroup, pageObj).then((data) => {
-        setPage(data);
-        setPageName(newName);
-      });
-    } else if (editingPage) {
-      setPage(editingPage);
-      setPageName(editingPage.name);
-    }
-  }, [mode, pages, editingPage, addNewPage, isPageGroup, type]);
-
   const handlePageSwitch = useCallback(() => {
     if (currentPageId === page.id) {
       return;
@@ -392,6 +381,13 @@ export const AddEditPagePopup = forwardRef(({ darkMode, onNestedPopoverOpenChang
         </div>
       </Popover.Header>
       <Popover.Body className={`${darkMode && 'dark-theme'}`}>
+        {[SINGLE_APP_TYPE, ALL_APPS_TYPE].includes(type) && (
+          <AppScopeControl
+            scope={type}
+            allReleasedAppsTaken={pages.some((p) => p?.type === ALL_APPS_TYPE && p?.id !== page?.id)}
+            onChange={(scope) => changeAppNavItemScope(page?.id, scope)}
+          />
+        )}
         {type !== 'all_apps' && (
           <div className="pb-2">
             <div className="col">
@@ -562,7 +558,8 @@ export const AddEditPagePopup = forwardRef(({ darkMode, onNestedPopoverOpenChang
             </div>
           )}
         </div>
-        {type !== 'all_apps' && (
+        {/* Header and footer belong to the page on screen; links, custom items and groups never are. */}
+        {type === 'default' && (
           <>
             <div className="pb-3">
               <div className="section-header pb-2">Page header</div>
@@ -735,7 +732,8 @@ const useSampleAppContext = (enabled) => {
 };
 
 // Fields the "Hide these items on navigation" expression can read, once per generated app link.
-const ALL_APPS_EXPRESSION_HINT = 'Evaluated for each app. Use app.id, app.name, app.folder_id or app.folder_name.';
+const ALL_APPS_EXPRESSION_HINT = 'Evaluated for each app. True hides the app.';
+const ALL_APPS_EXPRESSION_FIELDS = ['app.id', 'app.name', 'app.folder_id', 'app.folder_name'];
 
 // Nav groups do not nest, so inside one the apps are listed flat whatever the setting says.
 // The switch shows that (off, disabled) and keeps the saved choice for when the item moves out.
@@ -743,12 +741,6 @@ export const AllAppsSettings = ({ page, onGroupByFolderChange }) => {
   const isInsideNavGroup = !!page?.pageGroupId;
   return (
     <>
-      <div className="d-flex justify-content-between align-items-center pb-2">
-        <label className="form-label mb-0">Apps</label>
-        <span className="tj-text-xsm tw-text-[var(--text-placeholder)]" data-cy="all-apps-scope">
-          All released apps
-        </span>
-      </div>
       <div className="d-flex justify-content-between align-items-center pb-2">
         <label className="form-label font-weight-400 mb-0">Group by folder</label>
         <label className="form-switch">
@@ -771,6 +763,48 @@ export const AllAppsSettings = ({ page, onGroupByFolderChange }) => {
   );
 };
 
+const APP_SCOPES = [
+  { label: 'Single app', value: SINGLE_APP_TYPE },
+  { label: 'All released apps', value: ALL_APPS_TYPE },
+];
+
+// "Add ToolJet app" links one app, or expands into every released app the viewer can open.
+// Saved type 'app' is Single app and 'all_apps' is All released apps; an app holds at most one
+// All released apps item, so that option is disabled once another item has it.
+// The popup renders inside its row, and React bubbles portal clicks to the row's onClick, which
+// re-opens the popup with the row's previous type. Stop the click here so the new scope sticks.
+export const AppScopeControl = ({ scope, allReleasedAppsTaken, onChange }) => (
+  <div className="pb-2" data-cy="app-nav-item-scope" onClick={(event) => event.stopPropagation()}>
+    <label className="form-label">Scope</label>
+    <ToggleGroup onValueChange={onChange} defaultValue={scope} className="tw-w-full">
+      {APP_SCOPES.map((option) => (
+        <ToggleGroupItem
+          key={option.value}
+          value={option.value}
+          className="tw-flex-1"
+          disabled={option.value === ALL_APPS_TYPE && allReleasedAppsTaken && scope !== ALL_APPS_TYPE}
+        >
+          {option.label}
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
+    {scope === ALL_APPS_TYPE && (
+      <div className="tj-text-xxsm tw-mt-1 tw-text-[var(--text-placeholder)]" data-cy="app-nav-item-scope-hint">
+        Each user sees only the released apps they can open.
+      </div>
+    )}
+    {scope !== ALL_APPS_TYPE && allReleasedAppsTaken && (
+      <div className="tj-text-xxsm tw-mt-1 tw-text-[var(--text-placeholder)]" data-cy="app-nav-item-scope-hint">
+        This app already has an All released apps item.
+      </div>
+    )}
+  </div>
+);
+
+// `app` exists only for All released apps; a single item whose expression uses it stays hidden.
+const APP_CONTEXT_ERROR = 'app is only available for All released apps, so this item stays hidden';
+const rejectAppContext = () => [false, APP_CONTEXT_ERROR];
+
 const HidePageOnNavigation = ({ hidden, darkMode, updatePageVisibility, page, isHomePage, disabled }) => {
   const resolvePageHiddenValue = useStore((state) => state.resolvePageHiddenValue);
   const [forceCodeBox, setForceCodeBox] = useState(hidden?.fxActive);
@@ -778,6 +812,9 @@ const HidePageOnNavigation = ({ hidden, darkMode, updatePageVisibility, page, is
   // so it is evaluated when the menu is built, not resolved here for the item itself.
   const isAllApps = page?.type === 'all_apps';
   const scopedVariables = useSampleAppContext(isAllApps);
+  // The text being typed, so the error state follows each keystroke, not only the saved value.
+  const [draft, setDraft] = useState(hidden?.value);
+  useEffect(() => setDraft(hidden?.value), [hidden?.value]);
 
   return (
     <div className={cx({ 'codeShow-active': forceCodeBox, disabled: disabled }, 'wrapper-div-code-editor pb-2')}>
@@ -840,9 +877,13 @@ const HidePageOnNavigation = ({ hidden, darkMode, updatePageVisibility, page, is
       {forceCodeBox && (
         <ScopedVariablesContext.Provider value={isAllApps ? scopedVariables : null}>
           <CodeHinter
+            // Remount on a scope switch, so the editor drops the error state of the other scope.
+            key={isAllApps ? 'all-apps' : 'item'}
             initialValue={hidden?.value}
             lang="javascript"
             lineNumbers={false}
+            onInputChange={setDraft}
+            validationFn={!isAllApps && referencesAppContext(draft) ? rejectAppContext : undefined}
             onChange={(value) => {
               updatePageVisibility(page?.id, {
                 value: value,
@@ -856,6 +897,16 @@ const HidePageOnNavigation = ({ hidden, darkMode, updatePageVisibility, page, is
       {forceCodeBox && isAllApps && (
         <div className="tj-text-xxsm tw-mt-1 tw-text-[var(--text-placeholder)]" data-cy="all-apps-expression-hint">
           {ALL_APPS_EXPRESSION_HINT}
+          <div className="tw-mt-1 tw-flex tw-flex-wrap tw-gap-1">
+            {ALL_APPS_EXPRESSION_FIELDS.map((field) => (
+              <code
+                key={field}
+                className="tw-rounded-[4px] tw-border tw-border-solid tw-border-[var(--border-weak)] tw-px-1"
+              >
+                {field}
+              </code>
+            ))}
+          </div>
         </div>
       )}
     </div>

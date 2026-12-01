@@ -48,6 +48,7 @@ import { replaceIdsWithName as replaceIdsWithNameUsing } from '@/AppBuilder/_sto
 import { isCompareFrame, withoutCompareNavigation } from '@/AppBuilder/_utils/compareFrame';
 import { utilityFuncForNameSeed } from '@/_helpers/utils';
 import * as pageRoots from '@ee/modules/CodeMode/AppBuilder/_hooks/codePageRoot';
+import { referencesAppContext } from '@/AppBuilder/AppCanvas/PageMenu/allAppsNavItems';
 
 const withoutCodePageRoots = pageRoots.withoutCodePageRoots ?? ((ids) => ids || []);
 
@@ -1363,6 +1364,9 @@ export const createComponentsSlice = (set, get) => ({
         get().modules[moduleId].queryNameIdMapping
       );
       resolvedValue = resolveDynamicValues(valueWithBrackets, getAllExposedValues(moduleId), {}, false, []);
+      // `app` exists only per generated link of an "All released apps" item; on any other item it
+      // never resolves, so hide rather than show (the same rule as a failing per-app expression).
+      if (referencesAppContext(item)) resolvedValue = true;
       generateDependencyGraphForRefs(
         allRefs,
         `pages.${pageId}.hidden`,
@@ -1408,7 +1412,9 @@ export const createComponentsSlice = (set, get) => ({
               get().modules[moduleId].queryNameIdMapping
             );
 
-            const resolvedValue = resolveDynamicValues(valueWithBrackets, getAllExposedValues(moduleId), {}, false, []);
+            const resolvedValue = referencesAppContext(hidden.value)
+              ? true // see resolvePageHiddenValue: `app` never resolves outside "All released apps"
+              : resolveDynamicValues(valueWithBrackets, getAllExposedValues(moduleId), {}, false, []);
             resolvedValues[key][pageId] = { hidden: resolvedValue };
             generateDependencyGraphForRefs(
               allRefs,
