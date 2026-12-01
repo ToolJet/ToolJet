@@ -6,13 +6,14 @@ import { AppImportExportService } from '@modules/apps/services/app-import-export
 import { TooljetDbImportExportService } from '@modules/tooljet-db/services/tooljet-db-import-export.service';
 import { ImportAppDto, ImportResourcesDto, ImportTooljetDatabaseDto } from '@dto/import-resources.dto';
 import { CloneResourcesDto } from '@dto/clone-resources.dto';
-import { isEmpty } from 'lodash';
+import { isEmpty, omit } from 'lodash';
 import { addTablesInJoinOperation, InternalTableRepository } from '@modules/tooljet-db/repository';
 import { RequestContext } from '@modules/request-context/service';
 import { AUDIT_LOGS_REQUEST_CONTEXT_KEY } from '@modules/app/constants';
 import { AppsRepository } from '@modules/apps/repository';
 import { EntityManager } from 'typeorm';
 import { dbTransactionWrap } from '@helpers/database.helper';
+import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 
 interface ExportedJoinTable {
   from?: { name?: string };
@@ -202,6 +203,18 @@ export class ImportExportResourcesService {
       throw new ForbiddenException('Cannot import resources into a different organization.');
     }
 
+    const { branchId } = importResourcesDto;
+    if (
+      branchId &&
+      !(await dbTransactionWrap(
+        (m: EntityManager) =>
+          m.count(WorkspaceBranch, { where: { id: branchId, organizationId: user.organizationId } }),
+        manager
+      ))
+    ) {
+      throw new BadRequestException('Branch not found in this workspace');
+    }
+
     assertImportedVariableDefinitions(importResourcesDto);
 
     let tableNameMapping: Record<string, { id: string }> = {};
@@ -249,7 +262,8 @@ export class ImportExportResourcesService {
           // organization_id is already validated == user.organizationId above — no override needed.
           const createdApp = await this.appImportExportService.import(
             user,
-            appImportDto.definition,
+            // Uploaded files cannot target an existing app; only git sync callers pass existingAppId.
+            isGitApp ? appImportDto.definition : omit(appImportDto.definition, 'existingAppId'),
             appImportDto.appName,
             {
               tooljet_database: queryTableMapping,
