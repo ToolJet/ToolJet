@@ -51,7 +51,6 @@ export class AllExceptionsFilter implements ExceptionFilter {
       // AppValidationException: clients (e.g. the MCP) need the full problem list.
       const validationIssues = Array.isArray(exception?.response?.issues) ? exception.response.issues : undefined;
       const validationWarnings = Array.isArray(exception?.response?.warnings) ? exception.response.warnings : [];
-      // Workspace pull: where a blocked/failed pull spent its time (PullDiagnostics).
       const diagnostics = exception?.response?.diagnostics;
 
       if (exception instanceof HttpException) {
