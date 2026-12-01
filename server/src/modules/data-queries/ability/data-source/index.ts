@@ -5,6 +5,7 @@ import { UserAllPermissions } from '@modules/app/types';
 import { FEATURE_KEY } from '../../constants';
 import { MODULES } from '@modules/app/constants/modules';
 import { DataSource } from '@entities/data_source.entity';
+import { canUseDataSource } from './can-use-data-source';
 
 type Subjects = InferSubjects<typeof DataSource> | 'all';
 export type FeatureAbility = Ability<[FEATURE_KEY, Subjects]>;
@@ -27,7 +28,6 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
     const isAllEditable = !!resourcePermissions?.isAllConfigurable;
     const isCanCreate = userPermission.dataSourceCreate;
     const isCanDelete = userPermission.dataSourceDelete;
-    const isAllViewable = !!resourcePermissions?.isAllUsable;
 
     const dataSourceId = request?.tj_resource_id;
 
@@ -52,11 +52,7 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
       return;
     }
 
-    if (
-      resourcePermissions?.configurableDataSourceId?.length &&
-      dataSourceId &&
-      resourcePermissions?.configurableDataSourceId?.includes(dataSourceId)
-    ) {
+    if (canUseDataSource(resourcePermissions, dataSourceId)) {
       can(
         [
           FEATURE_KEY.CREATE,
@@ -66,41 +62,6 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
           FEATURE_KEY.PREVIEW,
           FEATURE_KEY.UPDATE_DATA_SOURCE,
           FEATURE_KEY.UPDATE_ONE,
-          FEATURE_KEY.LIST_TABLES,
-        ],
-        DataSource
-      );
-    }
-    if (isAllViewable) {
-      can(
-        [
-          FEATURE_KEY.GET,
-          FEATURE_KEY.UPDATE,
-          FEATURE_KEY.UPDATE_ONE,
-          FEATURE_KEY.UPDATE_DATA_SOURCE,
-          FEATURE_KEY.PREVIEW,
-          FEATURE_KEY.DELETE,
-          FEATURE_KEY.CREATE,
-          FEATURE_KEY.LIST_TABLES,
-        ],
-        DataSource
-      );
-      return;
-    }
-    if (
-      resourcePermissions.usableDataSourcesId?.length &&
-      dataSourceId &&
-      resourcePermissions?.usableDataSourcesId?.includes(dataSourceId)
-    ) {
-      can(
-        [
-          FEATURE_KEY.GET,
-          FEATURE_KEY.CREATE,
-          FEATURE_KEY.UPDATE,
-          FEATURE_KEY.DELETE,
-          FEATURE_KEY.PREVIEW,
-          FEATURE_KEY.UPDATE_ONE,
-          FEATURE_KEY.UPDATE_DATA_SOURCE,
           FEATURE_KEY.LIST_TABLES,
         ],
         DataSource
