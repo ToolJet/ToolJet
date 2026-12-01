@@ -50,7 +50,12 @@ import useTransientStore from '@/AppBuilder/_stores/transientStore';
 import './Grid.css';
 import { useGroupedTargetsScrollHandler } from './hooks/useGroupedTargetsScrollHandler';
 import { measureVisibleOutlines, useOutlinesFollowPlacement } from './hooks/useOutlinesFollowPlacement';
-import { landingTopFor, planGridResize, planGroupDrop } from '@/AppBuilder/_stores/dynamicHeight/dropPlan';
+import {
+  landingTopFor,
+  planGridResize,
+  planGroupDrop,
+  planGroupResize,
+} from '@/AppBuilder/_stores/dynamicHeight/dropPlan';
 import { getDynamicLayoutKey } from '@/AppBuilder/_stores/dynamicHeight/layoutKeys';
 import { releaseResizedBox } from './helpers/releaseResizedBox';
 import {
@@ -1010,6 +1015,7 @@ export default function Grid({ gridWidth, currentLayout, mainCanvasWidth }) {
           try {
             const { events } = e;
             const newBoxs = [];
+            const resized = [];
 
             hideGridLines();
             if (isGroupResizingRef.current) {
@@ -1054,10 +1060,27 @@ export default function Grid({ gridWidth, currentLayout, mainCanvasWidth }) {
                 y: posY,
                 gw: _gridWidth,
               });
+              resized.push({
+                id: ev.target.id,
+                left: Math.round(posX / _gridWidth),
+                width: Math.round(width / _gridWidth),
+                visibleTop: posY,
+                // A width-only resize keeps the height: its saved one, its minimum (D3).
+                height: ev.direction?.[1] ? height : undefined,
+              });
             });
 
             if (groupResizeDataRef.current.length) {
-              handleResizeStop(newBoxs);
+              // On a grid, each is saved at the top that draws where its top edge is, with its dragged height as its
+              // minimum, and every other widget is kept where it is drawn (dynamicHeight/dropPlan.js, D3 and D4).
+              const plan = planGroupResize(useStore.getState(), { moduleId, widgets: resized });
+              handleResizeStop(
+                newBoxs.map((box) => {
+                  const planned = plan?.layouts[box.id];
+                  return planned ? { ...box, y: planned.top, height: planned.height } : box;
+                }),
+                { keepInPlace: plan?.keepInPlace }
+              );
             } else {
               events.forEach((ev) => {
                 const currentWidget = boxList.find(({ id }) => {

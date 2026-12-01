@@ -8,7 +8,7 @@
 import useStore from '@/AppBuilder/_stores/store';
 import { seedApp, binding } from '@/test/app-builder';
 import { flushDynamicHeight } from '../../engine';
-import { landingTopFor, planGridDrop, planGridResize, planGroupDrop } from '../../dropPlan';
+import { landingTopFor, planGridDrop, planGridResize, planGroupDrop, planGroupResize } from '../../dropPlan';
 import { uuid, widget } from './dynamicHeightPage';
 
 const s = () => useStore.getState();
@@ -310,6 +310,66 @@ describe('dynamic height: a group dragged or nudged together (C9)', () => {
     expect(drawnTop('x')).toBe(120);
     // y, left behind, stays where it is drawn.
     expect(drawnTop('y')).toBe(110);
+  });
+});
+
+describe('dynamic height: a group resized together (C9b)', () => {
+  // t (columns 0–19) is saved at 0–40 and grows to 0–90; x (columns 0–9) and y (columns 10–19) sit 20 px under it,
+  // pushed to 110; w is far away.
+  beforeEach(() => {
+    seedApp({
+      t: widget('t', 'Text', { top: 0, left: 0, width: 20, properties: DH }),
+      x: widget('x', 'Button', { top: 60, left: 0, width: 10 }),
+      y: widget('y', 'Button', { top: 60, left: 10, width: 10 }),
+      w: widget('w', 'Button', { top: 400, left: 30, width: 10 }),
+    });
+    pass([{ id: 't', height: 90 }]);
+  });
+
+  it('[DynamicHeight-RGROUP-001] saves each at the top that draws it where it is, under a grown widget', () => {
+    // x and y, drawn at 110, resized by their bottom edges: their tops stay where they are drawn.
+    const plan = planGroupResize(s(), {
+      widgets: [
+        { id: 'x', left: 0, width: 10, visibleTop: 110, height: 60 },
+        { id: 'y', left: 10, width: 10, visibleTop: 110, height: 60 },
+      ],
+    });
+    expect(plan.layouts.x).toMatchObject({ top: 60, height: 60 });
+    expect(plan.layouts.y).toMatchObject({ top: 60, height: 60 });
+  });
+
+  it('[DynamicHeight-RGROUP-002] saves the top that draws where a top edge was dragged to', () => {
+    // x and y's top edges dragged up by 10, to 100.
+    const plan = planGroupResize(s(), {
+      widgets: [
+        { id: 'x', left: 0, width: 10, visibleTop: 100, height: 50 },
+        { id: 'y', left: 10, width: 10, visibleTop: 100, height: 50 },
+      ],
+    });
+    expect(plan.layouts.x.top).toBe(50);
+    expect(plan.layouts.y.top).toBe(50);
+  });
+
+  it('[DynamicHeight-RGROUP-003] keeps a grown widget’s minimum when only its width changes (D3)', () => {
+    // t and w made wider: no height given, t keeps its saved 40 and is still drawn at its content.
+    const plan = planGroupResize(s(), {
+      widgets: [
+        { id: 't', left: 0, width: 24, visibleTop: 0 },
+        { id: 'w', left: 30, width: 12, visibleTop: 400 },
+      ],
+    });
+    expect(plan.layouts.t).toMatchObject({ top: 0, height: 40 });
+  });
+
+  it('[DynamicHeight-RGROUP-004] keeps every widget outside the group where it is drawn (D4)', () => {
+    // t's bottom edge dragged down to 300 with w in the group: x and y stay at 110, under the box.
+    const plan = planGroupResize(s(), {
+      widgets: [
+        { id: 't', left: 0, width: 20, visibleTop: 0, height: 300 },
+        { id: 'w', left: 30, width: 10, visibleTop: 400, height: 60 },
+      ],
+    });
+    expect(plan.keepInPlace).toEqual({ x: 110, y: 110 });
   });
 });
 

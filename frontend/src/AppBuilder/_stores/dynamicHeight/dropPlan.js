@@ -206,45 +206,72 @@ export const planGridDrop = (state, { moduleId = 'canvas', id, parent, left, wid
 };
 
 /**
- * Where a widget resized by its edge on a grid canvas is saved (decisions D3, D4). The dragged height is saved and acts
- * as its minimum; the box is drawn at the larger of it and the content the widget has grown to, so it never scrolls.
- * Every other widget is saved where it is drawn: a box dragged taller covers what is below it, as resizing a static
- * widget does.
+ * Where widgets resized together on a grid canvas are saved (decisions D3, D4). Each one's dragged height is saved and
+ * acts as its minimum; it is drawn at the larger of it and the content it has grown to, so it never scrolls. Every other
+ * widget is saved where it is drawn: a box dragged taller covers what is below it, as resizing a static widget does.
+ * One widget is a group of one.
  *
  * @param {object} state  the store's state
  * @param {object} resize
  * @param {string} [resize.moduleId]
- * @param {string} resize.id  the resized widget
- * @param {number} resize.left  its left after the resize, in columns
- * @param {number} resize.width  its width after the resize, in columns
- * @param {number} resize.visibleTop  where its top edge is drawn after the resize, on a grid row
- * @param {number} resize.height  the height it was dragged to, on a grid row
+ * @param {Array<{ id: string, left: number, width: number, visibleTop: number, height?: number }>} resize.widgets
+ *   each one's left and width after the resize, in columns; where its top edge is drawn after it, on a grid row; and
+ *   the height it was dragged to, on a grid row, or none when only its width changed (its saved height stays)
+ * @returns {{ layouts: Object<string, { top: number, height: number, renderedTop: number }>,
+ *   keepInPlace: Object<string, number> } | null}  null where the canvas is not a grid
+ */
+export const planGroupResize = (state, { moduleId = 'canvas', widgets }) => {
+  const ids = widgets.map((widget) => widget.id);
+  const { scope, drawnTopOf, drawnHeightOf, boxesOf } = dropContext(state, moduleId, ids);
+  const canvas = scope.components[ids[0]]?.component?.parent ?? null;
+  if (!isGridCanvas(scope, canvas)) return null;
+
+  // The height each is saved at, and the one it is drawn at: never below the content it has grown to (a widget drawn
+  // at its saved height has not grown).
+  const heights = new Map(widgets.map(({ id, height }) => [id, height ?? scope.savedHeight(id)]));
+  const grownTo = (id) => (drawnHeightOf(id) > scope.savedHeight(id) ? drawnHeightOf(id) : 0);
+  const flowOf = (id) => (heights.has(id) ? Math.max(heights.get(id), grownTo(id)) : drawnHeightOf(id));
+
+  const others = boxesOf(canvas);
+  const tops = new Map(others.map((box) => [box.id, drawnTopOf(box.id)]));
+  const placed = [];
+  const layouts = {};
+  // Top to bottom, so each lands with the ones above it already where they land.
+  const order = [...widgets].sort((a, b) => a.visibleTop - b.visibleTop || a.left - b.left);
+  for (const { id, left, width, visibleTop } of order) {
+    // Where it was when its top edge did not move, else the top that draws the dragged top edge.
+    const { savedTop, renderedTop } =
+      visibleTop === drawnTopOf(id)
+        ? { savedTop: scope.savedLayout(id)?.top ?? 0, renderedTop: visibleTop }
+        : savedTopFor({
+            boxes: [...others, ...placed],
+            tops,
+            flowOf,
+            box: { id, left, width },
+            visibleTop,
+            step: GRID_HEIGHT,
+          });
+    placed.push({ id, top: savedTop, left, width, height: heights.get(id), updatedAt: NEWEST });
+    tops.set(id, renderedTop);
+    layouts[id] = { top: savedTop, height: heights.get(id), renderedTop };
+  }
+
+  const keepInPlace = keepDrawn([...others, ...placed], (id) => tops.get(id) ?? drawnTopOf(id), flowOf, new Set(ids));
+  return { layouts, keepInPlace };
+};
+
+/**
+ * Where one widget resized by its edge on a grid canvas is saved, as planGroupResize.
+ *
+ * @param {object} state  the store's state
+ * @param {object} resize  `moduleId`, and the widget's `id`, `left`, `width`, `visibleTop` and `height`, as for
+ *   planGroupResize
  * @returns {{ top: number, height: number, renderedTop: number, keepInPlace: Object<string, number> } | null}  null
  *   where the canvas is not a grid
  */
 export const planGridResize = (state, { moduleId = 'canvas', id, left, width, visibleTop, height }) => {
-  const { scope, drawnTopOf, drawnHeightOf, boxesOf, land } = dropContext(state, moduleId, [id]);
-  const canvas = scope.components[id]?.component?.parent ?? null;
-  if (!isGridCanvas(scope, canvas)) return null;
-
-  // Where it is saved: where it was when only the bottom edge moved, else the top that draws the dragged top edge.
-  const unmoved = visibleTop === drawnTopOf(id);
-  const { savedTop, renderedTop } = unmoved
-    ? { savedTop: scope.savedLayout(id)?.top ?? 0, renderedTop: visibleTop }
-    : land(canvas, { id, left, width, visibleTop });
-
-  // How tall it is drawn: never below the content it has grown to (a widget drawn at its saved height has not grown).
-  const grownTo = drawnHeightOf(id) > scope.savedHeight(id) ? drawnHeightOf(id) : 0;
-  const drawnHeight = Math.max(height, grownTo);
-
-  const resized = { id, top: savedTop, left, width, height, updatedAt: NEWEST };
-  const keepInPlace = keepDrawn(
-    [...boxesOf(canvas), resized],
-    (widgetId) => (widgetId === id ? renderedTop : drawnTopOf(widgetId)),
-    (widgetId) => (widgetId === id ? drawnHeight : drawnHeightOf(widgetId)),
-    new Set([id])
-  );
-  return { top: savedTop, height, renderedTop, keepInPlace };
+  const plan = planGroupResize(state, { moduleId, widgets: [{ id, left, width, visibleTop, height }] });
+  return plan && { ...plan.layouts[id], keepInPlace: plan.keepInPlace };
 };
 
 /**
