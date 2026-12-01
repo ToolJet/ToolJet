@@ -1528,18 +1528,6 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
     }
   }
 
-  private fetchEnvVariables(pluginKind: string, keyAppend: string): string {
-    const dataSourcePrefix = {
-      googlecalendar: 'GOOGLE',
-      gmail: 'GOOGLE',
-      snowflake: 'SNOWFLAKE',
-      microsoft_graph: 'MICROSFT',
-      hubspot: 'HUBSPOT',
-    };
-    const key = dataSourcePrefix[pluginKind] + '_' + keyAppend;
-    return key;
-  }
-
   /* This function fetches the access token from the token url set in REST API (oauth) datasource */
   async fetchOAuthToken(
     sourceOptions: any,
@@ -1555,10 +1543,16 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
       : await this.resolveOAuthRedirectHost(organizationId);
     const accessTokenUrl = sourceOptions['access_token_url'];
     if (isTooljetManagedApp) {
-      const clientIdKey = this.fetchEnvVariables(dataSource.kind, 'CLIENT_ID');
-      const clientSecretKey = this.fetchEnvVariables(dataSource.kind, 'CLIENT_SECRET');
-      sourceOptions['client_id'] = process.env[sourceOptions[clientIdKey]];
-      sourceOptions['client_secret'] = process.env[sourceOptions[clientSecretKey]];
+      // Managed (tooljet_app / "Use environment variables") OAuth is handled centrally for the
+      // registered providers (google*, snowflake, microsoft_graph, hubspot, ...), which exchange their
+      // token through fetchAPITokenFromPlugins() against the provider's own fixed token endpoint.
+      // fetchOAuthToken() is the generic path and has no trusted endpoint — the only access_token_url
+      // it sees is the request-supplied one. Completing a managed exchange here would therefore POST
+      // ToolJet's managed client_id/client_secret (read from server env vars) to a URL the creator
+      // chooses, exfiltrating them; the earlier process.env[sourceOptions[key]] form additionally let a
+      // caller resolve ANY server env var (PG_PASS, SECRET_KEY_BASE, LOCKBOX_MASTER_KEY, ...) by name.
+      // No legitimate managed provider reaches this path, so reject tooljet_app outright for every kind.
+      throw new BadRequestException('Managed OAuth (tooljet_app) is not supported for this data source');
     }
 
     if (!accessTokenUrl) {

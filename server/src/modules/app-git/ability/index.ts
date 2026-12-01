@@ -46,7 +46,6 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
     can(FEATURE_KEY.GIT_FETCH_APP_CONFIGS, App);
 
     can(FEATURE_KEY.GET_ALL_BRANCHES, App);
-    can(FEATURE_KEY.CREATE_BRANCH, App);
     can(FEATURE_KEY.FETCH_PULL_REQUESTS, App);
     // Grant feature-level access based on resource actions
     if (isAdmin || superAdmin) {
@@ -59,6 +58,7 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
       can(FEATURE_KEY.GIT_GET_APP_CONFIG, App);
       can(FEATURE_KEY.GIT_SYNC_APP, App);
       can(FEATURE_KEY.GIT_APP_VERSION_RENAME, App);
+      can(FEATURE_KEY.CREATE_BRANCH, App);
       return;
     }
 
@@ -71,6 +71,7 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
       can(FEATURE_KEY.GIT_UPDATE_APP, App);
       can(FEATURE_KEY.GIT_SYNC_APP, App);
       can(FEATURE_KEY.GIT_APP_VERSION_RENAME, App);
+      can(FEATURE_KEY.CREATE_BRANCH, App); // Creates a remote branch from the app, so only app editors may do it
       can(FEATURE_KEY.GIT_GET_APP, App); // Used for syncing data from inside the application so only users with edit permission can perform the operation
       can(FEATURE_KEY.GIT_GET_APP_BY_NAME, App); // Used for syncing data from inside the application using app name
       can(FEATURE_KEY.GIT_GET_APP_CONFIG, App);
