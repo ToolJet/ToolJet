@@ -30,4 +30,13 @@ describe('AgentEvalsController in the community edition', () => {
         .expect(403);
     }
   );
+
+  it('should answer 403 to an admin on POST /api/agent-eval-suites/:id/runs', async () => {
+    await request(app.getHttpServer())
+      .post('/api/agent-eval-suites/00000000-0000-4000-8000-000000000000/runs')
+      .set('Cookie', cookie)
+      .set('tj-workspace-id', workspaceId)
+      .send({})
+      .expect(403);
+  });
 });
