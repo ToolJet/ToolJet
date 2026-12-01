@@ -92,6 +92,8 @@ export class WorkflowsModule extends SubModule {
       PyPiRegistryService,
       WorkflowApprovalsService,
       WorkflowApprovalsController,
+      AgentSkillsService,
+      AgentSkillsController,
       WorkflowApprovalTimeoutService,
       WorkflowApprovalTimeoutProcessor,
       ApprovalTimeoutBootstrapService,
@@ -126,6 +128,8 @@ export class WorkflowsModule extends SubModule {
       'services/pypi-registry.service',
       'services/workflow-approvals.service',
       'controllers/workflow-approvals.controller',
+      'services/agent-skills.service',
+      'controllers/agent-skills.controller',
       'services/workflow-approval-timeout.service',
       'processors/workflow-approval-timeout.processor',
       'services/approval-timeout-bootstrap.service',
@@ -256,6 +260,7 @@ export class WorkflowsModule extends SubModule {
         WorkflowApprovalRequestRepository,
         WorkflowExecutionRepository,
         WorkflowApprovalsService,
+        AgentSkillsService,
         WorkflowApprovalTimeoutService,
         ExecutionQuotaService,
         QueueDepthTracker,
@@ -290,6 +295,7 @@ export class WorkflowsModule extends SubModule {
         WorkflowSchedulesController,
         WorkflowBundlesController,
         WorkflowApprovalsController,
+        AgentSkillsController,
       ],
     });
   }
