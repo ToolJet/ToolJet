@@ -8,6 +8,7 @@ import {
   StorageObjectListOptions,
   StorageObjectPage,
   StorageActor,
+  StorageAuditMode,
   StorageObjectPutInput,
   StorageObjectUpdateInput,
   StorageObjectView,
@@ -93,7 +94,12 @@ export class StorageService {
     throw new NotImplementedException();
   }
 
-  async deleteObject(organizationId: string, objectId: string, userId?: string): Promise<void> {
+  async deleteObject(
+    organizationId: string,
+    objectId: string,
+    userId?: string,
+    auditMode?: StorageAuditMode
+  ): Promise<void> {
     throw new NotImplementedException();
   }
 
@@ -110,7 +116,8 @@ export class StorageService {
     organizationId: string,
     objectId: string,
     isPublic: boolean,
-    actor: StorageActor
+    actor: StorageActor,
+    auditMode?: StorageAuditMode
   ): Promise<StorageObjectView> {
     throw new NotImplementedException();
   }
