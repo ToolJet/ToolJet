@@ -1,4 +1,9 @@
-import { fitsContentInView, marksDynamicHeight, stretchesInRow } from '@/AppBuilder/_helpers/dynamicHeightPolicy';
+import {
+  boxFollowsContent,
+  fitsContentInView,
+  marksDynamicHeight,
+  stretchesInRow,
+} from '@/AppBuilder/_helpers/dynamicHeightPolicy';
 import { leavesFlexFlow } from '@/AppBuilder/Widgets/FlexContainer/flexContainer.utils';
 import { usePackRole } from '@/AppBuilder/Widgets/hooks/usePackRole';
 import React, { memo, useEffect, useMemo } from 'react';
@@ -11,35 +16,11 @@ import RenderWidget from './RenderWidget';
 import { NO_OF_GRIDS, HIDDEN_COMPONENT_HEIGHT, SUBCONTAINER_WIDGETS, isModalType } from './appCanvasConstants';
 import { isTruthyOrZero } from '@/_helpers/appUtils';
 import { useSubcontainerContext } from '@/AppBuilder/_contexts/SubcontainerContext';
-import { getDynamicLayoutKey, serializeLayoutContext } from '@/AppBuilder/_stores/utils/dynamicHeightReflow';
+import { getDynamicLayoutKey, serializeLayoutContext } from '@/AppBuilder/_stores/dynamicHeight/layoutKeys';
 import { useFlexWidgetLayout } from '@/AppBuilder/Widgets/FlexContainer/useFlexWidgetLayout';
 import { RIGHT_SIDE_BAR_TAB } from '@/AppBuilder/RightSideBar/rightSidebarConstants';
 import { syncSelectionCorner } from './selectionCorner';
 import { isCodePageRoot } from '@/AppBuilder/_helpers/codeModeHooks';
-
-const DYNAMIC_HEIGHT_AUTO_LIST = [
-  'CodeEditor',
-  'Listview',
-  'TextArea',
-  'TagsInput',
-  'TreeSelect',
-  'KeyValuePair',
-  'JSONExplorer',
-  'JSONEditor',
-  'RichTextEditor',
-  'Text',
-  'Table',
-  'ModuleViewer',
-  'Image',
-  'Statistics',
-  'Link',
-  'RadioButtonV2',
-  'Tags',
-  'Timeline',
-  'FilePicker',
-  'ReorderableList',
-  'ButtonGroupV2',
-];
 
 const WidgetWrapper = memo(
   ({
@@ -202,9 +183,10 @@ const WidgetWrapper = memo(
       measureWidth: isFlexSubcontainer,
       dynamicHeight: isDynamicHeightEnabledInModeView,
       temporaryHeight: temporaryLayouts?.height,
-      // A FlexContainer takes its height from its children's layout, never from a DOM measurement, so a stretched card
-      // cannot feed its stretched size back into the reflow; a stretched leaf (a Stat card) is measured unstretched
-      // (dynamicHeightReflow.resolveWidgetMeasuredHeight).
+      followsContent: boxFollowsContent(componentType),
+      // A stretched leaf (a Stat card) is measured as it is drawn, at its line's height: its slot's floor is its drawn
+      // height, never a measured one (followContentInSlot), so the line still shrinks when its tallest child does. A
+      // FlexContainer takes its height from its children's layout, never from a DOM measurement.
       stretch: stretchInRow,
       wraps: flexWraps !== false,
       layoutV2: flexLayoutV2,
@@ -252,12 +234,12 @@ const WidgetWrapper = memo(
     const layoutContext = indices ?? subContainerIndex;
     const serializedLayoutContext = serializeLayoutContext(layoutContext);
 
-    // Sets height to auto for subcontainer or listview if dynamic height is enabled
+    // In the viewer, a widget that sizes to its content is drawn at height: auto where its box follows that content
+    // (dynamicHeightPolicy.boxFollowsContent), and so is every one inside a List view row.
     const gridOuterStyle = {
       width: gridWidthPx + 'px',
       height:
-        isDynamicHeightEnabledInModeView &&
-        (isTruthyOrZero(subContainerIndex) || DYNAMIC_HEIGHT_AUTO_LIST.includes(componentType))
+        isDynamicHeightEnabledInModeView && (isTruthyOrZero(subContainerIndex) || boxFollowsContent(componentType))
           ? 'auto'
           : gridFinalHeight + 'px',
       transform: `translate(${newLayoutData.left * gridWidth}px, ${temporaryLayouts?.top ?? newLayoutData.top}px)`,

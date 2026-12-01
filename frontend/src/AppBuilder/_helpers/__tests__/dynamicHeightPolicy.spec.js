@@ -1,9 +1,4 @@
-import {
-  fitsContentInView,
-  heightHeldInView,
-  keepsFittedHeightWhenMoved,
-  stretchesInRow,
-} from '../dynamicHeightPolicy';
+import { boxFollowsContent, fitsContentInView, heightHeldInView, stretchesInRow } from '../dynamicHeightPolicy';
 
 describe('which widgets fit their content in the viewer', () => {
   it('follows the Dynamic height property for native widgets', () => {
@@ -79,16 +74,40 @@ describe('which children an Equal heights row stretches to the line', () => {
   });
 });
 
-describe('keepsFittedHeightWhenMoved', () => {
-  it.each(['LibraryComponent', 'PackComponent'])(
-    'keeps a %s at the height it fitted when a sibling moves it',
-    (type) => {
-      // Break this catches: a pack component floored at its saved height when moved, leaving a band under it.
-      expect(keepsFittedHeightWhenMoved(type)).toBe(true);
+describe('whose box on the canvas follows its content, once it sizes to it', () => {
+  // In the viewer, the box (WidgetWrapper) of a widget that sizes to its content (fitsContentInView) is drawn at
+  // height: auto when this is true: the browser sizes it from what the widget draws, and the height registry
+  // measures it. Only for widgets the engine measures: a container is sized from its children, which are placed
+  // absolutely, so an auto box would collapse. Dynamic height off is WidgetWrapper's (BOX-003).
+  // "Measures" is the engine's rule (engine.runWidget): no height contract, or a `measured` one.
+  it('[DynamicHeight-POLICY-001] a native widget the engine measures', () => {
+    for (const type of ['Text', 'TextArea', 'Table', 'Image', 'CodeEditor', 'ModuleViewer', 'Html', 'Navigation']) {
+      expect([type, boxFollowsContent(type)]).toEqual([type, true]);
     }
-  );
+  });
 
-  it('floors a native widget at its drawn height', () => {
-    expect(keepsFittedHeightWhenMoved('TextInput')).toBe(false);
+  it('[DynamicHeight-POLICY-002] a List view, whose rows are drawn one under another', () => {
+    expect(boxFollowsContent('Listview')).toBe(true);
+  });
+
+  it('[DynamicHeight-POLICY-003] never a container sized from its children', () => {
+    for (const type of ['Container', 'Form', 'Tabs', 'Accordion', 'ModalV2', 'ModuleContainer', 'FlexContainer']) {
+      expect([type, boxFollowsContent(type)]).toEqual([type, false]);
+    }
+  });
+
+  it('[DynamicHeight-POLICY-004] a pack, SDK or UI 2.0 widget, which the engine measures in the browser too', () => {
+    // Its host draws fitted content at auto and anything else at an explicit height (SdkComponentHost), so an auto box
+    // always holds what it draws: a chart drawn at its box's height (PACK_BOX_SIZED) keeps that height.
+    for (const type of [
+      'ShadText',
+      'ShadLineChart',
+      'ShadListView',
+      'ShadKanban',
+      'PackComponent',
+      'LibraryComponent',
+    ]) {
+      expect([type, boxFollowsContent(type)]).toEqual([type, true]);
+    }
   });
 });
