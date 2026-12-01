@@ -1,4 +1,4 @@
-import { approvedCommitNote, pullRequestAction } from '../branchPullRequest';
+import { approvedCommitNote, pullRequestAction, statusErrorNote } from '../branchPullRequest';
 
 // With git branching on, a branch's pull request is created only once every app committed on it is approved.
 const status = (overrides) => ({ pullRequest: null, apps: [], ready: true, ...overrides });
@@ -66,5 +66,39 @@ describe("the review's note about the approved commit", () => {
     expect(approvedCommitNote(status({ reviewComment: { state: 'pending', commit: SHA } }))).toBeNull();
     expect(approvedCommitNote(status({ reviewComment: { state: 'approved', commit: null } }))).toBeNull();
     expect(approvedCommitNote(null)).toBeNull();
+  });
+});
+
+// ToolJet posts its status `tooljet/approval` after a review step has returned, so a refusal reaches nobody unless the
+// review status carries it: the review panel and the branch menu warn with what to fix.
+describe("the warning when ToolJet's status could not be posted", () => {
+  const GITHUB = { git_https: { is_enabled: true } };
+  const GITLAB = { git_lab: { is_enabled: true } };
+  const refused = (statusError) => status({ reviewComment: { state: 'approved', commit: 'abc', statusError } });
+
+  it('names the GitHub App permission when GitHub refuses it', () => {
+    expect(statusErrorNote(refused('permission'), GITHUB)).toBe(
+      "ToolJet can't post its approval status on this pull request. Ask a GitHub admin to give ToolJet's GitHub App " +
+        'the "Commit statuses: Read and write" permission and accept it on the installation.'
+    );
+  });
+
+  it("names the access token's scope and role when GitLab refuses it", () => {
+    expect(statusErrorNote(refused('permission'), GITLAB)).toBe(
+      "ToolJet can't post its approval status on this merge request. Check that ToolJet's GitLab access token has " +
+        'the api scope and at least the Developer role.'
+    );
+  });
+
+  it('says it will try again after any other refusal', () => {
+    expect(statusErrorNote(refused('failed'), GITHUB)).toBe(
+      "ToolJet couldn't post its approval status on this pull request. It tries again at the next review step or commit."
+    );
+  });
+
+  it('says nothing while the status goes through, or with no comment kept', () => {
+    expect(statusErrorNote(refused(null), GITHUB)).toBeNull();
+    expect(statusErrorNote(status({ reviewComment: null }), GITHUB)).toBeNull();
+    expect(statusErrorNote(null, GITHUB)).toBeNull();
   });
 });
