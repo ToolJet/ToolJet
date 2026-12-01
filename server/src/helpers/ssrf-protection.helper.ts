@@ -20,9 +20,9 @@ import { getTooljetEdition } from './utils.helper';
  * port rather than a cross-package import because server has no build-time
  * dependency on @tooljet-plugins/common.
  *
- * createSSRFSafeLookup() is the connect-time half: pass it as got's `lookup` so
- * the address actually dialled is re-checked (closes the DNS-rebinding window
- * between validateUrlForSSRF's resolve and got's own resolve).
+ * createSSRFSafeLookup() is the connect-time half: a dns.lookup-compatible function, usable as got's
+ * `lookup` or an undici Agent's `connect.lookup`, so the address actually dialled is re-checked
+ * (closes the DNS-rebinding window between validateUrlForSSRF's resolve and the client's own resolve).
  *
  * ponytail: DNS-rebinding-as-a-service hostnames (nip.io, sslip.io, ...) from the
  * plugin version are not ported; the connect-time lookup covers what they resolve to.
