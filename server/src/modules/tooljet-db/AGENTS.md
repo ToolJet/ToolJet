@@ -23,7 +23,7 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
 | `services/tooljet-db-table-operations.service.ts` | DDL actions (`create_table`, `join_tables`, `view_table`, etc.) — the `perform()` dispatch table; also `applyMigrations` (replay). |
 | `services/tooljet-db-data-operations.service.ts` | Row-level actions (`list_rows`, `create_row`, `update_rows`, `delete_rows`). |
 | `services/tooljet-db-migration-recorder.service.ts` | Migration chain bookkeeping: `record`/`confirm`/`discard`/`adjudicatePending`. |
-| `services/tooljet-db-environment-assignment.service.ts` | Rollout migration B: re-points a migration-A relation to the highest-priority environment and clones a development twin. Also owns the two org-scoped read routes. |
+| `services/tooljet-db-environment-assignment.service.ts` | Rollout migration B: re-points a migration-A relation to the highest-priority environment and clones a development twin. Also owns the two org-scoped read routes, and `cloneTablesIntoLowerEnvironment` (below). |
 | `services/tooljet-db-promote.service.ts` (CE stub, real logic in `server/ee/tooljet-db/services/`) | `POST .../table/:tableId/promote` — computes and replays the missing migration set into the next-priority environment. |
 | `helpers/table-schema-snapshot.ts` | Introspects a relation's current shape; shared byte-identical between the recorder and baseline synthesis. |
 | `helpers/reconcile-columns.ts` | Mints a uuid for a raw-SQL-introduced column after DDL runs. Kept out of both callers' files — an inter-file import between them previously broke NestJS DI non-deterministically. |
@@ -167,6 +167,13 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   can only hand an object to a role with CREATE on its schema: the helper grants CREATE for the one
   `ALTER ... OWNER TO` and revokes it in the same transaction. CI runs as a superuser, which skips the
   check; `tenant-ownership-transfer.spec.ts` reproduces it with `SET ROLE`.
+- **Enabling an environment copies tables into it** (`cloneTablesIntoLowerEnvironment`, a module function so
+  `app-environments`' seed job can call it without a module cycle): every live default-branch table with no relation
+  there gets an empty `LIKE` copy (`materializeLikeClone`, shared with migration B) of the nearest *higher* environment's
+  relation plus that relation's confirmed applications - no migration rows. Per-table promote lock
+  (`${tableId}:${envId}`, busy → `failed`), one run per workspace. Foreign keys are re-added afterwards against the
+  targets' same-environment relations (`helpers/clone-foreign-keys.ts`); a copy whose target has none is dropped again.
+  A crash between the two passes leaves a copy without its foreign keys (a rerun only copies what is missing).
 - `recordRawSql` writes `resultingSchema` and `appliedAt` together (no pending window) — there's no
   shape-based predicate `adjudicatePending` could apply to arbitrary SQL.
 - Revert's destructiveness check has two separate discriminators: `add_column` is read off the

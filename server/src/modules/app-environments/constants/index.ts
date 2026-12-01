@@ -16,3 +16,7 @@ export enum FEATURE_KEY {
   GET_SETUP = 'GET_SETUP',
   UPDATE_SETUP = 'UPDATE_SETUP',
 }
+
+// Copies ToolJet database tables into a newly enabled environment; the EE queue service and processor run it.
+export const TJDB_ENV_SEED_QUEUE = 'tjdb-env-seed-queue';
+export const TJDB_ENV_SEED_JOB = 'tjdb-env-seed';

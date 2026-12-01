@@ -52,7 +52,10 @@ Super admin, or workspace admin on cloud. PUT needs `MULTI_ENVIRONMENT` (451), i
 Self-hosted PUT writes every workspace (env rows by priority + `organizations.environment_editing_enabled`); cloud only its own.
 Real PUT is EE (`ee/app-environments/service.ts`); CE throws 501. Declared above `GET /:id`. After writing, `clearMemo()` so the
 response sees the saved setup. New workspaces: `seedOrgEnvironmentsAndDefaultBranch` copies the oldest workspace on licensed
-self-hosted, else Production only. Builders get the editable env (not Development) on editable apps (`ee/ability/app-permissions.util.ts`).
+self-hosted, else Production only.
+Each env the PUT turns on (per workspace, from the stored rows) gets its ToolJet database tables copied in
+(`tjdb-env-seed-queue.service.ts`): one BullMQ job per (workspace, env), jobId `tjdb-env-seed:<org>:<env>`, processor
+only on `WORKER=true`; with no worker the copy runs inside the PUT's transaction. Response `tjdb_copy_jobs_enqueued`. Builders get the editable env (not Development) on editable apps (`ee/ability/app-permissions.util.ts`).
 
 ## Related modules
 

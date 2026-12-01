@@ -68,4 +68,7 @@ export class EnvironmentSetupResponseDto {
   @Expose()
   @Type(() => EffectiveEnvironmentSetupResponseDto)
   effective: EffectiveEnvironmentSetupResponseDto;
+  // PUT only: ToolJet database copy jobs queued for newly enabled environments (0 when copied in the request).
+  @Expose({ name: 'tjdb_copy_jobs_enqueued' })
+  tjdbCopyJobsEnqueued?: number;
 }

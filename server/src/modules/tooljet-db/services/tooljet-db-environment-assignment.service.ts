@@ -17,6 +17,7 @@ import { buildTableSchemaSnapshot } from '../helpers/table-schema-snapshot';
 import { BaselineMigration, rewriteSerialDefaults, synthesizeBaseline } from '../helpers/baseline-synthesis';
 import { TooljetDbMigrationRecorderService } from './tooljet-db-migration-recorder.service';
 import { TooljetDbMigrationSqlCompilerService } from './tooljet-db-migration-sql-compiler.service';
+import { planForeignKeyClone, resolveForeignKeyClone } from '../helpers/clone-foreign-keys';
 import { computeMissingMigrations } from './tooljet-db-promote.service';
 import { LicenseTermsService } from '@modules/licensing/interfaces/IService';
 import { AppEnvironmentUtilService } from '@modules/app-environments/util.service';
@@ -59,6 +60,371 @@ export type TableMigrationsResult = {
   migrations: TableMigrationChainEntry[];
   environments: EnvironmentMigrationState[];
 };
+
+export type EnvironmentCloneManagers = { appManager: EntityManager; tjdbManager: EntityManager };
+
+/** Internal table ids: copied, skipped (no higher environment has the table), failed (left uncopied, retryable). */
+export type EnvironmentCloneResult = { copied: string[]; skipped: string[]; failed: string[] };
+
+type CloneCandidate = {
+  internal_table_id: string;
+  source_relation_id: string | null;
+  configurations: any;
+  baseline_error: string | null;
+};
+
+type ClonedTable = { internalTableId: string; sourceRelationId: string; targetRelationId: string };
+
+/**
+ * `CREATE TABLE ... LIKE ... INCLUDING ALL` of `sourceRelationId` as `targetRelationId`, handed to the
+ * tenant role, with every serial default moved to a sequence of its own. Foreign keys are not copied.
+ */
+export async function materializeLikeClone(
+  tjdbQueryRunner: QueryRunner,
+  schema: string,
+  sourceRelationId: string,
+  targetRelationId: string,
+  columnNames: Record<string, string>,
+  organizationId: string
+): Promise<void> {
+  await tjdbQueryRunner.query(
+    `CREATE TABLE IF NOT EXISTS "${schema}"."${targetRelationId}" (LIKE "${schema}"."${sourceRelationId}" INCLUDING ALL)`
+  );
+  if (!isSQLModeDisabled()) {
+    await transferTableOwnershipToTenant(tjdbQueryRunner, schema, targetRelationId, `user_${organizationId}`);
+  }
+  // LIKE copies serial defaults verbatim - still pointing at the source's sequence.
+  await rewriteTwinSerialDefaults(
+    tjdbQueryRunner,
+    schema,
+    sourceRelationId,
+    targetRelationId,
+    columnNames,
+    organizationId
+  );
+}
+
+/**
+ * Gives every live table on the default branch with no relation in `targetEnvironmentId` an empty copy
+ * there, cloned from the nearest higher-priority environment that has one (none: skipped). The copy
+ * inherits the source relation's confirmed migration applications; no migration rows are written.
+ *
+ * Pass 1 copies each table in its own transaction (a savepoint when `appManager` is already in one) under
+ * promote's `${tableId}:${environmentId}` advisory lock, held to the end of the run. Pass 2 adds the
+ * source's foreign keys against the same-environment relations of their targets; a copy whose target has
+ * none is dropped again (fail closed). One run per workspace at a time. Idempotent: a rerun copies only
+ * what is still missing.
+ */
+export async function cloneTablesIntoLowerEnvironment(
+  organizationId: string,
+  targetEnvironmentId: string,
+  { appManager, tjdbManager }: EnvironmentCloneManagers
+): Promise<EnvironmentCloneResult> {
+  const result: EnvironmentCloneResult = { copied: [], skipped: [], failed: [] };
+  const [target] = await appManager.query(
+    `SELECT id, priority FROM app_environments WHERE id = $1 AND organization_id = $2`,
+    [targetEnvironmentId, organizationId]
+  );
+  const [branch] = await appManager.query(
+    `SELECT id FROM organization_git_sync_branches WHERE organization_id = $1 AND is_default = true`,
+    [organizationId]
+  );
+  if (!target || !branch) return result;
+
+  const candidates: CloneCandidate[] = await appManager.query(
+    `SELECT it.id AS internal_table_id, source.id AS source_relation_id, source.configurations, source.baseline_error
+     FROM internal_tables it
+     LEFT JOIN LATERAL (
+       SELECT r.id, r.configurations, r.baseline_error
+       FROM internal_table_relations r
+       JOIN app_environments e ON e.id = r.environment_id
+       WHERE r.internal_table_id = it.id AND r.branch_id = $2 AND e.organization_id = $1 AND e.priority > $3
+       ORDER BY e.priority ASC
+       LIMIT 1
+     ) source ON true
+     WHERE it.organization_id = $1 AND it.deleted_at IS NULL
+       AND NOT EXISTS (
+         SELECT 1 FROM internal_table_relations t
+         WHERE t.internal_table_id = it.id AND t.environment_id = $4 AND t.branch_id = $2
+       )
+     ORDER BY it.id`,
+    [organizationId, branch.id, target.priority, target.id]
+  );
+  if (!candidates.length) return result;
+
+  const schema = findTenantSchema(organizationId);
+  const lockQueryRunner = appManager.connection.createQueryRunner();
+  const tjdbQueryRunner = tjdbManager.connection.createQueryRunner();
+  const heldLocks: string[] = [];
+  await lockQueryRunner.connect();
+  await tjdbQueryRunner.connect();
+  try {
+    const workspaceLock = `tjdb-env-seed:${organizationId}`;
+    await lockQueryRunner.query('SELECT pg_advisory_lock(hashtextextended($1, 0))', [workspaceLock]);
+    heldLocks.push(workspaceLock);
+
+    const copies: ClonedTable[] = [];
+    for (const candidate of candidates) {
+      const internalTableId = candidate.internal_table_id;
+      if (!candidate.source_relation_id) {
+        result.skipped.push(internalTableId);
+        continue;
+      }
+      try {
+        const tableLock = `${internalTableId}:${target.id}`;
+        const [{ locked }] = await lockQueryRunner.query(
+          'SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS locked',
+          [tableLock]
+        );
+        if (!locked) throw new Error('a promote into this environment is in progress');
+        heldLocks.push(tableLock);
+
+        const targetRelationId = await copyRelation(
+          appManager,
+          tjdbQueryRunner,
+          organizationId,
+          schema,
+          candidate,
+          target.id,
+          branch.id
+        );
+        if (targetRelationId) {
+          copies.push({ internalTableId, sourceRelationId: candidate.source_relation_id, targetRelationId });
+        }
+      } catch (error) {
+        result.failed.push(internalTableId);
+        console.warn(
+          `tjdb environment copy: workspace=${organizationId} table=${internalTableId} not copied: ${error?.message}`
+        );
+      }
+    }
+
+    const failedForeignKeys = await cloneForeignKeys(
+      appManager,
+      tjdbQueryRunner,
+      organizationId,
+      schema,
+      copies,
+      target.id,
+      branch.id
+    );
+    for (const copy of copies) {
+      (failedForeignKeys.has(copy.internalTableId) ? result.failed : result.copied).push(copy.internalTableId);
+    }
+    return result;
+  } finally {
+    try {
+      for (const lock of heldLocks.reverse()) {
+        await lockQueryRunner.query('SELECT pg_advisory_unlock(hashtextextended($1, 0))', [lock]);
+      }
+    } finally {
+      await lockQueryRunner.release();
+      await tjdbQueryRunner.release();
+    }
+  }
+}
+
+async function copyRelation(
+  appManager: EntityManager,
+  tjdbQueryRunner: QueryRunner,
+  organizationId: string,
+  schema: string,
+  candidate: CloneCandidate,
+  targetEnvironmentId: string,
+  branchId: string
+): Promise<string | null> {
+  return appManager.transaction(async (transactionManager) => {
+    const [inserted] = await transactionManager.query(
+      `INSERT INTO internal_table_relations
+         (id, internal_table_id, environment_id, branch_id, configurations, baseline_error, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, now())
+       ON CONFLICT (internal_table_id, environment_id, branch_id) DO NOTHING
+       RETURNING id`,
+      [
+        uuidv4(),
+        candidate.internal_table_id,
+        targetEnvironmentId,
+        branchId,
+        candidate.configurations,
+        candidate.baseline_error,
+      ]
+    );
+    if (!inserted) return null;
+
+    await transactionManager.query(
+      `INSERT INTO internal_table_migration_applications (migration_id, relation_id, applied_at)
+       SELECT migration_id, $1, now() FROM internal_table_migration_applications
+       WHERE relation_id = $2 AND applied_at IS NOT NULL
+       ON CONFLICT (migration_id, relation_id) DO NOTHING`,
+      [inserted.id, candidate.source_relation_id]
+    );
+
+    await runTjdbTransaction(tjdbQueryRunner, async () => {
+      await materializeLikeClone(
+        tjdbQueryRunner,
+        schema,
+        candidate.source_relation_id,
+        inserted.id,
+        candidate.configurations?.columns?.column_names ?? {},
+        organizationId
+      );
+      await tjdbQueryRunner.query(`NOTIFY pgrst, 'reload schema'`);
+    });
+    return inserted.id;
+  });
+}
+
+/** Returns the internal table ids whose copy was dropped because a foreign key could not be recreated. */
+async function cloneForeignKeys(
+  appManager: EntityManager,
+  tjdbQueryRunner: QueryRunner,
+  organizationId: string,
+  schema: string,
+  copies: ClonedTable[],
+  targetEnvironmentId: string,
+  branchId: string
+): Promise<Set<string>> {
+  const failed = new Set<string>();
+  if (!copies.length) return failed;
+
+  const targetRelations: Array<{ co_relation_id: string; internal_table_id: string; relation_id: string }> =
+    await appManager.query(
+      `SELECT it.co_relation_id, it.id AS internal_table_id, r.id AS relation_id
+       FROM internal_tables it
+       JOIN internal_table_relations r ON r.internal_table_id = it.id
+       WHERE it.organization_id = $1 AND it.deleted_at IS NULL AND r.environment_id = $2 AND r.branch_id = $3`,
+      [organizationId, targetEnvironmentId, branchId]
+    );
+  const relationIdByCoRelationId = new Map(targetRelations.map((row) => [row.co_relation_id, row.relation_id]));
+  const tableIdByCoRelationId = new Map(targetRelations.map((row) => [row.co_relation_id, row.internal_table_id]));
+
+  const ddlByTableId = new Map<string, string>();
+  const referencedTableIds = new Map<string, string[]>();
+  for (const copy of copies) {
+    try {
+      const plan = await planForeignKeyClone(appManager, tjdbQueryRunner, schema, copy.sourceRelationId);
+      if (!plan) continue;
+      const ddl = resolveForeignKeyClone(plan, copy.targetRelationId, relationIdByCoRelationId);
+      if (!ddl) throw new Error('a referenced table has no copy in this environment');
+      ddlByTableId.set(copy.internalTableId, ddl);
+      referencedTableIds.set(
+        copy.internalTableId,
+        Object.values(plan.refs).map((coRelationId) => tableIdByCoRelationId.get(coRelationId))
+      );
+    } catch (error) {
+      failed.add(copy.internalTableId);
+      console.warn(
+        `tjdb environment copy: workspace=${organizationId} table=${copy.internalTableId} foreign keys not copied: ${error?.message}`
+      );
+    }
+  }
+
+  // A copy referencing a failed copy fails too, so nothing surviving points at a dropped table.
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const [tableId, referenced] of referencedTableIds) {
+      if (!failed.has(tableId) && referenced.some((referencedId) => failed.has(referencedId))) {
+        failed.add(tableId);
+        changed = true;
+      }
+    }
+  }
+
+  for (const copy of copies) {
+    if (failed.has(copy.internalTableId)) {
+      await discardCopy(appManager, tjdbQueryRunner, schema, copy);
+      continue;
+    }
+    const ddl = ddlByTableId.get(copy.internalTableId);
+    if (!ddl) continue;
+    try {
+      await runTjdbTransaction(tjdbQueryRunner, async () => {
+        for (const statement of ddl.split(';\n')) await tjdbQueryRunner.query(statement);
+        await tjdbQueryRunner.query(`NOTIFY pgrst, 'reload schema'`);
+      });
+    } catch (error) {
+      failed.add(copy.internalTableId);
+      console.warn(
+        `tjdb environment copy: workspace=${organizationId} table=${copy.internalTableId} foreign keys not added: ${error?.message}`
+      );
+      await discardCopy(appManager, tjdbQueryRunner, schema, copy);
+    }
+  }
+  return failed;
+}
+
+async function discardCopy(
+  appManager: EntityManager,
+  tjdbQueryRunner: QueryRunner,
+  schema: string,
+  copy: ClonedTable
+): Promise<void> {
+  try {
+    await runTjdbTransaction(tjdbQueryRunner, async () => {
+      await tjdbQueryRunner.query(`DROP TABLE IF EXISTS "${schema}"."${copy.targetRelationId}"`);
+      await tjdbQueryRunner.query(`NOTIFY pgrst, 'reload schema'`);
+    });
+    await appManager.query(`DELETE FROM internal_table_relations WHERE id = $1`, [copy.targetRelationId]);
+  } catch (error) {
+    console.error(`tjdb environment copy: could not discard copy ${copy.targetRelationId}`, error);
+  }
+}
+
+async function runTjdbTransaction(tjdbQueryRunner: QueryRunner, work: () => Promise<void>): Promise<void> {
+  await tjdbQueryRunner.startTransaction();
+  try {
+    await work();
+    await tjdbQueryRunner.commitTransaction();
+  } catch (error) {
+    await tjdbQueryRunner.rollbackTransaction();
+    throw error;
+  }
+}
+
+async function rewriteTwinSerialDefaults(
+  tjdbQueryRunner: QueryRunner,
+  schema: string,
+  sourceRelationId: string,
+  targetRelationId: string,
+  columnNames: Record<string, string>,
+  organizationId: string
+): Promise<void> {
+  const snapshot = await buildTableSchemaSnapshot(tjdbQueryRunner, schema, targetRelationId, columnNames);
+  // Match against the source relation id - that is the sequence name LIKE copied in. On a
+  // re-run the defaults already point at the twin, so nothing matches and this is a no-op.
+  const { columns, sequenceDdl, ownershipDdl } = rewriteSerialDefaults(schema, sourceRelationId, snapshot.columns);
+
+  const substitute = (ddl: string) => ddl.replace(/\{\{self\}\}/g, targetRelationId);
+
+  for (const statement of sequenceDdl) {
+    const createStatement = substitute(statement.replace('CREATE SEQUENCE ', 'CREATE SEQUENCE IF NOT EXISTS '));
+    await tjdbQueryRunner.query(createStatement);
+
+    // The sequence is created as the TJDB admin (this connection), never the twin table's new
+    // owner - `ALTER SEQUENCE ... OWNED BY` below requires both to match, or Postgres
+    // refuses with "sequence must have same owner as table it is linked to". Skipped, same as
+    // the table, when the tenant role doesn't exist (pre-per-tenant-role workspace) - the twin
+    // table's own transfer above already left it admin-owned in that case, so leaving the
+    // sequence admin-owned too keeps them matching.
+    if (!isSQLModeDisabled()) {
+      const sequenceName = createStatement.replace('CREATE SEQUENCE IF NOT EXISTS ', '');
+      await transferSequenceOwnershipToTenant(tjdbQueryRunner, schema, sequenceName, `user_${organizationId}`);
+    }
+  }
+  for (let index = 0; index < columns.length; index++) {
+    const rewritten = columns[index];
+    if (rewritten.default === snapshot.columns[index].default) continue;
+    await tjdbQueryRunner.query(
+      `ALTER TABLE "${schema}"."${targetRelationId}" ALTER COLUMN "${rewritten.name}" SET DEFAULT ${substitute(
+        rewritten.default
+      )}`
+    );
+  }
+  for (const statement of ownershipDdl) {
+    await tjdbQueryRunner.query(substitute(statement));
+  }
+}
 
 @Injectable()
 export class TooljetDbEnvironmentAssignmentService {
@@ -466,23 +832,12 @@ export class TooljetDbEnvironmentAssignmentService {
     // the returned id and the minted uuid can differ on a re-run.
     const developmentRelationId: string = developmentRelation.id;
 
-    // 5. Materialize the physical twin from the production table's shape. LIKE needs no portability
+    // 5-6. Materialize the physical twin from the production table's shape. LIKE needs no portability
     // (same schema), so it is not gated on the portable baseline. IF NOT EXISTS: a prior run may
     // have created it before crashing. A crash between this CREATE TABLE and the caller's SAVEPOINT
     // release orphans a uuid-named physical table with no relation row - garbage to be swept, never
     // corruption; the relation writes are already committed and the re-run repairs from there.
-    await tjdbQueryRunner.query(
-      `CREATE TABLE IF NOT EXISTS "${schema}"."${developmentRelationId}" (LIKE "${schema}"."${productionRelationId}" INCLUDING ALL)`
-    );
-
-    if (!isSQLModeDisabled()) {
-      await transferTableOwnershipToTenant(tjdbQueryRunner, schema, developmentRelationId, `user_${organizationId}`);
-    }
-
-    // 6. LIKE INCLUDING ALL copies serial columns' DEFAULT verbatim - still pointing at the
-    // production table's sequence. Rewrite each to a fresh sequence owned by the twin, or a
-    // development insert would advance production's counter.
-    await this.rewriteTwinSerialDefaults(
+    await materializeLikeClone(
       tjdbQueryRunner,
       schema,
       productionRelationId,
@@ -510,53 +865,5 @@ export class TooljetDbEnvironmentAssignmentService {
     }
 
     return { productionRelationId, developmentRelationId };
-  }
-
-  private async rewriteTwinSerialDefaults(
-    tjdbQueryRunner: QueryRunner,
-    schema: string,
-    productionRelationId: string,
-    developmentRelationId: string,
-    columnNames: Record<string, string>,
-    organizationId: string
-  ): Promise<void> {
-    const snapshot = await buildTableSchemaSnapshot(tjdbQueryRunner, schema, developmentRelationId, columnNames);
-    // Match against the production relation id - that is the sequence name LIKE copied in. On a
-    // re-run the defaults already point at the twin, so nothing matches and this is a no-op.
-    const { columns, sequenceDdl, ownershipDdl } = rewriteSerialDefaults(
-      schema,
-      productionRelationId,
-      snapshot.columns
-    );
-
-    const substitute = (ddl: string) => ddl.replace(/\{\{self\}\}/g, developmentRelationId);
-
-    for (const statement of sequenceDdl) {
-      const createStatement = substitute(statement.replace('CREATE SEQUENCE ', 'CREATE SEQUENCE IF NOT EXISTS '));
-      await tjdbQueryRunner.query(createStatement);
-
-      // The sequence is created as the TJDB admin (this connection), never the twin table's new
-      // owner - `ALTER SEQUENCE ... OWNED BY` below requires both to match, or Postgres
-      // refuses with "sequence must have same owner as table it is linked to". Skipped, same as
-      // the table, when the tenant role doesn't exist (pre-per-tenant-role workspace) - the twin
-      // table's own transfer above already left it admin-owned in that case, so leaving the
-      // sequence admin-owned too keeps them matching.
-      if (!isSQLModeDisabled()) {
-        const sequenceName = createStatement.replace('CREATE SEQUENCE IF NOT EXISTS ', '');
-        await transferSequenceOwnershipToTenant(tjdbQueryRunner, schema, sequenceName, `user_${organizationId}`);
-      }
-    }
-    for (let index = 0; index < columns.length; index++) {
-      const rewritten = columns[index];
-      if (rewritten.default === snapshot.columns[index].default) continue;
-      await tjdbQueryRunner.query(
-        `ALTER TABLE "${schema}"."${developmentRelationId}" ALTER COLUMN "${rewritten.name}" SET DEFAULT ${substitute(
-          rewritten.default
-        )}`
-      );
-    }
-    for (const statement of ownershipDdl) {
-      await tjdbQueryRunner.query(substitute(statement));
-    }
   }
 }
