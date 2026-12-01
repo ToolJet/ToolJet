@@ -16,7 +16,7 @@
  *
  * Test titles carry their approved scenario ID
  * (frontend/ee/test/app-builder/widgets/KeyValuePair/TESTING.md) as a
- * `[KeyValuePair-FAMILY-NNN]` prefix, per the widget-testing-contract validator.
+ * `[KeyValuePair-FAMILY-NNN]` prefix.
  */
 import React from 'react';
 import { waitFor, fireEvent } from '@testing-library/react';

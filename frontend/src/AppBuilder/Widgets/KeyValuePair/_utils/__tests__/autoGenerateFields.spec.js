@@ -5,7 +5,7 @@
  *
  * Pure function, no store/DOM — a direct import is the approved public seam.
  * Test titles carry their approved scenario ID as a `[KeyValuePair-FAMILY-NNN]`
- * prefix, per the widget-testing-contract validator.
+ * prefix.
  */
 import autoGenerateFields from '../autoGenerateFields';
 

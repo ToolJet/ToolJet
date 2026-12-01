@@ -1,0 +1,9 @@
+{
+  "*": {
+    "others.showOnDesktop": "platform-owned: layout visibility is applied by the canvas, not the widget",
+    "others.showOnMobile": "platform-owned: layout visibility is applied by the canvas, not the widget",
+    "properties.collapseWhenHidden": "platform-owned: applied by RenderWidget for every widget",
+    "properties.tooltip": "shared: src/AppBuilder/AppCanvas/__tests__/integration/RenderWidgetTooltip.spec.jsx",
+    "properties.tooltipFormat": "shared: src/AppBuilder/AppCanvas/__tests__/integration/RenderWidgetTooltip.spec.jsx"
+  }
+}

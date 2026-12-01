@@ -8,7 +8,7 @@
  *
  * Test titles carry their approved scenario ID
  * (frontend/ee/test/app-builder/widgets/FilePicker/TESTING.md) as a
- * `[FilePicker-FAMILY-NNN]` prefix, per the widget-testing-contract validator.
+ * `[FilePicker-FAMILY-NNN]` prefix.
  */
 import { screen, waitFor, fireEvent, act } from '@testing-library/react';
 // eslint-disable-next-line import/no-unresolved

@@ -5,9 +5,6 @@
  * through a variable. When the row count went straight to 0, the Form's
  * `children.listview1.children` kept the deleted rows, and a query that rebuilt
  * the list from it resurrected them.
- *
- * Listview and Form have no widget contract yet (both `not-started` in
- * widget-testing-manifest.json), so these are plain regression tests.
  */
 import React from 'react';
 import { screen, waitFor } from '@testing-library/react';

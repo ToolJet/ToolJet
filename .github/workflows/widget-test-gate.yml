@@ -1,0 +1,43 @@
+name: Widget test gate
+
+# A PR that changes widget code (frontend/src/AppBuilder/Widgets/**, packages/widget-definitions/src/**)
+# must add or change a test, and every key it adds to a widget definition must be mentioned by a test
+# it changes or be listed in frontend/src/test/app-builder/widget-test-exclusions.json.
+# The `no-tests-needed` label waives the first rule only. Rules: frontend/src/test/app-builder/widgetTestGate.js.
+#
+# Runs on every PR (no path filter) so it can be a required check: a PR that touches no widget code
+# passes in seconds. Release branches are skipped, and a skipped job satisfies a required check.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: widget-test-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  widget-test-gate:
+    name: 'Widget test gate'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: ${{ !startsWith(github.event.pull_request.head.ref, 'release/') }}
+    steps:
+      # The default ref is the PR merge commit: HEAD^1 is the base branch, so HEAD^1..HEAD is
+      # exactly what the PR changes. No submodules: the gate reads only public files.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: '.nvmrc'
+      - name: Check widget changes have tests
+        env:
+          NO_TESTS_NEEDED: ${{ contains(github.event.pull_request.labels.*.name, 'no-tests-needed') }}
+        run: |
+          args=(--base HEAD^1)
+          if [ "$NO_TESTS_NEEDED" = "true" ]; then args+=(--allow-no-test-changes); fi
+          node frontend/scripts/check-widget-tests.js "${args[@]}"

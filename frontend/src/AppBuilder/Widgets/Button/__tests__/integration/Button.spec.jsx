@@ -1,7 +1,7 @@
 /**
  * Button widget — approved contract at
  * frontend/ee/test/app-builder/widgets/Button/TESTING.md is the single source of truth.
- * Test titles carry their `[Button-FAMILY-NNN]` scenario ID per the widget-testing-contract validator.
+ * Test titles carry their `[Button-FAMILY-NNN]` scenario ID prefix.
  *
  * Real store, real RenderWidget, real Button. Nothing about the widget is mocked.
  * Button uses the manual exposed-state pattern (no useExposeState): local disable/loading/visibility,

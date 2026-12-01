@@ -23,7 +23,7 @@
  * app builder page always provides.
  *
  * Test titles carry their approved scenario ID as a `[ModalV2-FAMILY-NNN]`
- * prefix, per the widget-testing-contract validator.
+ * prefix.
  */
 import React from 'react';
 import { waitFor, fireEvent as rtlFireEvent, act, screen, render } from '@testing-library/react';

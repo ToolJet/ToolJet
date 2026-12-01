@@ -8,7 +8,7 @@
  *
  * Test titles carry their approved scenario ID
  * (frontend/ee/test/app-builder/widgets/FileInput/TESTING.md) as a
- * `[FileInput-FAMILY-NNN]` prefix, per the widget-testing-contract validator.
+ * `[FileInput-FAMILY-NNN]` prefix.
  */
 import { screen, waitFor, fireEvent } from '@testing-library/react';
 import {

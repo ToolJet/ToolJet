@@ -9,7 +9,7 @@
  *
  * Test titles carry their approved scenario ID
  * (frontend/ee/test/app-builder/widgets/Statistics/TESTING.md) as a
- * `[Statistics-FAMILY-NNN]` prefix, per the widget-testing-contract validator.
+ * `[Statistics-FAMILY-NNN]` prefix.
  */
 import React from 'react';
 import { screen, waitFor } from '@testing-library/react';

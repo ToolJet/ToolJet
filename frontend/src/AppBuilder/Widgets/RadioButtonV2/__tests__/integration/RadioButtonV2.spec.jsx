@@ -1,8 +1,7 @@
 /**
  * RadioButtonV2 widget behaviour — see
  * frontend/ee/test/app-builder/widgets/RadioButtonV2/TESTING.md for the
- * approved contract. Every test title starts with its scenario ID; the
- * validator (`npm run validate:widget-testing-contracts`) greps for it.
+ * contract notes. Every test title starts with its scenario ID.
  *
  * Uses the shared widget harness (../../widgetHarness.js) for the real
  * composed store + RenderWidget seam. `useStore` is imported directly here

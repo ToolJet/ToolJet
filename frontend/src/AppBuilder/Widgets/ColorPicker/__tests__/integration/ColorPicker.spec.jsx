@@ -22,7 +22,7 @@
  *
  * Test titles carry their approved scenario ID
  * (frontend/ee/test/app-builder/widgets/ColorPicker/TESTING.md) as a
- * `[ColorPicker-FAMILY-NNN]` prefix, per the widget-testing-contract validator.
+ * `[ColorPicker-FAMILY-NNN]` prefix.
  */
 import React from 'react';
 import { act, screen, waitFor, fireEvent as rtlFireEvent } from '@testing-library/react';

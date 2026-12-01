@@ -2,41 +2,33 @@
 
 The goal is meaningful regression protection for `frontend/src/AppBuilder/**`.
 
-## Workflow entry
+## Widget test gate
 
-Before adding or changing registered widget tests, use
-[Widget TDD](../../../ee/.agents/skills/app-builder-widget-tdd/SKILL.md) for phases and completion.
-It selects research, decisions, test execution, and resumption from `frontend/widget-testing-manifest.json`.
-Canonical contracts live in the EE submodule; untouched widgets remain queued in the manifest.
+Every PR runs the `Widget test gate` check (`.github/workflows/widget-test-gate.yml`). It looks only
+at the PR's diff, so widgets without tests today never fail on their own:
 
-## Validation commands
+- Changed widget code (`src/AppBuilder/Widgets/**`, `packages/widget-definitions/src/**`; stylesheets
+  and docs excluded) needs an added or changed test: anything under `__tests__/`, a `*.spec.*` file,
+  or a Cypress spec under `cypress-tests/cypress/e2e/`. The `no-tests-needed` label waives this for
+  refactors, copy, and styling; say why in the PR description.
+- A key added to a widget definition (`properties`, `styles`, `events`, `exposedVariables`,
+  `actions`, `validation`, `others`) must be mentioned by name in a test the PR adds or changes, or be
+  listed with a reason in [widget-test-exclusions.json](widget-test-exclusions.json) (`"*"` applies to
+  every widget). The label does not waive this.
 
-Run from the repository root with the manifest `status` set to the candidate next state:
+Run it locally from the repository root against the merge-base with `origin/main` (fetch it first):
 
-| Purpose | Command |
-| --- | --- |
-| Planning/reapproval design audit | `npm --prefix frontend run validate:widget-testing-contracts -- --design-only` |
-| Full local validation | `npm --prefix frontend run validate:widget-testing-contracts` |
-| PR-base validation (CI scope, no GitHub label) | `npm --prefix frontend run validate:widget-testing-contracts:pr` |
-| Final delivery | `npm --prefix frontend run validate:widget-testing-contracts -- --base-ref <implementation-start-revision>` |
+```
+npm --prefix frontend run check:widget-tests
+npm --prefix frontend run check:widget-tests -- --base <ref>
+```
 
-All modes discover staged, unstaged, and untracked changes; the default base is HEAD, so committed
-PR diffs are invisible until `--pr`. That script diffs the merge-base with the open PR's target
-(`gh pr view`), or `origin/lts-3.16` if there is no PR. Override with
-`--merge-base-with origin/<branch>`. Fetch the target first. Design mode
-validates the contract and reports delivery scope blockers without failing for those blockers alone.
-It permits design review with retained edits. Full validation requires approvals and allowed delivery
-scope. Use the saved implementation base on resumptions and at delivery; it can also be supplied to
-design mode. A missing/invalid ref or failed Git discovery is an error in every mode.
+Rules and their spec: `widgetTestGate.js`, `__tests__/widgetTestGate.spec.js`.
 
-CI uses `--changed-files-stdin` with GitHub `status<TAB>path` entries (or plain modified paths), one
-per line. Explicit stdin replaces local discovery, including an explicitly empty list; stdin cannot
-be combined with `--base-ref`, `--merge-base-with`, or `--pr`. Local rename detection is disabled so
-removal and addition both count.
-
-The ledger separates Engineering verification, deferrals, QA ownership, and exclusions. Validation
-checks structure and recognized widget runtime/registration scope. Widget TDD's completeness audit
-owns evidence truth, semantic coverage, and manual review of shared/harness scope.
+Widgets backfilled under the earlier contract process keep a frozen
+`frontend/ee/test/app-builder/widgets/<Widget>/TESTING.md`: reference notes on intended behavior and
+past decisions, not a gate. Existing `[<Widget>-…]` scenario IDs in test titles can stay; new tests
+don't need them.
 
 ## Supported seams
 
@@ -66,9 +58,6 @@ public query exists, internal call-order assertions, or snapshots without an app
 
 ## Writing an integration test
 
-Inspect the registered definition, runtime, shared harness, and overlapping tests identified by the
-approved contract. Arrange through builders or supported harness seeding, act through an accessible
+Inspect the registered definition, runtime, shared harness, and overlapping tests. Arrange through builders or supported harness seeding, act through an accessible
 interaction or public component action, and assert semantic DOM or public store/action results.
-Let `AppBuilderTestSession` own rendering and cleanup. Prefix every maintained title with its approved
-scenario ID and follow that scenario's primary seam. Scenario scope and verification evidence remain
-in the canonical contract, not copied into shared workflow instructions.
+Let `AppBuilderTestSession` own rendering and cleanup.

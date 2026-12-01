@@ -8,8 +8,8 @@ const editionArg = args.find((arg) => arg.startsWith('--edition'));
 const edition = editionArg?.includes('=')
   ? editionArg.split('=')[1]
   : editionArg
-  ? args[args.indexOf(editionArg) + 1]
-  : undefined;
+    ? args[args.indexOf(editionArg) + 1]
+    : undefined;
 const forwarded = editionArg
   ? args.filter((arg, index) => arg !== editionArg && index !== args.indexOf(editionArg) + 1)
   : args;
@@ -22,7 +22,7 @@ const patterns = {
   all: ['src/AppBuilder', 'src/test/app-builder'],
   contracts: [
     'src/test/app-builder/__tests__/contracts.spec.js',
-    'src/test/app-builder/__tests__/widgetContractValidator.spec.js',
+    'src/test/app-builder/__tests__/widgetTestGate.spec.js',
   ],
   parity: ['src/test/app-builder/__tests__/parity.spec.js'],
 };

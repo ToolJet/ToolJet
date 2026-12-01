@@ -19,7 +19,7 @@
  *
  * Test titles carry their approved scenario ID
  * (frontend/ee/test/app-builder/widgets/NumberInput/TESTING.md) as a
- * `[NumberInput-FAMILY-NNN]` prefix, per the widget-testing-contract validator.
+ * `[NumberInput-FAMILY-NNN]` prefix.
  */
 import React from 'react';
 import { waitFor, fireEvent as rtlFireEvent } from '@testing-library/react';

@@ -10,8 +10,7 @@ import { binding } from '@/AppBuilder/Widgets/__tests__/integration/widgetHarnes
 // Each spec calls `sharedDateStyleTests()` once and wires the returned callbacks
 // to its own literal `[<Widget>-STYLE-00x]` titles. The behaviour lives here in
 // one place — a change to the shared style contract is a one-line edit instead of
-// four — while each per-widget scenario ID stays spelled out in its spec, which is
-// what the widget contract validator statically parses to prove coverage.
+// four — while each per-widget scenario ID stays spelled out in its spec.
 //
 // STYLE-004's config key differs (`fieldBorderRadius` for the single pickers,
 // `borderRadius` for the range picker), so it is passed in as `borderRadiusKey`.

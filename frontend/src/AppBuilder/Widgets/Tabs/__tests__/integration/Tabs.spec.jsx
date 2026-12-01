@@ -1,8 +1,7 @@
 /**
  * Tabs widget — approved contract at
  * frontend/ee/test/app-builder/widgets/Tabs/TESTING.md is the single source of
- * truth. Test titles carry their `[Tabs-FAMILY-NNN]` scenario ID per the
- * widget-testing-contract validator.
+ * truth. Test titles carry their `[Tabs-FAMILY-NNN]` scenario ID prefix.
  *
  * Real store, real RenderWidget, real Tabs / SubContainer / useExposeState.
  * Nothing about the widget is mocked. Tabs renders AppCanvas SubContainer panes,
