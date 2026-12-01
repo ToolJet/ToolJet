@@ -371,7 +371,7 @@ const AddDataSourceButton = ({ darkMode, disabled: _disabled, surface = 'bottom'
         <Button
           isLucid
           iconOnly={surface !== 'left'}
-          aria-label="New query"
+          aria-label="Add"
           size={buttonPresentation.size}
           variant={buttonPresentation.variant}
           style={buttonPresentation.style}
@@ -386,7 +386,7 @@ const AddDataSourceButton = ({ darkMode, disabled: _disabled, surface = 'bottom'
           }}
           data-cy={`show-ds-popover-button`}
         >
-          {surface === 'left' ? 'New query' : null}
+          {surface === 'left' ? 'Add' : null}
         </Button>
       </span>
     </OverlayTrigger>

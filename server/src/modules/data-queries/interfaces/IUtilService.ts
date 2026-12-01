@@ -15,6 +15,9 @@ export interface DataQueryExecutionOptions {
   library?: {
     standalone?: { organizationId: string; name: string; id?: never; isPublic?: false };
   };
+  // EE query response cache. refresh: skip lookup and replace this run's entry (editor Preview).
+  // clearAll (with refresh): first invalidate every cached variant of the query (run refresh).
+  responseCache?: { refresh?: boolean; clearAll?: boolean };
 }
 
 export interface IDataQueriesUtilService {

@@ -1,5 +1,6 @@
 import { licenseService } from '@/_services';
 import _ from 'lodash';
+import { isQueryCacheLicensed } from '@/AppBuilder/_utils/queryResponseCache';
 
 const initialState = {
   license: {},
@@ -16,6 +17,8 @@ export const createLicenseSlice = (set, get) => ({
   updateFeatureAccess: async () => {
     const workspaceId = get().appStore.modules.canvas?.app?.organizationId;
     const requestId = (get().licenseAccessRequestId ?? 0) + 1;
+    // Read before the reset below: queries.<name>.refresh() hints follow the queryResponseCache license.
+    const wasCacheLicensed = isQueryCacheLicensed(get());
     set((state) => {
       state.license = {};
       state.isLicenseFetched = false;
@@ -25,12 +28,19 @@ export const createLicenseSlice = (set, get) => ({
       get().licenseAccessRequestId === requestId && get().appStore.modules.canvas?.app?.organizationId === workspaceId;
     try {
       const data = await licenseService.getFeatureAccess({ workspaceId });
-      if (current())
-        set((state) => {
-          state.license = { featureAccess: data };
-          state.isLicenseFetched = true;
-        });
+      if (!current()) return;
+      set((state) => {
+        state.license = { featureAccess: data };
+        state.isLicenseFetched = true;
+      });
+      // Suggestions already built for the editor (always the 'canvas' module) must follow a license gained or lost in
+      // the same session.
+      if (get()._suggestionsInitialized && isQueryCacheLicensed(get()) !== wasCacheLicensed) {
+        get().rebuildQueryHints('canvas');
+      }
     } catch {
+      // For public/unauthenticated apps the license API may be inaccessible.
+      // Still mark as fetched so loadLibrariesAndRun is not blocked indefinitely.
       if (current())
         set((state) => {
           state.license = {};

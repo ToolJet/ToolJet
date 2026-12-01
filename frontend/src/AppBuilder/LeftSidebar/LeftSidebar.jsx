@@ -8,12 +8,24 @@ import Popover from '@/_ui/Popover';
 // import { PageMenu } from './PageMenu';
 import GlobalSettings from './GlobalSettings';
 import DependencyViewer from './Dependencies/DependencyViewer';
+import VariablesPanel from './Variables/VariablesPanel';
 import '../../_styles/left-sidebar.scss';
 import FallbackBoundary from '@/_ui/ErrorBoundary/FallbackBoundary';
 import { useModuleContext } from '@/AppBuilder/_contexts/ModuleContext';
 import { withEditionSpecificComponent } from '@/modules/common/helpers/withEditionSpecificComponent';
 import UpdatePresenceMultiPlayer from '@/AppBuilder/Header/UpdatePresenceMultiPlayer';
-import { Blocks, DatabaseZap, Files, History, LockKeyhole, Network, ScanSearch, Search, Settings } from 'lucide-react';
+import {
+  Blocks,
+  DatabaseZap,
+  Files,
+  History,
+  LockKeyhole,
+  Network,
+  ScanSearch,
+  Search,
+  Settings,
+  Variable,
+} from 'lucide-react';
 import { useHotkeys } from 'react-hotkeys-hook';
 import { EditorView } from '@codemirror/view';
 import CodeSearch from './CodeSearch/CodeSearch';
@@ -108,7 +120,8 @@ export const BaseLeftSidebar = ({
   // exit animation ends (isPanelContentMounted drops PANEL_MOTION.durationMs after it closes).
   const lastPanelItemRef = useRef(selectedSidebarItem);
   if (selectedSidebarItem) lastPanelItemRef.current = selectedSidebarItem;
-  const panelItem = selectedSidebarItem ?? (isPanelContentMounted ? lastPanelItemRef.current : null);
+  const activePanel = selectedSidebarItem ?? (isPanelContentMounted ? lastPanelItemRef.current : null);
+  const panelItem = isModuleEditor && activePanel === 'pages' ? null : activePanel;
   const { isLeftPanelOpen, shouldMountLeftPanel } = getLeftPanelState(panelItem, isSidebarOpen);
 
   // Whether the open panel was opened over the chat, so its icon closes it back to the chat.
@@ -253,6 +266,10 @@ export const BaseLeftSidebar = ({
         return <SecurityPanel onClose={() => toggleLeftSidebar(false)} />;
       case 'access':
         return <AccessPanel onClose={() => toggleLeftSidebar(false)} />;
+      case 'variables':
+        // A selection kept from a visual app must not open the panel in a React builder app.
+        if (codeMode) return null;
+        return <VariablesPanel darkMode={darkMode} onClose={() => toggleLeftSidebar(false)} moduleId={moduleId} />;
       case 'dependencies':
         return <DependencyViewer darkMode={darkMode} onClose={() => toggleLeftSidebar(false)} moduleId={moduleId} />;
       case 'apphistory':
@@ -288,16 +305,18 @@ export const BaseLeftSidebar = ({
         {/* A React builder app has no visual canvas, so no pages or widget palette (LP-M05, as on main). */}
         {!codeMode && (
           <>
-            <SidebarItem
-              selectedSidebarItem={selectedSidebarItem}
-              onClick={() => handleSelectedSidebarItem('pages')}
-              darkMode={darkMode}
-              panel="pages"
-              className="left-sidebar-item left-sidebar-layout"
-              ref={setSideBarBtnRefs('pages')}
-            >
-              <Files size={16} strokeWidth={1.8} />
-            </SidebarItem>
+            {!isModuleEditor && (
+              <SidebarItem
+                selectedSidebarItem={selectedSidebarItem}
+                onClick={() => handleSelectedSidebarItem('pages')}
+                darkMode={darkMode}
+                panel="pages"
+                className="left-sidebar-item left-sidebar-layout"
+                ref={setSideBarBtnRefs('pages')}
+              >
+                <Files size={16} strokeWidth={1.8} />
+              </SidebarItem>
+            )}
             <SidebarItem
               panel="components"
               selectedSidebarItem={selectedSidebarItem}
@@ -320,6 +339,19 @@ export const BaseLeftSidebar = ({
         >
           <DatabaseZap size={16} strokeWidth={1.8} />
         </SidebarItem>
+        {/* Declared variables feed {{ }} bindings and RunJS; a React builder app keeps its state in React. */}
+        {!codeMode && (
+          <SidebarItem
+            panel="variables"
+            selectedSidebarItem={selectedSidebarItem}
+            darkMode={darkMode}
+            onClick={() => handleSelectedSidebarItem('variables')}
+            className="left-sidebar-item left-sidebar-layout"
+            ref={setSideBarBtnRefs('variables')}
+          >
+            <Variable size={16} strokeWidth={1.8} />
+          </SidebarItem>
+        )}
         {!codeMode && shouldShowLibraries(isModuleEditor, featureAccess?.appJsLibraries) && (
           <AppLibrariesIcon
             darkMode={darkMode}

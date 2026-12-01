@@ -21,6 +21,7 @@ import {
   CreateDataQueryDto,
   IUpdatingReferencesOptions,
   ListTablesDto,
+  RunDataQueryDto,
   RunLibraryQueryDto,
   UpdateDataQueryDto,
 } from './dto';
@@ -48,6 +49,10 @@ import { assertGitSyncEditAllowedForOrg } from '@modules/git-sync-configs/guards
 import { AppVersion } from '@entities/app_version.entity';
 
 import { LibraryLifecycleService } from '@modules/query-library/lifecycle.service';
+/** Maps a run request's cache instruction to execution options. Ignored by editions without a cache. */
+export function runExecutionOptions(dto: RunDataQueryDto): DataQueryExecutionOptions | undefined {
+  return dto?.cacheControl === 'refresh' ? { responseCache: { refresh: true, clearAll: true } } : undefined;
+}
 
 @Injectable()
 export class DataQueriesService implements IDataQueriesService {
@@ -402,7 +407,7 @@ export class DataQueriesService implements IDataQueriesService {
     user: User,
     dataQueryId: string,
     environmentId: string,
-    updateDataQueryDto: UpdateDataQueryDto,
+    updateDataQueryDto: RunDataQueryDto,
     ability: AppAbility,
     dataSource: DataSource,
     response: Response,
@@ -439,6 +444,8 @@ export class DataQueriesService implements IDataQueriesService {
       (await this.isGitSyncEditAllowed(user.organizationId, dataQuery.appVersion))
     ) {
       assertLibraryConsumerOptions(dataQuery.dataSource?.kind, dataQuery.options, options);
+      // Validated before the pause check below, so invalid options are rejected the same way during an upgrade.
+      const optionsToSave = this.prepareOptionsSavedOnRun(options);
       // The upgrade gate pauses writes (migration-gate.middleware.ts): the save would wait on the data
       // phase's row locks until lock_timeout, so the run uses the posted options without saving them.
       if (!response?.locals?.writesPaused) {
@@ -448,17 +455,37 @@ export class DataQueriesService implements IDataQueriesService {
             where: { id: dataQueryId },
             relations: { dataSource: true },
           });
-          assertLibraryConsumerOptions(stored.dataSource?.kind, stored.options, options);
+          assertLibraryConsumerOptions(stored.dataSource?.kind, stored.options, optionsToSave);
           await this.lockLibraryConsumers(manager, user, [
-            { kind: stored.dataSource?.kind, options, previous: stored },
+            { kind: stored.dataSource?.kind, options: optionsToSave, previous: stored },
           ]);
-          await this.dataQueryRepository.updateOne(dataQueryId, { options }, manager);
+          await this.dataQueryRepository.updateOne(dataQueryId, { options: optionsToSave }, manager);
         });
       }
-      dataQuery['options'] = options;
+      dataQuery['options'] = optionsToSave;
     }
 
-    return this.runAndGetResult(user, dataQuery, resolvedOptions, response, environmentId, mode, app);
+    return this.runAndGetResult(
+      user,
+      dataQuery,
+      resolvedOptions,
+      response,
+      environmentId,
+      mode,
+      app,
+      runExecutionOptions(updateDataQueryDto)
+    );
+  }
+
+  /**
+   * Called when an editor run may author the query, i.e. its posted options replace the saved ones. That holds
+   * even while the upgrade gate pauses writes and nothing is saved: the run then uses these options in memory.
+   * Editions apply the save-time rules here (throwing to reject the run) so a run never stores, or runs with,
+   * options a save would refuse. Runs that may not author the query (view mode, the released version, app-scoped
+   * tokens, read-only git-sync versions) ignore their posted options and never call this.
+   */
+  protected prepareOptionsSavedOnRun(options: object): object {
+    return options;
   }
 
   // GitSyncQueryEditGuard's rule as a check: read-only versions still run, but don't persist options.
@@ -481,7 +508,7 @@ export class DataQueriesService implements IDataQueriesService {
   async runQueryForApp(
     user: User,
     dataQueryId: string,
-    updateDataQueryDto: UpdateDataQueryDto,
+    updateDataQueryDto: RunDataQueryDto,
     response: Response,
     app?: App
   ) {
@@ -492,7 +519,16 @@ export class DataQueriesService implements IDataQueriesService {
       appVersion: true,
     });
 
-    return this.runAndGetResult(user, dataQuery, resolvedOptions, response, undefined, 'view', app);
+    return this.runAndGetResult(
+      user,
+      dataQuery,
+      resolvedOptions,
+      response,
+      undefined,
+      'view',
+      app,
+      runExecutionOptions(updateDataQueryDto)
+    );
   }
 
   // The consumer selects one explicit snapshot; the library identity only supplies workspace/name.

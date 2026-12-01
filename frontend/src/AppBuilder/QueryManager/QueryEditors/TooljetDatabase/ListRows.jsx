@@ -92,7 +92,7 @@ export const ListRows = React.memo(({ darkMode }) => {
             <label className="form-label flex-shrink-0" data-cy="label-column-filter">
               Filter
             </label>
-            <div className="field-container flex-grow-1">
+            <div className="field-container flex-grow-1 d-flex flex-column custom-gap-8">
               {isEmpty(listRowsOptions?.where_filters || {}) && <NoCondition />}
               {!isEmpty(listRowsOptions.where_filters) &&
                 Object.values(listRowsOptions?.where_filters || {}).map((filter) => (
@@ -115,7 +115,7 @@ export const ListRows = React.memo(({ darkMode }) => {
                 onClick={() => {
                   addNewFilterConditionPair();
                 }}
-                className={isEmpty(listRowsOptions?.where_filters || {}) ? '' : 'mt-2'}
+                className="align-self-start"
               >
                 Add Condition
               </RadixButton>
@@ -128,7 +128,7 @@ export const ListRows = React.memo(({ darkMode }) => {
               Sort
             </label>
             <div
-              className={`field-container flex-grow-1 ${!isEmpty(listRowsOptions?.order_filters) && 'minw-400-w-400'} `}
+              className={`field-container flex-grow-1 d-flex flex-column custom-gap-8 ${!isEmpty(listRowsOptions?.order_filters) && 'minw-400-w-400'} `}
             >
               {isEmpty(listRowsOptions?.order_filters || {}) && <NoCondition />}
               {!isEmpty(listRowsOptions?.order_filters) &&
@@ -151,7 +151,7 @@ export const ListRows = React.memo(({ darkMode }) => {
                 onClick={() => {
                   addNewSortConditionPair();
                 }}
-                className={isEmpty(listRowsOptions?.order_filters || {}) ? '' : 'mt-2'}
+                className="align-self-start"
               >
                 Add Condition
               </RadixButton>

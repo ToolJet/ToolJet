@@ -5,6 +5,7 @@ import {
   AddToLibraryDto,
   CreateDataQueryDto,
   IUpdatingReferencesOptions,
+  RunDataQueryDto,
   RunLibraryQueryDto,
   UpdateDataQueryDto,
 } from '../dto';
@@ -65,7 +66,7 @@ export interface IDataQueriesService {
     user: User,
     dataQueryId: string,
     environmentId: string,
-    updateDataQueryDto: UpdateDataQueryDto,
+    updateDataQueryDto: RunDataQueryDto,
     ability: object,
     dataSource: DataSource,
     response: Response,
@@ -75,7 +76,7 @@ export interface IDataQueriesService {
   runQueryForApp(
     user: User,
     dataQueryId: string,
-    updateDataQueryDto: UpdateDataQueryDto,
+    updateDataQueryDto: RunDataQueryDto,
     response: Response
   ): Promise<object>;
 

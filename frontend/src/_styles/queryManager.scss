@@ -2404,6 +2404,18 @@ $border-radius: 4px;
 }
 
 // custom-toggle-switch for query manager
+.query-settings-toggle {
+  .switch {
+    flex-shrink: 0;
+    align-self: flex-start;
+    margin-top: 2px;
+  }
+
+  .query-field-label {
+    margin: 0;
+  }
+}
+
 .custom-toggle-switch {
   display: flex;
 
@@ -3290,8 +3302,7 @@ body.app-builder-chrome .popover.tjdb-workflow-query-editor-popover-index {
     min-width: 0;
   }
 
-  .query-row-selected {
-    border-color: var(--border-accent-weak);
+  .query-row.query-row-selected {
     background: var(--background-accent-weak) !important;
   }
 }
@@ -3481,6 +3492,10 @@ body.app-builder-chrome .popover.tjdb-workflow-query-editor-popover-index {
 // mode), the same token as the left panel. The legacy `.query-manager .header` / `.preview-section`
 // rules paint these with --base and --slate3; this block comes last and is scoped deeper, so it wins.
 .right-sidebar-query-configuration .query-manager--right {
+  .preview-section .preview-toggle {
+    border-top-color: var(--border-weak);
+  }
+
   .query-manager-header,
   .preview-section .preview-toggle,
   .preview-section .preview-content,

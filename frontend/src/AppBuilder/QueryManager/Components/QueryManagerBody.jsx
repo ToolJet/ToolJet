@@ -10,7 +10,6 @@ import {
   getQueryDetailsClassName,
   getQueryDetailsStyle,
   getQueryDetailsOverflowStyle,
-  getQueryTypographyClassName,
   isCodeQueryLayout,
   PREVIEW_PANEL,
 } from '@/AppBuilder/panelLayout';
@@ -18,11 +17,12 @@ import DataSourcePicker from './DataSourcePicker';
 import { Transformation } from './Transformation';
 import Preview from './Preview';
 import { ChangeDataSource } from './ChangeDataSource';
-import { CustomToggleSwitch } from './CustomToggleSwitch';
+import { QuerySettingsToggle } from './CustomToggleSwitch';
 import { customToggles, mockDataQueryAsComponent, RestAPIToggles } from '../constants';
 import { DataSourceTypes } from '@/modules/common/components/DataSourceComponents';
 import SuccessNotificationInputs from './SuccessNotificationInputs';
 import ConfirmationInputs from './ConfirmationInputs';
+import PeriodicRunInputs from './PeriodicRunInputs';
 import FxButton from '@/AppBuilder/CodeBuilder/Elements/FxButton';
 import { useModuleContext } from '@/AppBuilder/_contexts/ModuleContext';
 import ParameterList from './ParameterList';
@@ -46,7 +46,13 @@ import { withEditionSpecificComponent } from '@/modules/common/helpers/withEditi
 import CodeHinter from '@/AppBuilder/CodeEditor';
 import { shallow } from 'zustand/shallow';
 
-export const BaseQueryManagerBody = ({ darkMode, activeTab, renderCopilot = null, surface = 'bottom' }) => {
+export const BaseQueryManagerBody = ({
+  darkMode,
+  activeTab,
+  renderCopilot = null,
+  renderResponseCache = null,
+  surface = 'bottom',
+}) => {
   const { t } = useTranslation();
   const { moduleId } = useModuleContext();
   const getResolvedValue = useStore((state) => state.getResolvedValue);
@@ -415,7 +421,7 @@ export const BaseQueryManagerBody = ({ darkMode, activeTab, renderCopilot = null
     return (
       <div className={cx({ 'disabled ': isFreezed })}>
         <div
-          className={cx(`d-flex pb-1`, {
+          className={cx(`d-flex pb-1 tw-mb-3`, {
             'disabled ': isFreezed,
             'query-option-field': true,
           })}
@@ -474,6 +480,12 @@ export const BaseQueryManagerBody = ({ darkMode, activeTab, renderCopilot = null
                       queryName={queryName}
                     />
                   )}
+                  {config.action === 'showSuccessNotification' && (
+                    <SuccessNotificationInputs options={options} optionchanged={optionchanged} />
+                  )}
+                  {config.action === 'runPeriodically' && (
+                    <PeriodicRunInputs options={options} darkMode={darkMode} optionchanged={optionchanged} />
+                  )}
                 </React.Fragment>
               );
             })}
@@ -490,16 +502,8 @@ export const BaseQueryManagerBody = ({ darkMode, activeTab, renderCopilot = null
               ))}
           </div>
         </div>
-        <div className="d-flex query-option-field query-success-options">
-          <div className="form-label">{}</div>
-          <SuccessNotificationInputs
-            // currentState={currentState}
-            options={options}
-            darkMode={darkMode}
-            optionchanged={optionchanged}
-          />
-        </div>
         {renderTimeout()}
+        {renderResponseCache?.({ selectedQuery, optionchanged, darkMode, isFreezed })}
         {renderDisableQuery()}
         {renderDisabledMessage()}
         {renderEventManager()}
@@ -674,7 +678,7 @@ const CustomToggleFlag = ({
   return (
     <div data-param={action} className="query-manager-settings-toggles">
       <div className={cx({ 'toggle-fx-row': fx && onFxToggle, 'fx-active': fxMode })}>
-        <CustomToggleSwitch
+        <QuerySettingsToggle
           dataCy={dataCy}
           isChecked={flag}
           toggleSwitchFunction={(flag) => {
@@ -687,10 +691,6 @@ const CustomToggleFlag = ({
           label={t(translatedLabel, label)}
           subLabel={subLabel}
           disabled={fxMode}
-          classes={{
-            toggleLabel: getQueryTypographyClassName('label'),
-            toggleSubLabel: getQueryTypographyClassName('helper'),
-          }}
         />
         {fx && onFxToggle && <FxButton active={!!fxMode} onPress={onFxToggle} dataCy={dataCy} />}
       </div>

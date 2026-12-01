@@ -98,7 +98,7 @@ const OVERLAYS = {
     text: [/REST API/i],
     open: () => {
       openPanel("queries");
-      cy.contains(".left-sidebar-panel-content button", "New query").click();
+      cy.contains(".left-sidebar-panel-content button", /^Add$/).click();
     },
   },
   "page-menu": {
