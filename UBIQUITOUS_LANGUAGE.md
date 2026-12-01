@@ -49,12 +49,12 @@ The "Also appears as" column maps only names that genuinely occur in code, docs,
 | **Custom Component** | A user-created component built with React for functionality beyond built-in components | — |
 | **Layout** | Positioning metadata (top, left, width, height) for a component on the canvas grid | — |
 | **Canvas** | The visual workspace area in the App-Builder where components are placed | — |
-| **Left Sidebar** | App-Builder panel containing Pages, Inspector, and Debugger | — |
+| **Left Sidebar** | App-Builder navigation rail and contextual panel containing Pages, Components, Queries, and Settings. Each rail item is named after the panel it opens (`SIDEBAR_ITEMS` in `frontend/src/AppBuilder/panelLayout.js`): one name for its accessible name, tooltip, panel title and "Close <name>" button | — |
 | **Right Sidebar** | App-Builder panel for component properties and styles | — |
 | **Toolbar** | The top bar of the App-Builder with version management, undo/redo, preview, and release | — |
 | **Module** | A reusable app-level building block shared across apps (EE feature; app type `MODULE`) | "module" also means a NestJS backend module — always qualify |
 | **Module Pin** | A ModuleViewer component pinning a specific module version via `moduleReferenceId` (stable UUID per version row, survives git/zip round-trips); publishing blocks on draft/orphan/unpinned modules | — |
-| **Template** | A pre-built app sample that users can clone as a starting point (60+ across 10 categories) | — |
+| **Template** | A pre-built app sample that users can clone as a starting point; the set and its categories are defined in `server/templates` | — |
 | **Conditional Styling** | Dynamic styles applied to components based on runtime conditions | — |
 | **Custom CSS** | User-defined free-form CSS applied at component or app level | Custom Styling (related but different — see Flagged Ambiguities) |
 | **Theme** | A workspace-wide color and font scheme (EE feature) | — |
@@ -74,12 +74,15 @@ The "Also appears as" column maps only names that genuinely occur in code, docs,
 |------|-----------|-----------------|
 | **Variable** | An app-scoped runtime value set via `setVariable(key, value)` | Global variable (ambiguous with Workspace Constant) |
 | **Page Variable** | A page-scoped runtime value set via `setPageVariable(key, value)` | — |
+| **Declared Variable** | A Variable or Page Variable defined in the Variables panel with an initial value (static or `{{ }}`); saved in `globalSettings.variables` (app) or `pages.variables` (page), keyed by name (identified by scope + name, no separate id), and recomputed whenever what its initial value reads changes. `setVariable` / `setPageVariable` overwrite it until the next recompute. Code: `variablesSlice`, `_utils/variableDefinitions.js` | Variable definition (code name) |
+| **Runtime-only Variable** | A Variable or Page Variable that only a script or event creates; it has no saved definition and is undefined until that code runs | — |
 | **Exposed Variable** | An auto-generated, read-only variable holding component state (e.g., `components.textinput1.value`) | — |
 | **Workspace Constant** | A reusable, non-secret value available across all apps in a workspace; resolved server-side; syntax: `{{constants.name}}` | Global Constant (acceptable), Workspace Variable / Environment Variable (deprecated docs terms) |
 | **Workspace Secret** | An encrypted workspace constant for sensitive data; masked in frontend; syntax: `{{secrets.name}}` | — |
 | **Environment-Specific Configuration** | Constants and secrets can hold different values per environment (dev/staging/prod) | — |
-| **Inspector** | The App-Builder panel for viewing all runtime state (sections: Queries, Components, Globals, Variables, Page, Constants) | Debugger (separate panel) |
-| **Debugger** | The App-Builder panel for debugging code execution errors | Console (the browser console is separate) |
+| **Inspector** | The Runtime Drawer tab for viewing runtime state: a split view with an entity list (sections: Queries, Components, Globals, Variables, Page, Constants) beside the selected entity's values | Debugger (separate tab) |
+| **Debugger** | The Runtime Drawer tab listing runtime logs (errors, warnings, info, success) from queries, transformations, events and component validation, filterable by level and page, beside the selected log's details | Console (the browser console is separate) |
+| **Runtime Drawer** | The collapsible bottom App-Builder panel containing Inspector and Debugger. In the UI it is always called by its open tab ("Open inspector", "Close debugger"), never "runtime panel" (`RUNTIME_PANEL_ITEMS`, `getRuntimeToggleLabel`) | Query Panel (legacy bottom panel) |
 | **Transformation** | A JavaScript/Python transform applied to query results before binding to components | — |
 
 ## Versioning & Deployment
@@ -114,9 +117,9 @@ The "Also appears as" column maps only names that genuinely occur in code, docs,
 | **App-Level Data Source** | A data source scoped to a single app | "local" type (code term, not user-facing) |
 | **Data Source Version** | A branch-aware version row of a data source (`DataSourceVersion`; `is_default`, `branch_id`); its per-Environment options/credentials live in `DataSourceVersionOptions` — there is no single "the options", always resolve with an environment | DSV/DSVO (code shorthand) |
 | **Query** | A parameterized operation against a data source; created in the Query Panel | Data Query (formal alias, use when distinguishing from SQL queries) |
-| **Query Panel** | The App-Builder panel for creating and managing queries | — |
-| **Query Manager** | The left section of the Query Panel listing all queries | — |
-| **Query Editor** | The right section of the Query Panel for writing/configuring a query | — |
+| **Query Panel** | The App-Builder left contextual panel for creating and managing the query list | Bottom Query Panel (legacy) |
+| **Query Manager** | The query-list surface in the left contextual panel | — |
+| **Query Editor** | The right configuration panel for writing and configuring the selected query | — |
 | **ToolJet Database** | ToolJet's built-in PostgreSQL-backed database offering | TJDB (informal shorthand in docs) |
 | **Internal Table** | A table within ToolJet Database | — |
 | **Internal Table Relation** | An Internal Table's physical presence at one (Environment, Workspace Branch) pair — carries the physical Postgres relation's identity and per-relation configuration (`internal_table_relations`) | Relation (short form, context-dependent) |
@@ -142,6 +145,11 @@ The "Also appears as" column maps only names that genuinely occur in code, docs,
 | **Comment** | An individual message within a thread | — |
 | **Multiplayer Editing** | Real-time collaborative editing of an app by multiple users simultaneously (EE feature) | — |
 | **Audit Log** | A compliance record of user actions (who did what, when); retention varies by plan | — |
+| **Usage analytics** | Workspace-admin dashboards of how released apps are used: active users, retention, reach, lifecycle (EE feature). Shown in the UI as "Analytics" | App usage analytics; `app-usage-analytics` module, `/api/analytics` routes |
+| **App open** | A logged-in user loading a released app through its released link (a signed-in workspace member counts on a public app too); editor, preview and anonymous visits are not app opens | `app_opened` event |
+| **Active user** | A distinct logged-in user with at least one app open in the selected period | — |
+| **Lifecycle group** | Each user who ever opened an app falls in one per period: New (first open in the period), Retained (active in this and the previous period), Reactivated (active now, absent last period, first seen earlier), Inactive (opened before, not in the period) | — |
+| **Reach** | Active users of an app ÷ users who can open it today (historical access is not stored) | — |
 | **Git Sync** | Bidirectional sync between a workspace and a Git repository — apps, data sources, and modules pushed/pulled per Workspace Branch (EE feature) | Version control (docs use that for app Versions, a different feature) |
 | **Correlation ID** | Portable identity (`co_relation_id`) carried by apps, versions, components, and data sources so entities survive git/zip round-trips; unique only per workspace — git clones share it, always scope lookups | Git id (adapter-internal term) |
 | **Import** | Loading an app definition (JSON) into a workspace from another ToolJet instance | — |
