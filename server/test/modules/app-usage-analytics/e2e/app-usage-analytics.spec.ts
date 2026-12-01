@@ -30,14 +30,15 @@ describe('AppUsageAnalyticsController', () => {
   });
 
   describe('GET /api/analytics/workspace/summary | Summary on CE', () => {
-    it('should return 501 for a workspace admin', async () => {
+    // Analytics is Enterprise only, so the licence check refuses CE before the route's stub answers.
+    it('should return 451 for a workspace admin', async () => {
       const admin = await createAdmin(app, 'ce-analytics-admin2@tooljet.io');
       await request(app.getHttpServer())
         .get('/api/analytics/workspace/summary')
         .query({ start: '2026-10-17', end: '2026-11-16' })
         .set('tj-workspace-id', admin.user.defaultOrganizationId)
         .set('Cookie', admin.cookie)
-        .expect(501);
+        .expect(451);
     });
   });
 });

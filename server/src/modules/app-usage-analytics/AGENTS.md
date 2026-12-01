@@ -1,6 +1,6 @@
 # app-usage-analytics module
 
-Workspace-admin dashboards of how released apps are used (glossary: **Usage analytics**, **App open**, **Active user**, **Lifecycle group**, **Reach**). EE/Cloud only, licence field `APP_USAGE_ANALYTICS` (`appUsageAnalytics` feature key; off on the free/basic plans). V1 counts app opens; V2 will add query runs in a separate table.
+Workspace-admin dashboards of how released apps are used (glossary: **Usage analytics**, **App open**, **Active user**, **Lifecycle group**, **Reach**). EE/Cloud only, licence field `APP_USAGE_ANALYTICS` (`appUsageAnalytics` feature key). Enterprise only (and trial): self-hosted licence type enterprise, Cloud any plan outside the self-serve tiers (`isEnterprisePlan`). V1 counts app opens; V2 will add query runs in a separate table.
 
 ## Key files
 
@@ -22,7 +22,7 @@ Workspace-admin dashboards of how released apps are used (glossary: **Usage anal
 ## Invariants & gotchas
 
 - Tracking never blocks or fails a request: the emit is sync fire-and-forget and the listener swallows queue errors.
-- Emit only from `validateReleasedApp`. `/apps/slugs/:slug` is cached in the browser (IndexedDB), so it would undercount; editor and preview use `validate-private-app-access`. Public apps skip JWT in `AppAuthGuard`; `PublicAppViewerGuard` resolves a signed-in workspace member anyway into `tj_public_app_viewer` (never `request.user`, so permission checks stay anonymous). Anonymous visitors are never tracked.
+- Emit only from `validateReleasedApp`. `/apps/slugs/:slug` is cached in the browser (IndexedDB), so it would undercount; editor and preview use `validate-private-app-access`. Public apps skip JWT in `AppAuthGuard`; `PublicAppViewerGuard` resolves a signed-in workspace member anyway into `tj_public_app_viewer` (never `request.user`, so permission checks stay anonymous). `AppAuthGuard` sets `tj-workspace-id` to the app's workspace, so users of other workspaces stay anonymous; a member counts only if the released-app access check (`VALIDATE_RELEASED_APP_ACCESS`) passes, else they are a public user. Anonymous visitors are never tracked.
 - "Production" = opened through the released link. Without multi-environment licensing a release may come from the development environment.
 - Upserts are idempotent (`LEAST`/`GREATEST`, no counters); a retried batch changes nothing. Inserts join `apps`/`users` so a deleted app or user skips its rows instead of failing the batch. Rows go in key order so concurrent batches cannot deadlock.
 - Every repository read filters on the workspace; app-scoped reads add `app_id` on top, so a caller that skips `requireApp` still cannot read another workspace's app.
@@ -33,8 +33,8 @@ Workspace-admin dashboards of how released apps are used (glossary: **Usage anal
 - Partitions: the migration seeds the current + next two months and a DEFAULT partition. The scheduler (boot + daily 03:00, `pg_try_advisory_xact_lock`) creates months ahead, moving any DEFAULT rows of that month first, and drops months older than `DAILY_RETENTION_MONTHS` (13), with a 5 s `lock_timeout`. First-seen tables never expire.
 - When a range's previous period starts before the oldest kept month, `range.previousAvailable` is false and previous-period numbers (count, trend, retention, previous series) are null/empty rather than undercounted. The lifecycle split can still move users from Retained to Reactivated in that case.
 - Workspaces whose plan lacks the feature keep only `UNLICENSED_RETENTION_DAYS` (60) of daily rows (scheduler trim after partition upkeep). The licence is read with `{ strict: true }`, so a failed Cloud licence fetch skips the workspace instead of deleting its history.
-- Reach denominator: active workspace members in groups with view/edit on the app (or all apps) plus the admin group; computed from today's permissions.
-- TODO: the licence check is switched off for now (`APP_USAGE_ANALYTICS_LICENCE_CHECK = false` in `licensing/configs/LicenseBase.ts`), so every EE/Cloud workspace is licensed. Turn it back on before release.
+- Reach (`countReach`): denominator = active workspace members in groups with view/edit on the app (or all apps) plus the admin group, from today's permissions; numerator = those of them who opened the app in the range. Both count the same people, so archived users and lost grants never give "17 of 9"; they still count in Active users.
+- The licence check is on (`APP_USAGE_ANALYTICS_LICENCE_CHECK` in `licensing/configs/LicenseBase.ts`). Setting it to false licenses every EE/Cloud workspace.
 - Env: `ANALYTICS_ENABLED=false` stops collection and shows the "turned off" page (default on). There is no separate UI switch: the dashboards show as soon as the workspace is licensed.
 
 ## Tests

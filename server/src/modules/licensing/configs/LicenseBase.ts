@@ -13,8 +13,8 @@ import {
   WORKFLOW_TEAM_PLAN_TERMS,
 } from '@modules/licensing/constants/PlanTerms';
 
-// TODO(usage-analytics): turn back on before release to gate usage analytics by plan.
-const APP_USAGE_ANALYTICS_LICENCE_CHECK = false;
+// Gates usage analytics by plan; false gives every EE/Cloud workspace the dashboards.
+const APP_USAGE_ANALYTICS_LICENCE_CHECK = true;
 
 export default class LicenseBase {
   private _appsCount: number | string;
@@ -616,13 +616,12 @@ export default class LicenseBase {
   }
 
   public get appUsageAnalytics(): boolean {
-    // TODO(usage-analytics): licence check disabled for now, so every EE/Cloud workspace gets the
-    // dashboards. Set APP_USAGE_ANALYTICS_LICENCE_CHECK to true to gate on `appUsageAnalytics` again.
     if (!APP_USAGE_ANALYTICS_LICENCE_CHECK) return true;
     if (this.IsBasicPlan) {
       return !!this.BASIC_PLAN_TERMS.features?.appUsageAnalytics;
     }
-    return this._isAppUsageAnalytics;
+    const isEnterpriseOrTrial = this.isEnterprisePlan || this.licenseType === LICENSE_TYPE.TRIAL;
+    return isEnterpriseOrTrial && this._isAppUsageAnalytics;
   }
 
   public get multiPlayerEdit(): boolean {
