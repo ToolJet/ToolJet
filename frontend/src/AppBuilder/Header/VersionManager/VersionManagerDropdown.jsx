@@ -363,7 +363,8 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
             (error) => {
               toast.error(error.message || 'Failed to switch version');
             },
-            moduleId
+            moduleId,
+            { keepSelectedEnvironment: true }
           );
         },
         undefined,
