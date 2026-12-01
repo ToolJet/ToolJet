@@ -104,6 +104,9 @@ Widget configs live in the shared `packages/widget-definitions` package and are 
 ### Security
 
 - Parameterized queries only. Never concatenate user input into SQL.
+- Client IP is `req.ip`. Express `trust proxy` is set only from `TOOLJET_TRUST_PROXY` (`src/helpers/trust-proxy.helper.ts`,
+  applied in `main.ts`); unset, `req.ip` is the connecting socket, so behind a proxy every visitor shares the proxy's
+  address. Never key limits or audits on raw `X-Forwarded-For`: anyone can send it.
 
 ### Language
 
