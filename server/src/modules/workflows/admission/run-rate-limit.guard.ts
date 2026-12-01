@@ -32,7 +32,7 @@ interface RunRequest {
   ip?: string;
   headers?: Record<string, string | string[] | undefined>;
   user?: { id?: string };
-  body?: { appId?: string } & Record<string, unknown>;
+  body?: Record<string, unknown>;
   tj_app?: { id?: string; organizationId?: string; type?: string };
   tj_workflow_query?: { options?: { workflowId?: string } };
 }
@@ -146,7 +146,7 @@ function payloadBytes(body: unknown): number {
 /** For app triggers request.tj_app is the calling app; the workflow comes from its saved query. */
 function callerOf(entry: RunEntry, request: RunRequest): RunCaller {
   const workflowId =
-    entry === 'webhook' ? request.tj_app?.id : (request.tj_workflow_query?.options?.workflowId ?? request.body?.appId);
+    entry === 'webhook' ? request.tj_app?.id : (request.tj_workflow_query?.options?.workflowId ?? request.tj_app?.id);
   return {
     userId: request.user?.id,
     ip: request.ip,
