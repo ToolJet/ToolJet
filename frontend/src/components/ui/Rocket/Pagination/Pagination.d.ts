@@ -1,12 +1,12 @@
-// Types for Pagination.jsx, which TS can't infer from its untyped forwardRef callbacks.
-// Delete this file once Pagination is converted to TypeScript.
-import type { AnchorHTMLAttributes, ComponentPropsWithoutRef, ForwardRefExoticComponent, RefAttributes } from 'react';
+import type {
+  AnchorHTMLAttributes,
+  ForwardRefExoticComponent,
+  HTMLAttributes,
+  LiHTMLAttributes,
+  RefAttributes,
+} from 'react';
 
 type PaginationSize = 'large' | 'default' | 'small';
-
-export interface PaginationProps extends ComponentPropsWithoutRef<'nav'> {
-  size?: PaginationSize;
-}
 
 export interface PaginationLinkProps extends AnchorHTMLAttributes<HTMLAnchorElement> {
   isActive?: boolean;
@@ -14,30 +14,18 @@ export interface PaginationLinkProps extends AnchorHTMLAttributes<HTMLAnchorElem
   disabled?: boolean;
 }
 
-export interface PaginationNavProps extends AnchorHTMLAttributes<HTMLAnchorElement> {
-  size?: PaginationSize;
-  disabled?: boolean;
-}
-
-export interface PaginationEllipsisProps extends ComponentPropsWithoutRef<'span'> {
-  size?: PaginationSize;
-}
-
-export declare const Pagination: ForwardRefExoticComponent<PaginationProps & RefAttributes<HTMLElement>>;
-export declare const PaginationContent: ForwardRefExoticComponent<
-  ComponentPropsWithoutRef<'ul'> & RefAttributes<HTMLUListElement>
+export const Pagination: ForwardRefExoticComponent<
+  HTMLAttributes<HTMLElement> & { size?: PaginationSize } & RefAttributes<HTMLElement>
 >;
-export declare const PaginationItem: ForwardRefExoticComponent<
-  ComponentPropsWithoutRef<'li'> & RefAttributes<HTMLLIElement>
+export const PaginationContent: ForwardRefExoticComponent<
+  HTMLAttributes<HTMLUListElement> & RefAttributes<HTMLUListElement>
 >;
-export declare function PaginationLink(props: PaginationLinkProps): JSX.Element;
-export declare function PaginationPrevious(props: PaginationNavProps): JSX.Element;
-export declare function PaginationNext(props: PaginationNavProps): JSX.Element;
-export declare function PaginationEllipsis(props: PaginationEllipsisProps): JSX.Element;
+export const PaginationItem: ForwardRefExoticComponent<LiHTMLAttributes<HTMLLIElement> & RefAttributes<HTMLLIElement>>;
+export function PaginationLink(props: PaginationLinkProps): JSX.Element;
+export function PaginationPrevious(props: Omit<PaginationLinkProps, 'isActive'>): JSX.Element;
+export function PaginationNext(props: Omit<PaginationLinkProps, 'isActive'>): JSX.Element;
+export function PaginationEllipsis(props: HTMLAttributes<HTMLSpanElement> & { size?: PaginationSize }): JSX.Element;
 
-export declare function paginationLinkVariants(props?: { size?: PaginationSize | null; className?: string }): string;
-export declare function paginationNavVariants(props?: { size?: PaginationSize | null; className?: string }): string;
-export declare function paginationEllipsisVariants(props?: {
-  size?: PaginationSize | null;
-  className?: string;
-}): string;
+export function paginationLinkVariants(props?: { size?: PaginationSize; className?: string }): string;
+export function paginationNavVariants(props?: { size?: PaginationSize; className?: string }): string;
+export function paginationEllipsisVariants(props?: { size?: PaginationSize; className?: string }): string;

@@ -1,31 +1,23 @@
-// Types for Button.jsx, which TS can't infer from its untyped forwardRef callback.
-// Delete this file once Button is converted to TypeScript.
-import type { ButtonHTMLAttributes, ElementType, ForwardRefExoticComponent, ReactNode, RefAttributes } from 'react';
-
-type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'ghostBrand' | 'dangerPrimary' | 'dangerSecondary';
-type ButtonSize = 'large' | 'default' | 'medium' | 'small';
+import type { ButtonHTMLAttributes, ForwardRefExoticComponent, RefAttributes } from 'react';
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: ButtonVariant;
-  size?: ButtonSize;
-  /** SolidIcon name, or a Lucide icon name when `isLucid` is set. */
+  variant?: 'primary' | 'secondary' | 'outline' | 'ghost' | 'ghostBrand' | 'dangerPrimary' | 'dangerSecondary';
+  size?: 'large' | 'default' | 'medium' | 'small';
+  /** Name of the icon shown before the label: a SolidIcon name, or a Lucide name with `isLucid`. */
   leadingIcon?: string;
   trailingIcon?: string;
-  isLucid?: boolean;
-  iconOnly?: boolean;
   isLoading?: boolean;
-  loaderText?: ReactNode;
-  /** Overrides the variant's default icon color. */
-  fill?: string;
+  loaderText?: string | null;
   asChild?: boolean;
-  component?: ElementType;
+  fill?: string;
+  iconOnly?: boolean;
+  /** Reads `leadingIcon` and `trailingIcon` as Lucide names instead of SolidIcon names. */
+  isLucid?: boolean;
+  component?: 'button' | 'a';
+  'data-cy'?: string;
 }
 
-export declare const Button: ForwardRefExoticComponent<ButtonProps & RefAttributes<HTMLButtonElement>>;
-
-export declare function buttonVariants(props?: {
-  variant?: ButtonVariant | null;
-  size?: ButtonSize | null;
-  iconOnly?: boolean | null;
-  className?: string;
-}): string;
+export const Button: ForwardRefExoticComponent<ButtonProps & RefAttributes<HTMLButtonElement>>;
+export function buttonVariants(
+  props?: Pick<ButtonProps, 'variant' | 'size' | 'iconOnly'> & { className?: string }
+): string;

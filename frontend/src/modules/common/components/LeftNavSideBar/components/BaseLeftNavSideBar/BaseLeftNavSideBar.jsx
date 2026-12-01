@@ -6,7 +6,6 @@ import { cn } from '@/lib/utils';
 import { ToolTip } from '@/_components/ToolTip';
 import { NotificationCenter } from '@/_components/NotificationCenter';
 import ReviewInbox from '../../ReviewInbox';
-import SolidIcon from '@/_ui/Icon/SolidIcons';
 import { getPrivateRoute } from '@/_helpers/routes';
 import { canAccessTooljetDbDashboard } from '@/_helpers/utils';
 import { appendBranchName } from '@/_helpers/active-branch';
@@ -83,13 +82,14 @@ const BaseLeftNavSideBar = ({
         )}
 
         {workflowsEnabled && (
-          <li className="text-center" data-cy="icon-workflows">
+          <li className="text-center">
             <ToolTip message="Workflows" placement="right">
               <Link
                 to={appendBranchName(getPrivateRoute('workflows'))}
                 onClick={(event) => checkForUnsavedChanges(getPrivateRoute('workflows'), event)}
                 className={routeLinkClassName(isWorkflowsRoute)}
                 aria-label="Workflows"
+                data-cy="icon-workflows"
               >
                 <Workflow size={16} />
               </Link>
@@ -146,8 +146,6 @@ const BaseLeftNavSideBar = ({
         )}
 
         <li className="tj-leftsidebar-icon-items-bottom text-center">
-          <NotificationCenter darkMode={darkMode} />
-          <ReviewInbox darkMode={darkMode} />
           <ToolTip delay={{ show: 0, hide: 0 }} message="Mode" placement="right">
             <button
               type="button"
@@ -161,6 +159,8 @@ const BaseLeftNavSideBar = ({
           </ToolTip>
 
           <NotificationCenter darkMode={darkMode} />
+
+          <ReviewInbox darkMode={darkMode} />
 
           <SettingsMenu
             featureAccess={featureAccess}

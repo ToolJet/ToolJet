@@ -19,6 +19,9 @@ export interface DialogContentProps extends RadixDialogContentProps {
   showCloseButton?: boolean;
   /** Blocks closing on overlay click and Escape. */
   preventClose?: boolean;
+  /** Extra classes for the backdrop rendered with the content. */
+  overlayClassName?: string;
+  'data-cy'?: string;
 }
 
 export interface DialogBodyProps extends HTMLAttributes<HTMLDivElement> {

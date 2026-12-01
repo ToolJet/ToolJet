@@ -1,15 +1,16 @@
-// Types for Field.jsx, which TS can't infer from its untyped components.
-// Delete this file once Field is converted to TypeScript.
-import type { ComponentPropsWithoutRef, ForwardRefExoticComponent, RefAttributes } from 'react';
+import type { HTMLAttributes, LabelHTMLAttributes } from 'react';
 
-type DivProps = ComponentPropsWithoutRef<'div'>;
+export interface FieldProps extends HTMLAttributes<HTMLDivElement> {
+  orientation?: 'vertical' | 'horizontal' | 'responsive';
+}
 
-export const Field: ForwardRefExoticComponent<
-  DivProps & { orientation?: 'vertical' | 'horizontal' | 'responsive' } & RefAttributes<HTMLDivElement>
->;
-export const FieldLabel: ForwardRefExoticComponent<ComponentPropsWithoutRef<'label'> & RefAttributes<HTMLLabelElement>>;
-export const FieldDescription: ForwardRefExoticComponent<
-  ComponentPropsWithoutRef<'p'> & RefAttributes<HTMLParagraphElement>
->;
-export const FieldError: ForwardRefExoticComponent<DivProps & RefAttributes<HTMLDivElement>>;
-export const FieldGroup: ForwardRefExoticComponent<DivProps & RefAttributes<HTMLDivElement>>;
+export function Field(props: FieldProps): JSX.Element;
+export function FieldLabel(props: LabelHTMLAttributes<HTMLLabelElement>): JSX.Element;
+export function FieldDescription(props: HTMLAttributes<HTMLParagraphElement>): JSX.Element;
+export function FieldError(props: HTMLAttributes<HTMLDivElement>): JSX.Element;
+export function FieldGroup(props: HTMLAttributes<HTMLDivElement>): JSX.Element;
+export function FieldContent(props: HTMLAttributes<HTMLDivElement>): JSX.Element;
+export function FieldSet(props: HTMLAttributes<HTMLFieldSetElement>): JSX.Element;
+export function FieldLegend(props: HTMLAttributes<HTMLLegendElement>): JSX.Element;
+export function FieldTitle(props: HTMLAttributes<HTMLDivElement>): JSX.Element;
+export function FieldSeparator(props: HTMLAttributes<HTMLDivElement>): JSX.Element;

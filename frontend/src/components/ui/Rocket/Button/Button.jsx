@@ -65,6 +65,8 @@ const buttonVariants = cva(
           'aria-disabled:tw-text-text-disabled [&_svg]:aria-disabled:tw-text-icon-disabled',
         ],
       },
+      // `tw-text-*` stays so it replaces the shadcn base size; `tw-font-title-*` adds the Figma letter spacing (same size and line height).
+      // Icon sizes follow the Figma component: large 20, default 16 (shadcn base), medium 14, small 12.
       size: {
         large: 'tw-h-10 tw-px-5 tw-gap-2 tw-rounded-large tw-font-title-large [&_svg]:tw-size-5',
         default: 'tw-h-8 tw-px-3 tw-gap-1.5 tw-rounded-default tw-font-title-default [&_svg]:tw-size-4',

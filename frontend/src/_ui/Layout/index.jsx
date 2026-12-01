@@ -24,9 +24,7 @@ function Layout({
   children,
   switchDarkMode,
   darkMode,
-  enableCollapsibleSidebar = false,
   collapseSidebar = false,
-  toggleCollapsibleSidebar = () => {},
   classes,
   showNewHeader = false,
   shouldWrapContentBody = true,
@@ -147,8 +145,8 @@ function Layout({
             <div className="application-brand" data-cy={`home-page-logo`}>
               <Link
                 to={isEndUser ? getPrivateRoute('dashboard') : getPrivateRoute('home')}
+                aria-label={isEndUser ? 'Apps' : 'Home'}
                 onClick={(event) => checkForUnsavedChanges(getPrivateRoute('dashboard'), event)}
-                aria-label="Home"
               >
                 {isWhiteLabellingDataLoading ? (
                   ''
@@ -186,14 +184,17 @@ function Layout({
       <div className={cn('col tw-pl-12 tw-pr-0', classes?.contentContainer)}>
         <Header
           featureAccess={featureAccess}
-          enableCollapsibleSidebar={enableCollapsibleSidebar}
           collapseSidebar={collapseSidebar}
-          toggleCollapsibleSidebar={toggleCollapsibleSidebar}
           licenseStatus={licenseStatus}
           showNewHeader={showNewHeader}
         />
 
-        {shouldWrapContentBody ? <div className={cn('tw-pt-12', classes?.contentBody)}>{children}</div> : children}
+        {shouldWrapContentBody ? (
+          // The old header is fixed and needs this padding to clear it; the new header sits in normal flow.
+          <main className={cn(!showNewHeader && 'tw-pt-12', classes?.contentBody)}>{children}</main>
+        ) : (
+          children
+        )}
       </div>
 
       <UnsavedChangesDialog />

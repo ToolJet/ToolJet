@@ -1,33 +1,23 @@
-// Types for Empty.jsx, which TS can't infer from its untyped forwardRef callbacks.
-// Delete this file once Empty is converted to TypeScript.
 import type { ForwardRefExoticComponent, HTMLAttributes, RefAttributes } from 'react';
 
 type EmptySize = 'large' | 'default' | 'small';
-type EmptyMediaVariant = 'default' | 'icon';
-type DivComponent<P = object> = ForwardRefExoticComponent<
-  HTMLAttributes<HTMLDivElement> & P & RefAttributes<HTMLDivElement>
->;
+type Section = ForwardRefExoticComponent<HTMLAttributes<HTMLDivElement> & RefAttributes<HTMLDivElement>>;
 
-export interface EmptyProps {
+export interface EmptyProps extends HTMLAttributes<HTMLDivElement> {
   size?: EmptySize;
 }
-
-export interface EmptyMediaProps {
-  variant?: EmptyMediaVariant;
+export interface EmptyMediaProps extends HTMLAttributes<HTMLDivElement> {
+  variant?: 'default' | 'icon';
 }
 
-export declare const Empty: DivComponent<EmptyProps>;
-export declare const EmptyHeader: DivComponent;
-export declare const EmptyMedia: DivComponent<EmptyMediaProps>;
-export declare const EmptyTitle: DivComponent;
-export declare const EmptyDescription: DivComponent;
-export declare const EmptyContent: DivComponent;
+export const Empty: ForwardRefExoticComponent<EmptyProps & RefAttributes<HTMLDivElement>>;
+export const EmptyHeader: Section;
+export const EmptyMedia: ForwardRefExoticComponent<EmptyMediaProps & RefAttributes<HTMLDivElement>>;
+export const EmptyTitle: Section;
+export const EmptyDescription: Section;
+export const EmptyContent: Section;
 
-export declare function emptyVariants(props?: { size?: EmptySize | null; className?: string }): string;
-export declare function emptyMediaVariants(props?: {
-  variant?: EmptyMediaVariant | null;
-  size?: EmptySize | null;
-  className?: string;
-}): string;
-export declare function emptyTitleVariants(props?: { size?: EmptySize | null; className?: string }): string;
-export declare function emptyDescriptionVariants(props?: { size?: EmptySize | null; className?: string }): string;
+export function emptyVariants(props?: { size?: EmptySize; className?: string }): string;
+export function emptyMediaVariants(props?: { variant?: 'default' | 'icon'; className?: string }): string;
+export function emptyTitleVariants(props?: { size?: EmptySize; className?: string }): string;
+export function emptyDescriptionVariants(props?: { size?: EmptySize; className?: string }): string;
