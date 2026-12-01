@@ -10,8 +10,9 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 /** Labels of the Agent nodes in a workflow definition that paste the skill into a prompt or list it to load. */
 export function findAgentSkillUsage(definition: unknown, name: string): string[] {
   const nodes: unknown[] = isRecord(definition) && Array.isArray(definition.nodes) ? definition.nodes : [];
-  // Skill names are letters, digits and underscores, so they need no escaping; `\b` keeps `x` from matching `x_v2`.
-  const reference = new RegExp(`\\bskills\\.${name}\\b`);
+  // The forms the Agent run accepts: skills.x, skills?.x, skills['x'], skills["x"], skills?.['x'].
+  // Names are letters, digits and underscores, so they need no escaping; `\b` keeps `x` from matching `x_v2`.
+  const reference = new RegExp(`\\bskills(?:\\??\\.${name}\\b|(?:\\?\\.)?\\[\\s*(['"])${name}\\1\\s*\\])`);
   const labels: string[] = [];
   for (const node of nodes) {
     if (!isRecord(node) || node.type !== 'agent') continue;

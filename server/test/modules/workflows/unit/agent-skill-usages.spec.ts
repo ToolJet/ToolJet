@@ -39,6 +39,23 @@ describe('findAgentSkillUsage', () => {
     expect(findAgentSkillUsage({ nodes: [agent('a', { skills: ['invoice_rules'] })] }, 'invoice_rules')).toEqual(['a']);
   });
 
+  it.each([
+    ['optional chaining', '{{skills?.invoice_rules}}'],
+    ['single-quoted brackets', "{{skills['invoice_rules']}}"],
+    ['double-quoted brackets', '{{skills["invoice_rules"]}}'],
+    ['optional brackets', "{{skills?.['invoice_rules']}}"],
+  ])('should find a skill pasted with %s', (_form, prompt) => {
+    expect(findAgentSkillUsage({ nodes: [agent('a', { systemPrompt: prompt })] }, 'invoice_rules')).toEqual(['a']);
+  });
+
+  it('should not match brackets with mismatched quotes or a longer name', () => {
+    const definition = {
+      nodes: [agent('a', { systemPrompt: `{{skills['invoice_rules"]}} {{skills['invoice_rules_v2']}}` })],
+    };
+
+    expect(findAgentSkillUsage(definition, 'invoice_rules')).toEqual([]);
+  });
+
   it('should not match a longer name that starts the same', () => {
     const definition = { nodes: [agent('a', { systemPrompt: '{{skills.invoice_rules_v2}}' })] };
 
