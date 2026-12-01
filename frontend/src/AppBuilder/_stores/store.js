@@ -1,3 +1,4 @@
+import { createComponentMenuSlice } from './slices/componentMenuSlice';
 import { create, zustandDevTools } from './utils';
 import { createUserSlice } from './slices/userSlice';
 import { createOrganizationSlice } from './slices/organizationSlice';
@@ -80,6 +81,7 @@ const useStore = create(
       ...createFixWithAiSlice(...state),
       ...createWhiteLabellingSlice(...state),
       ...createInspectorSlice(...state),
+      ...createComponentMenuSlice(...state),
       ...createCodeSearchSlice(...state),
       ...createModuleSlice(...state),
       ...createLibrarySlice(...state),

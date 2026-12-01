@@ -1,3 +1,4 @@
+import { COMPONENT_TARGET_SELECTOR, resolveCanvasComponentElement } from './componentTargeting';
 import React, { useCallback, useEffect, useRef } from 'react';
 import useStore from '@/AppBuilder/_stores/store';
 import Selecto from 'react-selecto';
@@ -115,6 +116,7 @@ const EditorSelecto = () => {
 
   const handleDragCondition = useCallback(
     (e) => {
+      if (e.inputEvent.button === 2 || (e.inputEvent.button === 0 && e.inputEvent.ctrlKey)) return false;
       // Clear browser selection on drag
       const selection = window.getSelection();
       if (selection) {
@@ -133,7 +135,7 @@ const EditorSelecto = () => {
       }
 
       // If clicked on a components, select them and return false to prevent drag
-      const closest = target.closest('.moveable-box');
+      const closest = resolveCanvasComponentElement(target);
       if (closest && !target.classList.contains('delete-icon')) {
         const id = closest.getAttribute('widgetid');
         const isMultiSelect = e.inputEvent.shiftKey;
@@ -159,7 +161,7 @@ const EditorSelecto = () => {
     <>
       <Selecto
         dragContainer={'.canvas-container'}
-        selectableTargets={['.moveable-box']}
+        selectableTargets={[COMPONENT_TARGET_SELECTOR]}
         selectByClick={true}
         toggleContinueSelect={['shift']}
         onSelect={onAreaSelection}

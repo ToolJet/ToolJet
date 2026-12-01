@@ -37,16 +37,24 @@ function markClipboardAsCopyAfterCutPaste(copiedComponentObj) {
 }
 
 // TODO: Move this function to componentSlice
-export const copyComponents = ({ isCut = false, isCloning = false }) => {
+export const copyComponents = ({ isCut = false, isCloning = false, componentIds }) => {
   const selectedText = window.getSelection()?.toString().trim();
-  if (selectedText) {
+  if (!componentIds && selectedText) {
     navigator.clipboard.writeText(selectedText);
     return;
   }
 
-  const selectedComponents = useStore.getState().getSelectedComponentsDefinition();
-  if (selectedComponents.length < 1) return getSelectedText();
-  const allComponents = useStore.getState().getCurrentPageComponents();
+  const state = useStore.getState();
+  if (componentIds && state.getShouldFreeze()) return;
+  const allComponents = state.getCurrentPageComponents();
+  // Menu actions carry their own target and must not duplicate the canvas's old
+  // selection or treat selected browser text as a clipboard operation.
+  const selectedComponents = componentIds
+    ? withoutCodePageRoots(componentIds, allComponents)
+        .filter((id) => allComponents[id])
+        .map((id) => ({ id, ...allComponents[id] }))
+    : state.getSelectedComponentsDefinition();
+  if (selectedComponents.length < 1) return componentIds ? undefined : getSelectedText();
   const currentPageId = useStore.getState().getCurrentPageId();
   // if parent is selected, then remove the parent from the selected components
   const filteredSelectedComponents = selectedComponents.filter((selectedComponent) => {
@@ -99,6 +107,7 @@ export const copyComponents = ({ isCut = false, isCloning = false }) => {
   useStore.getState().setLastCanvasClickPosition(null);
   if (isCloning) {
     const parentId = allComponents[selectedComponents[0]?.id]?.component?.parent ?? undefined;
+    if (componentIds) return pasteComponents(parentId, newComponentObj);
     debouncedPasteComponents(parentId, newComponentObj);
     toast.success('Component cloned successfully');
   } else if (isCut) {

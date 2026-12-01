@@ -3,7 +3,7 @@ import { Table } from './Components/Table/Table.jsx';
 import { TabsLayout } from './Components/TabComponent';
 import { Chart } from './Components/Chart';
 import Form from './Components/Form/index.js';
-import { renderElement, renderCustomStyles, goToModule, getDocsLink, shouldClearLegacyInvalidDates } from './Utils';
+import { renderElement, renderCustomStyles, getDocsLink, shouldClearLegacyInvalidDates } from './Utils';
 import { toast } from 'react-hot-toast';
 import { validateQueryName, resolveReferences } from '@/_helpers/utils';
 import { DefaultComponent } from './Components/DefaultComponent';
@@ -32,7 +32,6 @@ import { shallow } from 'zustand/shallow';
 import Tabs from '@/ToolJetUI/Tabs/Tabs';
 import Tab from '@/ToolJetUI/Tabs/Tab';
 import PanelDocumentationLink from '@/AppBuilder/Shared/Panel/PanelDocumentationLink';
-import SolidIcon from '@/_ui/Icon/SolidIcons';
 import { OverlayTrigger, Popover } from 'react-bootstrap';
 import classNames from 'classnames';
 import { Select } from './Components/Select';
@@ -40,11 +39,7 @@ import { Steps } from './Components/Steps.jsx';
 import { deepClone } from '@/_helpers/utilities/utils.helpers';
 import useStore from '@/AppBuilder/_stores/store';
 import { componentTypes } from '@/AppBuilder/WidgetManager/componentTypes';
-import { copyComponents } from '@/AppBuilder/AppCanvas/copyPasteWidgetsUtils';
 import DatetimePickerV2 from './Components/DatetimePickerV2.jsx';
-import { ToolTip } from '@/_components/ToolTip';
-import AppPermissionsModal from '@/modules/Appbuilder/components/AppPermissionsModal';
-import { appPermissionService } from '@/_services';
 import { Chat } from './Components/Chat.jsx';
 import { Tags } from './Components/Tags.jsx';
 import { ModuleContainerInspector, ModuleViewerInspector, ModuleEditorBanner } from '@/modules/Modules/components';
@@ -53,53 +48,25 @@ import { KeyValuePair } from './Components/KeyValuePair/KeyValuePair.jsx';
 import { Navigation } from './Components/Navigation';
 import { v4 as uuidv4 } from 'uuid';
 import PanelCloseButton from '@/AppBuilder/Shared/Panel/PanelCloseButton';
-import { getPanelCloseLabel, getRuntimeToggleLabel } from '@/AppBuilder/panelLayout';
+import { getPanelCloseLabel } from '@/AppBuilder/panelLayout';
 import PanelIconButton from '@/AppBuilder/Shared/Panel/PanelIconButton';
 import { TreeSelect } from './Components/TreeSelect/TreeSelect.jsx';
 import { useModuleContext } from '@/AppBuilder/_contexts/ModuleContext';
 import FallbackBoundary from '@/_ui/ErrorBoundary/FallbackBoundary';
 import { useCodeSearchReveal } from '@/AppBuilder/LeftSidebar/CodeSearch/useCodeSearchReveal';
 import { Cascader } from './Components/Cascader/Cascader';
-import { PencilRuler, SquareDashedMousePointer, SquarePen, Copy, LockKeyhole, Trash, Blocks } from 'lucide-react';
+import { Blocks } from 'lucide-react';
+import ComponentMenu from '@/AppBuilder/Shared/ComponentMenu/ComponentMenu';
+import {
+  componentMenuTarget,
+  isComponentMenuTargetValid,
+} from '@/AppBuilder/Shared/ComponentMenu/componentMenuActions';
 import { PackIdentityStrip } from './Components/LibraryComponent/PackIdentityStrip';
 import { componentIdentity } from './componentIdentity';
 import { FlexChildInspectorProvider } from './Components/FlexContainer/FlexChildInspectorContext.jsx';
 import '../ComponentManagerTab/styles.scss';
 import { useCodeMode } from '@/AppBuilder/_helpers/codeModeHooks';
-
-const INSPECTOR_HEADER_OPTIONS = [
-  {
-    label: getRuntimeToggleLabel(false, 'inspect'),
-    value: 'inspect',
-    icon: <SquareDashedMousePointer size={16} color="var(--icon-weak)" />,
-  },
-  {
-    label: 'Rename',
-    value: 'rename',
-    icon: <SquarePen size={16} color="var(--icon-weak)" />,
-  },
-  {
-    label: 'Duplicate',
-    value: 'duplicate',
-    icon: <Copy size={16} color="var(--icon-weak)" />,
-  },
-  {
-    label: 'Component permission',
-    value: 'permission',
-    icon: <LockKeyhole size={16} color="var(--icon-weak)" />,
-    trailingIcon: <SolidIcon width={16} name="enterprisecrown" className="mx-1" />,
-  },
-  {
-    label: 'Edit module',
-    value: 'edit-module',
-    icon: <PencilRuler size={16} color="var(--icon-weak)" />,
-  },
-  {
-    label: 'Delete',
-    value: 'delete',
-    icon: <Trash size={16} color={'#E54D2E'} />,
-  },
-];
+import { isModuleContainer as isModuleContainerType } from '@/AppBuilder/_helpers/isModuleContainer';
 
 export const NEW_REVAMPED_COMPONENTS = [
   'Text',
@@ -172,20 +139,12 @@ export const Inspector = ({
   selectedComponentId,
   handleRightSidebarToggle,
 }) => {
-  const { isModuleEditor } = useModuleContext();
+  const { isModuleEditor, moduleId } = useModuleContext();
   const allComponents = useStore((state) => state.getCurrentPageComponents());
   const setComponentProperty = useStore((state) => state.setComponentProperty, shallow);
   const setComponentName = useStore((state) => state.setComponentName, shallow);
   const shouldFreeze = useStore((state) => state.getShouldFreeze(false, isModuleEditor));
-  const clearSelectedComponents = useStore((state) => state.clearSelectedComponents, shallow);
-  const isVersionReleased = useStore((state) => state.isVersionReleased);
-  const setWidgetDeleteConfirmation = useStore((state) => state.setWidgetDeleteConfirmation);
-  const setComponentToInspect = useStore((state) => state.setComponentToInspect);
-  const hasAppPermissionComponent = useStore((state) => state?.license?.featureAccess?.appPermissionComponent);
   const hasCustomStyling = useStore((state) => state.license.featureAccess?.customStyling);
-  const showComponentPermissionModal = useStore((state) => state.showComponentPermissionModal);
-  const toggleComponentPermissionModal = useStore((state) => state.toggleComponentPermissionModal);
-  const setComponentPermission = useStore((state) => state.setComponentPermission);
   const getResolvedValue = useStore((state) => state.getResolvedValue, shallow);
   const [tabsPropertiesPanelKey, setTabsPropertiesPanelKey] = useState(uuidv4());
   // The Inspector isn't remounted on selection, so the tab is kept per component: selecting another
@@ -194,6 +153,15 @@ export const Inspector = ({
   const [tab, setTab] = useState({ componentId: selectedComponentId, key: 'properties' });
   const activeTab = tab.componentId === selectedComponentId ? tab.key : 'properties';
   const setActiveTab = (key) => setTab({ componentId: selectedComponentId, key });
+  const propertiesRequest = useStore((state) => state.componentPropertiesRequest);
+  useEffect(() => {
+    if (
+      propertiesRequest?.componentId === selectedComponentId &&
+      isComponentMenuTargetValid(useStore.getState(), propertiesRequest)
+    ) {
+      setTab({ componentId: selectedComponentId, key: 'properties' });
+    }
+  }, [propertiesRequest, selectedComponentId]);
   // Code search opens the tab (Properties / Styles) a field lives under.
   useCodeSearchReveal('inspectorTab', selectedComponentId, (tabKey) => {
     setActiveTab(tabKey);
@@ -213,7 +181,7 @@ export const Inspector = ({
     definition: allComponents?.[selectedComponentId]?.component.definition,
   };
 
-  const isModuleContainer = componentMeta.component === 'ModuleContainer';
+  const isModuleContainer = isModuleContainerType(componentMeta.component);
 
   const component = {
     id: selectedComponentId,
@@ -226,6 +194,12 @@ export const Inspector = ({
   const [inputRef, setInputFocus] = useFocus();
 
   const [showHeaderActionsMenu, setShowHeaderActionsMenu] = useState(false);
+  const [menuTarget, setMenuTarget] = useState(null);
+  const menuOwner = useStore((state) => state.componentMenuOwner);
+  useEffect(() => {
+    if (menuOwner !== 'inspector') setShowHeaderActionsMenu(false);
+  }, [menuOwner]);
+  useEffect(() => setShowHeaderActionsMenu(false), [selectedComponentId]);
   const closeHeaderActionsMenu = useCallback(() => setShowHeaderActionsMenu(false), []);
   useMenuDismiss(showHeaderActionsMenu, closeHeaderActionsMenu, '#list-menu');
   const isRevampedComponent = NEW_REVAMPED_COMPONENTS.includes(component.component.component);
@@ -243,9 +217,6 @@ export const Inspector = ({
     shallow
   );
   const identity = componentIdentity(componentMeta?.component, componentMeta?.displayName, moduleName);
-  const inspectorHeaderOptions = INSPECTOR_HEADER_OPTIONS.filter(
-    (option) => option.value !== 'edit-module' || componentMeta?.component === 'ModuleViewer'
-  );
 
   const { t } = useTranslation();
 
@@ -507,28 +478,6 @@ export const Inspector = ({
     }
   }
 
-  const handleInspectorHeaderActions = (value) => {
-    if (value === 'inspect') {
-      setComponentToInspect(component.component.name);
-    }
-    if (value === 'rename') {
-      setTimeout(() => setInputFocus(), 0);
-    }
-    if (value === 'delete') {
-      setWidgetDeleteConfirmation(true, isModuleEditor);
-    }
-    if (value === 'permission') {
-      if (!hasAppPermissionComponent) return;
-      toggleComponentPermissionModal(true);
-    }
-    if (value === 'duplicate') {
-      copyComponents({ isCloning: true });
-    }
-    if (value === 'edit-module') {
-      goToModule(componentMeta?.definition?.properties?.moduleAppId?.value);
-    }
-    setShowHeaderActionsMenu(false);
-  };
   const buildGeneralStyle = () => {
     if (
       !componentMeta?.definition?.generalStyles ||
@@ -693,7 +642,7 @@ export const Inspector = ({
   return (
     <div className={`inspector ${isModuleContainer && 'module-editor-inspector'}`}>
       <div>
-        <div className={`panel-header ${shouldFreeze && 'disabled'}`}>
+        <div className="panel-header">
           <div className={`panel-header-name ${shouldFreeze && 'disabled'}`}>{renderAppNameInput()}</div>
           <div className="panel-header-actions">
             {!isPackComponent && (
@@ -716,49 +665,14 @@ export const Inspector = ({
                         id="list-menu"
                         className={classNames({ 'dark-theme': darkMode }, 'inspector-header-actions-menu')}
                       >
-                        <Popover.Body bsPrefix="list-item-popover-body">
-                          {inspectorHeaderOptions.map((option) => {
-                            const optionBody = (
-                              <div
-                                data-cy={`component-inspector-${String(option?.value).toLowerCase()}-button`}
-                                className="list-item-popover-option"
-                                key={option?.value}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleInspectorHeaderActions(option.value);
-                                }}
-                              >
-                                <div className="list-item-popover-menu-option-icon">{option.icon}</div>
-                                <div
-                                  className={classNames('list-item-option-menu-label', {
-                                    'tw-text-editor-text-danger': option.value === 'delete',
-                                    'color-disabled': option.value === 'permission' && !hasAppPermissionComponent,
-                                  })}
-                                >
-                                  {option?.label}
-                                </div>
-                                {option.value === 'permission' &&
-                                  !hasAppPermissionComponent &&
-                                  option.trailingIcon &&
-                                  option.trailingIcon}
-                              </div>
-                            );
-
-                            return option.value === 'permission' ? (
-                              <ToolTip
-                                key={option.value}
-                                message={
-                                  "You don't have access to component permissions. Upgrade your plan to access this feature."
-                                }
-                                placement="left"
-                                show={!hasAppPermissionComponent}
-                              >
-                                {optionBody}
-                              </ToolTip>
-                            ) : (
-                              optionBody
-                            );
-                          })}
+                        <Popover.Body bsPrefix="component-menu-popover-shell">
+                          {showHeaderActionsMenu && menuTarget && (
+                            <ComponentMenu
+                              key={`${menuTarget.componentId}:${menuTarget.pageId}:${menuTarget.versionId}`}
+                              target={menuTarget}
+                              onClose={closeHeaderActionsMenu}
+                            />
+                          )}
                         </Popover.Body>
                       </Popover>
                     }
@@ -766,30 +680,17 @@ export const Inspector = ({
                     <PanelIconButton
                       label="Component options"
                       leadingIcon="ellipsis-vertical"
-                      onClick={() => setShowHeaderActionsMenu(true)}
+                      onClick={() => {
+                        useStore.getState().setComponentMenuOwner('inspector');
+                        setMenuTarget(componentMenuTarget(useStore.getState(), selectedComponentId, moduleId));
+                        setShowHeaderActionsMenu(true);
+                      }}
                       size="medium"
                       isLucid
                       data-cy="menu-icon"
                     />
                   </OverlayTrigger>
                 </div>
-                <AppPermissionsModal
-                  modalType="component"
-                  resourceId={selectedComponentId}
-                  resourceName={allComponents[selectedComponentId]?.component?.name}
-                  showModal={showComponentPermissionModal}
-                  toggleModal={toggleComponentPermissionModal}
-                  darkMode={darkMode}
-                  fetchPermission={(id, appId) => appPermissionService.getComponentPermission(appId, id)}
-                  createPermission={(id, appId, body) =>
-                    appPermissionService.createComponentPermission(appId, id, body)
-                  }
-                  updatePermission={(id, appId, body) =>
-                    appPermissionService.updateComponentPermission(appId, id, body)
-                  }
-                  deletePermission={(id, appId) => appPermissionService.deleteComponentPermission(appId, id)}
-                  onSuccess={(data) => setComponentPermission(selectedComponentId, data)}
-                />
               </>
             )}
             <PanelCloseButton
