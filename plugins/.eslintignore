@@ -5,3 +5,4 @@ packages/*/__tests__/*.ts
 packages/*/dist/*
 client.js
 server.ts
+packages/*/__tests__/helpers/*
