@@ -373,6 +373,64 @@ describe('dynamic height: a group resized together (C9b)', () => {
   });
 });
 
+describe('dynamic height: deleting a grown widget (C10, D4)', () => {
+  // t (columns 0–19) is saved at 0–40 and grows to 0–90; x (columns 0–9) and y (columns 10–19) sit 20 px under it,
+  // pushed to 110; w is far away.
+  beforeEach(() => {
+    seedApp({
+      t: widget('t', 'Text', { top: 0, left: 0, width: 20, properties: DH }),
+      x: widget('x', 'Button', { top: 60, left: 0, width: 10 }),
+      y: widget('y', 'Button', { top: 60, left: 10, width: 10 }),
+      w: widget('w', 'Button', { top: 400, left: 30, width: 10 }),
+    });
+    pass([{ id: 't', height: 90 }]);
+  });
+  const remove = (ids, options = { saveAfterAction: false }) => {
+    s().deleteComponents(ids, 'canvas', options);
+    flushDynamicHeight(useStore.getState, { fullModules: ['canvas'] });
+  };
+
+  it('[DynamicHeight-DEL-001] keeps the widgets it was pushing where they are drawn', () => {
+    remove(['t']);
+    expect(saved('x').top).toBe(110);
+    expect(drawnTop('x')).toBe(110);
+    expect(drawnTop('y')).toBe(110);
+    expect(saved('w').top).toBe(400);
+  });
+
+  it('[DynamicHeight-DEL-002] puts everything back with one undo, with no gap (F5)', () => {
+    remove(['t']);
+    s().handleUndo();
+    flushDynamicHeight(useStore.getState, { fullModules: ['canvas'] });
+    pass([{ id: 't', height: 90 }]);
+    expect(saved('x').top).toBe(60);
+    expect(drawnTop('x')).toBe(110);
+  });
+
+  it('[DynamicHeight-DEL-003] sends the delete and the widgets kept in place in one request', () => {
+    const saveComponentChanges = jest.fn(() => Promise.resolve());
+    useStore.setState({ saveComponentChanges });
+    remove(['t'], {});
+    expect(saveComponentChanges).toHaveBeenCalledTimes(1);
+    const [diff, type] = saveComponentChanges.mock.calls[0];
+    expect(type).toBe('components/batch');
+    expect(diff.delete.diff).toEqual(['t']);
+    expect(diff.layout.diff).toEqual({
+      x: { layouts: { desktop: { top: 110 } } },
+      y: { layouts: { desktop: { top: 110 } } },
+    });
+  });
+
+  it('[DynamicHeight-DEL-004] deletes as before where nothing grew', () => {
+    remove(['w']);
+    expect(saved('x').top).toBe(60);
+    const saveComponentChanges = jest.fn(() => Promise.resolve());
+    useStore.setState({ saveComponentChanges });
+    remove(['y'], {});
+    expect(saveComponentChanges.mock.calls[0].slice(0, 3)).toEqual([['y'], 'components', 'delete']);
+  });
+});
+
 describe('setComponentLayout: widgets kept in place by a drop', () => {
   beforeEach(() => {
     seedApp({

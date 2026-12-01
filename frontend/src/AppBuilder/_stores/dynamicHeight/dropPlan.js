@@ -278,6 +278,28 @@ export const planGridResize = (state, { moduleId = 'canvas', id, left, width, vi
 };
 
 /**
+ * Which widgets are saved where they are drawn when widgets are deleted (decision D4): those a deleted widget was
+ * pushing would otherwise move up by its growth. Written in the same undo step as the delete, so undo puts them back.
+ *
+ * @param {object} state  the store's state
+ * @param {object} deletion
+ * @param {string} [deletion.moduleId]
+ * @param {string[]} deletion.ids  every widget deleted, children of deleted containers included
+ * @returns {Object<string, number>}  each widget kept in place, and the saved top that keeps it there
+ */
+export const keepInPlaceOnDelete = (state, { moduleId = 'canvas', ids }) => {
+  const { scope, drawnTopOf, drawnHeightOf, boxesOf } = dropContext(state, moduleId, ids);
+  const deleted = new Set(ids);
+  const canvases = new Set(ids.map((id) => scope.components[id]?.component?.parent ?? null));
+  return Object.assign(
+    {},
+    ...[...canvases]
+      .filter((canvasId) => isGridCanvas(scope, canvasId))
+      .map((canvasId) => keepDrawn(boxesOf(canvasId), drawnTopOf, drawnHeightOf, deleted))
+  );
+};
+
+/**
  * Where a widget is drawn now, in its canvas: where dynamic height placed it, else its saved layout.
  * @returns {{ top: number, height: number } | null}  null for a widget not on the page
  */
