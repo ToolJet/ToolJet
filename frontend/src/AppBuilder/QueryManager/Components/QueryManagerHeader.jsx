@@ -42,6 +42,10 @@ import { getQueryDocumentationPresentation } from './QueryRename.utils';
 const ICON_ONLY_BUTTON_BREAKPOINT = 700;
 const HEADER_CONTROL_CLASS = 'query-header-control';
 
+// Clicking Run or Preview blurs the field being typed in, and the code editors commit a typed value
+// on blur in a zero-delay timer. Waiting one timer tick lets that commit land before the query runs.
+const afterPendingEdit = (fn) => setTimeout(fn, 0);
+
 export const QueryManagerHeader = ({ darkMode, setActiveTab, activeTab }) => {
   const { moduleId, isModuleEditor } = useModuleContext();
   const updateQuerySuggestions = useStore((state) => state.queryPanel.updateQuerySuggestions);
@@ -113,7 +117,9 @@ export const QueryManagerHeader = ({ darkMode, setActiveTab, activeTab }) => {
     shallow
   );
 
-  const previewButtonOnClick = () => {
+  const previewButtonOnClick = () => afterPendingEdit(previewLatestQuery);
+  const previewLatestQuery = () => {
+    const { selectedQuery } = useStore.getState().queryPanel;
     const _options = { ...selectedQuery.options };
     posthogHelper.captureEvent('click_preview', { dataSource: selectedDataSource?.kind, appId });
     const query = {
@@ -411,7 +417,12 @@ const RunButton = ({ buttonLoadingState, compact }) => {
           isLucid
           size="medium"
           variant="secondary"
-          onClick={() => runQuery(selectedQuery?.id, selectedQuery?.name, undefined, 'edit', {}, true, undefined, true)}
+          onClick={() =>
+            afterPendingEdit(() => {
+              const { id, name } = useStore.getState().queryPanel.selectedQuery ?? {};
+              runQuery(id, name, undefined, 'edit', {}, true, undefined, true);
+            })
+          }
           leadingIcon="play"
           aria-label="Run query"
           disabled={isInDraft || isActive || ((isQueryLibrary || selectedQuery?.kind === 'library') && !libraryEnabled)}
