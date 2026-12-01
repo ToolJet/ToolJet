@@ -43,6 +43,10 @@ export const WORKFLOW_APPROVAL_TIMEOUT_QUEUE = 'workflow-approval-timeout-queue'
 export const APPROVAL_DEADLINE_JOB = 'approval-deadline-job';
 export const APPROVAL_REMINDER_JOB = 'approval-reminder-job';
 
+/** Agent node eval runs; one job per run, keyed by the run id. */
+export const AGENT_EVALS_QUEUE = 'agent-evals';
+export const AGENT_EVAL_RUN_JOB = 'agent-eval-run';
+
 export const WORKFLOW_EXECUTION_STATUS = {
   TRIGGERED: 'workflow_execution_triggered',
   RUNNING: 'workflow_execution_running',

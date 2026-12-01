@@ -53,7 +53,7 @@ import { OrganizationGitSyncRepository } from '@modules/git-sync/repository';
 import { AppHistoryModule } from '@modules/app-history/module';
 import { WorkflowApprovalRequestRepository } from './repositories/workflow-approval-request.repository';
 import { WorkflowExecutionRepository } from './repositories/workflow-execution.repository';
-import { WORKFLOW_APPROVAL_TIMEOUT_QUEUE } from './constants';
+import { AGENT_EVALS_QUEUE, WORKFLOW_APPROVAL_TIMEOUT_QUEUE } from './constants';
 import { ExecutionQuotaService } from './admission/execution-quota.service';
 import { QueueDepthTracker } from './admission/queue-depth';
 import { ConcurrencyLimiter } from './admission/concurrency-limiter';
@@ -100,6 +100,8 @@ export class WorkflowsModule extends SubModule {
       AgentSkillsController,
       AgentEvalsService,
       AgentEvalsController,
+      AgentEvalRunnerService,
+      AgentEvalsProcessor,
       WorkflowApprovalTimeoutService,
       WorkflowApprovalTimeoutProcessor,
       ApprovalTimeoutBootstrapService,
@@ -138,6 +140,8 @@ export class WorkflowsModule extends SubModule {
       'controllers/agent-skills.controller',
       'services/agent-evals.service',
       'controllers/agent-evals.controller',
+      'services/agent-eval-runner.service',
+      'processors/agent-evals.processor',
       'services/workflow-approval-timeout.service',
       'processors/workflow-approval-timeout.processor',
       'services/approval-timeout-bootstrap.service',
@@ -199,6 +203,10 @@ export class WorkflowsModule extends SubModule {
           // Fired timers are not kept; boot-time re-arm skips reminders that are already due.
           defaultJobOptions: { removeOnComplete: true, removeOnFail: 100 },
         }),
+        BullModule.registerQueue({
+          name: AGENT_EVALS_QUEUE,
+          defaultJobOptions: { removeOnComplete: true, removeOnFail: 100 },
+        }),
         // Register queues with Bull Board for dashboard visibility. AppModule only mounts the Bull
         // Board root outside Cloud, and forFeature can't resolve without it.
         ...(getTooljetEdition() !== TOOLJET_EDITIONS.Cloud
@@ -213,6 +221,10 @@ export class WorkflowsModule extends SubModule {
               }),
               BullBoardModule.forFeature({
                 name: WORKFLOW_APPROVAL_TIMEOUT_QUEUE,
+                adapter: BullMQAdapter,
+              }),
+              BullBoardModule.forFeature({
+                name: AGENT_EVALS_QUEUE,
                 adapter: BullMQAdapter,
               }),
             ]
@@ -274,6 +286,7 @@ export class WorkflowsModule extends SubModule {
         WorkflowApprovalsService,
         AgentSkillsService,
         AgentEvalsService,
+        AgentEvalRunnerService,
         WorkflowApprovalTimeoutService,
         ExecutionQuotaService,
         QueueDepthTracker,
@@ -291,6 +304,7 @@ export class WorkflowsModule extends SubModule {
                     WorkflowExecutionProcessor,
                     ScheduleBootstrapService,
                     WorkflowApprovalTimeoutProcessor,
+                    AgentEvalsProcessor,
                     ApprovalTimeoutBootstrapService,
                     WaitResumeWatchdogService,
                   ]
