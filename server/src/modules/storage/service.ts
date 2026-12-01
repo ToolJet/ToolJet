@@ -5,6 +5,7 @@ import {
   StorageBucketUpdateInput,
   StorageBucketView,
   StorageObjectContent,
+  StorageLinkContent,
   StorageObjectListOptions,
   StorageObjectPage,
   StorageActor,
@@ -122,11 +123,16 @@ export class StorageService {
     throw new NotImplementedException();
   }
 
-  async getPublicContent(token: unknown): Promise<StorageObjectContent> {
+  async getPublicContent(token: unknown, ifNoneMatch?: string): Promise<StorageLinkContent> {
     throw new NotImplementedException();
   }
 
-  async getSignedContent(objectId: string, exp: unknown, sig: unknown): Promise<StorageObjectContent> {
+  async getSignedContent(
+    objectId: string,
+    exp: unknown,
+    sig: unknown,
+    ifNoneMatch?: string
+  ): Promise<StorageLinkContent> {
     throw new NotImplementedException();
   }
 

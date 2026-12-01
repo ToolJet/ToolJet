@@ -117,6 +117,9 @@ export interface StorageObjectContent {
   data: Buffer;
 }
 
+/** A file reached through a link: its bytes, or only its metadata when the caller's cached copy is current (304). */
+export type StorageLinkContent = StorageObjectContent | { meta: StorageObjectView; notModified: true };
+
 /** A change to one file: a new key (builder+), a new public status (admin only), or both. At least one is required. */
 export interface StorageObjectUpdateInput {
   key?: string;
@@ -133,7 +136,7 @@ export interface StorageObjectListQuery extends StorageObjectListOptions {
   environmentId?: string;
 }
 
-/** The ToolJet Storage data source's operations, as an app or workflow query names them. */
+/** The ToolJet Storage data source's operations, as an app query names them. */
 export type StorageQueryOperation = 'upload' | 'list' | 'download' | 'get_url' | 'delete' | 'set_public';
 
 /** A query's options after `{{ }}` resolution. Values come from the browser, so every field is checked before use. */
