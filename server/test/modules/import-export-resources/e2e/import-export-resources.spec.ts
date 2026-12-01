@@ -647,6 +647,28 @@ describe('ImportExportResourcesController', () => {
     });
   });
 
+  describe("POST /api/v2/resources/clone | another workspace's branch", () => {
+    it('should reject a body branchId from another workspace (400) and save nothing on that branch', async () => {
+      const attacker = await createAdmin(app, 'attacker-branch-clone@tooljet.io');
+      const victim = await createAdmin(app, 'victim-branch-clone@tooljet.io');
+      const victimBranch = await resolveOrSeedDefaultBranch(victim.user.defaultOrganizationId);
+      const attackerApp = await seedApp(attacker);
+
+      const response = await request(app.getHttpServer())
+        .post('/api/v2/resources/clone')
+        .set('tj-workspace-id', attacker.user.defaultOrganizationId)
+        .set('Cookie', attacker.cookie)
+        .send({
+          app: [{ id: attackerApp.id, name: 'clonesquat' }],
+          organization_id: attacker.user.defaultOrganizationId,
+          branchId: victimBranch.id,
+        });
+
+      expect(response.body).toMatchObject({ statusCode: 400, message: 'Branch not found in this workspace' });
+      expect(await countEntities(AppVersion, { branchId: victimBranch.id } as any)).toBe(0);
+    });
+  });
+
   describe('POST /api/v2/resources/import | branch-draft version naming', () => {
     it('git NOT enabled → the imported version keeps its input name (not a UUID)', async () => {
       const admin = await createAdmin(app, 'admin@tooljet.io');

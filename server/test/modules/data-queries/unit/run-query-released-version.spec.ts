@@ -47,7 +47,8 @@ describe('DataQueriesService.runQueryOnBuilder on the released version', () => {
       dataSource,
       response,
       undefined,
-      app
+      app,
+      ability
     );
   };
 
