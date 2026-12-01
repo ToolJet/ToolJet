@@ -3,6 +3,7 @@ import { decode } from 'js-base64';
 import allPlugins from '@tooljet/plugins/dist/server';
 import { PluginsRepository } from '@modules/plugins/repository';
 import { TooljetDbDataOperationsService } from '@modules/tooljet-db/services/tooljet-db-data-operations.service';
+import { TooljetStorageDataOperationsService } from '@modules/storage/data-operations.service';
 import { runInNewContext, createContext } from 'vm';
 
 @Injectable()
@@ -12,7 +13,9 @@ export class PluginsServiceSelector {
 
   constructor(
     protected pluginsRepository: PluginsRepository,
-    protected tooljetDbDataOperationsService: TooljetDbDataOperationsService
+    protected tooljetDbDataOperationsService: TooljetDbDataOperationsService,
+    // Registered under the CE class token; on EE/Cloud it is the ee/storage implementation, on CE a 501 stub.
+    protected tooljetStorageDataOperationsService?: TooljetStorageDataOperationsService
   ) {
     if (PluginsServiceSelector.instance) {
       return PluginsServiceSelector.instance;
@@ -28,6 +31,7 @@ export class PluginsServiceSelector {
 
     try {
       if (isToolJetDatabaseKind) return this.tooljetDbDataOperationsService;
+      if (kind === 'tooljetstorage') return this.tooljetStorageDataOperationsService;
       if (isMarketplacePlugin) return await this.findMarketplacePluginService(pluginId);
 
       return new allPlugins[kind]();

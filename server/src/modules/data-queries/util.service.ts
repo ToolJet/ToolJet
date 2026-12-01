@@ -134,6 +134,9 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
 
       dataSource.options = dataSourceOptions.options;
 
+      // Before fetchServiceAndParsedParams, which resolves dataQuery.options in place.
+      const storageSavedOptions = this.savedStorageOptions(dataSource, dataQuery);
+
       let { sourceOptions, parsedQueryOptions, service } = await this.fetchServiceAndParsedParams(
         dataSource,
         dataQuery,
@@ -160,7 +163,7 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
       abortCtrl = new AbortControllerHandler(queryTimeoutMs);
       abortCtrl.start();
 
-      queryStatus.setOptions(parsedQueryOptions);
+      queryStatus.setOptions(this.optionsForStatus(dataSource, parsedQueryOptions));
 
       try {
         abortCtrl.throwIfAborted();
@@ -216,6 +219,11 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
               ...(dataSource.kind === 'tooljetdb' && {
                 organization_id: appToUse.organizationId,
                 environment_id: dataSourceOptions.environmentId,
+              }),
+              ...(dataSource.kind === 'tooljetstorage' && {
+                organization_id: appToUse.organizationId,
+                environment_id: dataSourceOptions.environmentId,
+                saved_options: storageSavedOptions,
               }),
             },
           }
@@ -317,7 +325,7 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
               sourceOptions['tj_redirect_host'] =
                 await this.dataSourceUtilService.resolveOAuthRedirectHost(organizationId);
             }
-            queryStatus.setOptions(parsedQueryOptions);
+            queryStatus.setOptions(this.optionsForStatus(dataSource, parsedQueryOptions));
             abortCtrl.start();
 
             const promises = [];
@@ -338,6 +346,11 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
                   ...(dataSource.kind === 'tooljetdb' && {
                     organization_id: appToUse.organizationId,
                     environment_id: dataSourceOptions.environmentId,
+                  }),
+                  ...(dataSource.kind === 'tooljetstorage' && {
+                    organization_id: appToUse.organizationId,
+                    environment_id: dataSourceOptions.environmentId,
+                    saved_options: storageSavedOptions,
                   }),
                 },
               }
@@ -471,6 +484,28 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
         });
       }
     }
+  }
+
+  /**
+   * ToolJet Storage checks a run against the saved query, never against what the browser sent: the bucket as written
+   * (a `{{ }}` bucket is refused) and the anonymous-upload opt-in. Read before the options are resolved in place.
+   */
+  protected savedStorageOptions(
+    dataSource: DataSource,
+    dataQuery: { options?: Record<string, unknown> }
+  ): { bucket: unknown; allowAnonymous: boolean } | undefined {
+    if (dataSource?.kind !== 'tooljetstorage') return undefined;
+    return { bucket: dataQuery?.options?.bucket, allowAnonymous: dataQuery?.options?.allowAnonymous === true };
+  }
+
+  /**
+   * The options a run records in its status, which goes into the audit log. A ToolJet Storage upload carries the file's
+   * bytes; only its name is kept. The options the data source runs with are not changed.
+   */
+  protected optionsForStatus(dataSource: DataSource, parsedQueryOptions: object): object {
+    const file = (parsedQueryOptions as { file?: { name?: unknown } })?.file;
+    if (dataSource?.kind !== 'tooljetstorage' || !file) return parsedQueryOptions;
+    return { ...parsedQueryOptions, file: { name: typeof file.name === 'string' ? file.name : undefined } };
   }
 
   // Direct OTEL emission — metrics flow regardless of audit log licensing.

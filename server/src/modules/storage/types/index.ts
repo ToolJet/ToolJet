@@ -122,3 +122,35 @@ export interface StorageActor {
 export interface StorageObjectListQuery extends StorageObjectListOptions {
   environmentId?: string;
 }
+
+/** The ToolJet Storage data source's operations, as an app or workflow query names them. */
+export type StorageQueryOperation = 'upload' | 'list' | 'download' | 'get_url' | 'delete' | 'set_public';
+
+/** A query's options after `{{ }}` resolution. Values come from the browser, so every field is checked before use. */
+export interface StorageQueryOptions {
+  operation?: StorageQueryOperation | string;
+  bucket?: unknown;
+  key?: unknown;
+  prefix?: unknown;
+  limit?: unknown;
+  cursor?: unknown;
+  /** A File Picker file: base64 bytes, with or without a `data:<type>;base64,` prefix. */
+  file?: { base64Data?: unknown; name?: unknown } | unknown;
+  overwrite?: unknown;
+  isPublic?: unknown;
+}
+
+/**
+ * What the run path passes to the data source. `saved_options` is read from the saved query before its `{{ }}` are
+ * resolved, so the bucket scope and the anonymous opt-in never come from the browser.
+ */
+export interface StorageQueryContext {
+  user?: { id?: string };
+  app?: {
+    id?: string;
+    isPublic?: boolean;
+    organization_id?: string;
+    environment_id?: string;
+    saved_options?: { bucket?: unknown; allowAnonymous?: boolean };
+  };
+}

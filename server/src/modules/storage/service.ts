@@ -122,4 +122,17 @@ export class StorageService {
   async getSignedContent(objectId: string, exp: unknown, sig: unknown): Promise<StorageObjectContent> {
     throw new NotImplementedException();
   }
+
+  async getBucketByName(organizationId: string, name: string): Promise<StorageBucketView> {
+    throw new NotImplementedException();
+  }
+
+  async findObjectByKey(
+    organizationId: string,
+    environmentId: string,
+    bucketName: string,
+    key: string
+  ): Promise<StorageObjectView> {
+    throw new NotImplementedException();
+  }
 }

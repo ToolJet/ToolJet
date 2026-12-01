@@ -33,10 +33,16 @@ the right plugin, per-Environment credentials, and `{{ }}` templates before invo
 2. `fetchServiceAndParsedParams` — `DataSourcesUtilService.parseSourceOptions` (decrypt credentials,
    resolve constants) + `parseQueryOptions` + `PluginsServiceSelector.getService(pluginId, kind)`
    (`@modules/data-sources/services/plugin-selector.service.ts`): `tooljetdb` →
-   `TooljetDbDataOperationsService`; `pluginId` set → marketplace plugin eval'd from DB `indexFile`
+   `TooljetDbDataOperationsService`; `tooljetstorage` → `TooljetStorageDataOperationsService` (EE; CE 501 stub);
+   `pluginId` set → marketplace plugin eval'd from DB `indexFile`
    in a `vm` context (cached); else built-in `new allPlugins[kind]()` from `@tooljet/plugins/dist/server`.
 3. `service.run(sourceOptions, parsedQueryOptions, '${dataSourceId}-${environmentId}', updatedAt, ctx)` —
    the third arg is the plugin connection-cache key; env-scoped so environments never share connections.
+   `tooljetdb` and `tooljetstorage` also get `ctx.app.organization_id` (the app's workspace) and `environment_id`.
+   `tooljetstorage` gets `ctx.app.saved_options` (`savedStorageOptions`): the saved bucket and anonymous opt-in,
+   read **before** step 2, because `parseQueryOptions` resolves `dataQuery.options` in place. The EE override has
+   its own copy of this call; change both. `optionsForStatus` keeps a storage upload's file bytes out of the run's
+   status, which goes into the audit log.
 
 ## Edition split
 
