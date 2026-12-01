@@ -4,6 +4,7 @@
 import http from 'http';
 import * as net from 'net';
 import { AddressInfo } from 'net';
+import Mcp from '../lib';
 import { createMcpFetch } from '../lib/fetch';
 import { clearSsrf, strictSsrf } from './helpers/ssrf';
 
@@ -63,5 +64,28 @@ describe('createMcpFetch connect-time guard', () => {
     const second = createMcpFetch();
     await expect(second.fetch(`${base}/ok`)).rejects.toMatchObject({ cause: { code: 'SSRF_BLOCKED' } });
     expect(hits).toBe(1);
+  });
+});
+
+describe('testConnection with the connect-time guard', () => {
+  it('should report the SSRF reason, not "fetch failed", when the block happens at DNS lookup', async () => {
+    // A server of its own, so no pooled connection from the tests above skips the lookup.
+    let mcpHits = 0;
+    const mcp = http.createServer((_req, res) => {
+      mcpHits += 1;
+      res.writeHead(404).end();
+    });
+    await new Promise<void>((resolve) => mcp.listen(0, '127.0.0.1', resolve));
+    try {
+      strictSsrf();
+      const url = `http://localhost:${(mcp.address() as AddressInfo).port}/mcp`;
+      await expect(new Mcp().testConnection({ url, auth_type: 'none' })).resolves.toEqual({
+        status: 'failed',
+        message: expect.stringContaining('resolves to a private network address'),
+      });
+      expect(mcpHits).toBe(0);
+    } finally {
+      await new Promise<void>((resolve) => mcp.close(() => resolve()));
+    }
   });
 });

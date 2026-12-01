@@ -13,6 +13,7 @@ import { NotAnMcpServerError } from './errors';
 import { SourceOptions } from './types';
 
 export const CONNECT_TIMEOUT_MS = 15_000;
+export const TERMINATE_BUDGET_MS = 2_000;
 const CLIENT_INFO = { name: 'ToolJet', version: '1.0.0' };
 
 const HEADER_NAME = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
@@ -92,7 +93,14 @@ export async function openSession(
       client,
       exceeded,
       close: async () => {
-        await streamable.terminateSession().catch(() => undefined);
+        // The SDK aborts the session DELETE only in client.close(), so a server that never answers it would hold
+        // this for undici's 300 s headers timeout; give it a short budget, then close and abort it.
+        let timer: NodeJS.Timeout | undefined;
+        const budget = new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, TERMINATE_BUDGET_MS);
+        });
+        await Promise.race([streamable.terminateSession().catch(() => undefined), budget]);
+        clearTimeout(timer);
         await client.close().catch(() => undefined);
       },
     };

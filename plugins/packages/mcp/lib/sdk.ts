@@ -57,10 +57,10 @@ const typesModule = require('@modelcontextprotocol/sdk/types.js');
 export const Client: new (info: { name: string; version: string }) => McpClient = clientModule.Client;
 export const StreamableHTTPClientTransport: new (url: URL, options?: McpTransportOptions) => StreamableHttpTransport =
   streamableModule.StreamableHTTPClientTransport;
-export const StreamableHTTPError: new (...args: any[]) => HttpStatusError = streamableModule.StreamableHTTPError;
+export const StreamableHTTPError: new (...args: unknown[]) => HttpStatusError = streamableModule.StreamableHTTPError;
 export const SSEClientTransport: new (url: URL, options?: McpTransportOptions) => Transport =
   sseModule.SSEClientTransport;
-export const SseError: new (...args: any[]) => HttpStatusError = sseModule.SseError;
-export const McpError: new (...args: any[]) => McpProtocolError = typesModule.McpError;
+export const SseError: new (...args: unknown[]) => HttpStatusError = sseModule.SseError;
+export const McpError: new (...args: unknown[]) => McpProtocolError = typesModule.McpError;
 export const ErrorCode: { RequestTimeout: number; InvalidParams: number; MethodNotFound: number } =
   typesModule.ErrorCode;
