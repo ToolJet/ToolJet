@@ -1,4 +1,4 @@
-import { Transform } from 'class-transformer';
+import { Exclude, Expose, Transform, Type } from 'class-transformer';
 import { IsNotEmpty, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 
 export const AGENT_SKILL_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_]*$/;
@@ -48,29 +48,65 @@ export class UpdateAgentSkillDto {
   instructions?: string;
 }
 
-export class AgentSkillSummaryDto {
+@Exclude()
+export class AgentSkillAuthorDto {
+  @Expose()
   id: string;
+
+  @Expose()
   name: string;
-  description: string;
-  updatedAt: string;
-  updatedBy: { id: string; name: string } | null;
 }
 
+@Exclude()
+export class AgentSkillSummaryDto {
+  @Expose()
+  id: string;
+
+  @Expose()
+  name: string;
+
+  @Expose()
+  description: string;
+
+  @Expose()
+  updatedAt: string;
+
+  @Expose()
+  @Type(() => AgentSkillAuthorDto)
+  updatedBy: AgentSkillAuthorDto | null;
+}
+
+@Exclude()
 export class AgentSkillDto extends AgentSkillSummaryDto {
+  @Expose()
   instructions: string;
+
+  @Expose()
   createdAt: string;
 }
 
+@Exclude()
 export class AgentSkillListResponseDto {
+  @Expose()
+  @Type(() => AgentSkillSummaryDto)
   skills: AgentSkillSummaryDto[];
 }
 
+@Exclude()
 export class AgentSkillUsageDto {
+  @Expose()
   workflowId: string;
+
+  @Expose()
   workflowName: string;
+
+  @Expose()
   nodeLabels: string[];
 }
 
+@Exclude()
 export class AgentSkillUsagesResponseDto {
+  @Expose()
+  @Type(() => AgentSkillUsageDto)
   usages: AgentSkillUsageDto[];
 }
