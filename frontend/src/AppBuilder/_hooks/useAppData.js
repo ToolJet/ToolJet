@@ -378,10 +378,17 @@ const useAppData = (
     const isPublicAccess =
       (currentSession?.load_app && currentSession?.authentication_failed) || (!queryParams.version && mode !== 'edit');
     const isPreviewForVersion = (mode !== 'edit' && queryParams.version) || isPublicAccess;
-    // "View as" only applies to a logged-in Builder previewing a version of the canvas app.
+    // "View as" applies to a logged-in Builder previewing a version of the canvas app, and to the modules embedded in
+    // it, which take the choice the canvas app's own load has already confirmed with the server. (A module never sees
+    // the version in the URL, so isPublicAccess can't tell a preview from a released app there; the canvas app only
+    // stores a choice in preview.)
     // A history snapshot (compare view) is loaded from its own endpoint, which never simulates anyone.
-    const viewAsTarget =
-      !moduleMode && mode === 'view' && queryParams.version && !queryParams.snapshot && !isPublicAccess
+    const isSignedIn = !(currentSession?.load_app && currentSession?.authentication_failed);
+    const viewAsTarget = moduleMode
+      ? !isModuleEditor && mode === 'view' && isSignedIn
+        ? (useStore.getState().viewAs?.target ?? null)
+        : null
+      : mode === 'view' && queryParams.version && !queryParams.snapshot && !isPublicAccess
         ? readViewAs(appId)
         : null;
     // Set by the catch below just before it reloads, so the reason survives the reload.
@@ -421,16 +428,18 @@ const useAppData = (
         // draft) instead of blanking the embed. This auto-does what the "re-select the version"
         // hint used to require by hand, and matches the inspector, which already folds a stale
         // pin to "Current branch". Only a 404 falls back; other errors still surface.
-        appDataPromise = appVersionService.getModuleVersionData(appId, versionId, mode, parentAppId).catch((err) => {
-          const is404 = err?.data?.statusCode === 404 || err?.statusCode === 404;
-          if (!is404) throw err;
-          return appVersionService.getModuleVersionData(appId, '', mode, parentAppId);
-        });
+        appDataPromise = appVersionService
+          .getModuleVersionData(appId, versionId, mode, parentAppId, viewAsTarget)
+          .catch((err) => {
+            const is404 = err?.data?.statusCode === 404 || err?.statusCode === 404;
+            if (!is404) throw err;
+            return appVersionService.getModuleVersionData(appId, '', mode, parentAppId, viewAsTarget);
+          });
       } else {
         // Unpinned: always hit the backend — cached definition may be from the default branch,
         // not the consumer's feature branch. Server resolver correctly returns the current
         // branch's draft (or 404 if nothing is available there).
-        appDataPromise = appVersionService.getModuleVersionData(appId, versionId, mode, parentAppId);
+        appDataPromise = appVersionService.getModuleVersionData(appId, versionId, mode, parentAppId, viewAsTarget);
       }
     } else {
       if (isPublicAccess) {
@@ -976,8 +985,9 @@ const useAppData = (
       .catch((_error) => {
         if (cancelled) return;
         // A stale "View as" choice (the user left the workspace, lost access, or the licence
-        // changed) makes the server reject the preview. Turn it off and load as yourself.
-        if (viewAsTarget) {
+        // changed) makes the server reject the preview. Turn it off and load as yourself. The choice
+        // belongs to the canvas app, so an embedded module's failure is reported like any other.
+        if (viewAsTarget && !moduleMode) {
           clearViewAs(
             appId,
             `View as was turned off: ${_error?.error || _error?.message || 'it is no longer available'}`

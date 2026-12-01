@@ -18,9 +18,10 @@ export interface IVersionControllerV2 {
   getModuleVersionByStableIds(
     user: UserEntity,
     coRelationId: string,
+    res: Response,
+    subject: PermissionSubject,
     ref?: string,
-    mode?: string,
-    branchId?: string
+    mode?: string
   ): Promise<any>;
   updateVersion(user: UserEntity, app: AppEntity, appVersionUpdateDto: AppVersionUpdateDto): Promise<any>;
   updateGlobalSettings(user: UserEntity, app: AppEntity, appVersionUpdateDto: AppVersionUpdateDto): Promise<any>;

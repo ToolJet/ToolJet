@@ -44,7 +44,8 @@ export interface IVersionService {
     moduleReferenceId: string | undefined,
     user: User,
     mode?: string,
-    branchId?: string
+    branchId?: string,
+    subject?: PermissionSubject
   ): Promise<any>;
 
   update(app: App, user: User, appVersionUpdateDto: AppVersionUpdateDto): Promise<void>;

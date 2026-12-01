@@ -11,7 +11,7 @@ const noticeKey = (appId) => `tj-view-as-notice:${appId}`;
 
 // What View as checks, and what it leaves as the Builder: shown beside the picker and on the chip.
 export const VIEW_AS_SCOPE_NOTE =
-  'Checks their page, component and query access. Data still loads as you, so anything filtered by your user ID or email shows yours. Embedded modules show what you can see.';
+  'Checks their page, component and query access, in this app and the modules in it. Data still loads as you, so anything filtered by your user ID or email shows yours.';
 
 const isTarget = (value) =>
   !!value &&

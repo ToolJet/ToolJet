@@ -755,8 +755,8 @@ export const createQueryPanelSlice = (set, get) => ({
             })(),
             modeStore.modules.canvas.currentMode,
             abortController?.signal,
-            // Embedded modules are never simulated; their app isn't the one being previewed as.
-            moduleId === 'canvas' ? get().viewAs?.target : null
+            // Embedded modules follow the canvas app's View as choice too.
+            get().viewAs?.target
           );
         }
 

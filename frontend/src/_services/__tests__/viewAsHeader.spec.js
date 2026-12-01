@@ -26,6 +26,7 @@ describe('View as request header', () => {
 
   it.each([
     ['loading the app', () => appVersionService.getAppVersionData('app', 'version', 'view', SALES)],
+    ['loading an embedded module', () => appVersionService.getModuleVersionData('module', '', 'view', 'app', SALES)],
     ['listing queries', () => dataqueryService.getAll('version', 'view', SALES)],
     ['running a query', () => dataqueryService.run('query', {}, {}, 'version', 'env', 'view', undefined, SALES)],
   ])('is sent when %s in preview', async (_label, call) => {
@@ -36,6 +37,7 @@ describe('View as request header', () => {
 
   it.each([
     ['loading the app', () => appVersionService.getAppVersionData('app', 'version', 'edit', SALES)],
+    ['loading an embedded module', () => appVersionService.getModuleVersionData('module', '', 'edit', 'app', SALES)],
     ['listing queries', () => dataqueryService.getAll('version', 'edit', SALES)],
     ['running a query', () => dataqueryService.run('query', {}, {}, 'version', 'env', 'edit', undefined, SALES)],
   ])('is not sent when %s in the editor', async (_label, call) => {
@@ -46,6 +48,7 @@ describe('View as request header', () => {
 
   it.each([
     ['loading the app', () => appVersionService.getAppVersionData('app', 'version', 'view')],
+    ['loading an embedded module', () => appVersionService.getModuleVersionData('module', '', 'view', 'app')],
     ['listing queries', () => dataqueryService.getAll('version', 'view')],
     ['running a query', () => dataqueryService.run('query', {}, {}, 'version', 'env', 'view')],
   ])('is not sent when %s without a simulation', async (_label, call) => {

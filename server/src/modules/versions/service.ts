@@ -1,4 +1,4 @@
-import { PermissionSubject } from '@modules/app-permissions/types/view-as';
+import { PermissionSubject, requesterSubject } from '@modules/app-permissions/types/view-as';
 import { App } from '@entities/app.entity';
 import { BadRequestException, Injectable, NotAcceptableException, NotFoundException } from '@nestjs/common';
 import { APP_TYPES } from '@modules/apps/constants';
@@ -395,7 +395,8 @@ export class VersionService implements IVersionService {
     moduleReferenceId: string | undefined,
     user: User,
     mode?: string,
-    branchId?: string
+    branchId?: string,
+    subject: PermissionSubject = requesterSubject(user)
   ): Promise<any> {
     // co_relation_id is only unique per-org — multiple orgs can share one after a git-origin clone.
     const moduleApp = await this.versionRepository.manager.findOne(App, {
@@ -420,7 +421,7 @@ export class VersionService implements IVersionService {
       throw new NotFoundException('Module version not found');
     }
     moduleApp.appVersions = [version];
-    return this.getVersion(moduleApp, user, mode);
+    return this.getVersion(moduleApp, user, mode, subject);
   }
 
   async update(app: App, user: User, appVersionUpdateDto: AppVersionUpdateDto) {

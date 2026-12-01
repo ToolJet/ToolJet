@@ -56,15 +56,20 @@ export class VersionControllerV2 implements IVersionControllerV2 {
   @InitFeature(FEATURE_KEY.GET_ONE)
   @UseGuards(JwtAuthGuard, ValidModuleByCorrelationGuard, FeatureAbilityGuard)
   @Get('module/by-correlation/:coRelationId/version')
+  @ResolveViewAs()
   getModuleVersionByStableIds(
     @User() user: UserEntity,
     @Param('coRelationId') coRelationId: string,
+    @Res({ passthrough: true }) res: Response,
+    @ViewAsSubject() subject: PermissionSubject,
     @Query('ref') ref?: string,
     @Query('mode') mode?: string
   ) {
+    // An embedded module in a "View as" preview is filtered for the simulated subject, like its host app.
+    if (subject.simulated) res.set('Cache-Control', 'no-store');
     // `ref` is the version's module_reference_id (uuid). Empty/missing → unpinned;
     // resolver returns the latest non-stub version on the consumer's branch.
-    return this.versionService.getVersionByStableIds(coRelationId, ref, user, mode, user.branchId);
+    return this.versionService.getVersionByStableIds(coRelationId, ref, user, mode, user.branchId, subject);
   }
 
   @InitFeature(FEATURE_KEY.GET_ONE)

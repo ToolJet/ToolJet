@@ -83,8 +83,8 @@ function getAppVersionData(appId, versionId, mode, viewAs) {
   ).then(handleResponse);
 }
 
-function getModuleVersionData(coRelationId, moduleReferenceId, mode, parentAppId) {
-  const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
+function getModuleVersionData(coRelationId, moduleReferenceId, mode, parentAppId, viewAs) {
+  const requestOptions = { method: 'GET', headers: previewHeaders(mode, viewAs), credentials: 'include' };
   // `ref` is the version's module_reference_id (uuid). Empty/missing → unpinned;
   // server resolver returns the latest non-stub on the consumer's branch.
   const refParam = moduleReferenceId ? `&ref=${encodeURIComponent(moduleReferenceId)}` : '';
