@@ -1920,11 +1920,13 @@ class HomePageComponent extends React.Component {
     const isLong = missingGroups.length > threshold;
     const displayedGroups = missingGroupsExpanded ? missingGroups : missingGroups.slice(0, threshold);
     if (this.props.appType === 'query_library') {
+      const canSeeLibrary = authenticationService.currentSessionValue?.role?.name !== 'end-user';
       return (
-        <Layout switchDarkMode={this.props.switchDarkMode} darkMode={this.props.darkMode}>
+        // The library draws its own title row, so its columns run to the top without the dashboard header.
+        <Layout switchDarkMode={this.props.switchDarkMode} darkMode={this.props.darkMode} hideHeader={canSeeLibrary}>
           <div className="wrapper home-page">
             <div className="home-page-content query-library-home tw-w-full tw-min-w-0">
-              {authenticationService.currentSessionValue?.role?.name !== 'end-user' && (
+              {canSeeLibrary && (
                 <React.Suspense fallback={<QueryLibrarySkeleton />}>
                   <QueryLibraryPage darkMode={this.props.darkMode} />
                 </React.Suspense>
