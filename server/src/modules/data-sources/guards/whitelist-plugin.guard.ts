@@ -17,6 +17,7 @@ export class WhitelistPluginGuard implements CanActivate {
     'oracledb',
     'databricks',
     'dynamodb',
+    'mcp',
   ]); // Start with grpcv2, easily expandable
 
   canActivate(context: ExecutionContext): boolean {
