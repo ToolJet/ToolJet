@@ -34,6 +34,23 @@ import '../commands/marketplace/marketplaceCommands';
 import '../commands/platform/gitSyncCommands';
 import '../commands/platform/gitSyncAppCommands';
 
+// Git-sync specs call the GitHub API with Cypress.env("GITHUB_TOKEN"). When the
+// GitHub App credentials are set, replace it with a short-lived installation
+// token made from them, so no personal access token is needed. Without them,
+// the GITHUB_TOKEN from the env file is used as before.
+before(() => {
+  if (!Cypress.spec.relative.includes("/gitSync/")) return;
+  const appId = Cypress.env("GITHUB_APP_ID");
+  const installationId = Cypress.env("GITHUB_APP_INSTALLATION_ID");
+  const privateKey = Cypress.env("GITHUB_PRIVATE_KEY");
+  if (!appId || !installationId || !privateKey) return;
+  cy.task("githubAppToken", { appId, installationId, privateKey }, { log: false }).then(
+    (token) => {
+      Cypress.env("GITHUB_TOKEN", token);
+    }
+  );
+});
+
 // Browser-side cy.realDragAndDrop / cy.realDrag commands. Real HTML5 drag
 // via CDP — the only reliable way to trigger react-dnd's html5 backend from
 // Cypress.
