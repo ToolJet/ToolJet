@@ -501,23 +501,27 @@ class AppComponent extends React.Component {
                 />
 
                 <Route element={<AppsDashboardRoute darkMode={darkMode} switchDarkMode={this.switchDarkMode} />}>
-                  <Route exact path="/:workspaceId" element={<AppsDashboard appType="front-end" />} />
+                  <Route exact path="/:workspaceId" element={<AppsDashboard key="front-end" appType="front-end" />} />
 
-                  <Route exact path="/:workspaceId/modules" element={<AppsDashboard appType="module" />} />
+                  <Route exact path="/:workspaceId/modules" element={<AppsDashboard key="module" appType="module" />} />
 
                   {isWorkflowsFeatureEnabled() && (
                     <>
-                      <Route exact path="/:workspaceId/workflows" element={<AppsDashboard appType="workflow" />} />
+                      <Route
+                        exact
+                        path="/:workspaceId/workflows"
+                        element={<AppsDashboard key="workflow" appType="workflow" />}
+                      />
                       {/* Dashboard tabs; the approval email links to /approvals. */}
                       <Route
                         exact
                         path="/:workspaceId/workflows/approvals"
-                        element={<AppsDashboard appType="workflow" />}
+                        element={<AppsDashboard key="workflow-approvals" appType="workflow" />}
                       />
                       <Route
                         exact
                         path="/:workspaceId/workflows/executions"
-                        element={<AppsDashboard appType="workflow" />}
+                        element={<AppsDashboard key="workflow-executions" appType="workflow" />}
                       />
                     </>
                   )}
