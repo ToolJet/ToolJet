@@ -1,11 +1,17 @@
-// Widget test gate: a PR that changes widget code must change a test, and a key it adds to a
-// widget definition must be mentioned by a test it changes (or be excluded with a reason).
+// Widget test gate: a PR that changes a widget must change a test of that widget, and a key it
+// adds to a widget definition must be mentioned by such a test (or be excluded with a reason).
 // Only the PR's diff is checked, so widgets with no tests today never fail on their own.
+// It checks that tests exist and name the key, not that they test the behavior.
 // CLI and CI usage: frontend/scripts/check-widget-tests.js.
 
 const DEFINITIONS_ROOT = 'packages/widget-definitions/src/';
-const DEFINITION_FILE = /^packages\/widget-definitions\/src\/widgets\/[^/]+\.[jt]s$/;
+const DEFINITION_FILE = /^packages\/widget-definitions\/src\/widgets\/([^/]+)\.[jt]s$/;
 const WIDGETS_ROOT = 'frontend/src/AppBuilder/Widgets/';
+const APP_BUILDER_TESTS = [
+  'frontend/src/AppBuilder/',
+  'frontend/src/test/app-builder/',
+  'cypress-tests/cypress/e2e/happyPath/appbuilder/',
+];
 const CODE_FILE = /\.[jt]sx?$/;
 const SPEC_FILE = /\.(?:spec|test|cy)\.[jt]sx?$/;
 const SURFACE_SECTIONS = ['others', 'validation', 'properties', 'events', 'styles', 'exposedVariables'];
@@ -22,28 +28,67 @@ function isWidgetCodePath(filePath) {
   return filePath.startsWith(WIDGETS_ROOT) || filePath.startsWith(DEFINITIONS_ROOT);
 }
 
-// Definitions are plain object literals with two-space sections and four-space keys.
-function surfaceKeys(source) {
-  if (!source) return { componentType: null, keys: [] };
+function isDefinitionPath(filePath) {
+  return DEFINITION_FILE.test(filePath);
+}
+
+// config is a widget definition object as exported by packages/widget-definitions.
+function surfaceKeys(config) {
   const keys = [];
   for (const section of SURFACE_SECTIONS) {
-    const body = source.match(new RegExp(`^  ${section}: \\{\\n([\\s\\S]*?)^  \\},?`, 'm'))?.[1];
-    if (!body) continue;
-    for (const match of body.matchAll(/^ {4}(?:['"]([^'"]+)['"]|([A-Za-z_$][\w$]*))\s*:/gm)) {
-      keys.push(`${section}.${match[1] ?? match[2]}`);
-    }
+    for (const key of Object.keys(config?.[section] ?? {})) keys.push(`${section}.${key}`);
   }
-  const actions = source.match(/^ {2}actions: \[([\s\S]*?)^ {2}\],?/m)?.[1] ?? '';
-  for (const match of actions.matchAll(/^ {6}handle:\s*['"]([^'"]+)['"]/gm)) keys.push(`actions.${match[1]}`);
-  const componentType = source.match(/^ {2}component:\s*['"]([^'"]+)['"]/m)?.[1] ?? null;
-  return { componentType, keys };
+  for (const action of Array.isArray(config?.actions) ? config.actions : []) {
+    if (action?.handle) keys.push(`actions.${action.handle}`);
+  }
+  return keys;
+}
+
+function normalize(name) {
+  return name.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+// The widget a code path belongs to, or null for code shared by every widget. Widget folders
+// and files under Widgets/ are PascalCase; lowercase entries and BaseComponents are shared.
+function widgetOf(filePath, loadDefinition) {
+  const definition = filePath.match(DEFINITION_FILE);
+  if (definition) {
+    const configs = loadDefinition(filePath, 'head') ?? loadDefinition(filePath, 'base') ?? [];
+    const components = configs.map(({ component }) => component);
+    return { label: components[0] ?? definition[1], names: [...components, definition[1]] };
+  }
+  if (filePath.startsWith(WIDGETS_ROOT)) {
+    const entry = filePath.slice(WIDGETS_ROOT.length).split('/')[0].split('.')[0];
+    if (/^[A-Z]/.test(entry) && entry !== 'BaseComponents') return { label: entry, names: [entry] };
+  }
+  return null;
+}
+
+// An App Builder test belongs to a widget when a folder or file name in its path names it
+// (Widgets/Tabs/__tests__/…, Rating/__tests__/StarRating.spec.jsx, components/button/….cy.js).
+// Shared widget code accepts any App Builder test.
+function testBelongsTo(testPath, widget) {
+  if (!APP_BUILDER_TESTS.some((root) => testPath.startsWith(root))) return false;
+  if (!widget) return true;
+  const segments = new Set(testPath.split('/').map((segment) => normalize(segment.split('.')[0])));
+  return widget.names.some((name) => segments.has(normalize(name)));
+}
+
+function stripComments(source) {
+  return source.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:\\])\/\/.*$/gm, '$1');
 }
 
 function escapeRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function checkWidgetTests({ changedFiles, readBase, readHead, exclusions = {}, allowNoTestChanges = false }) {
+function describeWidget(widget) {
+  if (!widget) return null;
+  const seen = new Set();
+  return widget.names.filter((name) => !seen.has(normalize(name)) && seen.add(normalize(name))).join(' / ');
+}
+
+function checkWidgetTests({ changedFiles, loadDefinition, readTest, exclusions = {}, allowNoTestChanges = false }) {
   const errors = [];
   const notes = [];
 
@@ -54,41 +99,59 @@ function checkWidgetTests({ changedFiles, readBase, readHead, exclusions = {}, a
   }
 
   const present = changedFiles.filter(({ status }) => status !== 'removed');
-  const changedTests = present.filter(({ path }) => isTestPath(path));
-  const changedCode = present.filter(({ path }) => isWidgetCodePath(path));
+  const changedTests = present.filter(({ path }) => isTestPath(path)).map(({ path }) => path);
+  const testsOf = (widget) => changedTests.filter((testPath) => testBelongsTo(testPath, widget));
 
-  // Check 2 — widget code changed, no test changed.
-  if (changedCode.length && !changedTests.length) {
-    const files = changedCode.map(({ path }) => `  - ${path}`).join('\n');
-    if (allowNoTestChanges) notes.push(`Widget code changed without a test change (\`${OVERRIDE_LABEL}\`):\n${files}`);
-    else {
-      errors.push(
-        `Widget code changed but no test was added or changed:\n${files}\n` +
-          `Add or update a Jest spec (__tests__/) or a Cypress spec (cypress-tests/cypress/e2e/). ` +
-          `If no test is needed (refactor, copy, styling), add the \`${OVERRIDE_LABEL}\` label and say why in the PR description.`
-      );
+  // Rule 1 — changed widget code needs a changed test of that widget.
+  const groups = new Map();
+  for (const { path } of present.filter(({ path }) => isWidgetCodePath(path))) {
+    const widget = widgetOf(path, loadDefinition);
+    const key = widget ? normalize(widget.label) : '';
+    if (!groups.has(key)) groups.set(key, { widget, paths: [] });
+    const group = groups.get(key);
+    if (widget) group.widget.names = [...new Set([...group.widget.names, ...widget.names])];
+    group.paths.push(path);
+  }
+  for (const { widget, paths } of groups.values()) {
+    if (testsOf(widget).length) continue;
+    const files = paths.map((path) => `  - ${path}`).join('\n');
+    const names = describeWidget(widget);
+    const what = widget ? `${widget.label} widget code` : 'Shared widget code';
+    if (allowNoTestChanges) {
+      notes.push(`${what} changed without a test change (\`${OVERRIDE_LABEL}\`):\n${files}`);
+      continue;
     }
+    errors.push(
+      `${what} changed, but no ${widget ? `${widget.label} test` : 'App Builder test'} was added or changed:\n${files}\n` +
+        (widget
+          ? `Add or update a test whose path names ${names}: a Jest spec in its __tests__/ folder, or a Cypress spec under cypress-tests/cypress/e2e/happyPath/appbuilder/. `
+          : `Add or update a test under frontend/src/AppBuilder/ or cypress-tests/cypress/e2e/happyPath/appbuilder/. `) +
+        `If no test is needed (refactor, copy, styling), add the \`${OVERRIDE_LABEL}\` label and say why in the PR description.`
+    );
   }
 
-  // Check 1 — a key added to a widget definition needs a changed test that mentions it.
-  const testSources = changedTests.map(({ path }) => readHead(path) ?? '');
-  for (const { path } of present.filter(({ path }) => DEFINITION_FILE.test(path))) {
-    const head = surfaceKeys(readHead(path));
-    const baseKeys = new Set(surfaceKeys(readBase(path)).keys);
-    const widget = head.componentType ?? path;
-    const excluded = { ...exclusions['*'], ...exclusions[widget] };
-    for (const key of head.keys) {
-      if (baseKeys.has(key) || excluded[key]) continue;
-      const name = new RegExp(`(?<![\\w$])${escapeRegExp(key.slice(key.indexOf('.') + 1))}(?![\\w$])`);
-      if (testSources.some((source) => name.test(source))) continue;
-      errors.push(
-        `${widget}: new key ${key} (${path}) is not mentioned by any test this PR adds or changes. ` +
-          `Test it, or add it to frontend/src/test/app-builder/widget-test-exclusions.json with a reason.`
-      );
+  // Rule 2 — a key added to a widget definition needs a changed test of that widget that mentions it.
+  for (const { path } of present.filter(({ path }) => isDefinitionPath(path))) {
+    const widget = widgetOf(path, loadDefinition);
+    const sources = testsOf(widget).map((testPath) => stripComments(readTest(testPath) ?? ''));
+    const baseConfigs = loadDefinition(path, 'base') ?? [];
+    for (const config of loadDefinition(path, 'head') ?? []) {
+      const baseKeys = new Set(surfaceKeys(baseConfigs.find(({ component }) => component === config.component)));
+      const excluded = { ...exclusions['*'], ...exclusions[config.component] };
+      for (const key of surfaceKeys(config)) {
+        if (baseKeys.has(key) || excluded[key]) continue;
+        const name = new RegExp(`(?<![\\w$])${escapeRegExp(key.slice(key.indexOf('.') + 1))}(?![\\w$])`);
+        if (sources.some((source) => name.test(source))) continue;
+        errors.push(
+          `${config.component}: new key ${key} (${path}) is not mentioned by any ${config.component} test this PR adds or changes ` +
+            `(a test whose path names ${describeWidget(widget)}; comments don't count). ` +
+            `Test it, or add it to frontend/src/test/app-builder/widget-test-exclusions.json with a reason.`
+        );
+      }
     }
   }
 
   return { errors, notes };
 }
 
-module.exports = { checkWidgetTests, isTestPath, isWidgetCodePath, surfaceKeys, OVERRIDE_LABEL };
+module.exports = { checkWidgetTests, isDefinitionPath, isTestPath, isWidgetCodePath, surfaceKeys, OVERRIDE_LABEL };

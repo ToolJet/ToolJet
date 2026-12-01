@@ -30,8 +30,9 @@ On top of the above:
 - Read `src/test/app-builder/README.md` for the test seams and the no-mock rule.
 - Run `npm run test:app-builder`, plus `:contracts` and `:parity -- --edition ce|ee` when a widget changes.
 - **Widget test gate** (`npm run check:widget-tests`; the `Widget test gate` check on every PR). It looks only at the PR's diff:
-  - Changed widget code (`src/AppBuilder/Widgets/**`, `packages/widget-definitions/src/**`) needs an added or changed test: Jest under `__tests__/`, or Cypress under `cypress-tests/cypress/e2e/`. For a change that needs none (refactor, copy, styling), add the `no-tests-needed` label and say why in the PR description.
-  - A key added to a widget definition must be mentioned by a test the PR adds or changes, or be listed with a reason in `src/test/app-builder/widget-test-exclusions.json`. The label does not waive this.
+  - Changed widget code (`src/AppBuilder/Widgets/**`, `packages/widget-definitions/src/**`) needs an added or changed test of that widget: an App Builder Jest or Cypress spec whose path names the widget (its `__tests__/` folder, or a spec file named after it). Shared widget code accepts any App Builder test. For a change that needs none (refactor, copy, styling), add the `no-tests-needed` label and say why in the PR description.
+  - A key added to a widget definition must be mentioned (outside comments) by a changed test of that widget, or be listed with a reason in `src/test/app-builder/widget-test-exclusions.json`. The label does not waive this.
+  - A green gate means a test of the widget changed and names the key, not that the behavior is tested.
 - Widgets backfilled under the earlier contract process keep a frozen `ee/test/app-builder/widgets/<Widget>/TESTING.md`: reference notes on intended behavior and past decisions. They are not a gate and don't need updating.
 - **Browser-level widget scenarios** are QA-owned Cypress specs (`cypress-tests/cypress/support/componentAutomation/README.md`).
 

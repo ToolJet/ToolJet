@@ -8,13 +8,24 @@ Every PR runs the `Widget test gate` check (`.github/workflows/widget-test-gate.
 at the PR's diff, so widgets without tests today never fail on their own:
 
 - Changed widget code (`src/AppBuilder/Widgets/**`, `packages/widget-definitions/src/**`; stylesheets
-  and docs excluded) needs an added or changed test: anything under `__tests__/`, a `*.spec.*` file,
-  or a Cypress spec under `cypress-tests/cypress/e2e/`. The `no-tests-needed` label waives this for
-  refactors, copy, and styling; say why in the PR description.
+  and docs excluded) needs an added or changed test **of that widget**: a test under
+  `frontend/src/AppBuilder/`, `frontend/src/test/app-builder/` or
+  `cypress-tests/cypress/e2e/happyPath/appbuilder/` whose path has a folder or file named after the
+  widget (`Widgets/Tabs/__tests__/…`, `Rating/__tests__/StarRating.spec.jsx`,
+  `components/button/….cy.js`). A widget is named by its `Widgets/` folder or file and by its
+  definition's file name and `component`. Shared code (lowercase `Widgets/` entries, `BaseComponents`,
+  definition helpers such as `utils.js`) accepts any of those App Builder tests. The
+  `no-tests-needed` label waives this rule for refactors, copy, and styling; say why in the PR
+  description.
 - A key added to a widget definition (`properties`, `styles`, `events`, `exposedVariables`,
-  `actions`, `validation`, `others`) must be mentioned by name in a test the PR adds or changes, or be
-  listed with a reason in [widget-test-exclusions.json](widget-test-exclusions.json) (`"*"` applies to
-  every widget). The label does not waive this.
+  `actions`, `validation`, `others`) must be mentioned by name, outside comments, in a changed test of
+  that widget, or be listed with a reason in [widget-test-exclusions.json](widget-test-exclusions.json)
+  (`"*"` applies to every widget). Keys are read by importing the definition at the base and the
+  head, so formatting and spreads don't matter. The label does not waive this.
+
+The gate checks that a test of the widget changed and names the new key. It cannot tell whether that
+test exercises the behavior, so a green gate does not mean the change is tested; that is for the
+reviewer.
 
 Run it locally from the repository root against the merge-base with `origin/main` (fetch it first):
 
@@ -23,7 +34,8 @@ npm --prefix frontend run check:widget-tests
 npm --prefix frontend run check:widget-tests -- --base <ref>
 ```
 
-Rules and their spec: `widgetTestGate.js`, `__tests__/widgetTestGate.spec.js`.
+Rules and their spec: `widgetTestGate.js`, `__tests__/widgetTestGate.spec.js`; definition loading:
+`loadWidgetDefinitions.js`, `__tests__/loadWidgetDefinitions.spec.js`.
 
 Widgets backfilled under the earlier contract process keep a frozen
 `frontend/ee/test/app-builder/widgets/<Widget>/TESTING.md`: reference notes on intended behavior and

@@ -5,15 +5,18 @@
 //   npm run check:widget-tests -- --base <ref>         # diff against an explicit commit (CI passes HEAD^1)
 //   npm run check:widget-tests -- --allow-no-test-changes   # the `no-tests-needed` PR label
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { checkWidgetTests } = require('../src/test/app-builder/widgetTestGate');
+const { checkWidgetTests, isDefinitionPath } = require('../src/test/app-builder/widgetTestGate');
+const { importDefinitions } = require('../src/test/app-builder/loadWidgetDefinitions');
 
 const repoRoot = path.resolve(__dirname, '../..');
 const EXCLUSIONS = 'frontend/src/test/app-builder/widget-test-exclusions.json';
+const DEFINITIONS_SRC = 'packages/widget-definitions/src';
 
-function git(args) {
-  return execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+function git(args, options = {}) {
+  return execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...options });
 }
 
 function parseArgs(args) {
@@ -41,7 +44,30 @@ function changedFiles(base) {
   return files;
 }
 
-try {
+// Imports the changed definition files as they are at the base commit and in the working tree,
+// each from its own copy of the definitions package, so relative imports between them resolve.
+async function loadDefinitions(base, definitionFiles) {
+  const loaded = { base: new Map(), head: new Map() };
+  if (!definitionFiles.length) return loaded;
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'widget-test-gate-'));
+  try {
+    const baseRoot = path.join(scratch, 'base');
+    fs.mkdirSync(baseRoot);
+    if (git(['ls-tree', '--name-only', base, DEFINITIONS_SRC]).trim()) {
+      const archive = execFileSync('git', ['archive', base, DEFINITIONS_SRC], { cwd: repoRoot, maxBuffer: 1 << 28 });
+      execFileSync('tar', ['-x', '-C', baseRoot], { input: archive });
+    }
+    const headRoot = path.join(scratch, 'head');
+    fs.cpSync(path.join(repoRoot, DEFINITIONS_SRC), path.join(headRoot, DEFINITIONS_SRC), { recursive: true });
+    loaded.base = await importDefinitions(baseRoot, definitionFiles);
+    loaded.head = await importDefinitions(headRoot, definitionFiles);
+    return loaded;
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+async function main() {
   const options = parseArgs(process.argv.slice(2));
   const base = git([
     'rev-parse',
@@ -49,16 +75,14 @@ try {
     `${options.base ?? git(['merge-base', 'HEAD', 'origin/main']).trim()}^{commit}`,
   ]).trim();
   const files = changedFiles(base);
+  const definitions = await loadDefinitions(
+    base,
+    files.filter(({ path: file }) => isDefinitionPath(file)).map(({ path: file }) => file)
+  );
   const { errors, notes } = checkWidgetTests({
     changedFiles: files,
-    readBase: (file) => {
-      try {
-        return git(['show', `${base}:${file}`]);
-      } catch {
-        return null;
-      }
-    },
-    readHead: (file) => {
+    loadDefinition: (file, side) => definitions[side].get(file) ?? null,
+    readTest: (file) => {
       try {
         return fs.readFileSync(path.join(repoRoot, file), 'utf8');
       } catch {
@@ -77,8 +101,10 @@ try {
     process.exit(1);
   }
   console.log('Widget test gate passed.');
-} catch (error) {
+}
+
+main().catch((error) => {
   console.error(`Widget test gate could not run: ${error.stderr?.toString().trim() || error.message}`);
   console.error('Locally it diffs against origin/main: run `git fetch origin main` first, or pass --base <ref>.');
   process.exit(1);
-}
+});

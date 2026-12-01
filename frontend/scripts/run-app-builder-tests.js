@@ -23,6 +23,7 @@ const patterns = {
   contracts: [
     'src/test/app-builder/__tests__/contracts.spec.js',
     'src/test/app-builder/__tests__/widgetTestGate.spec.js',
+    'src/test/app-builder/__tests__/loadWidgetDefinitions.spec.js',
   ],
   parity: ['src/test/app-builder/__tests__/parity.spec.js'],
 };
