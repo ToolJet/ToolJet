@@ -25,6 +25,13 @@ export const useGitSyncConfig = () => {
   // the user turns git off (from workspace settings → configure git).
   const isGitSyncLicenseLocked = isGitSyncConfigured && !isGitSyncLicensed;
 
-  const defaultBranch = orgGit?.git_https?.github_branch || 'main';
+  // Configured default branch for any provider (GitHub, GitLab, Bitbucket).
+  const defaultBranch =
+    orgGitConfig?.default_git_branch ||
+    orgGitConfig?.defaultGitBranch ||
+    orgGit?.git_https?.github_branch ||
+    orgGit?.git_lab?.gitlab_branch ||
+    orgGit?.git_bitbucket?.bitbucket_branch ||
+    'main';
   return { isGitSyncEnabled, isGitSyncConfigured, isGitSyncLicensed, isGitSyncLicenseLocked, defaultBranch };
 };
