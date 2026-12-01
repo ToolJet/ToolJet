@@ -1,31 +1,18 @@
-import React, { useState } from 'react';
+import React, { lazy, useState } from 'react';
 import { Grid2x2, ListTodo } from 'lucide-react';
 
-import { Button } from '@/components/ui/Button/Button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/Rocket/Tabs/Tabs';
-import Tooltip from '@/components/ui/Rocket/Tooltip';
-import { useAppsStore } from '@/_stores/appsStore';
-import GridView from './GridView';
+import { pickEditionSpecificComponent } from '@/modules/common/helpers/pickEditionSpecificComponent';
 import ItemsList from '@/pages/AppsDashboard/ItemsList/ItemsList';
+import CollapseFoldersButton from './CollapseFoldersButton';
+import GridView from './GridView';
 
 import type { TAppType } from '../helper';
 
-const VIEW_ACTIONS = [
-  // { label: 'Filter', icon: 'funnel' },
-  // { label: 'Sort', icon: 'arrow-down-wide-narrow' },
-  { id: 'collapse-folder', label: 'Collapse folders', icon: 'list-collapse' },
-];
-
 // Actions sit beside TabsList, not inside it: a tablist may only own tabs (ARIA), and
 // Radix's arrow-key roving would skip them anyway.
-export default function ViewTabs({ appType }: { appType: TAppType }) {
-  const setExpanded = useAppsStore((state) => state.setExpanded);
-
+function ListAndGridTabs({ appType }: { appType: TAppType }) {
   const [selectedView, setSelectedView] = useState('list');
-
-  const handleCollapseFolder = () => {
-    setExpanded({});
-  };
 
   return (
     <Tabs value={selectedView} onValueChange={setSelectedView} className="tw-min-h-0 tw-flex-1 tw-gap-2.5">
@@ -41,23 +28,7 @@ export default function ViewTabs({ appType }: { appType: TAppType }) {
         </TabsList>
 
         <div role="group" aria-label="View options" className="tw-flex tw-items-center tw-gap-1">
-          {VIEW_ACTIONS.map(({ id, label, icon }) => {
-            if (id === 'collapse-folder' && selectedView === 'grid') return <></>;
-
-            return (
-              <Tooltip arrow key={id} content={label}>
-                <Button
-                  variant="ghost"
-                  size="medium"
-                  isLucid
-                  iconOnly
-                  leadingIcon={icon}
-                  aria-label={label}
-                  onClick={handleCollapseFolder}
-                />
-              </Tooltip>
-            );
-          })}
+          {selectedView === 'list' && <CollapseFoldersButton />}
         </div>
       </div>
 
@@ -72,4 +43,15 @@ export default function ViewTabs({ appType }: { appType: TAppType }) {
       </TabsContent>
     </Tabs>
   );
+}
+
+// Workflows is EE-only; its tabs load on demand.
+const EditionWorkflowsTabs = pickEditionSpecificComponent({
+  ee: lazy(() => import('@ee/modules/Workflows/components/WorkflowsTabs')),
+  cloudSameAsEE: true,
+});
+
+export default function ViewTabs({ appType }: { appType: TAppType }) {
+  if (appType === 'workflow') return <EditionWorkflowsTabs />;
+  return <ListAndGridTabs appType={appType} />;
 }
