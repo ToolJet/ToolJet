@@ -21,6 +21,12 @@ export interface CheckUpdatesResponse {
   } | null;
 }
 
+// Whether anything on the branch has content not yet in git: an app, module or workflow draft edited
+// since its last push or (feature branches) never pushed, or a data source edited since its last push.
+export interface BranchUncommittedStatus {
+  hasUncommittedChanges: boolean;
+}
+
 // upToDate: the remote branch HEAD hasn't moved since the last full pull, so the pull was skipped
 export interface PullWorkspaceResponse {
   success: boolean;
@@ -85,4 +91,5 @@ export interface IWorkspaceBranchService {
   listRemoteBranches(organizationId: string): Promise<{ branches: any[] }>;
   getPullRequests(organizationId: string): Promise<any>;
   getEntityTags(organizationId: string, coRelationId: string): Promise<any[]>;
+  getUncommittedStatus(organizationId: string, branchId: string): Promise<BranchUncommittedStatus>;
 }
