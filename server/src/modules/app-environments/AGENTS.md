@@ -44,6 +44,8 @@ editable env, 400 when none; `resolveEnvironmentId` 403s a disabled env. License
 per request (`tj_appenv_memo`, keyed with licence state) — call it freely, it only queries once
 per request. `getAll` returns all 3 rows (including disabled ones, for locked tabs) with effective
 `enabled` and `allowEdit` overlaid from `getEffectiveSetup`.
+`calculateButtonVisibility` shows promote only with a next enabled env and release only when `canRelease`.
+The editing-version pick (`AppsSubscriber.afterLoad`, dashboard `hydrateEditingVersionInBulk`) prefers a version in an enabled env.
 
 ## Setup API
 

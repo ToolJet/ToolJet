@@ -24,6 +24,8 @@ import { useVersionManagerStore } from '@/_stores/versionManagerStore';
 import useStore from '@/AppBuilder/_stores/store';
 import { useModuleContext } from '@/AppBuilder/_contexts/ModuleContext';
 import { EnvironmentSwitcher } from '@/modules/Appbuilder/components';
+import { getListedEnvironments, isEnvironmentLocked } from '@/_helpers/environmentAccess';
+import { isMultiEnvLicensed } from '@/_helpers/multiEnvLicense';
 import './style.scss';
 
 // Enough rows to fill the fixed-height list body while versions load.
@@ -50,6 +52,7 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
     setSelectedVersion,
     fetchDevelopmentVersions,
     isAiBuildingApp,
+    featureAccess,
   } = useStore(
     (state) => ({
       appId: state.appId ?? state.appStore.modules[moduleId]?.app?.appId,
@@ -66,6 +69,7 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
       fetchDevelopmentVersions: state.fetchDevelopmentVersions,
       setSelectedVersion: state.setSelectedVersion,
       isAiBuildingApp: state.ai?.isLoading ?? false,
+      featureAccess: state.license?.featureAccess,
     }),
     shallow
   );
@@ -126,7 +130,12 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
   }, [loading]);
 
   const viewedEnvironment = selectedEnvironmentFilter || currentEnvironment;
-  const viewedEnvironmentIndex = environments?.findIndex((env) => env.id === viewedEnvironment?.id) ?? -1;
+  const listedEnvironments = getListedEnvironments(environments, isMultiEnvLicensed(featureAccess));
+  const viewedEnvironmentIndex = listedEnvironments.findIndex((env) => env.id === viewedEnvironment?.id);
+  // Versions in a locked environment can be browsed but not opened or acted on.
+  const isViewedEnvironmentLocked = isEnvironmentLocked(
+    environments.find((env) => env.id === viewedEnvironment?.id) ?? viewedEnvironment
+  );
 
   // Sync selectedEnvironmentFilter with global currentEnvironment whenever it changes.
   // Also refresh the version list immediately so VersionActionButtons reflect the new
@@ -238,7 +247,7 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
   };
 
   const handleEnvironmentChange = (env) => {
-    const nextIndex = environments?.findIndex((e) => e.id === env.id) ?? -1;
+    const nextIndex = listedEnvironments.findIndex((e) => e.id === env.id);
     setSlideDirection(Math.sign(nextIndex - viewedEnvironmentIndex));
     // Close any open menus when switching environments
     setOpenMenuVersionId(null);
@@ -359,6 +368,7 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
   };
 
   const handleVersionSelect = (version) => {
+    if (isViewedEnvironmentLocked) return;
     const isDifferentEnvironment = selectedEnvironmentFilter?.id !== currentEnvironment?.id;
 
     const isSameVersionSelected = currentVersionId === version.id;
@@ -568,6 +578,7 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
           gitStatus={gitVersionStatus.get(version.name)}
           onPull={(v, gs) => handlePullVersion(v, gs)}
           isPulling={isPullingVersion === version.name}
+          isLocked={isViewedEnvironmentLocked}
         />
       );
     });
@@ -631,7 +642,7 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
         {/* Environment Toggle — index/count feed the sliding selection indicator */}
         <div
           className={cx({ 'environment-toggle-host--animated': viewedEnvironmentIndex >= 0 })}
-          style={{ '--env-index': viewedEnvironmentIndex, '--env-count': environments?.length || 1 }}
+          style={{ '--env-index': viewedEnvironmentIndex, '--env-count': listedEnvironments.length || 1 }}
         >
           <EnvironmentSwitcher
             environments={environments}

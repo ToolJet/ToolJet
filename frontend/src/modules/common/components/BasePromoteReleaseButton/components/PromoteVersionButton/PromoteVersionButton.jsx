@@ -10,41 +10,39 @@ import { ArrowBigUpDash } from 'lucide-react';
 import { useModuleContext } from '@/AppBuilder/_contexts/ModuleContext';
 import { useTranslation } from 'react-i18next';
 import { useVersionActionRequest } from '@/AppBuilder/_utils/versionActions';
+import { getNextEnabledEnvironment } from '@/_helpers/environmentAccess';
 
 const PromoteVersionButton = ({ version = null, variant = 'default', darkMode = false }) => {
   const [promoteModalData, setPromoteModalData] = useState(null);
   const { moduleId } = useModuleContext();
   const getCanPromoteAndRelease = useStore((state) => state.getCanPromoteAndRelease);
   const { isPromoteVersionEnabled } = getCanPromoteAndRelease();
-  const { isSaving, editingVersion, appVersionEnvironment, environments, selectedEnvironment, currentEnvIndex } =
-    useStore(
-      (state) => ({
-        isSaving: state.appStore.modules[moduleId].app.isSaving,
-        editingVersion: version?.id || state.currentVersionId,
-        selectedEnvironment: state.selectedEnvironment,
-        environments: state.environments,
-        appVersionEnvironment: version?.currentEnvironmentId
-          ? state.environments?.find((env) => env.id === version.currentEnvironmentId)
-          : state.appVersionEnvironment,
-        currentEnvIndex: version?.currentEnvironmentId
-          ? state.environments?.findIndex((env) => env?.id === version.currentEnvironmentId)
-          : state.environments?.findIndex((env) => env?.id === state.appVersionEnvironment?.id),
-      }),
-      shallow
-    );
+  const { isSaving, editingVersion, appVersionEnvironment, environments, selectedEnvironment } = useStore(
+    (state) => ({
+      isSaving: state.appStore.modules[moduleId].app.isSaving,
+      editingVersion: version?.id || state.currentVersionId,
+      selectedEnvironment: state.selectedEnvironment,
+      environments: state.environments,
+      appVersionEnvironment: version?.currentEnvironmentId
+        ? state.environments?.find((env) => env.id === version.currentEnvironmentId)
+        : state.appVersionEnvironment,
+    }),
+    shallow
+  );
+  const targetEnvironment = getNextEnabledEnvironment(environments, appVersionEnvironment);
 
   // enable only after the environment details are loaded
   const shouldDisablePromote =
     isSaving ||
     selectedEnvironment?.priority < appVersionEnvironment?.priority ||
     !appVersionEnvironment ||
-    !environments?.[currentEnvIndex + 1];
+    !targetEnvironment;
 
   const handlePromote = (e) => {
     if (e) e.stopPropagation();
     setPromoteModalData({
       current: appVersionEnvironment,
-      target: environments[currentEnvIndex + 1],
+      target: targetEnvironment,
     });
   };
   useVersionActionRequest(

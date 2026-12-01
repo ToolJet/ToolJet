@@ -212,3 +212,10 @@ export const getWorkingEnvironment = (environments = []) =>
 // Licensed workspaces list only their enabled environments; others list all, with the disabled ones locked.
 export const getListedEnvironments = (environments = [], isLicensed = false) =>
   isLicensed ? (environments ?? []).filter((environment) => environment?.enabled) : (environments ?? []);
+
+export const getNextEnabledEnvironment = (environments = [], environment) =>
+  environment ? getEnabledEnvironments(environments).find((env) => env.priority > environment.priority) : undefined;
+
+// Release happens only in Production, and only while it is enabled.
+export const isReleaseEnvironment = (environment) =>
+  !!(environment?.isDefault ?? environment?.is_default) && !!environment?.enabled;

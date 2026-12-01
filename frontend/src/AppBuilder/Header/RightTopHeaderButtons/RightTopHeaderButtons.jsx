@@ -10,16 +10,21 @@ import LifecycleCTAButton from '../LifecycleCTAButton';
 import useStore from '@/AppBuilder/_stores/store';
 import PromoteReleaseButton from '@/modules/Appbuilder/components/PromoteReleaseButton';
 import { useModuleContext } from '@/AppBuilder/_contexts/ModuleContext';
+import { getWorkingEnvironment } from '@/_helpers/environmentAccess';
 
 const RightTopHeaderButtons = ({ isModuleEditor, isAppUnsyncedToGit = false }) => {
   const { moduleId } = useModuleContext();
-  const { selectedVersion, selectedEnvironment, creationMode } = useStore((state) => ({
+  const { selectedVersion, selectedEnvironment, environments, creationMode } = useStore((state) => ({
     selectedVersion: state.selectedVersion,
     selectedEnvironment: state.selectedEnvironment,
+    environments: state.environments,
     creationMode: state.appStore.modules[moduleId]?.app?.creationMode,
   }));
 
-  const isNotPromotedOrReleased = selectedEnvironment?.name === 'development' && !selectedVersion?.isReleased;
+  const isNotPromotedOrReleased =
+    !!selectedEnvironment &&
+    getWorkingEnvironment(environments)?.id === selectedEnvironment.id &&
+    !selectedVersion?.isReleased;
   const isWorkspaceGitApp = creationMode === 'GIT';
 
   return (

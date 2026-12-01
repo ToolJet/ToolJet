@@ -124,8 +124,13 @@ export class AppEnvironmentUtilService implements IAppEnvironmentUtilService {
     });
     const isVersionReleased = appDetails.currentVersionId && appDetails.currentVersionId === versionId;
     const isCurrentVersionInProduction = appVersionEnvironment?.isDefault;
-    const shouldRenderPromoteButton = !isCurrentVersionInProduction && !isVersionReleased;
-    const shouldRenderReleaseButton = isCurrentVersionInProduction || isVersionReleased;
+    const hasNextEnvironment =
+      !!appVersionEnvironment &&
+      !!(await this.getNextEnabledEnv(appDetails.organizationId, appVersionEnvironment.id, manager));
+    const shouldRenderPromoteButton = !isCurrentVersionInProduction && !isVersionReleased && hasNextEnvironment;
+    const shouldRenderReleaseButton =
+      (isCurrentVersionInProduction && (await this.canRelease(appDetails.organizationId, manager))) ||
+      isVersionReleased;
     return { shouldRenderPromoteButton, shouldRenderReleaseButton };
   }
 

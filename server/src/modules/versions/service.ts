@@ -6,7 +6,7 @@ import { AppVersion, AppVersionStatus, AppVersionType } from '@entities/app_vers
 import { DraftVersionDto, PromoteVersionDto, VersionCreateDto } from './dto';
 import { User } from '@entities/user.entity';
 import { AppEnvironmentUtilService } from '@modules/app-environments/util.service';
-import { EntityManager, MoreThan } from 'typeorm';
+import { EntityManager } from 'typeorm';
 import { dbTransactionWrap } from '@helpers/database.helper';
 import { assertVariableDefinitionMap } from '@helpers/variable-definition-map.helper';
 import { WorkflowSchedule } from '@entities/workflow_schedule.entity';
@@ -528,10 +528,7 @@ export class VersionService implements IVersionService {
       const currentEnvironment = await manager.findOne(AppEnvironment, { where: { id: version.currentEnvironmentId } });
       const nextEnvironment =
         currentEnvironment &&
-        (await manager.findOne(AppEnvironment, {
-          where: { priority: MoreThan(currentEnvironment.priority), organizationId: user.organizationId },
-          order: { priority: 'ASC' },
-        }));
+        (await this.appEnvironmentUtilService.getNextEnabledEnv(user.organizationId, currentEnvironment.id, manager));
       if (!nextEnvironment) return { tables: [] };
       const { offenders } = await this.versionsUtilService.findTablesMissingInEnvironment(
         app.id,
@@ -575,13 +572,12 @@ export class VersionService implements IVersionService {
           throw new NotAcceptableException();
         }
 
-        const nextEnvironment = await AppEnvironment.findOneOrFail({
-          where: {
-            priority: MoreThan(currentEnvironment.priority),
-            organizationId: user.organizationId,
-          },
-          order: { priority: 'ASC' },
-        });
+        const nextEnvironment = await this.appEnvironmentUtilService.getNextEnabledEnv(
+          user.organizationId,
+          currentEnvironment.id,
+          manager
+        );
+        if (!nextEnvironment) throw new BadRequestException('There is no enabled environment to promote to.');
         editableParams['currentEnvironmentId'] = nextEnvironment.id;
 
         editableParams['updatedAt'] = new Date();

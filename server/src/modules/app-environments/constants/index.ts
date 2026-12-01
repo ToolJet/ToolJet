@@ -20,3 +20,5 @@ export enum FEATURE_KEY {
 // Copies ToolJet database tables into a newly enabled environment; the EE queue service and processor run it.
 export const TJDB_ENV_SEED_QUEUE = 'tjdb-env-seed-queue';
 export const TJDB_ENV_SEED_JOB = 'tjdb-env-seed';
+
+export const PRODUCTION_DISABLED_MESSAGE = 'Production is disabled for this workspace, so nothing can be released.';

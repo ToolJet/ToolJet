@@ -18,6 +18,8 @@ import {
   getSafeEnvironment,
   getWorkingEnvironment,
   getFirstEnabledEnvironment,
+  getNextEnabledEnvironment,
+  isReleaseEnvironment,
 } from '@/_helpers/environmentAccess';
 import { normalizeQueryTransformationOptions } from '@/AppBuilder/_stores/utils/appDataCaseConversion';
 
@@ -709,7 +711,8 @@ export const createEnvironmentsAndVersionsSlice = (set, get) => ({
             selectedVersion.id,
             environment, // Use clicked environment for button visibility
             useStore.getState().releasedVersionId,
-            useStore.getState()?.license?.featureAccess
+            useStore.getState()?.license?.featureAccess,
+            get().environments
           );
           optionsToUpdate['shouldRenderPromoteButton'] = shouldRenderPromoteButton;
           optionsToUpdate['shouldRenderReleaseButton'] = shouldRenderReleaseButton;
@@ -829,6 +832,10 @@ export const createEnvironmentsAndVersionsSlice = (set, get) => ({
   getCanPromoteAndRelease: () => {
     const isVersionReleased = get().releasedVersionId === get().selectedVersion?.id;
     const isLastEnvironment = get().selectedEnvironment?.isDefault;
+    const hasNextEnvironment = !!getNextEnabledEnvironment(get().environments, get().selectedEnvironment);
+    const canReleaseHere = isReleaseEnvironment(
+      get().environments?.find((env) => env.id === get().selectedEnvironment?.id) ?? get().selectedEnvironment
+    );
     const hasMultiEnvironmentAccess = get().license?.featureAccess?.multiEnvironment;
     const hasPromotePermission = authenticationService.currentSessionValue?.user_permissions?.app_promote;
     const hasReleasePermission = authenticationService.currentSessionValue?.user_permissions?.app_release;
@@ -837,8 +844,8 @@ export const createEnvironmentsAndVersionsSlice = (set, get) => ({
     const isModuleApp = get().appStore?.modules?.canvas?.app?.appType === 'module';
     const isEditorReadOnly = get().isEditorReadOnly;
     return {
-      canPromote: hasMultiEnvironmentAccess && !isLastEnvironment && !isVersionReleased,
-      canRelease: !hasMultiEnvironmentAccess || isLastEnvironment || isVersionReleased,
+      canPromote: hasMultiEnvironmentAccess && !isLastEnvironment && !isVersionReleased && hasNextEnvironment,
+      canRelease: !hasMultiEnvironmentAccess || canReleaseHere || isVersionReleased,
       isPromoteVersionEnabled: !isEditorReadOnly && (isModuleApp || hasPromotePermission),
       isReleaseVersionEnabled: !isEditorReadOnly && (isModuleApp || hasReleasePermission),
     };
@@ -942,14 +949,18 @@ const calculatePromoteAndReleaseButtonVisibility = (
   selectedVersionId,
   selectedEnvironment,
   releasedVersionId,
-  featureAccess
+  featureAccess,
+  environments = []
 ) => {
   const isVersionReleased = releasedVersionId === selectedVersionId;
   const isLastEnvironment = selectedEnvironment.isDefault;
+  const hasNextEnvironment = !!getNextEnabledEnvironment(environments, selectedEnvironment);
   // need to make an api call here to check if the current user has promote and release permissions or not
   return {
-    shouldRenderPromoteButton: featureAccess?.multiEnvironment && !isLastEnvironment && !isVersionReleased,
-    shouldRenderReleaseButton: !featureAccess?.multiEnvironment || isLastEnvironment || isVersionReleased,
+    shouldRenderPromoteButton:
+      featureAccess?.multiEnvironment && !isLastEnvironment && !isVersionReleased && hasNextEnvironment,
+    shouldRenderReleaseButton:
+      !featureAccess?.multiEnvironment || isReleaseEnvironment(selectedEnvironment) || isVersionReleased,
   };
 };
 

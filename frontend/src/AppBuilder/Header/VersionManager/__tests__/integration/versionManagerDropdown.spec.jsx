@@ -159,3 +159,109 @@ eeTest('picking another environment tab lists the versions of that environment',
   expect(within(list).getByText('v2')).toBeInTheDocument();
   expect(state().selectedEnvironment).toMatchObject({ id: 'env-dev' });
 });
+
+describe('environment tabs follow the enabled environments', () => {
+  const production = {
+    id: 'env-prod',
+    name: 'production',
+    priority: 3,
+    isDefault: true,
+    enabled: true,
+    appVersionsCount: 0,
+  };
+  const anySwitcher = () => screen.getByRole('button', { name: /^v\d/ });
+  const tabs = (list) =>
+    within(list)
+      .queryAllByRole('button', { name: /^(Development|Staging|Production)$/ })
+      .map((tab) => tab.textContent);
+
+  async function reinit({ environments, editorEnvironment, editorVersion = draft, multiEnvironment }) {
+    server.use(
+      http.get(`${API}/license/access`, () =>
+        HttpResponse.json({ multiEnvironment, licenseStatus: { isLicenseValid: true, isExpired: false } })
+      ),
+      http.get(`${API}/app-environments/init`, () =>
+        HttpResponse.json({ environments, editorEnvironment, appVersionEnvironment: editorEnvironment, editorVersion })
+      ),
+      http.get(`${API}/app-environments/env-prod/versions`, () => HttpResponse.json({ appVersions: [] })),
+      http.get(`${API}/v2/apps/app-1/versions/:versionId/promote/missing-tables`, () =>
+        HttpResponse.json({ tables: [] })
+      )
+    );
+    act(() => {
+      authenticationService.updateCurrentSession({
+        ...session,
+        user_permissions: { ...session?.user_permissions, app_promote: true },
+        app_group_permissions: {
+          is_all_editable: true,
+          environment_access: { development: true, staging: true, production: true },
+        },
+      });
+      state().updateFeatureAccess();
+    });
+    await waitFor(() => expect(state().license.featureAccess?.multiEnvironment).toBe(multiEnvironment));
+    await act(async () => {
+      state().setCurrentVersionId(editorVersion.id);
+      await state().init(editorVersion.id);
+    });
+  }
+
+  eeTest('a licensed workspace with one enabled environment gets no tab strip', async () => {
+    await reinit({
+      environments: [development, { ...staging, enabled: false }, { ...production, enabled: false }],
+      editorEnvironment: development,
+      multiEnvironment: true,
+    });
+    const user = userEvent.setup();
+    await user.click(anySwitcher());
+    const list = await versionList();
+    await within(list).findByText('v1');
+
+    expect(tabs(list)).toEqual([]);
+  });
+
+  eeTest('an unlicensed workspace browses a locked environment without opening or acting on its versions', async () => {
+    await reinit({
+      environments: [{ ...development, enabled: false }, { ...staging, enabled: false }, production],
+      editorEnvironment: production,
+      multiEnvironment: false,
+    });
+    const user = userEvent.setup();
+    await user.click(anySwitcher());
+    const list = await versionList();
+
+    expect(tabs(list)).toEqual(['Development', 'Staging', 'Production']);
+    const developmentTab = within(list).getByRole('button', { name: 'Development' });
+    expect(developmentTab).toBeEnabled();
+    expect(developmentTab.querySelector('[data-cy="locked-environment-icon"]')).toBeInTheDocument();
+
+    await user.click(developmentTab);
+    await user.click(await within(list).findByText('v2'));
+
+    expect(within(list).queryByRole('button', { name: /Save version|Promote|Release|options/ })).toBeNull();
+    expect(versionRequests).toEqual([]);
+    expect(state().selectedEnvironment).toMatchObject({ id: 'env-prod' });
+  });
+
+  eeTest('promote skips a disabled environment and is hidden when no enabled environment follows', async () => {
+    const promotable = (environments) => ({
+      environments,
+      editorEnvironment: development,
+      editorVersion: saved,
+      multiEnvironment: true,
+    });
+    const user = userEvent.setup();
+    await reinit(promotable([development, { ...staging, enabled: false }, production]));
+    await user.click(anySwitcher());
+    let list = await versionList();
+    await user.click(await within(list).findByRole('button', { name: 'Promote' }));
+    await waitFor(() => expect(document.querySelector('[data-cy="target-env-name"]')).toHaveTextContent('Production'));
+
+    await user.keyboard('{Escape}');
+    await reinit(promotable([development, { ...staging, enabled: false }, { ...production, enabled: false }]));
+    await user.click(anySwitcher());
+    list = await versionList();
+    await within(list).findByText('v2');
+    expect(within(list).queryByRole('button', { name: 'Promote' })).toBeNull();
+  });
+});

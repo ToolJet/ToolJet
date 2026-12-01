@@ -10,6 +10,7 @@ import { toast } from 'react-hot-toast';
 import { PushAppsModal } from '@ee/modules/Appbuilder/components/GitSyncManager/PushAppsModal';
 import { PushValidationErrorModal } from '@ee/modules/Appbuilder/components/GitSyncManager/PushValidationErrorModal';
 import { gitSyncService } from '@/_services';
+import { getWorkingEnvironment } from '@/_helpers/environmentAccess';
 
 /**
  * LifecycleCTAButton - Dynamic button that shows git operations based on branch type
@@ -31,6 +32,7 @@ const LifecycleCTAButton = () => {
     appName,
     appType,
     selectedEnvironment,
+    environments,
   } = useStore(
     (state) => ({
       selectedVersion: state.selectedVersion,
@@ -42,6 +44,7 @@ const LifecycleCTAButton = () => {
       appName: state.appStore.modules[moduleId]?.app?.appName,
       appType: state.appStore.modules[moduleId]?.app?.appType,
       selectedEnvironment: state.selectedEnvironment,
+      environments: state.environments,
     }),
     shallow
   );
@@ -57,7 +60,8 @@ const LifecycleCTAButton = () => {
   const [pushValidationError, setPushValidationError] = useState(null);
 
   const isGitSyncEnabled = featureAccess?.gitSync;
-  const isDevelopmentEnvironment = selectedEnvironment?.name === 'development';
+  const isDevelopmentEnvironment =
+    !!selectedEnvironment && getWorkingEnvironment(environments)?.id === selectedEnvironment.id;
 
   if (!isGitSyncEnabled) {
     return null;

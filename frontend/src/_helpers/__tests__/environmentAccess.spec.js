@@ -9,6 +9,8 @@ import {
   getFirstEnabledEnvironment,
   getListedEnvironments,
   getWorkingEnvironment,
+  getNextEnabledEnvironment,
+  isReleaseEnvironment,
 } from '../environmentAccess';
 
 const unlicensed = [
@@ -54,5 +56,18 @@ describe('environment state helpers', () => {
   it('licensed lists enabled envs only; unlicensed lists all three', () => {
     expect(getListedEnvironments(stagingFirst, true).map((env) => env.id)).toEqual(['prod', 'stg']);
     expect(getListedEnvironments(unlicensed, false).map((env) => env.id)).toEqual(['dev', 'stg', 'prod']);
+  });
+
+  it('next enabled env skips disabled ones and is undefined after the last', () => {
+    const stagingOff = stagingFirst.map((env) => ({ ...env, enabled: env.id !== 'stg' }));
+    expect(getNextEnabledEnvironment(stagingOff, stagingOff[1])?.id).toBe('prod');
+    expect(getNextEnabledEnvironment(stagingFirst, stagingFirst[2])?.id).toBe('prod');
+    expect(getNextEnabledEnvironment(stagingFirst, stagingFirst[0])).toBeUndefined();
+  });
+
+  it('releases happen only in an enabled production, whatever its priority', () => {
+    expect(isReleaseEnvironment(unlicensed[2])).toBe(true);
+    expect(isReleaseEnvironment({ ...stagingFirst[0], enabled: false })).toBe(false);
+    expect(isReleaseEnvironment({ ...stagingFirst[2], priority: 3 })).toBe(false);
   });
 });

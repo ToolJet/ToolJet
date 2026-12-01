@@ -28,7 +28,7 @@ describe('Release permission preflight', () => {
     enabled: true,
     isDefault: name === 'production',
   }));
-  function fixture(overrides = {}, multiEnvironment = true, valid = true) {
+  function fixture(overrides = {}, multiEnvironment = true, valid = true, disabled: string[] = []) {
     const request = {
       user: { id: 'operator', organizationId: app.organizationId } as User,
       tj_app: app,
@@ -40,13 +40,15 @@ describe('Release permission preflight', () => {
         ...overrides,
       },
     };
+    const license = {
+      getLicenseTerms: async (field) => (field === LICENSE_FIELD.MULTI_ENVIRONMENT ? multiEnvironment : valid),
+    } as unknown as LicenseTermsService;
+    const rows = environments.map((env) => ({ ...env, enabled: !disabled.includes(env.name) }));
     const service = new ReleasePreflightService(
       new AppAbilityFactory(null),
       new VersionAbilityFactory(null, null),
-      {
-        getLicenseTerms: async (field) => (field === LICENSE_FIELD.MULTI_ENVIRONMENT ? multiEnvironment : valid),
-      } as LicenseTermsService,
-      { manager: { find: async () => environments } } as unknown as DataSource
+      license,
+      { manager: { find: async () => rows, findOne: async () => null } } as unknown as DataSource
     );
     return (status = AppVersionStatus.DRAFT, currentEnvironmentId = 'development') =>
       service.check(app, { id: 'harvest', status, currentEnvironmentId } as AppVersion, request);
@@ -73,6 +75,16 @@ describe('Release permission preflight', () => {
     await expect(
       fixture({ isAdmin: true, appRelease: false, appPromote: false })(AppVersionStatus.PUBLISHED, 'staging')
     ).resolves.toMatchObject({ environment_path: [{ id: 'staging' }, { id: 'production' }] });
+  });
+  it('skips a disabled environment on the path to production', async () => {
+    await expect(
+      fixture({}, true, true, ['staging'])(AppVersionStatus.PUBLISHED, 'development')
+    ).resolves.toMatchObject({ environment_path: [{ id: 'development' }, { id: 'production' }] });
+  });
+  it('refuses a release while production is disabled', async () => {
+    await expect(fixture({}, true, true, ['production'])(AppVersionStatus.PUBLISHED, 'staging')).rejects.toThrow(
+      'Production is disabled'
+    );
   });
   it('rejects an unlicensed promotion and an unknown starting environment', async () => {
     await expect(fixture({}, true, false)()).rejects.toThrow('valid workspace license');
