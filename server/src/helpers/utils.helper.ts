@@ -191,7 +191,8 @@ export const ceAppEnvironments = [{ name: 'production', isDefault: true, priorit
  * anything to key an internal_table_relations row against. Idempotent so
  * it's safe to call from every organization-creation path and from a backfill migration alike.
  * New environments start on Production only, except on a licensed self-hosted instance, where they
- * copy the oldest workspace's setup (the setup API keeps every self-hosted workspace the same).
+ * copy the oldest workspace's setup (the setup API keeps every self-hosted workspace the same), or
+ * start all enabled when there is no workspace to copy.
  */
 export async function seedOrgEnvironmentsAndDefaultBranch(
   organizationId: string,
@@ -200,10 +201,10 @@ export async function seedOrgEnvironmentsAndDefaultBranch(
 ): Promise<void> {
   const environmentCount = await manager.count(AppEnvironment, { where: { organizationId } });
   if (!environmentCount) {
-    const template: Array<{ priority: number; enabled: boolean; environment_editing_enabled: boolean }> =
-      multiEnvironmentLicensed && getTooljetEdition() !== 'cloud'
-        ? await manager.query(
-            `SELECT e.priority, e.enabled, o.environment_editing_enabled
+    const copiesOldest = multiEnvironmentLicensed && getTooljetEdition() !== 'cloud';
+    const template: Array<{ priority: number; enabled: boolean; environment_editing_enabled: boolean }> = copiesOldest
+      ? await manager.query(
+          `SELECT e.priority, e.enabled, o.environment_editing_enabled
                FROM app_environments e
                JOIN organizations o ON o.id = e.organization_id
               WHERE o.id = (
@@ -213,12 +214,12 @@ export async function seedOrgEnvironmentsAndDefaultBranch(
                  ORDER BY oldest.created_at ASC
                  LIMIT 1
               )`,
-            [organizationId]
-          )
-        : [];
+          [organizationId]
+        )
+      : [];
     for (const env of defaultAppEnvironments) {
       const copied = template.find((row) => row.priority === env.priority);
-      const enabled = copied ? copied.enabled : env.isDefault;
+      const enabled = copied ? copied.enabled : copiesOldest || env.isDefault;
       await manager.save(manager.create(AppEnvironment, { organizationId, ...env, enabled }));
     }
     if (template.length) {

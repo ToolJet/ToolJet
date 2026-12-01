@@ -214,6 +214,21 @@ describe('seedOrgEnvironmentsAndDefaultBranch', () => {
       expect(await editingOf(organizationId)).toBe(false);
     });
 
+    it('turns every environment on, with editing, for the first workspace of a licensed self-hosted instance', async () => {
+      process.env.TOOLJET_EDITION = 'ee';
+      const organizationId = await newOrg();
+      await getDefaultDataSource().query('DELETE FROM app_environments WHERE organization_id <> $1', [organizationId]);
+
+      await seedOrgEnvironmentsAndDefaultBranch(organizationId, getDefaultDataSource().manager, true);
+
+      expect(await enabledOf(organizationId)).toEqual([
+        [1, true],
+        [2, true],
+        [3, true],
+      ]);
+      expect(await editingOf(organizationId)).toBe(true);
+    });
+
     it('starts on Production only on cloud, even when licensed', async () => {
       process.env.TOOLJET_EDITION = 'cloud';
       await oldestWorkspace({ 1: true, 2: true, 3: true }, true);
