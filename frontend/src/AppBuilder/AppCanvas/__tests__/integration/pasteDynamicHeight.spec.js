@@ -39,6 +39,14 @@ const copied = (id, { isCloning = false } = {}) => ({
   pageId: s().getCurrentPageId(),
 });
 const pastedId = (before) => Object.keys(components()).find((id) => !before.includes(id));
+// The clipboard payload copyComponents() makes for several widgets.
+const copiedGroup = (ids, { isCloning = false } = {}) => ({
+  ...copied(ids[0], { isCloning }),
+  newComponents: ids.map((id) => copied(id).newComponents[0]),
+});
+// The pasted copy of a widget of `type`.
+const pastedOf = (before, type) =>
+  Object.keys(components()).find((id) => !before.includes(id) && components()[id].component.component === type);
 
 describe('paste on a dynamic height canvas', () => {
   beforeEach(() => {
@@ -73,6 +81,39 @@ describe('paste on a dynamic height canvas', () => {
     expect(components()[id].layouts.desktop.height).toBe(90);
     placeAll();
     expect(drawnTop(id)).toBe(90);
+  });
+
+  it('[DynamicHeight-PASTE-004] pastes a group with the gaps it is drawn with, a grown widget at its grown height', async () => {
+    // t is drawn at 0–90 and x (columns 0–9) 20 px under it, at 110. Pasted at 600, below everything.
+    seedApp({
+      t: widget('t', 'Text', { top: 0, left: 0, width: 20, properties: DH }),
+      x: widget('x', 'Button', { top: 60, left: 0, width: 10 }),
+    });
+    pass([{ id: 't', height: 90 }]);
+    s().setLastCanvasClickPosition({ x: 0, y: 600 });
+    const before = Object.keys(components());
+    await pasteComponents(undefined, copiedGroup(['t', 'x']));
+    const [tCopy, xCopy] = [pastedOf(before, 'Text'), pastedOf(before, 'Button')];
+    placeAll();
+    expect(components()[tCopy].layouts.desktop.height).toBe(90);
+    expect(drawnTop(tCopy)).toBe(600);
+    expect(drawnTop(xCopy)).toBe(710);
+  });
+
+  it('[DynamicHeight-PASTE-005] duplicates a group under itself, as it is drawn', async () => {
+    // t is drawn at 0–90 and x (columns 0–9) at 110–150: the copies go under x, with the same 20 px gap.
+    seedApp({
+      t: widget('t', 'Text', { top: 0, left: 0, width: 20, properties: DH }),
+      x: widget('x', 'Button', { top: 60, left: 0, width: 10 }),
+    });
+    pass([{ id: 't', height: 90 }]);
+    s().setLastCanvasClickPosition(null);
+    const before = Object.keys(components());
+    await pasteComponents(undefined, copiedGroup(['t', 'x'], { isCloning: true }));
+    const [tCopy, xCopy] = [pastedOf(before, 'Text'), pastedOf(before, 'Button')];
+    placeAll();
+    expect(drawnTop(tCopy)).toBe(150);
+    expect(drawnTop(xCopy)).toBe(260);
   });
 
   it('[DynamicHeight-PASTE-003] pastes at the click as before where nothing grew', async () => {

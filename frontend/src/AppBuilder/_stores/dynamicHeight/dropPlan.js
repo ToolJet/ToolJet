@@ -123,8 +123,9 @@ export const landingTopFor = (state, { moduleId = 'canvas', id, parent, left, wi
  * @param {object} drop
  * @param {string} [drop.moduleId]
  * @param {string | null} drop.parent  the canvas they land on: null for the page, else its container's slot
- * @param {Array<{ id: string, left: number, width: number, visibleTop: number }>} drop.widgets  each one's new left and
- *   width, in columns, and where its top was let go, in the canvas, on a grid row
+ * @param {Array<{ id: string, left: number, width: number, visibleTop: number, height?: number }>} drop.widgets  each
+ *   one's new left and width, in columns, and where its top was let go, in the canvas, on a grid row; `height` for one
+ *   not on the page yet (a pasted copy)
  * @returns {{ layouts: Object<string, { top: number, height: number, renderedTop: number }>,
  *   keepInPlace: Object<string, number> } | null}  null where the canvas is not a grid
  */
@@ -135,7 +136,9 @@ export const planGroupDrop = (state, { moduleId = 'canvas', parent, widgets }) =
   if (!isGridCanvas(scope, toCanvas)) return null;
 
   // Each is saved at the height it is drawn at, never below the one it was saved at (D2).
-  const heights = new Map(ids.map((id) => [id, Math.max(scope.savedHeight(id), drawnHeightOf(id))]));
+  const heights = new Map(
+    widgets.map(({ id, height }) => [id, height ?? Math.max(scope.savedHeight(id), drawnHeightOf(id))])
+  );
   const flowOf = (id) => heights.get(id) ?? drawnHeightOf(id);
   const others = boxesOf(toCanvas);
   // Top to bottom, so each lands with the ones above it already where they land.

@@ -1,5 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
-import { drawnLayoutFor, savedTopForNewWidget } from '@/AppBuilder/_stores/dynamicHeight/dropPlan';
+import { drawnLayoutFor, planGroupDrop, savedTopForNewWidget } from '@/AppBuilder/_stores/dynamicHeight/dropPlan';
 import { deepClone } from '@/_helpers/utilities/utils.helpers';
 import { componentTypes } from '../WidgetManager';
 import useStore from '@/AppBuilder/_stores/store';
@@ -216,10 +216,19 @@ function calculateComponentPosition(component, existingComponents, layout, targe
     width: component.layouts[layout].width,
     visibleTop: newTop,
   });
-  return { newTop: saved?.savedTop ?? newTop, newLeft };
+  return { newTop: saved?.savedTop ?? newTop, newLeft, visibleTop: newTop };
 }
 
-function calculateGroupPosition(components, existingComponents, layout, targetParentId) {
+// The group is placed as one block, measured from where its widgets are drawn (`drawnTops`, else their saved tops), at
+// the first free spot found for that block; its widgets are then saved together at the tops that draw them there,
+// keeping the gaps they are drawn with (dynamicHeight/dropPlan.js).
+function calculateGroupPosition(
+  components,
+  existingComponents,
+  layout,
+  targetParentId,
+  { drawnTops = new Map() } = {}
+) {
   // Filter top-level components
   const parentComponents = components.filter(
     (c) => !c.component?.parent || c.component?.component?.parent !== targetParentId
@@ -232,15 +241,16 @@ function calculateGroupPosition(components, existingComponents, layout, targetPa
       left: component.layouts[layout].left,
     }));
   }
+  const topOf = (component) => drawnTops.get(component.id) ?? component.layouts[layout].top;
   // Calculate group dimensions
   const bounds = parentComponents.reduce(
     (bounds, component) => {
       const compLayout = component.layouts[layout];
       return {
-        minTop: Math.min(bounds.minTop, compLayout.top),
+        minTop: Math.min(bounds.minTop, topOf(component)),
         minLeft: Math.min(bounds.minLeft, compLayout.left),
         maxRight: Math.max(bounds.maxRight, compLayout.left + compLayout.width),
-        maxBottom: Math.max(bounds.maxBottom, compLayout.top + compLayout.height),
+        maxBottom: Math.max(bounds.maxBottom, topOf(component) + compLayout.height),
       };
     },
     { minTop: Infinity, minLeft: Infinity, maxRight: -Infinity, maxBottom: -Infinity }
@@ -266,7 +276,7 @@ function calculateGroupPosition(components, existingComponents, layout, targetPa
   };
 
   // Use calculateComponentPosition to find a suitable position for the group
-  const { newTop, newLeft } = calculateComponentPosition(
+  const { newTop, newLeft, visibleTop } = calculateComponentPosition(
     virtualGroupComponent,
     existingComponents,
     layout,
@@ -277,6 +287,20 @@ function calculateGroupPosition(components, existingComponents, layout, targetPa
   const deltaTop = newTop - bounds.minTop;
   const deltaLeft = newLeft - bounds.minLeft;
 
+  // The block's widgets on one grid canvas are saved at the tops that draw them where the block is placed.
+  const canvas = parentComponents[0].component?.parent ?? null;
+  const planned = parentComponents.filter((component) => (component.component?.parent ?? null) === canvas);
+  const plan = planGroupDrop(useStore.getState(), {
+    parent: canvas,
+    widgets: planned.map((component) => ({
+      id: component.id,
+      left: component.layouts[layout].left + deltaLeft,
+      width: component.layouts[layout].width,
+      height: component.layouts[layout].height,
+      visibleTop: visibleTop + topOf(component) - bounds.minTop,
+    })),
+  });
+
   // Return updated positions
   return components.map((component) => {
     const compLayout = component.layouts[layout];
@@ -285,7 +309,7 @@ function calculateGroupPosition(components, existingComponents, layout, targetPa
     if (!component.component?.parent || !isPasteTargetParent) {
       return {
         id: component.id,
-        top: compLayout.top + deltaTop,
+        top: plan?.layouts[component.id]?.top ?? compLayout.top + deltaTop,
         left: compLayout.left + deltaLeft,
       };
     }
@@ -516,7 +540,8 @@ export async function pasteComponents(targetParentId, copiedComponentObj) {
           filteredFinalComponents,
           existingComponents,
           layout,
-          targetParentId
+          targetParentId,
+          { drawnTops: sourceDrawnTops }
         );
         const position = groupPositions.find((pos) => pos.id === component.id);
 
