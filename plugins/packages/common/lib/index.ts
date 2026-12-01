@@ -42,11 +42,19 @@ import {
 import { QueryBuilder, QueryBuilderError, createQueryBuilder } from './queryBuilder';
 import { cancelOnAbort, limitResponseSize, ResponseTooLargeError } from './cancel-on-abort';
 import { cancelKnexQueryOnAbort, cancelOnSignal } from './cancel-knex-query';
-import { encodeObjectBody, isTextContentType, ObjectBodyEncoding } from './object-body';
+import {
+  encodeObjectBody,
+  isDeclaredBinary,
+  isTextContentType,
+  MAX_BINARY_OBJECT_BYTES,
+  ObjectBodyEncoding,
+} from './object-body';
 
 export {
   encodeObjectBody,
+  MAX_BINARY_OBJECT_BYTES,
   isTextContentType,
+  isDeclaredBinary,
   ObjectBodyEncoding,
   cancelKnexQueryOnAbort,
   cancelOnSignal,
