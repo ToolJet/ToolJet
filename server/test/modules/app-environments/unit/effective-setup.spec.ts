@@ -1,3 +1,4 @@
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { EntityManager } from 'typeorm';
 import { AppEnvironment } from '@entities/app_environments.entity';
 import { AppEnvironmentUtilService } from '@modules/app-environments/util.service';
@@ -28,7 +29,14 @@ describe('AppEnvironmentUtilService effective environment setup', () => {
     const findOne = jest.fn((_entity, options: { where: { id: string } }) =>
       Promise.resolve(rows.find((row) => row.id === options.where.id) ?? null)
     );
-    return { find, findOne } as unknown as EntityManager;
+    const findOneOrFail = jest.fn(async (_entity, options: { where: Partial<AppEnvironment> }) => {
+      const row = rows.find((candidate) =>
+        Object.entries(options.where).every(([key, value]) => candidate[key] === value)
+      );
+      if (!row) throw new Error('EntityNotFound');
+      return row;
+    });
+    return { find, findOne, findOneOrFail } as unknown as EntityManager;
   };
 
   // Mirrors the inRequest helper in app-validation/unit/service.spec.ts: runs `fn` inside a
@@ -91,16 +99,51 @@ describe('AppEnvironmentUtilService effective environment setup', () => {
     const manager = managerWithRows([devEnv, stagingEnv, prodEnv]);
     const service = new AppEnvironmentUtilService(licenseTermsService(false));
 
-    it('resolves exactly one enabled env (development), which is also editable', async () => {
+    it('resolves exactly one enabled env (production), which is also editable', async () => {
       const { envs, editableEnvId } = await service.getEffectiveSetup(organizationId, manager);
 
-      expect(envs.filter((env) => env.enabled)).toMatchObject([{ id: 'dev' }]);
-      expect(editableEnvId).toBe('dev');
-      await expect(service.canEdit(organizationId, 'dev', manager)).resolves.toBe(true);
+      expect(envs.filter((env) => env.enabled)).toMatchObject([{ id: 'prod' }]);
+      expect(editableEnvId).toBe('prod');
+      await expect(service.canEdit(organizationId, 'prod', manager)).resolves.toBe(true);
+      await expect(service.canEdit(organizationId, 'dev', manager)).resolves.toBe(false);
     });
 
-    it('allows release even though production is not among the effective enabled envs', async () => {
+    it('allows release', async () => {
       await expect(service.canRelease(organizationId, manager)).resolves.toBe(true);
+    });
+
+    it('resolves a missing environment to production, refuses development and passes an unknown id through', async () => {
+      await expect(service.resolveEnvironmentId(organizationId, undefined, manager)).resolves.toBe('prod');
+      await expect(service.resolveEnvironmentId(organizationId, 'prod', manager)).resolves.toBe('prod');
+      await expect(service.resolveEnvironmentId(organizationId, 'dev', manager)).rejects.toThrow(ForbiddenException);
+      await expect(service.resolveEnvironmentId(organizationId, 'foreign', manager)).resolves.toBe('foreign');
+    });
+
+    it('gets production when no environment id is given', async () => {
+      await expect(service.get(organizationId, null, false, manager)).resolves.toMatchObject({ id: 'prod' });
+      await expect(service.get(organizationId, null, true, manager)).resolves.toMatchObject({ id: 'prod' });
+    });
+  });
+
+  describe('licensed workspace, every environment disabled', () => {
+    const manager = managerWithRows([
+      { ...devEnv, enabled: false },
+      { ...stagingEnv, enabled: false },
+      { ...prodEnv, enabled: false },
+    ]);
+    const service = new AppEnvironmentUtilService(licenseTermsService(true));
+
+    it('refuses to pick an editable environment with 400', async () => {
+      await expect(service.get(organizationId, null, true, manager)).rejects.toThrow(BadRequestException);
+      await expect(service.resolveEnvironmentId(organizationId, undefined, manager)).rejects.toThrow(
+        BadRequestException
+      );
+    });
+
+    it('refuses a disabled environment with 403', async () => {
+      await expect(service.resolveEnvironmentId(organizationId, 'staging', manager)).rejects.toThrow(
+        ForbiddenException
+      );
     });
   });
 

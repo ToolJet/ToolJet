@@ -18,8 +18,8 @@ import { BaselineMigration, rewriteSerialDefaults, synthesizeBaseline } from '..
 import { TooljetDbMigrationRecorderService } from './tooljet-db-migration-recorder.service';
 import { TooljetDbMigrationSqlCompilerService } from './tooljet-db-migration-sql-compiler.service';
 import { computeMissingMigrations } from './tooljet-db-promote.service';
-import { LICENSE_FIELD } from '@modules/licensing/constants';
 import { LicenseTermsService } from '@modules/licensing/interfaces/IService';
+import { AppEnvironmentUtilService } from '@modules/app-environments/util.service';
 import { ForeignKeyDependent, InternalTableRepository, TableDependent } from '../repository';
 
 type AssignmentResult = { productionRelationId: string; developmentRelationId: string };
@@ -69,7 +69,8 @@ export class TooljetDbEnvironmentAssignmentService {
     private readonly migrationRecorderService: TooljetDbMigrationRecorderService,
     private readonly licenseTermsService: LicenseTermsService,
     private readonly migrationSqlCompilerService: TooljetDbMigrationSqlCompilerService,
-    private readonly internalTableRepository: InternalTableRepository
+    private readonly internalTableRepository: InternalTableRepository,
+    private readonly appEnvironmentUtilService: AppEnvironmentUtilService
   ) {}
 
   /**
@@ -268,21 +269,13 @@ export class TooljetDbEnvironmentAssignmentService {
       order: { sequence: 'ASC', id: 'ASC' },
     });
 
-    // Same gate viewTables() uses: every org has all app_environments rows seeded regardless of
-    // license, so an unlicensed org must have the extra rows filtered here, not at row-creation time.
-    const multiEnvironmentEnabled = await this.licenseTermsService.getLicenseTerms(
-      LICENSE_FIELD.MULTI_ENVIRONMENT,
-      organizationId
-    );
+    // Same gate viewTables() uses: an unlicensed workspace lists only its effective environment.
+    const { envs, licensed } = await this.appEnvironmentUtilService.getEffectiveSetup(organizationId, this.manager);
     const allEnvironments = await this.manager.find(AppEnvironment, { where: { organizationId } });
     const relations = await this.manager.find(InternalTableRelation, { where: { internalTableId } });
-    // An environment that still holds a relation after a lapse stays listed: its data is readable.
-    const environments = multiEnvironmentEnabled
+    const environments = licensed
       ? allEnvironments
-      : allEnvironments.filter(
-          (environment) =>
-            environment.priority === 1 || relations.some((relation) => relation.environmentId === environment.id)
-        );
+      : allEnvironments.filter((environment) => envs.some((env) => env.id === environment.id && env.enabled));
     const relationByEnvironmentId = new Map(relations.map((relation) => [relation.environmentId, relation]));
 
     const environmentStates = await Promise.all(

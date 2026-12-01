@@ -1,6 +1,5 @@
 import * as requestIp from 'request-ip';
 import { App } from '@entities/app.entity';
-import { AppEnvironment } from '@entities/app_environments.entity';
 import { User } from '@entities/user.entity';
 import { dbTransactionWrap } from '@helpers/database.helper';
 import { redactSecretValues } from '@helpers/utils.helper';
@@ -39,11 +38,6 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
   async validateQueryActionsAgainstEnvironment(organizationId: string, appVersionId: string, errorMessage: string) {
     return dbTransactionWrap(async (manager: EntityManager) => {
       if (appVersionId) {
-        const environmentsCount = await manager.count(AppEnvironment, {
-          where: {
-            organizationId,
-          },
-        });
         const currentEnvironment = await manager
           .createQueryBuilder('app_versions', 'av')
           .select('ae.*')
@@ -59,8 +53,10 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
           });
           console.log('ERROR_CURRENT_ENVIRONMENT_NULL_FOR_QUERY_CREATION', appVersion);
         }
-        const isPromotedVersion = environmentsCount > 1 && currentEnvironment && currentEnvironment?.priority !== 1;
-        if (isPromotedVersion) {
+        const isFrozenVersion =
+          currentEnvironment &&
+          !(await this.appEnvironmentUtilService.canEdit(organizationId, currentEnvironment.id, manager));
+        if (isFrozenVersion) {
           throw new BadRequestException(errorMessage);
         }
       }

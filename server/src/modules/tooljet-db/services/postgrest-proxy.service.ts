@@ -77,8 +77,7 @@ export class PostgrestProxyService {
     const { url: rewrittenUrl, tableInfo } = await this.resolveAndRewrite(
       replaceUrlForPostgrest(req.url),
       organizationId,
-      environmentId,
-      isRead
+      environmentId
     );
     req.url = rewrittenUrl;
     req.headers['tableInfo'] = tableInfo;
@@ -202,19 +201,12 @@ export class PostgrestProxyService {
   protected async resolveAndRewrite(
     url: string,
     organizationId: string,
-    environmentId: string | undefined,
-    readOnly = false
+    environmentId: string | undefined
   ): Promise<{ url: string; tableInfo: Record<string, string> }> {
     const { path, embedded } = extractTableRefs(url);
     if (!path) throw new NotFoundException('Table not found');
 
-    const resolved = await this.relationResolverService.resolve(
-      organizationId,
-      [path, ...embedded],
-      environmentId,
-      undefined,
-      { readOnly }
-    );
+    const resolved = await this.relationResolverService.resolve(organizationId, [path, ...embedded], environmentId);
 
     const missing = [path, ...embedded].filter((id) => !resolved.has(id));
     if (missing.length) {

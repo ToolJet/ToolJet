@@ -295,20 +295,10 @@ export class VersionService implements IVersionService {
 
       let shouldFreezeEditor = false;
       if (appCurrentEditingVersion) {
-        const hasMultiEnvLicense = await this.licenseTermsService.getLicenseTerms(
-          LICENSE_FIELD.MULTI_ENVIRONMENT,
-          app.organizationId
-        );
-        if (hasMultiEnvLicense) {
-          const currentEnvironment = await this.appEnvironmentUtilService.get(
-            user.organizationId,
-            appCurrentEditingVersion['currentEnvironmentId']
-          );
-          shouldFreezeEditor = currentEnvironment.priority > 1;
-        } else {
-          const developmentEnv = await this.appEnvironmentUtilService.getByPriority(user.organizationId);
-          appCurrentEditingVersion['currentEnvironmentId'] = developmentEnv.id;
-        }
+        shouldFreezeEditor = !(await this.appEnvironmentUtilService.canEdit(
+          user.organizationId,
+          appCurrentEditingVersion['currentEnvironmentId']
+        ));
       }
 
       delete appCurrentEditingVersion['app'];
@@ -593,15 +583,6 @@ export class VersionService implements IVersionService {
           order: { priority: 'ASC' },
         });
         editableParams['currentEnvironmentId'] = nextEnvironment.id;
-
-        if (version.promotedFrom) {
-          /* 
-        should make this field null. 
-        otherwise unreleased versions will demote back to promoted_from when the user go back to base plan again. 
-        (this query will only run one time after the user buys a paid plan)
-        */
-          editableParams['promotedFrom'] = null;
-        }
 
         editableParams['updatedAt'] = new Date();
         await this.versionRepository.update(version.id, editableParams);

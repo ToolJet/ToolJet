@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { EntityManager, FindOptionsOrderValue } from 'typeorm';
 import { AppEnvironment } from 'src/entities/app_environments.entity';
 import { dbTransactionWrap, getConnectionInstance } from 'src/helpers/database.helper';
@@ -187,9 +187,8 @@ export class AppEnvironmentUtilService implements IAppEnvironmentUtilService {
   }
 
   /**
-   * Resolves the effective environment ID, respecting license restrictions.
-   * Throws ForbiddenException if a non-dev environment is requested without multi-environment license.
-   * If no environment is requested, defaults to the development environment.
+   * Resolves the environment a request runs against. No environment requested → the editable one
+   * (400 when none is). A disabled environment → 403.
    *
    * Deliberately does NOT check that requestedEnvironmentId belongs to organizationId: callers that
    * join on it (TooljetDbRelationResolverService.resolve) rely on a foreign org's id simply matching
@@ -201,20 +200,23 @@ export class AppEnvironmentUtilService implements IAppEnvironmentUtilService {
     requestedEnvironmentId?: string,
     manager?: EntityManager
   ): Promise<string> {
-    const isMultiEnvEnabled = await this.licenseTermsService.getLicenseTerms(
-      LICENSE_FIELD.MULTI_ENVIRONMENT,
-      organizationId
-    );
+    const { envs, editableEnvId, licensed } = await this.getEffectiveSetup(organizationId, manager);
 
-    const devEnv = await this.getByPriority(organizationId, true, manager);
+    if (!requestedEnvironmentId) {
+      if (!editableEnvId) throw new BadRequestException('No environment is open for editing in this workspace.');
+      return editableEnvId;
+    }
 
-    if (!isMultiEnvEnabled && requestedEnvironmentId && requestedEnvironmentId !== devEnv.id) {
+    const requested = envs.find((env) => env.id === requestedEnvironmentId);
+    if (requested && !requested.enabled) {
       throw new ForbiddenException(
-        'Multi-environment is not enabled for this organization. Please contact the super admin.'
+        licensed
+          ? 'This environment is disabled for this workspace.'
+          : 'Multi-environment is not enabled for this organization. Please contact the super admin.'
       );
     }
 
-    return requestedEnvironmentId || devEnv.id;
+    return requestedEnvironmentId;
   }
 
   async get(
@@ -233,14 +235,17 @@ export class AppEnvironmentUtilService implements IAppEnvironmentUtilService {
     if (cached) return cached;
 
     const m = manager ?? getConnectionInstance().manager;
-    const condition: FindOneOptions<AppEnvironment> = {
-      where: {
-        organizationId,
-        ...(id ? { id } : !isMultiEnvironmentEnabled ? { priority: 1 } : !priorityCheck ? { isDefault: true } : {}),
-      },
-      ...(priorityCheck && { order: { priority: 'ASC' } }),
-    };
-    const env = await m.findOneOrFail(AppEnvironment, condition);
+    let where: FindOneOptions<AppEnvironment>['where'];
+    if (id) {
+      where = { organizationId, id };
+    } else if (priorityCheck || !isMultiEnvironmentEnabled) {
+      const { editableEnvId } = await this.getEffectiveSetup(organizationId, m);
+      if (!editableEnvId) throw new BadRequestException('No environment is open for editing in this workspace.');
+      where = { organizationId, id: editableEnvId };
+    } else {
+      where = { organizationId, isDefault: true };
+    }
+    const env = await m.findOneOrFail(AppEnvironment, { where });
     this.#setMemo(memoKey, env);
     return env;
   }
@@ -293,7 +298,7 @@ export class AppEnvironmentUtilService implements IAppEnvironmentUtilService {
     return setup;
   }
 
-  /** Forces a single enabled, editable environment for workspaces without the multi-environment licence. */
+  /** Workspaces without the multi-environment licence run Production only, with editing on. */
   async #unlicensedSetup(organizationId: string, manager: EntityManager): Promise<EffectiveEnvironmentSetup> {
     const rows = await manager.find(AppEnvironment, {
       where: { organizationId },
@@ -304,9 +309,9 @@ export class AppEnvironmentUtilService implements IAppEnvironmentUtilService {
       name: env.name,
       priority: env.priority,
       isDefault: env.isDefault,
-      enabled: env.priority === 1,
+      enabled: env.isDefault,
     }));
-    const forcedEnv = envs.find((env) => env.priority === 1);
+    const forcedEnv = envs.find((env) => env.isDefault);
     return {
       envs,
       editingEnabled: true,
@@ -485,7 +490,7 @@ export class AppEnvironmentUtilService implements IAppEnvironmentUtilService {
     const environments: AppEnvironment[] = await this.getAll(organizationId, editorVersion.appId, manager);
     let editorEnvironment: AppEnvironment;
     if (!isMultiEnvironmentEnabled) {
-      editorEnvironment = environments.find((env) => env.priority === 1);
+      editorEnvironment = environments.find((env) => env.allowEdit);
     } else {
       editorEnvironment = environments.find((env) => env.id === editorVersion.currentEnvironmentId);
     }

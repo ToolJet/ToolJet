@@ -458,10 +458,7 @@ export class TooljetDbTableOperationsService {
     // (seedOrgEnvironmentsAndDefaultBranch runs unconditionally), so licensing has to filter the
     // list here rather than at row-creation time - a CE org's other rows exist in the DB, they're
     // just not this org's to see.
-    const multiEnvironmentEnabled = await this.licenseTermsService.getLicenseTerms(
-      LICENSE_FIELD.MULTI_ENVIRONMENT,
-      organizationId
-    );
+    const { envs, licensed } = await this.relationResolverService.getEffectiveSetup(organizationId, this.manager);
     const allEnvironments = await this.manager.find(AppEnvironment, {
       where: { organizationId },
       order: { priority: 'ASC' },
@@ -470,12 +467,9 @@ export class TooljetDbTableOperationsService {
     const relations = await this.manager.find(InternalTableRelation, {
       where: { internalTableId: In(tables.map((table) => table.id)), branchId },
     });
-    const environments = multiEnvironmentEnabled
+    const environments = licensed
       ? allEnvironments
-      : allEnvironments.filter(
-          (environment) =>
-            environment.priority === 1 || relations.some((relation) => relation.environmentId === environment.id)
-        );
+      : allEnvironments.filter((environment) => envs.some((env) => env.id === environment.id && env.enabled));
 
     const relationsByTable = new Map<string, InternalTableRelation[]>();
     for (const relation of relations) {

@@ -902,23 +902,14 @@ export class AppsService implements IAppsService {
     }
 
     if (response['editing_version']) {
-      const hasMultiEnvLicense = await this.licenseTermsService.getLicenseTerms(
-        LICENSE_FIELD.MULTI_ENVIRONMENT,
-        app.organizationId
+      const appVersionEnvironment: AppEnvironment = await this.appEnvironmentUtilService.get(
+        user.organizationId,
+        response['editing_version']['current_environment_id']
       );
-      let shouldFreezeEditor = false;
-      let appVersionEnvironment: AppEnvironment;
-      if (hasMultiEnvLicense) {
-        appVersionEnvironment = await this.appEnvironmentUtilService.get(
-          user.organizationId,
-          response['editing_version']['current_environment_id']
-        );
-        shouldFreezeEditor = appVersionEnvironment.priority > 1;
-      } else {
-        appVersionEnvironment = await this.appEnvironmentUtilService.getByPriority(user.organizationId);
-        response['editing_version']['current_environment_id'] = appVersionEnvironment.id;
-      }
-      response['should_freeze_editor'] = shouldFreezeEditor;
+      response['should_freeze_editor'] = !(await this.appEnvironmentUtilService.canEdit(
+        user.organizationId,
+        appVersionEnvironment.id
+      ));
       // Check if editing version is a draft
       const editingVersion = response['editing_version'];
 

@@ -71,7 +71,7 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
 - Fail-closed: a uuid this workspace doesn't own is always 404. An owned-but-unpromoted uuid is 404
   in the URL path (doesn't exist here), 400 in an embedded querystring reference (malformed request).
 - **Five independent resolution seams**, each wireable to `environmentId` — a miss silently resolves
-  to development:
+  to the editable environment (`AppEnvironmentUtilService.resolveEnvironmentId`; Production when unlicensed):
 
   | Seam | Where | Reached by |
   |---|---|---|
@@ -81,7 +81,7 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   | View-table shape read | `viewTable()` (`perform('view_table', ...)`) | `bulk_upsert_with_primary_key`'s shape check |
   | Join resolve | `TooljetDbTableOperationsService`'s join-table resolution | `join_tables` |
 
-  DDL (`create_table`, `edit_table`, etc.) resolves with no environment — schema edits are development-only.
+  DDL (`create_table`, `edit_table`, etc.) resolves with no environment — schema edits go to the editable environment (400 when none).
 - `bulk_upsert_with_primary_key` resolves its write target (`resolveTableById`) and shape check
   (`view_table`) independently — both must receive the same `environmentId`, always change together.
 - `joinTable` falls back to the `TOOLJET_DB_USER` admin role when SQL mode is disabled (Cloud) — an
@@ -117,19 +117,10 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   statements). A foreign key's target is a physical relation id, resolved to a table name through the
   relation with `withDeleted` (a table dropped after the baseline still appears in it). The SQL is
   reconstructed: ON DELETE/ON UPDATE are not in the snapshot and are omitted.
-- Licence lapse fails closed for migration-B tables only: `resolve()` 403s when an unlicensed table
-  resolves to development while its migration-B relation (`id === internal_table_id`, re-pointed
-  above an empty development twin) sits at a higher priority. `getRelation()` goes through
-  `resolve()` so the single-table paths (`sql_execution`, bulk ops, `view_table`) refuse the same
-  way. A table created after the rollout and promoted keeps its data in development (promote
-  replays schema only), so it keeps serving development after a lapse.
-- A lapse still lets a workspace export data from staging or production (dump prod to dev before leaving
-  multi-environment); everything else in those environments is locked. `resolve()` takes `{ readOnly: true }`,
-  which lets a request name an environment the licence no longer covers. Only the HTTP `/proxy/*` route
-  (GET/HEAD: row count and CSV export) passes it. `view_table`, App queries (`perform()`), `sql_execution`,
-  joins and bulk ops never do, so they still refuse. `view_tables` and `table/:tableId/migrations` keep listing
-  an unlicensed environment that still holds a relation so the export picker can offer it; empty ones drop out.
-  The frontend flags it `enabled: false` and, like the App Builder, locks it everywhere except that picker.
+- Unlicensed workspaces run on Production only: an unnamed request resolves there, naming a disabled
+  environment is 403 (reads included), and `view_tables` / `table/:tableId/migrations` list only the
+  effective setup's enabled environments. Data migration `1795500000000-MoveFreePlanDataToProduction`
+  re-pointed their development relations to Production once.
 - **Promote never leaves a ghost relation.** `has_relation` (and the resolver, and the app-promote block)
   mean "a relation row exists", so a row with no table behind it reads as "available in staging".
   `promote` therefore (1) rejects with 400 `Promote "<parent>" first` before creating anything when a missing
@@ -231,7 +222,7 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
 ## Related modules
 
 - `app-environments` — owns environment/branch resolution; the relation resolver defers to it rather
-  than re-implementing priority-1 pinning or licence checks.
+  than re-implementing editable-environment or licence checks.
 - `git-sync` — `co_relation_id` is git-sync's identity, not this module's; do not repurpose it as an
   environment or relation discriminator. It is unique per workspace among live tables only
   (partial index `organization_id_co_relation_id_unique`): a dropped (soft-deleted) table keeps it,

@@ -19,7 +19,7 @@ Owns `AppEnvironment` (development → staging → production, priority-ordered,
 
 ## Edition split
 
-- EE override: `server/ee/app-environments/` — controller/service/util extend CE. EE `init` adds the auto-promote-on-license-upgrade write and per-environment access fallback; EE `processActions` adds environment access checks.
+- EE override: `server/ee/app-environments/` — controller/service/util extend CE. EE `init` adds the per-environment access fallback; EE `processActions` adds environment access checks.
 - `getVersionsByEnvironment` is inherited by EE unchanged.
 
 ## Invariants & gotchas
@@ -37,9 +37,10 @@ Owns `AppEnvironment` (development → staging → production, priority-ordered,
 `AppEnvironmentUtilService.getEffectiveSetup(orgId)` is the single source of truth for which envs
 are usable, independent of the raw stored `enabled` column: `getEffectiveSetup`, `isEnabled`,
 `canEdit`, `getEditableEnv`, `getFirstEnabledEnv`, `getNextEnabledEnv`, `canRelease`. Unlicensed
-workspaces (CE, free, expired) collapse to one forced enabled+editable env via the private
-`#unlicensedSetup` (currently Development; `canRelease` is unconditionally `true` for them —
-release isn't gated on licence). Licensed workspaces use the stored `enabled` per row. Memoised
+workspaces (CE, free, expired) collapse to Production as the one enabled+editable env via the private
+`#unlicensedSetup` (`canRelease` is unconditionally `true` for them — release isn't gated on licence).
+`get(org, null, …)` (no id, priorityCheck or unlicensed) and `resolveEnvironmentId` (no id) return the
+editable env, 400 when none; `resolveEnvironmentId` 403s a disabled env. Licensed workspaces use the stored `enabled` per row. Memoised
 per request (`tj_appenv_memo`, keyed with licence state) — call it freely, it only queries once
 per request. `getAll` returns all 3 rows (including disabled ones, for locked tabs) with effective
 `enabled` and `allowEdit` overlaid from `getEffectiveSetup`.

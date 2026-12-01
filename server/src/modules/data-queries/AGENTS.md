@@ -124,8 +124,8 @@ the right plugin, per-Environment credentials, and `{{ }}` templates before invo
 - A Query belongs to an **App Version**, not an App — every CRUD route is version-scoped.
 - Query name unique per app version — enforced via `pg_advisory_xact_lock` in `assertUniqueQueryName`
   (service.ts), not a DB constraint; keep name changes inside `dbTransactionWrap`.
-- Create/update are blocked on promoted versions (`validateQueryActionsAgainstEnvironment`) — only the
-  priority-1 (development) Environment version is editable.
+- Create/update are blocked outside the editable Environment (`validateQueryActionsAgainstEnvironment` →
+  `AppEnvironmentUtilService.canEdit`; Production when unlicensed).
 - Data source credentials are per-Environment **and per-branch**: always pass `branchId` through to
   `getOptions`; `null` branchId falls back to the default data source option row.
 - `runQueryOnBuilder` saves the sent `options` back (editor convenience) but skips the write when the

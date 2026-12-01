@@ -109,6 +109,14 @@ export class AbilityService extends IAbilityService {
             user,
             m
           );
+          // Community edition runs Production only, so builders always reach it.
+          const appsPermissions = userPermissions[MODULES.APP];
+          if (userPermissions.isBuilder && appsPermissions) {
+            if (appsPermissions.environmentAccess) appsPermissions.environmentAccess.production = true;
+            Object.values(appsPermissions.appSpecificEnvironmentAccess ?? {}).forEach((access) => {
+              access.production = true;
+            });
+          }
         }
         // Modules resolve via their own granular permissions (app_type='module'), kept separate
         // from the app bucket so module access never leaks into app-view resolution.

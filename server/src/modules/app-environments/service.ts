@@ -179,12 +179,13 @@ export class AppEnvironmentService implements IAppEnvironmentService {
       : false;
 
     return await dbTransactionWrap(async (manager: EntityManager) => {
+      if (!id && (priorityCheck || !isMultiEnvironmentEnabled)) {
+        const editableEnv = await this.appEnvironmentUtilService.getEditableEnv(organizationId, manager);
+        if (!editableEnv) throw new BadRequestException('No environment is open for editing in this workspace.');
+        return editableEnv;
+      }
       const condition: FindOneOptions<AppEnvironment> = {
-        where: {
-          organizationId,
-          ...(id ? { id } : !isMultiEnvironmentEnabled ? { priority: 1 } : !priorityCheck ? { isDefault: true } : {}),
-        },
-        ...(priorityCheck && { order: { priority: 'ASC' } }),
+        where: { organizationId, ...(id ? { id } : { isDefault: true }) },
       };
       return await manager.findOneOrFail(AppEnvironment, condition);
     }, manager);
