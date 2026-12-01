@@ -56,7 +56,7 @@ graph LR
 |---|---|---|
 | Main PostgreSQL | Workspaces, users/sessions, apps/versions, pages/components/layouts/events, data source metadata and encrypted options, queries, permissions, workflow records, audit and configuration metadata. | `server/ormconfig.ts::buildConnectionOptions`; entities in `server/src/entities/`; schema migrations in `server/migrations/schema/`. |
 | ToolJet DB PostgreSQL | User-created workspace tables and rows, with per-workspace schema/user isolation unless SQL mode is disabled. | Named TypeORM connection from `buildToolJetDbConnectionOptions`; `TooljetDbTableOperationsService`. |
-| Main PostgreSQL (agent eval tables) | `agent_eval_suites` and `agent_eval_cases` hold workspace-scoped eval suites and cases for a workflow's Agent node; `agent_eval_runs` and `agent_eval_results` are filled by the runner in a later PR. | `server/src/entities/agent_eval_*.entity.ts`. |
+| Main PostgreSQL (agent eval tables) | `agent_eval_suites` and `agent_eval_cases` hold workspace-scoped eval suites and cases for a workflow's Agent node; `agent_eval_runs` and `agent_eval_results` hold each run and its per-case, per-variant results, written by the runner. | `server/src/entities/agent_eval_*.entity.ts`. |
 | PostgREST | HTTP data plane over ToolJet DB; not a source of truth itself. | `PostgrestProxyService::{proxy,perform}` signs a database JWT, selects the workspace schema, and forwards requests. |
 | Redis | BullMQ queues and shared runtime coordination/cache facilities. | `AppModuleLoader` Bull/Redis configuration; `server/src/modules/workflows/module.ts`. |
 | Files/object storage | Uploaded assets/files through configurable storage providers. | `server/src/modules/files/`; deployment environment configuration. |
@@ -105,7 +105,9 @@ Raw SQL and seed-data migrations (`TooljetDbRawSqlMigrationService`) let an auth
 
 ### 5. Queue and execute background work
 
-Nest schedules and BullMQ share Redis configuration from `AppModuleLoader`. Workflow scheduling/execution queues are registered in `server/src/modules/workflows/module.ts`; processors and schedule bootstrap are registered only when `WORKER=true`. `npm run worker:prod` starts the same compiled server entry with that flag. The non-Cloud deployment also exposes Bull Board under `/jobs`, protected by configured basic authentication. **Boundary:** public workflow contracts are present, but some CE webhook methods throw `Method not implemented`, so full behavior is edition-dependent.
+Nest schedules and BullMQ share Redis configuration from `AppModuleLoader`. Workflow scheduling/execution queues are registered in `server/src/modules/workflows/module.ts`; processors and schedule bootstrap are registered only when `WORKER=true`. `npm run worker:prod` starts the same compiled server entry with that flag.
+
+Agent node eval runs use the `agent-evals` BullMQ queue (`AGENT_EVALS_QUEUE`, `server/src/modules/workflows/constants/index.ts`), worked at concurrency 1 per pod. The API snapshots the Agent node from the suite's editing version and stores a `queued` run. The worker then runs each case × variant pair through the Agent node with stub and model overrides, two pairs at a time, writes one result per pair, and computes per-variant totals when the run finishes. Before each pair it re-reads the run status (so a cancel stops it) and records a heartbeat. The non-Cloud deployment also exposes Bull Board under `/jobs`, protected by configured basic authentication. **Boundary:** public workflow contracts are present, but some CE webhook methods throw `Method not implemented`, so full behavior is edition-dependent.
 
 ## Authentication and authorization
 
@@ -149,6 +151,8 @@ Built-in plugins under `plugins/packages/` cover SQL/NoSQL databases, REST/Graph
 | Query timeout, connector error, OAuth refresh requirement, or throttling | Data query services return structured failed/`needs_oauth` states; throttler limits per-app runs. |
 | PostgREST or ToolJet DB schema/data error | `PostgrestProxyService` translates failures to `QueryError`; ToolJet DB exception filters normalize responses. |
 | Redis/worker unavailable | Scheduled/queued work cannot progress; queue/worker gauges and Bull Board expose backlog when enabled. |
+| Agent eval run stops responding (crashed worker) | A queued or running run with no progress for 15 minutes is marked `failed` ("The run stopped responding") when the next run starts in that workspace, so it cannot block the workspace for ever. |
+| Agent eval job restarted (retry or worker restart) | The runner skips case × variant pairs that already have a result (results are inserted once per run, case and variant), so a restart resumes instead of repeating finished pairs. |
 | Stale frontend chunks after deployment | `RootRouter.jsx::ChunkErrorBoundary` reloads once, then presents a manual refresh action. |
 | Main DB, ToolJet DB, or PostgREST unavailable at boot/runtime | Health/startup or dependent requests fail; Compose/Kubernetes declare these service dependencies. |
 | Server/frontend component config drift | Existing saved apps may render incorrectly; repository instructions require synchronized config and migrations for key changes. |
