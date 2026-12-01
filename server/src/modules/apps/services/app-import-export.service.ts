@@ -1,3 +1,4 @@
+import { assertImportedVariableDefinitions } from '@helpers/import-variable-validation.helper';
 import { BadRequestException, ForbiddenException, HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { isEmpty, set } from 'lodash';
 import { isUUID } from 'class-validator';
@@ -53,6 +54,7 @@ import {
 } from '@modules/versions/helpers/version-copy-parent.helper';
 import { DataSourceScopes, DataSourceTypes } from '@modules/data-sources/constants';
 import { LayoutDimensionUnits } from '../constants';
+import { isCodePageRoot } from './component.service';
 import { convertAppDefinitionFromSinglePageToMultiPage } from 'src/../lib/single-page-to-and-from-multipage-definition-conversion';
 import { DataSourcesUtilService } from '@modules/data-sources/util.service';
 import { DataSourcesRepository } from '@modules/data-sources/repository';
@@ -74,6 +76,7 @@ import { QueryUser } from '@entities/query_users.entity';
 import { ComponentPermission } from '@entities/component_permissions.entity';
 import { ComponentUser } from '@entities/component_users.entity';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
+import { readVariableDefinitionMap } from '@helpers/variable-definition-map.helper';
 interface AppResourceMappings {
   defaultDataSourceIdMapping: Record<string, string>;
   dataQueryMapping: Record<string, string>;
@@ -1375,6 +1378,7 @@ export class AppImportExportService {
       if (typeof appParamsObj !== 'object') {
         throw new BadRequestException('Invalid params for app import');
       }
+      assertImportedVariableDefinitions(appParamsObj);
       let appParams = appParamsObj;
 
       if (appParams?.appV2) {
@@ -1446,6 +1450,7 @@ export class AppImportExportService {
         ? { codeMissing: false }
         : await this.restoreCodeModeApp(manager, user, appParams, importedApp.id, appName, resourceMapping, cloning);
       await this.remapCustomComponentLibraries(manager, user.organizationId, resourceMapping);
+      await this.settleImportedBuildMode(manager, importedApp.id);
 
       // Update latest version as editing version
       const { importingAppVersions } = this.extractImportDataFromAppParams(appParams);
@@ -1682,6 +1687,24 @@ export class AppImportExportService {
       await this.updateCoRelationIdsForEntities(manager, resourceMapping);
     }
 
+    const importedPageIds = Object.values(resourceMapping.pagesMapping);
+    if (importedPageIds.length > 0) {
+      const pages = await manager.find(Page, {
+        where: { id: In(importedPageIds) },
+        select: ['id', 'variables'],
+      });
+      for (const page of pages) {
+        if (page.variables !== undefined) {
+          // Imported definitions must already use variable names as keys.
+          const variables = readVariableDefinitionMap(
+            updateEntityReferences(page.variables, mappings),
+            `pages.${page.id}.variables`
+          );
+          await manager.update(Page, { id: page.id }, { variables });
+        }
+      }
+    }
+
     // update Global settings of created versions
     const newAppVersions = await manager.find(AppVersion, {
       where: {
@@ -1692,6 +1715,12 @@ export class AppImportExportService {
     for (const appVersion of newAppVersions) {
       if (appVersion.globalSettings) {
         const updatedGlobalSettings = updateEntityReferences(appVersion.globalSettings, mappings);
+        if (Object.prototype.hasOwnProperty.call(updatedGlobalSettings, 'variables')) {
+          updatedGlobalSettings.variables = readVariableDefinitionMap(
+            updatedGlobalSettings.variables,
+            'globalSettings.variables'
+          );
+        }
         await manager.update(AppVersion, { id: appVersion.id }, { globalSettings: updatedGlobalSettings });
       }
     }
@@ -1713,6 +1742,59 @@ export class AppImportExportService {
   /** Adds an app's stored code to its export definition (ee). `limited`: the result has to fit an import request. */
   async addCodeToExport(_user: User, _definition: { appV2: App }, _limited: boolean): Promise<void> {
     return;
+  }
+
+  /*
+    Settles an imported app's build mode. An app with a code page is a Code mode app whatever its file says: a file
+    exported before apps had a build mode carries the code page alone. A Code mode app holds nothing but its code
+    pages' roots, so visual components in such a file are dropped (ComponentsService.assertFitsBuildMode keeps the same
+    rule for later writes). App security and the editor can then go by apps.build_mode.
+    Reads the app's root pack and library components as text and parses them here: a NUL in one would fail a JSON
+    operator in SQL.
+  */
+  protected async settleImportedBuildMode(manager: EntityManager, appId: string): Promise<void> {
+    const [app] = await manager.query('SELECT build_mode FROM apps WHERE id = $1', [appId]);
+    const roots: { id: string; type: string; properties: string | null }[] = await manager.query(
+      `SELECT c.id, c.type, c.properties::text AS properties
+         FROM components c
+         JOIN pages p ON p.id = c.page_id
+         JOIN app_versions v ON v.id = p.app_version_id
+        WHERE v.app_id = $1
+          AND c.type IN ('LibraryComponent', 'PackComponent')
+          AND (c.parent IS NULL OR c.parent = '')`,
+      [appId]
+    );
+    const parse = (text: string | null): unknown => {
+      try {
+        return text ? JSON.parse(text) : null;
+      } catch {
+        return null;
+      }
+    };
+    const candidates = roots.map((root) => ({ id: root.id, type: root.type, properties: parse(root.properties) }));
+    const codePages = candidates.filter(isCodePageRoot).map((root) => root.id);
+    if (app?.build_mode !== 'code' && !codePages.length) return;
+
+    // A Code mode app holds only its code pages. One made before the two modes were kept apart can hold visual
+    // components too (anything else, a code page's children included); they are dropped, so the app imports, clones
+    // and pulls as the Code mode app it is. Layouts and component permissions go with them by cascade.
+    const visual: { id: string }[] = await manager.query(
+      `SELECT c.id FROM components c
+         JOIN pages p ON p.id = c.page_id
+         JOIN app_versions v ON v.id = p.app_version_id
+        WHERE v.app_id = $1
+          AND c.id <> ALL($2::uuid[])`,
+      [appId, codePages]
+    );
+    if (visual.length) {
+      const ids = visual.map((row) => row.id);
+      await manager.query('DELETE FROM event_handlers WHERE source_id = ANY($1::text[])', [ids]);
+      await manager.query('DELETE FROM components WHERE id = ANY($1::uuid[])', [ids]);
+      this.transactionLogger.warn(
+        `[app-import] Dropped ${ids.length} visual component(s) from Code mode app ${appId}, which holds only its code.`
+      );
+    }
+    if (app?.build_mode !== 'code') await manager.update(App, { id: appId }, { buildMode: 'code' });
   }
 
   /** Restores an app's stored code from its import definition (ee). codeMissing: the file should have had code and did not. */
@@ -1919,6 +2001,8 @@ export class AppImportExportService {
     isTemplateApp = false,
     source?: WriteSource
   ): Promise<AppResourceMappings> {
+    assertImportedVariableDefinitions(appParams, importedApp.type === 'module');
+
     // Old version without app version
     // Handle exports prior to 0.12.0
     // TODO: have version based conditional based on app versions
@@ -2140,6 +2224,7 @@ export class AppImportExportService {
                 border: 'var(--cc-weak-border)',
                 height: 60,
               },
+              variables: page.variables ?? null,
               autoComputeLayout: page.autoComputeLayout || false,
               isPageGroup: page.isPageGroup,
               pageGroupIndex: page.pageGroupIndex || null,
@@ -2629,6 +2714,7 @@ export class AppImportExportService {
           hidden: page.hidden || false,
           pageHeader: page.pageHeader || null,
           pageFooter: page.pageFooter || null,
+          variables: page.variables ?? null,
           autoComputeLayout: page.autoComputeLayout || false,
           icon: page.icon || null,
           isPageGroup: !!page.isPageGroup,
@@ -3066,6 +3152,11 @@ export class AppImportExportService {
     return filteredDataSources;
   }
 
+  /** Edition hook: adjusts an imported query's options before they are saved. CE keeps them as exported. */
+  protected normalizeImportedQueryOptions(options: DataQuery['options']): DataQuery['options'] {
+    return options;
+  }
+
   async createDataQueriesForAppVersion(
     manager: EntityManager,
     organizationId: string,
@@ -3094,7 +3185,7 @@ export class AppImportExportService {
 
       const newQuery = manager.create(DataQuery, {
         name: importingQuery.name,
-        options,
+        options: this.normalizeImportedQueryOptions(options),
         dataSourceId: dataSourceForAppVersion.id,
         appVersionId: appResourceMappings.appVersionMapping[importingAppVersion.id],
       });
@@ -4292,14 +4383,15 @@ export class AppImportExportService {
         name: query.name,
         dataSourceId: !dataSourceId ? defaultDataSourceIds[query.kind] : dataSourceId,
         appVersionId: query.appVersionId,
-        options:
+        options: this.normalizeImportedQueryOptions(
           dataSourceId == defaultDataSourceIds['tooljetdb']
             ? this.replaceTooljetDbTableIds(
                 query.options,
                 externalResourceMappings['tooljet_database'],
                 user?.organizationId
               )
-            : query.options,
+            : query.options
+        ),
       });
       await manager.save(newQuery);
       dataQueryMapping[query.id] = newQuery.id;
@@ -4538,7 +4630,10 @@ export class AppImportExportService {
     for (const event of allEvents) {
       const eventDefinition = updateEntityReferences(event.event, mappings);
 
-      if (eventDefinition?.actionId === 'run-query' && oldDataQueryToNewMapping[eventDefinition.queryId]) {
+      if (
+        ['run-query', 'refresh-query-cache'].includes(eventDefinition?.actionId) &&
+        oldDataQueryToNewMapping[eventDefinition.queryId]
+      ) {
         eventDefinition.queryId = oldDataQueryToNewMapping[eventDefinition.queryId];
       }
 
