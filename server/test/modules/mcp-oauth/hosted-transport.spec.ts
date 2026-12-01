@@ -1,3 +1,4 @@
+import { HostedOAuthFlow } from '@modules/mcp-oauth/hosted-flow';
 import { ConfigService } from '@nestjs/config';
 import { hostedPost, openHosted, sealHosted, newHostedBinding } from '@modules/mcp-oauth/hosted';
 
@@ -54,4 +55,44 @@ test('an installation at capacity leaves other installations able to exchange', 
     pending.forEach((done) => done());
     await Promise.all(calls);
   }
+});
+
+test('revokes a rotated installation token pair when its reported lifetime has the wrong type', async () => {
+  const config = configFor();
+  const resource = 'https://mcp.synthetic.example/mcp';
+  const params = {
+    client_id: 'sample',
+    resource,
+    scope: 'apps',
+    redirect_uri: 'https://client.synthetic.example/cb',
+    code_challenge: 'example',
+  };
+  const refresh = 'tj_oauth_rt_' + 'r'.repeat(43);
+  const token = sealHosted(config, 'refresh', { ...newHostedBinding(instance, params), credential: refresh });
+  const fetcher = jest
+    .spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(
+      Response.json({
+        expires_in: '300',
+        access_token: 'tj_oauth_at_' + 'a'.repeat(43),
+        refresh_token: refresh,
+        scope: 'apps',
+      })
+    )
+    .mockResolvedValueOnce(new Response(null, { status: 200 }));
+  const flow = new HostedOAuthFlow(config, undefined, {
+    resource,
+    issuer: 'https://broker.synthetic.example/api/mcp-oauth',
+    browser: 'https://broker.synthetic.example',
+  });
+  await expect(
+    flow.token(
+      'refresh',
+      token,
+      { grant_type: 'refresh_token', resource },
+      { id: 'sample', name: 'Synthetic client', redirectUris: [params.redirect_uri] }
+    )
+  ).rejects.toMatchObject({ error: 'temporarily_unavailable', status: 503 });
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(fetcher.mock.calls[1][0]).toBe(instance.url + '/api/mcp-oauth/revoke');
 });
