@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Select from '@/_ui/Select';
 import { querySelectStyle } from '@/_ui/Select/styles';
 import CodeHinter from '@/AppBuilder/CodeEditor';
@@ -33,22 +33,28 @@ export const Mcp = ({ options, optionsChanged, selectedDataSource, currentEnviro
   const dataSourceId = selectedDataSource?.id;
   const environmentId = currentEnvironment?.id;
 
+  const latestRequest = useRef(0);
+
   const loadTools = useCallback(async () => {
+    const request = ++latestRequest.current;
     setLoading(true);
     setListError(null);
     try {
       const list = await fetchTools(dataSourceId, environmentId);
+      if (request !== latestRequest.current) return null;
       setTools(list);
       return list;
     } catch (error) {
+      if (request !== latestRequest.current) return null;
       setListError(error?.error || error?.message || LIST_FALLBACK);
       return null;
     } finally {
-      setLoading(false);
+      if (request === latestRequest.current) setLoading(false);
     }
   }, [dataSourceId, environmentId]);
 
   useEffect(() => {
+    setRefreshNotice(null);
     if (dataSourceId) loadTools();
   }, [dataSourceId, loadTools]);
 
@@ -59,6 +65,7 @@ export const Mcp = ({ options, optionsChanged, selectedDataSource, currentEnviro
   }, [tools, savedTool]);
 
   const chooseTool = (name) => {
+    if (name === savedTool?.name) return;
     const tool = (tools ?? []).find((candidate) => candidate.name === name);
     if (!tool) return;
     setRefreshNotice(null);
@@ -69,7 +76,10 @@ export const Mcp = ({ options, optionsChanged, selectedDataSource, currentEnviro
     });
   };
 
-  const setArgument = (name, value) => optionsChanged({ ...options, arguments: { ...args, [name]: value } });
+  const setArgument = (name, value) => {
+    if (value === argumentText(args[name])) return;
+    optionsChanged({ ...options, arguments: { ...args, [name]: value } });
+  };
 
   const refreshTool = async () => {
     if (!savedTool) return;
@@ -109,6 +119,7 @@ export const Mcp = ({ options, optionsChanged, selectedDataSource, currentEnviro
             styles={querySelectStyle(surface, darkMode, '100%')}
             useCustomStyles={true}
             isLoading={loading}
+            aria-label="Tool"
           />
           <button
             type="button"

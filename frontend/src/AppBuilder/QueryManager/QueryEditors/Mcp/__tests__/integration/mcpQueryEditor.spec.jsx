@@ -1,7 +1,7 @@
 import '@/test/setupMsw';
 import React from 'react';
 import { act, cleanup, screen, waitFor } from '@testing-library/react';
-import { http, HttpResponse } from 'msw';
+import { delay, http, HttpResponse } from 'msw';
 import { server } from '@/test/msw/server';
 import useStore from '@/AppBuilder/_stores/store';
 import { ModuleProvider } from '@/AppBuilder/_contexts/ModuleContext';
@@ -29,20 +29,22 @@ const TOOLS = [
 ];
 const listTools = (body) => http.post(INVOKE, () => HttpResponse.json(body));
 
+const editorElement = (options, optionsChanged, dataSourceId = 'ds-1') => (
+  <ModuleProvider moduleId="canvas" isModuleMode={false}>
+    <Mcp
+      options={options}
+      optionsChanged={optionsChanged}
+      selectedDataSource={{ id: dataSourceId, kind: 'mcp' }}
+      currentEnvironment={{ id: 'env-1' }}
+      darkMode={false}
+      surface="bottom"
+    />
+  </ModuleProvider>
+);
+
 const renderEditor = (options = {}) => {
   const optionsChanged = jest.fn();
-  render(
-    <ModuleProvider moduleId="canvas" isModuleMode={false}>
-      <Mcp
-        options={options}
-        optionsChanged={optionsChanged}
-        selectedDataSource={{ id: 'ds-1', kind: 'mcp' }}
-        currentEnvironment={{ id: 'env-1' }}
-        darkMode={false}
-        surface="bottom"
-      />
-    </ModuleProvider>
-  );
+  render(editorElement(options, optionsChanged));
   return optionsChanged;
 };
 
@@ -173,3 +175,66 @@ editorTest('refresh is disabled until a tool is chosen', async () => {
   renderEditor();
   expect(await screen.findByRole('button', { name: 'Refresh tool' })).toBeDisabled();
 });
+
+editorTest('re-selecting the current tool keeps its arguments', async () => {
+  server.use(listTools({ status: 'ok', data: TOOLS }));
+  const optionsChanged = renderEditor({ savedTool: savedCopy(TOOLS[0]), arguments: { amount: '5' } });
+  await userEvent.click(await screen.findByRole('combobox', { name: 'Tool' }));
+  const option = await screen.findAllByText('Create invoice');
+  await userEvent.click(option.at(-1));
+  expect(optionsChanged).not.toHaveBeenCalled();
+});
+
+editorTest('the picker is labelled Tool', async () => {
+  server.use(listTools({ status: 'ok', data: TOOLS }));
+  renderEditor();
+  expect(await screen.findByRole('combobox', { name: 'Tool' })).toBeInTheDocument();
+});
+
+editorTest('marks required arguments with an asterisk', async () => {
+  server.use(listTools({ status: 'ok', data: TOOLS }));
+  renderEditor({ savedTool: savedCopy(TOOLS[0]) });
+  const amount = (await screen.findByText('amount')).closest('label');
+  const paid = screen.getByText('paid').closest('label');
+  expect(amount.querySelector('.mcp-query-editor__required')).toHaveTextContent('*');
+  expect(paid.querySelector('.mcp-query-editor__required')).toBeNull();
+});
+
+editorTest('only the latest tool list is shown when the data source changes mid-request', async () => {
+  const lists = { 'ds-1': [{ name: 'old_tool', title: 'Old tool', inputSchema: { type: 'object' } }], 'ds-2': TOOLS };
+  server.use(
+    http.post(INVOKE, async ({ params }) => {
+      if (params.id === 'ds-1') await delay(150);
+      return HttpResponse.json({ status: 'ok', data: lists[params.id] });
+    })
+  );
+  const optionsChanged = jest.fn();
+  const { rerender } = render(editorElement({}, optionsChanged, 'ds-1'));
+  rerender(editorElement({}, optionsChanged, 'ds-2'));
+  await userEvent.click(await screen.findByText('Select a tool'));
+  expect(await screen.findByText('Create invoice')).toBeInTheDocument();
+  await act(() => new Promise((resolve) => setTimeout(resolve, 250)));
+  expect(screen.getByText('Create invoice')).toBeInTheDocument();
+  expect(screen.queryByText('Old tool')).not.toBeInTheDocument();
+});
+
+editorTest(
+  'typing a new argument value and leaving the field writes it; leaving it untouched writes nothing',
+  async () => {
+    server.use(listTools({ status: 'ok', data: TOOLS }));
+    const optionsChanged = renderEditor({ savedTool: savedCopy(TOOLS[0]), arguments: { paid: 'true' } });
+    const [amountField] = await screen.findAllByRole('textbox');
+    await userEvent.click(amountField);
+    await userEvent.tab();
+    expect(optionsChanged).not.toHaveBeenCalled();
+
+    await userEvent.click(amountField);
+    await userEvent.keyboard('7');
+    await userEvent.tab();
+    await waitFor(() => expect(optionsChanged).toHaveBeenCalled());
+    expect(optionsChanged.mock.calls.at(-1)[0]).toEqual({
+      savedTool: savedCopy(TOOLS[0]),
+      arguments: { paid: 'true', amount: '7' },
+    });
+  }
+);
