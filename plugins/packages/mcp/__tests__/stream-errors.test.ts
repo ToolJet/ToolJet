@@ -1,3 +1,7 @@
+/**
+ * @jest-environment ./packages/mcp/__tests__/helpers/node-web-environment.js
+ */
+import { SseError } from '../lib/sdk';
 import { isFatalStreamError } from '../lib/stream-errors';
 
 describe('isFatalStreamError', () => {
@@ -16,7 +20,11 @@ describe('isFatalStreamError', () => {
     expect(isFatalStreamError('not an error', 'streamable-http')).toBe(false);
   });
 
-  it('should end the call on any legacy SSE error after connect', () => {
-    expect(isFatalStreamError(new Error('SSE error: terminated'), 'sse')).toBe(true);
+  it('should end the call when the legacy SSE connection fails', () => {
+    expect(isFatalStreamError(new SseError(undefined, 'terminated', {} as never), 'sse')).toBe(true);
+  });
+
+  it('should ignore a legacy SSE error that leaves the stream usable', () => {
+    expect(isFatalStreamError(new Error('Unexpected token'), 'sse')).toBe(false);
   });
 });

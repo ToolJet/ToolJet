@@ -91,7 +91,14 @@ export async function openSession(
     }
   };
 
-  const streamable = new StreamableHTTPClientTransport(url, { fetch, requestInit });
+  // Answer GET with 405 locally: the SDK then skips the optional server-to-client listen stream silently and can't
+  // resume a stream via GET. A proxy dropping that stream would otherwise report "SSE stream disconnected" and look
+  // like a lost call, so every such message left is the call's own POST response stream.
+  const noGetFetch: typeof fetch = (input, init) =>
+    (init?.method ?? 'POST').toUpperCase() === 'GET'
+      ? Promise.resolve(new Response(null, { status: 405, statusText: 'Method Not Allowed' }))
+      : fetch(input, init);
+  const streamable = new StreamableHTTPClientTransport(url, { fetch: noGetFetch, requestInit });
   try {
     const client = await connect(streamable);
     return {

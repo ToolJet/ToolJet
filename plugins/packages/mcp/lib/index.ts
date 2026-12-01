@@ -81,6 +81,7 @@ export default class Mcp implements QueryService {
       }
       return { status: 'ok', data: mapToolResult(result) as object };
     } catch (error) {
+      // A cap breach wins over a lost stream: the breach is what broke the stream.
       const reason = capHit?.signal.reason;
       const lost = error instanceof StreamLostError ? error : reason instanceof StreamLostError ? reason : undefined;
       const cause = session?.exceeded() ? new ResponseTooLargeError(context.maxResponseBytes) : lost ?? error;

@@ -61,6 +61,12 @@ describe('shouldFallBackToSse', () => {
 });
 
 describe('testConnection', () => {
+  it('should not open the optional GET listen stream on Streamable HTTP', async () => {
+    await service.testConnection({ url: open.url('/mcp'), auth_type: 'none' });
+    expect(open.requests.length).toBeGreaterThan(0);
+    expect(open.requests.filter((r) => r.method === 'GET')).toEqual([]);
+  });
+
   it('should connect over Streamable HTTP and count every tool across pages', async () => {
     await expect(service.testConnection({ url: open.url('/mcp'), auth_type: 'none' })).resolves.toEqual({
       status: 'ok',
