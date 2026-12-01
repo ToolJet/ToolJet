@@ -96,7 +96,11 @@ function securityValue(target: EntityTarget<any>, row: any) {
       .get(target)
       .map((key) => [
         key,
-        target === SSOConfigs && key === 'configs' ? ssoSecurityConfig(row.sso, row.configs) : (row[key] ?? null),
+        target === SSOConfigs && key === 'configs'
+          ? ssoSecurityConfig(row.sso, row.configs)
+          : row[key] instanceof Date
+            ? row[key].toISOString()
+            : (row[key] ?? null),
       ])
   );
 }

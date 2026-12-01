@@ -2,7 +2,9 @@ import { ssoSecurityConfig, INSTANCE_LOGIN_SECURITY_KEYS } from './security-poli
 import { DataSource, EntityManager } from 'typeorm';
 import { UnauthorizedException } from '@nestjs/common';
 import type { ILoginConfigsUtilService } from '@modules/login-configs/interfaces/IUtilsService';
-import { hash, canonicalJson } from './protocol';
+import type { OAuthGrant } from './store';
+import { HOSTED_CLIENT_PREFIX } from './hosted';
+import { hash, canonicalJson, RejectedOAuthGrant } from './protocol';
 import { isValidPasswordDomain, isValidSSODomain } from '@helpers/login-domain';
 
 export async function loadLoginPolicy(
@@ -84,7 +86,6 @@ export async function loadLoginPolicy(
       canonicalJson({
         providers: providers.sort((a, b) => `${a.type}:${a.id || ''}`.localeCompare(`${b.type}:${b.id || ''}`)),
         version: 1,
-        ...(passwordMfa ? { passwordMfa } : {}),
         workspacePolicy,
         instancePolicy,
         storedProviders: storedProviders.map((provider) => ({
@@ -102,4 +103,22 @@ export async function loadLoginPolicy(
 /** Serialize approval with security changes before inserting a grant. */
 export async function lockMcpOAuthConsent(manager: EntityManager) {
   await manager.query("SELECT pg_advisory_xact_lock(hashtext('mcp-oauth-security-policy'))");
+}
+
+export function validateGrantPolicy(
+  grant: OAuthGrant,
+  policy: Pick<Awaited<ReturnType<typeof loadLoginPolicy>>, 'passwordMfa' | 'fingerprint'>,
+  hostedIssuer?: string
+) {
+  if (
+    grant.authentication.policyFingerprint !== policy.fingerprint ||
+    (policy.passwordMfa &&
+      grant.user_mfa_enabled &&
+      grant.authentication.method === 'form' &&
+      !grant.authentication.mfaVerified) ||
+    (grant.client_id.startsWith(HOSTED_CLIENT_PREFIX) &&
+      (!grant.authentication.hostedIssuer || grant.authentication.hostedIssuer !== hostedIssuer))
+  ) {
+    throw new RejectedOAuthGrant(grant.id, 'Workspace login policy changed; reconnect the client');
+  }
 }

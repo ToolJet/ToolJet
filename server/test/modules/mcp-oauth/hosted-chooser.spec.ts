@@ -39,3 +39,33 @@ test('completes the form on the issuer before navigating to the selected install
   expect(res.send).toHaveBeenCalledWith(expect.stringContaining('http-equiv="refresh"'));
   expect(res.send).toHaveBeenCalledWith(expect.stringContaining('href="' + location + '"'));
 });
+
+test('keeps the chooser available when the configured installation cannot accept the request', async () => {
+  const { OAuthFailure } = await import('@modules/mcp-oauth/protocol');
+  const choice = jest.fn(oauth.hosted.choice);
+  const controller = new McpOAuthController({
+    ...oauth,
+    hosted: {
+      ...oauth.hosted,
+      choice,
+      handoff: async () => {
+        throw new OAuthFailure('temporarily_unavailable', 'Please retry', 503);
+      },
+    },
+  } as any);
+  const res = { ...response(), status: jest.fn() };
+  await controller.chooseInstance(
+    {
+      request: 'example-request',
+      csrf: 'example-csrf',
+      destination: 'instance',
+      url: 'https://company.synthetic.example',
+    },
+    req as any,
+    res as any
+  );
+  expect(res.status).toHaveBeenCalledWith(503);
+  expect(res.send).toHaveBeenCalledWith(expect.stringContaining('Please retry'));
+  expect(choice).toHaveBeenCalledTimes(1);
+  expect(res.clearCookie).not.toHaveBeenCalled();
+});

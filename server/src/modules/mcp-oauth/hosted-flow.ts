@@ -1,6 +1,7 @@
+import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DataSource, EntityManager } from 'typeorm';
-import { OAuthStore } from './store';
+import { OAuthStore, prunePendingOAuthClients, promoteOAuthClient } from './store';
 import {
   ACCESS_SECONDS,
   REFRESH_SECONDS,
@@ -33,6 +34,7 @@ import {
 
 type Client = { id: string; name: string; redirectUris: string[] };
 type Settings = { issuer: string; browser: string; resource: string };
+const HANDOFF_SECONDS = 90;
 const unavailable = () =>
   new OAuthFailure('invalid_request', 'This connection expired or changed. Start again from your AI client.');
 const rawCredential = (value: unknown, prefix: string) => {
@@ -40,30 +42,6 @@ const rawCredential = (value: unknown, prefix: string) => {
     throw new OAuthFailure('invalid_grant', 'Invalid installation credential');
   return value;
 };
-
-export async function prunePendingOAuthClients(manager: EntityManager) {
-  await manager.query(`DELETE FROM mcp_oauth_clients WHERE first_authorized_at IS NULL
-        AND created_at < now() - interval '1 hour'`);
-  await manager.query(`DELETE FROM mcp_oauth_clients WHERE id IN (
-        SELECT id FROM mcp_oauth_clients WHERE first_authorized_at IS NULL
-        ORDER BY created_at DESC, id DESC OFFSET 999)`);
-}
-
-export async function promoteOAuthClient(manager: EntityManager, id: string) {
-  await manager.query("SELECT pg_advisory_xact_lock(hashtext('mcp-oauth-registration'))");
-  const [client] = await manager.query(
-    'SELECT first_authorized_at FROM mcp_oauth_clients WHERE id=$1 AND NOT disabled FOR UPDATE',
-    [id]
-  );
-  if (!client) throw new OAuthFailure('invalid_grant', 'Client approval is unavailable');
-  if (client.first_authorized_at) return;
-  const [count] = await manager.query(
-    'SELECT count(*) AS total FROM mcp_oauth_clients WHERE first_authorized_at IS NOT NULL'
-  );
-  if (Number(count.total) >= 10000)
-    throw new OAuthFailure('temporarily_unavailable', 'Approved client limit reached', 503);
-  await manager.query('UPDATE mcp_oauth_clients SET first_authorized_at=now() WHERE id=$1', [id]);
-}
 
 export class HostedOAuthFlow {
   constructor(
@@ -136,6 +114,7 @@ export class HostedOAuthFlow {
       instance,
       'hosted/requests',
       {
+        version: 1,
         issuer: this.settings.issuer,
         client_id: client.id,
         client_name: client.name,
@@ -158,11 +137,15 @@ export class HostedOAuthFlow {
     const issuer = this.config.get<string>('MCP_OAUTH_HOSTED_ISSUER');
     if (
       this.config.get<string>('TOOLJET_EDITION')?.toLowerCase() !== 'ee' ||
+      this.config.get('MCP_OAUTH_ENABLED') !== 'true' ||
+      !key ||
+      key.length < 32 ||
       !issuer ||
       body.issuer !== issuer ||
       !equalSecret(authorization || '', 'Bearer ' + key)
     )
       throw new OAuthFailure('invalid_client', 'Hosted connection unavailable', 401);
+    if (body.version !== 1) throw new OAuthFailure('invalid_request', 'Incompatible hosted OAuth version');
     const original = stringParam(body.client_id, 'client_id');
     const client = hostedClient(key, original);
     const redirects = validateRedirects(body.redirect_uris);
@@ -173,6 +156,15 @@ export class HostedOAuthFlow {
     const params: HostedParameters = {};
     for (const field of ['redirect_uri', 'state', 'code_challenge', 'resource'])
       params[field] = stringParam(input[field], field);
+    const teamBase = this.settings.resource;
+    if (
+      params.resource !== teamBase &&
+      !(
+        params.resource.startsWith(teamBase + '/') &&
+        /^[a-zA-Z0-9_-]{1,128}$/.test(params.resource.slice(teamBase.length + 1))
+      )
+    )
+      throw new OAuthFailure('invalid_target', 'Unknown installation resource');
     if (
       !redirects.some((uri) => matchesRedirectUri(params.redirect_uri, uri)) ||
       !/^[A-Za-z0-9_-]{43}$/.test(params.code_challenge)
@@ -188,20 +180,36 @@ export class HostedOAuthFlow {
     });
     const ticket = secret();
     await this.db.transaction(async (manager) => {
-      await manager.query("SELECT pg_advisory_xact_lock(hashtext('mcp-oauth-registration'))");
-      const [existing] = await manager.query('SELECT id FROM mcp_oauth_clients WHERE id=$1', [client.id]);
-      if (!existing) await prunePendingOAuthClients(manager);
-      // Reserved namespace; normal DCR uses a different prefix. Disabled rows stay disabled.
-      await manager.query(
-        `INSERT INTO mcp_oauth_clients (id,name,redirect_uris,token_endpoint_auth_method,client_secret_hash)
-        VALUES ($1,$2,$3,'client_secret_post',$4) ON CONFLICT (id) DO NOTHING`,
-        [client.id, name, JSON.stringify(redirects), hash(client.secret)]
-      );
+      // Approved clients need no global DCR lock. Refresh the pending lifetime on a new attempt.
+      const existing = await manager.query('SELECT first_authorized_at FROM mcp_oauth_clients WHERE id=$1', [
+        client.id,
+      ]);
+      if (!existing.length) {
+        await manager.query("SELECT pg_advisory_xact_lock(hashtext('mcp-oauth-registration'))");
+        await prunePendingOAuthClients(manager);
+        await manager.query(
+          `INSERT INTO mcp_oauth_clients (id,name,redirect_uris,token_endpoint_auth_method,client_secret_hash)
+           VALUES ($1,$2,$3,'client_secret_post',$4) ON CONFLICT (id) DO NOTHING`,
+          [client.id, name, JSON.stringify(redirects), hash(client.secret)]
+        );
+      } else if (!existing[0].first_authorized_at) {
+        await manager.query(
+          'UPDATE mcp_oauth_clients SET created_at=now() WHERE id=$1 AND NOT disabled AND first_authorized_at IS NULL',
+          [client.id]
+        );
+      }
       const store = new OAuthStore(manager);
       const stored = await store.client(client.id);
       if (!stored || !stored.redirectUris.some((uri) => matchesRedirectUri(params.redirect_uri, uri)))
         throw unavailable();
-      await store.put(ticket, 'interaction', client.id, null, { hostedRequest: params }, new Date(Date.now() + 90000));
+      await store.put(
+        ticket,
+        'interaction',
+        client.id,
+        null,
+        { hostedRequest: params },
+        new Date(Date.now() + HANDOFF_SECONDS * 1000)
+      );
     });
     return { ticket };
   }
@@ -255,25 +263,28 @@ export class HostedOAuthFlow {
       form.refresh_token = binding.credential;
     }
     const tokens = await hostedPost(instance, 'token', form);
-    const access = rawCredential(tokens.access_token, 'tj_oauth_at_');
     const refresh = rawCredential(tokens.refresh_token, 'tj_oauth_rt_');
-    const ttl = Math.min(ACCESS_SECONDS, Number(tokens.expires_in));
-    if (!Number.isInteger(ttl) || ttl < 1) throw unavailable();
-    const scope = scopesParam(tokens.scope ?? requested.join(' '));
-    if (scope.some((permission) => !requested.includes(permission)))
-      throw new OAuthFailure('invalid_scope', 'The installation returned unexpected permissions');
-    if (kind === 'code') {
+    let access: string, ttl: number, scope: string[];
+    try {
+      access = rawCredential(tokens.access_token, 'tj_oauth_at_');
+      ttl = Math.min(ACCESS_SECONDS, Number(tokens.expires_in));
+      if (!Number.isInteger(ttl) || ttl < 1) throw unavailable();
+      scope = scopesParam(tokens.scope ?? requested.join(' '));
+      if (scope.some((permission) => !requested.includes(permission)))
+        throw new OAuthFailure('invalid_scope', 'The installation returned unexpected permissions');
+      if (kind === 'code') await this.db.transaction((manager) => promoteOAuthClient(manager, client.id));
+    } catch (error) {
+      // Approval follows upstream authentication so anonymous registrations cannot fill the approved quota.
       try {
-        await this.db.transaction((manager) => promoteOAuthClient(manager, client.id));
-      } catch (error) {
-        // EE has already issued the pair. Discard the remote grant if local approval failed.
         await hostedPost(instance, 'revoke', {
           client_id: upstream.id,
           client_secret: upstream.secret,
           token: refresh,
         });
-        throw error;
+      } catch {
+        Logger.warn({ instance: instance.id, event: 'cleanup_unavailable' }, 'McpOAuthHosted');
       }
+      throw error;
     }
     const pack = (kind: HostedKind, credential: string, seconds: number) =>
       sealHosted(this.config, kind, {
@@ -296,7 +307,7 @@ export class HostedOAuthFlow {
   async revoke(kind: 'access' | 'refresh', raw: string, client: Client) {
     let opened: ReturnType<typeof openHosted>;
     try {
-      opened = openHosted(this.config, kind, raw);
+      opened = openHosted(this.config, kind, raw, true);
     } catch (error) {
       if (error instanceof OAuthFailure) return;
       throw error;
@@ -331,7 +342,7 @@ export class HostedOAuthFlow {
     return {
       access_token: stringParam(response.access_token, 'access_token'),
       organization_id: stringParam(response.organization_id, 'organization_id'),
-      organization_slug: response.organization_slug,
+      organization_slug: typeof response.organization_slug === 'string' ? response.organization_slug : undefined,
       browser_url: instance.url,
       client_id: binding.client,
       user_id: stringParam(response.user_id, 'user_id'),

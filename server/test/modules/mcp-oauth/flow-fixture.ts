@@ -253,6 +253,24 @@ export function oauthFlowTests(registerTests?: (context: () => McpOAuthFlowConte
         return;
       }
 
+      test('requires a fresh MFA proof after a password session predates EE enrolment', async () => {
+        const ee = new McpOAuthService(
+          db,
+          new ConfigService({ ...settings, TOOLJET_EDITION: 'ee' }),
+          new JwtService(),
+          {
+            ...loginConfigs,
+            isPasswordMfaLicensed: async () => true,
+          }
+        );
+        await saveSecurityEntity(db.manager, InstanceSettings, { key: 'MFA_ENABLED', value: 'true' });
+        user.workspaceAuthentication = await ee.captureAuthentication(organizationId, 'form');
+        await db.query('UPDATE users SET mfa_enabled=true WHERE id=$1', [user.id]);
+        await expect(ee.assertCurrentAuthentication(user, organizationId)).rejects.toThrow('MFA');
+        user.workspaceAuthentication = { ...user.workspaceAuthentication, mfaVerified: true };
+        await expect(ee.assertCurrentAuthentication(user, organizationId)).resolves.toMatchObject({ method: 'form' });
+      });
+
       test.each(['shared', 'team'])(
         'authorizes a %s hosted connection through the installation and preserves its resource on refresh',
         async (mode) => {
@@ -277,6 +295,11 @@ export function oauthFlowTests(registerTests?: (context: () => McpOAuthFlowConte
             SECRET_KEY_BASE: 'a-separate-installation-signing-secret',
           });
           const ee = new McpOAuthService(db, eeSettings, new JwtService(), loginConfigs as any);
+          await expect(ee.register({})).rejects.toMatchObject({ status: 404 });
+          await expect(ee.start({})).rejects.toMatchObject({ status: 404 });
+          await expect(
+            ee.hosted.receive({ issuer: cloud.settings().issuer, version: 1 }, 'Bearer incorrect')
+          ).rejects.toMatchObject({ error: 'invalid_client' });
           const fetcher = jest.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
             const endpoint = new URL(String(url));
             expect(endpoint.origin).toBe(instance.url);

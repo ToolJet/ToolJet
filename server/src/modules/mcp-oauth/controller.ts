@@ -161,8 +161,15 @@ export class McpOAuthController {
         return this.renderChooser(res, id, csrf, client.name, error.message);
       }
     } else if (body.destination !== 'cloud') throw new OAuthFailure('invalid_request', 'Choose an instance');
+    let flow: Awaited<ReturnType<McpOAuthService['start']>>;
+    try {
+      flow = target ? await hosted.handoff(params, client, target) : await this.oauth.start(params, false);
+    } catch (error) {
+      if (!(error instanceof OAuthFailure)) throw error;
+      res.status(error.status);
+      return this.renderChooser(res, id, csrf, client.name, error.message);
+    }
     await hosted.choice(id, csrf, true);
-    const flow = target ? await hosted.handoff(params, client, target) : await this.oauth.start(params, false);
     res.clearCookie(this.oauth.cookieName(id), { path: new URL(this.oauth.settings().issuer).pathname });
     if (flow.csrf) this.bindBrowser(res, flow);
     res.set('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; base-uri 'none'");

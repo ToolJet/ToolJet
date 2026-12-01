@@ -1,4 +1,5 @@
 import { createHash, createHmac } from 'crypto';
+import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { OAuthFailure, trustedUrl } from './protocol';
 import { sealRefreshRetry, openRefreshRetry } from './refresh-retry';
@@ -18,17 +19,22 @@ export function installationUrl(input: unknown): string {
   return url.href.replace(/\/$/, '');
 }
 
+const registryCache = new WeakMap<ConfigService, { raw: string; serviceKey: string; entries: HostedInstance[] }>();
+
 // Entries are provisioned by the operator. Browser input can only select an exact entry.
 export function hostedInstances(config: ConfigService): HostedInstance[] {
   if (config.get<string>('TOOLJET_EDITION')?.toLowerCase() !== 'cloud') return [];
   const raw = config.get<string>('MCP_OAUTH_HOSTED_INSTANCES');
   if (!raw) return [];
+  const serviceKey = config.get<string>('MCP_OAUTH_EXCHANGE_SECRET');
+  const cached = registryCache.get(config);
+  if (cached?.raw === raw && cached.serviceKey === serviceKey) return cached.entries;
   const rows: unknown = JSON.parse(raw);
   if (!Array.isArray(rows)) throw new Error('Invalid MCP_OAUTH_HOSTED_INSTANCES');
   const ids = new Set<string>();
   const urls = new Set<string>();
-  const secrets = new Set([config.get<string>('MCP_OAUTH_EXCHANGE_SECRET')]);
-  return rows.map((row) => {
+  const secrets = new Set([serviceKey]);
+  const entries = rows.map((row) => {
     if (
       !row ||
       typeof row.id !== 'string' ||
@@ -45,6 +51,8 @@ export function hostedInstances(config: ConfigService): HostedInstance[] {
     secrets.add(row.exchangeSecret);
     return { id: row.id, url, exchangeSecret: row.exchangeSecret };
   });
+  registryCache.set(config, { raw, serviceKey, entries });
+  return entries;
 }
 
 export const instanceResource = (base: string, instance: HostedInstance) => base + '/instances/' + instance.id;
@@ -59,12 +67,14 @@ const derive = (key: string, use: string, value: string) =>
 
 export function hostedClient(key: string, clientId: string) {
   return {
-    id: 'tj_hosted_' + derive(key, 'client-id', clientId),
+    id: HOSTED_CLIENT_PREFIX + derive(key, 'client-id', clientId),
     secret: derive(key, 'client-auth', clientId),
   };
 }
 export const upstreamVerifier = (key: string, capsule: string) => derive(key, 'upstream-pkce', capsule);
 
+export const HOSTED_CLIENT_PREFIX = 'tj_hosted_';
+const CODE_BINDING_SECONDS = 720;
 export const HOSTED_PREFIX = {
   code: 'tj_hosted_code_',
   access: 'tj_oauth_at_hosted1_',
@@ -86,7 +96,7 @@ export function sealHosted(config: ConfigService, kind: HostedKind, binding: Hos
   const key = derive(config.get<string>('SECRET_KEY_BASE'), 'credential', kind);
   return HOSTED_PREFIX[kind] + sealRefreshRetry(key, kind, binding);
 }
-export function openHosted(config: ConfigService, kind: HostedKind, value: string) {
+export function openHosted(config: ConfigService, kind: HostedKind, value: string, forRevocation = false) {
   const key = derive(config.get<string>('SECRET_KEY_BASE'), 'credential', kind);
   const binding = openRefreshRetry(key, kind, value.slice(HOSTED_PREFIX[kind].length)) as HostedBinding | undefined;
   const instance =
@@ -94,15 +104,25 @@ export function openHosted(config: ConfigService, kind: HostedKind, value: strin
     hostedInstances(config).find(
       (row) => row.id === binding.instance && binding.generation === derive(row.exchangeSecret, 'installation', row.url)
     );
-  if (!value.startsWith(HOSTED_PREFIX[kind]) || !instance || !binding || binding.expires <= Date.now())
+  if (
+    !value.startsWith(HOSTED_PREFIX[kind]) ||
+    !instance ||
+    !binding ||
+    (!forRevocation && binding.expires <= Date.now())
+  )
     throw new OAuthFailure(
       kind === 'access' ? 'invalid_token' : 'invalid_grant',
       'Connection expired or unavailable',
-      401
+      kind === 'access' ? 401 : 400
     );
   return { binding, instance };
 }
 
+// Isolate slow installations before they can occupy the shared MCP exchange pool.
+const inFlight = new Map<string, number>();
+const retryAfter = new Map<string, number>();
+const MAX_INSTANCE_REQUESTS = 8;
+const INSTANCE_TIMEOUT_MS = 6000;
 export async function hostedPost(
   instance: HostedInstance,
   endpoint: 'hosted/requests' | 'token' | 'revoke' | 'exchange',
@@ -110,12 +130,16 @@ export async function hostedPost(
   serviceAuth = false
 ): Promise<Record<string, unknown>> {
   const form = endpoint === 'token' || endpoint === 'revoke';
+  const pending = inFlight.get(instance.id) || 0;
+  if (pending >= MAX_INSTANCE_REQUESTS || (retryAfter.get(instance.id) || 0) > Date.now())
+    throw new OAuthFailure('temporarily_unavailable', 'The instance is busy. Please retry shortly.', 503);
+  inFlight.set(instance.id, pending + 1);
   let response: Response;
   try {
     response = await fetch(instance.url + '/api/mcp-oauth/' + endpoint, {
       method: 'POST',
       redirect: 'error',
-      signal: AbortSignal.timeout(10000),
+      signal: AbortSignal.timeout(INSTANCE_TIMEOUT_MS),
       headers: {
         'content-type': form ? 'application/x-www-form-urlencoded' : 'application/json',
         ...(serviceAuth ? { authorization: 'Bearer ' + instance.exchangeSecret } : {}),
@@ -144,15 +168,34 @@ export async function hostedPost(
     }
     const bytes = Buffer.concat(chunks);
     const result = bytes.length ? JSON.parse(bytes.toString()) : {};
-    if (response.ok && result && typeof result === 'object' && !Array.isArray(result)) return result;
+    if (response.ok && result && typeof result === 'object' && !Array.isArray(result)) {
+      retryAfter.delete(instance.id);
+      return result;
+    }
+    if (endpoint === 'token' && [400, 401].includes(response.status) && result?.error === 'invalid_client')
+      throw new OAuthFailure('invalid_grant', 'The installation no longer recognizes this connection');
     if (
       [400, 401, 403].includes(response.status) &&
-      ['access_denied', 'invalid_target', 'invalid_scope', 'invalid_token', 'invalid_grant'].includes(result?.error)
+      [
+        'invalid_request',
+        'access_denied',
+        'invalid_target',
+        'invalid_scope',
+        'invalid_token',
+        'invalid_grant',
+      ].includes(result?.error)
     )
       throw new OAuthFailure(result.error, 'The instance declined the request', response.status);
   } catch (error) {
     if (error instanceof OAuthFailure) throw error;
+  } finally {
+    const remaining = inFlight.get(instance.id) - 1;
+    if (remaining) inFlight.set(instance.id, remaining);
+    else inFlight.delete(instance.id);
   }
+  // Only operator-provisioned identifiers, fixed route names and numeric status enter diagnostics.
+  Logger.warn({ instance: instance.id, endpoint, status: response?.status || 0 }, 'McpOAuthHosted');
+  retryAfter.set(instance.id, Date.now() + 1500);
   throw new OAuthFailure('temporarily_unavailable', 'Unable to contact the configured ToolJet instance', 503);
 }
 
@@ -163,7 +206,7 @@ export function newHostedBinding(instance: HostedInstance, params: HostedParamet
     resourceHash: pkceChallenge(params.resource),
     scope: params.scope,
     client: params.client_id,
-    expires: Date.now() + 720000,
+    expires: Date.now() + CODE_BINDING_SECONDS * 1000,
     challenge: params.code_challenge,
     redirectHash: pkceChallenge(params.redirect_uri),
   };

@@ -1,5 +1,5 @@
 import { EntityManager } from 'typeorm';
-import { hash, RejectedOAuthGrant } from './protocol';
+import { hash, OAuthFailure, RejectedOAuthGrant } from './protocol';
 
 export interface OAuthGrant {
   id: string;
@@ -90,4 +90,34 @@ export class OAuthStore {
       grantId,
     ]);
   }
+}
+
+export async function prunePendingOAuthClients(manager: EntityManager) {
+  await manager.query(`DELETE FROM mcp_oauth_clients WHERE first_authorized_at IS NULL
+        AND created_at < now() - interval '1 hour'`);
+  await manager.query(`DELETE FROM mcp_oauth_clients WHERE id IN (
+        SELECT id FROM mcp_oauth_clients WHERE first_authorized_at IS NULL
+        ORDER BY created_at DESC, id DESC OFFSET 999)`);
+}
+
+export async function promoteOAuthClient(manager: EntityManager, id: string) {
+  const [active] = await manager.query(
+    'SELECT first_authorized_at FROM mcp_oauth_clients WHERE id=$1 AND NOT disabled',
+    [id]
+  );
+  if (!active) throw new OAuthFailure('invalid_grant', 'Client approval is unavailable');
+  if (active.first_authorized_at) return;
+  await manager.query("SELECT pg_advisory_xact_lock(hashtext('mcp-oauth-registration'))");
+  const [client] = await manager.query(
+    'SELECT first_authorized_at FROM mcp_oauth_clients WHERE id=$1 AND NOT disabled FOR UPDATE',
+    [id]
+  );
+  if (!client) throw new OAuthFailure('invalid_grant', 'Client approval is unavailable');
+  if (client.first_authorized_at) return;
+  const [count] = await manager.query(
+    'SELECT count(*) AS total FROM mcp_oauth_clients WHERE first_authorized_at IS NOT NULL'
+  );
+  if (Number(count.total) >= 10000)
+    throw new OAuthFailure('temporarily_unavailable', 'Approved client limit reached', 503);
+  await manager.query('UPDATE mcp_oauth_clients SET first_authorized_at=now() WHERE id=$1', [id]);
 }

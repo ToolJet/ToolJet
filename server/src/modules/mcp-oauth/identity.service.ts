@@ -9,7 +9,7 @@ import { OAuthStore } from './store';
 import { isDelegationClaims, isViewerClaims } from './claims';
 import { DELEGATION_AUDIENCE, VIEWER_AUDIENCE, RejectedOAuthGrant } from './protocol';
 import { parseOAuthSettings } from './parsers';
-import { loadLoginPolicy } from './policy';
+import { validateGrantPolicy, loadLoginPolicy } from './policy';
 
 /** Per-request identity checks, independent of registration and browser consent. */
 @Injectable()
@@ -31,18 +31,7 @@ export class McpOAuthIdentityService {
       if (!policies.has(grant.organization_id))
         policies.set(grant.organization_id, loadLoginPolicy(this.dataSource, this.loginConfigs, grant.organization_id));
       const policy = await policies.get(grant.organization_id);
-      if (
-        grant.authentication.policyFingerprint !== policy.fingerprint ||
-        (policy.passwordMfa &&
-          grant.user_mfa_enabled &&
-          grant.authentication.method === 'form' &&
-          !grant.authentication.mfaVerified) ||
-        (grant.client_id.startsWith('tj_hosted_') &&
-          (!grant.authentication.hostedIssuer ||
-            grant.authentication.hostedIssuer !== this.config.get('MCP_OAUTH_HOSTED_ISSUER')))
-      ) {
-        throw new RejectedOAuthGrant(grant.id, 'Workspace login policy changed; reconnect the client');
-      }
+      validateGrantPolicy(grant, policy, this.config.get('MCP_OAUTH_HOSTED_ISSUER'));
     });
   }
 
