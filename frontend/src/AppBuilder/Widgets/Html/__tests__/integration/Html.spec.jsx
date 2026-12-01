@@ -130,19 +130,24 @@ describe('Html widget', () => {
     await expectExposed({ isVisible: true });
   });
 
-  test('[Html-DYN-001] dynamic height changes the Html root only in viewer mode', async () => {
-    // Break this catches: enabling dynamic height in edit mode destabilizes canvas geometry, while ignoring view mode clips content.
-    const { container } = html.render({ properties: { dynamicHeight: binding('{{true}}') }, currentMode: 'edit' });
+  test('[Html-DYN-001] with dynamic height on, the Html root sizes to its content in the editor as in the viewer; with it off, it keeps its drawn height in both', async () => {
+    // Break this catches: restoring the `currentMode === 'view'` gate on Html's Dynamic height.
+    // A builder who turns Dynamic height on would see the Html clipped at its drawn height on
+    // the canvas and only grow in the viewer.
+    for (const currentMode of ['edit', 'view']) {
+      html.teardown();
+      html.setup();
+      const on = html.render({ properties: { dynamicHeight: binding('{{true}}') }, currentMode });
+      expect(root(on.container)).toHaveClass('dynamic-height');
+      expect(root(on.container)).toHaveStyle({ height: 'auto', minHeight: '76px' });
 
-    expect(root(container)).not.toHaveClass('dynamic-height');
-    expect(root(container)).toHaveStyle({ height: '76px' });
-    expect(root(container).style.minHeight).toBe('');
-
-    html.teardown();
-    html.setup();
-    const viewer = html.render({ properties: { dynamicHeight: binding('{{true}}') }, currentMode: 'view' });
-    expect(root(viewer.container)).toHaveClass('dynamic-height');
-    expect(root(viewer.container)).toHaveStyle({ height: 'auto', minHeight: '76px' });
+      html.teardown();
+      html.setup();
+      const off = html.render({ properties: { dynamicHeight: binding('{{false}}') }, currentMode });
+      expect(root(off.container)).not.toHaveClass('dynamic-height');
+      expect(root(off.container)).toHaveStyle({ height: '76px' });
+      expect(root(off.container).style.minHeight).toBe('');
+    }
   });
 
   test('[Html-LINK-001] links keep the destination and tab the author asked for', async () => {

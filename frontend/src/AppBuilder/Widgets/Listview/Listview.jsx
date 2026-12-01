@@ -1,3 +1,4 @@
+import { isContentSized } from '@/AppBuilder/_helpers/dynamicHeightPolicy';
 import React, { useRef, useState, useEffect, useMemo, useCallback } from 'react';
 import { useExposedValueBatch } from '@/AppBuilder/_hooks/useExposedValueBatch';
 import { useDisableInert } from '@/AppBuilder/_hooks/useDisableInert';
@@ -26,7 +27,6 @@ export const Listview = function Listview({
   currentLayout,
   darkMode,
   dataCy,
-  currentMode,
   subContainerIndex,
   componentType,
 }) {
@@ -66,7 +66,7 @@ export const Listview = function Listview({
     ['#fff', '#ffffffff'].includes(styles.backgroundColor) && darkMode ? '#232E3C' : styles.backgroundColor;
   const borderColor = styles.borderColor ?? 'transparent';
   const rowPerPageValue = Number(rowsPerPage) ? +rowsPerPage || 10 : 10;
-  const isDynamicHeightEnabled = dynamicHeight && currentMode === 'view';
+  const isDynamicHeightEnabled = isContentSized(dynamicHeight);
 
   const computedStyles = {
     backgroundColor,

@@ -1,3 +1,4 @@
+import { isContentSized } from '@/AppBuilder/_helpers/dynamicHeightPolicy';
 import React, { useEffect, useLayoutEffect, useState, useMemo, useRef } from 'react';
 import cx from 'classnames';
 import TablerIcon from '@/_ui/Icon/TablerIcon';
@@ -340,7 +341,7 @@ export const Navigation = function Navigation(props) {
   });
 
   // ===== DYNAMIC HEIGHT =====
-  const isDynamicHeightEnabled = properties.dynamicHeight && currentMode === 'view';
+  const isDynamicHeightEnabled = isContentSized(properties.dynamicHeight);
   const heightChangeValue = useHeightObserver(containerRef, isDynamicHeightEnabled);
 
   useDynamicHeight({

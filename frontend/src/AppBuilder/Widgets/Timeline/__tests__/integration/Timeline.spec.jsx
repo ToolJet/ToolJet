@@ -382,17 +382,19 @@ describe('Timeline: dynamic height', () => {
     }
   });
 
-  test('[Timeline-DYN-002] dynamicHeight only applies in Viewer, not in the Editor canvas', async () => {
-    // Break this catches: dropping the `currentMode === 'view'` half of the gate would apply
-    // `height: 'auto'` in the Editor too, destabilizing canvas geometry while authoring.
-    const { container } = widget.render({
-      properties: { dynamicHeight: binding('{{true}}') },
-      currentMode: 'edit',
-    });
-    const card = () => container.querySelector('.card');
+  test('[Timeline-DYN-002] with Dynamic height on, Timeline sizes to its content (auto height, visible overflow) in the editor as in the viewer; with it off, its root `.card` keeps the authored height and `overflow: auto` in both', async () => {
+    // Break this catches: restoring the `currentMode === 'view'` gate on Timeline's Dynamic height.
+    for (const currentMode of ['edit', 'view']) {
+      const { container } = widget.render({ properties: { dynamicHeight: binding('{{true}}') }, currentMode });
+      const card = () => container.querySelector('.card');
 
-    await waitFor(() => expect(items(container)).toHaveLength(3));
-    expect(card()).toHaveStyle({ height: '36px', overflow: 'auto' });
-    expect(card().style.minHeight).toBe('');
+      await waitFor(() => expect(items(container)).toHaveLength(3));
+      expect(card()).toHaveStyle({ height: 'auto', overflow: 'visible' });
+      expect(card().style.minHeight).toBe('36px');
+
+      widget.render({ properties: { dynamicHeight: binding('{{false}}') }, currentMode });
+      await waitFor(() => expect(card()).toHaveStyle({ height: '36px', overflow: 'auto' }));
+      expect(card().style.minHeight).toBe('');
+    }
   });
 });

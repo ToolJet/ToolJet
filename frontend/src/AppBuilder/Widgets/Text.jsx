@@ -1,3 +1,4 @@
+import { isContentSized } from '@/AppBuilder/_helpers/dynamicHeightPolicy';
 import React, { useState, useEffect, useRef } from 'react';
 import DOMPurify from 'dompurify';
 // eslint-disable-next-line import/no-unresolved
@@ -10,6 +11,9 @@ import { useDynamicHeight } from '@/_hooks/useDynamicHeight';
 import { useHeightObserver } from '@/_hooks/useHeightObserver';
 import { generateCypressDataCy } from '@/modules/common/helpers/cypressHelpers';
 import { BOX_PADDING } from '@/AppBuilder/AppCanvas/appCanvasConstants';
+
+// The root's border, top and bottom (its color is the Border color style, transparent by default).
+const TEXT_BORDER_WIDTH = 1;
 
 const VERTICAL_ALIGNMENT_VS_CSS_VALUE = {
   top: 'flex-start',
@@ -31,7 +35,6 @@ export const Text = function Text({
   setExposedVariables,
   dataCy,
   currentLayout,
-  currentMode,
   subContainerIndex,
   componentType,
 }) {
@@ -64,7 +67,7 @@ export const Text = function Text({
   const [isLoading, setLoading] = useState(loadingState);
   const [isDisabled, setIsDisabled] = useState(disabledState);
   const color = ['#000', '#000000'].includes(textColor) ? (darkMode ? '#fff' : '#000') : textColor;
-  const isDynamicHeightEnabled = properties.dynamicHeight && currentMode === 'view';
+  const isDynamicHeightEnabled = isContentSized(properties.dynamicHeight);
   count = count + 1;
 
   // Create ref for height observation
@@ -177,7 +180,7 @@ export const Text = function Text({
     // eslint-disable-next-line no-constant-binary-expression
     wordSpacing: `${wordSpacing}px` ?? '0px',
     boxShadow,
-    border: '1px solid',
+    border: `${TEXT_BORDER_WIDTH}px solid`,
     borderColor: darkMode && ['#f2f2f5'].includes(borderColor) ? '#2f3c4c' : borderColor ? borderColor : 'transparent',
     borderRadius: borderRadius ? `${borderRadius}px` : '0px',
     fontSize: `${textSize}px`,
@@ -185,7 +188,9 @@ export const Text = function Text({
 
   const commonStyles = {
     width: '100%',
-    ...(isDynamicHeightEnabled ? { minHeight: `${height}px` } : { height: '100%' }),
+    // Inside the root's 1px top and bottom borders, so a Text that fits draws exactly its drawn height: 2px more
+    // would take a whole extra grid row under dynamic height (Text-DH-003).
+    ...(isDynamicHeightEnabled ? { minHeight: `${boxHeight - TEXT_BORDER_WIDTH * 2}px` } : { height: '100%' }),
     display: 'flex',
     flexDirection: 'column',
     justifyContent: VERTICAL_ALIGNMENT_VS_CSS_VALUE[verticalAlignment],

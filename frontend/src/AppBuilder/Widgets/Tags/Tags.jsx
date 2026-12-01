@@ -1,3 +1,4 @@
+import { isContentSized } from '@/AppBuilder/_helpers/dynamicHeightPolicy';
 import React, { useState, useEffect, useRef } from 'react';
 import { resolveWidgetFieldValue } from '@/_helpers/utils';
 import { getSafeRenderableValue } from '@/AppBuilder/Widgets/utils';
@@ -19,7 +20,6 @@ export const Tags = function Tags({
   setExposedVariable,
   setExposedVariables,
   currentLayout,
-  currentMode,
   subContainerIndex,
   componentType,
 }) {
@@ -45,7 +45,7 @@ export const Tags = function Tags({
 
   // Tags wrap to multiple rows (overflow: 'wrap'),
   // the observer fires on those height changes for dynamic height
-  const isDynamicHeightEnabled = properties.dynamicHeight && currentMode === 'view';
+  const isDynamicHeightEnabled = isContentSized(properties.dynamicHeight);
   const heightChangeValue = useHeightObserver(containerRef, isDynamicHeightEnabled);
 
   useDynamicHeight({

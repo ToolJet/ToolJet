@@ -1,3 +1,4 @@
+import { isContentSized } from '@/AppBuilder/_helpers/dynamicHeightPolicy';
 import React, { useRef, useEffect, useState } from 'react';
 import TablerIcon from '@/_ui/Icon/TablerIcon';
 import cx from 'classnames';
@@ -17,7 +18,6 @@ export const Link = ({
   setExposedVariables,
   dataCy,
   currentLayout,
-  currentMode,
   subContainerIndex,
   componentType,
 }) => {
@@ -35,7 +35,7 @@ export const Link = ({
   // ===== DYNAMIC HEIGHT =====
   // Grows when the link text wraps to multiple lines. Wrapping depends on width and
   // text length, so observe the rendered widget. Enabled only in view mode.
-  const isDynamicHeightEnabled = properties.dynamicHeight && currentMode === 'view';
+  const isDynamicHeightEnabled = isContentSized(properties.dynamicHeight);
   const heightChangeValue = useHeightObserver(wrapperRef, isDynamicHeightEnabled);
 
   useDynamicHeight({

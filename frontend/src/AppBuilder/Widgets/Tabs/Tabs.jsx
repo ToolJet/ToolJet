@@ -1,3 +1,4 @@
+import { isContentSized } from '@/AppBuilder/_helpers/dynamicHeightPolicy';
 import React, { useRef, useState, useEffect, memo } from 'react';
 import { Container as SubContainer } from '@/AppBuilder/AppCanvas/Container';
 import { resolveWidgetFieldValue, isExpectedDataType } from '@/_helpers/utils';
@@ -62,7 +63,6 @@ export const Tabs = function Tabs({
   darkMode,
   dataCy,
   properties,
-  currentMode,
   subContainerIndex,
   componentType,
 }) {
@@ -80,7 +80,7 @@ export const Tabs = function Tabs({
   const widgetVisibility = styles?.visibility ?? true;
   const disabledState = styles?.disabledState ?? false;
   const commonBackgroundColor = styles?.commonBackgroundColor;
-  const isDynamicHeightEnabled = properties.dynamicHeight && currentMode === 'view';
+  const isDynamicHeightEnabled = isContentSized(properties.dynamicHeight);
   // config for tabs. Includes title
   const tabs = isExpectedDataType(properties.tabs, 'array');
   let parsedTabs = tabs;

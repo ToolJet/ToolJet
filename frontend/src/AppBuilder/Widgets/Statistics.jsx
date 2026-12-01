@@ -1,3 +1,4 @@
+import { isContentSized } from '@/AppBuilder/_helpers/dynamicHeightPolicy';
 import React, { useEffect, useRef, useState } from 'react';
 import TablerIcon from '@/_ui/Icon/TablerIcon';
 
@@ -100,7 +101,6 @@ export const Statistics = function Statistics({
   setExposedVariable,
   setExposedVariables,
   currentLayout,
-  currentMode,
   subContainerIndex,
   componentType,
   tooltipProps,
@@ -163,7 +163,7 @@ export const Statistics = function Statistics({
   // The card's height depends on fonts, icon and layout, so measure the rendered
   // card rather than deriving from data. Enabled only in view mode.
   const statRef = useRef(null);
-  const isDynamicHeightEnabled = properties.dynamicHeight && currentMode === 'view';
+  const isDynamicHeightEnabled = isContentSized(properties.dynamicHeight);
   const heightChangeValue = useHeightObserver(statRef, isDynamicHeightEnabled);
 
   useDynamicHeight({

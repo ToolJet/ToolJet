@@ -371,17 +371,22 @@ describe('Tags widget', () => {
   });
 
   test.each([
-    ['view', 'auto', '36px', 'visible'],
-    ['edit', '36px', '', 'auto'],
-  ])('[Tags-DYN-001] dynamic height in %s mode', async (currentMode, height, minHeight, overflowY) => {
-    // Break this catches: dropping the Viewer-only half of the gate so the Editor canvas loses its authored height.
-    widget.render({ properties: { dynamicHeight: binding('{{true}}') }, currentMode });
-    await mounted();
+    ['edit', '{{true}}', 'auto', '36px', 'visible'],
+    ['view', '{{true}}', 'auto', '36px', 'visible'],
+    ['edit', '{{false}}', '36px', '', 'auto'],
+    ['view', '{{false}}', '36px', '', 'auto'],
+  ])(
+    "[Tags-DYN-001] with Dynamic height on, Tags' wrapper uses `height: auto`, `min-height` of the authored height and `overflow-y: visible` in the editor as in the viewer; with it off, it keeps the authored height and `overflow-y: auto` in both (%s mode, dynamicHeight %s)",
+    async (currentMode, dynamicHeight, height, minHeight, overflowY) => {
+      // Break this catches: restoring the `currentMode === 'view'` gate on Tags' Dynamic height.
+      widget.render({ properties: { dynamicHeight: binding(dynamicHeight) }, currentMode });
+      await mounted();
 
-    expect(wrapper().style.height).toBe(height);
-    expect(wrapper().style.minHeight).toBe(minHeight);
-    expect(wrapper().style.overflowY).toBe(overflowY);
-  });
+      expect(wrapper().style.height).toBe(height);
+      expect(wrapper().style.minHeight).toBe(minHeight);
+      expect(wrapper().style.overflowY).toBe(overflowY);
+    }
+  );
 
   test('[Tags-VAR-001] runtime publishes the documented exposed surface despite the empty registration', async () => {
     // Break this catches: a removed or renamed exposed variable/action that apps bind to.

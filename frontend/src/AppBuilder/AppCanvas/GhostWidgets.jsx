@@ -16,8 +16,9 @@ export const DragResizeGhostWidget = () => {
       style={{
         zIndex: 1060,
         position: 'absolute',
-        background: '#D9E2FC',
-        opacity: '0.7',
+        // The fill, not the element, is see-through: what is drawn inside it (the minimum guide while a grown widget is
+        // resized) keeps its own colour.
+        background: 'rgba(217, 226, 252, 0.7)',
         pointerEvents: 'none',
         left: 0,
         top: 0,

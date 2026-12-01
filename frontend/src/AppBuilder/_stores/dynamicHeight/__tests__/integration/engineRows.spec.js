@@ -47,14 +47,15 @@ describe('dynamic height engine: List view rows', () => {
       'rowBelow-1': { top: 220, height: 40 },
       // The row: only its height (the List view draws its rows itself).
       [`${LIST}-1`]: { height: 260 },
-      // Rows not sized yet take what the row's components fill as drawn: 100 + 260 + 100 + 18.
-      [LIST]: { top: 0, height: 478 },
-      after: { top: 498, height: 40 },
+      // Rows not sized yet take what the row's components fill as drawn: 100 + 260 + 100 + 18 = 478, in whole grid
+      // rows (D9).
+      [LIST]: { top: 0, height: 480 },
+      after: { top: 500, height: 40 },
     });
 
-    // Row 0 grows later: row 1 keeps the height it was given. 210 + 260 + 100 + 18.
+    // Row 0 grows later: row 1 keeps the height it was given. 210 + 260 + 100 + 18 = 588, in whole grid rows.
     pass({ changes: [{ id: 'rowText', contextIndices: [0], height: 150 }] });
-    expect(temps()[LIST]).toEqual({ top: 0, height: 588 });
+    expect(temps()[LIST]).toEqual({ top: 0, height: 590 });
   });
 
   it('[DynamicHeight-ENGINE-029] sizes a row that asks for it', () => {
@@ -82,11 +83,12 @@ describe('dynamic height engine: List view rows', () => {
     expect(temps()).toEqual({
       'deep-1.0': { top: 0, height: 100 },
       [`${INNER}-1.0`]: { height: 100 },
-      // Inside a row the inner list fits its rows both ways, below its drawn 300: 100 + 40 (its unsized row) + 18.
-      [`${INNER}-1`]: { top: 0, height: 158 },
-      [`${LIST}-1`]: { height: 158 },
-      // The outer list's unsized row takes its template (the inner list as drawn, 300): 300 + 158 + 18.
-      [LIST]: { top: 0, height: 476 },
+      // Inside a row the inner list fits its rows both ways, below its drawn 300: 100 + 40 (its unsized row) + 18 = 158,
+      // in whole grid rows (D9).
+      [`${INNER}-1`]: { top: 0, height: 160 },
+      [`${LIST}-1`]: { height: 160 },
+      // The outer list's unsized row takes its template (the inner list as drawn, 300): 300 + 160 + 18 = 478.
+      [LIST]: { top: 0, height: 480 },
     });
   });
 
@@ -101,7 +103,8 @@ describe('dynamic height engine: List view rows', () => {
     expect(temps()['rowBelow-1']).toEqual({ top: 260, height: 40 });
     expect(temps()[`${LIST}-0`]).toEqual({ height: 140 });
     expect(temps()[`${LIST}-1`]).toEqual({ height: 300 });
-    expect(temps()[LIST]).toEqual({ top: 0, height: 140 + 300 + 140 + 18 });
+    // 140 + 300 + 140 + 18 = 598, in whole grid rows (D9).
+    expect(temps()[LIST]).toEqual({ top: 0, height: 600 });
   });
 
   it('[DynamicHeight-ENGINE-036] places the rows of each module instance by its own row count', () => {

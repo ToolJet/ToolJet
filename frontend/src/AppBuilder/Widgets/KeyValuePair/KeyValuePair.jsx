@@ -1,3 +1,4 @@
+import { isContentSized } from '@/AppBuilder/_helpers/dynamicHeightPolicy';
 import React, { useCallback, useMemo, useEffect, useState, useRef, useLayoutEffect } from 'react';
 import cx from 'classnames';
 import { has } from 'lodash';
@@ -43,7 +44,6 @@ export const KeyValuePair = ({
   width: widgetWidth,
   height,
   currentLayout,
-  currentMode,
   subContainerIndex,
   componentType,
 }) => {
@@ -110,7 +110,7 @@ export const KeyValuePair = ({
   const [maxLabelWidth, setMaxLabelWidth] = useState(0);
 
   // Dynamic height support
-  const isDynamicHeightEnabled = dynamicHeight && currentMode === 'view';
+  const isDynamicHeightEnabled = isContentSized(dynamicHeight);
   const heightChangeValue = useHeightObserver(containerRef, isDynamicHeightEnabled);
 
   useDynamicHeight({

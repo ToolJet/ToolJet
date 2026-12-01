@@ -231,13 +231,14 @@ describe('pack container with Dynamic height', () => {
     expect(cardBox().style.height).toBe(HOST_HEIGHT);
   });
 
-  test('[PackComponent-DYNHEIGHT-006] in the editor it keeps the box it was drawn at', async () => {
-    // Break this catches: the editor resizing a card under the builder's hands; only a released app fits it.
-    renderPack({ mode: 'edit', children: { first: inBody('first', 10, 40) } });
+  test('[PackComponent-DYNHEIGHT-006] in the editor it fits its components, as in a released app', async () => {
+    // Break this catches: restoring the view-only gate on a pack's Dynamic height (Phase C1 made it live in the
+    // editor), so the editor would show a card at its drawn box while the released app shows it fitted.
+    renderPack({ mode: 'edit', children: { first: inBody('first', 10, 40), second: inBody('second', 60, 40) } });
     await waitFor(() => expect(dropArea()).toBeTruthy());
 
-    expect(dropArea().style.height).toBe('');
-    expect(cardBox().style.height).toBe(HOST_HEIGHT);
+    await waitFor(() => expect(dropArea().style.height).toBe('108px'));
+    expect(cardBox().style.height).toBe('auto');
   });
 
   test("[PackComponent-DYNHEIGHT-015] a list's rows grow with their components, never below the row height", async () => {

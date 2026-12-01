@@ -1,3 +1,4 @@
+import { isContentSized } from '@/AppBuilder/_helpers/dynamicHeightPolicy';
 import React, { useMemo, useRef } from 'react';
 import { Container as ContainerComponent } from '@/AppBuilder/AppCanvas/Container';
 import Spinner from '@/_ui/Spinner';
@@ -25,7 +26,6 @@ export const Container = ({
   setExposedVariable,
   currentLayout,
   componentCount = 0,
-  currentMode,
   subContainerIndex,
   dataCy,
   componentType,
@@ -42,7 +42,7 @@ export const Container = ({
   // Disabled container blocks the mouse via `data-disabled`; `inert` also removes the child
   // components from the tab order (runtime only — keeps the builder editable).
   useDisableInert(containerRef, isDisabled);
-  const isDynamicHeightEnabled = properties.dynamicHeight && currentMode === 'view';
+  const isDynamicHeightEnabled = isContentSized(properties.dynamicHeight);
   useDynamicHeight({
     isDynamicHeightEnabled,
     id,

@@ -94,29 +94,31 @@ describe('the multi-line control', () => {
 });
 
 describe('dynamic height', () => {
-  // Break this catches: dropping the `currentMode === 'view'` half of the gate, which
-  // would let components resize under a builder while they are laying out a page —
-  // 89d705a454 added that gate deliberately.
+  // Break this catches: restoring the `currentMode === 'view'` gate on TextArea's Dynamic
+  // height, so a builder who turns it on sees the field keep its drawn height on the canvas
+  // and only grow in the viewer.
   //
   // Only the GATE is asserted. jsdom measures scrollHeight and getComputedStyle as
   // zero, so the resulting height is meaningless here and belongs to TextArea-BRW-001.
   // The observable signal is the early return: a closed gate pins the authored 100%.
-  test('[TextArea-DYN-001] dynamic height applies in the Viewer and is inert on the canvas', async () => {
-    harness.render({
-      properties: { value: binding('some text'), dynamicHeight: binding('{{true}}') },
-      currentMode: 'edit',
-    });
-    await waitFor(() => expect(field()).toBeTruthy());
-    await drain();
-    expect(field().style.height).toBe('100%'); // gate closed: authored height kept
+  test('[TextArea-DYN-001] with dynamic height on, the field sizes to its content in the editor as in the viewer; with it off, it keeps its authored height in both', async () => {
+    for (const currentMode of ['edit', 'view']) {
+      harness.render({
+        properties: { value: binding('some text'), dynamicHeight: binding('{{true}}') },
+        currentMode,
+      });
+      await waitFor(() => expect(field()).toBeTruthy());
+      await drain();
+      expect(field().style.height).not.toBe('100%'); // gate open: height is computed
 
-    harness.render({
-      properties: { value: binding('some text'), dynamicHeight: binding('{{true}}') },
-      currentMode: 'view',
-    });
-    await waitFor(() => expect(field()).toBeTruthy());
-    await drain();
-    expect(field().style.height).not.toBe('100%'); // gate open: height is computed
+      harness.render({
+        properties: { value: binding('some text'), dynamicHeight: binding('{{false}}') },
+        currentMode,
+      });
+      await waitFor(() => expect(field()).toBeTruthy());
+      await drain();
+      expect(field().style.height).toBe('100%'); // gate closed: authored height kept
+    }
   });
 
   // Second mount for the same scenario: the gate is live, not just mount-time, so
@@ -133,6 +135,95 @@ describe('dynamic height', () => {
     harness.setComponentProperty('ta1', 'dynamicHeight', '{{false}}', 'properties');
 
     await waitFor(() => expect(field().style.height).toBe('100%'));
+  });
+
+  // Break this catches: the field growing to its exact content height. Dynamic height then places the widget in the
+  // next whole grid row and draws the rest as empty space under the field's border, a visible gap (D-04). Also: the
+  // space around the field read with the field at `auto`, where a side label's column can decide the box.
+  //
+  // jsdom lays nothing out (D-05), so the test gives the widget what a browser would measure: the content's scroll
+  // height, and a box (`.canvas-component`) as tall as the field plus a fixed space around it (label, padding,
+  // message), never shorter than `floor` (a side label's column). The widget is drawn 40px high: its field fits 36px
+  // of content.
+  describe('[TextArea-DYN-003] whole grid rows', () => {
+    const sizes = { content: 0, around: 37, floor: 0 };
+    const px = (element) => parseFloat(element.style.height) || 0;
+    let restore;
+
+    beforeEach(() => {
+      const offsetHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
+      Object.defineProperty(HTMLTextAreaElement.prototype, 'scrollHeight', {
+        configurable: true,
+        get: () => sizes.content,
+      });
+      Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+        configurable: true,
+        get() {
+          if (this.tagName === 'TEXTAREA') return px(this);
+          if (this.classList.contains('canvas-component')) {
+            return Math.max(sizes.floor, sizes.around + px(this.querySelector('textarea')));
+          }
+          return 0;
+        },
+      });
+      restore = () => {
+        delete HTMLTextAreaElement.prototype.scrollHeight;
+        Object.defineProperty(HTMLElement.prototype, 'offsetHeight', offsetHeight);
+      };
+    });
+    afterEach(() => restore());
+
+    // Sets the content height the browser would measure, then types so the widget sizes its field again.
+    const typeContent = async (contentHeight, value) => {
+      sizes.content = contentHeight;
+      await harness.act('setText', value);
+      await drain();
+    };
+    const boxHeight = () => Math.max(sizes.floor, sizes.around + px(field()));
+
+    test('[TextArea-DYN-003] grows and shrinks the field so the whole widget ends on a grid row', async () => {
+      Object.assign(sizes, { around: 37, floor: 0 });
+      harness.render({ properties: { value: binding('a'), dynamicHeight: binding('{{true}}') } });
+      await waitFor(() => expect(field()).toBeTruthy());
+
+      // 180 of content and 37 around it is 217: the field takes the rest of the 220 row.
+      await typeContent(180, 'grown');
+      expect(field().style.height).toBe('183px');
+      expect(boxHeight()).toBe(220);
+
+      // Shrinks back in whole rows: 120 + 37 = 157, so 160.
+      await typeContent(120, 'shorter');
+      expect(field().style.height).toBe('123px');
+
+      // Content that fits keeps the field at its drawn 36px at least, and still ends the widget on a row: 36 + 37 = 73.
+      await typeContent(10, 'short');
+      expect(field().style.height).toBe('43px');
+      expect(boxHeight()).toBe(80);
+    });
+
+    test('[TextArea-DYN-003] fits the row whatever space the label and padding take around the field', async () => {
+      // A label on top takes more room around the field than one on the side.
+      Object.assign(sizes, { around: 52, floor: 0 });
+      harness.render({ properties: { value: binding('a'), dynamicHeight: binding('{{true}}') } });
+      await waitFor(() => expect(field()).toBeTruthy());
+
+      await typeContent(180, 'grown');
+      // 180 + 52 = 232, so 240.
+      expect(field().style.height).toBe('188px');
+      expect(boxHeight()).toBe(240);
+    });
+
+    test('[TextArea-DYN-003] measures the space around the field with the field at its content height', async () => {
+      // A side label's column is 120 tall: with the field collapsed to `auto` it decides the box, and the space around
+      // the field would read as 120 rather than 37 (found in the D9 browser trial).
+      Object.assign(sizes, { around: 37, floor: 120 });
+      harness.render({ properties: { value: binding('a'), dynamicHeight: binding('{{true}}') } });
+      await waitFor(() => expect(field()).toBeTruthy());
+
+      await typeContent(180, 'grown');
+      expect(field().style.height).toBe('183px');
+      expect(boxHeight()).toBe(220);
+    });
   });
 });
 
@@ -942,44 +1033,49 @@ describe('accessibility and async', () => {
     expect(callCount('focusCalls')).toBe(1);
   });
 
-  // Break this catches: dropping the `!dynamicHeight` early return in useHeightObserver,
-  // so every textarea on a page pays for a ResizeObserver and a MutationObserver it does
-  // not use; or dropping the effect's cleanup, so those observers outlive the widget.
+  // Break this catches: restoring the `currentMode === 'view'` gate on TextArea's Dynamic
+  // height, so the editor canvas never observes the field and it cannot size to its content
+  // there; dropping the `!dynamicHeight` early return in useHeightObserver, so every
+  // textarea on a page pays for a ResizeObserver and a MutationObserver it does not use;
+  // or dropping the effect's cleanup, so those observers outlive the widget.
   //
   // The observers are the reason this dimension is APPLICABLE at all. Their EFFECT —
   // the resulting pixel height — is browser-owned and belongs to TextArea-BRW-001/002,
   // because jsdom reports zero for every measurement involved. What is assertable here
-  // is the lifecycle: attached only when the gate is open, released on unmount.
-  test('[TextArea-ASYNC-002] the height observers attach only with dynamic height on, and are released on unmount', async () => {
-    const observeSpy = jest.spyOn(window.ResizeObserver.prototype, 'observe');
-    const disconnectSpy = jest.spyOn(window.ResizeObserver.prototype, 'disconnect');
-    try {
-      // Gate closed on the canvas: nothing is observed.
-      harness.render({
-        properties: { value: binding('some text'), dynamicHeight: binding('{{true}}') },
-        currentMode: 'edit',
-      });
-      await waitFor(() => expect(field()).toBeTruthy());
-      await drain();
-      expect(observeSpy).not.toHaveBeenCalled();
+  // is the lifecycle: attached whenever the gate is open, released on unmount.
+  //
+  // `harness.render()` re-renders rather than remounts, so each mode gets its own mount.
+  test.each(['edit', 'view'])(
+    '[TextArea-ASYNC-002] the height observers attach whenever dynamic height is on, in either mode, and are released on unmount (%s)',
+    async (currentMode) => {
+      const observeSpy = jest.spyOn(window.ResizeObserver.prototype, 'observe');
+      const disconnectSpy = jest.spyOn(window.ResizeObserver.prototype, 'disconnect');
+      try {
+        // Dynamic height off: nothing is observed.
+        harness.render({
+          properties: { value: binding('some text'), dynamicHeight: binding('{{false}}') },
+          currentMode,
+        });
+        await waitFor(() => expect(field()).toBeTruthy());
+        await drain();
+        expect(observeSpy).not.toHaveBeenCalled();
 
-      // Gate open in the Viewer: the element is observed.
-      const root = harness.render({
-        properties: { value: binding('some text'), dynamicHeight: binding('{{true}}') },
-        currentMode: 'view',
-      });
-      await waitFor(() => expect(field()).toBeTruthy());
-      await drain();
-      expect(observeSpy).toHaveBeenCalled();
+        // Dynamic height on: the element is observed.
+        const root = harness.render({
+          properties: { value: binding('some text'), dynamicHeight: binding('{{true}}') },
+          currentMode,
+        });
+        await waitFor(() => expect(observeSpy).toHaveBeenCalled());
 
-      // Unmount releases it.
-      const disconnectsBefore = disconnectSpy.mock.calls.length;
-      root.unmount();
-      await drain();
-      expect(disconnectSpy.mock.calls.length).toBeGreaterThan(disconnectsBefore);
-    } finally {
-      observeSpy.mockRestore();
-      disconnectSpy.mockRestore();
+        // Unmount releases it.
+        const disconnectsBefore = disconnectSpy.mock.calls.length;
+        root.unmount();
+        await drain();
+        expect(disconnectSpy.mock.calls.length).toBeGreaterThan(disconnectsBefore);
+      } finally {
+        observeSpy.mockRestore();
+        disconnectSpy.mockRestore();
+      }
     }
-  });
+  );
 });

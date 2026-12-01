@@ -625,23 +625,46 @@ describe('Text: dynamic height', () => {
   beforeEach(widget.setup);
   afterEach(widget.teardown);
 
-  test('[Text-DH-001] dynamic height applies in the viewer and not in the editor', async () => {
-    // Break this catches: dropping the `currentMode === 'view'` gate
-    // (Text.jsx:64). Every Text on the editor canvas would start resizing itself
-    // away from the height the builder dragged it to.
-    widget.render({
-      properties: { text: binding('x'), dynamicHeight: binding('{{true}}') },
-      currentMode: 'edit',
-    });
-    await waitFor(() => expect(root()).not.toBeNull());
-    expect(root()).toHaveStyle({ height: '36px' });
+  test('[Text-DH-001] with dynamic height on, Text sizes to its content in the editor as in the viewer; with it off, it keeps its drawn height in both', async () => {
+    // Break this catches: restoring the `currentMode === 'view'` gate on Text's
+    // Dynamic height. A builder who turns Dynamic height on would see the Text
+    // clipped at its drawn height on the canvas and only grow in the viewer.
+    for (const currentMode of ['edit', 'view']) {
+      widget.render({
+        properties: { text: binding('x'), dynamicHeight: binding('{{true}}') },
+        currentMode,
+      });
+      await waitFor(() => expect(root()).not.toBeNull());
+      expect(root()).toHaveStyle({ height: 'auto', minHeight: '36px' });
+      expect(section().style.overflowY).toBe(''); // no clipping: content may overflow visibly
 
+      widget.render({
+        properties: { text: binding('x'), dynamicHeight: binding('{{false}}') },
+        currentMode,
+      });
+      await waitFor(() => expect(root()).toHaveStyle({ height: '36px' }));
+      expect(root().style.minHeight).toBe('');
+      expect(section().style.overflowY).not.toBe('');
+    }
+  });
+
+  test('[Text-DH-003] with dynamic height on, a Text that fits its content draws exactly its drawn height', async () => {
+    // Break this catches: the section's minimum height ignoring the root's 1px top and bottom borders. The root
+    // then grows 2px past its drawn height, and dynamic height's whole grid rows turn those 2px into a whole extra
+    // row the moment Dynamic height is turned on. jsdom does no layout, so the arithmetic is asserted: the section's
+    // minimum is the root's less its 2px of borders.
+    widget.render({ properties: { text: binding('x'), dynamicHeight: binding('{{true}}') } });
+    await waitFor(() => expect(root()).not.toBeNull());
+    expect(root()).toHaveStyle({ minHeight: '36px', border: '1px solid' });
+    expect(section()).toHaveStyle({ minHeight: '34px' });
+
+    // Padding none: the root's minimum is the whole 40px box, and the section follows it.
     widget.render({
       properties: { text: binding('x'), dynamicHeight: binding('{{true}}') },
-      currentMode: 'view',
+      styles: { padding: binding('none') },
     });
-    await waitFor(() => expect(root()).not.toBeNull());
-    expect(root()).toHaveStyle({ height: 'auto', minHeight: '36px' });
+    await waitFor(() => expect(root()).toHaveStyle({ minHeight: '40px' }));
+    expect(section()).toHaveStyle({ minHeight: '38px' });
   });
 
   test('[Text-DH-002] turning dynamic height off releases its observers', async () => {

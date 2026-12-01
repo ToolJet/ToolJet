@@ -8,6 +8,15 @@ const CARD_SURFACES = ['shadcnCard'];
 const isPackWidget = (componentType) => /^Shad[A-Z]/.test(componentType ?? '');
 
 /**
+ * Whether a widget's Dynamic height property turns it on: the same in the editor and the viewer, so the editor shows
+ * the layout the released app will show. Each widget keeps its own extra conditions (a ButtonGroup in a row, a pack
+ * that is not inline).
+ * @param {unknown} dynamicHeight  the widget's resolved Dynamic height property
+ * @returns {boolean}
+ */
+export const isContentSized = (dynamicHeight) => !!dynamicHeight;
+
+/**
  * - A native widget follows its Dynamic height property.
  * - A FlexContainer drawn as a card, or laid out as a row, always fits its content: a card never scrolls inside or
  *   leaves an empty band, and a row is never a scroll area. A plain column follows the property (it may scroll). A row
@@ -103,19 +112,17 @@ export const heightHeldInView = (componentType, properties = {}) => {
  * heights line up. Every other child keeps its own height and the row's Align, so a heading beside a button still
  * centres. A stretched leaf is measured as drawn, at its line's height; its slot's floor is its drawn height, never a
  * measured one (FlexContainer followContentInSlot), so the row can still shrink.
- * Leaves stretch in the viewer only, where their height is their content's; in the editor they keep their drawn height.
+ * A leaf stretches in the editor as in the viewer: its height is its content's in both.
  * @param {{ alignItems?: string, equalHeights?: boolean }} [rowProperties]  the row's resolved properties
  * @param {string | undefined} childType
  * @param {Record<string, unknown>} [childProperties]  the child's resolved properties
- * @param {string} [mode]  'view' or 'edit'
  * @param {string} [packRole]  a component pack widget's manifest role: a pack Stat stretches like ShadStat
  * @returns {boolean}
  */
-export const stretchesInRow = (rowProperties = {}, childType, childProperties = {}, mode, packRole) => {
+export const stretchesInRow = (rowProperties = {}, childType, childProperties = {}, packRole) => {
   if (childType === 'FlexContainer') return rowProperties.alignItems === 'stretch' || !!rowProperties.equalHeights;
   return (
     !!rowProperties.equalHeights &&
-    mode === 'view' &&
     (childType === 'ShadStat' || (isSdkComponentType(childType) && packRole === 'stat')) &&
     childProperties.card !== false &&
     fitsContentInView(childType, childProperties)

@@ -112,7 +112,6 @@ const WidgetWrapper = memo(
       (state) => fitsContentInView(componentType, state.getResolvedComponent(id, resolveIndex, moduleId)?.properties),
       shallow
     );
-    const isDynamicHeightEnabledInModeView = isDynamicHeightEnabled && mode === 'view';
     // The editor's dynamic-height marker (purple outline and handle): only for widgets whose box follows their content.
     const showsDynamicHeight = useStore(
       (state) => marksDynamicHeight(componentType, state.getResolvedComponent(id, resolveIndex, moduleId)?.properties),
@@ -165,7 +164,6 @@ const WidgetWrapper = memo(
           { alignItems: flexAlignItems, equalHeights: flexEqualHeights },
           componentType,
           state.getResolvedComponent(id, resolveIndex, moduleId)?.properties,
-          mode,
           packRole
         ),
       shallow
@@ -181,7 +179,7 @@ const WidgetWrapper = memo(
       isWidgetActive,
       enabled: isFlexLayout,
       measureWidth: isFlexSubcontainer,
-      dynamicHeight: isDynamicHeightEnabledInModeView,
+      dynamicHeight: isDynamicHeightEnabled,
       temporaryHeight: temporaryLayouts?.height,
       followsContent: boxFollowsContent(componentType),
       // A stretched leaf (a Stat card) is measured as it is drawn, at its line's height: its slot's floor is its drawn
@@ -234,14 +232,15 @@ const WidgetWrapper = memo(
     const layoutContext = indices ?? subContainerIndex;
     const serializedLayoutContext = serializeLayoutContext(layoutContext);
 
-    // In the viewer, a widget that sizes to its content is drawn at height: auto where its box follows that content
-    // (dynamicHeightPolicy.boxFollowsContent), and so is every one inside a List view row.
+    // A widget that sizes to its content is drawn at height: auto where its box follows that content
+    // (dynamicHeightPolicy.boxFollowsContent), and so is every one inside a List view row: in the editor as in the
+    // viewer. Not while hidden: the editor draws it as the strip above, and the room it keeps below is its drawn
+    // height (moduleScope.knownHeight).
+    const boxFollowsItsContent =
+      isDynamicHeightEnabled && visibility && (isTruthyOrZero(subContainerIndex) || boxFollowsContent(componentType));
     const gridOuterStyle = {
       width: gridWidthPx + 'px',
-      height:
-        isDynamicHeightEnabledInModeView && (isTruthyOrZero(subContainerIndex) || boxFollowsContent(componentType))
-          ? 'auto'
-          : gridFinalHeight + 'px',
+      height: boxFollowsItsContent ? 'auto' : gridFinalHeight + 'px',
       transform: `translate(${newLayoutData.left * gridWidth}px, ${temporaryLayouts?.top ?? newLayoutData.top}px)`,
       WebkitFontSmoothing: 'antialiased',
       borderTop: !visibility && mode === 'edit' ? `1px dashed var(--border-accent-strong)` : 'none',
@@ -274,6 +273,16 @@ const WidgetWrapper = memo(
     const configWidgetHeight = isFlexLayout
       ? flexLayout.configWidgetHeight
       : (temporaryLayouts?.height ?? layoutData.height);
+
+    // A selected widget that grows with its content shows its minimum height on its right edge (D11): the height it is
+    // saved at, which its content can draw it taller than. Hidden with the box while it is dragged or resized.
+    const showsMinimumMarker =
+      mode === 'edit' &&
+      isGridLayout &&
+      isWidgetActive &&
+      showsDynamicHeight &&
+      visibility &&
+      layoutData?.height != null;
 
     const isModuleContainer = componentType === 'ModuleContainer';
     const configHandleClassName = cx({
@@ -319,6 +328,8 @@ const WidgetWrapper = memo(
           subcontainer-id={subContainerIndex}
           data-layout-context={serializedLayoutContext}
           data-module-id={moduleId || 'canvas'}
+          // Grid hands a resized box back to React by this (helpers/releaseResizedBox.js).
+          data-follows-content={isGridLayout ? boxFollowsItsContent : undefined}
           style={outerStyle}
           onClickCapture={isModuleViewerWidget && mode === 'edit' ? handleModuleClickCapture : undefined}
           onMouseEnter={() => {
@@ -369,6 +380,15 @@ const WidgetWrapper = memo(
             // The box is stretched to its row's height (an Equal heights row): a widget with a surface fills it.
             boxStretch={isFlexLayout && !!flexLayout.isStretched}
           />
+          {showsMinimumMarker && (
+            <div
+              className="dynamic-height-minimum-marker"
+              data-minimum-marker=""
+              style={{ top: `${layoutData.height}px` }}
+            >
+              <span>Min {layoutData.height}</span>
+            </div>
+          )}
         </div>
       </>
     );

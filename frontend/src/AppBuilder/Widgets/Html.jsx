@@ -1,3 +1,4 @@
+import { isContentSized } from '@/AppBuilder/_helpers/dynamicHeightPolicy';
 import React, { useState, useEffect, useRef } from 'react';
 import cx from 'classnames';
 import Spinner from '@/_ui/Spinner';
@@ -18,7 +19,6 @@ export const Html = function ({
   setExposedVariable,
   setExposedVariables,
   currentLayout,
-  currentMode,
   subContainerIndex,
   componentType,
 }) {
@@ -38,7 +38,7 @@ export const Html = function ({
   };
 
   const isInitialRender = useRef(true);
-  const isDynamicHeightEnabled = properties.dynamicHeight && currentMode === 'view';
+  const isDynamicHeightEnabled = isContentSized(properties.dynamicHeight);
 
   const wrapperRef = useRef(null);
   const contentRef = useRef(null);

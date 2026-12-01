@@ -1,5 +1,6 @@
 import { RIGHT_SIDE_BAR_TAB } from '@/AppBuilder/RightSideBar/rightSidebarConstants';
 import { NO_OF_GRIDS } from '@/AppBuilder/AppCanvas/appCanvasConstants';
+import { drawnLayoutFor, planGroupDrop } from '@/AppBuilder/_stores/dynamicHeight/dropPlan';
 import { debounce } from 'lodash';
 import { createDynamicHeightScheduler } from '../dynamicHeight/scheduler';
 
@@ -97,7 +98,9 @@ export const createGridSlice = (set, get) => {
     moveComponentPosition: (direction) => {
       const { setComponentLayout, currentLayout, getSelectedComponentsDefinition, debouncedIncrementCanvasUpdater } =
         get();
-      let layouts = {};
+      const layouts = {};
+      // The selected widgets that move, by the canvas they are on.
+      const movesByCanvas = new Map();
       const selectedComponents = getSelectedComponentsDefinition();
       selectedComponents.forEach((selectedComponent) => {
         const componentId = selectedComponent?.id;
@@ -125,20 +128,37 @@ export const createGridSlice = (set, get) => {
           return;
         }
 
+        // Inside a container: not past the bottom of its canvas.
         const movedElement = document.getElementById(componentId);
-        const parentElm = movedElement.closest('.real-canvas');
-        if (selectedComponent?.component?.parent && parentElm.scrollHeight < top + movedElement.clientHeight) {
+        const parentElm = movedElement?.closest('.real-canvas');
+        if (selectedComponent?.component?.parent && parentElm?.scrollHeight < top + movedElement.clientHeight) {
           return;
         }
-        layouts = {
-          ...layouts,
-          [componentId]: {
-            top,
-            left,
-          },
-        };
+        layouts[componentId] = { top, left };
+        const canvas = selectedComponent?.component?.parent ?? null;
+        if (!movesByCanvas.has(canvas)) movesByCanvas.set(canvas, []);
+        movesByCanvas.get(canvas).push({
+          id: componentId,
+          left,
+          width,
+          // One row or column from where it is drawn.
+          visibleTop:
+            (drawnLayoutFor(get(), componentId)?.top ?? top) + (top - selectedComponent.layouts[currentLayout].top),
+        });
       });
-      setComponentLayout(layouts);
+
+      // Moved as a drag of the same widgets is (dynamicHeight/dropPlan.js): saved at the tops behind where they are
+      // drawn, at the heights they are drawn at (D2), the rest kept where drawn (D4).
+      let keepInPlace;
+      movesByCanvas.forEach((widgets, canvas) => {
+        const plan = planGroupDrop(get(), { parent: canvas, widgets });
+        if (!plan) return;
+        Object.entries(plan.layouts).forEach(([id, { top, height }]) => {
+          layouts[id] = { ...layouts[id], top, height };
+        });
+        keepInPlace = { ...keepInPlace, ...plan.keepInPlace };
+      });
+      setComponentLayout(layouts, undefined, undefined, { keepInPlace });
       debouncedIncrementCanvasUpdater();
     },
     setLastCanvasIdClick: (id) => set(() => ({ lastCanvasIdClick: id })),

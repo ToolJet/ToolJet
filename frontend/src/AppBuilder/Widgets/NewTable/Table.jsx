@@ -1,3 +1,4 @@
+import { isContentSized } from '@/AppBuilder/_helpers/dynamicHeightPolicy';
 import React, { useEffect, useMemo, memo, useRef, useState } from 'react';
 // eslint-disable-next-line import/no-unresolved
 import { diff } from 'deep-object-diff';
@@ -31,7 +32,6 @@ const Table = memo(
     setExposedVariable,
     setExposedVariables,
     currentLayout,
-    currentMode,
     subContainerIndex,
     componentType,
   }) => {
@@ -110,7 +110,7 @@ const Table = memo(
     const data =
       restOfProperties.dataSourceSelector === 'rawJson' ? restOfProperties.data : restOfProperties.dataSourceSelector;
 
-    const isDynamicHeightEnabled = properties.dynamicHeight && currentMode === 'view';
+    const isDynamicHeightEnabled = isContentSized(properties.dynamicHeight);
 
     const firstRowOfTable = useMemo(() => {
       if (!Array.isArray(data) || data.length === 0 || isEmpty(data[0])) return undefined;

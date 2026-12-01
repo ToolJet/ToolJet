@@ -581,19 +581,23 @@ describe('KeyValuePair: loading, disabled, and visibility states', () => {
     expect(document.getElementById(`${ID}-name`)).toBeNull();
   });
 
-  test('[KeyValuePair-STATE-004] dynamicHeight only engages when currentMode is view', async () => {
-    widget.render({ properties: { dynamicHeight: binding('{{true}}') }, currentMode: 'view' });
+  test.each(['edit', 'view'])(
+    '[KeyValuePair-STATE-004] dynamic height engages whenever the property is true, in either mode, and not when it is false (%s mode)',
+    async (currentMode) => {
+      // Break this catches: restoring the `currentMode === 'view'` gate on KeyValuePair's Dynamic height
+      // leaves the editor-canvas copy scrolling inside its authored box instead of growing to fit.
+      widget.render({ properties: { dynamicHeight: binding('{{true}}') }, currentMode });
 
-    await waitFor(() => expect(rows()).toHaveLength(2));
-    expect(document.querySelector('.key-value-pair-content')).toHaveStyle({ overflowY: 'hidden' });
-  });
+      await waitFor(() => expect(rows()).toHaveLength(2));
+      expect(document.querySelector('.key-value-pair-content')).toHaveStyle({ overflowY: 'hidden' });
+      expect(container()).toHaveClass(`dynamic-${ID}`);
 
-  test('[KeyValuePair-STATE-004] dynamicHeight stays disengaged in edit mode even when the property is true', async () => {
-    widget.render({ properties: { dynamicHeight: binding('{{true}}') }, currentMode: 'edit' });
+      await widget.session.store.act(() => widget.setComponentProperty(ID, 'dynamicHeight', '{{false}}', 'properties'));
 
-    await waitFor(() => expect(rows()).toHaveLength(2));
-    expect(document.querySelector('.key-value-pair-content')).toHaveStyle({ overflowY: 'auto' });
-  });
+      await waitFor(() => expect(document.querySelector('.key-value-pair-content')).toHaveStyle({ overflowY: 'auto' }));
+      expect(container()).not.toHaveClass(`dynamic-${ID}`);
+    }
+  );
 });
 
 describe('KeyValuePair: CSA actions', () => {

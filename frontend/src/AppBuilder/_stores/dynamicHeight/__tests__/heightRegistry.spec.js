@@ -40,6 +40,9 @@ const widget = (key, extra = {}) => ({ key, id: key, contextIndices: null, modul
 describe('dynamic height: height registry', () => {
   let reports;
   let registry;
+  let frames;
+  // Runs the frames the registry asked for, as the browser does before its next paint.
+  const nextFrame = () => frames.splice(0).forEach((callback) => callback());
   // The registry's current observer: a new one is made once the last widget was let go (REG-017).
   const observer = () => FakeResizeObserver.instances.at(-1);
   const reportSizes = (...sizes) => observer().report(sizes);
@@ -47,9 +50,11 @@ describe('dynamic height: height registry', () => {
   beforeEach(() => {
     FakeResizeObserver.instances = [];
     reports = [];
+    frames = [];
     registry = createHeightRegistry({
       report: (changes) => reports.push(changes),
       ResizeObserver: FakeResizeObserver,
+      requestFrame: (callback) => frames.push(callback),
     });
   });
 
@@ -240,5 +245,84 @@ describe('dynamic height: height registry', () => {
     registry.observe(element, widget('a'));
     registry.unobserve(element);
     expect(observer().disconnected).toBe(true);
+  });
+
+  describe('whole grid rows (D9)', () => {
+    // A widget's canvas box with its `.canvas-component` and the widget's own root, where the fill is drawn.
+    const canvasBox = () => {
+      const box = document.createElement('div');
+      const canvasComponent = document.createElement('div');
+      canvasComponent.className = 'canvas-component';
+      const root = document.createElement('div');
+      canvasComponent.appendChild(root);
+      box.appendChild(canvasComponent);
+      document.body.appendChild(box);
+      return { box, root };
+    };
+    const heights = () => reports.map((batch) => batch.map(({ height }) => height));
+
+    it('[DynamicHeight-REG-019] fills a widget’s box to the next grid row, and reports its content height', () => {
+      const { box, root } = canvasBox();
+      registry.observe(box, widget('a'));
+      reportSizes([box, 137]);
+      nextFrame();
+      expect(root.style.paddingBottom).toBe('3px');
+      // The box grew by its fill: the content did not change, so nothing is reported.
+      reportSizes([box, 140]);
+      // The content grows to 147: the box is 150 with the fill still drawn.
+      reportSizes([box, 150]);
+      expect(heights()).toEqual([[137], [147]]);
+    });
+
+    it('[DynamicHeight-REG-020] still sees a widget shrink inside its filled box', () => {
+      const { box } = canvasBox();
+      registry.observe(box, widget('a'));
+      reportSizes([box, 147]);
+      nextFrame();
+      reportSizes([box, 150]);
+      // The content shrinks to 121 under the 3px fill.
+      reportSizes([box, 124]);
+      expect(heights()).toEqual([[147], [121]]);
+    });
+
+    it('[DynamicHeight-REG-021] keeps the fill on the root once the box was resized by it', () => {
+      const { box, root } = canvasBox();
+      registry.observe(box, widget('a'));
+      reportSizes([box, 137]);
+      nextFrame();
+      reportSizes([box, 140]);
+      nextFrame();
+      expect(root.style.paddingBottom).toBe('3px');
+      expect(box.style.paddingBottom).toBe('');
+    });
+
+    it('[DynamicHeight-REG-022] draws no fill for a frozen widget, and takes it away from one no longer watched', () => {
+      const { box, root } = canvasBox();
+      registry.observe(box, widget('a'));
+      registry.setFrozen('a', true);
+      reportSizes([box, 137]);
+      nextFrame();
+      expect(root.style.paddingBottom).toBe('');
+
+      registry.setFrozen('a', false);
+      reportSizes([box, 147]);
+      nextFrame();
+      expect(root.style.paddingBottom).toBe('3px');
+      registry.unobserve(box);
+      expect(root.style.paddingBottom).toBe('');
+    });
+
+    it('[DynamicHeight-REG-023] takes the fill away from a widget that is no longer drawn', () => {
+      const { box, root } = canvasBox();
+      registry.observe(box, widget('a'));
+      reportSizes([box, 137]);
+      nextFrame();
+      reportSizes([box, 140]);
+      // Hidden in the editor: a 0px box with its 1px strip.
+      reportSizes([box, 1]);
+      nextFrame();
+      expect(root.style.paddingBottom).toBe('');
+      expect(heights()).toEqual([[137]]);
+    });
   });
 });

@@ -1,4 +1,5 @@
 /* eslint-disable import/no-unresolved */
+import { isContentSized } from '@/AppBuilder/_helpers/dynamicHeightPolicy';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import Loader from '@/ToolJetUI/Loader/Loader';
 import CodeMirror, { EditorView } from '@uiw/react-codemirror';
@@ -53,7 +54,7 @@ export const JSONEditor = function JSONEditor(props) {
   const setActiveRightSideBarTab = useStore((state) => state.setActiveRightSideBarTab, shallow);
 
   // ===== STATE MANAGEMENT =====
-  const isDynamicHeightEnabled = properties.dynamicHeight && currentMode === 'view';
+  const isDynamicHeightEnabled = isContentSized(properties.dynamicHeight);
   const [exposedVariablesTemporaryState, setExposedVariablesTemporaryState] = useState({
     isLoading: loadingState,
     isVisible: visibility,

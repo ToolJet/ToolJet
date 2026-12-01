@@ -35,18 +35,18 @@ describe('which children an Equal heights row stretches to the line', () => {
   const equal = { equalHeights: true };
 
   it('stretches a FlexContainer child when the row is Equal heights or its Align is Stretch', () => {
-    expect(stretchesInRow(equal, 'FlexContainer', {}, 'edit')).toBe(true);
-    expect(stretchesInRow({ alignItems: 'stretch' }, 'FlexContainer', {}, 'view')).toBe(true);
-    expect(stretchesInRow({}, 'FlexContainer', {}, 'view')).toBe(false);
+    expect(stretchesInRow(equal, 'FlexContainer', {})).toBe(true);
+    expect(stretchesInRow({ alignItems: 'stretch' }, 'FlexContainer', {})).toBe(true);
+    expect(stretchesInRow({}, 'FlexContainer', {})).toBe(false);
   });
 
-  it('stretches a Stat card that fits its content, in the viewer only', () => {
-    expect(stretchesInRow(equal, 'ShadStat', {}, 'view')).toBe(true);
-    expect(stretchesInRow(equal, 'ShadStat', {}, 'edit')).toBe(false);
-    expect(stretchesInRow({}, 'ShadStat', {}, 'view')).toBe(false);
+  it('stretches a Stat card that fits its content, in the editor as in the viewer', () => {
+    // Dynamic height is live in the editor (Phase C1): a Stat card stretches there too.
+    expect(stretchesInRow(equal, 'ShadStat', {})).toBe(true);
+    expect(stretchesInRow({}, 'ShadStat', {})).toBe(false);
     // Without its card there is no surface to fill, and a fixed-height Stat keeps its height.
-    expect(stretchesInRow(equal, 'ShadStat', { card: false }, 'view')).toBe(false);
-    expect(stretchesInRow(equal, 'ShadStat', { dynamicHeight: false }, 'view')).toBe(false);
+    expect(stretchesInRow(equal, 'ShadStat', { card: false })).toBe(false);
+    expect(stretchesInRow(equal, 'ShadStat', { dynamicHeight: false })).toBe(false);
   });
 
   it.each(['LibraryComponent', 'PackComponent'])(
@@ -54,23 +54,23 @@ describe('which children an Equal heights row stretches to the line', () => {
     (type) => {
       // Break this catches: a shipped pack's Stat (PackComponent) left short in an Equal heights row.
       const fits = { dynamicHeight: true };
-      expect(stretchesInRow(equal, type, fits, 'view', 'stat')).toBe(true);
-      expect(stretchesInRow(equal, type, { ...fits, card: false }, 'view', 'stat')).toBe(false);
-      expect(stretchesInRow(equal, type, fits, 'view', 'button')).toBe(false);
+      expect(stretchesInRow(equal, type, fits, 'stat')).toBe(true);
+      expect(stretchesInRow(equal, type, { ...fits, card: false }, 'stat')).toBe(false);
+      expect(stretchesInRow(equal, type, fits, 'button')).toBe(false);
     }
   );
 
   it('keeps the original custom-component cases', () => {
     const fits = { dynamicHeight: true };
-    expect(stretchesInRow(equal, 'LibraryComponent', fits, 'view', 'stat')).toBe(true);
-    expect(stretchesInRow(equal, 'LibraryComponent', { ...fits, card: false }, 'view', 'stat')).toBe(false);
-    expect(stretchesInRow(equal, 'LibraryComponent', fits, 'view', 'button')).toBe(false);
-    expect(stretchesInRow(equal, 'LibraryComponent', fits, 'view')).toBe(false);
+    expect(stretchesInRow(equal, 'LibraryComponent', fits, 'stat')).toBe(true);
+    expect(stretchesInRow(equal, 'LibraryComponent', { ...fits, card: false }, 'stat')).toBe(false);
+    expect(stretchesInRow(equal, 'LibraryComponent', fits, 'button')).toBe(false);
+    expect(stretchesInRow(equal, 'LibraryComponent', fits)).toBe(false);
   });
 
   it('leaves other widgets at their own height, so the row keeps its Align (a heading beside a button)', () => {
-    expect(stretchesInRow(equal, 'ShadHeading', {}, 'view')).toBe(false);
-    expect(stretchesInRow(equal, 'Button', { dynamicHeight: true }, 'view')).toBe(false);
+    expect(stretchesInRow(equal, 'ShadHeading', {})).toBe(false);
+    expect(stretchesInRow(equal, 'Button', { dynamicHeight: true })).toBe(false);
   });
 });
 

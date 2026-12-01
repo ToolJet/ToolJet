@@ -1,5 +1,6 @@
 import { fitsContentInView } from '@/AppBuilder/_helpers/dynamicHeightPolicy';
 import { heightContractOf } from './contracts';
+import { roundUpToGridRow } from './gridRowFill';
 import { listviewRowCount } from './listviewHeight';
 import { resolveWidgetVisibility } from './visibility';
 
@@ -70,6 +71,9 @@ export const createModuleScope = (state, moduleId, currentLayout) => {
   const getResolvedComponent = bindModuleAwareGetResolvedComponent(state.getResolvedComponent, typeOf, moduleId);
   const getExposed = (id, contextIndices, property) =>
     state.getExposedPropertyForAdditionalActions(id, contextIndices, property, moduleId);
+
+  // Whether the module is shown in the editor, which draws a hidden widget (knownHeight).
+  const isEdited = state.modeStore?.modules?.[moduleId]?.currentMode === 'edit';
 
   const savedHeights = new Map();
   const depths = new Map();
@@ -172,8 +176,9 @@ export const createModuleScope = (state, moduleId, currentLayout) => {
       getExposedPropertyForAdditionalActions: getExposed,
     });
 
+  // Collapse when hidden is not built in the editor yet: there a hidden widget keeps its room (knownHeight).
   const isCollapsible = (id, contextIndices) =>
-    getResolvedComponent(id, contextIndices)?.properties?.collapseWhenHidden === true;
+    !isEdited && getResolvedComponent(id, contextIndices)?.properties?.collapseWhenHidden === true;
 
   const isJsonSchemaForm = (id) => {
     const generateFormFrom = components[id]?.component?.definition?.properties?.generateFormFrom?.value;
@@ -191,10 +196,18 @@ export const createModuleScope = (state, moduleId, currentLayout) => {
   // FlexContainer card or row), plus an Accordion following being opened and
   // closed. Any other rule would place it at one height while it is drawn at
   // another.
+  //
+  // A hidden widget in the editor is drawn as a thin strip, and keeps the room
+  // it was drawn with whatever its content (decision D7). The viewer does not
+  // draw it, and keeps the room it last took. Visibility is only read for a
+  // widget that would otherwise keep its rendered height.
   const knownHeight = (id, contextIndices, renderedLayout) => {
     const properties = getResolvedComponent(id, contextIndices)?.properties;
     const sizesToContent = fitsContentInView(typeOf(id), properties) || contractOf(id)?.followsExpansion === true;
-    return sizesToContent && renderedLayout?.height > 0 ? renderedLayout.height : savedHeight(id);
+    if (!sizesToContent || !(renderedLayout?.height > 0)) return savedHeight(id);
+    if (isEdited && !isVisible(id, contextIndices)) return savedHeight(id);
+    // Content decides it, so it takes whole grid rows (D9): its box is filled to match (gridRowFill.js).
+    return roundUpToGridRow(renderedLayout.height);
   };
 
   return {

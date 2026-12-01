@@ -40,9 +40,15 @@ const isEmpty = (object) => {
   return true;
 };
 
-// Dynamic height runs only in the viewer for now (released apps, preview): a module being edited keeps its saved
-// layout until the editor gets dynamic height (Phase C of the plan). Read from a store snapshot, as below.
+// Whether a module is shown in the editor, read from a store snapshot (as below). The editor places some widgets by
+// its own rules (moduleScope: a hidden widget, Collapse when hidden), so a module is placed whole when it switches.
 const isEdited = (state, moduleId) => state.modeStore?.modules?.[moduleId]?.currentMode === 'edit';
+
+// Whether the designer is dragging or resizing a widget, or a group of them. Passes wait until it is let go: the
+// editor draws what the pointer does, and a widget dragged over others would otherwise be chased by them, and one being
+// resized reports every size it passes through. The selection outline waits too (useOutlinesFollowPlacement).
+export const isMidGesture = (state) =>
+  !!(state.draggingComponentId || state.resizingComponentId || state.isGroupDragging || state.isGroupResizing);
 
 // The components of the page a module shows, read from a store snapshot (the store's own getter reads the live
 // state, so it cannot look at the previous one).
@@ -85,11 +91,15 @@ export const createDynamicHeightScheduler = (options) => {
    * Asks for a widget to be sized again on the next frame: with `height` when the browser measured it. Asked about
    * twice in one frame, it is solved once, with the latest height known.
    *
+   * Without a height, a watched widget is sized at the height last measured for it. The browser reports a size only
+   * when it changes, so a widget drawn again at its last size reports nothing: one shown again in the editor, placed
+   * at its drawn height while it was hidden (moduleScope.knownHeight), would otherwise keep that height.
+   *
    * @param {{id: string, contextIndices?: Array<number>|null, moduleId?: string, height?: number}} change
    */
   const scheduleDynamicHeight = ({ id, contextIndices = null, moduleId = 'canvas', height }) => {
     const key = getDynamicLayoutKey(id, contextIndices, '', moduleId);
-    const latestHeight = height ?? pendingChanges.get(key)?.height;
+    const latestHeight = height ?? pendingChanges.get(key)?.height ?? registry.measuredHeight(key);
     pendingChanges.set(key, { id, contextIndices, moduleId, height: latestHeight });
     requestFlush();
   };
@@ -129,6 +139,8 @@ export const createDynamicHeightScheduler = (options) => {
    */
   const flush = () => {
     if (pendingChanges.size === 0 && pendingModules.size === 0) return;
+    // Kept pending until the gesture ends (watchSavedLayouts asks for a frame then).
+    if (isMidGesture(getState())) return;
     if (pendingModules.size > 0) addMeasuredHeights();
     // Taken before the pass runs: a pass that throws (outside production) must not leave them to be run again, and
     // whatever the pass schedules (a retry) goes to the next frame.
@@ -167,8 +179,9 @@ export const createDynamicHeightScheduler = (options) => {
    * move, an add, a delete, a page switch or a layout switch needs.
    *
    * Every module is solved again when the layout switches, or when the rendered layouts are cleared (the store does
-   * on a layout or page switch, and after changing which components show on mobile). A module being edited is left
-   * alone, and placed whole once it is shown in the viewer (preview).
+   * on a layout or page switch, and after changing which components show on mobile). A module is also placed whole
+   * when it moves between the editor and the viewer (preview), whose rules differ. Work held during a drag or resize
+   * runs once it is let go.
    *
    * Runs on every store update, so it does no more than a few comparisons unless one of those changed. A property
    * edit also gives a module new components, and it can change heights too (Row height, Dynamic height itself).
@@ -180,13 +193,15 @@ export const createDynamicHeightScheduler = (options) => {
       isEmpty(state.temporaryLayouts) &&
       !isEmpty(previous.temporaryLayouts);
     const modesChanged = state.modeStore !== previous.modeStore;
+    if (isMidGesture(previous) && !isMidGesture(state) && (pendingChanges.size > 0 || pendingModules.size > 0)) {
+      requestFlush();
+    }
     if (!layoutSwitched && !renderedLayoutsCleared && !modesChanged && state.modules === previous.modules) return;
 
     for (const moduleId of Object.keys(state.modules ?? {})) {
-      if (isEdited(state, moduleId)) continue;
       const savedLayoutChanged = shownPageComponents(state, moduleId) !== shownPageComponents(previous, moduleId);
-      const shownInViewer = isEdited(previous, moduleId);
-      if (layoutSwitched || renderedLayoutsCleared || savedLayoutChanged || shownInViewer) scheduleFullSolve(moduleId);
+      const modeSwitched = isEdited(state, moduleId) !== isEdited(previous, moduleId);
+      if (layoutSwitched || renderedLayoutsCleared || savedLayoutChanged || modeSwitched) scheduleFullSolve(moduleId);
     }
   };
 

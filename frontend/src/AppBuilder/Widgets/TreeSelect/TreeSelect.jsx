@@ -1,3 +1,4 @@
+import { isContentSized } from '@/AppBuilder/_helpers/dynamicHeightPolicy';
 import React, { useRef, useId } from 'react';
 // eslint-disable-next-line import/no-unresolved
 import CheckboxTree from 'react-checkbox-tree';
@@ -33,7 +34,6 @@ const TreeSelect = ({
   id,
   width,
   currentLayout,
-  currentMode,
   subContainerIndex,
   validate,
   validation,
@@ -70,7 +70,7 @@ const TreeSelect = ({
   const containerRef = useRef(null);
   const reactId = useId();
   const inputId = `component-${reactId}`;
-  const isDynamicHeightEnabled = dynamicHeight && currentMode === 'view';
+  const isDynamicHeightEnabled = isContentSized(dynamicHeight);
 
   const defaultAlignment = alignment === 'side' || alignment === 'top' ? alignment : 'side';
   const _width = getLabelWidthOfInput('ofComponent', labelWidth);
