@@ -93,6 +93,34 @@ describe('TJDB after a multi-environment licence lapse', () => {
     expect(production.querySelector(UPGRADE_ICON)).not.toBeInTheDocument();
   });
 
+  test('should hide an admin-disabled environment from the switcher of a licensed workspace', async () => {
+    const licensedEnvironments = [
+      { ...LAPSED_DEVELOPMENT, enabled: true, allow_edit: true },
+      LAPSED_STAGING,
+      { ...PRODUCTION, allow_edit: false },
+    ];
+    serveLapsedLicence();
+    act(() => {
+      useLicenseStore.setState({
+        featureAccess: { multiEnvironment: true, licenseStatus: { isExpired: false, isLicenseValid: true } },
+        featuresLoaded: true,
+      });
+      useTjdbStore.setState({ environments: licensedEnvironments, selectedEnvironment: licensedEnvironments[0] });
+    });
+
+    render(
+      <TooljetDatabaseContext.Provider
+        value={{ organizationId: 'org-1', tables: [], setTables: () => {}, selectedTable: {} }}
+      >
+        <EnvironmentSwitcher />
+      </TooljetDatabaseContext.Provider>
+    );
+    await userEvent.click(screen.getByRole('button', { name: /development/i }));
+
+    expect(await screen.findByRole('button', { name: /production/i })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: /staging/i })).not.toBeInTheDocument();
+  });
+
   test('should list only enabled environments in the CSV export picker', async () => {
     const csvRequests = [];
     serveLapsedLicence();

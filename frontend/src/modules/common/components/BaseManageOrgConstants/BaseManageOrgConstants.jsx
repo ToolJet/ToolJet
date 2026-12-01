@@ -293,6 +293,7 @@ const BaseManageOrgConstants = ({
     setEnvironments(orgEnvironments?.environments);
     const currentEnvironment = getCurrentEnvironment(orgEnvironments);
     updateActiveEnvironmentTab(currentEnvironment, orgConstants?.constants);
+    if (sidebarNavTab && currentEnvironment?.name) updateSidebarNAV(capitalize(currentEnvironment.name));
 
     setIsLoading(false);
     setSelectedConstant(null);

@@ -7,14 +7,18 @@ import { TooljetDatabaseContext } from '../context';
 import { tooljetDatabaseService } from '@/_services';
 import { useTjdbStore, useTjdbActions } from '../_stores/tjdbStore';
 import { useLicenseStore } from '@/_stores/licenseStore';
-import { isMultiEnvLicenseInvalid, getMultiEnvLicenseLockMessage } from '@/_helpers/multiEnvLicense';
+import {
+  isMultiEnvLicenseInvalid,
+  isMultiEnvLicensed,
+  getMultiEnvLicenseLockMessage,
+} from '@/_helpers/multiEnvLicense';
 import SolidIcon from '@/_ui/Icon/SolidIcons';
 import { ToolTip } from '@/_components/ToolTip';
 import './styles.scss';
 import { History } from 'lucide-react';
 import MigrationHistoryDrawer from '../Drawers/MigrationHistoryDrawer';
 import { envHasRelation, formatMigrationNumber, isEnvironmentLocked, TABLE_ABSENT_TOOLTIP } from '../constants';
-import { isEditableEnvironment } from '@/_helpers/environmentAccess';
+import { isEditableEnvironment, getListedEnvironments } from '@/_helpers/environmentAccess';
 
 /**
  * Per-environment status for the currently open table, derived from two backend shapes:
@@ -98,7 +102,8 @@ const EnvironmentSwitcher = () => {
     // it must not recreate the callback identity.
   }, [fetchTableMigrations, migrationsVersion]);
 
-  if (environments.length <= 1 || !selectedEnvironment) return null;
+  const listedEnvironments = getListedEnvironments(environments, isMultiEnvLicensed(featureAccess));
+  if (listedEnvironments.length <= 1 || !selectedEnvironment) return null;
 
   const hasTableContext = !!selectedTable?.id;
   // A workspace with no tables has nothing to switch between. Only on the editable environment though: Create
@@ -172,7 +177,7 @@ const EnvironmentSwitcher = () => {
         {(overlayProps) => (
           <Popover {...overlayProps} className="tjdb-environment-switcher__popover">
             <Popover.Body>
-              {environments.map((environment) => {
+              {listedEnvironments.map((environment) => {
                 const isSelected = environment.id === selectedEnvironment.id;
                 const status = statusFor(environment);
                 const locked = !isSelected && isEnvironmentLocked(environment, isMultiEnvLicenseInvalid(featureAccess));
