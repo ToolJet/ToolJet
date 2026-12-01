@@ -35,7 +35,8 @@ import { dataSourceColumns, getDataSourceRowId } from './columns';
 import { useDataSourcePinReorder } from './hooks/useDataSourcePinReorder';
 import { useDataSourceRowSelection } from './hooks/useDataSourceRowSelection';
 import { countPageRowsOfKind, getSelectedKind } from './selection';
-import AddNewMenu from './components/AddNewMenu';
+import AddFolderButton from './components/AddFolderButton';
+import AddNewDataSourceButton from './components/AddNewDataSourceButton';
 import DataSourceSelectionBar from './components/DataSourceSelectionBar';
 import Dialogs from './Dialogs';
 import FolderChildren from './FolderChildren';
@@ -163,11 +164,8 @@ export default function DataSourceList({ darkMode, switchDarkMode }: TDataSource
           description="Connect, organize, and manage the data sources in your workspace."
           actions={
             <>
-              {hasItems && (
-                <>
-                  <AddNewMenu />
-                </>
-              )}
+              {hasItems && <AddNewDataSourceButton />}
+              <AddFolderButton />
             </>
           }
         />
@@ -258,7 +256,7 @@ export default function DataSourceList({ darkMode, switchDarkMode }: TDataSource
               icon={<Database size={20} />}
               classes={{ description: 'tw-whitespace-pre-line' }}
             >
-              <AddNewMenu />
+              <AddNewDataSourceButton />
             </EmptyState>
           </>
         )}

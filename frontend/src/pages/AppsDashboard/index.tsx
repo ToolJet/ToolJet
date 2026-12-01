@@ -20,7 +20,8 @@ import PageHeader from '@/pages/components/PageHeader';
 import WorkspaceLockedBanner from '@/_ui/WorkspaceLockedBanner';
 
 import { NoAppsExist } from './components/EmptyStates';
-import AddNewMenu from './components/AddNewMenu';
+import AddFolderButton from './components/AddFolderButton';
+import AddNewAppButton from './components/AddNewAppButton';
 import BuildWithAIButton from './components/BuildWithAIButton';
 import MoreActionsMenu from './components/MoreActionsMenu';
 import ViewTabs from './components/ViewTabs';
@@ -164,11 +165,12 @@ export default function AppsDashboard({ appType }: IAppsDashboardProps) {
             <>
               {hasItems && (
                 <>
-                  <AddNewMenu appType={appType} />
+                  <AddNewAppButton appType={appType} />
                   <BuildWithAIButton appType={appType} data-cy="page-header-build-with-ai" />
                 </>
               )}
 
+              <AddFolderButton appType={appType} />
               <MoreActionsMenu appType={appType} />
             </>
           }
@@ -181,7 +183,7 @@ export default function AppsDashboard({ appType }: IAppsDashboardProps) {
             <Separator className="tw-mx-[4.375rem] tw-w-auto" />
 
             <NoAppsExist {...staticContentMappingByAppType[appType].emptyState}>
-              <AddNewMenu appType={appType} />
+              <AddNewAppButton appType={appType} />
               <BuildWithAIButton appType={appType} data-cy="no-apps-build-with-ai" />
             </NoAppsExist>
           </>
