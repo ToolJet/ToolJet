@@ -1619,6 +1619,9 @@ export const createQueryPanelSlice = (set, get) => ({
               logInfo: function (log) {
                 return actions.logInfo.call(actions, log, true);
               },
+              logWarning: function (log) {
+                return actions.logWarning.call(actions, log, true);
+              },
               log: function (log) {
                 return actions.log.call(actions, log, true);
               },
