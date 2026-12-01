@@ -66,10 +66,12 @@
 
 	.env-modal-footer {
 		border-top: 1px solid var(--slate5);
-		height: 72px;
+		min-height: 72px;
 		display: flex;
 		align-items: center;
 		padding-bottom: 0px;
+		// A long primary label wraps onto a second row inside the dialog instead of spilling out of it.
+		row-gap: 8px;
 	}
 
 	.env-confirm-dialogue-body {
@@ -346,10 +348,37 @@
     font-weight: 500;
   }
 
+  &__list {
+    margin: 4px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__row {
+    display: flex;
+    flex-direction: column;
+    padding: 4px 0;
+  }
+
+  &__name {
+    font-family: var(--font-mono, monospace);
+    word-break: break-word;
+  }
+
+  &__hint {
+    color: var(--text-placeholder, var(--slate11));
+  }
+
   &__names {
     margin-top: 2px;
     font-family: var(--font-mono, monospace);
     word-break: break-word;
+  }
+
+  &__action {
+    display: flex;
+    margin: 8px 0 0 auto;
+    white-space: nowrap;
   }
 
   &__help {

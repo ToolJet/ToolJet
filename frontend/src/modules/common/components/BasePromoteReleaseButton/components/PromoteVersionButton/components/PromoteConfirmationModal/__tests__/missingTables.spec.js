@@ -1,4 +1,11 @@
-import { missingTablesFrom, promoteErrorMessage, promoteTablesOneUp, tableCycles } from '../missingTables';
+import {
+  missingTablesFrom,
+  missingTablesHelp,
+  promoteErrorMessage,
+  promoteTablesOneUp,
+  promoteWithAppOneUp,
+  tableCycles,
+} from '../missingTables';
 
 describe('promote blocked on tables the target environment does not have', () => {
   const blocked = {
@@ -85,5 +92,70 @@ describe('tableCycles', () => {
       ])
     ).toEqual([]);
     expect(tableCycles([])).toEqual([]);
+  });
+});
+
+describe('missingTablesHelp', () => {
+  it('says the app reads the tables when it queries every one of them', () => {
+    expect(missingTablesHelp([{ name: 'A' }, { name: 'B', needed_by_app: true }])).toBe('The app reads them there.');
+  });
+
+  it('describes a table the app does not query as needed by other tables', () => {
+    expect(
+      missingTablesHelp([
+        { name: 'B', needed_by_app: false },
+        { name: 'A', needed_by_app: true },
+      ])
+    ).toBe('The app reads the rest there; B is needed by other tables.');
+  });
+
+  it('does not claim the app reads tables that are only parents', () => {
+    expect(
+      missingTablesHelp([
+        { name: 'B', needed_by_app: false },
+        { name: 'C', needed_by_app: false },
+      ])
+    ).toBe('B, C are needed by other tables.');
+  });
+});
+
+describe('promoteWithAppOneUp', () => {
+  const module = { id: 'm-1', name: 'billing', version_id: 'mv-1', tables: [{ id: 't-1', name: 'invoices' }] };
+
+  it('promotes each module after its tables, then the app tables, a shared table once', async () => {
+    const order = [];
+    const deps = {
+      promoteTable: jest.fn(async (_org, id) => order.push(`table:${id}`)),
+      promoteVersion: jest.fn(async (id) => order.push(`module:${id}`)),
+    };
+    const failed = await promoteWithAppOneUp(
+      deps,
+      'org-1',
+      {
+        modules: [module],
+        tables: [
+          { id: 't-1', name: 'invoices' },
+          { id: 't-2', name: 'orders' },
+        ],
+      },
+      'env-dev'
+    );
+    expect(failed).toBeNull();
+    expect(order).toEqual(['table:t-1', 'module:m-1', 'table:t-2']);
+  });
+
+  it('stops at a module that fails and names it', async () => {
+    const deps = {
+      promoteTable: jest.fn().mockResolvedValue({}),
+      promoteVersion: jest.fn().mockRejectedValue({ error: 'Not allowed' }),
+    };
+    const failed = await promoteWithAppOneUp(
+      deps,
+      'org-1',
+      { modules: [module], tables: [{ id: 't-2', name: 'orders' }] },
+      'env-dev'
+    );
+    expect(failed).toEqual({ name: 'billing', reason: 'Not allowed' });
+    expect(deps.promoteTable).not.toHaveBeenCalledWith('org-1', 't-2', 'env-dev');
   });
 });

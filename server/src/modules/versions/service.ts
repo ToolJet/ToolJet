@@ -1,5 +1,5 @@
 import { App } from '@entities/app.entity';
-import { BadRequestException, Injectable, NotAcceptableException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotAcceptableException, NotFoundException } from '@nestjs/common';
 import { APP_TYPES } from '@modules/apps/constants';
 import { VersionRepository } from './repository';
 import { AppVersion, AppVersionStatus, AppVersionType } from '@entities/app_version.entity';
@@ -20,7 +20,7 @@ import { VIEWER_LICENSE_FIELDS } from '@modules/apps/app-data-revision';
 import { LICENSE_FIELD } from '@modules/licensing/constants';
 import { OrganizationThemesUtilService } from '@modules/organization-themes/util.service';
 import { AppVersionUpdateDto } from '@dto/app-version-update.dto';
-import { VersionUtilService, promotableTablesPayload } from './util.service';
+import { VersionUtilService, promotableTablesPayload, ModuleToPromote, BlockedModule } from './util.service';
 import { listModuleVersions, resolveModuleRef } from './module-ref.util';
 import { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
 import { AppEnvironment } from '@entities/app_environments.entity';
@@ -41,6 +41,8 @@ import { Inject, Optional } from '@nestjs/common';
 import { CodeModeSourceService } from '@modules/code-mode-source/service';
 import { draftVersionName } from './helpers/draft-version-name.helper';
 import { camelizeEditingVersion } from './helpers/camelize-editing-version.helper';
+
+const logger = new Logger('VersionService');
 
 @Injectable()
 export class VersionService implements IVersionService {
@@ -530,8 +532,21 @@ export class VersionService implements IVersionService {
     return;
   }
 
-  // Read-only: the ToolJet Database tables the version uses that the next environment does not have yet,
-  // so the promote dialog can offer to promote them before the first click.
+  // The modules that move with the app when it is promoted, and the ones that stop it. Modules and their
+  // per-module permissions are enterprise: the enterprise service overrides this.
+  protected async modulesToPromoteWithApp(
+    _app: App,
+    _user: User,
+    _versionId: string,
+    _targetPriority: number,
+    _manager: EntityManager
+  ): Promise<{ promotable: ModuleToPromote[]; blocked: BlockedModule[] }> {
+    return { promotable: [], blocked: [] };
+  }
+
+  // Read-only: what promoting this version takes along, so the promote dialog can list it and offer to promote it
+  // before the first click: the ToolJet Database tables the version uses that the next environment does not have
+  // yet, and the modules it embeds (with the tables those read). `blocked_modules` stop the promote.
   async missingTablesForPromote(app: App, user: User) {
     const version = app.appVersions[0];
     return dbTransactionWrap(async (manager: EntityManager) => {
@@ -542,18 +557,45 @@ export class VersionService implements IVersionService {
           where: { priority: MoreThan(currentEnvironment.priority), organizationId: user.organizationId },
           order: { priority: 'ASC' },
         }));
-      if (!nextEnvironment) return { tables: [] };
-      const { promotable } = await this.versionsUtilService.findTablesMissingInEnvironment(
-        app.id,
-        version.id,
-        nextEnvironment.id,
-        currentEnvironment.id,
-        user.organizationId,
-        manager
-      );
+      if (!nextEnvironment) return { tables: [], modules: [], blocked_modules: [] };
+
+      const missingTablesOf = async (appId: string, versionId: string) =>
+        promotableTablesPayload(
+          (
+            await this.versionsUtilService.findTablesMissingInEnvironment(
+              appId,
+              versionId,
+              nextEnvironment.id,
+              currentEnvironment.id,
+              user.organizationId,
+              manager
+            )
+          ).promotable
+        );
+
+      // Without the modules the dialog still lists the tables; the promote itself checks the modules again.
+      let found: { promotable: ModuleToPromote[]; blocked: BlockedModule[] } = { promotable: [], blocked: [] };
+      try {
+        found = await this.modulesToPromoteWithApp(app, user, version.id, nextEnvironment.priority, manager);
+      } catch (error) {
+        logger.warn(`Could not look up the modules to promote with ${app.id}: ${error?.message ?? error}`);
+      }
+      const modules = [];
+      for (const module of found.promotable) {
+        modules.push({
+          id: module.appId,
+          name: module.name,
+          version_id: module.versionId,
+          version_name: module.versionName,
+          tables: await missingTablesOf(module.appId, module.versionId),
+        });
+      }
+
       return {
         target_environment: { id: nextEnvironment.id, name: nextEnvironment.name },
-        tables: promotableTablesPayload(promotable),
+        tables: await missingTablesOf(app.id, version.id),
+        modules,
+        blocked_modules: found.blocked,
       };
     });
   }

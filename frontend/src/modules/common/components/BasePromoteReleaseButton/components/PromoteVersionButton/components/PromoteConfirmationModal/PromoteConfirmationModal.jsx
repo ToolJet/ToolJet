@@ -5,7 +5,14 @@ import { useTranslation } from 'react-i18next';
 import { ButtonSolid } from '@/_ui/AppButton/AppButton';
 import { gitSyncService, authenticationService, tooljetDatabaseService, appVersionService } from '@/_services';
 import { getPrivateRoute } from '@/_helpers/routes';
-import { missingTablesFrom, promoteErrorMessage, promoteTablesOneUp, tableCycles, formatList } from './missingTables';
+import {
+  missingTablesFrom,
+  missingTablesHelp,
+  promoteErrorMessage,
+  promoteWithAppOneUp,
+  tableCycles,
+  formatList,
+} from './missingTables';
 import { toast } from 'react-hot-toast';
 import ArrowRight from '@/_ui/Icon/solidIcons/ArrowRight';
 import '@/_styles/versions.scss';
@@ -21,10 +28,19 @@ const PromoteConfirmationModal = React.memo(({ data, onClose, editingVersion }) 
   const { moduleId } = useModuleContext();
   const [promotingEnvironment, setPromotingEnvironment] = useState(false);
   const [missingTables, setMissingTables] = useState(null);
-  const cycles = useMemo(() => tableCycles(missingTables ?? []), [missingTables]);
+  // The modules the app embeds, which move with it (each with the tables it reads), and the ones that stop it.
+  const [modulesToPromote, setModulesToPromote] = useState([]);
+  const [blockedModules, setBlockedModules] = useState([]);
+  const cycles = useMemo(
+    () => tableCycles([...modulesToPromote.flatMap((module) => module.tables ?? []), ...(missingTables ?? [])]),
+    [modulesToPromote, missingTables]
+  );
   const [tablePromoteError, setTablePromoteError] = useState(null);
-  // Tables this dialog already promoted, so a failed app step says they are in the target without the app.
+  // The panel buttons promote tables or modules on their own, without the app.
+  const [promotingTables, setPromotingTables] = useState(false);
+  // Tables and modules this dialog already promoted, so a failed app step says they are in the target without the app.
   const [promotedTables, setPromotedTables] = useState(null);
+  const [promotedModules, setPromotedModules] = useState(false);
   // Why the app step failed, kept in the dialog: a toast is gone before it is read.
   const [promoteError, setPromoteError] = useState(null);
   // A Code mode app's security result holds the promotion (ReleaseScanGate): checked before anything moves.
@@ -39,7 +55,8 @@ const PromoteConfirmationModal = React.memo(({ data, onClose, editingVersion }) 
 
   const { promoteAppVersionAction, selectedVersion, creationMode, versions, appId, releasedVersionId } = useStore(
     (state) => ({
-      appId: state.appStore.modules[moduleId].app.appId,
+      // The workflow editor keeps its app under the workflow slot.
+      appId: state.appStore.modules[moduleId].app.appId || state.appStore.modules.workflow?.app?.appId,
       releasedVersionId: state.releasedVersionId,
       promoteAppVersionAction: state.promoteAppVersionAction,
       selectedVersion: state.selectedVersion,
@@ -59,30 +76,39 @@ const PromoteConfirmationModal = React.memo(({ data, onClose, editingVersion }) 
     setShow(data);
   }, [data]);
 
-  // Ask which tables the next environment is missing as the dialog opens, so it offers
-  // "Promote tables and app" from the start instead of after a failed first click.
+  // Ask what the promote takes along (the tables the next environment is missing, and the modules the app embeds)
+  // as the dialog opens, so it offers "Promote tables and app" from the start instead of after a failed first
+  // click. Asked again after a step fails: what already moved is gone from the answer.
+  const loadPromotePlan = useCallback(
+    () =>
+      appId && versionIdToPromote
+        ? appVersionService
+            .getMissingTablesForPromote(appId, versionIdToPromote)
+            .then((response) => {
+              setMissingTables(response?.tables?.length ? response.tables : null);
+              setModulesToPromote(response?.modules ?? []);
+              setBlockedModules(response?.blocked_modules ?? []);
+            })
+            .catch(() => undefined) // The promote itself still checks and reports what is missing.
+        : Promise.resolve(),
+    [appId, versionIdToPromote]
+  );
+
   useEffect(() => {
-    if (!data || !appId || !versionIdToPromote) return;
-    let cancelled = false;
-    appVersionService
-      .getMissingTablesForPromote(appId, versionIdToPromote)
-      .then((response) => {
-        if (!cancelled && response?.tables?.length) setMissingTables(response.tables);
-      })
-      .catch(() => undefined); // The promote itself still checks and reports missing tables.
-    return () => {
-      cancelled = true;
-    };
-  }, [data, appId, versionIdToPromote]);
+    if (!data) return;
+    loadPromotePlan();
+  }, [data, loadPromotePlan]);
 
   // A full-screen view opened from this dialog needs the focus and the Escape key.
   const overlayOpen = useStore((state) => state.isEditorOverlayOpen);
 
+  const busy = promotingEnvironment || promotingTables;
+
   const handleClose = useCallback(() => {
-    if (promotingEnvironment) return;
+    if (busy) return;
     onClose();
     setShow(false);
-  }, [promotingEnvironment, onClose]);
+  }, [busy, onClose]);
 
   const handleConfirm = () => {
     setPromotingEnvironment(true);
@@ -176,24 +202,68 @@ const PromoteConfirmationModal = React.memo(({ data, onClose, editingVersion }) 
     );
   };
 
+  // Promotes just these, without the app, then asks again: what moved is gone from the list.
+  const promoteOnly = async (plan) => {
+    setPromotingTables(true);
+    setTablePromoteError(null);
+    const failed = await promoteWithAppOneUp(
+      { promoteTable: tooljetDatabaseService.promoteTable, promoteVersion: appVersionService.promoteEnvironment },
+      current_organization_id,
+      plan,
+      data?.current?.id
+    );
+    await loadPromotePlan();
+    if (failed) setTablePromoteError(failed);
+    setPromotingTables(false);
+  };
+
+  const handlePromoteTables = () => promoteOnly({ modules: [], tables: missingTables ?? [] });
+  const handlePromoteModules = () => promoteOnly({ modules: modulesToPromote, tables: [] });
+
   const handlePromoteTablesAndApp = async () => {
     setPromotingEnvironment(true);
     setTablePromoteError(null);
-    const failed = await promoteTablesOneUp(
-      tooljetDatabaseService.promoteTable,
+    const failed = await promoteWithAppOneUp(
+      { promoteTable: tooljetDatabaseService.promoteTable, promoteVersion: appVersionService.promoteEnvironment },
       current_organization_id,
-      missingTables,
+      { modules: modulesToPromote, tables: missingTables ?? [] },
       data?.current?.id
     );
     if (failed) {
       setTablePromoteError(failed);
       setPromotingEnvironment(false);
+      loadPromotePlan();
       return;
     }
-    setPromotedTables(missingTables.map((table) => table.name));
+    setPromotedTables([
+      ...modulesToPromote.flatMap((module) => [module.name, ...module.tables.map((table) => table.name)]),
+      ...(missingTables ?? []).map((table) => table.name),
+    ]);
+    setPromotedModules(modulesToPromote.length > 0);
     setMissingTables(null);
+    setModulesToPromote([]);
     handleConfirm();
   };
+
+  const cycleErrors = cycles.map((names) => (
+    <div className="promote-missing-tables__error" data-cy="promote-table-cycle" key={names.join()}>
+      {formatList(names)} reference each other, so they can&apos;t be promoted in any order.
+    </div>
+  ));
+  const stepError = tablePromoteError && (
+    <div className="promote-missing-tables__error" data-cy="promote-table-error">
+      Couldn&apos;t promote {tablePromoteError.name}: {tablePromoteError.reason}
+    </div>
+  );
+  const promotesModules = modulesToPromote.length > 0;
+  const promotesTables = missingTables?.length > 0 || modulesToPromote.some((module) => module.tables?.length);
+  const promotesWithApp = promotesModules || promotesTables;
+  const promoteLabel = (() => {
+    // Short enough for the footer to keep it beside Cancel; the panels above say which tables move too.
+    if (promotesModules) return 'Promote modules & app';
+    if (promotesTables) return 'Promote tables and app';
+    return promoteError ? 'Try again' : 'Promote';
+  })();
 
   if (!versionToPromote) return null;
 
@@ -274,6 +344,60 @@ const PromoteConfirmationModal = React.memo(({ data, onClose, editingVersion }) 
           releasedVersionId={releasedVersionId}
           onLockedChange={setPromoteLocked}
         />
+        {blockedModules.length > 0 && (
+          <div className="promote-missing-tables" role="alert" data-cy="promote-blocked-modules">
+            <div className="promote-missing-tables__title">
+              {blockedModules.length === 1
+                ? "1 module can't be promoted"
+                : `${blockedModules.length} modules can't be promoted`}
+            </div>
+            {blockedModules.map((module) => (
+              <div className="promote-missing-tables__error" key={module.name}>
+                {module.reason}
+              </div>
+            ))}
+          </div>
+        )}
+        {promotesModules && (
+          <div className="promote-missing-tables" role="alert" data-cy="promote-modules">
+            <div className="promote-missing-tables__title">
+              {modulesToPromote.length === 1
+                ? `1 module isn't in ${capitalize(data?.target?.name)} yet`
+                : `${modulesToPromote.length} modules aren't in ${capitalize(data?.target?.name)} yet`}
+            </div>
+            <ul className="promote-missing-tables__list">
+              {modulesToPromote.map((module) => (
+                <li key={module.id} className="promote-missing-tables__row" data-cy={`promote-module-${module.name}`}>
+                  <span className="promote-missing-tables__name">
+                    {module.name} ({module.version_name})
+                  </span>
+                  {module.tables?.length > 0 && (
+                    <span className="promote-missing-tables__hint">
+                      Promotes {formatList(module.tables.map((table) => table.name))} first
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <div className="promote-missing-tables__help">
+              The app uses them there. Promoting the modules copies them to {capitalize(data?.target?.name)}, after the
+              tables they read, and then promotes the app.
+            </div>
+            {!missingTables?.length && cycleErrors}
+            {!missingTables?.length && stepError}
+            <ButtonSolid
+              variant="tertiary"
+              size="sm"
+              className="promote-missing-tables__action"
+              onClick={handlePromoteModules}
+              isLoading={promotingTables}
+              disabled={busy || cycles.length > 0}
+              data-cy="promote-modules-button"
+            >
+              {modulesToPromote.length === 1 ? 'Promote module' : 'Promote modules'}
+            </ButtonSolid>
+          </div>
+        )}
         {missingTables?.length > 0 && (
           <div className="promote-missing-tables" role="alert" data-cy="promote-missing-tables">
             <div className="promote-missing-tables__title">
@@ -281,26 +405,51 @@ const PromoteConfirmationModal = React.memo(({ data, onClose, editingVersion }) 
                 ? `1 ToolJet Database table isn't in ${capitalize(data?.target?.name)} yet`
                 : `${missingTables.length} ToolJet Database tables aren't in ${capitalize(data?.target?.name)} yet`}
             </div>
-            <div className="promote-missing-tables__names" data-cy="promote-missing-table-names">
-              {missingTables.map((table) => table.name).join(', ')}
-            </div>
+            <ul className="promote-missing-tables__list" data-cy="promote-missing-table-names">
+              {missingTables.map((table) => {
+                const parents = missingTables.filter((listed) => (table.depends_on || []).includes(listed.id));
+                const neededBy = missingTables.filter((listed) => (listed.depends_on || []).includes(table.id));
+                return (
+                  <li
+                    key={table.id}
+                    className="promote-missing-tables__row"
+                    data-cy={`promote-missing-table-${table.name}`}
+                  >
+                    <span className="promote-missing-tables__name">{table.name}</span>
+                    {parents.length > 0 && (
+                      <span className="promote-missing-tables__hint">
+                        Promotes {parents.map((parent) => parent.name).join(', ')} first
+                      </span>
+                    )}
+                    {table.needed_by_app === false && neededBy.length > 0 && (
+                      <span className="promote-missing-tables__hint">
+                        Needed by {neededBy.map((dependent) => dependent.name).join(', ')}
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
             <div className="promote-missing-tables__help">
-              The app reads them there. Promoting the tables copies their structure to {capitalize(data?.target?.name)},
-              without any rows, and then promotes the app.{' '}
+              {missingTablesHelp(missingTables)} Promoting the tables copies their structure to{' '}
+              {capitalize(data?.target?.name)}, without any rows, and then promotes the app.{' '}
               <a href={getPrivateRoute('database')} target="_blank" rel="noreferrer" data-cy="open-tooljet-database">
                 Open ToolJet Database
               </a>
             </div>
-            {cycles.map((names) => (
-              <div className="promote-missing-tables__error" data-cy="promote-table-cycle" key={names.join()}>
-                {formatList(names)} reference each other, so they can&apos;t be promoted in any order.
-              </div>
-            ))}
-            {tablePromoteError && (
-              <div className="promote-missing-tables__error" data-cy="promote-table-error">
-                Couldn&apos;t promote {tablePromoteError.name}: {tablePromoteError.reason}
-              </div>
-            )}
+            {cycleErrors}
+            {stepError}
+            <ButtonSolid
+              variant="tertiary"
+              size="sm"
+              className="promote-missing-tables__action"
+              onClick={handlePromoteTables}
+              isLoading={promotingTables}
+              disabled={busy || cycles.length > 0}
+              data-cy="promote-tables-button"
+            >
+              {missingTables.length === 1 ? 'Promote table' : 'Promote tables'}
+            </ButtonSolid>
           </div>
         )}
         {showModal && (
@@ -315,7 +464,7 @@ const PromoteConfirmationModal = React.memo(({ data, onClose, editingVersion }) 
           <div className="promote-missing-tables" role="alert" data-cy="promote-app-error">
             <div className="promote-missing-tables__title">
               {promotedTables?.length
-                ? `The tables are in ${capitalize(data?.target?.name)}, but the app wasn't promoted`
+                ? `${promotedModules ? 'The modules and tables are' : 'The tables are'} in ${capitalize(data?.target?.name)}, but the app wasn't promoted`
                 : `${versionToPromote.name} wasn't promoted`}
             </div>
             {promotedTables?.length > 0 && (
@@ -333,12 +482,12 @@ const PromoteConfirmationModal = React.memo(({ data, onClose, editingVersion }) 
         </ButtonSolid>
         <ButtonSolid
           variant="primary"
-          onClick={missingTables?.length ? handlePromoteTablesAndApp : handleConfirm}
+          onClick={promotesWithApp ? handlePromoteTablesAndApp : handleConfirm}
           isLoading={promotingEnvironment}
-          disabled={scanLocked || promoteLocked || cycles.length > 0}
+          disabled={busy || scanLocked || promoteLocked || cycles.length > 0 || blockedModules.length > 0}
           data-cy="promote-button"
         >
-          {missingTables?.length ? 'Promote tables and app' : promoteError ? 'Try again' : 'Promote'}
+          {promoteLabel}
           <span style={{ marginTop: '2px' }}>
             <ArrowRight fill="#FDFDFE" width="22" />
           </span>
