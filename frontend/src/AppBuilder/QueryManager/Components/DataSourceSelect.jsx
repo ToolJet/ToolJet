@@ -14,7 +14,6 @@ import SolidIcon from '@/_ui/Icon/SolidIcons';
 import { DynamicIcon } from 'lucide-react/dynamic.mjs';
 import { ToolTip } from '@/_components';
 import { buildDataSourceFolderGroups } from './dataSourceFolderGrouping';
-import { useLicenseStore } from '@/_stores/licenseStore';
 
 const ITEM_HEIGHTS = {
   'defaults-header': 40,
@@ -51,7 +50,7 @@ function DataSourceSelect({
   const defaultStaticDataSources = useStore((state) => state.globalDataSources)?.filter(
     (gds) => gds.type === DATA_SOURCE_TYPE.STATIC
   );
-  const storageEnabled = useLicenseStore((state) => !!state.featureAccess?.storage);
+  const storageEnabled = useStore((state) => !!state.license?.featureAccess?.storage);
   const sampleDataSource = useStore((state) => state.sampleDataSource);
   const storeDataSourceFolders = useStore((state) => state.dataSourceFolders);
   const dataSourceFolders = dataSourceFoldersProp ?? storeDataSourceFolders;

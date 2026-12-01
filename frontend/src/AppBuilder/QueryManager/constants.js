@@ -112,7 +112,6 @@ export const schemaUnavailableOptions = {
   tooljetdb: {
     operation: '',
   },
-  tooljetstorage: { operation: 'upload', bucket: '' },
   runjs: {
     code: '',
     parameters: [],

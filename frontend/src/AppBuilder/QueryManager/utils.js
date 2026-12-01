@@ -36,7 +36,6 @@ export const getQueryDocumentation = ({ dataSourceMeta, selectedDataSource }) =>
     runjs: 'https://docs.tooljet.com/docs/data-sources/run-js',
     runpy: 'https://docs.tooljet.com/docs/data-sources/run-py',
     tooljetdb: 'https://docs.tooljet.com/docs/tooljet-db/querying-tooljet-db',
-    tooljetstorage: 'https://docs.tooljet.com/docs/tooljet-storage/querying-tooljet-storage',
     workflows: 'https://docs.tooljet.com/docs/workflows/how-to/trigger-workflow-from-app',
   };
   const href =

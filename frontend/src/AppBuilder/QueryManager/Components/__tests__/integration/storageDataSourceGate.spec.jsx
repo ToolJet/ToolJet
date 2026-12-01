@@ -5,7 +5,6 @@
 import React from 'react';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import useStore from '@/AppBuilder/_stores/store';
-import { useLicenseStore } from '@/_stores/licenseStore';
 import DataSourceSelect from '../../DataSourceSelect';
 import DataSourcePicker from '../../DataSourcePicker';
 
@@ -31,8 +30,8 @@ const seed = ({ storage }) => {
     useStore.setState((state) => {
       state.globalDataSources = [staticRow('runjs'), staticRow('tooljetdb'), staticRow('tooljetstorage')];
       state.dataSources = [];
+      state.license = { featureAccess: { storage } };
     });
-    useLicenseStore.setState({ featureAccess: { storage } });
   });
 };
 
