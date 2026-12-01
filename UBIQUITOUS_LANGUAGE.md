@@ -169,6 +169,7 @@ The "Also appears as" column maps only names that genuinely occur in code, docs,
 | **Approval Request** | A decision a suspended workflow run waits on — at most one pending per (execution, node); statuses `pending`, `resolved`, `expired`, `cancelled`. Resolved through the approval API either by its `token` (link route, session optional) or by id from the approvals dashboard (`WorkflowApprovalRequest`, `workflow_approval_requests`) | Approval |
 | **Waiting** (execution status) | Non-terminal status of a workflow execution suspended at a **Human Node**, awaiting input (`status='waiting'`, `executed=false`) | — |
 | **Skill** | A named, workspace-wide block of instructions for the workflow Agent node (`agent_skills`, `AgentSkill`). Pasted into a prompt with `{{skills.<name>}}`, or listed on the node (`options.skills`) for the model to load with the `load_skill` tool. Managed on the Workflows → Skills page; edits apply to every run at once | Agent skill |
+| **MCP server (data source)** | A remote Model Context Protocol server connected as a data source (kind `mcp`). Each query calls one of the server's tools and saves a copy of that tool's name, description and input schema (`options.tool`). Different from ToolJet acting as an MCP server for AI clients | MCP data source |
 
 ## AI Features
 

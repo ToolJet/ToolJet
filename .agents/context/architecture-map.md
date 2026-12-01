@@ -117,7 +117,7 @@ Nest schedules and BullMQ share Redis configuration from `AppModuleLoader`. Work
 
 ## External integrations
 
-Built-in plugins under `plugins/packages/` cover SQL/NoSQL databases, REST/GraphQL/OpenAPI/gRPC, object storage, messaging/email, and SaaS services. `PluginsServiceSelector` provides the runtime boundary. Other platform integrations include SMTP/email, Git providers for sync interfaces, S3/GCS/Azure-style storage providers, AI providers, Sentry, OTLP collectors, and PostHog in the frontend. Availability and credentials are environment/configuration dependent.
+Built-in plugins under `plugins/packages/` cover SQL/NoSQL databases, REST/GraphQL/OpenAPI/gRPC, object storage, messaging/email, and SaaS services. `PluginsServiceSelector` provides the runtime boundary. Other platform integrations include SMTP/email, Git providers for sync interfaces, S3/GCS/Azure-style storage providers, AI providers, Sentry, OTLP collectors, and PostHog in the frontend. Availability and credentials are environment/configuration dependent. The `mcp` plugin is an outbound MCP client: it reaches builder-supplied remote MCP servers over Streamable HTTP (legacy SSE fallback) with `@modelcontextprotocol/sdk`, and every request goes through `plugins/packages/mcp/lib/fetch.ts::createMcpFetch` (SSRF URL check, SSRF-safe DNS lookup, no redirects, response byte cap).
 
 ## Deployment and observability
 
@@ -152,6 +152,7 @@ Built-in plugins under `plugins/packages/` cover SQL/NoSQL databases, REST/Graph
 | Main DB, ToolJet DB, or PostgREST unavailable at boot/runtime | Health/startup or dependent requests fail; Compose/Kubernetes declare these service dependencies. |
 | Server/frontend component config drift | Existing saved apps may render incorrectly; repository instructions require synchronized config and migrations for key changes. |
 | SSRF allowlist or toggle change not yet applied (EE) | The server publishes the SSRF runtime config in-process and refreshes it every 30 s, so a change can lag by up to 30 s; before the first read it fails closed (protection on, empty allowlist). EE blocks private ranges (10/8, 172.16/12, 192.168/16) by default; CE keeps env-var behaviour; Cloud ignores the env vars and always blocks private ranges (`server/src/modules/ssrf/AGENTS.md`). |
+| Remote MCP server unreachable, rejects credentials, or drops a tool | The query fails with one message per case (`plugins/packages/mcp/lib/errors.ts::toQueryError`); a removed tool asks the builder to refresh the saved tool. |
 | PAT write fails app validation | Enforced source (`pat`) gets 400 `APP_VALIDATION_FAILED` with `issues`+`warnings`; every other source saves and receives `validationWarnings` in the body and the `x-tooljet-validation-warnings` header (`server/src/modules/app-validation/`). |
 
 ## Inferences

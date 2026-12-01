@@ -73,6 +73,11 @@ describe('DataSourcesUtilService.validateTestConnectionOptionsForSSRF', () => {
       await expect(validate('qdrant', { url: 'http://127.0.0.1:6333' })).rejects.toThrow();
     });
 
+    it('checks the server URL of an MCP data source', async () => {
+      await expect(validate('mcp', { url: 'http://169.254.169.254/mcp', auth_type: 'none' })).rejects.toThrow();
+      await expect(validate('mcp', { url: 'http://127.0.0.1:3001/mcp', auth_type: 'none' })).rejects.toThrow();
+    });
+
     it('treats a non-http protocol value as no scheme and validates the host as https', async () => {
       jest.spyOn(dns, 'resolve4').mockResolvedValue(['93.184.215.14']);
       jest.spyOn(dns, 'resolve6').mockResolvedValue([]);
