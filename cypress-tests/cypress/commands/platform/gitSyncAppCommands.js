@@ -977,7 +977,9 @@ Cypress.Commands.add("apiCheckTagExists", (appId, versionName) => {
     cy
       .request({
         method: "GET",
-        url: `${Cypress.env("server_host")}/api/app-git/${appId}/check-tag/${encodeURIComponent(versionName)}`,
+        // Route is GET /api/app-git/:appId/check-tag?versionName=<name>
+        url: `${Cypress.env("server_host")}/api/app-git/${appId}/check-tag`,
+        qs: { versionName },
         headers,
       })
       .then((res) => {
@@ -989,6 +991,31 @@ Cypress.Commands.add("apiCheckTagExists", (appId, versionName) => {
       }),
   );
 });
+
+/**
+ * @tjType   tag.wait
+ * @tjBlock  gitSync
+ * @tjUsage  cy.apiWaitForTag(appId, VERSION_V1)
+ */
+// Git tags are created by the server when a version is saved (there is no
+// create-tag endpoint any more), possibly a little later. Poll until it exists.
+Cypress.Commands.add(
+  "apiWaitForTag",
+  (appId, versionName, { timeout = 60000, interval = 2000 } = {}) => {
+    const deadline = Date.now() + timeout;
+    const poll = () =>
+      cy.apiCheckTagExists(appId, versionName).then((res) => {
+        if (res?.exists) return cy.wrap(res, { log: false });
+        if (Date.now() > deadline) {
+          throw new Error(
+            `[gitSync] Git tag for '${versionName}' not created within ${timeout / 1000}s`,
+          );
+        }
+        return cy.wait(interval, { log: false }).then(poll);
+      });
+    return poll();
+  },
+);
 
 /**
  * @tjType   appVersion.rename

@@ -66,8 +66,9 @@ describe(
           cy.apiGetEditingVersionId(appId, branchId).then((versionId) => {
             cy.apiEditorPush(appId, versionId, `feat: initial push ${appName}`, branchName, appName);
             cy.gitHubWaitForCommitMessage(branchName, appName);
-            cy.apiGitSyncPush(`feat: dashboard push ${appName}`, branchId);
-            cy.gitHubWaitForCommitMessage(branchName, "dashboard push");
+            // No dashboard push: the editor push already committed everything
+            // (the app has no data sources), and a push with nothing to commit
+            // creates no commit.
           });
         });
       });
@@ -87,7 +88,9 @@ describe(
 
       // co_relation_id prefixes all git tag names
       cy.then(() => {
-        cy.apiGetAppDefinition(appId).then((appV2) => {
+        // Read from the feature branch: after the pull, master only has a stub of
+        // the app (hydrated on first open), so it has no editable version yet.
+        cy.apiGetAppDefinition(appId, branchName).then((appV2) => {
           appCoRelationId = appV2.co_relation_id || appV2.id;
           cy.log(`[gitSync] appCoRelationId: ${appCoRelationId}`);
         });
@@ -103,6 +106,8 @@ describe(
     });
 
     it("saves v1 from UI, verifies tag format + message, creates v2 via UI, renames version via UI and verifies git tags", () => {
+      // After the pull master only holds a stub of the app; make its draft first.
+      cy.apiEnsureAppDraft(appId, masterBranchId);
       cy.apiGetEditingVersionId(appId, masterBranchId).then((vid) => {
         v1VersionId = vid;
         cy.log(`[gitSync] v1VersionId: ${vid}`);
@@ -223,12 +228,7 @@ describe(
       cy.apiGetEditingVersionId(appId, masterBranchId).then((draftVersionId) => {
         cy.apiSaveAppVersion(appId, draftVersionId, VERSION_V1, masterBranchId).then((v1) => {
           v1VersionId = v1.id;
-          cy.apiCheckTagExists(appId, VERSION_V1).then(({ exists }) => {
-            if (!exists) {
-              cy.log("[gitSync] v1 tag not auto-created — creating explicitly");
-              cy.apiCreateGitTag(appId, v1VersionId);
-            }
-          });
+          cy.apiWaitForTag(appId, VERSION_V1);
         });
       });
 
@@ -236,12 +236,7 @@ describe(
       cy.then(() => {
         cy.apiCreateAppVersion(appId, VERSION_V2, v1VersionId, masterBranchId).then((v2Draft) => {
           v2VersionId = v2Draft.id;
-          cy.apiCheckTagExists(appId, VERSION_V2).then(({ exists }) => {
-            if (!exists) {
-              cy.log("[gitSync] v2 tag not auto-created — creating explicitly");
-              cy.apiCreateGitTag(appId, v2VersionId);
-            }
-          });
+          cy.apiWaitForTag(appId, VERSION_V2);
         });
       });
 
