@@ -117,7 +117,10 @@ Cypress.Commands.add("gitHubResetRepo", (defaultBranch = "master") => {
  * @tjBlock  gitSync
  * @tjUsage  cy.apiRenameApp(appId, renamedAppName)
  */
-Cypress.Commands.add("apiRenameApp", (appId, newName, editingVersionId = null) => {
+// branchId: the feature branch to rename on. With git sync on, the server
+// reads it from the branch_id query param and blocks renames on the default
+// branch, so pass it for branch-scoped renames.
+Cypress.Commands.add("apiRenameApp", (appId, newName, editingVersionId = null, branchId = null) => {
   return cy.getAuthHeaders().then((headers) => {
     const doRename = (vid) => {
       const body = vid
@@ -127,6 +130,7 @@ Cypress.Commands.add("apiRenameApp", (appId, newName, editingVersionId = null) =
         .request({
           method: "PUT",
           url: `${Cypress.env("server_host")}/api/apps/${appId}`,
+          qs: branchId ? { branch_id: branchId } : undefined,
           headers,
           body,
           failOnStatusCode: false,
