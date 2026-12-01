@@ -4,6 +4,11 @@ import {
   StorageBucketDeleteOptions,
   StorageBucketUpdateInput,
   StorageBucketView,
+  StorageObjectContent,
+  StorageObjectListOptions,
+  StorageObjectPage,
+  StorageObjectPutInput,
+  StorageObjectView,
   StorageSettingsInput,
   StorageSettingsView,
 } from './types';
@@ -57,6 +62,36 @@ export class StorageService {
     options: StorageBucketDeleteOptions,
     userId?: string
   ): Promise<void> {
+    throw new NotImplementedException();
+  }
+
+  async putObject(organizationId: string, input: StorageObjectPutInput): Promise<StorageObjectView> {
+    throw new NotImplementedException();
+  }
+
+  async listObjects(
+    organizationId: string,
+    bucketId: string,
+    environmentId: string | undefined,
+    options: StorageObjectListOptions
+  ): Promise<StorageObjectPage> {
+    throw new NotImplementedException();
+  }
+
+  async getObjectContent(organizationId: string, objectId: string): Promise<StorageObjectContent> {
+    throw new NotImplementedException();
+  }
+
+  async renameObject(
+    organizationId: string,
+    objectId: string,
+    key: string,
+    userId?: string
+  ): Promise<StorageObjectView> {
+    throw new NotImplementedException();
+  }
+
+  async deleteObject(organizationId: string, objectId: string, userId?: string): Promise<void> {
     throw new NotImplementedException();
   }
 }

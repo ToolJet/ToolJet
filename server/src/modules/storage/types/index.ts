@@ -20,6 +20,8 @@ export interface StorageSettingsView {
   /** All environments together; this is what the quota counts. */
   usedBytes: number;
   fileCount: number;
+  /** The per-file upload limit in bytes (TOOLJET_STORAGE_MAX_FILE_SIZE_MB, default 10 MB). */
+  maxFileBytes: number;
   byEnvironment: StorageEnvironmentUsage[];
 }
 
@@ -56,5 +58,55 @@ export interface StorageBucketDeleteOptions {
 }
 
 export interface StorageBucketListQuery {
+  environmentId?: string;
+}
+
+/** One file's metadata. The bytes are never part of it. */
+export interface StorageObjectView {
+  id: string;
+  bucketId: string;
+  environmentId: string;
+  key: string;
+  size: number;
+  /** The MIME type detected from the file's bytes. */
+  contentType: string;
+  isPublic: boolean;
+  publicUrl: string | null;
+  /** NULL for anonymous uploads or a deleted user. */
+  uploadedBy: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** An upload. The bucket is given by id (Storage page) or by name (data source). */
+export interface StorageObjectPutInput {
+  bucketId?: string;
+  bucketName?: string;
+  /** The workspace's default environment when omitted. */
+  environmentId?: string;
+  key: string;
+  bytes: Buffer;
+  uploadedBy: string | null;
+  overwrite: boolean;
+}
+
+export interface StorageObjectListOptions {
+  prefix?: string;
+  search?: string;
+  cursor?: string;
+  limit?: number;
+}
+
+export interface StorageObjectPage {
+  objects: StorageObjectView[];
+  nextCursor: string | null;
+}
+
+export interface StorageObjectContent {
+  meta: StorageObjectView;
+  data: Buffer;
+}
+
+export interface StorageObjectListQuery extends StorageObjectListOptions {
   environmentId?: string;
 }

@@ -8,6 +8,7 @@ import {
   StorageBucketCreateInput,
   StorageBucketListQuery,
   StorageBucketUpdateInput,
+  StorageObjectListQuery,
   StorageSettingsInput,
 } from './types';
 
@@ -55,5 +56,49 @@ export class StorageController {
   @Delete('buckets/:id')
   async deleteBucket(@User() user, @Param('id') id: string, @Query() query: { force?: string }): Promise<void> {
     return this.storageService.deleteBucket(user.organizationId, id, { force: query?.force === 'true' }, user.id);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('buckets/:id/objects')
+  async listObjects(@User() user, @Param('id') id: string, @Query() query: StorageObjectListQuery): Promise<unknown> {
+    return this.storageService.listObjects(user.organizationId, id, query?.environmentId, query ?? {});
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('buckets/:id/objects')
+  async uploadObject(
+    @User() user,
+    @Param('id') id: string,
+    @Query() query?: { environmentId?: string },
+    @Body() body?: { key?: string; overwrite?: string },
+    file?: { buffer: Buffer; originalname: string }
+  ): Promise<unknown> {
+    return this.storageService.putObject(user.organizationId, {
+      bucketId: id,
+      environmentId: query?.environmentId,
+      key: body?.key ?? file?.originalname ?? '',
+      bytes: file?.buffer ?? Buffer.alloc(0),
+      uploadedBy: user.id,
+      overwrite: body?.overwrite === 'true',
+    });
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('objects/:id/content')
+  async downloadObject(@User() user, @Param('id') id: string, ..._rest: unknown[]): Promise<unknown> {
+    return this.storageService.getObjectContent(user.organizationId, id);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Patch('objects/:id')
+  async updateObject(@User() user, @Param('id') id: string, @Body() body: { key?: string }): Promise<unknown> {
+    return this.storageService.renameObject(user.organizationId, id, body?.key, user.id);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(204)
+  @Delete('objects/:id')
+  async deleteObject(@User() user, @Param('id') id: string): Promise<void> {
+    return this.storageService.deleteObject(user.organizationId, id, user.id);
   }
 }

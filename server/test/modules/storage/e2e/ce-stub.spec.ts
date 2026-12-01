@@ -24,6 +24,11 @@ describe('Storage on CE', () => {
       ['post', '/api/storage/buckets'],
       ['patch', `/api/storage/buckets/${id}`],
       ['delete', `/api/storage/buckets/${id}`],
+      ['get', `/api/storage/buckets/${id}/objects`],
+      ['post', `/api/storage/buckets/${id}/objects`],
+      ['get', `/api/storage/objects/${id}/content`],
+      ['patch', `/api/storage/objects/${id}`],
+      ['delete', `/api/storage/objects/${id}`],
     ];
 
     const statuses: string[] = [];
