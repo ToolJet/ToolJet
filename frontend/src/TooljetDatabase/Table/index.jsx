@@ -39,6 +39,7 @@ import {
 } from '@/AppBuilder/QueryManager/QueryEditors/TooljetDatabase/util';
 import { shallow } from 'zustand/shallow';
 import { useTjdbStore, useTjdbActions, useIsDevelopmentEnvironment } from '../_stores/tjdbStore';
+import { isEditableEnvironment } from '@/_helpers/environmentAccess';
 import useMigrationModal from '../MigrationConfirmModal/useMigrationModal';
 import { CHANGE_TYPE } from '../MigrationConfirmModal';
 import './styles.scss';
@@ -67,7 +68,7 @@ const Table = ({ collapseSidebar }) => {
   const schemaBlockedByEnvironment = canEditTjdb && !canEditSchema;
   const isDevelopmentEnvironment = useIsDevelopmentEnvironment();
   const selectedEnvironment = useTjdbStore((state) => state.selectedEnvironment);
-  const developmentEnvironment = useTjdbStore((state) => state.environments.find((env) => env.priority === 1));
+  const developmentEnvironment = useTjdbStore((state) => state.environments.find(isEditableEnvironment));
   // Unknown (tables not loaded yet) counts as present: only a table the list says is missing falls back.
   const relationsForSelectedTable = tables?.find((table) => table.id === selectedTable.id)?.environments;
   const selectedTableMissingFromEnvironment =

@@ -9,10 +9,13 @@ import { TooljetDatabaseContext } from './context';
 import { TooljetDatabaseProvider } from './TooljetDatabaseContext';
 import { HeaderSlotPortal } from './HeaderSlotPortal';
 import EnvironmentSwitcher from './EnvironmentSwitcher';
+import { pickEditionSpecificComponent } from '@/modules/common/helpers/pickEditionSpecificComponent';
 import { useTjdbActions, useIsDevelopmentEnvironment } from './_stores/tjdbStore';
 import './styles/styles.scss';
 
 export { TooljetDatabaseContext };
+
+const EditionEnvironmentSwitcher = pickEditionSpecificComponent({ ee: EnvironmentSwitcher, cloudSameAsEE: true });
 
 const TooljetDatabase = () => {
   const [organizationId, setOrganizationId] = useState(
@@ -143,7 +146,7 @@ const TooljetDatabase = () => {
     <div className="page-wrapper tooljet-database">
       <TooljetDatabaseProvider value={value}>
         <HeaderSlotPortal>
-          <EnvironmentSwitcher />
+          <EditionEnvironmentSwitcher />
         </HeaderSlotPortal>
         <TooljetDatabasePage totalTables={tables.length || 0} collapseSidebar={collapseSidebar} />
       </TooljetDatabaseProvider>

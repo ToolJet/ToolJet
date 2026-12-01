@@ -4,7 +4,7 @@
 // Pure decision core behind the multi-environment license lock. This is the condition that
 // gates the ToolJet Database promote ("Run in ...") action and the migration-history
 // environment tabs. multiEnvLicense.js has no imports, so no mocking is needed.
-import { isMultiEnvLicenseInvalid, getMultiEnvLicenseLockMessage } from '../multiEnvLicense';
+import { isMultiEnvLicenseInvalid, isMultiEnvLicensed, getMultiEnvLicenseLockMessage } from '../multiEnvLicense';
 
 describe('isMultiEnvLicenseInvalid', () => {
   it('returns false until featureAccess has loaded (no premature locked UI)', () => {
@@ -55,5 +55,20 @@ describe('getMultiEnvLicenseLockMessage', () => {
         licenseStatus: { isExpired: false, isLicenseValid: true },
       })
     ).toBe("Your plan doesn't support multiple environments");
+  });
+});
+
+describe('isMultiEnvLicensed', () => {
+  it('is false until featureAccess has loaded, so unlicensed lists never hide locked environments', () => {
+    expect(isMultiEnvLicensed(undefined)).toBe(false);
+    expect(isMultiEnvLicensed(null)).toBe(false);
+    expect(isMultiEnvLicensed({})).toBe(false);
+  });
+
+  it('is true only for a valid licence that covers multi-environment', () => {
+    const valid = { isExpired: false, isLicenseValid: true };
+    expect(isMultiEnvLicensed({ multiEnvironment: true, licenseStatus: valid })).toBe(true);
+    expect(isMultiEnvLicensed({ multiEnvironment: false, licenseStatus: valid })).toBe(false);
+    expect(isMultiEnvLicensed({ multiEnvironment: true, licenseStatus: { ...valid, isExpired: true } })).toBe(false);
   });
 });

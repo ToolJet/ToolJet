@@ -192,3 +192,23 @@ export const getEnvironmentAccessFromPermissions = (appGroupPermissions, appId =
 
   return result;
 };
+
+// Environment state from the API: `enabled` and `allowEdit` (`allow_edit` on the snake-case endpoints).
+export const isEditableEnvironment = (environment) => !!(environment?.allowEdit ?? environment?.allow_edit);
+
+export const isEnvironmentLocked = (environment) => !environment?.enabled;
+
+export const getEditableEnvironment = (environments = []) => (environments ?? []).find(isEditableEnvironment);
+
+export const getEnabledEnvironments = (environments = []) =>
+  (environments ?? []).filter((environment) => environment?.enabled).sort((a, b) => a.priority - b.priority);
+
+export const getFirstEnabledEnvironment = (environments = []) => getEnabledEnvironments(environments)[0];
+
+// Where new work lands: the editable env, or the first enabled one when editing is off.
+export const getWorkingEnvironment = (environments = []) =>
+  getEditableEnvironment(environments) ?? getFirstEnabledEnvironment(environments);
+
+// Licensed workspaces list only their enabled environments; others list all, with the disabled ones locked.
+export const getListedEnvironments = (environments = [], isLicensed = false) =>
+  isLicensed ? (environments ?? []).filter((environment) => environment?.enabled) : (environments ?? []);

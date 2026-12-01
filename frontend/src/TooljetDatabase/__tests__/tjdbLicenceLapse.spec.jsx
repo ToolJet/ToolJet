@@ -1,6 +1,6 @@
-// After a multi-environment licence lapse the server still lists staging and production, flagged
-// `enabled: false` (the App Builder greys those out the same way). TJDB must keep Development
-// reachable, lock the other environments, and move a user who was on one back to Development.
+// After a multi-environment licence lapse the server runs Production only: it still lists development
+// and staging, flagged `enabled: false`, and marks Production `allow_edit`. TJDB must keep Production
+// reachable, lock the other environments, and move a user who was on one to Production.
 import '@/test/setupMsw';
 import React from 'react';
 import { http, HttpResponse } from 'msw';
@@ -22,10 +22,24 @@ jest.mock(
       children
 );
 
-const DEVELOPMENT = { id: 'env-development', name: 'development', priority: 1, enabled: true };
+const LAPSED_DEVELOPMENT = { id: 'env-development', name: 'development', priority: 1, enabled: false };
 const LAPSED_STAGING = { id: 'env-staging', name: 'staging', priority: 2, enabled: false };
-const LAPSED_ENVIRONMENTS = [DEVELOPMENT, LAPSED_STAGING];
-const BOTH_HAVE_RELATION = LAPSED_ENVIRONMENTS.map((env) => ({ environment_id: env.id, has_relation: true }));
+const PRODUCTION = {
+  id: 'env-production',
+  name: 'production',
+  priority: 3,
+  enabled: true,
+  allow_edit: true,
+  is_default: true,
+};
+const LAPSED_ENVIRONMENTS = [LAPSED_DEVELOPMENT, LAPSED_STAGING, PRODUCTION];
+// Loaded while still licensed; only the live licence verdict knows about the lapse.
+const STALE_ENVIRONMENTS = [
+  { ...LAPSED_DEVELOPMENT, enabled: true, allow_edit: true },
+  { ...LAPSED_STAGING, enabled: true },
+  { ...PRODUCTION, allow_edit: false },
+];
+const ALL_HAVE_RELATION = LAPSED_ENVIRONMENTS.map((env) => ({ environment_id: env.id, has_relation: true }));
 
 // The sparkle the App Builder's environment toggle puts on a plan-locked environment.
 const UPGRADE_ICON = '[data-cy="enterprise-gradient-sm-icon"]';
@@ -47,18 +61,18 @@ describe('TJDB after a multi-environment licence lapse', () => {
     });
   });
 
-  test('should open on Development when the last-viewed environment is no longer licensed', async () => {
+  test('should open on Production when the last-viewed environment is no longer enabled', async () => {
     server.use(http.get('*/app-environments', () => HttpResponse.json({ environments: LAPSED_ENVIRONMENTS })));
     window.sessionStorage.setItem('tjdb-selected-environment-id', LAPSED_STAGING.id);
 
     await act(() => useTjdbStore.getState().actions.loadEnvironments());
 
-    expect(useTjdbStore.getState().selectedEnvironment).toEqual(DEVELOPMENT);
+    expect(useTjdbStore.getState().selectedEnvironment).toEqual(PRODUCTION);
   });
 
-  test('should lock the unlicensed environment in the switcher and keep Development selectable', async () => {
+  test('should lock the disabled environments in the switcher and keep Production selectable', async () => {
     serveLapsedLicence();
-    act(() => useTjdbStore.setState({ environments: LAPSED_ENVIRONMENTS, selectedEnvironment: DEVELOPMENT }));
+    act(() => useTjdbStore.setState({ environments: LAPSED_ENVIRONMENTS, selectedEnvironment: PRODUCTION }));
 
     render(
       <TooljetDatabaseContext.Provider
@@ -67,19 +81,19 @@ describe('TJDB after a multi-environment licence lapse', () => {
         <EnvironmentSwitcher />
       </TooljetDatabaseContext.Provider>
     );
-    await userEvent.click(screen.getByRole('button', { name: /development/i }));
+    await userEvent.click(screen.getByRole('button', { name: /production/i }));
 
-    const staging = await screen.findByRole('button', { name: /staging/i });
-    const development = document.querySelector('[data-cy="development-environment-option"]');
+    const development = await screen.findByRole('button', { name: /development/i });
+    const staging = screen.getByRole('button', { name: /staging/i });
+    const production = document.querySelector('[data-cy="production-environment-option"]');
+    expect(development).toBeDisabled();
     expect(staging).toBeDisabled();
-    expect(development).toBeEnabled();
-    expect(staging.querySelector(UPGRADE_ICON)).toBeInTheDocument();
-    expect(development.querySelector(UPGRADE_ICON)).not.toBeInTheDocument();
+    expect(production).toBeEnabled();
+    expect(development.querySelector(UPGRADE_ICON)).toBeInTheDocument();
+    expect(production.querySelector(UPGRADE_ICON)).not.toBeInTheDocument();
   });
 
-  // Export is the one thing a lapse does not take away: a workspace leaving multi-environment can
-  // still dump staging or production data.
-  test('should keep a locked environment exportable in the CSV export picker', async () => {
+  test('should list only enabled environments in the CSV export picker', async () => {
     const csvRequests = [];
     serveLapsedLicence();
     server.use(
@@ -94,7 +108,7 @@ describe('TJDB after a multi-environment licence lapse', () => {
     );
     window.URL.createObjectURL = jest.fn(() => 'blob:csv');
     window.URL.revokeObjectURL = jest.fn();
-    act(() => useTjdbStore.setState({ environments: LAPSED_ENVIRONMENTS, selectedEnvironment: DEVELOPMENT }));
+    act(() => useTjdbStore.setState({ environments: LAPSED_ENVIRONMENTS, selectedEnvironment: PRODUCTION }));
 
     render(
       <ExportCsvModal
@@ -103,27 +117,49 @@ describe('TJDB after a multi-environment licence lapse', () => {
         tableId="table-1"
         organizationId="org-1"
         environments={LAPSED_ENVIRONMENTS}
-        relationsByEnvironment={BOTH_HAVE_RELATION}
+        relationsByEnvironment={ALL_HAVE_RELATION}
         onCancel={() => {}}
       />
     );
 
-    const staging = await screen.findByRole('radio', { name: /staging/ });
-    expect(staging).toBeEnabled();
-    await userEvent.click(staging);
+    const production = await screen.findByRole('radio', { name: /production/ });
+    expect(screen.queryByRole('radio', { name: /staging/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: /development/ })).not.toBeInTheDocument();
+    await userEvent.click(production);
     await userEvent.click(screen.getByRole('button', { name: /export as csv/i }));
 
-    await waitFor(() => expect(csvRequests).toEqual([LAPSED_STAGING.id]));
+    await waitFor(() => expect(csvRequests).toEqual([PRODUCTION.id]));
   });
 
-  describe.each([
-    ['the environment list already flags it', LAPSED_ENVIRONMENTS],
-    // The list was loaded before the lapse; only the live licence verdict knows.
-    ['the environment list is stale', [DEVELOPMENT, { ...LAPSED_STAGING, enabled: true }]],
-  ])('migration history drawer when %s', (_name, allEnvironments) => {
-    test('should keep the Development tab usable and lock the others', async () => {
+  test('migration history drawer lists only the enabled environments', async () => {
+    serveLapsedLicence();
+    act(() => useTjdbStore.setState({ environments: LAPSED_ENVIRONMENTS, selectedEnvironment: PRODUCTION }));
+
+    render(
+      <MigrationHistoryDrawer
+        isOpen
+        onClose={() => {}}
+        migrations={[]}
+        environments={[]}
+        allEnvironments={LAPSED_ENVIRONMENTS}
+        relationsByEnvironment={ALL_HAVE_RELATION}
+        organizationId="org-1"
+        selectedTable={{ id: 'table-1', table_name: 'orders' }}
+        refetchMigrations={() => {}}
+      />
+    );
+
+    await waitFor(() => expect(useLicenseStore.getState().featuresLoaded).toBe(true));
+    expect(screen.getByRole('button', { name: 'Production' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Development' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Staging' })).not.toBeInTheDocument();
+  });
+
+  describe('migration history drawer when the environment list is stale', () => {
+    test('should keep the Production tab usable and lock the others', async () => {
+      const allEnvironments = STALE_ENVIRONMENTS;
       serveLapsedLicence();
-      act(() => useTjdbStore.setState({ environments: allEnvironments, selectedEnvironment: DEVELOPMENT }));
+      act(() => useTjdbStore.setState({ environments: allEnvironments, selectedEnvironment: allEnvironments[0] }));
 
       render(
         <MigrationHistoryDrawer
@@ -132,7 +168,7 @@ describe('TJDB after a multi-environment licence lapse', () => {
           migrations={[]}
           environments={[]}
           allEnvironments={allEnvironments}
-          relationsByEnvironment={BOTH_HAVE_RELATION}
+          relationsByEnvironment={ALL_HAVE_RELATION}
           organizationId="org-1"
           selectedTable={{ id: 'table-1', table_name: 'orders' }}
           refetchMigrations={() => {}}
@@ -141,12 +177,13 @@ describe('TJDB after a multi-environment licence lapse', () => {
 
       // The licence verdict arrives after open; wait for it before judging either tab.
       await waitFor(() => expect(useLicenseStore.getState().featuresLoaded).toBe(true));
-      const staging = screen.getByRole('button', { name: 'Staging' });
       const development = screen.getByRole('button', { name: 'Development' });
-      expect(staging).toBeDisabled();
-      expect(development).toBeEnabled();
-      expect(staging.querySelector(UPGRADE_ICON)).toBeInTheDocument();
-      expect(development.querySelector(UPGRADE_ICON)).not.toBeInTheDocument();
+      const production = screen.getByRole('button', { name: 'Production' });
+      expect(development).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Staging' })).toBeDisabled();
+      expect(production).toBeEnabled();
+      expect(development.querySelector(UPGRADE_ICON)).toBeInTheDocument();
+      expect(production.querySelector(UPGRADE_ICON)).not.toBeInTheDocument();
     });
   });
 });

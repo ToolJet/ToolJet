@@ -21,9 +21,8 @@ import {
   isEnvironmentLocked,
   TABLE_ABSENT_TOOLTIP,
 } from '../../constants';
+import { getEnabledEnvironments } from '@/_helpers/environmentAccess';
 import './styles.scss';
-
-const TAB_LABELS = ['Development', 'Staging', 'Production'];
 
 const ReadOnlySqlView = ({ sql }) => <SqlEditor value={sql} dataCy="migration-history-sql-view" />;
 
@@ -52,7 +51,7 @@ const MigrationHistoryDrawer = ({
   onClose,
   migrations,
   environments,
-  allEnvironments,
+  allEnvironments: listedEnvironments,
   relationsByEnvironment = [],
   organizationId,
   selectedTable,
@@ -69,8 +68,10 @@ const MigrationHistoryDrawer = ({
   // Environment actions need a fresh license verdict: a plan that expired or was downgraded
   // mid-session would otherwise leave promote enabled against a stale multiEnvironment flag.
   // Only the license is re-read here - never the environments list, whose reload would reset
-  // the selection back to development (see tjdbStore.loadEnvironments).
+  // the selection back to the editable environment (see tjdbStore.loadEnvironments).
   const multiEnvLocked = isMultiEnvLicenseInvalid(featureAccess);
+  const allEnvironments = getEnabledEnvironments(listedEnvironments);
+  const tabLabels = allEnvironments.map((env) => capitalize(env.name));
 
   // Open on whichever environment the switcher is currently viewing, not always Development.
   useEffect(() => {
@@ -137,10 +138,10 @@ const MigrationHistoryDrawer = ({
         </div>
 
         <div className="migration-history-drawer__tabs">
-          {TAB_LABELS.map((label, index) => {
+          {tabLabels.map((label, index) => {
             // locked folds the list's `enabled` flag with the live license verdict, so a stale list
             // after expiry/downgrade still renders the plan tooltip instead of a misleading "table
-            // does not exist". Development is never locked.
+            // does not exist".
             const environment = allEnvironments[index];
             const locked = !environment || isEnvironmentLocked(environment, multiEnvLocked);
             const available = !locked && envHasRelation(relationsByEnvironment, environment.id);
@@ -184,7 +185,7 @@ const MigrationHistoryDrawer = ({
                       <span className="migration-history-drawer__badge latest">Latest</span>
                     )}
                     {migration.id === headMigrationId && activeTab !== 0 && appliedCount < chainLength && (
-                      <span className="migration-history-drawer__badge here">{TAB_LABELS[activeTab]} is here</span>
+                      <span className="migration-history-drawer__badge here">{tabLabels[activeTab]} is here</span>
                     )}
                   </div>
                   {migration.name && <div className="migration-history-drawer__row-name">{migration.name}</div>}

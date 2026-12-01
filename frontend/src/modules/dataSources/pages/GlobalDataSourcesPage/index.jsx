@@ -115,7 +115,7 @@ export const GlobalDataSourcesPage = (props) => {
       ? updateSidebarNAV(selectedDataSource.name)
       : !activeDatasourceList && updateSidebarNAV('Commonly used');
 
-    //if user selected a new datasource to create one. switch to development env
+    //if user selected a new datasource to create one. switch to the editable env
     if (!selectedDataSource) {
       setCurrentEnvironment(returnDevelopmentEnv(environments));
       // Update URL when datasource is deselected (but not on initial load)
@@ -136,7 +136,7 @@ export const GlobalDataSourcesPage = (props) => {
         initialUrlSelectionHandled.current = true;
         setActiveDatasourceList('');
         setSelectedDataSource(dsFromUrl);
-        setCurrentEnvironment(environments[0]);
+        setCurrentEnvironment(returnDevelopmentEnv(environments));
         toggleDataSourceManagerModal(true);
         updateSidebarNAV(dsFromUrl.name);
       } else {

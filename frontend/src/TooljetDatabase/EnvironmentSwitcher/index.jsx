@@ -14,6 +14,7 @@ import './styles.scss';
 import { History } from 'lucide-react';
 import MigrationHistoryDrawer from '../Drawers/MigrationHistoryDrawer';
 import { envHasRelation, formatMigrationNumber, isEnvironmentLocked, TABLE_ABSENT_TOOLTIP } from '../constants';
+import { isEditableEnvironment } from '@/_helpers/environmentAccess';
 
 /**
  * Per-environment status for the currently open table, derived from two backend shapes:
@@ -100,9 +101,9 @@ const EnvironmentSwitcher = () => {
   if (environments.length <= 1 || !selectedEnvironment) return null;
 
   const hasTableContext = !!selectedTable?.id;
-  // A workspace with no tables has nothing to switch between. Only on Development though: Create table
-  // is disabled elsewhere, so on another environment the pill is the way back to Development.
-  if (tablesLoaded && tables.length === 0 && selectedEnvironment.priority === 1) return null;
+  // A workspace with no tables has nothing to switch between. Only on the editable environment though: Create
+  // table is disabled elsewhere, so on another environment the pill is the way back.
+  if (tablesLoaded && tables.length === 0 && isEditableEnvironment(selectedEnvironment)) return null;
   const relationsByEnvironment = tables?.find((table) => table.id === selectedTable?.id)?.environments ?? [];
   const migrations = tableMigrations?.migrations ?? [];
   const chainLength = migrations.length;

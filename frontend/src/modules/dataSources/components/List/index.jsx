@@ -11,6 +11,7 @@ import EmptyFoldersIllustration from '@assets/images/icons/no-queries-added.svg'
 import SolidIcon from '@/_ui/Icon/SolidIcons';
 import { SearchBox } from '@/_components/SearchBox';
 import { DATA_SOURCE_TYPE } from '@/_helpers/constants';
+import { returnDevelopmentEnv } from '@/_helpers/utils';
 import { extractErrorMessage, extractErrorPayload } from '@/_helpers/messages';
 import FolderSkeleton from '@/_ui/FolderSkeleton/FolderSkeleton';
 import Modal from '@/HomePage/Modal';
@@ -139,7 +140,7 @@ export const List = ({ updateSelectedDatasource }) => {
     }
     setActiveDatasourceList('');
     setSelectedDataSource(selectedSource);
-    setCurrentEnvironment(environments[0]);
+    setCurrentEnvironment(returnDevelopmentEnv(environments));
     toggleDataSourceManagerModal(true);
     updateSelectedDatasource(selectedSource?.name);
     getQueriesLinkedToDatasource(selectedSource);

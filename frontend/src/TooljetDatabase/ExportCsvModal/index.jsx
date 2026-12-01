@@ -11,6 +11,7 @@ import { tooljetDatabaseService } from '@/_services';
 import { envHasRelation, headMigrationLabel, TABLE_ABSENT_TOOLTIP } from '../constants';
 import generateFile from '@/_lib/generate-file';
 import { useTjdbStore } from '../_stores/tjdbStore';
+import { getEnabledEnvironments } from '@/_helpers/environmentAccess';
 import '../MigrationConfirmModal/styles.scss';
 
 /**
@@ -25,10 +26,11 @@ export default function ExportCsvModal({
   tableName,
   tableId,
   organizationId,
-  environments = [],
+  environments: listedEnvironments = [],
   relationsByEnvironment = [],
   onCancel,
 }) {
+  const environments = getEnabledEnvironments(listedEnvironments);
   const [migrationsData, setMigrationsData] = useState(null);
   const [rowCounts, setRowCounts] = useState({});
   const [selectedEnvironmentId, setSelectedEnvironmentId] = useState(null);

@@ -10,6 +10,13 @@ export function isMultiEnvLicenseInvalid(featureAccess) {
   return !featureAccess.multiEnvironment || status?.isExpired === true || status?.isLicenseValid === false;
 }
 
+// Licensed workspaces list only their enabled environments. Unknown (not loaded yet) counts as
+// unlicensed, so locked environments stay visible rather than flash out.
+export function isMultiEnvLicensed(featureAccess) {
+  if (!featureAccess || Object.keys(featureAccess).length === 0) return false;
+  return !isMultiEnvLicenseInvalid(featureAccess);
+}
+
 // Message for the "environment action not covered by the current license" tooltip. Two distinct
 // cases, same shape as the git-sync equivalent:
 //   - Expired / invalid license → renew to restore access.
