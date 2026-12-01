@@ -42,9 +42,10 @@ export function runRateBuckets(entry: RunEntry, caller: RunCaller, limits: Workf
         return [{ key: `app:user:${caller.userId}:wf:${id(caller.workflowId)}`, limit: rates.appPerUserPerWorkflow }];
       }
       return [
+        // The caller's own bucket first: once it blocks, the shared ones below are not charged
+        { key: `anon:ip:${id(caller.ip)}`, limit: rates.anonymousPerIp },
         { key: `anon:wf:${id(caller.workflowId)}`, limit: rates.anonymousPerWorkflow },
         { key: `anon:ws:${id(caller.organizationId)}`, limit: rates.anonymousPerWorkspace },
-        { key: `anon:ip:${id(caller.ip)}`, limit: rates.anonymousPerIp },
         // Many workspaces' public apps together (R3)
         { key: 'anon:instance', limit: rates.anonymousPerInstance },
       ];

@@ -74,8 +74,8 @@ export class RunRateLimitGuard implements CanActivate {
     const anonymous = entry === 'app' && !caller.userId;
     let retryAfterSeconds = 0;
     for (const bucket of runRateBuckets(entry, caller, this.limits)) {
-      const blockedForSeconds = anonymous ? await this.chargeStrict(bucket) : await this.charge(bucket);
-      retryAfterSeconds = Math.max(retryAfterSeconds, blockedForSeconds);
+      retryAfterSeconds = anonymous ? await this.chargeStrict(bucket) : await this.charge(bucket);
+      if (retryAfterSeconds) break;
     }
     if (!retryAfterSeconds) {
       const full = !RUN_STARTING_ENTRIES.has(entry)
