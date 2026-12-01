@@ -134,7 +134,9 @@ function DataSourceSelect({
     const term = searchTerm.toLowerCase();
 
     // Defaults section
-    const staticSources = dataSources?.filter((gds) => gds.type === DATA_SOURCE_TYPE.STATIC) || [];
+    // tooljetstorage has no query editor yet, so its built-in row stays out of the picker.
+    const staticSources =
+      dataSources?.filter((gds) => gds.type === DATA_SOURCE_TYPE.STATIC && gds.kind !== 'tooljetstorage') || [];
     const defaultsList = workflowDataSources ? defaultDataSources || [] : staticSources;
     const filteredDefaults = searchTerm
       ? defaultsList.filter((ds) => {
