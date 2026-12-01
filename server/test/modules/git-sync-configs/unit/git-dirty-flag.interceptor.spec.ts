@@ -107,12 +107,11 @@ describe('GitDirtyFlagInterceptor', () => {
       expect(appVersionUpdate).not.toHaveBeenCalled();
     });
 
-    it('should flag every synced version of the data source when no branch_id is given', async () => {
+    // Without a branch the edited copy is unknown; flagging every branch marked the locked
+    // default branch dirty and blocked its pull.
+    it('should flag nothing when no branch_id is given', async () => {
       await run(Handlers.prototype.dataSourceWrite, { params: { id: 'ds-1' }, query: {} });
-      expect(dataSourceVersionUpdate).toHaveBeenCalledWith(
-        { dataSourceId: 'ds-1', isSynced: true, hasUncommittedChanges: false },
-        { hasUncommittedChanges: true }
-      );
+      expect(dataSourceVersionUpdate).not.toHaveBeenCalled();
     });
 
     it('should do nothing when the route has no :id', async () => {

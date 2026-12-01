@@ -92,12 +92,16 @@ export class GitDirtyFlagInterceptor implements NestInterceptor {
       const dataSourceId = this.asString(request.params?.id);
       if (!dataSourceId) return;
 
+      // Without a branch the edited copy is unknown. Flagging every branch would mark the locked
+      // default branch dirty and block its pull. With git sync on, GitSyncDataSourceEditGuard
+      // already rejects a global data source write that has no branch_id.
       const branchId = this.asString(request.query?.branch_id);
+      if (!branchId) return;
 
       await this.dataSource.getRepository(DataSourceVersion).update(
         {
           dataSourceId,
-          ...(branchId ? { branchId } : {}),
+          branchId,
           isSynced: true,
           hasUncommittedChanges: false,
         },
