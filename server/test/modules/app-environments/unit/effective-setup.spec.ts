@@ -24,7 +24,7 @@ describe('AppEnvironmentUtilService effective environment setup', () => {
   const licenseTermsService = (multiEnvEnabled: boolean) =>
     ({ getLicenseTerms: jest.fn().mockResolvedValue(multiEnvEnabled) }) as unknown as LicenseTermsService;
 
-  const managerWithRows = (rows: AppEnvironment[]) => {
+  const managerWithRows = (rows: Partial<AppEnvironment>[]) => {
     const find = jest.fn().mockResolvedValue(rows);
     const findOne = jest.fn((_entity, options: { where: { id: string } }) =>
       Promise.resolve(rows.find((row) => row.id === options.where.id) ?? null)

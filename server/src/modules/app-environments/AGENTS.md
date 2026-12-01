@@ -63,9 +63,10 @@ only on `WORKER=true`; with no worker the copy runs inside the PUT's transaction
 ## Saving drafts on editor load
 
 EE `init` with `editor=true` (sent only by the app, module and workflow editors) saves the app's DRAFTs in enabled envs other than
-the editable one (`saveDraftsOutsideEditableEnv`): status → PUBLISHED, name kept. Skips BRANCH rows, `apps.current_version_id`,
-disabled envs, editing off, PAT/AI sessions and users who cannot edit the app. Per-app advisory lock + `status = 'DRAFT'` recheck.
-Git apps re-seed through `VersionUtilService.handleDefaultBranchPublish`, resolved via `ModuleRef` (versions imports this module).
+the editable one, every enabled env when editing is off (`saveDraftsOutsideEditableEnv`): status → PUBLISHED, name kept. Skips
+BRANCH rows, `apps.current_version_id`, disabled envs, PAT/AI sessions and users who cannot edit the app. Per-app advisory lock +
+`status = 'DRAFT'` recheck. With an editable env, git apps re-seed through `VersionUtilService.handleDefaultBranchPublish`, resolved
+via `ModuleRef` (versions imports this module); with editing off there is no re-seed.
 Audits `APP_VERSION_CREATE` with no user after commit.
 
 ## Related modules
