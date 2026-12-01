@@ -8,6 +8,8 @@ const api = `${config.apiUrl}/mcp-oauth/connections`;
 export default function ConnectedAIClientsCard() {
   const [connections, setConnections] = useState(null);
   const [error, setError] = useState('');
+  const teamUrl = window.public_config?.MCP_OAUTH_TEAM_URL;
+  const [copied, setCopied] = useState(false);
   const [pending, setPending] = useState(null);
   const workspace = authenticationService.currentSessionValue?.current_organization_id;
   const currentWorkspace = useRef(workspace);
@@ -56,6 +58,37 @@ export default function ConnectedAIClientsCard() {
       <div className="card-body">
         <h3 className="card-title">Connected AI clients</h3>
         <p>Connections authorized by you in this workspace.</p>
+        {teamUrl && (
+          <div className="mb-3">
+            <label htmlFor="mcp-team-url" className="form-label">
+              Team MCP URL
+            </label>
+            <p className="text-muted">Share this link so teammates can connect their AI client and sign in here.</p>
+            <div className="input-group">
+              <input
+                id="mcp-team-url"
+                className="form-control"
+                value={teamUrl}
+                readOnly
+                onFocus={(event) => event.target.select()}
+              />
+              <button
+                type="button"
+                className="btn btn-outline-secondary"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(teamUrl);
+                    setCopied(true);
+                  } catch {
+                    document.getElementById('mcp-team-url')?.focus();
+                  }
+                }}
+              >
+                {copied ? 'Copied' : 'Copy link'}
+              </button>
+            </div>
+          </div>
+        )}
         {error && (
           <p role="alert" className="text-danger">
             {error}

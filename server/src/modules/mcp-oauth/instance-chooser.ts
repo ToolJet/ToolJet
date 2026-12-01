@@ -27,3 +27,11 @@ export function instanceChooser(issuer: string, request: string, csrf: string, c
   ${error ? '<p role="alert">' + escapeHtml(error) + '</p>' : ''}
   <button name="destination" value="instance">Continue to sign in</button></form></details></main></body></html>`;
 }
+
+// A form-action policy also applies to HTTP redirects from a form POST in Chromium.
+// End the POST on this origin, then navigate to the operator-configured installation.
+export function continueToInstance(location: string) {
+  const url = escapeHtml(location);
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Continue to ToolJet</title>
+    <meta http-equiv="refresh" content="0;url=${url}"></head><body><a href="${url}">Continue to ToolJet</a></body></html>`;
+}

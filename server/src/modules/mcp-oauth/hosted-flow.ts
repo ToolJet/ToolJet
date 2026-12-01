@@ -55,7 +55,7 @@ export async function promoteOAuthClient(manager: EntityManager, id: string) {
     'SELECT first_authorized_at FROM mcp_oauth_clients WHERE id=$1 AND NOT disabled FOR UPDATE',
     [id]
   );
-  if (!client) throw unavailable();
+  if (!client) throw new OAuthFailure('invalid_grant', 'Client approval is unavailable');
   if (client.first_authorized_at) return;
   const [count] = await manager.query(
     'SELECT count(*) AS total FROM mcp_oauth_clients WHERE first_authorized_at IS NOT NULL'
@@ -130,7 +130,7 @@ export class HostedOAuthFlow {
   async handoff(params: HostedParameters, client: Client, instance: HostedInstance) {
     const upstreamResource =
       params.resource === this.settings.resource ? instanceResource(this.settings.resource, instance) : params.resource;
-    const binding = newHostedBinding(instance, params, upstreamResource);
+    const binding = newHostedBinding(instance, params);
     const capsule = sealHosted(this.config, 'code', binding);
     const response = await hostedPost(
       instance,
@@ -189,7 +189,8 @@ export class HostedOAuthFlow {
     const ticket = secret();
     await this.db.transaction(async (manager) => {
       await manager.query("SELECT pg_advisory_xact_lock(hashtext('mcp-oauth-registration'))");
-      await prunePendingOAuthClients(manager);
+      const [existing] = await manager.query('SELECT id FROM mcp_oauth_clients WHERE id=$1', [client.id]);
+      if (!existing) await prunePendingOAuthClients(manager);
       // Reserved namespace; normal DCR uses a different prefix. Disabled rows stay disabled.
       await manager.query(
         `INSERT INTO mcp_oauth_clients (id,name,redirect_uris,token_endpoint_auth_method,client_secret_hash)
@@ -222,14 +223,21 @@ export class HostedOAuthFlow {
     const [capsule, code, ...extra] = raw.split('.');
     if (extra.length || (kind === 'code') !== !!code) throw unavailable();
     const { binding, instance } = openHosted(this.config, kind, capsule);
-    if (binding.client !== client.id || binding.resource !== body.resource) throw unavailable();
+    const resource = stringParam(body.resource, 'resource');
+    if (binding.client !== client.id || binding.resourceHash !== pkceChallenge(resource))
+      throw new OAuthFailure('invalid_grant', 'Credential does not match this client or resource');
     const upstream = hostedClient(instance.exchangeSecret, client.id);
     const form: Record<string, unknown> = {
       grant_type: body.grant_type,
       client_id: upstream.id,
       client_secret: upstream.secret,
-      resource: binding.upstreamResource,
+      resource: resource === this.settings.resource ? instanceResource(resource, instance) : resource,
     };
+    const allowed = scopesParam(binding.scope);
+    const requested = body.scope === undefined ? allowed : scopesParam(body.scope);
+    if (requested.some((permission) => !allowed.includes(permission)))
+      throw new OAuthFailure('invalid_scope', 'Cannot increase the permissions of a connection');
+    if (body.scope !== undefined) form.scope = requested.join(' ');
     if (kind === 'code') {
       const verifier = stringParam(body.code_verifier, 'code_verifier');
       if (
@@ -245,21 +253,34 @@ export class HostedOAuthFlow {
       });
     } else {
       form.refresh_token = binding.credential;
-      if (body.scope !== undefined) form.scope = scopesParam(body.scope).join(' ');
     }
     const tokens = await hostedPost(instance, 'token', form);
     const access = rawCredential(tokens.access_token, 'tj_oauth_at_');
     const refresh = rawCredential(tokens.refresh_token, 'tj_oauth_rt_');
     const ttl = Math.min(ACCESS_SECONDS, Number(tokens.expires_in));
     if (!Number.isInteger(ttl) || ttl < 1) throw unavailable();
-    if (kind === 'code') await this.db.transaction((manager) => promoteOAuthClient(manager, client.id));
+    const scope = scopesParam(tokens.scope ?? requested.join(' '));
+    if (scope.some((permission) => !requested.includes(permission)))
+      throw new OAuthFailure('invalid_scope', 'The installation returned unexpected permissions');
+    if (kind === 'code') {
+      try {
+        await this.db.transaction((manager) => promoteOAuthClient(manager, client.id));
+      } catch (error) {
+        // EE has already issued the pair. Discard the remote grant if local approval failed.
+        await hostedPost(instance, 'revoke', {
+          client_id: upstream.id,
+          client_secret: upstream.secret,
+          token: refresh,
+        });
+        throw error;
+      }
+    }
     const pack = (kind: HostedKind, credential: string, seconds: number) =>
       sealHosted(this.config, kind, {
         instance: instance.id,
-        url: instance.url,
         generation: binding.generation,
-        resource: binding.resource,
-        upstreamResource: binding.upstreamResource,
+        resourceHash: binding.resourceHash,
+        scope: scope.join(' '),
         client: client.id,
         credential,
         expires: Date.now() + seconds * 1000,
@@ -267,7 +288,7 @@ export class HostedOAuthFlow {
     return {
       token_type: 'Bearer',
       expires_in: ttl,
-      scope: scopesParam(tokens.scope).join(' '),
+      scope: scope.join(' '),
       access_token: pack('access', access, ttl),
       refresh_token: pack('refresh', refresh, REFRESH_SECONDS),
     };
@@ -291,7 +312,10 @@ export class HostedOAuthFlow {
   }
   async exchange(raw: string, resource: string) {
     const { instance, binding } = openHosted(this.config, 'access', raw);
-    if (binding.resource !== resource || !(await new OAuthStore(this.db.manager).client(binding.client)))
+    if (
+      binding.resourceHash !== pkceChallenge(resource) ||
+      !(await new OAuthStore(this.db.manager).client(binding.client))
+    )
       throw new OAuthFailure('invalid_token', 'Connection unavailable', 401);
     const response = await hostedPost(
       instance,
@@ -300,7 +324,7 @@ export class HostedOAuthFlow {
         grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange',
         subject_token_type: 'urn:ietf:params:oauth:token-type:access_token',
         subject_token: binding.credential,
-        resource: binding.upstreamResource,
+        resource: resource === this.settings.resource ? instanceResource(resource, instance) : resource,
       },
       true
     );

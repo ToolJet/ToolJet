@@ -22,7 +22,7 @@ import { McpOAuthThrottleGuard } from './throttle.guard';
 import { McpOAuthAccountGuard } from './account.guard';
 import { JwtAuthGuard } from '@modules/session/guards/jwt-auth.guard';
 import { McpOAuthService } from './service';
-import { instanceChooser } from './instance-chooser';
+import { continueToInstance, instanceChooser } from './instance-chooser';
 import { equalSecret, stringParam, OAuthFailure, OAuthRedirectFailure } from './protocol';
 import { User } from '@entities/user.entity';
 import { BootstrapInput, ConsentInput, ViewerInput, WorkspaceInput } from './dto';
@@ -130,6 +130,8 @@ export class McpOAuthController {
   }
   private renderChooser(res: Response, id: string, csrf: string, clientName: string, error = '') {
     this.headers(res);
+    // Chromium sends Origin: null on same-origin form POSTs under no-referrer.
+    res.set('Referrer-Policy', 'same-origin');
     res.set(
       'Content-Security-Policy',
       "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
@@ -163,7 +165,8 @@ export class McpOAuthController {
     const flow = target ? await hosted.handoff(params, client, target) : await this.oauth.start(params, false);
     res.clearCookie(this.oauth.cookieName(id), { path: new URL(this.oauth.settings().issuer).pathname });
     if (flow.csrf) this.bindBrowser(res, flow);
-    res.redirect(303, flow.location);
+    res.set('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; base-uri 'none'");
+    res.type('html').send(continueToInstance(flow.location));
   }
   @Post('hosted/requests')
   async hostedRequest(@Body() body: Record<string, unknown>, @Req() req: Request, @Res() res: Response) {

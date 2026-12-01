@@ -73,11 +73,10 @@ export const HOSTED_PREFIX = {
 export type HostedKind = keyof typeof HOSTED_PREFIX;
 export interface HostedBinding {
   instance: string;
-  url: string;
   generation: string;
   client: string;
-  resource: string;
-  upstreamResource: string;
+  resourceHash: string;
+  scope: string;
   expires: number;
   credential?: string;
   challenge?: string;
@@ -93,10 +92,7 @@ export function openHosted(config: ConfigService, kind: HostedKind, value: strin
   const instance =
     binding &&
     hostedInstances(config).find(
-      (row) =>
-        row.id === binding.instance &&
-        row.url === binding.url &&
-        binding.generation === derive(row.exchangeSecret, 'installation', row.id)
+      (row) => row.id === binding.instance && binding.generation === derive(row.exchangeSecret, 'installation', row.url)
     );
   if (!value.startsWith(HOSTED_PREFIX[kind]) || !instance || !binding || binding.expires <= Date.now())
     throw new OAuthFailure(
@@ -160,13 +156,12 @@ export async function hostedPost(
   throw new OAuthFailure('temporarily_unavailable', 'Unable to contact the configured ToolJet instance', 503);
 }
 
-export function newHostedBinding(instance: HostedInstance, params: HostedParameters, resource: string): HostedBinding {
+export function newHostedBinding(instance: HostedInstance, params: HostedParameters): HostedBinding {
   return {
     instance: instance.id,
-    url: instance.url,
-    generation: derive(instance.exchangeSecret, 'installation', instance.id),
-    resource: params.resource,
-    upstreamResource: resource,
+    generation: derive(instance.exchangeSecret, 'installation', instance.url),
+    resourceHash: pkceChallenge(params.resource),
+    scope: params.scope,
     client: params.client_id,
     expires: Date.now() + 720000,
     challenge: params.code_challenge,
