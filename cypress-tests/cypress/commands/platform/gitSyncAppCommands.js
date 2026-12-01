@@ -488,15 +488,17 @@ Cypress.Commands.add("apiGetAppDefinition", (appId, branchName = null) => {
     };
 
     const resolveAndFetch = (branchId) => {
-      const reqHeaders = branchId
-        ? { ...headers, "x-branch-id": branchId }
-        : headers;
+      // The server reads the branch from the `branch_id` query param (the
+    // x-branch-id header is no longer read), same as the UI does.
+    const reqHeaders = headers;
+    const branchQs = branchId ? { branch_id: branchId } : undefined;
 
       return cy
         .request({
           method: "GET",
           url: `${Cypress.env("server_host")}/api/apps/${appId}`,
           headers: reqHeaders,
+        qs: branchQs,
         })
         .then((appRes) => {
           expect(appRes.status, `GET /api/apps/${appId}`).to.equal(200);
@@ -504,7 +506,7 @@ Cypress.Commands.add("apiGetAppDefinition", (appId, branchName = null) => {
 
           if (!versionId && !branchId) {
             // Git-sync apps with only BRANCH-type versions won't have editing_version
-            // when called without x-branch-id (the subscriber only finds VERSION-type).
+            // when called without a branch_id (the subscriber only finds VERSION-type).
             // Fall back to the versions list — test-branch versions are still non-stub
             // and are returned regardless of branch filter.
             Cypress.log({
@@ -803,12 +805,16 @@ Cypress.Commands.add(
  */
 Cypress.Commands.add("apiGetEditingVersionId", (appId, branchId = null) => {
   return cy.getAuthHeaders().then((headers) => {
-    const reqHeaders = branchId ? { ...headers, "x-branch-id": branchId } : headers;
+    // The server reads the branch from the `branch_id` query param (the
+    // x-branch-id header is no longer read), same as the UI does.
+    const reqHeaders = headers;
+    const branchQs = branchId ? { branch_id: branchId } : undefined;
     return cy
       .request({
         method: "GET",
         url: `${Cypress.env("server_host")}/api/apps/${appId}`,
         headers: reqHeaders,
+        qs: branchQs,
       })
       .then((res) => {
         expect(res.status, `GET /api/apps/${appId}`).to.equal(200);
@@ -885,12 +891,16 @@ Cypress.Commands.add(
  */
 Cypress.Commands.add("apiCreateAppVersion", (appId, versionName, versionFromId, branchId = null) => {
   return cy.getAuthHeaders().then((headers) => {
-    const reqHeaders = branchId ? { ...headers, "x-branch-id": branchId } : headers;
+    // The server reads the branch from the `branch_id` query param (the
+    // x-branch-id header is no longer read), same as the UI does.
+    const reqHeaders = headers;
+    const branchQs = branchId ? { branch_id: branchId } : undefined;
     return cy
       .request({
         method: "POST",
         url: `${Cypress.env("server_host")}/api/apps/${appId}/versions`,
         headers: reqHeaders,
+        qs: branchQs,
         body: { versionName, versionFromId },
       })
       .then((res) => {
@@ -1348,12 +1358,16 @@ Cypress.Commands.add("gitHubAssertAppMetaPath", (branch, expectedPath) => {
  */
 Cypress.Commands.add("apiSaveAppVersion", (appId, versionId, versionName, branchId = null) => {
   return cy.getAuthHeaders().then((headers) => {
-    const reqHeaders = branchId ? { ...headers, "x-branch-id": branchId } : headers;
+    // The server reads the branch from the `branch_id` query param (the
+    // x-branch-id header is no longer read), same as the UI does.
+    const reqHeaders = headers;
+    const branchQs = branchId ? { branch_id: branchId } : undefined;
     return cy
       .request({
         method: "PUT",
         url: `${Cypress.env("server_host")}/api/v2/apps/${appId}/versions/${versionId}`,
         headers: reqHeaders,
+        qs: branchQs,
         body: { name: versionName, status: "PUBLISHED" },
       })
       .then((res) => {

@@ -249,6 +249,9 @@ Cypress.Commands.add(
               .request({
                 method: "POST",
                 url: `${Cypress.env("server_host")}/api/v2/resources/import`,
+                // The server takes the branch from the branch_id query param
+                // (default branch when absent) and it wins over body.branchId.
+                qs: branchId ? { branch_id: branchId } : undefined,
                 headers: {
                   tj_auth_token: headers.Cookie.replace("tj_auth_token=", ""),
                   "tj-workspace-id": orgId,
