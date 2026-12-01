@@ -32,4 +32,34 @@ describe('BaseLeftNavSideBar', () => {
     expect(screen.getByTestId('notifications')).toBeInTheDocument();
     expect(screen.getByTestId('reviews')).toBeInTheDocument();
   });
+
+  describe('Storage item', () => {
+    const renderSidebar = (props) =>
+      render(
+        <MemoryRouter>
+          <BaseLeftNavSideBar
+            router={{ pathname: '/ws/home' }}
+            checkForUnsavedChanges={jest.fn()}
+            canCreateVariableOrConstant={() => true}
+            featureAccess={{}}
+            {...props}
+          />
+        </MemoryRouter>
+      );
+
+    it('shows the Storage item after Workspace constants when storageEnabled', () => {
+      const { container } = renderSidebar({ storageEnabled: true });
+
+      const constants = container.querySelector('[data-cy="icon-workspace-constants"]');
+      const storage = container.querySelector('[data-cy="icon-storage"]');
+      expect(storage).toHaveAttribute('href', '/ws/storage');
+      expect(constants.compareDocumentPosition(storage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('hides the Storage item when storageEnabled is false', () => {
+      const { container } = renderSidebar({ storageEnabled: false });
+
+      expect(container.querySelector('[data-cy="icon-storage"]')).toBeNull();
+    });
+  });
 });

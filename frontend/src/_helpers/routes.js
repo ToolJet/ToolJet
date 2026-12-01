@@ -24,6 +24,7 @@ export const routes = {
   home: '/home',
   workflows: '/workflows',
   workspace_constants: '/workspace-constants',
+  storage: '/storage',
   profile_settings: '/profile-settings',
   modules: '/modules',
   subscription: '/settings/subscription',

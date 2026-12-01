@@ -7,12 +7,14 @@ import { getPrivateRoute } from '@/_helpers/routes';
 import { canAccessTooljetDbDashboard } from '@/_helpers/utils';
 import { appendBranchName } from '@/_helpers/active-branch';
 import { Link } from 'react-router-dom';
+import { HardDrive } from 'lucide-react';
 import { SettingsMenu } from '@/modules/dashboard/components';
 
 const BaseLeftNavSideBar = ({
   checkForUnsavedChanges,
   router,
   workflowsEnabled,
+  storageEnabled,
   showNewHomePage,
   darkMode,
   switchDarkMode,
@@ -22,6 +24,8 @@ const BaseLeftNavSideBar = ({
 }) => {
   // Prefix match: dashboard tabs keep the icon active.
   const workflowsRoute = getPrivateRoute('workflows');
+  const storageRoute = getPrivateRoute('storage');
+  const isStorageRoute = router.pathname === storageRoute || router.pathname.startsWith(`${storageRoute}/`);
   const isWorkflowsRoute = router.pathname === workflowsRoute || router.pathname.startsWith(`${workflowsRoute}/`);
 
   return (
@@ -149,6 +153,20 @@ const BaseLeftNavSideBar = ({
                   width={25}
                   viewBox={'0 0 20 20'}
                 />
+              </Link>
+            </ToolTip>
+          </li>
+        )}
+        {storageEnabled && (
+          <li className="text-center cursor-pointer">
+            <ToolTip message="Storage" placement="right">
+              <Link
+                to={storageRoute}
+                onClick={(event) => checkForUnsavedChanges(storageRoute, event)}
+                className={`tj-leftsidebar-icon-items  ${isStorageRoute ? 'current-seleted-route' : ''}`}
+                data-cy="icon-storage"
+              >
+                <HardDrive size={20} color={isStorageRoute ? '#3E63DD' : 'var(--slate8)'} />
               </Link>
             </ToolTip>
           </li>
