@@ -607,3 +607,28 @@ Cypress.Commands.add("apiGetAppIdByNameOnBranch", (appName, branchId) => {
       }),
   );
 });
+
+/**
+ * @tjType   appOnBranch.wait
+ * @tjBlock  gitSync
+ * @tjUsage  cy.apiWaitForAppOnBranch(appName, branchId)
+ */
+// A new branch's app copies are written by the branch-creation job a few
+// seconds after the branch itself appears. Poll until the app is listed.
+Cypress.Commands.add(
+  "apiWaitForAppOnBranch",
+  (appName, branchId, { timeout = 60000, interval = 2000 } = {}) => {
+    const deadline = Date.now() + timeout;
+    const poll = () =>
+      cy.apiGetAppIdByNameOnBranch(appName, branchId).then((appId) => {
+        if (appId) return cy.wrap(appId, { log: false });
+        if (Date.now() > deadline) {
+          throw new Error(
+            `[gitSync] App '${appName}' not on branch ${branchId} within ${timeout / 1000}s`,
+          );
+        }
+        return cy.wait(interval, { log: false }).then(poll);
+      });
+    return poll();
+  },
+);

@@ -199,7 +199,7 @@ Cypress.Commands.add("apiListAppsOnBranch", (branchId) => {
 /**
  * @tjType   fileJson.get
  * @tjBlock  gitSync
- * @tjUsage  cy.gitHubGetFileJson("master", `data-sources/${datasourceCoRelationId}.json`)
+ * @tjUsage  cy.gitHubGetFileJson("master", "data-sources/restapi/data-source.json")
  */
 Cypress.Commands.add("gitHubGetFileJson", (branch, filePath) => {
   const owner = Cypress.env("GITHUB_REPO_OWNER");
@@ -341,20 +341,17 @@ Cypress.Commands.add("gitHubFetchAppData", (branch, appName) => {
  * @tjUsage  cy.gitHubAssertAppMeta("master", appName)
  */
 Cypress.Commands.add("gitHubAssertAppMeta", (branch, appName) => {
+  // Git layout is meta-free (no .meta/appMeta.json): an app is identified by
+  // apps/<appName>/app/app.json and its `id` (co-relation id).
   return cy
-    .gitHubGetFileJson(branch, ".meta/appMeta.json")
-    .then((meta) => {
-      expect(meta, ".meta/appMeta.json exists").to.not.be.null;
-
-      const paths = Object.values(meta).map((entry) => entry.appPath);
-      expect(paths, `appMeta.json has entry with appPath "apps/${appName}"`).to.include(
-        `apps/${appName}`,
-      );
-
+    .gitHubGetFileJson(branch, `apps/${appName}/app/app.json`)
+    .then((appJson) => {
+      expect(appJson, `apps/${appName}/app/app.json exists`).to.not.be.null;
+      expect(appJson.id, "app.json id (co-relation id)").to.be.a("string");
       Cypress.log({
-        message: `[gitHub] ✓ appMeta.json has appPath "apps/${appName}" on '${branch}'`,
+        message: `[gitHub] ✓ apps/${appName}/app/app.json present on '${branch}'`,
       });
-      return meta;
+      return appJson;
     });
 });
 
@@ -557,7 +554,9 @@ Cypress.Commands.add("gitHubValidateCommit", (branch, appName, appV2) => {
     const { appJson, components, pages, queries, schema } = gitData;
 
     // --- app.json: scalar metadata ---
-    expect(appJson.name, "app.json: name").to.equal(appV2.name);
+    // app.json no longer stores the name: the app's folder is named after it
+    // (apps/<appName>/), and gitData was read from that folder.
+    expect(appJson, `app.json found under apps/${appName}/`).to.be.an("object");
     expect(appJson.type, "app.json: type").to.equal(appV2.type);
     expect(appJson.icon, "app.json: icon").to.equal(appV2.icon);
     expect(appJson.isMaintenanceOn, "app.json: isMaintenanceOn").to.equal(
@@ -1331,14 +1330,15 @@ Cypress.Commands.add("gitHubAssertAppInFolder", (branch, folderName, appName) =>
  * @tjUsage  cy.gitHubAssertAppMetaPath(folderBranch, `apps/${folderName}/${renamedInFolder}`)
  */
 Cypress.Commands.add("gitHubAssertAppMetaPath", (branch, expectedPath) => {
+  // Meta-free layout: the app lives at <expectedPath>/app/app.json.
   return cy
-    .gitHubGetFileJson(branch, ".meta/appMeta.json")
-    .then((meta) => {
-      expect(meta, ".meta/appMeta.json exists").to.not.be.null;
-      const paths = Object.values(meta).map((entry) => entry.appPath);
-      expect(paths, `appMeta.json has entry with appPath "${expectedPath}"`).to.include(expectedPath);
-      Cypress.log({ message: `[gitHub] ✓ appMeta.json has appPath "${expectedPath}" on '${branch}'` });
-      return meta;
+    .gitHubGetFileJson(branch, `${expectedPath}/app/app.json`)
+    .then((appJson) => {
+      expect(appJson, `${expectedPath}/app/app.json exists`).to.not.be.null;
+      Cypress.log({
+        message: `[gitHub] ✓ app at "${expectedPath}" on '${branch}'`,
+      });
+      return appJson;
     });
 });
 
