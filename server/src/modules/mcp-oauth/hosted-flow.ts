@@ -43,6 +43,12 @@ const rawCredential = (value: unknown, prefix: string) => {
   return value;
 };
 
+function accessLifetime(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1)
+    throw new OAuthFailure('temporarily_unavailable', 'The installation returned an invalid credential lifetime', 503);
+  return Math.min(ACCESS_SECONDS, value);
+}
+
 export class HostedOAuthFlow {
   constructor(
     private readonly config: ConfigService,
@@ -267,8 +273,7 @@ export class HostedOAuthFlow {
     let access: string, ttl: number, scope: string[];
     try {
       access = rawCredential(tokens.access_token, 'tj_oauth_at_');
-      ttl = Math.min(ACCESS_SECONDS, Number(tokens.expires_in));
-      if (!Number.isInteger(ttl) || ttl < 1) throw unavailable();
+      ttl = accessLifetime(tokens.expires_in);
       scope = scopesParam(tokens.scope ?? requested.join(' '));
       if (scope.some((permission) => !requested.includes(permission)))
         throw new OAuthFailure('invalid_scope', 'The installation returned unexpected permissions');
@@ -339,13 +344,7 @@ export class HostedOAuthFlow {
       },
       true
     );
-    const seconds = Math.min(ACCESS_SECONDS, Number(response.expires_in));
-    if (!Number.isInteger(seconds) || seconds < 1)
-      throw new OAuthFailure(
-        'temporarily_unavailable',
-        'The installation returned an invalid delegation lifetime',
-        503
-      );
+    const seconds = accessLifetime(response.expires_in);
     return {
       access_token: stringParam(response.access_token, 'access_token'),
       organization_id: stringParam(response.organization_id, 'organization_id'),
