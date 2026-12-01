@@ -17,9 +17,14 @@ function canEditApp(appId) {
 }
 
 // The server checks all of this again on every request; this only hides a control it would reject.
+// Not on a module previewed on its own: end users only ever see a module inside an app, so a module is
+// previewed as someone else from an app that embeds it, where it follows the app's choice.
 function useViewAsAvailable(appId) {
   const featureAccess = useStore((state) => state.license?.featureAccess);
-  return !!appId && APP_PERMISSION_FEATURES.some((feature) => featureAccess?.[feature]) && canEditApp(appId);
+  const isModule = useStore((state) => state.appStore.modules.canvas?.app?.appType === 'module');
+  return (
+    !!appId && !isModule && APP_PERMISSION_FEATURES.some((feature) => featureAccess?.[feature]) && canEditApp(appId)
+  );
 }
 
 const userLabel = (user) => [user.firstName, user.lastName].filter(Boolean).join(' ') || user.email;

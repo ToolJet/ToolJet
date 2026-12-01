@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Put, Query, Req, Res, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Param, Put, Query, Req, Res, UseGuards } from '@nestjs/common';
 import { Request, Response } from 'express';
 import { VersionService } from './service';
 import { InitModule } from '@modules/app/decorators/init-module';
@@ -21,6 +21,7 @@ import { getConnectionInstance } from '@helpers/database.helper';
 import { getAppDataRevision } from '@modules/apps/app-data-revision';
 import { ResolveViewAs, ViewAsSubject } from '@modules/app-permissions/view-as.interceptor';
 import { PermissionSubject } from '@modules/app-permissions/types/view-as';
+import { APP_TYPES } from '@modules/apps/constants';
 
 // ETag for the released version: changes with the version row (e.g. promote) and everything the
 // released-app cache key covers (getAppDataRevision). Other versions aren't tracked by the change
@@ -88,6 +89,10 @@ export class VersionControllerV2 implements IVersionControllerV2 {
     // A "View as" response is filtered for someone other than the requester and the ETag doesn't
     // know about the subject, so it must never be cached or answered from cache.
     if (subject.simulated) {
+      // A module is previewed as someone else only inside an app that embeds it (the by-correlation route).
+      if (app.type === APP_TYPES.MODULE) {
+        throw new BadRequestException('View as is not available when previewing a module on its own');
+      }
       res.set('Cache-Control', 'no-store');
       return this.versionService.getVersion(app, user, mode, subject);
     }

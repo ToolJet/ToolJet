@@ -47,12 +47,16 @@ View as needs both decorators; `@ViewAsSubject()` without `@ResolveViewAs()` thr
   "Not found" and "other workspace" return the same 400, so the header can't probe for ids.
   - Front-end app: the requester can manage the app's permissions (same rule as `ability/index.ts`),
     and the target can open the app.
-  - Module (embedded in a preview, or previewed on its own): the requester is a Builder or admin; the
+  - Module embedded in an app's preview: the requester is a Builder or admin; the
     route's own guards decide module access (module permission, or editing an app it is embedded
     in). Whoever passes them already loads the module unfiltered and runs its queries unrestricted in
     the editor, so simulating reveals nothing new. End users also pass the module run guard (they run
     modules through apps they view), hence the explicit Builder check. No "can open" check on the
     target: people reach a module through its host app.
+  - A module previewed on its own is refused (`GET /v2/apps/:id/versions/:versionId`, 400): end users
+    only ever see a module inside an app, so it is viewed as someone from an app that embeds it. The
+    Preview settings picker is hidden there. Module query routes still accept the header, since
+    embedded modules use them; a Builder sending it by hand there sees nothing they can't already.
 - `GET :appId/pages/users` lists invited members too (page/component/query rules may name them).
   The View as picker passes `?status=active` (`FetchAppPermissionUsersQueryDto`), so it offers only
   users `resolve()` accepts. Keep the two rules in step.
@@ -60,8 +64,8 @@ View as needs both decorators; `@ViewAsSubject()` without `@ResolveViewAs()` thr
   it that way; it is part of the security model. Released apps load modules through the by-correlation
   route too, but the client only sends the header when the host app's preview confirmed a choice.
 - Embedded modules are simulated for the same subject as the host app: EE `getVersion` evaluates the
-  modules it bundles (`prepareResponse(..., isModule)`, used by public viewers) and a module loaded
-  on its own for the subject.
+  modules it bundles (`prepareResponse(..., isModule)`, used by public viewers), and the by-correlation
+  route loads each embedded module for the subject.
 - A module's GROUP rules count only the groups whose app access covers the module itself (usually
   "all apps" groups), for real and simulated users alike (`findUserGroupsWithAppAccess` /
   `findGroupsWithAppAccess` keyed by the module's id). A group with access to specific apps only never

@@ -77,6 +77,15 @@ describe('View as', () => {
     expect(screen.queryByRole('button', { name: 'View as' })).not.toBeInTheDocument();
   });
 
+  test('[VAS-012] is hidden on a module previewed on its own: a module is viewed as someone from an app', async () => {
+    const test = await setup();
+    await test.store.act('setApp', { appId: APP_ID, appType: 'module' });
+    test.render(<ViewAsPicker onApply={jest.fn()} />);
+
+    await waitFor(() => expect(test.store.read((state) => state.appStore.modules.canvas.app.appType)).toBe('module'));
+    expect(screen.queryByRole('button', { name: 'View as' })).not.toBeInTheDocument();
+  });
+
   test('[VAS-003] lists the groups and users who can open the app, and applies a group', async () => {
     const onApply = jest.fn();
     const test = await setup();
