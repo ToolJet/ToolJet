@@ -33,6 +33,10 @@ import { ThemesModule } from '@modules/organization-themes/module';
 import { AppsAbilityFactory } from '@modules/casl/abilities/apps-ability.factory';
 import { WorkflowSchedule } from '@entities/workflow_schedule.entity';
 import { AgentSkill } from '@entities/agent_skill.entity';
+import { AgentEvalSuite } from '@entities/agent_eval_suite.entity';
+import { AgentEvalCase } from '@entities/agent_eval_case.entity';
+import { AgentEvalRun } from '@entities/agent_eval_run.entity';
+import { AgentEvalResult } from '@entities/agent_eval_result.entity';
 import { WorkflowBundle } from '@entities/workflow_bundle.entity';
 import { App } from '@entities/app.entity';
 import { AiModule } from '@modules/ai/module';
@@ -166,6 +170,10 @@ export class WorkflowsModule extends SubModule {
           WorkflowExecutionNode,
           WorkflowBundle,
           AgentSkill,
+          AgentEvalSuite,
+          AgentEvalCase,
+          AgentEvalRun,
+          AgentEvalResult,
         ]),
         // Counted in Redis so the webhook limit holds across all server pods
         ThrottlerModule.forRootAsync({
