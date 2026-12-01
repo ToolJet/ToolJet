@@ -1,7 +1,5 @@
 import { QueryError, ResponseTooLargeError, queryErrorMessage } from '@tooljet-plugins/common';
-import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
-import { StreamableHTTPError } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { SseError } from '@modelcontextprotocol/sdk/client/sse.js';
+import { ErrorCode, McpError, SseError, StreamableHTTPError } from './sdk';
 import { McpRedirectError } from './fetch';
 
 export class NotAnMcpServerError extends Error {

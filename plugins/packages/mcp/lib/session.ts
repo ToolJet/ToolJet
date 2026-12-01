@@ -1,8 +1,13 @@
 import { QueryError } from '@tooljet-plugins/common';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
-import { StreamableHTTPClientTransport, StreamableHTTPError } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { SSEClientTransport, SseError } from '@modelcontextprotocol/sdk/client/sse.js';
+import {
+  Client,
+  McpClient,
+  SSEClientTransport,
+  SseError,
+  StreamableHTTPClientTransport,
+  StreamableHTTPError,
+  Transport,
+} from './sdk';
 import { createMcpFetch } from './fetch';
 import { NotAnMcpServerError } from './errors';
 import { SourceOptions } from './types';
@@ -33,7 +38,7 @@ export function shouldFallBackToSse(error: unknown): boolean {
   return typeof status === 'number' && status >= 400 && status < 500 && ![401, 403, 429].includes(status);
 }
 
-export type McpSession = { client: Client; close: () => Promise<void>; exceeded: () => boolean };
+export type McpSession = { client: McpClient; close: () => Promise<void>; exceeded: () => boolean };
 
 const parseServerUrl = (raw: string): URL => {
   try {
@@ -53,7 +58,7 @@ export async function openSession(
   const { fetch, exceeded } = createMcpFetch({ maxResponseBytes: options.maxResponseBytes });
   const requestInit = { headers: requestHeaders(sourceOptions) };
 
-  const connect = async (transport: Transport): Promise<Client> => {
+  const connect = async (transport: Transport): Promise<McpClient> => {
     const client = new Client(CLIENT_INFO);
     try {
       await client.connect(transport, { timeout: CONNECT_TIMEOUT_MS, signal: options.signal });
