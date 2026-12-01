@@ -12,6 +12,7 @@ import {
   CreateDataQueryDto,
   ListTablesDto,
   UpdateDataQueryDto,
+  RunDataQueryDto,
   UpdateSourceDto,
   UpdatingReferencesOptionsDto,
 } from './dto';
@@ -144,11 +145,12 @@ export class DataQueriesController implements IDataQueriesController {
     @AppDecorator() app: App,
     @Param('id') dataQueryId,
     @Param('environmentId') environmentId,
-    @Body() updateDataQueryDto: UpdateDataQueryDto,
+    @Body() updateDataQueryDto: RunDataQueryDto,
     @Ability() ability: AppAbility,
     @DataSource() dataSource: DataSourceEntity,
     @Res({ passthrough: true }) response: Response,
-    @Query('mode') mode?: string
+    @Query('mode') mode?: string,
+    @Ability('tj_app_ability') appAbility?: AppAbility
   ) {
     return this.dataQueriesService.runQueryOnBuilder(
       user,
@@ -159,7 +161,8 @@ export class DataQueriesController implements IDataQueriesController {
       dataSource,
       response,
       mode,
-      app
+      app,
+      appAbility
     );
   }
 
@@ -170,7 +173,7 @@ export class DataQueriesController implements IDataQueriesController {
     @User() user: UserEntity,
     @AppDecorator() app: App,
     @Param('id') dataQueryId,
-    @Body() updateDataQueryDto: UpdateDataQueryDto,
+    @Body() updateDataQueryDto: RunDataQueryDto,
     @Res({ passthrough: true }) response: Response
   ) {
     return this.dataQueriesService.runQueryForApp(user, dataQueryId, updateDataQueryDto, response, app);
