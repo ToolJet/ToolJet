@@ -50,6 +50,11 @@ export interface StorageBucketUpdateInput {
   allowedTypes?: StorageFileType[];
 }
 
+export interface StorageBucketDeleteOptions {
+  /** Required to delete a bucket that still holds files in any environment. */
+  force?: boolean;
+}
+
 export interface StorageBucketListQuery {
   environmentId?: string;
 }

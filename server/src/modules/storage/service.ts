@@ -1,6 +1,7 @@
 import { Injectable, NotImplementedException } from '@nestjs/common';
 import {
   StorageBucketCreateInput,
+  StorageBucketDeleteOptions,
   StorageBucketUpdateInput,
   StorageBucketView,
   StorageSettingsInput,
@@ -50,7 +51,12 @@ export class StorageService {
     throw new NotImplementedException();
   }
 
-  async deleteBucket(organizationId: string, id: string, userId?: string): Promise<void> {
+  async deleteBucket(
+    organizationId: string,
+    id: string,
+    options: StorageBucketDeleteOptions,
+    userId?: string
+  ): Promise<void> {
     throw new NotImplementedException();
   }
 }

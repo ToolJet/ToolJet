@@ -53,7 +53,7 @@ export class StorageController {
   @UseGuards(JwtAuthGuard)
   @HttpCode(204)
   @Delete('buckets/:id')
-  async deleteBucket(@User() user, @Param('id') id: string): Promise<void> {
-    return this.storageService.deleteBucket(user.organizationId, id, user.id);
+  async deleteBucket(@User() user, @Param('id') id: string, @Query() query: { force?: string }): Promise<void> {
+    return this.storageService.deleteBucket(user.organizationId, id, { force: query?.force === 'true' }, user.id);
   }
 }
