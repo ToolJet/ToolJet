@@ -64,6 +64,9 @@ the right plugin, per-Environment credentials, and `{{ }}` templates before invo
   queries: a saved version is read-only (400, any git state), a synced default-branch draft is locked (403).
   `resolveQueryFolderVersionIds` maps a folder write to its app version(s), shared with `GitDirtyFlagInterceptor`.
   EE builds bind the `@ee/...` guard subclass, which injects the EE `GitSyncConfigsUtilService` token.
+- Raw SQL: user `{{}}` values are bound as `tj_param_N` query params, never inlined, for plugins in
+  `SQL_PARAMETERIZED_PLUGINS` (util.service.ts). A new SQL plugin needs an entry there (SQL field, mode
+  check, placeholder style) and must pass `query_params` to its driver as real bindings.
 - Delete removes query events first (`deleteDataQueryEvents`) inside the same transaction.
 - `after*` history hooks are fire-and-forget — never await them in request flow.
 - Never abbreviate `data_source` as `ds`.
