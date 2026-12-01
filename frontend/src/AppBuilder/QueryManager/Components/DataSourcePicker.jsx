@@ -16,6 +16,7 @@ import useStore from '@/AppBuilder/_stores/store';
 import { staticDataSources } from '../constants';
 import { DATA_SOURCE_TYPE } from '@/_helpers/constants';
 import { buildDataSourceFolderGroups } from './dataSourceFolderGrouping';
+import { useLicenseStore } from '@/_stores/licenseStore';
 
 function DataSourcePicker({ darkMode }) {
   const dataSources = useStore((state) => state.dataSources);
@@ -38,8 +39,13 @@ function DataSourcePicker({ darkMode }) {
   const staticDataSourcesFullObject = useStore((state) => state.globalDataSources)?.filter(
     (gds) => gds.type === DATA_SOURCE_TYPE.STATIC
   );
+  // ToolJet Storage is licensed: hidden on CE and on an unlicensed EE, and when the workspace has no built-in row.
+  const storageEnabled = useLicenseStore((state) => !!state.featureAccess?.storage);
   const updatedStaticDataSources = staticDataSources
     .filter((source) => {
+      if (source.kind === 'tooljetstorage') {
+        return storageEnabled && staticDataSourcesFullObject?.some((gds) => gds.kind === 'tooljetstorage');
+      }
       if (source.kind === 'workflows') {
         return staticDataSourcesFullObject?.some((gds) => gds.kind === 'workflows');
       }

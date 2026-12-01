@@ -6,6 +6,7 @@ const allStaticDataSources = [
   { kind: 'runjs', id: 'runjs', name: 'Run JavaScript code', shortName: 'JavaScript' },
   { kind: 'runpy', id: 'runpy', name: 'Run Python code', shortName: 'Python' },
   { kind: 'tooljetdb', id: 'null', name: 'ToolJet Database', shortName: 'ToolJet DB' },
+  { kind: 'tooljetstorage', id: 'null', name: 'ToolJet Storage', shortName: 'ToolJet Storage' },
   { kind: 'workflows', id: 'null', name: 'Run Workflow', shortName: 'Workflows' },
 ];
 
@@ -111,6 +112,7 @@ export const schemaUnavailableOptions = {
   tooljetdb: {
     operation: '',
   },
+  tooljetstorage: { operation: 'upload', bucket: '' },
   runjs: {
     code: '',
     parameters: [],
@@ -123,6 +125,7 @@ const allDefaultSources = {
   restapi: { kind: 'restapi', id: 'null', name: 'REST API' },
   runjs: { kind: 'runjs', id: 'runjs', name: 'Run JavaScript code' },
   tooljetdb: { kind: 'tooljetdb', id: 'null', name: 'ToolJet Database' },
+  tooljetstorage: { kind: 'tooljetstorage', id: 'null', name: 'ToolJet Storage' },
   runpy: { kind: 'runpy', id: 'runpy', name: 'Run Python code' },
   workflows: { kind: 'workflows', id: 'null', name: 'Run Workflow' },
 };

@@ -14,6 +14,7 @@ import SolidIcon from '@/_ui/Icon/SolidIcons';
 import { DynamicIcon } from 'lucide-react/dynamic.mjs';
 import { ToolTip } from '@/_components';
 import { buildDataSourceFolderGroups } from './dataSourceFolderGrouping';
+import { useLicenseStore } from '@/_stores/licenseStore';
 
 const ITEM_HEIGHTS = {
   'defaults-header': 40,
@@ -50,6 +51,7 @@ function DataSourceSelect({
   const defaultStaticDataSources = useStore((state) => state.globalDataSources)?.filter(
     (gds) => gds.type === DATA_SOURCE_TYPE.STATIC
   );
+  const storageEnabled = useLicenseStore((state) => !!state.featureAccess?.storage);
   const sampleDataSource = useStore((state) => state.sampleDataSource);
   const storeDataSourceFolders = useStore((state) => state.dataSourceFolders);
   const dataSourceFolders = dataSourceFoldersProp ?? storeDataSourceFolders;
@@ -134,9 +136,11 @@ function DataSourceSelect({
     const term = searchTerm.toLowerCase();
 
     // Defaults section
-    // tooljetstorage has no query editor yet, so its built-in row stays out of the picker.
+    // ToolJet Storage is licensed: its built-in row is hidden on CE and on an unlicensed EE.
     const staticSources =
-      dataSources?.filter((gds) => gds.type === DATA_SOURCE_TYPE.STATIC && gds.kind !== 'tooljetstorage') || [];
+      dataSources?.filter(
+        (gds) => gds.type === DATA_SOURCE_TYPE.STATIC && (gds.kind !== 'tooljetstorage' || storageEnabled)
+      ) || [];
     const defaultsList = workflowDataSources ? defaultDataSources || [] : staticSources;
     const filteredDefaults = searchTerm
       ? defaultsList.filter((ds) => {
@@ -214,6 +218,7 @@ function DataSourceSelect({
     createFolder,
     dataSourceFolders,
     expandedFolders,
+    storageEnabled,
   ]);
 
   const listHeight = useMemo(
