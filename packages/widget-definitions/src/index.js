@@ -96,6 +96,7 @@ export {
   toV2,
   withLegacyColors,
   themeColorTokens,
+  themeListError,
   resolveThemeWrite,
   DEFAULT_BORDER_RADII,
   DEFAULT_SHADOWS,

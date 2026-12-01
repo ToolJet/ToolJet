@@ -53,6 +53,52 @@ export const themeVariables = (definition, mode) => {
   return vars;
 };
 
+const withCurrent = (pair, mode) => ({ light: pair?.light, dark: pair?.dark, current: pair?.[mode] });
+
+/**
+ * What an app reads in {{globals.theme...}}: the mode (`mode`; also `name`, which saved apps read as the mode), the
+ * theme's name (`themeName`), every colour as `{ light, dark, current }`, and the border radii
+ * (`value` in px, a number) and shadows (their parts, and `value`: the CSS in the current mode) keyed by id. An unset
+ * On solid is the colour the app uses for it.
+ * @param {object} definition  a theme definition in either shape
+ * @param {'light' | 'dark'} mode
+ * @param {string} [themeName]
+ */
+export const themeGlobals = (definition, mode, themeName) => {
+  const { colors, borderRadius, shadows } = toV2(definition);
+  const shown = { ...colors, text: { ...colors.text } };
+  if (!shown.text.onSolid) {
+    const primary = colors.brand?.primary;
+    shown.text.onSolid = { light: onBrandText(primary?.light), dark: onBrandText(primary?.dark) };
+  }
+  const colorGlobals = {};
+  Object.entries(shown).forEach(([group, tokens]) => {
+    colorGlobals[group] = {};
+    Object.entries(tokens || {}).forEach(([token, pair]) => (colorGlobals[group][token] = withCurrent(pair, mode)));
+  });
+  return {
+    name: mode,
+    mode,
+    themeName,
+    colors: colorGlobals,
+    borderRadius: Object.fromEntries(borderRadius.map(({ id, name, value }) => [id, { name, value }])),
+    shadows: Object.fromEntries(
+      shadows.map(({ id, name, x, y, blur, spread, color }) => [
+        id,
+        {
+          name,
+          x,
+          y,
+          blur,
+          spread,
+          color: withCurrent(color, mode),
+          value: `${x}px ${y}px ${blur}px ${spread}px ${color?.[mode]}`,
+        },
+      ])
+    ),
+  };
+};
+
 /**
  * Writes `vars` (themeVariables) on `root`'s inline style: sets each, removes the null ones, and removes border
  * radius and shadow variables a previous theme wrote that this one does not have, so widgets pointing at them fall

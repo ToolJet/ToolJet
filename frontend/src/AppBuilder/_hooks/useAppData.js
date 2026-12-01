@@ -39,7 +39,7 @@ import { useLocation, useParams } from 'react-router-dom';
 import { whenBranchResolved } from '@/_helpers/active-branch';
 import { useMounted } from '@/_hooks/use-mount';
 import useThemeAccess from './useThemeAccess';
-import { appliedThemeDefinition } from '../_utils/themeAccess';
+import { appliedThemeDefinition, appliedThemeName } from '../_utils/themeAccess';
 import toast from 'react-hot-toast';
 import { initializeLibraries, executePreloadedJS } from '@/AppBuilder/_helpers/libraryLoader';
 import * as strictMode from '@ee/modules/CodeMode/AppBuilder/Widgets/LibraryComponent/isolation/strictMode';
@@ -1032,8 +1032,10 @@ const useAppData = (
     // Colours (either theme shape), On solid, and the radius, on-brand and font values the component packs read.
     const themeObj = appliedThemeDefinition(selectedTheme, themeAccess);
     applyThemeVariables(root, themeVariables(themeObj, mode));
+    // The same theme in {{globals.theme...}}: colours, border radii and shadows, following the mode.
+    useStore.getState().setThemeGlobals(themeObj, mode, appliedThemeName(selectedTheme, themeAccess), moduleId);
     detectThemeChange();
-  }, [darkMode, appMode, selectedTheme, !!themeAccess]);
+  }, [darkMode, appMode, selectedTheme, !!themeAccess, moduleId]);
 
   useEffect(() => {
     // A hot reload runs this same pipeline but swaps only the canvas, so the editor chrome

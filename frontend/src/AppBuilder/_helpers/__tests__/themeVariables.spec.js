@@ -3,7 +3,7 @@ import { camelCase } from 'lodash';
 import { withLegacyColors, DEFAULT_BORDER_RADII, DEFAULT_SHADOWS } from '@tooljet/widget-definitions';
 import { baseTheme } from '@/AppBuilder/_stores/utils';
 import { onBrandText, setOnBrandColors } from '../onBrandText';
-import { themeVariables, applyThemeVariables, radiusVar, shadowVar } from '../themeVariables';
+import { themeVariables, applyThemeVariables, radiusVar, shadowVar, themeGlobals } from '../themeVariables';
 
 // The CSS variables an app's theme writes on <html> (useAppData). Theme definition v2 moved colours to `colors`; saved
 // widgets point at the variable names (`var(--cc-primary-brand)`), so an old theme must write exactly what it did.
@@ -189,5 +189,72 @@ describe('border radius and box shadow variables', () => {
       expect(root.props[radiusVar('large')]).toBe('6px');
       expect(root.props['--cc-weak-border']).toBe('#E0D2DA');
     });
+  });
+});
+
+// What an app reads in {{globals.theme...}}: the applied theme's colours, border radii and shadows, with `current` (and
+// a shadow's CSS `value`) following the app's light / dark mode. Radii and shadows are keyed by id.
+describe('theme globals', () => {
+  const definition = {
+    ...withLegacyColors(baseTheme.definition),
+    colors: {
+      ...withLegacyColors(baseTheme.definition).colors,
+      brand: { primary: { light: '#4368E3', dark: '#4A6DD9' } },
+    },
+    borderRadius: [...DEFAULT_BORDER_RADII, { id: 'cardLarge', name: 'Card large', value: 12 }],
+    shadows: [
+      ...DEFAULT_SHADOWS,
+      { id: 'card', name: 'Card', x: 0, y: 2, blur: 4, spread: 0, color: { light: '#00000040', dark: '#ffffff40' } },
+    ],
+  };
+
+  it('gives the mode (as `mode`, and as `name` for saved apps) and every colour as light, dark and the current mode', () => {
+    const light = themeGlobals(definition, 'light');
+    expect(light.name).toBe('light');
+    expect(light.mode).toBe('light');
+    expect(themeGlobals(definition, 'dark').mode).toBe('dark');
+    expect(light.colors.brand.primary).toEqual({ light: '#4368E3', dark: '#4A6DD9', current: '#4368E3' });
+    expect(themeGlobals(definition, 'dark').colors.brand.primary.current).toBe('#4A6DD9');
+  });
+
+  it('gives the name of the theme', () => {
+    expect(themeGlobals(definition, 'light', 'Acme brand').themeName).toBe('Acme brand');
+  });
+
+  it('gives On solid the colour the app uses for it when the theme has none', () => {
+    const { onSolid } = themeGlobals(definition, 'light').colors.text;
+    expect(onSolid).toEqual({
+      light: onBrandText('#4368E3'),
+      dark: onBrandText('#4A6DD9'),
+      current: onBrandText('#4368E3'),
+    });
+  });
+
+  it('keys border radii by id, the value a number', () => {
+    const { borderRadius } = themeGlobals(definition, 'light');
+    expect(borderRadius.large).toEqual({ name: 'Large', value: 6 });
+    expect(borderRadius.cardLarge).toEqual({ name: 'Card large', value: 12 });
+    expect(Object.keys(borderRadius)).toEqual(['none', 'small', 'medium', 'large', 'cardLarge']);
+  });
+
+  it('keys shadows by id, with their parts and the CSS for the current mode', () => {
+    const card = (mode) => themeGlobals(definition, mode).shadows.card;
+    expect(card('light')).toEqual({
+      name: 'Card',
+      x: 0,
+      y: 2,
+      blur: 4,
+      spread: 0,
+      color: { light: '#00000040', dark: '#ffffff40', current: '#00000040' },
+      value: '0px 2px 4px 0px #00000040',
+    });
+    expect(card('dark').value).toBe('0px 2px 4px 0px #ffffff40');
+  });
+
+  it('gives a theme without lists the built-in radii and shadows', () => {
+    const globals = themeGlobals(baseTheme.definition, 'light');
+    expect(Object.keys(globals.borderRadius)).toEqual(DEFAULT_BORDER_RADII.map((r) => r.id));
+    // A JS object lists numeric keys (100..500) first; which shadows are there is what matters.
+    expect(Object.keys(globals.shadows).sort()).toEqual(DEFAULT_SHADOWS.map((s) => s.id).sort());
   });
 });

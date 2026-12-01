@@ -110,6 +110,37 @@ const withBuiltIns = (list, builtIns) => [
   ...list.filter((item) => !builtIns.some((builtIn) => builtIn.id === item.id)),
 ];
 
+const NOUNS = { borderRadius: 'border radius', shadows: 'box shadow' };
+const nameKey = (name) =>
+  String(name ?? '')
+    .trim()
+    .toLowerCase();
+
+/**
+ * Why a write's border radii or shadows cannot be saved, else undefined. A name is unique in its list (ignoring case and
+ * outer spaces) and set once: an item the theme already has (or a built-in) keeps its name. An item's id is made from
+ * its name, and apps read it in {{globals.theme...}}.
+ * @param {object} incoming  the definition the client sent
+ * @param {object} [stored]  the row's current definition; absent when creating
+ */
+export const themeListError = (incoming, stored) => {
+  for (const [key, builtIns] of Object.entries(LISTS)) {
+    const list = incoming?.[key];
+    if (!Array.isArray(list)) continue;
+    const before = stored ? toV2(stored)[key] : builtIns;
+    const seen = new Set();
+    for (const item of list) {
+      const name = nameKey(item?.name);
+      if (seen.has(name))
+        return `Each ${NOUNS[key]} in a theme needs its own name: "${String(item.name).trim()}" is used twice`;
+      seen.add(name);
+      const existing = before.find((old) => old.id === item?.id);
+      if (existing && existing.name !== item.name)
+        return `The name of the ${NOUNS[key]} "${existing.name}" cannot be changed`;
+    }
+  }
+};
+
 /**
  * The definition to save, in both shapes. A client sends back the row it read, which holds both shapes: a new client
  * edits `colors` (its old groups come back stale), an old bundle edits the old groups (its `colors` come back stale),

@@ -5,6 +5,7 @@ import { createBatchManager } from '@/AppBuilder/_stores/batchManager';
 import { ROW_SCOPED_WIDGET_TYPES } from '@/AppBuilder/AppCanvas/appCanvasConstants';
 import { sealForStore, sealValuesForStore } from '@/AppBuilder/_stores/utils/sealForStore';
 import _ from 'lodash';
+import { themeGlobals } from '@/AppBuilder/_helpers/themeVariables';
 
 const initialState = {
   resolvedStore: {
@@ -176,6 +177,12 @@ export const createResolvedSlice = (set, get) => {
         'setResolvedGlobals'
       );
       get().updateDependencyValues(`globals.${objKey}`, moduleId);
+    },
+    // {{globals.theme...}}: the applied theme in `mode` (themeGlobals). Its colours, radii and shadows replace the
+    // previous theme's whole, and autocomplete learns them (global hints are otherwise built once, on load).
+    setThemeGlobals: (definition, mode, themeName, moduleId = 'canvas') => {
+      get().setResolvedGlobals('theme', themeGlobals(definition, mode, themeName), moduleId);
+      if (get()._suggestionsInitialized) get().rebuildGlobalHints(moduleId);
     },
     setResolvedConstants: (constants = {}, moduleId = 'canvas') => {
       set(
