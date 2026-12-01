@@ -1,3 +1,4 @@
+import { assertImportedVariableDefinitions } from '@helpers/import-variable-validation.helper';
 import { BadRequestException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { User } from 'src/entities/user.entity';
 import { ExportResourcesDto } from '@dto/export-resources.dto';
@@ -12,6 +13,7 @@ import { AUDIT_LOGS_REQUEST_CONTEXT_KEY } from '@modules/app/constants';
 import { AppsRepository } from '@modules/apps/repository';
 import { EntityManager } from 'typeorm';
 import { dbTransactionWrap } from '@helpers/database.helper';
+import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 
 interface ExportedJoinTable {
   from?: { name?: string };
@@ -200,6 +202,20 @@ export class ImportExportResourcesService {
     if (importResourcesDto.organization_id !== user.organizationId) {
       throw new ForbiddenException('Cannot import resources into a different organization.');
     }
+
+    const { branchId } = importResourcesDto;
+    if (
+      branchId &&
+      !(await dbTransactionWrap(
+        (m: EntityManager) =>
+          m.count(WorkspaceBranch, { where: { id: branchId, organizationId: user.organizationId } }),
+        manager
+      ))
+    ) {
+      throw new BadRequestException('Branch not found in this workspace');
+    }
+
+    assertImportedVariableDefinitions(importResourcesDto);
 
     let tableNameMapping: Record<string, { id: string }> = {};
     // tableNameMapping plus the internal ids of legacy exports (see legacyTableRefsToEntryIds)

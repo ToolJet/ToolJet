@@ -10,6 +10,7 @@ import {
   findEntityOrFail,
   createApplication,
   createApplicationVersion,
+  resolveOrSeedDefaultBranch,
 } from 'test-helper';
 import { DataSource } from 'src/entities/data_source.entity';
 import { AppVersion } from 'src/entities/app_version.entity';
@@ -125,6 +126,26 @@ describe('LibraryAppsController', () => {
         statusCode: 400,
       });
       expect(response.body.timestamp).toBeDefined();
+    });
+
+    it('should reject a body branchId from another workspace (400)', async () => {
+      const attacker = await createUser(app, { email: 'attacker-tpl@tooljet.io', groups: ['end-user', 'admin'] });
+      const victim = await createUser(app, { email: 'victim-tpl@tooljet.io', groups: ['end-user', 'admin'] });
+      const victimBranch = await resolveOrSeedDefaultBranch(victim.organization.id);
+      const { tokenCookie } = await login(app, 'attacker-tpl@tooljet.io');
+
+      const response = await request(app.getHttpServer())
+        .post('/api/library_apps')
+        .send({
+          identifier: 'personal-task-list',
+          appName: 'tplsquat',
+          dependentPlugins: [],
+          branchId: victimBranch.id,
+        })
+        .set('tj-workspace-id', attacker.user.defaultOrganizationId)
+        .set('Cookie', tokenCookie);
+
+      expect(response.body).toMatchObject({ statusCode: 400, message: 'Branch not found in this workspace' });
     });
   });
 

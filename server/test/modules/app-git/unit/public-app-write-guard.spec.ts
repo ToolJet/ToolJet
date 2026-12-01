@@ -10,6 +10,7 @@ describe('AppGit public-app write protection', () => {
     ['push (GIT_SYNC_APP)', FEATURE_KEY.GIT_SYNC_APP],
     ['pull into app (GIT_UPDATE_APP)', FEATURE_KEY.GIT_UPDATE_APP],
     ['rename (GIT_APP_VERSION_RENAME)', FEATURE_KEY.GIT_APP_VERSION_RENAME],
+    ['create branch (CREATE_BRANCH)', FEATURE_KEY.CREATE_BRANCH],
   ];
 
   it.each(gitWriteFeatures)('does not skip the role check on a public app for %s', (_label, feature) => {

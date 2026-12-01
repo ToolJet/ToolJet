@@ -563,7 +563,7 @@ export const createEnvironmentsAndVersionsSlice = (set, get) => ({
         if (!globalSettings?.theme) {
           globalSettings.theme = baseTheme;
         }
-        get().setGlobalSettings(globalSettings);
+        get().setGlobalSettings(globalSettings, moduleId);
         get().setPageSettings(
           get().computePageSettings(
             deepCamelCase(data.editing_version?.pageSettings ?? data.editing_version?.page_settings)
@@ -646,7 +646,7 @@ export const createEnvironmentsAndVersionsSlice = (set, get) => ({
           );
           get().setQueryMapping(moduleId);
           if (dataQueries?.length > 0) {
-            get().queryPanel.setSelectedQuery(dataQueries[0]?.id, moduleId);
+            get().queryPanel.setSelectedQuery(dataQueries[0]?.id, moduleId, { reveal: false });
           }
         }
 
@@ -760,11 +760,17 @@ export const createEnvironmentsAndVersionsSlice = (set, get) => ({
 
       // Promote is not blocked by a table that is behind on migrations - the app now reads an older
       // schema there, so say which tables and how far behind.
-      response.tableWarnings?.forEach(({ tableName, missingCount }) =>
+      response.tableWarnings?.forEach(({ tableName, missingCount, missingParents }) =>
         toast(
           `ToolJet Database table "${tableName}" is ${missingCount} migration${missingCount === 1 ? '' : 's'} behind in ${
             response.editorEnvironment?.name
-          }. Run the pending migrations from the table's migration history.`,
+          }. ${
+            missingParents?.length
+              ? `It needs ${missingParents.map((name) => `"${name}"`).join(', ')}, which ${
+                  missingParents.length === 1 ? "isn't" : "aren't"
+                } there yet. Promote ${missingParents.map((name) => `"${name}"`).join(', ')} first, then run`
+              : 'Run'
+          } the pending migrations from the table's migration history.`,
           { icon: '⚠️', duration: 8000 }
         )
       );
