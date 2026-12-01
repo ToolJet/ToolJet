@@ -9,6 +9,7 @@ ToolJet as an MCP **client**: a builder connects a remote MCP server and each qu
 | `lib/index.ts` | `Mcp` QueryService: `testConnection`, `invokeMethod('listTools')`, `run` (one `tools/call`) |
 | `lib/session.ts` | `openSession`: Streamable HTTP first, legacy SSE on a 4xx other than 401/403/429; auth headers |
 | `lib/fetch.ts` | The only network path: SSRF URL check + safe DNS lookup, redirects refused, response byte cap |
+| `lib/sdk.ts` | The only file that loads the MCP SDK, via untyped require(); hand-written types, because plugins/ compiles with TypeScript 4.9 and the SDK's typings need 5.x |
 | `lib/errors.ts` | `toQueryError`: one message per failure kind, never with credentials |
 | `lib/arguments.ts`, `lib/result.ts` | Pure: argument clean-up and coercion by schema type; tool result mapping |
 
@@ -18,6 +19,7 @@ ToolJet as an MCP **client**: a builder connects a remote MCP server and each qu
 - SSRF follows the instance setting and admin allowlist, like REST API. There is no MCP-specific switch.
 - A connection lives for one call (`openSession` … `close()` in `finally`). There is no pooling.
 - The query saves a copy of the tool (`options.tool`: name, description, inputSchema, savedAt); `run` never lists tools first.
+- Only `lib/sdk.ts` may import `@modelcontextprotocol/sdk`; importing it elsewhere breaks the plugins build and can split the SDK's error classes so `instanceof` checks fail.
 - Sign-in is none, bearer token (encrypted) or custom headers (not encrypted, like REST API). MCP OAuth is not supported yet.
 
 ## Tests

@@ -21,6 +21,7 @@ export const TOOLS = [
   { name: 'plain', description: 'Returns plain text', inputSchema: emptyObject },
   { name: 'multi', description: 'Returns two blocks', inputSchema: emptyObject },
   { name: 'image', description: 'Returns an image', inputSchema: emptyObject },
+  { name: 'lookup', description: 'Returns a not-found tool error', inputSchema: emptyObject },
   { name: 'fails', description: 'Returns a tool error', inputSchema: emptyObject },
   { name: 'bad_params', description: 'Rejects its arguments', inputSchema: emptyObject },
   { name: 'slow', description: 'Waits until cancelled', inputSchema: emptyObject },
@@ -28,9 +29,10 @@ export const TOOLS = [
 ];
 const PAGE_SIZE = 5;
 
-function buildServer(): Server {
+function buildServer(listDelayMs = 0): Server {
   const server = new Server({ name: 'tooljet-test', version: '1.0.0' }, { capabilities: { tools: {} } });
   server.setRequestHandler(ListToolsRequestSchema, async (request) => {
+    if (listDelayMs) await new Promise((resolve) => setTimeout(resolve, listDelayMs));
     const start = request.params?.cursor ? Number(request.params.cursor) : 0;
     const next = start + PAGE_SIZE < TOOLS.length ? String(start + PAGE_SIZE) : undefined;
     return { tools: TOOLS.slice(start, start + PAGE_SIZE), ...(next ? { nextCursor: next } : {}) };
@@ -55,6 +57,8 @@ function buildServer(): Server {
         return { content: [{ type: 'image', data: 'iVBORw0KGgo=', mimeType: 'image/png' }] };
       case 'fails':
         return { content: [{ type: 'text', text: 'Invoice 9 is locked' }], isError: true };
+      case 'lookup':
+        return { content: [{ type: 'text', text: 'lookup: invoice 7 not found' }], isError: true };
       case 'bad_params':
         throw new McpError(ErrorCode.InvalidParams, 'id must be a number');
       case 'slow':
@@ -78,7 +82,9 @@ function buildServer(): Server {
 export type RecordedRequest = { method: string; path: string; headers: http.IncomingHttpHeaders };
 export type TestMcpServer = { url: (path?: string) => string; requests: RecordedRequest[]; close: () => Promise<void> };
 
-export async function startTestMcpServer(options: { bearerToken?: string } = {}): Promise<TestMcpServer> {
+export async function startTestMcpServer(
+  options: { bearerToken?: string; listDelayMs?: number } = {}
+): Promise<TestMcpServer> {
   const requests: RecordedRequest[] = [];
   const sseTransports = new Map<string, SSEServerTransport>();
 
@@ -92,7 +98,7 @@ export async function startTestMcpServer(options: { bearerToken?: string } = {})
     }
     if (pathname === '/mcp') {
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
-      const server = buildServer();
+      const server = buildServer(options.listDelayMs);
       res.on('close', () => {
         void transport.close();
         void server.close();
@@ -105,7 +111,7 @@ export async function startTestMcpServer(options: { bearerToken?: string } = {})
       const transport = new SSEServerTransport('/messages', res);
       sseTransports.set(transport.sessionId, transport);
       res.on('close', () => sseTransports.delete(transport.sessionId));
-      await buildServer().connect(transport);
+      await buildServer(options.listDelayMs).connect(transport);
       return;
     }
     if (pathname === '/sse') {

@@ -3,6 +3,7 @@
  */
 import Mcp from '../lib';
 import { isMissingToolMessage } from '../lib/errors';
+import { StreamableHTTPClientTransport } from '../lib/sdk';
 import { allowLoopback, clearSsrf } from './helpers/ssrf';
 import { startTestMcpServer, TestMcpServer, TOOLS } from './helpers/test-mcp-server';
 
@@ -68,8 +69,37 @@ describe('run', () => {
     const controller = new AbortController();
     const started = Date.now();
     setTimeout(() => controller.abort(), 200);
-    await expect(call('slow', {}, { signal: controller.signal })).rejects.toThrow();
+    await expect(call('slow', {}, { signal: controller.signal })).rejects.toThrow('The query was cancelled');
     expect(Date.now() - started).toBeLessThan(3_000);
+  });
+
+  it('should reject straight away when the signal is already aborted', async () => {
+    await expect(call('echo', { id: 1 }, { signal: AbortSignal.abort() })).rejects.toThrow('The query was cancelled');
+  });
+
+  it("should show a tool's own not-found text instead of the missing-tool message", async () => {
+    await expect(call('lookup')).rejects.toThrow('lookup: invoice 7 not found');
+    await expect(call('lookup')).rejects.not.toThrow("isn't on the server any more");
+  });
+
+  // The test server is stateless (no session id), so terminateSession never sends a DELETE; assert instead
+  // that the client's transport was closed, which is what releases the connection.
+  describe('closing the session', () => {
+    let closeSpy: jest.SpyInstance;
+    beforeEach(() => {
+      closeSpy = jest.spyOn(StreamableHTTPClientTransport.prototype, 'close');
+    });
+    afterEach(() => closeSpy.mockRestore());
+
+    it('should close the transport after a successful run', async () => {
+      await call('plain');
+      expect(closeSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should close the transport after a tool error', async () => {
+      await expect(call('fails')).rejects.toThrow('Invoice 9 is locked');
+      expect(closeSpy).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('should refuse a response over the byte cap', async () => {
@@ -82,5 +112,12 @@ describe('run', () => {
 describe('isMissingToolMessage', () => {
   it('should recognise the SDK server and fixture wording', () => {
     expect(isMissingToolMessage('MCP error -32602: Tool retired_tool not found', 'retired_tool')).toBe(true);
+    expect(isMissingToolMessage('Unknown tool: retired_tool', 'retired_tool')).toBe(true);
+    expect(isMissingToolMessage('Tool "a.b" disabled', 'a.b')).toBe(true);
+  });
+
+  it("should not treat a tool's own not-found text as a missing tool", () => {
+    expect(isMissingToolMessage('search: page not found', 'search')).toBe(false);
+    expect(isMissingToolMessage('Tool axb not found', 'a.b')).toBe(false);
   });
 });

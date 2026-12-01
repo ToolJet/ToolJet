@@ -112,6 +112,46 @@ describe('testConnection', () => {
     });
   });
 
+  it('should not echo credentials from the URL when it is not an MCP server', async () => {
+    const url = open.url('/not-mcp').replace('http://', 'http://user:pass@') + '?api_key=secret#frag';
+    const result = await service.testConnection({ url, auth_type: 'none' });
+    expect(result).toEqual({
+      status: 'failed',
+      message: `${open.url('/not-mcp')} doesn't look like an MCP server (no Streamable HTTP or SSE endpoint)`,
+    });
+    const text = JSON.stringify(result);
+    for (const leaked of ['api_key', 'secret', 'user:pass', 'frag']) expect(text).not.toContain(leaked);
+  });
+
+  it('should name only the header when a bearer token has an invalid character', async () => {
+    const result = await service.testConnection({
+      url: open.url('/mcp'),
+      auth_type: 'bearer',
+      bearer_token: 'tok-secret\nmore',
+    });
+    expect(result).toEqual({ status: 'failed', message: 'The bearer token has an invalid character' });
+    expect(JSON.stringify(result)).not.toContain('tok-secret');
+  });
+
+  it('should name only the header when a custom header value has a control character', async () => {
+    const result = await service.testConnection({
+      url: open.url('/mcp'),
+      auth_type: 'headers',
+      headers: [['X-Api-Key', 'key-secret\u0000x']],
+    });
+    expect(result).toEqual({ status: 'failed', message: 'Header "X-Api-Key" has an invalid value' });
+    expect(JSON.stringify(result)).not.toContain('key-secret');
+  });
+
+  it('should reject an invalid header name', async () => {
+    const result = await service.testConnection({
+      url: open.url('/mcp'),
+      auth_type: 'headers',
+      headers: [['Bad Name', 'v']],
+    });
+    expect(result).toEqual({ status: 'failed', message: 'Header "Bad Name" has an invalid name' });
+  });
+
   it('should refuse a redirect', async () => {
     const result = await service.testConnection({ url: open.url('/moved'), auth_type: 'none' });
     expect(result.status).toBe('failed');
@@ -160,6 +200,17 @@ describe('listTools', () => {
       description: 'Echo the arguments back',
       inputSchema: TOOLS[0].inputSchema,
     });
+  });
+
+  it('should say the server did not list its tools in time when the deadline passes', async () => {
+    const slow = await startTestMcpServer({ listDelayMs: 1_500 });
+    try {
+      await expect(service.listTools({ url: slow.url('/mcp'), auth_type: 'none' }, 200)).rejects.toThrow(
+        'The MCP server did not list its tools in time'
+      );
+    } finally {
+      await slow.close();
+    }
   });
 
   it('should reject unknown methods', async () => {

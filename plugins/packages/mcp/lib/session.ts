@@ -15,16 +15,27 @@ import { SourceOptions } from './types';
 export const CONNECT_TIMEOUT_MS = 15_000;
 const CLIENT_INFO = { name: 'ToolJet', version: '1.0.0' };
 
+const HEADER_NAME = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+const HEADER_VALUE = /^[\t\x20-\x7e\x80-\xff]*$/;
+const invalid = (message: string): QueryError => new QueryError(message, message, {});
+
+// undici's own "invalid header value" error quotes the value, so reject bad headers here and name only the header.
 export function requestHeaders(sourceOptions: SourceOptions): Record<string, string> {
   if (sourceOptions.auth_type === 'bearer' && sourceOptions.bearer_token) {
+    if (!HEADER_VALUE.test(sourceOptions.bearer_token)) throw invalid('The bearer token has an invalid character');
     return { Authorization: `Bearer ${sourceOptions.bearer_token}` };
   }
   if (sourceOptions.auth_type === 'headers') {
-    return Object.fromEntries(
-      (sourceOptions.headers ?? [])
-        .filter(([name]) => typeof name === 'string' && name.trim() !== '')
-        .map(([name, value]) => [name.trim(), value ?? ''])
-    );
+    const headers: Record<string, string> = {};
+    for (const [rawName, rawValue] of sourceOptions.headers ?? []) {
+      if (typeof rawName !== 'string' || rawName.trim() === '') continue;
+      const name = rawName.trim();
+      const value = rawValue ?? '';
+      if (!HEADER_NAME.test(name)) throw invalid(`Header "${name}" has an invalid name`);
+      if (!HEADER_VALUE.test(value)) throw invalid(`Header "${name}" has an invalid value`);
+      headers[name] = value;
+    }
+    return headers;
   }
   return {};
 }
@@ -55,6 +66,9 @@ export async function openSession(
   options: { signal?: AbortSignal; maxResponseBytes?: number }
 ): Promise<McpSession> {
   const url = parseServerUrl(sourceOptions.url);
+  // fetch refuses URLs with userinfo and its error quotes the URL, so credentials in the URL are never sent.
+  url.username = '';
+  url.password = '';
   const { fetch, exceeded } = createMcpFetch({ maxResponseBytes: options.maxResponseBytes });
   const requestInit = { headers: requestHeaders(sourceOptions) };
 
@@ -88,7 +102,7 @@ export async function openSession(
     const client = await connect(new SSEClientTransport(url, { fetch, requestInit }));
     return { client, exceeded, close: () => client.close().catch(() => undefined) };
   } catch (error) {
-    if (shouldFallBackToSse(error)) throw new NotAnMcpServerError(sourceOptions.url);
+    if (shouldFallBackToSse(error)) throw new NotAnMcpServerError(`${url.origin}${url.pathname}`);
     throw error;
   }
 }

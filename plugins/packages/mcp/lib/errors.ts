@@ -9,7 +9,7 @@ export class NotAnMcpServerError extends Error {
   }
 }
 
-export type McpPhase = 'connect' | 'call';
+export type McpPhase = 'connect' | 'list' | 'call';
 
 const REACH_CODES = new Set([
   'ECONNREFUSED',
@@ -26,8 +26,19 @@ const REACH_CODES = new Set([
 export const missingToolMessage = (toolName: string): string =>
   `Tool "${toolName}" isn't on the server any more. Refresh the tool in the query.`;
 
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Only tool-specific wording counts: a tool's own "page not found" must not read as "tool is gone". */
 export const isMissingToolMessage = (message: string, toolName: string): boolean =>
-  message.includes(toolName) && /\b(not found|unknown tool|no such tool)\b/i.test(message);
+  /\bunknown tool\b/i.test(message) ||
+  /\bno such tool\b/i.test(message) ||
+  new RegExp(`\\btool\\s+["'\`]?${escapeRegExp(toolName)}["'\`]?\\s+(not found|disabled)`, 'i').test(message);
+
+const isAbort = (error: unknown): boolean =>
+  (error as { name?: string })?.name === 'AbortError' ||
+  (error instanceof McpError && /cancel|abort/i.test(error.message));
+
+export const LIST_TIMEOUT_MESSAGE = 'The MCP server did not list its tools in time';
 
 const hostOf = (url: string): string => {
   try {
@@ -59,11 +70,17 @@ export function toQueryError(error: unknown, context: { url: string; phase: McpP
     return fail(error.message);
   }
 
+  if (isAbort(error)) {
+    return fail(context.phase === 'list' ? LIST_TIMEOUT_MESSAGE : 'The query was cancelled');
+  }
+
   if (error instanceof McpError) {
     if (error.code === ErrorCode.RequestTimeout) {
       return fail(
         context.phase === 'connect'
           ? `Couldn't reach the MCP server at ${host} (timed out)`
+          : context.phase === 'list'
+          ? LIST_TIMEOUT_MESSAGE
           : 'The MCP tool did not answer in time'
       );
     }

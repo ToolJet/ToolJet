@@ -13,6 +13,8 @@ import { JsonSchema, ListedTool, QueryOptions, SourceOptions } from './types';
 
 export const MAX_TOOL_PAGES = 20;
 export const CALL_TIMEOUT_MS = 5 * 60_000;
+export const LIST_DEADLINE_MS = 30_000;
+export const LIST_MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
 
 export default class Mcp implements QueryService {
   async run(
@@ -87,16 +89,24 @@ export default class Mcp implements QueryService {
     throw new QueryError(`Method ${methodName} is not supported`, `Method ${methodName} is not supported`, {});
   }
 
-  async listTools(sourceOptions: SourceOptions): Promise<ListedTool[]> {
+  async listTools(sourceOptions: SourceOptions, deadlineMs: number = LIST_DEADLINE_MS): Promise<ListedTool[]> {
     let session: McpSession | undefined;
     let phase: McpPhase = 'connect';
+    const deadline = new AbortController();
+    const timer = setTimeout(() => deadline.abort(), deadlineMs);
     try {
-      session = await openSession(sourceOptions, {});
-      phase = 'call';
+      session = await openSession(sourceOptions, {
+        signal: deadline.signal,
+        maxResponseBytes: LIST_MAX_RESPONSE_BYTES,
+      });
+      phase = 'list';
       const tools: ListedTool[] = [];
       let cursor: string | undefined;
       for (let page = 0; page < MAX_TOOL_PAGES; page++) {
-        const result = await session.client.listTools(cursor ? { cursor } : undefined);
+        const result = await session.client.listTools(cursor ? { cursor } : undefined, {
+          signal: deadline.signal,
+          timeout: deadlineMs,
+        });
         for (const tool of result.tools) {
           tools.push({
             name: tool.name,
@@ -110,8 +120,11 @@ export default class Mcp implements QueryService {
       }
       return tools;
     } catch (error) {
-      throw toQueryError(error, { url: sourceOptions.url, phase });
+      const cause = session?.exceeded() ? new ResponseTooLargeError(LIST_MAX_RESPONSE_BYTES) : error;
+      // A deadline that fires while still connecting is the same "took too long" to the builder.
+      throw toQueryError(cause, { url: sourceOptions.url, phase: deadline.signal.aborted ? 'list' : phase });
     } finally {
+      clearTimeout(timer);
       await session?.close();
     }
   }
