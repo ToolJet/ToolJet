@@ -2,6 +2,7 @@ import * as http from 'http';
 import { AddressInfo } from 'net';
 import got from 'got';
 import { cancelOnAbort, limitResponseSize } from '../lib/cancel-on-abort';
+import { cancelOnSignal } from '../lib/cancel-knex-query';
 
 /** A server that accepts requests and never answers; resolves `closed` when the client goes away. */
 const hangingServer = () => {
@@ -52,6 +53,28 @@ describe('cancelOnAbort', () => {
 
     expect(cancelOnAbort(plain)).toBe(plain);
     await expect(plain).resolves.toBe('done');
+  });
+});
+
+describe('cancelOnSignal', () => {
+  it("should cancel on the connection itself when knex's dialect cannot cancel (MSSQL)", async () => {
+    const connection = { cancel: jest.fn() };
+    const cancelQuery = jest.fn().mockRejectedValue(new Error('Query cancelling not supported for this dialect'));
+
+    await cancelOnSignal({ client: { canCancelQuery: false, cancelQuery } }, connection);
+
+    expect(connection.cancel).toHaveBeenCalledTimes(1);
+    expect(cancelQuery).not.toHaveBeenCalled();
+  });
+
+  it("should use knex's cancel when the dialect supports it", async () => {
+    const connection = { cancel: jest.fn() };
+    const cancelQuery = jest.fn().mockResolvedValue(undefined);
+
+    await cancelOnSignal({ client: { canCancelQuery: true, cancelQuery } }, connection);
+
+    expect(cancelQuery).toHaveBeenCalledWith(connection);
+    expect(connection.cancel).not.toHaveBeenCalled();
   });
 });
 

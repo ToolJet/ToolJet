@@ -8,6 +8,7 @@
 
 interface KnexLike {
   client?: {
+    canCancelQuery?: boolean;
     cancelQuery?: (connection: unknown) => Promise<unknown>;
     pool?: { used?: Array<{ resource?: { __knexUid?: string } }> };
   };
@@ -19,7 +20,8 @@ interface EmittingQuery<T> extends PromiseLike<T> {
 
 export async function cancelOnSignal(knex: KnexLike, connection: unknown): Promise<void> {
   try {
-    if (typeof knex?.client?.cancelQuery === 'function') {
+    // knex's base client has cancelQuery and throws when the dialect can't cancel (MSSQL)
+    if (knex?.client?.canCancelQuery && knex.client.cancelQuery) {
       await knex.client.cancelQuery(connection);
     } else if (typeof (connection as { cancel?: () => void })?.cancel === 'function') {
       (connection as { cancel: () => void }).cancel(); // tedious (MSSQL)
