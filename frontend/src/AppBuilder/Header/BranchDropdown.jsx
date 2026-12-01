@@ -17,7 +17,7 @@ import OverflowTooltip from '@/_components/OverflowTooltip';
 import { AlertTriangle, Tag, Info, ExternalLink } from 'lucide-react';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { workspaceBranchesService } from '@/_services/workspace_branches.service';
-import { pullRequestAction, pullRequestUrl, resolveDefaultBranchName } from './branchPullRequest';
+import { pullRequestAction, pullRequestUrl, resolveDefaultBranchName, statusErrorNote } from './branchPullRequest';
 import { saveVersionAction, useSaveGate } from './branchSaveVersion';
 
 export function BranchDropdown({ appId, organizationId }) {
@@ -163,6 +163,17 @@ export function BranchDropdown({ appId, organizationId }) {
 
   const activeBranchId = workspaceActiveBranch?.id;
   const activeBranchIsDefault = !!(workspaceActiveBranch?.is_default || workspaceActiveBranch?.isDefault);
+  // Bumped by the status warning's Try again, to read the branch's review status anew.
+  const [reviewStatusReads, setReviewStatusReads] = useState(0);
+  const [retryingStatus, setRetryingStatus] = useState(false);
+  const retryReviewStatus = () => {
+    setRetryingStatus(true);
+    workspaceBranchesService
+      .retryReviewStatus(activeBranchId)
+      .then(() => setReviewStatusReads((count) => count + 1))
+      .catch(() => toast.error("ToolJet's approval status could not be posted again"))
+      .finally(() => setRetryingStatus(false));
+  };
   useEffect(() => {
     if (!showDropdown || !isMultiBranchingEnabled || !activeBranchId || activeBranchIsDefault) return;
     let cancelled = false;
@@ -174,7 +185,7 @@ export function BranchDropdown({ appId, organizationId }) {
     return () => {
       cancelled = true;
     };
-  }, [showDropdown, isMultiBranchingEnabled, activeBranchId, activeBranchIsDefault]);
+  }, [showDropdown, isMultiBranchingEnabled, activeBranchId, activeBranchIsDefault, reviewStatusReads]);
   const prAction = pullRequestAction(reviewStatus);
 
   const draftId = selectedVersion?.id;
@@ -783,6 +794,26 @@ export function BranchDropdown({ appId, organizationId }) {
                       <SolidIcon name="gitmerge" width="14" fill="var(--indigo9)" />
                       <span>{prAction.label}</span>
                     </button>
+                    {statusErrorNote(reviewStatus, orgGit) && (
+                      <div
+                        role="alert"
+                        className="tw-flex tw-flex-col tw-items-start tw-gap-1.5 tw-mx-2 tw-mb-2 tw-px-2 tw-py-1.5 tw-rounded-md tw-bg-background-warning-weak"
+                        data-cy="branch-status-error"
+                      >
+                        <p className="tw-m-0 tw-font-body-small tw-text-text-default">
+                          {statusErrorNote(reviewStatus, orgGit)}
+                        </p>
+                        <button
+                          type="button"
+                          className="tw-font-title-small tw-text-text-accent tw-bg-transparent tw-border-0 tw-p-0"
+                          onClick={retryReviewStatus}
+                          disabled={retryingStatus}
+                          data-cy="branch-status-retry"
+                        >
+                          {retryingStatus ? 'Trying…' : 'Try again'}
+                        </button>
+                      </div>
+                    )}
                     <div className="branch-dropdown-split-row">
                       {/* The reason shows on the wrapper: a disabled button gets no hover events in every browser. */}
                       <span

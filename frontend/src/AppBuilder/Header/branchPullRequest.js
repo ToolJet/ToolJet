@@ -15,6 +15,22 @@ export const approvedCommitNote = (status) => {
   return `Approved for commit ${comment.commit.slice(0, 7)}. A new commit needs a new approval.`;
 };
 
+export const providerName = (orgGit) => (orgGit?.git_lab?.is_enabled ? 'GitLab' : 'GitHub');
+
+// ToolJet posts its approval status after a review step has returned, so a refusal shows only here: what to fix when
+// the git provider refused ToolJet's access, else that it retries.
+export const statusErrorNote = (status, orgGit) => {
+  const error = status?.reviewComment?.statusError;
+  if (!error) return null;
+  const gitlab = providerName(orgGit) === 'GitLab';
+  const request = gitlab ? 'merge request' : 'pull request';
+  if (error !== 'permission')
+    return `ToolJet couldn't post its approval status on this ${request}. It tries again at the next review step or commit.`;
+  return gitlab
+    ? "ToolJet can't post its approval status on this merge request. Check that ToolJet's GitLab access token has the api scope and at least the Developer role."
+    : 'ToolJet can\'t post its approval status on this pull request. Ask a GitHub admin to give ToolJet\'s GitHub App the "Commit statuses: Read and write" permission and accept it on the installation.';
+};
+
 // Provider-neutral git config reads. orgGit carries whichever provider is active — git_https for
 // GitHub, git_lab for GitLab — so reading only git_https broke Create PR / default-branch detection
 // on GitLab workspaces (repoUrl came back empty → "Unable to determine repository URL").
