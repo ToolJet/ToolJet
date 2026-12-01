@@ -16,6 +16,7 @@ import useStore from '@/AppBuilder/_stores/store';
 import { staticDataSources } from '../constants';
 import { DATA_SOURCE_TYPE } from '@/_helpers/constants';
 import { buildDataSourceFolderGroups } from './dataSourceFolderGrouping';
+import { SCRIPT_QUERY_KINDS, useScriptQueriesHidden } from '../_hooks/useScriptQueriesHidden';
 
 function DataSourcePicker({ darkMode }) {
   const dataSources = useStore((state) => state.dataSources);
@@ -24,6 +25,7 @@ function DataSourcePicker({ darkMode }) {
   const sampleDataSource = useStore((state) => state.sampleDataSource);
   const createFolder = useStore((state) => state.queryFolders?.createFolder);
   const currentVersionId = useStore((state) => state.currentVersionId);
+  const scriptQueriesHidden = useScriptQueriesHidden();
   const allUserDefinedSources = useMemo(
     () => [...dataSources, ...globalDataSources].filter((ds) => ds.type !== DATA_SOURCE_TYPE.STATIC && !ds.is_dummy),
     [dataSources, globalDataSources]
@@ -43,7 +45,7 @@ function DataSourcePicker({ darkMode }) {
       if (source.kind === 'workflows') {
         return staticDataSourcesFullObject?.some((gds) => gds.kind === 'workflows');
       }
-      return true;
+      return !(scriptQueriesHidden && SCRIPT_QUERY_KINDS.has(source.kind));
     })
     .map((source) => {
       const matchingObject = staticDataSourcesFullObject?.find((gds) => gds.kind === source.kind);

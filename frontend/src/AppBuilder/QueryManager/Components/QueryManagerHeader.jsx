@@ -22,6 +22,7 @@ import TooljetAi from '@/_ui/Icon/solidIcons/TooljetAI';
 import SolidIcon from '@/_ui/Icon/SolidIcons';
 import { useIsAiBlockedOnDefaultBranch } from '@/_hooks/useIsAiBlockedOnDefaultBranch';
 import { useWriteQueryEntry } from '@/AppBuilder/QueryManager/_hooks/useWriteQueryEntry';
+import { useScriptQueriesHidden } from '@/AppBuilder/QueryManager/_hooks/useScriptQueriesHidden';
 import { getPanelCloseLabel } from '@/AppBuilder/panelLayout';
 import PanelHeader from '@/AppBuilder/Shared/Panel/PanelHeader';
 import PanelIconButton from '@/AppBuilder/Shared/Panel/PanelIconButton';
@@ -158,7 +159,12 @@ export const QueryManagerHeader = ({ darkMode, setActiveTab, activeTab }) => {
       </PanelHeader>
       {selectedQuery && (
         <div className="query-manager-tabs-row">
-          <QueryTabs kind={selectedQuery.kind} activeTab={activeTab} setActiveTab={setActiveTab} />
+          <QueryTabs
+            kind={selectedQuery.kind}
+            transformationOn={!!selectedQuery.options?.enableTransformation}
+            activeTab={activeTab}
+            setActiveTab={setActiveTab}
+          />
           {showQueryActions && (
             <div className="query-manager-tabs-actions">
               {INLINE_AI_FEATURES_ENABLED && <GenerateQueryButton compact={iconOnly} />}
@@ -290,10 +296,16 @@ const QueryHeaderOptionsMenu = ({ selectedQuery, appId, darkMode, disabled }) =>
 };
 
 // Setup, Transformation and Settings: one Tab stop, the arrow keys (and Home / End) move between tabs.
-const QueryTabs = ({ kind, activeTab, setActiveTab }) => {
+const QueryTabs = ({ kind, transformationOn, activeTab, setActiveTab }) => {
+  const scriptQueriesHidden = useScriptQueriesHidden();
   const tabs = [
     { id: 1, label: 'Setup' },
-    { id: 2, label: 'Transformation', hidden: TRANSFORMATION_DISABLED_KINDS.has(kind) },
+    {
+      id: 2,
+      label: 'Transformation',
+      // A React builder app hides it too, unless the query already has one on: the tab is where it's turned off.
+      hidden: TRANSFORMATION_DISABLED_KINDS.has(kind) || (scriptQueriesHidden && !transformationOn),
+    },
     { id: 3, label: 'Settings' },
   ].filter((tab) => !tab.hidden);
 
