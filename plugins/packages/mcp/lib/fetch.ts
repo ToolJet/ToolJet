@@ -1,3 +1,4 @@
+import { lookup as dnsLookup } from 'dns';
 import type { LookupFunction } from 'net';
 import { Agent, fetch as undiciFetch, type RequestInit as UndiciRequestInit } from 'undici';
 import { createSSRFSafeLookup, ResponseTooLargeError, validateUrlForSSRF } from '@tooljet-plugins/common';
@@ -11,18 +12,21 @@ export class McpRedirectError extends Error {
   }
 }
 
-// One Agent per protection state; the safe lookup reads the allowlist at call time.
-const agents = new Map<boolean, Agent>();
+// createSSRFSafeLookup snapshots the SSRF config when it is created, so this wrapper builds a fresh one on every
+// connection: the shared Agent below always applies the instance's current rules.
+const lookup: LookupFunction = (hostname, options, callback) => {
+  const safe = createSSRFSafeLookup() as LookupFunction | undefined;
+  return (safe ?? dnsLookup)(hostname, options, callback);
+};
 
-const dispatcher = (): Agent => {
-  const lookup = createSSRFSafeLookup() as LookupFunction | undefined;
-  const isProtected = lookup !== undefined;
-  let agent = agents.get(isProtected);
-  if (!agent) {
-    agent = new Agent(lookup ? { connect: { lookup } } : {});
-    agents.set(isProtected, agent);
+const agent = new Agent({ connect: { lookup } });
+
+const redirectHost = (location: string | null, requestUrl: string): string => {
+  try {
+    return new URL(location ?? requestUrl, requestUrl).host;
+  } catch {
+    return new URL(requestUrl).host;
   }
-  return agent;
 };
 
 const NULL_BODY_STATUSES = new Set([101, 204, 205, 304]);
@@ -46,13 +50,13 @@ export function createMcpFetch(options: { maxResponseBytes?: number } = {}): {
     const response = (await undiciFetch(url, {
       ...(init as UndiciRequestInit),
       redirect: 'manual',
-      dispatcher: dispatcher(),
+      dispatcher: agent,
     })) as unknown as Response;
 
     if (response.status >= 300 && response.status < 400) {
       const location = response.headers.get('location');
       await response.body?.cancel();
-      throw new McpRedirectError(new URL(location ?? url, url).host);
+      throw new McpRedirectError(redirectHost(location, url));
     }
     if (!cap || !response.body || NULL_BODY_STATUSES.has(response.status)) return response;
 
