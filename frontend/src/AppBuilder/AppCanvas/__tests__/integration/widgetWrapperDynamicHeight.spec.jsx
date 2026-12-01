@@ -139,4 +139,33 @@ describe('the canvas box of a widget that sizes to its content', () => {
     renderIn('edit', 'html2');
     await waitFor(() => expect(box('html2')).toHaveAttribute('data-follows-content', 'false'));
   });
+
+  // A selected widget that grows with its content shows its minimum height (D11): the height it is saved at, which its
+  // content can draw it taller than.
+  const marker = (id) => box(id).querySelector('[data-minimum-marker]');
+  const select = (id) => useStore.setState({ selectedComponents: [id] });
+
+  it('[DynamicHeight-MINMARK-001] marks the minimum on a selected widget, at its saved height, however tall it is drawn', async () => {
+    seedOne('text1', 'Text', { ...DH, text: binding('Hello') });
+    useStore.getState().setTemporaryLayouts({ text1: { top: 0, height: 300 } });
+    select('text1');
+    renderIn('edit', 'text1');
+    await waitFor(() => expect(marker('text1')).not.toBeNull());
+    expect(marker('text1').style.top).toBe('120px');
+    expect(marker('text1').textContent).toBe('Min 120');
+  });
+
+  it('[DynamicHeight-MINMARK-002] marks nothing on a widget that is not selected, or with Dynamic height off', async () => {
+    seedOne('text1', 'Text', { ...DH, text: binding('Hello') });
+    select('other');
+    renderIn('edit', 'text1');
+    await waitFor(() => expect(box('text1')).not.toBeNull());
+    expect(marker('text1')).toBeNull();
+
+    seedOne('text2', 'Text', { text: binding('Hello') });
+    select('text2');
+    renderIn('edit', 'text2');
+    await waitFor(() => expect(box('text2')).not.toBeNull());
+    expect(marker('text2')).toBeNull();
+  });
 });

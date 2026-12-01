@@ -53,7 +53,13 @@ import { measureVisibleOutlines, useOutlinesFollowPlacement } from './hooks/useO
 import { landingTopFor, planGridDrop, planGridResize } from '@/AppBuilder/_stores/dynamicHeight/dropPlan';
 import { getDynamicLayoutKey } from '@/AppBuilder/_stores/dynamicHeight/layoutKeys';
 import { releaseResizedBox } from './helpers/releaseResizedBox';
-import { boxHeightWhileResizing, draggedHeight, hideMinimumGuide, showMinimumGuide } from './helpers/minimumGuide';
+import {
+  boxHeightWhileResizing,
+  boxTopWhileResizing,
+  draggedHeight,
+  hideMinimumGuide,
+  showMinimumGuide,
+} from './helpers/minimumGuide';
 import { cancelSettle, settleAfterDrop } from './helpers/settleAfterDrop';
 import { useCanvasAutoScroll } from './hooks/useCanvasAutoScroll';
 import {
@@ -808,18 +814,24 @@ export default function Grid({ gridWidth, currentLayout, mainCanvasWidth }) {
           if (e.width > 0) e.target.style.width = `${e.width}px`;
           if (e.height > 0) e.target.style.height = `${e.height}px`;
 
-          // The bottom edge of a widget that grew with its content, dragged below that content, sets its minimum
-          // (D3): the box stays at its content's height and a dashed line shows the minimum (D11), so nothing jumps
-          // on release.
-          if (e.direction[1] === 1 && e.height > 0) {
+          // The bottom or top edge of a widget that grew with its content, dragged past that content, sets its minimum
+          // (D3): the box stays at its content's height, the other edge where it is drawn, and a line with stripes
+          // shows the minimum (D11), so nothing jumps on release.
+          if (e.direction[1] !== 0 && e.height > 0) {
             const grownTo = drawn.height > currentWidget.height ? drawn.height : null;
             if (grownTo != null && resizeStartRef.current) {
-              const dragged = draggedHeight({ ...resizeStartRef.current, clientY: e.clientY });
+              const edge = e.direction[1] === -1 ? 'top' : 'bottom';
+              const dragged = draggedHeight({ ...resizeStartRef.current, clientY: e.clientY, edge });
               resizeStartRef.current.dragged = dragged;
-              e.target.style.height = `${boxHeightWhileResizing({ dragged, grownTo })}px`;
+              const boxHeight = boxHeightWhileResizing({ dragged, grownTo });
+              e.target.style.height = `${boxHeight}px`;
+              if (edge === 'top') {
+                const boxTop = boxTopWhileResizing({ edge, top: drawn.top, startHeight: drawn.height, boxHeight });
+                e.target.style.transform = `translate(${transformX + scrollDelta.x}px, ${Math.max(0, boxTop) + scrollDelta.y}px)`;
+              }
               // Drawn in the ghost: the box itself is hidden while it is resized (WidgetWrapper), the ghost shows it.
               const guideHost = document.getElementById('moveable-ghost-widget') ?? e.target;
-              showMinimumGuide(guideHost, { minimum: dragged, content: grownTo });
+              showMinimumGuide(guideHost, { minimum: dragged, content: grownTo, edge });
             }
           }
 
@@ -893,7 +905,7 @@ export default function Grid({ gridWidth, currentLayout, mainCanvasWidth }) {
 
             const height = gridResizeEndHeight({
               direction: directions,
-              // Where the pointer took the bottom edge, when the box was held at its content (minimumGuide).
+              // Where the pointer took the edge, when the box was held at its content (minimumGuide).
               lastHeight: resizeStart?.dragged ?? e?.lastEvent?.height,
               currentHeight: currentWidget?.height,
               topAlignmentAddedHeight,
@@ -913,7 +925,11 @@ export default function Grid({ gridWidth, currentLayout, mainCanvasWidth }) {
               transformX = currentWidget.left * _gridWidth - diffWidth;
             }
             if (isTopChanged) {
-              transformY = drawn.top - diffHeight;
+              // The bottom edge stays where it is drawn, and the box is drawn at least as tall as the content it has
+              // grown to (minimumGuide): dragged below that content, the top stays where the content needs it (D11).
+              const grownTo = drawn.height > currentWidget.height ? drawn.height : null;
+              const boxHeight = boxHeightWhileResizing({ dragged: height, grownTo });
+              transformY = boxTopWhileResizing({ edge: 'top', top: drawn.top, startHeight: drawn.height, boxHeight });
             }
 
             width = adjustWidth(width, transformX, _gridWidth);

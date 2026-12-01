@@ -274,6 +274,16 @@ const WidgetWrapper = memo(
       ? flexLayout.configWidgetHeight
       : (temporaryLayouts?.height ?? layoutData.height);
 
+    // A selected widget that grows with its content shows its minimum height on its right edge (D11): the height it is
+    // saved at, which its content can draw it taller than. Hidden with the box while it is dragged or resized.
+    const showsMinimumMarker =
+      mode === 'edit' &&
+      isGridLayout &&
+      isWidgetActive &&
+      showsDynamicHeight &&
+      visibility &&
+      layoutData?.height != null;
+
     const isModuleContainer = componentType === 'ModuleContainer';
     const configHandleClassName = cx({
       'module-container': isModuleContainer,
@@ -370,6 +380,15 @@ const WidgetWrapper = memo(
             // The box is stretched to its row's height (an Equal heights row): a widget with a surface fills it.
             boxStretch={isFlexLayout && !!flexLayout.isStretched}
           />
+          {showsMinimumMarker && (
+            <div
+              className="dynamic-height-minimum-marker"
+              data-minimum-marker=""
+              style={{ top: `${layoutData.height}px` }}
+            >
+              <span>Min {layoutData.height}</span>
+            </div>
+          )}
         </div>
       </>
     );
