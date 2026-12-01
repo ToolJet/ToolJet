@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, NotImplementedException } from '@nestjs/common';
 import { User } from '@entities/user.entity';
 import {
   IWorkspaceBranchService,
@@ -106,6 +106,10 @@ export class WorkspaceBranchService implements IWorkspaceBranchService {
 
   async getBranchReviewStatus(organizationId: string, branchId: string): Promise<BranchReviewStatusResponse> {
     throw new NotFoundException();
+  }
+
+  async retryReviewStatus(organizationId: string, branchId: string): Promise<void> {
+    throw new NotImplementedException();
   }
 
   async getEntityTags(organizationId: string, coRelationId: string): Promise<any[]> {

@@ -17,5 +17,6 @@ export interface IWorkspaceBranchController {
   listRemoteBranches(user: any): Promise<{ branches: any[] }>;
   getPullRequests(user: any): Promise<any>;
   getBranchReviewStatus(user: any, branchId: string): Promise<BranchReviewStatusResponse>;
+  retryReviewStatus(user: any, branchId: string): Promise<void>;
   pullModule(user: any, dto: any): Promise<{ success: boolean; draftVersionId: string | null }>;
 }

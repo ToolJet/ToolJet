@@ -1,4 +1,4 @@
-import { WorkspaceBranch } from '@entities/workspace_branch.entity';
+import { ReviewStatusError, WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { User } from '@entities/user.entity';
 import { CreateBranchDto, WorkspacePushDto, PullConflictResolutionDto } from '../dto';
 
@@ -37,14 +37,16 @@ export interface BranchReviewStatusResponse {
     mergedWithoutApproval: boolean;
   }>;
   ready: boolean;
-  // ToolJet's comment on the branch's pull request (GitHub); null where none is kept. `commit` is the commit its verdict
-  // is for, null while no pull request is open.
+  // ToolJet's comment and status on the branch's pull request (GitHub, GitLab); null where none is kept. `commit` is
+  // the commit its verdict is for, null while no pull request is open.
   reviewComment: BranchReviewComment | null;
 }
 
 export interface BranchReviewComment {
   state: 'approved' | 'pending' | 'changes_requested';
   commit: string | null;
+  // Why ToolJet's last status on the pull request was refused; null when it went through.
+  statusError: ReviewStatusError | null;
 }
 
 export interface CheckUpdatesResponse {
@@ -120,5 +122,6 @@ export interface IWorkspaceBranchService {
   listRemoteBranches(organizationId: string): Promise<{ branches: any[] }>;
   getPullRequests(organizationId: string): Promise<any>;
   getBranchReviewStatus(organizationId: string, branchId: string): Promise<BranchReviewStatusResponse>;
+  retryReviewStatus(organizationId: string, branchId: string): Promise<void>;
   getEntityTags(organizationId: string, coRelationId: string): Promise<any[]>;
 }

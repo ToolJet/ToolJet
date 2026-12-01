@@ -16,6 +16,7 @@ export const workspaceBranchesService = {
   listRemoteBranches,
   fetchPullRequests,
   getBranchReviewStatus,
+  retryReviewStatus,
   getSaveGate,
   getEntityTags,
 };
@@ -186,6 +187,16 @@ function getBranchReviewStatus(branchId) {
   const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
   return fetch(
     `${config.apiUrl}/workspace-branches/${encodeURIComponent(branchId)}/review-status`,
+    requestOptions
+  ).then(handleResponse);
+}
+
+// Posts ToolJet's approval status on the branch's pull request again (after its missing access is granted); read
+// getBranchReviewStatus afterwards for the outcome.
+function retryReviewStatus(branchId) {
+  const requestOptions = { method: 'POST', headers: authHeader(), credentials: 'include' };
+  return fetch(
+    `${config.apiUrl}/workspace-branches/${encodeURIComponent(branchId)}/review-status/retry`,
     requestOptions
   ).then(handleResponse);
 }
