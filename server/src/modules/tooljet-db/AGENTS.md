@@ -117,12 +117,18 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   statements). A foreign key's target is a physical relation id, resolved to a table name through the
   relation with `withDeleted` (a table dropped after the baseline still appears in it). The SQL is
   reconstructed: ON DELETE/ON UPDATE are not in the snapshot and are omitted.
-- Licence lapse fails closed for migration-B tables only: `resolve()` 403s when an unlicensed table
-  resolves to development while its migration-B relation (`id === internal_table_id`, re-pointed
-  above an empty development twin) sits at a higher priority. `getRelation()` goes through
-  `resolve()` so the single-table paths (`sql_execution`, bulk ops, `view_table`) refuse the same
-  way. A table created after the rollout and promoted keeps its data in development (promote
-  replays schema only), so it keeps serving development after a lapse.
+- Licence lapse and migration-B tables: when an unlicensed table resolves to development while its
+  migration-B relation (`id === internal_table_id`, re-pointed above an empty development twin) sits at a
+  higher priority, the data is not in development. **Fail-closed by default:** `resolve()` / `getRelation()`
+  403 with `MULTI_ENV_LICENSE_REQUIRED` (`reason`, forwarded by `AllExceptionsFilter`), so app queries
+  (`perform()`, `run()` ops, workflows, AI), the external API and templates never answer from, or write into,
+  the empty twin. **Dashboard authoring opts in** with `AUTHORING_RESOLUTION` (`allowDevelopmentTwin`): the
+  DDL normalizers, raw SQL migrations, dashboard bulk upload and SQL editor, `view_table`. Development has its
+  own data, so authoring there is normal. A new caller that forgets the option gets a 403, not silent empty
+  data. The dashboard `proxy()` (not `perform()`) serves the twin via `resolveWithNotice()` and sets
+  `X-TJDB-Notice: data-in-higher-environment` (exposed to the browser); raw RunJS calls to `/proxy` cannot be
+  told apart from dashboard calls and get the same. A table created after the rollout and promoted keeps its
+  data in development (promote replays schema only), so it never sets the flag.
 - A lapse still lets a workspace export data from staging or production (dump prod to dev before leaving
   multi-environment); everything else in those environments is locked. `resolve()` takes `{ readOnly: true }`,
   which lets a request name an environment the licence no longer covers. Only the HTTP `/proxy/*` route

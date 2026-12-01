@@ -13,7 +13,7 @@ import { buildTableSchemaSnapshot, TableSchemaSnapshot } from '../helpers/table-
 import { unsupportedColumnTypes } from '../helpers/column-type-change';
 import { reconcileColumns } from '../helpers/reconcile-columns';
 import { TJDB, TooljetDatabaseError } from '../types';
-import { TooljetDbRelationResolverService } from './relation-resolver.service';
+import { AUTHORING_RESOLUTION, TooljetDbRelationResolverService } from './relation-resolver.service';
 import { StructuredMigrationPayload, TooljetDbMigrationRecorderService } from './tooljet-db-migration-recorder.service';
 import { TooljetDbTableOperationsService } from './tooljet-db-table-operations.service';
 import { RawSqlMigrationDto } from '../dto/raw-sql-migration.dto';
@@ -70,7 +70,13 @@ export class TooljetDbRawSqlMigrationService {
 
     // Authoring always targets the table's own development relation - same resolution
     // create_table/add_column use with no environment_id supplied.
-    const relation = await this.relationResolverService.getRelation(organizationId, tableId, undefined, this.manager);
+    const relation = await this.relationResolverService.getRelation(
+      organizationId,
+      tableId,
+      undefined,
+      this.manager,
+      AUTHORING_RESOLUTION
+    );
 
     const tjdbTenantConfigs = await this.manager.findOne(OrganizationTjdbConfigurations, {
       where: { organizationId },
@@ -362,7 +368,8 @@ export class TooljetDbRawSqlMigrationService {
         organizationId,
         tableName,
         environmentId,
-        this.manager
+        this.manager,
+        AUTHORING_RESOLUTION
       );
       // resolveTable's relation has no internalTable eagerly loaded (unlike
       // resolveSiblingByCoRelationId, which attaches it) - the type gate's violation message

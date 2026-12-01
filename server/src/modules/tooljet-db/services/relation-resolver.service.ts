@@ -6,7 +6,7 @@ import { InternalTableRelation } from '@entities/internal_table_relation.entity'
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { AppEnvironmentUtilService } from '@modules/app-environments/util.service';
 import { LicenseTermsService } from '@modules/licensing/interfaces/IService';
-import { LICENSE_FIELD } from '@modules/licensing/constants';
+import { LICENSE_FIELD, MULTI_ENV_LICENSE_REQUIRED } from '@modules/licensing/constants';
 import { TooljetDbRelationConfigurations } from '../types';
 
 const DEVELOPMENT_PRIORITY = 1;
@@ -18,10 +18,29 @@ export function tableNotInEnvironmentMessage(tableNames: string[]): string {
     : `Tables "${tableNames.join('", "')}" have no relation in this environment`;
 }
 
+/**
+ * `dataAboveDevelopment`: the workspace no longer has multi-environment and this table's data sits in a higher
+ * environment, behind an empty development twin (migration B's shape). `relations` then points at that twin.
+ */
+export interface ResolvedRelations {
+  relations: Map<string, string>;
+  dataAboveDevelopment: boolean;
+}
+
 export interface ResolveOptions {
   /** Export reads (proxy GET/HEAD): an environment the licence no longer covers may still be named. */
   readOnly?: boolean;
+  /**
+   * Dashboard authoring: serve the development twin even when the data sits in a higher environment the
+   * licence no longer covers. Development has its own data, so authoring there is normal. Left false, the
+   * resolver refuses, so a runtime reader (app query, workflow) never answers from, or writes into, an empty
+   * twin: a caller that forgets this option fails loudly instead of silently.
+   */
+  allowDevelopmentTwin?: boolean;
 }
+
+/** Passed by dashboard authoring entry points; see ResolveOptions.allowDevelopmentTwin. */
+export const AUTHORING_RESOLUTION: ResolveOptions = { allowDevelopmentTwin: true };
 
 /**
  * Resolves (logical table id, environment, branch) -> physical relation name.
@@ -60,6 +79,27 @@ export class TooljetDbRelationResolverService {
     manager?: EntityManager,
     options: ResolveOptions = {}
   ): Promise<Map<string, string>> {
+    const { relations, dataAboveDevelopment } = await this.resolveWithNotice(
+      organizationId,
+      logicalTableIds,
+      requestedEnvironmentId,
+      manager,
+      options
+    );
+    // Writes and app queries must not be answered from an empty twin: refuse. Only the readers that can say
+    // where the data is (resolveWithNotice) serve it.
+    if (dataAboveDevelopment && !options.allowDevelopmentTwin) throw new ForbiddenException(MULTI_ENV_LICENSE_REQUIRED);
+    return relations;
+  }
+
+  /** resolve() that serves the development twin and reports it, instead of refusing. */
+  async resolveWithNotice(
+    organizationId: string,
+    logicalTableIds: string[],
+    requestedEnvironmentId?: string,
+    manager?: EntityManager,
+    options: ResolveOptions = {}
+  ): Promise<ResolvedRelations> {
     const entityManager = manager || this.manager;
     const environmentId = await this.resolveEnvironment(
       organizationId,
@@ -68,7 +108,7 @@ export class TooljetDbRelationResolverService {
       options.readOnly
     );
 
-    if (!logicalTableIds.length) return new Map();
+    if (!logicalTableIds.length) return { relations: new Map(), dataAboveDevelopment: false };
 
     const branchId = await this.resolveBranch(organizationId, entityManager);
 
@@ -88,6 +128,7 @@ export class TooljetDbRelationResolverService {
 
     const resolved = new Map<string, string>();
     let isUnlicensed: boolean | undefined;
+    let dataAboveDevelopment = false;
 
     for (const tableId of logicalTableIds) {
       const rowsForTable = rows.filter((row) => row.internalTableId === tableId);
@@ -109,11 +150,7 @@ export class TooljetDbRelationResolverService {
         LICENSE_FIELD.MULTI_ENVIRONMENT,
         organizationId
       ));
-      if (isUnlicensed) {
-        throw new ForbiddenException(
-          'Multi-environment is not enabled for this organization. Please contact the super admin.'
-        );
-      }
+      if (isUnlicensed) dataAboveDevelopment = true;
     }
 
     const unresolved = logicalTableIds.filter((tableId) => !resolved.has(tableId));
@@ -121,7 +158,7 @@ export class TooljetDbRelationResolverService {
       resolved.set(tableId, tableId);
     }
 
-    return resolved;
+    return { relations: resolved, dataAboveDevelopment };
   }
 
   /**
@@ -177,14 +214,36 @@ export class TooljetDbRelationResolverService {
     organizationId: string,
     internalTableId: string,
     requestedEnvironmentId?: string,
-    manager?: EntityManager
+    manager?: EntityManager,
+    options: ResolveOptions = {}
   ): Promise<InternalTableRelation> {
+    const { relation, dataAboveDevelopment } = await this.getRelationWithNotice(
+      organizationId,
+      internalTableId,
+      requestedEnvironmentId,
+      manager
+    );
+    // Same licence-lapse refusal as resolve(): never a silent fall-through to development for a table that
+    // also lives in a higher environment.
+    if (dataAboveDevelopment && !options.allowDevelopmentTwin) throw new ForbiddenException(MULTI_ENV_LICENSE_REQUIRED);
+    return relation;
+  }
+
+  /** getRelation() that serves the development twin and reports it, instead of refusing. */
+  protected async getRelationWithNotice(
+    organizationId: string,
+    internalTableId: string,
+    requestedEnvironmentId?: string,
+    manager?: EntityManager
+  ): Promise<{ relation: InternalTableRelation; dataAboveDevelopment: boolean }> {
     const entityManager = manager || this.manager;
-    // Through resolve() so the single-table path gets the same licence-lapse 403 - never a silent
-    // fall-through to development for a table that also lives in a higher environment.
-    const relationId = (
-      await this.resolve(organizationId, [internalTableId], requestedEnvironmentId, entityManager)
-    ).get(internalTableId);
+    const { relations, dataAboveDevelopment } = await this.resolveWithNotice(
+      organizationId,
+      [internalTableId],
+      requestedEnvironmentId,
+      entityManager
+    );
+    const relationId = relations.get(internalTableId);
     let relation = relationId && (await entityManager.findOne(InternalTableRelation, { where: { id: relationId } }));
     if (!relation && relationId === internalTableId) {
       // resolve() mapped a table with no relations to itself - build the row migration A will write.
@@ -209,7 +268,7 @@ export class TooljetDbRelationResolverService {
         internalTable ? tableNotInEnvironmentMessage([internalTable.tableName]) : 'Table not found in this environment'
       );
     }
-    return relation;
+    return { relation, dataAboveDevelopment };
   }
 
   /**

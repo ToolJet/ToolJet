@@ -22,7 +22,7 @@ import { ConfigService } from '@nestjs/config';
 import { PostgrestProxyService } from './postgrest-proxy.service';
 import { PostgrestError, TooljetDatabaseError } from '../types';
 import { TooljetDbBulkUploadService } from './tooljet-db-bulk-upload.service';
-import { TooljetDbRelationResolverService } from './relation-resolver.service';
+import { AUTHORING_RESOLUTION, ResolveOptions, TooljetDbRelationResolverService } from './relation-resolver.service';
 import { SELF_PLACEHOLDER, SELF_PLACEHOLDER_REGEX, containsTablePlaceholder } from '../helpers/sql-placeholders';
 
 // This service encapsulates all TJDB data manipulation operations
@@ -712,7 +712,12 @@ export class TooljetDbDataOperationsService implements QueryService {
       throw new QueryError('SQL execution is disabled', 'Contact Admin to enable SQL execution', {});
   }
 
-  async sqlExecution(queryOptions, context, restrictToTableName?: string): Promise<QueryResult> {
+  async sqlExecution(
+    queryOptions,
+    context,
+    restrictToTableName?: string,
+    resolveOptions: ResolveOptions = {}
+  ): Promise<QueryResult> {
     this.assertSqlModeEnabled();
 
     const { organization_id: organizationId, environment_id: environmentId } = context.app;
@@ -790,7 +795,8 @@ export class TooljetDbDataOperationsService implements QueryService {
         tablesUsedInQuery,
         organizationId,
         environmentId,
-        internalTableInfo
+        internalTableInfo,
+        resolveOptions
       );
 
       await this.validateSchemaAndTablePrivileges(
@@ -888,7 +894,9 @@ export class TooljetDbDataOperationsService implements QueryService {
     return this.sqlExecution(
       { sql_execution: { sqlQuery: substitutedSql } },
       { app: { organization_id: organizationId, environment_id: environmentId } },
-      internalTable.tableName
+      internalTable.tableName,
+      // The dashboard SQL editor is authoring; the app-query sql_execution op shares sqlExecution and does not opt in.
+      AUTHORING_RESOLUTION
     );
   }
 
@@ -935,7 +943,8 @@ export class TooljetDbDataOperationsService implements QueryService {
     tablesUsedInQuery: Array<string>,
     organizationId: string,
     environmentId: string | undefined,
-    internalTableInfo: Array<{ id: string; tableName: string }>
+    internalTableInfo: Array<{ id: string; tableName: string }>,
+    resolveOptions: ResolveOptions = {}
   ): Promise<Record<string, string>> {
     const internalTableNameToRelationIdMap: Record<string, string> = {};
     for (const tableName of tablesUsedInQuery) {
@@ -943,7 +952,8 @@ export class TooljetDbDataOperationsService implements QueryService {
         organizationId,
         tableName,
         environmentId,
-        this.manager
+        this.manager,
+        resolveOptions
       );
       internalTableInfo.push({ id: relation.id, tableName });
       internalTableNameToRelationIdMap[tableName] = relation.id;

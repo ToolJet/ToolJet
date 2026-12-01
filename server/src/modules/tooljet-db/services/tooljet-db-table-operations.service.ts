@@ -20,7 +20,12 @@ import { InjectEntityManager } from '@nestjs/typeorm';
 import { InternalTable } from 'src/entities/internal_table.entity';
 import { InternalTableRelation } from 'src/entities/internal_table_relation.entity';
 import { AppEnvironment } from 'src/entities/app_environments.entity';
-import { TooljetDbRelationResolverService, tableNotInEnvironmentMessage } from './relation-resolver.service';
+import {
+  AUTHORING_RESOLUTION,
+  ResolveOptions,
+  TooljetDbRelationResolverService,
+  tableNotInEnvironmentMessage,
+} from './relation-resolver.service';
 import { formatJoinsJSONBPath, formatJSONB, getTooljetEdition } from 'src/helpers/utils.helper';
 import { isString, isEmpty, camelCase } from 'lodash';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -206,7 +211,8 @@ export class TooljetDbTableOperationsService {
     organizationId: string,
     tableName: string,
     environmentId: string | undefined,
-    manager?: EntityManager
+    manager?: EntityManager,
+    options: ResolveOptions = {}
   ): Promise<{ internalTable: InternalTable; relation: InternalTableRelation; physicalName: string }> {
     const entityManager = manager || this.manager;
     const internalTable = await entityManager.findOne(InternalTable, {
@@ -219,7 +225,8 @@ export class TooljetDbTableOperationsService {
       organizationId,
       internalTable.id,
       environmentId,
-      manager
+      manager,
+      options
     );
     const physicalName = concatSchemaAndTableName(findTenantSchema(organizationId), relation.id);
 
@@ -235,13 +242,15 @@ export class TooljetDbTableOperationsService {
     organizationId: string,
     internalTableId: string,
     environmentId: string | undefined,
-    manager?: EntityManager
+    manager?: EntityManager,
+    options: ResolveOptions = {}
   ): Promise<{ relation: InternalTableRelation }> {
     const relation = await this.relationResolverService.getRelation(
       organizationId,
       internalTableId,
       environmentId,
-      manager
+      manager,
+      options
     );
 
     return { relation };
@@ -271,11 +280,14 @@ export class TooljetDbTableOperationsService {
     });
 
     if (!internalTable) throw new NotFoundException('Internal table not found: ' + tableName);
+    // The schema view serves the development twin when the data sits in a higher environment the licence no
+    // longer covers; the row read is what tells the user where the data is.
     const relation = await this.relationResolverService.getRelation(
       organizationId,
       internalTable.id,
       environmentId,
-      appManager
+      appManager,
+      AUTHORING_RESOLUTION
     );
 
     // Crash-recovery sweep: resolves any migration left pending by a process that died between
@@ -757,7 +769,13 @@ export class TooljetDbTableOperationsService {
 
   /** No uuid minting: drop_table just resolves the table name to its relation. */
   protected async normalizeDropTable(organizationId: string, tableName: string) {
-    const { internalTable, relation } = await this.resolveTable(organizationId, tableName, undefined);
+    const { internalTable, relation } = await this.resolveTable(
+      organizationId,
+      tableName,
+      undefined,
+      undefined,
+      AUTHORING_RESOLUTION
+    );
     return { organizationId, internalTable, relation };
   }
 
@@ -868,7 +886,13 @@ export class TooljetDbTableOperationsService {
    */
   protected async normalizeEditTable(organizationId: string, params, appManager: EntityManager) {
     const { table_name: tableName } = params;
-    const { internalTable, relation } = await this.resolveTable(organizationId, tableName, undefined, appManager);
+    const { internalTable, relation } = await this.resolveTable(
+      organizationId,
+      tableName,
+      undefined,
+      appManager,
+      AUTHORING_RESOLUTION
+    );
 
     // Uuids are resolved against the relation normalize just read - the source of the request -
     // never against whatever relation apply() ends up pointed at.
@@ -1171,7 +1195,13 @@ export class TooljetDbTableOperationsService {
    */
   protected async normalizeAddColumn(organizationId: string, params, appManager: EntityManager) {
     const { table_name: tableName, column, foreign_keys = [] } = params;
-    const { internalTable, relation } = await this.resolveTable(organizationId, tableName, undefined, appManager);
+    const { internalTable, relation } = await this.resolveTable(
+      organizationId,
+      tableName,
+      undefined,
+      appManager,
+      AUTHORING_RESOLUTION
+    );
 
     const columnUuid = uuidv4();
     const foreignKeys = await this.resolveForeignKeyCoRelationIds(foreign_keys, organizationId, appManager);
@@ -1336,7 +1366,13 @@ export class TooljetDbTableOperationsService {
   /** Reads the uuid of the column being dropped from the source relation; mints nothing. */
   protected async normalizeDropColumn(organizationId: string, params, appManager: EntityManager) {
     const { table_name: tableName, column } = params;
-    const { internalTable, relation } = await this.resolveTable(organizationId, tableName, undefined, appManager);
+    const { internalTable, relation } = await this.resolveTable(
+      organizationId,
+      tableName,
+      undefined,
+      appManager,
+      AUTHORING_RESOLUTION
+    );
     const columnName = column['column_name'];
     const columnUuid = relation.configurations.columns.column_names[columnName];
 
@@ -1898,7 +1934,13 @@ export class TooljetDbTableOperationsService {
    */
   protected async normalizeEditColumn(organizationId: string, params) {
     const { table_name: tableName, column, foreign_key_id_to_delete } = params;
-    const { internalTable, relation } = await this.resolveTable(organizationId, tableName, undefined);
+    const { internalTable, relation } = await this.resolveTable(
+      organizationId,
+      tableName,
+      undefined,
+      undefined,
+      AUTHORING_RESOLUTION
+    );
     const columnUuid = relation.configurations.columns.column_names[column.column_name];
     if (!columnUuid) throw new NotFoundException('Column not found: ' + column.column_name);
 
@@ -2225,7 +2267,8 @@ export class TooljetDbTableOperationsService {
         organisation_id,
         logicalIds,
         undefined,
-        manager
+        manager,
+        AUTHORING_RESOLUTION
       );
       for (const tableName of Object.keys(referenced_tables_info)) {
         const logicalId = referenced_tables_info[tableName];
@@ -2355,7 +2398,8 @@ export class TooljetDbTableOperationsService {
       organizationId,
       table_name,
       undefined,
-      appManager
+      appManager,
+      AUTHORING_RESOLUTION
     );
 
     const referencedTableNames = foreign_keys.map((foreign_key) => foreign_key.referenced_table_name);
@@ -2517,7 +2561,13 @@ export class TooljetDbTableOperationsService {
     if (!foreign_key_id) throw new BadRequestException('Foreign key id is mandatory');
     if (!foreign_keys?.length) throw new BadRequestException('Foreign key details are missing');
 
-    const { internalTable, relation, physicalName } = await this.resolveTable(organizationId, table_name, undefined);
+    const { internalTable, relation, physicalName } = await this.resolveTable(
+      organizationId,
+      table_name,
+      undefined,
+      undefined,
+      AUTHORING_RESOLUTION
+    );
     const tenantSchema = findTenantSchema(organizationId);
 
     const target = await this.foreignKeyToFkSpec(organizationId, tenantSchema, relation.id, foreign_key_id);
@@ -2672,7 +2722,13 @@ export class TooljetDbTableOperationsService {
     target: FkSpec;
   }> {
     const { table_name, foreign_key_id } = params;
-    const { internalTable, relation, physicalName } = await this.resolveTable(organizationId, table_name, undefined);
+    const { internalTable, relation, physicalName } = await this.resolveTable(
+      organizationId,
+      table_name,
+      undefined,
+      undefined,
+      AUTHORING_RESOLUTION
+    );
     const tenantSchema = findTenantSchema(organizationId);
     const target = await this.foreignKeyToFkSpec(organizationId, tenantSchema, relation.id, foreign_key_id);
 
