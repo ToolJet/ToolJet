@@ -7,6 +7,7 @@ import {
   verifyURLs,
 } from "Support/utils/apps";
 import { releaseApp } from "Support/utils/common";
+import { closeQueryPanel } from "Support/utils/appBuilder/querymanager/queryPanel";
 
 describe("App Slug", () => {
   const generateTestData = () => ({
@@ -33,9 +34,7 @@ describe("App Slug", () => {
       `${host}/${Cypress.env("workspaceId")}/apps/${Cypress.env("appId")}/`
     );
 
-    cy.get('[data-cy="query-manager-toggle-button"]', { timeout: 20000 })
-      .should("be.visible")
-      .click();
+    closeQueryPanel();
 
     cy.get(commonSelectors.leftSideBarSettingsButton).click();
 
@@ -67,7 +66,7 @@ describe("App Slug", () => {
     cy.clearAndType(commonWidgetSelector.appSlugInput, data.slug);
     verifySuccessfulSlugUpdate(Cypress.env("workspaceId"), data.slug);
 
-    cy.get('[data-cy="left-sidebar-debugger-button"]').click();
+    cy.get('[data-cy="left-sidebar-pages-button"]').click();
     cy.get(commonSelectors.leftSideBarSettingsButton).click();
     cy.get(commonWidgetSelector.appSlugInput).should("have.value", data.slug);
 

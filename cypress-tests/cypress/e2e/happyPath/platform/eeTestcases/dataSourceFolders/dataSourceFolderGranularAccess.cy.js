@@ -1,4 +1,5 @@
 import { dataSourceFolderSelectors as dsFolder } from 'Selectors/platform/dataSourceFolders';
+import { openQueriesPanel } from 'Support/utils/appBuilder/querymanager/queries';
 import { apiCreateGroup } from 'Support/utils/manageGroups';
 import { holdModuleListUntilAppLoads } from 'Support/utils/platform/folderPermissions';
 import {
@@ -156,8 +157,11 @@ describe('Data Source Folders — Folder Granular Access', () => {
         holdModuleListUntilAppLoads(Cypress.env('appId'));
         cy.visit(`/${workspaceId}/apps/${Cypress.env('appId')}`);
       });
+      cy.get('[data-cy="empty-canvas-ways-in"], [data-cy="empty-canvas-ai-chat-open"]', { timeout: 30000 });
+      openQueriesPanel();
+      cy.get(dsFolder.addQueryPopoverButton).click();
       cy.get(dsFolder.pickerFolderHeader(folderName), { timeout: 30000 }).should('be.visible').click();
-      cy.get(dsFolder.pickerDataSourceCard(dataSourceName)).should('be.visible');
+      cy.get(dsFolder.selectDataSourceOption(dataSourceName)).should('be.visible');
     });
   });
 });

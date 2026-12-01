@@ -8,6 +8,7 @@ import { AppVersionUpdateDto } from '@dto/app-version-update.dto';
 import { BadRequestException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { IVersionUtilService } from './interfaces/IUtilService';
 import { dbTransactionWrap } from '@helpers/database.helper';
+import { assertVariableDefinitionMap } from '@helpers/variable-definition-map.helper';
 import { App } from '@entities/app.entity';
 import { Component } from '@entities/component.entity';
 import { User } from '@entities/user.entity';
@@ -20,7 +21,6 @@ import { AUDIT_LOGS_REQUEST_CONTEXT_KEY } from '@modules/app/constants';
 import { RequestContext } from '@modules/request-context/service';
 import { VersionCreateDto } from './dto';
 import { MODULE_VERSION_AUDIT_KEYS } from '@modules/modules/constants';
-import { decamelizeKeys } from 'humps';
 import { AppEnvironmentUtilService } from '@modules/app-environments/util.service';
 import { AppHistoryUtilService } from '@modules/app-history/util.service';
 import { v4 as uuid } from 'uuid';
@@ -37,6 +37,7 @@ import { AppsUtilService } from '@modules/apps/util.service';
 import { TooljetDbRelationResolverService } from '@modules/tooljet-db/services/relation-resolver.service';
 import { AppValidationService } from '@modules/app-validation/service';
 import { VersionSettingsWrite } from '@modules/app-validation/types';
+import { decamelizeKeysKeepingVariableMaps } from '@helpers/variable-map-keys.helper';
 
 /** A table that resolves in the target environment but hasn't caught up on all its migrations yet. */
 export type TableBehindWarning = { tableId: string; tableName: string; missingCount: number };
@@ -90,6 +91,8 @@ export class VersionUtilService implements IVersionUtilService {
   }
 
   async updateVersion(appVersion: AppVersion, appVersionUpdateDto: AppVersionUpdateDto, manager?: EntityManager) {
+    // Every route that writes globalSettings (general version update, settings update) lands here.
+    assertVariableDefinitionMap(appVersionUpdateDto?.globalSettings?.variables, 'globalSettings.variables');
     const touched = ['homePageId', 'globalSettings', 'pageSettings'].filter(
       (field) => appVersionUpdateDto?.[field] !== undefined
     );
@@ -124,6 +127,9 @@ export class VersionUtilService implements IVersionUtilService {
     }
 
     if (appVersionUpdateDto?.status && appVersion.status !== appVersionUpdateDto.status) {
+      if (appVersion.status !== AppVersionStatus.DRAFT || appVersionUpdateDto.status !== AppVersionStatus.PUBLISHED) {
+        throw new BadRequestException('Invalid version status transition');
+      }
       editableParams['status'] = appVersionUpdateDto.status;
       // branch_id is NOT NULL now and the old chk_app_versions_branched_implies_draft CHECK
       // was dropped — PUBLISHED version rows live on the default branch, so the status flip
@@ -580,7 +586,7 @@ export class VersionUtilService implements IVersionUtilService {
       },
     });
 
-    return decamelizeKeys(appVersion);
+    return decamelizeKeysKeepingVariableMaps(appVersion);
   }
 
   /**
@@ -668,7 +674,7 @@ export class VersionUtilService implements IVersionUtilService {
         },
       });
 
-      return decamelizeKeys(appVersion);
+      return decamelizeKeysKeepingVariableMaps(appVersion);
     });
     return result;
   }
@@ -949,6 +955,25 @@ export class VersionUtilService implements IVersionUtilService {
     }
   }
 
+  // The version's ToolJet Database tables with no relation in the target environment. `resolved` is null
+  // when the version uses no tables.
+  async findTablesMissingInEnvironment(
+    appId: string,
+    versionId: string,
+    targetEnvironmentId: string,
+    organizationId: string,
+    manager: EntityManager
+  ): Promise<{ resolved: Map<string, string> | null; offenders: InternalTable[] }> {
+    const tables = await this.appsUtilService.findTooljetDbTables(appId, versionId);
+    if (!tables.length) return { resolved: null, offenders: [] };
+
+    const tableIds = tables.map((t) => t.table_id);
+    const resolved = await this.relationResolverService.resolve(organizationId, tableIds, targetEnvironmentId, manager);
+    const offenderIds = tableIds.filter((id) => !resolved.has(id));
+    const offenders = offenderIds.length ? await manager.find(InternalTable, { where: { id: In(offenderIds) } }) : [];
+    return { resolved, offenders };
+  }
+
   /**
    * Second dependency type promote must validate, same shape as checkModulesPromotableToEnvironment:
    * a query against a ToolJet DB table that hasn't reached the target environment yet would 404 at
@@ -974,19 +999,15 @@ export class VersionUtilService implements IVersionUtilService {
     manager: EntityManager
   ): Promise<{ warnings: TableBehindWarning[] }> {
     try {
-      const tables = await this.appsUtilService.findTooljetDbTables(appId, versionId);
-      if (!tables.length) return { warnings: [] };
-
-      const tableIds = tables.map((t) => t.table_id);
-      const resolved = await this.relationResolverService.resolve(
-        organizationId,
-        tableIds,
+      const { resolved, offenders } = await this.findTablesMissingInEnvironment(
+        appId,
+        versionId,
         targetEnvironmentId,
+        organizationId,
         manager
       );
-      const offenderIds = tableIds.filter((id) => !resolved.has(id));
-      if (offenderIds.length) {
-        const offenders = await manager.find(InternalTable, { where: { id: In(offenderIds) } });
+      if (!resolved) return { warnings: [] };
+      if (offenders.length) {
         const names = offenders.map((t) => t.tableName);
         const tableList = names.join(', ');
         const message =
@@ -994,7 +1015,12 @@ export class VersionUtilService implements IVersionUtilService {
             ? `Promote blocked - table "${names[0]}" not available in ${targetEnvironmentName}. Promote the table first.`
             : `Promote blocked - ${names.length} tables not available in ${targetEnvironmentName}: ${tableList}. Promote the tables first.`;
         throw new BadRequestException({
-          message: { error: message, details: tableList },
+          message: {
+            error: message,
+            details: tableList,
+            code: 'TABLES_NOT_IN_TARGET_ENVIRONMENT',
+            tables: offenders.map((t) => ({ id: t.id, name: t.tableName })),
+          },
         });
       }
 

@@ -54,13 +54,13 @@ graph LR
 
 | Store | Content | Access path |
 |---|---|---|
-| Main PostgreSQL | Workspaces, users/sessions, apps/versions, pages/components/layouts/events, data source metadata and encrypted options, queries, permissions, workflow records, audit and configuration metadata. | `server/ormconfig.ts::buildConnectionOptions`; entities in `server/src/entities/`; schema migrations in `server/migrations/`. |
+| Main PostgreSQL | Workspaces, users/sessions, apps/versions, pages/components/layouts/events, data source metadata and encrypted options, queries, permissions, workflow records, audit and configuration metadata. | `server/ormconfig.ts::buildConnectionOptions`; entities in `server/src/entities/`; schema migrations in `server/migrations/schema/`. |
 | ToolJet DB PostgreSQL | User-created workspace tables and rows, with per-workspace schema/user isolation unless SQL mode is disabled. | Named TypeORM connection from `buildToolJetDbConnectionOptions`; `TooljetDbTableOperationsService`. |
 | PostgREST | HTTP data plane over ToolJet DB; not a source of truth itself. | `PostgrestProxyService::{proxy,perform}` signs a database JWT, selects the workspace schema, and forwards requests. |
 | Redis | BullMQ queues and shared runtime coordination/cache facilities. | `AppModuleLoader` Bull/Redis configuration; `server/src/modules/workflows/module.ts`. |
 | Files/object storage | Uploaded assets/files through configurable storage providers. | `server/src/modules/files/`; deployment environment configuration. |
 
-Schema changes and data transformations are separated: `server/migrations/` contains TypeORM schema migrations, while `server/data-migrations/` contains deployment-time data migrations.
+Migrations are split by phase: `server/migrations/schema/` (additive schema), `server/migrations/data/` (row changes), `server/migrations/cleanup/` (drops and tightenings a release later). How they run: `server/docs/MIGRATION_FLOW.md`.
 
 ## End-to-end flows
 
@@ -94,7 +94,7 @@ sequenceDiagram
 4. `AppEnvironmentUtilService.getOptions` selects environment- and branch-specific source options.
 5. `parseSourceOptions` decrypts credentials; `parseQueryOptions` resolves constants, secrets, and server globals.
 6. `PluginsServiceSelector.getService` chooses ToolJet DB, REST API, workflow, or a built-in/marketplace connector and executes it with a timeout.
-7. The result becomes `queries.<name>.data` in frontend state; dependency resolution updates bound components and query success/failure events run.
+7. The result becomes `queries.<name>.data` in frontend state; dependency resolution updates bound components and query success/failure events run. Starting a run only sets `isLoading`; the previous result stays until the run settles (`queryPanelSlice.runQuery`; see `frontend/AGENTS.md` § Events and queries).
 
 ### 4. Operate on ToolJet Database
 
@@ -142,7 +142,7 @@ Built-in plugins under `plugins/packages/` cover SQL/NoSQL databases, REST/Graph
 
 | Failure | Handling/evidence |
 |---|---|
-| Database migration on upgrade (many pods; `MIGRATION_MODE=blocking\|async`) | Advisory locks serialise pods. In async mode the upgrade gate answers API writes with 503 while a migration runs and after a failed run; blocking mode has no gate. Async mode applies schema migrations before boot and data migrations in the background. `server/docs/MIGRATION_FLOW.md` (Many pods, one migration; Upgrade gate; Async mode; Failure modes). |
+| Database migration on upgrade (many pods; `MIGRATION_MODE=blocking\|async`) | Advisory locks serialise pods. In async mode the upgrade gate answers API writes with 503 while a migration runs and after a failed run; blocking mode has no gate. Async mode applies schema migrations before boot, data migrations in the background, and cleanup migrations after writes reopen. `server/docs/MIGRATION_FLOW.md` (Many pods, one migration; Upgrade gate; Async mode; Failure modes). |
 | Invalid/expired session or insufficient permission | Guards return authorization errors before service execution. |
 | Public/private or unreleased app mismatch | App access guards and release validation prevent hydration. |
 | Query timeout, connector error, OAuth refresh requirement, or throttling | Data query services return structured failed/`needs_oauth` states; throttler limits per-app runs. |
@@ -158,3 +158,12 @@ Built-in plugins under `plugins/packages/` cover SQL/NoSQL databases, REST/Graph
 
 - **Inference:** The architecture favors a modular monolith for control-plane/API behavior, with connector execution and background workers as extension/execution boundaries rather than independently deployed feature services.
 - **Inference:** App Version is the consistency boundary for editor/viewer behavior; environment-specific source options are deliberately resolved late so the same app definition can move between environments.
+
+### Query cache deletion cleanup
+
+EE/Cloud data-query module registration adds a BullMQ cleanup queue only on the main worker import (`WORKER=true`).
+The worker periodically scans cache tracking in cursor batches and compares query IDs with the database before clearing
+orphaned cache entries. This covers cascading deletions without cache I/O on delete requests. Jobs have bounded concurrency,
+rate limiting and retries; later sweeps recover interruptions. With no worker, cleanup depends on expiry and subsequent
+cache activity. A zero cache budget pauses the sweep. Registration and invariants: `server/src/modules/data-queries/module.ts`
+and `server/src/modules/data-queries/AGENTS.md`.
