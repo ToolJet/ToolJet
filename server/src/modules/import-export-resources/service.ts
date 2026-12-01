@@ -1,3 +1,4 @@
+import { assertImportedVariableDefinitions } from '@helpers/import-variable-validation.helper';
 import { BadRequestException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { User } from 'src/entities/user.entity';
 import { ExportResourcesDto } from '@dto/export-resources.dto';
@@ -213,6 +214,8 @@ export class ImportExportResourcesService {
     ) {
       throw new BadRequestException('Branch not found in this workspace');
     }
+
+    assertImportedVariableDefinitions(importResourcesDto);
 
     let tableNameMapping: Record<string, { id: string }> = {};
     // tableNameMapping plus the internal ids of legacy exports (see legacyTableRefsToEntryIds)
