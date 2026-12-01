@@ -16,21 +16,7 @@ import { useVersionActionRequest } from '@/AppBuilder/_utils/versionActions';
 import { NESTED_WORKFLOW_PINS_BLOCKED } from '@/AppBuilder/Header/NestedWorkflowPinsBlockedDialog';
 import { useVersionManagerStore } from '@/_stores/versionManagerStore';
 import { ConfirmDialog } from '@/_components/ConfirmDialog';
-import { authHeader } from '@/_helpers';
-import config from 'config';
-
-const TESTS_BLOCK_RELEASE = 'TESTS_BLOCK_RELEASE';
-
-/** Publish anyway: records the override for this version's current code (App tests). */
-const overrideTests = (appId, versionId) =>
-  fetch(`${config.apiUrl}/code-mode-source/${appId}/versions/${versionId}/tests/override`, {
-    method: 'POST',
-    credentials: 'include',
-    headers: { ...authHeader(), 'Content-Type': 'application/json' },
-    body: '{}',
-  }).then((response) => {
-    if (!response.ok) throw new Error('Publish anyway is not allowed');
-  });
+import { TESTS_BLOCK_RELEASE, overrideTests } from '../../appTestsGate';
 
 const ReleaseVersionButton = function DeployVersionButton({ version = null, variant = 'default', darkMode = false }) {
   const { moduleId } = useModuleContext();
