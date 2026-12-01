@@ -8,6 +8,7 @@ import { AppEnvironmentUtilService } from '@modules/app-environments/util.servic
 import { LicenseTermsService } from '@modules/licensing/interfaces/IService';
 import { LICENSE_FIELD } from '@modules/licensing/constants';
 import { TooljetDbRelationConfigurations } from '../types';
+import { findForeignKeyParents, ForeignKeyParent } from '../helpers/foreign-key-parent-lookup';
 
 const DEVELOPMENT_PRIORITY = 1;
 
@@ -171,6 +172,15 @@ export class TooljetDbRelationResolverService {
       logicalIds.set(tableId, tableId);
     }
     return logicalIds;
+  }
+
+  /** See findForeignKeyParents. */
+  async resolveForeignKeyParents(
+    organizationId: string,
+    relationIds: string[],
+    manager?: EntityManager
+  ): Promise<Map<string, ForeignKeyParent>> {
+    return findForeignKeyParents(manager || this.manager, organizationId, relationIds);
   }
 
   async getRelation(
