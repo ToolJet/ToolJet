@@ -17,6 +17,7 @@ export const MAX_TOOL_PAGES = 20;
 export const CALL_TIMEOUT_MS = 5 * 60_000;
 export const LIST_DEADLINE_MS = 30_000;
 export const LIST_MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
+const TOO_MANY_PAGES_MESSAGE = `The MCP server lists more tools than ToolJet reads (${MAX_TOOL_PAGES} pages)`;
 
 export default class Mcp implements QueryService {
   async run(
@@ -147,6 +148,7 @@ export default class Mcp implements QueryService {
         cursor = result.nextCursor;
         if (!cursor) break;
       }
+      if (cursor) throw new QueryError(TOO_MANY_PAGES_MESSAGE, TOO_MANY_PAGES_MESSAGE, {});
       return tools;
     } catch (error) {
       const cause = session?.exceeded() ? new ResponseTooLargeError(LIST_MAX_RESPONSE_BYTES) : error;

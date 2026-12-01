@@ -207,11 +207,15 @@ describe('testConnection', () => {
 
   it('should apply the SSRF rules before connecting', async () => {
     strictSsrf();
-    const result = await service.testConnection({ url: open.url('/mcp'), auth_type: 'none' });
-    expect(result.status).toBe('failed');
+    await expect(service.testConnection({ url: open.url('/mcp'), auth_type: 'none' })).resolves.toEqual({
+      status: 'failed',
+      message: expect.stringContaining('private network address'),
+    });
     expect(open.requests).toHaveLength(0);
-    const metadata = await service.testConnection({ url: 'http://169.254.169.254/mcp', auth_type: 'none' });
-    expect(metadata.status).toBe('failed');
+    await expect(service.testConnection({ url: 'http://169.254.169.254/mcp', auth_type: 'none' })).resolves.toEqual({
+      status: 'failed',
+      message: expect.stringContaining('private network address'),
+    });
   });
 });
 
@@ -239,6 +243,20 @@ describe('listTools', () => {
     } finally {
       await slow.close();
     }
+  });
+
+  it('should not wait on a session DELETE the server never answers', async () => {
+    const started = Date.now();
+    const tools = await service.listTools({ url: open.url('/mcp-session'), auth_type: 'none' }, 200);
+    expect(tools.map((t) => t.name)).toEqual(TOOLS.map((t) => t.name));
+    expect(Date.now() - started).toBeLessThan(3_000);
+    expect(open.requests.some((r) => r.method === 'DELETE' && r.path === '/mcp-session')).toBe(true);
+  }, 10_000);
+
+  it('should fail rather than return a partial list when the server has more pages than ToolJet reads', async () => {
+    await expect(service.listTools({ url: open.url('/endless'), auth_type: 'none' })).rejects.toThrow(
+      'The MCP server lists more tools than ToolJet reads (20 pages)'
+    );
   });
 
   it('should reject unknown methods', async () => {

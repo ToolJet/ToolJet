@@ -62,6 +62,12 @@ describe('run', () => {
     );
   });
 
+  it('should say the saved tool is gone when the server reports it as a tool error', async () => {
+    await expect(call('gone_via_mcp_server')).rejects.toThrow(
+      'Tool "gone_via_mcp_server" isn\'t on the server any more. Refresh the tool in the query.'
+    );
+  });
+
   it('should ask for a tool when none is chosen', async () => {
     await expect(service.run(source(), {})).rejects.toThrow('Choose a tool for this query');
   });

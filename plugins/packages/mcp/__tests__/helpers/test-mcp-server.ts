@@ -75,6 +75,12 @@ function buildServer(listDelayMs = 0, dropConnection?: () => void): Server {
         return { content: [{ type: 'text', text: 'Invoice 9 is locked' }], isError: true };
       case 'lookup':
         return { content: [{ type: 'text', text: 'lookup: invoice 7 not found' }], isError: true };
+      case 'gone_via_mcp_server':
+        // How the SDK's McpServer reports a tool it doesn't have: an isError result, not a JSON-RPC error.
+        return {
+          content: [{ type: 'text', text: 'MCP error -32602: Tool gone_via_mcp_server not found' }],
+          isError: true,
+        };
       case 'bad_params':
         throw new McpError(ErrorCode.InvalidParams, 'id must be a number');
       case 'slow':
@@ -102,6 +108,16 @@ function buildServer(listDelayMs = 0, dropConnection?: () => void): Server {
   return server;
 }
 
+/** Every page of tools says there is another one. */
+function buildEndlessServer(): Server {
+  const server = new Server({ name: 'tooljet-endless', version: '1.0.0' }, { capabilities: { tools: {} } });
+  server.setRequestHandler(ListToolsRequestSchema, async (request) => {
+    const page = request.params?.cursor ? Number(request.params.cursor) : 0;
+    return { tools: [{ name: `tool_${page}`, inputSchema: emptyObject }], nextCursor: String(page + 1) };
+  });
+  return server;
+}
+
 export type RecordedRequest = { method: string; path: string; headers: http.IncomingHttpHeaders };
 export type TestMcpServer = { url: (path?: string) => string; requests: RecordedRequest[]; close: () => Promise<void> };
 
@@ -111,6 +127,7 @@ export async function startTestMcpServer(
   const requests: RecordedRequest[] = [];
   const sseTransports = new Map<string, SSEServerTransport>();
   const resumable = new Map<string, StreamableHTTPServerTransport>();
+  const sessions = new Map<string, StreamableHTTPServerTransport>();
 
   const httpServer = http.createServer(async (req, res) => {
     const { pathname, searchParams } = new URL(req.url ?? '/', 'http://127.0.0.1');
@@ -151,6 +168,33 @@ export async function startTestMcpServer(
       await transport.handleRequest(req, res);
       return;
     }
+    if (pathname === '/mcp-session') {
+      // A stateful server that issues a session id but never answers the DELETE that ends the session.
+      if (req.method === 'DELETE') return;
+      const sessionId = req.headers['mcp-session-id'];
+      let transport = typeof sessionId === 'string' ? sessions.get(sessionId) : undefined;
+      if (!transport) {
+        const created: StreamableHTTPServerTransport = new StreamableHTTPServerTransport({
+          sessionIdGenerator: () => randomUUID(),
+          onsessioninitialized: (id) => void sessions.set(id, created),
+        });
+        await buildServer().connect(created);
+        transport = created;
+      }
+      await transport.handleRequest(req, res);
+      return;
+    }
+    if (pathname === '/endless') {
+      const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+      const server = buildEndlessServer();
+      res.on('close', () => {
+        void transport.close();
+        void server.close();
+      });
+      await server.connect(transport);
+      await transport.handleRequest(req, res);
+      return;
+    }
     if (pathname === '/sse' && req.method === 'GET') {
       const transport = new SSEServerTransport('/messages', res);
       sseTransports.set(transport.sessionId, transport);
@@ -183,10 +227,13 @@ export async function startTestMcpServer(
   return {
     url: (path = '/mcp') => `http://127.0.0.1:${port}${path}`,
     requests,
-    close: () =>
-      new Promise<void>((resolve) => {
+    close: async () => {
+      await Promise.all([...sessions.values()].map((transport) => transport.close()));
+      sessions.clear();
+      await new Promise<void>((resolve) => {
         httpServer.closeAllConnections();
         httpServer.close(() => resolve());
-      }),
+      });
+    },
   };
 }
