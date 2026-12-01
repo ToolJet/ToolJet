@@ -42,3 +42,15 @@ export function prepareArguments(
   }
   return prepared;
 }
+
+// Pinned values (the builder's, already resolved) win over the model's, but only when filled: an empty pinned
+// value never blanks what the model sent. Without model arguments (a plain app query) everything prepared is sent.
+export function mergeArguments(
+  pinned: Record<string, unknown>,
+  model?: Record<string, unknown>
+): Record<string, unknown> {
+  if (!model) return pinned;
+  const args = { ...model };
+  for (const [name, value] of Object.entries(pinned)) if (!isEmpty(value)) args[name] = value;
+  return args;
+}

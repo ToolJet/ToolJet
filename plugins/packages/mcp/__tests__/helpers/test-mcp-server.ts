@@ -29,7 +29,16 @@ export const TOOLS = [
   { name: 'slow', description: 'Waits until cancelled', inputSchema: emptyObject },
   { name: 'big', description: 'Returns 200 KB of text', inputSchema: emptyObject },
   { name: 'drop', description: 'Drops the connection mid-call', inputSchema: emptyObject },
-  { name: 'resume', description: 'Closes its response stream gracefully; only on /resumable', inputSchema: emptyObject },
+  {
+    name: 'resume',
+    description: 'Closes its response stream gracefully; only on /resumable',
+    inputSchema: emptyObject,
+  },
+  {
+    name: 'drop_resume',
+    description: 'Drops the connection, then answers; only on /resumable',
+    inputSchema: emptyObject,
+  },
 ];
 const PAGE_SIZE = 5;
 
@@ -99,6 +108,13 @@ function buildServer(listDelayMs = 0, dropConnection?: () => void): Server {
         extra.closeSSEStream?.();
         await new Promise((resolve) => setTimeout(resolve, 200));
         return { content: [{ type: 'text', text: 'resumed' }] };
+      case 'drop_resume':
+        // Cut the connection after the priming event, then answer; the client must resume with GET.
+        await extra.sendNotification({ method: 'notifications/message', params: { level: 'info', data: 'working' } });
+        await new Promise((resolve) => setTimeout(resolve, 20)); // let the notification reach the client
+        dropConnection?.();
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        return { content: [{ type: 'text', text: 'resumed' }] };
       case 'big':
         return { content: [{ type: 'text', text: 'x'.repeat(200_000) }] };
       default:
@@ -127,6 +143,7 @@ export async function startTestMcpServer(
   const requests: RecordedRequest[] = [];
   const sseTransports = new Map<string, SSEServerTransport>();
   const resumable = new Map<string, StreamableHTTPServerTransport>();
+  let resumablePost: http.ServerResponse | undefined;
   const sessions = new Map<string, StreamableHTTPServerTransport>();
 
   const httpServer = http.createServer(async (req, res) => {
@@ -162,9 +179,10 @@ export async function startTestMcpServer(
         created.onclose = () => {
           if (created.sessionId) resumable.delete(created.sessionId);
         };
-        await buildServer().connect(created);
+        await buildServer(0, () => resumablePost?.socket?.destroy()).connect(created);
         transport = created;
       }
+      if (req.method === 'POST') resumablePost = res;
       await transport.handleRequest(req, res);
       return;
     }

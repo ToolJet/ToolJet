@@ -8,7 +8,7 @@ import {
 import { openSession, McpSession } from './session';
 import { isMissingToolMessage, McpPhase, missingToolMessage, toQueryError } from './errors';
 import { isFatalStreamError, StreamLostError } from './stream-errors';
-import { prepareArguments } from './arguments';
+import { mergeArguments, prepareArguments } from './arguments';
 import { decodeModelArguments, decodeSavedTool } from './saved-tool';
 import { CallToolResultLike, mapToolResult, toolErrorText } from './result';
 import { JsonSchema, ListedTool, QueryOptions, SourceOptions } from './types';
@@ -35,51 +35,43 @@ export default class Mcp implements QueryService {
       const message = "The saved tool can't be read. Choose the tool again in the query.";
       throw new QueryError(message, message, {});
     }
-    let modelArgs: Record<string, unknown> = {};
+    let modelArgs: Record<string, unknown> | undefined;
     if (queryOptions.modelArguments !== undefined) {
-      const decoded = decodeModelArguments(queryOptions.modelArguments);
-      if (!decoded) {
+      modelArgs = decodeModelArguments(queryOptions.modelArguments);
+      if (!modelArgs) {
         const message = "The agent's arguments for this tool can't be read.";
         throw new QueryError(message, message, {});
       }
-      modelArgs = decoded;
     }
-    // Pinned values (the builder's, already resolved) win over the model's, but only when filled: an empty pinned
-    // value never blanks what the model sent. Without model arguments (a plain app query) everything prepared is sent.
-    const pinned = prepareArguments(queryOptions.arguments, tool.inputSchema);
-    const args: Record<string, unknown> = { ...modelArgs };
-    for (const [name, value] of Object.entries(pinned)) {
-      if (queryOptions.modelArguments === undefined || (value !== undefined && value !== null && value !== '')) {
-        args[name] = value;
-      }
-    }
+    const args = mergeArguments(prepareArguments(queryOptions.arguments, tool.inputSchema), modelArgs);
 
     let session: McpSession | undefined;
     let phase: McpPhase = 'connect';
     let forwardAbort: (() => void) | undefined;
-    let capHit: AbortController | undefined;
+    const callAbort = new AbortController();
     try {
       session = await openSession(sourceOptions, {
         signal: context?.signal,
         maxResponseBytes: context?.maxResponseBytes,
       });
       phase = 'call';
-      // The SDK reports a broken response stream through onerror and leaves the request pending, so
-      // abort the call ourselves once the response cap has been hit.
+      // SDK reports a broken stream via onerror and leaves the request pending
       const current = session;
-      const abortCall = new AbortController();
-      capHit = abortCall;
+      let resumable = false;
       current.client.onerror = (error) => {
-        if (current.exceeded()) abortCall.abort();
-        else if (isFatalStreamError(error, current.transport)) abortCall.abort(new StreamLostError());
+        if (current.exceeded()) callAbort.abort();
+        else if (isFatalStreamError(error, current.transport, resumable)) callAbort.abort(new StreamLostError());
       };
-      forwardAbort = () => abortCall.abort(context.signal.reason);
+      forwardAbort = () => callAbort.abort(context.signal.reason);
       if (context?.signal?.aborted) forwardAbort();
       else context?.signal?.addEventListener('abort', forwardAbort, { once: true });
       const result = (await session.client.callTool({ name: tool.name, arguments: args }, undefined, {
-        signal: abortCall.signal,
+        signal: callAbort.signal,
         timeout: CALL_TIMEOUT_MS,
         resetTimeoutOnProgress: true,
+        onresumptiontoken: () => {
+          resumable = true;
+        },
       })) as CallToolResultLike;
 
       if (result.isError) {
@@ -90,7 +82,7 @@ export default class Mcp implements QueryService {
       return { status: 'ok', data: mapToolResult(result) as object };
     } catch (error) {
       // A cap breach wins over a lost stream: the breach is what broke the stream.
-      const reason = capHit?.signal.reason;
+      const reason = callAbort.signal.reason;
       const lost = error instanceof StreamLostError ? error : reason instanceof StreamLostError ? reason : undefined;
       const cause = session?.exceeded() ? new ResponseTooLargeError(context.maxResponseBytes) : lost ?? error;
       throw toQueryError(cause, { url: sourceOptions.url, phase, toolName: tool.name });

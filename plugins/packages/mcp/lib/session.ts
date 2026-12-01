@@ -103,10 +103,7 @@ export async function openSession(
     }
   };
 
-  // Answer a GET that opens the optional server-to-client listen stream with 405 locally: the SDK then skips it
-  // silently. A proxy dropping that stream would otherwise report "SSE stream disconnected" and look like a lost
-  // call, so every such message left is the call's own POST response stream. A GET with Last-Event-ID resumes that
-  // POST stream after the server closed it gracefully, so it goes through to the server.
+  // Local 405 for the listen GET, so every stream error left is the call's own; resumption GETs pass.
   const noListenFetch: typeof fetch = (input, init) =>
     isListenStreamRequest(init)
       ? Promise.resolve(new Response(null, { status: 405, statusText: 'Method Not Allowed' }))

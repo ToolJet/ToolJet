@@ -1,4 +1,4 @@
-import { prepareArguments } from '../lib/arguments';
+import { mergeArguments, prepareArguments } from '../lib/arguments';
 
 const schema = {
   type: 'object',
@@ -42,5 +42,30 @@ describe('prepareArguments', () => {
   it('should pass arguments through when there is no schema', () => {
     expect(prepareArguments({ anything: '1', empty: '' }, undefined)).toEqual({ anything: '1' });
     expect(prepareArguments(undefined, schema)).toEqual({});
+  });
+});
+
+describe('mergeArguments', () => {
+  it.each([
+    ['sends every pinned value without model arguments', { id: '' }, undefined, { id: '' }],
+    ['lets a filled pinned value win over the model', { id: 7 }, { id: 99, extra: '5' }, { id: 7, extra: '5' }],
+    [
+      'keeps the model value when the pinned one is empty',
+      { id: '', a: null, b: undefined },
+      { id: 7, a: 1, b: 2 },
+      { id: 7, a: 1, b: 2 },
+    ],
+    ['adds a filled pinned value the model left out', { note: 'x' }, { id: 7 }, { id: 7, note: 'x' }],
+    ['keeps the model values as sent', {}, { id: '7', note: '{{secrets.x}}' }, { id: '7', note: '{{secrets.x}}' }],
+  ])('%s', (_label, pinned, model, expected) => {
+    expect(mergeArguments(pinned, model)).toEqual(expected);
+  });
+
+  it('should not change either input', () => {
+    const pinned = { id: 7 };
+    const model = { id: 1 };
+    mergeArguments(pinned, model);
+    expect(pinned).toEqual({ id: 7 });
+    expect(model).toEqual({ id: 1 });
   });
 });

@@ -20,6 +20,16 @@ describe('isFatalStreamError', () => {
     expect(isFatalStreamError('not an error', 'streamable-http')).toBe(false);
   });
 
+  it('should let the SDK resume a disconnect once the stream has sent an event id', () => {
+    const disconnected = new Error('SSE stream disconnected: TypeError: terminated');
+    expect(isFatalStreamError(disconnected, 'streamable-http', true)).toBe(false);
+    expect(isFatalStreamError(new Error('Maximum reconnection attempts (2) exceeded.'), 'streamable-http', true)).toBe(
+      true
+    );
+    expect(isFatalStreamError(new Error('Failed to reconnect: boom'), 'streamable-http', true)).toBe(true);
+    expect(isFatalStreamError(new SseError(undefined, 'terminated', {} as never), 'sse', true)).toBe(true);
+  });
+
   it('should end the call when the legacy SSE connection fails', () => {
     expect(isFatalStreamError(new SseError(undefined, 'terminated', {} as never), 'sse')).toBe(true);
   });
