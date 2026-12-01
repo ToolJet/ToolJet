@@ -23,8 +23,13 @@
   }
   
   // /* Hide the browser's default radio button */
+  // The native input is invisible; it sits over the custom circle (.checkmark). Without a position it landed after the
+  // label text, past the option's edge, so selecting an option focused it and scrolled the options container sideways,
+  // half-hiding the circle (seen in the theme editor preview, where the container is only as wide as its content).
   .radio-button-container input {
     position: absolute;
+    top: 0;
+    left: 0;
     opacity: 0;
     cursor: pointer;
   }
