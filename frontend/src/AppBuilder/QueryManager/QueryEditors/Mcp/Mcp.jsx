@@ -3,7 +3,14 @@ import Select from '@/_ui/Select';
 import { querySelectStyle } from '@/_ui/Select/styles';
 import CodeHinter from '@/AppBuilder/CodeEditor';
 import { dataqueryService } from '@/_services';
-import { argumentFields, argumentText, decodeSavedTool, encodeSavedTool } from './mcpTool';
+import {
+  argumentFields,
+  argumentText,
+  compareTools,
+  decodeSavedTool,
+  encodeSavedTool,
+  reconcileArguments,
+} from './mcpTool';
 import './mcp.scss';
 
 const LIST_FALLBACK = 'Could not list the tools';
@@ -22,6 +29,7 @@ export const Mcp = ({ options, optionsChanged, selectedDataSource, currentEnviro
   const [tools, setTools] = useState(null);
   const [listError, setListError] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [refreshNotice, setRefreshNotice] = useState(null);
   const dataSourceId = selectedDataSource?.id;
   const environmentId = currentEnvironment?.id;
 
@@ -53,6 +61,7 @@ export const Mcp = ({ options, optionsChanged, selectedDataSource, currentEnviro
   const chooseTool = (name) => {
     const tool = (tools ?? []).find((candidate) => candidate.name === name);
     if (!tool) return;
+    setRefreshNotice(null);
     optionsChanged({
       ...options,
       savedTool: encodeSavedTool({ ...tool, savedAt: new Date().toISOString() }),
@@ -61,6 +70,30 @@ export const Mcp = ({ options, optionsChanged, selectedDataSource, currentEnviro
   };
 
   const setArgument = (name, value) => optionsChanged({ ...options, arguments: { ...args, [name]: value } });
+
+  const refreshTool = async () => {
+    if (!savedTool) return;
+    setRefreshNotice(null);
+    const list = await loadTools();
+    if (!list) return;
+    const result = compareTools(savedTool, list);
+    if (result.status === 'updated') {
+      const { arguments: kept, removed } = reconcileArguments(args, result.tool.inputSchema);
+      optionsChanged({
+        ...options,
+        savedTool: encodeSavedTool({ ...result.tool, savedAt: new Date().toISOString() }),
+        arguments: kept,
+      });
+      setRefreshNotice({
+        tone: 'info',
+        text: removed.length ? `Tool updated. Removed fields: ${removed.join(', ')}.` : 'Tool updated.',
+      });
+    } else if (result.status === 'removed') {
+      setRefreshNotice({ tone: 'warning', text: "This tool isn't on the server any more. Choose another tool." });
+    } else {
+      setRefreshNotice({ tone: 'info', text: 'Tool is up to date.' });
+    }
+  };
 
   return (
     <div className="mcp-query-editor" data-cy="mcp-query-editor">
@@ -77,10 +110,27 @@ export const Mcp = ({ options, optionsChanged, selectedDataSource, currentEnviro
             useCustomStyles={true}
             isLoading={loading}
           />
+          <button
+            type="button"
+            className="btn btn-sm tj-text-xsm mcp-query-editor__refresh"
+            onClick={refreshTool}
+            disabled={!savedTool || loading}
+            data-cy="mcp-refresh-tool"
+          >
+            Refresh tool
+          </button>
         </div>
         {listError && (
           <div className="mcp-query-editor__error" role="alert">
             {listError}
+          </div>
+        )}
+        {refreshNotice && (
+          <div
+            className={`mcp-query-editor__notice mcp-query-editor__notice--${refreshNotice.tone}`}
+            role={refreshNotice.tone === 'warning' ? 'alert' : 'status'}
+          >
+            {refreshNotice.text}
           </div>
         )}
         {savedTool?.description && <p className="mcp-query-editor__description">{savedTool.description}</p>}

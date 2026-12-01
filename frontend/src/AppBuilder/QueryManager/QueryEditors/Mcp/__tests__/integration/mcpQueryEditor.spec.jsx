@@ -132,3 +132,44 @@ editorTest('shows a fallback message when the request itself fails', async () =>
   renderEditor();
   await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
 });
+
+const savedCopy = (tool) => encodeSavedTool({ ...tool, savedAt: '2026-12-01T00:00:00.000Z' });
+
+editorTest('refresh says the tool is up to date when nothing changed', async () => {
+  server.use(listTools({ status: 'ok', data: TOOLS }));
+  const optionsChanged = renderEditor({ savedTool: savedCopy(TOOLS[0]), arguments: { amount: '5' } });
+  await userEvent.click(await screen.findByRole('button', { name: 'Refresh tool' }));
+  expect(await screen.findByText('Tool is up to date.')).toBeInTheDocument();
+  expect(optionsChanged).not.toHaveBeenCalled();
+});
+
+editorTest('refresh saves an updated tool, keeps matching values and lists removed fields', async () => {
+  const updated = {
+    ...TOOLS[0],
+    description: 'Creates an invoice in the ledger',
+    inputSchema: { type: 'object', properties: { amount: { type: 'number' }, currency: { type: 'string' } } },
+  };
+  server.use(listTools({ status: 'ok', data: [updated, TOOLS[1]] }));
+  const optionsChanged = renderEditor({ savedTool: savedCopy(TOOLS[0]), arguments: { amount: '5', paid: 'true' } });
+  await userEvent.click(await screen.findByRole('button', { name: 'Refresh tool' }));
+
+  expect(await screen.findByText('Tool updated. Removed fields: paid.')).toBeInTheDocument();
+  const written = optionsChanged.mock.calls.at(-1)[0];
+  expect(written.arguments).toEqual({ amount: '5' });
+  expect(decodeSavedTool(written.savedTool)).toMatchObject({ ...updated, savedAt: expect.any(String) });
+});
+
+editorTest('refresh keeps the old copy and warns when the tool is gone', async () => {
+  server.use(listTools({ status: 'ok', data: [TOOLS[1]] }));
+  const optionsChanged = renderEditor({ savedTool: savedCopy(TOOLS[0]), arguments: { amount: '5' } });
+  await userEvent.click(await screen.findByRole('button', { name: 'Refresh tool' }));
+  expect(await screen.findByText("This tool isn't on the server any more. Choose another tool.")).toBeInTheDocument();
+  expect(optionsChanged).not.toHaveBeenCalled();
+  expect(screen.getByText('amount')).toBeInTheDocument();
+});
+
+editorTest('refresh is disabled until a tool is chosen', async () => {
+  server.use(listTools({ status: 'ok', data: TOOLS }));
+  renderEditor();
+  expect(await screen.findByRole('button', { name: 'Refresh tool' })).toBeDisabled();
+});

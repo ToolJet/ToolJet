@@ -30,4 +30,16 @@
     color: var(--text-danger);
     font-size: 12px;
   }
+
+  &__refresh {
+    white-space: nowrap;
+  }
+
+  &__notice {
+    font-size: 12px;
+
+    &--warning {
+      color: var(--text-warning);
+    }
+  }
 }
