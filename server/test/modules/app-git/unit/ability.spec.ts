@@ -87,3 +87,41 @@ describe('FeatureAbilityFactory — app-git ability (module apps)', () => {
     expect(ability.can(FEATURE_KEY.GIT_UPDATE_APP, App)).toBe(true);
   });
 });
+
+describe('FeatureAbilityFactory — app-git CREATE_BRANCH', () => {
+  const appRequest = { tj_app: { id: 'app-1', type: APP_TYPES.FRONT_END }, tj_resource_id: 'app-1' };
+
+  it('end user with no edit permission cannot create a branch', () => {
+    const permissions = makePermissions({
+      isBuilder: false,
+      isEndUser: true,
+      userPermission: { ...baseUserPermission(), isBuilder: false, isEndUser: true } as any,
+    });
+    expect(buildAbility(permissions, appRequest).can(FEATURE_KEY.CREATE_BRANCH, App)).toBe(false);
+  });
+
+  it('builder who can edit only another app cannot create a branch on this app', () => {
+    const permissions = makePermissions({
+      userPermission: {
+        ...baseUserPermission(),
+        [MODULES.APP]: { isAllEditable: false, editableAppsId: ['other'] },
+      } as any,
+    });
+    expect(buildAbility(permissions, appRequest).can(FEATURE_KEY.CREATE_BRANCH, App)).toBe(false);
+  });
+
+  it('builder who can edit this app can create a branch', () => {
+    const permissions = makePermissions({
+      userPermission: {
+        ...baseUserPermission(),
+        [MODULES.APP]: { isAllEditable: false, editableAppsId: ['app-1'] },
+      } as any,
+    });
+    expect(buildAbility(permissions, appRequest).can(FEATURE_KEY.CREATE_BRANCH, App)).toBe(true);
+  });
+
+  it('admin can create a branch', () => {
+    const permissions = makePermissions({ isAdmin: true });
+    expect(buildAbility(permissions, appRequest).can(FEATURE_KEY.CREATE_BRANCH, App)).toBe(true);
+  });
+});
