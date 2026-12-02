@@ -136,10 +136,13 @@ export const createPageMenuSlice = (set, get) => {
     }
   };
 
-  // Per item: saves run one at a time, in the order the builder switched, so the last choice is
-  // the one saved. `confirmed` is the scope the server last accepted; `seq` numbers the switches,
-  // so a failed save can tell whether a newer switch is queued behind it.
+  // Scope saves run one at a time, in the order the builder switched, so the last choice is the
+  // one saved. They share one queue across items: a move to All released apps then runs only after
+  // every earlier switch has settled, and can check what the server holds. Per item, `confirmed`
+  // is the scope the server last accepted, `seq` numbers the switches, so a failed save can tell
+  // whether a newer switch is queued behind it, and `pending` counts switches not yet settled.
   const scopeSaves = new Map();
+  let scopeSaveTail = Promise.resolve();
   const updatePageTargetApp = createPageUpdateCommand(['targetCorelationId']);
 
   const updatePageGroupName = createPageUpdateCommand(['name'], (state) => {});
@@ -319,27 +322,53 @@ export const createPageMenuSlice = (set, get) => {
       const page = pages.find((p) => p.id === pageId);
       if (!page || page.type === scope || !canSwitchAppNavItemScope(pages, pageId, scope)) return false;
 
-      const queue = scopeSaves.get(pageId) ?? { tail: Promise.resolve(), confirmed: page.type, seq: 0 };
+      const queue = scopeSaves.get(pageId) ?? { confirmed: page.type, seq: 0, pending: 0 };
+      if (!queue.pending) queue.confirmed = page.type;
       scopeSaves.set(pageId, queue);
       const switchId = ++queue.seq;
+      queue.pending += 1;
       applyScopeLocally(pageId, scope);
 
       const { appStore, currentVersionId } = get();
       const appId = appStore.modules.canvas.app.appId;
-      queue.tail = queue.tail.then(async () => {
+      // What the server holds for an item: its last accepted switch while one is unsettled, else its type.
+      const savedType = (p) => (scopeSaves.get(p.id)?.pending ? scopeSaves.get(p.id).confirmed : p.type);
+      const settle = async () => {
+        // Another item's failed move away from All released apps leaves it holding the list, so
+        // saving this one too would store a second.
+        const taken =
+          scope === ALL_APPS_TYPE &&
+          get().modules.canvas.pages.some((p) => p.id !== pageId && savedType(p) === ALL_APPS_TYPE);
         if (
-          await savePageChanges(appId, currentVersionId, pageId, { type: scope }, 'update', 'pages', get().trackAppSave)
+          !taken &&
+          (await savePageChanges(
+            appId,
+            currentVersionId,
+            pageId,
+            { type: scope },
+            'update',
+            'pages',
+            get().trackAppSave
+          ))
         ) {
           queue.confirmed = scope;
           return;
         }
-        // Failed. Only the newest switch rolls back: a newer one queued behind it settles the state.
+        if (taken) toast.error('Another item already lists all released apps');
+        // Failed or refused. Only the newest switch rolls back: a newer one queued behind it settles the state.
         // Comparing scope values instead would let an older failure undo a later switch back to it.
         const current = get().modules.canvas.pages.find((p) => p.id === pageId);
         if (switchId === queue.seq && current && current.type !== queue.confirmed) {
           applyScopeLocally(pageId, queue.confirmed);
         }
-      });
+      };
+      // A thrown save must not stall the switches queued behind it.
+      scopeSaveTail = scopeSaveTail
+        .then(settle)
+        .catch(() => {})
+        .then(() => {
+          queue.pending -= 1;
+        });
       return true;
     },
     updatePageIcon: (pageId, value) => updatePageIcon(pageId, [value])(set, get),

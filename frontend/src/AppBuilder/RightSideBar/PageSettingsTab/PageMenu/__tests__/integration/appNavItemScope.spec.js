@@ -194,6 +194,47 @@ describe('changeAppNavItemScope', () => {
     expect(saves).toEqual([]);
   });
 
+  // Item 1 leaves All released apps and item 2 takes it while item 1's save is still in flight.
+  describe('across two items', () => {
+    const twoItems = () =>
+      seedApp([
+        singleApp({ id: 'nav-one', handle: 'one', type: 'all_apps' }),
+        singleApp({ id: 'nav-two', handle: 'two', targetCorelationId: 'co-two' }),
+      ]);
+    const allAppsItems = () =>
+      state()
+        .modules.canvas.pages.filter((page) => page.type === 'all_apps')
+        .map((page) => page.id);
+
+    test('a failed save that keeps item 1 on All released apps refuses item 2, so only one remains', async () => {
+      twoItems();
+      const release = failFirstSaveLate();
+
+      expect(state().changeAppNavItemScope('nav-one', 'app')).toBe(true); // fails, late
+      expect(state().changeAppNavItemScope('nav-two', 'all_apps')).toBe(true);
+      release();
+      await settle();
+
+      expect(saves.map((save) => [save.pageId, save.diff.type])).toEqual([['nav-one', 'app']]);
+      expect(allAppsItems()).toEqual(['nav-one']);
+      expect(navItem('nav-two').type).toBe('app');
+    });
+
+    test('item 2 takes All released apps once item 1 has saved the move away from it', async () => {
+      twoItems();
+
+      state().changeAppNavItemScope('nav-one', 'app');
+      state().changeAppNavItemScope('nav-two', 'all_apps');
+      await settle();
+
+      expect(saves.map((save) => [save.pageId, save.diff.type])).toEqual([
+        ['nav-one', 'app'],
+        ['nav-two', 'all_apps'],
+      ]);
+      expect(allAppsItems()).toEqual(['nav-two']);
+    });
+  });
+
   test('does nothing when the scope is unchanged', async () => {
     seedApp();
 
