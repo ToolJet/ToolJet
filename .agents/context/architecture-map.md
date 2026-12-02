@@ -55,6 +55,7 @@ graph LR
 | Store | Content | Access path |
 |---|---|---|
 | Main PostgreSQL | Workspaces, users/sessions, apps/versions, pages/components/layouts/events, data source metadata and encrypted options, queries, permissions, workflow records, audit and configuration metadata. | `server/ormconfig.ts::buildConnectionOptions`; entities in `server/src/entities/`; schema migrations in `server/migrations/schema/`. |
+| Main PostgreSQL (agent skills) | `agent_skills` holds the workspace's skills library: named instruction blocks for the workflow Agent node, unique by name per workspace. Agent nodes refer to a skill by name, so renaming or deleting one breaks the nodes that use it (the Skills page warns first). | `server/src/entities/agent_skill.entity.ts`; `/api/agent-skills` in `server/src/modules/workflows/AGENTS.md`. |
 | ToolJet DB PostgreSQL | User-created workspace tables and rows, with per-workspace schema/user isolation unless SQL mode is disabled. | Named TypeORM connection from `buildToolJetDbConnectionOptions`; `TooljetDbTableOperationsService`. |
 | Main PostgreSQL (agent eval tables) | `agent_eval_suites` and `agent_eval_cases` hold workspace-scoped eval suites and cases for a workflow's Agent node; `agent_eval_runs` and `agent_eval_results` are filled by the runner in a later PR. | `server/src/entities/agent_eval_*.entity.ts`. |
 | PostgREST | HTTP data plane over ToolJet DB; not a source of truth itself. | `PostgrestProxyService::{proxy,perform}` signs a database JWT, selects the workspace schema, and forwards requests. |
@@ -119,6 +120,10 @@ Nest schedules and BullMQ share Redis configuration from `AppModuleLoader`. Work
 ## External integrations
 
 Built-in plugins under `plugins/packages/` cover SQL/NoSQL databases, REST/GraphQL/OpenAPI/gRPC, object storage, messaging/email, and SaaS services. `PluginsServiceSelector` provides the runtime boundary. Other platform integrations include SMTP/email, Git providers for sync interfaces, S3/GCS/Azure-style storage providers, AI providers, Sentry, OTLP collectors, and PostHog in the frontend. Availability and credentials are environment/configuration dependent. The `mcp` plugin is an outbound MCP client: it reaches builder-supplied remote MCP servers over Streamable HTTP (legacy SSE fallback) with `@modelcontextprotocol/sdk`, and every request goes through `plugins/packages/mcp/lib/fetch.ts::createMcpFetch` (SSRF URL check, SSRF-safe DNS lookup, no redirects, response byte cap).
+
+The workflow Agent node calls AI model providers (OpenAI, Anthropic, Gemini, Mistral, OpenRouter, AWS Bedrock) from the server through the Vercel AI SDK, with the credentials of the AI model data source the node's model query uses. A custom OpenRouter base URL is held to the outbound request (SSRF) rules on every call (`server/src/modules/ssrf/AGENTS.md`); Bedrock calls use only the data source's keys and the region's standard endpoint.
+
+The S3 and GCS plugins return an object's body as UTF-8 text, or as base64 with `BodyEncoding: 'base64'` when its type is binary (or, with no specific type, when its bytes are not valid UTF-8), so binary files survive JSON and can be passed on, for example to an Agent node as a document. A declared binary object over 25 MB is refused; use a signed URL instead (`plugins/packages/common/lib/object-body.ts`).
 
 ## Deployment and observability
 
