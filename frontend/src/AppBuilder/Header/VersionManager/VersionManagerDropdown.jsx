@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/Button/Button';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { workspaceBranchesService } from '@/_services/workspace_branches.service';
 import { useGitSyncConfig } from '@/AppBuilder/_hooks/useGitSyncConfig';
+import { useCopyableVersions } from '@/AppBuilder/_hooks/useCopyableVersions';
 import { useVersionManagerStore } from '@/_stores/versionManagerStore';
 import useStore from '@/AppBuilder/_stores/store';
 import { useModuleContext } from '@/AppBuilder/_contexts/ModuleContext';
@@ -188,13 +189,11 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
   // Check if there's only one draft and no other saved versions
   // draftVersions are versions of type 'version' (not branches)
   const draftVersions = developmentVersions.filter((v) => v.versionType === 'version' && v.status === 'DRAFT');
-  const savedVersions = developmentVersions.filter((v) => v.status !== 'DRAFT');
+  const savedVersions = useCopyableVersions();
 
   // A draft is always created FROM a saved version — so hide the button entirely when there are
   // no saved versions to create from (nothing to pick in the modal).
-  // The open version counts even when its environment is locked and so isn't listed; the modal offers it.
-  const showCreateDraftButton =
-    savedVersions.length > 0 || (!!currentVersion?.status && currentVersion.status !== 'DRAFT');
+  const showCreateDraftButton = savedVersions.length > 0;
 
   // Enable/disable logic (only relevant when shown):
   // - Git-off: enabled (a workspace can hold multiple drafts).
