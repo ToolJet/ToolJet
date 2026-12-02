@@ -1,4 +1,4 @@
-import { approvedCommitNote, pullRequestAction, statusErrorNote } from '../branchPullRequest';
+import { approvedCommitNote, changedInGitNote, pullRequestAction, statusErrorNote } from '../branchPullRequest';
 
 // With git branching on, a branch's pull request is created only once every app committed on it is approved.
 const status = (overrides) => ({ pullRequest: null, apps: [], ready: true, ...overrides });
@@ -66,6 +66,27 @@ describe("the review's note about the approved commit", () => {
     expect(approvedCommitNote(status({ reviewComment: { state: 'pending', commit: SHA } }))).toBeNull();
     expect(approvedCommitNote(status({ reviewComment: { state: 'approved', commit: null } }))).toBeNull();
     expect(approvedCommitNote(null)).toBeNull();
+  });
+});
+
+// A commit pushed in git can change an approved app without ToolJet pulling it: its approval does not cover the pull
+// request's head, and the review says what to do instead of sending the builder to merge.
+describe("the review's note when git changed the approved app", () => {
+  const apps = (status) => [
+    { versionId: 'v-1', name: 'Orders', status },
+    { versionId: 'v-2', name: 'Invoices', status: 'approved' },
+  ];
+
+  it('says to pull the change into ToolJet, after which it needs a new approval', () => {
+    expect(changedInGitNote(status({ apps: apps('changed_in_git') }), 'v-1')).toBe(
+      'Orders changed in git after it was approved. Pull it in ToolJet; it then needs a new approval.'
+    );
+  });
+
+  it('says nothing for an app git did not change, or while the status is unknown', () => {
+    expect(changedInGitNote(status({ apps: apps('changed_in_git') }), 'v-2')).toBeNull();
+    expect(changedInGitNote(status({ apps: apps('approved') }), 'v-1')).toBeNull();
+    expect(changedInGitNote(null, 'v-1')).toBeNull();
   });
 });
 
