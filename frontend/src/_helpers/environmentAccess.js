@@ -209,6 +209,21 @@ export const getFirstEnabledEnvironment = (environments = []) => getEnabledEnvir
 export const getWorkingEnvironment = (environments = []) =>
   getEditableEnvironment(environments) ?? getFirstEnabledEnvironment(environments);
 
+// The env a version is shown under: its own env when that env is locked (e.g. a Staging draft after licence
+// loss), else the selected env, which can differ from the version's own when browsing a promoted version.
+export const getVersionEnvironment = (environments = [], version, selectedEnvironment) => {
+  const ownId = version?.current_environment_id ?? version?.currentEnvironmentId;
+  const own = (environments ?? []).find((environment) => environment.id === ownId);
+  return own && isEnvironmentLocked(own) ? own : selectedEnvironment;
+};
+
+// The env whose edits are restricted for this version, if any. Branch versions follow git locking instead.
+export const getRestrictedEnvironment = (environments = [], version, selectedEnvironment) => {
+  if (version?.versionType === 'branch') return undefined;
+  const environment = getVersionEnvironment(environments, version, selectedEnvironment);
+  return environment && environment.id !== getWorkingEnvironment(environments)?.id ? environment : undefined;
+};
+
 // Licensed workspaces list only their enabled environments; others list all, with the disabled ones locked.
 export const getListedEnvironments = (environments = [], isLicensed = false) =>
   isLicensed ? (environments ?? []).filter((environment) => environment?.enabled) : (environments ?? []);
