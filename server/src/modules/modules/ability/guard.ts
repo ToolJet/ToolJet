@@ -12,7 +12,9 @@ export class FeatureAbilityGuard extends AbilityGuard {
   // Export takes ids from the body, so resolve which of them are modules in the caller's workspace.
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest();
-    const appIds: string[] = (request.body?.app ?? []).map((app) => app?.id).filter(Boolean);
+    const appIds: string[] = Array.isArray(request.body?.app)
+      ? request.body.app.map((app) => app?.id).filter(Boolean)
+      : [];
     const organizationId = request.user?.organizationId;
     request.tj_export_module_ids = [];
 
