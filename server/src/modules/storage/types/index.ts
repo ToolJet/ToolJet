@@ -37,6 +37,8 @@ export interface StorageBucketView {
   /** Files and bytes in the environment the list was asked for. */
   fileCount: number;
   sizeBytes: number;
+  /** Public files in every environment. */
+  publicFileCount: number;
   createdAt: Date;
   updatedAt: Date;
 }
