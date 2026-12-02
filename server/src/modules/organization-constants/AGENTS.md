@@ -44,7 +44,7 @@ Owns **Workspace Constants** and **Workspace Secrets**: named values that apps r
 
 ## Pins
 
-- Table `pinned_constants` (`PinnedConstant`): per user, FK to the constant with cascade, unique `(user_id, organization_constant_id)`. No workspace column: a constant belongs to one workspace. `position` is relative within a type, so Global and Secret keep separate orders.
+- Table `pinned_items`, shared with apps, folders and data sources: a `constant_id` column (FK to the constant, cascade) beside the existing resource columns; the check requires exactly one to be set and `(user_id, branch_id, constant_id)` is unique. Constants have no branches, so pins sit on the workspace default branch and move with it (`ensureDefaultBranch` in `git-sync-configs/util.service.ts`, CE and EE). The list reads only default-branch pins. No default branch yet (mid-upgrade) → writes return 503. `position` is relative within a type, so Global and Secret keep separate orders.
 - List: `pinned_ids` (database pins in order) then `local_pins` (the caller's `.env` ids, from the device) lead the sequence, then the rest by sort. Search and source filters apply to pinned rows too. Paging runs over the whole sequence. `counts.pinned` counts pinned rows of the active type. A key that matches no row is ignored.
 - Pin: ids from another workspace or type are dropped, not rejected. The new pin goes before the first existing pin the active `sort` ranks after it (`planPinInsert`), so a dragged order gives one answer; a bulk batch is sorted first.
 - Reorder takes any subset of the pinned ids: those pins keep the slots they hold and swap order among themselves. An id that is not pinned is a 400.

@@ -56,7 +56,7 @@ describe('OrgConstantsPins', () => {
   };
   const listNames = async (type: string, extra = '') => (await list(type, extra)).items.map((i) => i.name);
 
-  const clearPins = () => getDefaultDataSource().query('DELETE FROM pinned_constants');
+  const clearPins = () => getDefaultDataSource().query('DELETE FROM pinned_items WHERE constant_id IS NOT NULL');
 
   beforeAll(async () => {
     ({ app } = await initTestApp());
@@ -142,10 +142,22 @@ describe('OrgConstantsPins', () => {
       expect((await list('Secret')).counts.pinned).toBe(0);
     });
 
+    it('should store the pin on the workspace default branch', async () => {
+      await pin('Global', [ids.alpha]).expect(204);
+
+      const rows = await getDefaultDataSource().query(
+        `SELECT b.is_default FROM pinned_items p
+         JOIN organization_git_sync_branches b ON b.id = p.branch_id
+         WHERE p.constant_id = $1`,
+        [ids.alpha]
+      );
+      expect(rows).toEqual([{ is_default: true }]);
+    });
+
     it('should ignore a constant from another workspace', async () => {
       await pin('Global', [ids.foreign]).expect(204);
 
-      const rows = await getDefaultDataSource().query('SELECT 1 FROM pinned_constants');
+      const rows = await getDefaultDataSource().query('SELECT 1 FROM pinned_items WHERE constant_id IS NOT NULL');
       expect(rows).toHaveLength(0);
     });
 
@@ -224,10 +236,7 @@ describe('OrgConstantsPins', () => {
         .send({ ids: [id] })
         .expect(200);
 
-      const rows = await getDefaultDataSource().query(
-        'SELECT 1 FROM pinned_constants WHERE organization_constant_id = $1',
-        [id]
-      );
+      const rows = await getDefaultDataSource().query('SELECT 1 FROM pinned_items WHERE constant_id = $1', [id]);
       expect(rows).toHaveLength(0);
     });
   });
