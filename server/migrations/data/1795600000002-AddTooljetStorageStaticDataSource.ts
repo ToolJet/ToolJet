@@ -58,12 +58,8 @@ export class AddTooljetStorageStaticDataSource1795600000002 implements DataMigra
     console.log(`${MIGRATION_NAME}: [SUCCESS] Add ${KIND} static data source finished.`);
   }
 
-  public async down(queryRunner: QueryRunner): Promise<void> {
-    // Versions and options go with the data source (ON DELETE CASCADE). This also removes the row of workspaces
-    // created after up() ran, since both are the same static row. Nothing references it before query execution ships.
-    await queryRunner.query(
-      `DELETE FROM data_sources WHERE kind = $1 AND name = $2 AND type = 'static' AND scope = 'global'`,
-      [KIND, NAME]
-    );
+  public async down(): Promise<void> {
+    // Not reversed: app queries reference these rows, and data_queries cascades on delete, so removing them would
+    // delete every Storage query in every app. The rows are harmless to the previous release.
   }
 }

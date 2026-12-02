@@ -1,4 +1,5 @@
 import { InternalServerErrorException, NotFoundException } from '@nestjs/common';
+import { QueryFailedError } from 'typeorm';
 import { AllExceptionsFilter } from '@modules/app/filters/all-exceptions-filter';
 import { sanitizeOAuthRequest, sanitizeOAuthUrl } from '@otel/sanitize';
 
@@ -53,6 +54,11 @@ describe('request log redaction for storage links', () => {
     it.each([
       ['a 404', () => new NotFoundException()],
       ['a 500', () => new InternalServerErrorException('db timeout')],
+      // The lookup binds the token as a query parameter, and a failed query carries its parameters.
+      [
+        'a database error',
+        () => new QueryFailedError('SELECT 1 WHERE public_token = $1', [token], new Error('connection terminated')),
+      ],
     ])('keeps a public link token out of the log on %s', (_label, makeError) => {
       const logged = loggedRequestFor(`/api/storage/public/${token}`, makeError());
 
@@ -66,6 +72,10 @@ describe('request log redaction for storage links', () => {
     it.each([
       ['a 404', () => new NotFoundException()],
       ['a 500', () => new InternalServerErrorException('db timeout')],
+      [
+        'a database error',
+        () => new QueryFailedError('SELECT 1 WHERE id = $1', [sig], new Error('connection terminated')),
+      ],
     ])('keeps a signed link signature out of the log on %s', (_label, makeError) => {
       const logged = loggedRequestFor(`/api/storage/signed/x?exp=1800000000&sig=${sig}`, makeError());
 
@@ -73,8 +83,9 @@ describe('request log redaction for storage links', () => {
       expect(JSON.stringify(logged)).not.toContain(sig);
     });
 
-    it('logs other URLs unchanged', () => {
-      expect(loggedRequestFor('/api/apps/1', new NotFoundException()).url).toBe('/api/apps/1');
+    it('logs other URLs, and the parameters of their failed queries, unchanged', () => {
+      const logged = loggedRequestFor('/api/apps/1', new QueryFailedError('SELECT $1', ['app-1'], new Error('x')));
+      expect(logged).toMatchObject({ url: '/api/apps/1', exception: { parameters: ['app-1'] } });
     });
   });
 });

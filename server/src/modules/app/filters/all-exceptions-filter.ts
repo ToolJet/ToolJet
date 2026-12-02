@@ -28,13 +28,18 @@ export class AllExceptionsFilter implements ExceptionFilter {
       const response = ctx.getResponse();
       const request = ctx.getRequest();
 
+      // Same redaction as the request log: file links and OAuth flows carry credentials in the URL.
+      const url = sanitizeOAuthUrl(request.url);
+      // Such a request's failed query was bound to that credential, so its parameters are hidden too.
+      const carriedSecret = url !== request.url && exception?.parameters !== undefined;
       this.logger.error(
         {
           method: request.method,
-          // Same redaction as the request log: file links and OAuth flows carry credentials in the URL.
-          url: sanitizeOAuthUrl(request.url),
+          url,
           headers: request.headers && { ...request.headers, referer: sanitizeOAuthUrl(request.headers.referer) },
-          exception,
+          exception: carriedSecret
+            ? { name: exception.name, message: exception.message, ...exception, parameters: '[REDACTED]' }
+            : exception,
         },
         exception.stack
       );

@@ -1,3 +1,5 @@
+import { getTooljetEdition } from '@helpers/utils.helper';
+import { TOOLJET_EDITIONS } from '@modules/app/constants';
 import { isCodeModeAllowed } from '@modules/code-mode-source/constants';
 import {
   DEFAULT_PAGES_LIMIT,
@@ -614,6 +616,8 @@ export default class LicenseBase {
   }
 
   public get storage(): boolean {
+    // Storage is EE only for now; Cloud stored terms predate the key and would read as on.
+    if (getTooljetEdition() === TOOLJET_EDITIONS.Cloud) return false;
     if (this.IsBasicPlan) {
       return !!this.BASIC_PLAN_TERMS.features?.storage;
     }
