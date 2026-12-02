@@ -3,6 +3,8 @@ import {
   StorageBucketCreateInput,
   StorageBucketDeleteOptions,
   StorageBucketUpdateInput,
+  StorageBucketVisibilityInput,
+  StorageBucketVisibilityResult,
   StorageBucketView,
   StorageObjectContent,
   StorageLinkContent,
@@ -57,6 +59,15 @@ export class StorageService {
     patch: StorageBucketUpdateInput,
     userId?: string
   ): Promise<StorageBucketView> {
+    throw new NotImplementedException();
+  }
+
+  async setBucketVisibility(
+    organizationId: string,
+    id: string,
+    input: StorageBucketVisibilityInput,
+    userId?: string
+  ): Promise<StorageBucketVisibilityResult> {
     throw new NotImplementedException();
   }
 

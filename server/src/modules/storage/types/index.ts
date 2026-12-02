@@ -52,6 +52,18 @@ export interface StorageBucketUpdateInput {
   allowedTypes?: StorageFileType[];
 }
 
+/** Every file in the bucket made public or private: in one environment, or in all of them when none is given. */
+export interface StorageBucketVisibilityInput {
+  isPublic: boolean;
+  environmentId?: string;
+}
+
+export interface StorageBucketVisibilityResult {
+  bucket: StorageBucketView;
+  /** Files whose status changed. */
+  updated: number;
+}
+
 export interface StorageBucketDeleteOptions {
   /** Required to delete a bucket that still holds files in any environment. */
   force?: boolean;

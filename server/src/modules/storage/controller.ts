@@ -8,6 +8,7 @@ import {
   StorageBucketCreateInput,
   StorageBucketListQuery,
   StorageBucketUpdateInput,
+  StorageBucketVisibilityInput,
   StorageObjectListQuery,
   StorageObjectUpdateInput,
   StorageSettingsInput,
@@ -50,6 +51,16 @@ export class StorageController {
   @Patch('buckets/:id')
   async updateBucket(@User() user, @Param('id') id: string, @Body() body: StorageBucketUpdateInput): Promise<unknown> {
     return this.storageService.updateBucket(user.organizationId, id, body, user.id);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('buckets/:id/visibility')
+  async setBucketVisibility(
+    @User() user,
+    @Param('id') id: string,
+    @Body() body: StorageBucketVisibilityInput
+  ): Promise<unknown> {
+    return this.storageService.setBucketVisibility(user.organizationId, id, body, user.id);
   }
 
   @UseGuards(JwtAuthGuard)
