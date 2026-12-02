@@ -16,8 +16,9 @@ import FolderResourcePermissions from './components/FolderResourcePermission';
 import ModuleResourcePermissions from './components/ModuleResourcePermission';
 import WorkflowFolderResourcePermissions from './components/WorkflowFolderResourcePermission';
 import ModuleFolderResourcePermissions from './components/ModuleFolderResourcePermission';
+import DataSourceFolderResourcePermissions from './components/DataSourceFolderResourcePermission';
 import Spinner from 'react-bootstrap/Spinner';
-import { RESOURCE_TYPE, APP_TYPES, RESOURCE_NAME_MAPPING } from '../..';
+import { RESOURCE_TYPE, APP_TYPES, RESOURCE_NAME_MAPPING } from '../../constants';
 import posthogHelper from '@/modules/common/helpers/posthogHelper';
 
 class BaseManageGranularAccess extends React.Component {
@@ -75,6 +76,12 @@ class BaseManageGranularAccess extends React.Component {
         canEditApps: false,
         canViewApps: false,
       },
+      initialPermissionStateDataSourceFolder: {
+        canEditFolder: false,
+        canEditApps: false,
+        canViewApps: false,
+        canRunQuery: true,
+      },
       resourceType: null,
       hasChanges: false,
       initialState: {
@@ -104,6 +111,12 @@ class BaseManageGranularAccess extends React.Component {
           canEditApps: false,
           canViewApps: false,
         },
+        initialPermissionStateDataSourceFolder: {
+          canEditFolder: false,
+          canEditApps: false,
+          canViewApps: false,
+          canRunQuery: true,
+        },
         selectedResources: [],
         isAll: true,
         newPermissionName: null,
@@ -118,6 +131,9 @@ class BaseManageGranularAccess extends React.Component {
     this.fetchGranularPermissions(this.props.groupPermissionId, { showLoader: true });
   }
   componentDidUpdate(prevProps) {
+    if (!prevProps.isFeatureEnabled && this.props.isFeatureEnabled) {
+      this.fetchAppsCanBeAdded();
+    }
     if (prevProps.addableDs !== this.props.addableDs) {
       this.setState({
         addableDs: this.props.addableDs,
@@ -138,10 +154,16 @@ class BaseManageGranularAccess extends React.Component {
         addableModuleFolders: this.props.addableModuleFolders,
       });
     }
+    if (prevProps.addableDataSourceFolders !== this.props.addableDataSourceFolders) {
+      this.setState({
+        addableDataSourceFolders: this.props.addableDataSourceFolders,
+      });
+    }
   }
 
   fetchAppsCanBeAdded = () => {
-    if (this.props.isBasicPlan) {
+    // Addable apps need custom groups (the endpoint 451s without them) and only feed the add-permission modal
+    if (this.props.isBasicPlan || !this.props.isFeatureEnabled || this.isGroupAdminReadOnly()) {
       return;
     }
     groupPermissionV2Service
@@ -230,6 +252,7 @@ class BaseManageGranularAccess extends React.Component {
       initialPermissionStateFolder,
       initialPermissionStateWorkflowFolder,
       initialPermissionStateModuleFolder,
+      initialPermissionStateDataSourceFolder,
       isAll,
       newPermissionName,
       isCustom,
@@ -253,7 +276,8 @@ class BaseManageGranularAccess extends React.Component {
         } else if (
           type === RESOURCE_TYPE.FOLDERS ||
           type === RESOURCE_TYPE.WORKFLOW_FOLDERS ||
-          type === RESOURCE_TYPE.MODULE_FOLDERS
+          type === RESOURCE_TYPE.MODULE_FOLDERS ||
+          type === RESOURCE_TYPE.DATA_SOURCE_FOLDERS
         ) {
           return {
             folderId: option.value,
@@ -288,6 +312,7 @@ class BaseManageGranularAccess extends React.Component {
         ...(type == RESOURCE_TYPE.FOLDERS && { ...initialPermissionStateFolder }),
         ...(type == RESOURCE_TYPE.WORKFLOW_FOLDERS && { ...initialPermissionStateWorkflowFolder }),
         ...(type == RESOURCE_TYPE.MODULE_FOLDERS && { ...initialPermissionStateModuleFolder }),
+        ...(type == RESOURCE_TYPE.DATA_SOURCE_FOLDERS && { ...initialPermissionStateDataSourceFolder }),
         resourcesToAdd: resourcesToAdd,
       },
     };
@@ -546,6 +571,44 @@ class BaseManageGranularAccess extends React.Component {
           selectedResources: selectedResources,
         },
       });
+    } else if (granularPermission.type === RESOURCE_TYPE.DATA_SOURCE_FOLDERS) {
+      const foldersGroupPermission = granularPermission?.foldersGroupPermissions;
+      const currentFolders = foldersGroupPermission?.groupFolders;
+      const selectedResources =
+        currentFolders?.length > 0
+          ? currentFolders?.map(({ folder }) => {
+              return {
+                name: folder.name,
+                value: folder.id,
+                label: folder.name,
+              };
+            })
+          : [];
+
+      this.setState({
+        ...fixedState,
+        modalTitle: `Edit data source folder permissions`,
+        resourceType: RESOURCE_TYPE.DATA_SOURCE_FOLDERS,
+        initialPermissionStateDataSourceFolder: {
+          canEditFolder: foldersGroupPermission?.canEditFolder,
+          canEditApps: foldersGroupPermission?.canEditApps,
+          canViewApps: foldersGroupPermission?.canViewApps,
+          canRunQuery: foldersGroupPermission?.canRunQuery,
+        },
+        selectedResources: selectedResources,
+        initialState: {
+          type: RESOURCE_TYPE.DATA_SOURCE_FOLDERS,
+          initialPermissionStateDataSourceFolder: {
+            canEditFolder: foldersGroupPermission?.canEditFolder,
+            canEditApps: foldersGroupPermission?.canEditApps,
+            canViewApps: foldersGroupPermission?.canViewApps,
+            canRunQuery: foldersGroupPermission?.canRunQuery,
+          },
+          isAll: !!granularPermission.isAll,
+          newPermissionName: granularPermission?.name,
+          selectedResources: selectedResources,
+        },
+      });
     }
   };
 
@@ -631,6 +694,17 @@ class BaseManageGranularAccess extends React.Component {
             key={permissions.id}
           />
         );
+      case RESOURCE_TYPE.DATA_SOURCE_FOLDERS:
+        return (
+          <DataSourceFolderResourcePermissions
+            updateOnlyGranularPermissions={this.updateOnlyGranularPermissions}
+            permissions={permissions}
+            currentGroupPermission={currentGroupPermission}
+            openEditPermissionModal={this.openEditPermissionModal}
+            isEditable={isEditable}
+            key={permissions.id}
+          />
+        );
       default:
         return null;
     }
@@ -652,6 +726,8 @@ class BaseManageGranularAccess extends React.Component {
         return this.state.addableWorkflowFolders;
       case RESOURCE_TYPE.MODULE_FOLDERS:
         return this.state.addableModuleFolders;
+      case RESOURCE_TYPE.DATA_SOURCE_FOLDERS:
+        return this.state.addableDataSourceFolders;
       default:
         return [];
     }
@@ -705,6 +781,7 @@ class BaseManageGranularAccess extends React.Component {
       initialPermissionStateFolder,
       initialPermissionStateWorkflowFolder,
       initialPermissionStateModuleFolder,
+      initialPermissionStateDataSourceFolder,
       selectedEnvironments,
     } = this.state;
     const type = currentEditingPermissions.type;
@@ -714,7 +791,8 @@ class BaseManageGranularAccess extends React.Component {
     } else if (
       type === RESOURCE_TYPE.FOLDERS ||
       type === RESOURCE_TYPE.WORKFLOW_FOLDERS ||
-      type === RESOURCE_TYPE.MODULE_FOLDERS
+      type === RESOURCE_TYPE.MODULE_FOLDERS ||
+      type === RESOURCE_TYPE.DATA_SOURCE_FOLDERS
     ) {
       currentResource = currentEditingPermissions?.foldersGroupPermissions?.groupFolders?.map((f) => f.folder.id) ?? [];
     } else {
@@ -735,7 +813,8 @@ class BaseManageGranularAccess extends React.Component {
         else if (
           type === RESOURCE_TYPE.FOLDERS ||
           type === RESOURCE_TYPE.WORKFLOW_FOLDERS ||
-          type === RESOURCE_TYPE.MODULE_FOLDERS
+          type === RESOURCE_TYPE.MODULE_FOLDERS ||
+          type === RESOURCE_TYPE.DATA_SOURCE_FOLDERS
         ) {
           return {
             folderId: id,
@@ -755,7 +834,8 @@ class BaseManageGranularAccess extends React.Component {
     } else if (
       type === RESOURCE_TYPE.FOLDERS ||
       type === RESOURCE_TYPE.WORKFLOW_FOLDERS ||
-      type === RESOURCE_TYPE.MODULE_FOLDERS
+      type === RESOURCE_TYPE.MODULE_FOLDERS ||
+      type === RESOURCE_TYPE.DATA_SOURCE_FOLDERS
     ) {
       groupResToDelete = currentEditingPermissions?.foldersGroupPermissions?.groupFolders?.filter((groupFolder) =>
         resourceItemsToDelete?.includes(groupFolder.folderId)
@@ -789,6 +869,8 @@ class BaseManageGranularAccess extends React.Component {
       actions = initialPermissionStateWorkflowFolder;
     } else if (type === RESOURCE_TYPE.MODULE_FOLDERS) {
       actions = initialPermissionStateModuleFolder;
+    } else if (type === RESOURCE_TYPE.DATA_SOURCE_FOLDERS) {
+      actions = initialPermissionStateDataSourceFolder;
     } else {
       actions = initialPermissionStateDs;
     }
@@ -847,7 +929,7 @@ class BaseManageGranularAccess extends React.Component {
           <SolidIcon name="informationcircle" fill="var(--slate8)" /> {text}
           <a
             style={{ margin: '0', padding: '0', textDecoration: 'underline', color: '#3E63DD' }}
-            href="https://docs.tooljet.com/docs/tutorial/manage-users-groups/"
+            href="https://docs.tooljet.com/docs/user-management/role-based-access/user-roles#permissions-for-user-roles"
             target="_blank"
             rel="noopener noreferrer"
           >
@@ -1233,6 +1315,7 @@ class BaseManageGranularAccess extends React.Component {
                         RESOURCE_TYPE.FOLDERS,
                         RESOURCE_TYPE.WORKFLOW_FOLDERS,
                         RESOURCE_TYPE.MODULE_FOLDERS,
+                        RESOURCE_TYPE.DATA_SOURCE_FOLDERS,
                       ];
                       return order.indexOf(a.type) - order.indexOf(b.type);
                     })

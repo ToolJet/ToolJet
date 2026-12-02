@@ -91,6 +91,8 @@ export const PLAN_DETAILS = {
 
 export const LICENSE_TRIAL_API = process.env.TJ_LICENSE_TRIAL_API || 'https://albecs.tooljet.com/api/license/trial';
 
+// A new field that changes the released app or released version response also goes in
+// VIEWER_LICENSE_FIELDS (apps/app-data-revision.ts), or viewers keep a stale cached app.
 export enum LICENSE_FIELD {
   IS_EXPIRED = 'expired',
   APP_COUNT = 'appCount',
@@ -143,13 +145,19 @@ export enum LICENSE_FIELD {
   APP_PERMISSIONS_PAGES = 'appPermissionPagesEnabled',
   CUSTOM_DOMAINS = 'customDomainsEnabled',
   APP_PAGES_LIMIT = 'appPagesLimit',
+  APP_PAGE_GROUPS_LIMIT = 'appPageGroupsLimit',
   GOOGLE = 'googleEnabled',
   GITHUB = 'githubEnabled',
   OBSERVABILITY_ENABLED = 'observabilityEnabled',
   MULTIPLAYER_EDIT = 'multiPlayerEditEnabled',
   QUERY_FOLDERS = 'queryFoldersEnabled',
+  QUERY_RESPONSE_CACHE = 'queryResponseCacheEnabled',
   PUBLIC_APP = 'publicAppEnabled',
+  AUTOMATIC_SSO_LOGIN = 'automaticSsoLoginEnabled',
+  RELEASE = 'releaseEnabled',
   CUSTOM_COMPONENT_LIBRARIES = 'customComponentLibrariesEnabled',
+  AI_CREDIT_LIMITS = 'aiCreditLimitsEnabled',
+  VERSION_REVIEW = 'versionReviewEnabled',
 }
 
 export enum LICENSE_LIMITS_LABEL {
@@ -163,6 +171,8 @@ export enum LICENSE_LIMITS_LABEL {
   //Apps
   APPS = 'Apps',
   WORKFLOWS = 'Workflows',
+  PAGES = 'Pages per App',
+  PAGE_GROUPS = 'Page groups per App',
 
   //Workspaces
   WORKSPACES = 'Workspaces',
@@ -181,9 +191,18 @@ export enum LICENSE_TYPE {
   BUSINESS = 'business',
 }
 
+// Plans below Pro. Features "on Pro and above" are off on these and on an expired or missing
+// licence (plan 'basic'); a trial has no plan name, so it gets them.
+export const PLANS_BELOW_PRO: readonly string[] = [LICENSE_TYPE.BASIC, 'starter', 'basicplus'];
+
 export enum LICENSE_LIMIT {
   UNLIMITED = 'UNLIMITED',
 }
+
+export const NON_ENTERPRISE_PLANS = ['basic', 'starter', 'basicplus', 'pro', 'team'];
+
+export const ENTERPRISE_DEFAULT_PAGES_LIMIT = 100;
+export const DEFAULT_PAGES_LIMIT = 20;
 
 export enum FEATURE_KEY {
   GET_LICENSE = 'get_license',
@@ -194,6 +213,7 @@ export enum FEATURE_KEY {
   UPDATE_LICENSE = 'update_license',
   UPDATE_ENV_LICENSE_SETTING = 'update_env_license_setting',
   GET_APP_LIMITS = 'get_app_limits',
+  GET_PAGE_LIMITS = 'get_page_limits',
   CHECK_AUDIT_LOGS_LICENSE = 'check_audit_logs_license',
   GET_AUDIT_LOGS_MAX_DURATION = 'get_audit_logs_max_duration',
   GET_ORGANIZATION_LIMITS = 'get_organization_limits',
@@ -202,6 +222,7 @@ export enum FEATURE_KEY {
   GENERATE_CLOUD_TRIAL_LICENSE = 'generate_cloud_trial_license',
   GENERATE_EE_TRIAL_LICENSE = 'generate_ee_trial_license',
   GET_SELFHOST_CUSTOMER = 'getSelfhostCustomer',
+  CAN_START_CLOUD_TRIAL = 'can_start_cloud_trial',
 }
 
 export const ORGANIZATION_INSTANCE_KEY = 'INSTANCE';

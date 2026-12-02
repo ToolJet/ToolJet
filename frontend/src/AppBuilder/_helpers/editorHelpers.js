@@ -23,8 +23,6 @@ import { RadioButton } from '@/AppBuilder/Widgets/RadioButton';
 import { RadioButtonV2 } from '@/AppBuilder/Widgets/RadioButtonV2/RadioButtonV2';
 import { Rating as StarRating } from '@/AppBuilder/Widgets/Rating/Rating';
 import { Divider } from '@/AppBuilder/Widgets/Divider';
-import { FileInput } from '@/AppBuilder/Widgets/FileInput';
-import { FileButton } from '@/AppBuilder/Widgets/FileButton/FileButton';
 import { PasswordInput } from '@/AppBuilder/Widgets/PasswordInput';
 import { EmailInput } from '@/AppBuilder/Widgets/EmailInput';
 import { PhoneInput } from '@/AppBuilder/Widgets/PhoneCurrency/PhoneInput';
@@ -72,7 +70,8 @@ const ModuleContainer = lazy(() =>
 );
 const ModuleViewer = lazy(() => import('@/modules/Modules/components').then((m) => ({ default: m.ModuleViewer })));
 
-import { APP_HEADER_HEIGHT, QUERY_PANE_HEIGHT } from '../AppCanvas/appCanvasConstants';
+import { APP_HEADER_HEIGHT } from '../AppCanvas/appCanvasConstants';
+import { getCanvasReservedBottom } from '@/AppBuilder/panelLayout';
 
 // import './requestIdleCallbackPolyfill';
 
@@ -85,6 +84,8 @@ const Calendar = lazy(() => import('@/AppBuilder/Widgets/Calendar/Calendar'));
 const Chart = lazy(() => import('@/AppBuilder/Widgets/Chart'));
 const Chat = lazy(() => import('@/AppBuilder/Widgets/Chat'));
 const FilePicker = lazy(() => import('@/AppBuilder/Widgets/FilePicker'));
+const FileInput = lazy(() => import('@/AppBuilder/Widgets/FileInput/FileInput'));
+const FileButton = lazy(() => import('@/AppBuilder/Widgets/FileButton/FileButton'));
 const Image = lazy(() => import('@/AppBuilder/Widgets/Image/Image'));
 const MapComponent = lazy(() => import('@/AppBuilder/Widgets/Map/Map'));
 const PDF = lazy(() => import('@/AppBuilder/Widgets/PDF'));
@@ -95,6 +96,7 @@ const Cascader = lazy(() => import('@/AppBuilder/Widgets/Cascader/Cascader'));
 const TagsInput = lazy(() => import('@/AppBuilder/Widgets/TagsInput/TagsInput'));
 const KeyValuePair = lazy(() => import('@/AppBuilder/Widgets/KeyValuePair/KeyValuePair'));
 const LibraryComponent = lazy(() => import('@/AppBuilder/Widgets/LibraryComponent'));
+const PackComponent = lazy(() => import('@/AppBuilder/Widgets/PackComponent'));
 
 export function memoizeFunction(func) {
   const cache = new Map();
@@ -155,6 +157,7 @@ export const AllComponents = {
   Tags,
   Spinner,
   LibraryComponent,
+  PackComponent,
   CircularProgressBar,
   RangeSlider,
   RangeSliderV2,
@@ -388,8 +391,6 @@ export function checkAndExtractEntityId(errorString) {
   };
 }
 
-export const computeCanvasContainerHeight = (queryPanelHeight, isDraggingQueryPane) => {
-  return `calc(${100}% - ${
-    isDraggingQueryPane ? 0 : Math.max(queryPanelHeight + APP_HEADER_HEIGHT, APP_HEADER_HEIGHT + QUERY_PANE_HEIGHT)
-  }px)`;
+export const computeCanvasContainerHeight = (queryPanelHeight, isMobile) => {
+  return `calc(${100}% - ${APP_HEADER_HEIGHT + getCanvasReservedBottom(queryPanelHeight, isMobile)}px)`;
 };

@@ -18,18 +18,17 @@ import { AddNewPageMenu } from './PageMenu/AddNewPageMenu';
 import ToggleGroup from '@/ToolJetUI/SwitchGroup/ToggleGroup';
 import ToggleGroupItem from '@/ToolJetUI/SwitchGroup/ToggleGroupItem';
 import Select from '@/_ui/Select';
-import { DeletePageConfirmationModal } from './PageMenu/DeletePageConfirmationModal';
 import { ToolTip as LicenseTooltip } from '@/_components/ToolTip';
 import SolidIcon from '@/_ui/Icon/SolidIcons';
-import { Button } from '@/components/ui/Button/Button';
+import PanelHeader from '@/AppBuilder/Shared/Panel/PanelHeader';
 import { useModuleContext } from '@/AppBuilder/_contexts/ModuleContext';
 import { shallow } from 'zustand/shallow';
 import { ToolTip as InspectorTooltip } from '../Inspector/Elements/Components/ToolTip';
-import AppPermissionsModal from '@/modules/Appbuilder/components/AppPermissionsModal';
-import { appPermissionService } from '@/_services';
+import { getPageSettingsSections, getPanelCloseLabel, SIDEBAR_ITEMS } from '@/AppBuilder/panelLayout';
 import './PageMenu/style.scss';
+import { useCodeSearchReveal } from '@/AppBuilder/LeftSidebar/CodeSearch/useCodeSearchReveal';
 
-export const PageSettings = () => {
+export const PageSettings = ({ onClose, surface = 'configuration' }) => {
   const pageSettings = useStore((state) => state.pageSettings);
   const pageSettingChanged = useStore((state) => state.pageSettingChanged);
   const setActiveRightSideBarTab = useStore((state) => state.setActiveRightSideBarTab);
@@ -39,19 +38,23 @@ export const PageSettings = () => {
   const switchPage = useStore((state) => state.switchPage);
   const setRightSidebarOpen = useStore((state) => state.setRightSidebarOpen);
   const { moduleId } = useModuleContext();
-  const editingPageId = useStore((state) => state.editingPage?.id);
-  const editingPageName = useStore((state) => state.editingPage?.name);
-  const showPagePermissionModal = useStore((state) => state.showPagePermissionModal);
-  const togglePagePermissionModal = useStore((state) => state.togglePagePermissionModal);
-  const updatePageWithPermissions = useStore((state) => state.updatePageWithPermissions);
   const hasAppPagesAddNavGroupEnabled = useStore((state) => state.license?.featureAccess?.appPagesAddNavGroupEnabled);
-  const appPagePermissionEnabled = useStore((state) => state.license?.featureAccess?.appPermissionPages);
+  const isNavigationSurface = surface === 'navigation';
+  const visibleSections = getPageSettingsSections(surface);
+  const propertySections = visibleSections.find(({ id }) => id === 'properties')?.sections ?? [];
 
   const handleToggle = () => {
+    if (onClose) return onClose();
     setActiveRightSideBarTab(null);
     setRightSidebarOpen(false);
   };
   const treeRef = useRef(null);
+  const [activeTab, setActiveTab] = useState('properties');
+  // Code search opens the tab (Properties / Styles) a page setting lives under.
+  useCodeSearchReveal('inspectorTab', 'pageSettings', (tab) => {
+    setActiveTab(tab);
+    return true;
+  });
 
   const pagesMeta = useMemo(() => JSON.parse(JSON.stringify(pageConfig)), []);
 
@@ -71,7 +74,7 @@ export const PageSettings = () => {
       };
 
       return (
-        <div key={name} className={cx('d-flex align-items-center justify-content-between mb-3')}>
+        <div key={name} data-param={name} className={cx('d-flex align-items-center justify-content-between mb-3')}>
           <div className={`field`}>
             <OverflowTooltip style={{ width: '120px' }} childrenClassName={'tj-text-xsm color-slate12 mb-2'}>
               {style.displayName}
@@ -113,7 +116,6 @@ export const PageSettings = () => {
             classNames="page-handler"
           />
         ),
-        <AddNewPageMenu key="new-page" darkMode={darkMode} />,
       ],
     },
   ];
@@ -154,28 +156,24 @@ export const PageSettings = () => {
   ];
 
   return (
-    <div className="inspector pages-settings">
+    <div className={cx('inspector pages-settings', { 'pages-settings--navigation': isNavigationSurface })}>
       <div>
-        <div className={`panel-header ${shouldFreeze && 'disabled'}`}>
-          <span className="panel-header-title">Pages and navigation</span>
-          <div className="panel-header-actions">
-            <Button
-              iconOnly
-              leadingIcon="x"
-              onClick={handleToggle}
-              variant="ghost"
-              size="medium"
-              isLucid={true}
-              data-cy="pages-close-button"
-            />
-          </div>
-        </div>
-        <div className={cx({ disabled: shouldFreeze })}>
-          <Tabs defaultActiveKey={'properties'} id="page-settings">
+        <PanelHeader
+          title={isNavigationSurface ? SIDEBAR_ITEMS.pages.name : 'Page configuration'}
+          onClose={handleToggle}
+          closeLabel={getPanelCloseLabel(isNavigationSurface ? 'pages' : 'page')}
+          closeDataCy="pages-close-button"
+          divider={false}
+          className={cx({ disabled: shouldFreeze })}
+        />
+        <div className={cx('pages-settings__tabs', { disabled: shouldFreeze })}>
+          <Tabs activeKey={activeTab} onSelect={setActiveTab} id={`page-settings-${surface}`}>
             <Tab className="page-selector-panel-body" eventKey="properties" title="Properties">
               <div className="tj-text-xsm color-slate12 ">
-                <Accordion className="pages-and-groups-list" items={pagesAndMenuItems} />
-                <Accordion items={appHeaderMenuItems} />
+                {propertySections.includes('page-list') && (
+                  <Accordion className="pages-and-groups-list" items={pagesAndMenuItems} isTitleCase={false} />
+                )}
+                <Accordion items={appHeaderMenuItems} isTitleCase={false} />
                 {/* <Accordion items={devices} /> */}
               </div>
             </Tab>
@@ -186,21 +184,10 @@ export const PageSettings = () => {
             </Tab>
           </Tabs>
         </div>
-        <DeletePageConfirmationModal darkMode={darkMode} />
-        {appPagePermissionEnabled && (
-          <AppPermissionsModal
-            modalType="page"
-            resourceId={editingPageId}
-            resourceName={editingPageName}
-            showModal={showPagePermissionModal}
-            toggleModal={togglePagePermissionModal}
-            darkMode={darkMode}
-            fetchPermission={(id, appId) => appPermissionService.getPagePermission(appId, id)}
-            createPermission={(id, appId, body) => appPermissionService.createPagePermission(appId, id, body)}
-            updatePermission={(id, appId, body) => appPermissionService.updatePagePermission(appId, id, body)}
-            deletePermission={(id, appId) => appPermissionService.deletePagePermission(appId, id)}
-            onSuccess={(data) => updatePageWithPermissions(editingPageId, data)}
-          />
+        {isNavigationSurface && (
+          <div className={cx('pages-settings__footer', { disabled: shouldFreeze })}>
+            <AddNewPageMenu darkMode={darkMode} />
+          </div>
         )}
       </div>
     </div>
@@ -232,7 +219,7 @@ const RenderStyles = React.memo(({ pagesMeta, renderCustomStyles }) => {
         }),
       },
     ];
-    return <Accordion key={style} items={items} />;
+    return <Accordion key={style} items={items} isTitleCase={false} />;
   });
 });
 
@@ -290,13 +277,14 @@ export const AppHeaderMenu = ({ darkMode, pageSettings, pageSettingChanged }) =>
       <div className="section-header pb-2">
         <div className="title">App header</div>
       </div>
-      <div className=" d-flex justify-content-between align-items-center pb-2">
+      <div data-param="hideHeader" className=" d-flex justify-content-between align-items-center pb-2">
         <label style={{ gap: '6px' }} className="form-label font-weight-400 mb-0 d-flex">
           Show app title
           <LicenseTooltip
             message={"You don't have access to hide app header. Upgrade your plan to access this feature."}
             placement="bottom"
             show={!hasAppPagesHeaderAndLogoEnabled}
+            tooltipClassName="page-paid-tooltip"
           >
             <div className="d-flex align-items-center">
               {!hasAppPagesHeaderAndLogoEnabled && <SolidIcon name="enterprisecrown" />}
@@ -305,6 +293,7 @@ export const AppHeaderMenu = ({ darkMode, pageSettings, pageSettingChanged }) =>
         </label>
         <label className={`form-switch`}>
           <input
+            aria-label="Show app title"
             className="form-check-input"
             type="checkbox"
             checked={hasAppPagesHeaderAndLogoEnabled ? !hideHeader : true}
@@ -315,13 +304,14 @@ export const AppHeaderMenu = ({ darkMode, pageSettings, pageSettingChanged }) =>
           />
         </label>
       </div>
-      <div className=" d-flex justify-content-between align-items-center pb-2">
+      <div data-param="hideLogo" className=" d-flex justify-content-between align-items-center pb-2">
         <label style={{ gap: '6px' }} className="form-label font-weight-400 mb-0 d-flex">
           Show logo
           <LicenseTooltip
             message={"You don't have access to hide logo. Upgrade your plan to access this feature."}
             placement="bottom"
             show={!hasAppPagesHeaderAndLogoEnabled}
+            tooltipClassName="page-paid-tooltip"
           >
             <div className="d-flex align-items-center">
               {!hasAppPagesHeaderAndLogoEnabled && <SolidIcon name="enterprisecrown" />}
@@ -330,6 +320,7 @@ export const AppHeaderMenu = ({ darkMode, pageSettings, pageSettingChanged }) =>
         </label>
         <label className={`form-switch`}>
           <input
+            aria-label="Show logo"
             className="form-check-input"
             type="checkbox"
             checked={hasAppPagesHeaderAndLogoEnabled ? !hideLogo : true}
@@ -340,7 +331,7 @@ export const AppHeaderMenu = ({ darkMode, pageSettings, pageSettingChanged }) =>
           />
         </label>
       </div>
-      <div className="pb-2">
+      <div data-param="name" className="pb-2">
         <div className="col pb-1">
           <label className="form-label font-weight-400 mb-0">Title</label>
           <input
@@ -397,7 +388,7 @@ const NavigationMenu = ({ moduleId, darkMode, pageSettings, pageSettingChanged }
       <ShowNavigationMenu moduleId={moduleId} darkMode={darkMode} disableMenu={disableMenu} />
       {!isPagesSidebarHidden && (
         <>
-          <div className="d-flex justify-content-between align-items-center pb-2">
+          <div data-param="position" className="d-flex justify-content-between align-items-center pb-2">
             <label className="form-label font-weight-400 mb-0">Position</label>
             <div className="ms-auto position-relative app-mode-switch" style={{ paddingLeft: '0px' }}>
               <ToggleGroup
@@ -419,7 +410,7 @@ const NavigationMenu = ({ moduleId, darkMode, pageSettings, pageSettingChanged }
               </ToggleGroup>
             </div>
           </div>
-          <div className="pb-2">
+          <div data-param="style" className="pb-2">
             <div className="col d-flex justify-content-between align-items-center">
               <label className="form-label font-weight-400 mb-0">Style</label>
               <Select
@@ -437,8 +428,8 @@ const NavigationMenu = ({ moduleId, darkMode, pageSettings, pageSettingChanged }
             </div>
           </div>
           {position == 'side' && style !== 'text' && style !== 'icon' && (
-            <div className="d-flex justify-content-between align-items-center pb-2">
-              <label className="form-label font-weight-400 mb-0">Collapsable</label>
+            <div data-param="collapsable" className="d-flex justify-content-between align-items-center pb-2">
+              <label className="form-label font-weight-400 mb-0">Collapsible</label>
               <div className="ms-auto position-relative app-mode-switch" style={{ paddingLeft: '0px' }}>
                 <ToggleGroup
                   onValueChange={(value) => {
@@ -470,10 +461,11 @@ const Devices = ({ darkMode, pageSettingChanged, pageSettings }) => {
 
   return (
     <>
-      <div className=" d-flex justify-content-between align-items-center pb-2">
+      <div data-param="showOnDesktop" className=" d-flex justify-content-between align-items-center pb-2">
         <label className="form-label font-weight-400 mb-0">Show on desktop</label>
         <label className={`form-switch`}>
           <input
+            aria-label="Show on desktop"
             className="form-check-input"
             type="checkbox"
             checked={showOnDesktop}
@@ -484,10 +476,11 @@ const Devices = ({ darkMode, pageSettingChanged, pageSettings }) => {
           />
         </label>
       </div>
-      <div className=" d-flex justify-content-between align-items-center pb-2">
+      <div data-param="showOnMobile" className=" d-flex justify-content-between align-items-center pb-2">
         <label className="form-label font-weight-400 mb-0">Show on mobile</label>
         <label className={`form-switch`}>
           <input
+            aria-label="Show on mobile"
             className="form-check-input"
             type="checkbox"
             checked={showOnMobile}
@@ -509,7 +502,7 @@ const ShowNavigationMenu = ({ moduleId, disableMenu, darkMode, updatePageVisibil
   const resolveOthers = useStore((state) => state.resolveOthers, shallow);
 
   return (
-    <div className={cx({ 'codeShow-active': forceCodeBox }, 'wrapper-div-code-editor pb-2')}>
+    <div data-param="disableMenu" className={cx({ 'codeShow-active': forceCodeBox }, 'wrapper-div-code-editor pb-2')}>
       <div className={cx('d-flex align-items-center justify-content-between')}>
         <div className={`field`}>
           <InspectorTooltip
@@ -546,6 +539,7 @@ const ShowNavigationMenu = ({ moduleId, disableMenu, darkMode, updatePageVisibil
             {!forceCodeBox && (
               <div className="form-switch m-0">
                 <input
+                  aria-label="Hide navigation menu"
                   className="form-check-input"
                   type="checkbox"
                   checked={isPagesSidebarHidden}

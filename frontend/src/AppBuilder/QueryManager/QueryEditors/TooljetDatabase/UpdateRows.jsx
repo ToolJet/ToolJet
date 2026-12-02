@@ -1,17 +1,17 @@
-import React, { useContext } from 'react';
-import { TooljetDatabaseContext } from '@/TooljetDatabase/index';
-import { operators } from '@/TooljetDatabase/constants';
+import { Button as RadixButton } from '@/components/ui/Button/Button';
+import React from 'react';
+import { useToolJetDbOperationsContext } from './ToolJetDbOperationsContext';
+import { operators } from '@/_helpers/constants';
 import { v4 as uuidv4 } from 'uuid';
-import _, { isEmpty } from 'lodash';
-import { isOperatorOptions } from './util';
+import { isEmpty, isObject } from 'lodash';
+import { isOperatorOptions, resolveColumnDisplayName, columnIdOf } from './util';
 import { ButtonSolid } from '@/_ui/AppButton/AppButton';
 import RenderFilterSectionUI from './RenderFilterSectionUI';
 import RenderColumnUI from './RenderColumnUI';
 import { NoCondition } from './NoConditionUI';
-import cx from 'classnames';
 
 export const UpdateRows = React.memo(({ darkMode }) => {
-  const { columns, updateRowsOptions, handleUpdateRowsOptionsChange } = useContext(TooljetDatabaseContext);
+  const { columns, updateRowsOptions, handleUpdateRowsOptionsChange } = useToolJetDbOperationsContext();
 
   function handleColumnOptionChange(columnOptions) {
     handleUpdateRowsOptionsChange('columns', columnOptions);
@@ -75,13 +75,13 @@ export const UpdateRows = React.memo(({ darkMode }) => {
   }
 
   return (
-    <div className="tab-content-wrapper tj-db-field-wrapper mt-2">
+    <div className="tab-content-wrapper tj-db-field-wrapper mt-2 tooljetdb-operation-form">
       <div className="d-flex tooljetdb-worflow-operations mb-2">
         <label className="form-label flex-shrink-0" data-cy="tooljetdb-update-rows-filter-label">
           Filter
         </label>
 
-        <div className="field-container flex-grow-1 col">
+        <div className="field-container flex-grow-1 col d-flex custom-gap-8 flex-column">
           {isEmpty(updateRowsOptions?.where_filters || {}) && <NoCondition />}
           {!isEmpty(updateRowsOptions?.where_filters) &&
             Object.values(updateRowsOptions?.where_filters || {}).map((filter) => (
@@ -96,22 +96,18 @@ export const UpdateRows = React.memo(({ darkMode }) => {
               />
             ))}
 
-          <ButtonSolid
-            variant="ghostBlue"
-            size="sm"
+          <RadixButton
+            isLucid
+            size="medium"
+            variant="outline"
+            leadingIcon="plus"
             onClick={() => {
               addNewFilterConditionPair();
             }}
-            className={`cursor-pointer fit-content ${isEmpty(updateRowsOptions?.where_filters) ? '' : 'mt-2'}`}
+            className="cursor-pointer fit-content"
           >
-            <svg width="11" height="11" viewBox="0 0 11 11" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path
-                d="M5.34554 10.0207C5.15665 10.0207 4.99832 9.95678 4.87054 9.829C4.74276 9.70123 4.67887 9.54289 4.67887 9.354V5.854H1.17887C0.989985 5.854 0.831651 5.79011 0.703874 5.66234C0.576096 5.53456 0.512207 5.37623 0.512207 5.18734C0.512207 4.99845 0.576096 4.84012 0.703874 4.71234C0.831651 4.58456 0.989985 4.52067 1.17887 4.52067H4.67887V1.02067C4.67887 0.831782 4.74276 0.673448 4.87054 0.54567C4.99832 0.417893 5.15665 0.354004 5.34554 0.354004C5.53443 0.354004 5.69276 0.417893 5.82054 0.54567C5.94832 0.673448 6.01221 0.831782 6.01221 1.02067V4.52067H9.51221C9.7011 4.52067 9.85943 4.58456 9.98721 4.71234C10.115 4.84012 10.1789 4.99845 10.1789 5.18734C10.1789 5.37623 10.115 5.53456 9.98721 5.66234C9.85943 5.79011 9.7011 5.854 9.51221 5.854H6.01221V9.354C6.01221 9.54289 5.94832 9.70123 5.82054 9.829C5.69276 9.95678 5.53443 10.0207 5.34554 10.0207Z"
-                fill="#466BF2"
-              />
-            </svg>
-            &nbsp;Add Condition
-          </ButtonSolid>
+            Add Condition
+          </RadixButton>
         </div>
       </div>
 
@@ -127,6 +123,7 @@ export const UpdateRows = React.memo(({ darkMode }) => {
                 <RenderColumnOptions
                   key={key}
                   column={value.column}
+                  columnId={value.columnId}
                   value={value.value}
                   id={key}
                   columns={columns}
@@ -163,6 +160,7 @@ export const UpdateRows = React.memo(({ darkMode }) => {
 
 const RenderFilterFields = ({
   column,
+  columnId,
   operator,
   value,
   id,
@@ -173,10 +171,12 @@ const RenderFilterFields = ({
   removeFilterConditionPair,
   jsonpath = '',
 }) => {
-  let displayColumns = columns.map(({ accessor, dataType }) => ({
+  const resolvedColumn = resolveColumnDisplayName(columns, column, columnId);
+  let displayColumns = columns.map(({ accessor, dataType, column_id }) => ({
     value: accessor,
     label: accessor,
     icon: dataType,
+    columnId: column_id,
   }));
 
   operator = operators.find((val) => val.value === operator);
@@ -184,7 +184,7 @@ const RenderFilterFields = ({
   const handleColumnChange = (selectedOption) => {
     updateFilterOptionsChanged({
       ...updateRowsOptions?.where_filters[id],
-      ...{ column: selectedOption.value },
+      ...{ column: selectedOption.value, columnId: columnIdOf(selectedOption) },
     });
   };
 
@@ -203,11 +203,11 @@ const RenderFilterFields = ({
     });
   };
 
-  const isSelectedColumnJsonbType = columns.find((col) => col.accessor === column)?.dataType === 'jsonb';
+  const isSelectedColumnJsonbType = columns.find((col) => col.accessor === resolvedColumn)?.dataType === 'jsonb';
 
   return (
     <RenderFilterSectionUI
-      column={column}
+      column={resolvedColumn}
       displayColumns={displayColumns}
       handleColumnChange={handleColumnChange}
       darkMode={darkMode}
@@ -228,6 +228,7 @@ const RenderFilterFields = ({
 
 const RenderColumnOptions = ({
   column,
+  columnId,
   value,
   id,
   columns,
@@ -237,21 +238,23 @@ const RenderColumnOptions = ({
   removeColumnOptionsPair,
 }) => {
   const filteredColumns = columns.filter(({ column_default }) =>
-    _.isObject(column_default) ? true : !column_default?.startsWith('nextval(')
+    isObject(column_default) ? true : !column_default?.startsWith('nextval(')
   );
 
+  const resolvedColumn = resolveColumnDisplayName(columns, column, columnId);
   const existingColumnOptions = Object.values(updateRowsOptions?.columns).map(({ column }) => column);
-  let displayColumns = filteredColumns.map(({ accessor, dataType }) => ({
+  let displayColumns = filteredColumns.map(({ accessor, dataType, column_id }) => ({
     value: accessor,
     label: accessor,
     icon: dataType,
+    columnId: column_id,
   }));
 
-  const currentColumnType = columns?.find((columnDetails) => columnDetails.accessor === column)?.dataType;
+  const currentColumnType = columns?.find((columnDetails) => columnDetails.accessor === resolvedColumn)?.dataType;
 
   if (existingColumnOptions.length > 0) {
     displayColumns = displayColumns.filter(
-      ({ value }) => !existingColumnOptions.map((item) => item !== column && item).includes(value)
+      ({ value }) => !existingColumnOptions.map((item) => item !== resolvedColumn && item).includes(value)
     );
   }
 
@@ -260,6 +263,7 @@ const RenderColumnOptions = ({
     const updatedOption = {
       ...columnOptions[id],
       column: selectedOption.value,
+      columnId: columnIdOf(selectedOption),
     };
 
     const newColumnOptions = { ...columnOptions, [id]: updatedOption };
@@ -280,7 +284,7 @@ const RenderColumnOptions = ({
 
   return (
     <RenderColumnUI
-      column={column}
+      column={resolvedColumn}
       displayColumns={displayColumns}
       handleColumnChange={handleColumnChange}
       darkMode={darkMode}

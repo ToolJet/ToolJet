@@ -15,8 +15,7 @@ describe("Modules — Versions", () => {
   const testId = Date.now();
   const wsName = `modules-versions-${testId}`;
   const wsSlug = wsName;
-  const moduleName = `QA Module ${testId}`;
-  const branchModuleName = `QA Branch ${testId}`;
+  const uniqueName = (prefix) => `${prefix} ${Date.now()}`;
 
   let workspaceId;
 
@@ -40,7 +39,7 @@ describe("Modules — Versions", () => {
   });
 
   it("creates a draft version, publishes it, and switches between versions", () => {
-    createModuleViaAPI(moduleName);
+    createModuleViaAPI(uniqueName("QA Module"));
 
     // Empty version name is rejected on save.
     cy.get(moduleSelectors.versionSwitcherButton).click();
@@ -111,7 +110,7 @@ describe("Modules — Versions", () => {
   });
 
   it("keeps draft branches isolated — a new draft inherits from the version you pick, not whatever's latest", () => {
-    createModuleViaAPI(branchModuleName);
+    createModuleViaAPI(uniqueName("QA Branch"));
 
     // v1: drop one component, then save/lock it.
     dropModuleComponent("Text",500, 100); // -> text1
@@ -128,7 +127,7 @@ describe("Modules — Versions", () => {
     // Container already has text1, so drop directly rather than reusing
     // dropModuleComponent (which requires the blank-container placeholder).
     cy.wait(3000)
-    cy.get('[data-cy="right-sidebar-components-button"]').click();
+    // dragAndDropWidget opens the left Components panel itself.
     cy.dragAndDropWidget("Text", 500, 200); // -> text2
     cy.get(commonWidgetSelector.draggableWidget("text2")).should("exist");
     publishModuleVersion("v2-draft", "v2-published");

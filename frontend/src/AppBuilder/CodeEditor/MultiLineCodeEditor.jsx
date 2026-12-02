@@ -3,15 +3,14 @@ import React, { useContext, useEffect, useMemo, useRef } from 'react';
 import CodeMirror from '@uiw/react-codemirror';
 import { javascript, javascriptLanguage } from '@codemirror/lang-javascript';
 import { defaultKeymap, indentWithTab } from '@codemirror/commands';
-import { keymap, tooltips, EditorView } from '@codemirror/view';
+import { keymap, EditorView } from '@codemirror/view';
 import { completionKeymap, acceptCompletion, autocompletion, completionStatus } from '@codemirror/autocomplete';
 import { python } from '@codemirror/lang-python';
 import { sql } from '@codemirror/lang-sql';
 import _ from 'lodash';
 import cx from 'classnames';
 import { sass, sassCompletionSource } from '@codemirror/lang-sass';
-import { okaidia } from '@uiw/codemirror-theme-okaidia';
-import { githubLight } from '@uiw/codemirror-theme-github';
+import { getCodeTheme } from './codeTheme';
 import { getSuggestionsForMultiLine } from './autocompleteExtensionConfig';
 import ErrorBoundary from '@/_ui/ErrorBoundary';
 import CodeHinter from './CodeHinter';
@@ -22,6 +21,7 @@ import useStore from '@/AppBuilder/_stores/store';
 import { shallow } from 'zustand/shallow';
 import { search, searchKeymap, searchPanelOpen } from '@codemirror/search';
 import { handleSearchPanel } from './SearchBox';
+import { codeSearchHighlight } from './codeSearchHighlight';
 import { useQueryPanelKeyHooks } from './useQueryPanelKeyHooks';
 import { isInsideParent } from './utils';
 import { CodeHinterBtns } from './CodehinterOverlayTriggers';
@@ -30,6 +30,7 @@ import { useModuleContext } from '@/AppBuilder/_contexts/ModuleContext';
 import { TableColumnContext } from '@/AppBuilder/RightSideBar/Inspector/Components/Table/ColumnManager/TableColumnContext';
 import { useStableCallback } from '@/AppBuilder/_hooks/useStableCallback';
 import { completionLabelTooltip } from './completionLabelTooltip';
+import { CodeEditorDocumentContext, getTooltipExtension } from './codeEditorDocument';
 
 const langSupport = Object.freeze({
   javascript: javascript(),
@@ -53,9 +54,6 @@ const staticCustomKeyMaps = [
 const searchExtension = search({
   createPanel: handleSearchPanel,
 });
-const tooltipExtension = tooltips({
-  parent: document.body,
-});
 
 const MultiLineCodeEditor = (props) => {
   const {
@@ -75,6 +73,7 @@ const MultiLineCodeEditor = (props) => {
     delayOnChange = true, // Added this prop to immediately update the onBlurUpdate callback
     readOnly = false,
     editable = true,
+    usePortalEditor = true, // honoured the same way as in SingleLineCodeEditor
     renderCopilot,
     setCodeEditorView,
     onInputChange, // Added this prop to immediately handle value changes
@@ -97,13 +96,15 @@ const MultiLineCodeEditor = (props) => {
     shallow
   );
 
-  const isInsideQueryPane = !!document.querySelector('.code-hinter-wrapper')?.closest('.query-details');
+  const ownerDocument = useContext(CodeEditorDocumentContext) ?? document;
+  const isInsideQueryPane = !!ownerDocument.querySelector('.code-hinter-wrapper')?.closest('.query-details');
   const isInsideQueryManager = useMemo(
     () => isInsideParent(wrapperRef?.current, 'query-manager'),
     [wrapperRef.current]
   );
 
   const context = useContext(CodeHinterContext);
+  const tooltipExtension = getTooltipExtension(ownerDocument);
 
   const { workflowSuggestions } = useWorkflowStore((state) => ({ workflowSuggestions: state.suggestions }), shallow);
 
@@ -166,7 +167,7 @@ const MultiLineCodeEditor = (props) => {
 
   const heightInPx = typeof height === 'string' && height?.includes('px') ? height : `${height}px`;
 
-  const theme = darkMode ? okaidia : githubLight;
+  const theme = getCodeTheme(darkMode);
   const langExtention = langSupport[lang] ?? null;
 
   const setupConfig = useMemo(
@@ -242,6 +243,7 @@ const MultiLineCodeEditor = (props) => {
       langExtention,
       lineWrappingExtension,
       searchExtension,
+      codeSearchHighlight,
       tooltipExtension,
       javascriptLanguage.data.of({
         autocomplete: overRideFunction,
@@ -266,7 +268,7 @@ const MultiLineCodeEditor = (props) => {
       customTabKeymap,
       keymap.of([...staticCustomKeyMaps]),
     ],
-    [langExtention, overRideFunction, customTabKeymap]
+    [langExtention, overRideFunction, customTabKeymap, tooltipExtension]
   );
 
   const { handleTogglePopupExapand, isOpen, setIsOpen, forceUpdate } = portalProps;
@@ -328,14 +330,18 @@ const MultiLineCodeEditor = (props) => {
       <div className={`${className} ${darkMode && 'cm-codehinter-dark-themed'}`}>
         <CodeHinterBtns view={editorView} isPanelOpen={isSearchPanelOpen} copilotBtnSlot={copilotBtnSlot} />
 
-        <CodeHinter.PopupIcon
-          callback={handleTogglePopupExapand}
-          icon="portal-open"
-          tip="Pop out code editor into a new window"
-          isMultiEditor={true}
-          isQueryManager={isInsideQueryPane}
-          position={{ height: height }}
-        />
+        {/* The portal renders into document.body, so it escapes any parent `inert` wrapper.
+            Callers that must stay uneditable opt out here. */}
+        {usePortalEditor && (
+          <CodeHinter.PopupIcon
+            callback={handleTogglePopupExapand}
+            icon="portal-open"
+            tip="Pop out code editor into a new window"
+            isMultiEditor={true}
+            isQueryManager={isInsideQueryPane}
+            position={{ height: height }}
+          />
+        )}
 
         <CodeHinter.Portal
           isCopilotEnabled={false}

@@ -692,7 +692,7 @@ button {
 
   .editor-sidebar {
     position: fixed;
-    right: 48px;
+    right: 0;
     overflow: hidden;
     width: 300px;
     flex: 1 1 auto;
@@ -705,37 +705,6 @@ button {
 
     >div {
       background-color: var(--surfaces-surface-01);
-    }
-
-    .empty-configuration-header {
-      display: flex;
-      padding: 4px 12px;
-      align-items: center;
-      justify-content: space-between;
-      border-bottom: 1px solid var(--border-weak);
-
-      .header {
-        color: var(--text-default);
-        font-weight: 500;
-        font-size: 12px;
-        padding: 7px 6px;
-      }
-    }
-
-    .no-component-selected {
-      flex-direction: column;
-      height: 100%;
-      padding: 0px 32px;
-
-      .heading {
-        color: var(--text-default);
-        margin-top: 16px;
-      }
-
-      .sub-heading {
-        color: var(--text-default);
-        text-align: center;
-      }
     }
 
     .inspector {
@@ -836,15 +805,19 @@ button {
         margin-top: 4px;
         max-width: 100%;
         text-align: center;
-        word-wrap: break-word;
+        overflow-wrap: anywhere;
         color: var(--slate12);
-        text-align: center;
         font-size: 10px;
         font-style: normal;
         font-weight: 400;
         line-height: 13px;
         height: 26px;
         width: 72px;
+        // Two lines at most: a longer name ends in an ellipsis (full name in the tile's tooltip).
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        overflow: hidden;
       }
 
       .component-description {
@@ -888,7 +861,7 @@ button {
       top: 48px;
       position: fixed;
       // right: 300px;
-      left: 48px;
+      left: 54px;
       overflow-y: hidden;
       overflow-x: hidden;
       -webkit-box-pack: center;
@@ -1361,7 +1334,6 @@ button {
 .inspector {
   .tab-content {
     overflow-y: auto;
-    // TAB HEADER HEIGHT + FOOTER HEIGHT + Extra padding = 120px
     height: calc(100vh - 8rem);
     // Hide scrollbar
     -ms-overflow-style: none;
@@ -2267,13 +2239,18 @@ body {
 .RichEditor-styleButton {
   color: #999;
   cursor: pointer;
-  margin-right: 16px;
-  padding: 2px 0;
+  margin-right: 12px;
+  padding: 2px 4px;
   display: inline-block;
+  border-radius: 4px;
 }
 
 .RichEditor-activeButton {
-  color: #5890ff;
+  // The Bold/Italic/list buttons are <img> icons, so a text-color-only rule
+  // renders no visible state — the background pill is the active indicator
+  // for every control, icon or text.
+  color: var(--cc-primary-brand, #5890ff);
+  background-color: var(--cc-surface3-surface, #e6e8eb);
 }
 
 .chart-data-input {
@@ -2648,7 +2625,9 @@ hr {
   .place-search-input {
     box-sizing: border-box;
     border: 1px solid transparent;
-    width: 240px;
+    // Never wider than the map: the fixed 240px box overflowed small maps and the
+    // fixed -120px centering offset pushed its left edge outside the widget.
+    width: min(240px, calc(100% - 16px));
     height: 32px;
     padding: 0 12px;
     border-radius: 3px;
@@ -2658,7 +2637,7 @@ hr {
     text-overflow: ellipses;
     position: absolute;
     left: 50%;
-    margin-left: -120px;
+    transform: translateX(-50%);
   }
 
   .map-center {
@@ -2777,13 +2756,34 @@ input:focus-visible {
     margin-left: 10px;
     font-weight: 500;
     color: var(--slate12);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
 
   &:hover {
     background: var(--indigo4);
   }
 
+  // Keep the footer one line: a long component name used to push the arrow onto a
+  // second line, and the taller fixed footer then covered the panel's last row.
   a {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-width: 0;
+
+    > span:first-child {
+      display: flex;
+      align-items: center;
+      min-width: 0;
+    }
+
+    > span:last-child {
+      flex-shrink: 0;
+    }
+
     &:hover {
       text-decoration: none;
     }
@@ -4971,7 +4971,6 @@ div#driver-page-overlay {
   &:focus, &:active {
     border: 1px solid var(--indigo9) !important;
     background-color: var(--indigo2) !important;
-    box-shadow: 0px 0px 0px 1px #c6d4f9 !important;
   }
 }
 
@@ -5738,7 +5737,8 @@ div#driver-page-overlay {
   display: flex;
   flex-direction: column;
   justify-content: left;
-  overflow: hidden !important;
+  // visible so the button focus outline isn't clipped by this container
+  overflow: visible !important;
 }
 
 .group-button {
@@ -5813,7 +5813,9 @@ div#driver-page-overlay {
 
 //download button in pdf widget
 .download-icon-outer-wrapper:hover {
-  background-color: #e6e6e6 !important;
+  // Theme token, not a hardcoded light gray: #e6e6e6 under the dark theme's
+  // light text made the hovered button unreadable in dark mode.
+  background-color: var(--cc-surface3-surface) !important;
 }
 
 .pdf-document {
@@ -9232,7 +9234,22 @@ tbody {
 }
 
 .react-tooltip {
-  font-size: 0.765625rem !important;
+  font-size: var(--app-builder-small-font-size, 0.765625rem) !important;
+}
+
+// A widget renders a customer's app, so ToolJet's chrome variables stop at it: unset, every shared rule
+// falls back to its own value and the canvas, widget modals and widget overlays match the Viewer.
+// Widget overlays (react-bootstrap Tooltip/Popover, react-tooltip) must carry .tj-widget-overlay.
+.main-editor-canvas,
+.tj-modal-widget-content,
+.tj-widget-overlay {
+  --app-builder-font-family: initial;
+  --app-builder-small-font-size: initial;
+  --editor-text-accent: initial;
+  --editor-text-success: initial;
+  --editor-text-danger: initial;
+  --editor-danger-fill: initial;
+  --editor-danger-fill-hover: initial;
 }
 
 .tooltip {
@@ -9451,6 +9468,20 @@ tbody {
     border-bottom: none;
   }
 }
+
+.layout-header .tj-dashboard-header-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background-color: var(--page-weak);
+  padding-left: 40px;
+  border-bottom: 1px solid var(--border-weak);
+
+  @media only screen and (max-width: 768px) {
+    border-bottom: none;
+  }
+}
+
 
 .dashboard-breadcrumb-header-name:hover {
   text-decoration: none !important;
@@ -12656,6 +12687,12 @@ tbody {
     color: var(--slate12);
     border-bottom: 1px solid var(--slate5);
   }
+
+  // Long unbroken names (e.g. "Delete <folder name>") must wrap instead of overflowing the modal.
+  .modal-title {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
 }
 
 .gitsync-modal-body {
@@ -13528,6 +13565,10 @@ tbody {
 }
 
 .shareable-link-container {
+  .label-info {
+    color: var(--text-placeholder);
+  }
+
   .copy-container {
     width: 0px;
     margin-right: -12px;
@@ -15197,6 +15238,12 @@ textarea.tj-text-input-widget {
   opacity: 1;
 }
 
+// keeps the field actions (e.g. a cog) visible while their popover or keyboard focus is inside
+.fx-button-container.show-on-focus-within:focus-within,
+.fx-button-container.show-on-focus-within:has([data-state='open']) {
+  opacity: 1;
+}
+
 .add-new-group-modal {
   .modal-title {
     display: flex;
@@ -15894,8 +15941,20 @@ fieldset:disabled {
     border-bottom-right-radius: 10px;
   }
 
+  // When the time panel sits beside a (taller) calendar, stretch the wrapper
+  // chain so the divider border-left spans the popup's full height instead of
+  // stopping at the time columns.
+  .react-datepicker-time__input-container,
+  .react-datepicker-time__input {
+    height: 100%;
+  }
+
+  .react-datepicker__input-time-container .custom-time-input {
+    height: 100%;
+  }
+
   .time-header {
-    width: 62px;
+    width: 68px;
     height: 35px;
     padding: 8px 6px 7px 6px;
     justify-content: center;
@@ -15912,14 +15971,27 @@ fieldset:disabled {
     padding-bottom: 12px;
   }
 
+  // Wraps each scroll column so the custom scrollbar can sit on its right
+  // edge; item sizing stays original, but the column is 6px wider than the
+  // items + margins (68 vs 62) so the 12px scrollbar strip never overlaps the
+  // numbers.
+  .time-colwrap {
+    position: relative;
+    width: 68px;
+  }
+
   .time-col {
     margin-top: 5px;
     overflow-y: auto;
     overflow-x: hidden;
     scrollbar-width: none;
     height: 265px;
-    width: 62px;
+    width: 68px;
     color: var(--cc-primary-text) !important;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
   }
 
   .selected-time {
@@ -15937,6 +16009,41 @@ fieldset:disabled {
     margin: 2px 6px;
     font-size: 11px;
     cursor: pointer;
+  }
+
+  // Custom overlay scrollbar: 7px left-aligned thumb inside a 12px strip on
+  // the column's right edge (same placement in every column). Hidden at rest;
+  // visible while scrolling (1s linger), while the mouse is over the right
+  // edge, and while dragging.
+  .time-scrollbar {
+    position: absolute;
+    top: 5px; // below .time-col's top margin
+    bottom: 0;
+    right: 0;
+    width: 12px;
+  }
+
+  .time-scrollbar-thumb {
+    position: absolute;
+    left: 2px;
+    width: 7px;
+    border-radius: 999px;
+    background: var(--borders-disabled-on-white, #e4e7eb);
+    opacity: 0;
+    transition: opacity 0.25s;
+    touch-action: none;
+  }
+
+  .time-scrollbar.scrolling .time-scrollbar-thumb,
+  .time-scrollbar.dragging .time-scrollbar-thumb,
+  .time-scrollbar:hover .time-scrollbar-thumb {
+    opacity: 1;
+  }
+
+  @media (hover: none) {
+    .time-scrollbar-thumb {
+      opacity: 1;
+    }
   }
 
   .time-item:hover {
@@ -17523,19 +17630,7 @@ section.ai-message-prompt-input-wrapper {
   color: #6a727c;
 }
 
-.app-export-btn {
-  background-color: #ffffff;
-  border: 1px solid var(--Border-default, #ccd1d5);
-  box-shadow: 0px 1px 0px 0px var(--Dropshadow000);
-}
-
 .dark-theme {
-  .app-export-btn {
-    background-color: #313b46;
-    color: #ffffff;
-    border: 1px solid transparent;
-  }
-
   .canvas-styles-header {
     background-color: #212325;
     color: #ffffff;

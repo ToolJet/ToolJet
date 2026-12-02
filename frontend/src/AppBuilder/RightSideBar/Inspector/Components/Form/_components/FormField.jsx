@@ -130,6 +130,7 @@ export const FormField = ({ field, onDelete, activeMenu, onMenuToggle, onSave })
           className={`field-item tw-flex tw-items-center tw-justify-between tw-gap-2 hover:tw-cursor-pointer ${
             (fieldData.name === activeMenu || showPopover) && 'selected'
           }`}
+          data-list-item-id={String(field.componentId ?? '')}
         >
           <div className="tw-flex tw-items-center tw-gap-[6px] tw-flex-1" style={{ width: 'calc(100% - 100px)' }}>
             <div className="field-icon tw-w-6 tw-h-6 tw-flex tw-items-center tw-justify-center tw-rounded tw-bg-gray-100">
@@ -156,6 +157,7 @@ export const FormField = ({ field, onDelete, activeMenu, onMenuToggle, onSave })
             <Button
               iconOnly
               leadingIcon="morevertical"
+              aria-label="Field options"
               variant="ghost"
               size="default"
               className="tw-opacity-0 group-hover:tw-opacity-100 more-btn"

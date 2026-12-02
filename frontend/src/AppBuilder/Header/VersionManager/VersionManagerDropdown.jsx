@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
 import { Overlay, Popover } from 'react-bootstrap';
+import { openPanelHeaderRects, panelHeaderClearance } from './panelHeaderClearance';
 import { ButtonSolid } from '@/_ui/AppButton/AppButton';
 import SolidIcon from '@/_ui/Icon/SolidIcons';
 import { shallow } from 'zustand/shallow';
@@ -12,6 +13,7 @@ import VersionDropdownItem from './VersionDropdownItem';
 import CreateDraftButton from './CreateDraftButton';
 import VersionItemSkeleton from './VersionItemSkeleton';
 import { CreateVersionModal, CreateDraftVersionModal, EditVersionModal } from '.';
+import NestedWorkflowPinsBlockedDialog from '../NestedWorkflowPinsBlockedDialog';
 import { ConfirmDialog } from '@/_components';
 import { ToolTip } from '@/_components/ToolTip';
 import { Button } from '@/components/ui/Button/Button';
@@ -23,6 +25,12 @@ import useStore from '@/AppBuilder/_stores/store';
 import { useModuleContext } from '@/AppBuilder/_contexts/ModuleContext';
 import { EnvironmentSwitcher } from '@/modules/Appbuilder/components';
 import './style.scss';
+
+// Enough rows to fill the fixed-height list body while versions load.
+const VERSION_SKELETON_COUNT = 3;
+// Fast fetches finish before this, so the list crossfades straight to new content
+// instead of flashing a skeleton for a few frames.
+const SKELETON_DELAY_MS = 150;
 
 const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
   const { moduleId } = useModuleContext();
@@ -41,6 +49,7 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
     developmentVersions,
     setSelectedVersion,
     fetchDevelopmentVersions,
+    isAiBuildingApp,
   } = useStore(
     (state) => ({
       appId: state.appId ?? state.appStore.modules[moduleId]?.app?.appId,
@@ -56,6 +65,7 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
       developmentVersions: state.developmentVersions,
       fetchDevelopmentVersions: state.fetchDevelopmentVersions,
       setSelectedVersion: state.setSelectedVersion,
+      isAiBuildingApp: state.ai?.isLoading ?? false,
     }),
     shallow
   );
@@ -73,6 +83,8 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
     setSelectedEnvironmentFilter,
     fetchVersionsForEnvironment,
     refreshVersions,
+    pinsBlocked,
+    setPinsBlocked,
   } = useVersionManagerStore();
 
   const { currentBranch, pullApp: pullAppAction } = useWorkspaceBranchesStore(
@@ -81,7 +93,12 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
   );
   const isMultiBranchingEnabled = useWorkspaceBranchesStore((state) => state.isMultiBranchingEnabled);
 
-  const appCoRelationId = useStore((state) => state.appStore.modules[moduleId]?.app?.co_relation_id, shallow);
+  // Same shape as appId above — the workflow editor renders outside ModuleProvider, so the
+  // module read is undefined there.
+  const appCoRelationId = useStore(
+    (state) => state.appCoRelationId ?? state.appStore.modules[moduleId]?.app?.co_relation_id,
+    shallow
+  );
 
   const { isGitSyncEnabled } = useGitSyncConfig();
   const [showCreateDraftModal, setShowCreateDraftModal] = useState(false);
@@ -95,6 +112,21 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
   const [gitVersionStatus, setGitVersionStatus] = useState(new Map());
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isPullingVersion, setIsPullingVersion] = useState(null);
+  // -1 / 1 when the user moves left / right across environment tabs; drives the list's enter slide.
+  const [slideDirection, setSlideDirection] = useState(0);
+  const [showSkeleton, setShowSkeleton] = useState(false);
+
+  useEffect(() => {
+    if (!loading) {
+      setShowSkeleton(false);
+      return;
+    }
+    const timer = setTimeout(() => setShowSkeleton(true), SKELETON_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [loading]);
+
+  const viewedEnvironment = selectedEnvironmentFilter || currentEnvironment;
+  const viewedEnvironmentIndex = environments?.findIndex((env) => env.id === viewedEnvironment?.id) ?? -1;
 
   // Sync selectedEnvironmentFilter with global currentEnvironment whenever it changes.
   // Also refresh the version list immediately so VersionActionButtons reflect the new
@@ -194,6 +226,7 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
   const handleToggleDropdown = () => {
     if (isPullingVersion) return;
     if (!isDropdownOpen) {
+      setSlideDirection(0);
       setSearchQuery('');
       // Reset environment filter to global currentEnvironment when opening
       // This ensures the dropdown always starts at the current global environment
@@ -205,6 +238,8 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
   };
 
   const handleEnvironmentChange = (env) => {
+    const nextIndex = environments?.findIndex((e) => e.id === env.id) ?? -1;
+    setSlideDirection(Math.sign(nextIndex - viewedEnvironmentIndex));
     // Close any open menus when switching environments
     setOpenMenuVersionId(null);
     // Update local filter and lazy load versions for the selected environment
@@ -461,6 +496,22 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
     setDeleteVersion({ versionId: '', versionName: '', isSynced: true, showModal: false });
   };
 
+  // An AI build writes to the version it started on. The pill is disabled while it runs, but a menu (or a
+  // dialog opened from it) that was already open would still let the user create, rename, promote or delete
+  // versions under the agent, so close them when a build starts.
+  useEffect(() => {
+    if (!isAiBuildingApp) return;
+    if (useVersionManagerStore.getState().isDropdownOpen) closeDropdown();
+    setOpenMenuVersionId(null);
+    setShowCreateDraftModal(false);
+    setShowPromoteModal(false);
+    setVersionToPromote(null);
+    setShowEditVersionModal(false);
+    setVersionToEdit(null);
+    resetDeleteModal();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAiBuildingApp]);
+
   const confirmDeleteVersion = () => {
     if (!deleteVersion.versionId) return;
     const deletingToast = toast.loading('Deleting version...');
@@ -492,6 +543,35 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
   // Count only actual versions, not sub-branches
   const versionOnlyCount = versions.filter((v) => v.versionType === 'version').length;
 
+  const renderVersionItems = () =>
+    mergedVersions.map((version) => {
+      const isViewingCurrentEnvironment = selectedEnvironmentFilter?.id === currentEnvironment?.id;
+      const isVersionSelected = version.id === currentVersionId && isViewingCurrentEnvironment;
+
+      return (
+        <VersionDropdownItem
+          key={version.id}
+          version={version}
+          isSelected={isVersionSelected}
+          isViewingCurrentEnvironment={isViewingCurrentEnvironment}
+          currentEnvironment={viewedEnvironment}
+          environments={environments}
+          onSelect={() => handleVersionSelect(version)}
+          onPromote={() => handlePromoteDraft(version)}
+          onCreateVersion={() => handleCreateVersion(version)}
+          onEdit={(v) => handleEditVersion(v)}
+          onDelete={(v) => openDeleteModal(v)}
+          appId={appId}
+          darkMode={darkMode}
+          openMenuVersionId={openMenuVersionId}
+          setOpenMenuVersionId={setOpenMenuVersionId}
+          gitStatus={gitVersionStatus.get(version.name)}
+          onPull={(v, gs) => handlePullVersion(v, gs)}
+          isPulling={isPullingVersion === version.name}
+        />
+      );
+    });
+
   const renderPopover = (overlayProps) => (
     <Popover
       id="version-manager-popover"
@@ -500,7 +580,9 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
       {...overlayProps}
       style={{
         ...overlayProps?.style,
-        minWidth: '350px',
+        // Fixed width so tabs with wider version actions don't make the popover jump.
+        width: '360px',
+        maxWidth: 'calc(100vw - 16px)',
         borderRadius: '8px',
         border: '1px solid var(--border-weak)',
         boxShadow: '0px 0px 1px var(--interactive-default), 0px 1px 1px var(--interactive-hover)',
@@ -544,10 +626,13 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
         )}
 
         {/* Divider */}
-        <div style={{ height: '1px', backgroundColor: 'var(--border-weak)' }} />
+        {isGitSyncEnabled && <div style={{ height: '1px', backgroundColor: 'var(--border-weak)' }} />}
 
-        {/* Environment Toggle */}
-        <div>
+        {/* Environment Toggle — index/count feed the sliding selection indicator */}
+        <div
+          className={cx({ 'environment-toggle-host--animated': viewedEnvironmentIndex >= 0 })}
+          style={{ '--env-index': viewedEnvironmentIndex, '--env-count': environments?.length || 1 }}
+        >
           <EnvironmentSwitcher
             environments={environments}
             selectedEnvironment={selectedEnvironmentFilter || currentEnvironment}
@@ -556,72 +641,42 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
           />
         </div>
 
-        {/* Search Field - Only show if more than 5 versions */}
-        {versionOnlyCount > 5 && (
-          <div>
-            <VersionSearchField value={searchQuery} onChange={handleSearchChange} />
+        {/* Body fits its rows, between three rows and 264px (style.scss). */}
+        <div className="version-manager-body">
+          {/* Search Field - Only show if more than 5 versions */}
+          {versionOnlyCount > 5 && <VersionSearchField value={searchQuery} onChange={handleSearchChange} />}
+
+          {/* Versions List - Scrollable */}
+          <div className="versions-list">
+            {loading && showSkeleton ? (
+              <div className="versions-list__skeleton" aria-busy="true">
+                {Array.from({ length: VERSION_SKELETON_COUNT }, (_, index) => (
+                  <VersionItemSkeleton key={index} />
+                ))}
+              </div>
+            ) : loading ? (
+              // Brief window before the skeleton: keep the previous rows, dimmed, so the swap is a crossfade.
+              <div className="versions-list__items versions-list__items--stale" key="stale" aria-busy="true">
+                {renderVersionItems()}
+              </div>
+            ) : mergedVersions.length === 0 ? (
+              <div className="versions-list__empty" key={`empty-${viewedEnvironment?.id}`}>
+                {searchQuery
+                  ? 'No versions found'
+                  : gitVersionStatus.size === 0 && isGitSyncEnabled
+                    ? 'No versions available — click Refresh to check git'
+                    : 'No versions available'}
+              </div>
+            ) : (
+              <div
+                className="versions-list__items"
+                key={viewedEnvironment?.id}
+                style={{ '--enter-offset': `${slideDirection * 12}px` }}
+              >
+                {renderVersionItems()}
+              </div>
+            )}
           </div>
-        )}
-
-        {/* Versions List - Scrollable */}
-        <div
-          className="versions-list"
-          style={{
-            maxHeight: '320px',
-            overflowY: 'auto',
-            padding: '8px',
-          }}
-        >
-          {loading ? (
-            // Skeleton loaders
-            <>
-              <VersionItemSkeleton />
-              <VersionItemSkeleton />
-              <VersionItemSkeleton />
-            </>
-          ) : mergedVersions.length === 0 ? (
-            <div
-              className="d-flex align-items-center justify-content-center tj-text-sm"
-              style={{
-                padding: '24px 12px',
-                color: 'var(--text-secondary)',
-              }}
-            >
-              {searchQuery
-                ? 'No versions found'
-                : gitVersionStatus.size === 0 && isGitSyncEnabled
-                  ? 'No versions available — click Refresh to check git'
-                  : 'No versions available'}
-            </div>
-          ) : (
-            mergedVersions.map((version) => {
-              const isViewingCurrentEnvironment = selectedEnvironmentFilter?.id === currentEnvironment?.id;
-              const isVersionSelected = version.id === currentVersionId && isViewingCurrentEnvironment;
-
-              return (
-                <VersionDropdownItem
-                  key={version.id}
-                  version={version}
-                  isSelected={isVersionSelected}
-                  isViewingCurrentEnvironment={isViewingCurrentEnvironment}
-                  currentEnvironment={selectedEnvironmentFilter || currentEnvironment}
-                  environments={environments}
-                  onSelect={() => handleVersionSelect(version)}
-                  onPromote={() => handlePromoteDraft(version)}
-                  onCreateVersion={() => handleCreateVersion(version)}
-                  onEdit={(v) => handleEditVersion(v)}
-                  onDelete={(v) => openDeleteModal(v)}
-                  appId={appId}
-                  darkMode={darkMode}
-                  openMenuVersionId={openMenuVersionId}
-                  setOpenMenuVersionId={setOpenMenuVersionId}
-                  gitStatus={gitVersionStatus.get(version.name)}
-                  onPull={(v, gs) => handlePullVersion(v, gs)}
-                  isPulling={isPullingVersion === version.name}
-                />
-              );
-            })
-          )}
         </div>
 
         {/* Divider */}
@@ -638,6 +693,14 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
       </Popover.Body>
     </Popover>
   );
+
+  // Feature branches have no version lifecycle. Guarded here rather than in EditorHeader so
+  // the workflow header is covered too.
+  const isOnFeatureBranch =
+    selectedVersion?.versionType === 'branch' ||
+    selectedVersion?.version_type === 'branch' ||
+    !!(currentBranch && !currentBranch.is_default && !currentBranch.isDefault);
+  if (isOnFeatureBranch) return null;
 
   return (
     <>
@@ -657,7 +720,11 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
         target={buttonRef.current}
         placement="bottom-end"
         rootClose
-        onHide={() => {
+        onHide={(event) => {
+          // Promote and Release open their dialogs from inside this menu, and those dialogs (and any
+          // full-screen view opened from them) render outside it. A click in them is not a click
+          // away from the menu; closing here would take the open dialog with it.
+          if (event?.target?.closest?.('.modal, [data-editor-overlay]')) return;
           if (!isPullingVersion) closeDropdown();
         }}
         popperConfig={{
@@ -678,7 +745,11 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
             {
               name: 'offset',
               options: {
-                offset: [0, 4],
+                // Below any open panel's header it would cover (the Inspector's close button), else just under the button.
+                offset: ({ popper }) => [
+                  0,
+                  4 + panelHeaderClearance(buttonRef.current?.getBoundingClientRect(), popper, openPanelHeaderRects()),
+                ],
               },
             },
           ],
@@ -817,6 +888,7 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
           </div>,
           document.body
         )}
+      <NestedWorkflowPinsBlockedDialog blocked={pinsBlocked} onClose={() => setPinsBlocked(null)} />
     </>
   );
 };

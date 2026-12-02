@@ -1,15 +1,20 @@
-import React, { useContext, useMemo, useState } from 'react';
+import { Button as RadixButton } from '@/components/ui/Button/Button';
+import React, { useMemo, useState } from 'react';
 import { NoCondition } from '../NoConditionUI';
 import './style.scss';
-import { ButtonSolid } from '@/_ui/AppButton/AppButton';
 import { isEmpty } from 'lodash';
 import { SelectBox } from './Select';
 import SolidIcon from '@/_ui/Icon/SolidIcons';
-import { TooljetDatabaseContext } from '@/TooljetDatabase/index';
+import { useToolJetDbOperationsContext } from '../ToolJetDbOperationsContext';
 import { v4 as uuidv4 } from 'uuid';
 import { Confirm } from '@/AppBuilder/Viewer/Confirm';
 import { toast } from 'react-hot-toast';
 import { ToolTip } from '@/_components';
+import { resolveColumnDisplayName, columnIdOf } from '../util';
+
+// group_by entries are either a bare column-name string (legacy, no id) or { column, columnId }.
+const groupByEntryName = (entry) => (typeof entry === 'string' ? entry : entry?.column);
+const groupByEntryColumnId = (entry) => (typeof entry === 'string' ? undefined : entry?.columnId);
 export const AggregateFilter = ({ darkMode, operation = '' }) => {
   const {
     columns,
@@ -22,7 +27,7 @@ export const AggregateFilter = ({ darkMode, operation = '' }) => {
     joinOptions,
     tableInfo,
     findTableDetails,
-  } = useContext(TooljetDatabaseContext);
+  } = useToolJetDbOperationsContext();
   const operationDetails = useMemo(() => {
     switch (operation) {
       case 'listRows':
@@ -85,6 +90,7 @@ export const AggregateFilter = ({ darkMode, operation = '' }) => {
       ...currentAggregates[key],
       [optionToUpdate]: value,
       ...(tableIdExist && { table_id: selectedValue.tableId }),
+      ...(optionToUpdate === 'column' && { columnId: columnIdOf(selectedValue) }),
     };
     const updatedAggregates = {
       ...currentAggregates,
@@ -188,11 +194,10 @@ export const AggregateFilter = ({ darkMode, operation = '' }) => {
   const handleGroupByChange = (selectedTableId, value) => {
     const currentGroupBy = { ...(operationDetails?.group_by || {}) };
     const validValueData = value?.reduce((acc, val) => {
-      if (typeof val === 'object' && !acc.some((option) => option === val.value)) {
-        acc.push(val.value);
-      } else if (typeof val !== 'object' && !acc.some((option) => option === val.value)) {
-        acc.push(val);
-      }
+      const name = typeof val === 'object' ? val.value : val;
+      if (acc.some((entry) => groupByEntryName(entry) === name)) return acc;
+      const columnId = typeof val === 'object' ? columnIdOf(val) : undefined;
+      acc.push(columnId ? { column: name, columnId } : name);
       return acc;
     }, []);
     const updatedGroupBy = {
@@ -207,6 +212,7 @@ export const AggregateFilter = ({ darkMode, operation = '' }) => {
       return {
         label: column.accessor,
         value: column.accessor,
+        columnId: column.column_id,
       };
     });
   }, [columns]);
@@ -260,6 +266,7 @@ export const AggregateFilter = ({ darkMode, operation = '' }) => {
               value: columns.Header + '-' + tableId,
               tableId: tableId,
               tableName: tableDetails?.table_name,
+              columnId: columns?.column_id,
             })) || [],
         };
         tableList.push(tableDetailsForDropDown);
@@ -273,6 +280,7 @@ export const AggregateFilter = ({ darkMode, operation = '' }) => {
     return tableInfo?.[tableDetails?.table_name]?.map((columns) => ({
       label: columns.Header,
       value: columns.Header,
+      columnId: columns.column_id,
     }));
   };
 
@@ -289,8 +297,10 @@ export const AggregateFilter = ({ darkMode, operation = '' }) => {
     },
   ];
 
-  const getJoinTableOption = (value, tableId) => {
-    const valueToFilter = `${value}-${tableId}`;
+  const getJoinTableOption = (value, tableId, columnId) => {
+    const tableDetails = findTableDetails(tableId);
+    const resolvedValue = resolveColumnDisplayName(tableInfo[tableDetails?.table_name], value, columnId, 'Header');
+    const valueToFilter = `${resolvedValue}-${tableId}`;
     let foundOption = null; // Use a variable to store the found option
 
     tableListOptions?.forEach((singleOption) => {
@@ -311,31 +321,37 @@ export const AggregateFilter = ({ darkMode, operation = '' }) => {
     return foundOption || {};
   };
 
-  const getListRowsOption = (value) => {
-    const option = columnAccessorsOptions?.find((option) => option?.value === value);
+  const getListRowsOption = (value, columnId) => {
+    const resolvedValue = resolveColumnDisplayName(columns, value, columnId);
+    const option = columnAccessorsOptions?.find((option) => option?.value === resolvedValue);
     return option || {};
   };
 
-  const constructAggregateValue = (value, operation, option, tableId = '') => {
+  const constructAggregateValue = (value, operation, option, tableId = '', columnId) => {
     if (option === 'aggFx') {
       const option = aggFxOptions.find((option) => option?.value === value);
       return option || {};
     }
     if (option === 'column') {
       if (operation === 'joinTable') {
-        return getJoinTableOption(value, tableId);
+        return getJoinTableOption(value, tableId, columnId);
       } else if (operation === 'listRows') {
-        return getListRowsOption(value);
+        return getListRowsOption(value, columnId);
       }
     }
   };
 
-  const constructGroupByValue = (value) => {
+  const constructGroupByValue = (value, tableColumns) => {
     return (
-      value?.map((val) => {
+      value?.map((entry) => {
+        const resolvedName = resolveColumnDisplayName(
+          tableColumns,
+          groupByEntryName(entry),
+          groupByEntryColumnId(entry)
+        );
         return {
-          label: val,
-          value: val,
+          label: resolvedName,
+          value: resolvedName,
         };
       }) || []
     );
@@ -395,9 +411,16 @@ export const AggregateFilter = ({ darkMode, operation = '' }) => {
                               aggregateDetails.column,
                               'joinTable',
                               'column',
-                              aggregateDetails?.table_id
+                              aggregateDetails?.table_id,
+                              aggregateDetails?.columnId
                             )
-                          : constructAggregateValue(aggregateDetails.column, 'listRows', 'column')
+                          : constructAggregateValue(
+                              aggregateDetails.column,
+                              'listRows',
+                              'column',
+                              '',
+                              aggregateDetails?.columnId
+                            )
                       }
                       options={operation === 'joinTable' ? tableListOptions : columnAccessorsOptions}
                       handleChange={(value) => handleAggregateOptionChange(aggregateKey, value, 'column')}
@@ -433,23 +456,19 @@ export const AggregateFilter = ({ darkMode, operation = '' }) => {
               );
             })}
 
-          <ButtonSolid
-            variant="ghostBlue"
-            size="sm"
+          <RadixButton
+            isLucid
+            size="medium"
+            variant="outline"
+            leadingIcon="plus"
             onClick={() => {
               addNewAggregateOption();
             }}
             className={`d-flex justify-content-start width-fit-content`}
             data-cy="tooljetdb-aggregate-add-condition-button"
           >
-            <svg width="11" height="11" viewBox="0 0 11 11" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path
-                d="M5.34554 10.0207C5.15665 10.0207 4.99832 9.95678 4.87054 9.829C4.74276 9.70123 4.67887 9.54289 4.67887 9.354V5.854H1.17887C0.989985 5.854 0.831651 5.79011 0.703874 5.66234C0.576096 5.53456 0.512207 5.37623 0.512207 5.18734C0.512207 4.99845 0.576096 4.84012 0.703874 4.71234C0.831651 4.58456 0.989985 4.52067 1.17887 4.52067H4.67887V1.02067C4.67887 0.831782 4.74276 0.673448 4.87054 0.54567C4.99832 0.417893 5.15665 0.354004 5.34554 0.354004C5.53443 0.354004 5.69276 0.417893 5.82054 0.54567C5.94832 0.673448 6.01221 0.831782 6.01221 1.02067V4.52067H9.51221C9.7011 4.52067 9.85943 4.58456 9.98721 4.71234C10.115 4.84012 10.1789 4.99845 10.1789 5.18734C10.1789 5.37623 10.115 5.53456 9.98721 5.66234C9.85943 5.79011 9.7011 5.854 9.51221 5.854H6.01221V9.354C6.01221 9.54289 5.94832 9.70123 5.82054 9.829C5.69276 9.95678 5.53443 10.0207 5.34554 10.0207Z"
-                fill="#466BF2"
-              />
-            </svg>
-            &nbsp;Add Condition
-          </ButtonSolid>
+            Add Condition
+          </RadixButton>
         </div>
       </div>
       <div className="d-flex wf-block" style={{ marginBottom: '1.5rem' }}>
@@ -463,7 +482,7 @@ export const AggregateFilter = ({ darkMode, operation = '' }) => {
               <SelectBox
                 width="100%"
                 height="32"
-                value={constructGroupByValue(operationDetails?.group_by?.[selectedTableId])}
+                value={constructGroupByValue(operationDetails?.group_by?.[selectedTableId], columns)}
                 options={columnAccessorsOptions}
                 placeholder={`Select column(s) to group by`}
                 isMulti={true}
@@ -494,7 +513,10 @@ export const AggregateFilter = ({ darkMode, operation = '' }) => {
                   <SelectBox
                     width="100%"
                     height="32"
-                    value={constructGroupByValue(operationDetails?.group_by?.[selectedTableId])}
+                    value={constructGroupByValue(
+                      operationDetails?.group_by?.[selectedTableId],
+                      tableInfo[findTableDetails(selectedTableId)?.table_name]
+                    )}
                     options={getColumnsDetails(selectedTableId)}
                     placeholder={`Select column(s) to group by`}
                     isMulti={true}
@@ -531,7 +553,10 @@ export const AggregateFilter = ({ darkMode, operation = '' }) => {
                         <SelectBox
                           width="100%"
                           height="32"
-                          value={constructGroupByValue(operationDetails?.group_by?.[table.table])}
+                          value={constructGroupByValue(
+                            operationDetails?.group_by?.[table.table],
+                            tableInfo[findTableDetails(table.table)?.table_name]
+                          )}
                           options={getColumnsDetails(table.table)}
                           placeholder={`Select column(s) to group by`}
                           isMulti={true}

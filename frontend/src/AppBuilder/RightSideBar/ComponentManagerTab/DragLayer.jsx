@@ -9,13 +9,13 @@ import { useModuleContext } from '@/AppBuilder/_contexts/ModuleContext';
 import { noop } from 'lodash';
 import { useGridStore } from '@/_stores/gridStore';
 import { useCanvasDropHandler } from '@/AppBuilder/AppCanvas/Hooks/useCanvasDropHandler';
+import {
+  findNewParentIdFromMousePosition,
+  handleDeactivateTargets,
+  hideGridLines,
+} from '@/AppBuilder/AppCanvas/Grid/gridUtils';
 
 export const DragLayer = ({ index, component, isModuleTab = false, disabled = false }) => {
-  const [isRightSidebarOpen, toggleRightSidebar] = useStore(
-    (state) => [state.isRightSidebarOpen, state.toggleRightSidebar],
-    shallow
-  );
-  const isRightSidebarPinned = useStore((state) => state.isRightSidebarPinned);
   const { isModuleEditor } = useModuleContext();
   const setShowModuleBorder = useStore((state) => state.setShowModuleBorder, shallow) || noop;
   const { handleDrop } = useCanvasDropHandler() || noop;
@@ -26,8 +26,25 @@ export const DragLayer = ({ index, component, isModuleTab = false, disabled = fa
       item: { componentType: component.component, component },
       collect: (monitor) => ({ isDragging: monitor.isDragging() }),
       end: (item, monitor) => {
-        const currentDragCanvasId = useGridStore.getState().currentDragCanvasId;
-        handleDrop(item, currentDragCanvasId);
+        // Released over the component panel: the drag is cancelled. The panel stays open during a drag
+        // (closing it unmounts this drag source and the drop never lands) and it overlays the canvas,
+        // so the position lookup below would find the canvas underneath and add the component.
+        const releasedAt = monitor.getClientOffset();
+        if (releasedAt && document.elementFromPoint(releasedAt.x, releasedAt.y)?.closest('.editor-sidebar')) {
+          handleDeactivateTargets();
+          hideGridLines();
+          setShowModuleBorder(false);
+          return;
+        }
+        // hover on the target sets currentDragCanvasId, but hover only fires on a
+        // dragover - if the drop happens before one ever fires (e.g. release right
+        // after entering the canvas with no further movement), that state is stale
+        // or null. Recompute from the actual drop position as the source of truth.
+        const clientOffset = monitor.getClientOffset();
+        const canvasId = clientOffset
+          ? findNewParentIdFromMousePosition(clientOffset.x, clientOffset.y)
+          : useGridStore.getState().currentDragCanvasId;
+        handleDrop(item, canvasId ?? useGridStore.getState().currentDragCanvasId);
       },
     }),
     [component.component, component.moduleId]
@@ -38,20 +55,16 @@ export const DragLayer = ({ index, component, isModuleTab = false, disabled = fa
   }, []);
 
   useEffect(() => {
-    if (isDragging && !isModuleEditor) {
-      if (!isRightSidebarPinned) {
-        toggleRightSidebar(!isRightSidebarOpen);
-      }
-      setShowModuleBorder(true);
-    }
-  }, [isDragging, setShowModuleBorder, isModuleEditor, toggleRightSidebar]);
+    // The right panel stays as it is during a drag; the drop opens it on what landed.
+    if (isDragging && !isModuleEditor) setShowModuleBorder(true);
+  }, [isDragging, setShowModuleBorder, isModuleEditor]);
 
   return (
     <>
       <div
         ref={disabled ? undefined : drag}
         className={`draggable-box${disabled ? ' disabled' : ''}`}
-        style={{ height: '100%', width: isModuleTab && '100%' }}
+        style={{ height: '100%' }}
       >
         {isModuleTab ? (
           <ModuleWidgetBox index={index} module={component} />

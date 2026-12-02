@@ -19,8 +19,7 @@ import FxButton from '../CodeBuilder/Elements/FxButton';
 import cx from 'classnames';
 import { DynamicFxTypeRenderer } from './DynamicFxTypeRenderer';
 import { isInsideParent, resolveReferences } from './utils';
-import { okaidia } from '@uiw/codemirror-theme-okaidia';
-import { githubLight } from '@uiw/codemirror-theme-github';
+import { getCodeTheme } from './codeTheme';
 import { getAutocompletion, getSuggestionsForMultiLine } from './autocompleteExtensionConfig';
 import ErrorBoundary from '@/_ui/ErrorBoundary';
 import CodeHinter from './CodeHinter';
@@ -37,6 +36,8 @@ import useWorkflowStore from '@/_stores/workflowStore';
 import { TableColumnContext } from '@/AppBuilder/RightSideBar/Inspector/Components/Table/ColumnManager/TableColumnContext';
 import { useStableCallback } from '@/AppBuilder/_hooks/useStableCallback';
 import { completionLabelTooltip } from './completionLabelTooltip';
+import { CHOICE_FIELDS, holdsExpression } from './heldExpression';
+import { codeSearchHighlight } from './codeSearchHighlight';
 
 // Hoisted to module scope so their identity never changes: anything fed into the
 // CodeMirror `extensions` prop must stay referentially stable, otherwise
@@ -233,7 +234,9 @@ const SingleLineCodeEditor = ({ componentName, fieldMeta = {}, componentId, modu
         paramName={paramName}
         isWorkspaceVariable={isWorkspaceVariable}
         errorStateActive={errorStateActive}
-        previewPlacement={restProps?.cyLabel === 'canvas-bg-colour' ? 'top' : 'left-start'}
+        previewPlacement={
+          restProps?.previewPlacement ?? (restProps?.cyLabel === 'canvas-bg-colour' ? 'top' : 'left-start')
+        }
         isPortalOpen={restProps?.portalProps?.isOpen}
         validationFn={validationFn}
         onAiSuggestionAccept={(newValue) => {
@@ -467,7 +470,7 @@ const EditorInput = ({
   };
 
   const darkMode = localStorage.getItem('darkMode') === 'true';
-  const theme = darkMode ? okaidia : githubLight;
+  const theme = getCodeTheme(darkMode);
 
   // when full screen editor is closed, show the preview box
   useEffect(() => {
@@ -502,8 +505,9 @@ const EditorInput = ({
             // rows. Enable wrapping so per-row selection rects
             // are generated.
             EditorView.lineWrapping,
+            codeSearchHighlight,
           ]
-        : [langExtension, tooltipExtension, EditorView.lineWrapping],
+        : [langExtension, tooltipExtension, EditorView.lineWrapping, codeSearchHighlight],
     [showSuggestions, langExtension, autoCompleteConfig, customTabKeymap]
   );
 
@@ -665,11 +669,23 @@ const DynamicEditorBridge = (props) => {
     iconVisibility,
     componentId,
   } = props;
+  const { fieldActions, ...propsForEditor } = props;
 
   const [forceCodeBox, setForceCodeBox] = React.useState(fxActive);
-  const codeShow = paramType === 'code' || forceCodeBox;
+  // A choice field whose stored value is an expression (not a literal such as {{true}} or {{'text'}}) shows it in code,
+  // even when fx is off or the field is a fixed choice: its control could only show what it resolves to, as if that
+  // were the choice made (a Button Variant bound to a slider said "Default" while the button was red). It stays in code
+  // while it is drawn, so editing it into a literal does not swap the editor away mid-edit; on a field with fx, turning
+  // fx off shows the control.
+  const heldExpression = CHOICE_FIELDS.includes(paramType) && holdsExpression(initialValue);
+  const [heldCode, setHeldCode] = React.useState(heldExpression);
+  const [controlChosen, setControlChosen] = React.useState(false);
+  if (heldExpression && !heldCode && !controlChosen) setHeldCode(true);
+  const codeShow = paramType === 'code' || forceCodeBox || heldCode;
   const HIDDEN_CODE_HINTER_LABELS = ['Table data', 'Column data', 'Text Format', 'Slider type'];
-  const { isFxNotRequired, newLine = false, section = '' } = fieldMeta;
+  const [segmentedFullRow, setSegmentedFullRow] = React.useState(false);
+  const { isFxNotRequired, newLine: explicitNewLine = false, section = '' } = fieldMeta;
+  const newLine = explicitNewLine || (paramType === 'switch' && segmentedFullRow);
   const isDeprecated = section === 'deprecated';
   const { t } = useTranslation();
   const replaceIdsWithName = useStore((state) => state.replaceIdsWithName, shallow);
@@ -719,12 +735,15 @@ const DynamicEditorBridge = (props) => {
           onPress={() => {
             if (codeShow) {
               setForceCodeBox(false);
+              setHeldCode(false);
+              setControlChosen(true);
               onFxPress(false);
               if (paramType === 'colorSwatches') {
                 onChange(modifiedValue);
               }
             } else {
               setForceCodeBox(true);
+              setControlChosen(false);
               onFxPress(true);
             }
           }}
@@ -776,6 +795,7 @@ const DynamicEditorBridge = (props) => {
           onFxPress(true);
         }}
         meta={fieldMeta}
+        onLayoutChange={setSegmentedFullRow}
         cyLabel={cyLabel}
         styleDefinition={styleDefinition}
         component={component}
@@ -788,11 +808,12 @@ const DynamicEditorBridge = (props) => {
   };
 
   return (
-    <div className={cx({ 'codeShow-active': codeShow }, 'wrapper-div-code-editor')}>
+    <div className={cx({ 'codeShow-active': codeShow }, 'wrapper-div-code-editor')} data-param={paramName}>
       <div className={cx('d-flex align-items-center justify-content-between code-flex-wrapper')}>
         {renderedLabel()}
         <div className={`${(paramType ?? 'code') === 'code' ? 'd-none' : ''} flex-grow-1`}>
           <div style={{ marginBottom: codeShow ? '0.5rem' : '0px' }} className={`d-flex align-items-center ${fxClass}`}>
+            {fieldActions && <div className="fx-button-container show-on-focus-within">{fieldActions}</div>}
             {renderFx()}
           </div>
         </div>
@@ -803,7 +824,7 @@ const DynamicEditorBridge = (props) => {
         <div className={`row custom-row`} style={{ display: codeShow ? 'flex' : 'none' }}>
           <div className={`col code-hinter-col`}>
             <div className="d-flex">
-              <SingleLineCodeEditor {...props} initialValue={modifiedValue} />
+              <SingleLineCodeEditor {...propsForEditor} initialValue={modifiedValue} />
             </div>
           </div>
         </div>

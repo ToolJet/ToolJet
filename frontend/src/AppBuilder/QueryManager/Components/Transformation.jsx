@@ -9,11 +9,12 @@ import CodeHinter from '@/AppBuilder/CodeEditor';
 import useStore from '@/AppBuilder/_stores/store';
 import { v4 as uuidv4 } from 'uuid';
 import { ToolTip } from '@/_components';
-import AITripleSparkles from '@/_ui/Icon/solidIcons/AITripleSparkles';
+import TooljetAi from '@/_ui/Icon/solidIcons/TooljetAI';
 import { Button as ButtonComponent } from '@/components/ui/Button/Button';
 import { useWriteQueryEntry } from '@/AppBuilder/QueryManager/_hooks/useWriteQueryEntry';
 import { AI_QUERY_SUPPORTED_KINDS } from '@/AppBuilder/QueryManager/constants';
 import { INLINE_AI_FEATURES_ENABLED } from '@/_helpers/constants';
+import { getQueryTypographyClassName } from '@/AppBuilder/panelLayout';
 
 const defaultValue = {
   javascript: `// write your code here
@@ -37,7 +38,11 @@ const labelPopoverContent = (darkMode, t) => (
         'Transformations can be enabled on queries to transform the query results. ToolJet allows you to transform the query results using two programming languages: JavaScript and Python'
       )}
       <br />
-      <a href="https://docs.tooljet.io/docs/tutorial/transformations" target="_blank" rel="noreferrer">
+      <a
+        href="https://docs.tooljet.com/docs/app-builder/connecting-with-data-sources/transforming-data"
+        target="_blank"
+        rel="noreferrer"
+      >
         {t('globals.readDocumentation', 'Read documentation')}
       </a>
       .
@@ -64,13 +69,14 @@ const WriteTransformationButton = () => {
           size="small"
           variant="ghost"
           iconOnly
+          aria-label="Write transformations"
           aria-selected={isPressed}
           className={isPressed ? '!tw-bg-button-outline-hover' : ''}
           onClick={openChat}
           disabled={shouldFreeze}
           data-cy="write-transformation-button"
         >
-          <AITripleSparkles width="14" height="14" />
+          <TooljetAi width="14" height="14" />
         </ButtonComponent>
       </span>
     </ToolTip>
@@ -174,7 +180,7 @@ export const Transformation = ({ changeOption, options, darkMode, queryId, rende
 
   return (
     <div className="field transformation-editor">
-      <div className="tw-flex tw-items-start">
+      <div data-param="enableTransformation" className="tw-flex tw-items-start">
         <CustomToggleSwitch
           isChecked={enableTransformation}
           toggleSwitchFunction={toggleEnableTransformation}
@@ -195,7 +201,7 @@ export const Transformation = ({ changeOption, options, darkMode, queryId, rende
             >
               <span
                 style={{ textDecoration: 'underline 2px dotted', textDecorationColor: 'var(--slate8)' }}
-                className="text-default"
+                className={`text-default ${getQueryTypographyClassName('label')}`}
                 data-cy="transformation-label"
               >
                 {t('editor.queryManager.transformation.enableTransformation', 'Enable transformation')}
@@ -204,7 +210,10 @@ export const Transformation = ({ changeOption, options, darkMode, queryId, rende
             {INLINE_AI_FEATURES_ENABLED && <WriteTransformationButton />}
           </div>
 
-          <p className="tw-text-text-placeholder tw-mb-0" data-cy="transformation-info">
+          <p
+            className={`tw-text-text-placeholder tw-mb-0 ${getQueryTypographyClassName('helper')}`}
+            data-cy="transformation-info"
+          >
             Run JavaScript or Python on the query result to reshape, filter, or reformat data.
           </p>
         </div>
@@ -215,7 +224,10 @@ export const Transformation = ({ changeOption, options, darkMode, queryId, rende
       <div className={`d-flex copilot-codehinter-wrap ${!enableTransformation && 'read-only-codehinter'}`}>
         <div className="col flex-grow-1">
           <div style={{ borderRadius: '6px', background: darkMode ? '#272822' : '#F8F9FA' }}>
-            <div className="py-3 px-3 d-flex justify-content-between copilot-section-header">
+            <div
+              data-param="transformationLanguage"
+              className="py-3 px-3 d-flex justify-content-between copilot-section-header"
+            >
               <Tab.Container
                 activeKey={lang}
                 onSelect={(value) => {

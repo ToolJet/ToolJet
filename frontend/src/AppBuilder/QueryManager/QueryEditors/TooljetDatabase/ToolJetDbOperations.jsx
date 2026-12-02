@@ -1,13 +1,13 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import cx from 'classnames';
 import { tooljetDatabaseService, authenticationService } from '@/_services';
-import { TooljetDatabaseContext } from '@/TooljetDatabase/index';
+import { ToolJetDbOperationsProvider } from './ToolJetDbOperationsContext';
 import { ListRows } from './ListRows';
 import { CreateRow } from './CreateRow';
 import { UpdateRows } from './UpdateRows';
 import { DeleteRows } from './DeleteRows';
 import { toast } from 'react-hot-toast';
-import { queryManagerSelectComponentStyle } from '@/_ui/Select/styles';
+import { querySelectStyle } from '@/_ui/Select/styles';
 import { useMounted } from '@/_hooks/use-mount';
 import { JoinTable } from './JoinTable';
 import { difference } from 'lodash';
@@ -17,11 +17,14 @@ import { useNavigate } from 'react-router-dom';
 import { deepClone } from '@/_helpers/utilities/utils.helpers';
 import { BulkUploadPrimaryKey } from './BulkUploadPrimaryKey';
 import BulkUpsertPrimaryKey from './BulkUpsertPrimaryKey';
-import { fetchEdition } from '@/modules/common/helpers/utils';
-import config from 'config';
+import { isSqlModeDisabled } from '@/TooljetDatabase/constants';
 
 import './styles.scss';
 import CodeHinter from '@/AppBuilder/CodeEditor';
+import QueryCodeLabel from '@/AppBuilder/QueryManager/Components/QueryCodeLabel';
+import Select from '@/_ui/Select';
+import { getTooljetDbModeControlPresentation, TOOLJET_DB_MODE_OPTIONS } from '@/AppBuilder/panelLayout';
+import useStore from '@/AppBuilder/_stores/store';
 
 const ToolJetDbOperations = ({
   optionchanged,
@@ -30,9 +33,11 @@ const ToolJetDbOperations = ({
   isHorizontalLayout,
   optionsChanged,
   renderCopilot,
+  environmentId,
+  surface,
 }) => {
   const computeSelectStyles = (darkMode, width) => {
-    return queryManagerSelectComponentStyle(darkMode, width);
+    return querySelectStyle(surface, darkMode, width);
   };
   const navigate = useNavigate();
   const { current_organization_id: organizationId } = authenticationService.currentSessionValue;
@@ -59,21 +64,6 @@ const ToolJetDbOperations = ({
   const [bulkUpsertPrimaryKey, setBulkUpsertPrimaryKey] = useState(() => options['bulk_upsert_with_primary_key'] || {});
 
   const skipJoinTableUpdateRef = useRef(false);
-
-  // Check if SQL mode should be disabled
-  const isSqlModeDisabled = () => {
-    // Check legacy environment variable for backward compatibility
-    if (window.public_config?.TJDB_SQL_MODE_DISABLE === 'true') {
-      return true;
-    }
-
-    const edition = fetchEdition(config);
-    if (edition === 'cloud') {
-      return true;
-    }
-
-    return false;
-  };
 
   const joinOptions = options['join_table']?.['joins'] || [
     { conditions: { conditionsList: [{ leftField: { table: selectedTableId } }] } },
@@ -248,7 +238,11 @@ const ToolJetDbOperations = ({
     if (mounted && columns.length > 0) {
       const primaryKeyColumn = columns.find((col) => col.isPrimaryKey);
       if (primaryKeyColumn?.accessor) {
-        setDeleteRowsOptions((prev) => ({ ...prev, order_column: primaryKeyColumn.accessor }));
+        setDeleteRowsOptions((prev) => ({
+          ...prev,
+          order_column: primaryKeyColumn.accessor,
+          order_column_id: primaryKeyColumn.column_id,
+        }));
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -295,19 +289,19 @@ const ToolJetDbOperations = ({
     setBulkUpsertPrimaryKey((prev) => ({ ...prev, rows: value }));
   };
 
-  const handlePrimaryKeyOptionChangedForBulkUpdate = (value) => {
-    setBulkUpdatePrimaryKey((prev) => ({ ...prev, primary_key: value }));
+  const handlePrimaryKeyOptionChangedForBulkUpdate = (value, columnIds) => {
+    setBulkUpdatePrimaryKey((prev) => ({ ...prev, primary_key: value, primary_key_ids: columnIds }));
   };
 
-  const handlePrimaryKeyOptionChangedForBulkUpsert = (value) => {
-    setBulkUpsertPrimaryKey((prev) => ({ ...prev, primary_key: value }));
+  const handlePrimaryKeyOptionChangedForBulkUpsert = (value, columnIds) => {
+    setBulkUpsertPrimaryKey((prev) => ({ ...prev, primary_key: value, primary_key_ids: columnIds }));
   };
 
   const loadTableInformation = async (tableId, isNewTableAdded) => {
     const tableDetails = findTableDetails(tableId);
     if (tableDetails?.table_name && !tableInfo[tableDetails?.table_name]) {
       const { table_name } = tableDetails;
-      const { data } = await tooljetDatabaseService.viewTable(organizationId, table_name);
+      const { data } = await tooljetDatabaseService.viewTable(organizationId, table_name, environmentId);
 
       setTableInfo((info) => ({
         ...info,
@@ -334,6 +328,7 @@ const ToolJetDbOperations = ({
               ? data.result.columns.map((col) => ({
                   name: col.column_name,
                   table: tableId,
+                  columnId: col.column_id,
                   // alias: `${tableId}_${col.column_name}`,
                 }))
               : [])
@@ -371,6 +366,7 @@ const ToolJetDbOperations = ({
   const value = useMemo(
     () => ({
       organizationId,
+      environmentId,
       tables,
       setTables,
       columns,
@@ -409,6 +405,7 @@ const ToolJetDbOperations = ({
     }),
     [
       organizationId,
+      environmentId,
       tables,
       columns,
       listRowsOptions,
@@ -545,9 +542,10 @@ const ToolJetDbOperations = ({
   ];
 
   const ComponentToRender = getComponent(operation);
+  const modeControlPresentation = getTooljetDbModeControlPresentation(surface);
 
   return (
-    <TooljetDatabaseContext.Provider value={value}>
+    <ToolJetDbOperationsProvider value={value}>
       {/* table name dropdown */}
 
       {!isSqlModeDisabled() && (
@@ -557,56 +555,22 @@ const ToolJetDbOperations = ({
           <label className={cx('form-label', 'flex-shrink-0')} data-cy="tooljetdb-mode-label">
             Mode
           </label>
-          <div
-            className={cx('d-flex align-items-center justify-content-start gap-2', {
-              'row-tabs-dark': darkMode,
-              'row-tabs': !darkMode,
-            })}
-            data-cy="tooljetdb-mode-tabs"
-          >
-            <div
-              onClick={() => handleTabClick('GUI mode')}
-              style={{
-                backgroundColor:
-                  activeTab === 'GUI mode' && !darkMode
-                    ? 'white'
-                    : activeTab === 'GUI mode' && darkMode
-                      ? '#242f3c'
-                      : 'transparent',
-                color:
-                  activeTab === 'GUI mode' && !darkMode
-                    ? '#3E63DD'
-                    : activeTab === 'GUI mode' && darkMode
-                      ? 'white'
-                      : '#687076',
-              }}
-              className="row-tab-content"
-              data-cy="tooljetdb-gui-mode-tab"
-            >
-              GUI mode
-            </div>
-
-            <div
-              onClick={() => handleTabClick('SQL mode')}
-              style={{
-                backgroundColor:
-                  activeTab === 'SQL mode' && !darkMode
-                    ? 'white'
-                    : activeTab === 'SQL mode' && darkMode
-                      ? '#242f3c'
-                      : 'transparent',
-                color:
-                  activeTab === 'SQL mode' && !darkMode
-                    ? '#3E63DD'
-                    : activeTab === 'SQL mode' && darkMode
-                      ? 'white'
-                      : '#687076',
-              }}
-              className="row-tab-content"
-              data-cy="tooljetdb-sql-mode-tab"
-            >
-              SQL mode
-            </div>
+          <div className="flex-grow-1" data-cy="tooljetdb-mode-dropdown">
+            <Select
+              key="tooljetdb-mode-dropdown"
+              animateMenu={modeControlPresentation.animateMenu}
+              customClassPrefix="tooljetdb-mode-select"
+              dataCy="tooljetdb-mode"
+              darkMode={darkMode}
+              height={modeControlPresentation.height}
+              options={TOOLJET_DB_MODE_OPTIONS}
+              styles={computeSelectStyles(darkMode, '100%')}
+              useCustomStyles
+              useMenuPortal={modeControlPresentation.useMenuPortal}
+              value={activeTab}
+              width="100%"
+              onChange={handleTabClick}
+            />
           </div>
         </div>
       )}
@@ -626,10 +590,7 @@ const ToolJetDbOperations = ({
               <div
                 className={cx(
                   { 'flex-grow-1': isHorizontalLayout },
-                  'border',
-                  'rounded',
-                  'overflow-hidden',
-                  'minw-400-w-400'
+                  'tooljetdb-table-picker border rounded overflow-hidden minw-400-w-400'
                 )}
               >
                 <DropDownSelect
@@ -696,25 +657,36 @@ const ToolJetDbOperations = ({
           className={cx('mt-3', { 'col-4': !isHorizontalLayout, 'd-flex': isHorizontalLayout })}
           data-cy="tooljetdb-sql-mode-section"
         >
-          {/*<label className="form-label flex-shrink-0" style={{ minWidth: '100px' }}></label>*/}
-          <CodeHinter
-            type="multiline"
-            initialValue={options?.sql_execution?.sqlQuery ?? 'SELECT * from users'}
-            lang="sql"
-            height={150}
-            onChange={(value) => {
-              optionchanged('sql_execution', { sqlQuery: value });
-            }}
-            componentName="TooljetDatabase"
-            delayOnChange={false}
-            className="w-100"
-            renderCopilot={renderCopilot}
-            cyLabel="tooljetdb-sql-query-input"
-          />
+          <div className="w-100">
+            <QueryCodeLabel />
+            <CodeHinter
+              type="multiline"
+              initialValue={options?.sql_execution?.sqlQuery ?? 'SELECT * from users'}
+              lang="sql"
+              height={150}
+              onChange={(value) => {
+                optionchanged('sql_execution', { sqlQuery: value });
+              }}
+              componentName="TooljetDatabase"
+              delayOnChange={false}
+              className="w-100"
+              renderCopilot={renderCopilot}
+              cyLabel="tooljetdb-sql-query-input"
+              // The "Code" label's button opens the SQL in a new tab instead.
+              usePortalEditor={false}
+            />
+          </div>
         </div>
       )}
-    </TooljetDatabaseContext.Provider>
+    </ToolJetDbOperationsProvider>
   );
 };
 
-export default ToolJetDbOperations;
+// Keyed on the App Builder's environment: every table and column cache above describes one
+// environment's schema, so a switch remounts the editor instead of invalidating each cache by hand.
+const ToolJetDbOperationsForEnvironment = (props) => {
+  const environmentId = useStore((state) => state.selectedEnvironment?.id);
+  return <ToolJetDbOperations key={environmentId} {...props} environmentId={environmentId} />;
+};
+
+export default ToolJetDbOperationsForEnvironment;

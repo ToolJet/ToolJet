@@ -134,13 +134,21 @@
 
 .permission-manager-modal {
     color: none;
+    .modal-title {
+        flex: 1;
+        min-width: 0;
+    }
+
     .permission-manager-title {
         display: flex;
         align-items: center;
         gap: 5px;
 
         .modal-name {
-            width: 250px;
+            max-width: 400px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
         }
     }
 
@@ -161,7 +169,7 @@
 
 
 .delete-icon-cont {
-    margin-left: 130px;
+    margin-left: auto;
 
     .icon-class{
         border: none !important;

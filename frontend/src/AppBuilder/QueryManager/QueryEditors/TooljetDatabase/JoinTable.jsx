@@ -1,15 +1,15 @@
-import React, { useCallback, useContext } from 'react';
+import React, { useCallback } from 'react';
 import { Col, Container, Row } from 'react-bootstrap';
 import { ButtonSolid } from '@/_ui/AppButton/AppButton';
 import Trash from '@/_ui/Icon/solidIcons/Trash';
 import AddRectangle from '@/_ui/Icon/bulkIcons/AddRectangle';
 import { clone, isEmpty } from 'lodash';
-import { TooljetDatabaseContext } from '@/TooljetDatabase/index';
+import { useToolJetDbOperationsContext } from './ToolJetDbOperationsContext';
 import DropDownSelect from './DropDownSelect';
 import JoinConstraint from './JoinConstraint';
 import JoinSelect from './JoinSelect';
 import JoinSort from './JoinSort';
-import { filterOperatorOptions, nullOperatorOptions } from './util';
+import { filterOperatorOptions, nullOperatorOptions, resolveColumnDisplayName, columnIdOf } from './util';
 import CodeHinter from '@/AppBuilder/CodeEditor';
 import { AggregateFilter } from './AggregateUI';
 import { NoCondition } from './NoConditionUI';
@@ -17,7 +17,7 @@ import { ToolTip } from '@/_components';
 
 export const JoinTable = React.memo(({ darkMode }) => {
   return (
-    <div>
+    <div className="tooljetdb-operation-form tooljetdb-join-table">
       <SelectTableMenu darkMode={darkMode} />
     </div>
   );
@@ -31,7 +31,7 @@ const SelectTableMenu = ({ darkMode }) => {
     joinTableOptions,
     joinTableOptionsChange,
     deleteJoinTableOptions,
-  } = useContext(TooljetDatabaseContext);
+  } = useToolJetDbOperationsContext();
 
   const joins = clone(joinOptions);
 
@@ -96,12 +96,12 @@ const SelectTableMenu = ({ darkMode }) => {
     return isGroupByUsed || !isEmpty(aggregates) ? false : true;
   }, [joinTableOptions]);
 
-  const { joinOrderByOptions } = useContext(TooljetDatabaseContext);
+  const { joinOrderByOptions } = useToolJetDbOperationsContext();
 
   return (
     <div>
       {/* Join Section */}
-      <div className="field-container d-flex" style={{ marginBottom: '1.5rem' }}>
+      <div className="field-container tooljetdb-worflow-operations d-flex" style={{ marginBottom: '1.5rem' }}>
         <label className="form-label flex-shrink-0">From</label>
         <div className="field flex-grow-1 mt-1">
           {joins.map((join, joinIndex) => (
@@ -214,7 +214,7 @@ const SelectTableMenu = ({ darkMode }) => {
 // Component to Render Filter Section
 const RenderFilterSection = ({ darkMode }) => {
   const { tableInfo, joinTableOptions, joinTableOptionsChange, deleteJoinTableOptions, joinOptions, findTableDetails } =
-    useContext(TooljetDatabaseContext);
+    useToolJetDbOperationsContext();
   const { conditions = {} } = joinTableOptions;
   const { conditionsList = [] } = conditions;
 
@@ -281,6 +281,7 @@ const RenderFilterSection = ({ darkMode }) => {
                   ...conditionDetail,
                   leftField: {
                     columnName: valueToUpdate.columnName,
+                    columnId: valueToUpdate.columnId,
                     table: valueToUpdate.table,
                     type: 'Column',
                   },
@@ -289,6 +290,7 @@ const RenderFilterSection = ({ darkMode }) => {
                   ...conditionDetail,
                   rightField: {
                     columnName: valueToUpdate.columnName,
+                    columnId: valueToUpdate.columnId,
                     table: valueToUpdate.table,
                     type: 'Column',
                   },
@@ -381,6 +383,7 @@ const RenderFilterSection = ({ darkMode }) => {
             value: columns.Header + '-' + tableId,
             table: tableId,
             icon: columns?.dataType,
+            columnId: columns?.column_id,
             // columnDataType: columns?.dataType,
           })) || [],
       };
@@ -396,12 +399,18 @@ const RenderFilterSection = ({ darkMode }) => {
   const filterComponents = conditionsList.map((conditionDetail, index) => {
     const { operator = '', leftField = {}, rightField = {} } = conditionDetail;
     const LeftSideTableDetails = leftField?.table ? findTableDetails(leftField?.table) : '';
+    const resolvedLeftFieldColumn = resolveColumnDisplayName(
+      tableInfo[LeftSideTableDetails?.table_name],
+      leftField?.columnName,
+      leftField?.columnId,
+      'Header'
+    );
     const isSelectedColumnJsonb =
       leftField?.table &&
-      tableInfo[LeftSideTableDetails?.table_name]?.find((col) => col.accessor === leftField?.columnName)?.dataType ===
+      tableInfo[LeftSideTableDetails?.table_name]?.find((col) => col.accessor === resolvedLeftFieldColumn)?.dataType ===
         'jsonb';
     return (
-      <Row className="mb-2 mx-0" key={index}>
+      <Row className="mb-2 mx-0 tooljetdb-condition-row" key={index}>
         <Col sm="2" className="p-0">
           {index === 1 && (
             <DropDownSelect
@@ -444,14 +453,16 @@ const RenderFilterSection = ({ darkMode }) => {
               updateFilterConditionEntry('Column', index, {
                 table: newValue.table,
                 columnName: newValue.label,
+                columnId: columnIdOf(newValue),
                 isLeftSideCondition: true,
               })
             }
             value={{
               label: LeftSideTableDetails?.table_name
-                ? LeftSideTableDetails?.table_name + '.' + leftField?.columnName
-                : leftField?.columnName,
-              value: leftField?.columnName && leftField?.table ? leftField?.columnName + '-' + leftField?.table : '',
+                ? LeftSideTableDetails?.table_name + '.' + resolvedLeftFieldColumn
+                : resolvedLeftFieldColumn,
+              value:
+                resolvedLeftFieldColumn && leftField?.table ? resolvedLeftFieldColumn + '-' + leftField?.table : '',
               table: leftField?.table,
             }}
             options={tableList}
@@ -484,7 +495,7 @@ const RenderFilterSection = ({ darkMode }) => {
                     enablePreview={false}
                     height="30"
                     placeholder="->>'key'"
-                    componentName={leftField?.columnName ? `{}${leftField.columnName}` : ''}
+                    componentName={resolvedLeftFieldColumn ? `{}${resolvedLeftFieldColumn}` : ''}
                   />
                 </span>
               </ToolTip>

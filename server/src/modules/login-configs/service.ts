@@ -14,6 +14,8 @@ import { AUDIT_LOGS_REQUEST_CONTEXT_KEY } from '@modules/app/constants';
 import { RequestContext } from '@modules/request-context/service';
 import { SsoConfigOidcGroupSyncRepository } from './oidc-group-sync.repository';
 import { PinoLogger } from 'nestjs-pino';
+import { LicenseTermsService } from '@modules/licensing/interfaces/IService';
+import { LICENSE_FIELD } from '@modules/licensing/constants';
 
 @Injectable()
 export class LoginConfigsService implements ILoginConfigsService {
@@ -24,7 +26,8 @@ export class LoginConfigsService implements ILoginConfigsService {
     protected encryptionService: EncryptionService,
     protected loginConfigsUtilService: LoginConfigsUtilService,
     protected oidcGroupSyncRepository: SsoConfigOidcGroupSyncRepository,
-    protected logger: PinoLogger
+    protected logger: PinoLogger,
+    protected licenseTermsService: LicenseTermsService
   ) {}
 
   async getProcessedOrganizationDetails(organizationId?: string) {
@@ -84,7 +87,18 @@ export class LoginConfigsService implements ILoginConfigsService {
       throw new BadRequestException('Invalid SSO type');
     }
 
-    await this.loginConfigsUtilService.encryptSecret(configs);
+    const previousConfig =
+      type === SSOType.OPENID && !configId
+        ? undefined
+        : await this.ssoConfigsRepository.findOne({
+            where: {
+              organizationId,
+              sso: type,
+              configScope: ConfigScope.ORGANIZATION,
+              ...(type === SSOType.OPENID ? { id: configId } : {}),
+            },
+          });
+    await this.loginConfigsUtilService.encryptSecret(configs, previousConfig?.configs);
     const organization = await this.organizationsRepository.findOne({ where: { id: organizationId } });
     const auditLogsData = {
       userId: user.id,
@@ -109,7 +123,7 @@ export class LoginConfigsService implements ILoginConfigsService {
 
         if (existingConfig) {
           // Config exists - UPDATE
-          await this.ssoConfigsRepository.update(configId, { configs, enabled });
+          await this.ssoConfigsRepository.updateConfig(configId, { configs, enabled });
           ssoConfig = await this.ssoConfigsRepository.findOne({ where: { id: configId } });
         } else {
           // configId provided but doesn't exist - CREATE new (use frontend-provided name)
@@ -120,7 +134,7 @@ export class LoginConfigsService implements ILoginConfigsService {
             enabled,
             configScope: ConfigScope.ORGANIZATION,
           });
-          ssoConfig = await this.ssoConfigsRepository.save(newConfig);
+          ssoConfig = await this.ssoConfigsRepository.saveConfig(newConfig);
         }
       } else {
         // No configId - CREATE new config (use frontend-provided name)
@@ -131,7 +145,7 @@ export class LoginConfigsService implements ILoginConfigsService {
           enabled,
           configScope: ConfigScope.ORGANIZATION,
         });
-        ssoConfig = await this.ssoConfigsRepository.save(newConfig);
+        ssoConfig = await this.ssoConfigsRepository.saveConfig(newConfig);
       }
     } else {
       // Other SSO types (single config per organization)
@@ -166,6 +180,17 @@ export class LoginConfigsService implements ILoginConfigsService {
     };
 
     if (automaticSsoLogin === true) {
+      const isAutomaticSsoLoginLicensed = await this.licenseTermsService.getLicenseTerms(
+        LICENSE_FIELD.AUTOMATIC_SSO_LOGIN,
+        organizationId
+      );
+      if (!isAutomaticSsoLoginLicensed) {
+        throw new HttpException(
+          `Oops! Your current plan doesn't have access to this feature. Please upgrade your plan now to use this.`,
+          451
+        );
+      }
+
       const result = await this.loginConfigsUtilService.fetchOrganizationDetails(
         organizationId,
         [true, false],
@@ -222,7 +247,7 @@ export class LoginConfigsService implements ILoginConfigsService {
   async updateInheritSSO(user: User, param: boolean): Promise<void> {
     const organizationId = user.organizationId;
     const organization = await this.organizationsRepository.findOne({ where: { id: organizationId } });
-    await this.organizationsRepository.update({ id: organizationId }, { inheritSSO: param });
+    await this.organizationsRepository.updateOne(organizationId, { inheritSSO: param });
 
     //INSTANCE_SSO_INHERIT audit
     const auditLogsData = {
@@ -280,13 +305,8 @@ export class LoginConfigsService implements ILoginConfigsService {
       throw new NotFoundException('SSO configuration not found');
     }
 
-    // Delete associated group syncs if OIDC
-    if (config.sso === SSOType.OPENID) {
-      await this.oidcGroupSyncRepository.delete({ ssoConfigId: configId });
-    }
-
-    // Delete the config
-    await this.ssoConfigsRepository.delete(configId);
+    // Group mappings cascade with the configuration in the same transaction.
+    await this.ssoConfigsRepository.deleteConfig(configId);
 
     // Audit log
     const organization = await this.organizationsRepository.findOne({ where: { id: organizationId } });

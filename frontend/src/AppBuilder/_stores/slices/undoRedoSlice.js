@@ -5,6 +5,7 @@ import { v4 as uuidv4 } from 'uuid';
 enablePatches();
 
 const MAX_HISTORY_LENGTH = 100;
+const COMMAND_OP = 'command';
 
 export const createUndoRedoSlice = (set, get) => {
   const undoStack = [];
@@ -45,6 +46,8 @@ export const createUndoRedoSlice = (set, get) => {
     },
 
     processPatches: (rawPatches) => {
+      // Command entries (pushUndoRedoCommand) carry their own replay for state that isn't a component.
+      rawPatches?.forEach((patch) => patch?.op === COMMAND_OP && patch.run());
       const patches = filterAndFormatPatches(rawPatches);
       const componentIdsToDelete = [];
       const componentLayoutsToUpdate = {};
@@ -174,6 +177,35 @@ export const createUndoRedoSlice = (set, get) => {
       updateCanUndoRedo();
     },
 
+    /**
+     * Records an operation outside the component patch model (e.g. declared variables) as one undo
+     * step. `undo` and `redo` re-apply the before / after state themselves.
+     */
+    pushUndoRedoCommand: ({ undo, redo }) => {
+      redoStack.length = 0;
+      undoStack.push([[{ op: COMMAND_OP, run: undo }], [{ op: COMMAND_OP, run: redo }]]);
+      if (undoStack.length > MAX_HISTORY_LENGTH) {
+        undoStack.shift();
+      }
+      updateCanUndoRedo();
+    },
+
+    /**
+     * Puts back a command step whose replay failed (its save was rejected), so the builder can retry
+     * it: a failed undo returns to the undo stack, a failed redo to the redo stack. Undo and redo move
+     * the step before its asynchronous replay finishes, so the step is found by the `run` that failed.
+     */
+    returnUndoRedoCommand: (run) => {
+      // A moved step is stored as [the replay it now offers, the replay that just ran].
+      const justRan = (entry) => entry[1]?.some((patch) => patch?.op === COMMAND_OP && patch.run === run);
+      const [from, to] = redoStack.some(justRan) ? [redoStack, undoStack] : [undoStack, redoStack];
+      const index = from.findLastIndex(justRan);
+      if (index === -1) return;
+      const [entry] = from.splice(index, 1);
+      to.push([entry[1], entry[0]]);
+      updateCanUndoRedo();
+    },
+
     resetUndoRedoStack: () => {
       undoStack.length = 0;
       redoStack.length = 0;
@@ -204,6 +236,7 @@ const filterAndFormatPatches = (patches) => {
   const changeStack = [];
   patches?.map((patch) => {
     const { op, path, value } = patch;
+    if (op === COMMAND_OP || !path) return;
     const joinedPath = path.slice(0, 3).join('.');
     if (op === 'remove' && /^modules\.\w+\.pages$/.test(joinedPath)) {
       // componentIdsToDelete.push(path[path.length - 1]);
@@ -250,15 +283,35 @@ const filterAndFormatPatches = (patches) => {
       //     value,
       //   });
       // } else
-      if (path[6] === 'component' && path[7] !== 'parent') {
+      // path layout: [modules, moduleId, pages, pageIndex, components, componentId, 'component', 'definition', paramType, property, attr]
+      //   path[8] = paramType  (styles / properties / others / ...)
+      //   path[9] = property   (backgroundColor / label / ...)
+      //   path[10] = attr      ('value' / 'fxActive' / ...)
+      //
+      // Guard: batch operations (e.g. Form field add/remove) replace the whole paramType object at once via
+      // `definition[paramType] = { ...old, ...diff }`, which makes immer emit a single coarse patch that stops
+      // at path[8] with no property name in path[9]. Replaying that would call setComponentProperty with
+      // property=undefined, which lodash coerces to the string "undefined" and writes a phantom
+      // `definition[paramType]["undefined"]` key — silently corrupting the app JSON and making the undo a no-op.
+      if (path[6] === 'component' && path[7] !== 'parent' && path[9] !== undefined) {
+        let attr = path[10];
+        let patchValue = value;
+        // Guard: if a future code path replaces a whole property wrapper object at once
+        // (path stops at path[9] with no attr leaf at path[10]), replaying as-is would nest
+        // the { value: X } wrapper under .value -> { value: { value: X } }. Unwrap one level
+        // so the replay restores the correct { value: X } shape.
+        if (attr === undefined && patchValue && typeof patchValue === 'object' && 'value' in patchValue) {
+          attr = 'value';
+          patchValue = patchValue.value;
+        }
         changeStack.push({
           op: 'propertyUpdate',
           componentId: path[5],
           value: {
             property: path[9],
-            value: value,
+            value: patchValue,
             paramType: path[8],
-            attr: path[10],
+            attr,
           },
         });
       }

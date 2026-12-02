@@ -1,4 +1,5 @@
 import { isWorkflowsFeatureEnabled } from '@/modules/common/helpers/utils';
+import { DATA_QUERY_EVENTS_META } from './dataQueryEvents';
 
 const allStaticDataSources = [
   { kind: 'restapi', id: 'null', name: 'REST API', shortName: 'REST API' },
@@ -50,6 +51,14 @@ export const customToggles = {
     label: 'Run this query on dependency change',
     translatedLabel: 'editor.queryManager.runOnDependencyChange',
   },
+  runPeriodically: {
+    dataCy: 'run-query-periodically',
+    action: 'runPeriodically',
+    label: 'Run this query periodically',
+    translatedLabel: 'editor.queryManager.runQueryPeriodically',
+    fx: true,
+    fxKey: 'runPeriodicallyFx',
+  },
   requestConfirmation: {
     dataCy: 'confirmation-before-run',
     action: 'requestConfirmation',
@@ -81,10 +90,7 @@ export const mockDataQueryAsComponent = (events) => {
   return {
     component: { component: { definition: { events: events } } },
     componentMeta: {
-      events: {
-        onDataQuerySuccess: { displayName: 'Query Success' },
-        onDataQueryFailure: { displayName: 'Query Failure' },
-      },
+      events: DATA_QUERY_EVENTS_META,
     },
   };
 };
@@ -116,7 +122,7 @@ export const schemaUnavailableOptions = {
 const allDefaultSources = {
   restapi: { kind: 'restapi', id: 'null', name: 'REST API' },
   runjs: { kind: 'runjs', id: 'runjs', name: 'Run JavaScript code' },
-  tooljetdb: { kind: 'tooljetdb', id: 'null', name: 'Tooljet Database' },
+  tooljetdb: { kind: 'tooljetdb', id: 'null', name: 'ToolJet Database' },
   runpy: { kind: 'runpy', id: 'runpy', name: 'Run Python code' },
   workflows: { kind: 'workflows', id: 'null', name: 'Run Workflow' },
 };

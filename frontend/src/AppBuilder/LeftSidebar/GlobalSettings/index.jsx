@@ -6,18 +6,21 @@ import AppExport from './AppExport';
 import useStore from '@/AppBuilder/_stores/store';
 import AppModeToggle from './AppModeToggle';
 import ThemeSelect from '@/modules/Appbuilder/components/ThemeSelect';
+import QueryCacheClear from '@/modules/Appbuilder/components/QueryCacheClear';
 import MaintenanceMode from './MaintenanceMode';
 import GlobalSettingsHeader from './GlobalSettingsHeader';
 import { ModuleProvider } from '@/AppBuilder/_contexts/ModuleContext';
 import Accordion from '@/_ui/Accordion';
 import './styles.scss';
+import { useCodeMode } from '@/AppBuilder/_helpers/codeModeHooks';
 
-const GlobalSettings = ({ darkMode, onClose, isModuleEditor = false }) => {
+const GlobalSettings = ({ darkMode, onClose, onBackToSearch, isModuleEditor = false }) => {
   const shouldFreeze = useStore((state) => state.getShouldFreeze());
+  const codeMode = useCodeMode();
 
   const canvasStylesContent = (
     <>
-      <CanvasSettings darkMode={darkMode} isModuleEditor={isModuleEditor} />
+      {!codeMode && <CanvasSettings darkMode={darkMode} isModuleEditor={isModuleEditor} />}
       <AppModeToggle darkMode={darkMode} isModuleEditor={isModuleEditor} />
       <ThemeSelect darkMode={darkMode} />
     </>
@@ -25,7 +28,7 @@ const GlobalSettings = ({ darkMode, onClose, isModuleEditor = false }) => {
 
   const accordionItems = [
     {
-      title: 'Canvas styles',
+      title: codeMode ? 'Theme' : 'Canvas styles',
       isOpen: true,
       children: canvasStylesContent,
     },
@@ -35,23 +38,27 @@ const GlobalSettings = ({ darkMode, onClose, isModuleEditor = false }) => {
     <ModuleProvider moduleId={'canvas'}>
       <div className={cx('global-settings-panel', { 'dark-theme': darkMode })}>
         {/* Header */}
-        <GlobalSettingsHeader darkMode={darkMode} onClose={onClose} />
+        <GlobalSettingsHeader darkMode={darkMode} onClose={onClose} onBackToSearch={onBackToSearch} />
 
-        {/* Main Content Section */}
-        <div className="global-settings-main-content">
-          {/* Slug and maintenance mode are app-launch concepts that do not apply to modules */}
-          {!isModuleEditor && (
-            <>
-              <SlugInput />
-              <MaintenanceMode darkMode={darkMode} />
-            </>
-          )}
-          <AppExport darkMode={darkMode} isModuleEditor={isModuleEditor} />
-        </div>
+        {/* The body scrolls, so its scrollbar never moves the pinned header's close button. */}
+        <div className="global-settings-body">
+          {/* Main Content Section */}
+          <div className="global-settings-main-content">
+            {/* Slug and maintenance mode are app-launch concepts that do not apply to modules */}
+            {!isModuleEditor && (
+              <>
+                <SlugInput />
+                <MaintenanceMode darkMode={darkMode} />
+              </>
+            )}
+            <AppExport darkMode={darkMode} isModuleEditor={isModuleEditor} />
+            <QueryCacheClear darkMode={darkMode} />
+          </div>
 
-        {/* Canvas Styles Accordion */}
-        <div className={cx('global-settings-accordion', { disabled: shouldFreeze })}>
-          <Accordion items={accordionItems} />
+          {/* Canvas Styles Accordion */}
+          <div className={cx('global-settings-accordion', { disabled: shouldFreeze })}>
+            <Accordion items={accordionItems} />
+          </div>
         </div>
       </div>
     </ModuleProvider>

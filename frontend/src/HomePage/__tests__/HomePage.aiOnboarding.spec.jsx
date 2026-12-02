@@ -55,11 +55,18 @@ describe('HomePage.handleAiOnboarding', () => {
     expect(page.eraseAIOnboardingRelatedCookies).not.toHaveBeenCalled();
   });
 
-  it('creates the app from the prompt when the website left one', () => {
+  it('creates the app from the prompt when the website left one', async () => {
     const page = build({ aiCookies: { tj_ai_prompt: 'a%20crm' } });
-    page.handleAiOnboarding();
+    await page.handleAiOnboarding();
 
-    expect(page.createApp).toHaveBeenCalledWith(expect.stringMatching(/^Untitled App: /), undefined, 'a crm');
+    // Last two args: the build mode, which is undefined without the enterprise module
+    expect(page.createApp).toHaveBeenCalledWith(
+      expect.stringMatching(/^Untitled App: /),
+      undefined,
+      'a crm',
+      undefined,
+      undefined
+    );
     expect(page.deployApp).not.toHaveBeenCalled();
   });
 
