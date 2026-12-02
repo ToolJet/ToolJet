@@ -4,7 +4,15 @@ import { server } from '@/test/msw/server';
 import { useConstantsListStore, ITEMS_PER_PAGE } from '../constantsListStore';
 
 const BASE = 'http://localhost:3000/api/v2/organization-constants';
-const PARAMS = { environmentId: 'env-1', type: 'Global', sort: 'name_asc', source: ['workspace', 'env'] };
+const PIN_SCOPE = { userId: 'user-1', workspaceId: 'ws-1' };
+const PARAMS = {
+  environmentId: 'env-1',
+  type: 'Global',
+  sort: 'name_asc',
+  source: ['workspace', 'env'],
+  pinScope: PIN_SCOPE,
+};
+const LOCAL_PINS_KEY = 'tj:constants-pins:user-1:ws-1';
 
 const item = (id) => ({ kind: 'constant', id, name: id.toUpperCase(), type: 'Global', source: 'workspace' });
 const listPage = (items, extra = {}) => ({
@@ -187,59 +195,183 @@ describe('constantsListStore', () => {
   });
 
   describe('pins', () => {
-    const named = (id, name, extra = {}) => ({ ...item(id), name, ...extra });
-    const ITEMS = [named('a', 'Alpha'), named('b', 'Bravo'), named('c', 'Charlie'), named('d', 'Delta')];
+    const named = (id, name, extra = {}) => ({ ...item(id), name, pinned: false, pin_position: null, ...extra });
+    const envItem = (name, extra = {}) => named(`env:Global:${name}`, name, { source: 'env', ...extra });
+    const ITEMS = [named('a', 'Alpha'), named('b', 'Bravo'), named('c', 'Charlie'), envItem('Delta')];
 
-    // Seeds the loaded page the pin actions compare against.
-    const load = (items = ITEMS) => useConstantsListStore.setState({ root: { items, meta: null, status: 'success' } });
+    // Serves `rows()` for every list request and records the list, pin, reorder and unpin calls.
+    function serve(rows = () => ITEMS) {
+      const calls = { list: [], pin: [], reorder: [], unpin: [] };
+      server.use(
+        http.get(BASE, ({ request }) => {
+          calls.list.push(new URL(request.url));
+          return HttpResponse.json(listPage(rows()));
+        }),
+        http.post(`${BASE}/pins`, async ({ request }) => {
+          calls.pin.push(await request.json());
+          return new HttpResponse(null, { status: 204 });
+        }),
+        http.put(`${BASE}/pins/order`, async ({ request }) => {
+          calls.reorder.push(await request.json());
+          return new HttpResponse(null, { status: 204 });
+        }),
+        http.delete(`${BASE}/pins/:id`, ({ params }) => {
+          calls.unpin.push(params.id);
+          return new HttpResponse(null, { status: 204 });
+        })
+      );
+      return calls;
+    }
+
+    const localPins = () => JSON.parse(localStorage.getItem(LOCAL_PINS_KEY) ?? '{}');
+    const load = async (rows) => {
+      useConstantsListStore.setState({
+        query: { page: 1, searchKey: '' },
+        root: { items: [], meta: null, status: 'idle' },
+        pins: { Secret: [], Global: [] },
+      });
+      const calls = serve(rows);
+      await store().fetchList(PARAMS);
+      return calls;
+    };
+
+    beforeEach(() => localStorage.clear());
 
     test('starts with no pins for either tab', () => {
+      useConstantsListStore.setState({ pins: { Secret: [], Global: [] } });
       expect(store().pins).toEqual({ Secret: [], Global: [] });
     });
 
-    test('pinConstants inserts each id at the slot the current sort gives it', () => {
-      load();
-      store().pinConstants('Global', ['c', 'a'], 'name_asc');
-      expect(store().pins.Global).toEqual(['a', 'c']);
+    test('fetchList takes the pins from the rows the server marks pinned, in the server order', async () => {
+      await load(() => [
+        named('c', 'Charlie', { pinned: true, pin_position: 0 }),
+        named('a', 'Alpha', { pinned: true, pin_position: 1 }),
+        named('b', 'Bravo'),
+      ]);
 
-      store().pinConstants('Global', ['b'], 'name_asc');
-      expect(store().pins.Global).toEqual(['a', 'b', 'c']);
-
-      store().pinConstants('Global', ['d'], 'name_desc');
-      expect(store().pins.Global).toEqual(['d', 'a', 'b', 'c']);
+      expect(store().pins.Global).toEqual(['c', 'a']);
+      expect(store().pins.Secret).toEqual([]);
     });
 
-    test('pinConstants keeps each tab separate', () => {
-      load();
-      store().pinConstants('Secret', ['a'], 'name_asc');
-      expect(store().pins).toEqual({ Secret: ['a'], Global: [] });
+    test('fetchList sends this device’s pinned environment constants for the tab', async () => {
+      localStorage.setItem(
+        LOCAL_PINS_KEY,
+        JSON.stringify({ Global: ['env:Global:Delta', 'env:Global:Echo'], Secret: ['env:Secret:S'] })
+      );
+
+      const calls = await load();
+
+      expect(calls.list[0].searchParams.get('local_pins')).toBe('env:Global:Delta,env:Global:Echo');
     });
 
-    test('pinConstants is idempotent', () => {
-      load();
-      store().pinConstants('Global', ['b'], 'name_asc');
-      store().pinConstants('Global', ['b', 'b'], 'name_asc');
-      expect(store().pins.Global).toEqual(['b']);
+    test('fetchList sends no local_pins when the device has none', async () => {
+      const calls = await load();
+
+      expect(calls.list[0].searchParams.has('local_pins')).toBe(false);
     });
 
-    test('pinConstants pins environment constants too, and skips ids that are not on the page', () => {
-      load([...ITEMS, named('env:Global:X', 'X', { source: 'env' })]);
-      store().pinConstants('Global', ['env:Global:X', 'missing', 'a'], 'name_asc');
-      expect(store().pins.Global).toEqual(['a', 'env:Global:X']);
+    test('pinConstants posts workspace constants with the type and sort, then refetches', async () => {
+      const calls = await load();
+
+      await store().pinConstants('Global', ['b', 'a'], 'name_desc');
+
+      expect(calls.pin).toEqual([{ type: 'Global', constant_ids: ['b', 'a'], sort: 'name_desc' }]);
+      expect(calls.list).toHaveLength(2);
     });
 
-    test('unpinConstants removes the ids and ignores unknown ones', () => {
-      load();
-      store().pinConstants('Global', ['a', 'b', 'c'], 'name_asc');
-      store().unpinConstants('Global', ['b', 'nope']);
-      expect(store().pins.Global).toEqual(['a', 'c']);
+    test('pinConstants keeps environment constants on the device, in sort order, and does not call the API for them', async () => {
+      const calls = await load(() => [...ITEMS, envItem('Echo')]);
+
+      await store().pinConstants('Global', ['env:Global:Echo', 'env:Global:Delta'], 'name_asc');
+
+      expect(calls.pin).toEqual([]);
+      expect(localPins().Global).toEqual(['env:Global:Delta', 'env:Global:Echo']);
+      expect(calls.list[1].searchParams.get('local_pins')).toBe('env:Global:Delta,env:Global:Echo');
     });
 
-    test('movePin reorders among the loaded pins', () => {
-      load();
-      store().pinConstants('Global', ['a', 'b', 'c'], 'name_asc');
-      store().movePin('Global', 'a', 2);
+    test('pinConstants handles a mix of workspace and environment constants', async () => {
+      const calls = await load();
+
+      await store().pinConstants('Global', ['a', 'env:Global:Delta'], 'name_asc');
+
+      expect(calls.pin).toEqual([{ type: 'Global', constant_ids: ['a'], sort: 'name_asc' }]);
+      expect(localPins().Global).toEqual(['env:Global:Delta']);
+    });
+
+    test('pinConstants rejects when the API fails and writes nothing to the device', async () => {
+      await load();
+      server.use(http.post(`${BASE}/pins`, () => HttpResponse.json({ message: 'no' }, { status: 500 })));
+
+      await expect(store().pinConstants('Global', ['a', 'env:Global:Delta'], 'name_asc')).rejects.toBeTruthy();
+
+      expect(localPins().Global).toBeUndefined();
+    });
+
+    test('unpinConstants deletes workspace pins and drops environment pins from the device', async () => {
+      localStorage.setItem(LOCAL_PINS_KEY, JSON.stringify({ Global: ['env:Global:Delta'] }));
+      const calls = await load();
+
+      await store().unpinConstants('Global', ['a', 'b', 'env:Global:Delta']);
+
+      expect(calls.unpin.sort()).toEqual(['a', 'b']);
+      expect(localPins().Global).toEqual([]);
+      expect(calls.list).toHaveLength(2);
+    });
+
+    test('movePin reorders at once, then sends only the workspace pins in their new order', async () => {
+      const calls = await load(() => [
+        named('a', 'Alpha', { pinned: true, pin_position: 0 }),
+        named('b', 'Bravo', { pinned: true, pin_position: 1 }),
+        named('c', 'Charlie', { pinned: true, pin_position: 2 }),
+      ]);
+
+      const moved = store().movePin('Global', 'a', 2);
       expect(store().pins.Global).toEqual(['b', 'c', 'a']);
+      await moved;
+
+      expect(calls.reorder).toEqual([{ type: 'Global', constant_ids: ['b', 'c', 'a'] }]);
+      expect(calls.list).toHaveLength(1);
+    });
+
+    test('movePin keeps a workspace pin ahead of the environment pins', async () => {
+      localStorage.setItem(LOCAL_PINS_KEY, JSON.stringify({ Global: ['env:Global:Delta'] }));
+      await load(() => [
+        named('a', 'Alpha', { pinned: true, pin_position: 0 }),
+        named('b', 'Bravo', { pinned: true, pin_position: 1 }),
+        envItem('Delta', { pinned: true, pin_position: 2 }),
+      ]);
+
+      await store().movePin('Global', 'a', 2);
+
+      expect(store().pins.Global).toEqual(['b', 'a', 'env:Global:Delta']);
+    });
+
+    test('movePin keeps an environment pin behind the workspace pins and saves its order on the device', async () => {
+      localStorage.setItem(LOCAL_PINS_KEY, JSON.stringify({ Global: ['env:Global:Delta', 'env:Global:Echo'] }));
+      const calls = await load(() => [
+        named('a', 'Alpha', { pinned: true, pin_position: 0 }),
+        envItem('Delta', { pinned: true, pin_position: 1 }),
+        envItem('Echo', { pinned: true, pin_position: 2 }),
+      ]);
+
+      await store().movePin('Global', 'env:Global:Echo', 0);
+
+      expect(store().pins.Global).toEqual(['a', 'env:Global:Echo', 'env:Global:Delta']);
+      expect(localPins().Global).toEqual(['env:Global:Echo', 'env:Global:Delta']);
+      expect(calls.reorder).toEqual([]);
+    });
+
+    test('movePin refetches and rejects when the API fails, so the order snaps back', async () => {
+      const calls = await load(() => [
+        named('a', 'Alpha', { pinned: true, pin_position: 0 }),
+        named('b', 'Bravo', { pinned: true, pin_position: 1 }),
+      ]);
+      server.use(http.put(`${BASE}/pins/order`, () => HttpResponse.json({ message: 'no' }, { status: 400 })));
+
+      await expect(store().movePin('Global', 'a', 1)).rejects.toBeTruthy();
+
+      expect(store().pins.Global).toEqual(['a', 'b']);
+      expect(calls.list).toHaveLength(2);
     });
 
     test('removeItems prunes the removed ids from every tab', () => {
@@ -248,6 +380,83 @@ describe('constantsListStore', () => {
       store().removeItems(['a']);
 
       expect(store().pins).toEqual({ Secret: ['s'], Global: ['b'] });
+    });
+
+    test('pinConstants rejects when this device cannot save, instead of dropping the pin silently', async () => {
+      await load();
+      const blocked = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new Error('blocked');
+      });
+
+      await expect(store().pinConstants('Global', ['env:Global:Delta'], 'name_asc')).rejects.toThrow();
+      blocked.mockRestore();
+    });
+
+    test('pinConstants rejects past the device pin cap and saves nothing', async () => {
+      const full = Array.from({ length: 500 }, (_, i) => `env:Global:C${i}`);
+      localStorage.setItem(LOCAL_PINS_KEY, JSON.stringify({ Global: full, Secret: [] }));
+      await load();
+
+      await expect(store().pinConstants('Global', ['env:Global:Delta'], 'name_asc')).rejects.toThrow(/up to 500/);
+      expect(JSON.parse(localStorage.getItem(LOCAL_PINS_KEY)).Global).toEqual(full);
+    });
+
+    test('unpinConstants rejects when this device cannot save', async () => {
+      localStorage.setItem(LOCAL_PINS_KEY, JSON.stringify({ Global: ['env:Global:Delta'], Secret: [] }));
+      await load();
+      const blocked = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new Error('blocked');
+      });
+
+      await expect(store().unpinConstants('Global', ['env:Global:Delta'])).rejects.toThrow();
+      blocked.mockRestore();
+    });
+
+    test('unpinConstants refetches and still reports the failure when one unpin fails', async () => {
+      const calls = await load();
+      server.use(
+        http.delete(`${BASE}/pins/:id`, ({ params }) => {
+          calls.unpin.push(params.id);
+          return new HttpResponse(null, { status: params.id === 'b' ? 500 : 204 });
+        })
+      );
+
+      await expect(store().unpinConstants('Global', ['a', 'b'])).rejects.toBeDefined();
+
+      expect([...calls.unpin].sort()).toEqual(['a', 'b']);
+      expect(calls.list).toHaveLength(2);
+    });
+
+    test('movePin sends its saves one at a time, in the order the moves were made', async () => {
+      const calls = await load(() => [
+        named('a', 'Alpha', { pinned: true, pin_position: 0 }),
+        named('b', 'Bravo', { pinned: true, pin_position: 1 }),
+        named('c', 'Charlie', { pinned: true, pin_position: 2 }),
+      ]);
+      const releases = [];
+      server.use(
+        http.put(`${BASE}/pins/order`, async ({ request }) => {
+          calls.reorder.push(await request.json());
+          await new Promise((resolve) => releases.push(resolve));
+          return new HttpResponse(null, { status: 204 });
+        })
+      );
+
+      const first = store().movePin('Global', 'a', 2);
+      const second = store().movePin('Global', 'a', 0);
+      await waitFor(() => releases.length === 1);
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      expect(calls.reorder).toHaveLength(1);
+
+      releases[0]();
+      await waitFor(() => releases.length === 2);
+      releases[1]();
+      await Promise.all([first, second]);
+
+      expect(calls.reorder.map((call) => call.constant_ids)).toEqual([
+        ['b', 'c', 'a'],
+        ['a', 'b', 'c'],
+      ]);
     });
   });
 

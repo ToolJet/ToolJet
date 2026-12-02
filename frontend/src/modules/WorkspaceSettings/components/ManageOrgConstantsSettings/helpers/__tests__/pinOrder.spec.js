@@ -140,6 +140,19 @@ describe('insertPins', () => {
     expect(insertPins([], withEnv, ['env:Global:X', 'nope'], 'name_asc')).toEqual(['env:Global:X']);
   });
 
+  test('places a new environment pin against saved environment pins that are not on the loaded page', () => {
+    // A search hides "Z", but it is still saved; "A" must land before it.
+    const onPage = [item('env:Global:A', 'A', null, 'env')];
+
+    expect(insertPins(['env:Global:Z'], onPage, ['env:Global:A'], 'name_asc')).toEqual([
+      'env:Global:A',
+      'env:Global:Z',
+    ]);
+    expect(
+      insertPins(['env:Global:A'], [item('env:Global:Z', 'Z', null, 'env')], ['env:Global:Z'], 'name_asc')
+    ).toEqual(['env:Global:A', 'env:Global:Z']);
+  });
+
   test('does not mutate the pins it was given', () => {
     const pins = ['a'];
     insertPins(pins, items, ['b'], 'name_asc');

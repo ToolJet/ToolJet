@@ -13,7 +13,7 @@ import { CreateConstantDto } from '../dto/v2/create-constant.dto';
 import { UpdateConstantValuesDto } from '../dto/v2/update-constant.dto';
 
 export interface IOrganizationConstantsService {
-  listConstants(organizationId: string, query: ListConstantsQueryDto): Promise<ConstantListPayload>;
+  listConstants(organizationId: string, query: ListConstantsQueryDto, userId: string): Promise<ConstantListPayload>;
   getConstant(organizationId: string, constantId: string): Promise<ConstantDetailPayload>;
   createConstant(organizationId: string, userId: string, dto: CreateConstantDto): Promise<ConstantDetailPayload>;
   updateConstantValues(

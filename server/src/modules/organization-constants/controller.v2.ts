@@ -42,7 +42,7 @@ export class OrganizationConstantControllerV2 {
   @InitFeature(FEATURE_KEY.LIST)
   @Get()
   async list(@User() user: UserEntity, @Query() query: ListConstantsQueryDto): Promise<ConstantListResponseDto> {
-    const result = await this.organizationConstantsService.listConstants(user.organizationId, query);
+    const result = await this.organizationConstantsService.listConstants(user.organizationId, query, user.id);
     return plainToInstance(ConstantListResponseDto, result);
   }
 

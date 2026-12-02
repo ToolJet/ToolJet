@@ -1,5 +1,5 @@
-// migration-lint: allow-destructive the new foreign keys and unique constraint are on new, empty
-// columns; the replaced pinned_items check only widens it to a third column, so every existing row passes.
+// migration-lint: allow-destructive the new foreign keys and unique constraints are on new, empty
+// columns; the replaced pinned_items check only widens it to more columns, so every existing row passes.
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
 export class AddDataSourceDashboardSchema1793300000000 implements MigrationInterface {
@@ -33,32 +33,46 @@ export class AddDataSourceDashboardSchema1793300000000 implements MigrationInter
     `);
 
     await queryRunner.query(`ALTER TABLE pinned_items ADD COLUMN IF NOT EXISTS data_source_id uuid`);
+    await queryRunner.query(`ALTER TABLE pinned_items ADD COLUMN IF NOT EXISTS constant_id uuid`);
     await queryRunner.query(`
       ALTER TABLE pinned_items
       ADD CONSTRAINT fk_pinned_items_data_source FOREIGN KEY (data_source_id) REFERENCES data_sources(id) ON DELETE CASCADE
     `);
+    await queryRunner.query(`
+      ALTER TABLE pinned_items
+      ADD CONSTRAINT fk_pinned_items_constant FOREIGN KEY (constant_id) REFERENCES organization_constants(id) ON DELETE CASCADE
+    `);
     await queryRunner.query(`ALTER TABLE pinned_items DROP CONSTRAINT IF EXISTS chk_pinned_items_one_resource`);
     await queryRunner.query(`
       ALTER TABLE pinned_items
-      ADD CONSTRAINT chk_pinned_items_one_resource CHECK (num_nonnulls(app_id, folder_id, data_source_id) = 1)
+      ADD CONSTRAINT chk_pinned_items_one_resource CHECK (num_nonnulls(app_id, folder_id, data_source_id, constant_id) = 1)
     `);
     await queryRunner.query(`
       ALTER TABLE pinned_items
       ADD CONSTRAINT uq_pinned_items_user_branch_data_source UNIQUE (user_id, branch_id, data_source_id)
     `);
+    await queryRunner.query(`
+      ALTER TABLE pinned_items
+      ADD CONSTRAINT uq_pinned_items_user_branch_constant UNIQUE (user_id, branch_id, constant_id)
+    `);
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`
+      ALTER TABLE pinned_items DROP CONSTRAINT IF EXISTS uq_pinned_items_user_branch_constant
+    `);
+    await queryRunner.query(`
       ALTER TABLE pinned_items DROP CONSTRAINT IF EXISTS uq_pinned_items_user_branch_data_source
     `);
-    // The two-column CHECK rejects a surviving data_source_id pin, so the rows have to go first.
-    await queryRunner.query(`DELETE FROM pinned_items WHERE data_source_id IS NOT NULL`);
+    // The two-column CHECK rejects a surviving data_source_id or constant_id pin, so the rows have to go first.
+    await queryRunner.query(`DELETE FROM pinned_items WHERE data_source_id IS NOT NULL OR constant_id IS NOT NULL`);
     await queryRunner.query(`ALTER TABLE pinned_items DROP CONSTRAINT IF EXISTS chk_pinned_items_one_resource`);
     await queryRunner.query(`
       ALTER TABLE pinned_items
       ADD CONSTRAINT chk_pinned_items_one_resource CHECK (num_nonnulls(app_id, folder_id) = 1)
     `);
+    await queryRunner.query(`ALTER TABLE pinned_items DROP CONSTRAINT IF EXISTS fk_pinned_items_constant`);
+    await queryRunner.query(`ALTER TABLE pinned_items DROP COLUMN IF EXISTS constant_id`);
     await queryRunner.query(`ALTER TABLE pinned_items DROP CONSTRAINT IF EXISTS fk_pinned_items_data_source`);
     await queryRunner.query(`ALTER TABLE pinned_items DROP COLUMN IF EXISTS data_source_id`);
 

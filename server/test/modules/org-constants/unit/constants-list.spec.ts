@@ -49,7 +49,7 @@ describe('constants list calculation', () => {
 
         expect(names(result.items)).toEqual(['s1']);
         expect(result.total).toBe(1);
-        expect(result.counts).toEqual({ secrets: 1, globals: 2 });
+        expect(result.counts).toEqual({ secrets: 1, globals: 2, pinned: 0 });
       });
     });
 
@@ -74,7 +74,7 @@ describe('constants list calculation', () => {
 
         const result = buildConstantsPage(rows, query({ search: 'api' }));
 
-        expect(result.counts).toEqual({ secrets: 2, globals: 1 });
+        expect(result.counts).toEqual({ secrets: 2, globals: 1, pinned: 0 });
       });
 
       it('should treat a blank search as no search', () => {
@@ -95,14 +95,14 @@ describe('constants list calculation', () => {
         const result = buildConstantsPage(rows, query({ sources: [ConstantSource.WORKSPACE] }));
 
         expect(names(result.items)).toEqual(['db_one']);
-        expect(result.counts).toEqual({ secrets: 0, globals: 1 });
+        expect(result.counts).toEqual({ secrets: 0, globals: 1, pinned: 0 });
       });
 
       it('should keep only env rows when source is env, and count them', () => {
         const result = buildConstantsPage(rows, query({ sources: [ConstantSource.ENV] }));
 
         expect(names(result.items)).toEqual(['env_one']);
-        expect(result.counts).toEqual({ secrets: 1, globals: 1 });
+        expect(result.counts).toEqual({ secrets: 1, globals: 1, pinned: 0 });
       });
 
       it('should keep both sources when both are listed', () => {
@@ -191,7 +191,7 @@ describe('constants list calculation', () => {
 
         expect(result.items).toEqual([]);
         expect(result.total).toBe(5);
-        expect(result.counts).toEqual({ secrets: 0, globals: 5 });
+        expect(result.counts).toEqual({ secrets: 0, globals: 5, pinned: 0 });
       });
     });
 

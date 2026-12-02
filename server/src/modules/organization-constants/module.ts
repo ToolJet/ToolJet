@@ -6,6 +6,8 @@ import { FeatureAbilityFactory } from './ability';
 import { OrganizationRepository } from '@modules/organizations/repository';
 import { AppsRepository } from '@modules/apps/repository';
 import { SubModule } from '@modules/app/sub-module';
+import { ConstantPinsController } from './pins.controller';
+import { ConstantPinsService } from './pins.service';
 
 @Module({})
 export class OrganizationConstantModule extends SubModule {
@@ -31,7 +33,9 @@ export class OrganizationConstantModule extends SubModule {
     return this.cacheModule(cacheKey, {
       module: OrganizationConstantModule,
       imports: [await AppEnvironmentsModule.register(configs), await EncryptionModule.register(configs)],
-      controllers: isMainImport ? [OrganizationConstantController, OrganizationConstantControllerV2] : [],
+      controllers: isMainImport
+        ? [OrganizationConstantController, OrganizationConstantControllerV2, ConstantPinsController]
+        : [],
       providers: [
         EnvironmentConstantsService,
         OrganizationConstantsUtilService,
@@ -39,6 +43,7 @@ export class OrganizationConstantModule extends SubModule {
         OrganizationRepository,
         AppsRepository,
         OrganizationConstantsService,
+        ConstantPinsService,
         FeatureAbilityFactory,
       ],
       exports: [EnvironmentConstantsService, OrganizationConstantsUtilService],

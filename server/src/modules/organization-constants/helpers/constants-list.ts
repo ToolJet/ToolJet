@@ -30,12 +30,21 @@ export interface ConstantsPageQuery {
   sort: ConstantListSort;
   page: number;
   perPage: number;
+  // Constant ids the user pinned in the database, in pin order. Ignored when they match no row.
+  pinnedIds?: string[];
+  // `.env` row ids (`env:<type>:<name>`) pinned on the user's device, in local order.
+  localPinIds?: string[];
+}
+
+export interface PinnedConstantListRow extends ConstantListRow {
+  pinned: boolean;
+  pinPosition: number | null;
 }
 
 export interface ConstantsPage {
-  items: ConstantListRow[];
+  items: PinnedConstantListRow[];
   total: number;
-  counts: { secrets: number; globals: number };
+  counts: { secrets: number; globals: number; pinned: number };
 }
 
 export type WorkspaceConstantRecord = Pick<OrganizationConstant, 'id' | 'constantName' | 'type' | 'updatedAt'> & {
@@ -105,14 +114,17 @@ export function mergeConstantRows(workspaceRows: ConstantListRow[], envRows: Con
   return [...envRows, ...workspaceRows.filter((r) => !envKeys.has(`${r.type}:${r.name}`))];
 }
 
-const compareNames = (a: ConstantListRow, b: ConstantListRow): number =>
+// The fields a sort reads, so a pin can be ranked without building a whole list row.
+export type ConstantSortKey = Pick<ConstantListRow, 'id' | 'name' | 'lastModifiedAt'>;
+
+const compareNames = (a: ConstantSortKey, b: ConstantSortKey): number =>
   a.name.localeCompare(b.name, undefined, { sensitivity: 'accent' });
 
-const compareIds = (a: ConstantListRow, b: ConstantListRow): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+const compareIds = (a: ConstantSortKey, b: ConstantSortKey): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 // Rows without a modified date (`.env` and legacy rows) go last in both directions.
 function compareModified(direction: 1 | -1) {
-  return (a: ConstantListRow, b: ConstantListRow): number => {
+  return (a: ConstantSortKey, b: ConstantSortKey): number => {
     if (!a.lastModifiedAt && !b.lastModifiedAt) return compareNames(a, b) || compareIds(a, b);
     if (!a.lastModifiedAt) return 1;
     if (!b.lastModifiedAt) return -1;
@@ -121,7 +133,7 @@ function compareModified(direction: 1 | -1) {
   };
 }
 
-const COMPARATORS: Record<ConstantListSort, (a: ConstantListRow, b: ConstantListRow) => number> = {
+export const COMPARATORS: Record<ConstantListSort, (a: ConstantSortKey, b: ConstantSortKey) => number> = {
   [ConstantListSort.NAME_ASC]: (a, b) => compareNames(a, b) || compareIds(a, b),
   [ConstantListSort.NAME_DESC]: (a, b) => compareNames(b, a) || compareIds(a, b),
   [ConstantListSort.MODIFIED_ASC]: compareModified(1),
@@ -138,15 +150,29 @@ export function buildConstantsPage(rows: ConstantListRow[], query: ConstantsPage
     (r) => query.sources.includes(r.source) && (!search || r.name.toLowerCase().includes(search))
   );
 
-  const ofActiveType = scoped.filter((r) => r.type === query.type).sort(COMPARATORS[query.sort]);
+  const ofActiveType = scoped.filter((r) => r.type === query.type);
+  const byId = new Map(ofActiveType.map((r) => [r.id, r]));
+  // Database pins first, then local `.env` pins; a key that matches no row (removed, filtered out) is skipped.
+  const pinned = [...new Set([...(query.pinnedIds ?? []), ...(query.localPinIds ?? [])])]
+    .map((id) => byId.get(id))
+    .filter((r): r is ConstantListRow => !!r);
+  const pinnedIds = new Set(pinned.map((r) => r.id));
+  const sequence: PinnedConstantListRow[] = [
+    ...pinned.map((r, index) => ({ ...r, pinned: true, pinPosition: index })),
+    ...ofActiveType
+      .filter((r) => !pinnedIds.has(r.id))
+      .sort(COMPARATORS[query.sort])
+      .map((r) => ({ ...r, pinned: false, pinPosition: null })),
+  ];
   const start = (query.page - 1) * query.perPage;
 
   return {
-    items: ofActiveType.slice(start, start + query.perPage),
-    total: ofActiveType.length,
+    items: sequence.slice(start, start + query.perPage),
+    total: sequence.length,
     counts: {
       secrets: scoped.filter((r) => r.type === OrganizationConstantType.SECRET).length,
       globals: scoped.filter((r) => r.type === OrganizationConstantType.GLOBAL).length,
+      pinned: pinned.length,
     },
   };
 }

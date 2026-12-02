@@ -25,6 +25,10 @@ export interface ConstantListItem {
   owner: ConstantUserRef | null;
   modified_by: ConstantUserRef | null;
   actions: { edit: boolean; delete: boolean };
+  /** Optional for older payloads. */
+  pinned?: boolean;
+  /** Index in the pinned group (workspace pins, then this device's `.env` pins); null when not pinned. */
+  pin_position?: number | null;
 }
 
 export interface ConstantsListResponse {
@@ -32,7 +36,7 @@ export interface ConstantsListResponse {
   page: number;
   page_size: number;
   total: number;
-  counts: { secrets: number; globals: number };
+  counts: { secrets: number; globals: number; pinned?: number };
 }
 
 /** A list response without its items. */
@@ -86,4 +90,17 @@ export interface ListConstantsParams {
   sort?: ConstantSort;
   page?: number;
   perPage?: number;
+  /** `.env` constants pinned on this device, in order. They have no database row, so only the device knows them. */
+  localPins?: string[];
+}
+
+export interface PinConstantsBody {
+  type: ConstantType;
+  constantIds: string[];
+  sort: ConstantSort;
+}
+
+export interface ReorderPinsBody {
+  type: ConstantType;
+  constantIds: string[];
 }

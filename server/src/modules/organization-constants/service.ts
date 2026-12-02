@@ -30,12 +30,13 @@ import {
   buildConstantsPage,
   ConstantListRow,
   mergeConstantRows,
+  PinnedConstantListRow,
   toEnvironmentConstantRow,
   toUserRef,
   toWorkspaceConstantRow,
 } from './helpers/constants-list';
 
-function toListItemPayload(row: ConstantListRow, value: string | null): ConstantListItemPayload {
+function toListItemPayload(row: PinnedConstantListRow, value: string | null): ConstantListItemPayload {
   const isEditable = row.source === ConstantSource.WORKSPACE;
   return {
     kind: 'constant',
@@ -50,6 +51,8 @@ function toListItemPayload(row: ConstantListRow, value: string | null): Constant
     owner: row.owner,
     modified_by: row.modifiedBy,
     actions: { edit: isEditable, delete: isEditable },
+    pinned: row.pinned,
+    pin_position: row.pinPosition,
   };
 }
 
@@ -71,15 +74,20 @@ export class OrganizationConstantsService implements IOrganizationConstantsServi
     return false;
   }
 
-  async listConstants(organizationId: string, query: ListConstantsQueryDto): Promise<ConstantListPayload> {
+  async listConstants(
+    organizationId: string,
+    query: ListConstantsQueryDto,
+    userId: string
+  ): Promise<ConstantListPayload> {
     const environments = await this.appEnvironmentUtilService.getAll(organizationId);
     if (!environments.some((environment) => environment.id === query.environment_id)) {
       throw new BadRequestException('environment_id is not an environment of this workspace');
     }
 
-    const [records, envConstants] = await Promise.all([
+    const [records, envConstants, pinnedIds] = await Promise.all([
       this.organizationConstantRepository.findWithValuesAndUsers(organizationId),
       this.listEnvironmentConstants(organizationId),
+      this.organizationConstantRepository.findPinnedIds(userId, organizationId, query.type),
     ]);
     // A workspace constant is listed in every environment; one with no value there is marked, not left out.
     const workspaceRows = records.map((record) => toWorkspaceConstantRow(record, query.environment_id));
@@ -95,6 +103,8 @@ export class OrganizationConstantsService implements IOrganizationConstantsServi
       sort: query.sort,
       page: query.page,
       perPage: query.per_page,
+      pinnedIds,
+      localPinIds: query.local_pins,
     });
 
     // Decrypt only the Globals on the returned page, never the whole workspace.

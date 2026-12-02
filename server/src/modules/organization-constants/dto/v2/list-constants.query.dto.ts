@@ -1,4 +1,16 @@
-import { ArrayNotEmpty, IsEnum, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
+import {
+  ArrayMaxSize,
+  ArrayNotEmpty,
+  IsEnum,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
 import { Transform, Type } from 'class-transformer';
 import { ConstantListSort, ConstantSource, OrganizationConstantType } from '../../constants';
 
@@ -31,6 +43,15 @@ export class ListConstantsQueryDto {
   @ArrayNotEmpty()
   @IsEnum(ConstantSource, { each: true })
   source: ConstantSource[] = [ConstantSource.WORKSPACE, ConstantSource.ENV];
+
+  // `.env` constants pinned on the caller's device, in order: ids such as `env:Global:API_URL`. They have no
+  // database row, so the device is the only place that knows them. Keys matching no row are ignored.
+  @IsOptional()
+  @Transform(splitCommaList)
+  @ArrayMaxSize(500)
+  @IsString({ each: true })
+  @MaxLength(200, { each: true })
+  local_pins: string[] = [];
 
   @IsOptional()
   @IsEnum(ConstantListSort)

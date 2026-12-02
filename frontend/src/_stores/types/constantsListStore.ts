@@ -13,6 +13,7 @@ import type {
   ListConstantsParams,
   UpdateConstantBody,
 } from '@/_services/types/organizationConstantsV2.types';
+import type { PinScope } from '@/modules/WorkspaceSettings/components/ManageOrgConstantsSettings/helpers/localPins';
 
 export type ConstantsListStatus = 'idle' | 'loading' | 'success' | 'error';
 
@@ -20,6 +21,8 @@ export type ConstantsListStatus = 'idle' | 'loading' | 'success' | 'error';
 export type FetchConstantsListParams = Pick<ListConstantsParams, 'environmentId' | 'type'> & {
   sort: ConstantSort;
   source: ConstantSource[];
+  /** Whose device pins (`.env` constants) to send and update. */
+  pinScope: PinScope;
 };
 
 export interface ConstantsListStoreState {
@@ -28,7 +31,7 @@ export interface ConstantsListStoreState {
   root: { items: ConstantListItem[]; meta: ConstantsListMeta | null; status: ConstantsListStatus };
   /** Keyed by constant id. */
   rowSelection: RowSelectionState;
-  /** Ordered constant ids per tab type. */
+  /** Pinned constant ids on the loaded page, per tab type, in list order: workspace pins, then `.env` pins. */
   pins: Record<ConstantType, string[]>;
 }
 
@@ -38,10 +41,11 @@ export interface ConstantsListStore extends ConstantsListStoreState {
   setRowSelection: (updater: Updater<RowSelectionState>) => void;
   clearSelection: () => void;
   removeItems: (ids: string[]) => void;
-  pinConstants: (type: ConstantType, ids: string[], sort: ConstantSort) => void;
-  unpinConstants: (type: ConstantType, ids: string[]) => void;
-  /** `toIndex` counts among the pins on the loaded page. */
-  movePin: (type: ConstantType, id: string, toIndex: number) => void;
+  /** Rejects when saving a workspace pin fails; nothing is pinned then. */
+  pinConstants: (type: ConstantType, ids: string[], sort: ConstantSort) => Promise<void>;
+  unpinConstants: (type: ConstantType, ids: string[]) => Promise<void>;
+  /** `toIndex` counts among the pins on the loaded page. Applies at once; rejects after restoring the saved order. */
+  movePin: (type: ConstantType, id: string, toIndex: number) => Promise<void>;
   fetchList: (params: FetchConstantsListParams) => Promise<void>;
   createConstant: (body: CreateConstantBody) => Promise<ConstantDetail>;
   updateConstant: (id: string, body: UpdateConstantBody) => Promise<ConstantDetail>;

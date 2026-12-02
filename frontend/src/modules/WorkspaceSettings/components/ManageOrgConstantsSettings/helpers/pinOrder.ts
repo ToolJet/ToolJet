@@ -2,6 +2,7 @@
 import { arrayMove } from '@dnd-kit/sortable';
 
 import type { ConstantListItem, ConstantSort } from '@/_services/types/organizationConstantsV2.types';
+import { envConstantName, isEnvConstantId } from './localPins';
 
 export type DropSide = 'before' | 'after';
 
@@ -69,7 +70,8 @@ const COMPARATORS: Record<ConstantSort, Comparator> = {
 export const compareConstants = (sort: ConstantSort): Comparator => COMPARATORS[sort] ?? COMPARATORS.name_asc;
 
 // Adds `ids` to `pinIds`, each at the slot the current sort gives it: before the first pin that sorts after it.
-// Pins missing from `items` can't be compared and are skipped; with no slot found the id is appended.
+// A saved `.env` pin missing from `items` (hidden by search or paging) is compared by the name in its id, with no
+// modified date, as the server lists it. Other pins missing from `items` are skipped; with no slot found the id is appended.
 // Already-pinned ids and ids not on the loaded page are ignored. Each id finds its own slot, so the
 // result does not depend on the order of `ids`.
 export function insertPins(pinIds: string[], items: Comparable[], ids: string[], sort: ConstantSort): string[] {
@@ -81,7 +83,9 @@ export function insertPins(pinIds: string[], items: Comparable[], ids: string[],
     .filter((item): item is Comparable => item !== undefined && !next.includes(item.id))
     .forEach((item) => {
       const slot = next.findIndex((pinId) => {
-        const pinned = byId.get(pinId);
+        const pinned =
+          byId.get(pinId) ??
+          (isEnvConstantId(pinId) ? { id: pinId, name: envConstantName(pinId), last_modified_at: null } : undefined);
         return pinned && compare(item, pinned) < 0;
       });
       next.splice(slot === -1 ? next.length : slot, 0, item.id);

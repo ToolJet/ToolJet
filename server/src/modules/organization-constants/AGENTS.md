@@ -10,7 +10,9 @@ Owns **Workspace Constants** and **Workspace Secrets**: named values that apps r
 | `controller.v2.ts` | v2 endpoints under `/api/v2/organization-constants`: `GET /`, `GET /:id`, `POST /`, `PATCH /:id`, `POST /bulk-delete`. For the Constants page. |
 | `service.ts` | v1 methods, plus `listConstants`, `getConstant`, `createConstant`, `updateConstantValues`, `bulkDeleteConstants`. |
 | `util.service.ts` | Value writes (`updateOrgEnvironmentConstant`, `touchConstant`), encrypt/decrypt, run-time resolution (`getOrgEnvironmentConstant`). |
-| `helpers/constants-list.ts` | Pure: merge, filter, count, sort and page the list. |
+| `helpers/constants-list.ts` | Pure: merge, filter, count, sort and page the list. Pinned rows lead the sequence. |
+| `helpers/pin-order.ts` | Pure: `planPinInsert`, where a new pin lands in the pinned group. |
+| `pins.controller.ts`, `pins.service.ts` | Per-user pins: `POST /pins`, `PUT /pins/order`, `DELETE /pins/:constant_id` under `/api/v2/organization-constants`. Registered in `module.ts` directly, so EE needs no counterpart. Gated on `FEATURE_KEY.LIST`. |
 | `helpers/constant-values.ts` | Pure: which environments a write touches, the keep-one-value check, duplicate-name error detection. |
 | `dto/v2/` | v2 request and response DTOs. Responses are strict `@Exclude` classes; build them with `plainToInstance`. |
 | `services/environment-constants.service.ts` | Reads `.env` constants. CE throws. |
@@ -39,6 +41,15 @@ Owns **Workspace Constants** and **Workspace Secrets**: named values that apps r
 - A duplicate (name, type) is detected from the Postgres unique violation, not a pre-check, so concurrent creates cannot both succeed.
 - Create and update run in one transaction. Request checks (environments, license rule, keep-one-value) run before the first write.
 - Rows from `.env` have the synthetic id `env:<type>:<name>`. They are read-only: bulk delete skips them.
+
+## Pins
+
+- Table `pinned_items`, shared with apps, folders and data sources: a `constant_id` column (FK to the constant, cascade) beside the existing resource columns; the check requires exactly one to be set and `(user_id, branch_id, constant_id)` is unique. Constants have no branches, so pins sit on the workspace default branch and move with it (`ensureDefaultBranch` in `git-sync-configs/util.service.ts`, CE and EE). The list reads only default-branch pins. No default branch yet (mid-upgrade) → writes return 503. `position` is relative within a type, so Global and Secret keep separate orders.
+- List: `pinned_ids` (database pins in order) then `local_pins` (the caller's `.env` ids, from the device) lead the sequence, then the rest by sort. Search and source filters apply to pinned rows too. Paging runs over the whole sequence. `counts.pinned` counts pinned rows of the active type. A key that matches no row is ignored.
+- Pin: ids from another workspace or type are dropped, not rejected. The new pin goes before the first existing pin the active `sort` ranks after it (`planPinInsert`), so a dragged order gives one answer; a bulk batch is sorted first.
+- Reorder takes any subset of the pinned ids: those pins keep the slots they hold and swap order among themselves. An id that is not pinned is a 400.
+- Every write takes `pg_advisory_xact_lock` on user and type, so two tabs cannot compute positions from the same snapshot.
+- `.env` constants have no row, so they cannot be pinned on the server; the client keeps those pins on the device.
 
 ## Gotchas
 
