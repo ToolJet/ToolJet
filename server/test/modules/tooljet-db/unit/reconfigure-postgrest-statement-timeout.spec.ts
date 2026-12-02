@@ -1,6 +1,10 @@
 /** @group database */
 import { EntityManager } from 'typeorm';
-import { reconfigurePostgrest, reconfigurePostgrestWithoutSchemaSync } from '@modules/tooljet-db/helper';
+import {
+  reconfigurePostgrest,
+  reconfigurePostgrestWithoutSchemaSync,
+  resolveStatementTimeoutMs,
+} from '@modules/tooljet-db/helper';
 
 type Reconfigure = typeof reconfigurePostgrest;
 
@@ -35,5 +39,20 @@ describe.each(helpers)('%s | role statement_timeout', (_name, reconfigure) => {
 
     expect(sql).toMatch(/SET statement_timeout TO \d+$/);
     expect(sql).toBe('ALTER ROLE "tjdb_user" SET statement_timeout TO 57000');
+  });
+});
+
+describe('resolveStatementTimeoutMs | TOOLJET_DB_STATEMENT_TIMEOUT', () => {
+  it.each([
+    ['60000', 60000],
+    ['57', 57],
+    ['57000.5', 57000],
+    [60000, 60000],
+  ])('should keep %p as whole milliseconds, never converting to seconds', (raw, expected) => {
+    expect(resolveStatementTimeoutMs(raw)).toBe(expected);
+  });
+
+  it.each([[undefined], [''], ['abc']])('should fall back to 60000 ms for %p', (raw) => {
+    expect(resolveStatementTimeoutMs(raw)).toBe(60000);
   });
 });

@@ -1,5 +1,12 @@
 import { EntityManager } from 'typeorm';
 
+const DEFAULT_STATEMENT_TIMEOUT_MS = 60000;
+
+export function resolveStatementTimeoutMs(raw: unknown): number {
+  const ms = Number(raw || DEFAULT_STATEMENT_TIMEOUT_MS);
+  return Number.isNaN(ms) ? DEFAULT_STATEMENT_TIMEOUT_MS : Math.trunc(ms);
+}
+
 export async function reconfigurePostgrest(
   tooljetDbManager: EntityManager,
   options: { user: string; enableAggregates: boolean; statementTimeoutMs: number }
