@@ -9,6 +9,8 @@ import {
   getFirstEnabledEnvironment,
   getListedEnvironments,
   getWorkingEnvironment,
+  getVersionEnvironment,
+  getRestrictedEnvironment,
 } from '../environmentAccess';
 
 const unlicensed = [
@@ -54,5 +56,22 @@ describe('environment state helpers', () => {
   it('licensed lists enabled envs only; unlicensed lists all three', () => {
     expect(getListedEnvironments(stagingFirst, true).map((env) => env.id)).toEqual(['prod', 'stg']);
     expect(getListedEnvironments(unlicensed, false).map((env) => env.id)).toEqual(['dev', 'stg', 'prod']);
+  });
+
+  it('version env is its own env when that env is locked, else the selected env', () => {
+    const production = unlicensed[2];
+    expect(getVersionEnvironment(unlicensed, { current_environment_id: 'stg' }, production)?.id).toBe('stg');
+    expect(getVersionEnvironment(unlicensed, { currentEnvironmentId: 'prod' }, production)?.id).toBe('prod');
+    expect(getVersionEnvironment(stagingFirst, { current_environment_id: 'prod' }, stagingFirst[2])?.id).toBe('stg');
+    expect(getVersionEnvironment(unlicensed, undefined, production)?.id).toBe('prod');
+  });
+
+  it('restricted env is the env a version is shown under when it is not the working env', () => {
+    const production = unlicensed[2];
+    expect(getRestrictedEnvironment(unlicensed, { current_environment_id: 'stg' }, production)?.id).toBe('stg');
+    expect(getRestrictedEnvironment(unlicensed, { current_environment_id: 'prod' }, production)).toBeUndefined();
+    expect(
+      getRestrictedEnvironment(unlicensed, { current_environment_id: 'stg', versionType: 'branch' }, production)
+    ).toBeUndefined();
   });
 });
