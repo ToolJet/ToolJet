@@ -5,12 +5,6 @@ const MIGRATION_NAME = 'AddTooljetStorageStaticDataSource1795600000002';
 const KIND = 'tooljetstorage';
 const NAME = 'tooljetstoragedefault';
 
-/**
- * Gives every workspace the built-in static `tooljetstorage` data source that new workspaces get at creation
- * (`createDefaultDataSource` + `createDataSourceInAllEnvironments`): the data source row, one version on the
- * workspace's default branch, and one options row per environment. A workspace that already has the row is skipped,
- * so a rerun adds nothing.
- */
 export class AddTooljetStorageStaticDataSource1795600000002 implements DataMigration {
   public async up(queryRunner: QueryRunner): Promise<void> {
     const candidates: { id: string; branch_id: string | null }[] = await queryRunner.query(
@@ -60,6 +54,6 @@ export class AddTooljetStorageStaticDataSource1795600000002 implements DataMigra
 
   public async down(): Promise<void> {
     // Not reversed: app queries reference these rows, and data_queries cascades on delete, so removing them would
-    // delete every Storage query in every app. The rows are harmless to the previous release.
+    // delete every Storage query in every app. After a rollback the previous editor lists the row; see storage AGENTS.md.
   }
 }

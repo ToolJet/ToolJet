@@ -9,8 +9,10 @@ import {
   StorageBucketListQuery,
   StorageBucketUpdateInput,
   StorageBucketVisibilityInput,
+  StorageBucketDeleteQuery,
   StorageObjectListQuery,
   StorageObjectUpdateInput,
+  StorageObjectUploadFields,
   StorageSettingsInput,
 } from './types';
 
@@ -32,7 +34,7 @@ export class StorageController {
   @UseGuards(JwtAuthGuard)
   @Patch('settings')
   async updateSettings(@User() user, @Body() body: StorageSettingsInput): Promise<unknown> {
-    return this.storageService.updateSettings(user.organizationId, body, user.id);
+    return this.storageService.updateSettings(user.organizationId, body);
   }
 
   @UseGuards(JwtAuthGuard)
@@ -44,13 +46,13 @@ export class StorageController {
   @UseGuards(JwtAuthGuard)
   @Post('buckets')
   async createBucket(@User() user, @Body() body: StorageBucketCreateInput): Promise<unknown> {
-    return this.storageService.createBucket(user.organizationId, body, user.id);
+    return this.storageService.createBucket(user.organizationId, body);
   }
 
   @UseGuards(JwtAuthGuard)
   @Patch('buckets/:id')
   async updateBucket(@User() user, @Param('id') id: string, @Body() body: StorageBucketUpdateInput): Promise<unknown> {
-    return this.storageService.updateBucket(user.organizationId, id, body, user.id);
+    return this.storageService.updateBucket(user.organizationId, id, body);
   }
 
   @UseGuards(JwtAuthGuard)
@@ -60,14 +62,14 @@ export class StorageController {
     @Param('id') id: string,
     @Body() body: StorageBucketVisibilityInput
   ): Promise<unknown> {
-    return this.storageService.setBucketVisibility(user.organizationId, id, body, user.id);
+    return this.storageService.setBucketVisibility(user.organizationId, id, body);
   }
 
   @UseGuards(JwtAuthGuard)
   @HttpCode(204)
   @Delete('buckets/:id')
-  async deleteBucket(@User() user, @Param('id') id: string, @Query() query: { force?: string }): Promise<void> {
-    return this.storageService.deleteBucket(user.organizationId, id, { force: query?.force === 'true' }, user.id);
+  async deleteBucket(@User() user, @Param('id') id: string, @Query() query: StorageBucketDeleteQuery): Promise<void> {
+    return this.storageService.deleteBucket(user.organizationId, id, { force: query?.force === 'true' });
   }
 
   @UseGuards(JwtAuthGuard)
@@ -81,15 +83,14 @@ export class StorageController {
   async uploadObject(
     @User() user,
     @Param('id') id: string,
-    @Query() query?: { environmentId?: string },
-    @Body() body?: { key?: string; overwrite?: string },
-    file?: { buffer: Buffer; originalname: string }
+    @Query() query: StorageBucketListQuery,
+    @Body() body: StorageObjectUploadFields
   ): Promise<unknown> {
     return this.storageService.putObject(user.organizationId, {
       bucketId: id,
       environmentId: query?.environmentId,
-      key: body?.key ?? file?.originalname ?? '',
-      bytes: file?.buffer ?? Buffer.alloc(0),
+      key: body?.key ?? '',
+      bytes: Buffer.alloc(0),
       uploadedBy: user.id,
       overwrite: body?.overwrite === 'true',
     });
@@ -116,6 +117,6 @@ export class StorageController {
   @HttpCode(204)
   @Delete('objects/:id')
   async deleteObject(@User() user, @Param('id') id: string): Promise<void> {
-    return this.storageService.deleteObject(user.organizationId, id, user.id);
+    return this.storageService.deleteObject(user.organizationId, id);
   }
 }

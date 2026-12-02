@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { shallow } from 'zustand/shallow';
 import { withEditionSpecificModule } from '@/modules/common/helpers';
@@ -12,8 +12,6 @@ const StorageModule = withEditionSpecificModule('Storage', {
   LoadingComponent: () => <TJLoader />,
 });
 
-// Storage is a licensed feature for builders and admins: only render the module once the license says it is on
-// and the user's role may use it. Anyone else goes home, the same as without the license.
 const Storage = (props) => {
   const { featureAccess, featuresLoaded, fetchFeatureAccess } = useLicenseStore(
     (state) => ({
@@ -23,11 +21,16 @@ const Storage = (props) => {
     }),
     shallow
   );
-  // Layout loads the license, but Layout only mounts after this check passes: on a refresh or a direct link nothing
-  // else would load it, and the page would wait forever.
+  const [loadFailed, setLoadFailed] = useState(false);
+  // Layout loads the licence only after this gate; load it here for direct links.
   useEffect(() => {
-    if (!featuresLoaded) fetchFeatureAccess();
+    if (featuresLoaded) return;
+    // The store logs a failed load and leaves featuresLoaded false.
+    Promise.resolve(fetchFeatureAccess()).then(() => {
+      if (!useLicenseStore.getState().featuresLoaded) setLoadFailed(true);
+    });
   }, [featuresLoaded, fetchFeatureAccess]);
+  if (loadFailed) return <Navigate to="/" replace />;
   if (!featuresLoaded) return <TJLoader />;
   if (!featureAccess?.storage || !canAccessStorage()) return <Navigate to="/" replace />;
   return <StorageModule {...props} />;

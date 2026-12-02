@@ -36,5 +36,4 @@ export type StorageFileType = (typeof STORAGE_FILE_TYPES)[number];
 /** What a new bucket allows when none are given: everything but SVG, which can carry scripts, so admins opt in. */
 export const DEFAULT_BUCKET_FILE_TYPES: StorageFileType[] = STORAGE_FILE_TYPES.filter((t) => t !== 'svg');
 
-/** 3 to 63 characters: lower-case letters, digits and hyphens, starting and ending with a letter or digit. */
 export const BUCKET_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;

@@ -11,6 +11,7 @@ import { ILicenseUtilService } from '@modules/licensing/interfaces/IUtilService'
 import { getTooljetEdition } from '@helpers/utils.helper';
 import { resolveCodeModeIsolation } from '@helpers/code-mode-isolation.helper';
 import * as Sentry from '@sentry/nestjs';
+import { sanitizeSentryEvent } from '@otel/sanitize';
 import { DataSource } from 'typeorm';
 import { LoggerService } from '@nestjs/common';
 import { Request, Response, NextFunction } from 'express';
@@ -247,6 +248,8 @@ export function initSentry(logger: any, configService: ConfigService) {
       environment: configService.get<string>('NODE_ENV') || 'development',
       debug: !!configService.get<string>('SENTRY_DEBUG'),
       sendDefaultPii: true,
+      // Keep storage link tokens and signatures (and OAuth secrets) out of error events.
+      beforeSend: (event) => sanitizeSentryEvent(event),
       // OTel SDK (otel/tracing.ts) owns tracing; else Sentry double-registers spans, splits every trace in two.
       skipOpenTelemetrySetup: true,
     });

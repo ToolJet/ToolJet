@@ -134,9 +134,6 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
 
       dataSource.options = dataSourceOptions.options;
 
-      // Before fetchServiceAndParsedParams, which resolves dataQuery.options in place.
-      const storageSavedOptions = this.savedStorageOptions(dataSource, dataQuery);
-
       let { sourceOptions, parsedQueryOptions, service } = await this.fetchServiceAndParsedParams(
         dataSource,
         dataQuery,
@@ -219,11 +216,6 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
               ...(dataSource.kind === 'tooljetdb' && {
                 organization_id: appToUse.organizationId,
                 environment_id: dataSourceOptions.environmentId,
-              }),
-              ...(dataSource.kind === 'tooljetstorage' && {
-                organization_id: appToUse.organizationId,
-                environment_id: dataSourceOptions.environmentId,
-                saved_options: storageSavedOptions,
               }),
             },
           }
@@ -346,11 +338,6 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
                   ...(dataSource.kind === 'tooljetdb' && {
                     organization_id: appToUse.organizationId,
                     environment_id: dataSourceOptions.environmentId,
-                  }),
-                  ...(dataSource.kind === 'tooljetstorage' && {
-                    organization_id: appToUse.organizationId,
-                    environment_id: dataSourceOptions.environmentId,
-                    saved_options: storageSavedOptions,
                   }),
                 },
               }
@@ -486,10 +473,7 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
     }
   }
 
-  /**
-   * ToolJet Storage checks a run against the saved query, never against what the browser sent: the bucket as written
-   * (a `{{ }}` bucket is refused) and the anonymous-upload opt-in. Read before the options are resolved in place.
-   */
+  /** Saved bucket and anonymous opt-in; read before options are resolved in place. */
   protected savedStorageOptions(
     dataSource: DataSource,
     dataQuery: { options?: Record<string, unknown> }
@@ -498,10 +482,7 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
     return { bucket: dataQuery?.options?.bucket, allowAnonymous: dataQuery?.options?.allowAnonymous === true };
   }
 
-  /**
-   * The options a run records in its status, which goes into the audit log. A ToolJet Storage upload carries the file's
-   * bytes; only its name is kept. The options the data source runs with are not changed.
-   */
+  /** Status goes to the audit log; keep only an upload's file name. */
   protected optionsForStatus(dataSource: DataSource, parsedQueryOptions: object): object {
     const file = (parsedQueryOptions as { file?: { name?: unknown } })?.file;
     if (dataSource?.kind !== 'tooljetstorage' || !file) return parsedQueryOptions;

@@ -1,7 +1,7 @@
 import { InternalServerErrorException, NotFoundException } from '@nestjs/common';
 import { QueryFailedError } from 'typeorm';
 import { AllExceptionsFilter } from '@modules/app/filters/all-exceptions-filter';
-import { sanitizeOAuthRequest, sanitizeOAuthUrl } from '@otel/sanitize';
+import { sanitizeOAuthRequest, sanitizeOAuthUrl, sanitizeSentryEvent } from '@otel/sanitize';
 
 const token = 'Q2xhdWRlIHdhcyBoZXJlIGFuZCBsZWZ0IGEgdG9rZW4x';
 const sig = 'a'.repeat(64);
@@ -34,6 +34,34 @@ describe('request log redaction for storage links', () => {
 
     expect(JSON.stringify([publicReq, signedReq])).not.toMatch(new RegExp(`${token}|${sig}`));
     expect(signedReq).toMatchObject({ params: { objectId: 'x' }, query: { exp: '1', sig: '[REDACTED]' } });
+  });
+
+  describe('Sentry error events', () => {
+    it('hides the token and signature in the request an event carries', () => {
+      const events = [
+        { request: { url: `https://tooljet.example/api/storage/public/${token}`, query_string: '' } },
+        {
+          request: {
+            url: `https://tooljet.example/api/storage/signed/x?exp=1&sig=${sig}`,
+            query_string: `exp=1&sig=${sig}`,
+            headers: { referer: `https://tooljet.example/api/storage/public/${token}` },
+          },
+        },
+        { request: { url: '/api/storage/signed/x', query_string: { exp: '1', sig } } },
+      ].map((event) => sanitizeSentryEvent(event));
+
+      expect(JSON.stringify(events)).not.toMatch(new RegExp(`${token}|${sig}`));
+      expect(events[1].request).toMatchObject({
+        url: 'https://tooljet.example/api/storage/signed/x',
+        query_string: 'exp=1&sig=%5BREDACTED%5D',
+      });
+    });
+
+    it('leaves an event without a request alone', () => {
+      const event = { message: 'boom' };
+
+      expect(sanitizeSentryEvent(event)).toBe(event);
+    });
   });
 
   describe('exception logs', () => {

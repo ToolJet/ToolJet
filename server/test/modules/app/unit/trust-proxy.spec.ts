@@ -1,4 +1,6 @@
 /** @group platform */
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import * as express from 'express';
 import * as request from 'supertest';
 import { applyTrustProxy, parseTrustProxy } from '@helpers/trust-proxy.helper';
@@ -65,6 +67,12 @@ describe('TOOLJET_TRUST_PROXY | Express trust proxy setting', () => {
 
     it('should stop on an address Express cannot parse', () => {
       expect(() => applyTrustProxy(express(), '10.0.0.0/99')).toThrow();
+    });
+
+    it('should be applied to the app at boot', () => {
+      const main = readFileSync(join(__dirname, '../../../../src/main.ts'), 'utf8');
+
+      expect(main).toMatch(/^\s*const trustProxy = applyTrustProxy\(app\);$/m);
     });
   });
 });

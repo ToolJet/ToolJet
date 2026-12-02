@@ -32,11 +32,7 @@ export class StorageService {
     throw new NotImplementedException();
   }
 
-  async updateSettings(
-    organizationId: string,
-    input: StorageSettingsInput,
-    userId?: string
-  ): Promise<StorageSettingsView> {
+  async updateSettings(organizationId: string, input: StorageSettingsInput): Promise<StorageSettingsView> {
     throw new NotImplementedException();
   }
 
@@ -44,38 +40,23 @@ export class StorageService {
     throw new NotImplementedException();
   }
 
-  async createBucket(
-    organizationId: string,
-    input: StorageBucketCreateInput,
-    userId?: string
-  ): Promise<StorageBucketView> {
+  async createBucket(organizationId: string, input: StorageBucketCreateInput): Promise<StorageBucketView> {
     throw new NotImplementedException();
   }
 
-  async updateBucket(
-    organizationId: string,
-    id: string,
-    patch: StorageBucketUpdateInput,
-    userId?: string
-  ): Promise<StorageBucketView> {
+  async updateBucket(organizationId: string, id: string, patch: StorageBucketUpdateInput): Promise<StorageBucketView> {
     throw new NotImplementedException();
   }
 
   async setBucketVisibility(
     organizationId: string,
     id: string,
-    input: StorageBucketVisibilityInput,
-    userId?: string
+    input: StorageBucketVisibilityInput
   ): Promise<StorageBucketVisibilityResult> {
     throw new NotImplementedException();
   }
 
-  async deleteBucket(
-    organizationId: string,
-    id: string,
-    options: StorageBucketDeleteOptions,
-    userId?: string
-  ): Promise<void> {
+  async deleteBucket(organizationId: string, id: string, options: StorageBucketDeleteOptions): Promise<void> {
     throw new NotImplementedException();
   }
 
@@ -96,16 +77,7 @@ export class StorageService {
     throw new NotImplementedException();
   }
 
-  async renameObject(
-    organizationId: string,
-    objectId: string,
-    key: string,
-    userId?: string
-  ): Promise<StorageObjectView> {
-    throw new NotImplementedException();
-  }
-
-  async deleteObject(organizationId: string, objectId: string, userId?: string): Promise<void> {
+  async deleteObject(organizationId: string, objectId: string): Promise<void> {
     throw new NotImplementedException();
   }
 

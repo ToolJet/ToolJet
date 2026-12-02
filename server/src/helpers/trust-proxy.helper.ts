@@ -1,9 +1,8 @@
-/** What Express accepts for `trust proxy`: on/off, a hop count, or a list of trusted addresses, subnets or names. */
 export type TrustProxySetting = boolean | number | string[];
 
 /**
  * Reads TOOLJET_TRUST_PROXY in Express's own forms: `true`/`false`, a hop count (`1`), or a comma-separated list of
- * IPs, CIDRs or Express names (`loopback, 10.0.0.0/8`). Unset or blank means no setting at all.
+ * IPs, CIDRs or Express names (`loopback, 10.0.0.0/8`).
  */
 export function parseTrustProxy(value: string | undefined): TrustProxySetting | undefined {
   const text = value?.trim();
@@ -17,9 +16,11 @@ export function parseTrustProxy(value: string | undefined): TrustProxySetting | 
 }
 
 /**
- * Sets Express `trust proxy` when TOOLJET_TRUST_PROXY is set, so `req.ip` (rate limits, audit IPs) is the client behind
- * the proxies the operator trusts rather than the proxy itself. Unset leaves Express untouched. Express validates the
- * list when it is set, so a malformed address stops the boot instead of trusting the wrong hop.
+ * Sets Express `trust proxy` from TOOLJET_TRUST_PROXY; unset leaves Express untouched. Besides `req.ip` (rate limits,
+ * audit IPs), it makes `req.hostname` follow X-Forwarded-Host and `req.protocol` follow X-Forwarded-Proto for every
+ * reader, so the trusted proxy must overwrite those headers. Never `true` on an internet-facing deployment: the client
+ * then picks `req.ip` through X-Forwarded-For; use a hop count or the proxies' CIDRs. Malformed list throws at boot
+ * rather than trusting the wrong hop.
  */
 export function applyTrustProxy(
   app: { set(setting: string, value: unknown): unknown },

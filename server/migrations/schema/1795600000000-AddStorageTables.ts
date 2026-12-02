@@ -1,9 +1,6 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
-// Built-in file storage: per-workspace settings and buckets, file metadata, and the file bytes in a separate table so
-// that listing never reads them. Keys to existing tables (organizations, app_environments, users) are added in the data
-// phase by AddStorageForeignKeys1795600000001: adding them here would stop writes to those tables while old pods serve.
-// Keys between these new tables stay inline.
+// FKs to existing tables: data phase (AddStorageForeignKeys1795600000001); adding them here blocks writes to those tables.
 // migration-lint: allow-destructive constraints are on tables created in this migration
 export class AddStorageTables1795600000000 implements MigrationInterface {
   public async up(queryRunner: QueryRunner): Promise<void> {
@@ -48,6 +45,10 @@ export class AddStorageTables1795600000000 implements MigrationInterface {
     await queryRunner.query(`
       CREATE INDEX IF NOT EXISTS idx_storage_objects_prefix
       ON storage_objects (bucket_id, environment_id, key text_pattern_ops)
+    `);
+    await queryRunner.query(`
+      CREATE INDEX IF NOT EXISTS idx_storage_objects_org_env
+      ON storage_objects (organization_id, environment_id)
     `);
     await queryRunner.query(`
       CREATE TABLE IF NOT EXISTS storage_object_blobs (

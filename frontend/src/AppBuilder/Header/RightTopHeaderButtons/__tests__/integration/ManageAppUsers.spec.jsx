@@ -1,10 +1,11 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import useStore from '@/AppBuilder/_stores/store';
 import { ManageAppUsers } from '../../ManageAppUsers';
 
-const WARNING = "Anonymous visitors can only see files marked public. Private files won't load in this app.";
+const WARNING =
+  'Once public, everyone using this app, including logged-in members, can only upload through queries that allow it and get links to public files.';
 
 const openShareModal = async ({ isPublic, featureAccess }) => {
   useStore.setState({ license: { featureAccess } });
@@ -18,6 +19,8 @@ describe('the make-public panel of the share modal', () => {
   });
 
   afterEach(() => {
+    // Unmount first: the modal now follows the store, and the store reset would re-render it without a host.
+    cleanup();
     delete window.public_config;
   });
 
@@ -35,5 +38,11 @@ describe('the make-public panel of the share modal', () => {
   it('hides it when the app is public but storage is not licensed (CE: empty featureAccess)', async () => {
     await openShareModal({ isPublic: true, featureAccess: {} });
     expect(screen.queryByText(WARNING)).not.toBeInTheDocument();
+  });
+
+  it('shows it once the license loads after the modal opened', async () => {
+    await openShareModal({ isPublic: true, featureAccess: {} });
+    act(() => useStore.setState({ license: { featureAccess: { storage: true } } }));
+    expect(screen.getByText(WARNING)).toBeInTheDocument();
   });
 });

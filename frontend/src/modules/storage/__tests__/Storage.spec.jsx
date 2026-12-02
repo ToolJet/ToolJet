@@ -72,4 +72,24 @@ describe('Storage route', () => {
     });
     useLicenseStore.setState({ actions });
   });
+
+  it('sends the user home when the license cannot be loaded, instead of spinning forever', async () => {
+    authenticationService.updateCurrentSession({ admin: true, super_admin: false, role: { name: 'admin' } });
+    const { actions } = useLicenseStore.getState();
+    // The store's fetch logs a failure and resolves without marking the features loaded.
+    const fetchFeatureAccess = jest.fn(() => Promise.resolve());
+    useLicenseStore.setState({ featureAccess: {}, featuresLoaded: false, actions: { ...actions, fetchFeatureAccess } });
+    await act(async () => {
+      render(
+        <MemoryRouter initialEntries={['/storage']}>
+          <Routes>
+            <Route path="/" element={<div>home</div>} />
+            <Route path="/storage" element={<Storage />} />
+          </Routes>
+        </MemoryRouter>
+      );
+    });
+    expect(screen.getByText(/storage module|loading|home/).textContent).toBe('home');
+    useLicenseStore.setState({ actions });
+  });
 });

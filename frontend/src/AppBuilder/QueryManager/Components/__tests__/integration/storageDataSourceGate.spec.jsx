@@ -1,7 +1,3 @@
-/**
- * ToolJet Storage is a licensed feature. Its built-in data source row exists in every workspace, so the
- * query pickers hide it unless the license turns storage on (CE and an unlicensed EE never offer it).
- */
 import React from 'react';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import useStore from '@/AppBuilder/_stores/store';

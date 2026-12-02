@@ -64,7 +64,6 @@ async function bootstrap() {
     const appLogger = app.get<Logger>(Logger);
     appLogger.log('✅ NestJS application created successfully');
 
-    // Opt-in: without TOOLJET_TRUST_PROXY, Express keeps its default and req.ip is the connecting socket.
     const trustProxy = applyTrustProxy(app);
     if (trustProxy !== undefined) appLogger.log(`✅ trust proxy set: ${JSON.stringify(trustProxy)}`);
 

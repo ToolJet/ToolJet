@@ -4,7 +4,6 @@ import { LICENSE_FIELD } from '@modules/licensing/constants';
 import { FeatureConfig } from '@modules/app/types';
 import { FeaturesConfig } from '../types';
 
-// ponytail: no audit log entries for Storage yet (backlog); add auditLogsKey here when it comes back.
 const licensed = (): FeatureConfig => ({ license: LICENSE_FIELD.STORAGE });
 
 /** Reads stay open when the license lapses, so a workspace can still see and take out its files; writes are blocked. */

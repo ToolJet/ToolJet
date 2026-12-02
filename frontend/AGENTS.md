@@ -212,6 +212,7 @@ Feature-specific invariants live in the closest `AGENTS.md`; read it before edit
 
 - Workflow dashboard, editor, stores, schedules, webhooks, inputs, approvals, and executions: `ee/modules/Workflows/AGENTS.md`
 - Workflow graph and node authoring: `ee/modules/Workflows/pages/WorkflowEditorPage/components/FlowBuilder/AGENTS.md`
+- Storage pages, store, and query editor: `ee/modules/Storage/AGENTS.md`
 
 Update the closest guide in the same PR when a feature gains a new invariant, compatibility rule, state owner, or cross-layer coupling.
 

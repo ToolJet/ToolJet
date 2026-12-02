@@ -38,7 +38,6 @@ function DataSourcePicker({ darkMode }) {
   const staticDataSourcesFullObject = useStore((state) => state.globalDataSources)?.filter(
     (gds) => gds.type === DATA_SOURCE_TYPE.STATIC
   );
-  // ToolJet Storage is licensed: hidden on CE and on an unlicensed EE, and when the workspace has no built-in row.
   const storageEnabled = useStore((state) => !!state.license?.featureAccess?.storage);
   const updatedStaticDataSources = staticDataSources
     .filter((source) => {

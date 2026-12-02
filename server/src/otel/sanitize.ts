@@ -47,3 +47,36 @@ export function sanitizeOAuthRequest(request: any): any {
     ...(request.headers ? { headers: { ...request.headers, referer: sanitizeOAuthUrl(request.headers.referer) } } : {}),
   };
 }
+
+function sanitizeQueryString(query: unknown): unknown {
+  if (typeof query === 'string') {
+    const params = new URLSearchParams(query);
+    for (const key of [...params.keys()]) if (CREDENTIAL_KEYS.test(key)) params.set(key, '[REDACTED]');
+    return params.toString();
+  }
+  if (Array.isArray(query)) {
+    return query.map((pair) =>
+      Array.isArray(pair) && CREDENTIAL_KEYS.test(String(pair[0])) ? [pair[0], '[REDACTED]'] : pair
+    );
+  }
+  return sanitizeTraceObject(query);
+}
+
+/** Sentry `beforeSend`: with sendDefaultPii an error event carries the request URL, query and referer. */
+type SentryRequest = { url?: string; query_string?: unknown; headers?: { [key: string]: string } };
+
+export function sanitizeSentryEvent<T extends object>(event: T): T {
+  const request = (event as { request?: SentryRequest })?.request;
+  if (!request) return event;
+  return {
+    ...event,
+    request: {
+      ...request,
+      url: sanitizeOAuthUrl(request.url) as string,
+      ...('query_string' in request ? { query_string: sanitizeQueryString(request.query_string) } : {}),
+      ...(request.headers?.referer
+        ? { headers: { ...request.headers, referer: sanitizeOAuthUrl(request.headers.referer) as string } }
+        : {}),
+    },
+  };
+}

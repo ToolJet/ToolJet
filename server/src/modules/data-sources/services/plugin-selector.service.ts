@@ -14,8 +14,7 @@ export class PluginsServiceSelector {
   constructor(
     protected pluginsRepository: PluginsRepository,
     protected tooljetDbDataOperationsService: TooljetDbDataOperationsService,
-    // Registered under the CE class token; on EE/Cloud it is the ee/storage implementation, on CE a 501 stub.
-    protected tooljetStorageDataOperationsService?: TooljetStorageDataOperationsService
+    protected tooljetStorageDataOperationsService: TooljetStorageDataOperationsService
   ) {
     if (PluginsServiceSelector.instance) {
       return PluginsServiceSelector.instance;

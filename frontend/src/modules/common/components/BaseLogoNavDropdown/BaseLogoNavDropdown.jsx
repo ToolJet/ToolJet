@@ -10,7 +10,6 @@ import { HardDrive } from 'lucide-react';
 import { canAccessStorage, canAccessTooljetDbDashboard } from '@/_helpers/utils';
 import { isWorkflowsFeatureEnabled } from '@/modules/common/helpers/utils';
 
-// showStorage: the caller's license check for Storage (the App Builder reads it from its own store).
 const BaseLogoNavDropdown = ({ darkMode, showWorkflows = false, showStorage = false, type = 'front-end' }) => {
   const { admin } = authenticationService?.currentSessionValue ?? {};
   const isWorkflows = type === 'workflow';
@@ -101,7 +100,7 @@ const BaseLogoNavDropdown = ({ darkMode, showWorkflows = false, showStorage = fa
             target="_blank"
             data-cy="storage-option"
           >
-            <HardDrive size={20} color="#C1C8CD" aria-hidden="true" />
+            <HardDrive size={20} color="var(--slate8)" aria-hidden="true" />
             <span>Storage</span>
           </Link>
         )}

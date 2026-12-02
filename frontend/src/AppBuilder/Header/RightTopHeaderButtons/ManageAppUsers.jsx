@@ -191,8 +191,7 @@ class ManageAppUsersComponent extends React.Component {
       (currentBranch.is_default || currentBranch.isDefault)
     );
 
-    // License flag as loaded into the app store by useAppData; `{}` on lower editions.
-    const showStorageWarning = !!this.props.isPublic && !!useStore.getState().license?.featureAccess?.storage;
+    const showStorageWarning = !!this.props.isPublic && !!this.props.storageEnabled;
 
     return (
       <div className="manage-app-users">
@@ -300,7 +299,7 @@ class ManageAppUsersComponent extends React.Component {
                     variant="filled"
                     className="mb-3"
                     data-cy="storage-public-warning"
-                    description="Anonymous visitors can only see files marked public. Private files won't load in this app."
+                    description="Once public, everyone using this app, including logged-in members, can only upload through queries that allow it and get links to public files."
                   />
                 )}
 
@@ -470,4 +469,9 @@ class ManageAppUsersComponent extends React.Component {
   }
 }
 
-export const ManageAppUsers = withTranslation()(ManageAppUsersComponent);
+const ManageAppUsersWithLicense = (props) => {
+  const storageEnabled = useStore((state) => !!state.license?.featureAccess?.storage);
+  return <ManageAppUsersComponent {...props} storageEnabled={storageEnabled} />;
+};
+
+export const ManageAppUsers = withTranslation()(ManageAppUsersWithLicense);

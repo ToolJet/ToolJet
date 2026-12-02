@@ -25,7 +25,6 @@ export class StorageModule extends SubModule {
       imports: [await AppEnvironmentsModule.register(configs)],
       providers: [
         { provide: StorageServiceBase, useClass: StorageService },
-        // The ToolJet Storage data source; PluginsServiceSelector routes the tooljetstorage kind to it.
         { provide: TooljetStorageDataOperationsServiceBase, useClass: TooljetStorageDataOperationsService },
         RolesRepository,
         FeatureAbilityFactory,

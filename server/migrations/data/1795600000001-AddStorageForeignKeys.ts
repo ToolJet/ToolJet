@@ -10,9 +10,6 @@ type ForeignKey = {
   onDelete: 'CASCADE' | 'SET NULL' | 'RESTRICT';
 };
 
-// Keys from the file storage tables to tables that already exist, left out of AddStorageTables1795600000000: adding
-// one takes SHARE ROW EXCLUSIVE on the table it references, which would stop writes to organizations, app_environments
-// and users while old pods serve. Keys between the storage tables stay inline in that migration.
 const FOREIGN_KEYS: ForeignKey[] = [
   { table: 'storage_settings', column: 'organization_id', references: 'organizations', onDelete: 'CASCADE' },
   { table: 'storage_buckets', column: 'organization_id', references: 'organizations', onDelete: 'CASCADE' },
@@ -21,10 +18,6 @@ const FOREIGN_KEYS: ForeignKey[] = [
   { table: 'storage_objects', column: 'uploaded_by', references: 'users', onDelete: 'SET NULL' },
 ];
 
-/**
- * Adds the foreign keys listed above in beforeCommit(): each one NOT VALID, then validated, so the locks are taken last
- * and held briefly. A column that already has a key is skipped, which covers a rerun.
- */
 export class AddStorageForeignKeys1795600000001 implements DataMigration {
   public async up(): Promise<void> {
     console.log(`${MIGRATION_NAME}: [START] Storage foreign keys: deferred to before commit`);
@@ -47,7 +40,6 @@ export class AddStorageForeignKeys1795600000001 implements DataMigration {
         await queryRunner.query(
           `ALTER TABLE ${table} ADD CONSTRAINT ${name} FOREIGN KEY (${column}) REFERENCES ${references} (id) ON DELETE ${onDelete} NOT VALID`
         );
-        // SHARE UPDATE EXCLUSIVE: blocks neither reads nor writes.
         await queryRunner.query(`ALTER TABLE ${table} VALIDATE CONSTRAINT ${name}`);
       }
       done += 1;

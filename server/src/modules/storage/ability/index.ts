@@ -4,7 +4,6 @@ import { AbilityFactory } from '@modules/app/ability-factory';
 import { UserAllPermissions } from '@modules/app/types';
 import { FEATURE_KEY } from '../constants';
 
-/** The CASL subject for the workspace's built-in file storage. */
 export class StorageSubject {}
 
 type Subjects = InferSubjects<typeof StorageSubject> | 'all';

@@ -135,7 +135,6 @@ function DataSourceSelect({
     const term = searchTerm.toLowerCase();
 
     // Defaults section
-    // ToolJet Storage is licensed: its built-in row is hidden on CE and on an unlicensed EE.
     const staticSources =
       dataSources?.filter(
         (gds) => gds.type === DATA_SOURCE_TYPE.STATIC && (gds.kind !== 'tooljetstorage' || storageEnabled)

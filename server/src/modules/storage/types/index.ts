@@ -73,6 +73,16 @@ export interface StorageBucketListQuery {
   environmentId?: string;
 }
 
+export interface StorageBucketDeleteQuery {
+  force?: string;
+}
+
+/** Multipart fields sent next to an uploaded file. */
+export interface StorageObjectUploadFields {
+  key?: string;
+  overwrite?: string;
+}
+
 /** One file's metadata. The bytes are never part of it. */
 export interface StorageObjectView {
   id: string;
@@ -140,12 +150,9 @@ export interface StorageObjectListQuery extends StorageObjectListOptions {
   environmentId?: string;
 }
 
-/** The ToolJet Storage data source's operations, as an app query names them. */
-export type StorageQueryOperation = 'upload' | 'list' | 'download' | 'get_url' | 'delete' | 'set_public';
-
 /** A query's options after `{{ }}` resolution. Values come from the browser, so every field is checked before use. */
 export interface StorageQueryOptions {
-  operation?: StorageQueryOperation | string;
+  operation?: string;
   bucket?: unknown;
   key?: unknown;
   prefix?: unknown;
@@ -165,7 +172,6 @@ export interface StorageQueryContext {
   user?: { id?: string };
   app?: {
     id?: string;
-    isPublic?: boolean;
     organization_id?: string;
     environment_id?: string;
     saved_options?: { bucket?: unknown; allowAnonymous?: boolean };

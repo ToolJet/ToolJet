@@ -127,6 +127,8 @@ The "Also appears as" column maps only names that genuinely occur in code, docs,
 | **Baseline** | A synthesized `internal_table_migration` recording the shape a pre-existing physical table already has, so it has a migration history to promote/replay from without ever running DDL | Not **Migration Baseline** (runner) |
 | **Internal Table Migration Application** | The record that one Internal Table Migration has been applied to one Internal Table Relation (`internal_table_migration_applications`) | — |
 | **Storage Bucket** | A named, workspace-wide group of files in ToolJet Storage, the built-in file storage kept in the application database (`storage_buckets`; EE feature). Its definition (name, allowed file types, default public or private) is shared by every Environment; each file in it belongs to exactly one Environment | Folder (keys may contain `/`, but a bucket is not a folder) |
+| **Storage Object** | One file in a Storage Bucket, in exactly one Environment, addressed by its key (`storage_objects`; bytes in `storage_object_blobs`) | File (fine in UI copy), Blob (that is only the bytes) |
+| **Public Link** | The no-login URL of a public Storage Object, `/api/storage/public/<token>`; making the file private again revokes it at once | Signed URL (expires, works for private files) |
 | **Run JavaScript** | A special query type that executes JavaScript code instead of querying a data source | RunJS (code shorthand) |
 | **Run Python** | A special query type that executes Python code instead of querying a data source | RunPy (code shorthand) |
 | **REST API** | Built-in data source type for making HTTP requests to external APIs | — |

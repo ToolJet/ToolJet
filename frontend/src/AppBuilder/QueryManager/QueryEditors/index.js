@@ -21,8 +21,7 @@ const selectStylesFor = (surface) => (width) => {
   return querySelectStyle(surface, darkMode, width);
 };
 
-// ToolJet Storage is EE only. The real editor lives in the Appbuilder module of the EE submodule; the
-// registry swaps it in by this function's name, so CE keeps this inert fallback.
+// Registry swaps in the EE editor by this function's name.
 function Tooljetstorage() {
   return <div className="tw-p-4 tw-text-text-placeholder">ToolJet Storage is not available in this edition.</div>;
 }

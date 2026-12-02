@@ -166,7 +166,7 @@ const BaseLeftNavSideBar = ({
                 className={`tj-leftsidebar-icon-items  ${isStorageRoute ? 'current-seleted-route' : ''}`}
                 data-cy="icon-storage"
               >
-                <HardDrive size={20} color={isStorageRoute ? '#3E63DD' : 'var(--slate8)'} />
+                <HardDrive size={20} color={isStorageRoute ? 'var(--indigo9)' : 'var(--slate8)'} />
               </Link>
             </ToolTip>
           </li>

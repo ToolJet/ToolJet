@@ -38,7 +38,6 @@ function Header({
       }
       // A selected data source's page ends in its id (/:workspaceId/data-sources/:selectedId).
       if (parentPath === 'data-sources') return 'Data sources';
-      // A bucket's page ends in its id (/:workspaceId/storage/:bucketId).
       if (parentPath === 'storage') return 'Storage';
     }
     switch (pathEnd) {
@@ -95,7 +94,6 @@ function Header({
   };
   const isGitSupportedPage = isWorkspaceGitPage(location.pathname);
   const isDatabasePage = location.pathname.split('/').filter(Boolean).includes('database');
-  // Pages that draw their own title skip the section title, so the header bar runs full width.
   const showSectionTitle = !collapseSidebar && pathname !== 'Storage';
   return (
     <header className="layout-header">
