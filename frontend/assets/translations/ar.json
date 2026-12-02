@@ -1,0 +1,1083 @@
+{
+    "globals": {
+        "readDocumentation": "اقرأ الوثائق",
+        "cancel": "إلغاء",
+        "save": "حفظ",
+        "savechanges": "حفظ التغييرات",
+        "execute": "تشغيل",
+        "Build": "بناء",
+        "back": "رجوع",
+        "edit": "تعديل",
+        "search": "بحث",
+        "update": "تحديث",
+        "delete": "حذف",
+        "remove": "إزالة",
+        "add": "إضافة",
+        "view": "عرض",
+        "create": "إنشاء",
+        "enabled": "مفعّل",
+        "disabled": "معطّل",
+        "yes": "نعم",
+        "submit": "إرسال",
+        "select": "اختيار",
+        "environmentVar": "ثوابت/متغيرات مساحة العمل",
+        "saving": "جارٍ الحفظ...",
+        "saveDatasource": "حفظ مصدر البيانات",
+        "authorize": "تفويض",
+        "connect": "اتصال",
+        "reconnect": "إعادة الاتصال",
+        "components": "المكوّنات",
+        "send": "إرسال",
+        "noConnection": "تعذّر الاتصال",
+        "connectionVerified": "تم التحقق من الاتصال",
+        "left": "يسار",
+        "center": "وسط",
+        "right": "يمين",
+        "justified": "ضبط",
+        "host": "المضيف",
+        "operation": "العملية",
+        "header": "الترويسة",
+        "path": "المسار",
+        "query": "الاستعلام",
+        "requestBody": "نص الطلب",
+        "page": "الصفحة",
+        "searchItem": "البحث في التطبيقات ضمن مساحة العمل هذه",
+        "workflowsSearchItem": "البحث في سير العمل ضمن مساحة العمل هذه",
+        "searchComponents": "البحث في المكوّنات",
+        "promote": "ترقية",
+        "release": "نشر"
+    },
+    "errorBoundary": "حدث خطأ ما.",
+    "viewer": "عذرًا! هذا التطبيق قيد الصيانة",
+    "app": {
+        "updateAvailable": "يتوفر تحديث",
+        "newVersionReleased": "تم إصدار نسخة جديدة من ToolJet.",
+        "readReleaseNotes": "اقرأ ملاحظات الإصدار وحدّث",
+        "skipVersion": "تخطي هذه النسخة"
+    },
+    "stripe": "يرجى الانتظار بينما نحمّل مواصفات OpenAPI الخاصة بـ Stripe.",
+    "openApi": {
+        "noValidOpenApi": "مواصفات OpenAPI صالحة غير متوفرة!",
+        "selectHost": "اختر مضيفًا",
+        "selectOperation": "اختر عملية"
+    },
+    "slack": {
+        "authorize": "تفويض",
+        "connectToolJetToSlack": "يمكن لـ {{whiteLabelText}} الاتصال بـ Slack وعرض المستخدمين وإرسال الرسائل وغير ذلك. يرجى اختيار نطاقات الأذونات المناسبة.",
+        "chatWrite": "chat:write",
+        "listUsersAndSendMessage": "سيتمكن تطبيقك على {{whiteLabelText}} من عرض قائمة المستخدمين وإرسال الرسائل إلى المستخدمين والقنوات.",
+        "connectSlack": "الاتصال بـ Slack"
+    },
+    "googleSheets": {
+        "readOnly": "للقراءة فقط",
+        "enableReadAndWrite": "إذا أردت أن تتمكن تطبيقات {{whiteLabelText}} من تعديل جداول Google، فتأكد من اختيار صلاحية القراءة والكتابة",
+        "readDataFromSheets": "يمكن لتطبيقات {{whiteLabelText}} قراءة البيانات من جداول Google فقط",
+        "readWrite": "قراءة وكتابة",
+        "readModifySheets": "يمكن لتطبيقات {{whiteLabelText}} قراءة البيانات من الجداول وتعديلها وأكثر من ذلك.",
+        "toGoogleSheets": "إلى جداول Google"
+    },
+    "zendesk": {
+        "enableReadAndWrite": "إذا أردت أن تتمكن تطبيقات {{whiteLabelText}} من تعديل موارد Zendesk الخاصة بك، فتأكد من اختيار صلاحية القراءة والكتابة",
+        "readDataFromResources": "يمكن لتطبيقات {{whiteLabelText}} قراءة البيانات من الموارد فقط",
+        "readModifySheets": "يمكن لتطبيقات {{whiteLabelText}} قراءة البيانات من الموارد وتعديلها وأكثر من ذلك."
+    },
+    "profile": {
+        "profileSettings": "إعدادات الملف الشخصي"
+    },
+    "verificationSuccessPage": {
+        "workEmail": "البريد الإلكتروني",
+        "enterFullName": "أدخل اسمك الكامل",
+        "enterNewPassword": "أدخل كلمة مرور جديدة",
+        "name": "الاسم",
+        "password": "كلمة المرور",
+        "acceptInvite": "قبول الدعوة",
+        "successfullyVerifiedEmail": "تم التحقق من البريد الإلكتروني بنجاح",
+        "setupTooljet": "إعداد {{whiteLabelText}}"
+    },
+    "loginSignupPage": {
+        "forgotPassword": "نسيت كلمة المرور",
+        "emailAddress": "عنوان البريد الإلكتروني",
+        "enterEmail": "أدخل البريد الإلكتروني",
+        "dontHaveAccount": "ليس لديك حساب بعد؟",
+        "enterBusinessEmail": "أدخل بريدك الإلكتروني للعمل",
+        "alreadyHaveAnAccount": "لديك حساب بالفعل؟",
+        "resetPassword": "إعادة تعيين كلمة المرور",
+        "signIn": "تسجيل الدخول",
+        "signUp": "إنشاء حساب",
+        "createToolJetAccount": "إنشاء حساب",
+        "password": "كلمة المرور",
+        "showPassword": "إظهار كلمة المرور",
+        "loginTo": "تسجيل الدخول",
+        "yourAccount": "حسابك",
+        "noLoginMethodsEnabled": "لا توجد طرق تسجيل دخول مفعّلة لمساحة العمل هذه",
+        "emailConfirmLink": "يرجى التحقق من بريدك الإلكتروني للعثور على رابط التأكيد",
+        "newPassword": "كلمة مرور جديدة",
+        "passwordConfirmation": "تأكيد كلمة المرور",
+        "newToTooljet": "جديد على {{whiteLabelText}}؟",
+        "newToWorkspace": "جديد في مساحة العمل هذه؟",
+        "enterWorkEmail": "أدخل عنوان بريدك الإلكتروني الخاص بالعمل",
+        "enterPassword": "أدخل كلمة المرور",
+        "forgot": "نسيت؟",
+        "workEmail": "البريد الإلكتروني",
+        "joinTooljet": "انضم إلى {{whiteLabelText}}",
+        "getStartedForFree": "ابدأ مجانًا",
+        "passwordCharacter": "يجب ألا تقل كلمة المرور عن 5 أحرف",
+        "enterFullName": "أدخل اسمك الكامل",
+        "enterNewPassword": "أدخل كلمة مرور جديدة"
+    },
+    "editor": {
+        "preview": "معاينة",
+        "share": "مشاركة",
+        "shareModal": {
+            "makeApplicationPublic": "جعل التطبيق عامًا",
+            "shareableLink": "رابط التطبيق القابل للمشاركة",
+            "copy": "نسخ",
+            "embeddableLink": "رابط التطبيق المضمّن",
+            "manageUsers": "المستخدمون"
+        },
+        "appVersionManager": {
+            "version": "الإصدار",
+            "currentlyReleased": "المنشور حاليًا",
+            "createVersion": "إنشاء إصدار",
+            "saveVersion": "حفظ الإصدار",
+            "createDraftVersion": "إنشاء إصدار مسودة",
+            "versionName": "اسم الإصدار",
+            "versionDescription": "وصف الإصدار",
+            "createVersionFrom": "إنشاء من إصدار",
+            "save": "حفظ",
+            "create": "إنشاء إصدار",
+            "editVersion": "تعديل الإصدار",
+            "deleteVersion": "هل تريد حقًا حذف هذا الإصدار ({{version}})؟",
+            "enterVersionName": "أدخل اسم الإصدار",
+            "enterVersionDescription": "أدخل وصف الإصدار",
+            "versionNameHelper": "لا يمكن أن يحتوي اسم الإصدار على مسافات أو رموز خاصة، ولا يتجاوز 25 حرفًا",
+            "versionDescriptionHelper": "يجب ألا يتجاوز الوصف 500 حرف",
+            "versionAlreadyReleased": "لا يمكنك إجراء تغييرات على إصدار تم نشره بالفعل. \n أنشئ إصدارًا جديدًا أو انتقل إلى إصدار آخر إذا أردت إجراء تغييرات."
+        },
+        "queries": "الاستعلامات",
+        "inspectComponent": "يرجى اختيار مكوّن للفحص",
+        "release": "نشر",
+        "searchQueries": "البحث في الاستعلامات",
+        "createQuery": "إنشاء استعلام",
+        "queryManager": {
+            "general": "عام",
+            "advanced": "متقدم",
+            "preview": "معاينة",
+            "Save": "حفظ",
+            "selectDatasource": "اختر مصدر البيانات",
+            "addDatasource": "إضافة مصدر بيانات",
+            "dataSourceManager": {
+                "toast": {
+                    "success": {
+                        "dataSourceAdded": "تمت إضافة مصدر البيانات",
+                        "dataSourceSaved": "تم حفظ مصدر البيانات"
+                    },
+                    "error": {
+                        "noEmptyDsName": "لا يمكن أن يكون اسم مصدر البيانات فارغًا"
+                    }
+                },
+                "suggestDataSource": "اقتراح مصدر بيانات",
+                "suggestAnIntegration": "اقترح تكاملًا",
+                "whatLookingFor": "أخبرنا بما كنت تبحث عنه؟",
+                "noResultFound": "لم تجد ما تبحث عنه؟",
+                "suggest": "اقتراح",
+                "addNewDataSource": "إضافة مصدر بيانات جديد",
+                "whiteListIP": "يرجى إضافة عنوان IP الخاص بنا إلى القائمة البيضاء إذا لم يكن مصدر البيانات متاحًا للعامة",
+                "copied": "تم النسخ",
+                "copy": "نسخ",
+                "saving": "جارٍ الحفظ",
+                "noResultsFor": "لا توجد نتائج لـ",
+                "noteTaken": "شكرًا لك، لقد سجّلنا ذلك!",
+                "goToAllDatasources": "الانتقال إلى جميع مصادر البيانات",
+                "send": "إرسال"
+            },
+            "runQueryOnApplicationLoad": "تشغيل هذا الاستعلام عند تحميل التطبيق",
+            "confirmBeforeQueryRun": "طلب التأكيد قبل تشغيل الاستعلام",
+            "notificationOnSuccess": "عرض إشعار عند النجاح",
+            "runOnDependencyChange": "تشغيل هذا الاستعلام عند تغيّر التبعيات",
+            "runQueryPeriodically": "تشغيل هذا الاستعلام دوريًا",
+            "timeInterval": "الفاصل الزمني (ms)",
+            "pauseAfterFailures": "إيقاف مؤقت بعد الإخفاقات",
+            "pauseAfterFailuresHelp": "اترك القيمة 0 أو فارغة لعدم الإيقاف المؤقت أبدًا",
+            "runInInactiveTabs": "استمر في التشغيل عندما تكون علامة تبويب المتصفح غير نشطة",
+            "successMessage": "رسالة النجاح",
+            "queryRanSuccessfully": "تم تشغيل الاستعلام بنجاح",
+            "notificationDuration": "مدة الإشعار (ث)",
+            "events": "الأحداث",
+            "transformation": {
+                "transformationToolTip": "يمكن تفعيل التحويلات على الاستعلامات لتحويل نتائجها. يتيح لك ToolJet تحويل نتائج الاستعلام باستخدام لغتي البرمجة JavaScript وPython",
+                "transformations": "التحويلات"
+            }
+        },
+        "inspector": {
+            "eventManager": {
+                "event": "الحدث",
+                "action": "الإجراء",
+                "debounce": "تأخير التنفيذ",
+                "actionOptions": "خيارات الإجراء",
+                "message": "الرسالة",
+                "alertType": "نوع التنبيه",
+                "url": "الرابط",
+                "modal": "نافذة منبثقة",
+                "text": "النص",
+                "query": "الاستعلام",
+                "key": "المفتاح",
+                "value": "القيمة",
+                "type": "النوع",
+                "fileName": "اسم الملف",
+                "data": "البيانات",
+                "table": "جدول",
+                "pageIndex": "رقم الصفحة",
+                "component": "المكوّن",
+                "addHandler": "معالج حدث جديد",
+                "addNewEvent": "إضافة حدث جديد",
+                "addEventHandler": "+ إضافة معالج حدث",
+                "emptyMessage": "لا يحتوي {{componentName}} على أي معالجات أحداث",
+                "page": "الصفحة",
+                "addKeyValueParam": "إضافة {{parameter}}"
+            }
+        }
+    },
+    "header": {
+        "darkModeToggle": {
+            "activateLightMode": "تفعيل الوضع الفاتح",
+            "activateDarkMode": "تفعيل الوضع الداكن"
+        },
+        "languageSelection": {
+            "changeLanguage": "تغيير اللغة",
+            "searchLanguage": "البحث عن لغة"
+        },
+        "notificationCenter": {
+            "notifications": "الإشعارات",
+            "markAllAs": "تحديد الكل كـ",
+            "read": "مقروء",
+            "un": "غير",
+            "youDontHaveany": "ليس لديك أي",
+            "youAreCaughtUp": "أنت على اطلاع بكل شيء!",
+            "view": "عرض"
+        },
+        "organization": {
+            "addNewWorkSpace": "إضافة مساحة عمل جديدة",
+            "loadOrganizations": "تحميل المؤسسات",
+            "createWorkspace": "إنشاء مساحة عمل",
+            "workspaceName": "اسم مساحة العمل",
+            "editWorkspace": "تعديل مساحة العمل",
+            "menus": {
+                "addWorkspace": "إضافة مساحة عمل",
+                "instanceLogout": {
+                    "title": "تسجيل الخروج من النسخة",
+                    "customLogoutUrl": {
+                        "label": "رابط تسجيل الخروج المخصص",
+                        "helperText": "حدّد رابط تسجيل خروج مخصصًا للمستخدمين الذين يسجّلون الخروج من هذه النسخة."
+                    }
+                },
+                "menusList": {
+                    "manageUsers": "المستخدمون",
+                    "manageGroups": "المجموعات",
+                    "manageSso": "تسجيل الدخول الموحد",
+                    "manageEnv": "متغيرات مساحة العمل"
+                },
+                "manageUsers": {
+                    "usersAndPermission": "المستخدمون والصلاحيات",
+                    "inviteNewUser": "دعوة مستخدم واحد",
+                    "inviteUsers": "دعوة مستخدمين",
+                    "name": "الاسم",
+                    "email": "البريد الإلكتروني",
+                    "status": "الحالة",
+                    "archive": "أرشفة",
+                    "unarchive": "إلغاء الأرشفة",
+                    "addNewUser": "إضافة مستخدمين",
+                    "emailAddress": "عنوان البريد الإلكتروني",
+                    "createUser": "إنشاء مستخدم",
+                    "enterFirstName": "أدخل الاسم الأول",
+                    "enterLastName": "أدخل اسم العائلة",
+                    "enterEmail": "أدخل البريد الإلكتروني",
+                    "enterFullName": "أدخل الاسم الكامل",
+                    "inviteNewUsers": "دعوة مستخدمين جدد"
+                },
+                "manageGroups": {
+                    "permissions": {
+                        "userGroups": "مجموعات المستخدمين",
+                        "createNewGroup": "إنشاء مجموعة جديدة",
+                        "updateGroup": "تحديث المجموعة",
+                        "addNewGroup": "إضافة مجموعة جديدة",
+                        "enterName": "أدخل اسم المجموعة",
+                        "createGroup": "إنشاء مجموعة",
+                        "name": "الاسم"
+                    },
+                    "permissionResources": {
+                        "userGroup": "مجموعة المستخدمين",
+                        "apps": "التطبيقات",
+                        "workflows": "سير العمل",
+                        "users": "المستخدمون",
+                        "permissions": "الصلاحيات",
+                        "addAppsToGroup": "اختر التطبيقات لإضافتها إلى المجموعة",
+                        "addWorkflowsToGroup": "اختر سير العمل لإضافته إلى المجموعة",
+                        "name": "الاسم",
+                        "addUsersToGroup": "اختر المستخدمين لإضافتهم إلى المجموعة",
+                        "email": "البريد الإلكتروني",
+                        "resource": "المورد",
+                        "createUpdateDelete": "إنشاء/تحديث/حذف",
+                        "folder": "مجلد التطبيقات",
+                        "dataSource": "مصادر البيانات",
+                        "tooljetDatabase": "قاعدة بيانات ToolJet"
+                    },
+                    "groupOptions": {
+                        "deleteGroup": "حذف المجموعة",
+                        "duplicateGroup": "تكرار المجموعة"
+                    }
+                },
+                "manageSSO": {
+                    "manageSso": "تسجيل الدخول الموحد",
+                    "generalSettings": {
+                        "title": "الإعدادات العامة",
+                        "enableSignup": "تفعيل إنشاء الحسابات",
+                        "newAccountWillBeCreated": "سيتم إنشاء حساب جديد عند أول تسجيل دخول للمستخدم عبر تسجيل الدخول الموحد",
+                        "allowedDomains": "النطاقات المسموح بها",
+                        "enterDomains": "أدخل النطاقات",
+                        "supportMultiDomains": "يدعم عدة نطاقات. أدخل أسماء النطاقات مفصولة بفواصل. مثال: tooljet.com,tooljet.io,yourorganization.com",
+                        "loginUrl": "رابط تسجيل الدخول",
+                        "workspaceLogin": "استخدم هذا الرابط لتسجيل الدخول مباشرةً إلى مساحة العمل هذه",
+                        "allowDefaultSso": "السماح بتسجيل الدخول الموحد الافتراضي",
+                        "ssoAuth": "السماح للمستخدمين بالمصادقة عبر تسجيل الدخول الموحد الافتراضي. يمكن تجاوز إعدادات تسجيل الدخول الموحد الافتراضية \n بإعدادات تسجيل الدخول الموحد على مستوى مساحة العمل.",
+                        "customLogoutUrl": "رابط تسجيل الخروج المخصص"
+                    },
+                    "google": {
+                        "title": "Google",
+                        "enabled": "مفعّل",
+                        "disabled": "معطّل",
+                        "clientId": "معرّف العميل",
+                        "enterClientId": "أدخل معرّف العميل",
+                        "redirectUrl": "رابط إعادة التوجيه"
+                    },
+                    "github": {
+                        "title": "GitHub",
+                        "hostName": "اسم المضيف",
+                        "enterHostName": "أدخل اسم المضيف",
+                        "requiredGithub": "مطلوب إذا كان GitHub مستضافًا ذاتيًا",
+                        "clientId": "معرّف العميل",
+                        "enterClientId": "أدخل معرّف العميل",
+                        "clientSecret": "السر السري للعميل",
+                        "enterClientSecret": "أدخل السر السري للعميل",
+                        "encrypted": "مشفّر",
+                        "redirectUrl": "رابط إعادة التوجيه"
+                    },
+                    "passwordLogin": "تسجيل الدخول بكلمة المرور",
+                    "environmentVar": {
+                        "noEnvConfig": "لم تقم بإعداد أي متغيرات لمساحة العمل. اضغط على زر 'إضافة متغير جديد' لإنشاء متغير",
+                        "envWillBeDeleted": "سيتم حذف المتغير، هل تريد المتابعة؟",
+                        "addNewVariable": "إضافة متغير جديد",
+                        "variableForm": {
+                            "addNewVariable": "إضافة متغير جديد",
+                            "updatevariable": "تحديث المتغير",
+                            "name": "الاسم",
+                            "value": "القيمة",
+                            "enterVariableName": "أدخل اسم المتغير",
+                            "enterValue": "أدخل القيمة",
+                            "type": "النوع",
+                            "enableEncryption": "تفعيل التشفير",
+                            "addVariable": "إضافة متغير"
+                        },
+                        "variableTable": {
+                            "name": "الاسم",
+                            "value": "القيمة",
+                            "type": "النوع",
+                            "secret": "سري"
+                        }
+                    }
+                }
+            }
+        },
+        "profileSettingPage": {
+            "profileSettings": "إعدادات الملف الشخصي",
+            "firstName": "الاسم الأول",
+            "lastName": "اسم العائلة",
+            "enterFirstName": "أدخل الاسم الأول",
+            "enterLastName": "أدخل اسم العائلة",
+            "email": "عنوان البريد الإلكتروني",
+            "avatar": "الصورة الرمزية",
+            "update": "تحديث",
+            "profile": "الملف الشخصي",
+            "changePassword": "تغيير كلمة المرور",
+            "currentPassword": "كلمة المرور الحالية",
+            "newPassword": "كلمة مرور جديدة",
+            "confirmNewPassword": "تأكيد كلمة المرور الجديدة",
+            "enterCurrentPassword": "أدخل كلمة المرور الحالية",
+            "enterNewPassword": "أدخل كلمة مرور جديدة",
+            "inviteUsers": "دعوة مستخدمين"
+        },
+        "profile": "الملف الشخصي",
+        "logout": "تسجيل الخروج"
+    },
+    "homePage": {
+        "appCard": {
+            "changeIcon": "تغيير الأيقونة",
+            "addToFolder": "إضافة إلى مجلد",
+            "move": "نقل",
+            "to": "إلى",
+            "selectFolder": "اختر مجلدًا",
+            "deleteApp": "حذف التطبيق",
+            "exportApp": "تصدير التطبيق",
+            "cloneApp": "استنساخ التطبيق",
+            "launch": "تشغيل",
+            "maintenance": "صيانة",
+            "noDeployedVersion": "لا يحتوي التطبيق على نسخة منشورة",
+            "openInAppViewer": "فتح في عارض التطبيقات",
+            "removeFromFolder": "إزالة من المجلد"
+        },
+        "blankPage": {
+            "welcomeToToolJet": "مرحبًا بك في مساحة عملك الجديدة على ToolJet",
+            "getStartedCreateNewApp": "يمكنك البدء بإنشاء تطبيق جديد أو إنشاء تطبيق باستخدام قالب من مكتبة ToolJet.",
+            "importApplication": "استيراد تطبيق"
+        },
+        "foldersSection": {
+            "allApplications": "جميع التطبيقات",
+            "folders": "المجلدات",
+            "createNewFolder": "+ إنشاء جديد",
+            "noFolders": "لم تُنشئ أي مجلدات. استخدم المجلدات لتنظيم تطبيقاتك",
+            "createFolder": "إنشاء مجلد",
+            "updateFolder": "تحديث المجلد",
+            "editFolder": "تعديل المجلد",
+            "deleteFolder": "حذف المجلد",
+            "folderName": "اسم المجلد",
+            "wishToDeleteFolder": "هل أنت متأكد من حذف المجلد {{folderName}}؟ لن تُحذف التطبيقات الموجودة داخل المجلد."
+        },
+        "header": {
+            "createNewApplication": "إنشاء تطبيق",
+            "import": "استيراد من الجهاز",
+            "chooseFromTemplate": "الاختيار من قالب",
+            "generateWithAi": "إنشاء باستخدام الذكاء الاصطناعي"
+        },
+        "pagination": {
+            "showing": "عرض",
+            "of": "من",
+            "to": "إلى"
+        },
+        "noApplicationFound": "لم يتم العثور على تطبيقات",
+        "noWorkflowFound": "لم يتم العثور على سير عمل",
+        "thisFolderIsEmpty": "هذا المجلد فارغ",
+        "nonAccessibleFolderApps": "ليس لديك صلاحية الوصول إلى أي تطبيقات في هذا المجلد.",
+        "deleteAppAndData": "سيتم حذف التطبيق {{appName}} والبيانات المرتبطة به نهائيًا، هل تريد المتابعة؟",
+        "deleteWorkflowAndData": "سيتم حذف سير العمل {{appName}} والبيانات المرتبطة به نهائيًا، هل تريد المتابعة؟",
+        "removeAppFromFolder": "سيتم إزالة التطبيق من هذا المجلد، هل تريد المتابعة؟",
+        "change": "تغيير",
+        "templateCard": {
+            "use": "استخدام",
+            "preview": "معاينة",
+            "leadGeneretion": "توليد العملاء المحتملين"
+        },
+        "templateLibraryModal": {
+            "select": "اختر قالبًا",
+            "createAppfromTemplate": "إنشاء تطبيق من قالب"
+        }
+    },
+    "workflowsDashboard": {
+        "appCard": {
+            "run": "تشغيل",
+            "openInWorkflowEditor": "فتح في محرر سير العمل"
+        },
+        "blankPage": {
+            "welcomeToToolJet": "مرحبًا بك في مساحة عملك الجديدة على ToolJet",
+            "getStartedCreateNewApp": "يمكنك البدء بإنشاء تطبيق جديد أو إنشاء تطبيق باستخدام قالب من مكتبة ToolJet.",
+            "importApplication": "استيراد تطبيق"
+        },
+        "foldersSection": {
+            "allApplications": "جميع سير العمل",
+            "folders": "المجلدات",
+            "createNewFolder": "+ إنشاء جديد",
+            "noFolders": "لم تُنشئ أي مجلدات. استخدم المجلدات لتنظيم تطبيقاتك",
+            "createFolder": "إنشاء مجلد",
+            "updateFolder": "تحديث المجلد",
+            "editFolder": "تعديل المجلد",
+            "deleteFolder": "حذف المجلد",
+            "folderName": "اسم المجلد",
+            "wishToDeleteFolder": "هل أنت متأكد من حذف هذا المجلد؟ لن تُحذف التطبيقات الموجودة داخل المجلد."
+        },
+        "header": {
+            "createNewApplication": "إنشاء سير عمل جديد",
+            "import": "استيراد",
+            "chooseFromTemplate": "الاختيار من قالب"
+        },
+        "pagination": {
+            "showing": "عرض",
+            "of": "من",
+            "to": "إلى"
+        },
+        "noApplicationFound": "لم يتم العثور على تطبيقات",
+        "thisFolderIsEmpty": "هذا المجلد فارغ",
+        "deleteAppAndData": "سيتم حذف التطبيق والبيانات المرتبطة به نهائيًا، هل تريد المتابعة؟",
+        "removeAppFromFolder": "سيتم إزالة التطبيق من هذا المجلد، هل تريد المتابعة؟",
+        "change": "تغيير",
+        "templateCard": {
+            "use": "استخدام",
+            "preview": "معاينة",
+            "leadGeneretion": "توليد العملاء المحتملين"
+        },
+        "templateLibraryModal": {
+            "select": "اختر قالبًا",
+            "createAppfromTemplate": "إنشاء تطبيق من قالب"
+        }
+    },
+    "confirmationPage": {
+        "setupAccount": "إعداد حسابك",
+        "signupWithGoogle": "إنشاء حساب باستخدام Google",
+        "signupWithGitHub": "إنشاء حساب باستخدام GitHub",
+        "signupWithOpenid": "إنشاء حساب باستخدام",
+        "or": "أو",
+        "firstName": "الاسم الأول",
+        "lastName": "اسم العائلة",
+        "company": "الشركة",
+        "role": "الدور الوظيفي",
+        "pleaseSelect": "يرجى الاختيار",
+        "password": "كلمة المرور",
+        "confirmPassword": "تأكيد كلمة المرور",
+        "clickAndAgree": "بالنقر على الزر أدناه، فإنك توافق على",
+        "termsAndConditions": "الشروط والأحكام",
+        "finishAccountSetup": "إنهاء إعداد الحساب",
+        "acceptInvite": "قبول الدعوة",
+        "accountExists": "لديك حساب بالفعل؟",
+        "and": "و"
+    },
+    "onBoarding": {
+        "finishToolJetInstallation": "إنهاء تثبيت ToolJet",
+        "organization": "المؤسسة",
+        "name": "الاسم",
+        "email": "البريد الإلكتروني",
+        "receiveUpdatesFromToolJet": "ستتلقى تحديثات من فريق ToolJet (من 1 إلى 2 رسائل شهريًا، ولن نرسل رسائل مزعجة)",
+        "finishSetup": "إنهاء الإعداد",
+        "skip": "تخطي"
+    },
+    "redirectSso": {
+        "upgradingTov1.13.0": "الترقية إلى الإصدار v1.13.0 وما بعده.",
+        "fromV1.13.0": "بدءًا من الإصدار v1.13.0 قدّمنا",
+        "multiWorkspace": "تعدد مساحات العمل",
+        "singleSignOnConfig": "تم نقل إعدادات تسجيل الدخول الموحد من متغيرات مساحة العمل إلى قاعدة البيانات. يرجى الرجوع إلى هذا",
+        "link": "الرابط",
+        "toConfigureSSO": "لإعداد تسجيل الدخول الموحد.",
+        "haveGoogleGithubSSo": "إذا كانت لديك إعدادات Google أو GitHub لتسجيل الدخول الموحد قبل الترقية وكنت قد عطّلت تعدد مساحات العمل، فستُنقل إعدادات تسجيل الدخول الموحد أثناء الترقية، لكن عليك إعادة ضبط رابط إعادة التوجيه لدى مزود تسجيل الدخول الموحد. روابط إعادة التوجيه لكل مزود مذكورة أدناه.",
+        "isMultiWorkspaceEnabled": "إذا كنت قد فعّلت تعدد مساحات العمل، فلن تُنقل إعدادات تسجيل الدخول الموحد أثناء الترقية، لذا عليك إعادة إعداد تسجيل الدخول الموحد ضمن مساحة العمل المعنية.",
+        "youHaveEnabled": "لقد فعّلت",
+        "setupSsoWorkspace": "يرجى تسجيل الدخول بكلمة المرور، ويمكنك بعد ذلك إعداد تسجيل الدخول الموحد من خلال مساحة العمل",
+        "manageSsoMenu": "قائمة إدارة تسجيل الدخول الموحد.",
+        "youHaveDisabled": "لقد عطّلت",
+        "configureRedirectUrl": "يرجى إعداد رابط إعادة التوجيه لدى مزود تسجيل الدخول الموحد.",
+        "google": "Google",
+        "redirectUrl": "رابط إعادة التوجيه:",
+        "gitHub": "GitHub"
+    },
+    "oAuth2": {
+        "pleaseWait": "يرجى الانتظار...",
+        "authSuccess": "تمت المصادقة بنجاح، يمكنك إغلاق علامة التبويب الآن.",
+        "authFailed": "فشلت المصادقة"
+    },
+    "widgetManager": {
+        "commonlyUsed": "الأكثر استخدامًا",
+        "layouts": "التخطيطات",
+        "forms": "النماذج",
+        "integrations": "التكاملات",
+        "others": "أخرى",
+        "noResults": "لم يتم العثور على نتائج",
+        "tryAdjustingFilterMessage": "جرّب تعديل البحث أو عامل التصفية للعثور على ما تبحث عنه.",
+        "clearQuery": "مسح البحث"
+    },
+    "widget": {
+        "common": {
+            "properties": "الخصائص",
+            "events": "الأحداث",
+            "layout": "التخطيط",
+            "devices": "الأجهزة",
+            "styles": "الأنماط",
+            "general": "عام",
+            "validation": "التحقق من الصحة",
+            "structure": "البنية",
+            "data": "البيانات",
+            "additionalActions": "إجراءات إضافية",
+            "documentation": "اقرأ الوثائق الخاصة بـ {{componentMeta}}",
+            "widgetNameEmptyError": "لا يمكن أن يكون اسم المكوّن فارغًا",
+            "componentNameExistsError": "اسم المكوّن موجود بالفعل",
+            "invalidWidgetName": "اسم المكوّن غير صالح. يجب أن يكون فريدًا ويحتوي على أحرف وأرقام وشرطة سفلية فقط."
+        },
+        "commonProperties": {
+            "visibility": "الظهور",
+            "disable": "تعطيل",
+            "borderRadius": "نصف قطر الحدود",
+            "transformation": "التحويل",
+            "boxShadow": "ظل الصندوق",
+            "tooltip": "تلميح الأداة",
+            "showOnDesktop": "إظهار على سطح المكتب",
+            "showOnMobile": "إظهار على الجوال",
+            "showLoadingState": "إظهار حالة التحميل",
+            "backgroundColor": "لون الخلفية",
+            "textColor": "لون النص",
+            "loaderColor": "لون مؤشر التحميل",
+            "defaultValue": "القيمة الافتراضية",
+            "placeholder": "النص التوضيحي",
+            "label": "التسمية",
+            "title": "العنوان",
+            "code": "الشيفرة",
+            "data": "البيانات",
+            "tableData": "بيانات الجدول",
+            "tableColumns": "أعمدة الجدول",
+            "loadingState": "حالة التحميل",
+            "serverSidePagination": "ترقيم الصفحات من جهة الخادم",
+            "clientSidePagination": "ترقيم الصفحات من جهة العميل",
+            "serverSideSearch": "البحث من جهة الخادم",
+            "showSearchBox": "إظهار مربع البحث",
+            "showDownloadButton": "إظهار زر التنزيل",
+            "showFilterButton": "إظهار زر التصفية",
+            "showBulkUpdateActions": "إظهار أزرار التحديث",
+            "bulkSelection": "التحديد الجماعي",
+            "highlightSelectedRow": "تمييز الصف المحدد",
+            "actionButtonRadius": "نصف قطر زر الإجراء",
+            "tableType": "نوع الجدول",
+            "cellSize": "حجم الخلية",
+            "setPage": "تعيين الصفحة",
+            "page": "الصفحة",
+            "buttonText": "نص الزر",
+            "click": "النقر",
+            "setText": "تعيين النص",
+            "text": "النص",
+            "markerColor": "لون المؤشر",
+            "showAxes": "إظهار المحاور",
+            "showGridLines": "إظهار خطوط الشبكة",
+            "chartType": "نوع المخطط",
+            "jsonDescription": "وصف JSON",
+            "usePlotlyJsonSchema": "استخدام مخطط Plotly بصيغة JSON",
+            "padding": "الحشو",
+            "hideTitleBar": "إخفاء شريط العنوان",
+            "hideCloseButton": "إخفاء زر الإغلاق",
+            "hideOnEscape": "إخفاء عند الضغط على Escape",
+            "modalSize": "حجم النافذة المنبثقة",
+            "open": "فتح",
+            "close": "إغلاق",
+            "regex": "تعبير نمطي",
+            "minLength": "الحد الأدنى للطول",
+            "maxLength": "الحد الأقصى للطول",
+            "customValidation": "تحقق مخصص",
+            "clear": "مسح",
+            "minimumValue": "الحد الأدنى للقيمة",
+            "maximumValue": "الحد الأقصى للقيمة",
+            "format": "التنسيق",
+            "enableTimeSelection": "تفعيل اختيار الوقت؟",
+            "enableDateSelection": "تفعيل اختيار التاريخ؟",
+            "disabledDates": "التواريخ المعطّلة",
+            "minDate": "الحد الأدنى للتاريخ",
+            "maxDate": "الحد الأقصى للتاريخ",
+            "makeThisFieldMandatory": "جعل هذا الحقل إلزاميًا",
+            "setChecked": "تعيين كمحدد",
+            "status": "الحالة",
+            "defaultStatus": "الحالة الافتراضية",
+            "checkboxColor": "لون مربع الاختيار",
+            "optionValues": "قيم الخيارات",
+            "optionLabels": "تسميات الخيارات",
+            "activeColor": "اللون النشط",
+            "selectOption": "اختيار خيار",
+            "option": "الخيار",
+            "toggleSwitchColor": "لون مفتاح التبديل",
+            "defaultStartDate": "تاريخ البداية الافتراضي",
+            "defaultEndDate": "تاريخ النهاية الافتراضي",
+            "textSize": "حجم النص",
+            "alignText": "محاذاة النص",
+            "url": "الرابط",
+            "alternativeText": "النص البديل",
+            "zoomButton": "زر التكبير",
+            "borderType": "نوع الحدود",
+            "imageFit": "ملاءمة الصورة",
+            "optionsLoadingState": "حالة تحميل الخيارات",
+            "selectedTextColor": "لون النص المحدد",
+            "select": "اختيار",
+            "deselectOption": "إلغاء تحديد الخيار",
+            "clearSelections": "مسح التحديدات",
+            "enableSelectAllOption": "تفعيل خيار تحديد الكل",
+            "initialLocation": "الموقع الابتدائي",
+            "defaultMarkers": "المؤشرات الافتراضية",
+            "addNewMarkers": "إضافة مؤشرات جديدة",
+            "searchForPlaces": "البحث عن الأماكن",
+            "setLocation": "تعيين الموقع",
+            "latitude": "خط العرض",
+            "longitude": "خط الطول",
+            "numberOfStars": "عدد النجوم",
+            "defaultNoOfSelectedStars": "عدد النجوم المحددة افتراضيًا",
+            "enableHalfStar": "تفعيل نصف النجمة",
+            "tooltips": "تلميحات الأدوات",
+            "starColor": "لون النجوم",
+            "labelColor": "لون التسمية",
+            "dividerColor": "لون الفاصل",
+            "clearFiles": "مسح الملفات",
+            "instructionText": "نص الإرشاد",
+            "useDropZone": "استخدام منطقة السحب والإفلات",
+            "useFilePicker": "استخدام أداة اختيار الملفات",
+            "pickMultipleFiles": "اختيار عدة ملفات",
+            "maxFileCount": "الحد الأقصى لعدد الملفات",
+            "acceptFileTypes": "أنواع الملفات المقبولة",
+            "maxSizeLimitBytes": "الحد الأقصى للحجم (بايت)",
+            "minSizeLimitBytes": "الحد الأدنى للحجم (بايت)",
+            "parseContent": "تحليل المحتوى",
+            "fileType": "نوع الملف",
+            "dateFormat": "تنسيق التاريخ",
+            "timeFormat": "تنسيق الوقت",
+            "displayIn": "العرض في",
+            "storeIn": "التخزين في",
+            "defaultDate": "التاريخ الافتراضي",
+            "events": "الأحداث",
+            "resources": "الموارد",
+            "defaultView": "العرض الافتراضي",
+            "startTimeOnWeekAndDayView": "وقت البداية في عرض الأسبوع واليوم",
+            "endTimeOnWeekAndDayView": "وقت النهاية في عرض الأسبوع واليوم",
+            "showToolbar": "إظهار شريط الأدوات",
+            "showViewSwitcher": "إظهار مبدّل العرض",
+            "highlightToday": "تمييز اليوم",
+            "showPopoverWhenEventIsClicked": "إظهار النافذة المنبثقة عند النقر على الحدث",
+            "cellSizeInViewsClassifiedByResource": "حجم الخلية في العروض المصنّفة حسب المورد",
+            "headerDateFormatOnWeekView": "تنسيق تاريخ الترويسة في عرض الأسبوع",
+            "showLineNumber": "إظهار رقم السطر",
+            "mode": "الوضع",
+            "tabs": "علامات التبويب",
+            "defaultTab": "علامة التبويب الافتراضية",
+            "hideTabs": "إخفاء علامات التبويب",
+            "highlightColor": "لون التمييز",
+            "tabWidth": "عرض علامة التبويب",
+            "setCurrentTab": "تعيين علامة التبويب الحالية",
+            "id": "المعرّف",
+            "timerType": "نوع المؤقت",
+            "listData": "بيانات القائمة",
+            "rowHeight": "ارتفاع الصف",
+            "showBottomBorder": "إظهار الحد السفلي",
+            "tags": "الوسوم",
+            "numberOfPages": "عدد الصفحات",
+            "defaultPageIndex": "رقم الصفحة الافتراضي",
+            "progress": "التقدم",
+            "color": "اللون",
+            "strokeWidth": "عرض الخط",
+            "counterClockwise": "عكس اتجاه عقارب الساعة",
+            "circleRatio": "نسبة الدائرة",
+            "colour": "اللون",
+            "size": "الحجم",
+            "primaryValueLabel": "تسمية القيمة الأساسية",
+            "primaryValue": "القيمة الأساسية",
+            "hideSecondaryValue": "إخفاء القيمة الثانوية",
+            "secondaryValueLabel": "تسمية القيمة الثانوية",
+            "secondaryValue": "القيمة الثانوية",
+            "secondarySignDisplay": "عرض الرمز الثانوي",
+            "primaryLabelColour": "لون التسمية الأساسية",
+            "primaryTextColour": "لون النص الأساسي",
+            "secondaryLabelColour": "لون التسمية الثانوية",
+            "secondaryTextColour": "لون النص الثانوي",
+            "min": "الحد الأدنى",
+            "max": "الحد الأقصى",
+            "value": "القيمة",
+            "twoHandles": "مقبضان",
+            "lineColor": "لون الخط",
+            "handleColor": "لون المقبض",
+            "trackColor": "لون المسار",
+            "timelineData": "بيانات الجدول الزمني",
+            "hideDate": "إخفاء التاريخ",
+            "svgData": "بيانات SVG",
+            "rawHtml": "HTML خام",
+            "values": "القيم",
+            "labels": "التسميات",
+            "defaultSelected": "المحدد افتراضيًا",
+            "enableMultipleSelection": "تفعيل التحديد المتعدد",
+            "selectedTextColour": "لون النص المحدد",
+            "selectedBackgroundColor": "لون الخلفية المحددة",
+            "fileUrl": "رابط الملف",
+            "scalePageToWidth": "ملاءمة الصفحة للعرض",
+            "showPageControls": "إظهار عناصر التحكم في الصفحة",
+            "steps": "الخطوات",
+            "currentStep": "الخطوة الحالية",
+            "stepsSelectable": "إمكانية تحديد الخطوات",
+            "theme": "السمة",
+            "columns": "الأعمدة",
+            "cardData": "بيانات البطاقة",
+            "enableAddCard": "تفعيل إضافة بطاقة",
+            "width": "العرض",
+            "minWidth": "الحد الأدنى للعرض",
+            "accentColor": "لون التمييز",
+            "defaultColor": "اللون الافتراضي",
+            "setColor": "تعيين اللون",
+            "structure": "البنية",
+            "checkedValues": "القيم المحددة",
+            "expandedValues": "القيم الموسّعة"
+        },
+        "Table": {
+            "displayName": "جدول",
+            "description": "عرض بيانات جدولية مقسّمة إلى صفحات",
+            "columnType": "نوع العمود",
+            "columnName": "اسم العمود",
+            "overflow": "التجاوز",
+            "key": "المفتاح",
+            "textColor": "لون النص",
+            "validation": "التحقق من الصحة",
+            "regex": "تعبير نمطي",
+            "minLength": "الحد الأدنى للطول",
+            "maxLength": "الحد الأقصى للطول",
+            "customRule": "قاعدة مخصصة",
+            "values": "القيم",
+            "labels": "التسميات",
+            "cellBgColor": "لون خلفية الخلية",
+            "dateDisplayformat": "تنسيق التاريخ",
+            "dateParseformat": "التاريخ",
+            "showTime": "إظهار الوقت",
+            "makeEditable": "جعله قابلًا للتعديل",
+            "buttonText": "نص الزر",
+            "buttonPosition": "موضع الزر",
+            "remove": "إزالة",
+            "addButton": "+ إضافة زر",
+            "addColumn": "إضافة عمود",
+            "addNewColumn": "إضافة عمود جديد",
+            "noActionMessage": "لا يحتوي هذا الجدول على أي أزرار إجراء",
+            "horizontalAlignment": "المحاذاة الأفقية",
+            "textAlignment": "محاذاة النص",
+            "deciamalPlaces": "المنازل العشرية",
+            "imageFit": "ملاءمة الصورة"
+        },
+        "Button": {
+            "displayName": "زر",
+            "description": "تشغيل الإجراءات: الاستعلامات والتنبيهات وتعيين المتغيرات وغيرها"
+        },
+        "Chart": {
+            "displayName": "مخطط",
+            "description": "تصوير البيانات بيانيًا"
+        },
+        "Modal": {
+            "displayName": "نافذة منبثقة",
+            "description": "عرض النوافذ المنبثقة"
+        },
+        "TextInput": {
+            "displayName": "حقل نص",
+            "description": "حقل إدخال نص للمستخدم"
+        },
+        "NumberInput": {
+            "displayName": "حقل أرقام",
+            "description": "حقل إدخال أرقام"
+        },
+        "PasswordInput": {
+            "displayName": "حقل كلمة المرور",
+            "description": "إدخال نص آمن"
+        },
+        "Datepicker": {
+            "displayName": "أداة اختيار التاريخ",
+            "description": "اختيار التاريخ والوقت"
+        },
+        "Checkbox": {
+            "displayName": "مربع اختيار",
+            "description": "مفتاح اختيار واحد"
+        },
+        "Radio-button": {
+            "displayName": "زر اختيار",
+            "description": "اختيار خيار واحد من عدة خيارات"
+        },
+        "ToggleSwitch": {
+            "displayName": "مفتاح تبديل",
+            "description": "مفتاح تشغيل وإيقاف يتحكم فيه المستخدم"
+        },
+        "Textarea": {
+            "displayName": "منطقة نص",
+            "description": "إدخال نص متعدد الأسطر"
+        },
+        "DateRangePicker": {
+            "displayName": "أداة اختيار نطاق التاريخ",
+            "description": "اختيار نطاقات التاريخ"
+        },
+        "Text": {
+            "displayName": "النص",
+            "description": "عرض النص أو HTML"
+        },
+        "Image": {
+            "displayName": "صورة",
+            "description": "عرض ملفات الصور"
+        },
+        "Container": {
+            "displayName": "حاوية",
+            "description": "تجميع المكوّنات"
+        },
+        "Dropdown": {
+            "displayName": "قائمة منسدلة",
+            "description": "أداة اختيار عنصر واحد"
+        },
+        "Multiselect": {
+            "displayName": "اختيار متعدد",
+            "description": "أداة اختيار عدة عناصر"
+        },
+        "RichTextEditor": {
+            "displayName": "محرر النصوص",
+            "description": "محرر نصوص غني"
+        },
+        "Map": {
+            "displayName": "خريطة",
+            "description": "عرض مواقع على الخريطة"
+        },
+        "QrScanner": {
+            "displayName": "ماسح QR",
+            "description": "مسح رموز QR والاحتفاظ ببياناتها"
+        },
+        "StarRating": {
+            "displayName": "التقييم",
+            "description": "تقييم بالنجوم"
+        },
+        "Divider": {
+            "displayName": "فاصل",
+            "description": "فاصل بين المكوّنات"
+        },
+        "FilePicker": {
+            "displayName": "أداة اختيار الملفات",
+            "description": "أداة اختيار الملفات"
+        },
+        "Calendar": {
+            "displayName": "التقويم",
+            "description": "عرض أحداث التقويم"
+        },
+        "Iframe": {
+            "displayName": "Iframe",
+            "description": "تضمين محتوى خارجي"
+        },
+        "CodeEditor": {
+            "displayName": "محرر الشيفرة",
+            "description": "تحرير الشيفرة المصدرية"
+        },
+        "Tabs": {
+            "displayName": "علامات التبويب",
+            "description": "تنظيم المحتوى في علامات تبويب"
+        },
+        "Timer": {
+            "displayName": "المؤقت",
+            "description": "عد تنازلي أو ساعة إيقاف"
+        },
+        "Listview": {
+            "displayName": "عرض القائمة",
+            "description": "عرض عدة عناصر في قائمة"
+        },
+        "Tags": {
+            "displayName": "الوسوم",
+            "description": "عرض تسميات الوسوم"
+        },
+        "Pagination": {
+            "displayName": "ترقيم الصفحات",
+            "description": "التنقل بين الصفحات"
+        },
+        "CircularProgressbar": {
+            "displayName": "شريط تقدم دائري",
+            "description": "عرض التقدم الدائري"
+        },
+        "Spinner": {
+            "displayName": "مؤشر التحميل",
+            "description": "الإشارة إلى حالة التحميل"
+        },
+        "Statistics": {
+            "displayName": "الإحصائيات",
+            "description": "عرض المقاييس الرئيسية"
+        },
+        "RangeSlider": {
+            "displayName": "منزلق النطاق",
+            "description": "ضبط نطاق القيم"
+        },
+        "Timeline": {
+            "displayName": "الجدول الزمني",
+            "description": "عرض الجدول الزمني للأحداث"
+        },
+        "SvgImage": {
+            "displayName": "صورة SVG",
+            "description": "عرض رسومات SVG"
+        },
+        "Html": {
+            "displayName": "عارض HTML",
+            "description": "عرض محتوى HTML"
+        },
+        "VerticalDivider": {
+            "displayName": "فاصل عمودي",
+            "description": "فاصل خطي عمودي"
+        },
+        "CustomComponent": {
+            "displayName": "مكوّن مخصص",
+            "description": "إنشاء مكوّنات React"
+        },
+        "ButtonGroup": {
+            "displayName": "مجموعة أزرار",
+            "description": "مجموعة أزرار"
+        },
+        "PDF": {
+            "displayName": "PDF",
+            "description": "تضمين مستندات PDF"
+        },
+        "Steps": {
+            "displayName": "الخطوات",
+            "description": "أداة توجيه للتنقل خطوة بخطوة"
+        },
+        "KanbanBoard": {
+            "displayName": "لوحة كانبان",
+            "description": "لوحة إدارة المهام"
+        },
+        "ColorPicker": {
+            "displayName": "أداة اختيار الألوان",
+            "description": "اختيار الألوان من لوحة"
+        },
+        "TreeSelect": {
+            "displayName": "اختيار شجري",
+            "description": "أداة اختيار عناصر هرمية"
+        }
+    },
+    "leftSidebar": {
+        "Inspector": {
+            "text": "المفتش",
+            "tip": "المفتش"
+        },
+        "Sources": {
+            "text": "المصادر",
+            "tip": "إضافة مصادر البيانات أو تعديلها",
+            "dataSources": "مصادر البيانات",
+            "addDataSource": "+ إضافة مصدر بيانات"
+        },
+        "Debugger": {
+            "text": "مصحّح الأخطاء",
+            "tip": "مصحّح الأخطاء",
+            "errors": "الأخطاء",
+            "noErrors": "لم يتم العثور على أخطاء",
+            "noLogs": "لم يتم العثور على سجلات",
+            "clear": "مسح"
+        },
+        "Comments": {
+            "text": "التعليقات",
+            "tip": "إظهار التعليقات أو إخفاءها",
+            "commentBody": "لا توجد تعليقات لعرضها",
+            "typeComment": "اكتب تعليقك هنا"
+        },
+        "Settings": {
+            "text": "المشغّلات",
+            "tip": "الإعدادات العامة",
+            "hideHeader": "إخفاء الترويسة للتطبيقات المشغّلة",
+            "maintenanceMode": "وضع الصيانة",
+            "maxWidthOfCanvas": "أقصى عرض للوحة",
+            "maxHeightOfCanvas": "أقصى ارتفاع للوحة",
+            "backgroundColorOfCanvas": "خلفية اللوحة",
+            "appMode": "وضع التطبيق",
+            "exportApp": "تصدير التطبيق"
+        },
+        "Back": {
+            "text": "رجوع",
+            "tip": "العودة إلى الرئيسية"
+        }
+    },
+    "datepicker": {
+        "months": {
+            "january": "يناير",
+            "february": "فبراير",
+            "march": "مارس",
+            "april": "أبريل",
+            "may": "مايو",
+            "june": "يونيو",
+            "july": "يوليو",
+            "august": "أغسطس",
+            "september": "سبتمبر",
+            "october": "أكتوبر",
+            "november": "نوفمبر",
+            "december": "ديسمبر"
+        }
+    },
+    "notifications": {
+        "empty": "لا توجد إشعارات",
+        "markAllRead": "تحديد الكل كمقروء",
+        "technicalDetails": "التفاصيل الفنية",
+        "copy": "نسخ",
+        "copied": "تم النسخ"
+    }
+}
