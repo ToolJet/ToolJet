@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useContext } from 'react';
+import { createPortal } from 'react-dom';
 import { datasourceService, authenticationService } from '@/_services';
 import { getHostURL } from '@/_helpers/routes';
 import { useTranslation } from 'react-i18next';
@@ -8,6 +9,8 @@ import Input from '@/_ui/Input';
 import cx from 'classnames';
 import EncryptedFieldWrapper from './EncyrptedFieldWrapper';
 import SolidIcon from '@/_ui/Icon/SolidIcons';
+import { Button as RocketButton } from '@/components/ui/Button/Button';
+import { DataSourcePageActionsContext } from '@/modules/dataSources/components/DataSourceManager/DataSourcePageActionsContext';
 
 const Sharepoint = ({
   optionchanged,
@@ -21,6 +24,7 @@ const Sharepoint = ({
   optionsChanged,
 }) => {
   const [authStatus, setAuthStatus] = useState(null);
+  const pageActionsSlot = useContext(DataSourcePageActionsContext);
   const { t } = useTranslation();
 
   const redirectUri = `${getHostURL()}/oauth2/authorize`;
@@ -124,43 +128,71 @@ const Sharepoint = ({
           className="form-control"
         />
       </div>
-      <div className="row mt-3 align-items-center">
-        <div className="col">
-          <div className="d-flex align-items-center">
-            <SolidIcon name="logs" fill="#3E63DD" width="20" style={{ marginRight: '8px' }} />
-            <a
-              className="color-primary tj-docs-link tj-text-sm"
-              href={docLink}
-              target="_blank"
-              rel="noreferrer"
-              data-cy="link-read-documentation"
-            >
-              {t('globals.readDocumentation', 'Read documentation')}
-            </a>
+      {pageActionsSlot &&
+        createPortal(
+          <>
+            {authStatus === 'waiting_for_token' && (
+              <RocketButton
+                variant="primary"
+                isLoading={isSaving}
+                disabled={isSaving || isDisabled}
+                onClick={() => saveDataSource()}
+              >
+                {isSaving ? t('globals.saving', 'Saving...') : t('globals.saveDatasource', 'Save data source')}
+              </RocketButton>
+            )}
+            {(!authStatus || authStatus === 'waiting_for_url') && (
+              <RocketButton
+                variant="primary"
+                isLoading={authStatus === 'waiting_for_url'}
+                disabled={isSaving || isDisabled}
+                onClick={() => authSharepoint()}
+              >
+                {t('globals.connect', 'Connect')} {t('sharepoint.toSharepoint', 'to SharePoint')}
+              </RocketButton>
+            )}
+          </>,
+          pageActionsSlot
+        )}
+      {!pageActionsSlot && (
+        <div className="row mt-3 align-items-center">
+          <div className="col">
+            <div className="d-flex align-items-center">
+              <SolidIcon name="logs" fill="#3E63DD" width="20" style={{ marginRight: '8px' }} />
+              <a
+                className="color-primary tj-docs-link tj-text-sm"
+                href={docLink}
+                target="_blank"
+                rel="noreferrer"
+                data-cy="link-read-documentation"
+              >
+                {t('globals.readDocumentation', 'Read documentation')}
+              </a>
+            </div>
+          </div>
+          <div className="col-auto">
+            {authStatus === 'waiting_for_token' && (
+              <Button
+                className={`m2 ${isSaving ? ' loading' : ''}`}
+                disabled={isSaving || isDisabled}
+                onClick={() => saveDataSource()}
+              >
+                {isSaving ? t('globals.saving', 'Saving...') : t('globals.saveDatasource', 'Save data source')}
+              </Button>
+            )}
+
+            {(!authStatus || authStatus === 'waiting_for_url') && (
+              <Button
+                className={cx('m2', { 'btn-loading': authStatus === 'waiting_for_url' })}
+                disabled={isSaving || isDisabled}
+                onClick={() => authSharepoint()}
+              >
+                {t('globals.connect', 'Connect')} {t('sharepoint.toSharepoint', 'to SharePoint')}
+              </Button>
+            )}
           </div>
         </div>
-        <div className="col-auto">
-          {authStatus === 'waiting_for_token' && (
-            <Button
-              className={`m2 ${isSaving ? ' loading' : ''}`}
-              disabled={isSaving || isDisabled}
-              onClick={() => saveDataSource()}
-            >
-              {isSaving ? t('globals.saving', 'Saving...') : t('globals.saveDatasource', 'Save data source')}
-            </Button>
-          )}
-
-          {(!authStatus || authStatus === 'waiting_for_url') && (
-            <Button
-              className={cx('m2', { 'btn-loading': authStatus === 'waiting_for_url' })}
-              disabled={isSaving || isDisabled}
-              onClick={() => authSharepoint()}
-            >
-              {t('globals.connect', 'Connect')} {t('sharepoint.toSharepoint', 'to SharePoint')}
-            </Button>
-          )}
-        </div>
-      </div>
+      )}
     </div>
   );
 };
