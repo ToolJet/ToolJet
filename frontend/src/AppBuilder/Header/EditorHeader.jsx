@@ -25,6 +25,7 @@ import {
 export const EditorHeader = ({ darkMode, appType }) => {
   const { moduleId, isModuleEditor } = useModuleContext();
   const codeMode = useCodeMode();
+  const storageEnabled = useStore((state) => !!state.license?.featureAccess?.storage);
   const {
     isSaving,
     saveError,
@@ -109,7 +110,7 @@ export const EditorHeader = ({ darkMode, appType }) => {
                 >
                   <div className="global-settings-app-wrapper p-0 m-0 ">
                     <h1 className="navbar-brand d-none-navbar-horizontal p-0 tw-shrink-0" data-cy="editor-page-logo">
-                      <LogoNavDropdown darkMode={darkMode} type={appType} />
+                      <LogoNavDropdown darkMode={darkMode} type={appType} showStorage={storageEnabled} />
                     </h1>
                     <div className={cx('d-flex flex-row tw-mr-1 tw-min-w-0', headerLockClass)}>
                       {isModuleEditor && <ModuleEditorBanner showBeta={true} />}
