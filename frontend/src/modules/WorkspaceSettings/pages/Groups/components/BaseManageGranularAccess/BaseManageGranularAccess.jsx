@@ -4,7 +4,7 @@ import React from 'react';
 import { withTranslation } from 'react-i18next';
 import { groupPermissionV2Service, authenticationService, appEnvironmentService } from '@/_services';
 import { getEnvironmentOptions, getEnvironmentPermissions } from '@/_ui/Modal/EnvironmentSelect';
-import { isMultiEnvLicensed } from '@/_helpers/multiEnvLicense';
+import { isMultiEnvLicensed, isMultiEnvLicenseInvalid } from '@/_helpers/multiEnvLicense';
 import { toast } from 'react-hot-toast';
 import '../../resources/styles/group-permissions.styles.scss';
 import ChangeRoleModal from '../ChangeRoleModal';
@@ -642,6 +642,7 @@ class BaseManageGranularAccess extends React.Component {
             currentGroupPermission={currentGroupPermission}
             openEditPermissionModal={this.openEditPermissionModal}
             isEditable={isEditable}
+            environmentLabel={isMultiEnvLicenseInvalid(this.props.featureAccess) ? 'Production' : undefined}
             key={permissions.id}
           />
         );
