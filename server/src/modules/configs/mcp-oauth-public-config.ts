@@ -23,6 +23,9 @@ export function getMcpOAuthPublicConfig(env: NodeJS.ProcessEnv) {
     return {
       MCP_OAUTH_ENABLED: 'true',
       MCP_OAUTH_RESOURCE_URL: resource.href.replace(/\/$/, ''),
+      ...(env.TOOLJET_EDITION?.toLowerCase() === 'ee' && env.MCP_OAUTH_HOSTED_ISSUER
+        ? { MCP_OAUTH_TEAM_URL: resource.href.replace(/\/$/, '') }
+        : {}),
     };
   } catch {
     return disabled;

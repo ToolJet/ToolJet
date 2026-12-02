@@ -32,6 +32,17 @@ export function parseOAuthSettings(config: ConfigService) {
     throw new Error(
       'MCP OAuth issuer must use the TOOLJET_HOST hostname and scheme; proxy /api/mcp-oauth through the browser host'
     );
+  const hostedIssuer = config.get<string>('MCP_OAUTH_HOSTED_ISSUER');
+  if (config.get<string>('TOOLJET_EDITION')?.toLowerCase() === 'ee' && hostedIssuer) {
+    const broker = trustedUrl(hostedIssuer);
+    if (
+      broker.search ||
+      !broker.pathname.endsWith('/api/mcp-oauth') ||
+      hostedIssuer === issuer ||
+      !/\/instances\/[a-z0-9][a-z0-9-]{0,62}$/.test(new URL(resource).pathname)
+    )
+      throw new Error('Hosted EE OAuth requires the broker issuer and the team MCP resource URL');
+  }
   return { browser, issuer, resource };
 }
 

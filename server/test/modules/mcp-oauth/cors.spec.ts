@@ -43,7 +43,7 @@ describe('OAuth protocol CORS through bootstrap middleware', () => {
     }
   );
 
-  test.each(['ce', 'ee', 'unknown'])('does not open protocol CORS for edition %s', async (edition) => {
+  test.each(['ce', 'unknown'])('does not open protocol CORS for edition %s', async (edition) => {
     settings.TOOLJET_EDITION = edition;
     const response = await supertest(app.getHttpServer())
       .options('/api/mcp-oauth/token')
@@ -114,8 +114,8 @@ describe('SAML callbacks with custom domains and an installation subpath', () =>
 test.each([
   ['cloud', 204],
   ['ce', 403],
-  ['ee', 403],
-])('only Cloud exempts public protocol POSTs from browser-origin CSRF checks (%s)', async (edition, status) => {
+  ['ee', 204],
+])('enabled Enterprise and Cloud exempt public protocol POSTs from browser-origin CSRF checks (%s)', async (edition, status) => {
   const module = await Test.createTestingModule({
     providers: [{ provide: DataSource, useValue: { query: async () => [] } }],
   }).compile();
