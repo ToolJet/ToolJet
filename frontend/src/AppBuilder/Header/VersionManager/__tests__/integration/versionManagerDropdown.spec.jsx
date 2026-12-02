@@ -265,3 +265,29 @@ describe('environment tabs follow the enabled environments', () => {
     expect(within(list).queryByRole('button', { name: 'Promote' })).toBeNull();
   });
 });
+
+test('a saved version in a locked environment can be copied into an empty editable one', async () => {
+  const production = { id: 'env-prod', name: 'production', priority: 3, enabled: true, allowEdit: true };
+  const locked = { ...saved, currentEnvironmentId: 'env-staging' };
+  server.use(
+    http.get(`${API}/app-environments/init`, () =>
+      HttpResponse.json({
+        environments: [{ ...development, enabled: false }, { ...staging, enabled: false }, production],
+        editorEnvironment: production,
+        appVersionEnvironment: production,
+        editorVersion: locked,
+      })
+    ),
+    http.get(`${API}/app-environments/env-prod/versions`, () => HttpResponse.json({ appVersions: [] }))
+  );
+  await act(async () => {
+    state().setCurrentVersionId(locked.id);
+    await state().init(locked.id);
+    await state().fetchDevelopmentVersions('app-1');
+  });
+  const user = userEvent.setup();
+
+  await user.click(screen.getByRole('button', { name: /^v2/ }));
+
+  expect(await within(await versionList()).findByRole('button', { name: /Create draft version/ })).toBeEnabled();
+});
