@@ -49,7 +49,7 @@ describe("Cloud Onboarding — OTP Signup", { retries: 0 }, () => {
     });
   });
 
-  it("should block a second OTP request for the same email within 30 seconds", () => {
+  it("should block a second OTP request within 30 seconds and allow it after [ATC-04]", () => {
     const email = uniqueEmail("cloud-otp-cooldown");
 
     requestOtp(email).its("status").should("eq", 200);
@@ -57,6 +57,12 @@ describe("Cloud Onboarding — OTP Signup", { retries: 0 }, () => {
       expect(status).to.equal(400);
       expect(body.message).to.equal(onboardingText.otpCooldownError);
     });
+
+    // Synthetic time shift: the cooldown reads user_mfa.last_sent_at on every request (server/ee/auth/util.service.ts requestOtp).
+    cy.runSqlQueryOnDB(
+      `UPDATE user_mfa SET last_sent_at = now() - interval '31 seconds' WHERE identifier = '${email}';`
+    );
+    requestOtp(email).its("status").should("eq", 200);
   });
 
   it("should reject a wrong OTP and an email that already has an account", () => {
