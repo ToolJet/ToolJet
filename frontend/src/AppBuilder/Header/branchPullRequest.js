@@ -15,6 +15,14 @@ export const approvedCommitNote = (status) => {
   return `Approved for commit ${comment.commit.slice(0, 7)}. A new commit needs a new approval.`;
 };
 
+// A commit pushed in git changed this approved app and ToolJet has not pulled it: the approval does not cover the pull
+// request's head, so merging is not the next step.
+export const changedInGitNote = (status, versionId) => {
+  const app = status?.apps?.find((entry) => entry.versionId === versionId);
+  if (app?.status !== 'changed_in_git') return null;
+  return `${app.name} changed in git after it was approved. Pull it in ToolJet; it then needs a new approval.`;
+};
+
 export const providerName = (orgGit) => (orgGit?.git_lab?.is_enabled ? 'GitLab' : 'GitHub');
 
 // ToolJet posts its approval status after a review step has returned, so a refusal shows only here: what to fix when
