@@ -24,7 +24,12 @@ import { useVersionManagerStore } from '@/_stores/versionManagerStore';
 import useStore from '@/AppBuilder/_stores/store';
 import { useModuleContext } from '@/AppBuilder/_contexts/ModuleContext';
 import { EnvironmentSwitcher } from '@/modules/Appbuilder/components';
-import { getEditableEnvironment, getListedEnvironments, isEnvironmentLocked } from '@/_helpers/environmentAccess';
+import {
+  getEditableEnvironment,
+  getListedEnvironments,
+  getVersionEnvironment,
+  isEnvironmentLocked,
+} from '@/_helpers/environmentAccess';
 import { isMultiEnvLicensed } from '@/_helpers/multiEnvLicense';
 import './style.scss';
 
@@ -40,7 +45,7 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
   const {
     appId,
     currentVersionId,
-    currentEnvironment,
+    selectedEnvironment,
     environments,
     changeEditorVersionAction,
     setCurrentVersionId,
@@ -57,7 +62,7 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
     (state) => ({
       appId: state.appId ?? state.appStore.modules[moduleId]?.app?.appId,
       currentVersionId: state.currentVersionId,
-      currentEnvironment: state.selectedEnvironment,
+      selectedEnvironment: state.selectedEnvironment,
       environments: state.environments || [],
       changeEditorVersionAction: state.changeEditorVersionAction,
       setCurrentVersionId: state.setCurrentVersionId,
@@ -73,6 +78,7 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
     }),
     shallow
   );
+  const currentEnvironment = getVersionEnvironment(environments, selectedVersion, selectedEnvironment);
 
   const {
     versions,
