@@ -147,6 +147,13 @@ describe('getLogAction', () => {
     expect(getLogAction({ ...queryError, source: query })).toEqual({ label: 'Open query', target: query });
   });
 
+  it('should open the file and line a Code mode log names', () => {
+    const source = { kind: 'code', path: 'frontend/src/App/OrdersTable.tsx', line: 42, column: 7 };
+    expect(getLogAction({ source })).toEqual({ label: 'Open OrdersTable.tsx:42', target: source });
+    const file = { kind: 'code', path: 'frontend/src/index.ts' };
+    expect(getLogAction({ source: file })).toEqual({ label: 'Open index.ts', target: file });
+  });
+
   it('should go to the event handler an event log names', () => {
     const source = { kind: 'event', eventId: 'ev-1', ownerId: 'c-12a' };
     expect(getLogAction({ ...eventError, source })).toEqual({ label: 'Go to event handler', target: source });

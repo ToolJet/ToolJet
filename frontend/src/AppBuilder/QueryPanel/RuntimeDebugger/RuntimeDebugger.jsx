@@ -38,7 +38,7 @@ import {
   hasLogDetails,
   isLogInScope,
 } from './runtimeDebuggerUtils';
-import { navigateToLog, resolveLogTarget } from './navigateToLog';
+import { canNavigateTo, navigateToLog } from './navigateToLog';
 // Toolbar, search, filter chips, detail header, and value styles are shared with the Inspector.
 import '@/AppBuilder/QueryPanel/RuntimeInspector/styles.scss';
 import RuntimePanelCloseButton from '@/AppBuilder/QueryPanel/RuntimePanelCloseButton';
@@ -68,7 +68,7 @@ const useRelativeTimeTick = () => {
 const useLogAction = (log) => {
   const action = getLogAction(log);
   const target = action?.target;
-  const exists = useStore((state) => (target ? resolveLogTarget(state, target) !== null : false));
+  const exists = useStore((state) => (target ? canNavigateTo(state, target) : false));
   if (!action || !exists) return null;
   return { label: action.label, run: () => navigateToLog(target) };
 };

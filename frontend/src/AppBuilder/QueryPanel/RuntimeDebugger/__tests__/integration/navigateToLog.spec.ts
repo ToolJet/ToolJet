@@ -7,7 +7,14 @@
  */
 import useStore from '@/AppBuilder/_stores/store';
 import { componentDefinition, binding } from '@/test/app-builder';
-import { navigateToLog, resolveLogTarget, type LogTarget } from '../../navigateToLog';
+import toast from 'react-hot-toast';
+import {
+  canNavigateTo,
+  navigateToLog,
+  registerCodeOpener,
+  resolveLogTarget,
+  type LogTarget,
+} from '../../navigateToLog';
 import type { RevealStep } from '@/AppBuilder/LeftSidebar/CodeSearch/buildSearchRecords';
 import type { FocusRequest, RevealRequest } from '@/AppBuilder/_stores/slices/codeSearchSlice';
 
@@ -237,5 +244,39 @@ describe('resolveLogTarget', () => {
     state().dataQuery.setQueries([{ id: 'q1', name: 'renamed', kind: 'restapi', options: {} }], 'canvas');
 
     expect(resolveLogTarget(state(), { kind: 'query', queryId: 'q1' })).not.toBeNull();
+  });
+});
+
+describe('Code mode logs', () => {
+  const target: LogTarget = { kind: 'code', path: 'frontend/src/App/OrdersTable.tsx', line: 42, column: 7 };
+
+  test('open the file and line through the opener Code mode registered', async () => {
+    const opener = jest.fn();
+    const unregister = registerCodeOpener(opener);
+    expect(canNavigateTo(state(), target)).toBe(true);
+
+    await navigateToLog(target);
+    unregister();
+
+    expect(opener).toHaveBeenCalledWith({ path: 'frontend/src/App/OrdersTable.tsx', line: 42, column: 7 });
+  });
+
+  test('have nowhere to go once the opener is gone, and say so if clicked anyway', async () => {
+    const opener = jest.fn();
+    registerCodeOpener(opener)();
+    expect(canNavigateTo(state(), target)).toBe(false);
+
+    await navigateToLog(target);
+
+    expect(opener).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith("This app's code can't be opened here");
+  });
+
+  test("an older opener's removal leaves a newer one in place", () => {
+    const removeOld = registerCodeOpener(jest.fn());
+    const removeNew = registerCodeOpener(jest.fn());
+    removeOld();
+    expect(canNavigateTo(state(), target)).toBe(true);
+    removeNew();
   });
 });

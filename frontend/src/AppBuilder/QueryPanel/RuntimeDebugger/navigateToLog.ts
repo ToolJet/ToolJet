@@ -15,6 +15,20 @@ import { navigateToResult } from '@/AppBuilder/LeftSidebar/CodeSearch/navigateTo
 // Logs written before sources existed name their query, not its id.
 export type LogTarget = LogSource | { kind: 'query'; queryName: string };
 
+type CodeLocation = { path: string; line?: number; column?: number };
+
+// How to open a place in a Code mode app's files: the Code panel is Code mode's own, so it registers this while its
+// editor is open. With none registered a code log has no link.
+let openCode: ((location: CodeLocation) => void) | null = null;
+
+/** Registers the way to open code locations; returns the function that removes it. */
+export const registerCodeOpener = (opener: (location: CodeLocation) => void) => {
+  openCode = opener;
+  return () => {
+    if (openCode === opener) openCode = null;
+  };
+};
+
 // The App Builder store is untyped JS.
 type StoreState = any;
 type Saved = any;
@@ -64,6 +78,9 @@ const match = (record: Partial<SearchRecord>, start = 0, end = record.text?.leng
  * only open their owner.
  */
 export const resolveLogTarget = (state: StoreState, target: LogTarget, moduleId = 'canvas'): SearchMatch | null => {
+  // A place in code files is opened by Code mode (registerCodeOpener), not by a search match.
+  if (target.kind === 'code') return null;
+
   if (target.kind === 'component') {
     const page = pageHolding(state, target.componentId, moduleId);
     if (!page) return null;
@@ -120,7 +137,16 @@ export const resolveLogTarget = (state: StoreState, target: LogTarget, moduleId 
   return handler ? match(handler, 0, 0) : null;
 };
 
+/** Whether a log's link has somewhere to go: the place still exists, or for code, Code mode can open it. */
+export const canNavigateTo = (state: StoreState, target: LogTarget, moduleId = 'canvas'): boolean =>
+  target.kind === 'code' ? openCode !== null : resolveLogTarget(state, target, moduleId) !== null;
+
 export const navigateToLog = async (target: LogTarget, moduleId = 'canvas'): Promise<unknown> => {
+  if (target.kind === 'code') {
+    if (!openCode) return toast.error("This app's code can't be opened here");
+    const { path, line, column } = target;
+    return openCode({ path, line, column });
+  }
   const found = resolveLogTarget(useStore.getState(), target, moduleId);
   if (!found) return toast.error('That no longer exists in this app');
   return navigateToResult(found, moduleId);

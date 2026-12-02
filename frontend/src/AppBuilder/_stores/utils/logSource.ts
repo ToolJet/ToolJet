@@ -4,7 +4,8 @@
 export type LogSource =
   | { kind: 'component'; componentId: string; fieldPath?: string[] }
   | { kind: 'query'; queryId: string; fieldPath?: string[]; line?: number }
-  | { kind: 'event'; eventId: string; ownerId: string };
+  | { kind: 'event'; eventId: string; ownerId: string }
+  | { kind: 'code'; path: string; line?: number; column?: number };
 
 // A query field (`code`, `transformation`) and a 1-based line in it. A line the runtime could not
 // work out (`null`, `NaN` from an "unknown" stack frame, 0 or less) is left out.
@@ -25,3 +26,18 @@ export const componentSource = (componentId: string, section?: string, property?
 // A handler stored in eventsSlice: its row id and the component, query or page it belongs to.
 export const eventSource = (event: { id?: string; sourceId?: string } | undefined): LogSource | undefined =>
   event?.id && event?.sourceId ? { kind: 'event', eventId: event.id, ownerId: event.sourceId } : undefined;
+
+const positive = (value: unknown) => (Number.isInteger(value) && (value as number) > 0 ? (value as number) : undefined);
+
+// A place in a Code mode app's own files: a project path (frontend/src/App/Orders.tsx) and its 1-based line and column.
+export const codeSource = (path: string, line?: unknown, column?: unknown): LogSource | undefined => {
+  if (!path) return undefined;
+  const source: LogSource = { kind: 'code', path };
+  const lineNumber = positive(line);
+  if (lineNumber) {
+    source.line = lineNumber;
+    const columnNumber = positive(column);
+    if (columnNumber) source.column = columnNumber;
+  }
+  return source;
+};

@@ -6,6 +6,7 @@ import React from 'react';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import useStore from '@/AppBuilder/_stores/store';
 import RuntimeDebugger from '@/AppBuilder/QueryPanel/RuntimeDebugger/RuntimeDebugger';
+import { registerCodeOpener } from '@/AppBuilder/QueryPanel/RuntimeDebugger/navigateToLog';
 import { seedApp, componentDefinition } from '@/test/app-builder';
 import { createAppBuilderControls } from '@/test/app-builder/controls';
 import { render } from '@/test/test-utils';
@@ -146,4 +147,32 @@ test('a log whose query was deleted offers no link', () => {
   });
 
   expect(within(detail()).queryByRole('button', { name: /Open query/ })).not.toBeInTheDocument();
+});
+
+// The store keeps (and freezes) the object it is given: a fresh one per test.
+const crash = () => ({
+  logLevel: 'error',
+  type: 'Custom Log',
+  key: '[React builder] Crashed in <OrdersTable>',
+  description: 'rows is undefined',
+  source: { kind: 'code', path: 'frontend/src/App/OrdersTable.tsx', line: 42, column: 7 },
+});
+
+test("a Code mode log's link opens its file and line while Code mode can open code", () => {
+  const opener = jest.fn();
+  const unregister = registerCodeOpener(opener);
+  try {
+    act(() => state().debugger.log(crash()));
+    fireEvent.click(within(detail()).getByRole('button', { name: /Open OrdersTable\.tsx:42/ }));
+  } finally {
+    unregister();
+  }
+
+  expect(opener).toHaveBeenCalledWith({ path: 'frontend/src/App/OrdersTable.tsx', line: 42, column: 7 });
+});
+
+test('a Code mode log offers no link where code cannot be opened', () => {
+  act(() => state().debugger.log(crash()));
+
+  expect(within(detail()).queryByRole('button', { name: /Open OrdersTable/ })).not.toBeInTheDocument();
 });

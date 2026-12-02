@@ -12,6 +12,7 @@ import { http, HttpResponse } from 'msw';
 import { server } from '@/test/msw/server';
 import useStore from '@/AppBuilder/_stores/store';
 import { seedApp, componentDefinition, binding, drainExposedValueBatch } from '@/test/app-builder';
+import { codeSource } from '@/AppBuilder/_stores/utils/logSource';
 
 const s = () => useStore.getState();
 const drain = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -145,5 +146,26 @@ describe('event logs', () => {
 
     const log = logs().find((entry) => entry.type === 'run_query');
     expect(log.source).toEqual({ kind: 'event', eventId: 'evt-1', ownerId: 'c1' });
+  });
+});
+
+describe('Code mode sources', () => {
+  test('name a file of the app and, when known, its line and column', () => {
+    expect(codeSource('frontend/src/App/Orders.tsx', 42, 7)).toEqual({
+      kind: 'code',
+      path: 'frontend/src/App/Orders.tsx',
+      line: 42,
+      column: 7,
+    });
+    expect(codeSource('frontend/src/App/Orders.tsx', 0, 7)).toEqual({
+      kind: 'code',
+      path: 'frontend/src/App/Orders.tsx',
+    });
+    expect(codeSource('frontend/src/App/Orders.tsx', 3, -1)).toEqual({
+      kind: 'code',
+      path: 'frontend/src/App/Orders.tsx',
+      line: 3,
+    });
+    expect(codeSource('', 1, 1)).toBeUndefined();
   });
 });

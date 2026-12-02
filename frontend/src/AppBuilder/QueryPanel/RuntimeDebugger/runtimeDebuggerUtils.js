@@ -37,19 +37,24 @@ export const getLogSource = (log) => {
 };
 
 const labelFor = (target) => {
+  if (target.kind === 'code') {
+    const file = target.path.split('/').pop();
+    return `Open ${file}${target.line ? `:${target.line}` : ''}`;
+  }
   if (target.kind === 'component') return target.fieldPath?.length ? 'Go to property' : 'Select component';
   if (target.kind === 'query') return target.line ? `Go to line ${target.line}` : 'Open query';
   return 'Go to event handler';
 };
 
 /**
- * Where a log's link goes: the place its `source` names (see _stores/utils/logSource). Logs written
- * without one fall back to the component they name or the query named by their key. Transformation
- * logs without a source are left out: their key is "<query>, transformation, line N", not a name.
+ * Where a log's link goes: the place its `source` names (see _stores/utils/logSource), a place in a
+ * Code mode app's files included. Logs written without one fall back to the component they name or
+ * the query named by their key. Transformation logs without a source are left out: their key is
+ * "<query>, transformation, line N", not a name.
  */
 export const getLogAction = (log) => {
   const source = log?.source;
-  if (source?.kind === 'component' || source?.kind === 'query' || source?.kind === 'event') {
+  if (['component', 'query', 'event', 'code'].includes(source?.kind)) {
     return { label: labelFor(source), target: source };
   }
   if (log?.componentId)
