@@ -321,6 +321,7 @@
       "immutable": "^3.8.4"
     },
     "serialize-javascript": "^7.0.3",
+    "websocket-driver": "^0.8.3",
     "@storybook/builder-webpack5": {
       "webpack-dev-middleware": "^7.4.6"
     }
