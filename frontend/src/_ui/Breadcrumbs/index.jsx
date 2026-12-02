@@ -27,6 +27,7 @@ const routes = [
   { path: '/settings/migrations', breadcrumb: 'Settings' },
   { path: '/settings/ai-credits-usage', breadcrumb: 'Settings' },
   { path: '/:worspace_id/workflows', breadcrumb: 'Workflows', props: { beta: true } },
+  { path: '/:workspace_id/storage', breadcrumb: 'Storage' },
   { path: '/integrations/installed', breadcrumb: 'Integrations' },
   { path: '/integrations/marketplace', breadcrumb: 'Integrations' },
 ];

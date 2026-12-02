@@ -38,6 +38,8 @@ function Header({
       }
       // A selected data source's page ends in its id (/:workspaceId/data-sources/:selectedId).
       if (parentPath === 'data-sources') return 'Data sources';
+      // A bucket's page ends in its id (/:workspaceId/storage/:bucketId).
+      if (parentPath === 'storage') return 'Storage';
     }
     switch (pathEnd) {
       case 'workspaceId':
@@ -69,6 +71,8 @@ function Header({
         return 'Workspace constants';
       case 'modules':
         return 'Modules';
+      case 'storage':
+        return 'Storage';
       default:
         return 'Applications';
     }

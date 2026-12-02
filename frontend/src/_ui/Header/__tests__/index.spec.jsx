@@ -31,4 +31,13 @@ describe('Header section title', () => {
       expect(container.querySelector('[data-cy="dashboard-section-header"]')).toHaveTextContent('Workflows');
     }
   );
+
+  it.each(['/ws-1/storage', '/ws-1/storage/9b1d2c7e-0000-4000-8000-000000000001'])(
+    'names the Storage section on %s',
+    (path) => {
+      const { container } = renderAt(path);
+
+      expect(container.querySelector('[data-cy="dashboard-section-header"]')).toHaveTextContent('Storage');
+    }
+  );
 });

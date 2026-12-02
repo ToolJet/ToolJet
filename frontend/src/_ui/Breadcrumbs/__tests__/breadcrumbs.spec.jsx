@@ -34,3 +34,8 @@ test('isSameAsSection compares the labels, ignoring case and spaces', () => {
   expect(isSameAsSection('Applications', 'All apps')).toBe(false);
   expect(isSameAsSection(undefined, 'Home')).toBe(false);
 });
+
+test('the Storage page reads "Storage > <environment>"', () => {
+  const { container } = renderAt('/my-workspace/storage', 'Development');
+  expect(container).toHaveTextContent(/^Storage.*Development$/);
+});
