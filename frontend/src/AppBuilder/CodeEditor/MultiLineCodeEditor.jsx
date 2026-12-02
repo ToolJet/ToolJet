@@ -30,7 +30,8 @@ import { useModuleContext } from '@/AppBuilder/_contexts/ModuleContext';
 import { TableColumnContext } from '@/AppBuilder/RightSideBar/Inspector/Components/Table/ColumnManager/TableColumnContext';
 import { useStableCallback } from '@/AppBuilder/_hooks/useStableCallback';
 import { completionLabelTooltip } from './completionLabelTooltip';
-import { CodeEditorDocumentContext, getTooltipExtension } from './codeEditorDocument';
+import { getTooltipExtension } from './codeEditorDocument';
+import { usePanelWindow } from '@/AppBuilder/PopOut/PanelWindowContext';
 
 const langSupport = Object.freeze({
   javascript: javascript(),
@@ -96,7 +97,8 @@ const MultiLineCodeEditor = (props) => {
     shallow
   );
 
-  const ownerDocument = useContext(CodeEditorDocumentContext) ?? document;
+  // The document of the window the editor is shown in: a pop-out panel's or a code-editor tab's, else the editor's.
+  const ownerDocument = usePanelWindow().document;
   const isInsideQueryPane = !!ownerDocument.querySelector('.code-hinter-wrapper')?.closest('.query-details');
   const isInsideQueryManager = useMemo(
     () => isInsideParent(wrapperRef?.current, 'query-manager'),
