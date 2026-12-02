@@ -27,7 +27,7 @@ describe(
 
     let workspaceId;
     let secondWorkspaceId;
-    let savedSecondWsSlug; // persists across tests; beforeEach overwrites secondWsSlug each run
+    let thirdWorkspaceId;
     let appId;
     let masterBranchId;
     let appCoRelationId;
@@ -101,6 +101,7 @@ describe(
       cy.then(() => cy.apiArchiveWorkspace(workspaceId));
       cy.then(() => {
         if (secondWorkspaceId) cy.apiArchiveWorkspace(secondWorkspaceId);
+        if (thirdWorkspaceId) cy.apiArchiveWorkspace(thirdWorkspaceId);
       });
     });
 
@@ -248,7 +249,6 @@ describe(
       cy.apiLogin();
       cy.apiCreateWorkspace(secondWsName, secondWsSlug).then((res) => {
         secondWorkspaceId = res.body.organization_id;
-        savedSecondWsSlug = secondWsSlug;
         Cypress.env("workspaceId", secondWorkspaceId);
         Cypress.env("workspaceSlug", secondWsSlug);
       });
@@ -281,53 +281,61 @@ describe(
       cy.waitForAppLoad();
 
       // Pull v2 version in editor
+      // The header CTA is also labelled "Pull commit", so check the modal title only.
       cy.get(GS.lifecycleCTABtn).click();
-      cy.contains("Pull commit").should("be.visible");
-      cy.get(GS.checkForUpdatesLabel, { timeout: 10000 }).should("be.visible").click();
+      cy.get('[data-cy="modal-title"]').should("be.visible").and("contain.text", "Pull commit");
 
-      cy.get(GS.branchSelect, { timeout: 20000 }).should("be.visible").click();
-      cy.contains('[role="option"]', "master").click();
+      // "Pull from" is locked to the current branch
+      cy.get(GS.branchSelect).should("contain.text", "master").and("be.disabled");
+      cy.contains("Apps can only be pulled from the same branch").should("be.visible");
 
-      // Version dropdown appears only after branch matches the configured branch
-      cy.get(GS.versionSelect, { timeout: 10000 }).should("be.visible").click();
+      cy.get(GS.versionSelect, { timeout: 20000 }).should("be.visible").click();
       cy.contains('[role="option"]', VERSION_V2).click();
 
       cy.get(GS.pullModalPullChangesBtn).should("be.enabled").click();
       cy.get(GS.pullModalPullChangesBtn, { timeout: 30000 }).should("not.exist");
     });
 
-    it("imports test branch from git that does not exist in ToolJet — confirms import dialog and proceeds", () => {
-      cy.then(() => {
-        expect(secondWorkspaceId, "secondWorkspaceId set by prior test").to.be.a("string");
-        Cypress.env("workspaceId", secondWorkspaceId);
-        // Use savedSecondWsSlug — beforeEach overwrites secondWsSlug each run
-        Cypress.env("workspaceSlug", savedSecondWsSlug);
+    it("brings a branch that exists only on git into a workspace through the switch branch modal", () => {
+      // A fresh workspace: branchName (made by beforeEach in the first workspace)
+      // exists on GitHub but not in this workspace. A new workspace also avoids
+      // the 5-minute remote branch cache another workspace may already hold.
+      const thirdWsName = `gitsync-tagging-branch-${testId}`;
+      cy.apiLogin();
+      cy.apiCreateWorkspace(thirdWsName, thirdWsName).then((res) => {
+        thirdWorkspaceId = res.body.organization_id;
+        Cypress.env("workspaceId", thirdWorkspaceId);
+        Cypress.env("workspaceSlug", thirdWsName);
       });
-      cy.then(() => cy.apiLogin("dev@tooljet.io", "password", secondWorkspaceId));
-
+      cy.then(() => cy.apiLogin("dev@tooljet.io", "password", thirdWorkspaceId));
+      cy.gitSyncCheckAndConfigure();
       cy.gitSyncGoToDashboard();
+
+      // Dashboard pull is locked to the current branch; other branches are not offered here
       cy.get(GS.wsGitPullBtn).should("be.visible").click();
-      cy.contains("Pull Commit").should("be.visible");
+      cy.get(".modal.show").within(() => {
+        cy.contains("Pull Commit").should("be.visible");
+        cy.get(GS.branchSelect).should("contain.text", "master").and("be.disabled");
+        cy.contains("Apps can only be pulled from the same branch").should("be.visible");
+        cy.get(GS.checkForUpdatesLabel, { timeout: 10000 }).should("be.visible").click();
+        cy.contains("LATEST COMMIT").should("be.visible");
+        cy.get(GS.pullModalCancelBtn).click();
+      });
+      cy.get(".modal.show").should("not.exist");
 
-      // Update check required before branch dropdown appears
-      cy.get(GS.checkForUpdatesLabel, { timeout: 10000 }).should("be.visible").click();
+      // The git-only branch is listed in the switch branch modal; picking it
+      // pulls the branch into ToolJet and switches to it
+      cy.get(GS.wsBranchHeader).click();
+      cy.get(GS.wsBranchPopover).should("be.visible");
+      cy.get(GS.wsSwitchBranchBtn).click();
+      cy.get(GS.wsBranchListItem(branchName), { timeout: 20000 }).should("be.visible").click();
+      cy.contains(`Switched to ${branchName}`, { timeout: 60000 }).should("be.visible");
+      cy.get(GS.wsCurrentBranch).should("contain.text", branchName);
 
-      cy.get(GS.branchSelect, { timeout: 20000 }).should("be.visible").click();
-      cy.contains('[role="option"]', branchName, { timeout: 10000 }).click();
-
-      // Import confirmation dialog
-      cy.contains(`Import ${branchName} from git`).should("be.visible");
-      cy.contains("branch does not exist in ToolJet", { timeout: 10000 }).should("be.visible");
-      cy.contains("pulling this will import it as a new branch").should("be.visible");
-
-      cy.get(GS.modalContinueBtn).should("be.enabled").click();
-      cy.get(GS.modalContinueBtn, { timeout: 30000 }).should("not.exist");
-      cy.wait(3000);
-
-      // Verify branch imported into ToolJet
+      // Branch is tracked in ToolJet and carries the app from git
       cy.gitSyncGetBranchId(branchName).then((importedBranchId) => {
-        expect(importedBranchId, `'${branchName}' imported into ToolJet`).to.be.a("string");
-        expect(importedBranchId, "imported branch has a valid ID").to.not.equal("");
+        expect(importedBranchId, `'${branchName}' imported into ToolJet`).to.be.a("string").and.not.equal("");
+        cy.apiWaitForAppOnBranch(appName, importedBranchId);
       });
     });
   },
