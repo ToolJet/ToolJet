@@ -6,6 +6,7 @@ import { ButtonSolid } from '@/_ui/AppButton/AppButton';
 import { OverlayTrigger, Tooltip } from 'react-bootstrap';
 import OverflowTooltip from '@/_components/OverflowTooltip';
 import EnvironmentTags from '../../EnvironmentTags';
+import { hasOnlyDisabledEnvironments } from '../../EnvironmentTags/EnvironmentTags';
 
 function AppResourcePermissions({
   updateOnlyGranularPermissions,
@@ -20,6 +21,8 @@ function AppResourcePermissions({
   const isRoleGroup = currentGroupPermission.name == 'admin';
   const disableEditUpdate = currentGroupPermission.name == 'end-user';
   const appsPermissions = permissions.appsGroupPermissions;
+  // The row stays clickable so an admin can open it and grant an enabled environment.
+  const isNotApplicable = hasOnlyDisabledEnvironments(appsPermissions, environmentOptions);
   let apps = appsPermissions?.groupApps?.map((app) => {
     return app?.app?.name;
   });
@@ -27,7 +30,7 @@ function AppResourcePermissions({
 
   return (
     <div
-      className="manage-resource-permission"
+      className={`manage-resource-permission ${isNotApplicable ? 'resource-permission-not-applicable' : ''}`}
       onMouseEnter={() => {
         setHover(true);
       }}
@@ -79,7 +82,7 @@ function AppResourcePermissions({
                       });
                   }}
                   checked={appsPermissions.canEdit}
-                  disabled={isRoleGroup || disableEditUpdate || !isEditable}
+                  disabled={isRoleGroup || disableEditUpdate || !isEditable || isNotApplicable}
                   data-cy="app-edit-radio"
                 />
                 <span className="form-check-label" data-cy="app-edit-label">
@@ -112,7 +115,7 @@ function AppResourcePermissions({
                     });
                 }}
                 checked={appsPermissions.canView}
-                disabled={isRoleGroup || disableEditUpdate || !isEditable}
+                disabled={isRoleGroup || disableEditUpdate || !isEditable || isNotApplicable}
                 data-cy="app-view-radio"
               />
               <span className="form-check-label" data-cy="app-view-label">
@@ -142,7 +145,12 @@ function AppResourcePermissions({
                     });
                   }}
                   checked={appsPermissions.hideFromDashboard}
-                  disabled={isRoleGroup || (!appsPermissions.canView && !appsPermissions.canEdit) || !isEditable}
+                  disabled={
+                    isRoleGroup ||
+                    (!appsPermissions.canView && !appsPermissions.canEdit) ||
+                    !isEditable ||
+                    isNotApplicable
+                  }
                   data-cy="app-hide-from-dashboard-radio"
                 />
                 <span className="form-check-label" data-cy="app-hide-from-dashboard-label">

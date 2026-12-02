@@ -10,6 +10,13 @@ const ENVIRONMENT_CONFIG = [
   { key: 'canAccessReleased', label: 'Released app', dataCy: 'env-tag-released' },
 ];
 
+// An empty list means the environments have not loaded: at least one is always enabled.
+export const hasOnlyDisabledEnvironments = (appsPermissions, environmentOptions) => {
+  if (!appsPermissions || !environmentOptions?.length) return false;
+  const granted = ENVIRONMENT_CONFIG.filter((env) => appsPermissions[env.key] === true);
+  return granted.length > 0 && !granted.some((env) => environmentOptions.some((option) => option.value === env.key));
+};
+
 function EnvironmentTags({ permissions, isAll = false, resourceType = 'app', environmentOptions }) {
   const appsPermissions = permissions?.appsGroupPermissions;
 

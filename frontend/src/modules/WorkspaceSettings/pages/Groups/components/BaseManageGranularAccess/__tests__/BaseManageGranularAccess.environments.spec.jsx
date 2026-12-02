@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, userEvent, configure, within } from '@/test/test-utils';
+import { render, screen, userEvent, configure, waitFor, within } from '@/test/test-utils';
 import { appEnvironmentService } from '@/_services';
 import ManageGranularAccess from '../BaseManageGranularAccess';
 import { getEnvironmentOptions, getEnvironmentPermissions } from '@/_ui/Modal/EnvironmentSelect';
@@ -97,6 +97,20 @@ describe('BaseManageGranularAccess environments', () => {
     expect(
       await screen.findByText('This permission is not applicable since the environment is disabled')
     ).toBeInTheDocument();
+  });
+
+  test('greys out the whole row only when every environment it grants is disabled', async () => {
+    serveEnvironments({ development: false });
+    const { unmount } = mount(LICENSED);
+    expect(await screen.findByTestId('app-view-radio')).toBeEnabled();
+    unmount();
+
+    serveEnvironments({ development: false, production: false });
+    mount(LICENSED);
+    await screen.findByTestId('apps-granular-access');
+    await waitFor(() => expect(screen.getByTestId('app-view-radio')).toBeDisabled());
+    expect(screen.getByTestId('app-edit-radio')).toBeDisabled();
+    expect(screen.getByTestId('app-hide-from-dashboard-radio')).toBeDisabled();
   });
 
   test('with one environment the environment select is read-only and lists only it', async () => {

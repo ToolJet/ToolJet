@@ -456,6 +456,15 @@
   }
 }
 
+.manage-resource-permission.resource-permission-not-applicable {
+  .resource-text,
+  .form-check-label,
+  .tj-text-xxsm,
+  .group-chip {
+    color: var(--text-disabled) !important;
+  }
+}
+
 .hide-environment-column .environment-column {
   display: none;
 }
