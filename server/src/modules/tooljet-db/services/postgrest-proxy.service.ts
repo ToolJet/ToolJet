@@ -1,4 +1,11 @@
-import { BadRequestException, HttpException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  HttpException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { isEmpty } from 'lodash';
 import { EntityManager, In, QueryFailedError } from 'typeorm';
 import { InternalTable } from 'src/entities/internal_table.entity';
@@ -164,7 +171,9 @@ export class PostgrestProxyService {
 
       return response.body;
     } catch (error) {
-      if (!isEmpty(error.response.rawBody) && (error.response.statusCode < 200 || error.response.statusCode >= 300)) {
+      const unreachable = postgrestUnreachableMessage(error);
+      if (unreachable) throw new QueryError(unreachable, unreachable, { message: unreachable });
+      if (!isEmpty(error.response?.rawBody) && (error.response.statusCode < 200 || error.response.statusCode >= 300)) {
         const postgrestResponse = JSON.parse(error.response.rawBody.toString().toString('utf8'));
         const errorMessage = postgrestResponse.message;
         const errorContext: {
@@ -285,6 +294,10 @@ export class PostgrestProxyService {
       }
 
       return proxyResData;
+    },
+    proxyErrorHandler: function (error, _res, next) {
+      const unreachable = postgrestUnreachableMessage(error);
+      next(unreachable ? new ServiceUnavailableException(unreachable) : error);
     },
   });
 
@@ -430,4 +443,26 @@ function replaceUrlForPostgrest(url: string) {
   const updatedUrl = parts[0].replace(pathRegex, '');
 
   return updatedUrl + (queryString ? '?' + queryString : '');
+}
+
+const UNREACHABLE_CODES = new Set([
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ENOTFOUND',
+  'EHOSTUNREACH',
+  'ETIMEDOUT',
+  'EAI_AGAIN',
+]);
+
+const postgrestLogger = new Logger('PostgrestProxy');
+
+// Node reports a refused connection as an AggregateError with an empty message, so without this the
+// client sees a blank error. The code goes to the server log for the admin; the user gets the copy.
+function postgrestUnreachableMessage(error: { code?: unknown } | undefined): string | undefined {
+  const code = error?.code;
+  if (typeof code !== 'string' || !UNREACHABLE_CODES.has(code)) return undefined;
+  postgrestLogger.error(
+    `PostgREST could not be reached (${code}). Check that it is running and that PGRST_HOST points to it.`
+  );
+  return 'ToolJet Database is unavailable. Please contact your super admin.';
 }
