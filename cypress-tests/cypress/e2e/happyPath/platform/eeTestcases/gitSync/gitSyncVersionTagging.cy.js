@@ -150,6 +150,9 @@ describe(
       const renameBranch = `${branchName}-rename`;
       cy.gitSyncCreateBranchViaApi(renameBranch);
       cy.gitSyncGetBranchId(renameBranch).then((renameBranchId) => {
+        // The branch job copies the app onto the new branch a few seconds after
+        // the branch itself appears; ensure-draft fails until it is there.
+        cy.apiWaitForAppOnBranch(appName, renameBranchId);
         cy.apiEnsureAppDraft(appId, renameBranchId);
         cy.apiGetEditingVersionId(appId, renameBranchId).then((renameVid) => {
           cy.apiRenameApp(appId, renamedAppName, renameVid, renameBranchId);
