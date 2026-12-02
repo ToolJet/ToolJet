@@ -315,28 +315,66 @@ describe('environment tabs follow the enabled environments', () => {
   });
 });
 
-test('a saved version in a locked environment can be copied into an empty editable one', async () => {
-  const production = { id: 'env-prod', name: 'production', priority: 3, enabled: true, allowEdit: true };
-  const locked = { ...saved, currentEnvironmentId: 'env-staging' };
+const productionEnv = { id: 'env-prod', name: 'production', priority: 3, enabled: true, allowEdit: true };
+const lockedVersions = [
+  { ...saved, id: 'version-3', name: 'v3', currentEnvironmentId: 'env-staging' },
+  { ...saved, id: 'version-4', name: 'v4', currentEnvironmentId: 'env-dev' },
+];
+const openDraftWithLockedVersions = async () => {
+  const productionDraft = { ...draft, currentEnvironmentId: 'env-prod' };
   server.use(
     http.get(`${API}/app-environments/init`, () =>
       HttpResponse.json({
-        environments: [{ ...development, enabled: false }, { ...staging, enabled: false }, production],
-        editorEnvironment: production,
-        appVersionEnvironment: production,
-        editorVersion: locked,
+        environments: [{ ...development, enabled: false }, { ...staging, enabled: false }, productionEnv],
+        editorEnvironment: productionEnv,
+        appVersionEnvironment: productionEnv,
+        editorVersion: productionDraft,
       })
     ),
-    http.get(`${API}/app-environments/env-prod/versions`, () => HttpResponse.json({ appVersions: [] }))
+    http.get(`${API}/app-environments/env-prod/versions`, () => HttpResponse.json({ appVersions: [productionDraft] })),
+    http.get(`${API}/app-environments/env-dev/versions`, () =>
+      HttpResponse.json({
+        appVersions: [
+          productionDraft,
+          ...lockedVersions,
+          { ...draft, id: 'version-5', name: 'v5', currentEnvironmentId: 'env-staging' },
+        ],
+      })
+    )
   );
   await act(async () => {
-    state().setCurrentVersionId(locked.id);
-    await state().init(locked.id);
+    state().setCurrentVersionId('version-1');
+    await state().init('version-1');
     await state().fetchDevelopmentVersions('app-1');
   });
+};
+
+test('every saved version in a locked environment is offered as a draft source', async () => {
+  await openDraftWithLockedVersions();
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: /^v1/ }));
+  await user.click(await within(await versionList()).findByRole('button', { name: /Create draft version/ }));
+
+  const modal = await screen.findByRole('dialog');
+  await user.click(within(modal).getByRole('combobox'));
+
+  expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual(['v3', 'v4']);
+});
+
+eeTest('a licensed workspace does not offer versions of a disabled environment', async () => {
+  server.use(
+    http.get(`${API}/license/access`, () =>
+      HttpResponse.json({ multiEnvironment: true, licenseStatus: { isLicenseValid: true, isExpired: false } })
+    )
+  );
+  act(() => state().updateFeatureAccess());
+  await waitFor(() => expect(state().license.featureAccess?.multiEnvironment).toBe(true));
+  await openDraftWithLockedVersions();
   const user = userEvent.setup();
 
-  await user.click(screen.getByRole('button', { name: /^v2/ }));
+  await user.click(screen.getByRole('button', { name: /^v1/ }));
+  const list = await versionList();
+  await within(list).findByText('v1');
 
-  expect(await within(await versionList()).findByRole('button', { name: /Create draft version/ })).toBeEnabled();
+  expect(within(list).queryByRole('button', { name: /Create draft version/ })).toBeNull();
 });
