@@ -9,7 +9,14 @@ import type {
 } from '@/_stores/types/constantsListStore';
 import { orgConstantsV2Service } from '@/_services/organization_constants_v2.service';
 import { ConstantTypes, type ConstantType } from '../helpers/constantType';
-import { isEnvConstantId, readLocalPins, writeLocalPins, type LocalPins, type PinScope } from '../helpers/localPins';
+import {
+  MAX_DEVICE_PINS,
+  isEnvConstantId,
+  readLocalPins,
+  writeLocalPins,
+  type LocalPins,
+  type PinScope,
+} from '../helpers/localPins';
 import { insertPins, movePinnedId } from '../helpers/pinOrder';
 
 export const ITEMS_PER_PAGE = 50;
@@ -36,6 +43,9 @@ let lastListParams: FetchConstantsListParams | null = null;
 
 // The next list fetch reads device pins back from storage, so a failed write must reach the caller.
 const saveDevicePins = (scope: PinScope, pins: LocalPins): void => {
+  if (pins.Global.length > MAX_DEVICE_PINS || pins.Secret.length > MAX_DEVICE_PINS) {
+    throw new Error(`You can pin up to ${MAX_DEVICE_PINS} environment constants per tab on this device`);
+  }
   if (!writeLocalPins(scope, pins)) throw new Error('Could not save pins on this device');
 };
 

@@ -7,6 +7,9 @@ export interface PinScope {
   workspaceId: string;
 }
 
+// Matches the server's cap on `local_pins` per request.
+export const MAX_DEVICE_PINS = 500;
+
 export type LocalPins = Record<ConstantType, string[]>;
 
 const storageKey = ({ userId, workspaceId }: PinScope) => `tj:constants-pins:${userId}:${workspaceId}`;

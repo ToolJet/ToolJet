@@ -392,6 +392,15 @@ describe('constantsListStore', () => {
       blocked.mockRestore();
     });
 
+    test('pinConstants rejects past the device pin cap and saves nothing', async () => {
+      const full = Array.from({ length: 500 }, (_, i) => `env:Global:C${i}`);
+      localStorage.setItem(LOCAL_PINS_KEY, JSON.stringify({ Global: full, Secret: [] }));
+      await load();
+
+      await expect(store().pinConstants('Global', ['env:Global:Delta'], 'name_asc')).rejects.toThrow(/up to 500/);
+      expect(JSON.parse(localStorage.getItem(LOCAL_PINS_KEY)).Global).toEqual(full);
+    });
+
     test('unpinConstants rejects when this device cannot save', async () => {
       localStorage.setItem(LOCAL_PINS_KEY, JSON.stringify({ Global: ['env:Global:Delta'], Secret: [] }));
       await load();
