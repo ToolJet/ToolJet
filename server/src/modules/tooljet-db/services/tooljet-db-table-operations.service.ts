@@ -142,6 +142,18 @@ async function countRelationRows(
   return result[0]?.total ?? 0;
 }
 
+// ponytail: relies on `buildForeignKeyDdl` joining its statements with ';\n' and naming each key in `ADD CONSTRAINT "<name>"`
+function withoutForeignKeyStatements(ddl: string, keyNames: string[]): string {
+  return ddl
+    .split(';\n')
+    .filter((statement) => !keyNames.some((name) => statement.includes(`ADD CONSTRAINT "${name}"`)))
+    .join(';\n');
+}
+
+function refsUsedIn(refs: Record<string, string>, ddl: string): Record<string, string> {
+  return Object.fromEntries(Object.entries(refs).filter(([placeholder]) => ddl.includes(`{{${placeholder}}}`)));
+}
+
 @Injectable()
 export class TooljetDbTableOperationsService {
   constructor(
@@ -3118,14 +3130,37 @@ export class TooljetDbTableOperationsService {
     };
     const tjdbQueryRunner = tjdbManager.queryRunner;
 
+    // A baselined key to a parent dropped since never existed during replay (dropTable refuses while
+    // any live key references it), so its statement and ref are left out rather than resolved.
+    // The parent is the relation the key was bound to, not a co_relation_id a re-import can reuse.
+    let refs = payload.refs;
+    let ddl = payload.ddl;
+    const foreignKeys = sourceMigration.resultingSchema?.foreign_keys ?? [];
+    if (foreignKeys.length) {
+      const parents = await this.relationResolverService.resolveForeignKeyParents(
+        organizationId,
+        foreignKeys.map((fk) => fk.referenced_table),
+        appManager
+      );
+      const droppedKeyNames = foreignKeys
+        .filter((fk) => parents.get(fk.referenced_table)?.deleted)
+        .map((fk) => fk.name);
+      if (droppedKeyNames.length) {
+        ddl = withoutForeignKeyStatements(ddl, droppedKeyNames);
+        refs = refsUsedIn(refs, ddl);
+      }
+    }
+
     const resolvedIdByPlaceholder = await this.resolveRefPlaceholders(
-      payload.refs,
+      refs,
       organizationId,
       targetRelation,
-      appManager
+      appManager,
+      sourceMigration
     );
-    const ddl = this.resolvePlaceholders(payload.ddl, resolvedIdByPlaceholder, sourceMigration.id);
-    await tjdbQueryRunner.query(ddl);
+    if (ddl) {
+      await tjdbQueryRunner.query(this.resolvePlaceholders(ddl, resolvedIdByPlaceholder, sourceMigration.id));
+    }
 
     if (!isSQLModeDisabled()) {
       await transferTableOwnershipToTenant(
@@ -3156,10 +3191,23 @@ export class TooljetDbTableOperationsService {
     organizationId: string,
     targetRelation: InternalTableRelation,
     appManager: EntityManager,
+    sourceMigration: InternalTableMigration,
     sql?: string
   ): Promise<Map<string, string>> {
     const resolvedIdByPlaceholder = new Map<string, string>();
     for (const [placeholder, coRelationId] of Object.entries(refs || {})) {
+      // co_relation_id is not unique: a re-import gives a live table a dropped one's id.
+      const referencedTables = await appManager.find(InternalTable, {
+        where: { organizationId, co_relation_id: coRelationId },
+        withDeleted: true,
+      });
+      const droppedTable = referencedTables.find((table) => table.deletedAt);
+      if (droppedTable && !referencedTables.some((table) => !table.deletedAt)) {
+        const migrationLabel = sourceMigration.name || `sequence ${sourceMigration.sequence}`;
+        throw new BadRequestException(
+          `Migration "${migrationLabel}" uses table "${droppedTable.tableName}", which was dropped, so it can't be replayed`
+        );
+      }
       const sibling = await this.relationResolverService.resolveSiblingByCoRelationId(
         organizationId,
         coRelationId,
@@ -3222,6 +3270,7 @@ export class TooljetDbTableOperationsService {
       organizationId,
       targetRelation,
       appManager,
+      sourceMigration,
       payload.sql
     );
     const sql = this.resolvePlaceholders(payload.sql, resolvedIdByPlaceholder, sourceMigration.id);
@@ -3354,19 +3403,16 @@ export class TooljetDbTableOperationsService {
         const columnName = column.column_name;
         const newColumnName = column?.new_column_name;
         const columnUuid = uuidBefore(columnName);
-        const foreignKeyIdToDelete = request.foreign_key_id_to_delete
-          ? await this.resolveFkConstraintName(
+        const keyToDelete = request.foreign_key_id_to_delete
+          ? await this.fkSpecFromResultingSchema(
+              priorSchema,
+              request.foreign_key_id_to_delete,
               organizationId,
-              tenantSchema,
-              targetRelation,
-              await this.fkSpecFromResultingSchema(
-                priorSchema,
-                request.foreign_key_id_to_delete,
-                organizationId,
-                appManager
-              ),
               appManager
             )
+          : null;
+        const foreignKeyIdToDelete = keyToDelete
+          ? await this.resolveFkConstraintName(organizationId, tenantSchema, targetRelation, keyToDelete, appManager)
           : undefined;
         await this.applyEditColumn(
           { organizationId, column, columnName, newColumnName, columnUuid, foreignKeyIdToDelete },
@@ -3393,6 +3439,7 @@ export class TooljetDbTableOperationsService {
           organizationId,
           appManager
         );
+        if (!foreign_keys.length) return;
         const targetInternalTable =
           targetRelation.internalTable ?? (await this.targetInternalTable(targetRelation, appManager));
         await this.applyCreateForeignKey(
@@ -3424,6 +3471,31 @@ export class TooljetDbTableOperationsService {
         );
         const targetInternalTable =
           targetRelation.internalTable ?? (await this.targetInternalTable(targetRelation, appManager));
+        if (!target && !foreign_keys.length) return;
+        if (!target) {
+          await this.applyCreateForeignKey(
+            organizationId,
+            {
+              internalTable: targetInternalTable,
+              relation: targetRelation,
+              physicalName,
+              shouldDestroyDbConnection: true,
+              foreign_keys,
+            },
+            connectionManagers,
+            null
+          );
+          return;
+        }
+        if (!foreign_keys.length) {
+          await this.applyDeleteForeignKey(
+            organizationId,
+            { internalTable: targetInternalTable, relation: targetRelation, physicalName, tenantSchema, target },
+            connectionManagers,
+            null
+          );
+          return;
+        }
         await this.applyUpdateForeignKey(
           organizationId,
           {
@@ -3446,6 +3518,7 @@ export class TooljetDbTableOperationsService {
           organizationId,
           appManager
         );
+        if (!target) return;
         const targetInternalTable =
           targetRelation.internalTable ?? (await this.targetInternalTable(targetRelation, appManager));
         await this.applyDeleteForeignKey(
@@ -3475,7 +3548,9 @@ export class TooljetDbTableOperationsService {
    * been renamed or dropped. Constraint behaviour (on_delete/on_update) is not in the snapshot, so it
    * comes from the request.
    *
-   * A parent that has been dropped fails here with its name, rather than binding to nothing.
+   * A key to a dropped parent is left out. `dropTable` refuses while any live key points at the
+   * parent, so a later step in the same chain removes this key, and replaying neither half gives the
+   * head schema.
    */
   private async fkSpecsFromRecordedMigration(
     requestKeys: TooljetDatabaseForeignKey[],
@@ -3497,26 +3572,24 @@ export class TooljetDbTableOperationsService {
       appManager
     );
 
-    return matched.map(({ request, referencedRelationId }) => {
+    return matched.flatMap(({ request, referencedRelationId }) => {
       const parent = parents.get(referencedRelationId);
       if (!parent) {
         throw new BadRequestException(
           `Foreign key on (${request.column_names.join(', ')}) references a table that no longer exists`
         );
       }
-      if (parent.deleted) {
-        throw new BadRequestException(
-          `Foreign key on (${request.column_names.join(', ')}) references table "${parent.tableName}", which was dropped`
-        );
-      }
+      if (parent.deleted) return [];
       const { column_names, referenced_column_names, on_delete, on_update } = request;
-      return {
-        column_names,
-        referenced_table: parent.coRelationId,
-        referenced_column_names,
-        ...(on_delete && { on_delete }),
-        ...(on_update && { on_update }),
-      };
+      return [
+        {
+          column_names,
+          referenced_table: parent.coRelationId,
+          referenced_column_names,
+          ...(on_delete && { on_delete }),
+          ...(on_update && { on_update }),
+        },
+      ];
     });
   }
 
@@ -3524,13 +3597,15 @@ export class TooljetDbTableOperationsService {
    * Rebuilds an FkSpec for a foreign key named `foreignKeyId` from a migration's own recorded
    * resulting_schema rather than introspecting a live relation - the physical constraint this name
    * pointed to on the source relation may not exist anymore by the time this replays.
+   * `null` when the parent was dropped, since replay never created that key (see
+   * `fkSpecsFromRecordedMigration`).
    */
   private async fkSpecFromResultingSchema(
     schema: TableSchemaSnapshot | null,
     foreignKeyId: string,
     organizationId: string,
     appManager: EntityManager
-  ): Promise<FkSpec> {
+  ): Promise<FkSpec | null> {
     const fk = schema?.foreign_keys.find((candidate) => candidate.name === foreignKeyId);
     if (!fk) throw new NotFoundException(`Foreign key "${foreignKeyId}" not found in migration history`);
 
@@ -3544,6 +3619,7 @@ export class TooljetDbTableOperationsService {
         `Foreign key "${foreignKeyId}" references relation "${fk.referenced_table}", which does not resolve to a known internal table`
       );
     }
+    if (referencedInternalTable.deleted) return null;
 
     return {
       column_names: fk.column_names,

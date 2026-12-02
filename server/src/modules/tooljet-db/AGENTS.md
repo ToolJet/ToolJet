@@ -169,6 +169,14 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   physical relation id; `buildForeignKeyDdl` maps it through `internal_table_relations` to the table's
   `co_relation_id` (a promoted or twin relation's id is not an internal table id), falling
   back to reading it as an `internal_tables` id for Migration A's not-yet-inserted targets.
+  **A foreign key to a parent dropped since never existed during replay**: it is not created
+  (`fkSpecsFromRecordedMigration` leaves it out, baseline replay drops its `ALTER` and ref) and not removed
+  (`fkSpecFromResultingSchema` returns `null`; `delete_foreign_key` is a no-op, `edit_column` keeps only the
+  column edit, `update_foreign_key` runs only its live half). Safe because `dropTable` refuses while any live
+  key in any environment references the parent, so the key is absent at the head of every replayed chain. Raw
+  SQL can't be partly skipped: a `refs` entry to a dropped table fails with a 400 naming the table and migration.
+  `co_relation_id` is not unique (re-importing a dropped table gives the new live row the old id), so "dropped"
+  is decided by the relation id a key was bound to, and raw SQL refuses only when no live row has the id.
   Known gaps: replay's `edit_column` never re-applies `writeThroughColumnConfigurations` (only the
   inserting migration's display settings survive); `targetRelation` and any FK sibling must already be
   committed/visible (a crash before `applyMigrations` runs is self-healing via retry, not stuck); a
