@@ -38,7 +38,13 @@ import { LicenseTooltip } from '@/LicenseTooltip';
 import ModalBase from '@/_ui/Modal';
 import FolderFilter from './FolderFilter';
 import { useLicenseStore } from '@/_stores/licenseStore';
-import { getFolderGroupPermissions, appTypeToDisplayNameMapping, getFolderPermissionField } from './helper';
+import {
+  getFolderGroupPermissions,
+  appTypeToDisplayNameMapping,
+  getFolderPermissionField,
+  isAppNameTakenError,
+  getAiOnboardingAction,
+} from './helper';
 import { shallow } from 'zustand/shallow';
 import { fetchAndSetWindowTitle, pageTitles } from '@white-label/whiteLabelling';
 import HeaderSkeleton from '@/_ui/FolderSkeleton/HeaderSkeleton';
@@ -72,7 +78,7 @@ import { PullConflictModal } from '@/_ui/WorkspaceBranchDropdown/WorkspacePullCo
 import { TriangleAlert } from 'lucide-react';
 
 const MAX_APPS_PER_PAGE = 9; // Keep in sync with server pagination limit
-class HomePageComponent extends React.Component {
+export class HomePageComponent extends React.Component {
   constructor(props) {
     super(props);
 
@@ -168,41 +174,40 @@ class HomePageComponent extends React.Component {
     });
   };
 
-  checkIfUserHasBuilderAccess = () => {
-    const role = authenticationService.currentSessionValue?.role.name;
-    const hasBuilderAccess = role === 'admin' || role === 'builder';
-    return hasBuilderAccess;
-  };
-
   /* For cloud ai onboarding */
   handleAiOnboarding = async () => {
     const aiCookies = authenticationService.currentSessionValue?.ai_cookies;
-    const latestPrompt = aiCookies?.tj_ai_prompt;
-    const templateId = aiCookies?.tj_template_id;
+    const action = getAiOnboardingAction({
+      aiCookies,
+      canCreateApp: this.canCreateApp(),
+      appType: this.props.appType,
+    });
 
-    /* First check the user permission */
-    if (latestPrompt || templateId) {
-      if (!this.checkIfUserHasBuilderAccess()) {
+    switch (action) {
+      case 'denied':
+        // Erase now, not on dismiss: closing the tab must not bring the modal back on the next visit
         this.setState({ showInsufficentPermissionModal: true });
-        return;
-      }
-    }
-
-    switch (true) {
-      case !!latestPrompt: {
+        this.eraseAIOnboardingRelatedCookies();
+        break;
+      case 'prompt': {
         this.setState({ showAIOnboardingLoadingScreen: true });
-        const { name, prompt, buildMode } = await websitePromptApp(latestPrompt);
+        const { name, prompt, buildMode } = await websitePromptApp(aiCookies.tj_ai_prompt);
         this.createApp(name, undefined, prompt, undefined, buildMode);
         break;
       }
-      case !!templateId: {
+      case 'template': {
+        const templateId = aiCookies.tj_template_id;
         this.setState({ showAIOnboardingLoadingScreen: true });
-        if (templateId) {
-          /*TODO: I Believe the people who will try the templates from site should be new to tooljet. so making name unique for existed user can be do it in sometime */
-          this.deployApp(new Event('deploy'), `${templateId.replace(/-/g, ' ')}`, {
-            id: templateId,
+        const { activeBranchId } = useWorkspaceBranchesStore.getState();
+        libraryAppService
+          .defaultAppName(templateId, activeBranchId)
+          .then(({ name } = {}) => name || templateId.replace(/-/g, ' '))
+          .catch(() => templateId.replace(/-/g, ' '))
+          .then((appName) => this.deployApp(new Event('deploy'), appName, { id: templateId }))
+          .then((result) => {
+            // deployApp stays silent on a taken name because the name dialog shows it. There is no dialog here.
+            if (result === false) toast.error('Could not create the app from the template. The app name is taken.');
           });
-        }
         break;
       }
       default:
@@ -428,6 +433,9 @@ class HomePageComponent extends React.Component {
           toast.error(
             'Branch does not exist in git. Delete this branch and create a new one to continue to make changes.'
           );
+          // Website onboarding opened the loading screen and holds the cookie: close one, drop the other
+          this.setState({ showAIOnboardingLoadingScreen: false });
+          this.eraseAIOnboardingRelatedCookies();
           return;
         }
       } catch (_err) {
@@ -767,6 +775,9 @@ class HomePageComponent extends React.Component {
           toast.error(
             'Branch does not exist in git. Delete this branch and create a new one to continue to make changes.'
           );
+          // Website onboarding opened the loading screen and holds the cookie: close one, drop the other
+          this.setState({ showAIOnboardingLoadingScreen: false });
+          this.eraseAIOnboardingRelatedCookies();
           return;
         }
       } catch (_err) {
@@ -795,13 +806,11 @@ class HomePageComponent extends React.Component {
       this.eraseAIOnboardingRelatedCookies();
     } catch (e) {
       this.setState({ deploying: false, showAIOnboardingLoadingScreen: false });
-      toast.error(e.error);
       this.eraseAIOnboardingRelatedCookies();
-      if (e.statusCode === 409) {
-        return false;
-      } else {
-        return e;
-      }
+      // false keeps the name modal open and shows the error there, so no toast
+      if (isAppNameTakenError(e)) return false;
+      toast.error(e.error);
+      return e;
     }
   };
 
@@ -1489,27 +1498,26 @@ class HomePageComponent extends React.Component {
       this.setState({ showSwitchBranchForCreate: true });
       return;
     }
-    try {
-      const { plugins_to_be_installed = [], plugins_detail_by_id = {} } =
-        (await libraryAppService.findDependentPluginsInTemplate?.(template.id)) || {};
+    const { activeBranchId } = useWorkspaceBranchesStore.getState();
+    const [pluginsResult, nameResult] = await Promise.allSettled([
+      libraryAppService.findDependentPluginsInTemplate(template.id),
+      libraryAppService.defaultAppName(template.id, activeBranchId),
+    ]);
+    if (pluginsResult.status === 'rejected') console.error('Error checking template plugins:', pluginsResult.reason);
 
-      this.setState({
-        showCreateAppFromTemplateModal: true,
-        selectedTemplate: template,
-        ...(plugins_to_be_installed.length && {
-          shouldAutoImportPlugin: true,
-          dependentPlugins: plugins_to_be_installed,
-          dependentPluginsDetail: { ...plugins_detail_by_id },
-        }),
-      });
-    } catch (error) {
-      console.error('Error checking template plugins:', error);
-      // Continue with template creation without plugins
-      this.setState({
-        showCreateAppFromTemplateModal: true,
-        selectedTemplate: template,
-      });
-    }
+    const { plugins_to_be_installed = [], plugins_detail_by_id = {} } =
+      (pluginsResult.status === 'fulfilled' && pluginsResult.value) || {};
+    const defaultAppName = nameResult.status === 'fulfilled' ? nameResult.value?.name : undefined;
+
+    this.setState({
+      showCreateAppFromTemplateModal: true,
+      selectedTemplate: { ...template, defaultAppName },
+      ...(plugins_to_be_installed.length && {
+        shouldAutoImportPlugin: true,
+        dependentPlugins: plugins_to_be_installed,
+        dependentPluginsDetail: { ...plugins_detail_by_id },
+      }),
+    });
   };
 
   closeCreateAppFromTemplateModal = () => {
@@ -1691,7 +1699,6 @@ class HomePageComponent extends React.Component {
 
   onPermissionDeniedModalHide = () => {
     this.setState({ showInsufficentPermissionModal: false });
-    this.eraseAIOnboardingRelatedCookies();
   };
 
   generateVersionOptions = () => {
