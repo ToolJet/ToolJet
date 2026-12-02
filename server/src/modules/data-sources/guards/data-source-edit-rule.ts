@@ -2,6 +2,7 @@ import { EntityManager } from 'typeorm';
 import { dbTransactionWrap } from '@helpers/database.helper';
 import { DataSourceVersion } from '@entities/data_source_version.entity';
 import { DataSource } from '@entities/data_source.entity';
+import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import type { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
 import type { AppEnvironmentUtilService } from '@modules/app-environments/util.service';
 import { assertGitSyncEditAllowedForOrg } from '@modules/git-sync-configs/guards/git-sync-edit-guard';
@@ -65,9 +66,22 @@ export async function assertDataSourceEditAllowed(
 ): Promise<void> {
   const { organizationId, dataSourceId, branchId, environmentId, name, options } = target;
 
+  // Without branch_id the edit touches the default (git-tracked) version, so check that version's
+  // lock rather than an arbitrary one that could be an unsynced feature-branch version.
+  let effectiveBranchId = branchId;
+  if (!effectiveBranchId) {
+    const defaultBranch = await dbTransactionWrap((manager: EntityManager) =>
+      manager.findOne(WorkspaceBranch, {
+        where: { organizationId, isDefault: true },
+        select: ['id'],
+      })
+    );
+    effectiveBranchId = defaultBranch?.id;
+  }
+
   const dsv = await dbTransactionWrap((manager: EntityManager) =>
     manager.findOne(DataSourceVersion, {
-      where: { dataSourceId, ...(branchId ? { branchId } : {}) },
+      where: { dataSourceId, ...(effectiveBranchId ? { branchId: effectiveBranchId } : {}) },
       select: ['id', 'branchId', 'isSynced'],
     })
   );
@@ -75,7 +89,12 @@ export async function assertDataSourceEditAllowed(
   let secretsOnly = false;
   if (dsv?.isSynced && Array.isArray(options)) {
     const [storedOptions, dataSource] = await Promise.all([
-      appEnvironmentUtilService.getOptions(dataSourceId, organizationId, environmentId, dsv.branchId ?? branchId),
+      appEnvironmentUtilService.getOptions(
+        dataSourceId,
+        organizationId,
+        environmentId,
+        dsv.branchId ?? effectiveBranchId
+      ),
       dbTransactionWrap((manager: EntityManager) =>
         manager.findOne(DataSource, {
           where: { id: dataSourceId },
@@ -91,7 +110,7 @@ export async function assertDataSourceEditAllowed(
     gitSyncConfigsUtilService,
     organizationId,
     {
-      branchId: dsv?.branchId ?? branchId,
+      branchId: dsv?.branchId ?? effectiveBranchId,
       isSynced: !!dsv?.isSynced,
       secretsOnly,
     },

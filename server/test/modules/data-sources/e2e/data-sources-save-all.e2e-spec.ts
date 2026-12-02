@@ -346,14 +346,14 @@ describe('DataSourcesDashboardController save all environments', () => {
   });
 
   describe('PUT /api/v2/data-sources/:id | Workspace scope', () => {
-    it("should 404 for another workspace's branch id or data source id and write nothing", async () => {
+    it("should refuse another workspace's branch id or data source id and write nothing", async () => {
       const { admin, org, dataSourceId, env } = await setup('ds-save-all-scope@tooljet.io');
       const other = await setup('ds-save-all-scope-other@tooljet.io');
       const body = (environment: AppEnvironment) => ({
         environments: [{ environment_id: environment.id, options: [urlOption('https://x.example.com')] }],
       });
 
-      await saveAll(admin, dataSourceId, body(env('staging')), other.branch.id).expect(404);
+      await saveAll(admin, dataSourceId, body(env('staging')), other.branch.id).expect(400);
       await saveAll(admin, other.dataSourceId, body(env('staging'))).expect(404);
 
       expect(await urlIn(dataSourceId, org, env('staging'))).toBe('https://initial.example.com');

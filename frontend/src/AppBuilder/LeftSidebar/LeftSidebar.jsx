@@ -30,7 +30,6 @@ import {
 import { useHotkeys } from 'react-hotkeys-hook';
 import { EditorView } from '@codemirror/view';
 import CodeSearch from './CodeSearch/CodeSearch';
-import Beta from '@/_ui/Beta';
 import SupportButton from './SupportButton';
 import AvatarGroup from '@/_ui/AvatarGroup';
 import { onePerPerson } from './presenceAvatars';
@@ -378,7 +377,6 @@ export const BaseLeftSidebar = ({
           ref={setSideBarBtnRefs('search')}
         >
           <Search size={16} strokeWidth={1.8} />
-          <Beta className="code-search-beta-tag tw-py-0.5 tw-px-1.5 tw-border-none" />
         </SidebarItem>
       )}
       {(codeMode || buildMode === 'code') && !isModuleEditor && (
