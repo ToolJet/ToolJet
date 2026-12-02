@@ -1,5 +1,22 @@
 import { fake } from "Fixtures/fake";
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const limitsOf = (workspaceId) =>
+  cy.getAuthHeaders().then((headers) => {
+    const get = (path) =>
+      cy
+        .request({
+          url: `${Cypress.env("server_host")}/api/${path}`,
+          headers: { ...headers, "Tj-Workspace-Id": workspaceId },
+          log: false,
+        })
+        .its("body");
+    return get("license/apps/limits").then(({ appsCount }) =>
+      get(`tooljet-db/tables/limits/${workspaceId}`).then(({ tablesCount }) => ({ appsCount, tablesCount }))
+    );
+  });
+
 describe("Cloud Licensing — Workspace Plan Resolution", { retries: 0 }, () => {
   const teamOnlyFeatures = ["auditLogs", "multiEnvironment", "gitSync", "customGroups"];
   let workspaceId;
@@ -15,9 +32,11 @@ describe("Cloud Licensing — Workspace Plan Resolution", { retries: 0 }, () => 
     });
   });
 
-  it("should give a new cloud signup a 14-day trial for its workspace", () => {
+  it("should give a new cloud signup a 14-day trial for its workspace [ATC-16]", () => {
     cy.apiGetCloudLicenseRow(workspaceId).then((row) => {
       expect(row.license_type).to.equal("trial");
+      const daysToExpiry = (new Date(row.expiry_date).getTime() - Date.now()) / DAY_MS;
+      expect(daysToExpiry, "days until trial expiry").to.be.within(13, 15);
       expect(row.terms.apps).to.equal(10);
       expect(row.terms.users).to.include({ editor: 2, viewer: 50 });
     });
@@ -34,11 +53,12 @@ describe("Cloud Licensing — Workspace Plan Resolution", { retries: 0 }, () => 
     });
   });
 
-  it("should resolve Pro and Team terms from PlanTerms for the workspace", () => {
+  it("should resolve Pro and Team terms from PlanTerms for the workspace [ATC-18]", () => {
     cy.apiSetCloudPlan("pro", { workspaceId }).then((access) => {
       expect(access.plan).to.equal("pro");
       expect(access.licenseStatus.isLicenseValid).to.equal(true);
       expect(access.customStyling).to.equal(true);
+      expect(access.whiteLabelling).to.equal(true);
       teamOnlyFeatures.forEach((feature) => expect(access[feature], feature).to.equal(false));
     });
 
@@ -56,15 +76,34 @@ describe("Cloud Licensing — Workspace Plan Resolution", { retries: 0 }, () => 
   });
 
   ["starter", "basicplus"].forEach((plan) => {
-    it(`should resolve the ${plan} plan with the features from its PlanTerms`, () => {
+    it(`should resolve the ${plan} plan with the limits of its plan [ATC-19]`, () => {
+      const expected = { starter: { apps: 2, tables: 5 }, basicplus: { apps: 10, tables: 10 } }[plan];
       cy.task("cloudPlanTerms", plan).then((terms) => {
+        expect(terms.apps, "plan apps").to.equal(expected.apps);
+        expect(terms.database.table, "plan tables").to.equal(expected.tables);
         cy.apiSetCloudPlan(plan, { workspaceId }).then((access) => {
           expect(access.licenseStatus.isLicenseValid).to.equal(true);
+          expect(access.plan).to.equal(plan);
           [...teamOnlyFeatures, "customStyling"].forEach((feature) => {
             expect(access[feature], feature).to.equal(Boolean(terms.features?.[feature]));
           });
         });
+        limitsOf(workspaceId).then(({ appsCount, tablesCount }) => {
+          expect(appsCount.total, "apps limit").to.equal(expected.apps);
+          expect(tablesCount.total, "tables limit").to.equal(expected.tables);
+        });
       });
+    });
+  });
+
+  it("should fall back to the Starter defaults when a Starter licence has expired [ATC-23]", () => {
+    cy.apiSetCloudPlan("starter", { workspaceId, expiryDays: -10, wait: false });
+    cy.waitForCloudPlan("basic", workspaceId).then((access) => {
+      expect(access.licenseStatus.isExpired, "licence expired").to.equal(true);
+    });
+    limitsOf(workspaceId).then(({ appsCount, tablesCount }) => {
+      expect(appsCount.total, "apps limit stays Starter, not Free (10)").to.equal(2);
+      expect(tablesCount.total, "tables limit stays Starter").to.equal(5);
     });
   });
 
