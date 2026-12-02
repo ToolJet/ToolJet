@@ -8,6 +8,7 @@ import { shallow } from 'zustand/shallow';
 import useStore from '@/AppBuilder/_stores/store';
 import { useModuleContext } from '@/AppBuilder/_contexts/ModuleContext';
 import { useGitSyncConfig } from '@/AppBuilder/_hooks/useGitSyncConfig';
+import { useCopyableVersions } from '@/AppBuilder/_hooks/useCopyableVersions';
 import { ButtonSolid } from '@/_ui/AppButton/AppButton';
 import '../../_styles/version-modal.scss';
 import { useVersionManagerStore } from '@/_stores/versionManagerStore';
@@ -49,7 +50,7 @@ const CreateDraftVersionModal = ({ showCreateAppVersion, setShowCreateAppVersion
   const isMultiBranchingEnabled = useWorkspaceBranchesStore((state) => state.isMultiBranchingEnabled);
 
   // Filter out draft versions - show all saved versions (PUBLISHED + any released)
-  const savedVersions = developmentVersions.filter((version) => version.status !== 'DRAFT');
+  const savedVersions = useCopyableVersions();
   const [selectedVersionForCreation, setSelectedVersionForCreation] = useState(null);
 
   // Unsynced apps (never pushed to git) behave like a non-git workspace for this modal —
