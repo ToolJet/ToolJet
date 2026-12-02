@@ -244,6 +244,21 @@ describe('environment tabs follow the enabled environments', () => {
     expect(state().selectedEnvironment).toMatchObject({ id: 'env-prod' });
   });
 
+  eeTest('a draft left in a locked environment is labelled with that environment', async () => {
+    await reinit({
+      environments: [
+        { ...development, enabled: false },
+        { ...staging, enabled: false },
+        { ...production, allowEdit: true },
+      ],
+      editorEnvironment: { ...production, allowEdit: true },
+      editorVersion: { ...draft, currentEnvironmentId: 'env-staging' },
+      multiEnvironment: false,
+    });
+
+    expect(anySwitcher()).toHaveTextContent('Staging');
+  });
+
   eeTest('git refresh is offered in the editable environment, wherever it sits', async () => {
     act(() => useWorkspaceBranchesStore.setState({ orgGitConfig: { is_git_sync_configured: true } }));
     try {
@@ -254,6 +269,7 @@ describe('environment tabs follow the enabled environments', () => {
           { ...production, allowEdit: true },
         ],
         editorEnvironment: { ...production, allowEdit: true },
+        editorVersion: { ...draft, currentEnvironmentId: 'env-prod' },
         multiEnvironment: false,
       });
       server.use(
