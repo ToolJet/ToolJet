@@ -335,6 +335,8 @@ describe(
       cy.get(GS.wsBranchHeader).click();
       cy.get(GS.wsBranchPopover).should("be.visible");
       cy.get(GS.wsSwitchBranchBtn).click();
+      // The repo can hold many branches, so search instead of relying on the list order
+      cy.get(GS.wsBranchSearchInput).should("be.visible").clear().type(branchName);
       cy.get(GS.wsBranchListItem(branchName), { timeout: 20000 }).should("be.visible").click();
       cy.contains(`Switched to ${branchName}`, { timeout: 60000 }).should("be.visible");
       cy.get(GS.wsCurrentBranch).should("contain.text", branchName);
