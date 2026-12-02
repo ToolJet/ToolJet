@@ -2,7 +2,14 @@ import React from 'react';
 import { screen } from '@testing-library/react';
 import _useStore from '@/AppBuilder/_stores/store';
 import { AppBuilderTestSession, defineAppBuilderScenario, componentDefinition, seedApp } from '@/test/app-builder';
-import ComponentMenu from '../../ComponentMenu';
+import ComponentMenuBody from '../../ComponentMenu';
+import ComponentMenuOverlay from '../../ComponentMenuOverlay';
+
+const ComponentMenu = (props) => (
+  <ComponentMenuOverlay position={{ x: 20, y: 30 }} onClose={props.onClose}>
+    <ComponentMenuBody {...props} />
+  </ComponentMenuOverlay>
+);
 
 const scenario = defineAppBuilderScenario({
   id: 'component-menu-actions',
@@ -56,9 +63,9 @@ test('CMENU-06 read-only menu retains navigation and disables mutations', async 
   await session.store.act('setIsEditorReadOnly', true);
   session.render(<ComponentMenu target={target} onClose={() => {}} />);
   for (const label of ['Duplicate', 'Component permission', 'Delete'])
-    expect(screen.getByRole('menuitem', { name: label })).toBeDisabled();
+    expect(screen.getByRole('menuitem', { name: label })).toHaveAttribute('aria-disabled', 'true');
   for (const label of ['Open properties', 'Open inspector', 'View dependencies'])
-    expect(screen.getByRole('menuitem', { name: label })).not.toBeDisabled();
+    expect(screen.getByRole('menuitem', { name: label })).not.toHaveAttribute('aria-disabled', 'true');
   await session.user.click(screen.getByRole('menuitem', { name: 'Open properties' }));
   expect(session.store.read((s) => s.rightPanelSubject)).toEqual({ type: 'component', id: 'c1' });
   expect(session.store.read((s) => s.isRightSidebarOpen)).toBe(true);
@@ -70,7 +77,7 @@ test('CMENU-07 a stale version target closes without offering actions', async ()
   const close = jest.fn();
   session.render(<ComponentMenu target={target} onClose={close} />);
   await session.store.act('setCurrentVersionId', 'another-version');
-  expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  expect(screen.queryByRole('menuitem', { name: 'Open properties' })).not.toBeInTheDocument();
   expect(close).toHaveBeenCalledTimes(1);
 });
 

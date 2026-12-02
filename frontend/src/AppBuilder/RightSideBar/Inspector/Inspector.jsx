@@ -21,7 +21,6 @@ import {
 } from './Components/LibraryComponent';
 import { Icon } from './Components/Icon';
 import useFocus from '@/_hooks/use-focus';
-import { useMenuDismiss } from './hooks/useMenuDismiss';
 import Accordion from '@/_ui/Accordion';
 import { useTranslation } from 'react-i18next';
 import _ from 'lodash';
@@ -32,8 +31,7 @@ import { shallow } from 'zustand/shallow';
 import Tabs from '@/ToolJetUI/Tabs/Tabs';
 import Tab from '@/ToolJetUI/Tabs/Tab';
 import PanelDocumentationLink from '@/AppBuilder/Shared/Panel/PanelDocumentationLink';
-import { OverlayTrigger, Popover } from 'react-bootstrap';
-import classNames from 'classnames';
+import ComponentMenuOverlay from '@/AppBuilder/Shared/ComponentMenu/ComponentMenuOverlay';
 import { Select } from './Components/Select';
 import { Steps } from './Components/Steps.jsx';
 import { deepClone } from '@/_helpers/utilities/utils.helpers';
@@ -201,7 +199,6 @@ export const Inspector = ({
   }, [menuOwner]);
   useEffect(() => setShowHeaderActionsMenu(false), [selectedComponentId]);
   const closeHeaderActionsMenu = useCallback(() => setShowHeaderActionsMenu(false), []);
-  useMenuDismiss(showHeaderActionsMenu, closeHeaderActionsMenu, '#list-menu');
   const isRevampedComponent = NEW_REVAMPED_COMPONENTS.includes(component.component.component);
   // Its Styles tab is manifest-driven accordions (LibraryComponentStyles), laid out like a revamped widget's.
   const isLibraryComponent = component.component.component === 'LibraryComponent';
@@ -655,42 +652,36 @@ export const Inspector = ({
             {!isModuleContainer && (
               <>
                 <div data-cy={'component-inspector-options'}>
-                  <OverlayTrigger
-                    trigger={'click'}
-                    placement={'bottom-end'}
-                    rootClose={false}
-                    show={showHeaderActionsMenu}
-                    overlay={
-                      <Popover
-                        id="list-menu"
-                        className={classNames({ 'dark-theme': darkMode }, 'inspector-header-actions-menu')}
-                      >
-                        <Popover.Body bsPrefix="component-menu-popover-shell">
-                          {showHeaderActionsMenu && menuTarget && (
-                            <ComponentMenu
-                              key={`${menuTarget.componentId}:${menuTarget.pageId}:${menuTarget.versionId}`}
-                              target={menuTarget}
-                              onClose={closeHeaderActionsMenu}
-                              onRename={() => setTimeout(setInputFocus, 0)}
-                            />
-                          )}
-                        </Popover.Body>
-                      </Popover>
-                    }
-                  >
-                    <PanelIconButton
-                      label="Component options"
-                      leadingIcon="ellipsis-vertical"
-                      onClick={() => {
+                  <ComponentMenuOverlay
+                    open={showHeaderActionsMenu}
+                    darkMode={darkMode}
+                    onClose={closeHeaderActionsMenu}
+                    onOpenChange={(open) => {
+                      if (open) {
                         useStore.getState().setComponentMenuOwner('inspector');
                         setMenuTarget(componentMenuTarget(useStore.getState(), selectedComponentId, moduleId));
-                        setShowHeaderActionsMenu(true);
-                      }}
-                      size="medium"
-                      isLucid
-                      data-cy="menu-icon"
-                    />
-                  </OverlayTrigger>
+                      }
+                      setShowHeaderActionsMenu(open);
+                    }}
+                    trigger={
+                      <PanelIconButton
+                        label="Component options"
+                        leadingIcon="ellipsis-vertical"
+                        size="medium"
+                        isLucid
+                        data-cy="menu-icon"
+                      />
+                    }
+                  >
+                    {showHeaderActionsMenu && menuTarget && (
+                      <ComponentMenu
+                        key={`${menuTarget.componentId}:${menuTarget.pageId}:${menuTarget.versionId}`}
+                        target={menuTarget}
+                        onClose={closeHeaderActionsMenu}
+                        onRename={() => setTimeout(setInputFocus, 0)}
+                      />
+                    )}
+                  </ComponentMenuOverlay>
                 </div>
               </>
             )}

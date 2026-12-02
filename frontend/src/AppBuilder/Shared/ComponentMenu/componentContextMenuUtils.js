@@ -16,8 +16,3 @@ export const resolveComponentMenuElement = (target) => {
   if (wrapper !== component && component.getAttribute('component-type') !== 'ModuleViewer') return null;
   return component;
 };
-
-export const clampComponentMenuPosition = (point, menu, viewport) => ({
-  left: Math.max(8, Math.min(point.x, viewport.width - menu.width - 8)),
-  top: Math.max(8, Math.min(point.y, viewport.height - menu.height - 8)),
-});

@@ -1,4 +1,4 @@
-import { resolveComponentMenuElement, clampComponentMenuPosition } from '../componentContextMenuUtils';
+import { resolveComponentMenuElement } from '../componentContextMenuUtils';
 
 const widget = (id, editable = true) => {
   const element = document.createElement('div');
@@ -35,19 +35,6 @@ test('CONTEXT-02 leaves text inputs, editors, iframes and blank canvas alone', (
   parent.append(editor);
   expect(resolveComponentMenuElement(editor)).toBeNull();
   expect(resolveComponentMenuElement(document.createElement('div'))).toBeNull();
-});
-
-// Break this catches: a menu near the lower/right canvas edge is clipped outside the viewport.
-test('CONTEXT-03 keeps the menu inside the viewport, including an oversized menu', () => {
-  expect(
-    clampComponentMenuPosition({ x: 980, y: 780 }, { width: 250, height: 300 }, { width: 1000, height: 800 })
-  ).toEqual({ left: 742, top: 492 });
-  expect(
-    clampComponentMenuPosition({ x: -10, y: -30 }, { width: 250, height: 300 }, { width: 1000, height: 800 })
-  ).toEqual({ left: 8, top: 8 });
-  expect(
-    clampComponentMenuPosition({ x: 20, y: 20 }, { width: 250, height: 300 }, { width: 180, height: 200 })
-  ).toEqual({ left: 8, top: 8 });
 });
 
 // Existing editor wrappers have no context-menu-specific eligibility marker.

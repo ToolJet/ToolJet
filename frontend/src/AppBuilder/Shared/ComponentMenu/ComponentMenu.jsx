@@ -4,7 +4,7 @@ import useStore from '@/AppBuilder/_stores/store';
 import { copyComponents } from '@/AppBuilder/AppCanvas/copyPasteWidgetsUtils';
 import { goToModule } from '@/AppBuilder/RightSideBar/Inspector/Utils';
 import { isComponentMenuTargetValid } from './componentMenuActions';
-import './componentContextMenu.scss';
+import { DropdownMenuItem } from '@/components/ui/Rocket/DropdownMenu/DropdownMenu';
 
 export default function ComponentMenu({ target, onClose, onRename }) {
   const root = useRef(null);
@@ -19,7 +19,7 @@ export default function ComponentMenu({ target, onClose, onRename }) {
     if (!valid) onClose();
   }, [valid, onClose]);
   useEffect(() => {
-    root.current?.querySelector('button:not(:disabled)')?.focus();
+    root.current?.querySelector('[role=menuitem]:not([data-disabled])')?.focus();
   }, []);
   if (!valid) return null;
 
@@ -32,30 +32,6 @@ export default function ComponentMenu({ target, onClose, onRename }) {
     }
     action(state);
     onClose();
-  };
-  const onKeyDown = (event) => {
-    // Focused menu keys must not reach document-level canvas shortcuts.
-    event.stopPropagation();
-    if (event.key === 'Tab') {
-      onClose();
-      return;
-    }
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      onClose();
-      return;
-    }
-    const buttons = Array.from(root.current.querySelectorAll('button:not(:disabled)'));
-    const index = buttons.indexOf(document.activeElement);
-    let next;
-    if (event.key === 'ArrowDown') next = (index + 1) % buttons.length;
-    if (event.key === 'ArrowUp') next = (index - 1 + buttons.length) % buttons.length;
-    if (event.key === 'Home') next = 0;
-    if (event.key === 'End') next = buttons.length - 1;
-    if (next !== undefined) {
-      event.preventDefault();
-      buttons[next]?.focus();
-    }
   };
   const actions = [
     ['properties', 'Open properties', PencilRuler, () => act((s) => s.requestComponentProperties(target))],
@@ -95,22 +71,16 @@ export default function ComponentMenu({ target, onClose, onRename }) {
     ['delete', 'Delete', Trash, () => act((s) => s.setWidgetDeleteConfirmation(true, [target.componentId])), frozen],
   ];
   return (
-    <div
-      ref={root}
-      role="menu"
-      aria-label="Component options"
-      className="list-item-popover-body tw-min-w-56"
-      onKeyDown={onKeyDown}
-    >
+    <div ref={root} role="group" aria-label="Component options" className="tw-min-w-56">
       {actions.map(([key, label, Icon, onClick, disabled]) => (
-        <button
+        <DropdownMenuItem
           key={key}
-          type="button"
-          role="menuitem"
-          tabIndex={-1}
           disabled={disabled}
-          onClick={onClick}
+          onSelect={onClick}
+          destructive={key === 'delete'}
+          className={key === 'delete' ? 'tw-text-editor-text-danger focus:tw-text-editor-text-danger' : undefined}
           data-cy={`component-inspector-${key}-button`}
+          icon={<Icon size={16} color={key === 'delete' ? 'var(--icon-danger)' : 'var(--icon-strong)'} />}
           title={
             disabled
               ? key === 'permission' && !canManagePermission
@@ -118,13 +88,9 @@ export default function ComponentMenu({ target, onClose, onRename }) {
                 : 'This version is read-only.'
               : undefined
           }
-          className={`list-item-popover-option tw-border-0 tw-bg-transparent tw-w-full tw-text-left ${key === 'delete' ? 'tw-text-editor-text-danger' : ''} ${disabled ? 'color-disabled' : ''}`}
         >
-          <span className="list-item-popover-menu-option-icon">
-            <Icon size={16} color={key === 'delete' ? 'var(--icon-danger)' : 'var(--icon-strong)'} aria-hidden="true" />
-          </span>
-          <span className="list-item-option-menu-label">{label}</span>
-        </button>
+          {label}
+        </DropdownMenuItem>
       ))}
     </div>
   );

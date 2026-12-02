@@ -34,6 +34,9 @@ test('CMENU-01 component options include Properties, Dependencies and Rename', a
   );
   await session.user.click(screen.getByRole('button', { name: 'Component options' }));
   expect(screen.getByRole('menuitem', { name: 'Open properties' })).toBeVisible();
+  for (const item of screen.getAllByRole('menuitem')) {
+    expect(item.querySelector('[aria-hidden="true"] svg')).not.toBeNull();
+  }
   expect(screen.getByRole('menuitem', { name: 'View dependencies' })).toBeVisible();
   expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
     'Open properties',
