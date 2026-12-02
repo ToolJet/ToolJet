@@ -18,7 +18,9 @@ import {
   getSafeEnvironment,
   getWorkingEnvironment,
   getFirstEnabledEnvironment,
+  isEnvironmentLocked,
 } from '@/_helpers/environmentAccess';
+import { isMultiEnvLicensed } from '@/_helpers/multiEnvLicense';
 import { normalizeQueryTransformationOptions } from '@/AppBuilder/_stores/utils/appDataCaseConversion';
 
 const initialState = {
@@ -34,6 +36,7 @@ const initialState = {
   appVersionsLazyLoaded: false,
   previewInitialEnvironmentId: null,
   developmentVersions: [],
+  lockedVersions: [],
   draftVersions: [],
   publishedVersions: [],
   environmentLoadingState: 'completed',
@@ -184,6 +187,21 @@ export const createEnvironmentsAndVersionsSlice = (set, get) => ({
     }),
   setEnvironmentDropdownStatus: (status) => set({ initializedEnvironmentDropdown: status }),
 
+  // Saved versions left in locked environments. The lowest-priority environment lists every version of the app.
+  fetchLockedVersions: async (appId) => {
+    const { environments, license } = get();
+    const lockedIds = environments.filter(isEnvironmentLocked).map((environment) => environment.id);
+    if (!lockedIds.length || isMultiEnvLicensed(license?.featureAccess)) return [];
+    const [lowest] = [...environments].sort((a, b) => a.priority - b.priority);
+    const { appVersions } = await appEnvironmentService.getVersionsByEnvironment(appId, lowest.id);
+    return appVersions.filter(
+      (version) =>
+        version.status !== 'DRAFT' &&
+        version.versionType !== 'branch' &&
+        lockedIds.includes(version.currentEnvironmentId)
+    );
+  },
+
   fetchDevelopmentVersions: async (appId) => {
     const developmentEnvironment = getFirstEnabledEnvironment(get().environments);
 
@@ -201,6 +219,7 @@ export const createEnvironmentsAndVersionsSlice = (set, get) => ({
       set({ draftVersions });
       set({ publishedVersions });
       set({ developmentVersions: response.appVersions });
+      set({ lockedVersions: await get().fetchLockedVersions(appId) });
     } catch (error) {
       console.error('Error while getting the versions', error);
     }
