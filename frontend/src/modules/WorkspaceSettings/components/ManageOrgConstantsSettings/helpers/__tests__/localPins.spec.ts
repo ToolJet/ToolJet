@@ -39,6 +39,16 @@ describe('localPins', () => {
     blocked.mockRestore();
   });
 
+  test('reports whether the pins were saved', () => {
+    expect(writeLocalPins(SCOPE, { Global: ['env:Global:A'], Secret: [] })).toBe(true);
+
+    const blocked = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    expect(writeLocalPins(SCOPE, { Global: [], Secret: [] })).toBe(false);
+    blocked.mockRestore();
+  });
+
   test('tells environment constants from workspace ones by id', () => {
     expect(isEnvConstantId('env:Global:API_URL')).toBe(true);
     expect(isEnvConstantId('3f8c1e6a-0d5b-4a43-9a53-1d6f2a6d9c11')).toBe(false);

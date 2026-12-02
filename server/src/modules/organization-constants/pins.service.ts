@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, ServiceUnavailableException } from '@nestjs/common';
-import { DataSource, EntityManager, In } from 'typeorm';
+import { EntityManager, In } from 'typeorm';
 import { OrganizationConstant } from '@entities/organization_constants.entity';
 import { dbTransactionWrap } from '@helpers/database.helper';
 import { findDefaultBranch } from '@modules/git-sync-configs/util.service';
@@ -34,8 +34,6 @@ const WRITE_ORDER = `INSERT INTO pinned_items (user_id, branch_id, constant_id, 
 
 @Injectable()
 export class ConstantPinsService {
-  constructor(private readonly dataSource: DataSource) {}
-
   async pin(userId: string, organizationId: string, dto: CreatePinsDto): Promise<void> {
     await dbTransactionWrap(async (manager: EntityManager) => {
       // Ids from another workspace or another type are dropped, not rejected.
@@ -75,11 +73,16 @@ export class ConstantPinsService {
   }
 
   async unpin(userId: string, organizationId: string, constantId: string): Promise<void> {
-    await this.dataSource.query(
-      `DELETE FROM pinned_items p USING organization_constants c
-       WHERE c.id = p.constant_id AND p.user_id = $1 AND c.organization_id = $2 AND c.id = $3`,
-      [userId, organizationId, constantId]
-    );
+    await dbTransactionWrap(async (manager: EntityManager) => {
+      const [constant]: { type: OrganizationConstantType }[] = await manager.query(
+        `SELECT type FROM organization_constants WHERE id = $1 AND organization_id = $2`,
+        [constantId, organizationId]
+      );
+      if (!constant) return;
+      // Under the lock pin and reorder hold, so a delete cannot commit between their read and their write.
+      await this.lockPins(manager, userId, constant.type);
+      await manager.query(`DELETE FROM pinned_items WHERE user_id = $1 AND constant_id = $2`, [userId, constantId]);
+    });
   }
 
   // Constants have no branches, so their pins live on the workspace's default branch. It is missing only

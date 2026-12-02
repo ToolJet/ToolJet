@@ -381,6 +381,74 @@ describe('constantsListStore', () => {
 
       expect(store().pins).toEqual({ Secret: ['s'], Global: ['b'] });
     });
+
+    test('pinConstants rejects when this device cannot save, instead of dropping the pin silently', async () => {
+      await load();
+      const blocked = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new Error('blocked');
+      });
+
+      await expect(store().pinConstants('Global', ['env:Global:Delta'], 'name_asc')).rejects.toThrow();
+      blocked.mockRestore();
+    });
+
+    test('unpinConstants rejects when this device cannot save', async () => {
+      localStorage.setItem(LOCAL_PINS_KEY, JSON.stringify({ Global: ['env:Global:Delta'], Secret: [] }));
+      await load();
+      const blocked = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new Error('blocked');
+      });
+
+      await expect(store().unpinConstants('Global', ['env:Global:Delta'])).rejects.toThrow();
+      blocked.mockRestore();
+    });
+
+    test('unpinConstants refetches and still reports the failure when one unpin fails', async () => {
+      const calls = await load();
+      server.use(
+        http.delete(`${BASE}/pins/:id`, ({ params }) => {
+          calls.unpin.push(params.id);
+          return new HttpResponse(null, { status: params.id === 'b' ? 500 : 204 });
+        })
+      );
+
+      await expect(store().unpinConstants('Global', ['a', 'b'])).rejects.toBeDefined();
+
+      expect([...calls.unpin].sort()).toEqual(['a', 'b']);
+      expect(calls.list).toHaveLength(2);
+    });
+
+    test('movePin sends its saves one at a time, in the order the moves were made', async () => {
+      const calls = await load(() => [
+        named('a', 'Alpha', { pinned: true, pin_position: 0 }),
+        named('b', 'Bravo', { pinned: true, pin_position: 1 }),
+        named('c', 'Charlie', { pinned: true, pin_position: 2 }),
+      ]);
+      const releases = [];
+      server.use(
+        http.put(`${BASE}/pins/order`, async ({ request }) => {
+          calls.reorder.push(await request.json());
+          await new Promise((resolve) => releases.push(resolve));
+          return new HttpResponse(null, { status: 204 });
+        })
+      );
+
+      const first = store().movePin('Global', 'a', 2);
+      const second = store().movePin('Global', 'a', 0);
+      await waitFor(() => releases.length === 1);
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      expect(calls.reorder).toHaveLength(1);
+
+      releases[0]();
+      await waitFor(() => releases.length === 2);
+      releases[1]();
+      await Promise.all([first, second]);
+
+      expect(calls.reorder.map((call) => call.constant_ids)).toEqual([
+        ['b', 'c', 'a'],
+        ['a', 'b', 'c'],
+      ]);
+    });
   });
 
   describe('mutations', () => {

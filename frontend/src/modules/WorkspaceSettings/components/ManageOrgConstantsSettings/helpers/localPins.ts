@@ -27,10 +27,16 @@ export function readLocalPins(scope: PinScope): LocalPins {
   }
 }
 
-export function writeLocalPins(scope: PinScope, pins: LocalPins): void {
+// False when storage refuses the write. Callers must surface that: the next list fetch reads the pins back from
+// storage, so an unsaved pin is simply gone.
+export function writeLocalPins(scope: PinScope, pins: LocalPins): boolean {
   try {
     localStorage.setItem(storageKey(scope), JSON.stringify(pins));
+    return true;
   } catch {
-    // The pin then lasts until the page is reloaded; the list still shows it from the server response.
+    return false;
   }
 }
+
+// `env:<type>:<name>` → `<name>`. The server builds these ids, so a saved pin carries its own name.
+export const envConstantName = (id: string): string => id.split(':').slice(2).join(':');

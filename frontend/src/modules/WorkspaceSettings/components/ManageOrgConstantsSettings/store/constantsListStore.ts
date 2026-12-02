@@ -9,7 +9,7 @@ import type {
 } from '@/_stores/types/constantsListStore';
 import { orgConstantsV2Service } from '@/_services/organization_constants_v2.service';
 import { ConstantTypes, type ConstantType } from '../helpers/constantType';
-import { isEnvConstantId, readLocalPins, writeLocalPins } from '../helpers/localPins';
+import { isEnvConstantId, readLocalPins, writeLocalPins, type LocalPins, type PinScope } from '../helpers/localPins';
 import { insertPins, movePinnedId } from '../helpers/pinOrder';
 
 export const ITEMS_PER_PAGE = 50;
@@ -28,8 +28,16 @@ const initialState: ConstantsListStoreState = {
 
 // Kept outside the store because immer freezes state and an AbortController must stay mutable.
 let listRequest: AbortController | null = null;
+// Reorder saves wait for the one before them, so the server always ends on the last order the user made.
+const reorderQueue: Partial<Record<ConstantType, Promise<unknown>>> = {};
+
 // The URL-owned filters of the last fetch, so a mutation can refetch the page the user is looking at.
 let lastListParams: FetchConstantsListParams | null = null;
+
+// The next list fetch reads device pins back from storage, so a failed write must reach the caller.
+const saveDevicePins = (scope: PinScope, pins: LocalPins): void => {
+  if (!writeLocalPins(scope, pins)) throw new Error('Could not save pins on this device');
+};
 
 const createConstantsListStore: ConstantsListStoreCreator = (set, get) => {
   const refetch = () => (lastListParams ? get().fetchList(lastListParams) : Promise.resolve());
@@ -84,26 +92,41 @@ const createConstantsListStore: ConstantsListStoreCreator = (set, get) => {
       const workspaceIds = ids.filter((id) => !isEnvConstantId(id));
       const envIds = ids.filter(isEnvConstantId);
       if (workspaceIds.length) await orgConstantsV2Service.pin({ type, constantIds: workspaceIds, sort });
+      let failure: unknown = null;
       if (envIds.length && lastListParams) {
         const { pinScope } = lastListParams;
         const local = readLocalPins(pinScope);
-        // Pins only what is on the loaded page (a pin needs its row to find its slot).
+        // Compared against the loaded rows and the saved pins, whose names are in their ids.
         local[type] = insertPins(local[type], get().root.items, envIds, sort);
-        writeLocalPins(pinScope, local);
+        try {
+          saveDevicePins(pinScope, local);
+        } catch (error) {
+          failure = error;
+        }
       }
       await refetch();
+      if (failure) throw failure;
     },
 
     unpinConstants: async (type, ids) => {
-      await Promise.all(ids.filter((id) => !isEnvConstantId(id)).map((id) => orgConstantsV2Service.unpin(id)));
+      // Every delete runs to the end, so the refetch below shows which ones took effect.
+      const results = await Promise.allSettled(
+        ids.filter((id) => !isEnvConstantId(id)).map((id) => orgConstantsV2Service.unpin(id))
+      );
+      let failure: unknown = results.find((result) => result.status === 'rejected')?.reason ?? null;
       const removed = new Set(ids.filter(isEnvConstantId));
       if (removed.size && lastListParams) {
         const { pinScope } = lastListParams;
         const local = readLocalPins(pinScope);
         local[type] = local[type].filter((id) => !removed.has(id));
-        writeLocalPins(pinScope, local);
+        try {
+          saveDevicePins(pinScope, local);
+        } catch (error) {
+          failure ??= error;
+        }
       }
       await refetch();
+      if (failure) throw failure;
     },
 
     // Applies at once so the drag feels instant, then saves. `toIndex` counts among the pins on the loaded page, and a
@@ -119,7 +142,7 @@ const createConstantsListStore: ConstantsListStoreCreator = (set, get) => {
         state.pins[type] = next;
       });
 
-      try {
+      const save = async () => {
         if (isEnv) {
           if (!lastListParams) return;
           const { pinScope } = lastListParams;
@@ -128,13 +151,19 @@ const createConstantsListStore: ConstantsListStoreCreator = (set, get) => {
           // Local pins that are not on this page keep their slots.
           let slot = 0;
           local[type] = local[type].map((pinId) => (moved.includes(pinId) ? moved[slot++] : pinId));
-          writeLocalPins(pinScope, local);
+          saveDevicePins(pinScope, local);
         } else {
           await orgConstantsV2Service.reorderPins({
             type,
             constantIds: next.filter((pinId) => !isEnvConstantId(pinId)),
           });
         }
+      };
+      // Behind any save still in flight for this tab; an earlier failure does not block this one.
+      const queued = (reorderQueue[type] ?? Promise.resolve()).catch(() => undefined).then(save);
+      reorderQueue[type] = queued;
+      try {
+        await queued;
       } catch (error) {
         await refetch();
         throw error;
