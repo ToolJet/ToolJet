@@ -95,10 +95,12 @@ function Header({
   };
   const isGitSupportedPage = isWorkspaceGitPage(location.pathname);
   const isDatabasePage = location.pathname.split('/').filter(Boolean).includes('database');
+  // Pages that draw their own title skip the section title, so the header bar runs full width.
+  const showSectionTitle = !collapseSidebar && pathname !== 'Storage';
   return (
     <header className="layout-header">
       <div className="row w-100 gx-0">
-        {!collapseSidebar && (
+        {showSectionTitle && (
           <div className="tj-dashboard-section-header" data-name={pathname}>
             <div className="row tw-w-full">
               <div className="col-9 d-flex">
