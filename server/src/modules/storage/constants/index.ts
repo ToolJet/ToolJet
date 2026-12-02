@@ -15,7 +15,21 @@ export enum FEATURE_KEY {
 }
 
 /** The only file types Storage accepts, detected from the file's bytes. A bucket may narrow this set, never widen it. */
-export const STORAGE_FILE_TYPES = ['pdf', 'png', 'jpeg', 'gif', 'webp'] as const;
+export const STORAGE_FILE_TYPES = [
+  'pdf',
+  'png',
+  'jpeg',
+  'gif',
+  'webp',
+  'heic',
+  'avif',
+  'csv',
+  'txt',
+  'json',
+  'xlsx',
+  'docx',
+  'pptx',
+] as const;
 export type StorageFileType = (typeof STORAGE_FILE_TYPES)[number];
 
 /** 3 to 63 characters: lower-case letters, digits and hyphens, starting and ending with a letter or digit. */
