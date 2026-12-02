@@ -138,6 +138,25 @@ describe('evaluateAllAppsHidden', () => {
     expect(result.hidden).toBe(true);
     expect(result.error).toBeTruthy();
   });
+
+  // A failing expression hides the app whether it stands alone or sits next to another one.
+  it.each([
+    '{{app.folder.missing.name}} {{false}}',
+    '{{false}} {{app.folder.missing.name}}',
+    'x {{app.folder.missing.name}}',
+  ])('hides the app and reports the error when one of several expressions throws: %s', (value) => {
+    const result = evaluateAllAppsHidden({ value, fxActive: true }, app, scope);
+
+    expect(result.hidden).toBe(true);
+    expect(result.error).toBeTruthy();
+  });
+
+  it('still shows the app when every expression in a mixed value resolves', () => {
+    expect(evaluateAllAppsHidden({ value: '{{app.name}} {{false}}', fxActive: true }, app, scope)).toEqual({
+      hidden: false,
+      error: null,
+    });
+  });
 });
 
 describe('buildMenuTree', () => {

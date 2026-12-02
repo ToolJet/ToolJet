@@ -165,17 +165,19 @@ export const evaluateAllAppsHidden = (hiddenSetting, appContext, { exposedValues
 
   const { valueWithBrackets } = extractAndReplaceReferencesFromString(raw, componentIds, queryIds);
   const expression = valueWithBrackets.trim();
-  const isSingleExpression =
-    expression.startsWith('{{') && expression.endsWith('}}') && getDynamicVariables(expression)?.length === 1;
+  const dynamicVariables = getDynamicVariables(expression) ?? [];
+  const resolve = (part) => resolveCode(removeNestedDoubleCurlyBraces(part), exposedValues, { app: appContext }, true);
 
-  if (isSingleExpression) {
-    const [result, error] = resolveCode(
-      removeNestedDoubleCurlyBraces(expression),
-      exposedValues,
-      { app: appContext },
-      true
-    );
+  if (expression.startsWith('{{') && expression.endsWith('}}') && dynamicVariables.length === 1) {
+    const [result, error] = resolve(expression);
     return error ? { hidden: true, error } : { hidden: !!result, error: null };
+  }
+
+  // A mixed value is a text template, so the error of each part would otherwise be dropped.
+  // Check every part first: one that fails hides the app, as it would on its own.
+  for (const part of dynamicVariables) {
+    const [, error] = resolve(part);
+    if (error) return { hidden: true, error };
   }
 
   const result = resolveDynamicValues(expression, exposedValues, { app: appContext });
