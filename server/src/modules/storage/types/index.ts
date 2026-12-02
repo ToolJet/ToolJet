@@ -102,15 +102,7 @@ export interface StorageObjectPutInput {
   overwrite: boolean;
   /** A new file is private whatever the bucket's default (anonymous uploads). */
   forcePrivate?: boolean;
-  /** How the write is audited; 'direct' from a data source run. */
-  auditMode?: StorageAuditMode;
 }
-
-/**
- * How a file write is audited. 'request': from the request locals, for the Storage page's own routes. 'direct': an
- * entry of its own, for data source runs, whose request records the run itself (and may have no user).
- */
-export type StorageAuditMode = 'request' | 'direct';
 
 export interface StorageObjectListOptions {
   prefix?: string;
