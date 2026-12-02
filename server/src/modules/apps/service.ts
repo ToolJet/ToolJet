@@ -1,5 +1,6 @@
 import { User } from '@entities/user.entity';
 import { dbTransactionWrap } from '@helpers/database.helper';
+import { getTooljetEdition } from '@helpers/utils.helper';
 import {
   BadRequestException,
   ForbiddenException,
@@ -55,7 +56,7 @@ import { OrganizationThemesUtilService } from '@modules/organization-themes/util
 import { IAppsService } from './interfaces/IService';
 import { AiUtilService } from '@modules/ai/util.service';
 import { RequestContext } from '@modules/request-context/service';
-import { AUDIT_LOGS_REQUEST_CONTEXT_KEY } from '@modules/app/constants';
+import { AUDIT_LOGS_REQUEST_CONTEXT_KEY, TOOLJET_EDITIONS } from '@modules/app/constants';
 import { MODULES } from '@modules/app/constants/modules';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { WorkflowSchedule } from '@entities/workflow_schedule.entity';
@@ -736,14 +737,42 @@ export class AppsService implements IAppsService {
     });
 
     const permissions = this.menuAppsPermissions(user, userPermission);
-    const openable: ListedApp[] = listed
+    const permitted: ListedApp[] = listed
       .filter((app) => canOpenReleasedApp(permissions, app.id))
       .map((app) => ({ id: app.id, name: app.name, slug: app.slug, currentVersionId: app.currentVersionId }));
+    // Anyone can open a public app, so it is listed whether or not the user's groups grant it.
+    const permittedIds = new Set(permitted.map((app) => app.id));
+    const openable: ListedApp[] = [
+      ...permitted,
+      ...(await this.findPublicMenuApps(user.organizationId)).filter((app) => !permittedIds.has(app.id)),
+    ];
 
     const appIds = openable.map((app) => app.id);
     const folderRows: AppFolderRow[] = appIds.length ? await this.findMenuAppFolders(user, appIds, branchId) : [];
 
     return { apps: toMenuApps(openable, folderRows) };
+  }
+
+  /**
+   * The page menu of a released app for a visitor who is not signed in to its workspace: the
+   * workspace's public released apps. Folder names are internal to the workspace, so the apps
+   * are listed without them.
+   */
+  async getPublicMenuApps(app: App): Promise<MenuAppsResponseDto> {
+    return { apps: toMenuApps(await this.findPublicMenuApps(app.organizationId), []) };
+  }
+
+  // Public released apps of a workspace, or none on a Cloud plan without public apps (the same
+  // rule ValidatePublicAppGuard applies when one is opened).
+  private async findPublicMenuApps(organizationId: string): Promise<ListedApp[]> {
+    if (getTooljetEdition() === TOOLJET_EDITIONS.Cloud) {
+      const isPublicAppEnabled = await this.licenseTermsService.getLicenseTerms(
+        LICENSE_FIELD.PUBLIC_APP,
+        organizationId
+      );
+      if (!isPublicAppEnabled) return [];
+    }
+    return this.appRepository.findPublicReleasedApps(organizationId);
   }
 
   // Folder membership is branch-scoped; releases live on the default branch, so read its rows.

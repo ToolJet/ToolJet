@@ -23,6 +23,8 @@ export interface IAppsService {
   getAllApps(user: User, appListDto: AppListDto, isGetAll: boolean): Promise<any>;
 
   getMenuApps(user: User): Promise<MenuAppsResponseDto>;
+
+  getPublicMenuApps(app: App): Promise<MenuAppsResponseDto>;
   findTooljetDbTables(appId: string): Promise<{ table_id: string }[]>;
   getOne(app: App, user: User, branchId?: string): Promise<any>;
   getBySlug(app: App, user: User): Promise<any>;

@@ -105,9 +105,17 @@ function getAllAddableApps() {
   return fetch(`${config.apiUrl}/apps/addable${branchParam}`, requestOptions).then(handleResponse);
 }
 
-// Released apps the current user can open, each with its folder. Feeds the "All apps" nav item.
-function getMenuApps() {
+// Released apps for the "All apps" nav item. Without a slug: those the signed-in user can open plus
+// the public ones, each with its folder. With the app's slug (its released link): the same for a
+// member of the app's workspace, its public apps for anyone else. A visitor may have no session,
+// so a refusal is returned as an error rather than handled as an expired sign-in.
+function getMenuApps(slug) {
   const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
+  if (slug) {
+    return fetch(`${config.apiUrl}/apps/menu-apps/${encodeURIComponent(slug)}`, requestOptions).then(
+      handleResponseWithoutValidation
+    );
+  }
   return fetch(`${config.apiUrl}/apps/menu-apps`, requestOptions).then(handleResponse);
 }
 

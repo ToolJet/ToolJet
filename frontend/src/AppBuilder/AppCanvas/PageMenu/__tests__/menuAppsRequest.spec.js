@@ -47,6 +47,41 @@ describe('fetchMenuApps', () => {
     expect(calls).toBe(2);
   });
 
+  describe('at a released app link', () => {
+    const FOR_APP_URL = 'http://localhost:3000/api/apps/menu-apps/:slug';
+    let asked;
+    beforeEach(() => {
+      asked = [];
+      server.use(
+        http.get(FOR_APP_URL, ({ params }) => {
+          asked.push(params.slug);
+          return HttpResponse.json({ apps: [{ id: 'pub', name: 'Public', slug: 'pub', folder: null }] });
+        })
+      );
+    });
+
+    it('asks with the app slug, which works without a session', async () => {
+      const apps = await fetchMenuApps('app-1', { now, slug: 'portal' });
+
+      expect(asked).toEqual(['portal']);
+      expect(calls).toBe(0);
+      expect(apps.map((app) => app.id)).toEqual(['pub']);
+    });
+
+    it('does not reuse the editor list for the same app', async () => {
+      await fetchMenuApps('app-1', { now });
+      await fetchMenuApps('app-1', { now, slug: 'portal' });
+
+      expect([calls, asked.length]).toEqual([1, 1]);
+    });
+
+    it('returns no apps when the visitor may not see the app', async () => {
+      server.use(http.get(FOR_APP_URL, () => HttpResponse.json({ message: 'nope' }, { status: 401 }), { once: true }));
+
+      await expect(fetchMenuApps('app-1', { now, slug: 'private' })).resolves.toEqual([]);
+    });
+  });
+
   it('returns no apps on failure and retries on the next call', async () => {
     server.use(http.get(MENU_APPS_URL, () => HttpResponse.json({ message: 'nope' }, { status: 500 }), { once: true }));
 
