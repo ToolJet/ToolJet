@@ -17,6 +17,8 @@ export abstract class LicenseTermsService {
   abstract getLicenseTermsInstance(type: any): Promise<any>;
   abstract getLicenseTerms(type: any, organizationId: string): Promise<any>;
   abstract getOrganizationLicense(organizationId: string): Promise<any>;
+  // Whether the workspace (Cloud) or instance (self-hosted) is on the Free limits introduced at the plan limits cutoff.
+  abstract usesNewFreeLimits(organizationId: string): Promise<boolean>;
 }
 
 export interface ILicenseOrganizationService {
@@ -39,9 +41,14 @@ export abstract class LicenseInitService {
    * services. Both read through the passed `manager` (the migration's shared queryRunner).
    * - getPlanForMigration: instance-level plan (self-hosted CE/EE); reuses initForMigration.
    * - getPlanForMigrationCloud: per-organization plan from organization_license (Cloud).
+   * - getLicenseInstanceForMigrationCloud: the per-organization license itself (Cloud), for
+   *   migrations gated on a license term other than the plan. Pass it to getLicenseFieldValue.
+   *   Never use LicenseTermsService.getLicenseTerms in a migration on Cloud: it fetches over HTTP
+   *   and silently falls back to the basic plan when that fails.
    */
   abstract getPlanForMigration(manager?: EntityManager): Promise<string>;
   abstract getPlanForMigrationCloud(manager: EntityManager, organizationId: string): Promise<string>;
+  abstract getLicenseInstanceForMigrationCloud(manager: EntityManager, organizationId: string): Promise<LicenseBase>;
   abstract init(): Promise<void>;
   abstract initForCloud(): Promise<void>;
   abstract getLicenseFieldValue(type: any, licenseInstance: LicenseBase): any;
@@ -67,10 +74,24 @@ export interface ILicenseCountsService {
   fetchTotalWorkflowsCount(workspaceId: string, manager: EntityManager): Promise<number>;
   organizationsCount(manager?: EntityManager): Promise<number>;
   fetchTotalAppCount(organizationId: string, manager: EntityManager): Promise<number>;
+  fetchTotalPagesCount(appVersionId: string, manager: EntityManager): Promise<number>;
+  fetchTotalPageGroupsCount(appVersionId: string, manager: EntityManager): Promise<number>;
+  fetchMaxPagesCount(organizationId: string, manager: EntityManager): Promise<number>;
+  fetchMaxPageGroupsCount(organizationId: string, manager: EntityManager): Promise<number>;
 }
 
 export interface ILicenseAppsService {
   getAppsLimit(organizationId: string): Promise<any>;
+}
+
+export abstract class LicensePageService {
+  abstract validatePages(
+    manager: EntityManager,
+    appVersionId: string,
+    organizationId: string,
+    isPageGroup: boolean
+  ): Promise<void>;
+  abstract getPagesLimit(organizationId: string): Promise<any>;
 }
 
 export interface ILicenseService {

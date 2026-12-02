@@ -202,10 +202,12 @@ jobs:
       # EE dockerfile build below
       - name: Build EE Docker image
         if: matrix.edition == 'ee' && !env.IMAGE
+        env:
+          CUSTOM_GITHUB_TOKEN: ${{ secrets.CUSTOM_GITHUB_TOKEN }}
         run: |
           echo "Building EE Docker image..."
-          # main's Dockerfile reads the token as a build arg, lts-3.16's as a BuildKit
-          # secret; pass both so label runs work for PRs into either branch.
+          # PR branches cut before the secret change still read the token as a build arg;
+          # pass both until they've all merged it. The image is --load only, never pushed.
           CUSTOM_GITHUB_TOKEN="${{ secrets.CUSTOM_GITHUB_TOKEN }}" docker buildx build \
             --platform=linux/amd64 \
             -f cypress-tests/cypress-lts.Dockerfile \
@@ -269,6 +271,8 @@ jobs:
           echo "ANTHROPIC_API_KEY=${{ secrets.ANTHROPIC_API_KEY }}" >> .env
           echo "TJ_AI_GATEWAY_URL=${{ secrets.TJ_AI_GATEWAY_URL }}" >> .env
           echo "AI_SERVER_URL=${{ secrets.AI_SERVER_URL }}" >> .env
+          # EE queues version creates and git sync branch jobs; only a worker process picks them up.
+          if [ "${{ matrix.edition }}" = "ee" ]; then echo "WORKER=true" >> .env; fi
 
       - name: clean up old docker containers
         run: |
@@ -495,9 +499,10 @@ jobs:
           dir: "./cypress-tests"
 
       # The first machine onboards through the UI (firstUserOnboarding.cy.js), which
-      # needs a ToolJet with no admin yet. Every other machine is set up by API instead.
+      # needs a ToolJet with no admin yet. Every other machine, and the git sync run, is
+      # set up by API instead.
       - name: Seeding (Setup Super Admin)
-        if: strategy.job-index != 0
+        if: strategy.job-index != 0 || matrix.label == 'gitsync'
         run: |
           curl --fail-with-body 'http://localhost:3000/api/onboarding/setup-super-admin' \
             -H 'Content-Type: application/json' \
@@ -510,7 +515,7 @@ jobs:
             }'
 
       - name: Seeding (Authenticate)
-        if: strategy.job-index != 0
+        if: strategy.job-index != 0 || matrix.label == 'gitsync'
         run: |
           AUTH_RESPONSE=$(curl --fail-with-body \
             -c /tmp/tj_cookies.txt \
@@ -525,7 +530,7 @@ jobs:
           echo "TJ_ORG_ID=$ORG_ID" >> $GITHUB_ENV
 
       - name: Seeding (Complete Onboarding)
-        if: strategy.job-index != 0
+        if: strategy.job-index != 0 || matrix.label == 'gitsync'
         run: |
           # Without this the frontend redirects every page visit to /setup.
           curl --fail-with-body \
@@ -537,7 +542,7 @@ jobs:
             --data-raw '{"region": "us"}'
 
       - name: Seeding (Update License)
-        if: strategy.job-index != 0 && matrix.edition == 'ee'
+        if: (strategy.job-index != 0 || matrix.label == 'gitsync') && matrix.edition == 'ee'
         run: |
           # Same call as updateLicense.cy.js. The key is part of a larger secret, so
           # GitHub doesn't mask it on its own.
@@ -558,6 +563,15 @@ jobs:
           working-directory: ./cypress-tests
           runTests: false
 
+      # Chrome 158 crashes Cypress 15.18.0 between specs ("* is not a valid URL");
+      # pinned until Cypress is upgraded
+      - name: Set up Chrome 157
+        id: setup-chrome
+        uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4 # v2.2.0
+        with:
+          chrome-version: 157
+          install-dependencies: true
+
       - name: Run Cypress tests
         working-directory: ./cypress-tests
         env:
@@ -574,7 +588,7 @@ jobs:
           # over the compose network, Cypress reads it on the published port
           CYPRESS_mailhog_smtp_host: mailhog
           CYPRESS_mailHogUrl: http://localhost:8025
-          BROWSER: chrome
+          BROWSER: ${{ steps.setup-chrome.outputs.chrome-path }}
           CONFIG_FILE: ${{ matrix.label == 'gitsync' && 'cypress-gitsync.config.js' || matrix.edition == 'ee' && 'cypress-ee-platform.config.js' || 'cypress-platform.config.js' }}
           CYPRESS_CONFIG: "baseUrl=http://localhost:3000"
           GITHUB_TOKEN: ${{ secrets.CYPRESS_RECORD_KEY }}
@@ -699,10 +713,12 @@ jobs:
 
       - name: Build EE Docker image
         if: matrix.edition == 'ee'
+        env:
+          CUSTOM_GITHUB_TOKEN: ${{ secrets.CUSTOM_GITHUB_TOKEN }}
         run: |
           echo "Building EE Docker image..."
-          # main's Dockerfile reads the token as a build arg, lts-3.16's as a BuildKit
-          # secret; pass both so label runs work for PRs into either branch.
+          # PR branches cut before the secret change still read the token as a build arg;
+          # pass both until they've all merged it. The image is --load only, never pushed.
           CUSTOM_GITHUB_TOKEN="${{ secrets.CUSTOM_GITHUB_TOKEN }}" docker buildx build \
             --platform=linux/amd64 \
             -f cypress-tests/cypress-lts.Dockerfile \
@@ -1007,11 +1023,20 @@ jobs:
           working-directory: ./cypress-tests
           runTests: false
 
+      # Chrome 158 crashes Cypress 15.18.0 between specs ("* is not a valid URL");
+      # pinned until Cypress is upgraded
+      - name: Set up Chrome 157
+        id: setup-chrome
+        uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4 # v2.2.0
+        with:
+          chrome-version: 157
+          install-dependencies: true
+
       - name: Run Cypress tests
         working-directory: ./cypress-tests
         env:
           CELL: "Platform subpath / ${{ matrix.edition }}"
-          BROWSER: chrome
+          BROWSER: ${{ steps.setup-chrome.outputs.chrome-path }}
           CONFIG_FILE: ${{ matrix.edition == 'ee' && 'cypress-ee-platform.config.js' || 'cypress-platform.config.js' }}
           CYPRESS_CONFIG: "baseUrl=http://localhost:3000/apps"
           GITHUB_TOKEN: ${{ secrets.CYPRESS_RECORD_KEY }}
@@ -1139,10 +1164,12 @@ jobs:
 
       - name: Build EE Docker image
         if: matrix.edition == 'ee'
+        env:
+          CUSTOM_GITHUB_TOKEN: ${{ secrets.CUSTOM_GITHUB_TOKEN }}
         run: |
           echo "Building EE Docker image..."
-          # main's Dockerfile reads the token as a build arg, lts-3.16's as a BuildKit
-          # secret; pass both so label runs work for PRs into either branch.
+          # PR branches cut before the secret change still read the token as a build arg;
+          # pass both until they've all merged it. The image is --load only, never pushed.
           CUSTOM_GITHUB_TOKEN="${{ secrets.CUSTOM_GITHUB_TOKEN }}" docker buildx build \
             --platform=linux/amd64 \
             -f cypress-tests/cypress-lts.Dockerfile \
@@ -1459,11 +1486,20 @@ jobs:
           working-directory: ./cypress-tests
           runTests: false
 
+      # Chrome 158 crashes Cypress 15.18.0 between specs ("* is not a valid URL");
+      # pinned until Cypress is upgraded
+      - name: Set up Chrome 157
+        id: setup-chrome
+        uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4 # v2.2.0
+        with:
+          chrome-version: 157
+          install-dependencies: true
+
       - name: Run Cypress tests
         working-directory: ./cypress-tests
         env:
           CELL: "Platform proxy / ${{ matrix.edition }}"
-          BROWSER: chrome
+          BROWSER: ${{ steps.setup-chrome.outputs.chrome-path }}
           CONFIG_FILE: ${{ matrix.edition == 'ee' && 'cypress-ee-platform.config.js' || 'cypress-platform.config.js' }}
           CYPRESS_CONFIG: "baseUrl=http://localhost:4001,server_host=http://localhost:3000"
           CYPRESS_proxy: true
@@ -1592,10 +1628,12 @@ jobs:
 
       - name: Build EE Docker image
         if: matrix.edition == 'ee'
+        env:
+          CUSTOM_GITHUB_TOKEN: ${{ secrets.CUSTOM_GITHUB_TOKEN }}
         run: |
           echo "Building EE Docker image..."
-          # main's Dockerfile reads the token as a build arg, lts-3.16's as a BuildKit
-          # secret; pass both so label runs work for PRs into either branch.
+          # PR branches cut before the secret change still read the token as a build arg;
+          # pass both until they've all merged it. The image is --load only, never pushed.
           CUSTOM_GITHUB_TOKEN="${{ secrets.CUSTOM_GITHUB_TOKEN }}" docker buildx build \
             --platform=linux/amd64 \
             -f cypress-tests/cypress-lts.Dockerfile \
@@ -1913,11 +1951,20 @@ jobs:
           working-directory: ./cypress-tests
           runTests: false
 
+      # Chrome 158 crashes Cypress 15.18.0 between specs ("* is not a valid URL");
+      # pinned until Cypress is upgraded
+      - name: Set up Chrome 157
+        id: setup-chrome
+        uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4 # v2.2.0
+        with:
+          chrome-version: 157
+          install-dependencies: true
+
       - name: Run Cypress tests
         working-directory: ./cypress-tests
         env:
           CELL: "Platform proxy-subpath / ${{ matrix.edition }}"
-          BROWSER: chrome
+          BROWSER: ${{ steps.setup-chrome.outputs.chrome-path }}
           CONFIG_FILE: ${{ matrix.edition == 'ee' && 'cypress-ee-platform.config.js' || 'cypress-platform.config.js' }}
           CYPRESS_CONFIG: "baseUrl=http://localhost:4001/apps,server_host=http://localhost:3000/apps"
           CYPRESS_proxy: true

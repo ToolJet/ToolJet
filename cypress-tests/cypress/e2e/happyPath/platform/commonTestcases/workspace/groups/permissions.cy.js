@@ -16,6 +16,7 @@ import {
     updateRole,
     verifyUserPrivileges,
 } from "Support/utils/manageGroups";
+import { openQueriesPanel } from "Support/utils/appBuilder/querymanager/queries";
 import { getGroupPermissionInput } from "Support/utils/userPermissions";
 import { importText } from "Texts/platform/exportImport";
 import { groupsText } from "Texts/platform/manageGroups";
@@ -199,7 +200,7 @@ describe("Manage Groups", () => {
                 );
                 cy.apiDeleteGranularPermission("builder", []);
 
-                cy.intercept("GET", "/api/apps/*").as("getApp");
+                cy.intercept({ method: "GET", pathname: /^\/api\/apps\/[0-9a-f-]{36}$/ }).as("getApp");
 
                 cy.get(importSelectors.dropDownMenu).should("be.visible").click();
                 cy.get(importSelectors.importOptionInput)
@@ -266,6 +267,7 @@ describe("Manage Groups", () => {
                 navigateToAppEditor("permission-export");
                 cy.wait(3000);
 
+                openQueriesPanel();
                 cy.get(dataSourceSelector.listQuery("user1-datasource"))
                     .should("be.visible")
                     .click();
