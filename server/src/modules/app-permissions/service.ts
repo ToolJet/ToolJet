@@ -1,11 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { IAppPermissionsService } from './interfaces/IService';
+import { AppPermissionUserResponseDto } from './dto';
 
 @Injectable()
 export class AppPermissionsService implements IAppPermissionsService {
   constructor() {}
 
-  async fetchUsers(appId, user) {
+  async fetchUsers(appId, user): Promise<AppPermissionUserResponseDto[]> {
     throw new Error('Method not implemented.');
   }
 
@@ -13,11 +14,11 @@ export class AppPermissionsService implements IAppPermissionsService {
     throw new Error('Method not implemented.');
   }
 
-  async fetchAppPermissions(type, id) {
+  async fetchAppPermissions(type, appId, id) {
     throw new Error('Method not implemented.');
   }
 
-  async createAppPermissions(type, id, body) {
+  async createAppPermissions(type, appId, id, body) {
     throw new Error('Method not implemented.');
   }
 
@@ -25,7 +26,7 @@ export class AppPermissionsService implements IAppPermissionsService {
     throw new Error('Method not implemented.');
   }
 
-  async deleteAppPermissions(type, id) {
+  async deleteAppPermissions(type, appId, id) {
     throw new Error('Method not implemented.');
   }
 }

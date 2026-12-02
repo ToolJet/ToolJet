@@ -10,13 +10,20 @@
  */
 import * as request from 'supertest';
 import { INestApplication } from '@nestjs/common';
+import { getDataSourceToken } from '@nestjs/typeorm';
+import { DataSource } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
 import {
   initTestApp,
   createAdmin,
+  createBuilder,
   createEndUser,
+  createGroupPermission,
+  createUserGroupPermissions,
+  grantAppPermission,
   createApplication,
   createApplicationVersion,
+  ensureAppEnvironments,
   closeTestApp,
   saveEntity,
   updateEntity,
@@ -31,9 +38,15 @@ import { App } from '@entities/app.entity';
 import { AppVersion } from '@entities/app_version.entity';
 import { Page } from '@entities/page.entity';
 import { Component } from '@entities/component.entity';
+import { Layout } from '@entities/layout.entity';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { OrganizationGitSync } from '@entities/organization_git_sync.entity';
 import { OrganizationGitHttps } from '@entities/gitsync_entities/organization_git_https.entity';
+import { GroupPermissions } from '@entities/group_permissions.entity';
+import { GranularPermissions } from '@entities/granular_permissions.entity';
+import { GroupUsers } from '@entities/group_users.entity';
+import { ResourceType } from '@modules/group-permissions/constants';
+import { InternalTable } from '@entities/internal_table.entity';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -168,6 +181,132 @@ describe('ImportExportResourcesController', () => {
     return rows.map((r) => r.mid);
   }
 
+  describe('import variable preflight', () => {
+    async function payload() {
+      const admin = await createAdmin(app, 'variable-import@tooljet.io');
+      const source = await seedApp(admin);
+      const body = await exportApp(admin, source.id);
+      body.organization_id = admin.user.defaultOrganizationId;
+      body.app[0].appName = 'Variables import';
+      const definition = body.app[0].definition.appV2;
+      definition.appVersions[0].globalSettings = { variables: {} };
+      return { admin, body, definition };
+    }
+
+    it.each([{}, null, undefined])('should preserve supported empty maps %j (201)', async (map) => {
+      const { admin, body, definition } = await payload();
+      definition.appVersions[0].globalSettings.variables = map;
+      definition.pages[0].variables = map;
+      const result = await importPayload(admin, body, 'Empty maps');
+      const version = await findEntityOrFail(AppVersion, { appId: result.imports.app[0].id });
+      const page = await findEntityOrFail(Page, { appVersionId: version.id });
+      expect(version.globalSettings.variables).toEqual(map);
+      expect(page.variables).toEqual(map ?? null);
+    });
+
+    it.each(['app', 'page'])(
+      'should reject ID-keyed %s imports with a clear error and no new app (400)',
+      async (scope) => {
+        const { admin, body, definition } = await payload();
+        const map = { old: { id: 'old', name: 'source', value: '1', fxActive: false } };
+        if (scope === 'app') definition.appVersions[0].globalSettings.variables = map;
+        else definition.pages[0].variables = map;
+        const before = await countEntities(App);
+        const response = await request(app.getHttpServer())
+          .post('/api/v2/resources/import')
+          .set('tj-workspace-id', admin.user.defaultOrganizationId)
+          .set('Cookie', admin.cookie)
+          .send(body)
+          .expect(400);
+        expect(response.body).toMatchObject({
+          statusCode: 400,
+          message: expect.stringContaining('ID-keyed variable definitions are not supported'),
+        });
+        expect(await countEntities(App)).toBe(before);
+      }
+    );
+
+    it.each(['__proto__', 'constructor', 'prototype', 'toString', 'valueOf'])(
+      'should reject reserved name %s before request transformation (400)',
+      async (name) => {
+        const { admin, body, definition } = await payload();
+        definition.appVersions[0].globalSettings.variables = JSON.parse(`{"${name}":{"value":"1","fxActive":false}}`);
+        const before = await countEntities(App);
+        const response = await request(app.getHttpServer())
+          .post('/api/v2/resources/import')
+          .set('tj-workspace-id', admin.user.defaultOrganizationId)
+          .set('Cookie', admin.cookie)
+          .send(body)
+          .expect(400);
+        expect(response.body).toMatchObject({ statusCode: 400, message: expect.stringContaining(name) });
+        expect(await countEntities(App)).toBe(before);
+      }
+    );
+
+    it.each([[], false, 0, ''])('should reject malformed page map %j without importing anything (400)', async (map) => {
+      const { admin, body, definition } = await payload();
+      definition.pages[0].variables = map;
+      const before = await countEntities(App);
+      const response = await request(app.getHttpServer())
+        .post('/api/v2/resources/import')
+        .set('tj-workspace-id', admin.user.defaultOrganizationId)
+        .set('Cookie', admin.cookie)
+        .send(body)
+        .expect(400);
+      expect(response.body).toMatchObject({ statusCode: 400, message: expect.stringContaining('variables') });
+      expect(await countEntities(App)).toBe(before);
+    });
+
+    it('should reject an invalid later app before importing earlier apps or tables (400)', async () => {
+      const { admin, body, definition } = await payload();
+      const invalid = structuredClone(body.app[0]);
+      invalid.definition.appV2.appVersions[0].globalSettings.variables = { broken: null };
+      body.app.push(invalid);
+      // If preflight is delayed, this malformed table payload is processed first instead.
+      body.tooljet_database = [{ id: uuidv4(), table_name: 'must_not_be_created', schema: {} }];
+      const appsBefore = await countEntities(App);
+      const tablesBefore = await countEntities(InternalTable);
+      const response = await request(app.getHttpServer())
+        .post('/api/v2/resources/import')
+        .set('tj-workspace-id', admin.user.defaultOrganizationId)
+        .set('Cookie', admin.cookie)
+        .send(body)
+        .expect(400);
+      expect(response.body).toMatchObject({ statusCode: 400, message: expect.stringContaining('broken') });
+      expect(await countEntities(App)).toBe(appsBefore);
+      expect(await countEntities(InternalTable)).toBe(tablesBefore);
+      expect(definition.appVersions[0].globalSettings.variables).toEqual({});
+    });
+
+    it('should reject statically detectable cycles (400)', async () => {
+      const { admin, body, definition } = await payload();
+      definition.appVersions[0].globalSettings.variables = {
+        a: { value: '{{variables .b}}', fxActive: false },
+        b: { value: '{{variables.a}}', fxActive: false },
+      };
+      const response = await request(app.getHttpServer())
+        .post('/api/v2/resources/import')
+        .set('tj-workspace-id', admin.user.defaultOrganizationId)
+        .set('Cookie', admin.cookie)
+        .send(body)
+        .expect(400);
+      expect(response.body).toMatchObject({ statusCode: 400, message: expect.stringContaining('circular') });
+    });
+
+    it('should reject module page variables (400)', async () => {
+      const { admin, body, definition } = await payload();
+      definition.type = 'module';
+      definition.pages[0].variables = { local: { value: '1', fxActive: false } };
+      const response = await request(app.getHttpServer())
+        .post('/api/v2/resources/import')
+        .set('tj-workspace-id', admin.user.defaultOrganizationId)
+        .set('Cookie', admin.cookie)
+        .send(body)
+        .expect(400);
+      expect(response.body).toMatchObject({ statusCode: 400, message: expect.stringContaining('local') });
+    });
+  });
+
   describe('POST /api/v2/resources/export | export apps', () => {
     it('should allow an admin to export an app (201)', async () => {
       const admin = await createAdmin(app, 'admin@tooljet.io');
@@ -205,6 +344,144 @@ describe('ImportExportResourcesController', () => {
           organization_id: endUser.user.defaultOrganizationId,
         })
         .expect(403);
+    });
+    /** A builder whose role keeps app-create but whose "all apps" grant is turned off. */
+    async function createBuilderWithoutAppAccess(admin: Admin, email: string) {
+      const orgId = admin.user.defaultOrganizationId;
+      const builder = await createBuilder(app, email, { workspace: admin.workspace });
+      const builderGroup = await findEntityOrFail(GroupPermissions, { organizationId: orgId, name: 'builder' } as any);
+      const appsGranular = await findEntityOrFail(GranularPermissions, {
+        groupId: builderGroup.id,
+        type: ResourceType.APP,
+      } as any);
+      await updateEntity(GranularPermissions, appsGranular.id, { isAll: false } as any);
+
+      expect(builderGroup.appCreate).toBe(true);
+      expect((await findEntityOrFail(GranularPermissions, { id: appsGranular.id } as any)).isAll).toBe(false);
+      const memberships = await findEntities(GroupUsers, { where: { userId: builder.user.id } } as any);
+      expect(memberships.map((m: GroupUsers) => m.groupId)).toEqual([builderGroup.id]);
+      return builder;
+    }
+
+    function exportAs(user: Admin, body: Record<string, unknown>) {
+      return request(app.getHttpServer())
+        .post('/api/v2/resources/export')
+        .set('tj-workspace-id', user.user.defaultOrganizationId)
+        .set('Cookie', user.cookie)
+        .send(body);
+    }
+
+    it("should not export another workspace's ToolJet Database table", async () => {
+      const adminA = await createAdmin(app, 'admin@tooljet.io');
+      const adminB = await createAdmin(app, 'admin-b@tooljet.io');
+      const orgB = adminB.user.defaultOrganizationId;
+      expect(orgB).not.toBe(adminA.user.defaultOrganizationId);
+
+      const table = await saveEntity(InternalTable, {
+        id: uuidv4(),
+        organizationId: orgB,
+        tableName: 'workspace_b_table',
+      } as any);
+      const tjdb = app.get<DataSource>(getDataSourceToken('tooljetDb'));
+      await tjdb.query(`CREATE SCHEMA "workspace_${orgB}"`);
+      await tjdb.query(`CREATE TABLE "workspace_${orgB}"."${table.id}" (id integer PRIMARY KEY)`);
+
+      const response = await exportAs(adminA, {
+        organization_id: orgB,
+        tooljet_database: [{ table_id: table.id }],
+      }).expect(201);
+      expect(response.body.tooljet_database).toBeUndefined();
+      expect(JSON.stringify(response.body)).not.toContain('workspace_b_table');
+    });
+
+    it('should deny export of an app the user cannot view, even with app-create (403)', async () => {
+      const admin = await createAdmin(app, 'admin@tooljet.io');
+      const application = await seedApp(admin);
+      const builder = await createBuilderWithoutAppAccess(admin, 'builder@tooljet.io');
+
+      await exportAs(builder, {
+        app: [{ id: application.id }],
+        organization_id: admin.user.defaultOrganizationId,
+      }).expect(403);
+    });
+
+    it('should allow export once the user is granted edit on the app, not view (403 then 201)', async () => {
+      const admin = await createAdmin(app, 'admin@tooljet.io');
+      const orgId = admin.user.defaultOrganizationId;
+      const application = await seedApp(admin);
+      const builder = await createBuilderWithoutAppAccess(admin, 'builder@tooljet.io');
+      const body = { app: [{ id: application.id }], organization_id: orgId };
+
+      const viewers = await createGroupPermission(app, { name: 'export-viewers', organizationId: orgId });
+      await grantAppPermission(app, application as any, viewers.id, { read: true });
+      await createUserGroupPermissions(app, { ...builder.user, organizationId: orgId } as any, ['export-viewers']);
+      await exportAs(builder, body).expect(403);
+
+      const editors = await createGroupPermission(app, { name: 'export-editors', organizationId: orgId });
+      await grantAppPermission(app, application as any, editors.id, { update: true });
+      await createUserGroupPermissions(app, { ...builder.user, organizationId: orgId } as any, ['export-editors']);
+      const response = await exportAs(builder, body).expect(201);
+      expect(response.body.app).toHaveLength(1);
+    });
+
+    it('should deny export of a workflow the user cannot edit, even with all apps editable (403)', async () => {
+      const admin = await createAdmin(app, 'admin@tooljet.io');
+      const orgId = admin.user.defaultOrganizationId;
+      const workflow = await createApplication(app, { name: 'export-wf', user: admin.user as any, type: 'workflow' });
+      await createApplicationVersion(app, workflow as any);
+      const builder = await createBuilder(app, 'builder@tooljet.io', { workspace: admin.workspace });
+      const builderGroup = await findEntityOrFail(GroupPermissions, { organizationId: orgId, name: 'builder' } as any);
+      const workflowsGranular = await findEntityOrFail(GranularPermissions, {
+        groupId: builderGroup.id,
+        type: ResourceType.WORKFLOWS,
+      } as any);
+      await updateEntity(GranularPermissions, workflowsGranular.id, { isAll: false } as any);
+
+      await exportAs(builder, { app: [{ id: workflow.id }], organization_id: orgId }).expect(403);
+    });
+
+    it('should allow a builder with table access but without app-create to export a ToolJet Database table (201)', async () => {
+      const admin = await createAdmin(app, 'admin@tooljet.io');
+      const orgId = admin.user.defaultOrganizationId;
+      const builder = await createBuilder(app, 'builder@tooljet.io', { workspace: admin.workspace });
+      const builderGroup = await findEntityOrFail(GroupPermissions, { organizationId: orgId, name: 'builder' } as any);
+      await updateEntity(GroupPermissions, builderGroup.id, { appCreate: false, tjdbCRUD: true } as any);
+      await ensureAppEnvironments(app, orgId);
+
+      const table = await saveEntity(InternalTable, {
+        id: uuidv4(),
+        organizationId: orgId,
+        tableName: 'own_table',
+      } as any);
+      const tjdb = app.get<DataSource>(getDataSourceToken('tooljetDb'));
+      await tjdb.query(`CREATE SCHEMA IF NOT EXISTS "workspace_${orgId}"`);
+      await tjdb.query(`CREATE TABLE "workspace_${orgId}"."${table.id}" (id integer PRIMARY KEY)`);
+
+      const response = await exportAs(builder, {
+        organization_id: orgId,
+        tooljet_database: [{ table_id: table.id }],
+      }).expect(201);
+      expect(response.body.tooljet_database).toHaveLength(1);
+    });
+
+    it('should deny a builder without ToolJet Database create access exporting a table (403)', async () => {
+      const admin = await createAdmin(app, 'admin@tooljet.io');
+      const orgId = admin.user.defaultOrganizationId;
+      const builder = await createBuilder(app, 'builder@tooljet.io', { workspace: admin.workspace });
+      const builderGroup = await findEntityOrFail(GroupPermissions, { organizationId: orgId, name: 'builder' } as any);
+      await updateEntity(GroupPermissions, builderGroup.id, { tjdbCRUD: false } as any);
+      await ensureAppEnvironments(app, orgId);
+
+      const table = await saveEntity(InternalTable, {
+        id: uuidv4(),
+        organizationId: orgId,
+        tableName: 'own_table',
+      } as any);
+      const tjdb = app.get<DataSource>(getDataSourceToken('tooljetDb'));
+      await tjdb.query(`CREATE SCHEMA IF NOT EXISTS "workspace_${orgId}"`);
+      await tjdb.query(`CREATE TABLE "workspace_${orgId}"."${table.id}" (id integer PRIMARY KEY)`);
+
+      await exportAs(builder, { organization_id: orgId, tooljet_database: [{ table_id: table.id }] }).expect(403);
     });
   });
 
@@ -271,6 +548,58 @@ describe('ImportExportResourcesController', () => {
     });
   });
 
+  describe('POST /api/v2/resources/import | layout sizing', () => {
+    // A FlexContainer child's grow and minimum width live on its layout. Import copied widthPx and fillWidth but
+    // dropped these two, so after a round trip the children lost how they share a row.
+    it("keeps a flex child layout's grow and minWidthPx through export and import", async () => {
+      const admin = await createAdmin(app, 'admin@tooljet.io');
+      const application = await seedApp(admin);
+      const version = await findEntityOrFail(AppVersion, { appId: application.id } as any);
+      const page = await findEntityOrFail(Page, { appVersionId: version.id } as any);
+      const child = await saveEntity(Component, {
+        name: 'flexchild1',
+        type: 'Text',
+        pageId: page.id,
+        properties: {},
+      } as any);
+      await saveEntity(Layout, {
+        type: 'desktop',
+        top: 0,
+        left: 0,
+        width: 10,
+        height: 40,
+        dimensionUnit: 'count',
+        grow: 2,
+        minWidthPx: 120,
+        componentId: child.id,
+      } as any);
+
+      const exported = await request(app.getHttpServer())
+        .post('/api/v2/resources/export')
+        .set('tj-workspace-id', admin.user.defaultOrganizationId)
+        .set('Cookie', admin.cookie)
+        .send({ app: [{ id: application.id }], organization_id: admin.user.defaultOrganizationId })
+        .expect(201);
+      const imported = await request(app.getHttpServer())
+        .post('/api/v2/resources/import')
+        .set('tj-workspace-id', admin.user.defaultOrganizationId)
+        .set('Cookie', admin.cookie)
+        .send({
+          organization_id: admin.user.defaultOrganizationId,
+          tooljet_version: exported.body.tooljet_version,
+          app: exported.body.app,
+        })
+        .expect(201);
+
+      const importedAppId = imported.body.imports.app[0].id;
+      const importedVersion = await findEntityOrFail(AppVersion, { appId: importedAppId } as any);
+      const importedPage = await findEntityOrFail(Page, { appVersionId: importedVersion.id } as any);
+      const importedChild = await findEntityOrFail(Component, { pageId: importedPage.id, name: 'flexchild1' } as any);
+      const layout = await findEntityOrFail(Layout, { componentId: importedChild.id, type: 'desktop' } as any);
+      expect(layout).toMatchObject({ grow: 2, minWidthPx: 120 });
+    });
+  });
+
   describe('POST /api/v2/resources/clone | clone an app', () => {
     it('should allow an admin to clone an app', async () => {
       const admin = await createAdmin(app, 'admin@tooljet.io');
@@ -315,6 +644,28 @@ describe('ImportExportResourcesController', () => {
         organizationId: victimOrgAdmin.user.defaultOrganizationId,
       } as any);
       expect(appCountAfter).toBe(appCountBefore);
+    });
+  });
+
+  describe("POST /api/v2/resources/clone | another workspace's branch", () => {
+    it('should reject a body branchId from another workspace (400) and save nothing on that branch', async () => {
+      const attacker = await createAdmin(app, 'attacker-branch-clone@tooljet.io');
+      const victim = await createAdmin(app, 'victim-branch-clone@tooljet.io');
+      const victimBranch = await resolveOrSeedDefaultBranch(victim.user.defaultOrganizationId);
+      const attackerApp = await seedApp(attacker);
+
+      const response = await request(app.getHttpServer())
+        .post('/api/v2/resources/clone')
+        .set('tj-workspace-id', attacker.user.defaultOrganizationId)
+        .set('Cookie', attacker.cookie)
+        .send({
+          app: [{ id: attackerApp.id, name: 'clonesquat' }],
+          organization_id: attacker.user.defaultOrganizationId,
+          branchId: victimBranch.id,
+        });
+
+      expect(response.body).toMatchObject({ statusCode: 400, message: 'Branch not found in this workspace' });
+      expect(await countEntities(AppVersion, { branchId: victimBranch.id } as any)).toBe(0);
     });
   });
 

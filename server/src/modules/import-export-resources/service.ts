@@ -1,3 +1,4 @@
+import { assertImportedVariableDefinitions } from '@helpers/import-variable-validation.helper';
 import { BadRequestException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { User } from 'src/entities/user.entity';
 import { ExportResourcesDto } from '@dto/export-resources.dto';
@@ -5,13 +6,14 @@ import { AppImportExportService } from '@modules/apps/services/app-import-export
 import { TooljetDbImportExportService } from '@modules/tooljet-db/services/tooljet-db-import-export.service';
 import { ImportAppDto, ImportResourcesDto, ImportTooljetDatabaseDto } from '@dto/import-resources.dto';
 import { CloneResourcesDto } from '@dto/clone-resources.dto';
-import { isEmpty } from 'lodash';
+import { isEmpty, omit } from 'lodash';
 import { addTablesInJoinOperation, InternalTableRepository } from '@modules/tooljet-db/repository';
 import { RequestContext } from '@modules/request-context/service';
 import { AUDIT_LOGS_REQUEST_CONTEXT_KEY } from '@modules/app/constants';
 import { AppsRepository } from '@modules/apps/repository';
 import { EntityManager } from 'typeorm';
 import { dbTransactionWrap } from '@helpers/database.helper';
+import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 
 interface ExportedJoinTable {
   from?: { name?: string };
@@ -123,7 +125,10 @@ export class ImportExportResourcesService {
   async export(
     user: User,
     exportResourcesDto: ExportResourcesDto,
-    branchId?: string
+    branchId?: string,
+    // An app's stored code and builds: for a file a person takes elsewhere and for a clone. Git sync has its own
+    // folder for code, and the AI callers want the definition only.
+    code?: 'file' | 'clone'
   ): Promise<{
     tooljet_database?: Array<ImportTooljetDatabaseDto>;
     app?: Array<Record<string, any>>; // TODO: Define the type for app
@@ -133,13 +138,17 @@ export class ImportExportResourcesService {
       app?: Array<Record<string, unknown>>;
     } = {};
 
+    if (exportResourcesDto.organization_id && exportResourcesDto.organization_id !== user.organizationId) {
+      throw new ForbiddenException();
+    }
+
     const coRelationIdByTableId: Record<string, string> = {};
     if (exportResourcesDto.tooljet_database?.length) {
       const exportedDbs: ImportTooljetDatabaseDto[] = [];
       // export() appends the tables foreign keys reference, so this loop visits those too
       for (const tjdb of exportResourcesDto.tooljet_database) {
         const exportedDb = await this.tooljetDbImportExportService.export(
-          exportResourcesDto.organization_id,
+          user.organizationId,
           tjdb,
           exportResourcesDto.tooljet_database
         );
@@ -155,6 +164,7 @@ export class ImportExportResourcesService {
       const exportedApps: Record<string, unknown>[] = [];
       for (const app of exportResourcesDto.app) {
         const definition = await this.appImportExportService.export(user, app.id, app.search_params, branchId);
+        if (code) await this.appImportExportService.addCodeToExport(user, definition, code === 'file');
         if (!isEmpty(coRelationIdByTableId)) {
           this.appImportExportService.pointTooljetDbQueriesAtCoRelationIds(definition, coRelationIdByTableId);
         }
@@ -192,6 +202,20 @@ export class ImportExportResourcesService {
     if (importResourcesDto.organization_id !== user.organizationId) {
       throw new ForbiddenException('Cannot import resources into a different organization.');
     }
+
+    const { branchId } = importResourcesDto;
+    if (
+      branchId &&
+      !(await dbTransactionWrap(
+        (m: EntityManager) =>
+          m.count(WorkspaceBranch, { where: { id: branchId, organizationId: user.organizationId } }),
+        manager
+      ))
+    ) {
+      throw new BadRequestException('Branch not found in this workspace');
+    }
+
+    assertImportedVariableDefinitions(importResourcesDto);
 
     let tableNameMapping: Record<string, { id: string }> = {};
     // tableNameMapping plus the internal ids of legacy exports (see legacyTableRefsToEntryIds)
@@ -238,7 +262,8 @@ export class ImportExportResourcesService {
           // organization_id is already validated == user.organizationId above — no override needed.
           const createdApp = await this.appImportExportService.import(
             user,
-            appImportDto.definition,
+            // Uploaded files cannot target an existing app; only git sync callers pass existingAppId.
+            isGitApp ? appImportDto.definition : omit(appImportDto.definition, 'existingAppId'),
             appImportDto.appName,
             {
               tooljet_database: queryTableMapping,
@@ -251,7 +276,11 @@ export class ImportExportResourcesService {
             isTemplateApp
           );
 
-          imports.app.push({ id: createdApp.newApp.id, name: createdApp.newApp.name });
+          imports.app.push({
+            id: createdApp.newApp.id,
+            name: createdApp.newApp.name,
+            ...(createdApp.codeMissing && { codeMissing: true }),
+          });
 
           RequestContext.setLocals(AUDIT_LOGS_REQUEST_CONTEXT_KEY, {
             userId: user.id,
@@ -336,7 +365,7 @@ export class ImportExportResourcesService {
       tooljet_database: tablesForApp,
     };
 
-    const resourceExport = await this.export(user, exportResourcesDto);
+    const resourceExport = await this.export(user, exportResourcesDto, undefined, 'clone');
 
     // Prevent cloning a stub app (pulled from git but not yet hydrated — has no pages).
     // AppVersion.isStub is a real DB column (is_stub, default false) — reliable to check here.

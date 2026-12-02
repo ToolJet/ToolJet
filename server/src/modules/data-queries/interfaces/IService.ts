@@ -1,7 +1,7 @@
 import { Response } from 'express';
 import { User } from 'src/entities/user.entity';
 import { DataSource } from 'src/entities/data_source.entity';
-import { CreateDataQueryDto, IUpdatingReferencesOptions, UpdateDataQueryDto } from '../dto';
+import { CreateDataQueryDto, IUpdatingReferencesOptions, RunDataQueryDto, UpdateDataQueryDto } from '../dto';
 import { DataQuery } from '@entities/data_query.entity';
 import { App } from '@entities/app.entity';
 
@@ -37,23 +37,29 @@ export interface IDataQueriesService {
 
   delete(dataQueryId: string, versionId: string): Promise<void>;
 
-  bulkUpdateQueryOptions(user: User, dataQueriesOptions: IUpdatingReferencesOptions[]): Promise<object[]>;
+  bulkUpdateQueryOptions(
+    user: User,
+    versionId: string,
+    dataQueriesOptions: IUpdatingReferencesOptions[]
+  ): Promise<object[]>;
 
   runQueryOnBuilder(
     user: User,
     dataQueryId: string,
     environmentId: string,
-    updateDataQueryDto: UpdateDataQueryDto,
+    updateDataQueryDto: RunDataQueryDto,
     ability: object,
     dataSource: DataSource,
     response: Response,
-    mode?: string
+    mode?: string,
+    app?: App,
+    appAbility?: object
   ): Promise<object>;
 
   runQueryForApp(
     user: User,
     dataQueryId: string,
-    updateDataQueryDto: UpdateDataQueryDto,
+    updateDataQueryDto: RunDataQueryDto,
     response: Response
   ): Promise<object>;
 
