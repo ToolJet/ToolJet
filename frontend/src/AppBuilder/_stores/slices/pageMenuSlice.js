@@ -137,7 +137,8 @@ export const createPageMenuSlice = (set, get) => {
   };
 
   // Per item: saves run one at a time, in the order the builder switched, so the last choice is
-  // the one saved. `confirmed` is the scope the server last accepted; `latest` the last requested.
+  // the one saved. `confirmed` is the scope the server last accepted; `seq` numbers the switches,
+  // so a failed save can tell whether a newer switch is queued behind it.
   const scopeSaves = new Map();
   const updatePageTargetApp = createPageUpdateCommand(['targetCorelationId']);
 
@@ -318,9 +319,9 @@ export const createPageMenuSlice = (set, get) => {
       const page = pages.find((p) => p.id === pageId);
       if (!page || page.type === scope || !canSwitchAppNavItemScope(pages, pageId, scope)) return false;
 
-      const queue = scopeSaves.get(pageId) ?? { tail: Promise.resolve(), confirmed: page.type, latest: page.type };
+      const queue = scopeSaves.get(pageId) ?? { tail: Promise.resolve(), confirmed: page.type, seq: 0 };
       scopeSaves.set(pageId, queue);
-      queue.latest = scope;
+      const switchId = ++queue.seq;
       applyScopeLocally(pageId, scope);
 
       const { appStore, currentVersionId } = get();
@@ -332,10 +333,10 @@ export const createPageMenuSlice = (set, get) => {
           queue.confirmed = scope;
           return;
         }
-        // Failed. If no newer switch is waiting, put the item back on what the server holds.
+        // Failed. Only the newest switch rolls back: a newer one queued behind it settles the state.
+        // Comparing scope values instead would let an older failure undo a later switch back to it.
         const current = get().modules.canvas.pages.find((p) => p.id === pageId);
-        if (queue.latest === scope && current && current.type !== queue.confirmed) {
-          queue.latest = queue.confirmed;
+        if (switchId === queue.seq && current && current.type !== queue.confirmed) {
           applyScopeLocally(pageId, queue.confirmed);
         }
       });
