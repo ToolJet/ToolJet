@@ -108,3 +108,42 @@ test('a log row shows its full source line on hover', () => {
 test('the search box is named "Search logs", like its placeholder', () => {
   expect(screen.getByRole('textbox', { name: 'Search logs' })).toHaveAttribute('placeholder', 'Search logs');
 });
+
+// The link opens the place the log names, wherever it is: here, a field of a component on another page.
+test("a log's link goes to the field it names, on another page", async () => {
+  act(() => {
+    state().setPages(
+      state().modules.canvas.pages.map((page) =>
+        page.id === 'page-2' ? { ...page, components: { c9: componentDefinition('c9', 'text9', 'Text') } } : page
+      ),
+      'canvas'
+    );
+    state().debugger.log({
+      logLevel: 'error',
+      type: 'component',
+      key: 'text9 - Text',
+      message: 'Expected a string',
+      source: { kind: 'component', componentId: 'c9', fieldPath: ['properties', 'text'] },
+    });
+  });
+
+  // Navigation waits on page switches and on editors that aren't mounted here; let it all settle.
+  jest.useFakeTimers();
+  try {
+    fireEvent.click(within(detail()).getByRole('button', { name: /Go to property/ }));
+    await act(() => jest.advanceTimersByTimeAsync(5000));
+  } finally {
+    jest.useRealTimers();
+  }
+
+  expect(state().getCurrentPageId('canvas')).toBe('page-2');
+  expect(state().selectedComponents).toEqual(['c9']);
+});
+
+test('a log whose query was deleted offers no link', () => {
+  act(() => {
+    state().debugger.log({ ...query('error', 'deletedQuery', 'boom'), source: { kind: 'query', queryId: 'gone' } });
+  });
+
+  expect(within(detail()).queryByRole('button', { name: /Open query/ })).not.toBeInTheDocument();
+});

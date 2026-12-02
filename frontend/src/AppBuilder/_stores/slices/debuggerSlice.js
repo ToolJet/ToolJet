@@ -7,6 +7,7 @@ import { componentTypeDefinitionMap } from '@/AppBuilder/WidgetManager';
 import { any } from 'superstruct';
 import _ from 'lodash';
 import moment from 'moment';
+import { componentSource } from '@/AppBuilder/_stores/utils/logSource';
 
 const initialState = {
   logs: [],
@@ -152,6 +153,7 @@ export const createDebuggerSlice = (set, get) => ({
         kind: 'component',
         key: `${componentName} - ${error.property}`,
         componentId: id,
+        source: componentSource(id, error.type, error.propertyHandle),
         strace: 'page_level',
         message: `${error.message}`,
         status: true,
@@ -208,6 +210,7 @@ export const createDebuggerSlice = (set, get) => ({
           kind: 'component',
           key: `${componentName} - ${componentMeta[type][property]?.displayName}`,
           componentId: componentId,
+          source: componentSource(componentId, type, property),
           strace: 'page_level',
           message: `${errors.join('.')}`,
           status: true,

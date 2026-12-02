@@ -181,6 +181,9 @@ export const navigateToResult = async (match: SearchMatch, moduleId = 'canvas'):
     setSelectedSidebarItem('settings');
   }
 
+  // A match with no field (a Debugger log that names only a component or query) stops at its owner.
+  if (!record.fieldPath.length) return;
+
   // Tabs (Properties / Styles, a query's tabs) put the field on screen. Popovers are flashed, not
   // opened: the result already names the path.
   const TAB_KINDS = new Set<RevealStep['kind']>(['queryTab', 'restTab']);

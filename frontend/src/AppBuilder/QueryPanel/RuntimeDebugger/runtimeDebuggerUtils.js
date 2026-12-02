@@ -36,13 +36,25 @@ export const getLogSource = (log) => {
   return log?.type ?? '';
 };
 
+const labelFor = (target) => {
+  if (target.kind === 'component') return target.fieldPath?.length ? 'Go to property' : 'Select component';
+  if (target.kind === 'query') return target.line ? `Go to line ${target.line}` : 'Open query';
+  return 'Go to event handler';
+};
+
 /**
- * The one navigation a log supports: select the component it names, or open the query it came from.
- * Transformation logs are left out because their `key` is "<query>, transformation, line N", not a query name.
+ * Where a log's link goes: the place its `source` names (see _stores/utils/logSource). Logs written
+ * without one fall back to the component they name or the query named by their key. Transformation
+ * logs without a source are left out: their key is "<query>, transformation, line N", not a name.
  */
 export const getLogAction = (log) => {
-  if (log?.componentId) return { type: 'component', id: log.componentId, label: 'Select component' };
-  if (log?.type === 'query' && log.key) return { type: 'query', name: log.key, label: 'Open query' };
+  const source = log?.source;
+  if (source?.kind === 'component' || source?.kind === 'query' || source?.kind === 'event') {
+    return { label: labelFor(source), target: source };
+  }
+  if (log?.componentId)
+    return { label: 'Select component', target: { kind: 'component', componentId: log.componentId } };
+  if (log?.type === 'query' && log.key) return { label: 'Open query', target: { kind: 'query', queryName: log.key } };
   return null;
 };
 

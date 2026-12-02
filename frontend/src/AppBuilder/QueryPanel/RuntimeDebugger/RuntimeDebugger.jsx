@@ -38,6 +38,7 @@ import {
   hasLogDetails,
   isLogInScope,
 } from './runtimeDebuggerUtils';
+import { navigateToLog, resolveLogTarget } from './navigateToLog';
 // Toolbar, search, filter chips, detail header, and value styles are shared with the Inspector.
 import '@/AppBuilder/QueryPanel/RuntimeInspector/styles.scss';
 import RuntimePanelCloseButton from '@/AppBuilder/QueryPanel/RuntimePanelCloseButton';
@@ -62,32 +63,14 @@ const useRelativeTimeTick = () => {
   }, []);
 };
 
+// The link is offered only while its target still exists: a component, query or handler can be
+// deleted after the log. Components on other pages are reachable; navigation switches page.
 const useLogAction = (log) => {
-  const getQueryIdFromName = useStore((state) => state.getQueryIdFromName, shallow);
-  const setSelectedQuery = useStore((state) => state.queryPanel.setSelectedQuery, shallow);
-  const revealQueryEditor = useStore((state) => state.queryPanel.revealQueryEditor, shallow);
-  const setSelectedComponents = useStore((state) => state.setSelectedComponents, shallow);
-  const currentPageComponents = useStore((state) => state.getCurrentPageComponents(), shallow);
-
   const action = getLogAction(log);
-  if (!action) return null;
-
-  // Only offer the jump when its target still exists: queries can be renamed or deleted, and
-  // components may live on another page.
-  if (action.type === 'query') {
-    const queryId = getQueryIdFromName(action.name);
-    if (!queryId) return null;
-    return {
-      label: action.label,
-      run: () => {
-        setSelectedQuery(queryId);
-        revealQueryEditor();
-      },
-    };
-  }
-
-  if (!currentPageComponents?.[action.id]) return null;
-  return { label: action.label, run: () => setSelectedComponents([action.id]) };
+  const target = action?.target;
+  const exists = useStore((state) => (target ? resolveLogTarget(state, target) !== null : false));
+  if (!action || !exists) return null;
+  return { label: action.label, run: () => navigateToLog(target) };
 };
 
 const LogDetail = ({ log, pageName }) => {

@@ -24,9 +24,13 @@ import { emptyPreviewParameters } from '@/AppBuilder/QueryManager/Components/pre
 import * as compareGuard from '@ee/modules/CodeMode/AppBuilder/CodeDiff/compareGuard';
 import * as strictMode from '@ee/modules/CodeMode/AppBuilder/Widgets/LibraryComponent/isolation/strictMode';
 import { classifyWorkflowEvent, syncWorkflowOutcome } from './workflowQueryResults';
+import { querySource } from '@/AppBuilder/_stores/utils/logSource';
 
 const BLOCKED_WRITE_MESSAGE = compareGuard.BLOCKED_WRITE_MESSAGE ?? '';
 const writeBlockedInCompare = compareGuard.writeBlockedInCompare ?? (() => false);
+
+// Queries whose body is code the builder writes in the Setup tab (`options.code`).
+const CODE_QUERY_KINDS = new Set(['runjs', 'runpy']);
 
 const runtimePanelPreferences = JSON.parse(localStorage.getItem('runtimePanelPreferences')) ?? {};
 
@@ -584,6 +588,7 @@ export const createQueryPanelSlice = (set, get) => ({
           type: 'query',
           kind: query.kind,
           key: query.name,
+          source: querySource(query?.id),
           message: refusal,
           errorTarget: 'Queries',
           error: { message: refusal },
@@ -630,6 +635,7 @@ export const createQueryPanelSlice = (set, get) => ({
             type: 'query',
             kind: query.kind,
             key: query.name,
+            source: querySource(query?.id),
             message: `Query skipped${trimmedMsg ? `: ${trimmedMsg}` : ''}`,
             errorTarget: 'Queries',
           });
@@ -710,6 +716,7 @@ export const createQueryPanelSlice = (set, get) => ({
           type: 'query',
           kind: query.kind,
           key: query.name,
+          source: querySource(query?.id),
           message: 'Query executed successfully',
           isQuerySuccessLog: true,
           errorTarget: 'Queries',
@@ -750,6 +757,7 @@ export const createQueryPanelSlice = (set, get) => ({
           key: query.name,
           message: errorData?.description,
           errorTarget: 'Queries',
+          source: querySource(query?.id, CODE_QUERY_KINDS.has(query.kind) ? 'code' : undefined, errorData?.lineNumber),
           error:
             query.kind === 'restapi' && errorData?.data?.type !== TJ_QUERY_ERROR_TYPE.UNAUTHORIZED
               ? {
@@ -1008,6 +1016,7 @@ export const createQueryPanelSlice = (set, get) => ({
                 type: 'query',
                 kind: query.kind,
                 key: query.name,
+                source: querySource(query?.id),
                 message: 'Query aborted by user',
                 isQuerySuccessLog: false,
                 errorTarget: 'Queries',
@@ -1392,6 +1401,7 @@ export const createQueryPanelSlice = (set, get) => ({
                 type: 'query',
                 kind: query.kind,
                 key: query.name,
+                source: querySource(query?.id),
                 message: 'Query aborted by user',
                 isQuerySuccessLog: false,
                 errorTarget: 'Queries',
@@ -1644,6 +1654,7 @@ export const createQueryPanelSlice = (set, get) => ({
             type: 'transformation',
             kind: query.kind,
             key: `${query.name}, transformation, line ${result?.data?.lineNumber}`,
+            source: querySource(query?.id, 'transformation', result?.data?.lineNumber),
             message: result?.message,
             error: result?.data,
             isTransformation: true,

@@ -130,12 +130,34 @@ describe('getLogLevel', () => {
 });
 
 describe('getLogAction', () => {
-  it('should select the component a log names', () => {
-    expect(getLogAction(eventError)).toEqual({ type: 'component', id: 'c-12a', label: 'Select component' });
+  it('should go to the field a component log names', () => {
+    const source = { kind: 'component', componentId: 'c-91f', fieldPath: ['properties', 'columns'] };
+    expect(getLogAction({ ...componentError, source })).toEqual({ label: 'Go to property', target: source });
   });
 
-  it('should open the query for query logs only', () => {
-    expect(getLogAction(queryError)).toEqual({ type: 'query', name: 'getUsers', label: 'Open query' });
+  it('should select the component when its log names no field', () => {
+    const source = { kind: 'component', componentId: 'c-91f' };
+    expect(getLogAction({ ...componentError, source })).toEqual({ label: 'Select component', target: source });
+  });
+
+  it('should go to the line a query log names, or open the query', () => {
+    const line = { kind: 'query', queryId: 'q-1', fieldPath: ['options', 'transformation'], line: 3 };
+    expect(getLogAction({ ...transformation, source: line })).toEqual({ label: 'Go to line 3', target: line });
+    const query = { kind: 'query', queryId: 'q-1' };
+    expect(getLogAction({ ...queryError, source: query })).toEqual({ label: 'Open query', target: query });
+  });
+
+  it('should go to the event handler an event log names', () => {
+    const source = { kind: 'event', eventId: 'ev-1', ownerId: 'c-12a' };
+    expect(getLogAction({ ...eventError, source })).toEqual({ label: 'Go to event handler', target: source });
+  });
+
+  it('should fall back to the component id or query name of logs without a source', () => {
+    expect(getLogAction(eventError)).toEqual({
+      label: 'Select component',
+      target: { kind: 'component', componentId: 'c-12a' },
+    });
+    expect(getLogAction(queryError)).toEqual({ label: 'Open query', target: { kind: 'query', queryName: 'getUsers' } });
     expect(getLogAction(transformation)).toBeNull();
     expect(getLogAction(disabledPage)).toBeNull();
   });

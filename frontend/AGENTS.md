@@ -134,6 +134,11 @@ No change may break existing saved applications. Always ask: would an app saved 
   the previous cache status unless its own metadata is supplied; loading hides the old status. Status reports saved/not
   saved without inferring a refusal reason. Synchronous workflow previews use the workflow result metadata.
 
+### Debugger log sources
+
+- A Debugger log names where it came from in `log.source` (`_stores/utils/logSource.ts`): a component and its field (`['properties', 'text']`), a query with an optional field and 1-based line (`code`, `transformation`), or an event handler and its owner. Sources hold ids, never names, so a rename doesn't break the link. A new `debugger.log` call that has a place should pass one.
+- The Debugger's link opens that place through `navigateToLog`, which builds the same match Code Search opens (`navigateToResult`): page switch, modal/tab reveal, Inspector or query tab, then the field's editor selects the field or line. The link is hidden once its target is deleted. Logs without a source fall back to their `componentId` or query name. Specs: `QueryPanel/RuntimeDebugger/__tests__/integration/logSource.spec.js`, `navigateToLog.spec.ts`
+
 ### Grouped error notifications
 
 - App editor and ViewerApp (private, public, published and embedded) enable grouping in
