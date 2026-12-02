@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, HttpException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, HttpException, Injectable, NotFoundException } from '@nestjs/common';
 import { isEmpty } from 'lodash';
 import { EntityManager, In, QueryFailedError } from 'typeorm';
 import { InternalTable } from 'src/entities/internal_table.entity';
@@ -16,7 +16,6 @@ import { PostgrestError, TooljetDatabaseError, TooljetDbActions } from '../types
 import { maybeSetSubPath } from '@helpers/utils.helper';
 import { extractTableRefs, rewriteTableRefs } from '../helpers/postgrest-url-refs';
 import { TJDB_NOTICE_DATA_IN_HIGHER_ENVIRONMENT, TJDB_NOTICE_HEADER } from '../constants';
-import { MULTI_ENV_LICENSE_REQUIRED } from '@modules/licensing/constants';
 
 @Injectable()
 export class PostgrestProxyService {
@@ -112,14 +111,11 @@ export class PostgrestProxyService {
     // propagate as-is. The catch below is shaped for `got`'s HTTP error (error.response.rawBody)
     // and would throw a masking TypeError if a Nest HttpException reached it instead.
     const updatedPath = replaceUrlForPostgrest(url);
-    const {
-      url: rewrittenPath,
-      tableInfo,
-      dataAboveDevelopment,
-    } = await this.resolveAndRewrite(updatedPath, headers['tj-workspace-id'], environmentId);
-    // App queries (released apps, workflows) must not be answered from the empty development twin: an empty
-    // 200 reads as data loss, and a write would land in the twin. Only the dashboard's proxy() serves it.
-    if (dataAboveDevelopment) throw new ForbiddenException(MULTI_ENV_LICENSE_REQUIRED);
+    const { url: rewrittenPath, tableInfo } = await this.resolveAndRewrite(
+      updatedPath,
+      headers['tj-workspace-id'],
+      environmentId
+    );
 
     try {
       const { dbUser, dbSchema } = isSQLModeDisabled()

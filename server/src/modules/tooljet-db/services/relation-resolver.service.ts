@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { EntityManager } from 'typeorm';
 import { isUUID } from 'class-validator';
 import { InternalTable } from '@entities/internal_table.entity';
@@ -6,7 +6,7 @@ import { InternalTableRelation } from '@entities/internal_table_relation.entity'
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { AppEnvironmentUtilService } from '@modules/app-environments/util.service';
 import { LicenseTermsService } from '@modules/licensing/interfaces/IService';
-import { LICENSE_FIELD, MULTI_ENV_LICENSE_REQUIRED } from '@modules/licensing/constants';
+import { LICENSE_FIELD } from '@modules/licensing/constants';
 import { TooljetDbRelationConfigurations } from '../types';
 
 const DEVELOPMENT_PRIORITY = 1;
@@ -30,17 +30,7 @@ export interface ResolvedRelations {
 export interface ResolveOptions {
   /** Export reads (proxy GET/HEAD): an environment the licence no longer covers may still be named. */
   readOnly?: boolean;
-  /**
-   * Dashboard authoring: serve the development twin even when the data sits in a higher environment the
-   * licence no longer covers. Development has its own data, so authoring there is normal. Left false, the
-   * resolver refuses, so a runtime reader (app query, workflow) never answers from, or writes into, an empty
-   * twin: a caller that forgets this option fails loudly instead of silently.
-   */
-  allowDevelopmentTwin?: boolean;
 }
-
-/** Passed by dashboard authoring entry points; see ResolveOptions.allowDevelopmentTwin. */
-export const AUTHORING_RESOLUTION: ResolveOptions = { allowDevelopmentTwin: true };
 
 /**
  * Resolves (logical table id, environment, branch) -> physical relation name.
@@ -63,14 +53,10 @@ export class TooljetDbRelationResolverService {
   ) {}
 
   /**
-   * An unlicensed workspace always resolves to development (resolveEnvironmentId's contract), so a
-   * request that names no environment - every released app's bare run route - resolves cleanly
-   * against development even when development is empty and the workspace's real data sits at a
-   * higher, unreachable priority. That is 200 with zero rows: indistinguishable from data loss.
-   * AppEnvironmentUtilService only refuses an EXPLICIT non-development request, and must not grow
-   * this TJDB-shaped rule - it is shared with apps. So the sibling check lives here instead, folded
-   * into the bulk relation lookup below (join in the priority, no second query) rather than costing
-   * a per-request round trip of its own.
+   * An unlicensed workspace always resolves to development (resolveEnvironmentId's contract), for every
+   * caller. A migrated table's development relation is then an empty twin while its data sits at a higher,
+   * unreachable priority; that is served as an empty table, like a data source that falls back to its
+   * development configuration. resolveWithNotice() reports the situation for callers that can say so.
    */
   async resolve(
     organizationId: string,
@@ -79,20 +65,17 @@ export class TooljetDbRelationResolverService {
     manager?: EntityManager,
     options: ResolveOptions = {}
   ): Promise<Map<string, string>> {
-    const { relations, dataAboveDevelopment } = await this.resolveWithNotice(
+    const { relations } = await this.resolveWithNotice(
       organizationId,
       logicalTableIds,
       requestedEnvironmentId,
       manager,
       options
     );
-    // Writes and app queries must not be answered from an empty twin: refuse. Only the readers that can say
-    // where the data is (resolveWithNotice) serve it.
-    if (dataAboveDevelopment && !options.allowDevelopmentTwin) throw new ForbiddenException(MULTI_ENV_LICENSE_REQUIRED);
     return relations;
   }
 
-  /** resolve() that serves the development twin and reports it, instead of refusing. */
+  /** resolve() that also reports when a table's data sits above the development twin it served. */
   async resolveWithNotice(
     organizationId: string,
     logicalTableIds: string[],
@@ -214,22 +197,18 @@ export class TooljetDbRelationResolverService {
     organizationId: string,
     internalTableId: string,
     requestedEnvironmentId?: string,
-    manager?: EntityManager,
-    options: ResolveOptions = {}
+    manager?: EntityManager
   ): Promise<InternalTableRelation> {
-    const { relation, dataAboveDevelopment } = await this.getRelationWithNotice(
+    const { relation } = await this.getRelationWithNotice(
       organizationId,
       internalTableId,
       requestedEnvironmentId,
       manager
     );
-    // Same licence-lapse refusal as resolve(): never a silent fall-through to development for a table that
-    // also lives in a higher environment.
-    if (dataAboveDevelopment && !options.allowDevelopmentTwin) throw new ForbiddenException(MULTI_ENV_LICENSE_REQUIRED);
     return relation;
   }
 
-  /** getRelation() that serves the development twin and reports it, instead of refusing. */
+  /** getRelation() that also reports when the table's data sits above the development twin it served. */
   protected async getRelationWithNotice(
     organizationId: string,
     internalTableId: string,

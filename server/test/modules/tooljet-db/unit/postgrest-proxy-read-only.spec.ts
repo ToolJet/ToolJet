@@ -63,20 +63,20 @@ describe('PostgrestProxyService.proxy | read-only resolution', () => {
       expect(service.httpProxy).toHaveBeenCalled();
     });
 
-    // perform() runs app queries (released apps, workflows): an empty 200 there reads as data loss, and a
-    // write would land in the twin.
+    // perform() runs app queries (released apps, workflows): a lapsed workspace works on the twin like any
+    // other caller, so it must not throw.
     it.each(['GET', 'POST', 'PATCH', 'DELETE'] as const)(
-      'should refuse a %s app query instead of answering from the twin',
+      'should answer a %s app query from the twin instead of refusing',
       async (method) => {
         const service = buildService();
         service.resolveAndRewrite = jest.fn().mockResolvedValue(flaggedResolution);
 
-        const refusal = await service
+        const outcome = await service
           .perform(`/${tableId}`, method, { 'tj-workspace-id': organizationId }, {}, undefined)
           .catch((error: unknown) => error);
 
-        expect(refusal).toBeInstanceOf(ForbiddenException);
-        expect((refusal as ForbiddenException).getResponse()).toMatchObject({ reason: 'MULTI_ENV_LICENSE_REQUIRED' });
+        // Past the resolver it tries a real PostgREST call, which may fail here; only the refusal is wrong.
+        expect(outcome).not.toBeInstanceOf(ForbiddenException);
       }
     );
 

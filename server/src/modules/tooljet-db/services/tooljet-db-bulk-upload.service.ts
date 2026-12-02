@@ -3,7 +3,6 @@ import { EntityManager } from 'typeorm';
 import { InternalTable } from 'src/entities/internal_table.entity';
 import { InternalTableRelation } from 'src/entities/internal_table_relation.entity';
 import { TooljetDbTableOperationsService } from './tooljet-db-table-operations.service';
-import { AUTHORING_RESOLUTION, ResolveOptions } from './relation-resolver.service';
 import { TooljetDbUtilService } from './tooljet-db-util.service';
 import { InjectEntityManager } from '@nestjs/typeorm';
 import { isEmpty } from 'lodash';
@@ -47,14 +46,7 @@ export class TooljetDbBulkUploadService {
       throw new HttpException("You've reached your limit of rows in ToolJet database tables. Upgrade for more.", 451);
     }
 
-    return await this.bulkUploadCsv(
-      internalTable.id,
-      fileBuffer,
-      organizationId,
-      environmentId,
-      remainingRowCapacity,
-      AUTHORING_RESOLUTION
-    );
+    return await this.bulkUploadCsv(internalTable.id, fileBuffer, organizationId, environmentId, remainingRowCapacity);
   }
 
   async bulkUploadCsv(
@@ -62,16 +54,14 @@ export class TooljetDbBulkUploadService {
     fileBuffer: Buffer,
     organizationId: string,
     environmentId?: string,
-    remainingRowCapacity: number = Infinity,
-    options: ResolveOptions = {}
+    remainingRowCapacity: number = Infinity
   ): Promise<{ processedRows: number }> {
     return await this.bulkUploadUtilService.bulkUploadCsv(
       internalTableId,
       fileBuffer,
       organizationId,
       remainingRowCapacity,
-      environmentId,
-      options
+      environmentId
     );
   }
 

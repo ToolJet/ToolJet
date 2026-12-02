@@ -119,15 +119,12 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   reconstructed: ON DELETE/ON UPDATE are not in the snapshot and are omitted.
 - Licence lapse and migration-B tables: when an unlicensed table resolves to development while its
   migration-B relation (`id === internal_table_id`, re-pointed above an empty development twin) sits at a
-  higher priority, the data is not in development. **Fail-closed by default:** `resolve()` / `getRelation()`
-  403 with `MULTI_ENV_LICENSE_REQUIRED` (`reason`, forwarded by `AllExceptionsFilter`), so app queries
-  (`perform()`, `run()` ops, workflows, AI), the external API and templates never answer from, or write into,
-  the empty twin. **Dashboard authoring opts in** with `AUTHORING_RESOLUTION` (`allowDevelopmentTwin`): the
-  DDL normalizers, raw SQL migrations, dashboard bulk upload and SQL editor, `view_table`. Development has its
-  own data, so authoring there is normal. A new caller that forgets the option gets a 403, not silent empty
-  data. The dashboard `proxy()` (not `perform()`) serves the twin via `resolveWithNotice()` and sets
-  `X-TJDB-Notice: data-in-higher-environment` (exposed to the browser); raw RunJS calls to `/proxy` cannot be
-  told apart from dashboard calls and get the same. A table created after the rollout and promoted keeps its
+  higher priority, the data is not in development. **Every caller is served the development twin, no 403**
+  (dashboard, editor runs, Preview, released apps, workflows, AI, external API, templates): a lapsed workspace
+  has one environment, like data sources falling back to their development config. The data returns on
+  renewal; schema edits made on the twin meanwhile promote upward normally. `resolveWithNotice()` reports the
+  situation and the dashboard `proxy()` sets `X-TJDB-Notice: data-in-higher-environment` (exposed to the
+  browser) so a client can say where the data is. A table created after the rollout and promoted keeps its
   data in development (promote replays schema only), so it never sets the flag.
 - A lapse still lets a workspace export data from staging or production (dump prod to dev before leaving
   multi-environment); everything else in those environments is locked. `resolve()` takes `{ readOnly: true }`,

@@ -3,7 +3,6 @@ import { EntityManager } from 'typeorm';
 import { InternalTable } from 'src/entities/internal_table.entity';
 import * as csv from 'fast-csv';
 import { TooljetDbTableOperationsService } from './tooljet-db-table-operations.service';
-import { ResolveOptions } from './relation-resolver.service';
 import { InjectEntityManager } from '@nestjs/typeorm';
 import { isEmpty } from 'lodash';
 import { pipeline } from 'stream/promises';
@@ -38,8 +37,7 @@ export class TooljetDbUtilService {
     fileBuffer: Buffer,
     organizationId: string,
     remainingRowCapacity: number = Infinity,
-    environmentId?: string,
-    options: ResolveOptions = {}
+    environmentId?: string
   ): Promise<{ processedRows: number }> {
     const rowsToUpsert = [];
     const passThrough = new PassThrough();
@@ -73,9 +71,7 @@ export class TooljetDbUtilService {
     const { relation } = await this.tableOperationsService.resolveTableById(
       organizationId,
       internalTableId,
-      environmentId,
-      undefined,
-      options
+      environmentId
     );
 
     const csvStream = csv.parseString(fileBuffer.toString(), {
