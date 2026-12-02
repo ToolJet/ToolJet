@@ -6,6 +6,7 @@ import { LicenseInitService } from '@modules/licensing/interfaces/IService';
 import { LICENSE_FIELD } from '@modules/licensing/constants';
 import { getTooljetEdition } from '@helpers/utils.helper';
 import { EncryptionService } from '@modules/encryption/service';
+import { isTransientError } from '../../src/migration-helpers/migration-locks'; // migration-import-allowed: same retryable codes as the runner
 
 const MIGRATION_NAME = 'MoveFreePlanDataToProduction1795500000000';
 const NEST_BOOT_TIMEOUT_MS = 120_000;
@@ -112,6 +113,7 @@ export class MoveFreePlanDataToProduction1795500000000 implements MigrationInter
           await this.moveWorkspace(manager, encryption, organizationId, development[0].id, production[0].id);
           await manager.query(`RELEASE SAVEPOINT move_free_plan_data`);
         } catch (error) {
+          if (isTransientError(error)) throw error;
           await manager.query(`ROLLBACK TO SAVEPOINT move_free_plan_data`);
           await manager.query(`RELEASE SAVEPOINT move_free_plan_data`);
           console.warn(`${MIGRATION_NAME}: workspace=${organizationId} skipped: ${(error as Error)?.message}`);
