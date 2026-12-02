@@ -5,7 +5,7 @@ import * as path from 'path';
 import { EntityManager } from 'typeorm';
 
 // Bundle byte storage for custom component libraries, in the database: a container's disk does not survive a redeploy.
-// Layout of a path: {orgId}/{libraryId}/{v1|dev/{userId}}/index.js|index.css|manifest.json
+// Layout of a path: {orgId}/{libraryId}/{v1|dev/{userId}}/index.js|index.css|manifest.json (dev also index.js.map)
 // Files written to disk by earlier versions are still read from there, and move to the database on first read.
 @Injectable()
 export class StorageService {
