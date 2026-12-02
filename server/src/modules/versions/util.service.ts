@@ -57,6 +57,17 @@ export type TableBehindWarning = {
 
 const NESTED_WORKFLOW_PINS_BLOCKED = 'NESTED_WORKFLOW_PINS_BLOCKED';
 
+// A module version that moves to the next environment together with the app embedding it.
+export type ModuleToPromote = {
+  appId: string;
+  name: string;
+  versionId: string;
+  versionName: string;
+};
+
+// A module that stops the app's promote, and what the user has to do about it.
+export type BlockedModule = { name: string; reason: string };
+
 // `neededByApp` is false for a table only the app's tables reference. `cycleWith` lists the other tables
 // that reference it back, directly or through others: none of them can be promoted first.
 export type PromotableTable = { table: InternalTable; neededByApp: boolean; dependsOn: string[]; cycleWith: string[] };
@@ -914,6 +925,55 @@ export class VersionUtilService implements IVersionUtilService {
     }
   }
 
+  // The modules an app embeds whose pinned version the target environment cannot use as it stands, one per pinned
+  // version. Strict: no-row, orphan-fallback and unpinned-fallback also count; runtime fallback isn't a stable target.
+  private async findModuleOffenders(
+    versionId: string,
+    targetPriority: number,
+    organizationId: string,
+    manager: EntityManager
+  ): Promise<ResolvedModuleViewer[]> {
+    const defaultBranchId =
+      (await this.gitSyncConfigsUtilService.getDetails(organizationId)).options.defaultBranch?.id ?? null;
+    const resolved = await resolveAllModuleViewersForVersion(manager, versionId, organizationId, defaultBranchId);
+    const offenders = resolved.filter((v) => {
+      if (
+        v.matchKind === 'no-row' ||
+        v.matchKind === 'orphan-fallback' ||
+        v.matchKind === 'unpinned-fallback' ||
+        !v.resolved
+      ) {
+        return true;
+      }
+      const priority = v.resolved.envPriority;
+      return priority === null || priority < targetPriority;
+    });
+
+    const seen = new Set<string>();
+    const unique: ResolvedModuleViewer[] = [];
+    for (const o of offenders) {
+      // componentId tiebreaker — prevents malformed components collapsing to one bucket.
+      const key = o.resolved?.rowId ?? o.moduleName ?? (o.moduleAppCoRel || o.componentId);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      unique.push(o);
+    }
+    return unique;
+  }
+
+  // Why a module with no usable pin cannot be promoted. `undefined` for a pinned, saved version: that one is
+  // only behind the target and can move with the app.
+  private moduleUnusableReason(m: ResolvedModuleViewer): string | undefined {
+    const name = m.moduleName ?? 'unknown module';
+    if (m.matchKind === 'no-row' || !m.resolved) return `Module "${name}" has no saved version. Save the module first.`;
+    if (m.matchKind === 'orphan-fallback') return `Module "${name}" pin is invalid. Pin a saved version.`;
+    if (m.matchKind === 'unpinned-fallback') return `Module "${name}" has active draft pinned. Pin a saved version.`;
+    if (m.resolved.status === AppVersionStatus.DRAFT) {
+      return `Module "${name}" version "${m.resolved.versionName}" is not saved. Save it first.`;
+    }
+    return undefined;
+  }
+
   async checkModulesPromotableToEnvironment(
     versionId: string,
     targetEnvironmentName: string,
@@ -922,49 +982,12 @@ export class VersionUtilService implements IVersionUtilService {
     manager: EntityManager
   ): Promise<void> {
     try {
-      // Resolve pins; flag row below target env priority. Strict: no-row, orphan-fallback,
-      // unpinned-fallback also block — runtime fallback isn't a stable promote target.
-      const defaultBranchId =
-        (await this.gitSyncConfigsUtilService.getDetails(organizationId)).options.defaultBranch?.id ?? null;
-      const resolved = await resolveAllModuleViewersForVersion(manager, versionId, organizationId, defaultBranchId);
-      const offenders = resolved.filter((v) => {
-        if (
-          v.matchKind === 'no-row' ||
-          v.matchKind === 'orphan-fallback' ||
-          v.matchKind === 'unpinned-fallback' ||
-          !v.resolved
-        ) {
-          return true;
-        }
-        const priority = v.resolved.envPriority;
-        return priority === null || priority < targetPriority;
-      });
+      const unique = await this.findModuleOffenders(versionId, targetPriority, organizationId, manager);
 
-      if (offenders.length > 0) {
-        const seen = new Set<string>();
-        const unique: ResolvedModuleViewer[] = [];
-        for (const o of offenders) {
-          // componentId tiebreaker — prevents malformed components collapsing to one bucket.
-          const key = o.moduleName ?? (o.moduleAppCoRel || o.componentId);
-          if (seen.has(key)) continue;
-          seen.add(key);
-          unique.push(o);
-        }
-        const formatEntry = (m: ResolvedModuleViewer) => {
-          const name = m.moduleName ?? 'unknown module';
-          if (m.matchKind === 'no-row') {
-            return `Module "${name}" has no saved version. Save the module first.`;
-          }
-          if (m.matchKind === 'orphan-fallback') {
-            return `Module "${name}" pin is invalid. Pin a saved version.`;
-          }
-          if (m.matchKind === 'unpinned-fallback') {
-            return `Module "${name}" has active draft pinned. Pin a saved version.`;
-          }
-          // pin-hit + env priority below target.
-          const versionName = m.resolved?.versionName ?? 'unresolved';
-          return `Module "${name}" version "${versionName}" not promoted to ${targetEnvironmentName} yet.`;
-        };
+      if (unique.length > 0) {
+        const formatEntry = (m: ResolvedModuleViewer) =>
+          this.moduleUnusableReason(m) ??
+          `Module "${m.moduleName ?? 'unknown module'}" version "${m.resolved.versionName}" not promoted to ${targetEnvironmentName} yet.`;
         const moduleList = unique.map(formatEntry).join(' ');
         const message =
           unique.length === 1
@@ -979,6 +1002,66 @@ export class VersionUtilService implements IVersionUtilService {
       this.logger.error('Failed to check module environment availability', error?.stack || error);
       throw new BadRequestException('Failed to validate module versions for promote');
     }
+  }
+
+  async findModulesToPromoteWithApp(
+    versionId: string,
+    targetEnvironmentName: string,
+    targetPriority: number,
+    organizationId: string,
+    manager: EntityManager
+  ): Promise<{ promotable: ModuleToPromote[]; blocked: BlockedModule[] }> {
+    const promotable: ModuleToPromote[] = [];
+    const blocked: BlockedModule[] = [];
+    for (const m of await this.findModuleOffenders(versionId, targetPriority, organizationId, manager)) {
+      const name = m.moduleName ?? 'unknown module';
+      const reason =
+        this.moduleUnusableReason(m) ??
+        (await this.workflowPinsBlockReason(
+          m.resolved.rowId,
+          targetEnvironmentName,
+          targetPriority,
+          organizationId,
+          manager
+        ));
+      if (reason) {
+        blocked.push({ name, reason });
+      } else {
+        promotable.push({
+          appId: m.moduleAppId,
+          name,
+          versionId: m.resolved.rowId,
+          versionName: m.resolved.versionName,
+        });
+      }
+    }
+    return { promotable, blocked };
+  }
+
+  // The module's own promote refuses a workflow pin the target environment lacks; the app's promote does not look
+  // inside the modules it embeds, so the dialog has to ask here.
+  private async workflowPinsBlockReason(
+    moduleVersionId: string,
+    targetEnvironmentName: string,
+    targetPriority: number,
+    organizationId: string,
+    manager: EntityManager
+  ): Promise<string | undefined> {
+    try {
+      await this.checkWorkflowsPromotableToEnvironment(
+        moduleVersionId,
+        targetEnvironmentName,
+        targetPriority,
+        organizationId,
+        manager
+      );
+    } catch (error) {
+      const response =
+        error instanceof BadRequestException ? (error.getResponse() as { message?: { details?: unknown } }) : undefined;
+      if (typeof response?.message?.details === 'string') return response.message.details;
+      throw error;
+    }
+    return undefined;
   }
 
   // The version's ToolJet Database tables with no relation in the target environment. `resolved` is null

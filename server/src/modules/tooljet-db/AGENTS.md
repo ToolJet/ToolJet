@@ -169,6 +169,18 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   physical relation id; `buildForeignKeyDdl` maps it through `internal_table_relations` to the table's
   `co_relation_id` (a promoted or twin relation's id is not an internal table id), falling
   back to reading it as an `internal_tables` id for Migration A's not-yet-inserted targets.
+  **A foreign key to a parent dropped since never existed during replay**: it is not created
+  (`fkSpecsFromRecordedMigration` leaves it out, baseline replay drops its `ALTER` and ref) and not removed
+  (`fkSpecFromResultingSchema` returns `null`). A removal step (`delete_foreign_key`, `edit_column`'s key
+  removal, `update_foreign_key`'s old half) then goes through `constraintNameToRemove`: raw SQL may have bound
+  a key on the same columns to a table that took the dropped one's `co_relation_id` or name, so it looks on the
+  target for keys with the same ordered columns and referenced columns, whatever table they point at. One
+  match is removed, none is a no-op, several fail with a 400 naming the columns. A live half is replayed as usual.
+  A key to a dropped parent never reaches a head schema through structured steps, because `dropTable` refuses
+  while any live key in any environment references the parent. Raw
+  SQL can't be partly skipped: a `refs` entry to a dropped table fails with a 400 naming the table and migration.
+  `co_relation_id` is not unique (re-importing a dropped table gives the new live row the old id), so "dropped"
+  is decided by the relation id a key was bound to, and raw SQL refuses only when no live row has the id.
   Known gaps: replay's `edit_column` never re-applies `writeThroughColumnConfigurations` (only the
   inserting migration's display settings survive); `targetRelation` and any FK sibling must already be
   committed/visible (a crash before `applyMigrations` runs is self-healing via retry, not stuck); a
@@ -240,5 +252,5 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   environment or relation discriminator. It is unique per workspace among live tables only
   (partial index `organization_id_co_relation_id_unique`): a dropped (soft-deleted) table keeps it,
   and re-importing or pulling that table reuses it.
-- A foreign key's parent is identified by the migration's own `resulting_schema`, never by `request.foreign_keys[].referenced_table_name`. That name is the parent's name when the key was created: a rename makes it stale and a new table can take it. Replay (`fkSpecsFromRecordedMigration`) and the promote listing (`referencedTablesOf` / `findUnpromotedReferences`) both resolve relation id -> `co_relation_id`. A dropped parent fails replay with a 400 naming it; the listing leaves it out. Live requests still name tables by current display name.
+- A foreign key's parent is identified by the migration's own `resulting_schema`, never by `request.foreign_keys[].referenced_table_name`. That name is the parent's name when the key was created: a rename makes it stale and a new table can take it. Replay (`fkSpecsFromRecordedMigration`) and the promote listing (`referencedTablesOf` / `findUnpromotedReferences`) both resolve relation id -> `co_relation_id`. A dropped parent is skipped by structured and baseline replay and fails raw SQL replay with a 400 naming it; the listing leaves it out. Live requests still name tables by current display name.
 - `applyMigrations` seeds `priorSchema` from the confirmed migration ahead of the first missing one (`schemaBeforeFirstMigration`), so an incremental promote replays `drop_column`, `edit_column` and foreign-key updates with the right "before".

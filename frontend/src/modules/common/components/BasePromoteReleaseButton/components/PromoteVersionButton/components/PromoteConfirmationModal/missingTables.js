@@ -7,16 +7,27 @@ export const missingTablesFrom = (error) => {
   return null;
 };
 
+// Why the dialog lists these tables. A table the app doesn't query (`needed_by_app: false`) is listed only because
+// a table the app does query references it.
+export const missingTablesHelp = (tables) => {
+  const parents = tables.filter((table) => table.needed_by_app === false);
+  if (!parents.length) return 'The app reads them there.';
+  const names = parents.map((table) => table.name).join(', ');
+  const needed = `${names} ${parents.length === 1 ? 'is' : 'are'} needed by other tables.`;
+  return parents.length === tables.length ? needed : `The app reads the rest there; ${needed}`;
+};
+
 // The groups of tables (by name) that reference each other, directly or through others. None of a group can be
 // promoted before the rest, so promoting them one by one can only fail.
 export const tableCycles = (tables) => {
   const cycles = new Map();
-  for (const table of tables) {
+  const unique = [...new Map(tables.map((table) => [table.id, table])).values()];
+  for (const table of unique) {
     if (!table.cycle_with?.length) continue;
     const ids = new Set([table.id, ...table.cycle_with]);
     cycles.set(
       [...ids].sort().join(),
-      tables.filter((listed) => ids.has(listed.id)).map((listed) => listed.name)
+      unique.filter((listed) => ids.has(listed.id)).map((listed) => listed.name)
     );
   }
   return [...cycles.values()];
@@ -37,6 +48,40 @@ export const promoteTablesOneUp = async (promoteTable, organizationId, tables, s
     }
   }
   return null;
+};
+
+// A table a module and the app both read is promoted once. Resolves with the first failure, or null.
+export const promoteWithAppOneUp = async (
+  { promoteTable, promoteVersion },
+  organizationId,
+  plan,
+  sourceEnvironmentId
+) => {
+  const promoted = new Set();
+  const promoteTablesOnce = (tables) =>
+    promoteTablesOneUp(
+      async (org, id, source) => {
+        if (promoted.has(id)) return {};
+        const result = await promoteTable(org, id, source);
+        promoted.add(id);
+        return result;
+      },
+      organizationId,
+      tables,
+      sourceEnvironmentId
+    );
+
+  for (const module of plan.modules) {
+    const failedTable = await promoteTablesOnce(module.tables ?? []);
+    if (failedTable) return failedTable;
+    const result = await promoteVersion(module.id, module.version_id, sourceEnvironmentId).catch((error) => ({
+      error,
+    }));
+    if (result?.error) {
+      return { name: module.name, reason: promoteErrorMessage(result.error, 'it could not be promoted').message };
+    }
+  }
+  return promoteTablesOnce(plan.tables);
 };
 
 // The promote error's text and details, from either shape the API gives: a string, or { error, details }.

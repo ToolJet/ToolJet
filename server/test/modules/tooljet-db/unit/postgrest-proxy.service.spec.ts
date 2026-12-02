@@ -3,16 +3,53 @@ import { HttpException } from '@nestjs/common';
 import { PostgrestProxyService } from '@modules/tooljet-db/services/postgrest-proxy.service';
 import { TooljetDatabaseError } from '@modules/tooljet-db/types';
 
-type ProxyOptions = { userResDecorator: (...args: unknown[]) => unknown };
+type ProxyOptions = {
+  userResDecorator: (...args: unknown[]) => unknown;
+  proxyErrorHandler: (error: unknown, res: unknown, next: (error: unknown) => void) => void;
+};
 let options: ProxyOptions;
 jest.mock('express-http-proxy', () => (_url: string, config: ProxyOptions) => {
   options = config;
   return jest.fn();
 });
+jest.mock('got', () => ({ __esModule: true, default: jest.fn() }));
 
 const config = { get: () => 'http://localhost:3002' };
 
+// What Node raises when nothing listens on PGRST_HOST: an AggregateError with an empty message.
+const connectionRefused = () => Object.assign(new AggregateError([], ''), { code: 'ECONNREFUSED' });
+
 describe('PostgREST proxy', () => {
+  describe('PostgREST unreachable', () => {
+    it('tells the table page PostgREST cannot be reached instead of an empty error', () => {
+      new PostgrestProxyService({} as never, config as never, {} as never, {} as never, {} as never);
+      const next = jest.fn();
+      options.proxyErrorHandler(connectionRefused(), {}, next);
+      const [error] = next.mock.calls[0];
+      expect(error).toBeInstanceOf(HttpException);
+      expect(error.getStatus()).toBe(503);
+      expect(error.message).toBe('ToolJet Database is unavailable. Please contact your super admin.');
+    });
+
+    it('passes other proxy errors on unchanged', () => {
+      new PostgrestProxyService({} as never, config as never, {} as never, {} as never, {} as never);
+      const next = jest.fn();
+      const other = new Error('boom');
+      options.proxyErrorHandler(other, {}, next);
+      expect(next).toHaveBeenCalledWith(other);
+    });
+
+    it('tells an app query PostgREST cannot be reached instead of a TypeError', async () => {
+      (jest.requireMock('got') as { default: jest.Mock }).default.mockRejectedValueOnce(connectionRefused());
+      const proxy = new PostgrestProxyService({} as never, config as never, {} as never, {} as never, {} as never);
+      proxy['signJwtPayload'] = () => 'token';
+      proxy['resolveAndRewrite'] = async (url: string) => ({ url, tableInfo: {} });
+      await expect(proxy.perform('/proxy/t1', 'GET', { 'tj-workspace-id': 'org' }, {}, undefined)).rejects.toThrow(
+        'ToolJet Database is unavailable. Please contact your super admin.'
+      );
+    });
+  });
+
   describe('schema cache rejection', () => {
     it('returns a retryable explicit rejection instead of hanging when PostgREST returns an empty error', () => {
       new PostgrestProxyService({} as never, config as never, {} as never, {} as never, {} as never);
