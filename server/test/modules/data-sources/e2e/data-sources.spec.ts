@@ -58,7 +58,7 @@ describe('DataSourcesController', () => {
       });
     });
 
-    it("should 404 for another workspace's branch id and create nothing", async () => {
+    it("should 400 for another workspace's branch id and create nothing", async () => {
       const adminUserData = await createUser(nestApp, {
         email: 'admin@tooljet.io',
         groups: ['all_users', 'admin'],
@@ -81,7 +81,7 @@ describe('DataSourcesController', () => {
         .set('Cookie', loggedUser.tokenCookie)
         .send({ name: 'foreign_branch_data_source', kind: 'restapi', options: [] });
 
-      expect(response.statusCode).toBe(404);
+      expect(response.statusCode).toBe(400);
       expect(await findEntity(DataSource, { name: 'foreign_branch_data_source' })).toBeNull();
       expect(await versionsOnForeignBranch()).toBe(versionsBefore);
     });
@@ -180,7 +180,7 @@ describe('DataSourcesController', () => {
       expect(response.statusCode).toBe(403);
     });
 
-    it("should 404 for another workspace's branch id and list on the caller's own branch", async () => {
+    it("should 400 for another workspace's branch id and list on the caller's own branch", async () => {
       const adminUserData = await createUser(nestApp, {
         email: 'admin@tooljet.io',
         groups: ['all_users', 'admin'],
@@ -203,7 +203,7 @@ describe('DataSourcesController', () => {
         .set('tj-workspace-id', adminUserData.user.defaultOrganizationId)
         .set('Cookie', loggedUser.tokenCookie);
 
-      expect(onForeign.statusCode).toBe(404);
+      expect(onForeign.statusCode).toBe(400);
       expect(onForeign.body).not.toHaveProperty('data_sources');
       expect(onOwn.statusCode).toBe(200);
       expect(onOwn.body).toMatchObject({ data_sources: expect.any(Array) });
@@ -211,7 +211,7 @@ describe('DataSourcesController', () => {
   });
 
   describe('GET /api/data-sources/:organizationId/environments/:environmentId/versions/:versionId | List for an app', () => {
-    it("should 404 for another workspace's branch id and list on the caller's own branch", async () => {
+    it("should 400 for another workspace's branch id and list on the caller's own branch", async () => {
       const adminUserData = await createUser(nestApp, {
         email: 'admin@tooljet.io',
         groups: ['all_users', 'admin'],
@@ -239,7 +239,7 @@ describe('DataSourcesController', () => {
         .set('tj-workspace-id', adminUserData.user.defaultOrganizationId)
         .set('Cookie', loggedUser.tokenCookie);
 
-      expect(onForeign.statusCode).toBe(404);
+      expect(onForeign.statusCode).toBe(400);
       expect(onForeign.body).not.toHaveProperty('data_sources');
       expect(onOwn.statusCode).toBe(200);
       expect(onOwn.body).toMatchObject({ data_sources: expect.any(Array) });
@@ -310,7 +310,7 @@ describe('DataSourcesController', () => {
       expect(response.statusCode).toBe(404);
     });
 
-    it("should 404 for another workspace's branch id and leave the data source unchanged", async () => {
+    it("should 400 for another workspace's branch id and leave the data source unchanged", async () => {
       const adminUserData = await createUser(nestApp, {
         email: 'admin@tooljet.io',
         groups: ['all_users', 'admin'],
@@ -338,7 +338,7 @@ describe('DataSourcesController', () => {
         .set('Cookie', loggedUser.tokenCookie)
         .send({ name: 'renamed_data_source', options: [] });
 
-      expect(response.statusCode).toBe(404);
+      expect(response.statusCode).toBe(400);
       expect(await findEntity(DataSource, { id: dataSourceId })).toMatchObject({ name: 'branch_scoped_data_source' });
     });
   });
@@ -394,7 +394,7 @@ describe('DataSourcesController', () => {
       expect(await findEntity(DataSource, { id: dataSourceId })).not.toBeNull();
     });
 
-    it("should 404 for another workspace's branch id and leave both workspaces unchanged", async () => {
+    it("should 400 for another workspace's branch id and leave both workspaces unchanged", async () => {
       const adminUserData = await createUser(nestApp, {
         email: 'admin@tooljet.io',
         groups: ['all_users', 'admin'],
@@ -420,7 +420,7 @@ describe('DataSourcesController', () => {
         .set('tj-workspace-id', adminUserData.user.defaultOrganizationId)
         .set('Cookie', loggedUser.tokenCookie);
 
-      expect(response.statusCode).toBe(404);
+      expect(response.statusCode).toBe(400);
       expect(await findEntity(DataSource, { id: dataSourceId })).not.toBeNull();
       expect(await findEntity(WorkspaceBranch, { id: foreignBranch.id })).toMatchObject({
         lastSyncedCommit: 'foreign-commit',
@@ -573,7 +573,7 @@ describe('DataSourcesController', () => {
       expect(response.body).not.toHaveProperty('dependent_queries');
     });
 
-    it("should 404 for another workspace's branch id and count on the caller's own branch", async () => {
+    it("should 400 for another workspace's branch id and count on the caller's own branch", async () => {
       const adminUserData = await createUser(nestApp, {
         email: 'admin@tooljet.io',
         groups: ['all_users', 'admin'],
@@ -601,7 +601,7 @@ describe('DataSourcesController', () => {
         .set('tj-workspace-id', adminUserData.user.defaultOrganizationId)
         .set('Cookie', loggedUser.tokenCookie);
 
-      expect(onForeign.statusCode).toBe(404);
+      expect(onForeign.statusCode).toBe(400);
       expect(onForeign.body).not.toHaveProperty('dependent_queries');
       expect(onOwn.statusCode).toBe(200);
       expect(onOwn.body).toMatchObject({ datasources: 1, dependent_queries: expect.any(Number) });

@@ -76,7 +76,7 @@ describe('Data sources dashboard activity write paths', () => {
       expect(second.lastViewedAt).toEqual(first.lastViewedAt);
     });
 
-    it("should write no row for another workspace's branch id and still succeed", async () => {
+    it("should 400 for another workspace's branch id and write no row", async () => {
       const admin = await createAdmin(nestApp, 'ds-act-view-foreign@tooljet.io');
       const other = await createAdmin(nestApp, 'ds-act-view-foreign-other@tooljet.io');
       await ensureAppEnvironments(nestApp, admin.workspace.id);
@@ -91,7 +91,7 @@ describe('Data sources dashboard activity write paths', () => {
         .set('tj-workspace-id', admin.workspace.id)
         .set('Cookie', admin.cookie);
 
-      expect(response.statusCode).toBe(200);
+      expect(response.statusCode).toBe(400);
       expect(await findEntity(UserDataSourceActivity, { userId: admin.user.id, dataSourceId })).toBeNull();
     });
   });

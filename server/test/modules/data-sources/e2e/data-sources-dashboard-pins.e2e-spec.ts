@@ -324,7 +324,7 @@ describe('DataSourcesPinsController', () => {
   });
 
   describe('Pins | Workspace scope', () => {
-    it("should 404 for another workspace's branch id on pin, unpin and reorder, and write nothing", async () => {
+    it("should refuse another workspace's branch id on pin, unpin and reorder, and write nothing", async () => {
       const admin = await createAdmin(nestApp, 'ds-pin-foreign-branch@tooljet.io');
       const other = await createAdmin(nestApp, 'ds-pin-foreign-branch-other@tooljet.io');
       const org = admin.workspace.id;
@@ -345,7 +345,7 @@ describe('DataSourcesPinsController', () => {
         .query({ branch_id: foreignBranch.id })
         .set('Cookie', admin.cookie)
         .set('tj-workspace-id', org)
-        .expect(404);
+        .expect(400);
       await http()
         .put('/api/v2/data-sources/pins/order')
         .set('Cookie', admin.cookie)
