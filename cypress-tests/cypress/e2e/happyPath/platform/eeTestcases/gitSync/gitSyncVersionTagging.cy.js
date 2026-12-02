@@ -24,7 +24,6 @@ describe(
 
     const VERSION_V1 = "v1";
     const VERSION_V2 = "v2";
-    const VERSION_V2_RENAMED = "v2-renamed";
 
     let workspaceId;
     let secondWorkspaceId;
@@ -66,8 +65,9 @@ describe(
           cy.apiGetEditingVersionId(appId, branchId).then((versionId) => {
             cy.apiEditorPush(appId, versionId, `feat: initial push ${appName}`, branchName, appName);
             cy.gitHubWaitForCommitMessage(branchName, appName);
-            cy.apiGitSyncPush(`feat: dashboard push ${appName}`, branchId);
-            cy.gitHubWaitForCommitMessage(branchName, "dashboard push");
+            // No dashboard push: the editor push already committed everything
+            // (the app has no data sources), and a push with nothing to commit
+            // creates no commit.
           });
         });
       });
@@ -87,7 +87,9 @@ describe(
 
       // co_relation_id prefixes all git tag names
       cy.then(() => {
-        cy.apiGetAppDefinition(appId).then((appV2) => {
+        // Read from the feature branch: after the pull, master only has a stub of
+        // the app (hydrated on first open), so it has no editable version yet.
+        cy.apiGetAppDefinition(appId, branchName).then((appV2) => {
           appCoRelationId = appV2.co_relation_id || appV2.id;
           cy.log(`[gitSync] appCoRelationId: ${appCoRelationId}`);
         });
@@ -102,7 +104,9 @@ describe(
       });
     });
 
-    it("saves v1 from UI, verifies tag format + message, creates v2 via UI, renames version via UI and verifies git tags", () => {
+    it("saves v1 from UI, renames the app on a feature branch, saves v2 from UI and verifies git tags carry the current app name", () => {
+      // After the pull master only holds a stub of the app; make its draft first.
+      cy.apiEnsureAppDraft(appId, masterBranchId);
       cy.apiGetEditingVersionId(appId, masterBranchId).then((vid) => {
         v1VersionId = vid;
         cy.log(`[gitSync] v1VersionId: ${vid}`);
@@ -139,31 +143,59 @@ describe(
         expect(verPart, "version part is normalized").to.equal(normalizeForTag(VERSION_V1));
       });
 
-      // Create v2 draft
-      cy.get('[data-cy="version-name"]').eq(0).should("be.visible").click();
-      cy.wait(300);
-      cy.get('[data-cy="create-draft-version-button"]').should("be.visible").click();
-      cy.get('[data-cy="create-draft-version-from-input-field"]').click();
-      cy.contains(`[id*="react-select-"]`, VERSION_V1).click();
-      cy.get('[data-cy="version-name-input-field"]').clear().type(VERSION_V2);
-      cy.get('[data-cy="create-draft-version-create-button"]').click();
+      // Rename the app the way it works with branching on: renaming on the
+      // default branch is blocked, so rename on a feature branch, push, merge
+      // and pull master.
+      renamedAppName = `${appName}-renamed`;
+      const renameBranch = `${branchName}-rename`;
+      cy.gitSyncCreateBranchViaApi(renameBranch);
+      cy.gitSyncGetBranchId(renameBranch).then((renameBranchId) => {
+        // The branch job copies the app onto the new branch a few seconds after
+        // the branch itself appears; ensure-draft fails until it is there.
+        cy.apiWaitForAppOnBranch(appName, renameBranchId);
+        cy.apiEnsureAppDraft(appId, renameBranchId);
+        cy.apiGetEditingVersionId(appId, renameBranchId).then((renameVid) => {
+          cy.apiRenameApp(appId, renamedAppName, renameVid, renameBranchId);
+          cy.apiEditorPush(
+            appId,
+            renameVid,
+            `feat: rename to ${renamedAppName}`,
+            renameBranch,
+            renamedAppName,
+          );
+        });
+      });
+      cy.gitHubWaitForCommitsAhead(renameBranch, "master");
+      cy.gitHubCreatePR(renameBranch, `PR: rename ${renamedAppName}`, "master").then((pr) =>
+        cy.gitHubMergePR(pr),
+      );
+      cy.then(() => {
+        cy.apiSwitchBranch(masterBranchId);
+        cy.apiGitSyncPull(masterBranchId);
+      });
 
-      // Save v2
+      // Save v2 on master. Saving v1 already created a fresh draft (named after
+      // the branch in the menu) and a branch holds one draft at a time, so save
+      // that draft as v2.
+      cy.gitSyncGoToDashboard();
+      cy.gitSyncOpenAppInBuilder(renamedAppName);
       cy.get('[data-cy="version-name"]').eq(0).should("be.visible").click();
       cy.wait(300);
-      cy.get(`[data-cy="${VERSION_V2}-save-version-button"]`, { timeout: 10000 })
-        .should("be.visible")
+      cy.get('[data-cy$="-save-version-button"]', { timeout: 10000 })
+        .filter(":visible")
+        .first()
         .click();
-      cy.get('[data-cy="version-name-input-field"]').should("have.value", VERSION_V2);
+      cy.get('[data-cy="version-name-input-field"]').clear().type(VERSION_V2);
       cy.get('[data-cy="create-version-save-button"]').click();
       cy.verifyToastMessage(".go3958317564", "Version Created successfully");
 
       const expectedV2TagName = buildTagName(appCoRelationId, VERSION_V2);
 
+      // The tag message carries the app's name at save time: the renamed one.
       cy.gitHubWaitForTag(expectedV2TagName).then((tag) => {
         expect(tag, `v2 tag auto-created on GitHub`).to.not.be.null;
-        expect(tag.message, "v2 tag message contains appName/v2 path").to.include(
-          `${appName}/${VERSION_V2}`,
+        expect(tag.message, "v2 tag message contains renamedAppName/v2 path").to.include(
+          `${renamedAppName}/${VERSION_V2}`,
         );
       });
 
@@ -172,48 +204,16 @@ describe(
         expect(tagName, "v2 tagName format").to.equal(expectedV2TagName);
       });
 
-      // Rename app before version rename — tag message reads app.name from DB at rename time
-      renamedAppName = `${appName}-renamed`;
-      cy.apiRenameApp(appId, renamedAppName);
-
-      // Rename v2 → v2-renamed
+      // A saved version can't be edited: its menu has no "Edit version".
       cy.get('[data-cy="version-name"]').eq(0).should("be.visible").click();
       cy.wait(300);
       cy.get(`[data-cy="${VERSION_V2}-version-more-menu-button"]`, { timeout: 10000 })
         .should("be.visible")
         .click();
-      cy.get(`[data-cy="${VERSION_V2}-edit-version-button"]`).should("be.visible").click();
-      cy.get('[data-cy="edit-version-name-input-field"]', { timeout: 10000 })
-        .should("be.visible")
-        .clear()
-        .type(VERSION_V2_RENAMED);
-      cy.get('[data-cy="save-button"]').click();
-
-      const oldTagName = buildTagName(appCoRelationId, VERSION_V2);
-      const newTagName = buildTagName(appCoRelationId, VERSION_V2_RENAMED);
-
-      // Old tag is deleted by the version rename
-      cy.gitHubWaitForTagGone(oldTagName);
-
-      // version-rename-commit event is async — poll until new tag appears
-      cy.gitHubWaitForTag(newTagName).then((tag) => {
-        expect(tag, `renamed tag '${newTagName}' exists`).to.not.be.null;
-        expect(tag.message, "renamed tag message contains new version name").to.include(VERSION_V2_RENAMED);
-        expect(tag.message, "renamed tag message contains renamed app name").to.include(
-          `${renamedAppName}/${VERSION_V2_RENAMED}`,
-        );
-      });
-
-      cy.apiCheckTagExists(appId, VERSION_V2).then(({ exists }) => {
-        expect(exists, "old v2 tag gone after rename").to.equal(false);
-      });
-      cy.apiCheckTagExists(appId, VERSION_V2_RENAMED).then(({ exists, tagName }) => {
-        expect(exists, "v2-renamed exists").to.equal(true);
-        expect(tagName, "renamed tagName format").to.equal(newTagName);
-      });
+      cy.get(`[data-cy="${VERSION_V2}-edit-version-button"]`).should("not.exist");
     });
 
-    it("imports app using v1 tag (app shows renamed name) and pulls renamed v2 version in editor", () => {
+    it("imports app using v1 tag and pulls v2 version in editor", () => {
       // Stub versions are lazily hydrated when the editor opens. Call ensure-draft
       // explicitly so the API-only flow gets a real DRAFT before apiGetEditingVersionId.
       cy.apiEnsureAppDraft(appId, masterBranchId);
@@ -223,44 +223,25 @@ describe(
       cy.apiGetEditingVersionId(appId, masterBranchId).then((draftVersionId) => {
         cy.apiSaveAppVersion(appId, draftVersionId, VERSION_V1, masterBranchId).then((v1) => {
           v1VersionId = v1.id;
-          cy.apiCheckTagExists(appId, VERSION_V1).then(({ exists }) => {
-            if (!exists) {
-              cy.log("[gitSync] v1 tag not auto-created — creating explicitly");
-              cy.apiCreateGitTag(appId, v1VersionId);
-            }
+          cy.apiWaitForTag(appId, VERSION_V1);
+        });
+      });
+
+      // Saving v1 created a fresh draft on master; a branch holds one draft at a
+      // time, so save that draft as v2.
+      cy.then(() => {
+        cy.apiGetEditingVersionId(appId, masterBranchId).then((draftVid) => {
+          cy.apiSaveAppVersion(appId, draftVid, VERSION_V2, masterBranchId).then((v2) => {
+            v2VersionId = v2.id;
           });
         });
+        cy.apiWaitForTag(appId, VERSION_V2);
       });
 
-      // v1 is now PUBLISHED — POST /versions is allowed (no active non-BRANCH DRAFT remains)
+      // Tags must be on GitHub before the second workspace imports from them
       cy.then(() => {
-        cy.apiCreateAppVersion(appId, VERSION_V2, v1VersionId, masterBranchId).then((v2Draft) => {
-          v2VersionId = v2Draft.id;
-          cy.apiCheckTagExists(appId, VERSION_V2).then(({ exists }) => {
-            if (!exists) {
-              cy.log("[gitSync] v2 tag not auto-created — creating explicitly");
-              cy.apiCreateGitTag(appId, v2VersionId);
-            }
-          });
-        });
-      });
-
-      // Rename app before version rename — tag message reads app.name from DB at rename time
-      cy.then(() => {
-        renamedAppName = `${appName}-renamed`;
-        cy.apiRenameApp(appId, renamedAppName);
-        cy.apiRenameAppVersion(appId, v2VersionId, VERSION_V2_RENAMED);
-      });
-
-      // v2-renamed tag propagation is async — wait for GitHub before importing
-      cy.then(() => {
-        cy.apiCheckTagExists(appId, VERSION_V1).then(({ exists }) => {
-          expect(exists, "v1 tag present before import").to.be.true;
-        });
-        cy.gitHubWaitForTag(buildTagName(appCoRelationId, VERSION_V2_RENAMED)).then((tag) => {
-          expect(tag, "v2-renamed tag present on GitHub before import").to.not.be.null;
-        });
         cy.gitHubWaitForTag(buildTagName(appCoRelationId, VERSION_V1));
+        cy.gitHubWaitForTag(buildTagName(appCoRelationId, VERSION_V2));
       });
 
       // Create second workspace + configure git sync
@@ -282,19 +263,13 @@ describe(
       cy.get('[data-cy="import-from-git-button"]').click();
       cy.contains("Import app from git repository").should("be.visible");
 
-      cy.get('[data-cy="branch-select"] .react-select__control').click();
-      cy.get(".react-select__option").contains("master").click();
+      // The modal imports from the current branch only (no branch picker).
+      cy.get('[data-cy="import-from-select"]').should("contain.text", "master");
 
-      // App dropdown lists by git folder name (original name at push time — app rename
-      // does not auto-commit a folder rename)
+      // App dropdown lists apps by their git folder name
       cy.get('[data-cy="app-select"] .react-select__control', { timeout: 10000 }).click();
       cy.then(() => {
         cy.get(".react-select__option").contains(appName).click();
-      });
-
-      // App name input defaults to the original folder name from git
-      cy.then(() => {
-        cy.get('[data-cy="modal-body"] input.form-control').should("have.value", appName);
       });
 
       cy.get('[data-cy="version-select"]', { timeout: 10000 }).should("be.visible");
@@ -305,7 +280,7 @@ describe(
       cy.url({ timeout: 30000 }).should("include", "/apps/");
       cy.waitForAppLoad();
 
-      // Pull renamed v2 version in editor
+      // Pull v2 version in editor
       cy.get(GS.lifecycleCTABtn).click();
       cy.contains("Pull commit").should("be.visible");
       cy.get(GS.checkForUpdatesLabel, { timeout: 10000 }).should("be.visible").click();
@@ -315,7 +290,7 @@ describe(
 
       // Version dropdown appears only after branch matches the configured branch
       cy.get(GS.versionSelect, { timeout: 10000 }).should("be.visible").click();
-      cy.contains('[role="option"]', VERSION_V2_RENAMED).click();
+      cy.contains('[role="option"]', VERSION_V2).click();
 
       cy.get(GS.pullModalPullChangesBtn).should("be.enabled").click();
       cy.get(GS.pullModalPullChangesBtn, { timeout: 30000 }).should("not.exist");

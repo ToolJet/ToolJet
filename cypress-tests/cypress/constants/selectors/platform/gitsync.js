@@ -14,6 +14,7 @@ export const gitSyncSelectors = {
   wsBranchHeader: '[data-cy="workspace-branch-dropdown-header"]',
   wsCurrentBranch: '[data-cy="workspace-current-branch-name"]',
   masterLockBanner: '[data-cy="locked-branch-banner"]',
+  enableBranchingToggle: '[data-cy="enable-branching-toggle"]',
   pullBtn: "Pull",
   lockBannerApps: "Create a branch to add or edit apps.",
   lockBannerDataSources: "Create a branch to add or edit data sources.",
@@ -58,7 +59,8 @@ export const gitSyncSelectors = {
   modalClose: '[data-cy="modal-close-button"]',
   commitMessageInput: '[data-cy="commit-message-input"]',
   pullModalTitle: "Pull Commit",
-  checkForUpdatesLabel: '[data-cy="check-for-updates-label"]',
+  // "Check for updates" became "View latest commit" (same action) in the pull modal
+  checkForUpdatesLabel: '[data-cy="view-latest-commit-label"]',
   pullModalCancelBtn: '[data-cy="cancel-button"]',
   pullModalPullChangesBtn: '[data-cy="pull-button"]',
   modalCommitBtn: '[data-cy="commit-button"]',
@@ -78,7 +80,7 @@ export const gitSyncSelectors = {
   // ─── Switch Branch Modal ───────────────────────────────────────────────────
   switchBranchModalTitle: "Switch branch",
   switchBranchLockedMsg: "Default branch is locked. Switch branches to make changes.",
-  switchBranchAllOpen: "ALL OPEN BRANCHES",
+  switchBranchAllOpen: "RECENT BRANCHES", // was "ALL OPEN BRANCHES"
   switchBranchSearchInput: 'input[placeholder="Search.."]',
   switchBranchDefaultLabel: "(default)",
   switchBranchCreatedBy: "Created by default, today",
