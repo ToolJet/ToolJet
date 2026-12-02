@@ -17,6 +17,8 @@ afterEach(() => {
   document.head.replaceChildren();
   document.body.replaceChildren();
   document.documentElement.removeAttribute('class');
+  document.body.removeAttribute('class');
+  document.body.removeAttribute('style');
   jest.useRealTimers();
 });
 
@@ -152,6 +154,44 @@ describe('mirrorStyles', () => {
     document.documentElement.className = 'theme-b';
     await flush();
     expect(target.documentElement.className).toBe('theme-b');
+    stop();
+  });
+
+  it("gives the window the body's classes and inline style properties and follows them", async () => {
+    document.body.className = 'app-builder-chrome';
+    document.body.style.setProperty('--app-builder-font-family', 'Inter');
+    const target = otherDocument();
+    const stop = mirrorStyles(document, target);
+    expect(target.body.classList.contains('app-builder-chrome')).toBe(true);
+    expect(target.body.style.getPropertyValue('--app-builder-font-family')).toBe('Inter');
+
+    document.body.classList.add('app-builder-chrome--dark');
+    document.body.style.setProperty('--app-builder-font-family', 'IBM Plex Sans');
+    await flush();
+    expect(target.body.classList.contains('app-builder-chrome--dark')).toBe(true);
+    expect(target.body.style.getPropertyValue('--app-builder-font-family')).toBe('IBM Plex Sans');
+
+    // The editor leaves: the chrome goes from the window too.
+    document.body.removeAttribute('class');
+    document.body.removeAttribute('style');
+    await flush();
+    expect(target.body.classList.contains('app-builder-chrome')).toBe(false);
+    expect(target.body.classList.contains('app-builder-chrome--dark')).toBe(false);
+    expect(target.body.style.getPropertyValue('--app-builder-font-family')).toBe('');
+    stop();
+  });
+
+  it("leaves the window body's own classes and style properties alone", async () => {
+    const target = otherDocument();
+    target.body.className = 'theme-dark';
+    target.body.style.setProperty('--own', '1');
+    document.body.className = 'app-builder-chrome';
+    const stop = mirrorStyles(document, target);
+
+    document.body.removeAttribute('class');
+    await flush();
+    expect(target.body.className).toBe('theme-dark');
+    expect(target.body.style.getPropertyValue('--own')).toBe('1');
     stop();
   });
 

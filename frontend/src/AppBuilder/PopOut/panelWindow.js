@@ -86,9 +86,11 @@ const ROOT_ATTRIBUTES = ['class', 'lang', 'dir'];
 const mirrorsRootAttribute = (name) => ROOT_ATTRIBUTES.includes(name) || name.startsWith('data-');
 
 /**
- * Keeps `targetDoc` styled like `sourceDoc`: every stylesheet in the source head, in the same order, and the root
- * element's class, language and data attributes. Stylesheets arrive late (lazy chunks, hot reload, CSS-in-JS), so it
- * follows the head for as long as the panel is out. Returns the function that stops it.
+ * Keeps `targetDoc` styled like `sourceDoc`: every stylesheet in the source head, in the same order, the root
+ * element's class, language and data attributes, and the body's classes and inline style properties (the editor
+ * chrome's scope classes and type variables are on the body, see `useAppBuilderChrome`). Classes and style properties
+ * the target's body has of its own are left alone. Stylesheets arrive late (lazy chunks, hot reload, CSS-in-JS), so it
+ * follows the source for as long as the window is open. Returns the function that stops it.
  */
 export const mirrorStyles = (sourceDoc, targetDoc) => {
   const clones = new Map();
@@ -102,6 +104,31 @@ export const mirrorStyles = (sourceDoc, targetDoc) => {
     for (const { name } of Array.from(target.attributes)) {
       if (mirrorsRootAttribute(name) && !source.hasAttribute(name)) target.removeAttribute(name);
     }
+  };
+
+  // What the target's body took from the source, so only those are taken away when the source drops them.
+  let bodyClasses = new Set();
+  let bodyProperties = new Set();
+  const syncBody = () => {
+    const source = sourceDoc.body;
+    const target = targetDoc.body;
+    if (!source || !target) return;
+
+    const classes = new Set(source.classList);
+    for (const name of bodyClasses) if (!classes.has(name)) target.classList.remove(name);
+    for (const name of classes) if (!target.classList.contains(name)) target.classList.add(name);
+    bodyClasses = classes;
+
+    const properties = new Set(Array.from(source.style));
+    for (const name of bodyProperties) if (!properties.has(name)) target.style.removeProperty(name);
+    for (const name of properties) {
+      const value = source.style.getPropertyValue(name);
+      const priority = source.style.getPropertyPriority(name);
+      if (target.style.getPropertyValue(name) !== value || target.style.getPropertyPriority(name) !== priority) {
+        target.style.setProperty(name, value, priority);
+      }
+    }
+    bodyProperties = properties;
   };
 
   const refresh = (source, clone) => {
@@ -168,6 +195,7 @@ export const mirrorStyles = (sourceDoc, targetDoc) => {
   };
 
   syncRoot();
+  syncBody();
   sync();
   syncInsertedRules();
 
@@ -182,6 +210,8 @@ export const mirrorStyles = (sourceDoc, targetDoc) => {
   });
   const root = new Observer(syncRoot);
   root.observe(sourceDoc.documentElement, { attributes: true });
+  const body = new Observer(syncBody);
+  if (sourceDoc.body) body.observe(sourceDoc.body, { attributes: true, attributeFilter: ['class', 'style'] });
 
   // The panel window's own timer: a visible window's timers run on time even while the editor's tab is in the
   // background.
@@ -191,6 +221,7 @@ export const mirrorStyles = (sourceDoc, targetDoc) => {
   return () => {
     head.disconnect();
     root.disconnect();
+    body.disconnect();
     timers.clearInterval(poll);
   };
 };
