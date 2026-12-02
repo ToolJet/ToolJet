@@ -67,6 +67,13 @@ export function pgCode(error: unknown): string | undefined {
   return driverError?.code ?? code;
 }
 
+/** Deadlock, serialization failure, lock timeout: the whole data rolls back, so running it again is safe. */
+const TRANSIENT_ERROR_CODES = new Set(['40P01', '40001', '55P03']);
+
+export function isTransientError(error: unknown): boolean {
+  return TRANSIENT_ERROR_CODES.has(pgCode(error) ?? '');
+}
+
 /** SQLSTATE 55P03: lock_timeout hit. */
 export function isLockNotAvailableError(error: unknown): boolean {
   return pgCode(error) === '55P03';

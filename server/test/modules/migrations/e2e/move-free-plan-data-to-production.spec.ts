@@ -1,6 +1,7 @@
 /** @group platform */
 import { INestApplication } from '@nestjs/common';
 import { randomUUID } from 'crypto';
+import { EntityManager } from 'typeorm';
 import {
   closeTestApp,
   createApplication,
@@ -208,5 +209,23 @@ describe('MoveFreePlanDataToProduction1795500000000', () => {
     const before = await snapshot();
     await Migration.run(getDefaultDataSource().manager, async (id) => id === licensed.user.organizationId);
     expect(await snapshot()).toEqual(before);
+  });
+
+  it.each(['40P01', '40001', '55P03'])('rethrows %s so the runner retries, and skips on other errors', async (code) => {
+    const failWith = (errorCode: string) =>
+      ({
+        query: async (sql: string) => {
+          if (sql.includes('FROM organizations')) return [{ id: 'org' }];
+          if (sql.includes('FROM app_environments'))
+            return [
+              { id: 'development', priority: 1, is_default: false },
+              { id: 'production', priority: 3, is_default: true },
+            ];
+          if (sql.includes('UPDATE app_versions')) throw Object.assign(new Error('failed'), { code: errorCode });
+          return [];
+        },
+      }) as unknown as EntityManager;
+    await expect(Migration.run(failWith(code), async () => false)).rejects.toMatchObject({ code });
+    await expect(Migration.run(failWith('23503'), async () => false)).resolves.toBeUndefined();
   });
 });
