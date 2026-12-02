@@ -83,7 +83,10 @@ export interface SendVersionReviewEmailPayload {
     | 'released'
     | 'overridden'
     | 'rereview_requested'
-    | 'approvals_reset';
+    | 'approvals_reset'
+    | 'approvals_reset_commit'
+    | 'approvals_reset_pull'
+    | 'merged_unapproved';
   /** The comment, note or reason with mentions written as @Name; null when there is none. */
   note: string | null;
   appName: string;
@@ -93,6 +96,8 @@ export interface SendVersionReviewEmailPayload {
   reviewId: string;
   reviewTitle: string;
   versionName: string;
+  /** The git branch the reviewed version is on; the link opens the app there. Absent off git. */
+  branchName?: string | null;
 }
 
 export interface SendUserBannedEmailPayload {
