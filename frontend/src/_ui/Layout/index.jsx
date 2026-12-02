@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { isEmpty } from 'lodash';
 
 import { cn } from '@/lib/utils';
 import useRouter from '@/_hooks/use-router';
@@ -10,7 +11,7 @@ import { getPrivateRoute } from '@/_helpers/routes';
 import useGlobalDatasourceUnsavedChanges from '@/_hooks/useGlobalDatasourceUnsavedChanges';
 import './styles.scss';
 import { useLicenseStore } from '@/_stores/licenseStore';
-import { isGitSyncLicenseInvalid } from '@/_helpers/gitSyncLicense';
+import { shouldInitializeBranchStore } from '@/_helpers/gitSyncLicense';
 import { shallow } from 'zustand/shallow';
 import { retrieveWhiteLabelLogo, fetchWhiteLabelDetails } from '@white-label/whiteLabelling';
 import '../../_styles/left-sidebar.scss';
@@ -101,13 +102,12 @@ function Layout({
     // In every one of these the workspace must be frozen and the user prompted to turn git off — which
     // needs the branch store (orgGitConfig / isGitSyncConfigured) loaded to detect a connected provider.
     // isGitSyncLicenseInvalid covers all three; gitSync truthy is the normal licensed path.
-    if (featureAccess?.gitSync || isGitSyncLicenseInvalid(featureAccess)) {
-      const currentSession = authenticationService?.currentSessionValue;
-      const isAdminOrBuilder = currentSession?.admin || currentSession?.user_permissions?.is_builder;
-      const workspaceId = currentSession?.current_organization_id;
-      if (workspaceId && isAdminOrBuilder) {
-        useWorkspaceBranchesStore.getState().actions.initialize(workspaceId);
-      }
+    // An empty featureAccess means the license hasn't loaded; deciding now would wrongly skip initialization.
+    if (isEmpty(featureAccess)) return;
+
+    const currentSession = authenticationService?.currentSessionValue;
+    if (shouldInitializeBranchStore(featureAccess, currentSession)) {
+      useWorkspaceBranchesStore.getState().actions.initialize(currentSession.current_organization_id);
     }
   }, [featureAccess]);
 

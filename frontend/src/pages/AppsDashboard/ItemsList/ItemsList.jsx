@@ -42,7 +42,7 @@ const EMPTY_ITEMS = [];
 // While loading, the real column header stays and the rows and footer become skeletons.
 export default function ItemsList({ appType }) {
   // Same params as `index.tsx` and the grid, so this reads their cache entry rather than sending another request.
-  const { data, isLoading } = useRootAppsQuery(appType);
+  const { data, isPending: isLoading } = useRootAppsQuery(appType);
   const searchQuery = useSearchStore((state) => state.debouncedSearchQuery);
   const isSearching = searchQuery.trim() !== '';
   const responseItems = data?.items ?? EMPTY_ITEMS;

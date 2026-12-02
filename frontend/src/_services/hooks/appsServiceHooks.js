@@ -13,6 +13,7 @@ import {
 import { getWorkspaceId } from '@/_helpers/utils';
 import { useAppsStore } from '@/_stores/appsStore';
 import { getActiveBranchId } from '@/_helpers/active-branch';
+import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { appsService } from '@/_services/apps.service';
 import { authenticationService } from '@/_services/authentication.service';
 
@@ -50,8 +51,9 @@ export const appsV2QueryOptions = ({
   searchQuery = '',
   pageNo = 1,
   pageSize = 50,
+  branchId = getActiveBranchId(),
 }) => {
-  const queryParams = { appType, branchId: getActiveBranchId(), pageSize, pageNo, folderId, searchQuery };
+  const queryParams = { appType, branchId, pageSize, pageNo, folderId, searchQuery };
 
   return queryOptions({
     queryKey: ['appsV2', queryParams],
@@ -63,8 +65,13 @@ export const appsV2QueryOptions = ({
 
 // A folder's apps loaded page by page, for the list view's expanded folders.
 // The `'infinite'` suffix keeps it apart from a `useQuery` entry with the same params; the prefix keeps `appsV2` invalidation covering it.
-export const appsV2InfiniteQueryOptions = ({ appType = 'front-end', folderId, pageSize = 20 }) => {
-  const queryParams = { appType, branchId: getActiveBranchId(), pageSize, folderId };
+export const appsV2InfiniteQueryOptions = ({
+  appType = 'front-end',
+  folderId,
+  pageSize = 20,
+  branchId = getActiveBranchId(),
+}) => {
+  const queryParams = { appType, branchId, pageSize, folderId };
 
   return infiniteQueryOptions({
     queryKey: ['appsV2', queryParams, 'infinite'],
@@ -76,27 +83,25 @@ export const appsV2InfiniteQueryOptions = ({ appType = 'front-end', folderId, pa
 };
 
 export function useFetchAppsV2(params) {
-  return useQuery(appsV2QueryOptions(params));
+  const branchId = useWorkspaceBranchesStore((state) => state.activeBranchId);
+  return useQuery(appsV2QueryOptions({ ...params, branchId }));
 }
 
-export function useFetchAppsLimit(options) {
-  return useQuery({
+const limitQueryTransformedData = (raw) => raw?.appsCount;
+
+export const appsLimitQueryOptions = () =>
+  queryOptions({
     queryKey: ['appsLimit'],
     queryFn: appsService.getAppsLimit,
-    enabled: options?.enabled ?? true,
+    select: limitQueryTransformedData,
   });
-}
 
-const workflowLimitSelect = (raw) => raw?.appsCount;
-
-export function useFetchWorkflowLimit(limitType, options) {
-  return useQuery({
+export const workflowLimitQueryOptions = (limitType) =>
+  queryOptions({
     queryKey: ['workflowLimit', limitType],
     queryFn: () => appsService.getWorkflowLimit(limitType),
-    select: workflowLimitSelect,
-    enabled: options?.enabled ?? true,
+    select: limitQueryTransformedData,
   });
-}
 
 export function useCloneApp() {
   const navigate = useNavigate();

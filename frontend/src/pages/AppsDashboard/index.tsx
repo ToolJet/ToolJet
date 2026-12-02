@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { toast } from 'react-hot-toast';
+import { useQuery } from '@tanstack/react-query';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { getWorkspaceId } from '@/_helpers/utils';
@@ -9,7 +10,7 @@ import { authenticationService } from '@/_services/authentication.service';
 
 import { useAppsStore } from '@/_stores/appsStore';
 import { useSearchStore } from '@/_stores/searchStore';
-import { useFetchAppsLimit, useFetchWorkflowLimit } from '@/_services/hooks/appsServiceHooks';
+import { appsLimitQueryOptions } from '@/_services/hooks/appsServiceHooks';
 import { useIsWorkspaceBranchLocked } from '@/pages/AppsDashboard/hooks/useIsWorkspaceBranchLocked';
 import { useRootAppsQuery } from '@/pages/AppsDashboard/hooks/useRootAppsQuery';
 import { useAiOnboarding } from '@/pages/AppsDashboard/hooks/useAiOnboarding';
@@ -50,16 +51,11 @@ export default function AppsDashboard({ appType }: IAppsDashboardProps) {
 
   useHeaderSearchConfig({ placeholder: searchPlaceholderByAppType[appType] });
 
-  const { data: appsLimit } = useFetchAppsLimit({ enabled: appType === 'front-end' });
-
-  const { data: workflowInstanceLevelLimit, isSuccess: isInstanceLimitFetchedSuccessfully } = useFetchWorkflowLimit(
-    'instance',
-    { enabled: appType === 'workflow' }
-  );
-  const { data: workflowWorkspaceLevelLimit, isSuccess: isWorkspaceLimitFetchedSuccessfully } = useFetchWorkflowLimit(
-    'workspace',
-    { enabled: appType === 'workflow' }
-  );
+  const { data: appsLimit } = useQuery({
+    ...appsLimitQueryOptions(),
+    enabled: appType === 'front-end',
+    staleTime: Infinity,
+  });
 
   const { isBranchLocked } = useIsWorkspaceBranchLocked();
 
@@ -74,7 +70,7 @@ export default function AppsDashboard({ appType }: IAppsDashboardProps) {
   const [searchParams, setSearchParams] = useSearchParams();
 
   // Approvals/Executions don't show the workflow list.
-  const { data: rootApps, isLoading: isRootAppsLoading } = useRootAppsQuery(appType, { enabled: !isWorkflowSubTab });
+  const { data: rootApps, isPending: isRootAppsLoading } = useRootAppsQuery(appType, { enabled: !isWorkflowSubTab });
 
   // A new search or app type starts from the first page.
   useEffect(() => {
@@ -148,6 +144,7 @@ export default function AppsDashboard({ appType }: IAppsDashboardProps) {
     }
   }, [appType, navigate, isWorkflowSubTab]);
 
+  // `isPending` (not `isLoading`) also covers the query waiting on the branch to resolve.
   // Loading keeps the tabs and skeleton up instead of flashing the empty state; an active search shows "No matches" instead.
   const hasItems = isWorkflowSubTab || isRootAppsLoading || searchQuery.trim() !== '' || (rootApps?.total ?? 0) > 0;
 

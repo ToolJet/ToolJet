@@ -148,7 +148,7 @@ const renderPinnedEntry = (appType: TAppType) => (entry: PinnedEntry) =>
 // Pinned means a pinned folder, a pinned stray app, or a folder holding a pinned app; each shows only there.
 function GridViewData({ appType }: { appType: TAppType }) {
   // Same params as `index.tsx`, so this reads its cache entry rather than sending a second request.
-  const { data, isLoading } = useRootAppsQuery(appType);
+  const { data, isPending: isLoading } = useRootAppsQuery(appType);
   const searchQuery: string = useSearchStore((state) => state.debouncedSearchQuery);
 
   const rootItems = data?.items;

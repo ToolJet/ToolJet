@@ -5,6 +5,7 @@ import { getCoreRowModel, useReactTable } from '@tanstack/react-table';
 import { useVirtualizer } from '@tanstack/react-virtual';
 
 import { useSearchStore } from '@/_stores/searchStore';
+import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { appsV2InfiniteQueryOptions } from '@/_services/hooks/appsServiceHooks';
 import { FOLDER_PAGE_SIZE } from '@/pages/AppsDashboard/helper';
 import { isAppItem } from '@/pages/AppsDashboard/items';
@@ -32,8 +33,9 @@ export default function FolderChildren({ folder, appType }) {
   // `depth` 1 marks apps inside a folder; memoized so the table options stay stable between renders.
   const tableMeta = useMemo(() => ({ depth: 1, appType }), [appType]);
   const searchQuery = useSearchStore((state) => state.debouncedSearchQuery);
+  const branchId = useWorkspaceBranchesStore((state) => state.activeBranchId);
   const folderQuery = useInfiniteQuery(
-    appsV2InfiniteQueryOptions({ appType, folderId: folder.id, searchQuery, pageSize: FOLDER_PAGE_SIZE })
+    appsV2InfiniteQueryOptions({ appType, folderId: folder.id, searchQuery, pageSize: FOLDER_PAGE_SIZE, branchId })
   );
   const { data, hasNextPage, fetchNextPage, refetch } = folderQuery;
   const { rowSelection, onRowSelectionChange, enableRowSelection } = useSharedRowSelection();

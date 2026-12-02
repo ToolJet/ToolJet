@@ -2,9 +2,12 @@ import { useQuery, type UseQueryOptions } from '@tanstack/react-query';
 
 import { useAppsStore } from '@/_stores/appsStore';
 import { useSearchStore } from '@/_stores/searchStore';
+import { useIsBranchReady } from '@/_hooks/useIsBranchReady';
+import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { appsV2QueryOptions as untypedAppsV2QueryOptions } from '@/_services/hooks/appsServiceHooks';
 
 import { ROOT_PAGE_SIZE, type TAppType } from '../helper';
+import type { IWorkspaceBranchesStore } from '@/_stores/types/workspaceBranchesStore';
 import type { ListResponse } from '../dummyData/types';
 
 interface AppsV2Params {
@@ -13,6 +16,7 @@ interface AppsV2Params {
   searchQuery?: string;
   pageNo?: number;
   pageSize?: number;
+  branchId?: string | null;
 }
 
 /** The rejection shape of `handleResponse`. */
@@ -31,11 +35,14 @@ export const appsV2QueryOptions = untypedAppsV2QueryOptions as (
 export function useRootAppsQueryOptions(appType: TAppType) {
   const currentPage = useAppsStore((state) => state.currentPage);
   const searchQuery: string = useSearchStore((state) => state.debouncedSearchQuery);
+  const branchId = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => state.activeBranchId);
 
-  return appsV2QueryOptions({ appType, pageNo: currentPage, pageSize: ROOT_PAGE_SIZE, searchQuery });
+  return appsV2QueryOptions({ appType, pageNo: currentPage, pageSize: ROOT_PAGE_SIZE, searchQuery, branchId });
 }
 
 // `index.tsx` and `GridView` both call this with the same params, so they share one cache entry and one request.
 export function useRootAppsQuery(appType: TAppType, { enabled = true }: { enabled?: boolean } = {}) {
-  return useQuery({ ...useRootAppsQueryOptions(appType), enabled });
+  const isBranchReady = useIsBranchReady();
+
+  return useQuery({ ...useRootAppsQueryOptions(appType), enabled: enabled && isBranchReady });
 }

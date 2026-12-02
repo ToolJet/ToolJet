@@ -4,6 +4,7 @@ import { capitalize } from 'lodash';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { handleHttpErrorMessages } from '@/_helpers/utils';
+import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { folderService } from '@/_services/folder.service';
 import { authenticationService } from '@/_services/authentication.service';
 import { useAppsStore } from '@/_stores/appsStore';
@@ -24,9 +25,11 @@ const selectFolders = (raw) => {
 
 export function useFetchFolders(queryParams) {
   const { appSearchQuery = '', appType = 'front-end' } = queryParams;
+  // Part of the key so a branch switch refetches; the request itself reads the branch via appendBranchParam.
+  const branchId = useWorkspaceBranchesStore((state) => state.activeBranchId);
 
   return useQuery({
-    queryKey: ['folders', { appSearchQuery, appType }],
+    queryKey: ['folders', { appSearchQuery, appType, branchId }],
     queryFn: () => folderService.getAll(appSearchQuery, appType),
     select: selectFolders,
     // staleTime: Infinity,
