@@ -170,9 +170,8 @@ export default class LicenseBase {
     // non-flexible plans - which would silently turn MFA on for every pre-existing license.
     this._isMfaEnabled = (this._features as any)?.mfa === true;
     this._isCustomDomains = this.getFeatureValue('customDomains');
-    // Strict opt-in, like mfa: licenses issued before Storage existed have no `features.storage`
-    // key, and getFeatureValue() would turn Storage on for all of them (including Cloud custom licenses).
-    this._isStorage = (this._features as any)?.storage === true;
+    // ponytail: on for any active license unless it sets `features.storage: false`; strict opt-in comes later.
+    this._isStorage = this.getFeatureValue('storage');
     this._isEnvMapping = this.getFeatureValue('workspaceEnv');
     this._aiPlan = (licenseData?.ai as any)?.plan || 'credits';
   }
