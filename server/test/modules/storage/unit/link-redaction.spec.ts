@@ -1,6 +1,6 @@
 import { InternalServerErrorException, NotFoundException } from '@nestjs/common';
 import { AllExceptionsFilter } from '@modules/app/filters/all-exceptions-filter';
-import { isUntracedRequestUrl, sanitizeOAuthRequest, sanitizeOAuthUrl } from '@otel/sanitize';
+import { sanitizeOAuthRequest, sanitizeOAuthUrl } from '@otel/sanitize';
 
 const token = 'Q2xhdWRlIHdhcyBoZXJlIGFuZCBsZWZ0IGEgdG9rZW4x';
 const sig = 'a'.repeat(64);
@@ -33,30 +33,6 @@ describe('request log redaction for storage links', () => {
 
     expect(JSON.stringify([publicReq, signedReq])).not.toMatch(new RegExp(`${token}|${sig}`));
     expect(signedReq).toMatchObject({ params: { objectId: 'x' }, query: { exp: '1', sig: '[REDACTED]' } });
-  });
-
-  it('keeps storage links out of HTTP traces, whatever the case, and still traces other routes', () => {
-    expect({
-      public: isUntracedRequestUrl(`/api/storage/public/${token}`),
-      signed: isUntracedRequestUrl(`/api/storage/signed/x?exp=1&sig=${sig}`),
-      publicMixedCase: isUntracedRequestUrl(`/API/Storage/PUBLIC/${token}`),
-      signedMixedCase: isUntracedRequestUrl(`/Api/STORAGE/Signed/x?exp=1&sig=${sig}`),
-      health: isUntracedRequestUrl('/api/health'),
-      mcpOauth: isUntracedRequestUrl('/api/mcp-oauth/token'),
-      download: isUntracedRequestUrl('/api/storage/objects/x/content'),
-      settings: isUntracedRequestUrl('/api/storage/settings'),
-      missing: isUntracedRequestUrl(undefined),
-    }).toEqual({
-      public: true,
-      signed: true,
-      publicMixedCase: true,
-      signedMixedCase: true,
-      health: true,
-      mcpOauth: true,
-      download: false,
-      settings: false,
-      missing: false,
-    });
   });
 
   describe('exception logs', () => {

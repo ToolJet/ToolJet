@@ -15,15 +15,6 @@ export function sanitizeTraceObject(value: any): any {
 /** A public file link carries its credential in the path: `/api/storage/public/<token>`. */
 const STORAGE_PUBLIC_LINK = /(\/storage\/public\/)[^/?#]+/i;
 
-/** Storage file links carry their credential in the URL (path token or `sig`), so they get no HTTP span at all. */
-const STORAGE_LINK_ROUTE = /\/api\/storage\/(?:public|signed)\//i;
-
-/** Incoming requests HTTP tracing skips: health checks, OAuth flows and storage file links. */
-export function isUntracedRequestUrl(url: unknown): boolean {
-  if (typeof url !== 'string') return false;
-  return url.includes('/api/health') || url.includes('/api/mcp-oauth/') || STORAGE_LINK_ROUTE.test(url);
-}
-
 /** Remove authorization parameters and browser interaction handles from HTTP telemetry. */
 export function sanitizeOAuthUrl(value: unknown): unknown {
   if (typeof value !== 'string' || !value) return value;

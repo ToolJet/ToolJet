@@ -1,4 +1,4 @@
-import { isUntracedRequestUrl, sanitizeTraceObject as sanitizeObject } from './sanitize';
+import { sanitizeTraceObject as sanitizeObject } from './sanitize';
 import { CompositePropagator, W3CTraceContextPropagator, W3CBaggagePropagator } from '@opentelemetry/core';
 import { getWorkspaceLabel, getWorkspaceNameLabel } from './org-plan-cache';
 import {
@@ -82,7 +82,10 @@ function createSDK(): NodeSDK {
     instrumentations: [
       new RuntimeNodeInstrumentation({ monitoringPrecision: 5000 }),
       new HttpInstrumentation({
-        ignoreIncomingRequestHook: (request: any) => isUntracedRequestUrl(request.url),
+        ignoreIncomingRequestHook: (request: any) => {
+          const url = request.url || '';
+          return url.includes('/api/health') || url.includes('/api/mcp-oauth/');
+        },
       }),
       new ExpressInstrumentation({
         requestHook: (span: Span, { request }) => {
