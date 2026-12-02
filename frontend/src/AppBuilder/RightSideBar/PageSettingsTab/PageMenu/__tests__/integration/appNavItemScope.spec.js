@@ -126,6 +126,64 @@ describe('changeAppNavItemScope', () => {
     expect(saves.map((save) => save.diff.type)).toEqual(['all_apps']);
   });
 
+  // The first save is held, then fails, after two more switches have queued behind it.
+  const failFirstSaveLate = () => {
+    let release;
+    const held = new Promise((resolve) => (release = resolve));
+    server.use(
+      http.put(
+        PAGES_URL,
+        async ({ request }) => {
+          saves.push(await request.json());
+          await held;
+          return HttpResponse.json({ message: 'nope' }, { status: 500 });
+        },
+        { once: true }
+      )
+    );
+    return release;
+  };
+
+  test('an earlier failed save does not undo a later switch back to the same scope', async () => {
+    seedApp([singleApp({ type: 'all_apps' })]);
+    const release = failFirstSaveLate();
+
+    state().changeAppNavItemScope('nav-app', 'app'); // fails, late
+    state().changeAppNavItemScope('nav-app', 'all_apps');
+    state().changeAppNavItemScope('nav-app', 'app');
+    release();
+    await settle();
+
+    expect(saves.map((save) => save.diff.type)).toEqual(['app', 'all_apps', 'app']);
+    expect(navItem().type).toBe('app');
+  });
+
+  test('the same holds in the other direction', async () => {
+    seedApp();
+    const release = failFirstSaveLate();
+
+    state().changeAppNavItemScope('nav-app', 'all_apps'); // fails, late
+    state().changeAppNavItemScope('nav-app', 'app');
+    state().changeAppNavItemScope('nav-app', 'all_apps');
+    release();
+    await settle();
+
+    expect(saves.map((save) => save.diff.type)).toEqual(['all_apps', 'app', 'all_apps']);
+    expect(navItem().type).toBe('all_apps');
+  });
+
+  test('puts the item back on the last saved scope when the newest save fails', async () => {
+    seedApp();
+    state().changeAppNavItemScope('nav-app', 'all_apps'); // succeeds
+    await settle();
+    server.use(http.put(PAGES_URL, () => HttpResponse.json({ message: 'nope' }, { status: 500 }), { once: true }));
+
+    state().changeAppNavItemScope('nav-app', 'app'); // fails
+    await settle();
+
+    expect(navItem().type).toBe('all_apps');
+  });
+
   test('refuses a second All released apps item and saves nothing', async () => {
     seedApp([singleApp(), { id: 'nav-all', name: 'All Apps', handle: 'all-apps', type: 'all_apps', components: {} }]);
 

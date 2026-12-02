@@ -18,7 +18,7 @@ import { ToolTip } from '@/_components';
 import Skip from '@/_ui/Icon/solidIcons/Skip';
 import { generateCypressDataCy } from '@/modules/common/helpers/cypressHelpers.js';
 import { RIGHT_SIDE_BAR_TAB } from '@/AppBuilder/RightSideBar/rightSidebarConstants';
-import { ALL_APPS_ITEM_NAME } from '@/AppBuilder/AppCanvas/PageMenu/allAppsNavItems';
+import { ALL_APPS_ITEM_NAME } from '@/AppBuilder/_helpers/allAppsNavItems';
 
 export const PAGE_TYPES = {
   default: '',

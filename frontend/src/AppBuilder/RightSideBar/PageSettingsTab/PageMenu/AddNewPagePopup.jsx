@@ -27,7 +27,7 @@ import {
   SINGLE_APP_TYPE,
   referencesAppContext,
   toAppContext,
-} from '@/AppBuilder/AppCanvas/PageMenu/allAppsNavItems';
+} from '@/AppBuilder/_helpers/allAppsNavItems';
 import { Button } from '@/components/ui/Button/Button';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import PanelHeader from '@/AppBuilder/Shared/Panel/PanelHeader';

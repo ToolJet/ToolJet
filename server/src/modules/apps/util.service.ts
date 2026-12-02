@@ -33,7 +33,7 @@ import { MODULES } from '@modules/app/constants/modules';
 import { componentTypes } from './services/widget-config';
 import { dropNewContainerDefaults } from '@tooljet/widget-definitions';
 import { cloneDeep, isArray, isPlainObject, merge, mergeWith } from 'lodash';
-import { UserAppsPermissions, UserWorkflowPermissions } from '@modules/ability/types';
+import { UserAppsPermissions, UserPermissions, UserWorkflowPermissions } from '@modules/ability/types';
 import { AbilityService } from '@modules/ability/interfaces/IService';
 import { IAppsUtilService } from './interfaces/IUtilService';
 import { AppVersionUpdateDto } from '@dto/app-version-update.dto';
@@ -888,7 +888,9 @@ export class AppsUtilService implements IAppsUtilService {
     type: string,
     isGetAll: boolean,
     branchId?: string,
-    context?: string
+    context?: string,
+    // A caller that already built the user's permissions passes them, so they are not built twice.
+    userPermission?: UserPermissions
   ): Promise<AppBase[]> {
     const qb = await this.buildViewableAppsQuery(
       user,
@@ -897,7 +899,8 @@ export class AppsUtilService implements IAppsUtilService {
       isGetAll,
       branchId,
       this.appRepository.manager,
-      context
+      context,
+      userPermission
     );
     if (isGetAll) return qb.getMany();
     const apps = await qb
@@ -969,13 +972,16 @@ export class AppsUtilService implements IAppsUtilService {
     isGetAll: boolean,
     branchId: string | undefined,
     manager: EntityManager,
-    context?: string
+    context?: string,
+    prebuiltPermission?: UserPermissions
   ) {
     const resourceType = PERMISSION_RESOURCE_BY_APP_TYPE[type] ?? DEFAULT_PERMISSION_RESOURCE;
-    const userPermission = await this.abilityService.resourceActionsPermission(user, {
-      resources: [{ resource: resourceType }, { resource: MODULES.FOLDER }],
-      organizationId: user.organizationId,
-    });
+    const userPermission =
+      prebuiltPermission ??
+      (await this.abilityService.resourceActionsPermission(user, {
+        resources: [{ resource: resourceType }, { resource: MODULES.FOLDER }],
+        organizationId: user.organizationId,
+      }));
     // INNER JOIN enforces branch scope; skip EE NOT EXISTS predicate (~600x subplan cost)
     const willInnerJoinOnBranch = !!branchId;
     const qb = this.viewableAppsQueryUsingPermissions(

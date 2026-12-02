@@ -12,15 +12,20 @@ import {
   createFolder,
   addAppToFolder,
   findEntityOrFail,
+  updateEntity,
 } from 'test-helper';
 import { App } from 'src/entities/app.entity';
 import { GroupPermissions } from 'src/entities/group_permissions.entity';
+import { GranularPermissions } from '@entities/granular_permissions.entity';
+import { AppsGroupPermissions } from '@entities/apps_group_permissions.entity';
+import { ResourceType } from '@modules/group-permissions/constants';
 
 /** @group platform */
 describe('AppsController', () => {
   let app: INestApplication;
   let admin: { workspaceId: string; cookie: string };
   let endUser: { workspaceId: string; cookie: string };
+  let builder: { workspaceId: string; cookie: string };
 
   const released = async (name: string, user: any): Promise<App> => {
     const application = await createApplication(app, { name, user }, false);
@@ -35,6 +40,7 @@ describe('AppsController', () => {
     const adminData = await createUser(app, { email: 'menu-admin@tooljet.io', groups: ['all_users', 'admin'] });
     const organization = adminData.organization;
     await createUser(app, { email: 'menu-end-user@tooljet.io', groups: ['end-user'], organization });
+    await createUser(app, { email: 'menu-builder@tooljet.io', groups: ['all_users', 'builder'], organization });
     const otherWorkspace = await createUser(app, { email: 'menu-other@tooljet.io', groups: ['all_users', 'admin'] });
 
     // Granted to end users: two released apps (one in a folder) and one draft.
@@ -60,6 +66,22 @@ describe('AppsController', () => {
 
     admin = { workspaceId: organization.id, cookie: (await login(app, 'menu-admin@tooljet.io')).tokenCookie };
     endUser = { workspaceId: organization.id, cookie: (await login(app, 'menu-end-user@tooljet.io')).tokenCookie };
+    builder = { workspaceId: organization.id, cookie: (await login(app, 'menu-builder@tooljet.io')).tokenCookie };
+
+    // Builders can edit every app, but released-app access is a separate environment grant.
+    // Turn it off so this builder can open the apps in the editor but not as released apps.
+    const builderGroup = await findEntityOrFail(GroupPermissions, {
+      name: 'builder',
+      organizationId: organization.id,
+    } as any);
+    const builderApps = await findEntityOrFail(GranularPermissions, {
+      groupId: builderGroup.id,
+      type: ResourceType.APP,
+    } as any);
+    const builderAppsPermission = await findEntityOrFail(AppsGroupPermissions, {
+      granularPermissionId: builderApps.id,
+    } as any);
+    await updateEntity(AppsGroupPermissions, builderAppsPermission.id, { canAccessReleased: false });
   });
 
   afterEach(() => {
@@ -105,6 +127,12 @@ describe('AppsController', () => {
         'Beta',
         'Restricted',
       ]);
+    });
+
+    it('should leave out apps a builder can edit but cannot open as released apps', async () => {
+      const response = await getMenuApps(builder).expect(200);
+
+      expect(response.body).toEqual({ apps: [] });
     });
   });
 });

@@ -4,7 +4,9 @@ import { shallow } from 'zustand/shallow';
 import useStore from '@/AppBuilder/_stores/store';
 import { authenticationService } from '@/_services';
 import { fetchMenuApps } from './menuAppsRequest';
-import { ALL_APPS_TYPE, evaluateAllAppsHidden, expandAllAppsNavItems } from './allAppsNavItems';
+import { ALL_APPS_TYPE, evaluateAllAppsHidden, expandAllAppsNavItems } from '@/AppBuilder/_helpers/allAppsNavItems';
+
+const NO_PAGES = [];
 
 const isSignedIn = () => !!authenticationService.currentSessionValue?.current_user?.id;
 
@@ -14,13 +16,17 @@ const isSignedIn = () => !!authenticationService.currentSessionValue?.current_us
  * user to check access for.
  */
 export const useMenuPages = (moduleId = 'canvas') => {
-  const pages = useStore((state) => state.modules.canvas.pages, shallow);
+  const pages = useStore((state) => state.modules[moduleId]?.pages ?? NO_PAGES, shallow);
   const hasAllAppsItem = pages.some((page) => page?.type === ALL_APPS_TYPE);
   const currentAppId = useStore((state) => state.appStore.modules[moduleId]?.app?.appId);
   const currentMode = useStore((state) => state.modeStore.modules[moduleId]?.currentMode);
-  const exposedValues = useStore((state) => state.resolvedStore.modules[moduleId]?.exposedValues);
-  const componentIds = useStore((state) => state.modules[moduleId]?.componentNameIdMapping);
-  const queryIds = useStore((state) => state.modules[moduleId]?.queryNameIdMapping);
+  // Only an "All apps" item's hide expression reads these. Without one, subscribing would
+  // re-render the menu on every component value change (each keystroke in an input).
+  const exposedValues = useStore((state) =>
+    hasAllAppsItem ? state.resolvedStore.modules[moduleId]?.exposedValues : null
+  );
+  const componentIds = useStore((state) => (hasAllAppsItem ? state.modules[moduleId]?.componentNameIdMapping : null));
+  const queryIds = useStore((state) => (hasAllAppsItem ? state.modules[moduleId]?.queryNameIdMapping : null));
   const [menuApps, setMenuApps] = useState([]);
   const loggedErrors = useRef(new Set());
 
