@@ -4,7 +4,7 @@ import { shallow } from 'zustand/shallow';
 import useStore from '@/AppBuilder/_stores/store';
 import { authenticationService } from '@/_services';
 import { fetchMenuApps } from './menuAppsRequest';
-import { ALL_APPS_TYPE, evaluateAllAppsHidden, expandAllAppsNavItems } from './allAppsNavItems';
+import { ALL_APPS_TYPE, evaluateAllAppsHidden, expandAllAppsNavItems } from '@/AppBuilder/_helpers/allAppsNavItems';
 
 const NO_PAGES = [];
 

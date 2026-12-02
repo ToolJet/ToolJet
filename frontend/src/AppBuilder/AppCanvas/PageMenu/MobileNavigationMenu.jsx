@@ -3,7 +3,7 @@ import React, { useMemo } from 'react';
 import { DarkModeToggle } from '@/_components/DarkModeToggle';
 import useStore from '@/AppBuilder/_stores/store';
 import { useMenuPages } from './useMenuPages';
-import { buildMenuTree } from './allAppsNavItems';
+import { buildMenuTree } from '@/AppBuilder/_helpers/allAppsNavItems';
 import { buildTree } from '@/_ui/SortableTree';
 import TablerIcon from '@/_ui/Icon/TablerIcon';
 

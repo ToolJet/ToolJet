@@ -8,7 +8,7 @@ import _ from 'lodash';
 import { decimalToHex } from '@/AppBuilder/AppCanvas/appCanvasConstants';
 import { RIGHT_SIDE_BAR_TAB } from '@/AppBuilder/RightSideBar/rightSidebarConstants';
 import { isLinkedAppValid } from '../utils';
-import { ALL_APPS_TYPE, canSwitchAppNavItemScope } from '@/AppBuilder/AppCanvas/PageMenu/allAppsNavItems';
+import { ALL_APPS_TYPE, canSwitchAppNavItemScope } from '@/AppBuilder/_helpers/allAppsNavItems';
 import moment from 'moment';
 
 const createUpdateObject = (appId, versionId, pageId, diff, operation = 'update', type = 'pages') => ({
@@ -735,10 +735,11 @@ export const createPageMenuSlice = (set, get) => {
       // server already limited them to released apps this viewer can open.
       if (page?.isGeneratedAppLink && page?.targetSlug) {
         const appUrl = `${getHostURL()}/applications/${page.targetSlug}`;
-        if (page.openIn === 'same_tab') {
-          window.location.href = appUrl;
-        } else {
+        // Same rule as a single-app link below: a new tab only when asked for.
+        if (page.openIn === 'new_tab') {
           window.open(appUrl, '_blank');
+        } else {
+          window.location.href = appUrl;
         }
         return true;
       }
