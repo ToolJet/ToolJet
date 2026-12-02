@@ -107,9 +107,9 @@ export const copyComponents = ({ isCut = false, isCloning = false, componentIds 
   useStore.getState().setLastCanvasClickPosition(null);
   if (isCloning) {
     const parentId = allComponents[selectedComponents[0]?.id]?.component?.parent ?? undefined;
+    toast.success('Component cloned successfully');
     if (componentIds) return pasteComponents(parentId, newComponentObj);
     debouncedPasteComponents(parentId, newComponentObj);
-    toast.success('Component cloned successfully');
   } else if (isCut) {
     navigator.clipboard.writeText(JSON.stringify(newComponentObj));
     const cutIds = withoutCodePageRoots(

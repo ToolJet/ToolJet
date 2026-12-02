@@ -1,4 +1,4 @@
-import { COMPONENT_TARGET_SELECTOR } from '@/AppBuilder/AppCanvas/componentTargeting';
+import { COMPONENT_TARGET_SELECTOR, isContextMenuMouseDown } from '@/AppBuilder/AppCanvas/componentTargeting';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import useStore from '@/AppBuilder/_stores/store';
 import { componentMenuTarget, isComponentMenuTargetValid } from './componentMenuActions';
@@ -58,10 +58,7 @@ export const useComponentContextMenu = ({ enabled, moduleId = 'canvas', canvasRe
         onContextMenuCapture: (event) => open(event, resolveComponentMenuElement(event.target)),
         onMouseDownCapture: (event) => {
           // Stop Moveable/Selecto's mousedown path without suppressing native editing.
-          if (
-            (event.button === 2 || (event.button === 0 && event.ctrlKey)) &&
-            resolveComponentMenuElement(event.target)
-          ) {
+          if (isContextMenuMouseDown(event) && resolveComponentMenuElement(event.target)) {
             event.stopPropagation();
           }
         },

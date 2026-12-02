@@ -1,12 +1,12 @@
 import React, { useEffect, useRef } from 'react';
-import { Copy, LockKeyhole, PencilRuler, SquareDashedMousePointer, Trash, Waypoints } from 'lucide-react';
+import { Copy, LockKeyhole, PencilRuler, SquareDashedMousePointer, SquarePen, Trash, Waypoints } from 'lucide-react';
 import useStore from '@/AppBuilder/_stores/store';
 import { copyComponents } from '@/AppBuilder/AppCanvas/copyPasteWidgetsUtils';
 import { goToModule } from '@/AppBuilder/RightSideBar/Inspector/Utils';
 import { isComponentMenuTargetValid } from './componentMenuActions';
 import './componentContextMenu.scss';
 
-export default function ComponentMenu({ target, onClose }) {
+export default function ComponentMenu({ target, onClose, onRename }) {
   const root = useRef(null);
   const valid = useStore((state) => isComponentMenuTargetValid(state, target));
   const component = useStore((state) =>
@@ -66,6 +66,8 @@ export default function ComponentMenu({ target, onClose }) {
       Waypoints,
       () => act((s) => s.setEntityToViewDependencies({ kind: 'component', id: target.componentId })),
     ],
+    // Rename edits the Inspector's name field, so only the ellipsis entry supplies it.
+    ...(onRename ? [['rename', 'Rename', SquarePen, () => act(onRename), frozen]] : []),
     [
       'duplicate',
       'Duplicate',

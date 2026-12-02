@@ -1,4 +1,4 @@
-import { COMPONENT_TARGET_SELECTOR, resolveCanvasComponentElement } from './componentTargeting';
+import { COMPONENT_TARGET_SELECTOR, isContextMenuMouseDown, resolveCanvasComponentElement } from './componentTargeting';
 import React, { useCallback, useEffect, useRef } from 'react';
 import useStore from '@/AppBuilder/_stores/store';
 import Selecto from 'react-selecto';
@@ -116,7 +116,7 @@ const EditorSelecto = () => {
 
   const handleDragCondition = useCallback(
     (e) => {
-      if (e.inputEvent.button === 2 || (e.inputEvent.button === 0 && e.inputEvent.ctrlKey)) return false;
+      if (isContextMenuMouseDown(e.inputEvent)) return false;
       // Clear browser selection on drag
       const selection = window.getSelection();
       if (selection) {

@@ -18,8 +18,8 @@ const scenario = defineAppBuilderScenario({
   capabilities: { observers: true, media: { matches: false } },
 });
 
-// Break this catches: the ellipsis retains Rename or lacks the navigation actions needed by both menu entry points.
-test('CMENU-01 component options include Properties and Dependencies without Rename', async () => {
+// Break this catches: the ellipsis loses Rename or lacks the navigation actions needed by both menu entry points.
+test('CMENU-01 component options include Properties, Dependencies and Rename', async () => {
   const session = new AppBuilderTestSession({ scenario });
   seedApp({ c1: componentDefinition('c1', 'text1', 'Text', { text: { value: 'Hello' } }) });
   await session.store.act('setSelectedComponents', ['c1']);
@@ -35,11 +35,11 @@ test('CMENU-01 component options include Properties and Dependencies without Ren
   await session.user.click(screen.getByRole('button', { name: 'Component options' }));
   expect(screen.getByRole('menuitem', { name: 'Open properties' })).toBeVisible();
   expect(screen.getByRole('menuitem', { name: 'View dependencies' })).toBeVisible();
-  expect(screen.queryByText('Rename')).not.toBeInTheDocument();
   expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
     'Open properties',
     'Open inspector',
     'View dependencies',
+    'Rename',
     'Duplicate',
     'Component permission',
     'Delete',

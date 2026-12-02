@@ -671,6 +671,7 @@ export const Inspector = ({
                               key={`${menuTarget.componentId}:${menuTarget.pageId}:${menuTarget.versionId}`}
                               target={menuTarget}
                               onClose={closeHeaderActionsMenu}
+                              onRename={() => setTimeout(setInputFocus, 0)}
                             />
                           )}
                         </Popover.Body>
