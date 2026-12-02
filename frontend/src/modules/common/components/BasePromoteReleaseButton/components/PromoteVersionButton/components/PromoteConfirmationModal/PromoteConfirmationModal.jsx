@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Modal from 'react-bootstrap/Modal';
 import { capitalize } from 'lodash';
 import { useTranslation } from 'react-i18next';
@@ -28,7 +28,6 @@ const PromoteConfirmationModal = React.memo(({ data, onClose, editingVersion }) 
   const { moduleId } = useModuleContext();
   const [promotingEnvironment, setPromotingEnvironment] = useState(false);
   const [missingTables, setMissingTables] = useState(null);
-  // The modules the app embeds, which move with it (each with the tables it reads), and the ones that stop it.
   const [modulesToPromote, setModulesToPromote] = useState([]);
   const [blockedModules, setBlockedModules] = useState([]);
   const cycles = useMemo(
@@ -36,8 +35,8 @@ const PromoteConfirmationModal = React.memo(({ data, onClose, editingVersion }) 
     [modulesToPromote, missingTables]
   );
   const [tablePromoteError, setTablePromoteError] = useState(null);
-  // The panel buttons promote tables or modules on their own, without the app.
-  const [promotingTables, setPromotingTables] = useState(false);
+  // Which panel button ('tables' or 'modules') is promoting on its own, without the app.
+  const [promotingOnly, setPromotingOnly] = useState(null);
   // Tables and modules this dialog already promoted, so a failed app step says they are in the target without the app.
   const [promotedTables, setPromotedTables] = useState(null);
   const [promotedModules, setPromotedModules] = useState(false);
@@ -78,21 +77,23 @@ const PromoteConfirmationModal = React.memo(({ data, onClose, editingVersion }) 
 
   // Ask what the promote takes along (the tables the next environment is missing, and the modules the app embeds)
   // as the dialog opens, so it offers "Promote tables and app" from the start instead of after a failed first
-  // click. Asked again after a step fails: what already moved is gone from the answer.
-  const loadPromotePlan = useCallback(
-    () =>
-      appId && versionIdToPromote
-        ? appVersionService
-            .getMissingTablesForPromote(appId, versionIdToPromote)
-            .then((response) => {
-              setMissingTables(response?.tables?.length ? response.tables : null);
-              setModulesToPromote(response?.modules ?? []);
-              setBlockedModules(response?.blocked_modules ?? []);
-            })
-            .catch(() => undefined) // The promote itself still checks and reports what is missing.
-        : Promise.resolve(),
-    [appId, versionIdToPromote]
-  );
+  // click. Refetched after a step fails: what already moved is gone from the answer.
+  const latestPlanKey = useRef(null);
+  latestPlanKey.current = `${appId}:${versionIdToPromote}`;
+  const loadPromotePlan = useCallback(() => {
+    if (!appId || !versionIdToPromote) return Promise.resolve();
+    const requestKey = `${appId}:${versionIdToPromote}`;
+    return appVersionService
+      .getMissingTablesForPromote(appId, versionIdToPromote)
+      .then((response) => {
+        // A slower answer for a version the dialog has moved off must not replace the current one's plan.
+        if (requestKey !== latestPlanKey.current) return;
+        setMissingTables(response?.tables?.length ? response.tables : null);
+        setModulesToPromote(response?.modules ?? []);
+        setBlockedModules(response?.blocked_modules ?? []);
+      })
+      .catch(() => undefined); // The promote itself still checks and reports what is missing.
+  }, [appId, versionIdToPromote]);
 
   useEffect(() => {
     if (!data) return;
@@ -102,7 +103,7 @@ const PromoteConfirmationModal = React.memo(({ data, onClose, editingVersion }) 
   // A full-screen view opened from this dialog needs the focus and the Escape key.
   const overlayOpen = useStore((state) => state.isEditorOverlayOpen);
 
-  const busy = promotingEnvironment || promotingTables;
+  const busy = promotingEnvironment || promotingOnly !== null;
 
   const handleClose = useCallback(() => {
     if (busy) return;
@@ -202,9 +203,8 @@ const PromoteConfirmationModal = React.memo(({ data, onClose, editingVersion }) 
     );
   };
 
-  // Promotes just these, without the app, then asks again: what moved is gone from the list.
-  const promoteOnly = async (plan) => {
-    setPromotingTables(true);
+  const promoteOnly = async (panel, plan) => {
+    setPromotingOnly(panel);
     setTablePromoteError(null);
     const failed = await promoteWithAppOneUp(
       { promoteTable: tooljetDatabaseService.promoteTable, promoteVersion: appVersionService.promoteEnvironment },
@@ -214,14 +214,15 @@ const PromoteConfirmationModal = React.memo(({ data, onClose, editingVersion }) 
     );
     await loadPromotePlan();
     if (failed) setTablePromoteError(failed);
-    setPromotingTables(false);
+    setPromotingOnly(null);
   };
 
-  const handlePromoteTables = () => promoteOnly({ modules: [], tables: missingTables ?? [] });
-  const handlePromoteModules = () => promoteOnly({ modules: modulesToPromote, tables: [] });
+  const handlePromoteTables = () => promoteOnly('tables', { modules: [], tables: missingTables ?? [] });
+  const handlePromoteModules = () => promoteOnly('modules', { modules: modulesToPromote, tables: [] });
 
   const handlePromoteTablesAndApp = async () => {
     setPromotingEnvironment(true);
+    setPromoteError(null);
     setTablePromoteError(null);
     const failed = await promoteWithAppOneUp(
       { promoteTable: tooljetDatabaseService.promoteTable, promoteVersion: appVersionService.promoteEnvironment },
@@ -236,7 +237,7 @@ const PromoteConfirmationModal = React.memo(({ data, onClose, editingVersion }) 
       return;
     }
     setPromotedTables([
-      ...modulesToPromote.flatMap((module) => [module.name, ...module.tables.map((table) => table.name)]),
+      ...modulesToPromote.flatMap((module) => [module.name, ...(module.tables ?? []).map((table) => table.name)]),
       ...(missingTables ?? []).map((table) => table.name),
     ]);
     setPromotedModules(modulesToPromote.length > 0);
@@ -259,7 +260,7 @@ const PromoteConfirmationModal = React.memo(({ data, onClose, editingVersion }) 
   const promotesTables = missingTables?.length > 0 || modulesToPromote.some((module) => module.tables?.length);
   const promotesWithApp = promotesModules || promotesTables;
   const promoteLabel = (() => {
-    // Short enough for the footer to keep it beside Cancel; the panels above say which tables move too.
+    // Kept short so the footer fits it beside Cancel.
     if (promotesModules) return 'Promote modules & app';
     if (promotesTables) return 'Promote tables and app';
     return promoteError ? 'Try again' : 'Promote';
@@ -352,7 +353,12 @@ const PromoteConfirmationModal = React.memo(({ data, onClose, editingVersion }) 
                 : `${blockedModules.length} modules can't be promoted`}
             </div>
             {blockedModules.map((module) => (
-              <div className="promote-missing-tables__error" key={module.name}>
+              <div
+                className="promote-missing-tables__error"
+                key={module.name}
+                data-cy={`promote-blocked-module-${module.name}`}
+              >
+                <div className="promote-missing-tables__name">{module.name}</div>
                 {module.reason}
               </div>
             ))}
@@ -390,7 +396,7 @@ const PromoteConfirmationModal = React.memo(({ data, onClose, editingVersion }) 
               size="sm"
               className="promote-missing-tables__action"
               onClick={handlePromoteModules}
-              isLoading={promotingTables}
+              isLoading={promotingOnly === 'modules'}
               disabled={busy || cycles.length > 0}
               data-cy="promote-modules-button"
             >
@@ -444,7 +450,7 @@ const PromoteConfirmationModal = React.memo(({ data, onClose, editingVersion }) 
               size="sm"
               className="promote-missing-tables__action"
               onClick={handlePromoteTables}
-              isLoading={promotingTables}
+              isLoading={promotingOnly === 'tables'}
               disabled={busy || cycles.length > 0}
               data-cy="promote-tables-button"
             >

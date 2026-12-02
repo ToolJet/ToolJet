@@ -21,12 +21,13 @@ export const missingTablesHelp = (tables) => {
 // promoted before the rest, so promoting them one by one can only fail.
 export const tableCycles = (tables) => {
   const cycles = new Map();
-  for (const table of tables) {
+  const unique = [...new Map(tables.map((table) => [table.id, table])).values()];
+  for (const table of unique) {
     if (!table.cycle_with?.length) continue;
     const ids = new Set([table.id, ...table.cycle_with]);
     cycles.set(
       [...ids].sort().join(),
-      tables.filter((listed) => ids.has(listed.id)).map((listed) => listed.name)
+      unique.filter((listed) => ids.has(listed.id)).map((listed) => listed.name)
     );
   }
   return [...cycles.values()];
@@ -49,9 +50,7 @@ export const promoteTablesOneUp = async (promoteTable, organizationId, tables, s
   return null;
 };
 
-// Promotes what the app takes along, one environment up from the source: each module (its tables first, then the
-// module itself), then the app's own tables. A table a module and the app both read is promoted once. Resolves with
-// the name of the first thing that failed and why, or null when all went through.
+// A table a module and the app both read is promoted once. Resolves with the first failure, or null.
 export const promoteWithAppOneUp = async (
   { promoteTable, promoteVersion },
   organizationId,
@@ -73,7 +72,7 @@ export const promoteWithAppOneUp = async (
     );
 
   for (const module of plan.modules) {
-    const failedTable = await promoteTablesOnce(module.tables);
+    const failedTable = await promoteTablesOnce(module.tables ?? []);
     if (failedTable) return failedTable;
     const result = await promoteVersion(module.id, module.version_id, sourceEnvironmentId).catch((error) => ({
       error,

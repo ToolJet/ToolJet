@@ -93,6 +93,12 @@ describe('tableCycles', () => {
     ).toEqual([]);
     expect(tableCycles([])).toEqual([]);
   });
+
+  it('names a table once when it is listed twice', () => {
+    const a = { id: 't-1', name: 'a', cycle_with: ['t-2'] };
+    const b = { id: 't-2', name: 'b', cycle_with: ['t-1'] };
+    expect(tableCycles([a, b, a, b])).toEqual([['a', 'b']]);
+  });
 });
 
 describe('missingTablesHelp', () => {

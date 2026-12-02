@@ -2708,20 +2708,18 @@ export class TooljetDbTableOperationsService {
       relation: InternalTableRelation;
       physicalName: string;
       tenantSchema: string;
-      target: FkSpec;
+      target?: FkSpec;
+      /** Replay of a key whose recorded parent was dropped: the key is already found, not resolved from `target`. */
+      constraintName?: string;
     },
     connectionManagers: Record<string, EntityManager>,
     migration: InternalTableMigration | null
   ) {
     const { internalTable, relation, physicalName, tenantSchema, target } = normalized;
     const { appManager, tjdbManager } = connectionManagers;
-    const constraintName = await this.resolveFkConstraintName(
-      organizationId,
-      tenantSchema,
-      relation,
-      target,
-      appManager
-    );
+    const constraintName =
+      normalized.constraintName ??
+      (await this.resolveFkConstraintName(organizationId, tenantSchema, relation, target, appManager));
 
     const tjdbQueryRunner = tjdbManager?.queryRunner || tjdbManager.connection.createQueryRunner();
 
@@ -3403,16 +3401,15 @@ export class TooljetDbTableOperationsService {
         const columnName = column.column_name;
         const newColumnName = column?.new_column_name;
         const columnUuid = uuidBefore(columnName);
-        const keyToDelete = request.foreign_key_id_to_delete
-          ? await this.fkSpecFromResultingSchema(
+        const foreignKeyIdToDelete = request.foreign_key_id_to_delete
+          ? await this.constraintNameToRemove(
               priorSchema,
               request.foreign_key_id_to_delete,
               organizationId,
+              tenantSchema,
+              targetRelation,
               appManager
             )
-          : null;
-        const foreignKeyIdToDelete = keyToDelete
-          ? await this.resolveFkConstraintName(organizationId, tenantSchema, targetRelation, keyToDelete, appManager)
           : undefined;
         await this.applyEditColumn(
           { organizationId, column, columnName, newColumnName, columnUuid, foreignKeyIdToDelete },
@@ -3471,8 +3468,30 @@ export class TooljetDbTableOperationsService {
         );
         const targetInternalTable =
           targetRelation.internalTable ?? (await this.targetInternalTable(targetRelation, appManager));
-        if (!target && !foreign_keys.length) return;
         if (!target) {
+          const constraintName = await this.constraintNameToRemove(
+            priorSchema,
+            request.foreign_key_id,
+            organizationId,
+            tenantSchema,
+            targetRelation,
+            appManager
+          );
+          if (constraintName) {
+            await this.applyDeleteForeignKey(
+              organizationId,
+              {
+                internalTable: targetInternalTable,
+                relation: targetRelation,
+                physicalName,
+                tenantSchema,
+                constraintName,
+              },
+              connectionManagers,
+              null
+            );
+          }
+          if (!foreign_keys.length) return;
           await this.applyCreateForeignKey(
             organizationId,
             {
@@ -3512,18 +3531,20 @@ export class TooljetDbTableOperationsService {
         return;
       }
       case 'delete_foreign_key': {
-        const target = await this.fkSpecFromResultingSchema(
+        const constraintName = await this.constraintNameToRemove(
           priorSchema,
           request.foreign_key_id,
           organizationId,
+          tenantSchema,
+          targetRelation,
           appManager
         );
-        if (!target) return;
+        if (!constraintName) return;
         const targetInternalTable =
           targetRelation.internalTable ?? (await this.targetInternalTable(targetRelation, appManager));
         await this.applyDeleteForeignKey(
           organizationId,
-          { internalTable: targetInternalTable, relation: targetRelation, physicalName, tenantSchema, target },
+          { internalTable: targetInternalTable, relation: targetRelation, physicalName, tenantSchema, constraintName },
           connectionManagers,
           null
         );
@@ -3594,11 +3615,45 @@ export class TooljetDbTableOperationsService {
   }
 
   /**
+   * The constraint on `targetRelation` that a replayed removal step removes, or `null` when there is
+   * nothing to remove. A live parent resolves like any key. A dropped parent cannot be resolved by
+   * identity: replay skipped creating that key, but raw SQL may have bound one on the same columns
+   * to a table that took the dropped one's identity or name. So the key is found by its columns on
+   * the target, whatever table it points at: one match is removed, none is a no-op, more than one
+   * fails rather than guessing.
+   */
+  private async constraintNameToRemove(
+    schema: TableSchemaSnapshot | null,
+    foreignKeyId: string,
+    organizationId: string,
+    tenantSchema: string,
+    targetRelation: InternalTableRelation,
+    appManager: EntityManager
+  ): Promise<string | null> {
+    const spec = await this.fkSpecFromResultingSchema(schema, foreignKeyId, organizationId, appManager);
+    if (spec) return this.resolveFkConstraintName(organizationId, tenantSchema, targetRelation, spec, appManager);
+
+    const recorded = schema.foreign_keys.find((candidate) => candidate.name === foreignKeyId);
+    const keysOnTarget = await fetchForeignKeys(this.tooljetDbManager, tenantSchema, targetRelation.id);
+    const matches = keysOnTarget.filter(
+      (fk) =>
+        sameOrderedColumnList(fk.column_names, recorded.column_names) &&
+        sameOrderedColumnList(fk.referenced_column_names, recorded.referenced_column_names)
+    );
+    if (matches.length > 1) {
+      throw new BadRequestException(
+        `Cannot tell which foreign key on columns (${recorded.column_names.join(', ')}) to remove: ${matches.length} keys match and the table it pointed at was dropped`
+      );
+    }
+    return matches[0]?.name ?? null;
+  }
+
+  /**
    * Rebuilds an FkSpec for a foreign key named `foreignKeyId` from a migration's own recorded
    * resulting_schema rather than introspecting a live relation - the physical constraint this name
    * pointed to on the source relation may not exist anymore by the time this replays.
    * `null` when the parent was dropped, since replay never created that key (see
-   * `fkSpecsFromRecordedMigration`).
+   * `fkSpecsFromRecordedMigration`); removal steps then go through `constraintNameToRemove`.
    */
   private async fkSpecFromResultingSchema(
     schema: TableSchemaSnapshot | null,
@@ -3609,8 +3664,7 @@ export class TooljetDbTableOperationsService {
     const fk = schema?.foreign_keys.find((candidate) => candidate.name === foreignKeyId);
     if (!fk) throw new NotFoundException(`Foreign key "${foreignKeyId}" not found in migration history`);
 
-    // Dropped parents included: this only needs the parent's identity, and resolveLogicalIds would
-    // leave a dropped one out and turn a readable history into a 500.
+    // Dropped parents included: a dropped one yields null below, an unknown id is a 500.
     const referencedInternalTable = (
       await this.relationResolverService.resolveForeignKeyParents(organizationId, [fk.referenced_table], appManager)
     ).get(fk.referenced_table);

@@ -1,5 +1,7 @@
 import { VersionService } from '@modules/versions/service';
 import { APP_TYPES } from '@modules/apps/constants';
+import { App } from '@entities/app.entity';
+import { User } from '@entities/user.entity';
 
 jest.mock('@helpers/database.helper', () => ({
   ...jest.requireActual('@helpers/database.helper'),
@@ -7,6 +9,11 @@ jest.mock('@helpers/database.helper', () => ({
 }));
 
 const mockFindOne = jest.fn();
+
+type MissingTablesService = Pick<VersionService, 'missingTablesForPromote'> & {
+  versionsUtilService: { findTablesMissingInEnvironment: jest.Mock };
+  modulesToPromoteWithApp: jest.Mock;
+};
 
 const DEV = { id: 'env-dev', priority: 1 };
 const STAGING = { id: 'env-staging', name: 'staging', priority: 2 };
@@ -18,11 +25,13 @@ const table = (id: string, name: string) => ({
   cycleWith: [],
 });
 
-// The promote dialog asks, before anything moves, what promoting an app takes along: the tables the app reads, and
-// the modules it embeds with the tables those modules read. A module that cannot move stops the promote there.
 describe('VersionService.missingTablesForPromote', () => {
-  const app = { id: 'app-1', type: APP_TYPES.FRONT_END, appVersions: [{ id: 'v-app', currentEnvironmentId: DEV.id }] };
-  const user = { id: 'u-1', organizationId: 'org-1' };
+  const app = {
+    id: 'app-1',
+    type: APP_TYPES.FRONT_END,
+    appVersions: [{ id: 'v-app', currentEnvironmentId: DEV.id }],
+  } as App;
+  const user = { id: 'u-1', organizationId: 'org-1' } as User;
   const module1 = {
     appId: 'm-1',
     name: 'invoice-module',
@@ -31,20 +40,19 @@ describe('VersionService.missingTablesForPromote', () => {
     currentEnvironmentId: DEV.id,
   };
 
-  const build = (modules: { promotable: unknown[]; blocked: unknown[] } | Error) => {
+  const build = (modules: { promotable: unknown[]; blocked: unknown[] }) => {
     mockFindOne
       .mockReset()
       .mockImplementation(async (_entity: unknown, options: { where: { id?: string } }) =>
         options.where.id ? DEV : STAGING
       );
-    const service = Object.create(VersionService.prototype) as any;
+    const service = Object.create(VersionService.prototype) as unknown as MissingTablesService;
     service.versionsUtilService = {
       findTablesMissingInEnvironment: jest.fn(async (appId: string) => ({
         promotable: appId === 'app-1' ? [table('t-app', 'expenses')] : [table('t-mod', 'invoices')],
       })),
     };
-    service.modulesToPromoteWithApp =
-      modules instanceof Error ? jest.fn().mockRejectedValue(modules) : jest.fn().mockResolvedValue(modules);
+    service.modulesToPromoteWithApp = jest.fn().mockResolvedValue(modules);
     return service;
   };
 
@@ -72,16 +80,9 @@ describe('VersionService.missingTablesForPromote', () => {
     expect(result.blocked_modules).toEqual(blocked);
   });
 
-  it('still lists the tables when the modules cannot be looked up', async () => {
-    const result = await build(new Error('resolver down')).missingTablesForPromote(app, user);
-    expect(result.tables).toMatchObject([{ id: 't-app', name: 'expenses' }]);
-    expect(result.modules).toEqual([]);
-    expect(result.blocked_modules).toEqual([]);
-  });
-
   it('has no modules to promote in the community edition', async () => {
     const service = build({ promotable: [module1], blocked: [] });
-    delete service.modulesToPromoteWithApp;
+    delete (service as Partial<MissingTablesService>).modulesToPromoteWithApp;
     const result = await service.missingTablesForPromote(app, user);
     expect(result.modules).toEqual([]);
     expect(result.blocked_modules).toEqual([]);

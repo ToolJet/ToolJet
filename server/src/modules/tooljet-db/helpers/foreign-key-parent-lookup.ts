@@ -13,8 +13,8 @@ export interface ForeignKeyParent {
  * Keyed by the id the snapshot holds: a relation id, or - for a table that has no relation yet - the
  * table's own id.
  *
- * Includes dropped (soft-deleted) tables, flagged `deleted`: the key was bound to that table, and
- * saying it was dropped beats saying nothing resolves. An id the workspace does not own is omitted,
+ * Includes dropped (soft-deleted) tables, flagged `deleted`: the key was bound to that table, so
+ * callers can tell a dropped parent from one that never existed. An id the workspace does not own is omitted,
  * never passed through.
  */
 export async function findForeignKeyParents(

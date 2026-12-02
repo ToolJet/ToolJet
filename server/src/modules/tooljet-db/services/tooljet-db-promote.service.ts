@@ -134,7 +134,7 @@ export async function findUnpromotedReferences(
       manager
     ));
   const { relationIds, coRelationIds, tableNames } = referencedTablesOf(missing);
-  // A dropped parent is not promotable and is left out here: replay names it when it fails.
+  // A dropped parent is not promotable and is left out here: replay skips a key to it; raw SQL that uses it fails with its name.
   const parents = [...(await findForeignKeyParents(manager, organizationId, relationIds)).values()].filter(
     (parent) => !parent.deleted
   );

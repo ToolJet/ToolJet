@@ -1,5 +1,5 @@
 import { App } from '@entities/app.entity';
-import { BadRequestException, Injectable, Logger, NotAcceptableException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotAcceptableException, NotFoundException } from '@nestjs/common';
 import { APP_TYPES } from '@modules/apps/constants';
 import { VersionRepository } from './repository';
 import { AppVersion, AppVersionStatus, AppVersionType } from '@entities/app_version.entity';
@@ -41,8 +41,6 @@ import { Inject, Optional } from '@nestjs/common';
 import { CodeModeSourceService } from '@modules/code-mode-source/service';
 import { draftVersionName } from './helpers/draft-version-name.helper';
 import { camelizeEditingVersion } from './helpers/camelize-editing-version.helper';
-
-const logger = new Logger('VersionService');
 
 @Injectable()
 export class VersionService implements IVersionService {
@@ -538,6 +536,7 @@ export class VersionService implements IVersionService {
     _app: App,
     _user: User,
     _versionId: string,
+    _targetEnvironmentName: string,
     _targetPriority: number,
     _manager: EntityManager
   ): Promise<{ promotable: ModuleToPromote[]; blocked: BlockedModule[] }> {
@@ -573,14 +572,21 @@ export class VersionService implements IVersionService {
           ).promotable
         );
 
-      // Without the modules the dialog still lists the tables; the promote itself checks the modules again.
-      let found: { promotable: ModuleToPromote[]; blocked: BlockedModule[] } = { promotable: [], blocked: [] };
-      try {
-        found = await this.modulesToPromoteWithApp(app, user, version.id, nextEnvironment.priority, manager);
-      } catch (error) {
-        logger.warn(`Could not look up the modules to promote with ${app.id}: ${error?.message ?? error}`);
-      }
-      const modules = [];
+      const found = await this.modulesToPromoteWithApp(
+        app,
+        user,
+        version.id,
+        nextEnvironment.name,
+        nextEnvironment.priority,
+        manager
+      );
+      const modules: {
+        id: string;
+        name: string;
+        version_id: string;
+        version_name: string;
+        tables: ReturnType<typeof promotableTablesPayload>;
+      }[] = [];
       for (const module of found.promotable) {
         modules.push({
           id: module.appId,
