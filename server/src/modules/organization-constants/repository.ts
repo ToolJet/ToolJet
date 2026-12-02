@@ -44,6 +44,18 @@ export class OrganizationConstantRepository extends Repository<OrganizationConst
     });
   }
 
+  // The user's pinned constant ids of one type in this workspace, in pin order.
+  async findPinnedIds(userId: string, organizationId: string, type: OrganizationConstantType): Promise<string[]> {
+    const rows: { id: string }[] = await this.query(
+      `SELECT c.id FROM pinned_constants p
+       JOIN organization_constants c ON c.id = p.organization_constant_id
+       WHERE p.user_id = $1 AND c.organization_id = $2 AND c.type = $3
+       ORDER BY p.position, p.id`,
+      [userId, organizationId, type]
+    );
+    return rows.map((row) => row.id);
+  }
+
   async findOneByIdAndOrganizationId(constantId: string, organizationId: string) {
     return this.findOne({
       where: { id: constantId, organizationId },

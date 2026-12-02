@@ -61,6 +61,13 @@ export class ConstantListItemDto {
   @Expose()
   @Type(() => ConstantListItemActionsDto)
   actions: ConstantListItemActionsDto;
+
+  @Expose()
+  pinned: boolean;
+
+  // Index in the pinned group (database pins, then this device's `.env` pins); null when not pinned.
+  @Expose({ name: 'pin_position' })
+  pinPosition: number | null;
 }
 
 @Exclude()
@@ -70,6 +77,10 @@ export class ConstantCountsDto {
 
   @Expose()
   globals: number;
+
+  // Pinned rows of the active type, after search and source filters.
+  @Expose()
+  pinned: number;
 }
 
 @Exclude()

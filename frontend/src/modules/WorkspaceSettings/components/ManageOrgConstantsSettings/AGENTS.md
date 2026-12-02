@@ -6,7 +6,7 @@ The Workspace Constants page (route `/workspace-constants`): lists, creates, edi
 
 - **Constant Type**: `Global` or `Secret` (a tab). A Global and a Secret can share a name.
 - **Constant Source**: `workspace` (database row) or `env` (server environment variable, read-only). Shown as Workspace and `.env`. Not an Environment (dev/staging/prod).
-- **Pinned Constant**: a row held at the top of its tab; kept in the store only. The pin button after the name pins and unpins; the row menu holds only Delete.
+- **Pinned Constant**: a row held at the top of its tab. Workspace constants are pinned per user on the server; `.env` constants have no row there, so their pins live on this device (`localStorage`). The pin button after the name pins and unpins; the row menu holds only Delete.
 
 ## Key files
 
@@ -18,14 +18,16 @@ The Workspace Constants page (route `/workspace-constants`): lists, creates, edi
 | `components/` | Table, controls (filter, sort), footer, selection bar, row menu, delete dialog, empty state, pin reorder. |
 | `frontend/src/_ui/Header/HeaderEnvironmentSelect.tsx` | Binds the Rocket `EnvironmentSwitcher` to the header: a pill right of the search. The page fills it through `useHeaderEnvironmentSelect` (`_hooks/`, store `_stores/headerEnvironmentStore.ts`) and it is removed when the page unmounts. |
 | `components/ConstantModal/` | Create and edit modal. `useConstantForm.ts` holds the form rules. |
-| `helpers/` | `pinOrder.ts` (pin slots), `pageWindow.ts`, `constants.ts` (masks, tooltip text), `errors.ts`, `constantType.ts`, `constantReference.ts`, `highlightMatch.ts`. |
+| `helpers/` | `pinOrder.ts` (pin slots), `localPins.ts` (this device's `.env` pins), `pageWindow.ts`, `constants.ts` (masks, tooltip text), `errors.ts`, `constantType.ts`, `constantReference.ts`, `highlightMatch.ts`. |
 | `frontend/src/_services/organization_constants_v2.service.ts` | v2 requests; types in `_services/types/organizationConstantsV2.types.ts`. |
 
 ## Invariants
 
 - The URL is the source of truth for environment, tab, sort and source. On a plain visit the view saved in `sessionStorage` (per workspace) is copied into the URL once; after that only the URL is read. Page and search live in the store.
 - The page reads the store only; it does not call the list service itself. `fetchList` aborts the previous request, so a stale response never overwrites a newer one.
-- Pins live in memory (`pins` in the store) and reset on reload. They cover the loaded page only, and reordering is off while a search or a source filter is active.
+- Pins come from the list response: the server returns pinned rows first (`pinned`, `pin_position`) and the store rebuilds `pins[tab]` from them on every fetch. Workspace pins go through `POST /pins`, `PUT /pins/order` and `DELETE /pins/:id`; `.env` pins are kept in `localStorage` per user and workspace (`tj:constants-pins:<user>:<workspace>`) and sent as `local_pins` on every list call. A pin is the same in every Environment.
+- Pin order: workspace pins, then `.env` pins. A drag stays inside its own group (`movePin` clamps it). `movePin` applies at once and saves after; on failure it refetches and rethrows. The page toasts pin failures.
+- Pins cover the loaded page only for ordering; reordering is off while a search or a source filter is active. A new pin lands where the active sort puts it.
 - A Secret's value is never in the client. The list and detail APIs return `null` for it; the table shows a fixed mask and the edit field shows the mask as a placeholder, so the only Secret text the client holds is what the user types.
 - The list is paged by the server (50 per page). `.env` rows are read-only: no edit, and they are never sent to bulk delete (they can still be selected to pin).
 - Creating a constant opens the modal on the open tab's type and, once saved, switches to the tab of the type created.

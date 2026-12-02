@@ -56,6 +56,8 @@ export interface ConstantListItemPayload {
   owner: ConstantUserRef | null;
   modified_by: ConstantUserRef | null;
   actions: { edit: boolean; delete: boolean };
+  pinned: boolean;
+  pin_position: number | null;
 }
 
 export interface ConstantListPayload {
@@ -63,7 +65,7 @@ export interface ConstantListPayload {
   page: number;
   page_size: number;
   total: number;
-  counts: { secrets: number; globals: number };
+  counts: { secrets: number; globals: number; pinned: number };
 }
 
 export interface ConstantDetailPayload {

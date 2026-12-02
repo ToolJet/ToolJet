@@ -5,6 +5,7 @@ import { KeyRound, Lock } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/Rocket';
 import { appEnvironmentService } from '@/_services/app_environment.service';
 import { orgConstantsV2Service } from '@/_services/organization_constants_v2.service';
+import { authenticationService } from '@/_services/authentication.service';
 import { getWorkspaceId } from '@/_helpers/utils';
 import { isMultiEnvLicenseInvalid } from '@/_helpers/multiEnvLicense';
 import { useLicenseStore } from '@/_stores/licenseStore';
@@ -116,9 +117,15 @@ const ManageOrgConstantsSettings = () => {
     if (showEnv && environments && env && !environments.some((e) => e.id === env)) setEnv(null);
   }, [showEnv, environments, env, setEnv]);
 
+  // Whose device holds the `.env` pins: they have no database row, so only this browser knows them.
+  const pinScope = useMemo(
+    () => ({ userId: authenticationService.currentSessionValue?.current_user?.id, workspaceId: getWorkspaceId() }),
+    []
+  );
+
   const loadList = useCallback(
-    () => fetchList({ environmentId, type: tab, sort, source }),
-    [fetchList, environmentId, tab, sort, source]
+    () => fetchList({ environmentId, type: tab, sort, source, pinScope }),
+    [fetchList, environmentId, tab, sort, source, pinScope]
   );
 
   useEffect(() => {
@@ -192,8 +199,11 @@ const ManageOrgConstantsSettings = () => {
     return result;
   };
 
-  const pin = (ids) => pinConstants(tab, ids, sort);
-  const unpin = (ids) => unpinConstants(tab, ids);
+  // A failed save leaves the pins as the server has them; the user is told and can retry.
+  const reportPinFailure = () => toast.error('Could not update pinned constants. Please try again.');
+  const pin = (ids) => pinConstants(tab, ids, sort).catch(reportPinFailure);
+  const unpin = (ids) => unpinConstants(tab, ids).catch(reportPinFailure);
+  const reorderPin = (id, toIndex) => movePin(tab, id, toIndex).catch(reportPinFailure);
 
   const selectedItems = items.filter((item) => rowSelection[item.id]);
   const selectedIds = selectedItems.map((item) => item.id);
@@ -243,7 +253,7 @@ const ManageOrgConstantsSettings = () => {
                 onSelectionChange={setRowSelection}
                 onPin={pin}
                 onUnpin={unpin}
-                onMovePin={(id, toIndex) => movePin(tab, id, toIndex)}
+                onMovePin={reorderPin}
                 onEdit={openEdit}
                 onDelete={handleDelete}
                 onCreate={() => setCreating(true)}

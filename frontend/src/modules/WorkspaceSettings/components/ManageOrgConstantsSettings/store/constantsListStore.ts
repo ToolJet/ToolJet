@@ -9,6 +9,7 @@ import type {
 } from '@/_stores/types/constantsListStore';
 import { orgConstantsV2Service } from '@/_services/organization_constants_v2.service';
 import { ConstantTypes, type ConstantType } from '../helpers/constantType';
+import { isEnvConstantId, readLocalPins, writeLocalPins } from '../helpers/localPins';
 import { insertPins, movePinnedId } from '../helpers/pinOrder';
 
 export const ITEMS_PER_PAGE = 50;
@@ -20,8 +21,8 @@ const initialState: ConstantsListStoreState = {
   root: { items: [], meta: null, status: 'idle' },
   // TanStack RowSelectionState keyed by constant id.
   rowSelection: {},
-  // Ordered constant ids per tab type. In memory only, so pins are lost on reload; keep every read and write behind
-  // the pin actions so storage can back them later.
+  // Pinned ids on the loaded page per tab type, in list order: workspace pins (saved on the server), then `.env` pins
+  // (saved on this device). Rebuilt from every list response, so the server and the device stay the source of truth.
   pins: { [ConstantTypes.Secret]: [], [ConstantTypes.Global]: [] },
 };
 
@@ -78,35 +79,74 @@ const createConstantsListStore: ConstantsListStoreCreator = (set, get) => {
       });
     },
 
-    // Pins only what is on the loaded page (a pin needs its row to find its slot), so ordering is per page.
-    pinConstants: (type, ids, sort) => {
-      const { items } = get().root;
-      set((state) => {
-        state.pins[type] = insertPins(state.pins[type], items, ids, sort);
-      });
+    // Workspace constants are pinned on the server; `.env` ones have no row there, so they stay on this device.
+    pinConstants: async (type, ids, sort) => {
+      const workspaceIds = ids.filter((id) => !isEnvConstantId(id));
+      const envIds = ids.filter(isEnvConstantId);
+      if (workspaceIds.length) await orgConstantsV2Service.pin({ type, constantIds: workspaceIds, sort });
+      if (envIds.length && lastListParams) {
+        const { pinScope } = lastListParams;
+        const local = readLocalPins(pinScope);
+        // Pins only what is on the loaded page (a pin needs its row to find its slot).
+        local[type] = insertPins(local[type], get().root.items, envIds, sort);
+        writeLocalPins(pinScope, local);
+      }
+      await refetch();
     },
 
-    unpinConstants: (type, ids) => {
-      const removed = new Set(ids);
-      set((state) => {
-        state.pins[type] = state.pins[type].filter((id) => !removed.has(id));
-      });
+    unpinConstants: async (type, ids) => {
+      await Promise.all(ids.filter((id) => !isEnvConstantId(id)).map((id) => orgConstantsV2Service.unpin(id)));
+      const removed = new Set(ids.filter(isEnvConstantId));
+      if (removed.size && lastListParams) {
+        const { pinScope } = lastListParams;
+        const local = readLocalPins(pinScope);
+        local[type] = local[type].filter((id) => !removed.has(id));
+        writeLocalPins(pinScope, local);
+      }
+      await refetch();
     },
 
-    // `toIndex` counts among the pins on the loaded page.
-    movePin: (type, id, toIndex) => {
+    // Applies at once so the drag feels instant, then saves. `toIndex` counts among the pins on the loaded page, and a
+    // pin stays inside its own group: workspace pins above `.env` pins.
+    movePin: async (type, id, toIndex) => {
+      const current = get().pins[type];
+      const workspaceCount = current.filter((pinId) => !isEnvConstantId(pinId)).length;
+      const isEnv = isEnvConstantId(id);
+      const [first, last] = isEnv ? [workspaceCount, current.length - 1] : [0, workspaceCount - 1];
       const loadedIds = get().root.items.map((item) => item.id);
+      const next = movePinnedId(current, loadedIds, id, Math.min(Math.max(toIndex, first), last));
       set((state) => {
-        state.pins[type] = movePinnedId(state.pins[type], loadedIds, id, toIndex);
+        state.pins[type] = next;
       });
+
+      try {
+        if (isEnv) {
+          if (!lastListParams) return;
+          const { pinScope } = lastListParams;
+          const local = readLocalPins(pinScope);
+          const moved = next.filter(isEnvConstantId).filter((pinId) => local[type].includes(pinId));
+          // Local pins that are not on this page keep their slots.
+          let slot = 0;
+          local[type] = local[type].map((pinId) => (moved.includes(pinId) ? moved[slot++] : pinId));
+          writeLocalPins(pinScope, local);
+        } else {
+          await orgConstantsV2Service.reorderPins({
+            type,
+            constantIds: next.filter((pinId) => !isEnvConstantId(pinId)),
+          });
+        }
+      } catch (error) {
+        await refetch();
+        throw error;
+      }
     },
 
-    fetchList: async ({ environmentId, type, sort, source }) => {
+    fetchList: async ({ environmentId, type, sort, source, pinScope }) => {
       // Aborting the previous request guarantees a stale response never overwrites a newer one.
       listRequest?.abort();
       const controller = new AbortController();
       listRequest = controller;
-      lastListParams = { environmentId, type, sort, source };
+      lastListParams = { environmentId, type, sort, source, pinScope };
 
       set((state) => {
         state.root.status = 'loading';
@@ -115,7 +155,16 @@ const createConstantsListStore: ConstantsListStoreCreator = (set, get) => {
       try {
         const { page, searchKey } = get().query;
         const { items, ...meta } = await orgConstantsV2Service.list(
-          { environmentId, type, sort, source, search: searchKey, page, perPage: ITEMS_PER_PAGE },
+          {
+            environmentId,
+            type,
+            sort,
+            source,
+            search: searchKey,
+            page,
+            perPage: ITEMS_PER_PAGE,
+            localPins: readLocalPins(pinScope)[type],
+          },
           { signal: controller.signal }
         );
         if (controller.signal.aborted) return;
@@ -126,10 +175,11 @@ const createConstantsListStore: ConstantsListStoreCreator = (set, get) => {
             state.query.page = lastPage;
             state.rowSelection = {};
           });
-          return get().fetchList({ environmentId, type, sort, source });
+          return get().fetchList({ environmentId, type, sort, source, pinScope });
         }
         set((state) => {
           state.root = { items, meta, status: 'success' };
+          state.pins[type] = items.filter((item) => item.pinned).map((item) => item.id);
         });
       } catch {
         if (controller.signal.aborted) return;
