@@ -96,7 +96,8 @@ gh pr list --repo ToolJet/ee-frontend --head "$BRANCH" --json url,title,state,nu
 
 **Impact** (always): a folded `<details>` at the end of Changes; the summary line tells the reviewer how hard to look without opening it.
 - Summary line: `🟢 Safe` or `🔴 Needs care`, then a few words of why, e.g. `🔴 Needs care · workflows using URL packages stop running`. The verdict is the worse of the two folds inside.
-- 🔴 → `<details open>` on the outer block and on each 🔴 fold, so the risk is never folded away.
+- Every fold stays closed, 🔴 included: never `<details open>`. The summary line carries the verdict and the reason.
+- A fold inside a fold goes in a `<blockquote>`, with a `<br>` before it, so the level shows and the lines get room.
 - Docs, tooling or CI only → `🟢 Safe · docs only`, no inner folds.
 - Security fix → one generic line per fold, no exploit or check detail (rule 10).
 - Blank line after every `</summary>` and before every `</details>`, or the bullets don't render.
@@ -126,7 +127,10 @@ gh pr list --repo ToolJet/ee-frontend --head "$BRANCH" --json url,title,state,nu
   - a `diff` over the table, entity or type when the data shape changes;
   - pseudocode for business logic.
 
+  Mermaid on GitHub cuts a long line and shrinks a wide diagram. So: `flowchart LR`, boxes not diamonds, each line in a box ≤14 characters (`<br/>` for more lines), about 8 boxes at most, the detail in a table below. More boxes needed → `flowchart TD` inside a folded `<details>`.
+
   Skip for small fixes, config or copy changes.
+- **Configuration:** when the PR adds, changes or removes an env var or other setting. Table: Variable, Status (New / Changed / Removed), Default, Effect, Who must act (`Nobody` when the default is safe). Many settings of one family → one row with the count, and point to where they are listed.
 - **API Reference:** when HTTP endpoints are added or changed. Table: Method, Route, Permission, Request, Response.
 - **Evidence:** when runtime behaviour changes; a folded `<details>` at the end of How to test (folded and blank lines as Impact). Proof as before → after:
   - a screenshot for visual changes (Playwright MCP when a dev server is running);
@@ -157,6 +161,9 @@ gh pr list --repo ToolJet/ee-frontend --head "$BRANCH" --json url,title,state,nu
 <details>
 <summary>🛡️ <b>Impact:</b> <🟢 Safe | 🔴 Needs care> · <few words why></summary>
 
+<br>
+<blockquote>
+
 <details>
 <summary><🟢 | 🔴> <b>Regression</b></summary>
 
@@ -177,6 +184,7 @@ gh pr list --repo ToolJet/ee-frontend --head "$BRANCH" --json url,title,state,nu
 
 </details>
 
+</blockquote>
 </details>
 
 <details>
@@ -194,6 +202,11 @@ Each layer was reviewed and verified in its own PR; this PR is their sum plus <t
 <1-3 lines: what the recording walks through>
 
 <recording>
+
+## ⚙️ Configuration
+| Variable | Status | Default | Effect | Who must act |
+|---|---|---|---|---|
+| `<NAME>` | <New / Changed / Removed> | <value when not set> | <what it changes> | <who, or Nobody> |
 
 ## 🏗️ Architecture
 <smallest view that fits: mermaid / ASCII tree / diff sketch / pseudocode>
@@ -217,7 +230,7 @@ Each layer was reviewed and verified in its own PR; this PR is their sum plus <t
 
 Section order follows the reviewer's questions: why, how risky, what changed, what it looks like, how it fits, how to try it, proof.
 
-**Submodule PR body** (each submodule with changes) — no How to test, no Submodules, no Evidence. Headings EXACTLY as shown, emoji included. Exception: when private detail can't go in the public main PR (EE architecture, API, data model, a demo of EE screens), the submodule PR carries those sections after Changes, in the main template's order.
+**Submodule PR body** (each submodule with changes) — no How to test, no Submodules, no Evidence. Headings EXACTLY as shown, emoji included. Exception: when private detail can't go in the public main PR (EE architecture, API, data model, settings read only by EE code, a demo of EE screens), the submodule PR carries those sections after Changes, in the main template's order. The main PR keeps the heading with one line in place of the content: `See [ee-server #<n>](<url>).` An EE-only feature moves Configuration, Architecture, API Reference and Demo this way; Impact, Stack and How to test stay in the main PR, in words that are safe in public.
 ```
 ## 📝 What this does
 <1-2 sentence summary>
