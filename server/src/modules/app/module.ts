@@ -286,19 +286,19 @@ export class AppModule implements OnModuleInit, NestModule {
 
     const tooljtDbUser = this.configService.get('TOOLJET_DB_USER');
     const statementTimeout = this.configService.get('TOOLJET_DB_STATEMENT_TIMEOUT') || 60000;
-    const statementTimeoutInSecs = Number.isNaN(Number(statementTimeout)) ? 60 : Number(statementTimeout) / 1000;
+    const statementTimeoutMs = Number.isNaN(Number(statementTimeout)) ? 60000 : Math.trunc(Number(statementTimeout));
 
     if (isSQLModeDisabled()) {
       await reconfigurePostgrestWithoutSchemaSync(this.tooljetDbManager, {
         user: tooljtDbUser,
         enableAggregates: true,
-        statementTimeoutInSecs: statementTimeoutInSecs,
+        statementTimeoutMs,
       });
     } else {
       await reconfigurePostgrest(this.tooljetDbManager, {
         user: tooljtDbUser,
         enableAggregates: true,
-        statementTimeoutInSecs: statementTimeoutInSecs,
+        statementTimeoutMs,
       });
     }
 
