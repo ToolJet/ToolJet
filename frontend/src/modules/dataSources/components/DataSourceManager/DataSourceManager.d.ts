@@ -38,6 +38,8 @@ export interface DataSourcePageHeaderContext {
   dummyMessage: string;
   isNameDisabled: boolean;
   onNameChange: (name: string) => void;
+  /** `tj:source.description` of the manifest; absent when the manifest has none. */
+  description?: string;
   docLink: string;
   isSampleDb: boolean;
   /** Null unless this is the sample data source and the page allows creating the sample app. */

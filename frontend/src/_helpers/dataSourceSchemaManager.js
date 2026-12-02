@@ -79,7 +79,7 @@ export default class DataSourceSchemaManager {
   }
 
   getSourceMetadata() {
-    const { name, kind, type } = this.schema['tj:source'];
+    const { name, kind, type, description } = this.schema['tj:source'];
 
     if (!name || !kind || !type) {
       throw new Error('Schema is missing required source metadata');
@@ -89,6 +89,7 @@ export default class DataSourceSchemaManager {
       name,
       kind,
       type,
+      description,
       options: this._getOptionsMetadata(),
       // Can remove exposed variables?
       exposedVariables: {

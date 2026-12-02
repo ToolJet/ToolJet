@@ -22,8 +22,6 @@ interface DataSourceDetailHeaderProps {
   onActionsSlotChange: (slot: HTMLElement | null) => void;
 }
 
-const HELPER_TEXT = 'Only the base URL is required to save.';
-
 // Data sources are global settings: on a feature branch they follow the PR flow instead of being version controlled.
 function useIsGlobalSettingOnFeatureBranch() {
   return useWorkspaceBranchesStore((state: BranchStoreState) => {
@@ -42,6 +40,7 @@ export default function DataSourceDetailHeader({ context, onBack, onActionsSlotC
     dummyMessage,
     isNameDisabled,
     onNameChange,
+    description,
     docLink,
     isSampleDb,
     onCreateSampleApp,
@@ -123,10 +122,9 @@ export default function DataSourceDetailHeader({ context, onBack, onActionsSlotC
                 </Tooltip>
               )}
             </div>
-            {/* TODO(pending): same copy for every data source until per-source text exists. See PENDING.md. */}
             {!isSampleDb && (
               <p className="tw-m-0 tw-mt-0.5 tw-font-body-default tw-text-text-placeholder">
-                {HELPER_TEXT}{' '}
+                {description && `${description} `}
                 <a
                   className="tw-text-text-accent tw-underline hover:tw-text-text-accent"
                   href={docLink}

@@ -1,7 +1,7 @@
 import React from 'react';
 
 import { cn } from '@/lib/utils';
-import { getSvgIcon } from '@/_helpers/appUtils';
+import DataSourceIcon from '@/pages/components/DataSourceIcon';
 import { Button } from '@/components/ui/Button/Button';
 import Tooltip from '@/components/ui/Rocket/Tooltip';
 
@@ -41,11 +41,7 @@ export default function DataSourceCard({ item, onConnect, disabled, disabledReas
     >
       {/* The icon gives way to the Connect action on hover or keyboard focus. */}
       <span className="tw-flex tw-size-4 tw-shrink-0 group-hover:tw-hidden group-focus-within:tw-hidden">
-        {item.iconData ? (
-          <img src={`data:image/svg+xml;base64,${item.iconData}`} alt="" className="tw-size-4" />
-        ) : (
-          getSvgIcon(item.kind.toLowerCase(), 16, 16)
-        )}
+        <DataSourceIcon kind={item.kind} iconData={item.iconData} size={16} />
       </span>
       <div className="tw-flex tw-min-w-0 tw-flex-col tw-gap-0.5">
         <h3 className="tw-m-0 tw-truncate tw-font-title-large tw-text-text-default">{item.name}</h3>

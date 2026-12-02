@@ -3,10 +3,11 @@ import type { Row } from '@tanstack/react-table';
 import { ChevronDown, ChevronRight, Folder, FolderOpen, TriangleAlert } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
-import { getSvgIcon } from '@/_helpers/appUtils';
+import { DATA_SOURCE_TYPE } from '@/_helpers/constants';
 import { decodeEntities } from '@/_helpers/utils';
 import Tooltip from '@/components/ui/Rocket/Tooltip';
 import TruncatedText from '@/components/ui/Rocket/Tooltip/TruncatedText';
+import DataSourceIcon from '@/pages/components/DataSourceIcon';
 
 import DataSourcePinButton from './components/DataSourcePinButton';
 import DataSourceUnsyncedButton from './components/DataSourceUnsyncedButton';
@@ -60,7 +61,12 @@ export default function DataSourceNameCell({ row, depth }: DataSourceNameCellPro
         {item.kind === 'folder' ? (
           <FolderIcon size={12} className="tw-text-icon-strong" />
         ) : (
-          getSvgIcon(item.data_source_kind, 12, 12)
+          <DataSourceIcon
+            kind={item.data_source_kind}
+            pluginId={item.plugin_id}
+            isSample={item.type === DATA_SOURCE_TYPE.SAMPLE}
+            size={12}
+          />
         )}
       </span>
       <TruncatedText as="span" arrow content={dsName} className="tw-pl-2 tw-font-body-large tw-text-text-default">

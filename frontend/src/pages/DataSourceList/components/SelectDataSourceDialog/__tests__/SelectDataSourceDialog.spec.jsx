@@ -105,17 +105,6 @@ describe('SelectDataSourceDialog', () => {
     expect(screen.getByRole('button', { name: 'Databases' })).toBeEnabled();
   });
 
-  test('Request new datasource calls the handler from the no-results state', async () => {
-    const onRequestDataSource = jest.fn();
-    renderDialog({ onRequestDataSource });
-    await screen.findByRole('heading', { name: 'Databases (2)' });
-
-    await userEvent.type(screen.getByLabelText('Search data sources'), 'zzzz');
-    await userEvent.click(screen.getByRole('button', { name: 'Request new datasource' }));
-
-    expect(onRequestDataSource).toHaveBeenCalledTimes(1);
-  });
-
   test('a pill scrolls its section into view and becomes pressed', async () => {
     renderDialog();
     const heading = await screen.findByRole('heading', { name: 'Databases (2)' });

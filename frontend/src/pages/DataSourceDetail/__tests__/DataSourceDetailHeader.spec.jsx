@@ -16,6 +16,7 @@ const baseContext = {
   dummyMessage: '',
   isNameDisabled: false,
   onNameChange: jest.fn(),
+  description: 'Query a GraphQL endpoint.',
   docLink: 'https://docs.example.com',
   isSampleDb: false,
   onCreateSampleApp: null,
@@ -68,13 +69,24 @@ describe('DataSourceDetailHeader sample data source', () => {
     const onCreateSampleApp = jest.fn();
     renderHeader({ isSampleDb: true, isNameDisabled: true, onCreateSampleApp });
 
-    expect(screen.queryByText(/Only the base URL is required to save/)).toBeNull();
+    expect(screen.queryByText(/Query a GraphQL endpoint/)).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Read the setup guide.' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Create sample application' }));
     expect(onCreateSampleApp).toHaveBeenCalled();
   });
 
-  it('shows the helper text for other data sources', () => {
+  it("shows the data source's own description with the setup guide link for other data sources", () => {
     renderHeader();
-    expect(screen.getByText(/Only the base URL is required to save/)).toBeInTheDocument();
+    expect(screen.getByText(/Query a GraphQL endpoint\./)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Read the setup guide.' })).toHaveAttribute(
+      'href',
+      'https://docs.example.com'
+    );
+  });
+
+  it('shows only the setup guide link when the manifest has no description', () => {
+    renderHeader({ description: undefined });
+    expect(screen.queryByText(/Query a GraphQL endpoint/)).toBeNull();
+    expect(screen.getByRole('link', { name: 'Read the setup guide.' })).toBeInTheDocument();
   });
 });

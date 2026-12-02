@@ -1,3 +1,5 @@
+import { DATA_SOURCE_TYPE } from '@/_helpers/constants';
+
 import type { InfiniteData, QueryClient } from '@tanstack/react-query';
 import type { ExpandedState, RowSelectionState } from '@tanstack/react-table';
 
@@ -38,6 +40,10 @@ export interface LoadedDataSourceItem {
   kind?: DataSourcePinKind;
   /** Plugin kind for the icon; absent for folders and items not loaded. */
   dataSourceKind?: string;
+  /** Marketplace plugin id, whose logo the icon needs. */
+  pluginId?: string | null;
+  /** The workspace's sample data source, which has its own icon. */
+  isSample?: boolean;
   /** Folder a data source sits in; absent at root, for folders and for items not loaded. */
   folderName?: string;
 }
@@ -59,6 +65,8 @@ export function getLoadedDataSourceItems(queryClient: QueryClient, ids: string[]
             name: item.name,
             kind: item.kind,
             dataSourceKind: item.kind === 'data_source' ? item.data_source_kind : undefined,
+            pluginId: item.kind === 'data_source' ? item.plugin_id : undefined,
+            isSample: item.kind === 'data_source' ? item.type === DATA_SOURCE_TYPE.SAMPLE : undefined,
             folderName,
           });
         })

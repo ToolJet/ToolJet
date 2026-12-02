@@ -250,9 +250,9 @@ function SelectDataSourceContent({ onClose, onCreated, onRequestDataSource }: Se
                   Explore marketplace
                 </Button>
               )}
-              <Button variant="outline" onClick={onRequestDataSource}>
+              {/* <Button variant="outline" onClick={onRequestDataSource}>
                 Request new datasource
-              </Button>
+              </Button> */}
             </EmptyState>
           ) : (
             <div className="tw-flex tw-flex-col tw-gap-5">

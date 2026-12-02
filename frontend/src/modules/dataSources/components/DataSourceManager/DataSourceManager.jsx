@@ -6,6 +6,7 @@ import { Modal, Button, Tab, Row, Col, ListGroup, ModalBody } from 'react-bootst
 import { toast } from 'react-hot-toast';
 import { cn } from '@/lib/utils';
 import { getSvgIcon } from '@/_helpers/appUtils';
+import DataSourceIcon from '@/pages/components/DataSourceIcon';
 import { TestConnection } from './TestConnection';
 import { getWorkspaceId, deepEqual, returnDevelopmentEnv, decodeEntities } from '@/_helpers/utils';
 import { getSubpath } from '@/_helpers/routes';
@@ -88,7 +89,7 @@ export class DataSourceManagerComponent extends React.Component {
       }
       dataSourceMeta = this.getDataSourceMeta(selectedDataSource);
       dataSourceSchema = props.selectedDataSource?.plugin?.manifestFile?.data;
-      selectedDataSourceIcon = props.selectDataSource?.plugin?.iconFile.data;
+      selectedDataSourceIcon = props.selectedDataSource?.plugin?.iconFile?.data;
       datasourceName = props.selectedDataSource?.name;
     }
 
@@ -1139,10 +1140,13 @@ export class DataSourceManagerComponent extends React.Component {
           <div className="datasource-manager-container tw-flex tw-min-h-0 tw-flex-1 tw-flex-col">
             {this.props.renderPageHeader?.({
               dataSourceId: selectedDataSource.id,
-              icon: isSampleDb ? (
-                <img src="assets/images/tj-logo.svg" alt="" />
-              ) : (
-                getSvgIcon(dataSourceMeta?.kind?.toLowerCase(), 35, 35, selectedDataSourceIcon)
+              icon: (
+                <DataSourceIcon
+                  kind={dataSourceMeta?.kind}
+                  iconData={selectedDataSourceIcon}
+                  isSample={isSampleDb}
+                  size={35}
+                />
               ),
               name: selectedDataSource.is_dummy ? 'Undefined data source' : decodeEntities(selectedDataSource.name),
               isDummy: Boolean(selectedDataSource.is_dummy),
@@ -1156,6 +1160,7 @@ export class DataSourceManagerComponent extends React.Component {
                 !canUpdateDataSource(selectedDataSource.id) ||
                 Boolean(selectedDataSource.is_dummy),
               onNameChange: this.onNameChanged,
+              description: dataSourceMeta?.description,
               docLink,
               isSampleDb,
               onCreateSampleApp:

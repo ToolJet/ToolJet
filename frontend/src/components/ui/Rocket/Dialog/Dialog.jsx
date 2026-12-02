@@ -108,6 +108,8 @@ const DialogContent = forwardRef(function DialogContent(
     }
   };
 
+  const darkMode = localStorage.getItem('darkMode') === 'true';
+
   return (
     <DialogPortal>
       <DialogOverlay className={overlayClassName} />
@@ -122,6 +124,7 @@ const DialogContent = forwardRef(function DialogContent(
           'tw-fixed tw-inset-0 tw-z-50 tw-m-auto tw-h-fit tw-w-full tw-max-w-[calc(100%-2rem)] tw-outline-none',
           'data-[state=open]:tw-animate-in data-[state=closed]:tw-animate-out data-[state=closed]:tw-fade-out-0 data-[state=open]:tw-fade-in-0 data-[state=closed]:tw-zoom-out-95 data-[state=open]:tw-zoom-in-95',
           dialogContentVariants({ size }),
+          { 'dark-theme theme-dark': darkMode },
           className
         )}
         {...props}

@@ -58,9 +58,33 @@ describe('getLoadedDataSourceItems', () => {
     });
 
     expect(getLoadedDataSourceItems(queryClient, ['d-1', 'd-2', 'f-2', 'gone'])).toEqual([
-      { id: 'd-1', name: 'd-1', kind: 'data_source', dataSourceKind: 'postgresql', folderName: 'Core' },
-      { id: 'd-2', name: 'd-2', kind: 'data_source', dataSourceKind: 'postgresql', folderName: 'Billing' },
-      { id: 'f-2', name: 'f-2', kind: 'folder', dataSourceKind: undefined, folderName: undefined },
+      {
+        id: 'd-1',
+        name: 'd-1',
+        kind: 'data_source',
+        dataSourceKind: 'postgresql',
+        pluginId: undefined,
+        isSample: false,
+        folderName: 'Core',
+      },
+      {
+        id: 'd-2',
+        name: 'd-2',
+        kind: 'data_source',
+        dataSourceKind: 'postgresql',
+        pluginId: undefined,
+        isSample: false,
+        folderName: 'Billing',
+      },
+      {
+        id: 'f-2',
+        name: 'f-2',
+        kind: 'folder',
+        dataSourceKind: undefined,
+        pluginId: undefined,
+        isSample: undefined,
+        folderName: undefined,
+      },
       { id: 'gone', name: 'gone' },
     ]);
   });

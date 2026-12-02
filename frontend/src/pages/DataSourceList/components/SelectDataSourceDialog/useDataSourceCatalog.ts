@@ -4,7 +4,7 @@ import { shallow } from 'zustand/shallow';
 
 import { checkIfToolJetCloud } from '@/_helpers/utils';
 import { authenticationService } from '@/_services/authentication.service';
-import { pluginsService } from '@/_services/plugins.service';
+import { installedPluginsQueryOptions } from '@/_services/plugins.queries';
 import { useAppDataStore } from '@/_stores/appDataStore';
 import { fetchEdition } from '@/modules/common/helpers/utils';
 
@@ -22,17 +22,10 @@ export function useDataSourceCatalog(enabled: boolean) {
   const canUseMarketplace =
     !isCloudEdition && Boolean(session?.admin || session?.super_admin || session?.user_permissions?.is_builder);
 
-  const { data: installedPlugins, isPending } = useQuery<CatalogSource[]>({
-    queryKey: ['global-data-source-plugins'],
-    queryFn: async () => {
-      const { data = [] } = await pluginsService.findAll();
-      return data;
-    },
-    enabled,
-  });
+  const { data: installedPlugins, isPending } = useQuery({ ...installedPluginsQueryOptions(), enabled });
 
   const sections = useMemo(
-    () => buildCatalogSections(installedPlugins ?? [], { includePlugins: !isCloudEdition }),
+    () => buildCatalogSections((installedPlugins ?? []) as CatalogSource[], { includePlugins: !isCloudEdition }),
     [installedPlugins, isCloudEdition]
   );
 

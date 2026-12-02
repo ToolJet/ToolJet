@@ -2,7 +2,8 @@ import React from 'react';
 import { CircleAlert, Folder } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
-import { getSvgIcon } from '@/_helpers/appUtils';
+
+import DataSourceIcon from '@/pages/components/DataSourceIcon';
 
 import type { LoadedDataSourceItem } from '../selection';
 
@@ -28,7 +29,7 @@ export default function BulkBlockedItems({ title, message, items, iconClassName 
         data-cy="blocked-items"
         className="tw-m-0 tw-max-h-[180px] tw-list-none tw-overflow-y-auto tw-rounded-md tw-border tw-border-solid tw-border-border-weak tw-p-0"
       >
-        {items.map(({ id, name, kind, dataSourceKind }) => (
+        {items.map(({ id, name, kind, dataSourceKind, pluginId, isSample }) => (
           <li
             key={id}
             className="tw-flex tw-h-9 tw-items-center tw-gap-1.5 tw-border-0 tw-border-b tw-border-solid tw-border-border-weak tw-px-4 last:tw-border-b-0"
@@ -36,7 +37,9 @@ export default function BulkBlockedItems({ title, message, items, iconClassName 
             {kind === 'folder' ? (
               <Folder size={12} className="tw-shrink-0 tw-text-icon-strong" />
             ) : (
-              dataSourceKind && getSvgIcon(dataSourceKind, 12, 12)
+              dataSourceKind && (
+                <DataSourceIcon kind={dataSourceKind} pluginId={pluginId} isSample={isSample} size={12} />
+              )
             )}
             <span className="tw-truncate tw-font-body-default tw-text-text-default">{name}</span>
           </li>
