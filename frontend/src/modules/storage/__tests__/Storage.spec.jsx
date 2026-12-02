@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { act } from 'react';
 import { cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
@@ -41,5 +41,35 @@ describe('Storage route', () => {
       pageFor({ role: { name: 'end-user' } }, { storage: true }),
       pageFor({ admin: true, role: { name: 'admin' } }, { storage: false }),
     ]).toEqual(['home', 'home']);
+  });
+
+  it('loads the license itself when the page is opened directly, instead of waiting forever', async () => {
+    authenticationService.updateCurrentSession({ admin: true, super_admin: false, role: { name: 'admin' } });
+    const fetchFeatureAccess = jest.fn(() =>
+      useLicenseStore.setState({ featureAccess: { storage: true }, featuresLoaded: true })
+    );
+    const { actions } = useLicenseStore.getState();
+    useLicenseStore.setState({
+      featureAccess: null,
+      featuresLoaded: false,
+      actions: { ...actions, fetchFeatureAccess },
+    });
+    await act(async () => {
+      render(
+        <MemoryRouter initialEntries={['/storage']}>
+          <Routes>
+            <Route path="/storage" element={<Storage />} />
+          </Routes>
+        </MemoryRouter>
+      );
+    });
+    expect({
+      fetched: fetchFeatureAccess.mock.calls.length,
+      page: screen.getByText(/storage module|loading/).textContent,
+    }).toEqual({
+      fetched: 1,
+      page: 'storage module',
+    });
+    useLicenseStore.setState({ actions });
   });
 });
