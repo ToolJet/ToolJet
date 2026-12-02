@@ -119,6 +119,10 @@ Nest schedules and BullMQ share Redis configuration from `AppModuleLoader`. Work
 
 Built-in plugins under `plugins/packages/` cover SQL/NoSQL databases, REST/GraphQL/OpenAPI/gRPC, object storage, messaging/email, and SaaS services. `PluginsServiceSelector` provides the runtime boundary. Other platform integrations include SMTP/email, Git providers for sync interfaces, S3/GCS/Azure-style storage providers, AI providers, Sentry, OTLP collectors, and PostHog in the frontend. Availability and credentials are environment/configuration dependent.
 
+The workflow Agent node calls AI model providers (OpenAI, Anthropic, Gemini, Mistral, OpenRouter, AWS Bedrock) from the server through the Vercel AI SDK, with the credentials of the AI model data source the node's model query uses. A custom OpenRouter base URL is held to the outbound request (SSRF) rules on every call (`server/src/modules/ssrf/AGENTS.md`); Bedrock calls use only the data source's keys and the region's standard endpoint.
+
+The S3 and GCS plugins return an object's body as UTF-8 text, or as base64 with `BodyEncoding: 'base64'` when its type is binary (or, with no specific type, when its bytes are not valid UTF-8), so binary files survive JSON and can be passed on, for example to an Agent node as a document. A declared binary object over 25 MB is refused; use a signed URL instead (`plugins/packages/common/lib/object-body.ts`).
+
 ## Deployment and observability
 
 - Development Compose runs frontend, server, plugin watcher, PostgreSQL, Redis, and PostgREST (`docker-compose.yaml`).
