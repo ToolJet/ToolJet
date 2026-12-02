@@ -58,7 +58,6 @@ describe("Cloud Onboarding — OTP Signup", { retries: 0 }, () => {
       expect(body.message).to.equal(onboardingText.otpCooldownError);
     });
 
-    // Synthetic time shift: the cooldown reads user_mfa.last_sent_at on every request (server/ee/auth/util.service.ts requestOtp).
     cy.runSqlQueryOnDB(
       `UPDATE user_mfa SET last_sent_at = now() - interval '31 seconds' WHERE identifier = '${email}';`
     );

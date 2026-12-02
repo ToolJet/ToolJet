@@ -35,7 +35,6 @@ describe("Cloud Licensing — Workspace Plan Resolution", { retries: 0 }, () => 
   it("should give a new cloud signup a 14-day trial for its workspace [ATC-16]", () => {
     cy.apiGetCloudLicenseRow(workspaceId).then((row) => {
       expect(row.license_type).to.equal("trial");
-      // source: baseline:main/cloud.md › trial expiry 14 days out (±1 day)
       const daysToExpiry = (new Date(row.expiry_date).getTime() - Date.now()) / DAY_MS;
       expect(daysToExpiry, "days until trial expiry").to.be.within(13, 15);
       expect(row.terms.apps).to.equal(10);
@@ -77,12 +76,11 @@ describe("Cloud Licensing — Workspace Plan Resolution", { retries: 0 }, () => 
   });
 
   ["starter", "basicplus"].forEach((plan) => {
-    it(`should resolve the ${plan} plan with the limits from its PlanTerms [ATC-19]`, () => {
-      // source: server/ee/licensing/constants/PlanTerms.ts (Starter 2 apps / 5 tables, Basic Plus 10 / 10)
+    it(`should resolve the ${plan} plan with the limits of its plan [ATC-19]`, () => {
       const expected = { starter: { apps: 2, tables: 5 }, basicplus: { apps: 10, tables: 10 } }[plan];
       cy.task("cloudPlanTerms", plan).then((terms) => {
-        expect(terms.apps, "PlanTerms apps").to.equal(expected.apps);
-        expect(terms.database.table, "PlanTerms tables").to.equal(expected.tables);
+        expect(terms.apps, "plan apps").to.equal(expected.apps);
+        expect(terms.database.table, "plan tables").to.equal(expected.tables);
         cy.apiSetCloudPlan(plan, { workspaceId }).then((access) => {
           expect(access.licenseStatus.isLicenseValid).to.equal(true);
           expect(access.plan).to.equal(plan);
@@ -99,7 +97,6 @@ describe("Cloud Licensing — Workspace Plan Resolution", { retries: 0 }, () => 
   });
 
   it("should fall back to the Starter defaults when a Starter licence has expired [ATC-23]", () => {
-    // source: server/ee/licensing/configs/organization-license.ts (expired starter keeps STARTER_PLAN_TERMS_CLOUD)
     cy.apiSetCloudPlan("starter", { workspaceId, expiryDays: -10, wait: false });
     cy.waitForCloudPlan("basic", workspaceId).then((access) => {
       expect(access.licenseStatus.isExpired, "licence expired").to.equal(true);
