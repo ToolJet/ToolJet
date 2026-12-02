@@ -199,7 +199,9 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
 
   // A draft is always created FROM a saved version — so hide the button entirely when there are
   // no saved versions to create from (nothing to pick in the modal).
-  const showCreateDraftButton = savedVersions.length > 0;
+  // The open version counts even when its environment is locked and so isn't listed; the modal offers it.
+  const showCreateDraftButton =
+    savedVersions.length > 0 || (!!currentVersion?.status && currentVersion.status !== 'DRAFT');
 
   // Enable/disable logic (only relevant when shown):
   // - Git-off: enabled (a workspace can hold multiple drafts).
