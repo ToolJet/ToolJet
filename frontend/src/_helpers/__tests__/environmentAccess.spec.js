@@ -82,7 +82,14 @@ describe('environment state helpers', () => {
     expect(getVersionEnvironment(unlicensed, undefined, production)?.id).toBe('prod');
   });
 
-  it('restricted env is the env a version is shown under when it is not the working env', () => {
+  it('every env is restricted when editing is off', () => {
+    const editingOff = stagingFirst.map((env) => ({ ...env, allowEdit: false }));
+    const staging = editingOff[2];
+    expect(getRestrictedEnvironment(stagingFirst, { current_environment_id: 'stg' }, staging)).toBeUndefined();
+    expect(getRestrictedEnvironment(editingOff, { current_environment_id: 'stg' }, staging)?.id).toBe('stg');
+  });
+
+  it('restricted env is the env a version is shown under when it is not the editable env', () => {
     const production = unlicensed[2];
     expect(getRestrictedEnvironment(unlicensed, { current_environment_id: 'stg' }, production)?.id).toBe('stg');
     expect(getRestrictedEnvironment(unlicensed, { current_environment_id: 'prod' }, production)).toBeUndefined();
