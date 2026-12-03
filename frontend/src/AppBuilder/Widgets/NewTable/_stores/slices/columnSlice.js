@@ -7,6 +7,14 @@ export const createColumnSlice = (set, get) => ({
   getColumnProperties: (id) => {
     return get().components[id]?.columnDetails?.columnProperties ?? [];
   },
+  // For callers holding only the component id: a Table inside a ListView row has per-row entries, no bare-id one.
+  getColumnPropertiesOfAnyRow: (componentId) => {
+    const { components } = get();
+    const key = components[componentId]
+      ? componentId
+      : Object.keys(components).find((storeKey) => getTableComponentId(storeKey) === componentId);
+    return components[key]?.columnDetails?.columnProperties ?? [];
+  },
   setColumnDetails: (
     id,
     columns,

@@ -167,7 +167,7 @@ export const AddNewRowForm = ({
         <Button
           type="button"
           variant="primary"
-          className={cn('tw-h-9 tw-text-lg', THEME_PRIMARY_BUTTON_CLASS, saving && 'tw-opacity-60')}
+          className={cn('tw-h-9 tw-text-lg', THEME_PRIMARY_BUTTON_CLASS, (saving || saveDisabled) && 'tw-opacity-60')}
           data-cy="save-button"
           disabled={saving || saveDisabled}
           onClick={onSubmit}

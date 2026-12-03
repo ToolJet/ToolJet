@@ -274,15 +274,19 @@ export const SelectRenderer = ({
     return () => document.removeEventListener('mousedown', handleDocumentClick);
   }, [isMulti, isNewRow, widgetType, setIsFocused]);
 
-  const customComponents = {
-    MenuList: (props) => <CustomMenuList {...props} optionsLoadingState={optionsLoadingState} inputRef={inputRef} />,
-    Option: CustomOption,
-    DropdownIndicator: isEditable ? DropdownIndicator : null,
-    ...(isMulti && {
-      MultiValueRemove,
-      MultiValueContainer: CustomMultiValueContainer,
+  // Stable across re-renders (e.g. hover): a new MenuList type remounts the options under a click in progress.
+  const customComponents = useMemo(
+    () => ({
+      MenuList: (props) => <CustomMenuList {...props} optionsLoadingState={optionsLoadingState} inputRef={inputRef} />,
+      Option: CustomOption,
+      DropdownIndicator: isEditable ? DropdownIndicator : null,
+      ...(isMulti && {
+        MultiValueRemove,
+        MultiValueContainer: CustomMultiValueContainer,
+      }),
     }),
-  };
+    [optionsLoadingState, isEditable, isMulti]
+  );
 
   const customStyles = useMemo(
     () => ({

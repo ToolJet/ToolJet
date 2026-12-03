@@ -399,7 +399,7 @@ export const Table = (props) => {
 
   // The columns the table really has, as the Add new row popup always listed them: this includes dynamic columns,
   // which are not in the saved `columns` property. Before the table has rendered, fall back to the saved ones.
-  const liveColumns = useTableStore((state) => state.getColumnProperties(component.id), shallow);
+  const liveColumns = useTableStore((state) => state.getColumnPropertiesOfAnyRow(component.id), shallow);
   const addNewRowColumnOptions = liveColumns.length > 0 ? liveColumns : columns;
   const addNewRowProperties = component.component.definition.properties;
   const showAddNewRowButton = resolveReferences(addNewRowProperties.showAddNewRowButton?.value ?? '{{true}}');

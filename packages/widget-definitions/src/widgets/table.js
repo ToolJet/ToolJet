@@ -263,7 +263,7 @@ export const tableConfig = {
     },
     disableAddNewRowSave: {
       type: 'toggle',
-      displayName: 'Disable add new row save button',
+      displayName: 'Disable add row button',
       validation: {
         schema: { type: 'boolean' },
         defaultValue: false,
