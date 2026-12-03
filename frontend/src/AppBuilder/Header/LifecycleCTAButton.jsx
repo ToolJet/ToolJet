@@ -115,13 +115,12 @@ const LifecycleCTAButton = () => {
   // Only show the button on the development environment — not on staging/production —
   // except the "Sync" state, which stays visible on every environment until the app is
   // actually pushed to git at least once.
-  // With editing off there are no drafts: pulling is the only git action left, and it lands in the
-  // working env whichever env is open.
-  const isPullOnly = isGitSyncConfigured && isOnDefaultBranch && isEditingOff(environments);
-
-  if (!isDevelopmentEnvironment && !isUnsynced && !isPullOnly) {
+  if (!isDevelopmentEnvironment && !isUnsynced) {
     return null;
   }
+
+  // With editing off there are no drafts: pulling is the only git action left.
+  const isPullOnly = isGitSyncConfigured && isOnDefaultBranch && isEditingOff(environments);
 
   // Only show on the draft version — saved/released versions are read-only and have no
   // commit or pull action to perform. "Sync" is the exception: it acts on the app's
