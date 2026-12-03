@@ -55,12 +55,11 @@ export const ButtonColumn = ({
       : 'var(--text-on-solid)'
     : labelColor;
 
-  // Unlike label/bg/border/loader, icon color doesn't adapt to solid/outline at render time:
-  // its solid<->outline default swap happens explicitly on the Styles tab's type toggle
-  // (ButtonStylesTab.jsx's handleTypeChange), so an explicit iconColor is always respected here.
-  // The fallback only covers a genuinely missing value (e.g. a pre-existing saved column from
-  // before this field existed).
-  const computedIconColor = iconColor || 'var(--cc-default-icon)';
+  // Unlike label/bg/border/loader, an explicit icon color is drawn as saved: the solid<->outline
+  // default swap happens on the Styles tab's type toggle (ButtonStylesTab.jsx's handleTypeChange),
+  // and BackfillTableButtonIconColor rewrote the old `var(--cc-default-icon)` default on solid
+  // buttons. Only a missing value (e.g. a dynamic-column button) still follows the button type.
+  const computedIconColor = iconColor || (isOutline ? 'var(--cc-default-icon)' : '#FFFFFF');
 
   const computedLoaderColor = isDefaultLoader ? (isOutline ? 'var(--cc-primary-brand)' : '#FFFFFF') : loaderColor;
 

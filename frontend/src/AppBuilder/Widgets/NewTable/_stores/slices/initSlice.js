@@ -179,7 +179,7 @@ export const createInitSlice = (set, get) => ({
   setTableEvents: (id, events = []) =>
     set(
       (state) => {
-        const tableEvents = events.filter((event) => event.sourceId === id);
+        const tableEvents = events.filter((event) => event.sourceId === getTableComponentId(id));
         const tableComponentEvents = tableEvents.filter((event) => event.target === 'component');
         state.components[id].events.tableComponentEvents = tableComponentEvents;
         state.components[id].events.hasHoveredEvent = tableComponentEvents.some(
