@@ -27,7 +27,11 @@ describe('app-validation catalog (server widget definitions)', () => {
   });
 
   it('exposes value types, allowed options, events and labels', () => {
-    expect(valueSchemaOf('Table', 'properties', 'rowsPerPage')).toEqual({ type: 'number' });
+    expect(valueSchemaOf('Table', 'properties', 'rowsPerPage')).toEqual({
+      type: 'number',
+      size: { min: 1 },
+      defaultValue: 10,
+    });
     expect(allowedOptionValues('Button', 'styles', 'type')).toEqual(['primary', 'outline']);
     expect(settingLabel('Button', 'styles', 'type')).toBe('Type');
     expect(widgetEvents('Button')).toEqual(expect.arrayContaining(['onClick', 'onHover']));
