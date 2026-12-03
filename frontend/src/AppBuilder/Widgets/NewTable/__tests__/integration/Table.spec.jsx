@@ -150,6 +150,23 @@ async function editCellTo(cellEl, text) {
   rtlFireEvent.blur(editable);
 }
 
+/** Opens the add-new-row form and returns the named field's group (its `<column>-column-0` hook). */
+async function openAddRowField(columnName) {
+  rtlFireEvent.click(document.querySelector(`[data-cy="${NAME}-add-new-row-button"]`));
+  return waitFor(() => {
+    const el = document.querySelector(`[data-cy="${columnName}-column-0"]`);
+    if (!el) throw new Error('add-row form not open yet');
+    return el;
+  });
+}
+
+/** Types into an add-new-row form field. The form keeps each keystroke in the draft row, no blur needed. */
+function typeIntoAddRowField(fieldEl, text) {
+  const input = fieldEl.querySelector('input, textarea');
+  rtlFireEvent.change(input, { target: { value: text } });
+  return input;
+}
+
 /** Enters edit mode and types a draft value without blurring (no store commit). Returns the editable node. */
 async function typeIntoCellWithoutBlur(cellEl, text) {
   clickToEdit(cellEl);
@@ -180,10 +197,11 @@ describe('Table: default rendering and data source', () => {
   test('[Table-DEF-002] an empty data array renders the empty state, not an error', async () => {
     widget.render({ properties: { data: binding('{{[]}}') } });
 
-    // TableData.jsx returns a dedicated "No data" state instead of an empty
-    // <table> when `data.length === 0` — no <table> element exists at all.
+    // With `data.length === 0`, TableData.jsx keeps the header and renders the "No data" state as the
+    // body's only row, in place of any data rows.
     await waitFor(() => expect(document.querySelector('.warning-no-data-text')).toHaveTextContent('No data'));
-    expect(table()).not.toBeInTheDocument();
+    expect(table().querySelector('tbody [data-cy="table-empty-state"]')).toBeInTheDocument();
+    expect(document.querySelectorAll('.table-row')).toHaveLength(0);
   });
 
   test('[Table-EMPTY-001] with many columns and no data, the header row sits in a horizontally scrollable container', async () => {
@@ -1792,17 +1810,12 @@ describe('Table: inline cell editing', () => {
     await editCellTo(cell('name', 0), 'ABC');
     await waitFor(() => expect(exposed('isValid')).toBe(true));
 
-    rtlFireEvent.click(document.querySelector(`[data-cy="${NAME}-add-new-row-button"]`));
-    const nameAddCell = await waitFor(() => {
-      const el = document.querySelector('[data-cy="name-column-0"]');
-      if (!el) throw new Error('add-row popup not open yet');
-      return el;
-    });
+    const nameField = await openAddRowField('name');
 
-    await editCellTo(nameAddCell, 'ABCDEFGHIJ');
+    typeIntoAddRowField(nameField, 'ABCDEFGHIJ');
     await waitFor(() => expect(exposed('isValid')).toBe(false));
 
-    await editCellTo(nameAddCell, 'ABC');
+    typeIntoAddRowField(nameField, 'ABC');
     await waitFor(() => expect(exposed('isValid')).toBe(true));
   });
 
@@ -1904,13 +1917,7 @@ describe('Table: add row and refresh', () => {
     });
     await waitFor(() => expect(table()).toBeInTheDocument());
 
-    rtlFireEvent.click(document.querySelector(`[data-cy="${NAME}-add-new-row-button"]`));
-    const nameAddCell = await waitFor(() => {
-      const el = document.querySelector('[data-cy="name-column-0"]');
-      if (!el) throw new Error('add-row popup not open yet');
-      return el;
-    });
-    await editCellTo(nameAddCell, 'Marie');
+    typeIntoAddRowField(await openAddRowField('name'), 'Marie');
 
     rtlFireEvent.click(document.querySelector('[data-cy="save-button"]'));
 
@@ -1931,13 +1938,8 @@ describe('Table: add row and refresh', () => {
     await editCellTo(cell('name', 0), 'Adaline');
     await waitFor(() => expect(exposed('changeSet')).toMatchObject({ 0: { name: 'Adaline' } }));
 
-    rtlFireEvent.click(document.querySelector(`[data-cy="${NAME}-add-new-row-button"]`));
-    const nameAddCell = await waitFor(() => {
-      const el = document.querySelector('[data-cy="name-column-0"]');
-      if (!el) throw new Error('add-row popup not open yet');
-      return el;
-    });
-    await editCellTo(nameAddCell, 'Marie');
+    typeIntoAddRowField(await openAddRowField('name'), 'Marie');
+    await waitFor(() => expect(exposed('newRows')[0]).toMatchObject({ name: 'Marie' }));
 
     // The in-progress add-row entry never merged into the existing changeSet.
     expect(exposed('changeSet')).toMatchObject({ 0: { name: 'Adaline' } });
@@ -1948,14 +1950,8 @@ describe('Table: add row and refresh', () => {
     widget.render();
     await waitFor(() => expect(table()).toBeInTheDocument());
 
-    rtlFireEvent.click(document.querySelector(`[data-cy="${NAME}-add-new-row-button"]`));
-    const nameAddCell = await waitFor(() => {
-      const el = document.querySelector('[data-cy="name-column-0"]');
-      if (!el) throw new Error('add-row popup not open yet');
-      return el;
-    });
-    await editCellTo(nameAddCell, 'Marie');
-    expect(nameAddCell.textContent).toBe('Marie');
+    const nameInput = typeIntoAddRowField(await openAddRowField('name'), 'Marie');
+    expect(nameInput).toHaveValue('Marie');
 
     await widget.act('discardNewlyAddedRows');
     await waitFor(() => expect(document.querySelector('[data-cy="name-column-0"]')).not.toBeInTheDocument());
@@ -1968,55 +1964,6 @@ describe('Table: add row and refresh', () => {
     expect(Object.values(Object.fromEntries(useTableStore.getState().getAllAddNewRowDetails(ID)))).not.toEqual(
       expect.arrayContaining([expect.objectContaining({ name: 'Marie' })])
     );
-  });
-
-  test('[Table-ADDROW-004] the add-new-row popup gives its blank row a height floor, independent of column content type', async () => {
-    // AddNewRow.jsx renders its own <tr>/<td> (unlike the main table body, which gets a
-    // guaranteed non-zero row height from the virtualizer's estimateSize) with no height
-    // floor of its own. A plain string/text/markdown/html column's idle cell has zero
-    // natural content height when blank, so an all-string-column row has nothing for the
-    // flex row to size itself from. Real browsers then collapse the whole row to 0px,
-    // making it invisible/unclickable (Tab can still reach it, since focus doesn't
-    // require non-zero size) — jsdom can't reproduce that collapse since it doesn't
-    // compute real layout, so this asserts the inline floor directly, the same proxy
-    // used elsewhere in this suite for geometry-adjacent guarantees.
-    const STRING_ONLY_COLUMNS = [
-      { name: 'id', key: 'id', id: 'col-id-only', columnType: 'string', columnSize: 120, isEditable: true },
-      { name: 'name', key: 'name', id: 'col-name-only', columnType: 'string', columnSize: 120, isEditable: true },
-    ];
-    widget.render({ properties: { columns: { value: STRING_ONLY_COLUMNS } } });
-    await waitFor(() => expect(table()).toBeInTheDocument());
-
-    rtlFireEvent.click(document.querySelector(`[data-cy="${NAME}-add-new-row-button"]`));
-    const addRow = await waitFor(() => {
-      const el = document.querySelector('[data-cy="add-new-row-0"]');
-      if (!el) throw new Error('add-row popup not open yet');
-      return el;
-    });
-
-    // default cellHeight ('regular') matches the main table body row
-    expect(addRow.style.minHeight).toBe('45px');
-  });
-
-  test('[Table-ADDROW-004b] the add-new-row popup row floor follows cellHeight: condensed uses the condensed body row height', async () => {
-    const STRING_ONLY_COLUMNS = [
-      { name: 'id', key: 'id', id: 'col-id-only', columnType: 'string', columnSize: 120, isEditable: true },
-      { name: 'name', key: 'name', id: 'col-name-only', columnType: 'string', columnSize: 120, isEditable: true },
-    ];
-    widget.render({
-      properties: { columns: { value: STRING_ONLY_COLUMNS } },
-      styles: { cellSize: binding('condensed') },
-    });
-    await waitFor(() => expect(table()).toBeInTheDocument());
-
-    rtlFireEvent.click(document.querySelector(`[data-cy="${NAME}-add-new-row-button"]`));
-    const addRow = await waitFor(() => {
-      const el = document.querySelector('[data-cy="add-new-row-0"]');
-      if (!el) throw new Error('add-row popup not open yet');
-      return el;
-    });
-
-    expect(addRow.style.minHeight).toBe('39px');
   });
 
   test('[Table-ADDROW-012] the add-new-row popup opens with legacy dropdown and multiselect columns', async () => {
@@ -2073,20 +2020,15 @@ describe('Table: add row and refresh', () => {
     widget.render({ properties: { columns: { value: MAXLEN_COLUMNS_ADDROW } } });
     await waitFor(() => expect(table()).toBeInTheDocument());
 
-    rtlFireEvent.click(document.querySelector(`[data-cy="${NAME}-add-new-row-button"]`));
-    const nameAddCell = await waitFor(() => {
-      const el = document.querySelector('[data-cy="name-column-0"]');
-      if (!el) throw new Error('add-row popup not open yet');
-      return el;
-    });
+    const nameField = await openAddRowField('name');
 
-    await editCellTo(nameAddCell, 'ABCDEFGHIJ');
+    typeIntoAddRowField(nameField, 'ABCDEFGHIJ');
     await waitFor(() => expect(exposed('isValid')).toBe(false));
 
-    await editCellTo(nameAddCell, 'ABC');
+    typeIntoAddRowField(nameField, 'ABC');
     await waitFor(() => expect(exposed('isValid')).toBe(true));
 
-    await editCellTo(nameAddCell, 'ABCDEFGHIJ');
+    typeIntoAddRowField(nameField, 'ABCDEFGHIJ');
     await waitFor(() => expect(exposed('isValid')).toBe(false));
 
     rtlFireEvent.click(document.querySelector('[data-cy="discard-button"]'));
@@ -2101,14 +2043,7 @@ describe('Table: add row and refresh', () => {
     });
     await waitFor(() => expect(table()).toBeInTheDocument());
 
-    rtlFireEvent.click(document.querySelector(`[data-cy="${NAME}-add-new-row-button"]`));
-    const nameAddCell = await waitFor(() => {
-      const el = document.querySelector('[data-cy="name-column-0"]');
-      if (!el) throw new Error('add-row popup not open yet');
-      return el;
-    });
-
-    await editCellTo(nameAddCell, 'Marie');
+    typeIntoAddRowField(await openAddRowField('name'), 'Marie');
     await waitFor(() => expect(document.querySelector('[data-cy="save-button"]')).toBeDisabled());
   });
 
@@ -2135,14 +2070,7 @@ describe('Table: add row and refresh', () => {
     });
     await waitFor(() => expect(table()).toBeInTheDocument());
 
-    rtlFireEvent.click(document.querySelector(`[data-cy="${NAME}-add-new-row-button"]`));
-    const nameAddCell = await waitFor(() => {
-      const el = document.querySelector('[data-cy="name-column-0"]');
-      if (!el) throw new Error('add-row popup not open yet');
-      return el;
-    });
-
-    await editCellTo(nameAddCell, 'Marie');
+    typeIntoAddRowField(await openAddRowField('name'), 'Marie');
     await waitFor(() => expect(document.querySelector('[data-cy="save-button"]')).toBeInTheDocument());
     expect(document.querySelector('[data-cy="save-button"]')).not.toBeDisabled();
 

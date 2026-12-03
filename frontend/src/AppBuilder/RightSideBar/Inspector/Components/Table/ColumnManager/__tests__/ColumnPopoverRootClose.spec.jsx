@@ -81,107 +81,110 @@ const isPopoverOpen = () => screen.queryByText('Edit Column') !== null;
 describe.each([
   ['Table column-settings popover', 'table-column-popover-basic'],
   ['KeyValuePair field-settings popover', 'popover-basic-2'],
-])('[Table-BUG-014] Edit Column/Field popover closes on a click inside a portaled Select/ReactDatePicker (%s)', (_label, popoverId) => {
-  let session;
+])(
+  '[Table-BUG-014] Edit Column/Field popover closes on a click inside a portaled Select/ReactDatePicker (%s)',
+  (_label, popoverId) => {
+    let session;
 
-  beforeEach(() => {
-    session = new AppBuilderTestSession({ scenario });
-  });
-
-  test('picking an option from the "Unix timestamp" Select (a document.body portal) keeps the popover open', async () => {
-    const column = buildDatepickerColumn({ parseInUnixTimestamp: true, unixTimestamp: 'seconds' });
-    session.render(
-      <ColumnPopoverHost
-        popoverId={popoverId}
-        body={
-          <DatepickerProperties
-            column={column}
-            index={0}
-            darkMode={false}
-            currentState={{}}
-            onColumnItemChange={() => {}}
-            component={{ id: 'table1', component: { name: 'table1' } }}
-          />
-        }
-      />
-    );
-
-    await session.user.click(screen.getByText('due_date'));
-    expect(isPopoverOpen()).toBe(true);
-
-    // Opens the Select's menu, which SelectComponent renders into a
-    // document.body portal by default (useMenuPortal: true).
-    await session.user.click(screen.getByText('s')); // current value's label
-    const msOption = await screen.findByText('ms');
-    await session.user.click(msOption);
-
-    expect(isPopoverOpen()).toBe(true);
-  });
-
-  test('picking a day from the "Minimum date" calendar (a document.body portal) keeps the popover open', async () => {
-    const column = buildDatepickerColumn();
-    session.render(
-      <ColumnPopoverHost
-        popoverId={popoverId}
-        body={
-          <ValidationProperties
-            item={column}
-            itemType="datepicker"
-            index={0}
-            darkMode={false}
-            currentState={{}}
-            onColumnItemChange={() => {}}
-            getPopoverFieldSource={() => 'table1_column_due_date'}
-            setColumnPopoverRootCloseBlocker={() => {}}
-          />
-        }
-      />
-    );
-
-    await session.user.click(screen.getByText('due_date'));
-    expect(isPopoverOpen()).toBe(true);
-
-    const minDateField = screen.getByText('Minimum date').closest('.inspector-validation-date-picker');
-    await session.user.click(within(minDateField).getByPlaceholderText('MM/DD/YYYY'));
-    const day15 = await screen.findByText('15', {
-      selector: '.react-datepicker__day:not(.react-datepicker__day--outside-month)',
+    beforeEach(() => {
+      session = new AppBuilderTestSession({ scenario });
     });
-    await session.user.click(day15);
 
-    expect(isPopoverOpen()).toBe(true);
-  });
+    test('picking an option from the "Unix timestamp" Select (a document.body portal) keeps the popover open', async () => {
+      const column = buildDatepickerColumn({ parseInUnixTimestamp: true, unixTimestamp: 'seconds' });
+      session.render(
+        <ColumnPopoverHost
+          popoverId={popoverId}
+          body={
+            <DatepickerProperties
+              column={column}
+              index={0}
+              darkMode={false}
+              currentState={{}}
+              onColumnItemChange={() => {}}
+              component={{ id: 'table1', component: { name: 'table1' } }}
+            />
+          }
+        />
+      );
 
-  test('picking a time from the "Minimum time" calendar (a document.body portal) keeps the popover open', async () => {
-    const column = buildDatepickerColumn({ isTimeChecked: true });
-    session.render(
-      <ColumnPopoverHost
-        popoverId={popoverId}
-        body={
-          <ValidationProperties
-            item={column}
-            itemType="datepicker"
-            index={0}
-            darkMode={false}
-            currentState={{}}
-            onColumnItemChange={() => {}}
-            getPopoverFieldSource={() => 'table1_column_due_date'}
-            setColumnPopoverRootCloseBlocker={() => {}}
-          />
-        }
-      />
-    );
+      await session.user.click(screen.getByText('due_date'));
+      expect(isPopoverOpen()).toBe(true);
 
-    await session.user.click(screen.getByText('due_date'));
-    expect(isPopoverOpen()).toBe(true);
+      // Opens the Select's menu, which SelectComponent renders into a
+      // document.body portal by default (useMenuPortal: true).
+      await session.user.click(screen.getByText('s')); // current value's label
+      const msOption = await screen.findByText('ms');
+      await session.user.click(msOption);
 
-    const minTimeField = screen.getByText('Minimum time').closest('.inspector-validation-date-picker');
-    await session.user.click(within(minTimeField).getByPlaceholderText('HH:mm'));
-    const timeOption = await screen.findByText('00:00', { selector: '.react-datepicker__time-list-item' });
-    await session.user.click(timeOption);
+      expect(isPopoverOpen()).toBe(true);
+    });
 
-    expect(isPopoverOpen()).toBe(true);
-  });
-});
+    test('picking a day from the "Minimum date" calendar (a document.body portal) keeps the popover open', async () => {
+      const column = buildDatepickerColumn();
+      session.render(
+        <ColumnPopoverHost
+          popoverId={popoverId}
+          body={
+            <ValidationProperties
+              item={column}
+              itemType="datepicker"
+              index={0}
+              darkMode={false}
+              currentState={{}}
+              onColumnItemChange={() => {}}
+              getPopoverFieldSource={() => 'table1_column_due_date'}
+              setColumnPopoverRootCloseBlocker={() => {}}
+            />
+          }
+        />
+      );
+
+      await session.user.click(screen.getByText('due_date'));
+      expect(isPopoverOpen()).toBe(true);
+
+      const minDateField = screen.getByText('Minimum date').closest('.inspector-validation-date-picker');
+      await session.user.click(within(minDateField).getByPlaceholderText('MM/DD/YYYY'));
+      const day15 = await screen.findByText('15', {
+        selector: '.react-datepicker__day:not(.react-datepicker__day--outside-month)',
+      });
+      await session.user.click(day15);
+
+      expect(isPopoverOpen()).toBe(true);
+    });
+
+    test('picking a time from the "Minimum time" calendar (a document.body portal) keeps the popover open', async () => {
+      const column = buildDatepickerColumn({ isTimeChecked: true });
+      session.render(
+        <ColumnPopoverHost
+          popoverId={popoverId}
+          body={
+            <ValidationProperties
+              item={column}
+              itemType="datepicker"
+              index={0}
+              darkMode={false}
+              currentState={{}}
+              onColumnItemChange={() => {}}
+              getPopoverFieldSource={() => 'table1_column_due_date'}
+              setColumnPopoverRootCloseBlocker={() => {}}
+            />
+          }
+        />
+      );
+
+      await session.user.click(screen.getByText('due_date'));
+      expect(isPopoverOpen()).toBe(true);
+
+      const minTimeField = screen.getByText('Minimum time').closest('.inspector-validation-date-picker');
+      await session.user.click(within(minTimeField).getByPlaceholderText('HH:mm'));
+      const timeOption = await screen.findByText('00:00', { selector: '.react-datepicker__time-list-item' });
+      await session.user.click(timeOption);
+
+      expect(isPopoverOpen()).toBe(true);
+    });
+  }
+);
 
 describe('Disabled dates placeholder', () => {
   test('[KeyValuePair-DATE-002] hints at the date-string array format', () => {
