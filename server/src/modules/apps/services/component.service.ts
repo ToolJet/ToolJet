@@ -6,6 +6,7 @@ import { Page } from 'src/entities/page.entity';
 import { EventHandler } from 'src/entities/event_handler.entity';
 import { AppVersion } from 'src/entities/app_version.entity';
 import { dbTransactionWrap } from 'src/helpers/database.helper';
+import { deduplicateLayoutsByType } from 'src/helpers/layout.helper';
 import { EventsService } from './event.service';
 import { LayoutData } from '../dto/component';
 import { CreateEventHandlerDto } from '../dto/event';
@@ -280,11 +281,7 @@ export class ComponentsService implements IComponentsService {
           return next;
         });
 
-      const mostRecentLayouts = [...normalisedLayouts]
-        .sort((a, b) => (b.updatedAt?.getTime() || 0) - (a.updatedAt?.getTime() || 0))
-        .slice(0, 2);
-
-      const transformed = this.createComponentWithLayout(component, mostRecentLayouts);
+      const transformed = this.createComponentWithLayout(component, deduplicateLayoutsByType(normalisedLayouts));
       const bucket = componentsByPage.get(component.pageId) ?? {};
       bucket[component.id] = transformed[component.id];
       componentsByPage.set(component.pageId, bucket);
