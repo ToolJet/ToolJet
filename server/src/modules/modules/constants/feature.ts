@@ -9,13 +9,16 @@ export const FEATURES: FeaturesConfig = {
       license: LICENSE_FIELD.MODULES,
       auditLogsKey: 'MODULE_CREATE',
     },
+    // Public means viewable without sign-in, not editable: update and delete keep the permission check.
     [FEATURE_KEY.DELETE_MODULE]: {
       license: LICENSE_FIELD.MODULES,
       auditLogsKey: 'MODULE_DELETE',
+      shouldNotSkipPublicApp: true,
     },
     [FEATURE_KEY.UPDATE_MODULE]: {
       license: LICENSE_FIELD.MODULES,
       auditLogsKey: 'MODULE_UPDATE',
+      shouldNotSkipPublicApp: true,
     },
     [FEATURE_KEY.IMPORT_MODULE]: {
       license: LICENSE_FIELD.MODULES,

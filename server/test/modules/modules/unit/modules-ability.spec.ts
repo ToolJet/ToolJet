@@ -3,7 +3,7 @@ import { App } from 'src/entities/app.entity';
 import { FEATURE_KEY } from 'src/modules/modules/constants';
 import { MODULES } from 'src/modules/app/constants/modules';
 import { UserAllPermissions } from 'src/modules/app/types';
-import { FeatureAbility, FeatureAbilityFactory } from 'src/modules/modules/ability';
+import { FeatureAbility, FeatureAbilityFactory, requestedModuleIds } from 'src/modules/modules/ability';
 import { buildAbilityViaFactory, buildPermissions } from 'test-helper';
 
 // ---------------------------------------------------------------------------
@@ -280,7 +280,7 @@ describe('FeatureAbilityFactory — modules ability', () => {
     // rather than plain isBuilder — see the CREATE/UPDATE/DELETE_MODULE describe blocks above.
     // EXPORT matches /v2/resources/export: module-create + edit on each requested module.
     const exportRequest = (body: Record<string, unknown>, moduleIds = ['m1']) =>
-      ({ body, tj_export_module_ids: moduleIds }) as any;
+      ({ body, tj_requested_module_ids: moduleIds }) as any;
     const withModules = (overrides: Record<string, unknown>, editableAppsId: string[], isAllEditable = false) =>
       makePermissions({
         userPermission: {
@@ -320,6 +320,32 @@ describe('FeatureAbilityFactory — modules ability', () => {
       expect(notModule.can(FEATURE_KEY.EXPORT_MODULE, App)).toBe(false);
     });
 
+    it('builder WITH moduleCreate → cannot CLONE a module it cannot edit, or an id that is not a module', async () => {
+      const notEditable = await buildAbility(
+        withModules({ moduleCreate: true }, ['m1']),
+        exportRequest({ app: [{ id: 'm2', name: 'copy' }] }, ['m2'])
+      );
+      expect(notEditable.can(FEATURE_KEY.CLONE_MODULE, App)).toBe(false);
+      // Creating and importing do not read an existing module, so they stay allowed.
+      expect(notEditable.can(FEATURE_KEY.CREATE_MODULE, App)).toBe(true);
+      expect(notEditable.can(FEATURE_KEY.IMPORT_MODULE, App)).toBe(true);
+
+      const notModule = await buildAbility(
+        withModules({ moduleCreate: true }, [], true),
+        exportRequest({ app: [{ id: 'front-end-app', name: 'copy' }] }, [])
+      );
+      expect(notModule.can(FEATURE_KEY.CLONE_MODULE, App)).toBe(false);
+    });
+
+    it('admin → can CLONE/EXPORT without a per-module grant', async () => {
+      const ability = await buildAbility(
+        makePermissions({ isAdmin: true, userPermission: { isAdmin: true } as any }),
+        exportRequest({ app: [{ id: 'm9' }] }, ['m9'])
+      );
+      expect(ability.can(FEATURE_KEY.CLONE_MODULE, App)).toBe(true);
+      expect(ability.can(FEATURE_KEY.EXPORT_MODULE, App)).toBe(true);
+    });
+
     it('builder WITH moduleCreate but WITHOUT tjdbCRUD → cannot EXPORT a module with its tables', async () => {
       const ability = await buildAbility(
         withModules({ moduleCreate: true }, ['m1']),
@@ -338,6 +364,31 @@ describe('FeatureAbilityFactory — modules ability', () => {
       expect(ability.can(FEATURE_KEY.CLONE_MODULE, App)).toBe(false);
       expect(ability.can(FEATURE_KEY.EXPORT_MODULE, App)).toBe(false);
       expect(ability.can(FEATURE_KEY.IMPORT_MODULE, App)).toBe(false);
+    });
+  });
+
+  describe('update body shape', () => {
+    // PUT /modules/:id sends `app` as an object ({ app: { name } }), not the export/clone array.
+    it('does not throw and grants UPDATE to an editor when body.app is an object', async () => {
+      const permissions = makePermissions({
+        userPermission: { [MODULES.MODULES]: { editableAppsId: ['mod-1'], isAllEditable: false } } as any,
+      });
+      const ability = await buildAbility(permissions, {
+        tj_app: appInstance('mod-1', 'other-user'),
+        body: { app: { name: 'renamed' } },
+      });
+      expect(ability.can(FEATURE_KEY.UPDATE_MODULE, App, 'mod-1')).toBe(true);
+    });
+  });
+
+  describe('requestedModuleIds', () => {
+    it.each([
+      ['an export/clone array', { app: [{ id: 'm1' }, { id: 'm2', name: 'x' }] }, ['m1', 'm2']],
+      ['an update object', { app: { name: 'renamed' } }, []],
+      ['entries without a string id', { app: [null, {}, { id: 7 }, { id: 'm3' }] }, ['m3']],
+      ['no body', undefined, []],
+    ])('reads %s', (_label, body, expected) => {
+      expect(requestedModuleIds(body)).toEqual(expected);
     });
   });
 
