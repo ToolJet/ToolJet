@@ -1,0 +1,31 @@
+{
+  "$schema": "https://raw.githubusercontent.com/ToolJet/ToolJet/develop/plugins/schemas/manifest.schema.json",
+  "title": "FoxAPIs datasource",
+  "description": "A schema defining FoxAPIs datasource",
+  "type": "api",
+  "source": {
+    "name": "FoxAPIs",
+    "kind": "foxapis",
+    "exposedVariables": {
+      "isLoading": false,
+      "data": {},
+      "rawData": {}
+    },
+    "options": {
+      "api_key": {
+        "encrypted": true
+      }
+    }
+  },
+  "defaults": {},
+  "properties": {
+    "api_key": {
+      "label": "FoxAPIs key",
+      "key": "api_key",
+      "type": "password",
+      "description": "Enter your FoxAPIs key. Get a free key at https://foxapis.com/trial?ref=tooljet",
+      "encrypted": true
+    }
+  },
+  "required": ["api_key"]
+}
