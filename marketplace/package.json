@@ -55,7 +55,6 @@
     "build": "npm run build --workspaces",
     "start:dev": "npm run build && npm run start:watch",
     "upload-to-s3": "bash scripts/upload-to-s3.sh",
-    "validate:plugin": "node scripts/validate-plugin.js",
     "lint": "eslint .  '**/*.ts'",
     "format": "eslint . --fix '**/*.ts'"
   }
