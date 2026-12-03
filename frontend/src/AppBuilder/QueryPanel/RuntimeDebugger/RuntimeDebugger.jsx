@@ -35,6 +35,7 @@ import {
   getLogMessage,
   getLogSource,
   getLogTitle,
+  groupLogs,
   hasLogDetails,
   isLogInScope,
 } from './runtimeDebuggerUtils';
@@ -73,7 +74,7 @@ const useLogAction = (log) => {
   return { label: action.label, run: () => navigateToLog(target) };
 };
 
-const LogDetail = ({ log, pageName }) => {
+const LogDetail = ({ log, pageName, count = 1, firstTimestamp }) => {
   const action = useLogAction(log);
   const level = getLogLevel(log);
   const message = getLogMessage(log);
@@ -112,6 +113,14 @@ const LogDetail = ({ log, pageName }) => {
             <>
               <dt>Time</dt>
               <dd>{formatLogDateTime(log.timestamp)}</dd>
+            </>
+          )}
+          {count > 1 && (
+            <>
+              <dt>Happened</dt>
+              <dd>{count} times</dd>
+              <dt>First</dt>
+              <dd>{formatLogDateTime(firstTimestamp)}</dd>
             </>
           )}
           {pageName && (
@@ -158,7 +167,8 @@ const RuntimeDebugger = ({ darkMode, onClose }) => {
   const [scope, setScope] = useState(SCOPE_PAGE);
   const [level, setLevel] = useState(ALL_LEVELS);
   const [query, setQuery] = useState('');
-  const [selectedLog, setSelectedLog] = useState(null);
+  // The selected row, by its group key: a repeat arriving replaces the group's latest entry, not the selection.
+  const [selectedKey, setSelectedKey] = useState(null);
   useRelativeTimeTick();
 
   const pageNames = useMemo(() => Object.fromEntries((pages ?? []).map((page) => [page.id, page.name])), [pages]);
@@ -170,7 +180,9 @@ const RuntimeDebugger = ({ darkMode, onClose }) => {
     () => filterLogs(logs, { scope, currentPageId, level, query }),
     [logs, scope, currentPageId, level, query]
   );
-  const activeLog = visibleLogs.includes(selectedLog) ? selectedLog : visibleLogs[0];
+  const groups = useMemo(() => groupLogs(visibleLogs), [visibleLogs]);
+  const activeGroup = groups.find((group) => group.key === selectedKey) ?? groups[0];
+  const activeLog = activeGroup?.log;
 
   return (
     <div className={cx('runtime-inspector runtime-debugger', { 'dark-theme': darkMode })} data-cy="runtime-debugger">
@@ -254,16 +266,16 @@ const RuntimeDebugger = ({ darkMode, onClose }) => {
 
       <div className="runtime-inspector__body">
         <ul className="runtime-debugger__list" aria-label="Logs">
-          {visibleLogs.map((log, index) => {
+          {groups.map(({ key, log, count }) => {
             const logLevel = getLogLevel(log);
             const pageName = scope === SCOPE_ALL && pageNames[log.page];
             const sourceLine = `${getLogSource(log) ?? ''}${log.key ? ` · ${log.key}` : ''}${pageName ? ` · ${pageName}` : ''}`;
             return (
-              <li key={`${log.timestamp}-${index}`}>
+              <li key={key}>
                 <button
                   type="button"
-                  className={cx('runtime-debugger__row', { 'is-selected': log === activeLog })}
-                  onClick={() => setSelectedLog(log)}
+                  className={cx('runtime-debugger__row', { 'is-selected': key === activeGroup?.key })}
+                  onClick={() => setSelectedKey(key)}
                   data-cy="debugger-log-row"
                 >
                   <LevelIcon level={logLevel} />
@@ -282,11 +294,18 @@ const RuntimeDebugger = ({ darkMode, onClose }) => {
                       {pageName && ` · ${pageName}`}
                     </span>
                   </span>
-                  {log.timestamp && (
-                    <span className="runtime-debugger__row-time" title={formatLogDateTime(log.timestamp)}>
-                      {formatLogTime(log.timestamp)}
-                    </span>
-                  )}
+                  <span className="runtime-debugger__row-meta">
+                    {log.timestamp && (
+                      <span className="runtime-debugger__row-time" title={formatLogDateTime(log.timestamp)}>
+                        {formatLogTime(log.timestamp)}
+                      </span>
+                    )}
+                    {count > 1 && (
+                      <span className="runtime-debugger__row-count" title={`Happened ${count} times`}>
+                        ×{count}
+                      </span>
+                    )}
+                  </span>
                 </button>
               </li>
             );
@@ -304,9 +323,11 @@ const RuntimeDebugger = ({ darkMode, onClose }) => {
         <section className="runtime-inspector__detail" aria-label="Selected log">
           {activeLog ? (
             <LogDetail
-              key={`${activeLog.timestamp}-${getLogTitle(activeLog)}`}
+              key={activeGroup.key}
               log={activeLog}
               pageName={pageNames[activeLog.page]}
+              count={activeGroup.count}
+              firstTimestamp={activeGroup.firstTimestamp}
             />
           ) : (
             <div className="runtime-inspector__empty">

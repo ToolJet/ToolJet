@@ -129,6 +129,24 @@
     }
   }
 
+  // The row's last column: its latest time, and under it how many times a repeated entry happened (×37).
+  &__row-meta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+  }
+
+  &__row-count {
+    flex-shrink: 0;
+    padding: 0 5px;
+    border-radius: 8px;
+    font-size: var(--app-builder-small-font-size, 11px);
+    line-height: 16px;
+    color: var(--text-medium);
+    background: var(--surfaces-surface-02);
+  }
+
   &__row-time {
     font-size: var(--app-builder-small-font-size, 11px);
     color: var(--text-placeholder);

@@ -176,3 +176,37 @@ test('a Code mode log offers no link where code cannot be opened', () => {
 
   expect(within(detail()).queryByRole('button', { name: /Open OrdersTable/ })).not.toBeInTheDocument();
 });
+
+describe('repeats', () => {
+  const tick = () => ({ logLevel: 'error', type: 'query', key: 'pollOrders', message: 'rate limited' });
+
+  test('the same log logged again is one row with a count, and its details say how often and since when', () => {
+    act(() => {
+      state().debugger.log(tick());
+      state().debugger.log(tick());
+      state().debugger.log(tick());
+    });
+
+    const repeated = within(list()).getAllByRole('button', { name: /rate limited/ });
+    expect(repeated).toHaveLength(1);
+    expect(repeated[0]).toHaveTextContent('×3');
+    expect(rows()).toHaveLength(3);
+
+    fireEvent.click(repeated[0]);
+    expect(detail()).toHaveTextContent('Happened3 times');
+    expect(detail()).toHaveTextContent('First');
+  });
+
+  test('a row logged once shows no count', () => {
+    expect(list()).not.toHaveTextContent('×');
+  });
+
+  test('the selected row stays selected when a repeat of another log arrives', () => {
+    act(() => state().debugger.log(tick()));
+    fireEvent.click(within(list()).getByRole('button', { name: /Completed/ }));
+    act(() => state().debugger.log(tick()));
+
+    expect(detail()).toHaveTextContent('fetchUsers');
+    expect(within(list()).getByRole('button', { name: /rate limited/ })).toHaveTextContent('×2');
+  });
+});

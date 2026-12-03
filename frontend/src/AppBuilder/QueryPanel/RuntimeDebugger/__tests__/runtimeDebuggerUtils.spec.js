@@ -5,6 +5,7 @@ import {
   countLogsByLevel,
   filterLogs,
   formatLogDateTime,
+  groupLogs,
   formatLogTime,
   getLogAction,
   getLogLevel,
@@ -250,5 +251,62 @@ describe('formatLogDateTime', () => {
 
   it('should return nothing for an invalid timestamp', () => {
     expect(formatLogDateTime('nope')).toBe('');
+  });
+});
+
+// The same entry again (a timer, a loop, a render that logs) is one row with a count, at the place of its latest
+// occurrence, so it doesn't bury the rest of the list.
+describe('groupLogs', () => {
+  const entry = (message, timestamp, extra = {}) => ({
+    logLevel: 'error',
+    type: 'Custom Log',
+    kind: 'code-page-console',
+    key: '[React builder] index.tsx, line 4',
+    description: message,
+    source: { kind: 'code', path: 'frontend/src/App/index.tsx', line: 4 },
+    page: 'page-1',
+    timestamp,
+    ...extra,
+  });
+
+  it('should put repeats of the same entry in one group, newest first, with a count and the first time', () => {
+    // Newest first, as the store keeps them.
+    const logs = [
+      entry('Tick failed', '2026-10-23T14:03:30.000Z'),
+      entry('Saved', '2026-10-23T14:03:20.000Z', { logLevel: 'success' }),
+      entry('Tick failed', '2026-10-23T14:03:10.000Z'),
+      entry('Tick failed', '2026-10-23T14:03:00.000Z'),
+    ];
+    const groups = groupLogs(logs);
+    expect(groups.map((group) => [group.log.description, group.count])).toEqual([
+      ['Tick failed', 3],
+      ['Saved', 1],
+    ]);
+    expect(groups[0].log).toBe(logs[0]);
+    expect(groups[0].firstTimestamp).toBe('2026-10-23T14:03:00.000Z');
+    expect(groups[1].firstTimestamp).toBe('2026-10-23T14:03:20.000Z');
+  });
+
+  it('should keep entries apart when their message, level, place, title or page differ', () => {
+    const at = '2026-10-23T14:03:00.000Z';
+    const groups = groupLogs([
+      entry('Tick failed', at),
+      entry('Tick failed!', at),
+      entry('Tick failed', at, { logLevel: 'warning' }),
+      entry('Tick failed', at, { source: { kind: 'code', path: 'frontend/src/App/index.tsx', line: 9 } }),
+      entry('Tick failed', at, { key: '[React builder] Log' }),
+      entry('Tick failed', at, { page: 'page-2' }),
+    ]);
+    expect(groups).toHaveLength(6);
+    expect(groups.every((group) => group.count === 1)).toBe(true);
+  });
+
+  it('should give each group a key that stays the same as repeats arrive', () => {
+    const first = groupLogs([entry('Tick failed', '2026-10-23T14:03:00.000Z')]);
+    const later = groupLogs([
+      entry('Tick failed', '2026-10-23T14:03:10.000Z'),
+      entry('Tick failed', '2026-10-23T14:03:00.000Z'),
+    ]);
+    expect(later[0].key).toBe(first[0].key);
   });
 });

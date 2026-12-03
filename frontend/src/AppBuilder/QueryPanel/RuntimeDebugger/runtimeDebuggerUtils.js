@@ -125,3 +125,33 @@ export const formatLogDateTime = (timestamp, { timeZone } = {}) => {
   const at = timeParts(time, timeZone, { ...DAY, ...CLOCK, timeZoneName: 'short' });
   return `${at.month} ${at.day}, ${at.year}, ${at.hour}:${at.minute}:${at.second} ${at.timeZoneName}`;
 };
+
+// What makes two entries the same: what they say, how bad, where from, and on which page. Not their time.
+const groupKeyOf = (log) =>
+  JSON.stringify([
+    getLogLevel(log),
+    log?.kind ?? '',
+    getLogTitle(log),
+    getLogMessage(log),
+    log?.source ?? null,
+    log?.page ?? '',
+  ]);
+
+/**
+ * The list's rows: repeats of the same entry (a timer, a loop, a render that logs) in one group at the place of the
+ * latest, with how many there were and when the first was. `logs` is newest first, as the store keeps them.
+ */
+export const groupLogs = (logs = []) => {
+  const groups = new Map();
+  for (const log of logs) {
+    const key = groupKeyOf(log);
+    const group = groups.get(key);
+    if (group) {
+      group.count++;
+      group.firstTimestamp = log.timestamp ?? group.firstTimestamp;
+    } else {
+      groups.set(key, { key, log, count: 1, firstTimestamp: log.timestamp });
+    }
+  }
+  return [...groups.values()];
+};
