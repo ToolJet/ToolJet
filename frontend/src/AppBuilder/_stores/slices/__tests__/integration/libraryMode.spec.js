@@ -307,3 +307,23 @@ it('duplicates a library query that was never opened by loading its versions fir
     options: { url: 'draft' },
   });
 });
+
+// The editor has no options to show for a query whose versions failed to load; the page shows the error with Retry.
+it('records a failed versions load and clears it once a retry succeeds', async () => {
+  server.use(
+    http.get(`${config.apiUrl}/query-library/queries/q1/versions`, () =>
+      HttpResponse.json({ message: 'boom' }, { status: 500 })
+    )
+  );
+  state().queryLibrary.beginLibrarySession('workspace-a');
+  await expect(state().queryLibrary.loadLibraryVersions('q1')).rejects.toBeTruthy();
+  expect(state().queryLibrary.versionsLoadErrorByQueryId.q1).toEqual(expect.any(String));
+
+  server.use(
+    http.get(`${config.apiUrl}/query-library/queries/q1/versions`, () =>
+      HttpResponse.json({ drafts: [draft], versions: [] })
+    )
+  );
+  await state().queryLibrary.loadLibraryVersions('q1');
+  expect(state().queryLibrary.versionsLoadErrorByQueryId.q1).toBeUndefined();
+});

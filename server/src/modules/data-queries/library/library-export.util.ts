@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { isEqual } from 'lodash';
+import { isEqual, omit } from 'lodash';
 import { EntityManager, In } from 'typeorm';
 import { DataQuery } from '@entities/data_query.entity';
 import { DataSource } from '@entities/data_source.entity';
@@ -372,11 +372,16 @@ export function isLibraryIdentityMatch(
   return query.id === incoming.id || (query.coRelationId ?? null) === (incoming.coRelationId ?? incoming.id);
 }
 
+// ToolJet DB options can carry a workspace id: export and import write it (replaceTooljetDbTableIds), a library page
+// save does not, and runs never read it. It is not content, so a re-import into the same workspace still matches.
+export const comparableLibraryOptions = (kind: string, options: Record<string, unknown>) =>
+  kind === 'tooljetdb' ? omit(options, 'organization_id') : options;
+
 type LibrarySnapshotContent = LibraryExportSnapshot & { name: string; description?: string | null };
 const snapshotContent = ({ kind, dataSourceId, options, description }: LibrarySnapshotContent) => ({
   kind,
   dataSourceId,
-  options,
+  options: comparableLibraryOptions(kind, options),
   description: description ?? null,
 });
 
