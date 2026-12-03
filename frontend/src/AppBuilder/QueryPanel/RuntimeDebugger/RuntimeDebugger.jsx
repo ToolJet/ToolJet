@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import cx from 'classnames';
-import moment from 'moment';
 import { shallow } from 'zustand/shallow';
 import {
   AlertTriangle,
@@ -29,7 +28,8 @@ import {
   SCOPE_PAGE,
   countLogsByLevel,
   filterLogs,
-  formatLogAge,
+  formatLogDateTime,
+  formatLogTime,
   getLogAction,
   getLogLevel,
   getLogMessage,
@@ -111,7 +111,7 @@ const LogDetail = ({ log, pageName }) => {
           {log.timestamp && (
             <>
               <dt>Time</dt>
-              <dd>{moment(log.timestamp).format('MMM D, HH:mm:ss')}</dd>
+              <dd>{formatLogDateTime(log.timestamp)}</dd>
             </>
           )}
           {pageName && (
@@ -282,7 +282,11 @@ const RuntimeDebugger = ({ darkMode, onClose }) => {
                       {pageName && ` · ${pageName}`}
                     </span>
                   </span>
-                  {log.timestamp && <span className="runtime-debugger__row-time">{formatLogAge(log.timestamp)}</span>}
+                  {log.timestamp && (
+                    <span className="runtime-debugger__row-time" title={formatLogDateTime(log.timestamp)}>
+                      {formatLogTime(log.timestamp)}
+                    </span>
+                  )}
                 </button>
               </li>
             );

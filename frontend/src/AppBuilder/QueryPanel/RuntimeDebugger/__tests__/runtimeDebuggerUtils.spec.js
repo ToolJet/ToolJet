@@ -4,7 +4,8 @@ import {
   SCOPE_PAGE,
   countLogsByLevel,
   filterLogs,
-  formatLogAge,
+  formatLogDateTime,
+  formatLogTime,
   getLogAction,
   getLogLevel,
   getLogMessage,
@@ -216,18 +217,38 @@ describe('countLogsByLevel', () => {
   });
 });
 
-describe('formatLogAge', () => {
-  const now = Date.parse('2026-10-23T14:03:00.000Z');
+// A log's time as a clock time in the viewer's timezone (a test passes one). A relative age ("12s") went stale: it
+// only changed when something else redrew the panel.
+describe('formatLogTime', () => {
+  const timeZone = 'Asia/Kolkata';
+  const now = Date.parse('2026-10-23T14:03:00.000Z'); // 19:33 in Kolkata
 
-  it('should give compact ages for recent logs', () => {
-    expect(formatLogAge('2026-10-23T14:02:58.000Z', now)).toBe('now');
-    expect(formatLogAge('2026-10-23T14:02:48.000Z', now)).toBe('12s');
-    expect(formatLogAge('2026-10-23T13:59:00.000Z', now)).toBe('4m');
-    expect(formatLogAge('2026-10-23T11:03:00.000Z', now)).toBe('3h');
+  it("should show today's logs as a 24-hour clock time in the viewer's timezone", () => {
+    expect(formatLogTime('2026-10-23T14:02:58.000Z', { now, timeZone })).toBe('19:32:58');
+    expect(formatLogTime('2026-10-23T14:02:58.000Z', { now, timeZone: 'UTC' })).toBe('14:02:58');
+  });
+
+  it('should add the date to a log from another day in that timezone', () => {
+    expect(formatLogTime('2026-10-22T10:15:00.000Z', { now, timeZone })).toBe('Oct 22, 15:45');
+    // 23:00 UTC on the 22nd is already the 23rd in Kolkata.
+    expect(formatLogTime('2026-10-22T23:00:00.000Z', { now, timeZone })).toBe('04:30:00');
   });
 
   it('should return nothing for a missing or invalid timestamp', () => {
-    expect(formatLogAge(undefined, now)).toBe('');
-    expect(formatLogAge('not a date', now)).toBe('');
+    expect(formatLogTime(undefined, { now, timeZone })).toBe('');
+    expect(formatLogTime('not a date', { now, timeZone })).toBe('');
+  });
+});
+
+describe('formatLogDateTime', () => {
+  it('should give the date, time and timezone for the details', () => {
+    expect(formatLogDateTime('2026-10-23T14:02:58.000Z', { timeZone: 'Asia/Kolkata' })).toBe(
+      'Oct 23, 2026, 19:32:58 GMT+5:30'
+    );
+    expect(formatLogDateTime('2026-10-23T14:02:58.000Z', { timeZone: 'UTC' })).toBe('Oct 23, 2026, 14:02:58 UTC');
+  });
+
+  it('should return nothing for an invalid timestamp', () => {
+    expect(formatLogDateTime('nope')).toBe('');
   });
 });

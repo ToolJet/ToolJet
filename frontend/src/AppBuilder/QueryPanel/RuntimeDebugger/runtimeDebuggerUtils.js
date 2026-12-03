@@ -93,14 +93,35 @@ export const countLogsByLevel = (logs = []) =>
     { [ALL_LEVELS]: 0, error: 0, warning: 0, info: 0, success: 0 }
   );
 
-// Compact age for the log list ("12s", "4m", "2h"); older entries fall back to a short date.
-export const formatLogAge = (timestamp, now = Date.now()) => {
+// A log's time in the viewer's timezone (`timeZone` undefined: the browser's), in English like the rest of the panel.
+const timeParts = (time, timeZone, options) => {
+  const parts = {};
+  new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', ...options })
+    .formatToParts(new Date(time))
+    .forEach(({ type, value }) => (parts[type] = value));
+  return parts;
+};
+
+const DAY = { year: 'numeric', month: 'short', day: 'numeric' };
+const CLOCK = { hour: '2-digit', minute: '2-digit', second: '2-digit' };
+
+/**
+ * The time in the log list: a clock time ("19:32:58") for a log from today, with the date ("Oct 22, 15:45") for an
+ * older one. A clock time stays true; a relative age ("12s") only changed when something else redrew the panel.
+ */
+export const formatLogTime = (timestamp, { now = Date.now(), timeZone } = {}) => {
   const time = Date.parse(timestamp);
   if (Number.isNaN(time)) return '';
-  const seconds = Math.max(0, Math.round((now - time) / 1000));
-  if (seconds < 5) return 'now';
-  if (seconds < 60) return `${seconds}s`;
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h`;
-  return new Date(time).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  const at = timeParts(time, timeZone, { ...DAY, ...CLOCK });
+  const today = timeParts(now, timeZone, DAY);
+  const sameDay = at.year === today.year && at.month === today.month && at.day === today.day;
+  return sameDay ? `${at.hour}:${at.minute}:${at.second}` : `${at.month} ${at.day}, ${at.hour}:${at.minute}`;
+};
+
+/** The full time for a log's details: "Oct 23, 2026, 19:32:58 GMT+5:30", with the timezone it is shown in. */
+export const formatLogDateTime = (timestamp, { timeZone } = {}) => {
+  const time = Date.parse(timestamp);
+  if (Number.isNaN(time)) return '';
+  const at = timeParts(time, timeZone, { ...DAY, ...CLOCK, timeZoneName: 'short' });
+  return `${at.month} ${at.day}, ${at.year}, ${at.hour}:${at.minute}:${at.second} ${at.timeZoneName}`;
 };
