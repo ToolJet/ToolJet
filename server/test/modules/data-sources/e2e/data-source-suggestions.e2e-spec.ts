@@ -1,4 +1,6 @@
 import * as request from 'supertest';
+import * as http from 'http';
+import { AddressInfo } from 'net';
 import { INestApplication } from '@nestjs/common';
 import {
   initTestApp,
@@ -10,6 +12,31 @@ import {
   uniqueEmail,
 } from 'test-helper';
 import { DataSourceSuggestion } from 'src/entities/data_source_suggestion.entity';
+import { Metadata } from 'src/entities/metadata.entity';
+import { SuggestionsService } from 'src/modules/data-sources/suggestions/suggestions.service';
+
+type CloudHit = { method: string; url: string; body: string };
+
+// Local stand-in for ToolJet Cloud; `reply` decides each answer.
+const startCloud = async (reply: (res: http.ServerResponse, hit: CloudHit) => void) => {
+  const hits: CloudHit[] = [];
+  const server = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (chunk) => (body += chunk));
+    req.on('end', () => {
+      const hit = { method: req.method, url: req.url, body };
+      hits.push(hit);
+      reply(res, hit);
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/`;
+  const stop = () => {
+    server.closeAllConnections();
+    return new Promise<void>((resolve) => server.close(() => resolve()));
+  };
+  return { hits, baseUrl, stop };
+};
 
 /** @group platform */
 describe('SuggestionsController', () => {
@@ -165,6 +192,175 @@ describe('SuggestionsController', () => {
           .set('Cookie', other.cookie)
           .send({ suggestion_text: 'different user' });
         expect(otherStillWorks.statusCode).toBe(201);
+      });
+    }, 60_000);
+  });
+
+  describe('POST /api/data-sources/suggestions | Relay to Cloud from a self-hosted instance', () => {
+    let instanceId: string;
+    const originalCloudUrl = process.env.TOOLJET_CLOUD_API_URL;
+
+    beforeAll(async () => {
+      const repo = getEntityRepository(Metadata);
+      const [existing] = await repo.find({ take: 1 });
+      instanceId = (existing ?? (await repo.save(repo.create({ data: {} })))).id;
+    });
+
+    afterEach(() => {
+      process.env.TOOLJET_CLOUD_API_URL = originalCloudUrl;
+      jest.restoreAllMocks();
+    });
+
+    const submit = async (body: Record<string, unknown>) => {
+      const admin = await createAdmin(nestApp, uniqueEmail('admin'));
+      const response = await request(nestApp.getHttpServer())
+        .post('/api/data-sources/suggestions')
+        .set('tj-workspace-id', admin.workspace.id)
+        .set('Cookie', admin.cookie)
+        .send(body);
+      return { admin, response };
+    };
+
+    it('should send exactly the text, instance id and session email once to the overridden base URL', async () => {
+      const cloud = await startCloud((res) => res.writeHead(201).end());
+      process.env.TOOLJET_CLOUD_API_URL = cloud.baseUrl + '//';
+      try {
+        const before = await countEntities(DataSourceSuggestion);
+        const { admin, response } = await submit({
+          suggestion_text: ' Add Snowflake ',
+          email: 'attacker@example.com',
+          organization_id: '00000000-0000-0000-0000-000000000099',
+        });
+
+        expect(response.statusCode).toBe(201);
+        expect(response.body).toEqual({});
+        expect(cloud.hits).toHaveLength(1);
+        expect(cloud.hits[0]).toMatchObject({ method: 'POST', url: '/api/data-source-suggestions' });
+        expect(JSON.parse(cloud.hits[0].body)).toEqual({
+          suggestion_text: 'Add Snowflake',
+          instance_id: instanceId,
+          email: admin.user.email,
+        });
+        expect(await countEntities(DataSourceSuggestion)).toBe(before);
+      } finally {
+        await cloud.stop();
+      }
+    });
+
+    it('should post to the default Cloud URL when none is configured', async () => {
+      delete process.env.TOOLJET_CLOUD_API_URL;
+      const post = jest.spyOn(SuggestionsService.prototype, 'postToCloud').mockResolvedValue(201);
+
+      const { response } = await submit({ suggestion_text: 'Add Snowflake' });
+
+      expect(response.statusCode).toBe(201);
+      expect(post).toHaveBeenCalledTimes(1);
+      expect(post.mock.calls[0][0]).toBe('https://app.tooljet.ai/api/data-source-suggestions');
+    });
+
+    it.each([
+      ['a redirect', 302],
+      ['a 429', 429],
+      ['a 500', 500],
+    ])('should answer 503 after %s from Cloud without retrying or following it', async (_label, status) => {
+      const cloud = await startCloud((res, hit) =>
+        hit.url === '/moved' ? res.writeHead(201).end() : res.writeHead(status, { Location: '/moved' }).end()
+      );
+      process.env.TOOLJET_CLOUD_API_URL = cloud.baseUrl;
+      try {
+        const { response } = await submit({ suggestion_text: 'Add Snowflake' });
+
+        expect(response.statusCode).toBe(503);
+        expect(cloud.hits).toHaveLength(1);
+      } finally {
+        await cloud.stop();
+      }
+    });
+
+    it('should answer 503 when Cloud does not answer within 5 seconds', async () => {
+      const cloud = await startCloud(() => undefined);
+      process.env.TOOLJET_CLOUD_API_URL = cloud.baseUrl;
+      try {
+        const { response } = await submit({ suggestion_text: 'Add Snowflake' });
+
+        expect(response.statusCode).toBe(503);
+        expect(cloud.hits).toHaveLength(1);
+      } finally {
+        await cloud.stop();
+      }
+    }, 20_000);
+
+    it('should not call Cloud for an invalid body', async () => {
+      const post = jest.spyOn(SuggestionsService.prototype, 'postToCloud').mockResolvedValue(201);
+
+      const { response } = await submit({ suggestion_text: '   ' });
+
+      expect(response.statusCode).toBe(400);
+      expect(post).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('POST /api/data-source-suggestions | Receive a suggestion from a self-hosted instance', () => {
+    const instance_id = '00000000-0000-4000-8000-000000000001';
+    // Every call that reaches the throttler shares this test client's IP bucket.
+    let throttled = 0;
+    const receive = (body: Record<string, unknown>) => {
+      throttled++;
+      return request(nestApp.getHttpServer()).post('/api/data-source-suggestions').send(body);
+    };
+
+    it('should reject the call with 403 and save nothing outside Cloud', async () => {
+      const before = await countEntities(DataSourceSuggestion);
+
+      const response = await request(nestApp.getHttpServer())
+        .post('/api/data-source-suggestions')
+        .send({ suggestion_text: 'Add Snowflake', instance_id, email: 'someone@example.com' });
+
+      expect(response.statusCode).toBe(403);
+      expect(await countEntities(DataSourceSuggestion)).toBe(before);
+    });
+
+    it('should save without a session and ignore a body organization_id', async () => {
+      await asCloud(async () => {
+        const response = await receive({
+          suggestion_text: ' Add ClickHouse ',
+          instance_id,
+          email: 'selfhosted@example.com',
+          organization_id: '00000000-0000-0000-0000-000000000099',
+        });
+
+        expect(response.statusCode).toBe(201);
+        expect(response.body).toEqual({});
+        const row = await getEntityRepository(DataSourceSuggestion).findOne({
+          where: { suggestionText: 'Add ClickHouse' },
+        });
+        expect(row).toMatchObject({
+          email: 'selfhosted@example.com',
+          instanceId: instance_id,
+          organizationId: null,
+        });
+      });
+    });
+
+    it.each([
+      ['blank text', { suggestion_text: '  ', instance_id, email: 'a@example.com' }],
+      ['a bad instance id', { suggestion_text: 'Add X', instance_id: 'not-a-uuid', email: 'a@example.com' }],
+      ['a bad email', { suggestion_text: 'Add X', instance_id, email: 'not-an-email' }],
+    ])('should reject %s with 400', async (_label, body) => {
+      await asCloud(async () => {
+        const response = await receive(body);
+        expect(response.statusCode).toBe(400);
+      });
+    });
+
+    it('should rate-limit one IP to 20 per hour', async () => {
+      await asCloud(async () => {
+        while (throttled < 20) {
+          const ok = await receive({ suggestion_text: `x ${throttled}`, instance_id, email: 'a@example.com' });
+          expect(ok.statusCode).toBe(201);
+        }
+        const limited = await receive({ suggestion_text: 'one too many', instance_id, email: 'a@example.com' });
+        expect(limited.statusCode).toBe(429);
       });
     }, 60_000);
   });

@@ -1,6 +1,9 @@
 import { Transform } from 'class-transformer';
 import {
+  IsEmail,
   IsString,
+  IsUUID,
+  MaxLength,
   Length,
   Validate,
   ValidationArguments,
@@ -25,4 +28,13 @@ export class CreateSuggestionDto {
   @Length(1, 500)
   @Validate(NoNulCharacterConstraint)
   suggestion_text: string;
+}
+
+export class ReceiveSuggestionDto extends CreateSuggestionDto {
+  @IsUUID()
+  instance_id: string;
+
+  @IsEmail()
+  @MaxLength(255)
+  email: string;
 }

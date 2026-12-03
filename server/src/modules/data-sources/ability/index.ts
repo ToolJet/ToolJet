@@ -52,7 +52,7 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
     if (canConfigureDataSource) {
       can(FEATURE_KEY.GET_OAUTH2_BASE_URL, DataSource);
     }
-    can(FEATURE_KEY.AUTHORIZE, DataSource);
+    can([FEATURE_KEY.AUTHORIZE, FEATURE_KEY.RECEIVE_SUGGESTION], DataSource);
     if ((toolJetEdition === TOOLJET_EDITIONS.EE && superAdmin) || (toolJetEdition !== TOOLJET_EDITIONS.EE && isAdmin)) {
       can(FEATURE_KEY.QUERIES_DATASOURCE_LINKED_TO_MARKETPLACE_PLUGIN, DataSource);
     }

@@ -36,6 +36,8 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { LicenseTermsService } from '@modules/licensing/interfaces/IService';
 import { DataSourceSuggestion } from '@entities/data_source_suggestion.entity';
 import { SuggestionsController } from './suggestions/suggestions.controller';
+import { SuggestionsReceiverController } from './suggestions/suggestions-receiver.controller';
+import { Metadata } from '@entities/metadata.entity';
 import { SuggestionsService } from './suggestions/suggestions.service';
 import { SuggestionThrottlerGuard } from './suggestions/suggestion-throttler.guard';
 
@@ -89,7 +91,7 @@ export class DataSourcesModule extends SubModule {
         await FolderDataSourcesModule.register(configs),
         await FoldersModule.register(configs),
         await CustomDomainsModule.register(configs!),
-        TypeOrmModule.forFeature([DataSourceSuggestion]),
+        TypeOrmModule.forFeature([DataSourceSuggestion, Metadata]),
         // 20/hour per user. Own bucket — not shared with data-queries or frontend-metrics throttling.
         ThrottlerModule.forRootAsync({
           imports: [ConfigModule],
@@ -186,7 +188,13 @@ export class DataSourcesModule extends SubModule {
         ...(isMainImport ? [{ provide: APP_INTERCEPTOR, useClass: DataSourceActivityInterceptor }] : []),
       ],
       controllers: isMainImport
-        ? [DataSourcesController, DataSourcesDashboardController, DataSourcesPinsController, SuggestionsController]
+        ? [
+            DataSourcesController,
+            DataSourcesDashboardController,
+            DataSourcesPinsController,
+            SuggestionsController,
+            SuggestionsReceiverController,
+          ]
         : [],
       exports: [DataSourcesUtilService, SampleDataSourceService, PluginsServiceSelector],
     });
