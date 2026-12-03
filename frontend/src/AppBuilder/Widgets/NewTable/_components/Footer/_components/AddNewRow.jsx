@@ -95,6 +95,8 @@ export function AddNewRow({
   // the selection can point past the end for a moment after a row is removed or the draft is cleared
   const activeIndex = multiRow ? Math.max(0, Math.min(activeRow, addNewRowDetailsLength - 1)) : 0;
 
+  const getResolvedValue = useStore.getState().getResolvedValue;
+
   const getDefaultCellValue = useCallback(
     (meta) => {
       const defaultOptionsList = meta?.defaultOptionsList || [];
