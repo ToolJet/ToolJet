@@ -465,7 +465,7 @@ export class AppsUtilService implements IAppsUtilService {
       ? await this.appEnvironmentUtilService.get(organizationId, environmentId)
       : environmentName
         ? await this.appEnvironmentUtilService.getEnvironmentByName(environmentName, organizationId)
-        : await this.appEnvironmentUtilService.getEditableEnv(organizationId);
+        : await this.appEnvironmentUtilService.getFirstEnabledEnv(organizationId);
     if (!environment) {
       throw new NotFoundException("Couldn't found environment in the organization");
     }

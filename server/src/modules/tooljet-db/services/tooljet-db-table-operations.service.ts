@@ -274,7 +274,7 @@ export class TooljetDbTableOperationsService {
     const relation = await this.relationResolverService.getRelation(
       organizationId,
       internalTable.id,
-      environmentId,
+      await this.relationResolverService.resolveReadEnvironmentId(organizationId, environmentId, appManager),
       appManager
     );
 
@@ -1609,7 +1609,7 @@ export class TooljetDbTableOperationsService {
     const relationIdByLogicalId = await this.relationResolverService.resolve(
       organizationId,
       tableIdList,
-      environmentId
+      await this.relationResolverService.resolveReadEnvironmentId(organizationId, environmentId)
     );
     const logicalIdsWithoutRelation = tableIdList.filter((tableId) => !relationIdByLogicalId.has(tableId));
     if (logicalIdsWithoutRelation.length) {

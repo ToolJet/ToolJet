@@ -210,11 +210,12 @@ export const getWorkingEnvironment = (environments = []) =>
   getEditableEnvironment(environments) ?? getFirstEnabledEnvironment(environments);
 
 // The env a version is shown under: its own env when that env is locked (e.g. a Staging draft after licence
-// loss), else the selected env, which can differ from the version's own when browsing a promoted version.
+// loss) and it wasn't promoted past the selected one, else the selected env, which can differ from the version's own when browsing a promoted version.
 export const getVersionEnvironment = (environments = [], version, selectedEnvironment) => {
   const ownId = version?.current_environment_id ?? version?.currentEnvironmentId;
   const own = (environments ?? []).find((environment) => environment.id === ownId);
-  return own && isEnvironmentLocked(own) ? own : selectedEnvironment;
+  const isPromotedPastSelected = own?.priority > selectedEnvironment?.priority;
+  return own && isEnvironmentLocked(own) && !isPromotedPastSelected ? own : selectedEnvironment;
 };
 
 // The env whose edits are restricted for this version, if any. Branch versions follow git locking instead.

@@ -40,7 +40,7 @@ are usable, independent of the raw stored `enabled` column: `getEffectiveSetup`,
 workspaces (CE, free, expired) collapse to Production as the one enabled+editable env via the private
 `#unlicensedSetup` (`canRelease` is unconditionally `true` for them — release isn't gated on licence).
 `get(org, null, …)` (no id, priorityCheck or unlicensed) and `resolveEnvironmentId` (no id) return the
-editable env, 400 when none; `resolveEnvironmentId` 403s a disabled env. Licensed workspaces use the stored `enabled` per row and the workspace `environmentEditingEnabled` flag. Memoised
+editable env, 400 when none (reads and runs pass `forRead` or use `getFirstEnabledEnv`, so they work with editing off; never use either for a write); `resolveEnvironmentId` 403s a disabled env. Licensed workspaces use the stored `enabled` per row and the workspace `environmentEditingEnabled` flag. Memoised
 per request (`tj_appenv_memo`, keyed with licence state) — call it freely, it only queries once
 per request. `getAll` returns all 3 rows (including disabled ones, for locked tabs) with effective
 `enabled` and `allowEdit` overlaid from `getEffectiveSetup`.

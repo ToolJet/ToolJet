@@ -199,7 +199,7 @@ export class AppEnvironmentUtilService implements IAppEnvironmentUtilService {
 
   /**
    * Resolves the environment a request runs against. No environment requested → the editable one
-   * (400 when none is). A disabled environment → 403.
+   * (400 when none is; a read or run passes `forRead` and gets the first enabled one). A disabled environment → 403.
    *
    * Deliberately does NOT check that requestedEnvironmentId belongs to organizationId: callers that
    * join on it (TooljetDbRelationResolverService.resolve) rely on a foreign org's id simply matching
@@ -209,13 +209,16 @@ export class AppEnvironmentUtilService implements IAppEnvironmentUtilService {
   async resolveEnvironmentId(
     organizationId: string,
     requestedEnvironmentId?: string,
-    manager?: EntityManager
+    manager?: EntityManager,
+    forRead = false
   ): Promise<string> {
     const { envs, editableEnvId, licensed } = await this.getEffectiveSetup(organizationId, manager);
 
     if (!requestedEnvironmentId) {
-      if (!editableEnvId) throw new BadRequestException('No environment is open for editing in this workspace.');
-      return editableEnvId;
+      if (editableEnvId) return editableEnvId;
+      const firstEnabled = forRead && envs.filter((env) => env.enabled).sort((a, b) => a.priority - b.priority)[0];
+      if (!firstEnabled) throw new BadRequestException('No environment is open for editing in this workspace.');
+      return firstEnabled.id;
     }
 
     const requested = envs.find((env) => env.id === requestedEnvironmentId);
@@ -506,7 +509,13 @@ export class AppEnvironmentUtilService implements IAppEnvironmentUtilService {
     if (!isMultiEnvironmentEnabled) {
       editorEnvironment = environments.find((env) => env.allowEdit);
     } else {
-      editorEnvironment = environments.find((env) => env.id === editorVersion.currentEnvironmentId);
+      const ownEnvironment = environments.find((env) => env.id === editorVersion.currentEnvironmentId);
+      // A disabled environment is hidden: show the version in the highest enabled one it was promoted through.
+      editorEnvironment = ownEnvironment?.enabled
+        ? ownEnvironment
+        : (environments
+            .filter((env) => env.enabled && env.priority < ownEnvironment?.priority)
+            .sort((a, b) => b.priority - a.priority)[0] ?? ownEnvironment);
     }
     const { shouldRenderPromoteButton, shouldRenderReleaseButton } = await this.calculateButtonVisibility(
       isMultiEnvironmentEnabled,
