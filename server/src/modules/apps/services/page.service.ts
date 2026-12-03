@@ -1,7 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { EntityManager } from 'typeorm';
-import { Page } from '@entities/page.entity';
+import { Page, PageType } from '@entities/page.entity';
+import { App } from '@entities/app.entity';
 import { ComponentsService } from './component.service';
 import { CreatePageDto, UpdatePageDto } from '../dto/page';
 import { dbTransactionWrap } from 'src/helpers/database.helper';
@@ -62,6 +63,28 @@ export class PageService implements IPageService {
         type: page.type,
       },
     };
+  }
+
+  /**
+   * An "Add ToolJet app" nav item may not link to the app it sits in. Targets are stored as the
+   * app's co_relation_id, which every branch row of one app shares, so this also catches a link
+   * to another branch's copy of the same app.
+   */
+  protected async assertNotLinkedToOwnApp(
+    manager: EntityManager,
+    appVersionId: string,
+    page: Pick<Page, 'type' | 'targetCorelationId'>
+  ): Promise<void> {
+    if (page.type !== PageType.APP || !page.targetCorelationId) return;
+    const host = await manager
+      .createQueryBuilder(App, 'app')
+      .innerJoin(AppVersion, 'av', 'av.app_id = app.id')
+      .where('av.id = :appVersionId', { appVersionId })
+      .select('app.co_relation_id', 'coRelationId')
+      .getRawOne();
+    if (host?.coRelationId && host.coRelationId === page.targetCorelationId) {
+      throw new BadRequestException('A navigation item cannot link to the app it is in');
+    }
   }
 
   /**
@@ -199,6 +222,7 @@ export class PageService implements IPageService {
 
     const result = await dbTransactionWrap(async (manager) => {
       const newPage = await this.pageHelperService.preparePageObject(page, appVersionId, organizationId);
+      await this.assertNotLinkedToOwnApp(manager, appVersionId, newPage);
       await lockForValidation(manager, 'page_handle', appVersionId);
       await this.appValidationService.check('pages', [this.toPageWrite('create', newPage)], {
         appVersionId,
@@ -580,6 +604,9 @@ export class PageService implements IPageService {
         throw new NotFoundException('Page not found');
       }
       const touched = Object.keys(pageUpdates.diff);
+      if (touched.includes('targetCorelationId') || touched.includes('type')) {
+        await this.assertNotLinkedToOwnApp(manager, appVersionId, { ...currentPage, ...pageUpdates.diff });
+      }
       if (touched.includes('handle')) await lockForValidation(manager, 'page_handle', appVersionId);
       await this.appValidationService.check(
         'pages',
