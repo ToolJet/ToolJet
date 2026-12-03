@@ -98,6 +98,23 @@ describe('the All apps list', () => {
     unmount();
   });
 
+  test('an anonymous viewer without an app ID excludes its host by slug', async () => {
+    signedIn(false);
+    seedApp([HOME, ALL_APPS]);
+    act(() => useStore.getState().setApp({ appName: 'Portal', slug: 'portal' }, 'canvas'));
+    inMode('view');
+    server.use(
+      http.get('http://localhost:3000/api/apps/menu-apps/portal', () =>
+        HttpResponse.json({ apps: [{ id: 'app-1', name: 'Portal', slug: 'portal', folder: null }, PUBLIC_APP] })
+      )
+    );
+    const { result, unmount } = renderMenuPages();
+
+    await waitFor(() => expect(result.current.some((page) => page.name === 'Public')).toBe(true));
+    expect(result.current.map((page) => page.name)).toEqual(['Home', 'Public']);
+    unmount();
+  });
+
   test('the editor asks for the signed-in user list', async () => {
     signedIn(true);
     seedApp([HOME, ALL_APPS]);

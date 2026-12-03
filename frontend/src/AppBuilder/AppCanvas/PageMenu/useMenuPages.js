@@ -55,7 +55,7 @@ export const useMenuPages = (moduleId = 'canvas') => {
       return hidden;
     };
 
-    const expanded = expandAllAppsNavItems(pages, menuApps, { currentAppId, isHidden });
+    const expanded = expandAllAppsNavItems(pages, menuApps, { currentAppId, currentAppSlug, isHidden });
 
     if (currentMode !== 'view') {
       for (const { item, error } of errors) {
@@ -79,5 +79,15 @@ export const useMenuPages = (moduleId = 'canvas') => {
     }
 
     return expanded;
-  }, [hasAllAppsItem, pages, menuApps, currentAppId, currentMode, exposedValues, componentIds, queryIds]);
+  }, [
+    hasAllAppsItem,
+    pages,
+    menuApps,
+    currentAppId,
+    currentAppSlug,
+    currentMode,
+    exposedValues,
+    componentIds,
+    queryIds,
+  ]);
 };
