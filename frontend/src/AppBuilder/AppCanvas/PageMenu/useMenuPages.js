@@ -2,18 +2,15 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import moment from 'moment';
 import { shallow } from 'zustand/shallow';
 import useStore from '@/AppBuilder/_stores/store';
-import { authenticationService } from '@/_services';
 import { fetchMenuApps } from './menuAppsRequest';
 import { ALL_APPS_TYPE, evaluateAllAppsHidden, expandAllAppsNavItems } from '@/AppBuilder/_helpers/allAppsNavItems';
 
 const NO_PAGES = [];
 
-const isSignedIn = () => !!authenticationService.currentSessionValue?.current_user?.id;
-
 /**
  * The page menu's items, with every "All apps" item expanded into links to the released
- * apps the viewer can open. Anonymous viewers of a public app get no links: there is no
- * user to check access for.
+ * apps the viewer can open. The editor asks for the signed-in user's list. Viewing the app
+ * asks by its slug, so a visitor who is not signed in to its workspace still gets its public apps.
  */
 export const useMenuPages = (moduleId = 'canvas') => {
   const pages = useStore((state) => state.modules[moduleId]?.pages ?? NO_PAGES, shallow);
@@ -30,16 +27,19 @@ export const useMenuPages = (moduleId = 'canvas') => {
   const [menuApps, setMenuApps] = useState([]);
   const loggedErrors = useRef(new Set());
 
+  const currentAppSlug = useStore((state) => state.appStore.modules[moduleId]?.app?.slug);
+  const listSlug = currentMode === 'view' ? currentAppSlug : undefined;
+
   useEffect(() => {
-    if (!hasAllAppsItem || !isSignedIn()) return;
+    if (!hasAllAppsItem || !currentMode) return;
     let cancelled = false;
-    fetchMenuApps(currentAppId).then((apps) => {
+    fetchMenuApps(currentAppId, { slug: listSlug }).then((apps) => {
       if (!cancelled) setMenuApps(apps);
     });
     return () => {
       cancelled = true;
     };
-  }, [hasAllAppsItem, currentAppId]);
+  }, [hasAllAppsItem, currentAppId, currentMode, listSlug]);
 
   return useMemo(() => {
     if (!hasAllAppsItem) return pages;
@@ -55,7 +55,7 @@ export const useMenuPages = (moduleId = 'canvas') => {
       return hidden;
     };
 
-    const expanded = expandAllAppsNavItems(pages, menuApps, { currentAppId, isHidden });
+    const expanded = expandAllAppsNavItems(pages, menuApps, { currentAppId, currentAppSlug, isHidden });
 
     if (currentMode !== 'view') {
       for (const { item, error } of errors) {
@@ -79,5 +79,15 @@ export const useMenuPages = (moduleId = 'canvas') => {
     }
 
     return expanded;
-  }, [hasAllAppsItem, pages, menuApps, currentAppId, currentMode, exposedValues, componentIds, queryIds]);
+  }, [
+    hasAllAppsItem,
+    pages,
+    menuApps,
+    currentAppId,
+    currentAppSlug,
+    currentMode,
+    exposedValues,
+    componentIds,
+    queryIds,
+  ]);
 };

@@ -112,10 +112,12 @@ export const linksForAllAppsItem = (item, visibleApps) => {
  * Replaces every "All apps" item in `pages` with its generated links, in place. The current
  * app is never listed. `isHidden(item, appContext)` decides each app.
  */
-export const expandAllAppsNavItems = (pages, menuApps, { currentAppId, isHidden }) => {
+export const expandAllAppsNavItems = (pages, menuApps, { currentAppId, currentAppSlug, isHidden }) => {
   if (!pages.some((page) => page?.type === ALL_APPS_TYPE)) return pages;
 
-  const candidates = (menuApps ?? []).filter((menuApp) => menuApp.id !== currentAppId);
+  const candidates = (menuApps ?? []).filter(
+    (menuApp) => menuApp.id !== currentAppId && (!currentAppSlug || menuApp.slug !== currentAppSlug)
+  );
 
   return pages.flatMap((page) => {
     if (page?.type !== ALL_APPS_TYPE) return [page];

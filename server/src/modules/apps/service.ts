@@ -25,6 +25,9 @@ import { camelizeKeys, decamelizeKeys } from 'humps';
 import { serializeDataQueries } from '@modules/data-queries/serialization.helper';
 import { App } from '@entities/app.entity';
 import { getAppDataRevision, VIEWER_LICENSE_FIELDS } from './app-data-revision';
+import { isPublicAppAllowed } from './public-app-plan';
+import { isFolderVisibleToUser } from '@modules/folder-apps/folder-visibility';
+
 import { AppBase } from '@entities/app_base.entity';
 import { AppsUtilService } from './util.service';
 import { LicenseTermsService } from '@modules/licensing/interfaces/IService';
@@ -81,6 +84,9 @@ import { decamelizeKeysKeepingVariableMaps } from '@helpers/variable-map-keys.he
 
 // App type → the UserPermissions bucket holding its folder's resolved access.
 // Add an entry here (not another ternary arm) when a new folder-owning app type is introduced.
+// A folder row with what the dashboard's folder visibility rule reads.
+type MenuAppFolderRow = AppFolderRow & { folderCreatedBy: string | null };
+
 const FOLDER_RESOURCE_TYPE_BY_APP_TYPE: Partial<Record<APP_TYPES, MODULES>> = {
   [APP_TYPES.WORKFLOW]: MODULES.WORKFLOW_FOLDER,
   [APP_TYPES.MODULE]: MODULES.MODULE_FOLDER,
@@ -736,14 +742,61 @@ export class AppsService implements IAppsService {
     });
 
     const permissions = this.menuAppsPermissions(user, userPermission);
-    const openable: ListedApp[] = listed
+    const permitted: ListedApp[] = listed
       .filter((app) => canOpenReleasedApp(permissions, app.id))
       .map((app) => ({ id: app.id, name: app.name, slug: app.slug, currentVersionId: app.currentVersionId }));
+    // Anyone can open a public app, so it is listed whether or not the user's groups grant it.
+    const permittedIds = new Set(permitted.map((app) => app.id));
+    const openable: ListedApp[] = [
+      ...permitted,
+      ...(await this.findPublicMenuApps(user.organizationId)).filter((app) => !permittedIds.has(app.id)),
+    ];
 
-    const appIds = openable.map((app) => app.id);
-    const folderRows: AppFolderRow[] = appIds.length ? await this.findMenuAppFolders(user, appIds, branchId) : [];
+    // Folders come from the apps the dashboard lists too: a folder holding one of those is
+    // visible to an end user even when the menu lists none of its apps.
+    const appIds = [...new Set([...openable.map((app) => app.id), ...listed.map((app) => app.id)])];
+    const folderRows = appIds.length ? await this.findMenuAppFolders(user, appIds, branchId) : [];
 
-    return { apps: toMenuApps(openable, folderRows) };
+    return { apps: toMenuApps(openable, this.visibleMenuAppFolders(user, userPermission, listed, folderRows)) };
+  }
+
+  /**
+   * Folder rows of the folders the dashboard shows this user. An app the user can open (a public
+   * one, say) can sit in a folder they cannot see; it is listed without that folder.
+   */
+  private visibleMenuAppFolders(
+    user: User,
+    userPermission: UserPermissions,
+    dashboardApps: { id: string }[],
+    folderRows: MenuAppFolderRow[]
+  ): AppFolderRow[] {
+    const dashboardAppIds = new Set(dashboardApps.map((app) => app.id));
+    const foldersWithVisibleApps = new Set(
+      folderRows.filter((row) => dashboardAppIds.has(row.appId)).map((row) => row.folderId)
+    );
+    return folderRows.filter((row) =>
+      isFolderVisibleToUser(
+        { id: row.folderId, createdBy: row.folderCreatedBy, hasVisibleApps: foldersWithVisibleApps.has(row.folderId) },
+        user,
+        !!userPermission?.isAdmin,
+        userPermission?.[MODULES.FOLDER]
+      )
+    );
+  }
+
+  /**
+   * The page menu of a released app for a visitor who is not signed in to its workspace: the
+   * workspace's public released apps. Folder names are internal to the workspace, so the apps
+   * are listed without them.
+   */
+  async getPublicMenuApps(app: App): Promise<MenuAppsResponseDto> {
+    return { apps: toMenuApps(await this.findPublicMenuApps(app.organizationId), []) };
+  }
+
+  // Public released apps of a workspace, or none when its plan does not allow public apps.
+  private async findPublicMenuApps(organizationId: string): Promise<ListedApp[]> {
+    if (!(await isPublicAppAllowed(this.licenseTermsService, organizationId))) return [];
+    return this.appRepository.findPublicReleasedApps(organizationId);
   }
 
   // Folder membership is branch-scoped; releases live on the default branch, so read its rows.
@@ -751,13 +804,14 @@ export class AppsService implements IAppsService {
     user: User,
     appIds: string[],
     branchId: string | undefined
-  ): Promise<AppFolderRow[]> {
+  ): Promise<MenuAppFolderRow[]> {
     const query = this.appRepository.manager
       .createQueryBuilder(FolderApp, 'folderApp')
       .innerJoin('folderApp.folder', 'folder')
       .select('folderApp.appId', 'appId')
       .addSelect('folder.id', 'folderId')
       .addSelect('folder.name', 'folderName')
+      .addSelect('folder.createdBy', 'folderCreatedBy')
       .where('folderApp.appId IN (:...appIds)', { appIds })
       .andWhere('folder.organizationId = :organizationId', { organizationId: user.organizationId });
     if (branchId) query.andWhere('folderApp.branchId = :branchId', { branchId });
