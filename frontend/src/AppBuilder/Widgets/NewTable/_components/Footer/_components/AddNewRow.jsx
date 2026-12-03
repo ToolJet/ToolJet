@@ -59,6 +59,7 @@ export function AddNewRow({
   const clearAddNewRowDetails = useTableStore((state) => state.clearAddNewRowDetails, shallow);
   const removeAddNewRowDetail = useTableStore((state) => state.removeAddNewRowDetail, shallow);
   const updateShouldPersistAddNewRow = useTableStore((state) => state.updateShouldPersistAddNewRow, shallow);
+  const disableAddNewRowSave = useTableStore((state) => state.getTableProperties(id)?.disableAddNewRowSave, shallow);
   const addNewRowColumns = useTableStore((state) => state.getTableProperties(id)?.addNewRowColumns, shallow);
   const placement = resolveAddNewRowIn(useTableStore((state) => state.getTableProperties(id)?.addNewRowIn, shallow));
   const multiRow = !!useTableStore((state) => state.getTableProperties(id)?.allowAddingMultipleRows, shallow);
@@ -94,14 +95,44 @@ export function AddNewRow({
   // the selection can point past the end for a moment after a row is removed or the draft is cleared
   const activeIndex = multiRow ? Math.max(0, Math.min(activeRow, addNewRowDetailsLength - 1)) : 0;
 
+  const getResolvedValue = useStore.getState().getResolvedValue;
+
+  const getDefaultCellValue = useCallback(
+    (meta) => {
+      const defaultOptionsList = meta?.defaultOptionsList || [];
+      switch (meta?.columnType) {
+        case 'rating':
+          return getResolvedValue(meta.defaultRating) ?? 0;
+        case 'boolean':
+          return false;
+        case 'select':
+          return defaultOptionsList.length ? defaultOptionsList.slice(-1)[0]?.value : '';
+        case 'newMultiSelect':
+          return defaultOptionsList.length ? defaultOptionsList : '';
+        case 'tagsV2': {
+          // Dynamic options can't be trusted to stay valid, so tagsV2 drops its default list in that
+          // case too (mirrors TagsV2ColumnAdapter's own defaultOptionsList gating).
+          const useDynamicOptions = getResolvedValue(meta.useDynamicOptions);
+          const options = useDynamicOptions ? [] : defaultOptionsList;
+          if (!options.length) return '';
+          const allowMultipleSelection = getResolvedValue(meta.allowMultipleSelection) ?? false;
+          return allowMultipleSelection ? options : options.slice(-1)[0]?.value;
+        }
+        default:
+          return '';
+      }
+    },
+    [getResolvedValue]
+  );
+
   const newEmptyRow = useMemo(() => {
     return allColumns.reduce((accumulator, column) => {
       if (column.columnDef?.meta?.skipAddNewRow) return accumulator;
       const key = column.columnDef.accessorKey;
-      accumulator[key] = '';
+      accumulator[key] = getDefaultCellValue(column.columnDef?.meta);
       return accumulator;
     }, {});
-  }, [allColumns]);
+  }, [allColumns, getDefaultCellValue]);
 
   useEffect(() => {
     clearAddNewRowDetails(id);
@@ -405,6 +436,7 @@ export function AddNewRow({
     <AddNewRowForm
       variant={variant}
       saving={saving}
+      saveDisabled={!!disableAddNewRowSave}
       closing={closing}
       fields={fields}
       rows={

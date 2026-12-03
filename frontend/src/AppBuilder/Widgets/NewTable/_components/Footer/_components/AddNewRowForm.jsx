@@ -40,6 +40,7 @@ const FIELD_LAYOUT_CLASS = {
 // variant "dialog": a Rocket dialog supplies the card, the overlay and Escape, and labels itself from the title.
 export const AddNewRowForm = ({
   fields,
+  saveDisabled = false,
   onSubmit,
   onCancel,
   onEscape,
@@ -166,9 +167,9 @@ export const AddNewRowForm = ({
         <Button
           type="button"
           variant="primary"
-          className={cn('tw-h-9 tw-text-lg', THEME_PRIMARY_BUTTON_CLASS, saving && 'tw-opacity-60')}
+          className={cn('tw-h-9 tw-text-lg', THEME_PRIMARY_BUTTON_CLASS, (saving || saveDisabled) && 'tw-opacity-60')}
           data-cy="save-button"
-          disabled={saving}
+          disabled={saving || saveDisabled}
           onClick={onSubmit}
         >
           {saving ? `Adding ${getRowCountLabel(rows?.count ?? 1)}…` : `Add ${getRowCountLabel(rows?.count ?? 1)}`}

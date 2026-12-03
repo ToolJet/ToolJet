@@ -345,6 +345,13 @@ const MAX_LIMIT_COMPONENT_TYPES = ['MultiselectV2'];
  */
 const STRIP_PERCENT_FIRST_VERSION = '4.0.5-beta';
 
+/**
+ * The first release that ships BackfillTableButtonIconColor1796279169310. Before it, a solid Table button drew its
+ * icon white whenever the saved colour was `var(--cc-default-icon)` (every button's old default), so an export from
+ * an earlier release gets the same `#FFFFFF` the migration writes. From it on, that grey is a builder's own pick.
+ */
+const TABLE_BUTTON_ICON_COLOR_FIRST_VERSION = '4.0.10-lts';
+
 const TOOLTIP_FORMAT_COMPONENT_TYPES = [
   'Accordion',
   'AudioRecorder',
@@ -4785,6 +4792,29 @@ export function convertSinglePageSchemaToMultiPageSchema(appParams: any) {
  * @param {NewRevampedComponent[]} componentTypes - An array of component types for which to perform property migration.
  * @returns {object} An object containing the modified properties, styles, and general information.
  */
+type TableButton = { buttonType?: unknown; buttonIconColor?: unknown };
+type TableColumns = { value?: unknown } | undefined;
+
+/** Same rewrite as BackfillTableButtonIconColor1796279169310: old-default icons on solid buttons become white. */
+function whitenOldDefaultTableButtonIcons(columns: TableColumns): TableColumns {
+  if (!Array.isArray(columns?.value)) return columns;
+  return {
+    ...columns,
+    value: columns.value.map((column: { columnType?: unknown; buttons?: unknown }) =>
+      column?.columnType === 'button' && Array.isArray(column.buttons)
+        ? {
+            ...column,
+            buttons: column.buttons.map((button: TableButton) =>
+              button?.buttonType !== 'outline' && button?.buttonIconColor === 'var(--cc-default-icon)'
+                ? { ...button, buttonIconColor: '#FFFFFF' }
+                : button
+            ),
+          }
+        : column
+    ),
+  };
+}
+
 export function migrateProperties(
   componentType: NewRevampedComponent | PartialRevampedComponent | 'ModuleViewer',
   component: Component,
@@ -4815,6 +4845,13 @@ export function migrateProperties(
 
   if (!tooljetVersion) {
     return { properties, styles, general, generalStyles, validation };
+  }
+
+  if (
+    componentType === 'Table' &&
+    !isVersionGreaterThanOrEqual(tooljetVersion, TABLE_BUTTON_ICON_COLOR_FIRST_VERSION)
+  ) {
+    properties.columns = whitenOldDefaultTableButtonIcons(properties.columns);
   }
 
   const shouldHandleBackwardCompatibility = isVersionGreaterThanOrEqual(tooljetVersion, '2.29.0') ? false : true;

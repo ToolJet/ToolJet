@@ -1,10 +1,19 @@
 import useStore from '@/AppBuilder/_stores/store';
 import autogenerateColumns from '../../_utils/autoGenerateColumns';
+import { getTableComponentId } from '../../_utils/tableStoreKey';
 import { removeNullValues } from '../helper';
 import { isEmpty, isEqual } from 'lodash';
 export const createColumnSlice = (set, get) => ({
   getColumnProperties: (id) => {
     return get().components[id]?.columnDetails?.columnProperties ?? [];
+  },
+  // For callers holding only the component id: a Table inside a ListView row has per-row entries, no bare-id one.
+  getColumnPropertiesOfAnyRow: (componentId) => {
+    const { components } = get();
+    const key = components[componentId]
+      ? componentId
+      : Object.keys(components).find((storeKey) => getTableComponentId(storeKey) === componentId);
+    return components[key]?.columnDetails?.columnProperties ?? [];
   },
   setColumnDetails: (
     id,
@@ -75,18 +84,20 @@ export const createColumnSlice = (set, get) => ({
   ) => {
     if (autogenerateColumnsFlag) {
       const { setComponentProperty, getShouldFreeze } = useStore.getState();
+      const componentId = getTableComponentId(id);
       const generatedColumns = autogenerateColumns(
         firstRowOfTable,
         columns,
         columnDeletionHistory ?? [],
         isDynamicColumnSelected,
         columnData ?? [],
-        autogenerateColumns ?? false
+        autogenerateColumns ?? false,
+        componentId
       );
 
       if (!isDynamicColumnSelected && !isEqual(columns, generatedColumns)) {
         const shouldFreeze = getShouldFreeze();
-        setComponentProperty(id, 'columns', generatedColumns, 'properties', 'value', false, moduleId, {
+        setComponentProperty(componentId, 'columns', generatedColumns, 'properties', 'value', false, moduleId, {
           skipUndoRedo: true,
           saveAfterAction: !shouldFreeze,
         });

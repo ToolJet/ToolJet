@@ -7,6 +7,7 @@ import SolidIcon from '@/_ui/Icon/SolidIcons';
 import CustomDatePickerHeader from '@/AppBuilder/Widgets/NewTable/_components/DataTypes/_components/CustomDatePickerHeader';
 import 'react-datepicker/dist/react-datepicker.css';
 import OverlayTrigger from 'react-bootstrap/OverlayTrigger';
+import { ValidationErrorTooltip } from '../ValidationErrorTooltip';
 
 const DISABLED_DATE_FORMAT = 'MM/DD/YYYY';
 
@@ -103,10 +104,15 @@ export const parseDate = ({
     return timeZone ? moment.tz(input, moment.ISO_8601, true, timeZone) : moment(input, moment.ISO_8601, true);
   };
 
+  // moment.unix() coerces ' ', true and [] to 0/1 (a valid 1970 date); only real numbers should parse
+  const toUnixSeconds = (input) => {
+    if (typeof input === 'number') return input;
+    return typeof input === 'string' && input.trim() !== '' ? Number(input) : NaN;
+  };
+
   let momentObj;
   if (parseInUnixTimestamp && unixTimestamp) {
-    const epoch = Number(value);
-    momentObj = unixTimestamp === 'seconds' ? moment.unix(epoch) : moment(epoch);
+    momentObj = unixTimestamp === 'seconds' ? moment.unix(toUnixSeconds(value)) : moment(Number(value));
   } else if (isTimeChecked && timeZoneValue && timeZoneDisplay) {
     momentObj = moment.tz(value, parseDateFormat, true, timeZoneValue);
     if (!momentObj.isValid()) momentObj = parseAsIso(value, timeZoneValue);
@@ -291,6 +297,8 @@ export const DatePickerRenderer = ({
       );
       const typedMoment =
         isTimeChecked && timeZoneDisplay ? moment.tz(value, typedFormat, timeZoneDisplay) : moment(value, typedFormat);
+      // Unparseable text is discarded, so the input reverts to the previous value.
+      if (value && !typedMoment.isValid()) return;
       const typedDay = typedMoment.format('YYYY-MM-DD');
       if (excludedDates.some((excluded) => moment(excluded).format('YYYY-MM-DD') === typedDay)) {
         toast.error(`${typedMoment.format(DISABLED_DATE_FORMAT)} is a disabled date. Please enter a valid date`);
@@ -344,12 +352,12 @@ export const DatePickerRenderer = ({
 
   // Handle disabled dates
   useEffect(() => {
-    if (Array.isArray(disabledDates) && disabledDates.length > 0) {
-      const excludedDates = disabledDates
-        .filter((date) => moment(date, DISABLED_DATE_FORMAT).isValid())
-        .map((date) => moment(date, DISABLED_DATE_FORMAT).toDate());
-      setExcludedDates(excludedDates);
-    }
+    const excludedDates = Array.isArray(disabledDates)
+      ? disabledDates
+          .filter((date) => moment(date, DISABLED_DATE_FORMAT).isValid())
+          .map((date) => moment(date, DISABLED_DATE_FORMAT).toDate())
+      : [];
+    setExcludedDates(excludedDates);
   }, [disabledDates]);
 
   useEffect(() => {
@@ -464,7 +472,7 @@ export const DatePickerRenderer = ({
           }}
         />
         {isEditable && !isValid && widgetType !== 'KeyValuePair' && (
-          <div className="invalid-feedback-date text-truncate">{validationError}</div>
+          <ValidationErrorTooltip message={validationError} className="invalid-feedback-date" />
         )}
       </div>
     </OverlayTrigger>

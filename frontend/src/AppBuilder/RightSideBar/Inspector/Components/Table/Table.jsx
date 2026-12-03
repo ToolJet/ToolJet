@@ -106,6 +106,28 @@ export const Table = (props) => {
     paramUpdated,
   });
 
+  // Default sort column has no fixed set of options in the static widget config - it depends on
+  // the table's current columns, so it's patched into componentMeta here at render time.
+  const defaultSortColumnOptions = useMemo(
+    () =>
+      columns.map((col) => {
+        const columnKey = col.key || col.name;
+        return { name: getSafeRenderableValue(resolveReferences(col.name)) || columnKey, value: columnKey };
+      }),
+    [columns]
+  );
+
+  const tableComponentMeta = useMemo(
+    () => ({
+      ...componentMeta,
+      properties: {
+        ...componentMeta.properties,
+        defaultSortColumn: { ...componentMeta.properties?.defaultSortColumn, options: defaultSortColumnOptions },
+      },
+    }),
+    [componentMeta, defaultSortColumnOptions]
+  );
+
   const {
     activeIndex: activeColumnPopoverIndex,
     isRootCloseEnabled,
@@ -151,7 +173,7 @@ export const Table = (props) => {
     (param, paramType = 'properties', fieldActions = null) =>
       renderElement(
         component,
-        componentMeta,
+        tableComponentMeta,
         paramUpdated,
         dataQueries,
         param,
@@ -165,7 +187,7 @@ export const Table = (props) => {
         null,
         fieldActions
       ),
-    [component, componentMeta, paramUpdated, dataQueries]
+    [component, tableComponentMeta, paramUpdated, dataQueries]
   );
 
   // Column popover
@@ -370,7 +392,6 @@ export const Table = (props) => {
     [actionPopOverRootClose, renderActionPopover]
   );
 
-  // Derived state
   const displayServerSideFilter = useMemo(
     () => resolveReferences(component.component.definition.properties.showFilterButton?.value) ?? false,
     [component.component.definition.properties.showFilterButton?.value]
@@ -378,7 +399,7 @@ export const Table = (props) => {
 
   // The columns the table really has, as the Add new row popup always listed them: this includes dynamic columns,
   // which are not in the saved `columns` property. Before the table has rendered, fall back to the saved ones.
-  const liveColumns = useTableStore((state) => state.getColumnProperties(component.id), shallow);
+  const liveColumns = useTableStore((state) => state.getColumnPropertiesOfAnyRow(component.id), shallow);
   const addNewRowColumnOptions = liveColumns.length > 0 ? liveColumns : columns;
   const addNewRowProperties = component.component.definition.properties;
   const showAddNewRowButton = resolveReferences(addNewRowProperties.showAddNewRowButton?.value ?? '{{true}}');
@@ -419,6 +440,11 @@ export const Table = (props) => {
     [component.component.definition.properties.enabledSort?.value]
   );
 
+  const serverSideSort = useMemo(
+    () => resolveReferences(component.component.definition.properties.serverSideSort?.value) ?? false,
+    [component.component.definition.properties.serverSideSort?.value]
+  );
+
   const useDynamicColumn = useMemo(
     () => resolveReferences(component.component.definition.properties.useDynamicColumn?.value) ?? false,
     [component.component.definition.properties.useDynamicColumn?.value]
@@ -446,6 +472,16 @@ export const Table = (props) => {
     paramUpdated({ name: 'displaySearchBox' }, 'value', true, 'properties');
   }
 
+  // Default sort only applies to client side sorting - clear it out when sort type is server side
+  if (serverSideSort) {
+    if (component.component.definition.properties.defaultSortColumn?.value) {
+      paramUpdated({ name: 'defaultSortColumn' }, 'value', '', 'properties');
+    }
+    if (component.component.definition.properties.defaultSortDirection?.value) {
+      paramUpdated({ name: 'defaultSortDirection' }, 'value', '', 'properties');
+    }
+  }
+
   // Options arrays
   const rowSelectionsOptions = useMemo(
     () => [
@@ -471,10 +507,11 @@ export const Table = (props) => {
       ...(displayServerSideSearch ? ['serverSideSearch'] : []),
       'enabledSort',
       ...(enabledSort ? ['serverSideSort'] : []),
+      ...(enabledSort && !serverSideSort ? ['defaultSortColumn', 'defaultSortDirection'] : []),
       'showFilterButton',
       ...(displayServerSideFilter ? ['serverSideFilter'] : []),
     ],
-    [displayServerSideSearch, enabledSort, displayServerSideFilter]
+    [displayServerSideSearch, enabledSort, serverSideSort, displayServerSideFilter]
   );
 
   const paginationOptions = useMemo(
@@ -495,8 +532,10 @@ export const Table = (props) => {
     'showDownloadButton',
     'showRefreshButton',
     'hideColumnSelectorButton',
-    'loadingState',
     'showBulkUpdateActions',
+    'disableSaveChanges',
+    'disableAddNewRowSave',
+    'loadingState',
     'visibility',
     'collapseWhenHidden',
     'disabledState',

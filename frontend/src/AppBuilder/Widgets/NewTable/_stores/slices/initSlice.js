@@ -3,6 +3,7 @@ import { utilityForNestedNewRow } from '../helper';
 import { deepClone } from '@/_helpers/utilities/utils.helpers';
 import { DEFAULT_EXPANSION_HEIGHT } from '../../_utils/helper';
 import { resolveAddNewRowIn } from '../../_utils/addNewRowConfig';
+import { getTableComponentId } from '../../_utils/tableStoreKey';
 
 export const createInitSlice = (set, get) => ({
   initializeComponent: (id) => {
@@ -57,6 +58,8 @@ export const createInitSlice = (set, get) => ({
         state.components[id].properties.showDownloadButton = properties?.showDownloadButton ?? true;
         state.components[id].properties.showRefreshButton = properties?.showRefreshButton ?? false;
         state.components[id].properties.showBulkUpdateActions = properties?.showBulkUpdateActions ?? true;
+        state.components[id].properties.disableSaveChanges = properties?.disableSaveChanges ?? false;
+        state.components[id].properties.disableAddNewRowSave = properties?.disableAddNewRowSave ?? false;
         state.components[id].properties.totalRecords = properties?.totalRecords ?? 10;
         state.components[id].properties.serverSideRowsPerPage = properties?.serverSideRowsPerPage ?? '';
         state.components[id].properties.enablePrevButton = properties?.enablePrevButton ?? true;
@@ -69,6 +72,8 @@ export const createInitSlice = (set, get) => ({
         state.components[id].properties.highlightSelectedRow = properties?.highlightSelectedRow ?? false;
         state.components[id].properties.rowsPerPage = properties?.rowsPerPage ?? 10;
         state.components[id].properties.enabledSort = properties?.enabledSort ?? true;
+        state.components[id].properties.defaultSortColumn = properties?.defaultSortColumn ?? '';
+        state.components[id].properties.defaultSortDirection = properties?.defaultSortDirection ?? 'auto';
         state.components[id].properties.columnSizes = properties?.columnSizes ?? {};
         state.components[id].properties.allowSelection =
           (properties?.allowSelection ?? (properties?.showBulkSelector || properties?.highlightSelectedRow))
@@ -127,6 +132,7 @@ export const createInitSlice = (set, get) => ({
           columnBackgroundColor = '#F6F8FA',
           padding = 'default',
           selectedRowColor = 'var(--cc-surface2-surface)',
+          rowBackgroundColor,
         } = styles;
 
         state.components[id].styles.borderRadius = Number.parseFloat(borderRadius);
@@ -148,6 +154,8 @@ export const createInitSlice = (set, get) => ({
         state.components[id].styles.selectedRowColor = selectedRowColor;
         // The footer drops its pager on a one-page shadcn-look table (footerPlan), so it needs the look.
         state.components[id].styles.tableLook = styles.tableLook;
+
+        state.components[id].styles.rowBackgroundColor = rowBackgroundColor;
       },
       false,
       { type: 'setStyles', payload: { id, styles } }
@@ -171,7 +179,7 @@ export const createInitSlice = (set, get) => ({
   setTableEvents: (id, events = []) =>
     set(
       (state) => {
-        const tableEvents = events.filter((event) => event.sourceId === id);
+        const tableEvents = events.filter((event) => event.sourceId === getTableComponentId(id));
         const tableComponentEvents = tableEvents.filter((event) => event.target === 'component');
         state.components[id].events.tableComponentEvents = tableComponentEvents;
         state.components[id].events.hasHoveredEvent = tableComponentEvents.some(
@@ -202,7 +210,7 @@ export const createInitSlice = (set, get) => ({
       (state) => {
         // if the component is not present in the DOM, then remove it - this is to handle the case where the component is removed from the DOM and then added back
         // Like when the component is moved from one container to another
-        if (state.components[id] && !document.querySelector(`[id="${id}"]`)) {
+        if (state.components[id] && !document.querySelector(`[id="${getTableComponentId(id)}"]`)) {
           delete state.components[id];
         }
       },
@@ -241,6 +249,7 @@ export const createInitSlice = (set, get) => ({
           get().components[id].properties.showAddNewRowButton ||
           get().components[id].properties.showDownloadButton ||
           get().components[id].properties.showRefreshButton ||
+          get().components[id].properties.showBulkUpdateActions ||
           !get().components[id].properties.hideColumnSelectorButton
       : false;
   },

@@ -1,5 +1,8 @@
 import { isArray } from 'lodash';
 
+// Only an explicit `null` blanks a cell; `undefined` (also what a throwing expression yields) keeps the original value.
+const withFallback = (value, fallback) => (value === undefined ? fallback : value);
+
 export const transformTableData = (dataFromProps, transformations, getResolvedValue) => {
   const resolvedData = dataFromProps;
   if (!Array.isArray(resolvedData) && !isArray(resolvedData)) {
@@ -16,11 +19,13 @@ export const transformTableData = (dataFromProps, transformations, getResolvedVa
             // Single-level nested property
             const [nestedKey, subKey] = nestedKeys;
             const nestedObject = transformedObject?.[nestedKey] || { ...row[nestedKey] }; // Retain existing nested object
-            const newValue =
+            const newValue = withFallback(
               getResolvedValue(transformation, {
                 cellValue: row?.[nestedKey]?.[subKey],
                 rowData: row,
-              }) ?? row[key];
+              }),
+              row[key]
+            );
 
             // Apply transformation to subKey
             nestedObject[subKey] = newValue;
@@ -29,11 +34,13 @@ export const transformTableData = (dataFromProps, transformations, getResolvedVa
             transformedObject[nestedKey] = nestedObject;
           } else {
             // Non-nested property
-            transformedObject[key] =
+            transformedObject[key] = withFallback(
               getResolvedValue(transformation, {
                 cellValue: row[key],
                 rowData: row,
-              }) ?? row[key];
+              }),
+              row[key]
+            );
           }
         });
         return {

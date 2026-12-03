@@ -33,6 +33,12 @@ const initialState = {
   },
 };
 
+const createExecutionEvent = (event, eventExecutionId) => {
+  if (eventExecutionId === undefined || eventExecutionId === null || !event?.id) return event;
+
+  return { ...event, id: `${event.id}:${eventExecutionId}` };
+};
+
 export const useEvents = (moduleId = 'canvas') => {
   const events = useStore((state) => state.eventsSlice.module[moduleId]?.events || []);
   return events;
@@ -312,6 +318,7 @@ export const createEventsSlice = (set, get) => ({
       const executeActionsForEventId = get().eventsSlice.executeActionsForEventId;
       const customVariables = options?.customVariables ?? {};
       const sourceSubContainerIndex = options?.sourceSubContainerIndex ?? null;
+      const eventExecutionId = options?.eventExecutionId;
       const { setExposedValue } = get();
 
       // Custom component (LibraryComponent) events carry AUTHOR-DEFINED names — they can't
@@ -345,7 +352,12 @@ export const createEventsSlice = (set, get) => ({
         if (action && executeableActions) {
           for (const event of executeableActions) {
             if (event?.event?.actionId) {
-              await get().eventsSlice.executeAction(event.event, mode, customVariables, moduleId);
+              await get().eventsSlice.executeAction(
+                createExecutionEvent(event, eventExecutionId),
+                mode,
+                customVariables,
+                moduleId
+              );
             }
           }
         } else {
@@ -359,11 +371,31 @@ export const createEventsSlice = (set, get) => ({
         if (column && tableColumnEvents) {
           for (const event of tableColumnEvents) {
             if (event?.event?.actionId) {
-              await get().eventsSlice.executeAction(event.event, mode, customVariables, moduleId);
+              await get().eventsSlice.executeAction(
+                createExecutionEvent(event, eventExecutionId),
+                mode,
+                customVariables,
+                moduleId
+              );
             }
           }
         } else {
           console.log('No action is associated with this event');
+        }
+      }
+
+      if (eventName === 'OnTableColumnCellClicked') {
+        const { tableColumnEvents } = options;
+
+        for (const event of tableColumnEvents ?? []) {
+          if (event?.event?.actionId) {
+            await get().eventsSlice.executeAction(
+              createExecutionEvent(event, eventExecutionId),
+              mode,
+              customVariables,
+              moduleId
+            );
+          }
         }
       }
 
@@ -373,7 +405,12 @@ export const createEventsSlice = (set, get) => ({
         if (column && tableColumnEvents) {
           for (const event of tableColumnEvents) {
             if (event?.event?.actionId) {
-              await get().eventsSlice.executeAction(event.event, mode, customVariables, moduleId);
+              await get().eventsSlice.executeAction(
+                createExecutionEvent(event, eventExecutionId),
+                mode,
+                customVariables,
+                moduleId
+              );
             }
           }
         } else {
@@ -389,7 +426,12 @@ export const createEventsSlice = (set, get) => ({
         const componentEvents = events.filter((e) => !e?.event?.ref).sort(byIndex);
         for (const event of [...itemEvents, ...componentEvents]) {
           if (event?.event?.actionId && !event?.event?.disabled) {
-            await get().eventsSlice.executeAction(event, mode, customVariables, moduleId);
+            await get().eventsSlice.executeAction(
+              createExecutionEvent(event, eventExecutionId),
+              mode,
+              customVariables,
+              moduleId
+            );
           }
         }
       }
@@ -453,6 +495,7 @@ export const createEventsSlice = (set, get) => ({
           'onOpen',
           'onClose',
           'onRowClicked',
+          'onRowSelectionChanged',
           'onRecordClicked',
           'onCancelChanges',
           'onSort',
@@ -479,10 +522,18 @@ export const createEventsSlice = (set, get) => ({
           'onRefresh',
         ].includes(eventName)
       ) {
-        executeActionsForEventId(eventName, events, mode, customVariables, moduleId, sourceSubContainerIndex);
+        executeActionsForEventId(
+          eventName,
+          events,
+          mode,
+          customVariables,
+          moduleId,
+          sourceSubContainerIndex,
+          eventExecutionId
+        );
       }
       if (eventName === 'onBulkUpdate') {
-        await executeActionsForEventId(eventName, events, mode, customVariables, moduleId);
+        await executeActionsForEventId(eventName, events, mode, customVariables, moduleId, eventExecutionId);
       }
       // The add-new-row form waits for this one, to show "Adding row…" until the app's handlers are done.
       if (eventName === 'onNewRowsAdded') {
@@ -491,7 +542,7 @@ export const createEventsSlice = (set, get) => ({
 
       if (['onDataQuerySuccess', 'onDataQueryFailure'].includes(eventName)) {
         if (!events || !Array.isArray(events) || events.length === 0) return;
-        await executeActionsForEventId(eventName, events, mode, customVariables, moduleId);
+        await executeActionsForEventId(eventName, events, mode, customVariables, moduleId, eventExecutionId);
       }
     },
     executeActionsForEventId: async (
@@ -500,7 +551,8 @@ export const createEventsSlice = (set, get) => ({
       mode,
       customVariables,
       moduleId = 'canvas',
-      sourceSubContainerIndex = null
+      sourceSubContainerIndex = null,
+      eventExecutionId
     ) => {
       if (!events || !Array.isArray(events) || events.length === 0) return;
       const filteredEvents = events
@@ -508,7 +560,13 @@ export const createEventsSlice = (set, get) => ({
         ?.sort((a, b) => a.index - b.index);
 
       for (const event of filteredEvents) {
-        await get().eventsSlice.executeAction(event, mode, customVariables, moduleId, sourceSubContainerIndex);
+        await get().eventsSlice.executeAction(
+          createExecutionEvent(event, eventExecutionId),
+          mode,
+          customVariables,
+          moduleId,
+          sourceSubContainerIndex
+        );
       }
     },
     logError(errorType, errorKind, error, eventObj = '', options = {}, logLevel = 'error', page) {

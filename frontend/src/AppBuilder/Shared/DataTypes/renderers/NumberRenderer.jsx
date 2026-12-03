@@ -4,6 +4,7 @@ import OverlayTrigger from 'react-bootstrap/OverlayTrigger';
 import SolidIcon from '@/_ui/Icon/SolidIcons';
 import { noop } from 'lodash';
 import useStore from '@/AppBuilder/_stores/store';
+import { ValidationErrorTooltip } from '../ValidationErrorTooltip';
 
 /**
  * Utility function to generate input step for decimal places
@@ -188,7 +189,9 @@ export const NumberRenderer = ({
       onMouseLeave={() => setHovered(false)}
       style={{ color: 'var(--text-primary)' }}
     >
-      <span style={{ width: `${containerWidth}px` }}>{String(cellValue)}</span>
+      <span style={{ width: `${containerWidth}px` }}>
+        {cellValue === null || cellValue === undefined ? '' : String(cellValue)}
+      </span>
     </div>
   );
 
@@ -198,6 +201,7 @@ export const NumberRenderer = ({
       ref?.current?.clientHeight < ref?.current?.children[0]?.offsetHeight);
 
   const renderText = (text) => {
+    if (text === null || text === undefined) return '';
     if (SearchHighlightComponent) {
       return <SearchHighlightComponent text={String(text)} searchTerm={searchText} />;
     }
@@ -261,7 +265,7 @@ export const NumberRenderer = ({
           </div>
         </div>
         {!effectiveIsValid && widgetType !== 'KeyValuePair' && (
-          <div className="invalid-feedback text-truncate">{effectiveValidationError}</div>
+          <ValidationErrorTooltip message={effectiveValidationError} />
         )}
       </div>
     );

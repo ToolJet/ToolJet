@@ -5,6 +5,7 @@ import { getEmptyImage } from 'react-dnd-html5-backend';
 import useStore from '@/AppBuilder/_stores/store';
 import { noop } from 'lodash';
 import { useGridStore } from '@/_stores/gridStore';
+import toast from 'react-hot-toast';
 import { authenticationService } from '@/_services/authentication.service';
 import { useCanvasDropHandler } from '@/AppBuilder/AppCanvas/Hooks/useCanvasDropHandler';
 import {
@@ -335,6 +336,12 @@ export const SdkComponentCard = ({ componentType, dragComponent, name, displayNa
         if (releasedAt && document.elementFromPoint(releasedAt.x, releasedAt.y)?.closest('.editor-sidebar')) {
           handleDeactivateTargets();
           hideGridLines();
+          return;
+        }
+        const { isHoveringRestrictedDropTarget, actions } = useGridStore.getState();
+        if (isHoveringRestrictedDropTarget) {
+          actions.setIsHoveringRestrictedDropTarget(false);
+          toast.error('Components can only be added to the first expanded row');
           return;
         }
         // hover sets currentDragCanvasId only on a dragover, so it can be stale when the release follows the

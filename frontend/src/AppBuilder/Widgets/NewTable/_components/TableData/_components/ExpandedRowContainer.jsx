@@ -5,6 +5,7 @@ import { DEFAULT_EXPANSION_HEIGHT } from '../../../_utils/helper';
 import { CONTAINER_FORM_CANVAS_PADDING, BOX_PADDING } from '@/AppBuilder/AppCanvas/appCanvasConstants';
 import useTableStore from '../../../_stores/tableStore';
 import { shallow } from 'zustand/shallow';
+import { getTableComponentId } from '../../../_utils/tableStoreKey';
 
 export const ExpandedRowContainer = ({
   tableId,
@@ -12,17 +13,19 @@ export const ExpandedRowContainer = ({
   top,
   darkMode,
   canvasWidth,
+  measuredWidth,
   expansionHeight = DEFAULT_EXPANSION_HEIGHT,
   virtualizer,
   virtualItemIndex,
 }) => {
   const parentContext = useSubcontainerContext();
+  const componentId = getTableComponentId(tableId);
 
   const contextValue = useMemo(
     () => ({
-      contextPath: [...parentContext.contextPath, { containerId: tableId, index: rowIndex }],
+      contextPath: [...parentContext.contextPath, { containerId: componentId, index: rowIndex }],
     }),
-    [parentContext.contextPath, tableId, rowIndex]
+    [parentContext.contextPath, componentId, rowIndex]
   );
 
   // Computed styles
@@ -33,8 +36,12 @@ export const ExpandedRowContainer = ({
 
   const containerPadding = useTableStore((state) => state.getTableStyles(tableId)?.containerPadding, shallow);
 
+  // measuredWidth (.jet-data-table's real, scrollbar-adjusted clientWidth) is preferred over the
+  // canvasWidth-derived estimate below: a vertical scrollbar reserving layout space (non-overlay
+  // scrollbar settings) shrinks the table's real content width in a way canvasWidth can't see,
+  // and every other row already tracks it via CSS (width: 100%) rather than a fixed px value.
   const containerWrapperStyle = {
-    width: containerPadding === 'default' ? `${canvasWidth - 2 * BOX_PADDING}px` : `${canvasWidth}px`,
+    width: `${measuredWidth ?? (containerPadding === 'default' ? canvasWidth - 2 * BOX_PADDING : canvasWidth)}px`,
     height: `${expansionHeight}px`,
     padding: `${CONTAINER_FORM_CANVAS_PADDING}px`,
     backgroundColor: containerBackgroundColor,
@@ -59,7 +66,7 @@ export const ExpandedRowContainer = ({
       >
         <div className="table-expanded-row-content" style={containerWrapperStyle}>
           <SubContainer
-            id={tableId}
+            id={componentId}
             index={rowIndex}
             canvasWidth={canvasWidth}
             darkMode={darkMode}
