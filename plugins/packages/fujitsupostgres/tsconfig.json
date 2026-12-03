@@ -4,6 +4,7 @@
     "outDir": "dist",
     "rootDir": "lib"
   },
+  "references": [{ "path": "../postgresql" }],
   "exclude": [
     "node_modules",
     "dist"
