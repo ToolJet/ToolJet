@@ -24,10 +24,10 @@ import { ResourceType } from '@modules/group-permissions/constants';
 /** @group platform */
 describe('AppsController', () => {
   let app: INestApplication;
-  let admin: { workspaceId: string; cookie: string };
-  let endUser: { workspaceId: string; cookie: string };
-  let builder: { workspaceId: string; cookie: string };
-  let outsider: { workspaceId: string; cookie: string };
+  let admin: { workspaceId: string; cookie: string[] };
+  let endUser: { workspaceId: string; cookie: string[] };
+  let builder: { workspaceId: string; cookie: string[] };
+  let outsider: { workspaceId: string; cookie: string[] };
 
   const released = async (
     name: string,
@@ -116,7 +116,7 @@ describe('AppsController', () => {
 
   const names = (response: { body: { apps: { name: string }[] } }) => response.body.apps.map((menuApp) => menuApp.name);
 
-  const getMenuApps = (as: { workspaceId: string; cookie: string }) =>
+  const getMenuApps = (as: { workspaceId: string; cookie: string[] }) =>
     request(app.getHttpServer())
       .get('/api/apps/menu-apps')
       .set('tj-workspace-id', as.workspaceId)
@@ -166,7 +166,7 @@ describe('AppsController', () => {
   // The released app's own link: the host app's slug decides the workspace, so anonymous
   // visitors and members of other workspaces get its public apps.
   describe('GET /api/apps/menu-apps/:slug | List released apps for the page menu of a released app', () => {
-    const forHost = (slug: string, as?: { workspaceId: string; cookie: string }) => {
+    const forHost = (slug: string, as?: { workspaceId: string; cookie: string[] }) => {
       const call = request(app.getHttpServer()).get(`/api/apps/menu-apps/${slug}`);
       return as ? call.set('tj-workspace-id', as.workspaceId).set('Cookie', as.cookie) : call;
     };

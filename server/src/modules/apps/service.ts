@@ -1,6 +1,5 @@
 import { User } from '@entities/user.entity';
 import { dbTransactionWrap } from '@helpers/database.helper';
-import { getTooljetEdition } from '@helpers/utils.helper';
 import {
   BadRequestException,
   ForbiddenException,
@@ -26,6 +25,7 @@ import { camelizeKeys, decamelizeKeys } from 'humps';
 import { serializeDataQueries } from '@modules/data-queries/serialization.helper';
 import { App } from '@entities/app.entity';
 import { getAppDataRevision, VIEWER_LICENSE_FIELDS } from './app-data-revision';
+import { isPublicAppAllowed } from './public-app-plan';
 import { AppBase } from '@entities/app_base.entity';
 import { AppsUtilService } from './util.service';
 import { LicenseTermsService } from '@modules/licensing/interfaces/IService';
@@ -56,7 +56,7 @@ import { OrganizationThemesUtilService } from '@modules/organization-themes/util
 import { IAppsService } from './interfaces/IService';
 import { AiUtilService } from '@modules/ai/util.service';
 import { RequestContext } from '@modules/request-context/service';
-import { AUDIT_LOGS_REQUEST_CONTEXT_KEY, TOOLJET_EDITIONS } from '@modules/app/constants';
+import { AUDIT_LOGS_REQUEST_CONTEXT_KEY } from '@modules/app/constants';
 import { MODULES } from '@modules/app/constants/modules';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { WorkflowSchedule } from '@entities/workflow_schedule.entity';
@@ -762,16 +762,9 @@ export class AppsService implements IAppsService {
     return { apps: toMenuApps(await this.findPublicMenuApps(app.organizationId), []) };
   }
 
-  // Public released apps of a workspace, or none on a Cloud plan without public apps (the same
-  // rule ValidatePublicAppGuard applies when one is opened).
+  // Public released apps of a workspace, or none when its plan does not allow public apps.
   private async findPublicMenuApps(organizationId: string): Promise<ListedApp[]> {
-    if (getTooljetEdition() === TOOLJET_EDITIONS.Cloud) {
-      const isPublicAppEnabled = await this.licenseTermsService.getLicenseTerms(
-        LICENSE_FIELD.PUBLIC_APP,
-        organizationId
-      );
-      if (!isPublicAppEnabled) return [];
-    }
+    if (!(await isPublicAppAllowed(this.licenseTermsService, organizationId))) return [];
     return this.appRepository.findPublicReleasedApps(organizationId);
   }
 
