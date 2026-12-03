@@ -34,15 +34,18 @@ export const FEATURES: FeaturesConfig = {
     [FEATURE_KEY.GIT_SYNC_APP]: {
       license: LICENSE_FIELD.GIT_SYNC,
       skipAuditLogs: true,
+      shouldNotSkipPublicApp: true,
     },
     // Update the application with latest git commit. Audited as RESOURCE_PULL_COMMIT.
     [FEATURE_KEY.GIT_UPDATE_APP]: {
       license: LICENSE_FIELD.GIT_SYNC,
       skipAuditLogs: true,
+      shouldNotSkipPublicApp: true,
     },
     // Rename app/version name
     [FEATURE_KEY.GIT_APP_VERSION_RENAME]: {
       license: LICENSE_FIELD.GIT_SYNC,
+      shouldNotSkipPublicApp: true,
     },
     // Used for fetching app configs
     [FEATURE_KEY.GIT_FETCH_APP_CONFIGS]: {},
@@ -54,6 +57,7 @@ export const FEATURES: FeaturesConfig = {
 
     [FEATURE_KEY.CREATE_BRANCH]: {
       license: LICENSE_FIELD.GIT_SYNC,
+      shouldNotSkipPublicApp: true,
     },
     [FEATURE_KEY.FETCH_PULL_REQUESTS]: {
       license: LICENSE_FIELD.GIT_SYNC,
