@@ -60,7 +60,7 @@ describe('AppsController', () => {
     await released('Elsewhere', otherWorkspace.user);
     // Public: anyone can open these, so they are listed even without a group grant.
     const open = await released('Open', adminData.user, { isPublic: true });
-    await released('Portal', adminData.user, { isPublic: true, slug: 'menu-portal' });
+    const portal = await released('Portal', adminData.user, { isPublic: true, slug: 'menu-portal' });
     // A public draft, and a public app in another workspace: never listed here.
     const publicDraft = await createApplication(
       app,
@@ -81,6 +81,10 @@ describe('AppsController', () => {
     const internal = await createFolder(app, { name: 'Internal', organizationId: organization.id });
     await addAppToFolder(app, beta, internal);
     await addAppToFolder(app, open, internal);
+    // A folder holding only a public app: an end user can open the app, but the dashboard hides
+    // the folder from them, so the menu must not reveal its name either.
+    const secret = await createFolder(app, { name: 'Secret', organizationId: organization.id });
+    await addAppToFolder(app, portal, secret);
 
     admin = { workspaceId: organization.id, cookie: (await login(app, 'menu-admin@tooljet.io')).tokenCookie };
     endUser = { workspaceId: organization.id, cookie: (await login(app, 'menu-end-user@tooljet.io')).tokenCookie };
@@ -154,6 +158,16 @@ describe('AppsController', () => {
       const response = await getMenuApps(admin).expect(200);
 
       expect(names(response)).toEqual(['alpha', 'Beta', 'Open', 'Portal', 'Restricted']);
+    });
+
+    it('should list a public app flat for a user who cannot see its folder, and in its folder for one who can', async () => {
+      const folderOf = (response, name: string) => response.body.apps.find((menuApp) => menuApp.name === name).folder;
+
+      expect(folderOf(await getMenuApps(endUser).expect(200), 'Portal')).toBeNull();
+      expect(folderOf(await getMenuApps(admin).expect(200), 'Portal')).toEqual({
+        id: expect.any(String),
+        name: 'Secret',
+      });
     });
 
     it('should leave out apps a builder can edit but cannot open as released apps, but keep public ones', async () => {

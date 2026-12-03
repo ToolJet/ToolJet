@@ -924,7 +924,8 @@ export const AllAppsSettings = ({ page, onGroupByFolderChange }) => {
         <span>
           On a public app, visitors who aren&apos;t signed in to this workspace see these apps as a flat list. Folders
           aren&apos;t shared with them, so Group by folder and hide rules using <code>app.folder_id</code> or{' '}
-          <code>app.folder_name</code> don&apos;t apply. Signed-in members see the list as set here.
+          <code>app.folder_name</code> don&apos;t apply. Signed-in members see the folders they can view on the
+          dashboard; apps in other folders are listed flat.
         </span>
       </div>
     </>
