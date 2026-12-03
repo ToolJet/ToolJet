@@ -40,7 +40,8 @@ export interface IAppEnvironmentUtilService {
   resolveEnvironmentId(
     organizationId: string,
     requestedEnvironmentId?: string,
-    manager?: EntityManager
+    manager?: EntityManager,
+    forRead?: boolean
   ): Promise<string>;
   get(
     organizationId: string,

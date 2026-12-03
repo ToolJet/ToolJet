@@ -74,6 +74,11 @@ describe('environment state helpers', () => {
     expect(isReleaseEnvironment({ ...stagingFirst[2], priority: 3 })).toBe(false);
   });
 
+  it('a promoted version shows under the selected lower env when its own env is disabled', () => {
+    const stagingOnly = stagingFirst.map((env) => ({ ...env, enabled: env.id === 'stg' }));
+    expect(getVersionEnvironment(stagingOnly, { current_environment_id: 'prod' }, stagingOnly[2])?.id).toBe('stg');
+  });
+
   it('version env is its own env when that env is locked, else the selected env', () => {
     const production = unlicensed[2];
     expect(getVersionEnvironment(unlicensed, { current_environment_id: 'stg' }, production)?.id).toBe('stg');

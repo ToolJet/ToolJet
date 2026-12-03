@@ -120,7 +120,7 @@ export class DataSourcesService implements IDataSourcesService {
     userPermissions: UserPermissions
   ): Promise<{ data_sources: object[] }> {
     const selectedEnvironmentId =
-      query.environmentId || (await this.appEnvironmentsUtilService.get(user.organizationId, null, true))?.id;
+      query.environmentId || (await this.appEnvironmentsUtilService.getFirstEnabledEnv(user.organizationId))?.id;
 
     const dataSources = await this.dataSourcesRepository.allGlobalDS(userPermissions, user.organizationId, {
       environmentId: selectedEnvironmentId,

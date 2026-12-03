@@ -206,7 +206,11 @@ export class PostgrestProxyService {
     const { path, embedded } = extractTableRefs(url);
     if (!path) throw new NotFoundException('Table not found');
 
-    const resolved = await this.relationResolverService.resolve(organizationId, [path, ...embedded], environmentId);
+    const readEnvironmentId = await this.relationResolverService.resolveReadEnvironmentId(
+      organizationId,
+      environmentId
+    );
+    const resolved = await this.relationResolverService.resolve(organizationId, [path, ...embedded], readEnvironmentId);
 
     const missing = [path, ...embedded].filter((id) => !resolved.has(id));
     if (missing.length) {

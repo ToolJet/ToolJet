@@ -192,7 +192,8 @@ export class TooljetDbRelationResolverService {
     requestedEnvironmentId?: string,
     manager?: EntityManager
   ): Promise<Map<string, string | null>> {
-    const relation = await this.getRelation(organizationId, internalTableId, requestedEnvironmentId, manager);
+    const environmentId = await this.resolveReadEnvironmentId(organizationId, requestedEnvironmentId, manager);
+    const relation = await this.getRelation(organizationId, internalTableId, environmentId, manager);
     const configurations = relation.configurations as TooljetDbRelationConfigurations;
     const columnNames: Record<string, string> = configurations?.columns?.column_names || {};
     const uuidToName = new Map<string, string>();
@@ -237,6 +238,20 @@ export class TooljetDbRelationResolverService {
   // Thin wrappers so create_table can place a new relation without duplicating the rules above.
   async resolveEnvironmentIdFor(organizationId: string, manager?: EntityManager): Promise<string> {
     return this.resolveEnvironment(organizationId, undefined, manager || this.manager);
+  }
+
+  // Reads need no editable environment: with editing off they fall back to the first enabled one.
+  async resolveReadEnvironmentId(
+    organizationId: string,
+    requestedEnvironmentId?: string,
+    manager?: EntityManager
+  ): Promise<string> {
+    return this.appEnvironmentUtilService.resolveEnvironmentId(
+      organizationId,
+      requestedEnvironmentId,
+      manager || this.manager,
+      true
+    );
   }
 
   async getEffectiveSetup(organizationId: string, manager?: EntityManager): Promise<EffectiveEnvironmentSetup> {
