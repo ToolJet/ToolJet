@@ -889,6 +889,15 @@ const useSampleAppContext = (enabled) => {
 const ALL_APPS_EXPRESSION_HINT = 'Evaluated for each app. True hides the app.';
 const ALL_APPS_EXPRESSION_FIELDS = ['app.id', 'app.name', 'app.folder_id', 'app.folder_name'];
 
+const PUBLIC_VISITOR_FOLDER_NOTE = (
+  <span data-cy="all-apps-public-visitor-note-text">
+    On a public app, visitors who aren&apos;t signed in to this workspace see these apps as a flat list. Folders
+    aren&apos;t shared with them, so Group by folder and hide rules using <code>app.folder_id</code> or{' '}
+    <code>app.folder_name</code> don&apos;t apply. Signed-in members see the folders they can view on the dashboard;
+    apps in other folders are listed flat.
+  </span>
+);
+
 // Nav groups do not nest, so inside one the apps are listed flat whatever the setting says.
 // The switch shows that (off, disabled) and keeps the saved choice for when the item moves out.
 export const AllAppsSettings = ({ page, onGroupByFolderChange }) => {
@@ -896,7 +905,22 @@ export const AllAppsSettings = ({ page, onGroupByFolderChange }) => {
   return (
     <>
       <div className="d-flex justify-content-between align-items-center pb-2">
-        <label className="form-label font-weight-400 mb-0">Group by folder</label>
+        <div className="d-flex align-items-center tw-gap-1">
+          <label className="form-label font-weight-400 mb-0">Group by folder</label>
+          {/* Folders are internal to the workspace, so the menu-apps response leaves them out for
+              visitors who aren't signed in to it. */}
+          <ToolTip message={PUBLIC_VISITOR_FOLDER_NOTE} placement="left" width="280px" maxWidth="280px">
+            <span
+              tabIndex={0}
+              role="img"
+              aria-label="How folders show to public visitors"
+              className="tw-inline-flex tw-cursor-help tw-text-[var(--icon-default)]"
+              data-cy="all-apps-public-visitor-note"
+            >
+              <InfoIcon size={14} />
+            </span>
+          </ToolTip>
+        </div>
         <label className="form-switch">
           <input
             aria-label="Group by folder"
@@ -914,20 +938,6 @@ export const AllAppsSettings = ({ page, onGroupByFolderChange }) => {
           Folders can&apos;t be grouped inside a nav group, so apps are listed flat here.
         </div>
       )}
-      {/* Same look as the note in the Variables details panel. Folders are internal to the
-          workspace, so the menu-apps response leaves them out for these visitors. */}
-      <div
-        className="tw-mb-2 tw-flex tw-gap-2 tw-rounded-md tw-bg-[var(--background-surface-layer-02)] tw-px-2.5 tw-py-2 tw-text-xs tw-leading-[18px] tw-text-[var(--text-placeholder)]"
-        data-cy="all-apps-public-visitor-note"
-      >
-        <InfoIcon size={14} className="tw-mt-0.5 tw-shrink-0" />
-        <span>
-          On a public app, visitors who aren&apos;t signed in to this workspace see these apps as a flat list. Folders
-          aren&apos;t shared with them, so Group by folder and hide rules using <code>app.folder_id</code> or{' '}
-          <code>app.folder_name</code> don&apos;t apply. Signed-in members see the folders they can view on the
-          dashboard; apps in other folders are listed flat.
-        </span>
-      </div>
     </>
   );
 };

@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, fireEvent, screen } from '@testing-library/react';
+import { render, fireEvent, screen, act } from '@testing-library/react';
 import { AllAppsSettings, AppScopeControl } from '../AddNewPagePopup';
 
 const allApps = (overrides) => ({
@@ -46,14 +46,23 @@ describe('AllAppsSettings', () => {
   it.each([
     ['grouping off', allApps()],
     ['grouping on', allApps({ groupByFolder: true })],
-  ])('notes that visitors outside the workspace see a flat list (%s)', (_label, page) => {
-    render(<AllAppsSettings page={page} onGroupByFolderChange={jest.fn()} />);
+  ])(
+    'notes on hover of the Group by folder info icon that visitors outside the workspace see a flat list (%s)',
+    async (_label, page) => {
+      render(<AllAppsSettings page={page} onGroupByFolderChange={jest.fn()} />);
 
-    const note = byCy('all-apps-public-visitor-note');
-    expect(note).toHaveTextContent('flat list');
-    expect(note).toHaveTextContent('app.folder_name');
-    expect(note).toHaveTextContent('Signed-in members');
-  });
+      expect(byCy('all-apps-public-visitor-note-text')).toBeNull();
+      await act(async () => {
+        fireEvent.mouseOver(byCy('all-apps-public-visitor-note'));
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      });
+
+      const note = byCy('all-apps-public-visitor-note-text');
+      expect(note).toHaveTextContent('flat list');
+      expect(note).toHaveTextContent('app.folder_name');
+      expect(note).toHaveTextContent('Signed-in members');
+    }
+  );
 });
 
 describe('AppScopeControl', () => {
