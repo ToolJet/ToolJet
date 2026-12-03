@@ -10,7 +10,7 @@ import _ from 'lodash';
 
 import OrganizationDialog from './OrganizationDialog';
 
-export const EditOrganization = ({ showEditOrg, setShowEditOrg, currentValue, variant = 'legacy' }) => {
+export const EditOrganization = ({ showEditOrg, setShowEditOrg, currentValue, variant = 'v1' }) => {
   const [isCreating, setIsCreating] = useState(false);
   const [name, setName] = useState({ value: '', error: '' });
   const [slug, setSlug] = useState({ value: '', error: '' });
@@ -189,7 +189,7 @@ export const EditOrganization = ({ showEditOrg, setShowEditOrg, currentValue, va
     await delayedSlugChange(e.target.value);
   };
 
-  if (variant === 'new') {
+  if (variant === 'v2') {
     return (
       <OrganizationDialog
         mode="edit"

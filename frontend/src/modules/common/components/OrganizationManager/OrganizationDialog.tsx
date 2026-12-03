@@ -1,8 +1,15 @@
 import React, { type ChangeEventHandler, type Ref } from 'react';
+import { TriangleAlert } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import { fetchEdition } from '../../helpers/utils';
+import { openUpgradePlanModal } from '@/_stores/upgradePlanModalStore';
+import { getResourceLimitState, type ResourceLimitPayload } from '@/_helpers/resourceLimit';
+import { authenticationService } from '@/_services/authentication.service';
 import { Input } from '@/components/ui/Rocket/Input/Input';
+import { LimitReachingIndicator } from '@/_components/LimitReachingIndicator';
 import { Field, FieldLabel, FieldDescription, FieldError } from '@/components/ui/Rocket/Field/Field';
+import posthogHelper from '@/modules/common/helpers/posthogHelper';
 import ActionDialog from '@/components/ui/Rocket/Dialog/ActionDialog';
 
 interface FieldState {
@@ -27,6 +34,7 @@ interface OrganizationDialogProps {
   onSlugChange: ChangeEventHandler<HTMLInputElement>;
   slugInputRef: Ref<HTMLInputElement>;
   baseHostURL: string;
+  workspacesLimit?: ResourceLimitPayload | null;
 }
 
 export default function OrganizationDialog({
@@ -46,6 +54,7 @@ export default function OrganizationDialog({
   onSlugChange,
   slugInputRef,
   baseHostURL,
+  workspacesLimit,
 }: OrganizationDialogProps) {
   const { t } = useTranslation();
 
@@ -57,6 +66,34 @@ export default function OrganizationDialog({
     ? t('header.organization.createWorkspace', 'Create workspace')
     : t('globals.save', 'Save');
   const dataCy = isCreate ? 'create-workspace-button' : 'save-button';
+
+  const edition = fetchEdition();
+  const currentUser = authenticationService.currentSessionValue;
+  const showUpgradeButton = edition == 'ee' ? currentUser?.super_admin : currentUser?.admin;
+
+  const { isLimitReached, isLimitReaching, current, total } = getResourceLimitState(workspacesLimit);
+
+  const handleUpgradeClick = () => {
+    edition === 'cloud' &&
+      posthogHelper.captureEvent('click_upgrade_plan', {
+        workspace_id:
+          authenticationService?.currentUserValue?.organization_id ||
+          authenticationService?.currentSessionValue?.current_organization_id,
+      });
+    openUpgradePlanModal();
+  };
+
+  if (isCreate && isLimitReached) {
+    return (
+      <WorkflowLimitReachedDialog
+        open={show}
+        currentNumberOfWorkspaces={current ?? 0}
+        totalNumberOfWorkspaces={total ?? 0}
+        onClose={onClose}
+        onUpgradeClick={handleUpgradeClick}
+      />
+    );
+  }
 
   return (
     <ActionDialog
@@ -74,6 +111,17 @@ export default function OrganizationDialog({
           'data-cy': dataCy,
         },
       ]}
+      {...(isLimitReaching && {
+        showCancelButton: false,
+        footerStart: (
+          <LimitReachingIndicator
+            current={current ?? 0}
+            total={total ?? 0}
+            tooltip={`You’ve used ${current ?? 0} of your ${total ?? 0} workspace limit on this plan`}
+            {...(showUpgradeButton && { onUpgrade: handleUpgradeClick })}
+          />
+        ),
+      })}
     >
       <div className="tw-grid tw-gap-5">
         {/* Workspace name */}
@@ -176,4 +224,73 @@ export default function OrganizationDialog({
       </div>
     </ActionDialog>
   );
+}
+
+function WorkflowLimitReachedDialog({
+  open,
+  currentNumberOfWorkspaces,
+  totalNumberOfWorkspaces,
+  onClose,
+  onUpgradeClick,
+}: TWorkflowLimitReachedDialogProps) {
+  const edition = fetchEdition();
+  const currentUser = authenticationService.currentSessionValue;
+  const isEndUser = currentUser?.role?.name === 'end-user';
+
+  const showUpgradeButton = edition == 'ee' ? currentUser?.super_admin : currentUser?.admin;
+
+  const cancelAction = { 'data-cy': 'not-now-button', label: 'Not now', disabled: false, onClick: onClose };
+  const submitActions = showUpgradeButton
+    ? [
+        {
+          isLucid: true,
+          label: 'Upgrade',
+          disabled: false,
+          isLoading: false,
+          'data-cy': 'upgrade-button',
+          leadingIcon: 'lock-keyhole',
+          variant: 'dangerPrimary',
+          onClick: onUpgradeClick,
+        },
+      ]
+    : [];
+
+  const helpText = showUpgradeButton
+    ? 'Upgrade your plan for more'
+    : edition === 'ee'
+      ? 'Contact super admin to know more'
+      : 'Contact admin to know more';
+
+  if (isEndUser) return null;
+
+  return (
+    <ActionDialog
+      open={open}
+      handleOpenChange={(open: boolean) => !open && onClose()}
+      cancelBtnProps={cancelAction}
+      submitActions={submitActions}
+    >
+      <div className="tw-p-6 tw-pb-0">
+        <TriangleAlert size={40} color="var(--icon-warning)" />
+
+        <div className="tw-flex tw-flex-col tw-gap-0.5">
+          <h6 data-cy="modal-header" className="tw-font-title-x-large tw-text-text-default tw-mb-0">
+            Workspace limit reached
+          </h6>
+
+          <p data-cy="modal-description" className="tw-font-body-default tw-text-text-default tw-mb-0">
+            {`You’ve reached your limit for workspaces (${currentNumberOfWorkspaces}/${totalNumberOfWorkspaces}). ${helpText}`}
+          </p>
+        </div>
+      </div>
+    </ActionDialog>
+  );
+}
+
+interface TWorkflowLimitReachedDialogProps {
+  open: boolean;
+  currentNumberOfWorkspaces: number;
+  totalNumberOfWorkspaces: number;
+  onClose: () => void;
+  onUpgradeClick: () => void;
 }

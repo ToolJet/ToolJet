@@ -13,7 +13,7 @@ import posthogHelper from '@/modules/common/helpers/posthogHelper';
 
 import OrganizationDialog from './OrganizationDialog';
 
-export const CreateOrganization = ({ showCreateOrg, setShowCreateOrg, variant = 'legacy' }) => {
+export const CreateOrganization = ({ showCreateOrg, setShowCreateOrg, workspacesLimit, variant = 'v1' }) => {
   const [isCreating, setIsCreating] = useState(false);
   const [name, setName] = useState({ value: null, error: '' });
   const [slug, setSlug] = useState({ value: null, error: '' });
@@ -226,7 +226,7 @@ export const CreateOrganization = ({ showCreateOrg, setShowCreateOrg, variant = 
     await delayedSlugChange(e.target.value);
   };
 
-  if (variant === 'new') {
+  if (variant === 'v2') {
     return (
       <OrganizationDialog
         mode="create"
@@ -245,6 +245,7 @@ export const CreateOrganization = ({ showCreateOrg, setShowCreateOrg, variant = 
         onSlugChange={handleSlugInputChange}
         slugInputRef={sluginput}
         baseHostURL={getBaseHostURL()}
+        workspacesLimit={workspacesLimit}
       />
     );
   }

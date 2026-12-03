@@ -55,7 +55,13 @@ const BaseOrganizationList = ({ workspacesLimit = null, LicenseBadge = () => nul
   };
 
   const handleAddWorkspace = () => {
-    if (workspacesLimit != null && !workspacesLimit.canAddUnlimited && workspacesLimit?.percentage >= 100) return;
+    if (
+      workspacesLimit != null &&
+      variant === 'v1' &&
+      !workspacesLimit.canAddUnlimited &&
+      workspacesLimit?.percentage >= 100
+    )
+      return;
     setShowCreateOrg(true);
   };
 
@@ -142,6 +148,8 @@ const BaseOrganizationList = ({ workspacesLimit = null, LicenseBadge = () => nul
             options={options}
             value={current_organization_id}
             onChange={handleOnChange}
+            setShowCreateOrg={setShowCreateOrg}
+            handleAddWorkspace={handleAddWorkspace}
             className={`tj-org-select  ${darkMode && 'dark-theme'}`}
             darkMode={darkMode}
             {...props}
@@ -157,7 +165,12 @@ const BaseOrganizationList = ({ workspacesLimit = null, LicenseBadge = () => nul
         currentValue={currentValue}
       />
 
-      <CreateOrganization variant={variant} showCreateOrg={showCreateOrg} setShowCreateOrg={setShowCreateOrg} />
+      <CreateOrganization
+        variant={variant}
+        showCreateOrg={showCreateOrg}
+        setShowCreateOrg={setShowCreateOrg}
+        workspacesLimit={workspacesLimit}
+      />
     </>
   );
 };

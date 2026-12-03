@@ -7,7 +7,7 @@ interface IBaseCreateWorkspaceBtnProps {
   disabled?: boolean;
 }
 
-export default function BaseCreateWorkspaceBtn({ onAddWorkspace, disabled = false }: IBaseCreateWorkspaceBtnProps) {
+export default function BaseCreateWorkspaceBtn({ onAddWorkspace }: IBaseCreateWorkspaceBtnProps) {
   return (
     <Button
       isLucid
@@ -15,7 +15,6 @@ export default function BaseCreateWorkspaceBtn({ onAddWorkspace, disabled = fals
       variant="ghostBrand"
       className="tw-w-full"
       data-cy="add-new-workspace-button"
-      disabled={disabled}
       onClick={onAddWorkspace}
     >
       Add new workspace
