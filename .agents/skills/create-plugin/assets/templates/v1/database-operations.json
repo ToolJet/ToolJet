@@ -25,9 +25,7 @@
         "description": "Enter SQL query",
         "className": "codehinter-plugins",
         "lineNumbers": true,
-        "mode": "sql",
-        "editorType": "multiline",
-        "height": "150px",
+        "height": "250px",
         "placeholder": "SELECT * FROM table_name"
       }
     }

@@ -1488,7 +1488,6 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
   // does any request carrying a marketplace `plugin_id` (which picks the plugin whatever `kind` says).
   private static readonly SSRF_UNCHECKED_DATABASE_KINDS = new Set([
     'postgresql',
-    'fujitsupostgres',
     'mysql',
     'mariadb',
     'mssql',

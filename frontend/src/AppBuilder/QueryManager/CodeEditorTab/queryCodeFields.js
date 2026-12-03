@@ -7,7 +7,6 @@ const QUERY_CODE_FIELDS = {
   runjs: { key: 'code', lang: 'javascript', label: 'JavaScript' },
   runpy: { key: 'code', lang: 'python', label: 'Python' },
   postgresql: sql('query'),
-  fujitsupostgres: sql('query'),
   mysql: sql('query'),
   mariadb: sql('query'),
   mssql: sql('query'),

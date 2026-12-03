@@ -35,13 +35,8 @@ describe('DataSourcesUtilService.validateTestConnectionOptionsForSSRF', () => {
       await expect(validate('mysql', { host: '127.0.0.1', protocol: 'hostname' })).resolves.toBeUndefined();
     });
 
-    it('skips the host check for Fujitsu Enterprise Postgres, like PostgreSQL', async () => {
-      await expect(validate('fujitsupostgres', { host: '127.0.0.1', port: 27500 })).resolves.toBeUndefined();
-    });
-
     it('still checks the host when a marketplace plugin_id comes with a database kind', async () => {
       await expect(validate('mysql', { host: '127.0.0.1' }, 'a-marketplace-plugin-id')).rejects.toThrow();
-      await expect(validate('fujitsupostgres', { host: '127.0.0.1' }, 'a-marketplace-plugin-id')).rejects.toThrow();
     });
   });
 
@@ -60,13 +55,11 @@ describe('DataSourcesUtilService.validateTestConnectionOptionsForSSRF', () => {
     it('checks the host of a built-in database kind on CE', async () => {
       process.env.TOOLJET_EDITION = 'ce';
       await expect(validate('postgresql', { host: '127.0.0.1', port: 5432 })).rejects.toThrow();
-      await expect(validate('fujitsupostgres', { host: '127.0.0.1', port: 27500 })).rejects.toThrow();
     });
 
     it('checks the host of a built-in database kind on Cloud', async () => {
       process.env.TOOLJET_EDITION = 'cloud';
       await expect(validate('postgresql', { host: '169.254.169.254', port: 5432 })).rejects.toThrow();
-      await expect(validate('fujitsupostgres', { host: '169.254.169.254', port: 27500 })).rejects.toThrow();
     });
   });
 
