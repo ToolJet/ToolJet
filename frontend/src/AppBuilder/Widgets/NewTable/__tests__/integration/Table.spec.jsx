@@ -3754,6 +3754,29 @@ describe('Table: styling and misc', () => {
     expect(cellText('age', 2)).toBe('35');
   });
 
+  test('[Table-BUG-040] a transformation resolving to undefined keeps showing the original value, as before null support', async () => {
+    widget.render({
+      properties: {
+        columns: {
+          value: [
+            {
+              name: 'name',
+              key: 'name',
+              id: 'col-name',
+              columnType: 'string',
+              columnSize: 120,
+              transformation: '{{cellValue === "Grace" ? "G." : undefined}}',
+            },
+          ],
+        },
+      },
+    });
+    await waitFor(() => expect(cell('name', 1)).toBeInTheDocument());
+    expect(cellText('name', 1)).toBe('G.');
+    expect(cellText('name', 0)).toBe('Ada');
+    expect(cellText('name', 2)).toBe('Rosalind');
+  });
+
   test('[Table-STATE-004] dynamicHeight (view mode only) schedules a reflow so the table grows/shrinks with its content', async () => {
     // isDynamicHeightEnabled = properties.dynamicHeight && currentMode === 'view' — inert in edit
     // mode. useDynamicHeight's own DOM effect (freeing the WidgetWrapper element to auto-height)
@@ -4140,5 +4163,46 @@ describe('Table: inside a Listview row', () => {
     await waitFor(() => expect(tableIn(1)).toBeInTheDocument());
     await waitFor(() => expect(tableIn(1)).toHaveStyle({ display: 'none' }));
     expect(tableIn(0)).not.toHaveStyle({ display: 'none' });
+  });
+
+  test("[Table-BUG-039] a Table inside a Listview row still runs its column's own events", async () => {
+    renderInListview({
+      listData: [{ rows: [{ id: 1, flag: false }] }, { rows: [{ id: 1, flag: false }] }],
+      tableProperties: {
+        data: binding('{{listItem.rows}}'),
+        columns: {
+          value: [
+            { name: 'flag', key: 'flag', id: 'col-flag', columnType: 'toggle', columnSize: 100, isEditable: true },
+          ],
+        },
+      },
+    });
+    store().eventsSlice.setEvents(
+      [
+        {
+          id: 'evt-toggle',
+          name: 'onChange',
+          index: 0,
+          sourceId: ID,
+          target: 'table_column',
+          event: {
+            ref: 'flag',
+            eventId: 'onChange',
+            actionId: 'set-custom-variable',
+            key: 'toggleFired',
+            value: '{{true}}',
+          },
+        },
+      ],
+      MODULE_ID
+    );
+    const toggleIn = (listIndex) =>
+      tableIn(listIndex)?.querySelector('[data-cy$="-flag-row-0"] input[type="checkbox"]');
+    await waitFor(() => expect(toggleIn(1)).toBeInTheDocument());
+    await drain();
+
+    rtlFireEvent.click(toggleIn(1));
+
+    await waitFor(() => expect(store().getVariable('toggleFired', MODULE_ID)).toBe(true));
   });
 });

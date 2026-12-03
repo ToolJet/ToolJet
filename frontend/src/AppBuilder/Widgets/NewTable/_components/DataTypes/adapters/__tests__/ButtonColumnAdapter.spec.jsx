@@ -21,4 +21,11 @@ describe('ButtonColumn icon color', () => {
     await waitFor(() => expect(container.querySelector('svg')).toBeInTheDocument());
     expect(container.querySelector('svg')).toHaveStyle({ color: 'rgb(255, 255, 255)' });
   });
+
+  it('[Table-BUG-041] draws a white icon on a solid button saved without an icon color, as before', async () => {
+    const { container } = renderButton({ iconColor: undefined });
+
+    await waitFor(() => expect(container.querySelector('svg')).toBeInTheDocument());
+    expect(container.querySelector('svg')).toHaveStyle({ color: 'rgb(255, 255, 255)' });
+  });
 });
