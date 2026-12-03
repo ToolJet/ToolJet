@@ -2078,6 +2078,18 @@ describe('Table: add row and refresh', () => {
     await waitFor(() => expect(store().getVariable('newRowsFired', MODULE_ID)).toBe(true));
   });
 
+  test('[Table-ADDROW-013] a Save button disabled by disableAddNewRowSave is dimmed, not shown at full colour', async () => {
+    // jsdom applies no stylesheet: the dimming class is the proxy. The brand class keeps the full colour when
+    // disabled, so without it the disabled button looks clickable.
+    widget.render({ properties: { disableAddNewRowSave: binding('{{true}}') } });
+    await waitFor(() => expect(table()).toBeInTheDocument());
+
+    await openAddRowField('name');
+    const saveButton = document.querySelector('[data-cy="save-button"]');
+    expect(saveButton).toBeDisabled();
+    expect(saveButton).toHaveClass('tw-opacity-60');
+  });
+
   test("[Table-ADDROW-008] a new row is seeded with a rating column's configured defaultRating instead of an empty string", async () => {
     widget.render({
       properties: {
