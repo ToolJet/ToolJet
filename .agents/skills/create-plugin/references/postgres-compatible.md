@@ -42,12 +42,23 @@ cp plugins/packages/postgresql/{tsconfig.json,.gitignore} plugins/packages/<kind
 
 - `package.json`: name `@tooljet-plugins/<kind>`, the same scripts as `postgresql`, and the
   dependencies `@tooljet-plugins/common` and `@tooljet-plugins/postgresql`, both `file:../…`.
+  The `postgresql` dependency only makes lerna build it first; the code doesn't import it by name.
+- `tsconfig.json`: add `"references": [{ "path": "../postgresql" }]`, so the package's own
+  `tsc -b` accepts the relative import below.
 - `lib/index.ts`, the whole service:
 
   ```ts
-  import PostgresqlQueryService from '@tooljet-plugins/postgresql';
+  import PostgresqlQueryService from '../../postgresql/lib';
   export default class <Kind> extends PostgresqlQueryService {}
   ```
+
+  **Import by relative path, never `@tooljet-plugins/postgresql`.** The runtime images (every
+  `docker/**/*.Dockerfile`, `deploy/ec2/ee/setup_machine.sh`) ship `plugins/dist` and
+  `plugins/node_modules` but, of the package folders, only `plugins/packages/common`. The
+  `@tooljet-plugins/postgresql` symlink then points nowhere, and the server and `db:migrate:prod`
+  fail at startup with `Cannot find module '@tooljet-plugins/postgresql'`. A dev checkout has
+  every package, so it works there. The relative path resolves to `plugins/dist/packages/postgresql/lib`,
+  which every image has. Check with the image check in section 4.
 
   Override a method only for real dialect differences, and say why in a comment.
 - `lib/manifest.json` and `lib/operations.json`: copy PostgreSQL's, changing only identity, the
@@ -111,6 +122,16 @@ tools/tj/bin/tj stop && tools/tj/bin/tj start   # server and frontend must pick 
   `Cannot find module './packages/<x>/package.json'`. Move it aside; never delete it unasked.
 - Switching an existing checkout to a much newer `main` can leave the dev DB behind:
   `tools/tj/bin/tj setup`, then `tools/tj/bin/tj db migrate`.
+- **Image check.** A dev checkout can't show the dangling-symlink failure above. After the build,
+  copy only what the runtime images copy, then load the entry:
+
+  ```bash
+  d=$(mktemp -d) && mkdir -p $d/plugins/packages
+  (cd plugins && cp -R dist client.js node_modules package.json $d/plugins/ && cp -R packages/common $d/plugins/packages/)
+  node -e "const p=require('$d/plugins/dist/server.js').default; console.log(new p['<kind>']() instanceof p.postgresql)"
+  ```
+
+  Expect `true`. `Cannot find module '@tooljet-plugins/…'` means a package imports a sibling by name.
 
 ## 5. Test matrix
 
