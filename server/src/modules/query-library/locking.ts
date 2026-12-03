@@ -1,10 +1,12 @@
 import {
-  assertLibraryExport,
-  LibraryExportQuery,
+  appBundledLibraryQueries,
+  libraryBundleApps,
   matchLibraryQuery,
 } from '@modules/data-queries/library/library-export.util';
-import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { assertLibraryConsumerOptions } from '@modules/data-queries/library/add-to-library.util';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { EntityManager } from 'typeorm';
+import { DataQuery } from '@entities/data_query.entity';
 import { LibraryQuery } from '@entities/library_query.entity';
 import { LibraryQueryDraft } from '@entities/library_query_draft.entity';
 import { LibraryQueryVersion } from '@entities/library_query_version.entity';
@@ -86,6 +88,65 @@ export async function lockLibraryQuery(
 // True when some write sets or changes a library reference: only those need the licence.
 export const setsLibraryReference = (writes: LibraryPinWrite[]): boolean => writes.some(changesReference);
 
+// True when a query write involves the library: a row (stored or target) of kind `library`, or a write setting a
+// reference. Other writes skip the consumer row locks below and run exactly as before the library existed.
+export const writeTouchesLibrary = (kinds: (string | undefined)[], writes: LibraryPinWrite[]): boolean =>
+  kinds.includes(LIBRARY_KIND) || setsLibraryReference(writes);
+
+// Locks a consumer row before rereading its source and options, so a concurrent library delete or reference change
+// can't slip between read and write. Refuses a save that would drop a stored reference (another tab converted the
+// query). Null when the row is not there.
+export async function readLibraryConsumerForWrite(
+  manager: EntityManager,
+  where: { id: string; appVersionId?: string },
+  options?: unknown
+): Promise<DataQuery | null> {
+  if (where.appVersionId)
+    await manager.query('SELECT id FROM data_queries WHERE id = $1 AND app_version_id = $2 FOR UPDATE', [
+      where.id,
+      where.appVersionId,
+    ]);
+  else await manager.query('SELECT id FROM data_queries WHERE id = $1 FOR UPDATE', [where.id]);
+  const stored = await manager.findOne(DataQuery, {
+    where,
+    select: {
+      id: true,
+      appVersionId: true,
+      name: true,
+      dataSourceId: true,
+      options: true,
+      dataSource: { kind: true },
+    },
+    relations: { dataSource: true },
+  });
+  if (stored && options !== undefined) assertLibraryConsumerOptions(stored.dataSource?.kind, stored.options, options);
+  return stored;
+}
+
+// Bulk form, after the caller's scoped reads: locks the rows in id order (concurrent bulk writes cannot deadlock),
+// rereads them with the same scope and refuses each posted options set that would drop a stored reference.
+export async function relockLibraryConsumers(
+  manager: EntityManager,
+  organizationId: string,
+  versionId: string,
+  writes: { id: string; options?: unknown }[]
+): Promise<DataQuery[]> {
+  await manager.query('SELECT id FROM data_queries WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE', [
+    [...new Set(writes.map(({ id }) => id))].sort(),
+  ]);
+  const stored: DataQuery[] = [];
+  for (const { id, options } of writes) {
+    const query = await manager.findOne(DataQuery, {
+      where: { id, appVersionId: versionId, dataSource: { organizationId } },
+      relations: ['dataSource'],
+    });
+    if (!query) throw new ForbiddenException('You do not have permission to access this resource');
+    assertLibraryConsumerOptions(query.dataSource?.kind, query.options, options);
+    stored.push(query);
+  }
+  return stored;
+}
+
 // Locks the parent of every library consumer a user write touches. Only a reference being set or changed is checked
 // (parent and snapshot must exist). An unchanged reference may point at a library query that is not in this
 // workspace (imported, pulled from git, or deleted): it is locked only if it exists, and running it reports the
@@ -122,8 +183,8 @@ export async function lockCarriedLibraryPins(
   await lockParents(manager, organizationId, new Set(), carried);
 }
 
-// False when the bundle being imported has no library content (no lock plan): its queries need no library locks.
-export const importHasLibraryContent = (manager: EntityManager): boolean => importLocks.has(manager);
+// True while `withLibraryImportLocks` holds its plan for this manager (only bundles with library content get one).
+export const libraryImportLocksHeld = (manager: EntityManager): boolean => importLocks.has(manager);
 
 export function registerImportedLibraryQuery(manager: EntityManager, queryId: string): void {
   importLocks.get(manager)?.add(queryId);
@@ -138,6 +199,31 @@ type ImportBundle = {
   modules?: ImportBundle[];
 };
 
+// Every library query id a library-kind query in this app pins, bundled or not.
+function pinnedLibraryQueryIds(app: ImportBundle): string[] {
+  return (app.dataQueries ?? [])
+    .filter((query) => {
+      const source = (app.dataSources ?? []).find((source) => source.id === query.dataSourceId);
+      return (source?.kind ?? query.kind) === LIBRARY_KIND;
+    })
+    .map((query) => optionsOf(query).libraryQueryId)
+    .filter(isLibraryUuid);
+}
+
+// Git never imports bundled library queries, so only pins count there. A malformed `libraryQueries` counts as content:
+// the lock plan refuses it (`appBundledLibraryQueries`, which the import preflight runs too).
+const bundlesLibraryQueries = (app: ImportBundle, isGitApp: boolean): boolean =>
+  !isGitApp &&
+  app.libraryQueries !== undefined &&
+  (!Array.isArray(app.libraryQueries) || app.libraryQueries.length > 0);
+
+// In memory, no SQL: true when some app in the recursive bundle pins a library query or (outside git) bundles library
+// queries. Exactly the bundles `withLibraryImportLocks` plans locks for; most apps carry neither.
+export const bundleHasLibraryContent = (bundle: unknown, isGitApp = false): boolean =>
+  libraryBundleApps<ImportBundle>(bundle).some(
+    (app) => bundlesLibraryQueries(app, isGitApp) || pinnedLibraryQueryIds(app).length > 0
+  );
+
 // Call once before recursively importing modules, not after each child's writes.
 // The current bundle's identity/reference fields are independent of snapshot format.
 // Parents that are not in this workspace are planned but not locked: their references are carried as-is.
@@ -148,26 +234,11 @@ export async function withLibraryImportLocks<T>(
   isGitApp: boolean,
   operation: () => Promise<T>
 ): Promise<T> {
-  if (importLocks.has(manager)) return operation();
-  const apps: ImportBundle[] = [];
-  const visited = new WeakSet<object>();
-  const visit = (item: ImportBundle | undefined) => {
-    const app = item?.appV2 ?? item;
-    if (!app || typeof app !== 'object' || visited.has(app)) return;
-    visited.add(app);
-    apps.push(app);
-    for (const child of app.modules ?? []) visit(child);
-  };
-  visit(bundle as ImportBundle);
+  if (libraryImportLocksHeld(manager) || !bundleHasLibraryContent(bundle, isGitApp)) return operation();
+  const apps = libraryBundleApps<ImportBundle>(bundle);
 
   const parents = new Set<string>();
-  const bundledOf = (app: ImportBundle): LibraryExportQuery[] => {
-    if (isGitApp || app.libraryQueries === undefined) return [];
-    if (!Array.isArray(app.libraryQueries)) throw new BadRequestException('Invalid named library query export');
-    assertLibraryExport(app.libraryQueries);
-    return app.libraryQueries;
-  };
-  const bundles = apps.map(bundledOf);
+  const bundles = apps.map((app) => appBundledLibraryQueries(app, isGitApp));
   const existing = bundles.some((bundled) => bundled.length)
     ? await manager.find(LibraryQuery, { where: { organizationId } })
     : [];
@@ -181,15 +252,8 @@ export async function withLibraryImportLocks<T>(
       }
     }
     // Every referenced id, bundled or not: an unlicensed import keeps the exporter's ids (locking a foreign id is a no-op).
-    for (const query of app.dataQueries ?? []) {
-      const source = (app.dataSources ?? []).find((source) => source.id === query.dataSourceId);
-      if ((source?.kind ?? query.kind) !== LIBRARY_KIND) continue;
-      const id = optionsOf(query).libraryQueryId;
-      if (isLibraryUuid(id)) parents.add(id);
-    }
+    for (const id of pinnedLibraryQueryIds(app)) parents.add(id);
   });
-  // Most apps carry no library content: no plan, no locks.
-  if (!parents.size && !bundles.some((bundled) => bundled.length)) return operation();
 
   for (const id of [...parents].sort()) await lockLibraryQueryIfExists(manager, id, organizationId);
   importLocks.set(manager, parents);

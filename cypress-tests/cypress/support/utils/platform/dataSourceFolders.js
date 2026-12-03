@@ -263,22 +263,12 @@ export const visitReleasedAppAndCaptureQueryRun = (slug) => {
 export const openGroupGranularAccess = (groupName) => {
   const groupTitle = (name) => `[data-cy="${cyParamName(name)}-title"]`;
   uiWatchGranularPermissions();
-  cy.intercept("GET", "**/v2/group-permissions").as("groupPermissionsList");
   cy.visit(`/${Cypress.env("workspaceSlug")}/workspace-settings/groups`);
-  // Wait for the list load + Admin auto-select to settle before clicking a
-  // custom group. A click that races Admin was overridden, and the old
-  // synchronous body.find() re-click often ran too early — appFolderEndUser
-  // then timed out waiting for the group title.
-  cy.wait("@groupPermissionsList", { timeout: 30000 });
+  // The page auto-selects Admin once it loads; a click that lands before that is overridden, so wait for Admin's header, click, then wait for the clicked group's header.
   cy.get(groupTitle("Admin"), { timeout: 30000 }).should("be.visible");
-  // Hover first (main): the row's overflow menu can steal a bare click.
-  // Wait/timeouts (ours): Admin auto-select races a click that lands too early.
-  cy.get(groupsSelector.groupLink(groupName), { timeout: 30000 })
-    .should("be.visible")
-    .scrollIntoView()
-    .realHover({ position: "left" });
+  cy.get(groupsSelector.groupLink(groupName)).realHover({ position: "left" });
   cy.get(groupsSelector.groupLink(groupName)).click("left");
-  cy.get(groupTitle(groupName), { timeout: 30000 }).should("be.visible");
+  cy.get(groupTitle(groupName)).should("be.visible");
   uiOpenGranularAccessTab({ waitForUsers: !ROLE_GROUPS.includes(groupName) });
 };
 

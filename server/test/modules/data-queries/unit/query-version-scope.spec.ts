@@ -30,9 +30,6 @@ describe('DataQueriesService version scoping', () => {
     updateOne: jest.fn(),
     deleteOne: jest.fn(),
     deleteDataQueryEvents: jest.fn(),
-    // Not a library query: the library guards skip without touching the database.
-    getOneById: jest.fn().mockResolvedValue(null),
-    findLibraryConsumers: jest.fn().mockResolvedValue([]),
     manager: { query },
   };
   const dataQueryUtilService = { validateQueryActionsAgainstEnvironment: jest.fn().mockResolvedValue(undefined) };
@@ -44,9 +41,7 @@ describe('DataQueriesService version scoping', () => {
     dataQueryUtilService as any,
     null as any,
     appValidationService as any,
-    null as any,
-    null as any,
-    null as any,
+    null as any, // queryLibraryService
     null as any
   );
 
@@ -55,8 +50,6 @@ describe('DataQueriesService version scoping', () => {
     // clearAllMocks keeps queued once-values; drop them so tests don't leak into each other.
     findOne.mockReset();
     query.mockReset();
-    dataQueryRepository.getOneById.mockResolvedValue(null);
-    dataQueryRepository.findLibraryConsumers.mockResolvedValue([]);
   });
 
   describe('delete', () => {

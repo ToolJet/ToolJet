@@ -21,7 +21,8 @@ export interface IDataQueriesController {
     app: App,
     dataQueryId: string,
     versionId: string,
-    updateDataQueryDto: UpdateDataQueryDto
+    updateDataQueryDto: UpdateDataQueryDto,
+    dataSource?: DataSourceEntity
   ): Promise<void>;
 
   addToLibrary(

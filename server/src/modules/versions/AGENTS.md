@@ -72,4 +72,4 @@ Owns the AppVersion lifecycle: named development snapshots of an App. Create/clo
 - `app-history` (EE) — before/after hooks queue deltas via `AppHistoryUtilService`
 - `licensing` — gates multi-environment, JS libraries, page/query/component permissions
 
-- CE and EE version-copy paths batch-lock all source library-query parents in sorted ID order before copying consumers. They resolve live draft/saved pins with the same manager used for the cloned rows, so a concurrent library delete either sees the committed copy or makes the copy fail.
+- CE and EE version-copy paths batch-lock all source library-query parents in sorted ID order before copying consumers. Pins are carried unchanged (not validated) and parents that exist are locked with the same manager used for the cloned rows, so a concurrent library delete waits for the copy; a pin whose query is already gone is copied as-is and reports the missing query when run.

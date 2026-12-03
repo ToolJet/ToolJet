@@ -9,7 +9,6 @@ module.exports = defineConfig({
   responseTimeout: 30000,
   retries: 0,
   trashAssetsBeforeRuns: false,
-  screenshotsFolder: '../nakul-workflow/verification/query-library-license-gating/screenshots',
   e2e: {
     baseUrl: process.env.QUERY_LIBRARY_FRONTEND_ORIGIN,
     supportFile: 'cypress/support/query-library.js',

@@ -8,6 +8,7 @@ import '@/_styles/versions.scss';
 import useStore from '@/AppBuilder/_stores/store';
 import ReleaseConfirmationExtras from './ReleaseConfirmationExtras';
 import { ReleaseScanGate, ReleaseCodeChanges } from '@/AppBuilder/_helpers/codeModeHooks';
+import { isQueryLibraryEnabled } from '@/AppBuilder/QueryLibrary/queryLibraryApp';
 
 function ReleaseConfirmation(props) {
   const { onClose, onConfirm, show, appId, versionId } = props;
@@ -23,11 +24,13 @@ function ReleaseConfirmation(props) {
     actions,
   } = useVersionLifecycle();
   // The code-mode checks below are app-scoped requests; a library version has no app to check.
-  const isLibraryVersion = resourceType === 'library-query';
+  const isLibraryVersion = resourceType === 'query-library';
   const name = versions.find((v) => v.id === (versionId || selectedVersionId))?.name;
   const releasedVersionName = versions.find((v) => v.id === releasedVersionId)?.name;
   const loadNotices = React.useRef(actions.loadReleaseNotices);
   loadNotices.current = actions.loadReleaseNotices;
+  // The dialog can open before the licence loads; load the notices again once it arrives.
+  const libraryEnabled = useStore((state) => isQueryLibraryEnabled(state.license?.featureAccess));
   useEffect(() => {
     setNotices([]);
     if (!show || !loadNotices.current || !versionId) return;
@@ -39,7 +42,7 @@ function ReleaseConfirmation(props) {
     return () => {
       cancelled = true;
     };
-  }, [show, appId, versionId]);
+  }, [show, appId, versionId, libraryEnabled]);
   const releaseNotices = actions.loadReleaseNotices
     ? notices
     : Array.isArray(suppliedNotices)

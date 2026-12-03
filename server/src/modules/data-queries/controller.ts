@@ -88,9 +88,10 @@ export class DataQueriesController implements IDataQueriesController {
     @AppDecorator() app: App,
     @Param('id') dataQueryId,
     @Param('versionId') versionId,
-    @Body() updateDataQueryDto: UpdateDataQueryDto
+    @Body() updateDataQueryDto: UpdateDataQueryDto,
+    @DataSource() dataSource?: DataSourceEntity
   ) {
-    await this.dataQueriesService.update(user, versionId, dataQueryId, updateDataQueryDto);
+    await this.dataQueriesService.update(user, versionId, dataQueryId, updateDataQueryDto, dataSource?.kind);
     return;
   }
 

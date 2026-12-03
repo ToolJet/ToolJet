@@ -15,6 +15,12 @@ export class AddLibraryStaticDataSource1792100000001 implements MigrationInterfa
        WHERE NOT EXISTS (
          SELECT 1 FROM data_sources ds
           WHERE ds.organization_id = o.id AND ds.kind = 'library' AND ds.type = 'static'
+       )
+       -- A workspace whose own data source already uses the name would break idx_unique_active_name_branch.
+       AND NOT EXISTS (
+         SELECT 1 FROM data_source_versions dsv
+           JOIN organization_git_sync_branches b ON b.id = dsv.branch_id AND b.is_default = true
+          WHERE b.organization_id = o.id AND dsv.name = 'librarydefault' AND dsv.is_active = true
        )`);
     const total = organizations.length;
     console.log(`${MIGRATION_NAME}: [START] Add librarydefault data source to workspaces: ${total}`);

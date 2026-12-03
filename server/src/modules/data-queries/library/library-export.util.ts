@@ -9,6 +9,7 @@ import { LibraryQueryDraft } from '@entities/library_query_draft.entity';
 import { LibraryQueryVersion } from '@entities/library_query_version.entity';
 import { LibraryQueryState } from '@entities/library_query_state.entity';
 import { LibraryQueryFolder } from '@entities/library_query_folder.entity';
+import { InternalTable } from '@entities/internal_table.entity';
 import { DataSourceScopes } from '@modules/data-sources/constants';
 import { tableNamesInSqlQuery } from '@helpers/tooljet_db.helper';
 import { assertSupportedLibraryKind, isLibraryUuid, parseLibraryReference } from './library-query.util';
@@ -253,6 +254,81 @@ export function remapLibraryTooljetDbTables(
   }
 }
 
+// An entry of the resource export's `app` array.
+type ExportedApp = Record<string, unknown>;
+// The app's own library queries and those of every module it exports. Same walk as import, but never validates:
+// export only reads what it just built, and only import refuses bad input.
+const exportedLibraryQueries = (exportedApps: ExportedApp[] = []): LibraryExportQuery[] =>
+  exportedApps.flatMap((exportedApp) =>
+    libraryBundleApps<{ libraryQueries?: unknown }>(exportedApp.definition).flatMap((app) =>
+      Array.isArray(app.libraryQueries) ? (app.libraryQueries as LibraryExportQuery[]) : []
+    )
+  );
+
+// In memory: true when an exported app or one of its modules bundles library queries.
+export const exportBundlesLibraryQueries = (exportedApps: ExportedApp[] | undefined): boolean =>
+  exportedLibraryQueries(exportedApps).length > 0;
+
+// Library queries bring their ToolJet DB tables along when the caller asked for tables at all. The caller's tables are
+// already exported (`portableIds`, local id → portable id); only the others are appended to the caller's own array, like
+// the foreign-key tables the table export adds (git push zips that array against the result), and exported here. The
+// snapshots are then renamed to the ids the tables travel under. Returns the tables this added.
+export async function exportLibraryTooljetDbTables<T extends { id: string }>({
+  manager,
+  organizationId,
+  exportedApps,
+  tableList,
+  portableIds,
+  exportTable,
+  remapTableIds,
+}: {
+  manager: EntityManager;
+  organizationId: string;
+  exportedApps: ExportedApp[] | undefined;
+  tableList: { table_id: string }[];
+  portableIds: Record<string, string>;
+  exportTable: (table: { table_id: string }) => Promise<T | null | undefined>;
+  remapTableIds: (
+    options: Record<string, unknown>,
+    portableTables: Record<string, { id: string }>
+  ) => Record<string, unknown>;
+}): Promise<T[]> {
+  const libraryQueries = exportedLibraryQueries(exportedApps);
+  // A table deleted since the snapshot was taken is skipped by the table export, which would shift git push's
+  // index-based mapping of the entries after it. Only append tables that still exist in this workspace.
+  const candidateIds = libraryTooljetDbTableIds(libraryQueries).filter(isLibraryUuid);
+  // SQL-mode queries name tables, not ids; resolved by name in this workspace, as findTooljetDbTables does.
+  const names = libraryTooljetDbTableNames(libraryQueries);
+  const clauses = [
+    ...(candidateIds.length ? [{ organizationId, id: In(candidateIds) }] : []),
+    ...(names.length ? [{ organizationId, tableName: In(names) }] : []),
+  ];
+  const existing = clauses.length
+    ? await manager.find(InternalTable, { where: clauses.length === 1 ? clauses[0] : clauses, select: ['id'] })
+    : [];
+  const existingIds = new Set(existing.map((table) => table.id));
+  const firstAdded = tableList.length;
+  for (const table_id of new Set([...candidateIds, ...existingIds])) {
+    if (existingIds.has(table_id) && !tableList.some((table) => table.table_id === table_id))
+      tableList.push({ table_id });
+  }
+
+  const portableTables: Record<string, { id: string }> = Object.fromEntries(
+    Object.entries(portableIds).map(([tableId, id]) => [tableId, { id }])
+  );
+  const added: T[] = [];
+  // export() appends the tables foreign keys reference, so this loop visits those too.
+  for (let index = firstAdded; index < tableList.length; index++) {
+    const exported = await exportTable(tableList[index]);
+    if (!exported) continue;
+    added.push(exported);
+    portableTables[tableList[index].table_id] = { id: exported.id };
+  }
+  if (tableList.length)
+    remapLibraryTooljetDbTables(libraryQueries, (options) => remapTableIds(options, portableTables));
+  return added;
+}
+
 // The data sources the snapshots point at. Only this workspace's global ones travel (workspace and static
 // data sources); import maps them like the app's own.
 export async function findLibraryExportDataSources(
@@ -372,19 +448,35 @@ export function remapLibraryConsumerOptions(
   return { ...options, libraryQueryId: nextQueryId, libraryQueryVersionId: nextVersionId };
 }
 
-// Library queries bundled anywhere in an app export (the app and its nested modules). Malformed lists are skipped:
-// the import itself rejects them.
-export function bundledLibraryQueries(bundle: unknown): LibraryExportQuery[] {
-  const found: LibraryExportQuery[] = [];
+// The bundle and every nested module bundle, each once. Shared by the import preflight, the import lock plan and the
+// export's table collection, so all of them read the same apps.
+export function libraryBundleApps<T extends object>(bundle: unknown): T[] {
+  const apps: T[] = [];
   const visited = new WeakSet<object>();
   const visit = (item: unknown) => {
-    const node = item as { appV2?: unknown; libraryQueries?: unknown; modules?: unknown } | null;
-    const app = (node?.appV2 ?? node) as typeof node;
+    const node = item as { appV2?: unknown; modules?: unknown } | null;
+    const app = (node?.appV2 ?? node) as { modules?: unknown } | null;
     if (!app || typeof app !== 'object' || visited.has(app)) return;
     visited.add(app);
-    if (Array.isArray(app.libraryQueries)) found.push(...app.libraryQueries);
+    apps.push(app as T);
     if (Array.isArray(app.modules)) app.modules.forEach(visit);
   };
   visit(bundle);
-  return found;
+  return apps;
+}
+
+// One app's bundled library queries. Git never imports them. A malformed list is refused here, so every caller (the
+// preflight before ToolJet DB tables commit, the lock plan inside the app import) refuses the same bundles.
+export function appBundledLibraryQueries(app: { libraryQueries?: unknown }, isGitApp = false): LibraryExportQuery[] {
+  if (isGitApp || app.libraryQueries === undefined) return [];
+  if (!Array.isArray(app.libraryQueries)) throw new BadRequestException('Invalid named library query export');
+  assertLibraryExport(app.libraryQueries);
+  return app.libraryQueries;
+}
+
+// Library queries bundled anywhere in an app export (the app and its nested modules).
+export function bundledLibraryQueries(bundle: unknown, isGitApp = false): LibraryExportQuery[] {
+  return libraryBundleApps<{ libraryQueries?: unknown }>(bundle).flatMap((app) =>
+    appBundledLibraryQueries(app, isGitApp)
+  );
 }

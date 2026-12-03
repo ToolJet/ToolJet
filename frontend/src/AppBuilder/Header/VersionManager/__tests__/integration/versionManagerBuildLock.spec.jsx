@@ -77,6 +77,7 @@ const setBuilding = (isLoading) => act(() => useStore.setState({ ai: { isLoading
 
 const openMenu = async () => {
   fireEvent.click(screen.getByText('v1'));
+  await waitFor(() => expect(useVersionManagerStore.getState().isDropdownOpen).toBe(true));
   return screen.findByText('Delete v2');
 };
 
@@ -118,6 +119,7 @@ describe('the version menu when an AI build starts', () => {
     await openMenu();
 
     setBuilding(true);
+    expect(useVersionManagerStore.getState().isDropdownOpen).toBe(false);
     await waitFor(() => expect(screen.queryByText('Delete v2')).toBeNull());
   });
 
@@ -150,6 +152,7 @@ describe('the version menu when an AI build starts', () => {
     render(<VersionManagerDropdown />);
     await openMenu();
     setBuilding(false);
+    expect(useVersionManagerStore.getState().isDropdownOpen).toBe(true);
     expect(screen.getByText('Delete v2')).toBeInTheDocument();
   });
 });

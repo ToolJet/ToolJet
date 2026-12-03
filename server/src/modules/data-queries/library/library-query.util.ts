@@ -464,7 +464,7 @@ export function toLibraryPins(rows: LibraryPinRow[]): LibraryPin[] {
   }));
 }
 
-type LibraryGateBlock = { error: string; details: string } | null;
+export type LibraryGateBlock = { error: string; details: string } | null;
 
 // A missing pin (imported or pulled without its library query, or deleted) blocks like a draft pin.
 const draftPinSentence = (pin: LibraryPin) =>
@@ -481,6 +481,16 @@ function gateBlock(verb: 'Release' | 'Promote', sentences: Set<string>): Library
       ? `${verb} blocked - ${details}`
       : `${verb} blocked - ${sentences.size} library queries need attention. ${details}`;
   return { error, details };
+}
+
+// Cheap indexed probe so release/promote/auto-deploy run the pin SQL only for versions that have library queries.
+export async function versionHasLibraryQueries(manager: EntityManager, versionId: string): Promise<boolean> {
+  const rows = await manager.query(
+    `SELECT 1 FROM data_queries dq JOIN data_sources ds ON ds.id = dq.data_source_id
+      WHERE dq.app_version_id = $1 AND ds.kind = 'library' LIMIT 1`,
+    [versionId]
+  );
+  return rows.length > 0;
 }
 
 // Release gate (null = go ahead): every pin must be its query's Released version.

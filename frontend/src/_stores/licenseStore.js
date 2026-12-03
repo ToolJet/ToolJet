@@ -20,9 +20,10 @@ export const useLicenseStore = create(
         fetchFeatureAccess: async () => {
           const workspaceId = authenticationService.currentSessionValue?.current_organization_id;
           const requestId = get().featureAccessRequestId + 1;
+          // Keep the previous values on a refetch for the same workspace; only another workspace's licence is cleared.
+          const workspaceChanged = get().featureAccessWorkspaceId !== workspaceId;
           set({
-            featureAccess: {},
-            featuresLoaded: false,
+            ...(workspaceChanged && { featureAccess: {}, featuresLoaded: false }),
             featureAccessWorkspaceId: workspaceId,
             featureAccessRequestId: requestId,
           });
@@ -32,8 +33,9 @@ export const useLicenseStore = create(
           try {
             const data = await licenseService.getFeatureAccess({ workspaceId });
             if (current()) set({ featureAccess: data, featuresLoaded: true });
-          } catch {
-            if (current()) set({ featureAccess: {}, featuresLoaded: true });
+          } catch (error) {
+            console.error('Failed to load feature access', error);
+            if (current()) set({ featuresLoaded: true });
           }
         },
 

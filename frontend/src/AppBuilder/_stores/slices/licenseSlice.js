@@ -19,16 +19,27 @@ export const createLicenseSlice = (set, get) => ({
     const requestId = (get().licenseAccessRequestId ?? 0) + 1;
     // Read before the reset below: queries.<name>.refresh() hints follow the queryResponseCache license.
     const wasCacheLicensed = isQueryCacheLicensed(get());
+    const workspaceChanged = get().licenseWorkspaceId !== workspaceId;
     set((state) => {
-      state.license = {};
+      // Keep the previous licence on a refetch for the same workspace; only another workspace's is cleared.
+      if (workspaceChanged) state.license = {};
       state.isLicenseFetched = false;
       state.licenseAccessRequestId = requestId;
+      state.licenseWorkspaceId = workspaceId;
     });
     const current = () =>
       get().licenseAccessRequestId === requestId && get().appStore.modules.canvas?.app?.organizationId === workspaceId;
+    // A dropped stale response must not leave loadLibrariesAndRun blocked, but while a newer request is in flight
+    // that request owns the flag.
+    const markFetched = () => {
+      if (get().licenseAccessRequestId !== requestId) return;
+      set((state) => {
+        state.isLicenseFetched = true;
+      });
+    };
     try {
       const data = await licenseService.getFeatureAccess({ workspaceId });
-      if (!current()) return;
+      if (!current()) return markFetched();
       set((state) => {
         state.license = { featureAccess: data };
         state.isLicenseFetched = true;
@@ -41,11 +52,7 @@ export const createLicenseSlice = (set, get) => ({
     } catch {
       // For public/unauthenticated apps the license API may be inaccessible.
       // Still mark as fetched so loadLibrariesAndRun is not blocked indefinitely.
-      if (current())
-        set((state) => {
-          state.license = {};
-          state.isLicenseFetched = true;
-        });
+      markFetched();
     }
   },
   isLicenseValid: () => {

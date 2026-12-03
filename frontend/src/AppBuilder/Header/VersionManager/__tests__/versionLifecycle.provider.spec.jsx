@@ -30,7 +30,7 @@ const environments = [
 const cy = (value) => document.querySelector(`[data-cy="${value}"]`);
 function value(overrides = {}) {
   return {
-    resourceType: 'library-query',
+    resourceType: 'query-library',
     selectedVersionId: draft.id,
     versions: [draft, saved],
     environments,

@@ -11,15 +11,11 @@ import { addTablesInJoinOperation, InternalTableRepository } from '@modules/tool
 import { RequestContext } from '@modules/request-context/service';
 import { AUDIT_LOGS_REQUEST_CONTEXT_KEY } from '@modules/app/constants';
 import { AppsRepository } from '@modules/apps/repository';
-import { EntityManager, In } from 'typeorm';
-import { InternalTable } from '@entities/internal_table.entity';
-import { isLibraryUuid } from '@modules/data-queries/library/library-query.util';
+import { EntityManager } from 'typeorm';
 import { dbTransactionWrap } from '@helpers/database.helper';
 import {
-  libraryTooljetDbTableIds,
-  libraryTooljetDbTableNames,
-  LibraryExportQuery,
-  remapLibraryTooljetDbTables,
+  exportBundlesLibraryQueries,
+  exportLibraryTooljetDbTables,
 } from '@modules/data-queries/library/library-export.util';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 
@@ -152,8 +148,8 @@ export class ImportExportResourcesService {
 
     const coRelationIdByTableId: Record<string, string> = {};
     if (exportResourcesDto.tooljet_database?.length) {
-      // export() appends the tables foreign keys reference, so this loop visits those too.
-      // The library pass below owns resourcesExport.tooljet_database; this pass only builds the id map.
+      const exportedDbs: ImportTooljetDatabaseDto[] = [];
+      // export() appends the tables foreign keys reference, so this loop visits those too
       for (const tjdb of exportResourcesDto.tooljet_database) {
         const exportedDb = await this.tooljetDbImportExportService.export(
           user.organizationId,
@@ -161,8 +157,11 @@ export class ImportExportResourcesService {
           exportResourcesDto.tooljet_database
         );
         if (!exportedDb) continue;
+        exportedDbs.push(exportedDb);
         coRelationIdByTableId[tjdb.table_id] = exportedDb.id;
       }
+
+      if (exportedDbs.length > 0) resourcesExport.tooljet_database = exportedDbs;
     }
 
     if (exportResourcesDto.app?.length) {
@@ -183,62 +182,20 @@ export class ImportExportResourcesService {
       if (exportedApps.length > 0) resourcesExport.app = exportedApps;
     }
 
-    // Library queries bring their ToolJet DB tables along, but only when the caller asked for tables at all.
-    // Appended to the caller's own array, like the foreign-key tables the table export adds: git push zips that
-    // array against the result to map local ids to co_relation_ids.
     const tableList = exportResourcesDto.tooljet_database;
-    type ExportedDefinition = { appV2: { libraryQueries?: LibraryExportQuery[] } };
-    const libraryQueries = (resourcesExport.app ?? []).flatMap(
-      (exportedApp) => (exportedApp.definition as ExportedDefinition).appV2.libraryQueries ?? []
-    );
-    if (tableList) {
-      // A table deleted since the snapshot was taken is skipped by the table export, which would shift git push's
-      // index-based mapping of the entries after it. Only append tables that still exist in this workspace.
-      const candidateIds = libraryTooljetDbTableIds(libraryQueries).filter(isLibraryUuid);
-      // SQL-mode queries name tables, not ids; resolved by name in this workspace, as findTooljetDbTables does.
-      const names = libraryTooljetDbTableNames(libraryQueries);
-      const organizationId = exportResourcesDto.organization_id;
-      const clauses = [
-        ...(candidateIds.length ? [{ organizationId, id: In(candidateIds) }] : []),
-        ...(names.length ? [{ organizationId, tableName: In(names) }] : []),
-      ];
-      const existing = clauses.length
-        ? await this.internalTableRepository.manager.find(InternalTable, {
-            where: clauses.length === 1 ? clauses[0] : clauses,
-            select: ['id'],
-          })
-        : [];
-      const existingIds = new Set(existing.map((table) => table.id));
-      for (const table_id of new Set([...candidateIds, ...existingIds])) {
-        if (existingIds.has(table_id) && !tableList.some((table) => table.table_id === table_id)) {
-          tableList.push({ table_id });
-        }
-      }
-    }
-
-    if (tableList?.length) {
-      const exportedDbs: ImportTooljetDatabaseDto[] = [];
-      const portableTables: Record<string, { id: string }> = {};
-      for (const tjdb of tableList) {
-        const exportedDb = await this.tooljetDbImportExportService.export(
-          exportResourcesDto.organization_id,
-          tjdb,
-          tableList
-        );
-        if (!exportedDb) continue;
-        exportedDbs.push(exportedDb);
-        portableTables[tjdb.table_id] = { id: exportedDb.id };
-      }
-      // Library snapshots still name tables by this workspace's ids; rename them to the ids the tables travel under.
-      remapLibraryTooljetDbTables(libraryQueries, (options) =>
-        this.appImportExportService.replaceTooljetDbTableIds(
-          options,
-          portableTables,
-          exportResourcesDto.organization_id
-        )
-      );
-
-      if (exportedDbs.length > 0) resourcesExport.tooljet_database = exportedDbs;
+    if (tableList && exportBundlesLibraryQueries(resourcesExport.app)) {
+      const libraryTables = await exportLibraryTooljetDbTables({
+        manager: this.internalTableRepository.manager,
+        organizationId: user.organizationId,
+        exportedApps: resourcesExport.app,
+        tableList,
+        portableIds: coRelationIdByTableId,
+        exportTable: (table) => this.tooljetDbImportExportService.export(user.organizationId, table, tableList),
+        remapTableIds: (options, portableTables) =>
+          this.appImportExportService.replaceTooljetDbTableIds(options, portableTables, user.organizationId),
+      });
+      if (libraryTables.length)
+        resourcesExport.tooljet_database = [...(resourcesExport.tooljet_database ?? []), ...libraryTables];
     }
 
     if (exportResourcesDto.app?.length) {

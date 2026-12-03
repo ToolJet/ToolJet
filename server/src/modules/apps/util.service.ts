@@ -43,9 +43,11 @@ import {
   LIBRARY_KIND,
   LibraryPin,
   LibraryPinRow,
+  LibraryGateBlock,
   libraryReleaseBlock,
   libraryPromoteBlock,
   toLibraryPins,
+  versionHasLibraryQueries,
 } from '@modules/data-queries/library/library-query.util';
 import { Component } from 'src/entities/component.entity';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
@@ -1926,6 +1928,7 @@ export class AppsUtilService implements IAppsUtilService {
   ): Promise<void> {
     // Every pin must be its query's Released version. Modules go through the same gate. A failed read is a server
     // error, not a block.
+    if (!(await versionHasLibraryQueries(manager, versionId))) return;
     const block = libraryReleaseBlock(await this.getLibraryPinsForAppVersion(versionId, organizationId, manager));
     if (block) throw new BadRequestException({ message: block });
   }
@@ -1939,12 +1942,29 @@ export class AppsUtilService implements IAppsUtilService {
     organizationId: string,
     manager: EntityManager
   ): Promise<void> {
+    if (!(await versionHasLibraryQueries(manager, versionId))) return;
     const block = libraryPromoteBlock(
       await this.getLibraryPinsForAppVersion(versionId, organizationId, manager),
       targetEnvironmentName,
       targetPriority
     );
     if (block) throw new BadRequestException({ message: block });
+  }
+
+  // Auto-deploy runs both gates: one probe, one pin fetch.
+  async getLibraryReleaseAndPromoteBlocks(
+    versionId: string,
+    organizationId: string,
+    targetEnvironmentName: string,
+    targetPriority: number,
+    manager: EntityManager
+  ): Promise<{ releaseBlock: LibraryGateBlock; promoteBlock: LibraryGateBlock }> {
+    if (!(await versionHasLibraryQueries(manager, versionId))) return { releaseBlock: null, promoteBlock: null };
+    const pins = await this.getLibraryPinsForAppVersion(versionId, organizationId, manager);
+    return {
+      releaseBlock: libraryReleaseBlock(pins),
+      promoteBlock: libraryPromoteBlock(pins, targetEnvironmentName, targetPriority),
+    };
   }
 
   // A pinned nested workflow must be released at that version. Unpinned queries run whatever is

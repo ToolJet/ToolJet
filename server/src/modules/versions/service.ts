@@ -45,7 +45,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AppHistoryUtilService } from '@modules/app-history/util.service';
 import { OrganizationGitSyncRepository } from '@modules/git-sync/repository';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
-import { LibraryPin } from '@modules/data-queries/library/library-query.util';
+import { LibraryPin, versionHasLibraryQueries } from '@modules/data-queries/library/library-query.util';
 import { CodeModeSourceService } from '@modules/code-mode-source/service';
 import { draftVersionName } from './helpers/draft-version-name.helper';
 import { camelizeEditingVersion } from './helpers/camelize-editing-version.helper';
@@ -280,6 +280,7 @@ export class VersionService implements IVersionService {
       isUUID(versionId) &&
       (await this.versionRepository.exists({ where: { id: versionId, appId: app.id } }));
     if (!owned) throw new NotFoundException('App version not found');
+    if (!(await versionHasLibraryQueries(this.versionRepository.manager, versionId))) return { pins: [] };
     const pins = await this.appUtilService.getLibraryPinsForAppVersion(
       versionId,
       user.organizationId,

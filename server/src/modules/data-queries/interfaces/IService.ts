@@ -40,7 +40,13 @@ export interface IDataQueriesService {
 
   create(user: User, dataSource: DataSource, dataQueryDto: CreateDataQueryDto): Promise<object>;
 
-  update(user: User, versionId: string, dataQueryId: string, updateDataQueryDto: UpdateDataQueryDto): Promise<void>;
+  update(
+    user: User,
+    versionId: string,
+    dataQueryId: string,
+    updateDataQueryDto: UpdateDataQueryDto,
+    dataSourceKind?: string
+  ): Promise<void>;
 
   delete(dataQueryId: string, versionId: string): Promise<void>;
 

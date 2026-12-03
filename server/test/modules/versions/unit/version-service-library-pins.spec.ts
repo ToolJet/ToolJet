@@ -9,15 +9,16 @@ const VERSION = '00000000-0000-4000-8000-000000000001';
 const user = { id: 'u1', organizationId: 'org-1' } as never;
 const app = { id: 'app-1', organizationId: 'org-1' } as never;
 
-function build(versionBelongsToApp: boolean) {
+function build(versionBelongsToApp: boolean, hasLibraryQueries = true) {
   const svc = Object.create(VersionService.prototype) as VersionService;
   const exists = jest.fn(async () => versionBelongsToApp);
+  const query = jest.fn(async () => (hasLibraryQueries ? [{ '?column?': 1 }] : []));
   const getLibraryPinsForAppVersion = jest.fn(async () => [{ consumerQueryName: 'q1' }]);
   Object.assign(svc, {
-    versionRepository: { exists, manager: {} },
+    versionRepository: { exists, manager: { query } },
     appUtilService: { getLibraryPinsForAppVersion },
   });
-  return { svc, exists, getLibraryPinsForAppVersion };
+  return { svc, exists, getLibraryPinsForAppVersion, query };
 }
 
 describe('VersionService.getLibraryPins', () => {
@@ -25,6 +26,13 @@ describe('VersionService.getLibraryPins', () => {
     const { svc, exists } = build(true);
     await expect(svc.getLibraryPins(app, VERSION, user)).resolves.toEqual({ pins: [{ consumerQueryName: 'q1' }] });
     expect(exists).toHaveBeenCalledWith({ where: { id: VERSION, appId: 'app-1' } });
+  });
+
+  it('should return no pins and skip the pin query for a version without library queries', async () => {
+    const { svc, getLibraryPinsForAppVersion, query } = build(true, false);
+    await expect(svc.getLibraryPins(app, VERSION, user)).resolves.toEqual({ pins: [] });
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(getLibraryPinsForAppVersion).not.toHaveBeenCalled();
   });
 
   it('should 404 for a version of another app or workspace', async () => {

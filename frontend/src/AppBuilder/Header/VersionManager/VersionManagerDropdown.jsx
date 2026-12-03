@@ -54,7 +54,23 @@ export const VersionManagerDropdownContent = ({ darkMode = false, ...props }) =>
     ? versions.filter((v) => capabilities.developmentVersionIds.includes(v.id))
     : versions;
   const currentVersion = versions.find((v) => v.id === currentVersionId);
+  // The open state is local (the library menu has its own), mirrored to the shared store so another part of the
+  // editor can open this menu (requestVersionAction) and read whether it is open.
   const [isDropdownOpen, setDropdownOpen] = useState(false);
+  const storeOpen = useVersionManagerStore((state) => state.isDropdownOpen);
+  useEffect(() => {
+    if (storeOpen) setDropdownOpen(true);
+  }, [storeOpen]);
+  const mounted = useRef(false);
+  useEffect(() => {
+    if (!mounted.current) {
+      mounted.current = true;
+      return;
+    }
+    useVersionManagerStore.getState().setDropdownOpen?.(isDropdownOpen);
+  }, [isDropdownOpen]);
+  // The flag is shared, so a closed-by-unmount menu must not leave it set for the next mount.
+  useEffect(() => () => useVersionManagerStore.getState().setDropdownOpen?.(false), []);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedEnvironmentFilter, setSelectedEnvironmentFilter] = useState(currentEnvironment);
   const {

@@ -1,5 +1,5 @@
 import { ConfigModule, ConfigService } from '@nestjs/config';
-import { queryRunThrottlerConfig } from '@modules/data-queries/throttler/config';
+import { queryLibraryThrottlerConfig } from './throttler.config';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { AppScopedThrottlerGuard } from '@modules/data-queries/throttler/app-scoped-throttler.guard';
 import { DataQueriesUtilService as BaseRuntime } from '@modules/data-queries/util.service';
@@ -19,8 +19,15 @@ import { FeatureAbilityFactory } from './ability';
 import { FeatureAbilityGuard } from './ability/guard';
 import { LibraryDraftService } from './draft.service';
 import { LibraryLifecycleService } from './lifecycle.service';
+import { DataQueryRepository } from '@modules/data-queries/repository';
+import { TOOLJET_EDITIONS } from '@modules/app/constants';
+import { getTooljetEdition } from '@helpers/utils.helper';
 export class QueryLibraryModule extends SubModule {
   static async register(configs?: { IS_GET_CONTEXT: boolean }, isMainImport = false): Promise<DynamicModule> {
+    const cacheKey = this.buildCacheKey(configs, isMainImport);
+    const cached = this.getCachedModule(cacheKey);
+    if (cached) return cached;
+
     const {
       QueryLibraryController,
       QueryLibraryService,
@@ -34,7 +41,18 @@ export class QueryLibraryModule extends SubModule {
     ]);
     const { AuditLogsModule } = await this.getProviders(configs, 'audit-logs', ['module']);
     const { DataQueriesUtilService } = await this.getProviders(configs, 'data-queries', ['util.service']);
-    return {
+    // EE-only delegates the EE data-queries and app import/export services hand their library work to. CE has none.
+    const delegates = [];
+    const edition = getTooljetEdition();
+    if (edition === TOOLJET_EDITIONS.EE || edition === TOOLJET_EDITIONS.Cloud) {
+      const { LibraryConsumerService, LibraryImportExportService } = await this.getProviders(configs, 'query-library', [
+        'consumer.service',
+        'import-export.service',
+      ]);
+      delegates.push(LibraryConsumerService, LibraryImportExportService);
+    }
+
+    return this.cacheModule(cacheKey, {
       module: QueryLibraryModule,
       imports: [
         await AuditLogsModule.register(configs),
@@ -44,7 +62,7 @@ export class QueryLibraryModule extends SubModule {
         ThrottlerModule.forRootAsync({
           imports: [ConfigModule],
           inject: [ConfigService],
-          useFactory: queryRunThrottlerConfig,
+          useFactory: queryLibraryThrottlerConfig,
         }),
       ],
       providers: [
@@ -61,9 +79,10 @@ export class QueryLibraryModule extends SubModule {
         QueryLibraryAccessGuard,
         ValidateLibraryQueryGuard,
         ValidateLibraryDataSourceGuard,
+        ...(delegates.length ? [DataQueryRepository, ...delegates] : []),
       ],
       controllers: isMainImport ? [QueryLibraryController] : [],
-      exports: [BaseService, QueryLibraryRepository, LibraryLifecycleService, LibraryDraftService],
-    };
+      exports: [BaseService, QueryLibraryRepository, LibraryLifecycleService, LibraryDraftService, ...delegates],
+    });
   }
 }

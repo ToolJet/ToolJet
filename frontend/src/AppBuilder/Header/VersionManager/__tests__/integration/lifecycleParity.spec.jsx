@@ -247,7 +247,7 @@ describe.each(['module', 'library'])('%s lifecycle parity', (kind) => {
     await waitFor(() => expect(cy('promote-version-button')).toBeInTheDocument());
     expect(document.querySelector('[data-cy="v1-draft-tag"]')).toBeNull();
   });
-  it('keeps the selected version visible when environment version lists are still empty', async () => {
+  it('says no versions are available when the environment has none', async () => {
     if (kind !== 'module') return;
     const { useVersionManagerStore } = require('@/_stores/versionManagerStore');
     await setup([saved]);
@@ -256,13 +256,14 @@ describe.each(['module', 'library'])('%s lifecycle parity', (kind) => {
     await session.store.act((state) => {
       state.developmentVersions = [];
     });
+    // Opening the menu fetches the environment's versions: the server has none for it.
+    versions = [];
     useVersionManagerStore.setState({ versions: [], loading: false, error: null });
     render(dropdown(false));
     await session.user.click(cy('version-switcher-button'));
     await waitFor(() => {
-      expect(screen.queryByText('No versions available')).not.toBeInTheDocument();
-      expect(cy('create-draft-version-button')).toBeInTheDocument();
-      expect(cy('v1-version-name')).toBeInTheDocument();
+      expect(screen.getByText('No versions available')).toBeInTheDocument();
+      expect(cy('v1-version-name')).not.toBeInTheDocument();
     });
   });
 });

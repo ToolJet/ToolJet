@@ -19,8 +19,7 @@ describe('AppImportExportService.checkImportedAppData', () => {
     null as any,
     null as any,
     null as any,
-    new AppValidationService(logger),
-    null as any
+    new AppValidationService(logger)
   );
   const check = (appParams: any) => (service as any).checkImportedAppData(appParams, 'front-end', 'import');
 

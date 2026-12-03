@@ -68,19 +68,14 @@ function createWorkflowQuery(app_id, app_version_id, name, kind, options, data_s
   return fetch(`${config.apiUrl}/data-queries/workflow-node`, requestOptions).then(handleResponse);
 }
 
-function update(id, versionId, name, options, dataSourceId, context = {}) {
+function update(id, versionId, name, options, dataSourceId) {
   const body = {
     options,
     name,
     data_source_id: dataSourceId,
   };
 
-  const requestOptions = {
-    method: 'PATCH',
-    headers: authHeader(false, context.workspaceId),
-    credentials: 'include',
-    body: JSON.stringify(body),
-  };
+  const requestOptions = { method: 'PATCH', headers: authHeader(), credentials: 'include', body: JSON.stringify(body) };
   return fetch(`${config.apiUrl}/data-queries/${id}/versions/${versionId}`, requestOptions).then(handleResponse);
 }
 

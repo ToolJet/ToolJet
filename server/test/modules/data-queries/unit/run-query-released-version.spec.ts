@@ -10,13 +10,7 @@ import { DataSource } from '@entities/data_source.entity';
 import { User } from '@entities/user.entity';
 import { AppValidationService } from '@modules/app-validation/service';
 import { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
-
-// The write-back runs in a transaction that locks the row (and its library consumers); the unit has no database,
-// so the transaction hands its callback a fake manager.
-const mockManager = { query: jest.fn(), findOneOrFail: jest.fn() };
-jest.mock('src/helpers/database.helper', () => ({
-  dbTransactionWrap: (callback: (manager: unknown) => unknown) => callback(mockManager),
-}));
+import { QueryLibraryService } from '@modules/query-library/service';
 
 /**
  * Running a query from the editor writes the posted options back to the query (an authoring
@@ -59,11 +53,10 @@ describe('DataQueriesService.runQueryOnBuilder on the released version', () => {
       {} as DataQueriesUtilService,
       {} as DataSourcesRepository,
       {} as AppValidationService,
+      {} as QueryLibraryService,
       {} as GitSyncConfigsUtilService
     );
     runAndGetResult = jest.spyOn(service as any, 'runAndGetResult').mockResolvedValue({ status: 'ok' });
-    jest.spyOn(service as any, 'lockLibraryConsumers').mockResolvedValue(undefined);
-    mockManager.findOneOrFail.mockResolvedValue({ id: 'query-id', options: {}, dataSource });
   });
 
   it('does not write the run options back to a query on the released version', async () => {
@@ -84,7 +77,7 @@ describe('DataQueriesService.runQueryOnBuilder on the released version', () => {
   it('still writes the run options back to a query on a draft version', async () => {
     await runQueryOn(DRAFT_VERSION_ID);
 
-    expect(dataQueryRepository.updateOne).toHaveBeenCalledWith('query-id', { options }, mockManager);
+    expect(dataQueryRepository.updateOne).toHaveBeenCalledWith('query-id', { options });
     expect(runAndGetResult).toHaveBeenCalledTimes(1);
   });
 });

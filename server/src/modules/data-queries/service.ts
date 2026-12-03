@@ -1,4 +1,11 @@
-import { LibraryPinWrite, lockLibraryPins, setsLibraryReference } from '@modules/query-library/locking';
+import {
+  LibraryPinWrite,
+  lockLibraryPins,
+  readLibraryConsumerForWrite,
+  relockLibraryConsumers,
+  setsLibraryReference,
+  writeTouchesLibrary,
+} from '@modules/query-library/locking';
 import {
   ConflictException,
   ForbiddenException,
@@ -6,13 +13,11 @@ import {
   NotFoundException,
   NotImplementedException,
 } from '@nestjs/common';
-import { EntityManager, In, Not } from 'typeorm';
+import { EntityManager, EntityNotFoundError, In, Not } from 'typeorm';
 import { User } from 'src/entities/user.entity';
 import { DataSource } from 'src/entities/data_source.entity';
 import { dbTransactionWrap } from 'src/helpers/database.helper';
-import { Request, Response } from 'express';
-
-type RequestWithUser = Request & { user?: { id: string } };
+import { Response } from 'express';
 import { DataQueryRepository } from './repository';
 import { decamelizeKeys } from 'humps';
 import { serializeDataQueries } from './serialization.helper';
@@ -34,21 +39,19 @@ import { DataSourcesRepository } from '@modules/data-sources/repository';
 import { IDataQueriesService, QueryCreateContext, QueryUpdateContext, QueryDeleteContext } from './interfaces/IService';
 import { App } from '@entities/app.entity';
 
-import { DataQueryExecutionOptions } from './interfaces/IUtilService';
 import { assertLibraryConsumerOptions } from './library/add-to-library.util';
 import { QueryLibraryService } from '@modules/query-library/service';
-import { AbilityService } from '@modules/ability/interfaces/IService';
 import { RequestContext } from '@modules/request-context/service';
 import { DataQueriesUtilService } from '@modules/data-queries/util.service';
 
 import { AppValidationService } from '@modules/app-validation/service';
 import { lockForValidation } from '@modules/app-validation/lock';
 import { QueryWrite } from '@modules/app-validation/types';
+import { DataQueryExecutionOptions } from './interfaces/IUtilService';
 import { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
 import { assertGitSyncEditAllowedForOrg } from '@modules/git-sync-configs/guards/git-sync-edit-guard';
 import { AppVersion } from '@entities/app_version.entity';
 
-import { LibraryLifecycleService } from '@modules/query-library/lifecycle.service';
 /** Maps a run request's cache instruction to execution options. Ignored by editions without a cache. */
 export function runExecutionOptions(dto: RunDataQueryDto): DataQueryExecutionOptions | undefined {
   return dto?.cacheControl === 'refresh' ? { responseCache: { refresh: true, clearAll: true } } : undefined;
@@ -62,8 +65,6 @@ export class DataQueriesService implements IDataQueriesService {
     protected readonly dataSourceRepository: DataSourcesRepository,
     protected readonly appValidationService: AppValidationService,
     protected readonly queryLibraryService: QueryLibraryService,
-    protected readonly abilityService: AbilityService,
-    protected readonly libraryLifecycleService: LibraryLifecycleService,
     protected readonly gitSyncConfigsUtilService: GitSyncConfigsUtilService
   ) {}
 
@@ -226,8 +227,15 @@ export class DataQueriesService implements IDataQueriesService {
     return result;
   }
 
-  async update(user: User, versionId: string, dataQueryId: string, updateDataQueryDto: UpdateDataQueryDto) {
+  async update(
+    user: User,
+    versionId: string,
+    dataQueryId: string,
+    updateDataQueryDto: UpdateDataQueryDto,
+    dataSourceKind?: string
+  ) {
     const { name, options } = updateDataQueryDto;
+    const touchesLibrary = writeTouchesLibrary([dataSourceKind], [{ kind: dataSourceKind, options }]);
 
     await this.dataQueryUtilService.validateQueryActionsAgainstEnvironment(
       user.organizationId,
@@ -238,28 +246,17 @@ export class DataQueriesService implements IDataQueriesService {
     const context = await this.beforeQueryUpdate(user, versionId, dataQueryId, updateDataQueryDto);
 
     await dbTransactionWrap(async (manager: EntityManager) => {
-      await manager.query('SELECT id FROM data_queries WHERE id = $1 AND app_version_id = $2 FOR UPDATE', [
-        dataQueryId,
-        versionId,
-      ]);
       // Scoped to the URL's version: the guards and the promoted-version check above ran
       // against it, so a query of any other version (or app) must be unreachable here.
-      const existing = await manager.findOne(DataQuery, {
-        where: { id: dataQueryId, appVersionId: versionId },
-        select: {
-          id: true,
-          appVersionId: true,
-          name: true,
-          dataSourceId: true,
-          options: true,
-          dataSource: { kind: true },
-        },
-        relations: { dataSource: true },
-      });
+      const existing = touchesLibrary
+        ? await readLibraryConsumerForWrite(manager, { id: dataQueryId, appVersionId: versionId }, options)
+        : await manager.findOne(DataQuery, {
+            where: { id: dataQueryId, appVersionId: versionId },
+            select: ['id', 'appVersionId', 'name', 'dataSourceId'],
+          });
       if (!existing) {
         throw new NotFoundException('Data query not found');
       }
-      if (options !== undefined) assertLibraryConsumerOptions(existing.dataSource?.kind, existing.options, options);
       if (name !== undefined && existing.name !== name) {
         await this.assertUniqueQueryName(manager, existing.appVersionId, name, dataQueryId);
       }
@@ -278,7 +275,7 @@ export class DataQueriesService implements IDataQueriesService {
         { appVersionId: existing.appVersionId, organizationId: user.organizationId, manager }
       );
 
-      if (options !== undefined)
+      if (touchesLibrary && options !== undefined)
         await this.lockLibraryConsumers(manager, user, [
           { kind: existing.dataSource?.kind, options, previous: existing },
         ]);
@@ -309,7 +306,7 @@ export class DataQueriesService implements IDataQueriesService {
   }
 
   async delete(dataQueryId: string, versionId: string) {
-    const historyUserId = (RequestContext.currentContext?.req as RequestWithUser | undefined)?.user?.id;
+    const historyUserId = (RequestContext.currentContext?.req as any)?.user?.id;
     const context = await this.beforeQueryDelete(dataQueryId);
 
     await dbTransactionWrap(async (manager: EntityManager) => {
@@ -342,10 +339,7 @@ export class DataQueriesService implements IDataQueriesService {
 
   async bulkUpdateQueryOptions(user: User, versionId: string, dataQueriesOptions: IUpdatingReferencesOptions[]) {
     return await dbTransactionWrap(async (manager: EntityManager) => {
-      await manager.query('SELECT id FROM data_queries WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE', [
-        dataQueriesOptions.map(({ id }) => id),
-      ]);
-      const stored: DataQuery[] = [];
+      let stored: DataQuery[] = [];
       for (const { id } of dataQueriesOptions) {
         // Scope to the authorized version; a query from any other app must be rejected (IDOR).
         const query = await this.dataQueryRepository.findOne({
@@ -358,18 +352,21 @@ export class DataQueriesService implements IDataQueriesService {
         stored.push(query);
       }
 
-      stored.forEach((query, i) =>
-        assertLibraryConsumerOptions(query.dataSource?.kind, query.options, dataQueriesOptions[i].options)
-      );
-      await this.lockLibraryConsumers(
-        manager,
-        user,
-        stored.map((query, i) => ({
+      const libraryWrites = (rows: DataQuery[]): LibraryPinWrite[] =>
+        rows.map((query, i) => ({
           kind: query.dataSource?.kind,
           options: dataQueriesOptions[i].options,
           previous: query,
-        }))
-      );
+        }));
+      if (
+        writeTouchesLibrary(
+          stored.map((query) => query.dataSource?.kind),
+          libraryWrites(stored)
+        )
+      ) {
+        stored = await relockLibraryConsumers(manager, user.organizationId, versionId, dataQueriesOptions);
+        await this.lockLibraryConsumers(manager, user, libraryWrites(stored));
+      }
 
       if (stored.length) {
         const writes: QueryWrite[] = dataQueriesOptions.map(({ id, options }, position) => ({
@@ -451,18 +448,17 @@ export class DataQueriesService implements IDataQueriesService {
       // The upgrade gate pauses writes (migration-gate.middleware.ts): the save would wait on the data
       // phase's row locks until lock_timeout, so the run uses the posted options without saving them.
       if (!response?.locals?.writesPaused) {
-        await dbTransactionWrap(async (manager: EntityManager) => {
-          await manager.query('SELECT id FROM data_queries WHERE id = $1 FOR UPDATE', [dataQueryId]);
-          const stored = await manager.findOneOrFail(DataQuery, {
-            where: { id: dataQueryId },
-            relations: { dataSource: true },
+        const kind = dataQuery.dataSource?.kind;
+        if (writeTouchesLibrary([kind], [{ kind, options: optionsToSave, previous: dataQuery }]))
+          await dbTransactionWrap(async (manager: EntityManager) => {
+            const stored = await readLibraryConsumerForWrite(manager, { id: dataQueryId }, optionsToSave);
+            if (!stored) throw new EntityNotFoundError(DataQuery, { id: dataQueryId });
+            await this.lockLibraryConsumers(manager, user, [
+              { kind: stored.dataSource?.kind, options: optionsToSave, previous: stored },
+            ]);
+            await this.dataQueryRepository.updateOne(dataQueryId, { options: optionsToSave }, manager);
           });
-          assertLibraryConsumerOptions(stored.dataSource?.kind, stored.options, optionsToSave);
-          await this.lockLibraryConsumers(manager, user, [
-            { kind: stored.dataSource?.kind, options: optionsToSave, previous: stored },
-          ]);
-          await this.dataQueryRepository.updateOne(dataQueryId, { options: optionsToSave }, manager);
-        });
+        else await this.dataQueryRepository.updateOne(dataQueryId, { options: optionsToSave });
       }
       dataQuery['options'] = optionsToSave;
     }
@@ -533,8 +529,6 @@ export class DataQueriesService implements IDataQueriesService {
     );
   }
 
-  // The consumer selects one explicit snapshot; the library identity only supplies workspace/name.
-
   // `user` is used by the EE override to apply query-level permissions on the consumer query.
 
   async getLibraryDefinition(consumerQueryId: string, app: App, user?: User): Promise<object> {
@@ -565,7 +559,7 @@ export class DataQueriesService implements IDataQueriesService {
     environmentId?: string,
     mode?: string,
     app?: App,
-    executionOptions?: DataQueryExecutionOptions
+    opts?: DataQueryExecutionOptions
   ): Promise<object> {
     await this.assertLibraryConsumerAccess(
       app?.organizationId ?? dataQuery.dataSource?.organizationId ?? user?.organizationId,
@@ -582,7 +576,7 @@ export class DataQueriesService implements IDataQueriesService {
         environmentId,
         mode,
         app,
-        executionOptions
+        opts
       );
     } catch (error) {
       if (error.constructor.name === 'QueryError') {
@@ -640,7 +634,6 @@ export class DataQueriesService implements IDataQueriesService {
 
   async changeQueryDataSource(user: User, queryId: string, dataSource: DataSource, newDataSourceId: string) {
     return dbTransactionWrap(async (manager: EntityManager) => {
-      await manager.query('SELECT id FROM data_queries WHERE id = $1 FOR UPDATE', [queryId]);
       const newDataSource = await this.dataSourceRepository.findOneOrFail({
         where: { id: newDataSourceId, organizationId: user.organizationId },
       });
@@ -649,11 +642,13 @@ export class DataQueriesService implements IDataQueriesService {
       //   throw new BadRequestException();
       // }
 
-      const stored = await manager.findOne(DataQuery, {
-        where: { id: queryId },
-        select: { id: true, name: true, appVersionId: true, options: true, dataSource: { kind: true } },
-        relations: { dataSource: true },
-      });
+      const touchesLibrary = writeTouchesLibrary([dataSource?.kind, newDataSource.kind], []);
+      const stored = touchesLibrary
+        ? await readLibraryConsumerForWrite(manager, { id: queryId })
+        : await manager.findOne(DataQuery, {
+            where: { id: queryId },
+            select: ['id', 'name', 'appVersionId'],
+          });
       if (stored) {
         // Kind mismatch only warns here: workflows legitimately move queries across kinds.
         await this.appValidationService.check(
@@ -670,7 +665,7 @@ export class DataQueriesService implements IDataQueriesService {
         );
       }
 
-      if (stored)
+      if (touchesLibrary && stored)
         await this.lockLibraryConsumers(manager, user, [
           { kind: newDataSource.kind, options: stored.options, previous: stored },
         ]);

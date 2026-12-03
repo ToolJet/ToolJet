@@ -1,5 +1,6 @@
 import {
-  importHasLibraryContent,
+  bundleHasLibraryContent,
+  libraryImportLocksHeld,
   lockCarriedLibraryPins,
   withLibraryImportLocks,
 } from '@modules/query-library/locking';
@@ -81,11 +82,14 @@ import { QueryUser } from '@entities/query_users.entity';
 import { ComponentPermission } from '@entities/component_permissions.entity';
 import { ComponentUser } from '@entities/component_users.entity';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
-import { findLibraryExportDataSources, LibraryExportQuery } from '@modules/data-queries/library/library-export.util';
+import {
+  bundledLibraryQueries,
+  findLibraryExportDataSources,
+  LibraryExportQuery,
+} from '@modules/data-queries/library/library-export.util';
 import { LIBRARY_KIND } from '@modules/data-queries/library/library-query.util';
+import { isLibraryDefaultDataSource } from '@modules/data-queries/library/library-data-source.util';
 import { readVariableDefinitionMap } from '@helpers/variable-definition-map.helper';
-
-import { AppsUtilService } from '../util.service';
 
 export interface AppResourceMappings {
   defaultDataSourceIdMapping: Record<string, string>;
@@ -112,8 +116,7 @@ type DefaultDataSourceName =
   | 'runjsdefault'
   | 'runpydefault'
   | 'tooljetdbdefault'
-  | 'workflowsdefault'
-  | 'librarydefault';
+  | 'workflowsdefault';
 
 type PartialRevampedComponent =
   | 'CodeEditor'
@@ -179,7 +182,6 @@ const DefaultDataSourceNames: DefaultDataSourceName[] = [
   'runpydefault',
   'tooljetdbdefault',
   'workflowsdefault',
-  'librarydefault',
 ];
 const NewRevampedComponents: NewRevampedComponent[] = [
   'Text',
@@ -430,8 +432,7 @@ export class AppImportExportService {
     protected readonly transactionLogger: TransactionLogger,
     protected readonly gitSyncConfigsUtilService: GitSyncConfigsUtilService,
     protected readonly abilityService: AbilityService,
-    protected readonly appValidationService: AppValidationService,
-    protected readonly appsUtilService: AppsUtilService
+    protected readonly appValidationService: AppValidationService
   ) {}
 
   private getEventHandlerName(event: any): string {
@@ -1415,146 +1416,152 @@ export class AppImportExportService {
     branchId?: string,
     isTemplateApp = false
   ): Promise<{ newApp: App; resourceMapping: AppResourceMappings; codeMissing: boolean }> {
-    return await dbTransactionWrap(
-      (manager: EntityManager) =>
-        withLibraryImportLocks(manager, user.organizationId, appParamsObj, isGitApp, async () => {
-          if (typeof appParamsObj !== 'object') {
-            throw new BadRequestException('Invalid params for app import');
-          }
-          assertImportedVariableDefinitions(appParamsObj);
-          let appParams = appParamsObj;
-
-          if (appParams?.appV2) {
-            appParams = { ...appParams.appV2 };
-          }
-
-          // appParams.name can be null when the file was exported from a git-enabled
-          // workspace where the module only exists on a feature branch (no default-branch
-          // DRAFT version → resolveMetadataVersion returns null → app.name stays null).
-          // appName (user-provided) is always used as the final name (line below), so
-          // allow it as a fallback here to avoid a spurious 400 on device imports.
-          if (!appParams?.name && !appName) {
-            throw new BadRequestException('Invalid params for app import');
-          }
-
-          const moduleResourceMappings = await this.mapModulesForAppImport(
-            manager,
-            appParams,
-            user,
-            externalResourceMappings,
-            isGitApp,
-            tooljetVersion,
-            branchId
-          );
-
-          const schemaUnifiedAppParams = appParams?.schemaDetails?.multiPages
-            ? appParams
-            : convertSinglePageSchemaToMultiPageSchema(appParams);
-          schemaUnifiedAppParams.name = appName;
-
-          if (cloning) {
-            await this.dedupeClonedDataSourceNames(manager, schemaUnifiedAppParams, user.organizationId);
-          }
-
-          const importedAppTooljetVersion = !cloning && extractMajorVersion(tooljetVersion);
-          const isNormalizedAppDefinitionSchema = cloning
-            ? true
-            : isTooljetVersionWithNormalizedAppDefinitionSchem(importedAppTooljetVersion);
-
-          const currentTooljetVersion = !cloning ? tooljetVersion : null;
-          const existingAppId = appParamsObj.existingAppId;
-          const importedApp = await this.createImportedAppForUser(
-            manager,
-            schemaUnifiedAppParams,
-            user,
-            isGitApp,
-            existingAppId,
-            branchId
-          );
-
-          const resourceMapping = await this.setupImportedAppAssociations(
-            manager,
-            importedApp,
-            schemaUnifiedAppParams,
-            user,
-            externalResourceMappings,
-            isNormalizedAppDefinitionSchema,
-            currentTooljetVersion,
-            moduleResourceMappings,
-            undefined,
-            branchId,
-            cloning,
-            isGitApp,
-            isTemplateApp
-          );
-          await this.updateEntityReferencesForImportedApp(manager, resourceMapping, isGitApp);
-          // Git sync carries an app's code in its own folder; every other import reads it from the file.
-          const { codeMissing } = isGitApp
-            ? { codeMissing: false }
-            : await this.restoreCodeModeApp(
-                manager,
-                user,
-                appParams,
-                importedApp.id,
-                appName,
-                resourceMapping,
-                cloning
-              );
-          await this.remapCustomComponentLibraries(manager, user.organizationId, resourceMapping);
-          await this.settleImportedBuildMode(manager, importedApp.id);
-
-          // Library queries the app uses travel with its export; the app's pins are re-pointed at this workspace's rows.
-          // Never from git: the library is not synced to git, so a git pull leaves the library untouched.
-          if (!isGitApp && Array.isArray(appParams.libraryQueries) && appParams.libraryQueries.length) {
-            await this.importLibraryQueries(
-              manager,
-              appParams.libraryQueries,
+    // Library content locks the whole recursive bundle before any child write, then imports inside that plan.
+    if (bundleHasLibraryContent(appParamsObj, isGitApp) && !(manager && libraryImportLocksHeld(manager))) {
+      return dbTransactionWrap(
+        (m: EntityManager) =>
+          withLibraryImportLocks(m, user.organizationId, appParamsObj, isGitApp, () =>
+            this.import(
               user,
-              resourceMapping,
-              externalResourceMappings['tooljet_database'] ?? {}
-            );
-          }
+              appParamsObj,
+              appName,
+              externalResourceMappings,
+              isGitApp,
+              tooljetVersion,
+              cloning,
+              m,
+              branchId,
+              isTemplateApp
+            )
+          ),
+        manager
+      );
+    }
+    return await dbTransactionWrap(async (manager: EntityManager) => {
+      if (typeof appParamsObj !== 'object') {
+        throw new BadRequestException('Invalid params for app import');
+      }
+      assertImportedVariableDefinitions(appParamsObj);
+      let appParams = appParamsObj;
 
-          // Imported rows are provisional until remapping finishes. Lock the final pins before this transaction may
-          // commit, including Git and clone imports. A pin to a library query that is not in this workspace is kept
-          // as-is: running it reports the missing query, and release/promote refuse it.
-          if (importHasLibraryContent(manager)) {
-            const importedQueries = await manager.find(DataQuery, {
-              where: { appVersionId: In(Object.values(resourceMapping.appVersionMapping)) },
-              relations: { dataSource: true },
-            });
-            await lockCarriedLibraryPins(manager, user.organizationId, importedQueries);
-          }
+      if (appParams?.appV2) {
+        appParams = { ...appParams.appV2 };
+      }
 
-          // Update latest version as editing version
-          const { importingAppVersions } = this.extractImportDataFromAppParams(appParams);
+      // appParams.name can be null when the file was exported from a git-enabled
+      // workspace where the module only exists on a feature branch (no default-branch
+      // DRAFT version → resolveMetadataVersion returns null → app.name stays null).
+      // appName (user-provided) is always used as the final name (line below), so
+      // allow it as a fallback here to avoid a spurious 400 on device imports.
+      if (!appParams?.name && !appName) {
+        throw new BadRequestException('Invalid params for app import');
+      }
 
-          // When multiple versions are imported, branch-type versions are excluded.
-          // Filter here to match so the editing version is set to a version that was actually created.
-          const importedAppVersions =
-            importingAppVersions.length > 1
-              ? importingAppVersions.filter((v: any) => !v.versionType || v.versionType === AppVersionType.VERSION)
-              : importingAppVersions;
+      const moduleResourceMappings = await this.mapModulesForAppImport(
+        manager,
+        appParams,
+        user,
+        externalResourceMappings,
+        isGitApp,
+        tooljetVersion,
+        branchId
+      );
 
-          await this.setEditingVersionAsLatestVersion(manager, resourceMapping.appVersionMapping, importedAppVersions);
+      const schemaUnifiedAppParams = appParams?.schemaDetails?.multiPages
+        ? appParams
+        : convertSinglePageSchemaToMultiPageSchema(appParams);
+      schemaUnifiedAppParams.name = appName;
 
-          const newApp = await manager.findOne(App, {
-            where: { id: importedApp.id },
-          });
-          return { newApp, resourceMapping, codeMissing };
-        }),
-      manager
-    );
-  }
+      if (cloning) {
+        await this.dedupeClonedDataSourceNames(manager, schemaUnifiedAppParams, user.organizationId);
+      }
 
-  protected async isMultiEnvironmentLicensed(_organizationId: string): Promise<boolean> {
-    return false;
+      const importedAppTooljetVersion = !cloning && extractMajorVersion(tooljetVersion);
+      const isNormalizedAppDefinitionSchema = cloning
+        ? true
+        : isTooljetVersionWithNormalizedAppDefinitionSchem(importedAppTooljetVersion);
+
+      const currentTooljetVersion = !cloning ? tooljetVersion : null;
+      const existingAppId = appParamsObj.existingAppId;
+      const importedApp = await this.createImportedAppForUser(
+        manager,
+        schemaUnifiedAppParams,
+        user,
+        isGitApp,
+        existingAppId,
+        branchId
+      );
+
+      const resourceMapping = await this.setupImportedAppAssociations(
+        manager,
+        importedApp,
+        schemaUnifiedAppParams,
+        user,
+        externalResourceMappings,
+        isNormalizedAppDefinitionSchema,
+        currentTooljetVersion,
+        moduleResourceMappings,
+        undefined,
+        branchId,
+        cloning,
+        isGitApp,
+        isTemplateApp
+      );
+      await this.updateEntityReferencesForImportedApp(manager, resourceMapping, isGitApp);
+      // Git sync carries an app's code in its own folder; every other import reads it from the file.
+      const { codeMissing } = isGitApp
+        ? { codeMissing: false }
+        : await this.restoreCodeModeApp(manager, user, appParams, importedApp.id, appName, resourceMapping, cloning);
+      await this.remapCustomComponentLibraries(manager, user.organizationId, resourceMapping);
+      await this.settleImportedBuildMode(manager, importedApp.id);
+
+      // Library queries the app uses travel with its export; the app's pins are re-pointed at this workspace's rows.
+      // Never from git: the library is not synced to git, so a git pull leaves the library untouched.
+      if (!isGitApp && Array.isArray(appParams.libraryQueries) && appParams.libraryQueries.length) {
+        await this.importLibraryQueries(
+          manager,
+          appParams.libraryQueries,
+          user,
+          resourceMapping,
+          externalResourceMappings['tooljet_database'] ?? {}
+        );
+      }
+
+      // Imported rows are provisional until remapping finishes. Lock the final pins before this transaction may
+      // commit, including Git and clone imports. A pin to a library query that is not in this workspace is kept
+      // as-is: running it reports the missing query, and release/promote refuse it.
+      if (libraryImportLocksHeld(manager)) {
+        const importedQueries = await manager.find(DataQuery, {
+          where: { appVersionId: In(Object.values(resourceMapping.appVersionMapping)) },
+          relations: { dataSource: true },
+        });
+        await lockCarriedLibraryPins(manager, user.organizationId, importedQueries);
+      }
+
+      // Update latest version as editing version
+      const { importingAppVersions } = this.extractImportDataFromAppParams(appParams);
+
+      // When multiple versions are imported, branch-type versions are excluded.
+      // Filter here to match so the editing version is set to a version that was actually created.
+      const importedAppVersions =
+        importingAppVersions.length > 1
+          ? importingAppVersions.filter((v: any) => !v.versionType || v.versionType === AppVersionType.VERSION)
+          : importingAppVersions;
+
+      await this.setEditingVersionAsLatestVersion(manager, resourceMapping.appVersionMapping, importedAppVersions);
+
+      const newApp = await manager.findOne(App, {
+        where: { id: importedApp.id },
+      });
+      return { newApp, resourceMapping, codeMissing };
+    }, manager);
   }
 
   // Resource imports call this before writing ToolJet DB tables, which commit in their own transaction: a refusal the
-  // app import would hit later must come first, or the tables stay behind. CE imports no library content.
+  // app import would hit later must come first, or the tables stay behind. CE imports no library content, but its lock
+  // plan still refuses a malformed bundled list; a bundle without one passes untouched.
   async assertImportAccess(user: User, bundle: unknown): Promise<void> {
-    return;
+    bundledLibraryQueries(bundle);
   }
 
   // CE has no library: apps that reference it still export and import (like Modules); the definitions stay behind and
@@ -1581,14 +1588,18 @@ export class AppImportExportService {
   // Copies cannot reuse a name (idx_unique_active_name_branch). Default sources are recognised by name; skip them.
   private async dedupeClonedDataSourceNames(
     manager: EntityManager,
-    appParams: { dataSources?: Pick<DataSource, 'name' | 'type'>[] },
+    appParams: { dataSources?: Pick<DataSource, 'name' | 'type' | 'kind'>[] },
     organizationId: string
   ): Promise<void> {
     const dataSources = appParams?.dataSources;
     if (!dataSources?.length) return;
     for (const dataSource of dataSources) {
       if (!dataSource?.name) continue;
-      if (DefaultDataSourceNames.includes(dataSource.name as DefaultDataSourceName)) continue;
+      if (
+        DefaultDataSourceNames.includes(dataSource.name as DefaultDataSourceName) ||
+        isLibraryDefaultDataSource(dataSource)
+      )
+        continue;
       if (dataSource.type === DataSourceTypes.SAMPLE) continue;
       dataSource.name = await this.dataSourcesUtilService.generateUniqueName(dataSource.name, organizationId, manager);
     }
@@ -2522,7 +2533,7 @@ export class AppImportExportService {
 
     // Direct Git pull callers bypass import(). The library is not synced to git, so a pulled pin may name a library
     // query this workspace does not have: it is kept as-is, never a reason to fail the pull.
-    if (isGitApp || source === 'git') {
+    if ((isGitApp || source === 'git') && bundleHasLibraryContent(appParams, true)) {
       const queries = await manager.find(DataQuery, {
         where: { appVersionId: In(appVersionIds) },
         relations: { dataSource: true },
@@ -2712,7 +2723,9 @@ export class AppImportExportService {
           );
         }
 
-        const isDefaultDatasource = DefaultDataSourceNames.includes(importingDataSource.name as DefaultDataSourceName);
+        const isDefaultDatasource =
+          DefaultDataSourceNames.includes(importingDataSource.name as DefaultDataSourceName) ||
+          isLibraryDefaultDataSource(importingDataSource);
         // Skip per-app DSO backfill for git apps — workspace-level pull
         // (deserializeDataSources) and ensureDummyDataSources already create
         // the DSV + per-env DSVO rows. Running this here with empty
@@ -3412,7 +3425,9 @@ export class AppImportExportService {
     isGitApp = false,
     branchId?: string
   ): Promise<DataSource> {
-    const isDefaultDatasource = DefaultDataSourceNames.includes(dataSource.name as DefaultDataSourceName);
+    const isDefaultDatasource =
+      DefaultDataSourceNames.includes(dataSource.name as DefaultDataSourceName) ||
+      isLibraryDefaultDataSource(dataSource);
     const isSampleDatasource = (dataSource as any).type === DataSourceTypes.SAMPLE;
     const isPlugin = !!dataSource.pluginId;
 

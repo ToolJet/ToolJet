@@ -11,6 +11,7 @@ import { appVersionService, appsService, gitSyncService, authenticationService }
 import { normalizePin } from '@/AppBuilder/Widgets/libraryComponentRevision';
 import { getEnvironmentAccessFromPermissions } from '@/_helpers/environmentAccess';
 import { getEnvironmentOptions } from './environmentOptions';
+import { isQueryLibraryEnabled } from '@/AppBuilder/QueryLibrary/queryLibraryApp';
 import { fetchEdition } from '@/modules/common/helpers/utils';
 import config from 'config';
 
@@ -34,6 +35,8 @@ export function useAppVersionLifecycle({
   const state = useStore(
     (s) => ({
       app: s.appStore.modules[moduleId]?.app,
+      appCoRelationId: s.appCoRelationId,
+      isWorkflowApp: !!s.appStore.modules.workflow?.app?.appId,
       appId: s.appId ?? s.appStore.modules[moduleId]?.app?.appId,
       currentVersionId: s.currentVersionId,
       selectedVersion: s.selectedVersion,
@@ -87,7 +90,7 @@ export function useAppVersionLifecycle({
     shallow
   );
   const { isGitSyncEnabled, defaultBranch } = useGitSyncConfig();
-  const appCoRelationId = state.app?.co_relation_id;
+  const appCoRelationId = state.appCoRelationId ?? state.app?.co_relation_id;
   const browsingEnvironment = useRef(currentEnvironment);
   const [gitVersionStatus, setGitVersionStatus] = useState(new Map());
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -134,7 +137,16 @@ export function useAppVersionLifecycle({
   const selectVersion = async (id) => {
     const target = browsingEnvironment.current || currentEnvironment;
     if (target?.id !== currentEnvironment?.id) {
-      await callbackPromise((resolve, reject) => environmentChangedAction(target, resolve, reject, moduleId));
+      // The slice toasts a failed switch itself; resolve (not reject) so the caller doesn't toast again.
+      const switched = await new Promise((resolve) =>
+        environmentChangedAction(
+          target,
+          () => resolve(true),
+          () => resolve(false),
+          moduleId
+        )
+      );
+      if (!switched) return;
     }
     await callbackPromise((resolve, reject) =>
       changeEditorVersionAction(
@@ -256,7 +268,7 @@ export function useAppVersionLifecycle({
   const deleteVersion = (id) => callbackPromise((resolve, reject) => deleteVersionAction(appId, id, resolve, reject));
   const loadReleaseNotices = async (id, explicitAppId) => {
     const targetApp = explicitAppId || appId;
-    if (!targetApp || !id) return [];
+    if (!targetApp || !id || !isQueryLibraryEnabled(state.featureAccess)) return [];
     const response = await appsService.getLibraryPins(targetApp, id);
     return [
       ...new Set(
@@ -381,7 +393,7 @@ export function useAppVersionLifecycle({
             appId
           ),
           isModuleApp: state.app?.appType === 'module',
-          isWorkflowApp: moduleId === 'workflow',
+          isWorkflowApp: state.isWorkflowApp,
           multiEnvironmentEnabled: featureAccess?.multiEnvironment,
           licenseType: licenseStatus.licenseType,
           licenseValid: !licenseStatus.isExpired && licenseStatus.isLicenseValid,
@@ -407,10 +419,9 @@ export function useAppVersionLifecycle({
       isSaving: state.app?.isSaving,
       isAiBuildingApp: state.isAiBuildingApp,
       devPinnedLibrariesCount,
-      // Empty arrays are truthy — the dropdown treats them as "restrict to these
-      // ids" and would hide every row (and Create draft) while fetches are still
-      // in flight. Omit until at least one id is known so allVersions is used as-is.
-      visibleVersionIds: versions.length > 0 ? versions.map((v) => v.id) : undefined,
+      // Once the environment's fetch settles, show exactly its rows, `[]` included ("No versions available").
+      // While it is in flight the dropdown shows its skeleton, so no restriction is needed.
+      visibleVersionIds: loading ? undefined : versions.map((v) => v.id),
       environmentOptions,
       developmentVersionIds: developmentVersions.length > 0 ? developmentVersions.map((v) => v.id) : undefined,
       git: {
