@@ -11,6 +11,7 @@ import {
   assertLibraryExport,
   libraryDataSourceIds,
   libraryTooljetDbTableIds,
+  libraryQueryFits,
   mapLibrarySnapshot,
   matchLibraryQuery,
   remapLibraryConsumerOptions,
@@ -195,6 +196,30 @@ describe('library import helpers', () => {
       expect(mapLibrarySnapshot(tjdb({ table_id: 'unknown' }), { [DS_REST]: DS_REST }, remap).options).toEqual({
         table_id: 'unknown',
       });
+    });
+  });
+
+  // Export and import write a workspace id into ToolJet DB options; a library page save does not. Same-workspace
+  // re-import compared them as different and refused with 409.
+  describe('libraryQueryFits', () => {
+    const version = (kind: string, options: Record<string, unknown>) => ({
+      name: 'v1',
+      kind,
+      dataSourceId: DS_REST,
+      options,
+      description: null,
+    });
+    const fits = (local: ReturnType<typeof version>, incoming: ReturnType<typeof version>) =>
+      libraryQueryFits({ versions: [local], drafts: [] }, { versions: [incoming], drafts: [] });
+
+    it('should ignore the workspace id in ToolJet DB options', () => {
+      const sql = { mode: 'sql', sql_execution: { sqlQuery: 'SELECT 1' } };
+      expect(fits(version('tooljetdb', sql), version('tooljetdb', { ...sql, organization_id: 'ws-1' }))).toBe(true);
+    });
+
+    it('should still see any other option change, and organization_id on other kinds', () => {
+      expect(fits(version('tooljetdb', { table_id: 'a' }), version('tooljetdb', { table_id: 'b' }))).toBe(false);
+      expect(fits(version('restapi', {}), version('restapi', { organization_id: 'ws-1' }))).toBe(false);
     });
   });
 
