@@ -1,5 +1,8 @@
 import { DynamicModule } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppEnvironmentsModule } from '@modules/app-environments/module';
 import { EncryptionModule } from '@modules/encryption/module';
 import { DataSourcesRepository } from './repository';
@@ -31,6 +34,16 @@ import { DataSource } from 'typeorm';
 import { AbilityService } from '@modules/ability/interfaces/IService';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { LicenseTermsService } from '@modules/licensing/interfaces/IService';
+import { DataSourceSuggestion } from '@entities/data_source_suggestion.entity';
+import { SuggestionsController } from './suggestions/suggestions.controller';
+import { SuggestionsService } from './suggestions/suggestions.service';
+import { SuggestionThrottlerGuard } from './suggestions/suggestion-throttler.guard';
+
+function parsePositiveInt(raw: unknown, fallback: number): number {
+  if (raw === undefined || raw === null || raw === '') return fallback;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+}
 
 export class DataSourcesModule extends SubModule {
   static async register(configs?: { IS_GET_CONTEXT: boolean }, isMainImport: boolean = false): Promise<DynamicModule> {
@@ -76,9 +89,23 @@ export class DataSourcesModule extends SubModule {
         await FolderDataSourcesModule.register(configs),
         await FoldersModule.register(configs),
         await CustomDomainsModule.register(configs!),
+        TypeOrmModule.forFeature([DataSourceSuggestion]),
+        // 20/hour per user. Own bucket — not shared with data-queries or frontend-metrics throttling.
+        ThrottlerModule.forRootAsync({
+          imports: [ConfigModule],
+          inject: [ConfigService],
+          useFactory: (config: ConfigService) => [
+            {
+              ttl: parsePositiveInt(config.get('DATA_SOURCE_SUGGESTION_THROTTLE_TTL'), 3_600_000),
+              limit: parsePositiveInt(config.get('DATA_SOURCE_SUGGESTION_THROTTLE_LIMIT'), 20),
+            },
+          ],
+        }),
       ],
       providers: [
         DataSourcesService,
+        SuggestionsService,
+        SuggestionThrottlerGuard,
         DataSourcesRepository,
         VersionRepository,
         AppsRepository,
@@ -159,7 +186,7 @@ export class DataSourcesModule extends SubModule {
         ...(isMainImport ? [{ provide: APP_INTERCEPTOR, useClass: DataSourceActivityInterceptor }] : []),
       ],
       controllers: isMainImport
-        ? [DataSourcesController, DataSourcesDashboardController, DataSourcesPinsController]
+        ? [DataSourcesController, DataSourcesDashboardController, DataSourcesPinsController, SuggestionsController]
         : [],
       exports: [DataSourcesUtilService, SampleDataSourceService, PluginsServiceSelector],
     });

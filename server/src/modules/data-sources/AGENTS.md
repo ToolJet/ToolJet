@@ -30,6 +30,7 @@ Owns Data Source connections: creating/configuring connectors (Postgres, REST AP
 | `dashboard/dashboard.controller.ts` + `dashboard.service.ts` | `GET /api/v2/data-sources` — paginated root / folder / search list (see "Dashboard v2 list" below) |
 | `dashboard/bulk.service.ts` + `bulk-folder-delete.service.ts` | v2 bulk delete / move / remove and folder bulk delete (see "Dashboard v2 bulk" below) |
 | `dashboard/dashboard.service.ts` `saveAll` | `PUT /api/v2/data-sources/:id` — every edited environment in one call (see "Dashboard v2 save all" below) |
+| `suggestions/suggestions.controller.ts` + `suggestions.service.ts` | `POST /api/data-sources/suggestions` — see "Data source suggestions" below |
 
 ## Edition split
 
@@ -83,6 +84,19 @@ Owns Data Source connections: creating/configuring connectors (Postgres, REST AP
 - `PUT /api/v2/data-sources/:id?branch_id` `{ name?, environments: [{ environment_id, options }] }` → 204. Runs `DataSourcesUtilService.updateWithManager` (the v1 `update` body, on a passed manager) per entry inside one `dbTransactionWrap`; refusals are prefixed with the environment name. Without the multi-environment licence exactly one entry (written to every environment, as v1).
 - Refusals checked before writing: sample (400), environment outside the workspace (404), duplicate `environment_id` or empty `options` (400, DTO), a name already taken (400, checked once, unprefixed), constants on default branch (400) and the git-sync edit rule per entry — `assertDataSourceEditAllowed` (`guards/git-sync-datasource.guard.ts`, also what `GitSyncDataSourceEditGuard` calls). One `DATA_SOURCE_UPDATE` audit entry per environment.
 - Save-all and bulk delete emit one audit entry per item through `dashboard/audit-log.ts` `emitRequestAuditLogEntry`, which adds the request metadata (`transactionId`, `route`, `totalDuration`, OAuth fields) `ResponseInterceptor` adds to v1 entries.
+
+## Data source suggestions
+
+- `POST /api/data-sources/suggestions` (`FEATURE_KEY.SUGGEST`) lets a caller who can create data sources (admin,
+  super admin, or granular `dataSourceCreate`) submit free-text `suggestion_text` (trimmed, 1-500 chars, no NUL
+  character) for a connector they want. Own throttler bucket, 20/hour per user (`DATA_SOURCE_SUGGESTION_THROTTLE_*`
+  env vars) — never shared with data-queries or frontend-metrics throttling.
+- On Cloud, `SuggestionsService` inserts into `data_source_suggestions` with the session user's `email` and
+  `organizationId`; a body `email`/`organization_id`/`instance_id` is ignored (stripped by the global
+  `ValidationPipe({ whitelist: true })` — `CreateSuggestionDto` only declares `suggestion_text`). On CE/EE it 503s;
+  EE/CE instead relaying the suggestion to Cloud (`<instance_id>` populated there) is a separate follow-up.
+- Insert-only: no read/update/delete route, and the service never injects a data-source repository, service, or
+  credentials — it only touches its own table.
 
 ## Related modules
 
