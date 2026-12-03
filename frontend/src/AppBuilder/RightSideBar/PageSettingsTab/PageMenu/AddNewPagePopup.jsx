@@ -1,6 +1,6 @@
 import React, { forwardRef, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import cx from 'classnames';
-import { AlertTriangle, ArrowRight, Copy, Lock, Trash } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Copy, InfoIcon, Lock, Trash } from 'lucide-react';
 import { isLinkedAppValid } from '@/AppBuilder/_stores/utils';
 import { Popover } from 'react-bootstrap';
 import useStore from '@/AppBuilder/_stores/store';
@@ -914,6 +914,19 @@ export const AllAppsSettings = ({ page, onGroupByFolderChange }) => {
           Folders can&apos;t be grouped inside a nav group, so apps are listed flat here.
         </div>
       )}
+      {/* Same look as the note in the Variables details panel. Folders are internal to the
+          workspace, so the menu-apps response leaves them out for these visitors. */}
+      <div
+        className="tw-mb-2 tw-flex tw-gap-2 tw-rounded-md tw-bg-[var(--background-surface-layer-02)] tw-px-2.5 tw-py-2 tw-text-xs tw-leading-[18px] tw-text-[var(--text-placeholder)]"
+        data-cy="all-apps-public-visitor-note"
+      >
+        <InfoIcon size={14} className="tw-mt-0.5 tw-shrink-0" />
+        <span>
+          On a public app, visitors who aren&apos;t signed in to this workspace see these apps as a flat list. Folders
+          aren&apos;t shared with them, so Group by folder and hide rules using <code>app.folder_id</code> or{' '}
+          <code>app.folder_name</code> don&apos;t apply. Signed-in members see the list as set here.
+        </span>
+      </div>
     </>
   );
 };

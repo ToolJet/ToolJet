@@ -41,6 +41,19 @@ describe('AllAppsSettings', () => {
     expect(groupByFolderSwitch()).not.toBeChecked();
     expect(byCy('all-apps-group-by-folder-hint')).toHaveTextContent("Folders can't be grouped inside a nav group");
   });
+
+  // Visitors outside the workspace get no folder data, so folder settings cannot apply to them.
+  it.each([
+    ['grouping off', allApps()],
+    ['grouping on', allApps({ groupByFolder: true })],
+  ])('notes that visitors outside the workspace see a flat list (%s)', (_label, page) => {
+    render(<AllAppsSettings page={page} onGroupByFolderChange={jest.fn()} />);
+
+    const note = byCy('all-apps-public-visitor-note');
+    expect(note).toHaveTextContent('flat list');
+    expect(note).toHaveTextContent('app.folder_name');
+    expect(note).toHaveTextContent('Signed-in members');
+  });
 });
 
 describe('AppScopeControl', () => {
