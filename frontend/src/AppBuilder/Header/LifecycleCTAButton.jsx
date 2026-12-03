@@ -10,7 +10,7 @@ import { toast } from 'react-hot-toast';
 import { PushAppsModal } from '@ee/modules/Appbuilder/components/GitSyncManager/PushAppsModal';
 import { PushValidationErrorModal } from '@ee/modules/Appbuilder/components/GitSyncManager/PushValidationErrorModal';
 import { gitSyncService } from '@/_services';
-import { getWorkingEnvironment } from '@/_helpers/environmentAccess';
+import { getWorkingEnvironment, isEditingOff } from '@/_helpers/environmentAccess';
 
 /**
  * LifecycleCTAButton - Dynamic button that shows git operations based on branch type
@@ -119,10 +119,13 @@ const LifecycleCTAButton = () => {
     return null;
   }
 
+  // With editing off there are no drafts: pulling is the only git action left.
+  const isPullOnly = isGitSyncConfigured && isOnDefaultBranch && isEditingOff(environments);
+
   // Only show on the draft version — saved/released versions are read-only and have no
   // commit or pull action to perform. "Sync" is the exception: it acts on the app's
   // default-branch draft regardless of which version is selected in the current environment.
-  if (selectedVersion && selectedVersion.status !== 'DRAFT' && !isUnsynced && isGitSyncConfigured) {
+  if (selectedVersion && selectedVersion.status !== 'DRAFT' && !isUnsynced && isGitSyncConfigured && !isPullOnly) {
     return null;
   }
 
@@ -150,7 +153,7 @@ const LifecycleCTAButton = () => {
       };
     }
 
-    if (isOnDefaultBranch && isMultiBranchingEnabled) {
+    if (isPullOnly || (isOnDefaultBranch && isMultiBranchingEnabled)) {
       // Default branch (multi-branch) - show "Pull commit" button
       return {
         label: 'Pull commit',

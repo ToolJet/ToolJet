@@ -200,6 +200,8 @@ export const isEnvironmentLocked = (environment) => !environment?.enabled;
 
 export const getEditableEnvironment = (environments = []) => (environments ?? []).find(isEditableEnvironment);
 
+export const isEditingOff = (environments = []) => !!environments?.length && !getEditableEnvironment(environments);
+
 export const getEnabledEnvironments = (environments = []) =>
   (environments ?? []).filter((environment) => environment?.enabled).sort((a, b) => a.priority - b.priority);
 
