@@ -1,6 +1,6 @@
 import React, { forwardRef, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import cx from 'classnames';
-import { AlertTriangle, ArrowRight, Copy, InfoIcon, Lock, Trash } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Copy, Lock, Trash } from 'lucide-react';
 import { isLinkedAppValid } from '@/AppBuilder/_stores/utils';
 import { Popover } from 'react-bootstrap';
 import useStore from '@/AppBuilder/_stores/store';
@@ -889,8 +889,22 @@ const useSampleAppContext = (enabled) => {
 const ALL_APPS_EXPRESSION_HINT = 'Evaluated for each app. True hides the app.';
 const ALL_APPS_EXPRESSION_FIELDS = ['app.id', 'app.name', 'app.folder_id', 'app.folder_name'];
 
+// Shown on hover of the "Hide these items on navigation" label.
+const ALL_APPS_EXPRESSION_TIP = (
+  <span className="tw-block tw-max-w-[260px] tw-text-left" data-cy="all-apps-expression-hint">
+    {ALL_APPS_EXPRESSION_HINT}
+    <span className="tw-mt-1 tw-flex tw-flex-wrap tw-gap-1">
+      {ALL_APPS_EXPRESSION_FIELDS.map((field) => (
+        <code key={field} className="tw-rounded-[4px] tw-border tw-border-solid tw-border-[var(--border-weak)] tw-px-1">
+          {field}
+        </code>
+      ))}
+    </span>
+  </span>
+);
+
 const PUBLIC_VISITOR_FOLDER_NOTE = (
-  <span data-cy="all-apps-public-visitor-note-text">
+  <span className="tw-block tw-max-w-[260px] tw-text-left" data-cy="all-apps-public-visitor-note-text">
     On a public app, visitors who aren&apos;t signed in to this workspace see these apps as a flat list. Folders
     aren&apos;t shared with them, so Group by folder and hide rules using <code>app.folder_id</code> or{' '}
     <code>app.folder_name</code> don&apos;t apply. Signed-in members see the folders they can view on the dashboard;
@@ -905,22 +919,15 @@ export const AllAppsSettings = ({ page, onGroupByFolderChange }) => {
   return (
     <>
       <div className="d-flex justify-content-between align-items-center pb-2">
-        <div className="d-flex align-items-center tw-gap-1">
-          <label className="form-label font-weight-400 mb-0">Group by folder</label>
-          {/* Folders are internal to the workspace, so the menu-apps response leaves them out for
-              visitors who aren't signed in to it. */}
-          <ToolTip message={PUBLIC_VISITOR_FOLDER_NOTE} placement="left" width="280px" maxWidth="280px">
-            <span
-              tabIndex={0}
-              role="img"
-              aria-label="How folders show to public visitors"
-              className="tw-inline-flex tw-cursor-help tw-text-[var(--icon-default)]"
-              data-cy="all-apps-public-visitor-note"
-            >
-              <InfoIcon size={14} />
-            </span>
-          </ToolTip>
-        </div>
+        {/* Folders are internal to the workspace, so the menu-apps response leaves them out for
+            visitors who aren't signed in to it. */}
+        <span data-cy="all-apps-public-visitor-note">
+          <InspectorTooltip
+            label="Group by folder"
+            meta={{ tip: PUBLIC_VISITOR_FOLDER_NOTE }}
+            labelClass="form-label font-weight-400 mb-0"
+          />
+        </span>
         <label className="form-switch">
           <input
             aria-label="Group by folder"
@@ -1009,6 +1016,7 @@ const HidePageOnNavigation = ({ hidden, darkMode, updatePageVisibility, page, is
         <div className={`field`}>
           <InspectorTooltip
             label={`Hide ${subject} on navigation`}
+            meta={isAllApps ? { tip: ALL_APPS_EXPRESSION_TIP } : undefined}
             labelClass={`form-label font-weight-400 ${forceCodeBox ? 'mb-2' : 'mb-0'}`}
           />
         </div>
@@ -1073,21 +1081,6 @@ const HidePageOnNavigation = ({ hidden, darkMode, updatePageVisibility, page, is
             }}
           />
         </ScopedVariablesContext.Provider>
-      )}
-      {forceCodeBox && isAllApps && (
-        <div className="tj-text-xxsm tw-mt-1 tw-text-[var(--text-placeholder)]" data-cy="all-apps-expression-hint">
-          {ALL_APPS_EXPRESSION_HINT}
-          <div className="tw-mt-1 tw-flex tw-flex-wrap tw-gap-1">
-            {ALL_APPS_EXPRESSION_FIELDS.map((field) => (
-              <code
-                key={field}
-                className="tw-rounded-[4px] tw-border tw-border-solid tw-border-[var(--border-weak)] tw-px-1"
-              >
-                {field}
-              </code>
-            ))}
-          </div>
-        </div>
       )}
     </div>
   );

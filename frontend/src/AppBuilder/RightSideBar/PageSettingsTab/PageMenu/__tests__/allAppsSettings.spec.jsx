@@ -47,14 +47,17 @@ describe('AllAppsSettings', () => {
     ['grouping off', allApps()],
     ['grouping on', allApps({ groupByFolder: true })],
   ])(
-    'notes on hover of the Group by folder info icon that visitors outside the workspace see a flat list (%s)',
+    'notes on hover of the dotted Group by folder label that visitors outside the workspace see a flat list (%s)',
     async (_label, page) => {
       render(<AllAppsSettings page={page} onGroupByFolderChange={jest.fn()} />);
 
+      const label = screen.getByText('Group by folder');
+      expect(label).toHaveStyle({ textDecorationStyle: 'dashed' });
       expect(byCy('all-apps-public-visitor-note-text')).toBeNull();
+      // The inspector tooltip opens after a 250ms delay.
       await act(async () => {
-        fireEvent.mouseOver(byCy('all-apps-public-visitor-note'));
-        await new Promise((resolve) => setTimeout(resolve, 100));
+        fireEvent.mouseOver(label);
+        await new Promise((resolve) => setTimeout(resolve, 400));
       });
 
       const note = byCy('all-apps-public-visitor-note-text');
