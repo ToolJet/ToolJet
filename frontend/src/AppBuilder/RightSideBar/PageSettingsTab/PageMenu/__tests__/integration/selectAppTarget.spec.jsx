@@ -99,6 +99,32 @@ describe('Select app on a Single app nav item (mode: edit)', () => {
 
     expect(shownApp(view.container)).toBe('Incidents');
   });
+
+  test('does not offer the app the item sits in', async () => {
+    const self = {
+      id: 'app-1',
+      name: 'Portal',
+      slug: 'portal',
+      co_relation_id: 'co-portal',
+      current_version_id: 'v-0',
+    };
+    server.use(
+      http.get('http://localhost:3000/api/apps/addable', () => HttpResponse.json({ apps: [self, ...addableApps] }))
+    );
+    seedEditing();
+    const view = await act(async () => render(<AddEditPagePopup darkMode={false} />));
+    await act(async () => {
+      await settle();
+    });
+
+    await act(async () => {
+      fireEvent.keyDown(view.container.querySelector('.app-select input'), { key: 'ArrowDown', keyCode: 40 });
+    });
+
+    const options = [...view.container.querySelectorAll('.app-select [class*="option"]')].map((o) => o.textContent);
+    expect(options).toEqual(expect.arrayContaining(['Payroll', 'Incidents']));
+    expect(options).not.toContain('Portal');
+  });
 });
 
 describe('Select app from the Pages list row (mode: edit)', () => {
