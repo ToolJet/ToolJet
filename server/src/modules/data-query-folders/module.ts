@@ -11,8 +11,17 @@ export class DataQueryFoldersModule extends SubModule {
     const cached = this.getCachedModule(cacheKey);
     if (cached) return cached;
 
-    const { DataQueryFoldersController, DataQueryFoldersService, DataQueryFoldersUtilService } =
-      await this.getProviders(configs, 'data-query-folders', ['controller', 'service', 'util.service']);
+    const {
+      DataQueryFoldersController,
+      DataQueryFoldersService,
+      DataQueryFoldersUtilService,
+      GitSyncQueryFolderEditGuard,
+    } = await this.getProviders(configs, 'data-query-folders', [
+      'controller',
+      'service',
+      'util.service',
+      'guards/git-sync-query-folder-edit.guard',
+    ]);
 
     return this.cacheModule(cacheKey, {
       module: DataQueryFoldersModule,
@@ -24,6 +33,7 @@ export class DataQueryFoldersModule extends SubModule {
         DataQueryFolderRepository,
         DataQueryFolderMappingRepository,
         FeatureAbilityFactory,
+        GitSyncQueryFolderEditGuard,
       ],
       exports: [DataQueryFoldersUtilService],
     });

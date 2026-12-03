@@ -7,13 +7,8 @@ import { from, Observable } from 'rxjs';
 import { concatMap, switchMap } from 'rxjs/operators';
 import { AppVersion } from '@entities/app_version.entity';
 import { DataSourceVersion } from '@entities/data_source_version.entity';
-import { DataQueryFolder } from '@entities/data_query_folder.entity';
-import { DataQuery } from '@entities/data_query.entity';
-import { ChildType } from '@modules/data-query-folders/types';
+import { resolveQueryFolderVersionIds } from '@modules/data-query-folders/resolve-version-ids';
 import { GIT_DIRTY_SUBJECT_KEY, GitDirtySubjectType } from '../decorators/marks-git-dirty.decorator';
-
-type QueryFolderChild = { childId?: unknown; childType?: unknown };
-type QueryFolderWriteBody = QueryFolderChild & { appVersionId?: unknown; items?: unknown };
 
 /**
  * Flips `hasUncommittedChanges: true` on the AppVersion/DataSourceVersion a write just touched,
@@ -46,11 +41,13 @@ export class GitDirtyFlagInterceptor implements NestInterceptor {
     if (subjectType === GitDirtySubjectType.QUERY_FOLDER) {
       // Resolved before the handler: a folder delete (or folder_and_queries delete) removes the
       // rows the owning version would otherwise be looked up from.
-      return from(this.bestEffort(subjectType, () => this.resolveQueryFolderVersionId(request))).pipe(
-        switchMap((versionId) =>
+      return from(this.bestEffort(subjectType, () => resolveQueryFolderVersionIds(this.dataSource, request))).pipe(
+        switchMap((versionIds) =>
           next.handle().pipe(
             concatMap(async (result) => {
-              if (versionId) await this.bestEffort(subjectType, () => this.markAppVersionDirty(versionId));
+              for (const versionId of versionIds ?? []) {
+                await this.bestEffort(subjectType, () => this.markAppVersionDirty(versionId));
+              }
               return result;
             })
           )
@@ -114,33 +111,6 @@ export class GitDirtyFlagInterceptor implements NestInterceptor {
     await this.dataSource
       .getRepository(AppVersion)
       .update({ id: versionId, isSynced: true, hasUncommittedChanges: false }, { hasUncommittedChanges: true });
-  }
-
-  /**
-   * Query-folder routes: create carries `appVersionId`; rename/delete carry the folder as `:id`;
-   * reorder carries one child, batch-reorder a list of children (all in one version).
-   */
-  private async resolveQueryFolderVersionId(request: Request): Promise<string | undefined> {
-    const body = (request.body ?? {}) as QueryFolderWriteBody;
-
-    const bodyVersionId = this.asString(body.appVersionId);
-    if (bodyVersionId) return bodyVersionId;
-
-    const folderId = this.asString(request.params?.id);
-    if (folderId) return this.findVersionIdOf(DataQueryFolder, folderId);
-
-    const child: QueryFolderChild | undefined = Array.isArray(body.items) ? body.items[0] : body;
-    const childId = this.asString(child?.childId);
-    if (!childId) return undefined;
-
-    return this.findVersionIdOf(child.childType === ChildType.FOLDER ? DataQueryFolder : DataQuery, childId);
-  }
-
-  private async findVersionIdOf(entity: typeof DataQueryFolder | typeof DataQuery, id: string) {
-    const row = await this.dataSource
-      .getRepository<DataQueryFolder | DataQuery>(entity)
-      .findOne({ where: { id }, select: ['id', 'appVersionId'] });
-    return row?.appVersionId;
   }
 
   private asString(value: unknown): string | undefined {

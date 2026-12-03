@@ -59,6 +59,10 @@ the right plugin, per-Environment credentials, and `{{ }}` templates before invo
 - `runQueryOnBuilder` saves the sent `options` back (editor convenience) but skips the write when the
   git-sync edit rule forbids it (e.g. synced draft on the default branch under branching) — the run itself
   still executes. Update/create/delete enforce the same rule as a 403 via `GitSyncQueryEditGuard`.
+- Query folders (`data-query-folders` module) are part of the same query panel: create, rename, reorder,
+  batch-reorder and delete go through `GitSyncQueryFolderEditGuard`, with the same rule and message.
+  `resolveQueryFolderVersionIds` maps a folder write to its app version(s), shared with `GitDirtyFlagInterceptor`.
+  EE builds bind the `@ee/...` guard subclass, which injects the EE `GitSyncConfigsUtilService` token.
 - Delete removes query events first (`deleteDataQueryEvents`) inside the same transaction.
 - `after*` history hooks are fire-and-forget — never await them in request flow.
 - Never abbreviate `data_source` as `ds`.

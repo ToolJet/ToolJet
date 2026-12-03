@@ -9,6 +9,7 @@ import { DataQueryFoldersService } from './service';
 import { IDataQueryFoldersController } from './interfaces/IController';
 import { GitDirtyFlagInterceptor } from '@modules/git-sync-configs/interceptors/git-dirty-flag.interceptor';
 import { MarksQueryFolderDirty } from '@modules/git-sync-configs/decorators/marks-git-dirty.decorator';
+import { GitSyncQueryFolderEditGuard } from '@modules/data-query-folders/guards/git-sync-query-folder-edit.guard';
 import { BatchReorderDto, CreateFolderDto, DeleteFolderDto, RenameFolderDto, ReorderDto } from './dto';
 
 @InitModule(MODULES.DATA_QUERY_FOLDERS)
@@ -19,6 +20,7 @@ export class DataQueryFoldersController implements IDataQueryFoldersController {
 
   @InitFeature(FEATURE_KEY.CREATE)
   @UseInterceptors(GitDirtyFlagInterceptor)
+  @UseGuards(GitSyncQueryFolderEditGuard)
   @MarksQueryFolderDirty()
   @Post()
   async createFolder(@Body() _dto: CreateFolderDto): Promise<any> {
@@ -35,6 +37,7 @@ export class DataQueryFoldersController implements IDataQueryFoldersController {
   // otherwise Express matches /:id first (e.g., id = "reorder")
   @InitFeature(FEATURE_KEY.REORDER)
   @UseInterceptors(GitDirtyFlagInterceptor)
+  @UseGuards(GitSyncQueryFolderEditGuard)
   @MarksQueryFolderDirty()
   @Patch('/reorder')
   async reorder(@Body() _dto: ReorderDto): Promise<void> {
@@ -43,6 +46,7 @@ export class DataQueryFoldersController implements IDataQueryFoldersController {
 
   @InitFeature(FEATURE_KEY.REORDER)
   @UseInterceptors(GitDirtyFlagInterceptor)
+  @UseGuards(GitSyncQueryFolderEditGuard)
   @MarksQueryFolderDirty()
   @Patch('/batch-reorder')
   async batchReorder(@Body() _dto: BatchReorderDto): Promise<void> {
@@ -51,6 +55,7 @@ export class DataQueryFoldersController implements IDataQueryFoldersController {
 
   @InitFeature(FEATURE_KEY.UPDATE)
   @UseInterceptors(GitDirtyFlagInterceptor)
+  @UseGuards(GitSyncQueryFolderEditGuard)
   @MarksQueryFolderDirty()
   @Patch('/:id')
   async renameFolder(@Param('id') _id: string, @Body() _dto: RenameFolderDto): Promise<any> {
@@ -59,6 +64,7 @@ export class DataQueryFoldersController implements IDataQueryFoldersController {
 
   @InitFeature(FEATURE_KEY.DELETE)
   @UseInterceptors(GitDirtyFlagInterceptor)
+  @UseGuards(GitSyncQueryFolderEditGuard)
   @MarksQueryFolderDirty()
   @Delete('/:id')
   async deleteFolder(@Param('id') _id: string, @Body() _dto: DeleteFolderDto): Promise<void> {
