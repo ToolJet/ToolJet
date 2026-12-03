@@ -177,7 +177,7 @@ Cypress.Commands.add("addWorkflowInApp", (workflowName) => {
   cy.get(workflowSelector.workflowDataSourceOption).click();
   cy.get(workflowSelector.queryRenameInput).clear().type(workflowName);
   cy.get(workflowSelector.workflowDropdown).parent()
-  .find('.react-select__control')
+  .find(workflowSelector.workflowSelectControl)
   .click();
   cy.get(workflowSelector.workflowSelectInput).realType(workflowName);
   cy.get(workflowSelector.workflowSelectOption)
