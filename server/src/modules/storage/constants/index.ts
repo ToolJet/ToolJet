@@ -30,10 +30,17 @@ export const STORAGE_FILE_TYPES = [
   'docx',
   'pptx',
   'svg',
+  'md',
+  'zip',
 ] as const;
 export type StorageFileType = (typeof STORAGE_FILE_TYPES)[number];
 
-/** What a new bucket allows when none are given: everything but SVG, which can carry scripts, so admins opt in. */
-export const DEFAULT_BUCKET_FILE_TYPES: StorageFileType[] = STORAGE_FILE_TYPES.filter((t) => t !== 'svg');
+/**
+ * What a new bucket allows when none are given. Admins opt in to SVG, which can carry scripts, and ZIP, which can hold
+ * any file at all.
+ */
+export const DEFAULT_BUCKET_FILE_TYPES: StorageFileType[] = STORAGE_FILE_TYPES.filter(
+  (t) => t !== 'svg' && t !== 'zip'
+);
 
 export const BUCKET_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
