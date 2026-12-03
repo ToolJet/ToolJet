@@ -21,6 +21,8 @@ import {
   validateUrlForSSRF,
   getSSRFProtectionOptions,
   queryErrorMessage,
+  cancelOnAbort,
+  limitResponseSize,
 } from '@tooljet-plugins/common';
 const FormData = require('form-data');
 const JSON5 = require('json5');
@@ -51,7 +53,7 @@ export default class RestapiQueryService implements QueryService {
     queryOptions: any,
     dataSourceId: string,
     dataSourceUpdatedAt: string,
-    context?: { user?: User; app?: App }
+    context?: { user?: User; app?: App; signal?: AbortSignal; maxResponseBytes?: number }
   ): Promise<RestAPIResult> {
     const hasDataSource = dataSourceId !== undefined;
     const url = this.constructUrl(sourceOptions, queryOptions, hasDataSource);
@@ -75,7 +77,10 @@ export default class RestapiQueryService implements QueryService {
     const finalOptions = getSSRFProtectionOptions(undefined, requestOptions);
 
     try {
-      const response = await got(url, finalOptions);
+      const response = await limitResponseSize(
+        cancelOnAbort(got(url, finalOptions), context?.signal),
+        context?.maxResponseBytes
+      );
       const { result, requestObject, responseObject } = this.handleResponse(response);
 
       return {

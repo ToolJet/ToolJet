@@ -157,7 +157,7 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
           ? NaN
           : Number(parsedQueryOptions['query_timeout']);
       // Only if query timeout is set, abortController will be created
-      abortCtrl = new AbortControllerHandler(queryTimeoutMs);
+      abortCtrl = new AbortControllerHandler(queryTimeoutMs, opts?.signal);
       abortCtrl.start();
 
       queryStatus.setOptions(parsedQueryOptions);
@@ -210,6 +210,9 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
           dataSourceOptions.updatedAt,
           {
             user: { id: user?.id },
+            // Lets the plugin cancel its request at the query's timeout or the workflow step's deadline
+            signal: abortCtrl.signal ?? undefined,
+            ...(opts?.maxResponseBytes ? { maxResponseBytes: opts.maxResponseBytes } : {}),
             app: {
               id: appToUse?.id,
               isPublic: effectiveIsPublic,
@@ -332,6 +335,8 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
               dataSourceOptions.updatedAt,
               {
                 user: { id: user?.id },
+                signal: abortCtrl.signal ?? undefined,
+                ...(opts?.maxResponseBytes ? { maxResponseBytes: opts.maxResponseBytes } : {}),
                 app: {
                   id: appToUse?.id,
                   isPublic: effectiveIsPublic,
@@ -485,6 +490,7 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
       dataSourceType?: string;
       appMode?: string;
       environmentId?: string;
+      cacheStatus?: string;
     }
   ): Promise<void> {
     // Runs inside every query's finally block. Bail before the two cached name lookups so
@@ -515,6 +521,7 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
         queryText: parsedQueryOptions?.['query'] || '',
         queryType: parsedQueryOptions?.['mode'] || 'unknown',
         versionName: dataQuery?.appVersion?.name,
+        cacheStatus: context.cacheStatus,
       });
     } catch (error) {
       // Observability must never break query execution
