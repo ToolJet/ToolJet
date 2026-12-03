@@ -14,7 +14,7 @@ describe('PluginsUtilService.fetchPluginFiles', () => {
         service as unknown as { fetchPluginFilesFromS3: (id: string) => Promise<unknown> },
         'fetchPluginFilesFromS3'
       )
-      .mockResolvedValue([]);
+      .mockResolvedValue(['', '{}', '', '{}']);
 
     service.fetchPluginFiles('hugging_face', 'attacker/repo');
 
