@@ -136,6 +136,9 @@ export interface CreateGroupPermissionParams {
   dataSourceDelete?: boolean;
   workflowCreate?: boolean;
   workflowDelete?: boolean;
+  moduleCreate?: boolean;
+  moduleDelete?: boolean;
+  tjdbCRUD?: boolean;
 }
 
 export interface PermissionFlags {
@@ -490,16 +493,19 @@ export async function grantAppPermission(
 
 /**
  * Grants module-level permissions to a group using the granular permissions system.
- * Creates GranularPermission (type=MODULE) -> AppsGroupPermissions (appType=MODULE), scoped to all modules.
+ * Creates GranularPermission (type=MODULE) -> AppsGroupPermissions (appType=MODULE), scoped to all modules,
+ * or only to `moduleIds` (GroupApps rows) when given.
  */
 export async function grantModulePermission(
   nestApp: INestApplication,
   groupId: string,
-  permissions: PermissionFlags
+  permissions: PermissionFlags,
+  moduleIds?: string[]
 ): Promise<void> {
   const ds: TypeOrmDataSource = nestApp.get(getDataSourceToken('default')) as TypeOrmDataSource;
   const granularRepo = ds.getRepository(GranularPermissions);
   const appsGroupRepo = ds.getRepository(AppsGroupPermissions);
+  const groupAppsRepo = ds.getRepository(GroupApps);
 
   let granular = await granularRepo.findOne({
     where: { groupId, type: ResourceType.MODULE },
@@ -510,7 +516,7 @@ export async function grantModulePermission(
       groupId,
       name: 'Modules',
       type: ResourceType.MODULE,
-      isAll: true,
+      isAll: !moduleIds,
     });
     granular = await granularRepo.save(granular);
   }
@@ -527,12 +533,18 @@ export async function grantModulePermission(
       canView: permissions.read || false,
       hideFromDashboard: false,
     });
-    await appsGroupRepo.save(appsPerm);
+    appsPerm = await appsGroupRepo.save(appsPerm);
   } else {
     await appsGroupRepo.update(appsPerm.id, {
       canEdit: permissions.update || appsPerm.canEdit,
       canView: permissions.read || appsPerm.canView,
     });
+  }
+
+  for (const appId of moduleIds ?? []) {
+    if (!(await groupAppsRepo.findOne({ where: { appId, appsGroupPermissionsId: appsPerm.id } }))) {
+      await groupAppsRepo.save(groupAppsRepo.create({ appId, appsGroupPermissionsId: appsPerm.id }));
+    }
   }
 }
 

@@ -9,6 +9,16 @@ import { MODULES } from '@modules/app/constants/modules';
 type Subjects = InferSubjects<typeof App> | 'all';
 export type FeatureAbility = Ability<[FEATURE_KEY, Subjects]>;
 
+/**
+ * Module ids named in an export or clone body (`app: [{ id }]`). Update sends `app` as an object
+ * (`{ app: { name } }`), so anything other than an array names no modules.
+ */
+export function requestedModuleIds(body: unknown): string[] {
+  const apps = (body as { app?: unknown } | undefined)?.app;
+  if (!Array.isArray(apps)) return [];
+  return apps.map((app: { id?: unknown } | null) => app?.id).filter((id): id is string => typeof id === 'string');
+}
+
 @Injectable()
 export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects> {
   protected getSubjectType() {
@@ -34,9 +44,9 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
     // unconditional can() only after the JS-level check passes.
     const tjApp: App | undefined = request?.tj_app;
 
-    // CREATE / IMPORT / CLONE all produce a NEW module → gate on module_create OR admin/superAdmin.
+    // CREATE / IMPORT produce a NEW module → gate on module_create OR admin/superAdmin.
     if (superAdmin || isAdmin || userPermission?.moduleCreate) {
-      can([FEATURE_KEY.CREATE_MODULE, FEATURE_KEY.IMPORT_MODULE, FEATURE_KEY.CLONE_MODULE], App);
+      can([FEATURE_KEY.CREATE_MODULE, FEATURE_KEY.IMPORT_MODULE], App);
     }
 
     // DELETE: module_delete permission OR admin/superAdmin → unconditional grant
@@ -59,15 +69,19 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
       }
     }
 
-    // EXPORT matches /v2/resources/export: module-create + edit on each requested module, and
-    // ToolJet Database tables need tjdbCRUD. Ids the guard didn't resolve to a module are denied.
-    const exportModuleIds = new Set<string>(request?.tj_export_module_ids ?? []);
-    const exportIds: string[] = (request?.body?.app ?? []).map((app) => app?.id).filter(Boolean);
-    const canExportModules = exportIds.every(
-      (id) => exportModuleIds.has(id) && (isAllEditable || editableAppsId.includes(id))
+    // EXPORT and CLONE match /v2/resources/export and /v2/resources/clone: module-create + edit on
+    // each requested module, since both read the module's full definition. Export also needs
+    // tjdbCRUD for ToolJet Database tables. Ids the guard didn't resolve to a module are denied.
+    const resolvedModuleIds = new Set<string>(request?.tj_requested_module_ids ?? []);
+    const canEditRequestedModules = requestedModuleIds(request?.body).every(
+      (id) => resolvedModuleIds.has(id) && (isAllEditable || editableAppsId.includes(id))
     );
+    const canCopyModules = !!userPermission?.moduleCreate && canEditRequestedModules;
     const canExportTables = !request?.body?.tooljet_database?.length || !!userPermission?.tjdbCRUD;
-    if (superAdmin || isAdmin || (userPermission?.moduleCreate && canExportModules && canExportTables)) {
+    if (superAdmin || isAdmin || canCopyModules) {
+      can(FEATURE_KEY.CLONE_MODULE, App);
+    }
+    if (superAdmin || isAdmin || (canCopyModules && canExportTables)) {
       can(FEATURE_KEY.EXPORT_MODULE, App);
     }
   }
