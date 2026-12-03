@@ -80,9 +80,10 @@ export class PageService implements IPageService {
       .createQueryBuilder(App, 'app')
       .innerJoin(AppVersion, 'av', 'av.app_id = app.id')
       .where('av.id = :appVersionId', { appVersionId })
-      .select('app.co_relation_id', 'coRelationId')
-      .getRawOne();
-    if (host?.coRelationId && host.coRelationId === page.targetCorelationId) {
+      .andWhere('app.co_relation_id = :targetCorelationId', { targetCorelationId: page.targetCorelationId })
+      .select('app.id', 'id')
+      .getRawOne<{ id: string }>();
+    if (host) {
       throw new BadRequestException('A navigation item cannot link to the app it is in');
     }
   }

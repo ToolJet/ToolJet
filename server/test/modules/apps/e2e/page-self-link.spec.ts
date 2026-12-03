@@ -50,7 +50,7 @@ describe('nav item linking to its own app', () => {
 
     host = await createApplication(app, { name: 'Self link host', user: admin.user });
     const other = await createApplication(app, { name: 'Self link other', user: admin.user });
-    host.co_relation_id = randomUUID();
+    host.co_relation_id = 'a9c0b6d1-1a2b-4c3d-8e5f-a6b7c8d9e0f1';
     otherCorelationId = randomUUID();
     await updateEntity(App, host.id, { co_relation_id: host.co_relation_id });
     await updateEntity(App, other.id, { co_relation_id: otherCorelationId });
@@ -65,8 +65,9 @@ describe('nav item linking to its own app', () => {
     await closeTestApp(app);
   });
 
-  it('refuses to create a link to the app itself', async () => {
-    const item = appNavItem(host.co_relation_id);
+  it.each(['lowercase', 'uppercase'])('refuses to create a link to the app itself with a %s UUID', async (casing) => {
+    const target = casing === 'uppercase' ? host.co_relation_id.toUpperCase() : host.co_relation_id;
+    const item = appNavItem(target);
     const response = await send(request(app.getHttpServer()).post(pagesUrl()).send(item));
 
     expect(response.statusCode).toBe(400);
@@ -79,14 +80,19 @@ describe('nav item linking to its own app', () => {
     expect(response.statusCode).toBe(201);
   });
 
-  it('refuses to point an existing link at the app itself', async () => {
+  it.each(['lowercase', 'uppercase'])('refuses to point an existing link at itself with a %s UUID', async (casing) => {
     const item = appNavItem(otherCorelationId);
     await send(request(app.getHttpServer()).post(pagesUrl()).send(item));
 
     const response = await send(
       request(app.getHttpServer())
         .put(pagesUrl())
-        .send({ pageId: item.id, diff: { targetCorelationId: host.co_relation_id } })
+        .send({
+          pageId: item.id,
+          diff: {
+            targetCorelationId: casing === 'uppercase' ? host.co_relation_id.toUpperCase() : host.co_relation_id,
+          },
+        })
     );
 
     expect(response.statusCode).toBe(400);
