@@ -85,7 +85,7 @@ describe('the version menu when an AI build starts', () => {
         appStore: { modules: { canvas: { app: { appId: 'app-1' } } } },
         currentVersionId: 'v-1',
         selectedEnvironment: { id: 'env-dev', name: 'development', priority: 1 },
-        environments: [],
+        environments: [{ id: 'env-dev', name: 'development', priority: 1, enabled: true, allowEdit: true }],
         selectedVersion: versions[0],
         developmentVersions: versions,
         releasedVersionId: null,

@@ -20,7 +20,14 @@ const API = 'http://localhost:3000/api';
 const controls = createAppBuilderControls();
 const state = () => useStore.getState();
 
-const development = { id: 'env-dev', name: 'development', priority: 1, enabled: true, appVersionsCount: 2 };
+const development = {
+  id: 'env-dev',
+  name: 'development',
+  priority: 1,
+  enabled: true,
+  allowEdit: true,
+  appVersionsCount: 2,
+};
 const staging = { id: 'env-staging', name: 'staging', priority: 2, enabled: true, appVersionsCount: 1 };
 const draft = { id: 'version-1', name: 'v1', status: 'DRAFT', versionType: 'version', currentEnvironmentId: 'env-dev' };
 const saved = {
@@ -91,6 +98,14 @@ test('clicking the version switcher button lists the versions of the app', async
   expect(await within(list).findByText('v2')).toBeInTheDocument();
   expect(within(list).getByText('v1')).toBeInTheDocument();
   expect(within(list).getByRole('button', { name: 'Create draft version' })).toBeInTheDocument();
+});
+
+test('Create draft version is not offered when no environment is editable', async () => {
+  act(() => useStore.setState({ environments: [{ ...development, allowEdit: false }, staging] }));
+  const list = await open(userEvent.setup());
+
+  expect(await within(list).findByText('v2')).toBeInTheDocument();
+  expect(within(list).queryByRole('button', { name: 'Create draft version' })).toBeNull();
 });
 
 test('picking another version switches the editor to it and closes the list', async () => {
@@ -223,7 +238,7 @@ describe('environment tabs follow the enabled environments', () => {
 
   eeTest('an unlicensed workspace browses a locked environment without opening or acting on its versions', async () => {
     await reinit({
-      environments: [{ ...development, enabled: false }, { ...staging, enabled: false }, production],
+      environments: [{ ...development, enabled: false, allowEdit: false }, { ...staging, enabled: false }, production],
       editorEnvironment: production,
       multiEnvironment: false,
     });
@@ -249,7 +264,7 @@ describe('environment tabs follow the enabled environments', () => {
     async () => {
       await reinit({
         environments: [
-          { ...development, enabled: false },
+          { ...development, enabled: false, allowEdit: false },
           { ...staging, enabled: false },
           { ...production, allowEdit: true },
         ],
@@ -270,7 +285,7 @@ describe('environment tabs follow the enabled environments', () => {
     try {
       await reinit({
         environments: [
-          { ...development, enabled: false },
+          { ...development, enabled: false, allowEdit: false },
           { ...staging, enabled: false },
           { ...production, allowEdit: true },
         ],
@@ -325,7 +340,11 @@ const openDraftWithLockedVersions = async () => {
   server.use(
     http.get(`${API}/app-environments/init`, () =>
       HttpResponse.json({
-        environments: [{ ...development, enabled: false }, { ...staging, enabled: false }, productionEnv],
+        environments: [
+          { ...development, enabled: false, allowEdit: false },
+          { ...staging, enabled: false },
+          productionEnv,
+        ],
         editorEnvironment: productionEnv,
         appVersionEnvironment: productionEnv,
         editorVersion: productionDraft,
