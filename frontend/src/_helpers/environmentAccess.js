@@ -221,7 +221,7 @@ export const getVersionEnvironment = (environments = [], version, selectedEnviro
 export const getRestrictedEnvironment = (environments = [], version, selectedEnvironment) => {
   if (version?.versionType === 'branch') return undefined;
   const environment = getVersionEnvironment(environments, version, selectedEnvironment);
-  return environment && environment.id !== getWorkingEnvironment(environments)?.id ? environment : undefined;
+  return environment && environment.id !== getEditableEnvironment(environments)?.id ? environment : undefined;
 };
 
 // Licensed workspaces list only their enabled environments; others list all, with the disabled ones locked.
