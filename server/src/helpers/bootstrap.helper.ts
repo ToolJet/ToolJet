@@ -309,7 +309,7 @@ async function fetchCustomDomainOrigins(
   // Fallback: query DB directly
   try {
     const rows: { domain: string }[] = await dataSource.query(
-      `SELECT domain FROM custom_domains WHERE status = 'active'`
+      `SELECT domain FROM custom_domains WHERE status = 'active' AND ssl_status = 'active'`
     );
     const origins = new Set<string>();
     for (const row of rows) {
@@ -344,7 +344,7 @@ export async function fetchAppWorkspaceDomainOrigins(
   try {
     const rows: { domain: string }[] = await dataSource.query(
       `SELECT cd.domain FROM custom_domains cd JOIN apps a ON a.organization_id = cd.organization_id
-       WHERE a.id = $1 AND cd.status = 'active'`,
+       WHERE a.id = $1 AND cd.status = 'active' AND cd.ssl_status = 'active'`,
       [appId]
     );
     return rows.map((row) => `https://${String(row.domain).toLowerCase()}`);
