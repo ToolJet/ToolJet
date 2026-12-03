@@ -23,7 +23,7 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
 | `services/tooljet-db-table-operations.service.ts` | DDL actions (`create_table`, `join_tables`, `view_table`, etc.) — the `perform()` dispatch table; also `applyMigrations` (replay). |
 | `services/tooljet-db-data-operations.service.ts` | Row-level actions (`list_rows`, `create_row`, `update_rows`, `delete_rows`). |
 | `services/tooljet-db-migration-recorder.service.ts` | Migration chain bookkeeping: `record`/`confirm`/`discard`/`adjudicatePending`. |
-| `services/tooljet-db-environment-assignment.service.ts` | Rollout migration B: re-points a migration-A relation to the highest-priority environment and clones a development twin. Also owns the two org-scoped read routes. |
+| `services/tooljet-db-environment-assignment.service.ts` | Rollout migration B: re-points a migration-A relation to the highest-priority environment and clones a development twin; migration B2 (`assignMissingEnvironmentTwins`) clones a twin into every other environment. Also owns the two org-scoped read routes. |
 | `services/tooljet-db-promote.service.ts` (CE stub, real logic in `server/ee/tooljet-db/services/`) | `POST .../table/:tableId/promote` — computes and replays the missing migration set into the next-priority environment. |
 | `helpers/table-schema-snapshot.ts` | Introspects a relation's current shape; shared byte-identical between the recorder and baseline synthesis. |
 | `helpers/reconcile-columns.ts` | Mints a uuid for a raw-SQL-introduced column after DDL runs. Kept out of both callers' files — an inter-file import between them previously broke NestJS DI non-deterministically. |
@@ -117,6 +117,15 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   statements). A foreign key's target is a physical relation id, resolved to a table name through the
   relation with `withDeleted` (a table dropped after the baseline still appears in it). The SQL is
   reconstructed: ON DELETE/ON UPDATE are not in the snapshot and are omitted.
+- **Every environment gets a baseline twin (migration B2).** B only cloned development, leaving Staging with no copy of a
+  table whose data sits in Production. `assignMissingEnvironmentTwins` (migration `TjdbRolloutMigrationB2EnvironmentTwins`) gives
+  every environment below production an empty `LIKE` twin with the baseline applied (FK baseline replayed in a second pass), keyed
+  on B's output shape (`id === internal_table_id` at the highest-priority environment). B is shipped and never edited, so B2 runs
+  after it: in the same run for a workspace not yet upgraded, alone as a backfill for one B already ran for. Re-run safe (an
+  environment already holding a relation with its physical table is skipped untouched); `down()` drops every relation strictly between development and production of a B-shaped
+  table (including one promoted into before B2 ran - indistinguishable), never a post-rollout table's, and runs before B's `down()`. `materializeTwin` is the one place a twin is built -
+  B calls it for development only, so B's own `down()` still removes everything B created. Tables created after the rollout stay
+  development-only until promoted (promote's `computeMissingMigrations` then replays only what the twin lacks).
 - Licence lapse and migration-B tables: when an unlicensed table resolves to development while its
   migration-B relation (`id === internal_table_id`, re-pointed above an empty development twin) sits at a
   higher priority, the data is not in development. **Every caller is served the development twin, no 403**
