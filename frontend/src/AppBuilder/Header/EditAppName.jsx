@@ -25,6 +25,7 @@ import {
   validateInlineAppName,
 } from './EditAppName.utils';
 import { BuildModeBadge } from '@/AppBuilder/_helpers/codeModeHooks';
+import { getGitDefaultBranch } from '@/_helpers/gitProviderConfig';
 
 function EditAppName() {
   const { moduleId, appType } = useModuleContext();
@@ -41,7 +42,7 @@ function EditAppName() {
   );
   const workspaceActiveBranch = useWorkspaceBranchesStore((state) => state.currentBranch);
   const isMultiBranchingEnabled = useWorkspaceBranchesStore((state) => state.isMultiBranchingEnabled);
-  const defaultBranchName = orgGit?.git_https?.github_branch || 'main';
+  const defaultBranchName = getGitDefaultBranch(orgGit) || 'main';
   const isDraftVersion = selectedVersion?.status === 'DRAFT';
   const isGitSyncEnabled =
     orgGit?.git_https?.is_enabled || orgGit?.git_lab?.is_enabled || orgGit?.git_bitbucket?.is_enabled;
