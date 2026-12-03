@@ -282,6 +282,8 @@ COPY --from=builder /app/server/ee/workflows/nsjail/python-execution.cfg /etc/ns
 COPY --from=mcp-builder /mcp/bundle/ ./app/mcp/
 COPY --from=mcp-builder /mcp/package.json ./app/mcp/package.json
 COPY --from=mcp-builder /mcp/data ./app/data
+# App tests: the runtime's types (app-test.d.ts) and harness. No browser here, so runs report runner_unavailable.
+COPY --from=mcp-builder /mcp/app-test-runtime ./app/app-test-runtime
 # Code mode: the MCP's code app tools run the `tooljet` CLI, install the SDK into each project and keep projects
 # under TOOLJET_CODE_APP_ROOT; the server scans Code mode apps with the app scanner. The render check stays off
 # (no browser in this image).

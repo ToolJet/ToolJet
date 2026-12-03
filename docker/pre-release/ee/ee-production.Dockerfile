@@ -318,6 +318,8 @@ RUN chmod -R g+w /app/frontend/build
 COPY --from=mcp-builder --chown=appuser:0 /mcp/bundle/ ./app/mcp/
 COPY --from=mcp-builder --chown=appuser:0 /mcp/package.json ./app/mcp/package.json
 COPY --from=mcp-builder --chown=appuser:0 /mcp/data ./app/data
+# App tests: the runtime's types (app-test.d.ts) and harness. No browser here, so runs report runner_unavailable.
+COPY --from=mcp-builder --chown=appuser:0 /mcp/app-test-runtime ./app/app-test-runtime
 
 
 # Create directory /home/appuser and set ownership to appuser
