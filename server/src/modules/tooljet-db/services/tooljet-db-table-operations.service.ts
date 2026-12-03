@@ -1144,10 +1144,10 @@ export class TooljetDbTableOperationsService {
       await tjdbQueryRunner.release();
       await queryRunner.release();
 
-      // resolveTable's "not found" is not a QueryFailedError - TooljetDatabaseError's constructor
+      // resolveTable's "not found" / "not editable" is not a QueryFailedError - TooljetDatabaseError's constructor
       // assumes one (it indexes error.driverError) and would crash on the wrap instead of
-      // surfacing the real "not found" message.
-      if (error instanceof NotFoundException) throw error;
+      // surfacing the real message.
+      if (error instanceof NotFoundException || error instanceof BadRequestException) throw error;
 
       // Raw Postgres error text names the physical relation, not the logical table - key on
       // relation.id so the translation actually matches what the driver reported.
@@ -1300,10 +1300,10 @@ export class TooljetDbTableOperationsService {
       await queryRunner.rollbackTransaction();
       await queryRunner.release();
 
-      // resolveTable's "not found" is not a QueryFailedError - TooljetDatabaseError's constructor
+      // resolveTable's "not found" / "not editable" is not a QueryFailedError - TooljetDatabaseError's constructor
       // assumes one (it indexes error.driverError) and would crash on the wrap instead of
-      // surfacing the real "not found" message.
-      if (err instanceof NotFoundException) throw err;
+      // surfacing the real message.
+      if (err instanceof NotFoundException || err instanceof BadRequestException) throw err;
 
       const referencedColumnInfoForError = Object.entries(referenced_tables_info).map(
         ([tableName, tableId]): { id: string; tableName: string } => {
@@ -1405,10 +1405,10 @@ export class TooljetDbTableOperationsService {
       await tjdbQueryRunnner.rollbackTransaction();
       await queryRunner.rollbackTransaction();
 
-      // resolveTable's "not found" is not a QueryFailedError - TooljetDatabaseError's constructor
+      // resolveTable's "not found" / "not editable" is not a QueryFailedError - TooljetDatabaseError's constructor
       // assumes one (it indexes error.driverError) and would crash on the wrap instead of
-      // surfacing the real "not found" message.
-      if (error instanceof NotFoundException) throw error;
+      // surfacing the real message.
+      if (error instanceof NotFoundException || error instanceof BadRequestException) throw error;
 
       // Raw Postgres error text names the physical relation, not the logical table - key on
       // relation.id so the translation actually matches what the driver reported.
