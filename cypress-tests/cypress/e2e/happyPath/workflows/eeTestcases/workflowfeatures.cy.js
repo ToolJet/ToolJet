@@ -115,7 +115,7 @@ describe("Workflows - payloads and node preview", () => {
     cy.get(workflowSelector.workflowSelectInput)
       .eq(1)
       .type(data.childWorkflowName, { force: true });
-    cy.get(".react-select__option")
+    cy.get('.react-select__option, [class*="workflow-select__option"]')
       .contains(data.childWorkflowName)
       .click({ force: true });
 
