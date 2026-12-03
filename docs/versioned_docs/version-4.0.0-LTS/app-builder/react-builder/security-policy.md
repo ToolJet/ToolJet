@@ -33,12 +33,12 @@ The same state shows on the header chip, in the panel, in the release dialog and
 | Not checked yet | The version has no code yet, or hasn't been checked. Click **Check now**. |
 | Checking… | A check is running or queued. The result shows in a moment. |
 | No issues | Every check ran and found nothing open. |
-| N issues to review | Open findings, none of them blocking. |
+| ***N*** issues to review | Open findings, none of them blocking. |
 | Blocks release | A finding, or a check that couldn't run, fails the workspace policy. |
 | Code changed since the last check | The code changed after the last check. Check again before release. |
 | Check failed | The check didn't finish. Click **Retry**. |
 | Released with issues | The version was released with **Release anyway**. |
-| N new issues to review | A re-check after release found new advisories in the packages this version uses. |
+| ***N*** new issues to review | A re-check after release found new advisories in the packages this version uses. |
 
 ToolJet never calls a version "secure". A clean result means no check found an issue.
 
