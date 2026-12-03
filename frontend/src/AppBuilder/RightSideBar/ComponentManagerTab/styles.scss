@@ -64,6 +64,14 @@
     margin-inline: 16px;
   }
 
+  // Search results are direct children of Bootstrap .row, whose 100% width
+  // otherwise adds to the group margins and clips the third column.
+  .widgets-list > .component-card-group-container {
+    width: auto;
+    flex: 1;
+    min-width: 0;
+  }
+
   .component-card-group-wrapper {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -111,7 +119,11 @@
     font-weight: 400;
     line-height: 13px;
     text-align: center;
-    overflow-wrap: break-word;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
   }
 }
 
