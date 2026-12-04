@@ -30,3 +30,33 @@ export function commitFromBranch(branch) {
     at: pick(branch, 'workspacePullAt', 'workspace_pull_at'),
   };
 }
+
+/**
+ * Whether a version has content not yet in git: edited since its last push, or a feature-branch
+ * draft that was never pushed. Mirrors the server's app-list check (stampHasUncommittedChanges).
+ * Feature-branch drafts copied through createVersion keep isSynced=false but not the dirty flag.
+ * Unsynced default-branch drafts are left out: apps made before git sync was enabled are unsynced
+ * there too. Pull stubs are placeholders, not content.
+ */
+export function versionHasUncommittedChanges(version) {
+  if (!version) return false;
+  if (pick(version, 'hasUncommittedChanges', 'has_uncommitted_changes') === true) return true;
+  return (
+    pick(version, 'versionType', 'version_type') === 'branch' &&
+    pick(version, 'isSynced', 'is_synced') === false &&
+    pick(version, 'isStub', 'is_stub') !== true
+  );
+}
+
+/**
+ * Whether a version's git status is unknown: synced to git, but with no commit recorded. It was
+ * last synced before the upgrade that started recording commits, and edits made since were not
+ * tracked, so the header claims neither "uncommitted" nor "up to date" and shows no tag. The
+ * server keeps such a draft on open instead of pulling it; a push or a pull records its commit.
+ * A never-pushed feature-branch draft has no commit either, but it is unsynced and known to be
+ * uncommitted, so it is not unknown.
+ */
+export function isGitStatusUnknown(version) {
+  if (!version) return false;
+  return pick(version, 'isSynced', 'is_synced') === true && !commitFromVersion(version);
+}

@@ -805,6 +805,7 @@ export function WorkspaceGitSyncModal({ initialTab = 'push', allowPush = false, 
       <UncommittedChangesPullModal
         show={!!uncommittedChangesResources?.length}
         resources={uncommittedChangesResources || []}
+        branchName={currentBranch?.name}
         onClose={() => setUncommittedChangesResources(null)}
       />
     </>

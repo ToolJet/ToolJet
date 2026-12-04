@@ -499,12 +499,8 @@ export class VersionUtilService implements IVersionUtilService {
 
       const newDraft = await this.buildVersionFromParent(app, user, versionCreateDto, branchId, manager);
       if (newDraft?.id) {
-        // A patched draft must look NEVER-PULLED so both the next `pull latest` and the
-        // next app open treat it as outdated and re-materialize it from git. Change
-        // detection keys off git_tree_sha now: classifyEntry marks a version outdated when
-        // its git_tree_sha differs from git's tree SHA, and the open path re-hydrates on the
-        // same mismatch. A stale git_tree_sha inherited from the replaced draft (or a build
-        // path) would make both wrongly skip this draft — force it null to guarantee a refresh.
+        // The draft's content is the saved version's, not any git commit's: no git_tree_sha
+        // (a stale one inherited from the replaced draft would claim it matches git).
         const updates: Partial<AppVersion> = { gitTreeSha: null };
         // When replacing an existing draft, keep ITS sync state (a synced app stays synced) rather than
         // inheriting the source version's own flag — a saved version created before the app was synced
@@ -513,6 +509,12 @@ export class VersionUtilService implements IVersionUtilService {
         if (existingDraft) {
           updates.isSynced = existingDraft.isSynced !== false;
           newDraft.is_synced = updates.isSynced;
+        }
+        // On a synced app the restored content is a change git does not have yet. Flag it, so opening
+        // the app keeps it instead of reloading the draft from git, and a pull waits until it is pushed.
+        if (updates.isSynced ?? newDraft.is_synced) {
+          updates.hasUncommittedChanges = true;
+          newDraft.has_uncommitted_changes = true;
         }
         await manager.update(AppVersion, { id: newDraft.id }, updates);
         newDraft.git_tree_sha = null;
