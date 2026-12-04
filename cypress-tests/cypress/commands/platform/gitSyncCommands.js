@@ -25,7 +25,7 @@ Cypress.Commands.add("gitSyncCheckAndConfigure", () => {
             message:
               "[gitSync] Already configured and enabled — skipping setup",
           });
-          return;
+          return cy.gitSyncEnableBranching();
         }
 
         Cypress.log({
@@ -59,6 +59,49 @@ Cypress.Commands.add("gitSyncCheckAndConfigure", () => {
             Cypress.log({
               message: "[gitSync] GitHub HTTPS configured and enabled",
             });
+            return cy.gitSyncEnableBranching();
+          });
+      });
+  });
+});
+
+// A new git config starts in single-branch mode (is_branching_enabled = false):
+// the branch list then hides feature branches and the default branch is not
+// locked. These specs test multi-branch mode, so turn branching on the way the
+// "Branching" toggle in Workspace settings → Git sync does.
+/**
+ * @tjType   branching.enable
+ * @tjBlock  gitSync
+ * @tjUsage  cy.gitSyncEnableBranching()
+ */
+Cypress.Commands.add("gitSyncEnableBranching", () => {
+  return cy.getAuthHeaders().then((headers) => {
+    const orgId = Cypress.env("workspaceId");
+    return cy
+      .request({
+        method: "GET",
+        url: `${Cypress.env("server_host")}/api/git-sync/${orgId}`,
+        headers,
+      })
+      .then((res) => {
+        const orgGit = res.body?.organization_git;
+        expect(orgGit?.id, "Git sync config id").to.be.a("string");
+        expect(
+          orgGit?.multi_branch_licensed,
+          "License allows multi-branch git sync",
+        ).to.equal(true);
+        if (orgGit.is_branching_enabled) return;
+
+        return cy
+          .request({
+            method: "PUT",
+            url: `${Cypress.env("server_host")}/api/git-sync/${orgGit.id}/is-branching-enabled`,
+            headers,
+            body: { isBranchingEnabled: true },
+          })
+          .then((putRes) => {
+            expect(putRes.status, "Enable branching").to.be.oneOf([200, 204]);
+            Cypress.log({ message: "[gitSync] Branching enabled" });
           });
       });
   });
@@ -124,13 +167,42 @@ Cypress.Commands.add("gitSyncCreateBranchViaApi", (branchName) => {
             expect(branchRes.status, `Create branch '${branchName}'`).to.equal(
               201,
             );
-            Cypress.log({
-              message: `[gitSync] Branch '${branchName}' created`,
-            });
+            // Branch creation runs as a background job: the API answers
+            // { enqueued: true } before the branch exists. Wait for it.
+            return cy.gitSyncWaitForBranch(branchName);
           });
       });
   });
 });
+
+// Polls the workspace branch list until `branchName` exists, then yields its id.
+/**
+ * @tjType   branch.wait
+ * @tjBlock  gitSync
+ * @tjUsage  cy.gitSyncWaitForBranch(branchName)
+ */
+Cypress.Commands.add(
+  "gitSyncWaitForBranch",
+  (branchName, { timeout = 90000, interval = 2000 } = {}) => {
+    const deadline = Date.now() + timeout;
+    const poll = () =>
+      cy.gitSyncGetBranchId(branchName).then((branchId) => {
+        if (branchId) {
+          Cypress.log({
+            message: `[gitSync] Branch '${branchName}' ready (${branchId})`,
+          });
+          return cy.wrap(branchId, { log: false });
+        }
+        if (Date.now() > deadline) {
+          throw new Error(
+            `[gitSync] Branch '${branchName}' not created within ${timeout / 1000}s`,
+          );
+        }
+        return cy.wait(interval, { log: false }).then(poll);
+      });
+    return poll();
+  },
+);
 
 /**
  * @tjType   app.import
@@ -177,6 +249,9 @@ Cypress.Commands.add(
               .request({
                 method: "POST",
                 url: `${Cypress.env("server_host")}/api/v2/resources/import`,
+                // The server takes the branch from the branch_id query param
+                // (default branch when absent) and it wins over body.branchId.
+                qs: branchId ? { branch_id: branchId } : undefined,
                 headers: {
                   tj_auth_token: headers.Cookie.replace("tj_auth_token=", ""),
                   "tj-workspace-id": orgId,
@@ -218,7 +293,11 @@ Cypress.Commands.add("gitSyncCreateBranchViaUI", (branchName) => {
   cy.contains("button", "Create branch").click();
 
   cy.get(GS.branchNameInput).should("not.exist");
-  cy.get(GS.wsCurrentBranch).should("contain.text", branchName);
+  // Branch creation is a background job: the header stays on the current
+  // branch and a notification arrives when the branch is ready. Wait for it,
+  // then switch to it from the branch menu like a user would.
+  cy.gitSyncWaitForBranch(branchName);
+  cy.gitSyncSwitchBranch(branchName);
   cy.log(`[gitSync] Branch '${branchName}' created via UI`);
 });
 
@@ -528,3 +607,28 @@ Cypress.Commands.add("apiGetAppIdByNameOnBranch", (appName, branchId) => {
       }),
   );
 });
+
+/**
+ * @tjType   appOnBranch.wait
+ * @tjBlock  gitSync
+ * @tjUsage  cy.apiWaitForAppOnBranch(appName, branchId)
+ */
+// A new branch's app copies are written by the branch-creation job a few
+// seconds after the branch itself appears. Poll until the app is listed.
+Cypress.Commands.add(
+  "apiWaitForAppOnBranch",
+  (appName, branchId, { timeout = 60000, interval = 2000 } = {}) => {
+    const deadline = Date.now() + timeout;
+    const poll = () =>
+      cy.apiGetAppIdByNameOnBranch(appName, branchId).then((appId) => {
+        if (appId) return cy.wrap(appId, { log: false });
+        if (Date.now() > deadline) {
+          throw new Error(
+            `[gitSync] App '${appName}' not on branch ${branchId} within ${timeout / 1000}s`,
+          );
+        }
+        return cy.wait(interval, { log: false }).then(poll);
+      });
+    return poll();
+  },
+);

@@ -117,7 +117,10 @@ Cypress.Commands.add("gitHubResetRepo", (defaultBranch = "master") => {
  * @tjBlock  gitSync
  * @tjUsage  cy.apiRenameApp(appId, renamedAppName)
  */
-Cypress.Commands.add("apiRenameApp", (appId, newName, editingVersionId = null) => {
+// branchId: the feature branch to rename on. With git sync on, the server
+// reads it from the branch_id query param and blocks renames on the default
+// branch, so pass it for branch-scoped renames.
+Cypress.Commands.add("apiRenameApp", (appId, newName, editingVersionId = null, branchId = null) => {
   return cy.getAuthHeaders().then((headers) => {
     const doRename = (vid) => {
       const body = vid
@@ -127,6 +130,7 @@ Cypress.Commands.add("apiRenameApp", (appId, newName, editingVersionId = null) =
         .request({
           method: "PUT",
           url: `${Cypress.env("server_host")}/api/apps/${appId}`,
+          qs: branchId ? { branch_id: branchId } : undefined,
           headers,
           body,
           failOnStatusCode: false,
@@ -199,7 +203,7 @@ Cypress.Commands.add("apiListAppsOnBranch", (branchId) => {
 /**
  * @tjType   fileJson.get
  * @tjBlock  gitSync
- * @tjUsage  cy.gitHubGetFileJson("master", `data-sources/${datasourceCoRelationId}.json`)
+ * @tjUsage  cy.gitHubGetFileJson("master", "data-sources/restapi/data-source.json")
  */
 Cypress.Commands.add("gitHubGetFileJson", (branch, filePath) => {
   const owner = Cypress.env("GITHUB_REPO_OWNER");
@@ -341,20 +345,17 @@ Cypress.Commands.add("gitHubFetchAppData", (branch, appName) => {
  * @tjUsage  cy.gitHubAssertAppMeta("master", appName)
  */
 Cypress.Commands.add("gitHubAssertAppMeta", (branch, appName) => {
+  // Git layout is meta-free (no .meta/appMeta.json): an app is identified by
+  // apps/<appName>/app/app.json and its `id` (co-relation id).
   return cy
-    .gitHubGetFileJson(branch, ".meta/appMeta.json")
-    .then((meta) => {
-      expect(meta, ".meta/appMeta.json exists").to.not.be.null;
-
-      const paths = Object.values(meta).map((entry) => entry.appPath);
-      expect(paths, `appMeta.json has entry with appPath "apps/${appName}"`).to.include(
-        `apps/${appName}`,
-      );
-
+    .gitHubGetFileJson(branch, `apps/${appName}/app/app.json`)
+    .then((appJson) => {
+      expect(appJson, `apps/${appName}/app/app.json exists`).to.not.be.null;
+      expect(appJson.id, "app.json id (co-relation id)").to.be.a("string");
       Cypress.log({
-        message: `[gitHub] ✓ appMeta.json has appPath "apps/${appName}" on '${branch}'`,
+        message: `[gitHub] ✓ apps/${appName}/app/app.json present on '${branch}'`,
       });
-      return meta;
+      return appJson;
     });
 });
 
@@ -488,15 +489,17 @@ Cypress.Commands.add("apiGetAppDefinition", (appId, branchName = null) => {
     };
 
     const resolveAndFetch = (branchId) => {
-      const reqHeaders = branchId
-        ? { ...headers, "x-branch-id": branchId }
-        : headers;
+      // The server reads the branch from the `branch_id` query param (the
+    // x-branch-id header is no longer read), same as the UI does.
+    const reqHeaders = headers;
+    const branchQs = branchId ? { branch_id: branchId } : undefined;
 
       return cy
         .request({
           method: "GET",
           url: `${Cypress.env("server_host")}/api/apps/${appId}`,
           headers: reqHeaders,
+        qs: branchQs,
         })
         .then((appRes) => {
           expect(appRes.status, `GET /api/apps/${appId}`).to.equal(200);
@@ -504,7 +507,7 @@ Cypress.Commands.add("apiGetAppDefinition", (appId, branchName = null) => {
 
           if (!versionId && !branchId) {
             // Git-sync apps with only BRANCH-type versions won't have editing_version
-            // when called without x-branch-id (the subscriber only finds VERSION-type).
+            // when called without a branch_id (the subscriber only finds VERSION-type).
             // Fall back to the versions list — test-branch versions are still non-stub
             // and are returned regardless of branch filter.
             Cypress.log({
@@ -555,7 +558,9 @@ Cypress.Commands.add("gitHubValidateCommit", (branch, appName, appV2) => {
     const { appJson, components, pages, queries, schema } = gitData;
 
     // --- app.json: scalar metadata ---
-    expect(appJson.name, "app.json: name").to.equal(appV2.name);
+    // app.json no longer stores the name: the app's folder is named after it
+    // (apps/<appName>/), and gitData was read from that folder.
+    expect(appJson, `app.json found under apps/${appName}/`).to.be.an("object");
     expect(appJson.type, "app.json: type").to.equal(appV2.type);
     expect(appJson.icon, "app.json: icon").to.equal(appV2.icon);
     expect(appJson.isMaintenanceOn, "app.json: isMaintenanceOn").to.equal(
@@ -803,12 +808,16 @@ Cypress.Commands.add(
  */
 Cypress.Commands.add("apiGetEditingVersionId", (appId, branchId = null) => {
   return cy.getAuthHeaders().then((headers) => {
-    const reqHeaders = branchId ? { ...headers, "x-branch-id": branchId } : headers;
+    // The server reads the branch from the `branch_id` query param (the
+    // x-branch-id header is no longer read), same as the UI does.
+    const reqHeaders = headers;
+    const branchQs = branchId ? { branch_id: branchId } : undefined;
     return cy
       .request({
         method: "GET",
         url: `${Cypress.env("server_host")}/api/apps/${appId}`,
         headers: reqHeaders,
+        qs: branchQs,
       })
       .then((res) => {
         expect(res.status, `GET /api/apps/${appId}`).to.equal(200);
@@ -885,12 +894,16 @@ Cypress.Commands.add(
  */
 Cypress.Commands.add("apiCreateAppVersion", (appId, versionName, versionFromId, branchId = null) => {
   return cy.getAuthHeaders().then((headers) => {
-    const reqHeaders = branchId ? { ...headers, "x-branch-id": branchId } : headers;
+    // The server reads the branch from the `branch_id` query param (the
+    // x-branch-id header is no longer read), same as the UI does.
+    const reqHeaders = headers;
+    const branchQs = branchId ? { branch_id: branchId } : undefined;
     return cy
       .request({
         method: "POST",
         url: `${Cypress.env("server_host")}/api/apps/${appId}/versions`,
         headers: reqHeaders,
+        qs: branchQs,
         body: { versionName, versionFromId },
       })
       .then((res) => {
@@ -964,7 +977,9 @@ Cypress.Commands.add("apiCheckTagExists", (appId, versionName) => {
     cy
       .request({
         method: "GET",
-        url: `${Cypress.env("server_host")}/api/app-git/${appId}/check-tag/${encodeURIComponent(versionName)}`,
+        // Route is GET /api/app-git/:appId/check-tag?versionName=<name>
+        url: `${Cypress.env("server_host")}/api/app-git/${appId}/check-tag`,
+        qs: { versionName },
         headers,
       })
       .then((res) => {
@@ -976,6 +991,31 @@ Cypress.Commands.add("apiCheckTagExists", (appId, versionName) => {
       }),
   );
 });
+
+/**
+ * @tjType   tag.wait
+ * @tjBlock  gitSync
+ * @tjUsage  cy.apiWaitForTag(appId, VERSION_V1)
+ */
+// Git tags are created by the server when a version is saved (there is no
+// create-tag endpoint any more), possibly a little later. Poll until it exists.
+Cypress.Commands.add(
+  "apiWaitForTag",
+  (appId, versionName, { timeout = 60000, interval = 2000 } = {}) => {
+    const deadline = Date.now() + timeout;
+    const poll = () =>
+      cy.apiCheckTagExists(appId, versionName).then((res) => {
+        if (res?.exists) return cy.wrap(res, { log: false });
+        if (Date.now() > deadline) {
+          throw new Error(
+            `[gitSync] Git tag for '${versionName}' not created within ${timeout / 1000}s`,
+          );
+        }
+        return cy.wait(interval, { log: false }).then(poll);
+      });
+    return poll();
+  },
+);
 
 /**
  * @tjType   appVersion.rename
@@ -1321,14 +1361,15 @@ Cypress.Commands.add("gitHubAssertAppInFolder", (branch, folderName, appName) =>
  * @tjUsage  cy.gitHubAssertAppMetaPath(folderBranch, `apps/${folderName}/${renamedInFolder}`)
  */
 Cypress.Commands.add("gitHubAssertAppMetaPath", (branch, expectedPath) => {
+  // Meta-free layout: the app lives at <expectedPath>/app/app.json.
   return cy
-    .gitHubGetFileJson(branch, ".meta/appMeta.json")
-    .then((meta) => {
-      expect(meta, ".meta/appMeta.json exists").to.not.be.null;
-      const paths = Object.values(meta).map((entry) => entry.appPath);
-      expect(paths, `appMeta.json has entry with appPath "${expectedPath}"`).to.include(expectedPath);
-      Cypress.log({ message: `[gitHub] ✓ appMeta.json has appPath "${expectedPath}" on '${branch}'` });
-      return meta;
+    .gitHubGetFileJson(branch, `${expectedPath}/app/app.json`)
+    .then((appJson) => {
+      expect(appJson, `${expectedPath}/app/app.json exists`).to.not.be.null;
+      Cypress.log({
+        message: `[gitHub] ✓ app at "${expectedPath}" on '${branch}'`,
+      });
+      return appJson;
     });
 });
 
@@ -1348,12 +1389,20 @@ Cypress.Commands.add("gitHubAssertAppMetaPath", (branch, expectedPath) => {
  */
 Cypress.Commands.add("apiSaveAppVersion", (appId, versionId, versionName, branchId = null) => {
   return cy.getAuthHeaders().then((headers) => {
-    const reqHeaders = branchId ? { ...headers, "x-branch-id": branchId } : headers;
+    // The server reads the branch from the `branch_id` query param (the
+    // x-branch-id header is no longer read), same as the UI does.
+    const reqHeaders = headers;
+    const branchQs = branchId ? { branch_id: branchId } : undefined;
     return cy
       .request({
         method: "PUT",
-        url: `${Cypress.env("server_host")}/api/v2/apps/${appId}/versions/${versionId}`,
+        // In a git workspace (branchId given) save through the git-aware app-git
+        // route, which also creates the git tag; /api/v2/apps saves without one.
+        url: branchId
+          ? `${Cypress.env("server_host")}/api/app-git/${appId}/versions/${versionId}`
+          : `${Cypress.env("server_host")}/api/v2/apps/${appId}/versions/${versionId}`,
         headers: reqHeaders,
+        qs: branchQs,
         body: { name: versionName, status: "PUBLISHED" },
       })
       .then((res) => {
