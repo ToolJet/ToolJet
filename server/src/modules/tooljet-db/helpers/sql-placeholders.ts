@@ -13,3 +13,8 @@ export const SELF_PLACEHOLDER_REGEX = /\{\{self\}\}/g;
 export function containsTablePlaceholder(sql: string): boolean {
   return /\{\{table\.[\w-]+\}\}/.test(sql);
 }
+
+/** The table names in every `{{table.<name>}}` reference in `sql`, once each. */
+export function tablePlaceholderNames(sql: string): string[] {
+  return [...new Set([...sql.matchAll(/\{\{table\.([\w-]+)\}\}/g)].map((match) => match[1]))];
+}
