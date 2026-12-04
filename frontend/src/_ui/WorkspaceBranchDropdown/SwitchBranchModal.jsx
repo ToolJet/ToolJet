@@ -12,6 +12,7 @@ import { PullConflictModal } from './WorkspacePullConflictModal';
 import { Tooltip } from 'react-tooltip';
 import { authenticationService } from '@/_services';
 import TablerIcon from '@/_ui/Icon/TablerIcon';
+import { onJobSwitch } from '@/_helpers/backgroundJobs';
 
 export function WorkspaceSwitchBranchModal({ show, onClose, onBranchSwitch }) {
   const [searchTerm, setSearchTerm] = useState('');
@@ -19,6 +20,8 @@ export function WorkspaceSwitchBranchModal({ show, onClose, onBranchSwitch }) {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [branchToDelete, setBranchToDelete] = useState(null);
   const [pullConflictGroups, setPullConflictGroups] = useState(null);
+  // Branch named in the Copy error report.
+  const [conflictBranchName, setConflictBranchName] = useState(null);
 
   const { branches, activeBranchId, orgGitConfig, currentBranch, remoteBranches, visibleCount } =
     useWorkspaceBranchesStore((state) => ({
@@ -35,6 +38,9 @@ export function WorkspaceSwitchBranchModal({ show, onClose, onBranchSwitch }) {
   const defaultGitBranch = orgGitConfig?.default_git_branch || orgGitConfig?.defaultGitBranch || 'main';
   const isOnDefaultBranch =
     currentBranch?.is_default || currentBranch?.isDefault || currentBranch?.name === defaultGitBranch;
+
+  // the "Switch branch" toast switched for the user — this picker is stale
+  useEffect(() => (show ? onJobSwitch(onClose) : undefined), [show, onClose]);
 
   useEffect(() => {
     if (show) {
@@ -148,6 +154,7 @@ export function WorkspaceSwitchBranchModal({ show, onClose, onBranchSwitch }) {
               const parsed = JSON.parse(pullError?.data?.message || pullError?.error || '{}');
               if (parsed?.conflictGroups?.length) {
                 setPullConflictGroups(parsed.conflictGroups);
+                setConflictBranchName(branch.name);
                 return;
               }
             } catch {
@@ -390,6 +397,7 @@ export function WorkspaceSwitchBranchModal({ show, onClose, onBranchSwitch }) {
         show={!!pullConflictGroups}
         conflictGroups={pullConflictGroups || []}
         onClose={() => setPullConflictGroups(null)}
+        branchName={conflictBranchName}
         context="branch-switch"
       />
     </>
