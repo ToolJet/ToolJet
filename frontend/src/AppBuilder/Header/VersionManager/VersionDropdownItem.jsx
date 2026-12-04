@@ -60,7 +60,9 @@ const VersionDropdownItem = ({
       (v.isSynced === true || v.is_synced === true) && (v.versionType === 'version' || v.version_type === 'version')
   );
   const displayName = isGitSyncDraft ? defaultBranch : version.name;
-  const effectiveDescription = isGitSyncDraft ? 'Latest commit to main will appear here' : version.description;
+  const effectiveDescription = isGitSyncDraft
+    ? `Latest commit to ${defaultBranch} will appear here`
+    : version.description;
   // A version is released when it matches the releasedVersionId
   const isReleased = version.id === releasedVersionId;
   const isEditDisabled = appType === 'module' && !isDraft;
