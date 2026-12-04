@@ -97,7 +97,11 @@ describe('PostgREST proxy', () => {
         {} as never
       );
       proxy['signJwtPayload'] = () => 'token';
-      proxy['resolveAndRewrite'] = async (url: string) => ({ url, tableInfo: { [tableId]: 'garden' } });
+      proxy['resolveAndRewrite'] = async (url: string) => ({
+        url,
+        tableInfo: { [tableId]: 'garden' },
+        dataAboveDevelopment: false,
+      });
       const httpProxy = jest.fn();
       proxy['httpProxy'] = httpProxy;
       return { proxy, httpProxy };
