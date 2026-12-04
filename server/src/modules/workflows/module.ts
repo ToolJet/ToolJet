@@ -32,6 +32,7 @@ import { FolderAppsModule } from '@modules/folder-apps/module';
 import { ThemesModule } from '@modules/organization-themes/module';
 import { AppsAbilityFactory } from '@modules/casl/abilities/apps-ability.factory';
 import { WorkflowSchedule } from '@entities/workflow_schedule.entity';
+import { AgentSkill } from '@entities/agent_skill.entity';
 import { WorkflowBundle } from '@entities/workflow_bundle.entity';
 import { App } from '@entities/app.entity';
 import { AiModule } from '@modules/ai/module';
@@ -91,6 +92,8 @@ export class WorkflowsModule extends SubModule {
       PyPiRegistryService,
       WorkflowApprovalsService,
       WorkflowApprovalsController,
+      AgentSkillsService,
+      AgentSkillsController,
       WorkflowApprovalTimeoutService,
       WorkflowApprovalTimeoutProcessor,
       ApprovalTimeoutBootstrapService,
@@ -125,6 +128,8 @@ export class WorkflowsModule extends SubModule {
       'services/pypi-registry.service',
       'services/workflow-approvals.service',
       'controllers/workflow-approvals.controller',
+      'services/agent-skills.service',
+      'controllers/agent-skills.controller',
       'services/workflow-approval-timeout.service',
       'processors/workflow-approval-timeout.processor',
       'services/approval-timeout-bootstrap.service',
@@ -160,6 +165,7 @@ export class WorkflowsModule extends SubModule {
           WorkflowExecutionEdge,
           WorkflowExecutionNode,
           WorkflowBundle,
+          AgentSkill,
         ]),
         // Counted in Redis so the webhook limit holds across all server pods
         ThrottlerModule.forRootAsync({
@@ -254,6 +260,7 @@ export class WorkflowsModule extends SubModule {
         WorkflowApprovalRequestRepository,
         WorkflowExecutionRepository,
         WorkflowApprovalsService,
+        AgentSkillsService,
         WorkflowApprovalTimeoutService,
         ExecutionQuotaService,
         QueueDepthTracker,
@@ -288,6 +295,7 @@ export class WorkflowsModule extends SubModule {
         WorkflowSchedulesController,
         WorkflowBundlesController,
         WorkflowApprovalsController,
+        AgentSkillsController,
       ],
     });
   }

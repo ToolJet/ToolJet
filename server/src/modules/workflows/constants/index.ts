@@ -27,6 +27,7 @@ export enum FEATURE_KEY {
   LIST_WORKSPACE_EXECUTIONS = 'list_workspace_executions',
   LIST_WORKFLOW_CONSUMERS = 'list_workflow_consumers',
   LIST_AGENT_MODELS = 'list_agent_models',
+  AGENT_SKILLS = 'agent_skills',
 }
 
 // Queue and job name constants

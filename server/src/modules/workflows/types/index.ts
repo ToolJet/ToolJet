@@ -64,6 +64,7 @@ interface Features {
   [FEATURE_KEY.LIST_WORKSPACE_EXECUTIONS]: FeatureConfig;
   [FEATURE_KEY.LIST_WORKFLOW_CONSUMERS]: FeatureConfig;
   [FEATURE_KEY.LIST_AGENT_MODELS]: FeatureConfig;
+  [FEATURE_KEY.AGENT_SKILLS]: FeatureConfig;
 }
 
 export interface FeaturesConfig {

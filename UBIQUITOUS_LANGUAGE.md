@@ -159,6 +159,7 @@ The "Also appears as" column maps only names that genuinely occur in code, docs,
 | **Agent node** | A workflow node (`type: 'agent'`) that runs an AI model in a loop: the model may call the node's attached queries as tools until it answers or reaches the step limit (default 10), and can be held to an output schema. The model and the tools are attached as child nodes and never run on their own. Its result carries `steps` and `usage` beside the answer | AI agent node |
 | **Approval Request** | A decision a suspended workflow run waits on — at most one pending per (execution, node); statuses `pending`, `resolved`, `expired`, `cancelled`. Resolved through the approval API either by its `token` (link route, session optional) or by id from the approvals dashboard (`WorkflowApprovalRequest`, `workflow_approval_requests`) | Approval |
 | **Waiting** (execution status) | Non-terminal status of a workflow execution suspended at a **Human Node**, awaiting input (`status='waiting'`, `executed=false`) | — |
+| **Skill** | A named, workspace-wide block of instructions for the workflow Agent node (`agent_skills`, `AgentSkill`). Pasted into a prompt with `{{skills.<name>}}`, or listed on the node (`options.skills`) for the model to load with the `load_skill` tool. Managed on the Workflows → Skills page; edits apply to every run at once | Agent skill |
 
 ## AI Features
 
