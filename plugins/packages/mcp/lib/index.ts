@@ -7,8 +7,9 @@ import {
 } from '@tooljet-plugins/common';
 import { openSession, McpSession } from './session';
 import { isMissingToolMessage, McpPhase, missingToolMessage, toQueryError } from './errors';
-import { prepareArguments } from './arguments';
-import { decodeSavedTool } from './saved-tool';
+import { isFatalStreamError, StreamLostError } from './stream-errors';
+import { mergeArguments, prepareArguments } from './arguments';
+import { decodeModelArguments, decodeSavedTool } from './saved-tool';
 import { CallToolResultLike, mapToolResult, toolErrorText } from './result';
 import { JsonSchema, ListedTool, QueryOptions, SourceOptions } from './types';
 
@@ -34,31 +35,43 @@ export default class Mcp implements QueryService {
       const message = "The saved tool can't be read. Choose the tool again in the query.";
       throw new QueryError(message, message, {});
     }
-    const args = prepareArguments(queryOptions.arguments, tool.inputSchema);
+    let modelArgs: Record<string, unknown> | undefined;
+    if (queryOptions.modelArguments !== undefined) {
+      modelArgs = decodeModelArguments(queryOptions.modelArguments);
+      if (!modelArgs) {
+        const message = "The agent's arguments for this tool can't be read.";
+        throw new QueryError(message, message, {});
+      }
+    }
+    const args = mergeArguments(prepareArguments(queryOptions.arguments, tool.inputSchema), modelArgs);
 
     let session: McpSession | undefined;
     let phase: McpPhase = 'connect';
     let forwardAbort: (() => void) | undefined;
+    const callAbort = new AbortController();
     try {
       session = await openSession(sourceOptions, {
         signal: context?.signal,
         maxResponseBytes: context?.maxResponseBytes,
       });
       phase = 'call';
-      // The SDK reports a broken response stream through onerror and leaves the request pending, so
-      // abort the call ourselves once the response cap has been hit.
+      // SDK reports a broken stream via onerror and leaves the request pending
       const current = session;
-      const capHit = new AbortController();
-      current.client.onerror = () => {
-        if (current.exceeded()) capHit.abort();
+      let resumable = false;
+      current.client.onerror = (error) => {
+        if (current.exceeded()) callAbort.abort();
+        else if (isFatalStreamError(error, current.transport, resumable)) callAbort.abort(new StreamLostError());
       };
-      forwardAbort = () => capHit.abort(context.signal.reason);
+      forwardAbort = () => callAbort.abort(context.signal.reason);
       if (context?.signal?.aborted) forwardAbort();
       else context?.signal?.addEventListener('abort', forwardAbort, { once: true });
       const result = (await session.client.callTool({ name: tool.name, arguments: args }, undefined, {
-        signal: capHit.signal,
+        signal: callAbort.signal,
         timeout: CALL_TIMEOUT_MS,
         resetTimeoutOnProgress: true,
+        onresumptiontoken: () => {
+          resumable = true;
+        },
       })) as CallToolResultLike;
 
       if (result.isError) {
@@ -68,7 +81,10 @@ export default class Mcp implements QueryService {
       }
       return { status: 'ok', data: mapToolResult(result) as object };
     } catch (error) {
-      const cause = session?.exceeded() ? new ResponseTooLargeError(context.maxResponseBytes) : error;
+      // A cap breach wins over a lost stream: the breach is what broke the stream.
+      const reason = callAbort.signal.reason;
+      const lost = error instanceof StreamLostError ? error : reason instanceof StreamLostError ? reason : undefined;
+      const cause = session?.exceeded() ? new ResponseTooLargeError(context.maxResponseBytes) : lost ?? error;
       throw toQueryError(cause, { url: sourceOptions.url, phase, toolName: tool.name });
     } finally {
       if (forwardAbort) context?.signal?.removeEventListener('abort', forwardAbort);

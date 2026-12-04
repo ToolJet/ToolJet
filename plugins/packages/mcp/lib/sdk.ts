@@ -7,6 +7,7 @@ export interface RequestOptions {
   timeout?: number;
   signal?: AbortSignal;
   resetTimeoutOnProgress?: boolean;
+  onresumptiontoken?: (token: string) => void;
 }
 
 /** Opaque: only ever handed from a transport to Client.connect. */

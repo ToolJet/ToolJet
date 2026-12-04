@@ -3,6 +3,7 @@ import { randomUUID } from 'crypto';
 import { AddressInfo } from 'net';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { InMemoryEventStore } from '@modelcontextprotocol/sdk/examples/shared/inMemoryEventStore.js';
 import { SSEServerTransport } from '@modelcontextprotocol/sdk/server/sse.js';
 import { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError } from '@modelcontextprotocol/sdk/types.js';
 
@@ -27,6 +28,17 @@ export const TOOLS = [
   { name: 'bad_params', description: 'Rejects its arguments', inputSchema: emptyObject },
   { name: 'slow', description: 'Waits until cancelled', inputSchema: emptyObject },
   { name: 'big', description: 'Returns 200 KB of text', inputSchema: emptyObject },
+  { name: 'drop', description: 'Drops the connection mid-call', inputSchema: emptyObject },
+  {
+    name: 'resume',
+    description: 'Closes its response stream gracefully; only on /resumable',
+    inputSchema: emptyObject,
+  },
+  {
+    name: 'drop_resume',
+    description: 'Drops the connection, then answers; only on /resumable',
+    inputSchema: emptyObject,
+  },
 ];
 const PAGE_SIZE = 5;
 
@@ -42,8 +54,8 @@ const waitOrAbort = (ms: number, signal: AbortSignal): Promise<void> =>
     signal.addEventListener('abort', done);
   });
 
-function buildServer(listDelayMs = 0): Server {
-  const server = new Server({ name: 'tooljet-test', version: '1.0.0' }, { capabilities: { tools: {} } });
+function buildServer(listDelayMs = 0, dropConnection?: () => void): Server {
+  const server = new Server({ name: 'tooljet-test', version: '1.0.0' }, { capabilities: { tools: {}, logging: {} } });
   server.setRequestHandler(ListToolsRequestSchema, async (request, extra) => {
     if (listDelayMs) await waitOrAbort(listDelayMs, extra.signal);
     const start = request.params?.cursor ? Number(request.params.cursor) : 0;
@@ -83,6 +95,26 @@ function buildServer(listDelayMs = 0): Server {
       case 'slow':
         await waitOrAbort(5_000, extra.signal);
         return { content: [] };
+      case 'drop':
+        // Open the response stream first, then cut the connection so the response can never arrive.
+        await extra.sendNotification({ method: 'notifications/message', params: { level: 'info', data: 'working' } });
+        await new Promise((resolve) => setTimeout(resolve, 20)); // let the notification reach the client
+        dropConnection?.();
+        await waitOrAbort(5_000, extra.signal);
+        return { content: [] };
+      case 'resume':
+        // Close the POST response stream gracefully after the priming event; the client must resume it with GET.
+        await extra.sendNotification({ method: 'notifications/message', params: { level: 'info', data: 'working' } });
+        extra.closeSSEStream?.();
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        return { content: [{ type: 'text', text: 'resumed' }] };
+      case 'drop_resume':
+        // Cut the connection after the priming event, then answer; the client must resume with GET.
+        await extra.sendNotification({ method: 'notifications/message', params: { level: 'info', data: 'working' } });
+        await new Promise((resolve) => setTimeout(resolve, 20)); // let the notification reach the client
+        dropConnection?.();
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        return { content: [{ type: 'text', text: 'resumed' }] };
       case 'big':
         return { content: [{ type: 'text', text: 'x'.repeat(200_000) }] };
       default:
@@ -110,6 +142,8 @@ export async function startTestMcpServer(
 ): Promise<TestMcpServer> {
   const requests: RecordedRequest[] = [];
   const sseTransports = new Map<string, SSEServerTransport>();
+  const resumable = new Map<string, StreamableHTTPServerTransport>();
+  let resumablePost: http.ServerResponse | undefined;
   const sessions = new Map<string, StreamableHTTPServerTransport>();
 
   const httpServer = http.createServer(async (req, res) => {
@@ -122,12 +156,33 @@ export async function startTestMcpServer(
     }
     if (pathname === '/mcp') {
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
-      const server = buildServer(options.listDelayMs);
+      const server = buildServer(options.listDelayMs, () => res.socket?.destroy());
       res.on('close', () => {
         void transport.close();
         void server.close();
       });
       await server.connect(transport);
+      await transport.handleRequest(req, res);
+      return;
+    }
+    if (pathname === '/resumable') {
+      // A stateful server with an event store, so a stream closed mid-call can be resumed with GET + Last-Event-ID.
+      const sessionId = req.headers['mcp-session-id'];
+      let transport = typeof sessionId === 'string' ? resumable.get(sessionId) : undefined;
+      if (!transport) {
+        const created: StreamableHTTPServerTransport = new StreamableHTTPServerTransport({
+          sessionIdGenerator: () => randomUUID(),
+          eventStore: new InMemoryEventStore(),
+          retryInterval: 50,
+          onsessioninitialized: (id) => void resumable.set(id, created),
+        });
+        created.onclose = () => {
+          if (created.sessionId) resumable.delete(created.sessionId);
+        };
+        await buildServer(0, () => resumablePost?.socket?.destroy()).connect(created);
+        transport = created;
+      }
+      if (req.method === 'POST') resumablePost = res;
       await transport.handleRequest(req, res);
       return;
     }
@@ -162,7 +217,7 @@ export async function startTestMcpServer(
       const transport = new SSEServerTransport('/messages', res);
       sseTransports.set(transport.sessionId, transport);
       res.on('close', () => sseTransports.delete(transport.sessionId));
-      await buildServer(options.listDelayMs).connect(transport);
+      await buildServer(options.listDelayMs, () => res.socket?.destroy()).connect(transport);
       return;
     }
     if (pathname === '/sse') {

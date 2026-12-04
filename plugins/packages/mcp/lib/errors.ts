@@ -1,6 +1,7 @@
 import { QueryError, ResponseTooLargeError, queryErrorMessage } from '@tooljet-plugins/common';
 import { ErrorCode, McpError, SseError, StreamableHTTPError } from './sdk';
 import { McpRedirectError } from './fetch';
+import { StreamLostError } from './stream-errors';
 
 export class NotAnMcpServerError extends Error {
   constructor(readonly url: string) {
@@ -73,7 +74,8 @@ export function toQueryError(error: unknown, context: { url: string; phase: McpP
   if (
     error instanceof ResponseTooLargeError ||
     error instanceof McpRedirectError ||
-    error instanceof NotAnMcpServerError
+    error instanceof NotAnMcpServerError ||
+    error instanceof StreamLostError
   ) {
     return fail(error.message);
   }

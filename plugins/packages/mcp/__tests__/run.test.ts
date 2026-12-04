@@ -4,7 +4,7 @@
 import Mcp from '../lib';
 import { isMissingToolMessage, toQueryError } from '../lib/errors';
 import { ErrorCode, McpError, StreamableHTTPClientTransport } from '../lib/sdk';
-import { encodeSavedTool } from '../lib/saved-tool';
+import { encodeModelArguments, encodeSavedTool } from '../lib/saved-tool';
 import { allowLoopback, clearSsrf } from './helpers/ssrf';
 import { startTestMcpServer, TestMcpServer, TOOLS } from './helpers/test-mcp-server';
 
@@ -78,6 +78,46 @@ describe('run', () => {
     );
   });
 
+  it('should send the model arguments with pinned values winning, without coercing the model values', async () => {
+    const result = await service.run(
+      source(),
+      {
+        savedTool: encodeSavedTool(saved('echo')),
+        arguments: { id: '7', note: '' },
+        modelArguments: encodeModelArguments({ id: 99, note: '{{secrets.x}}', extra: '5' }),
+      },
+      'ds-1'
+    );
+    expect(result).toEqual({ status: 'ok', data: { received: { id: 7, note: '{{secrets.x}}', extra: '5' } } });
+  });
+
+  it('should still send a required-but-empty value from a plain query without model arguments', async () => {
+    await expect(call('echo', { id: '' })).resolves.toEqual({ status: 'ok', data: { received: { id: '' } } });
+  });
+
+  it.each([
+    ['the server closed gracefully', 'resume'],
+    ['the connection dropped', 'drop_resume'],
+  ])(
+    'should resume a response stream %s',
+    async (_label, toolName) => {
+      await expect(
+        service.run(
+          { url: server.url('/resumable'), auth_type: 'none' },
+          { savedTool: encodeSavedTool(saved(toolName)) },
+          'ds-1'
+        )
+      ).resolves.toEqual({ status: 'ok', data: 'resumed' });
+    },
+    15_000
+  );
+
+  it('should fail clearly when the model arguments are unreadable', async () => {
+    await expect(
+      service.run(source(), { savedTool: encodeSavedTool(saved('echo')), modelArguments: 'not base64 !!' }, 'ds-1')
+    ).rejects.toThrow("The agent's arguments for this tool can't be read.");
+  });
+
   it('should stop when the query is cancelled', async () => {
     const controller = new AbortController();
     const started = Date.now();
@@ -120,6 +160,21 @@ describe('run', () => {
       'The response is larger than the 10000 bytes allowed'
     );
   });
+
+  it.each([
+    ['Streamable HTTP', '/mcp'],
+    ['legacy SSE', '/sse'],
+  ])(
+    'should fail fast when the %s connection drops mid-call',
+    async (_label, path) => {
+      const started = Date.now();
+      await expect(
+        service.run({ url: server.url(path), auth_type: 'none' }, { savedTool: encodeSavedTool(saved('drop')) }, 'ds-1')
+      ).rejects.toThrow('The connection to the MCP server dropped before the tool answered');
+      expect(Date.now() - started).toBeLessThan(3_000);
+    },
+    10_000
+  );
 });
 
 describe('isMissingToolMessage', () => {

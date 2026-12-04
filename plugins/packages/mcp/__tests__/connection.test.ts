@@ -3,7 +3,7 @@
  */
 import net, { AddressInfo } from 'net';
 import Mcp from '../lib';
-import { requestHeaders, shouldFallBackToSse } from '../lib/session';
+import { isListenStreamRequest, requestHeaders, shouldFallBackToSse } from '../lib/session';
 import { StreamableHTTPError } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { allowLoopback, clearSsrf, strictSsrf } from './helpers/ssrf';
 import { startTestMcpServer, TestMcpServer, TOOLS } from './helpers/test-mcp-server';
@@ -60,7 +60,24 @@ describe('shouldFallBackToSse', () => {
   });
 });
 
+describe('isListenStreamRequest', () => {
+  it('should block a GET without Last-Event-ID but let a resumption GET through, in every header form', () => {
+    expect(isListenStreamRequest({ method: 'GET', headers: new Headers({ accept: 'text/event-stream' }) })).toBe(true);
+    expect(isListenStreamRequest({ method: 'GET' })).toBe(true);
+    expect(isListenStreamRequest({ method: 'GET', headers: new Headers({ 'last-event-id': '1' }) })).toBe(false);
+    expect(isListenStreamRequest({ method: 'GET', headers: { 'Last-Event-ID': '1' } })).toBe(false);
+    expect(isListenStreamRequest({ method: 'get', headers: [['last-event-id', '1']] })).toBe(false);
+    expect(isListenStreamRequest({ method: 'POST' })).toBe(false);
+  });
+});
+
 describe('testConnection', () => {
+  it('should not open the optional GET listen stream on Streamable HTTP', async () => {
+    await service.testConnection({ url: open.url('/mcp'), auth_type: 'none' });
+    expect(open.requests.length).toBeGreaterThan(0);
+    expect(open.requests.filter((r) => r.method === 'GET')).toEqual([]);
+  });
+
   it('should connect over Streamable HTTP and count every tool across pages', async () => {
     await expect(service.testConnection({ url: open.url('/mcp'), auth_type: 'none' })).resolves.toEqual({
       status: 'ok',

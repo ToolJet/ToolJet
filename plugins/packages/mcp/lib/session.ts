@@ -11,6 +11,7 @@ import {
 import { createMcpFetch } from './fetch';
 import { NotAnMcpServerError } from './errors';
 import { SourceOptions } from './types';
+import { McpTransportKind } from './stream-errors';
 
 export const CONNECT_TIMEOUT_MS = 15_000;
 export const TERMINATE_BUDGET_MS = 2_000;
@@ -50,7 +51,23 @@ export function shouldFallBackToSse(error: unknown): boolean {
   return typeof status === 'number' && status >= 400 && status < 500 && ![401, 403, 429].includes(status);
 }
 
-export type McpSession = { client: McpClient; close: () => Promise<void>; exceeded: () => boolean };
+const hasHeader = (headers: RequestInit['headers'], name: string): boolean => {
+  if (!headers) return false;
+  if (headers instanceof Headers) return headers.has(name);
+  if (Array.isArray(headers)) return headers.some(([key]) => key.toLowerCase() === name);
+  return Object.keys(headers).some((key) => key.toLowerCase() === name);
+};
+
+/** A GET without Last-Event-ID opens the listen stream; with it, the GET resumes a call's own stream. */
+export const isListenStreamRequest = (init?: RequestInit): boolean =>
+  (init?.method ?? 'POST').toUpperCase() === 'GET' && !hasHeader(init?.headers, 'last-event-id');
+
+export type McpSession = {
+  client: McpClient;
+  close: () => Promise<void>;
+  exceeded: () => boolean;
+  transport: McpTransportKind;
+};
 
 const parseServerUrl = (raw: string): URL => {
   try {
@@ -86,12 +103,18 @@ export async function openSession(
     }
   };
 
-  const streamable = new StreamableHTTPClientTransport(url, { fetch, requestInit });
+  // Local 405 for the listen GET, so every stream error left is the call's own; resumption GETs pass.
+  const noListenFetch: typeof fetch = (input, init) =>
+    isListenStreamRequest(init)
+      ? Promise.resolve(new Response(null, { status: 405, statusText: 'Method Not Allowed' }))
+      : fetch(input, init);
+  const streamable = new StreamableHTTPClientTransport(url, { fetch: noListenFetch, requestInit });
   try {
     const client = await connect(streamable);
     return {
       client,
       exceeded,
+      transport: 'streamable-http',
       close: async () => {
         // The SDK aborts the session DELETE only in client.close(), so a server that never answers it would hold
         // this for undici's 300 s headers timeout; give it a short budget, then close and abort it.
@@ -110,7 +133,7 @@ export async function openSession(
 
   try {
     const client = await connect(new SSEClientTransport(url, { fetch, requestInit }));
-    return { client, exceeded, close: () => client.close().catch(() => undefined) };
+    return { client, exceeded, transport: 'sse', close: () => client.close().catch(() => undefined) };
   } catch (error) {
     if (shouldFallBackToSse(error)) throw new NotAnMcpServerError(`${url.origin}${url.pathname}`);
     throw error;
