@@ -165,16 +165,19 @@ describe('DataQueriesUtilService.runQuery: request details in the response', () 
       });
     });
 
-    it.each(['view', 'edit'])('keeps the response body and response headers of a failed call (%s mode)', async (mode) => {
-      runMock.mockRejectedValue(failedCall());
+    it.each(['view', 'edit'])(
+      'keeps the response body and response headers of a failed call (%s mode)',
+      async (mode) => {
+        runMock.mockRejectedValue(failedCall());
 
-      const error: any = await run(mode).catch((e) => e);
+        const error: any = await run(mode).catch((e) => e);
 
-      expect(error.data).toMatchObject({
-        responseObject: { body: '{"error":"bad json payload"}' },
-        responseHeaders: { 'content-type': 'application/json; charset=utf-8' },
-      });
-    });
+        expect(error.data).toMatchObject({
+          responseObject: { body: '{"error":"bad json payload"}' },
+          responseHeaders: { 'content-type': 'application/json; charset=utf-8' },
+        });
+      }
+    );
 
     it('still scrubs the value from the request parts', async () => {
       runMock.mockRejectedValue(failedCall());
