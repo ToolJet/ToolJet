@@ -13,6 +13,7 @@ import {
   ListObjectsV2CommandInput,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { encodeObjectBody, isDeclaredBinary, MAX_BINARY_OBJECT_BYTES } from '@tooljet-plugins/common';
 import { QueryOptions } from './types';
 import { Readable } from 'stream';
 
@@ -56,27 +57,31 @@ export async function createBucket(client: S3Client, options: QueryOptions): Pro
   return await client.send(command);
 }
 
-export async function getObject(client: S3Client, options: QueryOptions): Promise<object> {
-  // Helper function to convert a ReadableStream to a string
-  const streamToString = (stream: Readable): Promise<string> =>
-    new Promise((resolve, reject) => {
-      const chunks: Buffer[] = [];
-      stream.on('data', (chunk: Buffer) => chunks.push(chunk));
-      stream.on('error', reject);
-      stream.on('end', () => resolve(Buffer.concat(chunks).toString('utf-8')));
-    });
+const streamToBuffer = (stream: Readable): Promise<Buffer> =>
+  new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    stream.on('data', (chunk: Buffer | string) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
+    stream.on('error', reject);
+    stream.on('end', () => resolve(Buffer.concat(chunks)));
+  });
 
+export async function getObject(client: S3Client, options: QueryOptions): Promise<object> {
   const params: GetObjectCommandInput = {
     Bucket: options.bucket,
     Key: options.key,
   };
 
-  const command = new GetObjectCommand(params);
-  const data = await client.send(command);
-
-  // Convert the ReadableStream to a string
-  const bodyContents = await streamToString(data.Body as Readable);
-  return { ...data, Body: bodyContents };
+  const data = await client.send(new GetObjectCommand(params));
+  const size = Number(data.ContentLength ?? 0);
+  if (size > MAX_BINARY_OBJECT_BYTES && isDeclaredBinary(data.ContentType)) {
+    throw new Error(
+      `Object is ${Math.round(
+        size / 1024 / 1024
+      )} MB; binary objects over 25 MB cannot be read through this query. Use a signed URL instead.`
+    );
+  }
+  const bytes = await streamToBuffer(data.Body as Readable);
+  return { ...data, ...encodeObjectBody(bytes, data.ContentType) };
 }
 
 export async function uploadObject(client: S3Client, options: QueryOptions): Promise<object> {

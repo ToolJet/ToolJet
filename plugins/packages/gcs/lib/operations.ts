@@ -1,4 +1,5 @@
 import * as stream from 'stream';
+import { encodeObjectBody, isDeclaredBinary, MAX_BINARY_OBJECT_BYTES } from '@tooljet-plugins/common';
 export async function listBuckets(client, _options) {
   const [buckets, ,] = await client.getBuckets({
     autoPaginate: false,
@@ -12,18 +13,25 @@ export async function listFiles(client, options) {
   return { files: metadata.items };
 }
 export async function getFile(client, options) {
-  // Create a helper function to convert a ReadableStream to a string.
-  const streamToString = (stream) =>
-    new Promise((resolve, reject) => {
-      const chunks = [];
-      stream.on('data', (chunk) => chunks.push(chunk));
-      stream.on('error', reject);
-      stream.on('end', () => resolve(Buffer.concat(chunks).toString('utf-8')));
-    });
-  const data = client.bucket(options['bucket']).file(options['file']).createReadStream();
-  // Convert the ReadableStream to a string.
-  const bodyContents = await streamToString(data);
-  return Object.assign(Object.assign({}, data), { Body: bodyContents });
+  const file = client.bucket(options['bucket']).file(options['file']);
+  // The read stream does not carry the content type; the metadata does.
+  const [metadata] = await file.getMetadata();
+  const size = Number(metadata?.size ?? 0);
+  if (size > MAX_BINARY_OBJECT_BYTES && isDeclaredBinary(metadata?.contentType)) {
+    throw new Error(
+      `Object is ${Math.round(
+        size / 1024 / 1024
+      )} MB; binary objects over 25 MB cannot be read through this query. Use a signed URL instead.`
+    );
+  }
+  const stream = file.createReadStream();
+  const bytes = await new Promise<Buffer>((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    stream.on('data', (chunk) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
+    stream.on('error', reject);
+    stream.on('end', () => resolve(Buffer.concat(chunks)));
+  });
+  return { ContentType: metadata?.contentType, ...encodeObjectBody(bytes, metadata?.contentType) };
 }
 export async function uploadFile(client, options) {
   // Get a reference to the bucket
