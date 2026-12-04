@@ -1943,8 +1943,8 @@ export class AppsUtilService implements IAppsUtilService {
       const versionRepo = manager.getRepository(AppVersion);
       const isWorkflow = app.type === APP_TYPES.WORKFLOW;
 
-      // App metadata is the default-branch canonical row (instance-level identity),
-      // regardless of which branch is being edited. is_synced=true sorts first (the
+      // Default-branch canonical row (used when no feature-branch row applies, below).
+      // is_synced=true sorts first (the
       // authoritative row when git is on); git-off falls back to the latest such row.
       // This mirrors the DB metadata trigger's own canonical-row selection.
       //
@@ -1964,24 +1964,25 @@ export class AppsUtilService implements IAppsUtilService {
       if (!isWorkflow) {
         qb.andWhere('av.status = :status', { status: AppVersionStatus.DRAFT });
       }
-      let source = await qb
-        .orderBy('av.is_synced', 'DESC')
-        .addOrderBy('av.updated_at', 'DESC')
-        .select(['av.id', 'av.appName', 'av.slug', 'av.icon', 'av.isPublic'])
-        .getOne();
-
-      // Fallback: a git-synced app pulled only onto a feature branch has no
-      // default-branch canonical row, so the primary lookup finds nothing and the
-      // response would carry null name/slug (seen on the first open after a branch is
-      // created, before its stub is hydrated). Overlay from the active branch's own
-      // non-stub row instead — mirrors AppsRepository.resolveMetadataVersion so the
-      // guard overlay and this response overlay agree.
-      if (!source && branchId && branchId !== defaultBranchId) {
+      // A feature branch's own non-stub row wins: a rename there is written to that row only,
+      // so reading the default branch first showed the old name. Mirrors
+      // AppsRepository.resolveMetadataVersion so the guard overlay and this response agree.
+      let source: AppVersion | null = null;
+      if (branchId && branchId !== defaultBranchId) {
         source = await versionRepo
           .createQueryBuilder('av')
           .where('av.app_id = :appId', { appId: app.id })
           .andWhere('av.branch_id = :branchId', { branchId })
           .andWhere('av.is_stub = false')
+          .orderBy('av.is_synced', 'DESC')
+          .addOrderBy('av.updated_at', 'DESC')
+          .select(['av.id', 'av.appName', 'av.slug', 'av.icon', 'av.isPublic'])
+          .getOne();
+      }
+
+      // Fallback: the default-branch canonical row (e.g. the branch row is still a stub).
+      if (!source) {
+        source = await qb
           .orderBy('av.is_synced', 'DESC')
           .addOrderBy('av.updated_at', 'DESC')
           .select(['av.id', 'av.appName', 'av.slug', 'av.icon', 'av.isPublic'])
