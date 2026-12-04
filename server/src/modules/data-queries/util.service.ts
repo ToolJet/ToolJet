@@ -32,74 +32,7 @@ import { AbortControllerHandler } from '@helpers/abortqueryhandler.helper';
 import { AppVersion } from '@entities/app_version.entity';
 import { ListTablesDto } from './dto';
 import { DataSourceTypes, SAMPLE_SQL_DISABLED_KEY } from '@modules/data-sources/constants';
-
-// Plugins whose raw SQL gets user-supplied {{}} values bound as parameters instead of interpolated.
-// `fields`: option keys holding the SQL text. `isSql`: whether the query is in raw-SQL mode.
-// `placeholder`: the driver's bind marker for the Nth parameter (0-based).
-// `positional`: the driver binds by order of appearance, so every occurrence gets its own parameter.
-type SqlParamConfig = {
-  fields: string[];
-  isSql: (options: any) => boolean;
-  placeholder: (index: number, options: any, value: unknown) => string;
-  positional?: boolean;
-};
-
-const namedColon = (index: number) => `:tj_param_${index}`;
-const namedAt = (index: number) => `@tj_param_${index}`;
-const positionalMark: SqlParamConfig['placeholder'] = () => '?';
-
-// ClickHouse placeholders carry a type; the value's JS type picks it.
-const clickHouseType = (value: unknown) => {
-  if (typeof value === 'number') return Number.isInteger(value) ? 'Int64' : 'Float64';
-  if (typeof value === 'boolean') return 'Bool';
-  return value === null || value === undefined ? 'Nullable(String)' : 'String';
-};
-
-const knexSqlMode: SqlParamConfig = { fields: ['query'], isSql: (o) => o?.mode === 'sql', placeholder: namedColon };
-
-const SQL_PARAMETERIZED_PLUGINS: Record<string, SqlParamConfig> = {
-  postgresql: knexSqlMode,
-  oracledb: knexSqlMode,
-  mysql: knexSqlMode,
-  mssql: knexSqlMode,
-  mariadb: knexSqlMode,
-  ibmdb: knexSqlMode,
-  // Old Databricks queries have no `mode`; anything that isn't GUI runs as SQL.
-  databricks: { fields: ['sql_query', 'query'], isSql: (o) => o?.mode !== 'gui', placeholder: namedColon },
-  // GUI mode's `query` operation also runs raw SQL with query_params.
-  bigquery: {
-    fields: ['query'],
-    isSql: (o) => o?.mode === 'sql' || (o?.mode === 'gui' && o?.operation === 'query'),
-    placeholder: namedAt,
-  },
-  // Spanner's PostgreSQL dialect binds by position ($1, $2, …) in query_params order.
-  spanner: {
-    fields: ['sql'],
-    isSql: () => true,
-    placeholder: (index, o) => (o?.dialect === 'postgresql' ? `$${index + 1}` : namedAt(index)),
-  },
-  supabase: {
-    fields: ['query'],
-    isSql: (o) => !o?.operation || o.operation === 'sql_query',
-    placeholder: namedColon,
-  },
-  // Snowflake :1, :2 … bind by 1-based position in query_params and can repeat.
-  snowflake: { fields: ['query'], isSql: (o) => o?.mode !== 'gui', placeholder: (index) => `:${index + 1}` },
-  athena: { fields: ['query'], isSql: () => true, placeholder: positionalMark, positional: true },
-  saphana: { fields: ['query'], isSql: () => true, placeholder: positionalMark, positional: true },
-  clickhouse: {
-    fields: ['query'],
-    isSql: (o) => o?.operation === 'sql',
-    placeholder: (index, _o, value) => `{tj_param_${index}:${clickHouseType(value)}}`,
-  },
-  awsredshift: { fields: ['sql_query'], isSql: () => true, placeholder: namedColon },
-  couchbase: {
-    fields: ['query'],
-    isSql: (o) => o?.operation === 'query',
-    placeholder: (index) => `$tj_param_${index}`,
-  },
-  cosmosdb: { fields: ['query'], isSql: (o) => o?.operation === 'query_database', placeholder: namedAt },
-};
+import { SQL_PARAMETERIZED_PLUGINS, bindSqlParams } from './sql-param-binding';
 
 @Injectable()
 export class DataQueriesUtilService implements IDataQueriesUtilService {
@@ -894,29 +827,17 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
         // from client-supplied values.
         const sqlParamConfig = SQL_PARAMETERIZED_PLUGINS[pluginKind ?? ''];
         if (sqlParamConfig?.fields.includes(key) && sqlParamConfig.isSql(parent)) {
-          const params: [string, any][] = Array.isArray(parent.query_params) ? [...parent.query_params] : [];
-          const indexByVariable = new Map<string, number>();
-          let bound = false;
-
-          // '{{var}}' / "{{var}}" lose their quotes: a bind param inside a string literal is not bound.
-          const parameterizedQuery = resolvedValue.replace(/(['"]?)(\{\{.*?\}\})\1/gs, (match, _quote, variable) => {
-            const optionKey = variable.replace(/\n/g, ' ');
-            if (!Object.prototype.hasOwnProperty.call(options, optionKey)) return match;
-            const value = (options as any)[optionKey];
-            // Positional markers (?) need one value per occurrence; named markers reuse one value.
-            let index = sqlParamConfig.positional ? undefined : indexByVariable.get(variable);
-            if (index === undefined) {
-              index = params.length;
-              params.push([`tj_param_${index}`, value]);
-              indexByVariable.set(variable, index);
-            }
-            bound = true;
-            return sqlParamConfig.placeholder(index, parent, value);
-          });
-
-          if (bound) {
-            parent[key] = parameterizedQuery;
-            parent.query_params = params;
+          const existingParams = Array.isArray(parent.query_params) ? parent.query_params : [];
+          const binding = bindSqlParams(
+            resolvedValue,
+            options as Record<string, unknown>,
+            sqlParamConfig,
+            parent,
+            existingParams
+          );
+          if (binding) {
+            parent[key] = binding.sql;
+            parent.query_params = binding.params;
             continue;
           }
         }
