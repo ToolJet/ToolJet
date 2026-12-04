@@ -7,6 +7,25 @@ export const missingTablesFrom = (error) => {
   return null;
 };
 
+// The groups of tables (by name) that reference each other, directly or through others. None of a group can be
+// promoted before the rest, so promoting them one by one can only fail.
+export const tableCycles = (tables) => {
+  const cycles = new Map();
+  for (const table of tables) {
+    if (!table.cycle_with?.length) continue;
+    const ids = new Set([table.id, ...table.cycle_with]);
+    cycles.set(
+      [...ids].sort().join(),
+      tables.filter((listed) => ids.has(listed.id)).map((listed) => listed.name)
+    );
+  }
+  return [...cycles.values()];
+};
+
+// "a", "a and b", "a, b and c".
+export const formatList = (names) =>
+  names.length < 2 ? names.join() : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+
 // Promotes each table's structure (no rows) one environment up from the source, in order. Resolves with the name of
 // the first table that failed and its error, or null when all went through.
 export const promoteTablesOneUp = async (promoteTable, organizationId, tables, sourceEnvironmentId) => {

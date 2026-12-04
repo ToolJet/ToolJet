@@ -11,6 +11,7 @@ import { ILicenseUtilService } from '@modules/licensing/interfaces/IUtilService'
 import { getTooljetEdition } from '@helpers/utils.helper';
 import { resolveCodeModeIsolation } from '@helpers/code-mode-isolation.helper';
 import * as Sentry from '@sentry/nestjs';
+import { isLlmKeyRequest } from '@otel/sanitize';
 import { DataSource } from 'typeorm';
 import { LoggerService } from '@nestjs/common';
 import { Request, Response, NextFunction } from 'express';
@@ -247,6 +248,10 @@ export function initSentry(logger: any, configService: ConfigService) {
       environment: configService.get<string>('NODE_ENV') || 'development',
       debug: !!configService.get<string>('SENTRY_DEBUG'),
       sendDefaultPii: true,
+      beforeSend(event) {
+        if (isLlmKeyRequest(event.request?.url)) delete event.request.data;
+        return event;
+      },
       // OTel SDK (otel/tracing.ts) owns tracing; else Sentry double-registers spans, splits every trace in two.
       skipOpenTelemetrySetup: true,
     });
@@ -304,7 +309,7 @@ async function fetchCustomDomainOrigins(
   // Fallback: query DB directly
   try {
     const rows: { domain: string }[] = await dataSource.query(
-      `SELECT domain FROM custom_domains WHERE status = 'active'`
+      `SELECT domain FROM custom_domains WHERE status = 'active' AND ssl_status = 'active'`
     );
     const origins = new Set<string>();
     for (const row of rows) {
@@ -339,7 +344,7 @@ export async function fetchAppWorkspaceDomainOrigins(
   try {
     const rows: { domain: string }[] = await dataSource.query(
       `SELECT cd.domain FROM custom_domains cd JOIN apps a ON a.organization_id = cd.organization_id
-       WHERE a.id = $1 AND cd.status = 'active'`,
+       WHERE a.id = $1 AND cd.status = 'active' AND cd.ssl_status = 'active'`,
       [appId]
     );
     return rows.map((row) => `https://${String(row.domain).toLowerCase()}`);
