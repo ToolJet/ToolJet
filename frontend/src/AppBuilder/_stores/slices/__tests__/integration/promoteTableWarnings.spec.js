@@ -65,4 +65,14 @@ describe('app promote with ToolJet Database tables behind on migrations', () => 
 
     expect(toast).not.toHaveBeenCalled();
   });
+
+  test('should name the tables a behind table needs that are missing in the target environment', async () => {
+    servePromote([
+      { tableId: 'table-1', tableName: 'orders', missingCount: 1, missingParents: ['customers', 'items'] },
+    ]);
+
+    await promote();
+
+    expect(toastMessages()).toEqual([expect.stringContaining('Promote "customers", "items" first')]);
+  });
 });

@@ -23,9 +23,11 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
 | `services/tooljet-db-table-operations.service.ts` | DDL actions (`create_table`, `join_tables`, `view_table`, etc.) — the `perform()` dispatch table; also `applyMigrations` (replay). |
 | `services/tooljet-db-data-operations.service.ts` | Row-level actions (`list_rows`, `create_row`, `update_rows`, `delete_rows`). |
 | `services/tooljet-db-migration-recorder.service.ts` | Migration chain bookkeeping: `record`/`confirm`/`discard`/`adjudicatePending`. |
-| `services/tooljet-db-environment-assignment.service.ts` | Rollout migration B: re-points a migration-A relation to the highest-priority environment and clones a development twin. Also owns the two org-scoped read routes. |
+| `services/tooljet-db-environment-assignment.service.ts` | Rollout migration B: re-points a migration-A relation to the highest-priority environment and clones a development twin; migration B2 (`assignMissingEnvironmentTwins`) clones a twin into every other environment. Also owns the two org-scoped read routes. |
 | `services/tooljet-db-promote.service.ts` (CE stub, real logic in `server/ee/tooljet-db/services/`) | `POST .../table/:tableId/promote` — computes and replays the missing migration set into the next-priority environment. |
 | `helpers/table-schema-snapshot.ts` | Introspects a relation's current shape; shared byte-identical between the recorder and baseline synthesis. |
+| `helpers/foreign-key-parents.ts` | Pure: pairs a migration's request foreign keys with the same keys in its own `resulting_schema` and returns the relation each was bound to. Fails closed (no match, or two parents) - never falls back to the name. |
+| `helpers/foreign-key-parent-lookup.ts` | `findForeignKeyParents`: relation id -> table (`co_relation_id`, name, `deleted`), dropped tables included. One query for replay and for the promote listing. |
 | `helpers/reconcile-columns.ts` | Mints a uuid for a raw-SQL-introduced column after DDL runs. Kept out of both callers' files — an inter-file import between them previously broke NestJS DI non-deterministically. |
 | `controller.ts` | `/proxy/*` (PostgREST passthrough) plus the DDL/DML REST endpoints. |
 
@@ -119,12 +121,24 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   statements). A foreign key's target is a physical relation id, resolved to a table name through the
   relation with `withDeleted` (a table dropped after the baseline still appears in it). The SQL is
   reconstructed: ON DELETE/ON UPDATE are not in the snapshot and are omitted.
-- Licence lapse fails closed for migration-B tables only: `resolve()` 403s when an unlicensed table
-  resolves to development while its migration-B relation (`id === internal_table_id`, re-pointed
-  above an empty development twin) sits at a higher priority. `getRelation()` goes through
-  `resolve()` so the single-table paths (`sql_execution`, bulk ops, `view_table`) refuse the same
-  way. A table created after the rollout and promoted keeps its data in development (promote
-  replays schema only), so it keeps serving development after a lapse.
+- **Every environment gets a baseline twin (migration B2).** B only cloned development, leaving Staging with no copy of a
+  table whose data sits in Production. `assignMissingEnvironmentTwins` (migration `TjdbRolloutMigrationB2EnvironmentTwins`) gives
+  every environment below production an empty `LIKE` twin with the baseline applied (FK baseline replayed in a second pass), keyed
+  on B's output shape (`id === internal_table_id` at the highest-priority environment). B is shipped and never edited, so B2 runs
+  after it: in the same run for a workspace not yet upgraded, alone as a backfill for one B already ran for. Re-run safe (an
+  environment already holding a relation with its physical table is skipped untouched); `down()` drops every relation strictly between development and production of a B-shaped
+  table (including one promoted into before B2 ran - indistinguishable), never a post-rollout table's, and runs before B's `down()`. `materializeTwin` is the one place a twin is built -
+  B calls it for development only, so B's own `down()` still removes everything B created. Tables created after the rollout stay
+  development-only until promoted (promote's `computeMissingMigrations` then replays only what the twin lacks).
+- Licence lapse and migration-B tables: when an unlicensed table resolves to development while its
+  migration-B relation (`id === internal_table_id`, re-pointed above an empty development twin) sits at a
+  higher priority, the data is not in development. **Every caller is served the development twin, no 403**
+  (dashboard, editor runs, Preview, released apps, workflows, AI, external API, templates): a lapsed workspace
+  has one environment, like data sources falling back to their development config. The data returns on
+  renewal; schema edits made on the twin meanwhile promote upward normally. `resolveWithNotice()` reports the
+  situation and the dashboard `proxy()` sets `X-TJDB-Notice: data-in-higher-environment` (exposed to the
+  browser) so a client can say where the data is. A table created after the rollout and promoted keeps its
+  data in development (promote replays schema only), so it never sets the flag.
 - A lapse still lets a workspace export data from staging or production (dump prod to dev before leaving
   multi-environment); everything else in those environments is locked. `resolve()` takes `{ readOnly: true }`,
   which lets a request name an environment the licence no longer covers. Only the HTTP `/proxy/*` route
@@ -135,10 +149,12 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
 - **Promote never leaves a ghost relation.** `has_relation` (and the resolver, and the app-promote block)
   mean "a relation row exists", so a row with no table behind it reads as "available in staging".
   `promote` therefore (1) rejects with 400 `Promote "<parent>" first` before creating anything when a missing
-  migration references a table with no relation in the target (`referencedTablesOf`: embedded FKs by name,
-  baseline/raw-SQL `refs` by co_relation_id) - all-or-nothing on FK order; (2) if replay still fails, deletes the
+  migration references a table with no relation in the target (`referencedTablesOf`: FK parents as the relations the
+  migration's own `resulting_schema` says they were bound to, baseline/raw-SQL `refs` by co_relation_id; a raw-SQL `{{table.<name>}}` is recorded in `refs` as `table.<name>` -> co_relation_id, and an older migration without that entry is found by name from its SQL) - all-or-nothing on FK order; (2) if replay still fails, deletes the
   target relation only when no physical table backs it (`discardRelationIfNothingMaterialized`) - a relation
   backing a real table is never deleted, its id is the physical name. The frontend refetches tables and migrations on a failed promote too.
+  The reference lookup is `findUnpromotedReferences` (CE, `tooljet-db-promote.service.ts`); the EE gate and the app-promote dialog's table list (`orderByDependencies`, parents first) both call it, so they cannot disagree on what a table is waiting on.
+  Tables that reference each other cannot be promoted in any order: `orderByDependencies` returns them as `cycles`, the dialog disables promote, and the EE gate says so when two tables reference each other directly (a longer loop still gets "promote X first" there). Promote replays a table's whole missing chain, so dropping one foreign key does not get out of a cycle.
 - **No per-environment access control.** TJDB has no environment permissions yet: admins and Builders reach every
   environment. `promote` / `promote/preview` gate on licence only - never on the app's granular `environmentAccess`.
 - HTTP `/proxy/*` serves only admins/builders (dashboard, App Builder editor). App queries reach
@@ -243,3 +259,5 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   environment or relation discriminator. It is unique per workspace among live tables only
   (partial index `organization_id_co_relation_id_unique`): a dropped (soft-deleted) table keeps it,
   and re-importing or pulling that table reuses it.
+- A foreign key's parent is identified by the migration's own `resulting_schema`, never by `request.foreign_keys[].referenced_table_name`. That name is the parent's name when the key was created: a rename makes it stale and a new table can take it. Replay (`fkSpecsFromRecordedMigration`) and the promote listing (`referencedTablesOf` / `findUnpromotedReferences`) both resolve relation id -> `co_relation_id`. A dropped parent fails replay with a 400 naming it; the listing leaves it out. Live requests still name tables by current display name.
+- `applyMigrations` seeds `priorSchema` from the confirmed migration ahead of the first missing one (`schemaBeforeFirstMigration`), so an incremental promote replays `drop_column`, `edit_column` and foreign-key updates with the right "before".
