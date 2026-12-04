@@ -29,8 +29,10 @@ type SqlParamConfig = {
   concat?: (parts: string[]) => string;
   // Wraps a bound value used inside a concatenation, where the driver cannot infer its type.
   asText?: (placeholder: string) => string;
-  // knex turns every ? into a bind marker once bindings are passed; \? keeps a literal ? (jsonb ?, 'why?').
-  escapeQuestionMarks?: boolean;
+  // The plugin runs the SQL through knex, which turns every ? into a bind marker; \? keeps a literal
+  // ? (jsonb ?, 'why?'). 'whenBound': knex only runs when a named parameter is sent, else the SQL goes
+  // to the driver as is and \? would stay in it.
+  escapeQuestionMarks?: 'always' | 'whenBound';
   // Turns DATE/TIME/TIMESTAMP '{{x}}' into an expression over the bound value.
   typed?: (type: TypedLiteral, expression: string) => string;
 };
@@ -53,7 +55,7 @@ const oracleTyped = (type: TypedLiteral, expression: string) =>
   type === 'DATE' ? `TO_DATE(${expression}, 'YYYY-MM-DD')` : `TO_TIMESTAMP(${expression}, 'YYYY-MM-DD HH24:MI:SS.FF')`;
 
 const knexSqlMode = { fields: ['query'], isSql: (o: Options) => o?.mode === 'sql', placeholder: namedColon };
-const postgresSqlMode: SqlParamConfig = { ...knexSqlMode, asText: castAs('text'), escapeQuestionMarks: true };
+const postgresSqlMode: SqlParamConfig = { ...knexSqlMode, asText: castAs('text'), escapeQuestionMarks: 'whenBound' };
 const mysqlSqlMode: SqlParamConfig = { ...knexSqlMode, mysqlStrings: always, concat: concatFunction };
 
 export const SQL_PARAMETERIZED_PLUGINS: Record<string, SqlParamConfig> = {
@@ -61,7 +63,7 @@ export const SQL_PARAMETERIZED_PLUGINS: Record<string, SqlParamConfig> = {
   oracledb: { ...knexSqlMode, typed: oracleTyped },
   mysql: mysqlSqlMode,
   mariadb: mysqlSqlMode,
-  mssql: { ...knexSqlMode, concat: concatFunction, escapeQuestionMarks: true },
+  mssql: { ...knexSqlMode, concat: concatFunction, escapeQuestionMarks: 'always' },
   ibmdb: { ...knexSqlMode, asText: castAs('VARCHAR(32672)') },
   // Old Databricks queries have no `mode`; anything that isn't GUI runs as SQL.
   databricks: {
@@ -273,5 +275,8 @@ export function bindSqlParams(
   // A known {{ }} the scan left as written (in or across a comment) still counts: returning
   // undefined would hand the SQL to the caller's fallback, which pastes values into the text.
   if (!changed && !(sql.match(TEMPLATE) || []).some(known)) return undefined;
-  return { sql: config.escapeQuestionMarks ? out.replace(/\?/g, '\\?') : out, params };
+  const viaKnex =
+    config.escapeQuestionMarks === 'always' ||
+    (config.escapeQuestionMarks === 'whenBound' && params.some(([key]) => !!key));
+  return { sql: viaKnex ? out.replace(/\?/g, '\\?') : out, params };
 }

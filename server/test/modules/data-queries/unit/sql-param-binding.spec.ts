@@ -144,6 +144,22 @@ describe('SQL parameter binding', () => {
       );
     });
 
+    it.each([['postgresql'], ['supabase']])(
+      'should leave ? alone on %s when no parameter is sent, as the driver gets the SQL unchanged',
+      (kind) => {
+        expect(bind(kind, "SELECT 'why?' AS v FROM t WHERE meta ? 'k' AND id = {{x}}", { '{{x}}': 1 })).toEqual({
+          sql: "SELECT 'why?' AS v FROM t WHERE meta ? 'k' AND id = 1",
+          params: [],
+        });
+      }
+    );
+
+    it('should still escape ? on MSSQL when no parameter is sent, as it always runs through knex', () => {
+      expect(bind('mssql', "SELECT 'why?' AS v FROM t WHERE id = {{x}}", { '{{x}}': 1 })?.sql).toBe(
+        "SELECT 'why\\?' AS v FROM t WHERE id = 1"
+      );
+    });
+
     it('should return nothing when no {{ }} has a value', () => {
       expect(bind('postgresql', "WHERE name = '{{missing}}'", {})).toBeUndefined();
     });
