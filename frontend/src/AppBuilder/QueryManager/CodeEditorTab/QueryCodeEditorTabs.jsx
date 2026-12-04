@@ -1,13 +1,13 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { shallow } from 'zustand/shallow';
 import useStore from '@/AppBuilder/_stores/store';
-import { CodeEditorDocumentContext } from '@/AppBuilder/CodeEditor/codeEditorDocument';
+import { PanelWindowContext } from '@/AppBuilder/PopOut/PanelWindowContext';
+import { mirrorStyles } from '@/AppBuilder/PopOut/panelWindow';
 import {
   closeAllCodeEditorTabWindows,
   forgetCodeEditorTabWindow,
   getCodeEditorTabWindow,
-  mirrorStyles,
 } from './codeEditorTabWindows';
 import QueryCodeEditorTab from './QueryCodeEditorTab';
 
@@ -38,8 +38,8 @@ const CodeEditorTabPortal = ({ queryId, darkMode }) => {
   const closeCodeEditorTab = useStore((state) => state.queryPanel.closeCodeEditorTab);
   const [container, setContainer] = useState(null);
 
-  // The editor marks dark mode on its own root, not on <body>, so copying the app tab's body classes
-  // leaves this tab light. Mark the tab's body directly.
+  // The editor marks dark mode on its own root, not on <body>, so mirroring the app tab's body classes
+  // leaves this tab light. Mark the tab's body directly (mirrorStyles leaves the tab's own classes alone).
   useEffect(() => {
     const body = container?.ownerDocument?.body;
     if (!body) return;
@@ -74,8 +74,8 @@ const CodeEditorTabPortal = ({ queryId, darkMode }) => {
       base.href = document.baseURI;
       tabDocument.head.appendChild(base);
       stopMirroringStyles();
+      // Also the app tab's <body> classes and variables (the editor chrome's, see useAppBuilderChrome).
       stopMirroringStyles = mirrorStyles(document, tabDocument);
-      tabDocument.body.className = document.body.className;
       root = tabDocument.createElement('div');
       root.className = 'query-code-editor-tab-root';
       tabDocument.body.appendChild(root);
@@ -105,12 +105,20 @@ const CodeEditorTabPortal = ({ queryId, darkMode }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queryId]);
 
+  // The tab is a panel window like a pop-out panel's: code in it (the code editor's autocomplete, Rocket
+  // overlays) uses the tab's window and body. It cannot pop out or dock, so it gives no controls.
+  const panelWindow = useMemo(
+    () =>
+      container ? { window: getCodeEditorTabWindow(queryId), portalContainer: container.ownerDocument.body } : null,
+    [container, queryId]
+  );
+
   if (!container) return null;
 
   return createPortal(
-    <CodeEditorDocumentContext.Provider value={container.ownerDocument}>
+    <PanelWindowContext.Provider value={panelWindow}>
       <QueryCodeEditorTab queryId={queryId} ownerDocument={container.ownerDocument} flushRef={flushRef} />
-    </CodeEditorDocumentContext.Provider>,
+    </PanelWindowContext.Provider>,
     container
   );
 };
