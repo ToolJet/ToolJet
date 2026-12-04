@@ -7,7 +7,6 @@ import {
   NotFoundException,
   NotImplementedException,
   Optional,
-  Logger,
 } from '@nestjs/common';
 import * as protobuf from 'protobufjs';
 import got from 'got';
@@ -43,17 +42,6 @@ import { DatasourceUserTokenData } from '@entities/data_source_user_token.entity
 import { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
 import { CustomDomainCacheService } from '@modules/custom-domains/cache.service';
 import { onBranch } from '@helpers/branch_scope.helper';
-
-// RFC 6749 section 5.2 error codes, plus Google's redirect mismatch.
-const OAUTH_TOKEN_ERROR_CODES = new Set([
-  'invalid_request',
-  'invalid_client',
-  'invalid_grant',
-  'unauthorized_client',
-  'unsupported_grant_type',
-  'invalid_scope',
-  'redirect_uri_mismatch',
-]);
 
 @Injectable()
 export class DataSourcesUtilService implements IDataSourcesUtilService {
@@ -1646,22 +1634,16 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
     }
   }
 
-  // Remote body stays in the server log; the caller gets only a standard OAuth error code.
-  protected parseErrorResponse(error = 'unknown error', statusCode?: number): string {
-    Logger.warn(
-      `OAuth token request failed (status ${statusCode}): ${String(error).slice(0, 1000)}`,
-      DataSourcesUtilService.name
-    );
-    let code: unknown;
+  protected parseErrorResponse(error = 'unknown error', statusCode?: number): any {
+    let errorObj = {};
     try {
-      code = JSON.parse(error)?.error;
-    } catch {
-      code = undefined;
+      errorObj = JSON.parse(error);
+    } catch (error) {
+      errorObj['error_details'] = error;
     }
-    return JSON.stringify({
-      error: OAUTH_TOKEN_ERROR_CODES.has(code as string) ? code : 'token_request_failed',
-      status_code: statusCode,
-    });
+
+    errorObj['status_code'] = statusCode;
+    return JSON.stringify(errorObj);
   }
 
   /* This function fetches auth token only for OAuth plugins */
