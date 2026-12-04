@@ -1,3 +1,4 @@
+import ComponentPermissionDialog from '@/AppBuilder/Shared/ComponentMenu/ComponentPermissionDialog';
 import React, { Suspense, useEffect } from 'react';
 import useStore from '@/AppBuilder/_stores/store';
 import useAppData from '@/AppBuilder/_hooks/useAppData';
@@ -125,6 +126,7 @@ export const Editor = ({ id: appId, darkMode, moduleId = 'canvas', switchDarkMod
             <QueryPermissionModal darkMode={darkMode} />
             <QueryDeleteConfirmation darkMode={darkMode} />
             <PagePermissionModal darkMode={darkMode} />
+            <ComponentPermissionDialog darkMode={darkMode} />
             <Popups darkMode={darkMode} />
           </ModuleProvider>
         </AppBuilderTooltipProvider>

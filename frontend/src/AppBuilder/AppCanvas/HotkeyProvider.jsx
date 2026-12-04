@@ -8,6 +8,7 @@ import { useModuleContext } from '@/AppBuilder/_contexts/ModuleContext';
 import { useCodeMode } from '@/AppBuilder/_helpers/codeModeHooks';
 import { RIGHT_SIDE_BAR_TAB } from '@/AppBuilder/RightSideBar/rightSidebarConstants';
 import { isInspectorPopoverOpen } from '@/AppBuilder/_stores/slices/gridSlice';
+import { isModuleContainer } from '@/AppBuilder/_helpers/isModuleContainer';
 
 export const HotkeyProvider = ({ children, mode, currentLayout, canvasMaxWidth, isModuleMode }) => {
   const { isModuleEditor, moduleId } = useModuleContext();
@@ -111,7 +112,7 @@ export const HotkeyProvider = ({ children, mode, currentLayout, canvasMaxWidth, 
         selectedComponents.length > 0 &&
         selectedComponents.some((id) => {
           const componentType = getComponentTypeFromId(id, 'canvas');
-          return componentType === 'ModuleContainer';
+          return isModuleContainer(componentType);
         })
       ) {
         if (['KeyC', 'KeyX', 'KeyV', 'KeyD', 'Backspace'].includes(key)) {
