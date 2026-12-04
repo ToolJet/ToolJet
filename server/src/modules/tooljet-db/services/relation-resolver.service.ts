@@ -8,6 +8,7 @@ import { AppEnvironmentUtilService } from '@modules/app-environments/util.servic
 import { EffectiveEnvironmentSetup } from '@modules/app-environments/interfaces/IUtilService';
 import { LicenseTermsService } from '@modules/licensing/interfaces/IService';
 import { TooljetDbRelationConfigurations } from '../types';
+import { findForeignKeyParents, ForeignKeyParent } from '../helpers/foreign-key-parent-lookup';
 
 /** The one wording for "owned table, but not promoted into this (environment, branch)". Names, never logical ids. */
 export function tableNotInEnvironmentMessage(tableNames: string[]): string {
@@ -121,6 +122,15 @@ export class TooljetDbRelationResolverService {
       logicalIds.set(tableId, tableId);
     }
     return logicalIds;
+  }
+
+  /** See findForeignKeyParents. */
+  async resolveForeignKeyParents(
+    organizationId: string,
+    relationIds: string[],
+    manager?: EntityManager
+  ): Promise<Map<string, ForeignKeyParent>> {
+    return findForeignKeyParents(manager || this.manager, organizationId, relationIds);
   }
 
   async getRelation(
