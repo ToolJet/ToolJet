@@ -5,7 +5,10 @@
   padding: 8px 8px 4px;
 
   .environment-toggle__bar {
-    display: flex;
+    // Grid, not flex: flex-basis 0 floors a bare button at its padding, so it outgrew tooltip-wrapped tabs.
+    display: grid !important;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
     align-items: center;
     gap: 2px;
     padding: 2px;
