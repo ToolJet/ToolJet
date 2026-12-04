@@ -79,7 +79,11 @@ import { ModulesModule } from '@modules/modules/module';
 import { EmailListenerModule } from '@modules/email-listener/module';
 import { InMemoryCacheModule } from '@modules/inMemoryCache/module';
 import { OrganizationEnvModule } from '@modules/organization-env/module';
-import { reconfigurePostgrest, reconfigurePostgrestWithoutSchemaSync } from '@modules/tooljet-db/helper';
+import {
+  reconfigurePostgrest,
+  reconfigurePostgrestWithoutSchemaSync,
+  resolveStatementTimeoutMs,
+} from '@modules/tooljet-db/helper';
 import { isSQLModeDisabled } from '@helpers/tooljet_db.helper';
 import { EntityManager } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
@@ -285,20 +289,19 @@ export class AppModule implements OnModuleInit, NestModule {
     console.log(`Initializing server modules 📡 `);
 
     const tooljtDbUser = this.configService.get('TOOLJET_DB_USER');
-    const statementTimeout = this.configService.get('TOOLJET_DB_STATEMENT_TIMEOUT') || 60000;
-    const statementTimeoutInSecs = Number.isNaN(Number(statementTimeout)) ? 60 : Number(statementTimeout) / 1000;
+    const statementTimeoutMs = resolveStatementTimeoutMs(this.configService.get('TOOLJET_DB_STATEMENT_TIMEOUT'));
 
     if (isSQLModeDisabled()) {
       await reconfigurePostgrestWithoutSchemaSync(this.tooljetDbManager, {
         user: tooljtDbUser,
         enableAggregates: true,
-        statementTimeoutInSecs: statementTimeoutInSecs,
+        statementTimeoutMs,
       });
     } else {
       await reconfigurePostgrest(this.tooljetDbManager, {
         user: tooljtDbUser,
         enableAggregates: true,
-        statementTimeoutInSecs: statementTimeoutInSecs,
+        statementTimeoutMs,
       });
     }
 
