@@ -13,6 +13,7 @@ import {
   getLogSource,
   getLogTitle,
   hasLogDetails,
+  TRACE_FILTER,
 } from '../runtimeDebuggerUtils';
 
 // Shapes copied from the producers: queryPanelSlice (query, transformation), debuggerSlice
@@ -214,7 +215,51 @@ describe('filterLogs', () => {
 
 describe('countLogsByLevel', () => {
   it('should count each level and the total', () => {
-    expect(countLogsByLevel(allLogs)).toEqual({ [ALL_LEVELS]: 9, error: 5, warning: 1, info: 1, success: 2 });
+    expect(countLogsByLevel(allLogs)).toEqual({ [ALL_LEVELS]: 9, error: 5, warning: 1, info: 1, success: 2, trace: 0 });
+  });
+
+  it('should count a trace as a trace, not as the info level it is logged at', () => {
+    expect(countLogsByLevel([...allLogs, traceLog])).toMatchObject({ [ALL_LEVELS]: 10, info: 1, trace: 1 });
+  });
+});
+
+// A click's trace (eventsSlice): logged at info, with its steps.
+const traceLog = {
+  type: 'trace',
+  kind: 'trace',
+  traceId: 'trace-1',
+  logLevel: 'info',
+  key: 'button1 clicked',
+  message: '2 steps · 1 failed',
+  page: 'p1',
+  trace: {
+    trigger: { kind: 'event', title: 'button1 clicked' },
+    status: 'done',
+    startedAt: 0,
+    steps: [
+      { id: 's1', label: 'Run query getOrders', status: 'ok', startedAt: 0 },
+      { id: 's2', label: 'Run query saveOrder', status: 'failed', reason: 'server 500', startedAt: 0 },
+    ],
+    changes: [],
+  },
+};
+
+describe('traces in the list', () => {
+  it('should have a filter of their own and stay out of the level filters', () => {
+    const logs = [...allLogs, traceLog];
+    expect(filterLogs(logs, { scope: SCOPE_ALL, level: TRACE_FILTER })).toEqual([traceLog]);
+    expect(filterLogs(logs, { scope: SCOPE_ALL, level: 'info' })).not.toContain(traceLog);
+    expect(filterLogs(logs, { scope: SCOPE_ALL })).toContain(traceLog);
+  });
+
+  it("should be found by a step's name or reason", () => {
+    expect(filterLogs([traceLog], { scope: SCOPE_ALL, query: 'saveorder' })).toEqual([traceLog]);
+    expect(filterLogs([traceLog], { scope: SCOPE_ALL, query: 'server 500' })).toEqual([traceLog]);
+    expect(filterLogs([traceLog], { scope: SCOPE_ALL, query: 'nothing like it' })).toEqual([]);
+  });
+
+  it('should name their source Trace', () => {
+    expect(getLogSource(traceLog)).toBe('Trace');
   });
 });
 

@@ -254,6 +254,259 @@
     font-size: 12px;
     color: var(--text-placeholder);
   }
+
+  // A trace (TraceDetail.tsx): its icon in the list, its numbered steps, and the values it changed.
+  &__trace-icon {
+    &.is-failed {
+      color: var(--icon-danger);
+    }
+
+    &.is-warning,
+    &.is-waiting {
+      color: var(--icon-warning);
+    }
+
+    &.is-ok {
+      color: var(--icon-success);
+    }
+
+    &.is-running {
+      color: var(--icon-default);
+    }
+  }
+
+  // The steps as a timeline: each step's status on a line that joins it to the next, its text and buttons beside.
+  &__steps {
+    max-width: 640px;
+    margin: 0 0 12px;
+    padding: 0;
+    list-style: none;
+    font-size: 12px;
+  }
+
+  &__step {
+    position: relative;
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr);
+    column-gap: 8px;
+    padding-bottom: 10px;
+
+    // The line to the next step, from under this step's icon to the next one's.
+    &:not(:last-child)::before {
+      content: '';
+      position: absolute;
+      top: 22px;
+      bottom: 2px;
+      left: 9.5px;
+      width: 1px;
+      background: var(--border-weak);
+    }
+  }
+
+  &__step-rail {
+    display: flex;
+    justify-content: center;
+    padding-top: 4px;
+  }
+
+  &__step-content {
+    min-width: 0;
+  }
+
+  &__step-group {
+    margin-bottom: 2px;
+    color: var(--text-placeholder);
+  }
+
+  &__step-line {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 22px;
+  }
+
+  &__step-number {
+    flex-shrink: 0;
+    color: var(--text-placeholder);
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__step-status {
+    flex-shrink: 0;
+    color: var(--icon-default);
+
+    &.is-ok {
+      color: var(--icon-success);
+    }
+
+    &.is-failed {
+      color: var(--icon-danger);
+    }
+
+    &.is-waiting,
+    &.is-delayed {
+      color: var(--icon-warning);
+    }
+
+    &.is-skipped,
+    &.is-cancelled {
+      color: var(--text-placeholder);
+    }
+  }
+
+  &__step-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-default);
+    font-weight: 500;
+  }
+
+  .is-skipped &__step-label,
+  .is-cancelled &__step-label {
+    color: var(--text-placeholder);
+    font-weight: 400;
+  }
+
+  &__step-duration {
+    flex-shrink: 0;
+    color: var(--text-placeholder);
+    font-variant-numeric: tabular-nums;
+  }
+
+  // A value in the details that opens another entry: text in line with the other values.
+  &__meta-link {
+    padding: 0 !important;
+    border: 0;
+    background: none !important;
+    color: var(--editor-text-accent, var(--indigo9)) !important;
+    font-size: 12px !important;
+    text-align: left;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+
+  // Under a step: its log and the places it links to.
+  &__step-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 4px;
+  }
+
+  &__step-button {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 4px;
+    height: 20px;
+    padding: 0 6px !important;
+    border: 1px solid var(--border-weak) !important;
+    border-radius: 4px;
+    background: none !important;
+    color: var(--text-medium) !important;
+    font-size: 12px !important;
+    white-space: nowrap;
+
+    &:hover {
+      background: var(--interactive-hover) !important;
+      color: var(--text-default) !important;
+    }
+
+    &:focus-visible {
+      outline: 1px solid var(--editor-text-accent, var(--indigo9));
+      outline-offset: 1px;
+    }
+  }
+
+  &__step-link {
+    height: 20px;
+    padding: 0 6px !important;
+    border-radius: 4px;
+    color: var(--editor-text-accent, var(--indigo9)) !important;
+    font-size: 12px !important;
+    white-space: nowrap;
+
+    &:hover {
+      background: var(--indigo3) !important;
+    }
+  }
+
+  &__step-detail,
+  &__step-warning {
+    line-height: 18px;
+    word-break: break-word;
+  }
+
+  &__step-warning {
+    margin-top: 2px;
+  }
+
+  &__step-detail {
+    color: var(--text-placeholder);
+
+    &.is-failed {
+      color: var(--editor-text-danger, var(--text-danger));
+    }
+  }
+
+  &__step-warning {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 6px;
+    color: var(--text-warning);
+
+    svg {
+      flex-shrink: 0;
+    }
+  }
+
+  &__step-fix {
+    flex-basis: 100%;
+    margin: 2px 0 4px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    color: var(--text-default);
+    background: var(--surfaces-surface-02);
+  }
+
+  &__changes {
+    max-width: 640px;
+    display: grid;
+    grid-template-columns: minmax(120px, max-content) minmax(0, 1fr);
+    gap: 2px 16px;
+    margin: 0 0 8px;
+    font-size: 12px;
+
+    dt {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-weight: 400;
+      color: var(--text-default);
+    }
+
+    dd {
+      margin: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--text-placeholder);
+    }
+  }
+
+  &__change-after {
+    color: var(--text-default);
+  }
+
+  &__muted-note {
+    margin: 0 0 12px;
+    font-size: 12px;
+    color: var(--text-placeholder);
+  }
 }
 
 @container (max-width: 560px) {

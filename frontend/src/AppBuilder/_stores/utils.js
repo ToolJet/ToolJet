@@ -11,8 +11,11 @@ var _ = require('lodash');
 
 const resetters = [];
 
-export function debounce(func) {
+// `onDelay(args, wait)` is told when a call waits, and `onDrop(args)` when a newer call within the wait replaces it.
+// `around(args, run)`, when given, makes each call: it calls `run()` and returns what the call returns.
+export function debounce(func, { onDelay, onDrop, around } = {}) {
   const timers = new Map();
+  const call = (self, args) => (around ? around(args, () => func.apply(self, args)) : func.apply(self, args));
 
   return (...args) => {
     const event = args[0] || {};
@@ -21,17 +24,22 @@ export function debounce(func) {
 
     const debounceTime = event?.event?.debounce || event?.debounce;
     if (debounceTime === undefined) {
-      return func.apply(this, args);
+      return call(this, args);
     }
 
-    clearTimeout(timers.get(eventId));
+    const pending = timers.get(eventId);
+    if (pending) {
+      clearTimeout(pending.timer);
+      onDrop?.(pending.args);
+    }
+    onDelay?.(args, Number(debounceTime));
 
     const timer = setTimeout(() => {
-      func.apply(this, args);
+      call(this, args);
       timers.delete(eventId);
     }, Number(debounceTime));
 
-    timers.set(eventId, timer);
+    timers.set(eventId, { timer, args });
   };
 }
 

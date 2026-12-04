@@ -8,6 +8,7 @@ import { any } from 'superstruct';
 import _ from 'lodash';
 import moment from 'moment';
 import { componentSource } from '@/AppBuilder/_stores/utils/logSource';
+import { createTraceActions } from '@/AppBuilder/_stores/utils/traceActions';
 
 const initialState = {
   logs: [],
@@ -18,6 +19,8 @@ const initialState = {
 export const createDebuggerSlice = (set, get) => ({
   debugger: {
     ...initialState,
+    // Traces: one entry per click, page load or other trigger, listing its steps (utils/trace.ts).
+    ...createTraceActions(set, get),
 
     clear: () => {
       set(
