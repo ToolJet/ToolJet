@@ -147,7 +147,7 @@ const ReleaseVersionButton = function DeployVersionButton({ version = null, vari
             </ul>
           )}
           <p className="tw-text-[var(--text-placeholder)]">
-            See them in the Debugger&apos;s Tests tab.
+            See them in the Tests tab of the bottom panel.
             {testsBlock?.overridable && ' Publish anyway is recorded with your name.'}
           </p>
         </div>
