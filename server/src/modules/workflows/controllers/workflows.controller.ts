@@ -1,4 +1,14 @@
-import { Controller, Post, Get, Param, ParseUUIDPipe, UseGuards, Body, NotImplementedException } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Query,
+  UseGuards,
+  Body,
+  NotImplementedException,
+} from '@nestjs/common';
 import { User } from '@modules/app/decorators/user.decorator';
 import { JwtAuthGuard } from '@modules/session/guards/jwt-auth.guard';
 import { WorkflowCountGuard } from '@modules/licensing/guards/workflowcount.guard';
@@ -9,6 +19,7 @@ import { MODULES } from '@modules/app/constants/modules';
 import { InitFeature } from '@modules/app/decorators/init-feature.decorator';
 import { FEATURE_KEY } from '@modules/workflows/constants';
 import { WorkflowConsumersResponseDto } from '@modules/workflows/dto/workflow-consumers-response.dto';
+import { AgentModelsQueryDto, AgentModelsResponseDto } from '@modules/workflows/dto/agent-models.dto';
 
 @InitModule(MODULES.WORKFLOWS)
 @Controller('workflows')
@@ -24,6 +35,17 @@ export class WorkflowsController implements IWorkflowsController {
   @UseGuards(JwtAuthGuard)
   @Get(':id/consumers')
   async consumers(@User() user, @Param('id', ParseUUIDPipe) id: string): Promise<WorkflowConsumersResponseDto> {
+    throw new NotImplementedException();
+  }
+
+  @InitFeature(FEATURE_KEY.LIST_AGENT_MODELS)
+  @UseGuards(JwtAuthGuard)
+  @Get(':id/agent-models')
+  async agentModels(
+    @User() user,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: AgentModelsQueryDto
+  ): Promise<AgentModelsResponseDto> {
     throw new NotImplementedException();
   }
 }

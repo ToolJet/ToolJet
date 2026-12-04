@@ -12,6 +12,7 @@ export const appsService = {
   setSlug,
   getAll,
   getWorkflowConsumers,
+  getAgentModels,
   getAllAddableApps,
   createApp,
   cloneApp,
@@ -115,6 +116,15 @@ function createApp(body = {}) {
     default:
       return fetch(`${config.apiUrl}/apps`, requestOptions).then(handleResponse);
   }
+}
+
+function getAgentModels(workflowId, dataSourceId, environmentId) {
+  const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
+  const query = queryString.stringify({ dataSourceId, environmentId });
+  return fetch(
+    appendBranchParam(`${config.apiUrl}/workflows/${workflowId}/agent-models?${query}`),
+    requestOptions
+  ).then(handleResponse);
 }
 
 function getWorkflowConsumers(workflowId) {
