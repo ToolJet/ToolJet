@@ -56,6 +56,14 @@ describe('DataSourcesUtilService.fetchOAuthToken', () => {
           res.writeHead(307, { Location: '/stolen' });
           return res.end();
         }
+        if (req.url === '/invalid-grant') {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({ error: 'invalid_grant', error_description: 'internal-detail' }));
+        }
+        if (req.url === '/internal-page') {
+          res.writeHead(500, { 'Content-Type': 'text/html' });
+          return res.end('<html>internal-detail</html>');
+        }
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ access_token: 'access', refresh_token: 'refresh' }));
       });
@@ -118,6 +126,21 @@ describe('DataSourcesUtilService.fetchOAuthToken', () => {
       false,
       { kind } as never
     );
+
+  it('keeps a standard OAuth error code and drops the rest of the token endpoint body', async () => {
+    const error = await fetchToken('/invalid-grant').catch((err) => err);
+
+    expect(error).toBeInstanceOf(BadRequestException);
+    expect(JSON.parse(error.message)).toEqual({ error: 'invalid_grant', status_code: 400 });
+  });
+
+  it('returns a fixed error, not the token endpoint body, for a non-OAuth failure', async () => {
+    const error = await fetchToken('/internal-page').catch((err) => err);
+
+    expect(error).toBeInstanceOf(BadRequestException);
+    expect(JSON.parse(error.message)).toEqual({ error: 'token_request_failed', status_code: 500 });
+    expect(error.message).not.toContain('internal-detail');
+  });
 
   it('rejects tooljet_app on an unmanaged kind and never calls the token endpoint', async () => {
     process.env.ARBITRARY_ENV_PROBE = 'super-secret-db-password';
