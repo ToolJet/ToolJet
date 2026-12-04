@@ -205,7 +205,7 @@
             "notificationDuration": "مدة الإشعار (ث)",
             "events": "الأحداث",
             "transformation": {
-                "transformationToolTip": "يمكن تفعيل التحويلات على الاستعلامات لتحويل نتائجها. يتيح لك ToolJet تحويل نتائج الاستعلام باستخدام لغتي البرمجة JavaScript وPython",
+                "transformationToolTip": "يمكن تفعيل التحويلات على الاستعلامات لتحويل نتائجها. يتيح لك ToolJet تحويل نتائج الاستعلام باستخدام لغتي البرمجة JavaScript و Python",
                 "transformations": "التحويلات"
             }
         },
