@@ -16,6 +16,9 @@ export interface DataQueryExecutionOptions {
   signal?: AbortSignal;
   /** The largest response the plugin should read (workflow queries, R11); HTTP plugins honour it. */
   maxResponseBytes?: number;
+  // EE query response cache. refresh: skip lookup and replace this run's entry (editor Preview).
+  // clearAll (with refresh): first invalidate every cached variant of the query (run refresh).
+  responseCache?: { refresh?: boolean; clearAll?: boolean };
 }
 
 export interface IDataQueriesUtilService {
