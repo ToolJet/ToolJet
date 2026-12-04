@@ -21,6 +21,12 @@ describe('libraryTemplateState', () => {
 });
 
 describe('mergeLibraryInputs', () => {
+  // Stored before the server checked the shape (QA S7): a non-list must not white-screen the editor.
+  it('treats inputs that are not a list as none declared', () => {
+    expect(mergeLibraryInputs({ a: 1 }, { a: 2 })).toEqual({});
+    expect(mergeLibraryInputs('a', {})).toEqual({});
+    expect(mergeLibraryInputs([null, { name: 'x', defaultValue: '1' }], {})).toEqual({ x: '1' });
+  });
   it('uses inputs, falls back to defaults, drops undeclared keys', () => {
     expect(
       mergeLibraryInputs(

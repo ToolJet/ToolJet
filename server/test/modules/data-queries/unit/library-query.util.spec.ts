@@ -44,6 +44,16 @@ describe('library-query.util', () => {
       expect(variableMap['{{globals.currentUser.email}}']).toBeUndefined();
     });
 
+    it('resolves globals.currentUser in an input default when no value is supplied', () => {
+      const { input, variableMap } = buildLibraryVariableMap(
+        { url: '/x?u={{input.u}}', inputs: [{ name: 'u', defaultValue: '{{globals.currentUser.email}}' }] },
+        {},
+        { currentUser: { id: 'u1', email: 'a@b.c' } }
+      );
+      expect(input).toEqual({ u: 'a@b.c' });
+      expect(variableMap['{{input.u}}']).toBe('a@b.c');
+    });
+
     it('resolves {{input.x}} from supplied input values', () => {
       const { variableMap } = buildLibraryVariableMap(
         { query: 'select * from c where id = {{input.id}}', inputs: [{ name: 'id', defaultValue: '1' }] },

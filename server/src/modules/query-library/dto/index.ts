@@ -15,6 +15,7 @@ import {
 import { LibraryQuery } from '@entities/library_query.entity';
 import { LibraryQueryFolder } from '@entities/library_query_folder.entity';
 import { DataSource } from '@entities/data_source.entity';
+import { validLibraryInputs } from '@modules/data-queries/library/library-query.util';
 
 // One library query's options as JSON text. Every saved version keeps a copy, so a draft cannot grow without bound.
 export const LIBRARY_OPTIONS_MAX_LENGTH = 1_000_000;
@@ -22,8 +23,23 @@ export const MaxJsonLength = (max: number) =>
   ValidateBy({
     name: 'maxJsonLength',
     validator: {
-      validate: (value: unknown) => JSON.stringify(value ?? null).length <= max,
+      validate: (value: unknown) => {
+        try {
+          return JSON.stringify(value ?? null).length <= max;
+        } catch {
+          return false; // too deep to serialize
+        }
+      },
       defaultMessage: () => `$property must be at most ${max} characters as JSON`,
+    },
+  });
+
+export const LibraryInputs = () =>
+  ValidateBy({
+    name: 'libraryInputs',
+    validator: {
+      validate: validLibraryInputs,
+      defaultMessage: () => 'options.inputs must be a list of inputs, each with a text name',
     },
   });
 
@@ -49,6 +65,7 @@ export class CreateLibraryQueryDto extends LibraryFolderDto {
   dataSourceId: string | null;
   @IsObject()
   @MaxJsonLength(LIBRARY_OPTIONS_MAX_LENGTH)
+  @LibraryInputs()
   options: Record<string, unknown>;
   @IsOptional()
   @IsUUID()

@@ -43,7 +43,7 @@ const cases = [
   ['updateDraft', 'patch', 'queries/q1/drafts/d1', ['q1', 'd1', { options: {} }], { options: {} }],
   ['createDraft', 'post', 'queries/q1/drafts', ['q1', { fromVersionId: 'lv1' }], { fromVersionId: 'lv1' }],
   ['deleteDraft', 'delete', 'queries/q1/drafts/d1', ['q1', 'd1']],
-  ['promote', 'post', 'queries/q1/versions/lv1/promote', ['q1', 'lv1']],
+  ['promote', 'post', 'queries/q1/versions/lv1/promote', ['q1', 'lv1', 'env1'], { currentEnvironmentId: 'env1' }],
   ['release', 'post', 'queries/q1/versions/lv1/release', ['q1', 'lv1']],
   ['deleteVersion', 'delete', 'queries/q1/versions/lv1', ['q1', 'lv1']],
   ['listFolders', 'get', 'folders', []],

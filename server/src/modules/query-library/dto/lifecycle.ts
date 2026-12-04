@@ -1,7 +1,7 @@
 import { Exclude, Expose, Type, plainToInstance } from 'class-transformer';
 import { LibraryVersionView, LibraryQueryVersionsView } from '@modules/data-queries/library/library-lifecycle.util';
 import { IsString, IsNotEmpty, MaxLength, Matches, IsUUID, IsObject, ValidateIf } from 'class-validator';
-import { LIBRARY_OPTIONS_MAX_LENGTH, MaxJsonLength } from './index';
+import { LIBRARY_OPTIONS_MAX_LENGTH, LibraryInputs, MaxJsonLength } from './index';
 
 export class SaveLibraryDraftDto {
   @IsString()
@@ -14,6 +14,12 @@ export class SaveLibraryDraftDto {
   @IsString()
   @MaxLength(500)
   description?: string;
+}
+// Compare-and-set, like app promote: the environment the client saw the version in. A repeat click or a stale tab
+// then gets a 409 instead of moving the version a second step.
+export class PromoteLibraryVersionDto {
+  @IsUUID()
+  currentEnvironmentId: string;
 }
 export class CreateLibraryDraftDto {
   @IsString()
@@ -38,6 +44,7 @@ export class UpdateLibraryDraftDto {
   @ValidateIf((_object, value) => value !== undefined)
   @IsObject()
   @MaxJsonLength(LIBRARY_OPTIONS_MAX_LENGTH)
+  @LibraryInputs()
   options?: Record<string, unknown>;
 }
 

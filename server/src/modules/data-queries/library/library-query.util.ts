@@ -11,6 +11,19 @@ import { LibraryQueryVersion } from '@entities/library_query_version.entity';
 import { EntityManager } from 'typeorm';
 
 export const LIBRARY_KIND = 'library';
+
+// `inputs`, when present, is a list of { name, defaultValue } with a text name (empty while being typed). The editor
+// and every run path read it so; another shape white-screens the library page.
+export const validLibraryInputs = (options: unknown): boolean => {
+  const inputs = (options as { inputs?: unknown } | null)?.inputs;
+  return (
+    inputs === undefined ||
+    (Array.isArray(inputs) &&
+      inputs.every(
+        (input) => input && typeof input === 'object' && !Array.isArray(input) && typeof input.name === 'string'
+      ))
+  );
+};
 export const LIBRARY_QUERY_IS_CLIENT_SIDE = 'LIBRARY_QUERY_IS_CLIENT_SIDE';
 export const CLIENT_SIDE_LIBRARY_KINDS: readonly string[] = ['runjs'];
 export const UNSUPPORTED_LIBRARY_KINDS: readonly string[] = ['runpy', 'workflows', 'library'];
@@ -357,17 +370,18 @@ export function buildLibraryVariableMap(
         resolved[name] = raw[name] = supplied[name];
         continue;
       }
-      const value = resolveLibraryDefault(defaultValue, (code, template) => evaluate(code, {}, template));
+      const value = resolveLibraryDefault(defaultValue, (code, template) => evaluate(code, { globals }, template));
       raw[name] = value;
       resolved[name] = typeof value === 'string' && resolveServerText ? resolveServerText(value) : value;
     }
     return { resolved, raw };
   };
 
+  // Defaults see `globals` too (not `input`: defaults don't reference each other).
+  const globals = { currentUser: currentUser ?? {} };
   try {
     const { resolved: input, raw: rawInput } = resolveDeclared(options?.inputs, values?.inputs);
 
-    const globals = { currentUser: currentUser ?? {} };
     // The transformation runs in the browser, so its {{ }} are never resolved here (like inputs).
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { inputs: _i, transformation: _t, ...queryOptions } = options ?? {};

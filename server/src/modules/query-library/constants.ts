@@ -8,11 +8,16 @@ export enum FEATURE_KEY {
   CREATE_FOLDER = 'create-folder',
   RENAME_FOLDER = 'rename-folder',
   DELETE_FOLDER = 'delete-folder',
+  RUN = 'run',
 }
 export const LIBRARY_QUERY_AUDIT_KEYS = {
   CREATE: 'LIBRARY_QUERY_CREATE',
   UPDATE: 'LIBRARY_QUERY_UPDATE',
   DELETE: 'LIBRARY_QUERY_DELETE',
+  RUN: 'LIBRARY_QUERY_RUN',
+  FOLDER_CREATE: 'LIBRARY_QUERY_FOLDER_CREATE',
+  FOLDER_RENAME: 'LIBRARY_QUERY_FOLDER_RENAME',
+  FOLDER_DELETE: 'LIBRARY_QUERY_FOLDER_DELETE',
 } as const;
 // Audit log action types for library query versions and drafts, set by the lifecycle routes.
 export const LIBRARY_QUERY_VERSION_AUDIT_KEYS = {

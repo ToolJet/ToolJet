@@ -55,7 +55,8 @@ function resolveDefault(defaultValue, resolveTemplate) {
 // A library query's input values: a supplied value wins over the declared default, per declared name.
 export function mergeLibraryInputs(definitions = [], inputs = {}, resolveTemplate = (value) => value) {
   const safeInputs = inputs ?? {};
-  return (definitions ?? []).reduce((acc, { name, defaultValue } = {}) => {
+  return (Array.isArray(definitions) ? definitions : []).reduce((acc, definition) => {
+    const { name, defaultValue } = definition ?? {};
     if (!name) return acc;
     // Own properties only: a declared name like `constructor` must not pick up Object.prototype members.
     acc[name] =

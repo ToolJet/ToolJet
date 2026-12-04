@@ -12,7 +12,15 @@ import { LibraryQueryFolder } from '@entities/library_query_folder.entity';
 import { InternalTable } from '@entities/internal_table.entity';
 import { DataSourceScopes } from '@modules/data-sources/constants';
 import { tableNamesInSqlQuery } from '@helpers/tooljet_db.helper';
-import { assertSupportedLibraryKind, isLibraryUuid, parseLibraryReference } from './library-query.util';
+import {
+  assertSupportedLibraryKind,
+  consumerOptionUuidSql,
+  isLibraryUuid,
+  LIBRARY_KIND,
+  parseLibraryReference,
+  validLibraryInputs,
+  versionHasLibraryQueries,
+} from './library-query.util';
 
 export type LibraryExportSnapshot = { kind: string; dataSourceId: string | null; options: Record<string, unknown> };
 export type LibraryExportDraft = LibraryExportSnapshot & {
@@ -83,7 +91,8 @@ export function assertLibraryExport(queries: LibraryExportQuery[]): void {
         typeof snapshot.kind !== 'string' ||
         !snapshot.options ||
         typeof snapshot.options !== 'object' ||
-        Array.isArray(snapshot.options)
+        Array.isArray(snapshot.options) ||
+        !validLibraryInputs(snapshot.options)
       )
         invalid();
       assertSupportedLibraryKind(snapshot.kind);
@@ -212,14 +221,16 @@ export const libraryDataSourceIds = (queries: LibraryExportQuery[]): string[] =>
 ];
 
 // Same places the app's own ToolJet DB queries keep table ids (AppsUtilService.findTooljetDbTables).
-export function libraryTooljetDbTableIds(queries: LibraryExportQuery[]): string[] {
+export const libraryTooljetDbTableIds = (queries: LibraryExportQuery[]): string[] =>
+  snapshotTooljetDbTableIds(snapshotsOf(queries));
+function snapshotTooljetDbTableIds(snapshots: LibraryExportSnapshot[]): string[] {
   const ids = new Set<string>();
   const add = (value: unknown) => {
     if (typeof value === 'string' && value) ids.add(value);
   };
   type Field = { table?: unknown } | undefined;
   type Join = { table?: unknown; conditions?: { conditionsList?: { leftField?: Field; rightField?: Field }[] } };
-  for (const { kind, options } of snapshotsOf(queries)) {
+  for (const { kind, options } of snapshots) {
     if (kind !== 'tooljetdb') continue;
     add(options.table_id);
     if (options.operation !== 'join_tables') continue;
@@ -237,11 +248,50 @@ export function libraryTooljetDbTableIds(queries: LibraryExportQuery[]): string[
 }
 
 // Tables SQL-mode ToolJet DB snapshots name in their SQL text (they carry no table id).
-export const libraryTooljetDbTableNames = (queries: LibraryExportQuery[]): string[] => [
-  ...new Set(
-    snapshotsOf(queries).flatMap(({ kind, options }) => (kind === 'tooljetdb' ? tableNamesInSqlQuery(options) : []))
-  ),
+export const libraryTooljetDbTableNames = (queries: LibraryExportQuery[]): string[] =>
+  snapshotTooljetDbTableNames(snapshotsOf(queries));
+const snapshotTooljetDbTableNames = (snapshots: LibraryExportSnapshot[]): string[] => [
+  ...new Set(snapshots.flatMap(({ kind, options }) => (kind === 'tooljetdb' ? tableNamesInSqlQuery(options) : []))),
 ];
+
+// The live ToolJet DB tables (ids) these snapshots use; SQL-mode names are resolved in the workspace.
+export async function liveLibraryTooljetDbTableIds(
+  manager: EntityManager,
+  organizationId: string,
+  snapshots: LibraryExportSnapshot[]
+): Promise<string[]> {
+  const ids = snapshotTooljetDbTableIds(snapshots).filter(isLibraryUuid);
+  const names = snapshotTooljetDbTableNames(snapshots);
+  const clauses = [
+    ...(ids.length ? [{ organizationId, id: In(ids) }] : []),
+    ...(names.length ? [{ organizationId, tableName: In(names) }] : []),
+  ];
+  if (!clauses.length) return [];
+  const tables = await manager.find(InternalTable, { where: clauses, select: ['id'] });
+  return [...new Set(tables.map(({ id }) => id))];
+}
+
+// The live ToolJet DB tables of the saved library versions an app, module or workflow version pins. Promote counts
+// them with the version's own tables, so a pinned library query never reaches an environment its table isn't in.
+// Draft pins can't be promoted (libraryPromoteBlock), so only saved versions are read.
+export async function libraryPinnedTooljetDbTableIds(
+  manager: EntityManager,
+  versionId: string,
+  organizationId: string
+): Promise<string[]> {
+  if (!(await versionHasLibraryQueries(manager, versionId))) return [];
+  const snapshots: LibraryExportSnapshot[] = await manager.query(
+    `SELECT lv.kind, lv.data_source_id AS "dataSourceId", lv.options
+       FROM data_queries dq
+       JOIN data_sources ds ON ds.id = dq.data_source_id AND ds.kind = $3
+       JOIN library_queries lq ON lq.id = ${consumerOptionUuidSql('libraryQueryId')} AND lq.organization_id = $2
+       JOIN library_query_versions lv ON lv.id = ${consumerOptionUuidSql('libraryQueryVersionId')}
+                                     AND lv.library_query_id = lq.id AND lv.deleted_at IS NULL
+      WHERE dq.app_version_id = $1 AND lv.kind = 'tooljetdb'`,
+    [versionId, organizationId, LIBRARY_KIND]
+  );
+  return snapshots.length ? liveLibraryTooljetDbTableIds(manager, organizationId, snapshots) : [];
+}
 
 // Rewrites the table ids of every ToolJet DB snapshot in place. The export carries a table under its portable id
 // (co_relation_id, minted on first export) and import maps tables by that id, so snapshots must use it too.

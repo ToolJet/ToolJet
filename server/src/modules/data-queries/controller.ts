@@ -1,4 +1,5 @@
 import { Controller, Get, Param, Body, Post, Patch, Delete, UseGuards, Put, Res, Query } from '@nestjs/common';
+import { StrictLibraryBody } from '@modules/query-library/guards/strict-library-body.guard';
 import { JwtAuthGuard } from '@modules/session/guards/jwt-auth.guard';
 import { AppScopedThrottlerGuard } from './throttler/app-scoped-throttler.guard';
 import { DataQueriesService } from './service';
@@ -102,7 +103,8 @@ export class DataQueriesController implements IDataQueriesController {
     AppFeatureAbilityGuard,
     ValidateQuerySourceGuard,
     DataSourceFeatureAbilityGuard,
-    GitSyncQueryEditGuard
+    GitSyncQueryEditGuard,
+    StrictLibraryBody(AddToLibraryDto)
   )
   @Post(':id/versions/:versionId/add-to-library')
   addToLibrary(
@@ -210,7 +212,7 @@ export class DataQueriesController implements IDataQueriesController {
   }
 
   @InitFeature(FEATURE_KEY.RUN_VIEWER)
-  @UseGuards(QueryAuthGuard, AppFeatureAbilityGuard, AppScopedThrottlerGuard)
+  @UseGuards(QueryAuthGuard, AppFeatureAbilityGuard, AppScopedThrottlerGuard, StrictLibraryBody(RunLibraryQueryDto))
   @Post(':id/run-library')
   runLibraryQuery(
     @User() user: UserEntity,

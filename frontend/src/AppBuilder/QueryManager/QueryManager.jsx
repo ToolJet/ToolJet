@@ -74,7 +74,8 @@ const QueryManager = ({ mode, darkMode, surface = 'bottom' }) => {
   const codeHinterContext = Object.fromEntries(
     Object.entries(
       isQueryLibrary
-        ? { input: resolveDefaults(selectedQuery?.options?.inputs) }
+        ? // A library query's inputs are only trusted as a list (one saved as anything else must not crash the editor).
+          { input: resolveDefaults(Array.isArray(selectedQuery?.options?.inputs) ? selectedQuery.options.inputs : []) }
         : { parameters: resolveDefaults(selectedQuery?.options?.parameters) }
     ).filter(([, value]) => !isEmpty(value))
   );

@@ -1,4 +1,5 @@
 import { Exclude, Expose, Type, plainToInstance } from 'class-transformer';
+import { LIBRARY_OPTIONS_MAX_LENGTH, LibraryInputs, MaxJsonLength } from './index';
 import {
   IsObject,
   IsOptional,
@@ -30,9 +31,11 @@ export class RunLibraryDraftDto {
   draftId?: string;
   @IsOptional()
   @IsObject()
+  @MaxJsonLength(LIBRARY_OPTIONS_MAX_LENGTH)
   inputs?: Record<string, unknown>;
   @ValidateIf((_object, value) => value !== undefined)
   @IsObject()
+  @LibraryInputs()
   options?: Record<string, unknown>;
 }
 @Exclude()

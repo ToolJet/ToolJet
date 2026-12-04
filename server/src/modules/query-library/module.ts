@@ -9,6 +9,7 @@ import { VersionRepository } from '@modules/versions/repository';
 import { DynamicModule } from '@nestjs/common';
 import { SubModule } from '@modules/app/sub-module';
 import { DataSourcesModule } from '@modules/data-sources/module';
+import { TooljetDbModule } from '@modules/tooljet-db/module';
 import { DataSourcesRepository } from '@modules/data-sources/repository';
 import { QueryLibraryService as BaseService } from './service';
 import { QueryLibraryRepository } from './repository';
@@ -59,6 +60,8 @@ export class QueryLibraryModule extends SubModule {
         await DataSourcesModule.register(configs),
         await AppEnvironmentsModule.register(configs),
         await AppPermissionsModule.register(configs),
+        // Library promote checks a ToolJet DB query's tables are in the target environment.
+        await TooljetDbModule.register(configs),
         ThrottlerModule.forRootAsync({
           imports: [ConfigModule],
           inject: [ConfigService],

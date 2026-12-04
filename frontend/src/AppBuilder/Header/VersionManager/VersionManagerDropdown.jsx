@@ -652,7 +652,7 @@ export const VersionManagerDropdownContent = ({ darkMode = false, ...props }) =>
 
       <DependencyWarningDialog
         open={inUseWarning.show}
-        title={resourceType === 'query-library' ? 'Dependent apps or modules found!' : 'Dependent apps found!'}
+        title={resourceType === 'query-library' ? 'Version in use' : 'Dependent apps found!'}
         message={
           notices?.dependencyMessage?.(inUseWarning.versionName) ||
           `Cannot delete ${inUseWarning.versionName} version of module as it is being used in one or more apps.`

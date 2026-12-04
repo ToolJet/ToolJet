@@ -1,4 +1,5 @@
 import { Transform } from 'class-transformer';
+import { LIBRARY_OPTIONS_MAX_LENGTH, MaxJsonLength } from '@modules/query-library/dto';
 import { IsUUID, IsString, IsOptional, IsObject, IsNotEmpty, IsArray, IsNumber, IsIn } from 'class-validator';
 import { sanitizeInput } from 'src/helpers/utils.helper';
 import { PartialType } from '@nestjs/mapped-types';
@@ -94,6 +95,7 @@ export class ListTablesDto {
 export class RunLibraryQueryDto {
   @IsObject()
   @IsOptional()
+  @MaxJsonLength(LIBRARY_OPTIONS_MAX_LENGTH)
   inputs?: Record<string, unknown>;
 }
 

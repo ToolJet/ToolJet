@@ -61,7 +61,12 @@ export class LibraryLifecycleService {
   async deleteDraft(user: User, query: LibraryQuery, draftId: string): Promise<void> {
     throw new NotImplementedException('Query Library is unavailable');
   }
-  async promote(user: User, query: LibraryQuery, libraryVersionId: string): Promise<LibraryVersionView> {
+  async promote(
+    user: User,
+    query: LibraryQuery,
+    libraryVersionId: string,
+    currentEnvironmentId: string
+  ): Promise<LibraryVersionView> {
     throw new NotImplementedException('Query Library is unavailable');
   }
   async release(user: User, query: LibraryQuery, libraryVersionId: string): Promise<LibraryVersionView> {

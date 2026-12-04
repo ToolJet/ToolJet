@@ -48,7 +48,9 @@ export const libraryQueryService = {
   saveDraft: (id, draftId, body, context) => request(`${draftPath(id, draftId)}/save`, 'POST', body, context),
   createDraft: (id, body, context) => request(`queries/${id}/drafts`, 'POST', body, context),
   deleteDraft: (id, draftId, context) => request(draftPath(id, draftId), 'DELETE', undefined, context),
-  promote: (id, versionId, context) => request(`${versions(id)}/${versionId}/promote`, 'POST', undefined, context),
+  // currentEnvironmentId: where the caller saw the version; the server refuses (409) if it has moved since.
+  promote: (id, versionId, currentEnvironmentId, context) =>
+    request(`${versions(id)}/${versionId}/promote`, 'POST', { currentEnvironmentId }, context),
   release: (id, versionId, context) => request(`${versions(id)}/${versionId}/release`, 'POST', undefined, context),
   deleteVersion: (id, versionId, context) => request(`${versions(id)}/${versionId}`, 'DELETE', undefined, context),
   listFolders: (context) => request('folders', 'GET', undefined, context),

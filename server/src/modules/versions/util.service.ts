@@ -1,4 +1,5 @@
 import { AppVersion, AppVersionStatus, AppVersionType } from '@entities/app_version.entity';
+import { libraryPinnedTooljetDbTableIds } from '@modules/data-queries/library/library-export.util';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { InternalTable } from '@entities/internal_table.entity';
 import { InternalTableRelation } from '@entities/internal_table_relation.entity';
@@ -965,9 +966,11 @@ export class VersionUtilService implements IVersionUtilService {
     manager: EntityManager
   ): Promise<{ resolved: Map<string, string> | null; offenders: InternalTable[] }> {
     const tables = await this.appsUtilService.findTooljetDbTables(appId, versionId);
-    if (!tables.length) return { resolved: null, offenders: [] };
+    // Pinned library queries run in the target environment too: their tables must be there as well.
+    const libraryTableIds = await libraryPinnedTooljetDbTableIds(manager, versionId, organizationId);
+    const tableIds = [...new Set([...tables.map((t) => t.table_id), ...libraryTableIds])];
+    if (!tableIds.length) return { resolved: null, offenders: [] };
 
-    const tableIds = tables.map((t) => t.table_id);
     const resolved = await this.relationResolverService.resolve(organizationId, tableIds, targetEnvironmentId, manager);
     const offenderIds = tableIds.filter((id) => !resolved.has(id));
     const offenders = offenderIds.length ? await manager.find(InternalTable, { where: { id: In(offenderIds) } }) : [];
