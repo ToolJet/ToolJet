@@ -1,0 +1,30 @@
+import { SavedTool } from './types';
+
+// base64 on purpose: ToolJet's {{ }} resolution walks every string in query options and must not touch server text.
+export function encodeSavedTool(tool: SavedTool): string {
+  const { name, title, description, inputSchema, savedAt } = tool;
+  const ordered = {
+    name,
+    ...(title ? { title } : {}),
+    ...(description !== undefined ? { description } : {}),
+    inputSchema,
+    savedAt,
+  };
+  return Buffer.from(JSON.stringify(ordered), 'utf8').toString('base64');
+}
+
+export function decodeSavedTool(value: unknown): SavedTool | undefined {
+  if (typeof value !== 'string' || value === '' || !/^[A-Za-z0-9+/]+={0,2}$/.test(value)) return undefined;
+  try {
+    const tool = JSON.parse(Buffer.from(value, 'base64').toString('utf8'));
+    const isTool =
+      tool &&
+      typeof tool.name === 'string' &&
+      tool.inputSchema !== null &&
+      typeof tool.inputSchema === 'object' &&
+      !Array.isArray(tool.inputSchema);
+    return isTool ? (tool as SavedTool) : undefined;
+  } catch {
+    return undefined;
+  }
+}

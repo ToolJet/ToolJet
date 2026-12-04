@@ -13,5 +13,5 @@ export type SavedTool = {
   inputSchema: JsonSchema;
   savedAt: string;
 };
-export type QueryOptions = { tool?: SavedTool; arguments?: Record<string, unknown> };
+export type QueryOptions = { savedTool?: string; arguments?: Record<string, unknown> };
 export type ListedTool = { name: string; title?: string; description: string; inputSchema: JsonSchema };

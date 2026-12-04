@@ -1,0 +1,45 @@
+.mcp-query-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+
+  &__row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  &__picker {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+
+  &__description,
+  &__help {
+    margin: 0;
+    color: var(--text-placeholder);
+    font-size: 12px;
+  }
+
+  &__required {
+    color: var(--editor-text-danger, var(--text-danger));
+  }
+
+  &__error {
+    color: var(--editor-text-danger, var(--text-danger));
+    font-size: 12px;
+  }
+
+  &__refresh {
+    white-space: nowrap;
+  }
+
+  &__notice {
+    font-size: 12px;
+
+    &--warning {
+      color: var(--text-warning);
+    }
+  }
+}
