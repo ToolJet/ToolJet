@@ -174,14 +174,6 @@ class BaseManageGranularAccess extends React.Component {
 
   getEnvironmentOptions = () => getEnvironmentOptions(this.state.environments);
 
-  // Free plans run Production only, so the environment column says nothing; an expired licence keeps it
-  // and greys the environments it no longer covers.
-  hidesEnvironmentColumn = () => {
-    const { featureAccess } = this.props;
-    if (!featureAccess || Object.keys(featureAccess).length === 0) return false;
-    return !isMultiEnvLicensed(featureAccess) && featureAccess.licenseStatus?.isExpired !== true;
-  };
-
   fetchAppsCanBeAdded = () => {
     // Addable apps need custom groups (the endpoint 451s without them) and only feed the add-permission modal
     if (this.props.isBasicPlan || !this.props.isFeatureEnabled || this.isGroupAdminReadOnly()) {
@@ -631,6 +623,7 @@ class BaseManageGranularAccess extends React.Component {
             openEditPermissionModal={this.openEditPermissionModal}
             isEditable={isEditable}
             environmentOptions={this.getEnvironmentOptions()}
+            hideUnavailableEnvironments={!isMultiEnvLicensed(this.props.featureAccess)}
             key={permissions.id}
           />
         );
@@ -1157,10 +1150,9 @@ class BaseManageGranularAccess extends React.Component {
           : '';
     const isBasicPlan = this.props.isBasicPlan;
     const disableEditUpdate = currentGroupPermission.name == 'end-user' || isBasicPlan;
-    const hidesEnvironmentColumn = this.hidesEnvironmentColumn();
 
     return (
-      <div className={hidesEnvironmentColumn ? 'hide-environment-column' : undefined}>
+      <div>
         <ConfirmDialog
           show={deleteConfirmationModal}
           message={'This permission will be permanently deleted. Do you want to continue?'}
@@ -1296,11 +1288,9 @@ class BaseManageGranularAccess extends React.Component {
               <p data-cy="permissions-header" className="tj-text-xsm">
                 {'Permission'}
               </p>
-              {!hidesEnvironmentColumn && (
-                <p data-cy="environment-header" className="tj-text-xsm">
-                  {'Environment'}
-                </p>
-              )}
+              <p data-cy="environment-header" className="tj-text-xsm">
+                {'Environment'}
+              </p>
               <p data-cy="resource-header" className="tj-text-xsm">
                 {'Resource'}
               </p>

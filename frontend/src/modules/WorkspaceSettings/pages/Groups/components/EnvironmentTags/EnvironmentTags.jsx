@@ -17,7 +17,8 @@ export const hasOnlyDisabledEnvironments = (appsPermissions, environmentOptions)
   return granted.length > 0 && !granted.some((env) => environmentOptions.some((option) => option.value === env.key));
 };
 
-function EnvironmentTags({ permissions, isAll = false, resourceType = 'app', environmentOptions }) {
+// hideUnavailable: no multi-env licence (free or expired) lists only the environments it offers, no warnings.
+function EnvironmentTags({ permissions, isAll = false, resourceType = 'app', environmentOptions, hideUnavailable }) {
   const appsPermissions = permissions?.appsGroupPermissions;
 
   if (!appsPermissions) {
@@ -28,7 +29,10 @@ function EnvironmentTags({ permissions, isAll = false, resourceType = 'app', env
     );
   }
 
-  const activeEnvironments = ENVIRONMENT_CONFIG.filter((env) => appsPermissions[env.key] === true);
+  const isOffered = (env) => !environmentOptions || environmentOptions.some((option) => option.value === env.key);
+  const activeEnvironments = ENVIRONMENT_CONFIG.filter(
+    (env) => appsPermissions[env.key] === true && (!hideUnavailable || isOffered(env))
+  );
 
   if (activeEnvironments.length === 0) {
     return (
@@ -41,7 +45,7 @@ function EnvironmentTags({ permissions, isAll = false, resourceType = 'app', env
   return (
     <div className="environment-tags-container" data-cy="environment-tags">
       {activeEnvironments.map((env) =>
-        !environmentOptions || environmentOptions.some((option) => option.value === env.key) ? (
+        isOffered(env) ? (
           <div key={env.key} className="environment-tag" data-cy={env.dataCy}>
             <span className="environment-tag-label">{env.label}</span>
           </div>

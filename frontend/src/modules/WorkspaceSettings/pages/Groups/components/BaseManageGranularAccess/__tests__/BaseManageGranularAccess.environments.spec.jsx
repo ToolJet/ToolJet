@@ -75,21 +75,24 @@ describe('BaseManageGranularAccess environments', () => {
     expect(screen.getByTestId('environment-header')).toBeInTheDocument();
   });
 
-  test('hides the environment column on the free plan', async () => {
+  test.each([
+    ['free', FREE],
+    ['expired', EXPIRED],
+  ])('%s plan lists only Production and Released app', async (_, featureAccess) => {
     serveEnvironments({ development: false, staging: false });
-    const { container } = mount(FREE);
-    await screen.findByTestId('apps-granular-access');
-    expect(screen.queryByTestId('environment-header')).not.toBeInTheDocument();
-    expect(container.querySelector('.hide-environment-column')).toBeInTheDocument();
+    mount(featureAccess);
+    await screen.findByTestId('env-tag-prod');
+    expect(screen.getByTestId('environment-header')).toBeInTheDocument();
+    expect(screen.getByTestId('env-tag-released')).toBeInTheDocument();
+    expect(screen.queryByTestId('env-tag-dev')).not.toBeInTheDocument();
   });
 
-  test('greys out a permission for a disabled environment, with a tooltip', async () => {
+  test('licensed: greys out a permission for a disabled environment, with a tooltip', async () => {
     const user = userEvent.setup();
     serveEnvironments({ development: false, staging: false });
-    mount(EXPIRED);
+    mount(LICENSED);
 
     const devTag = await screen.findByTestId('env-tag-dev');
-    await screen.findByTestId('environment-header');
     expect(devTag).toHaveClass('environment-tag-disabled');
     expect(screen.getByTestId('env-tag-prod')).not.toHaveClass('environment-tag-disabled');
 

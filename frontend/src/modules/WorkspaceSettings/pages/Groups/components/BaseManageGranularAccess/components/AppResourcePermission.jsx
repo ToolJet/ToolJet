@@ -15,6 +15,7 @@ function AppResourcePermissions({
   openEditPermissionModal,
   isEditable,
   environmentOptions,
+  hideUnavailableEnvironments,
 }) {
   const [onHover, setHover] = useState(false);
   const [notClickable, setNotClickable] = useState(false);
@@ -165,7 +166,12 @@ function AppResourcePermissions({
         </div>
       </div>
       <div className="environment-column">
-        <EnvironmentTags permissions={permissions} isAll={permissions.isAll} environmentOptions={environmentOptions} />
+        <EnvironmentTags
+          permissions={permissions}
+          isAll={permissions.isAll}
+          environmentOptions={environmentOptions}
+          hideUnavailable={hideUnavailableEnvironments}
+        />
       </div>
       <div>
         <GroupChipTD groups={apps} />
