@@ -927,6 +927,7 @@
             "data-sources/databricks",
             "data-sources/dynamodb",
             "data-sources/elasticsearch",
+            "data-sources/fujitsupostgres",
             {
               "type": "category",
               "label": "Google Cloud Storage",
