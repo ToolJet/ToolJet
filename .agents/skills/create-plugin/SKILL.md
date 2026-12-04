@@ -5,19 +5,30 @@ description: >-
   integration, or data source) under marketplace/plugins/ from an OpenAPI spec, Postman
   collection, npm package, database driver, or API docs. Use when asked to create, build,
   generate, scaffold, add, update, check, or validate a marketplace plugin, connector, or
-  data source. Not for built-in connectors in plugins/packages/.
+  data source. Also covers a PostgreSQL-compatible database (a PostgreSQL distribution or fork
+  such as Fujitsu Enterprise Postgres), which becomes a built-in connector in plugins/packages/
+  extending the PostgreSQL connector. Not for other built-in connectors in plugins/packages/.
 ---
 
 # Build a marketplace plugin
 
 Output under `marketplace/plugins/<id>/`: connection form (`manifest.json`), query form
 (`operations.json`), `QueryService` (`index.ts`). The repo validator is the gate, not this
-document. Built-in connectors (`plugins/packages/`) are out of scope; if asked, stop and say so.
+document. Built-in connectors (`plugins/packages/`) are out of scope, except a
+PostgreSQL-compatible database (step 0). For any other built-in connector, stop and say so.
 
 Read `marketplace/AGENTS.md` first; it owns the codebase facts (layout, registry, build, OAuth
 widget, `customTesting`, `@spec/` hosting).
 
 Validate-only: run step 5, report with `references/verify.md` section 6; fix nothing unless asked.
+
+## 0. Route
+
+If the target speaks the PostgreSQL wire protocol and dialect (a PostgreSQL distribution, fork or
+managed variant), don't build a marketplace plugin. Follow `references/postgres-compatible.md`
+instead and skip steps 1 to 6 below. A marketplace plugin can't reuse the PostgreSQL service, and
+its GUI-mode pickers would be refused by `WhitelistPluginGuard`; the reference explains both. Ask
+the user only if it's unclear whether the database is wire-compatible.
 
 ## 1. Intake
 
@@ -134,3 +145,7 @@ Commit and open PRs with the repo's `commit` and `create-pr` skills. Commit `plu
 | Hand-written operations for an OpenAPI source       | Use `react-component-api-endpoint` with `@spec/`                      |
 | Retrying a Postman share URL that returns HTML      | Ask the user to export the collection file                            |
 | Adding jest tests as a gate                         | Plugin tests are not wired up; verify with build + validator          |
+| Marketplace plugin for a PostgreSQL-compatible DB   | Built-in connector extending PostgreSQL: `references/postgres-compatible.md` |
+| Hand-writing forms for a SQL database               | Copy the closest built-in SQL connector's `manifest.json`/`operations.json`; existing widgets render them |
+| A single-line SQL box (codehinter without `editorType`) | Set `"editorType": "multiline"` (and `"mode": "sql"`), as `spanner` and `postgresql` do |
+| Claiming SSL, SSH or dynamic params work because the form shows them | Test each against the real database; matrix in `references/postgres-compatible.md` section 5 |

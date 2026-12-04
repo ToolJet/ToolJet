@@ -1,11 +1,11 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import Modal from 'react-bootstrap/Modal';
 import { capitalize } from 'lodash';
 import { useTranslation } from 'react-i18next';
 import { ButtonSolid } from '@/_ui/AppButton/AppButton';
 import { gitSyncService, authenticationService, tooljetDatabaseService, appVersionService } from '@/_services';
 import { getPrivateRoute } from '@/_helpers/routes';
-import { missingTablesFrom, promoteErrorMessage, promoteTablesOneUp } from './missingTables';
+import { missingTablesFrom, promoteErrorMessage, promoteTablesOneUp, tableCycles, formatList } from './missingTables';
 import { toast } from 'react-hot-toast';
 import ArrowRight from '@/_ui/Icon/solidIcons/ArrowRight';
 import '@/_styles/versions.scss';
@@ -22,6 +22,7 @@ const PromoteConfirmationModal = React.memo(({ data, onClose, editingVersion }) 
   const { moduleId } = useModuleContext();
   const [promotingEnvironment, setPromotingEnvironment] = useState(false);
   const [missingTables, setMissingTables] = useState(null);
+  const cycles = useMemo(() => tableCycles(missingTables ?? []), [missingTables]);
   const [tablePromoteError, setTablePromoteError] = useState(null);
   // Tables this dialog already promoted, so a failed app step says they are in the target without the app.
   const [promotedTables, setPromotedTables] = useState(null);
@@ -308,6 +309,11 @@ const PromoteConfirmationModal = React.memo(({ data, onClose, editingVersion }) 
                 Open ToolJet Database
               </a>
             </div>
+            {cycles.map((names) => (
+              <div className="promote-missing-tables__error" data-cy="promote-table-cycle" key={names.join()}>
+                {formatList(names)} reference each other, so they can&apos;t be promoted in any order.
+              </div>
+            ))}
             {tablePromoteError && (
               <div className="promote-missing-tables__error" data-cy="promote-table-error">
                 Couldn&apos;t promote {tablePromoteError.name}: {tablePromoteError.reason}
@@ -368,7 +374,7 @@ const PromoteConfirmationModal = React.memo(({ data, onClose, editingVersion }) 
           variant="primary"
           onClick={missingTables?.length ? handlePromoteTablesAndApp : handleConfirm}
           isLoading={promotingEnvironment}
-          disabled={scanLocked || promoteLocked}
+          disabled={scanLocked || promoteLocked || cycles.length > 0}
           data-cy="promote-button"
         >
           {missingTables?.length ? 'Promote tables and app' : promoteError ? 'Try again' : 'Promote'}
