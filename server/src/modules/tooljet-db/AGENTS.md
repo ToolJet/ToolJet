@@ -230,6 +230,11 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   delegates to it with the environment and remaining row capacity. Don't fork it again — the two
   copies drifted once (missing CSV fixes on one side).
 
+- `reconfigurePostgrest*` (`helper.ts`) rewrites the tjdb role's `statement_timeout` on every boot from
+  `TOOLJET_DB_STATEMENT_TIMEOUT`. It is written as a bare integer of milliseconds (`TO 60000`), never
+  `'60s'`: Postgres stores the text verbatim, and tools that manage the role (e.g. Terraform) parse ms only.
+  The value is overwritten each boot, so externally managed roles must set the env var to match.
+
 ## Related modules
 
 - `app-environments` — owns environment/branch resolution; the relation resolver defers to it rather
