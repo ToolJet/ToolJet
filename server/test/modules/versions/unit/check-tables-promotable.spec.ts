@@ -18,6 +18,8 @@ describe('VersionUtilService.checkTablesPromotableToEnvironment', () => {
         { id: 't-1', tableName: 'vendors' },
         { id: 't-2', tableName: 'activity' },
       ]),
+      // The library pin probe (versionHasLibraryQueries): this version pins no library queries.
+      query: jest.fn().mockResolvedValue([]),
     };
     return { service, manager };
   };
