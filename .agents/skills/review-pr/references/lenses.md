@@ -134,12 +134,13 @@ probe catch the mechanical cases; this lens covers what they cannot judge.
 
 Phrase as what an upgrading instance sees: the phase, the lock or the read, and who is stalled or misread.
 
-## Merge impact and evidence
+## Impact and evidence
 
-- **Honest reversible verdict.** A PR that drops or rewrites data, changes a public API or
-  contract, or triggers a release or other external side effect is not reversible, whatever its
-  description says. A "🟢 reversible" on such a change, or a folded block on an irreversible one,
-  is a finding.
+- **Honest verdicts** (create-pr's Impact rules). A 🟢 Merge on a change that overwrites or deletes
+  data, breaks a public contract after revert, or triggers a release or external side effect is a
+  finding; so is a 🟢 Regression when existing setups change unasked.
+- **Settings.** An env var or setting the diff adds, changes or removes that is missing from the
+  Configuration table is a finding.
 - **Stated Reach vs the diff:** editions, tenants, modules, contract consumers, existing saved apps.
 - **Irreversible PR with no Rollback plan or no Evidence section** (before → after proof) is a
   finding.

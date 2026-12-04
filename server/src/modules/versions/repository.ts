@@ -397,7 +397,7 @@ export class VersionRepository extends Repository<AppVersion> {
         relations: ['app', 'branch'],
       });
     } catch {
-      version = await this.manager.findOneOrFail(AppVersion, {
+      version = await this.manager.findOne(AppVersion, {
         where: { id: versionId },
         relations: ['app', 'branch'],
       });

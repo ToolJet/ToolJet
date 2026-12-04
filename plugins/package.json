@@ -34,6 +34,7 @@
     "@tooljet-plugins/dynamodb": "file:packages/dynamodb",
     "@tooljet-plugins/elasticsearch": "file:packages/elasticsearch",
     "@tooljet-plugins/firestore": "file:packages/firestore",
+    "@tooljet-plugins/fujitsupostgres": "file:packages/fujitsupostgres",
     "@tooljet-plugins/gcs": "file:packages/gcs",
     "@tooljet-plugins/googlesheets": "file:packages/googlesheets",
     "@tooljet-plugins/graphql": "file:packages/graphql",
