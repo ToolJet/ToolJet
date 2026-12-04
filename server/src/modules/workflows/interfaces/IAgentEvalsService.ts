@@ -4,12 +4,16 @@ import {
   AgentEvalCaseDto,
   AgentEvalCaseListResponseDto,
   AgentEvalImportResponseDto,
+  AgentEvalRunDto,
+  AgentEvalRunListResponseDto,
+  AgentEvalRunSummaryDto,
   AgentEvalSuiteDto,
   AgentEvalSuiteListResponseDto,
   AgentEvalTargetDto,
   CreateAgentEvalCaseDto,
   CreateAgentEvalSuiteDto,
   ImportAgentEvalCasesDto,
+  StartAgentEvalRunDto,
   UpdateAgentEvalCaseDto,
   UpdateAgentEvalSuiteDto,
 } from '../dto/agent-evals.dto';
@@ -37,4 +41,8 @@ export interface IAgentEvalsService {
   ): Promise<AgentEvalCaseDto>;
   removeCase(caller: AgentEvalCaller, id: string, caseId: string): Promise<void>;
   importCases(caller: AgentEvalCaller, id: string, dto: ImportAgentEvalCasesDto): Promise<AgentEvalImportResponseDto>;
+  startRun(caller: AgentEvalCaller, id: string, dto: StartAgentEvalRunDto): Promise<AgentEvalRunSummaryDto>;
+  listRuns(caller: AgentEvalCaller, id: string): Promise<AgentEvalRunListResponseDto>;
+  getRun(caller: AgentEvalCaller, id: string, runId: string): Promise<AgentEvalRunDto>;
+  cancelRun(caller: AgentEvalCaller, id: string, runId: string): Promise<AgentEvalRunSummaryDto>;
 }

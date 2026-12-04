@@ -173,6 +173,8 @@ The "Also appears as" column maps only names that genuinely occur in code, docs,
 | **Eval suite** | A set of test cases for one workflow's Agent node (`agent_eval_suites`, `AgentEvalSuite`), with a judge model and per-tool stub settings. Managed through `/api/agent-eval-suites` | Eval set |
 | **Eval case** | One test of an eval suite: the input state the Agent node's prompts read, and the expected value and scoring rule per output field (`agent_eval_cases`) | Test case |
 | **Stub** | A per-tool setting on an eval suite: when the suite runs, the tool returns a canned result instead of running its query. Tools are stubs by default; a tool can be set to run for real | Mock tool |
+| **Eval run** | One execution of an eval suite's cases against the Agent node as configured and up to 3 variants, run in the background by the `agent-evals` queue (`agent_eval_runs`) | Eval execution |
+| **Variant** | An eval run's alternative system prompt, user prompt or model for the Agent node. Index 0 is "As configured" | Prompt variant |
 | **MCP server (data source)** | A remote Model Context Protocol server connected as a data source (kind `mcp`). Each query calls one of the server's tools and saves a copy of that tool's name, description and input schema (`options.savedTool`, base64-encoded so `{{ }}` in it is never resolved). Different from ToolJet acting as an MCP server for AI clients | MCP data source |
 
 ## AI Features

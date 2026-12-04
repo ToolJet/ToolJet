@@ -61,6 +61,18 @@ export interface AgentWorkflowDefinition {
   queries?: Array<{ id: string; idOnDefinition: string }>;
 }
 
+/** Run the agent on this model instead of the one on its AI model edge (used by evals). */
+export interface AgentModelOverride {
+  dataSourceId: string;
+  model: string;
+}
+
+/** How one tool behaves in an override run: a canned result, or the real query. */
+export interface AgentToolOverride {
+  mode: 'stub' | 'real';
+  result?: unknown;
+}
+
 /** Everything one agent run needs. EE narrows the log and termination-registry types. */
 export interface AgentRunContext<TLog = unknown, TTerminationRegistry = unknown> {
   node: WorkflowExecutionNode;
@@ -79,6 +91,12 @@ export interface AgentRunContext<TLog = unknown, TTerminationRegistry = unknown>
   user?: User | null;
   response?: Response | null;
   executionStartTime?: Date | null;
+  /** Replaces the model from the AI model edge (and skips the backup model). */
+  modelOverride?: AgentModelOverride | null;
+  /** Keyed by tool node id on the workflow definition. When set, a tool missing from it is stubbed. */
+  toolOverrides?: Record<string, AgentToolOverride> | null;
+  /** Stops the model call when it fires, like the step deadline of a recorded run (used by evals). */
+  abortSignal?: AbortSignal | null;
 }
 
 /** One thing the agent did: a tool call, its final answer, or a retry to fix output that failed the schema. */
@@ -94,6 +112,8 @@ export interface AgentStep {
   output?: unknown;
   error?: string;
   durationMs: number;
+  /** For a tool call in an override run: whether the result was canned or from the real query. */
+  source?: 'stub' | 'real';
 }
 
 export interface AgentUsage {

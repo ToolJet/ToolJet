@@ -27,12 +27,16 @@ import {
   AgentEvalCaseDto,
   AgentEvalCaseListResponseDto,
   AgentEvalImportResponseDto,
+  AgentEvalRunDto,
+  AgentEvalRunListResponseDto,
+  AgentEvalRunSummaryDto,
   AgentEvalSuiteDto,
   AgentEvalSuiteListResponseDto,
   AgentEvalTargetDto,
   CreateAgentEvalCaseDto,
   CreateAgentEvalSuiteDto,
   ImportAgentEvalCasesDto,
+  StartAgentEvalRunDto,
   UpdateAgentEvalCaseDto,
   UpdateAgentEvalSuiteDto,
 } from '@modules/workflows/dto/agent-evals.dto';
@@ -133,6 +137,54 @@ export class AgentEvalsController {
     @Param('id', ParseUUIDPipe) id: string,
     @Param('caseId', ParseUUIDPipe) caseId: string
   ): Promise<void> {
+    throw new NotImplementedException();
+  }
+
+  @InitFeature(FEATURE_KEY.AGENT_EVALS)
+  @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
+  @Post(':id/runs')
+  async startRun(
+    @User() user: UserEntity,
+    @UserPermissionsDecorator() permissions: UserPermissions,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: StartAgentEvalRunDto
+  ): Promise<AgentEvalRunSummaryDto> {
+    throw new NotImplementedException();
+  }
+
+  @InitFeature(FEATURE_KEY.AGENT_EVALS)
+  @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
+  @Get(':id/runs')
+  async listRuns(
+    @User() user: UserEntity,
+    @UserPermissionsDecorator() permissions: UserPermissions,
+    @Param('id', ParseUUIDPipe) id: string
+  ): Promise<AgentEvalRunListResponseDto> {
+    throw new NotImplementedException();
+  }
+
+  @InitFeature(FEATURE_KEY.AGENT_EVALS)
+  @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
+  @Get(':id/runs/:runId')
+  async getRun(
+    @User() user: UserEntity,
+    @UserPermissionsDecorator() permissions: UserPermissions,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('runId', ParseUUIDPipe) runId: string
+  ): Promise<AgentEvalRunDto> {
+    throw new NotImplementedException();
+  }
+
+  @InitFeature(FEATURE_KEY.AGENT_EVALS)
+  @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
+  @Post(':id/runs/:runId/cancel')
+  @HttpCode(200)
+  async cancelRun(
+    @User() user: UserEntity,
+    @UserPermissionsDecorator() permissions: UserPermissions,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('runId', ParseUUIDPipe) runId: string
+  ): Promise<AgentEvalRunSummaryDto> {
     throw new NotImplementedException();
   }
 

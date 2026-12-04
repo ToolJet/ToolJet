@@ -1,5 +1,7 @@
 import { Exclude, Expose, Transform, Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
   IsBoolean,
   IsIn,
   IsInt,
@@ -15,10 +17,14 @@ import {
 } from 'class-validator';
 import type { AgentEvalJudge, AgentEvalToolSetting } from '@entities/agent_eval_suite.entity';
 import type { AgentEvalExpectedField } from '@entities/agent_eval_case.entity';
+import type { AgentEvalRunStatus, AgentEvalVariantTotals } from '@entities/agent_eval_run.entity';
+import type { AgentEvalFieldScore, AgentEvalResultStatus } from '@entities/agent_eval_result.entity';
 
 export const AGENT_EVAL_SUITE_NAME_MAX = 100;
 export const AGENT_EVAL_CASE_NAME_MAX = 200;
 export const AGENT_EVAL_IMPORT_TEXT_MAX = 2_000_000;
+export const AGENT_EVAL_MAX_VARIANTS = 3;
+export const AGENT_EVAL_PROMPT_MAX = 20_000;
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 
@@ -349,4 +355,150 @@ export class AgentEvalImportResponseDto {
   @Expose()
   @Type(() => AgentEvalImportErrorDto)
   errors: AgentEvalImportErrorDto[];
+}
+
+export class AgentEvalVariantModelDto {
+  @IsUUID()
+  dataSourceId: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(200)
+  model: string;
+}
+
+export class AgentEvalVariantDto {
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(60)
+  label: string;
+
+  @IsOmittable()
+  @IsString()
+  @MaxLength(AGENT_EVAL_PROMPT_MAX)
+  systemPrompt?: string;
+
+  @IsOmittable()
+  @IsString()
+  @MaxLength(AGENT_EVAL_PROMPT_MAX)
+  userPrompt?: string;
+
+  @IsOmittable()
+  @ValidateNested()
+  @Type(() => AgentEvalVariantModelDto)
+  model?: AgentEvalVariantModelDto;
+}
+
+export class StartAgentEvalRunDto {
+  // The count is checked in the service so the message can name the limit.
+  @IsOmittable()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => AgentEvalVariantDto)
+  variants?: AgentEvalVariantDto[];
+}
+
+@Exclude()
+export class AgentEvalRunVariantDto {
+  @Expose()
+  label: string;
+
+  @Expose()
+  systemPrompt?: string;
+
+  @Expose()
+  userPrompt?: string;
+
+  @Expose()
+  model?: { dataSourceId: string; model: string };
+}
+
+@Exclude()
+export class AgentEvalRunSummaryDto {
+  @Expose()
+  id: string;
+
+  @Expose()
+  status: AgentEvalRunStatus;
+
+  @Expose()
+  @Type(() => AgentEvalRunVariantDto)
+  variants: AgentEvalRunVariantDto[];
+
+  @Expose()
+  totals: AgentEvalVariantTotals[] | null;
+
+  @Expose()
+  doneCount: number;
+
+  @Expose()
+  totalCount: number;
+
+  @Expose()
+  error: string | null;
+
+  @Expose()
+  @Type(() => AgentEvalAuthorDto)
+  startedBy: AgentEvalAuthorDto | null;
+
+  @Expose()
+  createdAt: string;
+
+  @Expose()
+  finishedAt: string | null;
+}
+
+@Exclude()
+export class AgentEvalResultDto {
+  @Expose()
+  id: string;
+
+  @Expose()
+  caseId: string | null;
+
+  @Expose()
+  caseName: string;
+
+  @Expose()
+  variantIndex: number;
+
+  @Expose()
+  status: AgentEvalResultStatus;
+
+  @Expose()
+  output: unknown;
+
+  @Expose()
+  fields: AgentEvalFieldScore[];
+
+  @Expose()
+  score: number | null;
+
+  @Expose()
+  usage: Record<string, unknown> | null;
+
+  @Expose()
+  steps: unknown[] | null;
+
+  @Expose()
+  error: string | null;
+
+  @Expose()
+  durationMs: number | null;
+}
+
+@Exclude()
+export class AgentEvalRunDto extends AgentEvalRunSummaryDto {
+  @Expose()
+  @Type(() => AgentEvalResultDto)
+  results: AgentEvalResultDto[];
+}
+
+@Exclude()
+export class AgentEvalRunListResponseDto {
+  @Expose()
+  @Type(() => AgentEvalRunSummaryDto)
+  runs: AgentEvalRunSummaryDto[];
 }
