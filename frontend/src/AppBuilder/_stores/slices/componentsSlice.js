@@ -29,7 +29,12 @@ import moment from 'moment';
 import { getDateTimeFormat } from '@/_helpers/appUtils';
 import { findHighestLevelofSelection, computeAutoMobileLayout } from '@/AppBuilder/AppCanvas/Grid/gridUtils';
 import { INPUT_COMPONENTS_FOR_FORM } from '@/AppBuilder/RightSideBar/Inspector/Components/Form/constants';
-import { ROW_SCOPED_WIDGET_TYPES, NESTING_LEVEL_LIMITS } from '@/AppBuilder/AppCanvas/appCanvasConstants';
+import {
+  ROW_SCOPED_WIDGET_TYPES,
+  NESTING_LEVEL_LIMITS,
+  isRowScopedParent,
+  PROGRESS_LABEL_KEYS,
+} from '@/AppBuilder/AppCanvas/appCanvasConstants';
 import {
   calculateInputCanvasHeight,
   resolveInputCanvasAlignment,
@@ -37,7 +42,17 @@ import {
 } from './componentsSliceUtils';
 import { extractQueryReferences } from '@/AppBuilder/_utils/queryPanel';
 import { createDefaultFlexChildLayout } from '@/AppBuilder/Widgets/FlexContainer/flexContainer.utils';
+import { isSdkComponentType } from '@/AppBuilder/_helpers/sdkComponentTypes';
+import { packSlotRestrictionType, restrictedTypeOf } from '@/AppBuilder/_helpers/packDropRestrictions';
 import { replaceIdsWithName as replaceIdsWithNameUsing } from '@/AppBuilder/_stores/utils/replaceIdsWithName';
+import { VARIABLE_DEFINITION_NODE_SUFFIX } from './variablesSlice';
+import { isCompareFrame, withoutCompareNavigation } from '@/AppBuilder/_utils/compareFrame';
+import { utilityFuncForNameSeed } from '@/_helpers/utils';
+import * as pageRoots from '@ee/modules/CodeMode/AppBuilder/_hooks/codePageRoot';
+
+const withoutCodePageRoots = pageRoots.withoutCodePageRoots ?? ((ids) => ids || []);
+import { dropMovedComponentKeys } from '@/AppBuilder/_stores/utils/dropMovedComponentKeys';
+import { MOVED_COMPONENT_KEYS } from '@tooljet/widget-definitions';
 
 // calculateMoveableBoxHeightWithId runs per component per reflow pass, so keep the membership test O(1).
 const INPUT_COMPONENTS_FOR_FORM_SET = new Set(INPUT_COMPONENTS_FOR_FORM);
@@ -113,6 +128,340 @@ const hasDynamicValue = (value) => {
 
 // Arrays are objects too, so entries that are themselves arrays do not count as per-key resolvable values
 const hasObjectEntry = (items) => items.some((item) => item && typeof item === 'object' && !Array.isArray(item));
+// ---------------------------------------------------------------------------
+// Periodic query re-runs ("Run this query periodically" query setting).
+// Unlike the dependency-change debounce above, these are long-lived timers that
+// survive page navigation (a health-check query keeps polling) and are only torn
+// down on full app teardown, query delete, auto-pause after failures, or pause (toggle-off idles them).
+// Per product: "time to the next run is always calculated from the last run." So
+// these are self-re-arming one-shot setTimeouts (NOT a fixed-rate setInterval):
+// every run of the query — manual, event, page/app load, or a periodic tick —
+// re-anchors the next run to now + interval (see reconcileQueryPeriodicRun).
+// Every map below is keyed per module instance AND query (periodicKey). A module placed twice on a
+// page loads the same queries, with the same ids, into two namespaces (moduleId = the module
+// component's id); keyed by query id alone, the second instance's run would take the timer from the
+// first. The app's own queries use moduleId 'canvas'.
+// ---------------------------------------------------------------------------
+const periodicKey = (moduleId, queryId) => `${moduleId}::${queryId}`;
+const queryPeriodicTimers = new Map(); // key -> { queryId, moduleId, timeoutId, intervalMs, getStore, idle }
+// Queries explicitly paused via the pausePeriodicRun CSA. Reconcile must not
+// auto-restart these (a manual run / option edit shouldn't override a pause).
+const pausedPeriodicQueries = new Set(); // keys
+// The current run chain per query: armed by its first run, ended by clearPeriodicTimer. Holds the
+// consecutive failed periodic runs for the `pauseAfterFailures` auto-pause. A tick keeps a reference
+// to its chain, so a run that settles after its chain ended (teardown, then a re-arm with the same
+// query id) can't count toward, or pause, the new chain.
+const periodicChains = new Map(); // key -> { failures }
+// Queries whose tick fell while the tab was hidden; each runs once when the tab is visible again.
+const missedWhileHidden = new Set(); // keys
+let visibilityListenerAdded = false;
+// setTimeout stores its delay as a signed 32-bit int (~24.8 days); a larger delay overflows and
+// fires almost immediately, which would re-run the query back to back.
+const MAX_PERIODIC_INTERVAL_MS = 2 ** 31 - 1;
+// Shortest gap between an idle chain's option checks. A chain is idle while its toggle is off or its
+// interval is invalid; it re-checks so a changed fx value can resume polling. Without this floor a
+// 10 ms query would wake the page about 100 times a second while nothing runs.
+// - 250 ms keeps that down to 4 checks a second per idle query (each resolves two options and
+//   schedules a timer), yet resuming via fx still feels close to immediate.
+// - It only applies to intervals shorter than this; slower queries re-check at their own interval.
+// - Editor edits don't wait for it: updateDataQuery calls reconcileQueryPeriodicRun, which
+//   restarts an idle chain right away.
+// TODO: re-check on dependency-graph changes to the toggle/interval references instead of polling,
+// keeping a slow fallback for untracked expressions such as `{{new Date().getHours() < 18}}`.
+const IDLE_RECHECK_MS = 250;
+// Last invalid `pauseAfterFailures` value warned about per query, so each bad value warns once.
+const warnedFailureThresholds = new Map();
+
+// `pauseAfterFailures` as a whole number of failures, or null for "never pause". The default is 0:
+// empty, unset and 0 all mean never pause. Positive fractions round up (2.5 → pause after the 3rd
+// failure). Any other value is invalid and falls back to 0, with one warning per bad value.
+function resolveFailureThreshold(query, moduleId, store) {
+  const raw = store.getResolvedValue(query.options?.pauseAfterFailures, {}, moduleId);
+  if (raw === undefined || raw === null || (typeof raw === 'string' && raw.trim() === '')) return null;
+  // Only numbers and numeric strings count: Number() would turn true and [1] into 1.
+  const num = typeof raw === 'number' || typeof raw === 'string' ? Number(raw) : NaN;
+  if (num === 0) return null;
+  const threshold = Number.isFinite(num) && num > 0 ? Math.ceil(num) : null;
+  const key = periodicKey(moduleId, query.id);
+  if (num !== threshold && warnedFailureThresholds.get(key) !== String(raw)) {
+    warnedFailureThresholds.set(key, String(raw));
+    store.debugger?.log({
+      logLevel: 'warning',
+      type: 'query',
+      kind: query.kind,
+      key: query.name,
+      message: `Pause after failures "${raw}" is not a positive whole number; ${
+        threshold ? `using ${threshold}.` : 'using 0, so periodic runs will not auto-pause.'
+      }`,
+      errorTarget: 'Queries',
+    });
+  }
+  return threshold;
+}
+
+function runMissedPeriodicTicks() {
+  if (document.hidden) return;
+  missedWhileHidden.forEach((key) => {
+    const entry = queryPeriodicTimers.get(key);
+    // Fire the tick now; it re-arms itself with the real interval.
+    if (entry) armPeriodicTimer(entry.queryId, entry.moduleId, entry.intervalMs, entry.getStore, { delayMs: 0 });
+  });
+  missedWhileHidden.clear();
+}
+
+// Track a periodic run's outcome and stop the timer once `pauseAfterFailures` consecutive runs
+// failed. Only ticks are counted; running the query again (manually / event) re-arms it.
+// A result from a chain that has since ended is ignored.
+function recordPeriodicRunResult(query, moduleId, store, status, chain) {
+  const key = periodicKey(moduleId, query.id);
+  if (periodicChains.get(key) !== chain) return;
+  if (status === 'ok') {
+    chain.failures = 0;
+    return;
+  }
+  if (status !== 'failed') return; // aborted / skipped runs don't count either way
+  chain.failures += 1;
+  const { failures } = chain;
+  const threshold = resolveFailureThreshold(query, moduleId, store);
+  if (!threshold || failures < threshold || !queryPeriodicTimers.has(key)) return;
+  clearPeriodicTimer(query.id, { moduleId });
+  store.debugger?.log({
+    logLevel: 'warning',
+    type: 'query',
+    kind: query.kind,
+    key: query.name,
+    message: `Periodic run paused after ${failures} consecutive failures. Run the query to resume.`,
+    errorTarget: 'Queries',
+  });
+}
+
+// Resolve the current desired state from a query's options. `runPeriodically`
+// may be a boolean (fx off) or a `{{…}}` expression (fx on); `queryRunInterval`
+// may be a number, a numeric string, or an expression resolving to either; anything else
+// (a boolean, an array, an object, a blank string) is invalid. Returns the run decision
+// plus the capped interval (null when it shouldn't run / is invalid). There is no floor: a tick
+// is skipped while the previous run is in flight, so runs never overlap.
+function resolvePeriodicConfig(query, moduleId, store) {
+  const options = query?.options || {};
+  const shouldRun = !!store.getResolvedValue(options.runPeriodically, {}, moduleId);
+  if (!shouldRun) return { shouldRun: false, intervalMs: null };
+  const rawInterval = store.getResolvedValue(options.queryRunInterval, {}, moduleId);
+  // Number() alone would turn true and [1] into 1 (a 1 ms loop) and ' ' into 0.
+  const isNumeric = typeof rawInterval === 'number' || (typeof rawInterval === 'string' && rawInterval.trim() !== '');
+  const num = isNumeric ? Number(rawInterval) : NaN;
+  // shouldRun stays true so the caller can tell "misconfigured interval" apart from
+  // "toggle off" and warn once on a real start attempt (not on every reconcile).
+  if (!Number.isFinite(num) || num <= 0) {
+    return { shouldRun: true, intervalMs: null, invalid: true, rawInterval };
+  }
+  return {
+    shouldRun: true,
+    intervalMs: Math.min(num, MAX_PERIODIC_INTERVAL_MS),
+  };
+}
+
+// Arm (or re-arm) the one-shot timer that runs the query once, `intervalMs` from now.
+// The tick re-arms itself, so the chain continues; re-resolving config each tick lets a
+// changed fx interval / toggle-off take effect without an explicit reconcile.
+// `idle` marks a chain whose toggle/fx is off or interval invalid: it keeps checking at the last
+// valid interval (at least IDLE_RECHECK_MS) without running, so re-enabling or fixing it resumes
+// polling with no extra run.
+function armPeriodicTimer(queryId, moduleId, intervalMs, getStore, { delayMs = intervalMs, idle = false } = {}) {
+  // Idempotent: clear any pending timer before scheduling (avoids HMR/re-run dupes and
+  // resets the clock when a fresh run re-anchors the next tick).
+  const key = periodicKey(moduleId, queryId);
+  if (queryPeriodicTimers.has(key)) {
+    clearTimeout(queryPeriodicTimers.get(key).timeoutId);
+  }
+  if (!periodicChains.has(key)) periodicChains.set(key, { failures: 0 });
+  const chain = periodicChains.get(key);
+  const timeoutId = setTimeout(() => {
+    const store = getStore();
+    const query = store.dataQuery?.queries?.modules?.[moduleId]?.find((q) => q.id === queryId);
+    if (!query || pausedPeriodicQueries.has(key)) {
+      clearPeriodicTimer(queryId, { moduleId });
+      return;
+    }
+    const { shouldRun, intervalMs: nextMs, invalid } = resolvePeriodicConfig(query, moduleId, store);
+    if (!shouldRun || invalid) {
+      // Go idle: keep the last valid interval for when it resumes, but check no more often than
+      // IDLE_RECHECK_MS.
+      armPeriodicTimer(queryId, moduleId, intervalMs, getStore, {
+        delayMs: Math.max(intervalMs, IDLE_RECHECK_MS),
+        idle: true,
+      });
+      return;
+    }
+    // Re-arm BEFORE running so the chain survives even when this tick skips the run.
+    // (A run that completes will itself re-arm via reconcileQueryPeriodicRun; arming
+    // here too is idempotent and keeps the loop alive across skipped/in-flight ticks.)
+    armPeriodicTimer(queryId, moduleId, nextMs, getStore);
+    // Skip the actual run if a previous run is still in flight (no overlap / pile-up).
+    if (store.getAllExposedValues(moduleId)?.queries?.[queryId]?.isLoading) return;
+    // Skip while the query is disabled: runQuery would log "Query skipped" (and toast the
+    // disabled message) on every tick. The chain stays armed so re-enabling resumes it.
+    if (query.options?.disableQuery && store.getResolvedValue(query.options.disableQuery, {}, moduleId)) return;
+    // Pause in inactive tabs unless the query opts into background runs; catch up once on return.
+    if (document.hidden && !query.options?.runPeriodicallyInBackground) {
+      missedWhileHidden.add(key);
+      return;
+    }
+    // Run in the module's current mode so released/public apps don't toast errors on
+    // every failing tick (runQuery only toasts when mode !== 'view').
+    const mode = store.modeStore?.modules?.[moduleId]?.currentMode || 'edit';
+    // The outcome comes from runQuery's onSuccess / onFailure callbacks, which every query kind calls.
+    // Its resolved value can't be trusted for this: a failed RunJS or RunPy run resolves with the
+    // inner error object, which has no `status`, so it would never count as a failure. Runs that
+    // settle without a callback (blocked, refused) fall back to the resolved status; aborts call neither
+    // and resolve 'aborted', which doesn't count either way.
+    let outcome;
+    const callbackFns = {
+      onSuccess: () => (outcome = 'ok'),
+      onFailure: () => (outcome = 'failed'),
+    };
+    // confirmed=true so periodic ticks bypass the "request confirmation" modal.
+    Promise.resolve(
+      store.queryPanel.runQuery(
+        queryId,
+        query.name,
+        true,
+        mode,
+        {},
+        undefined,
+        undefined,
+        false,
+        false,
+        moduleId,
+        callbackFns
+      )
+    )
+      .then((result) => recordPeriodicRunResult(query, moduleId, getStore(), outcome ?? result?.status, chain))
+      .catch(() => recordPeriodicRunResult(query, moduleId, getStore(), 'failed', chain));
+  }, delayMs);
+  queryPeriodicTimers.set(key, { queryId, moduleId, timeoutId, intervalMs, getStore, idle });
+  if (!visibilityListenerAdded) {
+    document.addEventListener('visibilitychange', runMissedPeriodicTicks);
+    visibilityListenerAdded = true;
+  }
+}
+
+function clearPeriodicKey(key, forgetPaused) {
+  if (queryPeriodicTimers.has(key)) {
+    clearTimeout(queryPeriodicTimers.get(key).timeoutId);
+    queryPeriodicTimers.delete(key);
+  }
+  periodicChains.delete(key);
+  missedWhileHidden.delete(key);
+  if (forgetPaused) {
+    pausedPeriodicQueries.delete(key);
+    warnedFailureThresholds.delete(key);
+  }
+}
+
+// Every key the scheduler holds anything for, so a clear also reaches a paused query with no timer.
+const allPeriodicKeys = () =>
+  new Set([...queryPeriodicTimers.keys(), ...pausedPeriodicQueries, ...periodicChains.keys()]);
+
+/**
+ * Stop and forget a query's periodic timer (e.g., on delete / auto-pause).
+ * With `moduleId`, only that module instance's timer; without it, the query's timer in every
+ * instance — the delete path, since a deleted query is gone from every placed copy.
+ * `forgetPaused` also drops the pause — pass it only from the delete path. Reconcile/toggle-off
+ * must NOT forget the pause (pause survives edits), and pauseQueryPeriodicRun relies on the default
+ * (it adds to the set then clears).
+ */
+export function clearPeriodicTimer(queryId, { forgetPaused = false, moduleId } = {}) {
+  if (moduleId !== undefined) {
+    clearPeriodicKey(periodicKey(moduleId, queryId), forgetPaused);
+    return;
+  }
+  const suffix = `::${queryId}`;
+  allPeriodicKeys().forEach((key) => key.endsWith(suffix) && clearPeriodicKey(key, forgetPaused));
+}
+
+/**
+ * Stop every periodic timer of one module instance, and forget its pauses: used when the
+ * instance unmounts (deleted from the canvas, or its page left), since its namespace stays in the
+ * store and its ticks would otherwise keep running queries for components no longer on screen.
+ */
+export function clearModulePeriodicTimers(moduleId) {
+  const prefix = `${moduleId}::`;
+  allPeriodicKeys().forEach((key) => key.startsWith(prefix) && clearPeriodicKey(key, true));
+}
+
+/** Stop ALL periodic timers (full app teardown only — NOT page switch). */
+export function clearAllPeriodicTimers() {
+  queryPeriodicTimers.forEach(({ timeoutId }) => clearTimeout(timeoutId));
+  queryPeriodicTimers.clear();
+  pausedPeriodicQueries.clear();
+  periodicChains.clear();
+  missedWhileHidden.clear();
+  warnedFailureThresholds.clear();
+}
+
+/**
+ * Bring a query's periodic timer in line with its current options.
+ * - Called from runQuery (allowStart=true): every run (re)anchors the next run to now +
+ *   interval, so "time to the next run is always calculated from the last run" — a manual
+ *   or event-triggered run mid-cycle resets the clock, not just the first run.
+ * - Called from updateDataQuery (allowStart=false): only adjusts an EXISTING timer when
+ *   the resolved interval changed, so editing options never starts a timer for a query
+ *   that hasn't run yet, and an unrelated edit doesn't reset a running query's clock.
+ * Re-resolves the interval each call, so a changed fx interval re-anchors cleanly.
+ */
+export function reconcileQueryPeriodicRun(queryId, moduleId, getStore, { allowStart = true } = {}) {
+  const store = getStore();
+  const query = store.dataQuery?.queries?.modules?.[moduleId]?.find((q) => q.id === queryId);
+  if (!query || pausedPeriodicQueries.has(periodicKey(moduleId, queryId))) {
+    clearPeriodicTimer(queryId, { moduleId });
+    return;
+  }
+  const { shouldRun, intervalMs, invalid, rawInterval } = resolvePeriodicConfig(query, moduleId, store);
+  const existing = queryPeriodicTimers.get(periodicKey(moduleId, queryId));
+  if (!shouldRun || invalid) {
+    // Toggle off, or the interval is invalid → no runs. Warn once, only on a genuine start
+    // attempt (a real run with no timer yet) — never on edits/ticks. An existing chain goes
+    // idle rather than stopping, so turning it back on / fixing the interval resumes it.
+    if (invalid && allowStart && !existing) {
+      // eslint-disable-next-line no-console
+      console.warn(
+        `[runPeriodically] Query "${
+          query?.name ?? query?.id
+        }" has an invalid time interval (${rawInterval}); periodic run not started.`
+      );
+    }
+    if (existing) existing.idle = true;
+    return;
+  }
+  if (allowStart) {
+    // A run just happened (manual / event / page-load / periodic tick): (re)arm so the
+    // next run is measured from this run. Resets the clock even if the interval is unchanged.
+    armPeriodicTimer(queryId, moduleId, intervalMs, getStore);
+    return;
+  }
+  // Editor option edit: never start a timer for an unrun query; restart an idle one that was
+  // just turned back on, or re-anchor a running one whose resolved interval changed.
+  if (existing && (existing.idle || existing.intervalMs !== intervalMs)) {
+    armPeriodicTimer(queryId, moduleId, intervalMs, getStore);
+  }
+}
+
+/** Pause a query's periodic re-run in one module instance (pausePeriodicRun CSA). */
+export function pauseQueryPeriodicRun(queryId, moduleId = 'canvas') {
+  pausedPeriodicQueries.add(periodicKey(moduleId, queryId));
+  clearPeriodicTimer(queryId, { moduleId });
+}
+
+/** Resume a previously-paused periodic re-run (resumePeriodicRun CSA). */
+export function resumeQueryPeriodicRun(queryId, moduleId, getStore) {
+  pausedPeriodicQueries.delete(periodicKey(moduleId, queryId));
+  reconcileQueryPeriodicRun(queryId, moduleId, getStore, { allowStart: true });
+}
+
+// KeyValuePair field validation rules reference `cellValue`, which only exists when the field is validated,
+// so they must reach the adapter unresolved (like Table column rules) instead of collapsing to '' here.
+const isKeyValuePairFieldCustomRule = (componentType, property) =>
+  componentType === 'KeyValuePair' && /^fields\[\d+\]\.customRule$/.test(property);
 
 // Build the per-row components overlay used when resolving expressions inside
 // a ListView. Without this overlay, `components.<sibling>` is the per-row array
@@ -199,9 +548,11 @@ export const createComponentsSlice = (set, get) => ({
   },
 
   setPages: (pages = [], moduleId = 'canvas') => {
+    // A moved key's old place stays in the database until its cleanup migration; release code reads only the new one.
+    const loadedPages = dropMovedComponentKeys(pages, MOVED_COMPONENT_KEYS);
     set(
       (state) => {
-        state.modules[moduleId].pages = Object.freeze(pages);
+        state.modules[moduleId].pages = Object.freeze(loadedPages);
       },
       false,
       'setPages'
@@ -211,7 +562,7 @@ export const createComponentsSlice = (set, get) => ({
   setPageSettings: (pageSettings = {}, moduleId) => {
     set(
       (state) => {
-        state.pageSettings = pageSettings;
+        state.pageSettings = isCompareFrame() ? withoutCompareNavigation(pageSettings) : pageSettings;
       },
       false,
       'setPageSettings'
@@ -365,15 +716,10 @@ export const createComponentsSlice = (set, get) => ({
   clearSelectedComponents: () =>
     set(
       (state) => {
+        // Canvas selection only: the right panel's tab and subject stay exactly as they were.
         state.selectedComponents = [];
         state.isCanvasHeaderSelected = false;
         state.isCanvasFooterSelected = false;
-        if (state.isRightSidebarOpen) {
-          state.activeRightSideBarTab =
-            state.activeRightSideBarTab === RIGHT_SIDE_BAR_TAB.PAGES
-              ? RIGHT_SIDE_BAR_TAB.PAGES
-              : RIGHT_SIDE_BAR_TAB.COMPONENTS;
-        }
       },
       false,
       'clearSelectedComponents'
@@ -433,7 +779,8 @@ export const createComponentsSlice = (set, get) => ({
     component,
     componentResolvedValues = {},
     updatePassedValue = true,
-    moduleId
+    moduleId,
+    skipResolve = false
   ) => {
     const {
       getCustomResolvableReference,
@@ -465,7 +812,7 @@ export const createComponentsSlice = (set, get) => ({
         ancestorVisited.add(baseAncestorId);
         const ancestorDef = getComponentDefinition(baseAncestorId, moduleId);
         const ancestorType = ancestorDef?.component?.component;
-        if (ROW_SCOPED_WIDGET_TYPES.includes(ancestorType)) {
+        if (isRowScopedParent(ancestorType, ancestorId, baseAncestorId)) {
           // Add 0 at the beginning for each row-scoped ancestor (outer-most first)
           parentIndices.unshift(0);
         }
@@ -474,7 +821,7 @@ export const createComponentsSlice = (set, get) => ({
 
       customResolvables = getCustomResolvables(nearestRowScopedAncestorId, null, moduleId, parentIndices);
     }
-    if (typeof value === 'string' && value?.includes('{{') && value?.includes('}}')) {
+    if (!skipResolve && typeof value === 'string' && value?.includes('{{') && value?.includes('}}')) {
       let valueWithId, allRefs, valueWithBrackets;
       if (value === '{{true}}' || value === '{{false}}') {
         valueWithId = value;
@@ -575,7 +922,10 @@ export const createComponentsSlice = (set, get) => ({
         lodashSet(
           componentResolvedValues,
           [componentId, idx, paramType, ...keys],
-          getComponentTypeFromId(componentId, moduleId) === 'Table' ? value : resolvedValue
+          getComponentTypeFromId(componentId, moduleId) === 'Table' ||
+            isKeyValuePairFieldCustomRule(getComponentTypeFromId(componentId, moduleId), property)
+            ? value
+            : resolvedValue
         );
       } else {
         componentResolvedValues[componentId][idx][paramType][property] = resolvedValue;
@@ -603,7 +953,10 @@ export const createComponentsSlice = (set, get) => ({
           lodashSet(
             componentResolvedValues,
             [componentId, paramType, ...keys],
-            getComponentTypeFromId(componentId, moduleId) === 'Table' ? value : resolvedValue
+            getComponentTypeFromId(componentId, moduleId) === 'Table' ||
+              isKeyValuePairFieldCustomRule(getComponentTypeFromId(componentId, moduleId), property)
+              ? value
+              : resolvedValue
           );
         } else {
           componentResolvedValues[componentId][paramType][property] = resolvedValue;
@@ -693,7 +1046,7 @@ export const createComponentsSlice = (set, get) => ({
       listviewAncestorVisited.add(baseId);
       const parentDef = getComponentDefinition(baseId, moduleId);
       const parentType = parentDef?.component?.component;
-      if (ROW_SCOPED_WIDGET_TYPES.includes(parentType)) {
+      if (isRowScopedParent(parentType, currentParentId, baseId)) {
         listviewAncestors.unshift(baseId); // Add to front to maintain order from outer to inner
       }
       currentParentId = parentDef?.component?.parent;
@@ -908,9 +1261,14 @@ export const createComponentsSlice = (set, get) => ({
     const isLegitimateFalsyOptionValue =
       (widgetValue === false && optionValueWidgets.includes(componentType)) ||
       (widgetValue === '' && componentType === 'DropdownV2');
+    // Widgets where 0 is the ABSENCE of a value rather than a value.
+    // A NumberInput at 0 is answered; a StarRating at 0 is unrated.
+    const zeroMeansEmptyWidgets = ['StarRating'];
+
     const isEmpty = Array.isArray(widgetValue)
       ? widgetValue.length === 0
-      : !widgetValue && widgetValue !== 0 && !isLegitimateFalsyOptionValue;
+      : (!widgetValue && widgetValue !== 0 && !isLegitimateFalsyOptionValue) ||
+        (widgetValue === 0 && zeroMeansEmptyWidgets.includes(componentType));
 
     if (resolvedMandatory == true && isEmpty) {
       return {
@@ -1150,7 +1508,7 @@ export const createComponentsSlice = (set, get) => ({
     resolvedComponentValues = {},
     paramType
   ) => {
-    const { checkValueAndResolve, setAllValueToComponent } = get();
+    const { checkValueAndResolve, updateResolvedValues } = get();
     if (component.definition[paramType] === undefined) return;
     Object.entries(component.definition[paramType]).forEach(([property, value]) => {
       if (!value?.skipResolve) {
@@ -1165,8 +1523,18 @@ export const createComponentsSlice = (set, get) => ({
           moduleId
         );
       } else {
-        const componentDetails = { componentId, paramType, property };
-        setAllValueToComponent(componentDetails, value?.value, false, null, {}, resolvedComponentValues, moduleId);
+        // Stored as-is, but per row like any plain value, so a component inside a ListView still gets it
+        updateResolvedValues(
+          componentId,
+          paramType,
+          property,
+          value?.value,
+          component,
+          resolvedComponentValues,
+          true,
+          moduleId,
+          true
+        );
       }
     });
   },
@@ -1203,18 +1571,13 @@ export const createComponentsSlice = (set, get) => ({
       startDependencyBatch,
       flushDependencyBatch,
       registerQueryDependencies,
+      initVariableDefinitions,
+      refreshExpressionVariables,
     } = get();
     const components = getCurrentPageComponents(moduleId);
 
-    //TODO: Replace with object of component types
-    const resolvedComponentValues = {};
-    startDependencyBatch();
-    Object.entries(components).forEach(([componentId, component]) => {
-      resolvedComponentValues[componentId] = addToDependencyGraph(moduleId, componentId, component.component);
-    });
-    flushDependencyBatch();
-
-    setResolvedComponents(resolvedComponentValues, moduleId);
+    // Declared variables first, so components resolve against their values.
+    const seededVariableKeys = initVariableDefinitions(moduleId);
 
     // Pre-populate default exposed values for all components in a single store write.
     // This prevents 600+ individual set() calls during component mount in RenderWidget
@@ -1253,9 +1616,20 @@ export const createComponentsSlice = (set, get) => ({
       'batchSetDefaultExposedValues'
     );
 
-    resolveOthers(moduleId);
+    //TODO: Replace with object of component types
+    let resolvedComponentValues = {};
 
-    // Register query option dependencies for queries with runOnDependencyChange enabled.
+    startDependencyBatch();
+    Object.entries(components).forEach(([componentId, component]) => {
+      resolvedComponentValues[componentId] = addToDependencyGraph(moduleId, componentId, component.component);
+    });
+    flushDependencyBatch();
+
+    setResolvedComponents(resolvedComponentValues, moduleId);
+    resolveOthers(moduleId);
+    refreshExpressionVariables(seededVariableKeys, moduleId);
+
+    // Register query option dependencies for queries with runOnDependencyChange enabled
     const queries = get().dataQuery?.queries?.modules?.[moduleId] || [];
     queries.forEach((query) => {
       if (query.options?.runOnDependencyChange) {
@@ -1402,20 +1776,25 @@ export const createComponentsSlice = (set, get) => ({
     });
     setResolvedValueForOthers(resolvedValues, moduleId);
   },
-  canAddToParent: (parentId, currentWidget, moduleId = 'canvas') => {
+  // `currentComponent` (the widget's component, with its definition) lets a component pack's widget be checked as the
+  // ToolJet widget it stands for (its manifest role), as a pack widget's slots are.
+  canAddToParent: (parentId, currentWidget, moduleId = 'canvas', currentComponent) => {
     const { getComponentTypeFromId, getComponentDefinition, getBaseParentId } = get();
     const transformedParentId = parentId?.length > 36 ? parentId.slice(0, 36) : parentId;
     let parentType = getComponentTypeFromId(transformedParentId, moduleId);
-    const parentWidget = getParentWidgetFromId(parentType, parentId);
+    const parentWidget =
+      packSlotRestrictionType(getComponentDefinition(transformedParentId, moduleId)?.component) ??
+      getParentWidgetFromId(parentType, parentId);
     const parentSlotType = parentId ? parentId.split('-').pop() : undefined;
     const restrictedWidgets = [
       ...(RESTRICTED_WIDGETS_CONFIG?.[parentWidget] || []),
       ...(['header', 'footer'].includes(parentSlotType) ? RESTRICTED_WIDGET_SLOTS_CONFIG : []),
     ];
-    const isParentChangeAllowed = !restrictedWidgets.includes(currentWidget);
+    const restrictedType = (currentComponent && restrictedTypeOf(currentComponent)) || currentWidget;
+    const isParentChangeAllowed = !restrictedWidgets.includes(restrictedType);
     if (!isParentChangeAllowed) {
       toast.error(
-        `${currentWidget} is not compatible as a child component of ${getDropTargetLabel(parentWidget, parentSlotType)}`
+        `${restrictedType} is not compatible as a child component of ${getDropTargetLabel(parentWidget, parentSlotType)}`
       );
       return false;
     }
@@ -1469,7 +1848,8 @@ export const createComponentsSlice = (set, get) => ({
         canAddToParent(
           componentDefinitions[0].component.parent,
           componentDefinitions[0].component.component,
-          moduleId
+          moduleId,
+          componentDefinitions[0].component
         ) === false
       ) {
         resolve(false);
@@ -1488,10 +1868,38 @@ export const createComponentsSlice = (set, get) => ({
         return acc;
       }, {});
       const flexChildOrderUpdates = {};
+      // The names the ids had before this add (a cut pasted again reuses its id), read before the write replaces them.
+      const oldNames = newComponents.map((newComponent) => getComponentNameFromId(newComponent.id, moduleId));
 
-      newComponents.forEach((newComponent) => {
+      // One store write for all of them: a duplicate or paste of a container with children is one undo step.
+      set(
+        withUndoRedo((state) => {
+          const page = state.modules[moduleId].pages.find((page) => page.id === currentPageId);
+          newComponents.forEach((newComponent) => {
+            const parentId = newComponent.component.parent || 'canvas';
+            if (!state.containerChildrenMapping[parentId]) {
+              state.containerChildrenMapping[parentId] = [];
+            }
+            if (!state.containerChildrenMapping[parentId].includes(newComponent.id)) {
+              state.containerChildrenMapping[parentId].push(newComponent.id);
+            }
+            page.components[newComponent.id] = newComponent;
+            get().addFlexContainerChildOrderToDraft({
+              state,
+              page,
+              parentId,
+              childId: newComponent.id,
+              flexChildOrderUpdates,
+            });
+          });
+        }, skipUndoRedo),
+        false,
+        'addComponentToCurrentPage'
+      );
+
+      newComponents.forEach((newComponent, index) => {
         // Have added this condition to delete the oldName from the mapping if it exists due to cut pasting multiple times
-        const oldName = getComponentNameFromId(newComponent.id, moduleId);
+        const oldName = oldNames[index];
         if (oldName) {
           deleteComponentNameIdMapping(oldName, moduleId);
         }
@@ -1515,7 +1923,7 @@ export const createComponentsSlice = (set, get) => ({
                 if (ancestorVisited.has(baseAncestorId)) break;
                 ancestorVisited.add(baseAncestorId);
                 const ancestorDef = getComponentDefinition(baseAncestorId, moduleId);
-                if (ROW_SCOPED_WIDGET_TYPES.includes(ancestorDef?.component?.component)) {
+                if (isRowScopedParent(ancestorDef?.component?.component, ancestorId, baseAncestorId)) {
                   parentIndices.unshift(0);
                 }
                 ancestorId = ancestorDef?.component?.parent;
@@ -1529,27 +1937,6 @@ export const createComponentsSlice = (set, get) => ({
         const parentId = newComponent.component.parent || 'canvas';
         // Check if parent is a Form and add the component to form fields if needed
         !skipFormUpdate && checkIfParentIsFormAndAddField(newComponent.id, newComponent, parentId, moduleId);
-        set(
-          withUndoRedo((state) => {
-            if (!state.containerChildrenMapping[parentId]) {
-              state.containerChildrenMapping[parentId] = [];
-            }
-            if (!state.containerChildrenMapping[parentId].includes(newComponent.id)) {
-              state.containerChildrenMapping[parentId].push(newComponent.id);
-            }
-            const page = state.modules[moduleId].pages.find((page) => page.id === currentPageId);
-            page.components[newComponent.id] = newComponent;
-            get().addFlexContainerChildOrderToDraft({
-              state,
-              page,
-              parentId,
-              childId: newComponent.id,
-              flexChildOrderUpdates,
-            });
-          }, skipUndoRedo),
-          false,
-          'addComponentToCurrentPage'
-        );
       });
 
       if (!skipFormUpdate) {
@@ -2303,7 +2690,8 @@ export const createComponentsSlice = (set, get) => ({
       return;
     }
     const { component } = componentDef;
-    const oldValue = component.definition[paramType][property];
+    // A section can be missing: pack and custom library components get definition.validation only from the server
+    const oldValue = component.definition[paramType]?.[property];
     const parentId = component.parent;
     if (Array.isArray(oldValue?.value)) {
       const resolvedComponent = {
@@ -2565,6 +2953,7 @@ export const createComponentsSlice = (set, get) => ({
         state.selectedComponents = components;
         state.isCanvasHeaderSelected = false;
         state.isCanvasFooterSelected = false;
+        state.rightPanelSubject = { type: 'component', id: components[0] };
         if (components.length === 1) {
           if (state.isRightSidebarOpen) {
             state.activeRightSideBarTab = RIGHT_SIDE_BAR_TAB.CONFIGURATION;
@@ -2582,11 +2971,12 @@ export const createComponentsSlice = (set, get) => ({
     }
     set(
       (state) => {
-        state.selectedComponents = componentId ? [componentId] : [];
+        state.selectedComponents = [componentId];
         state.isCanvasHeaderSelected = false;
         state.isCanvasFooterSelected = false;
+        state.rightPanelSubject = { type: 'component', id: componentId };
         if (state.isRightSidebarOpen) {
-          state.activeRightSideBarTab = componentId ? RIGHT_SIDE_BAR_TAB.CONFIGURATION : RIGHT_SIDE_BAR_TAB.COMPONENTS;
+          state.activeRightSideBarTab = RIGHT_SIDE_BAR_TAB.CONFIGURATION;
         }
       },
       false,
@@ -2601,29 +2991,25 @@ export const createComponentsSlice = (set, get) => ({
       { type: 'setFocusedParentId', payload: { parentId } });
   },
   saveComponentChanges: (diff, type, operation, moduleId = 'canvas', { onCycleReject } = {}) => {
-    set(
-      (state) => {
-        state.appStore.modules[moduleId].app.isSaving = true;
-      },
-      false,
-      'setAppSavingChanges'
-    );
-    const { getAppId, currentVersionId, getCurrentPageId } = get();
+    const { getAppId, currentVersionId, getCurrentPageId, trackAppSave } = get();
     const appId = getAppId(moduleId);
     const currentPageId = getCurrentPageId(moduleId);
 
     return new Promise((resolve) => {
-      appVersionService
-        .autoSaveApp(
-          appId,
-          currentVersionId,
-          diff,
-          type,
-          currentPageId,
-          operation,
-          false, // isUserSwitchedVersion
-          false // isComponentCutProcess
-        )
+      trackAppSave(
+        () =>
+          appVersionService.autoSaveApp(
+            appId,
+            currentVersionId,
+            diff,
+            type,
+            currentPageId,
+            operation,
+            false, // isUserSwitchedVersion
+            false // isComponentCutProcess
+          ),
+        moduleId
+      )
         .then((response) => {
           resolve(response);
         })
@@ -2651,15 +3037,6 @@ export const createComponentsSlice = (set, get) => ({
           }
           console.error('Error saving component changes:', error);
           resolve(null);
-        })
-        .finally(() => {
-          set(
-            (state) => {
-              state.appStore.modules[moduleId].app.isSaving = false;
-            },
-            false,
-            'setAppSavingChanges'
-          );
         });
     });
   },
@@ -2677,9 +3054,17 @@ export const createComponentsSlice = (set, get) => ({
       'turnOffAutoComputeLayout'
     );
 
-    await savePageChanges(app.appId, currentVersionId, currentPageId, {
-      autoComputeLayout: false,
-    });
+    await savePageChanges(
+      app.appId,
+      currentVersionId,
+      currentPageId,
+      {
+        autoComputeLayout: false,
+      },
+      'update',
+      'pages',
+      get().trackAppSave
+    );
   },
   turnOnAutoComputeLayout: async (moduleId = 'canvas') => {
     const { appStore, getCurrentPageId, currentVersionId, getCurrentPageComponents, withUndoRedo, setComponentLayout } =
@@ -2703,9 +3088,17 @@ export const createComponentsSlice = (set, get) => ({
       false,
       'turnOnAutoComputeLayout'
     );
-    await savePageChanges(app.appId, currentVersionId, currentPageId, {
-      autoComputeLayout: true,
-    });
+    await savePageChanges(
+      app.appId,
+      currentVersionId,
+      currentPageId,
+      {
+        autoComputeLayout: true,
+      },
+      'update',
+      'pages',
+      get().trackAppSave
+    );
     setComponentLayout(updatedBoxes, undefined, moduleId, {
       skipUndoRedo: true,
     });
@@ -2724,11 +3117,26 @@ export const createComponentsSlice = (set, get) => ({
       false,
       'setAutoComputeLayout'
     );
-    await savePageChanges(app.appId, currentVersionId, currentPageId, {
-      autoComputeLayout: value,
-    });
+    await savePageChanges(
+      app.appId,
+      currentVersionId,
+      currentPageId,
+      {
+        autoComputeLayout: value,
+      },
+      'update',
+      'pages',
+      get().trackAppSave
+    );
   },
   setWidgetDeleteConfirmation: (value, second = null) => {
+    if (value) {
+      const components = get().getCurrentPageComponents?.() ?? {};
+      const requested = Array.isArray(second) ? second : (get().selectedComponents ?? []);
+      const allowed = withoutCodePageRoots(requested, components);
+      if (requested.length && !allowed.length) return;
+      if (Array.isArray(second)) second = allowed;
+    }
     set((state) => {
       state.showWidgetDeleteConfirmation = value;
       if (!value) {
@@ -2885,6 +3293,13 @@ export const createComponentsSlice = (set, get) => ({
       );
     };
 
+    // Declared variable sentinel - recompute the variable's value from its definition
+    if (dependency.endsWith(VARIABLE_DEFINITION_NODE_SUFFIX)) {
+      const nodeData = getNodeData(dependency, moduleId);
+      if (nodeData?.scope && nodeData?.name) get().recomputeVariableDefinition(nodeData.scope, nodeData.name, moduleId);
+      return;
+    }
+
     // Handle query options sentinel - trigger re-run instead of resolution
     if (dependency.endsWith('.__options__')) {
       const nodeData = getNodeData(dependency, moduleId);
@@ -2928,6 +3343,7 @@ export const createComponentsSlice = (set, get) => ({
     // logic to handle the key like options[0].visible. It will resolve the visible directly and update the resolved store
     if (hasArrayNotation(key)) {
       const keys = parsePropertyPath(key);
+      if (isKeyValuePairFieldCustomRule(getComponentTypeFromId(entityId, moduleId), key)) return;
       // Triggering a re-render of the table component if any of the dependent component is updated
       // This is done to calculate the callValues in the table component
       // Need to find a better way to handle this
@@ -2936,7 +3352,9 @@ export const createComponentsSlice = (set, get) => ({
           let entity = state.resolvedStore.modules[moduleId][entityType][entityId];
           if (!entity) return;
           if (Array.isArray(entity)) {
-            entity = entity[0] || { ...DEFAULT_COMPONENT_STRUCTURE };
+            // Deep copies of the default throughout: a shallow { ...DEFAULT } shared its nested objects, which the store
+            // freezes, so a later write into a Kanban or List view card's component threw and crashed the board.
+            entity = entity[0] || deepClone(DEFAULT_COMPONENT_STRUCTURE);
             state.resolvedStore.modules[moduleId][entityType][entityId] = entity;
           }
           const currentShouldRender = entity?.properties?.shouldRender ?? 0;
@@ -2947,7 +3365,7 @@ export const createComponentsSlice = (set, get) => ({
           let entity = state.resolvedStore.modules[moduleId][entityType][entityId];
           if (!entity) return;
           if (Array.isArray(entity)) {
-            entity = entity[0] || { ...DEFAULT_COMPONENT_STRUCTURE };
+            entity = entity[0] || deepClone(DEFAULT_COMPONENT_STRUCTURE);
             state.resolvedStore.modules[moduleId][entityType][entityId] = entity;
           }
           lodashSet(
@@ -2965,7 +3383,7 @@ export const createComponentsSlice = (set, get) => ({
         // before the graph is rebuilt) — nothing to update.
         if (!entity) return;
         if (Array.isArray(entity)) {
-          entity = entity[0] || { ...DEFAULT_COMPONENT_STRUCTURE };
+          entity = entity[0] || deepClone(DEFAULT_COMPONENT_STRUCTURE);
           state.resolvedStore.modules[moduleId][entityType][entityId] = entity;
         }
         if (!entity[type]) {
@@ -3118,7 +3536,9 @@ export const createComponentsSlice = (set, get) => ({
       if (propertyPath) {
         typeValues[propertyPath[0]] = cloneDeep(typeValues[propertyPath[0]]);
       }
-      return { ...(template || DEFAULT_COMPONENT_STRUCTURE), [type]: typeValues };
+      // A fresh copy of the default, never the shared object: its nested objects would be frozen by the store on the
+      // first write and every later write into them would throw ("Cannot assign to read only property").
+      return { ...(template || deepClone(DEFAULT_COMPONENT_STRUCTURE)), [type]: typeValues };
     };
 
     // Single batched update instead of N individual set() calls
@@ -3129,7 +3549,7 @@ export const createComponentsSlice = (set, get) => ({
         if (!Array.isArray(state.resolvedStore.modules[moduleId][entityType][entityId])) {
           const existing = state.resolvedStore.modules[moduleId][entityType][entityId];
           state.resolvedStore.modules[moduleId][entityType][entityId] = [
-            existing || { ...DEFAULT_COMPONENT_STRUCTURE },
+            existing || deepClone(DEFAULT_COMPONENT_STRUCTURE),
           ];
         }
         const entityStore = state.resolvedStore.modules[moduleId][entityType][entityId];
@@ -3137,9 +3557,7 @@ export const createComponentsSlice = (set, get) => ({
           updates.forEach(({ index, value }) => {
             // Guard: if entityStore[index] is a stale nested array, unwrap to first element
             if (entityStore[index] && Array.isArray(entityStore[index])) {
-              entityStore[index] = entityStore[index][0] || {
-                ...DEFAULT_COMPONENT_STRUCTURE,
-              };
+              entityStore[index] = entityStore[index][0] || deepClone(DEFAULT_COMPONENT_STRUCTURE);
             }
             // Also guard entityStore[0] used as template
             const template = Array.isArray(entityStore[0]) ? entityStore[0][0] : entityStore[0];
@@ -3169,9 +3587,7 @@ export const createComponentsSlice = (set, get) => ({
             const lastIdx = indices[indices.length - 1];
             // Guard: if current[lastIdx] is a stale nested array, unwrap to first element
             if (current[lastIdx] && Array.isArray(current[lastIdx])) {
-              current[lastIdx] = current[lastIdx][0] || {
-                ...DEFAULT_COMPONENT_STRUCTURE,
-              };
+              current[lastIdx] = current[lastIdx][0] || deepClone(DEFAULT_COMPONENT_STRUCTURE);
             }
             if (!current[lastIdx]) {
               // Also guard source (current[0]) if it's an array
@@ -3298,7 +3714,7 @@ export const createComponentsSlice = (set, get) => ({
       visited.add(baseId);
       const def = getComponentDefinition(baseId, moduleId);
       if (!def) return null;
-      if (ROW_SCOPED_WIDGET_TYPES.includes(def.component?.component)) return baseId;
+      if (isRowScopedParent(def.component?.component, currentId, baseId)) return baseId;
       currentId = def.component?.parent;
     }
     return null;
@@ -3488,22 +3904,19 @@ export const createComponentsSlice = (set, get) => ({
       // If name is valid then use the same name but if not then fallback to old flow and compute component name
       const componentName = !isExistingName
         ? initialComponentName
-        : computeComponentName(componentDefinition.component.component, currentComponents);
+        : computeComponentName(utilityFuncForNameSeed(componentDefinition), currentComponents, undefined, {
+            skipRegistry: isSdkComponentType(componentDefinition.component.component),
+          });
 
+      // A freshly dropped progress widget seeds its label with its own value binding. Only an empty
+      // label is seeded: paste, duplicate, undo and multiplayer adds carry the author's label through.
       const getComponentProperties = (componentDefinition) => {
         const properties = componentDefinition.component.definition?.properties;
-        const componentType = componentDefinition.component.component;
-        if (componentType === 'CircularProgressBar') {
+        const labelKey = PROGRESS_LABEL_KEYS[componentDefinition.component.component];
+        if (labelKey && !properties?.[labelKey]?.value) {
           return {
             ...properties,
-            text: {
-              value: `{{components.${componentDefinition.id}.value}}%`,
-            },
-          };
-        } else if (componentType === 'ProgressBar') {
-          return {
-            ...properties,
-            label: {
+            [labelKey]: {
               value: `{{components.${componentDefinition.id}.value}}%`,
             },
           };
@@ -3522,7 +3935,8 @@ export const createComponentsSlice = (set, get) => ({
             others: componentDefinition.component.definition?.others,
             properties: getComponentProperties(componentDefinition),
             styles: componentDefinition.component.definition?.styles,
-            validation: componentDefinition.component.definition?.validation,
+            // Most widgets have no validation config; the server stores `{}` for them, so match it here.
+            validation: componentDefinition.component.definition?.validation ?? {},
           },
           name: componentName,
           displayName: componentDefinition.component.displayName,
@@ -3745,7 +4159,8 @@ export const createComponentsSlice = (set, get) => ({
     // For ListView, we use the last index (immediate parent's row index)
     const lastIndex = Array.isArray(indices) ? indices[indices.length - 1] : indices;
 
-    if (parentType === 'Listview') {
+    // A pack or library list's rows (ToolJet.RowSlot) keep per-row values the native List view's way.
+    if (parentType === 'Listview' || isSdkComponentType(parentType)) {
       let parentComponent = getExposedValueOfComponent(baseParentId, moduleId);
       if (lastIndex == null) {
         return undefined;

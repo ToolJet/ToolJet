@@ -14,7 +14,6 @@ import { FileCode2, Braces } from 'lucide-react';
 export const DropdownMenu = (props) => {
   const { value, onChange, darkMode, meta } = props;
   const { disableCreateQuery = false } = meta;
-  const expandQueryPaneIfNeeded = useStore((state) => state.queryPanel.expandQueryPaneIfNeeded);
   const dataQueries = useStore((state) => state.dataQuery.queries.modules.canvas, shallow);
   const [searchValue, setSearchValue] = useState('');
   const [filteredQueries, setFilteredQueries] = useState(dataQueries);
@@ -98,7 +97,6 @@ export const DropdownMenu = (props) => {
       type: 'query',
     };
     setSelectedSource(option);
-    expandQueryPaneIfNeeded();
     onChange(`{{queries.${id}.data}}`);
     setIsOpen(false);
   };
@@ -120,6 +118,10 @@ export const DropdownMenu = (props) => {
   // Handle outside clicks
   useEffect(() => {
     const handleClickOutside = (event) => {
+      // AddQueryBtn's popover is portaled to document.body, so it's outside dropdownRef.
+      if (event.target.closest('#component-data-query-add-popover')) {
+        return;
+      }
       if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
         setIsOpen(false);
       }

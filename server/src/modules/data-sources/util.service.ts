@@ -3,11 +3,11 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
-  Logger,
   NotAcceptableException,
   NotFoundException,
   NotImplementedException,
   Optional,
+  Logger,
 } from '@nestjs/common';
 import * as protobuf from 'protobufjs';
 import got from 'got';
@@ -22,13 +22,13 @@ import { CredentialsService } from '@modules/encryption/services/credentials.ser
 import { DataSourcesRepository } from './repository';
 import { LICENSE_FIELD } from '@modules/licensing/constants';
 import { LicenseTermsService } from '@modules/licensing/interfaces/IService';
+import { cleanObject, resolveOptionsArrayForOAuth, resolveSourceOptionsForOAuth } from '@helpers/utils.helper';
 import {
-  cleanObject,
-  getTooljetEdition,
-  resolveOptionsArrayForOAuth,
-  resolveSourceOptionsForOAuth,
-} from '@helpers/utils.helper';
-import { getSSRFConfig, getSSRFProtectionOptions, validateUrlForSSRF } from '@tooljet/plugins/dist/packages/common/lib';
+  validateUrlForSSRF,
+  validateHostForSSRF,
+  createSSRFSafeLookup,
+  SSRF_RUNTIME_CONFIG_KEY,
+} from '@helpers/ssrf-protection.helper';
 import { decode } from 'js-base64';
 import { EncryptionService } from '@modules/encryption/service';
 import { OrganizationConstantType } from '@modules/organization-constants/constants';
@@ -42,17 +42,7 @@ import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { DatasourceUserTokenData } from '@entities/data_source_user_token.entity';
 import { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
 import { CustomDomainCacheService } from '@modules/custom-domains/cache.service';
-
-// Kinds whose ToolJet managed OAuth token exchange runs in fetchOAuthToken; plugin kinds handle their own.
-const GOOGLE_MANAGED_OAUTH_APP = {
-  clientIdEnv: 'GOOGLE_CLIENT_ID',
-  clientSecretEnv: 'GOOGLE_CLIENT_SECRET',
-  tokenUrl: 'https://oauth2.googleapis.com/token',
-};
-const TOOLJET_MANAGED_OAUTH_APPS: Record<string, typeof GOOGLE_MANAGED_OAUTH_APP> = {
-  gmail: GOOGLE_MANAGED_OAUTH_APP,
-  googlesheetsv2: GOOGLE_MANAGED_OAUTH_APP,
-};
+import { onBranch } from '@helpers/branch_scope.helper';
 
 // RFC 6749 section 5.2 error codes, plus Google's redirect mismatch.
 const OAUTH_TOKEN_ERROR_CODES = new Set([
@@ -67,8 +57,6 @@ const OAUTH_TOKEN_ERROR_CODES = new Set([
 
 @Injectable()
 export class DataSourcesUtilService implements IDataSourcesUtilService {
-  private readonly logger = new Logger(DataSourcesUtilService.name);
-
   constructor(
     protected readonly appEnvironmentUtilService: AppEnvironmentUtilService,
     protected readonly credentialService: CredentialsService,
@@ -1297,6 +1285,15 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
         }
       }
 
+      // SSRF Protection: `kind`, `plugin_id`, and every value in `sourceOptions` above
+      // come straight from the request body — not the data source `:id` in the URL,
+      // which the guard chain only checks belongs to the caller's org. Individual
+      // plugins protect their own run()/testConnection() paths for the fields they
+      // know about; this is a blanket check across every plugin kind reachable here,
+      // covering the ones that haven't had a plugin-level fix applied yet.
+      // GHSA-v64h-hqhj-2h7r.
+      await this.validateTestConnectionOptionsForSSRF(kind, plugin_id, sourceOptions);
+
       const service = await this.pluginsServiceSelector.getService(plugin_id, kind);
       if (!service?.testConnection) {
         throw new NotImplementedException('testConnection method not implemented');
@@ -1482,6 +1479,67 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
     return params;
   }
 
+  // Field names observed across data-source plugin `sourceOptions` shapes that carry
+  // a raw, user-controlled destination — kept as a flat list rather than a per-kind
+  // map since testConnection() only has `kind` as a string, no compile-time plugin
+  // type to switch on. ponytail: heuristic, not exhaustive — new plugins should also
+  // add their own validateUrlForSSRF() call at the point they build a request, same
+  // as the plugins fixed alongside this change.
+  private static readonly SSRF_SENSITIVE_OPTION_KEYS = [
+    'url',
+    'base_url',
+    'view_url',
+    'access_token_url',
+    'endpoint',
+    'node',
+    'workspaceHost',
+  ];
+
+  // Built-in database drivers: `host` is a socket hostname, not an HTTP endpoint, so on EE (runtime
+  // config present) the host/port/protocol check is skipped for them. CE and Cloud check every kind, as
+  // does any request carrying a marketplace `plugin_id` (which picks the plugin whatever `kind` says).
+  private static readonly SSRF_UNCHECKED_DATABASE_KINDS = new Set([
+    'postgresql',
+    'fujitsupostgres',
+    'mysql',
+    'mariadb',
+    'mssql',
+    'oracledb',
+    'mongodb',
+    'ibmdb',
+    'redis',
+    'saphana',
+    'rethinkdb',
+  ]);
+
+  private async validateTestConnectionOptionsForSSRF(
+    kind: string,
+    pluginId: string | null | undefined,
+    sourceOptions: Record<string, any>
+  ): Promise<void> {
+    for (const key of DataSourcesUtilService.SSRF_SENSITIVE_OPTION_KEYS) {
+      const value = sourceOptions?.[key];
+      if (typeof value === 'string' && value.length > 0) {
+        await validateUrlForSSRF(value);
+      }
+    }
+
+    // host/port/protocol travel as separate fields on most plugins rather than one
+    // URL string — validate the same way the fixed connectors do.
+    // The database-kind skip is EE-only (runtime config present); CE and Cloud check the host for every kind.
+    const isUncheckedDatabaseKind =
+      !!(globalThis as Record<string, unknown>)[SSRF_RUNTIME_CONFIG_KEY] &&
+      !pluginId &&
+      DataSourcesUtilService.SSRF_UNCHECKED_DATABASE_KINDS.has(kind);
+    if (!isUncheckedDatabaseKind && typeof sourceOptions?.host === 'string' && sourceOptions.host.length > 0) {
+      // `protocol` is only a scheme when it is http/https; other values (e.g. 'hostname') are not.
+      const rawProtocol = typeof sourceOptions?.protocol === 'string' ? sourceOptions.protocol.replace(/:$/, '') : '';
+      const protocol = rawProtocol === 'http' || rawProtocol === 'https' ? rawProtocol : 'https';
+      const port = sourceOptions?.port ? `:${sourceOptions.port}` : '';
+      await validateHostForSSRF(`${sourceOptions.host}${port}`, protocol);
+    }
+  }
+
   /* This function fetches the access token from the token url set in REST API (oauth) datasource */
   async fetchOAuthToken(
     sourceOptions: any,
@@ -1495,15 +1553,18 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
     const tooljetHost = isTooljetManagedApp
       ? (process.env.TOOLJET_HOST as string)
       : await this.resolveOAuthRedirectHost(organizationId);
-    let accessTokenUrl = sourceOptions['access_token_url'];
+    const accessTokenUrl = sourceOptions['access_token_url'];
     if (isTooljetManagedApp) {
-      const managedApp = TOOLJET_MANAGED_OAUTH_APPS[dataSource.kind];
-      if (!managedApp) {
-        throw new BadRequestException(`ToolJet managed OAuth is not available for ${dataSource.kind}`);
-      }
-      sourceOptions['client_id'] = process.env[managedApp.clientIdEnv];
-      sourceOptions['client_secret'] = process.env[managedApp.clientSecretEnv];
-      accessTokenUrl = managedApp.tokenUrl;
+      // Managed (tooljet_app / "Use environment variables") OAuth is handled centrally for the
+      // registered providers (google*, snowflake, microsoft_graph, hubspot, ...), which exchange their
+      // token through fetchAPITokenFromPlugins() against the provider's own fixed token endpoint.
+      // fetchOAuthToken() is the generic path and has no trusted endpoint — the only access_token_url
+      // it sees is the request-supplied one. Completing a managed exchange here would therefore POST
+      // ToolJet's managed client_id/client_secret (read from server env vars) to a URL the creator
+      // chooses, exfiltrating them; the earlier process.env[sourceOptions[key]] form additionally let a
+      // caller resolve ANY server env var (PG_PASS, SECRET_KEY_BASE, LOCKBOX_MASTER_KEY, ...) by name.
+      // No legitimate managed provider reaches this path, so reject tooljet_app outright for every kind.
+      throw new BadRequestException('Managed OAuth (tooljet_app) is not supported for this data source');
     }
 
     if (!accessTokenUrl) {
@@ -1512,7 +1573,12 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
     if (!sourceOptions['client_id']) {
       throw new BadRequestException('Missing client_id');
     }
-    const tokenUrlCheck = await this.checkOAuthTokenUrl(accessTokenUrl, dataSource);
+
+    // Block SSRF before client_id/client_secret ever leave the server: without this,
+    // a malicious access_token_url both exfiltrates the OAuth credentials in the POST
+    // and lets the attacker's response be trusted back as the active access_token.
+    // GHSA-gfwc-3frw-hp8v.
+    await validateUrlForSSRF(accessTokenUrl);
 
     const customParams = this.sanitizeCustomParams(sourceOptions['custom_auth_params']);
     const customAccessTokenHeaders = this.sanitizeCustomParams(sourceOptions['access_token_custom_headers']);
@@ -1544,12 +1610,30 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
       };
     }
 
+    let response: { statusCode: number; body: string };
     try {
-      const response = await got(
-        accessTokenUrl,
-        getSSRFProtectionOptions(tokenUrlCheck, { method: 'post', headers, form: bodyData })
-      );
+      // Token endpoints answer the POST directly (RFC 6749 §3.2): never follow a redirect, which would
+      // re-send client_secret to an unchecked host, and re-check the dialled IP at connect time.
+      response = await got(accessTokenUrl, {
+        method: 'post',
+        headers,
+        form: bodyData,
+        followRedirect: false,
+        lookup: createSSRFSafeLookup(),
+      });
+    } catch (err) {
+      if (err?.code === 'SSRF_BLOCKED') throw new BadRequestException(err.message);
+      throw new BadRequestException(this.parseErrorResponse(err?.response?.body, err?.response?.statusCode));
+    }
 
+    // With followRedirect off, got resolves 3xx instead of throwing.
+    if (response.statusCode >= 300 && response.statusCode < 400) {
+      throw new BadRequestException(
+        `OAuth token endpoint responded with a redirect (${response.statusCode}); redirects are not followed`
+      );
+    }
+
+    try {
       const result = JSON.parse(response.body);
 
       return {
@@ -1558,15 +1642,16 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
         refresh_token: result['refresh_token'],
       };
     } catch (err) {
-      throw new BadRequestException(
-        this.parseErrorResponse(err?.response?.body ?? err?.message, err?.response?.statusCode)
-      );
+      throw new BadRequestException(this.parseErrorResponse(err?.response?.body, err?.response?.statusCode));
     }
   }
 
   // Remote body stays in the server log; the caller gets only a standard OAuth error code.
   protected parseErrorResponse(error = 'unknown error', statusCode?: number): string {
-    this.logger.warn(`OAuth token request failed (status ${statusCode}): ${String(error).slice(0, 1000)}`);
+    Logger.warn(
+      `OAuth token request failed (status ${statusCode}): ${String(error).slice(0, 1000)}`,
+      DataSourcesUtilService.name
+    );
     let code: unknown;
     try {
       code = JSON.parse(error)?.error;
@@ -1577,24 +1662,6 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
       error: OAUTH_TOKEN_ERROR_CODES.has(code as string) ? code : 'token_request_failed',
       status_code: statusCode,
     });
-  }
-
-  // Self-hosted only logs unless enforce, so internal token servers keep working; returned config checks redirects.
-  private async checkOAuthTokenUrl(
-    accessTokenUrl: string,
-    dataSource: DataSource
-  ): Promise<ReturnType<typeof getSSRFConfig>> {
-    const isCloud = getTooljetEdition() === 'cloud';
-    const config = isCloud ? { ...getSSRFConfig(), enabled: true } : getSSRFConfig();
-    const enforce = isCloud || process.env.OAUTH_TOKEN_URL_CHECK_MODE === 'enforce';
-    try {
-      await validateUrlForSSRF(accessTokenUrl, config);
-    } catch (error) {
-      const reason = (error as Error).message;
-      if (enforce) throw new BadRequestException(reason);
-      this.logger.warn(`OAuth token URL for data source ${dataSource.id} would have been refused: ${reason}`);
-    }
-    return enforce ? config : { ...config, enabled: false };
   }
 
   /* This function fetches auth token only for OAuth plugins */
@@ -2159,12 +2226,9 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
       })
       .andWhere('ds.organizationId = :organizationId', { organizationId });
 
-    if (branchId) {
-      query.andWhere('dsv.branchId = :branchId', { branchId });
-    } else {
-      const defaultBranchId = await DataSourcesRepository.resolveDefaultBranchId(manager, organizationId);
-      query.andWhere('dsv.branchId = :defaultBranchId', { defaultBranchId });
-    }
+    // onBranch: a legacy 3.21.58 NULL-branch row counts as default-branch, else CleanupLegacyBranchModel hits 23505.
+    const scopeBranchId = branchId || (await DataSourcesRepository.resolveDefaultBranchId(manager, organizationId));
+    query.andWhere(onBranch('dsv.branch_id', 'scopeBranchId'), { scopeBranchId });
 
     const existing = await query.getOne();
 
