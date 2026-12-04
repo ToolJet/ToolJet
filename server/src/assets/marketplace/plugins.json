@@ -419,5 +419,17 @@
     "tags": [
       "AI"
     ]
+  },
+  {
+    "name": "FoxAPIs",
+    "description": "Verified, sourced private raises, layoff notices, executive changes, company search and federal contract awards",
+    "version": "1.0.0",
+    "id": "foxapis",
+    "author": "FoxAPIs",
+    "timestamp": "Thu, 03 Dec 2026 03:36:00 GMT",
+    "repo": "",
+    "tags": [
+      "Data"
+    ]
   }
 ]
