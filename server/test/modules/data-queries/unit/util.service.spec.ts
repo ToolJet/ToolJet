@@ -608,7 +608,7 @@ describe('DataQueriesUtilService', () => {
 
     it('should type ClickHouse placeholders from the bound value', async () => {
       const result = await service.parseQueryOptions(
-        { operation: 'sql', query: 'SELECT {{a}}, {{b}}, {{c}}, {{d}}' },
+        { operation: 'sql', query: "SELECT '{{a}}', '{{b}}', {{c}}, {{d}}" },
         { '{{a}}': 7, '{{b}}': 1.5, '{{c}}': true, '{{d}}': null },
         'org-id',
         undefined,

@@ -131,9 +131,11 @@ the right plugin, per-Environment credentials, and `{{ }}` templates before invo
 - `runQueryOnBuilder` saves the sent `options` back (editor convenience) but skips the write when the
   git-sync edit rule forbids it (e.g. synced draft on the default branch under branching) — the run itself
   still executes. Update/create/delete enforce the same rule as a 403 via `GitSyncQueryEditGuard`.
-- Raw SQL: user `{{}}` values are bound as `tj_param_N` query params, never inlined, for plugins in
-  `SQL_PARAMETERIZED_PLUGINS` (util.service.ts). A new SQL plugin needs an entry there (SQL field, mode
-  check, placeholder style) and must pass `query_params` to its driver as real bindings.
+- Raw SQL: user `{{}}` values are bound as `tj_param_N` query params for plugins in
+  `SQL_PARAMETERIZED_PLUGINS` (sql-param-binding.ts); the only values written into SQL text are plain
+  numbers in a bare `{{}}`. A `{{}}` inside a longer string literal becomes a concatenation of the
+  literal's text and the bound value. A new SQL plugin needs an entry there (SQL field, mode check,
+  placeholder style, string-literal dialect) and must pass `query_params` to its driver as real bindings.
 - `runQuery` request details: `metadata` and error `data` are scrubbed of resolved secrets, and of data source
   header/parameter values inside the request parts only (`redactRequestCredentials`). Not on the viewer route
   (`POST /:id/run`): `mode` is read from the query string on the builder route alone, so only an editor session
