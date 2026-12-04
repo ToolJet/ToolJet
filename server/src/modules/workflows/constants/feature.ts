@@ -57,5 +57,6 @@ export const FEATURES: FeaturesConfig = {
     [FEATURE_KEY.LIST_WORKFLOW_CONSUMERS]: {},
     [FEATURE_KEY.LIST_AGENT_MODELS]: {},
     [FEATURE_KEY.AGENT_SKILLS]: {},
+    [FEATURE_KEY.AGENT_EVALS]: {},
   },
 };
