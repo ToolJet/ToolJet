@@ -188,7 +188,8 @@ export function useAppVersionLifecycle({
   };
   const saveDraft = async (id, { name, description }) => {
     const orgGit = orgGitProp ?? state.orgGit;
-    const gitSaveEnabled = orgGit?.git_https?.is_enabled || orgGit?.git_lab?.is_enabled;
+    const gitSaveEnabled =
+      orgGit?.git_https?.is_enabled || orgGit?.git_lab?.is_enabled || orgGit?.git_bitbucket?.is_enabled;
     if (gitSaveEnabled && (isBranchingEnabled ?? state.branchingEnabled)) {
       let tagCheck;
       try {
@@ -238,7 +239,7 @@ export function useAppVersionLifecycle({
         appId,
         gitName ? defaultBranch : name.trim(),
         fromVersionId,
-        gitName ? 'Latest commit to main will appear here' : '',
+        gitName ? `Latest commit to ${defaultBranch} will appear here` : '',
         resolve,
         reject,
         'version',
@@ -425,7 +426,13 @@ export function useAppVersionLifecycle({
       environmentOptions,
       developmentVersionIds: developmentVersions.length > 0 ? developmentVersions.map((v) => v.id) : undefined,
       git: {
-        enabled: isGitSyncEnabled || !!(orgGitProp?.git_https?.is_enabled || orgGitProp?.git_lab?.is_enabled),
+        enabled:
+          isGitSyncEnabled ||
+          !!(
+            orgGitProp?.git_https?.is_enabled ||
+            orgGitProp?.git_lab?.is_enabled ||
+            orgGitProp?.git_bitbucket?.is_enabled
+          ),
         defaultBranch,
         isMultiBranchingEnabled,
         branches,
