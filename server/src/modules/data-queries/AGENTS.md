@@ -43,9 +43,12 @@ the right plugin, per-Environment credentials, and `{{ }}` templates before invo
 - `server/ee/data-queries/` — `service.ts`, `util.service.ts`, `controller.ts` all extend CE bases and `super()`.
 - EE service: implements `before/afterQuery*` hooks (App History via `AppHistoryUtilService`), query
   folder mappings (`DataQueryFolderMappingRepository`), permission-aware `getAll` (`getAllWithPermissions` in edit mode).
-- EE util `runQuery` override: query-level access check (`AppPermissionsUtilService.checkQueryAccess`)
-  in `view` mode, gated by `LICENSE_FIELD.APP_PERMISSIONS_QUERY`; public app + any query permission = denied.
-  Some apps check it whatever the mode and let their editors through: `ee/app-permissions/code-app-limits.ts`.
+- EE util `runQuery` override: query-level access check (`AppPermissionsUtilService.checkQueryAccess`),
+  gated by `LICENSE_FIELD.APP_PERMISSIONS_QUERY`; public app + any query permission = denied. The request's `mode` is
+  the caller's claim and can only tighten the check: `view` always checks; any other mode (or none) skips it only for
+  someone who can edit the app (admin, direct edit, or edit on a folder holding it). Code mode apps check whatever the
+  mode. One rule for every route: `appLimitsApply` in `ee/app-permissions/code-app-limits.ts`. `getAll` hands out
+  `permissions` (`getAllWithPermissions`) only to callers the limits do not apply to.
 - A refused query is HTTP 201 with `status: 'failed'` and `data.type: 'tj-401'`, on purpose: the frontend's
   `handleResponse` treats any HTTP 401 as an expired session (reload or log out), and the query panel reads `tj-401`
   from the body to show the refusal.
