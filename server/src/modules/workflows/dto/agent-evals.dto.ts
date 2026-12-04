@@ -289,6 +289,47 @@ export class AgentEvalTargetDto {
 
   @Expose()
   inputNames: string[];
+
+  @Expose()
+  systemPrompt: string;
+
+  @Expose()
+  userPrompt: string;
+}
+
+@Exclude()
+export class AgentEvalAgentNodeDto {
+  @Expose()
+  id: string;
+
+  @Expose()
+  name: string;
+}
+
+@Exclude()
+export class AgentEvalWorkflowAgentNodesDto {
+  @Expose()
+  @Type(() => AgentEvalAgentNodeDto)
+  agentNodes: AgentEvalAgentNodeDto[];
+}
+
+@Exclude()
+export class AgentEvalModelSourceDto {
+  @Expose()
+  id: string;
+
+  @Expose()
+  name: string;
+
+  @Expose()
+  kind: string;
+}
+
+@Exclude()
+export class AgentEvalModelSourcesDto {
+  @Expose()
+  @Type(() => AgentEvalModelSourceDto)
+  dataSources: AgentEvalModelSourceDto[];
 }
 
 @Exclude()

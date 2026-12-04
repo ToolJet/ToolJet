@@ -25,6 +25,8 @@ import { UserPermissionsDecorator } from '@modules/app/decorators/user-permissio
 import { UserPermissions } from '@modules/ability/types';
 import {
   AgentEvalCaseDto,
+  AgentEvalModelSourcesDto,
+  AgentEvalWorkflowAgentNodesDto,
   AgentEvalCaseListResponseDto,
   AgentEvalImportResponseDto,
   AgentEvalRunDto,
@@ -64,6 +66,27 @@ export class AgentEvalsController {
     @UserPermissionsDecorator() permissions: UserPermissions,
     @Body() dto: CreateAgentEvalSuiteDto
   ): Promise<AgentEvalSuiteDto> {
+    throw new NotImplementedException();
+  }
+
+  @InitFeature(FEATURE_KEY.AGENT_EVALS)
+  @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
+  @Get('workflows/:workflowId/agent-nodes')
+  async workflowAgentNodes(
+    @User() user: UserEntity,
+    @UserPermissionsDecorator() permissions: UserPermissions,
+    @Param('workflowId', ParseUUIDPipe) workflowId: string
+  ): Promise<AgentEvalWorkflowAgentNodesDto> {
+    throw new NotImplementedException();
+  }
+
+  @InitFeature(FEATURE_KEY.AGENT_EVALS)
+  @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
+  @Get('model-sources')
+  async modelSources(
+    @User() user: UserEntity,
+    @UserPermissionsDecorator() permissions: UserPermissions
+  ): Promise<AgentEvalModelSourcesDto> {
     throw new NotImplementedException();
   }
 

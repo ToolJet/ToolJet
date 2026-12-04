@@ -172,6 +172,8 @@
   "workflows | workflows | agent_evals | GET | /agent-eval-suites/:id/runs | version=(default) | src/modules/workflows/controllers/agent-evals.controller.ts | AgentEvalsController.listRuns",
   "workflows | workflows | agent_evals | GET | /agent-eval-suites/:id/runs/:runId | version=(default) | src/modules/workflows/controllers/agent-evals.controller.ts | AgentEvalsController.getRun",
   "workflows | workflows | agent_evals | GET | /agent-eval-suites/:id/target | version=(default) | src/modules/workflows/controllers/agent-evals.controller.ts | AgentEvalsController.target",
+  "workflows | workflows | agent_evals | GET | /agent-eval-suites/model-sources | version=(default) | src/modules/workflows/controllers/agent-evals.controller.ts | AgentEvalsController.modelSources",
+  "workflows | workflows | agent_evals | GET | /agent-eval-suites/workflows/:workflowId/agent-nodes | version=(default) | src/modules/workflows/controllers/agent-evals.controller.ts | AgentEvalsController.workflowAgentNodes",
   "workflows | workflows | agent_evals | PATCH | /agent-eval-suites/:id | version=(default) | src/modules/workflows/controllers/agent-evals.controller.ts | AgentEvalsController.update",
   "workflows | workflows | agent_evals | PATCH | /agent-eval-suites/:id/cases/:caseId | version=(default) | src/modules/workflows/controllers/agent-evals.controller.ts | AgentEvalsController.updateCase",
   "workflows | workflows | agent_evals | POST | /agent-eval-suites | version=(default) | src/modules/workflows/controllers/agent-evals.controller.ts | AgentEvalsController.create",
