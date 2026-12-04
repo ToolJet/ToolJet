@@ -1,4 +1,9 @@
-import { commitFromBranch, commitFromVersion, versionHasUncommittedChanges } from '../gitCommitInfo';
+import {
+  commitFromBranch,
+  commitFromVersion,
+  isGitStatusUnknown,
+  versionHasUncommittedChanges,
+} from '../gitCommitInfo';
 
 describe('commitFromVersion', () => {
   it('should read the camelCase fields the versions endpoint returns', () => {
@@ -87,5 +92,23 @@ describe('versionHasUncommittedChanges', () => {
   it('should be false for a pull stub and for no version', () => {
     expect(versionHasUncommittedChanges({ versionType: 'branch', isSynced: false, isStub: true })).toBe(false);
     expect(versionHasUncommittedChanges(null)).toBe(false);
+  });
+});
+
+describe('isGitStatusUnknown', () => {
+  // Synced before the upgrade that started recording commits: its edits since were not tracked.
+  it('should be true for a synced version with no recorded commit, edited or not', () => {
+    expect(isGitStatusUnknown({ versionType: 'version', isSynced: true, syncedCommitSha: null })).toBe(true);
+    expect(isGitStatusUnknown({ version_type: 'branch', is_synced: true, has_uncommitted_changes: true })).toBe(true);
+  });
+
+  it('should be false once a push or pull has recorded a commit', () => {
+    expect(isGitStatusUnknown({ isSynced: true, syncedCommitSha: 'a3f9c21', hasUncommittedChanges: true })).toBe(false);
+  });
+
+  it('should be false for a never-pushed version, which is known to be uncommitted or not in git', () => {
+    expect(isGitStatusUnknown({ versionType: 'branch', isSynced: false })).toBe(false);
+    expect(isGitStatusUnknown({ versionType: 'version', is_synced: false })).toBe(false);
+    expect(isGitStatusUnknown(null)).toBe(false);
   });
 });

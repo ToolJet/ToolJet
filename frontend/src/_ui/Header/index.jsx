@@ -28,6 +28,7 @@ function Header({
   const activeBranchId = useWorkspaceBranchesStore((s) => s.activeBranchId);
   const refreshUncommittedStatus = useWorkspaceBranchesStore((s) => s.actions.refreshUncommittedStatus);
   const currentBranch = useWorkspaceBranchesStore((s) => s.currentBranch);
+  const branchPullCommit = commitFromBranch(currentBranch);
   // Git set up but the license is expired/invalid → keep the git-sync UI visible but frozen.
   const gitLicenseLocked = isGitSyncConfigured && isGitSyncLicenseInvalid(featureAccess);
   const currentSession = authenticationService.currentSessionValue;
@@ -208,10 +209,12 @@ function Header({
                   })}
                   aria-disabled={gitLicenseLocked || undefined}
                 >
-                  {/* Branch-wide: the same on every page, like the pull commit it sits over. */}
+                  {/* Branch-wide: the same on every page, like the pull commit it sits over. A branch
+                      not pulled since the upgrade that started recording the pull commit shows no
+                      tag: its resources' commits are unknown, so neither state can be claimed. */}
                   <GitCommitStatusTag
-                    hasUncommittedChanges={branchHasUncommittedChanges}
-                    commit={commitFromBranch(currentBranch)}
+                    hasUncommittedChanges={!!branchPullCommit && branchHasUncommittedChanges}
+                    commit={branchPullCommit}
                     darkMode={darkMode}
                   />
                   <WorkspaceBranchDropdown />

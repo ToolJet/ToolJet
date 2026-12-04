@@ -47,3 +47,16 @@ export function versionHasUncommittedChanges(version) {
     pick(version, 'isStub', 'is_stub') !== true
   );
 }
+
+/**
+ * Whether a version's git status is unknown: synced to git, but with no commit recorded. It was
+ * last synced before the upgrade that started recording commits, and edits made since were not
+ * tracked, so the header claims neither "uncommitted" nor "up to date" and shows no tag. The
+ * server keeps such a draft on open instead of pulling it; a push or a pull records its commit.
+ * A never-pushed feature-branch draft has no commit either, but it is unsynced and known to be
+ * uncommitted, so it is not unknown.
+ */
+export function isGitStatusUnknown(version) {
+  if (!version) return false;
+  return pick(version, 'isSynced', 'is_synced') === true && !commitFromVersion(version);
+}

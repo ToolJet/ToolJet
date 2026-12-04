@@ -123,7 +123,9 @@ logic is in `server/ee/git-sync/`.
   hydrations ignore it, and pull inside an app never sets it (it pulls HEAD). A real draft is pulled
   at X only when `isDraftBehindWorkspacePull` says so: compared by `app_versions.synced_commit_sha`
   and mirror ancestry, never by time; drafts edited since the pull, or whose ancestry is unknown, are
-  kept, and when such a kept draft is behind X the open response carries `workspace_pull_skipped`
+  kept. So is a draft with a null `synced_commit_sha` (last synced before the upgrade that added it,
+  or copied from a saved version): its edits may be untracked, so it is never pulled on open until a
+  push or explicit pull records its commit. When a kept draft is known to be behind X, the open response carries `workspace_pull_skipped`
   (the builder's AppBehindWorkspacePullModal). Push, pull and hydration write `synced_commit_sha`/`_message`/`synced_at`; the export
   blacklist keeps them out of git. `last_synced_commit` is not X: a single-app push moves it too.
   A workspace push (data sources, deletions) becomes X only when its commit's parent is X — the
@@ -133,7 +135,8 @@ logic is in `server/ee/git-sync/`.
   The builder header's git status tag shows that version's `synced_commit_*`; the dashboard's shows
   the branch's `workspace_pull_commit_*`, and its "Uncommitted changes" state comes from
   `GET /workspace-branches/:id/uncommitted-status` (one answer per branch, same on every page) (`frontend/src/_ui/GitCommitStatusTag`). A null SHA has
-  nothing to show, so the tag's dropdown does not open.
+  nothing to show, so the tag's dropdown does not open. No tag at all while the status is unknown:
+  a synced version with no recorded commit (`isGitStatusUnknown`), or a branch with no pull commit.
 - Pull / create-branch clone the default `organization_git_sync_branches` row's `branch_name`, not the
   configured branch. Env config keeps it in sync via `reconcileDefaultBranchName` (`ee/git-sync/default-branch.util.ts`)
   on restart hydration and on toggle; renames must also invalidate `RemoteBranchCacheService`.
