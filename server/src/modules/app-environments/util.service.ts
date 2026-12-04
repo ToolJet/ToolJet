@@ -8,7 +8,7 @@ import { App } from '@entities/app.entity';
 import { Organization } from '@entities/organization.entity';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { FindOneOptions } from 'typeorm';
-import { LICENSE_FIELD } from '@modules/licensing/constants';
+import { LICENSE_FIELD, MULTI_ENV_LICENSE_REQUIRED } from '@modules/licensing/constants';
 import { LicenseTermsService } from '@modules/licensing/interfaces/IService';
 import { IAppEnvironmentResponse } from './interfaces/IAppEnvironmentResponse';
 import { DataSourceVersion } from '@entities/data_source_version.entity';
@@ -218,7 +218,7 @@ export class AppEnvironmentUtilService implements IAppEnvironmentUtilService {
       throw new ForbiddenException(
         licensed
           ? 'This environment is disabled for this workspace.'
-          : 'Multi-environment is not enabled for this organization. Please contact the super admin.'
+          : MULTI_ENV_LICENSE_REQUIRED
       );
     }
 
