@@ -112,6 +112,8 @@ export interface AgentUsage {
   stepLimit: number;
   /** True when the run switched to the backup model (even if the backup then also failed). */
   usedBackupModel: boolean;
+  /** Skills the model loaded with load_skill, in first-load order; present when the node lists skills. */
+  skillsLoaded?: string[];
 }
 
 /** A document the agent was given, as recorded on the node result (never the contents). */

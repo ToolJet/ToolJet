@@ -55,6 +55,7 @@ graph LR
 | Store | Content | Access path |
 |---|---|---|
 | Main PostgreSQL | Workspaces, users/sessions, apps/versions, pages/components/layouts/events, data source metadata and encrypted options, queries, permissions, workflow records, audit and configuration metadata. | `server/ormconfig.ts::buildConnectionOptions`; entities in `server/src/entities/`; schema migrations in `server/migrations/schema/`. |
+| Main PostgreSQL (agent skills) | `agent_skills` holds the workspace's skills library: named instruction blocks for the workflow Agent node, unique by name per workspace. Agent nodes refer to a skill by name, so renaming or deleting one breaks the nodes that use it (the Skills page warns first). | `server/src/entities/agent_skill.entity.ts`; `/api/agent-skills` in `server/src/modules/workflows/AGENTS.md`. |
 | ToolJet DB PostgreSQL | User-created workspace tables and rows, with per-workspace schema/user isolation unless SQL mode is disabled. | Named TypeORM connection from `buildToolJetDbConnectionOptions`; `TooljetDbTableOperationsService`. |
 | PostgREST | HTTP data plane over ToolJet DB; not a source of truth itself. | `PostgrestProxyService::{proxy,perform}` signs a database JWT, selects the workspace schema, and forwards requests. |
 | Redis | BullMQ queues and shared runtime coordination/cache facilities. | `AppModuleLoader` Bull/Redis configuration; `server/src/modules/workflows/module.ts`. |
