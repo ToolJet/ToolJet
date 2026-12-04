@@ -40,13 +40,16 @@ The "Also appears as" column maps only names that genuinely occur in code, docs,
 |------|-----------|-----------------|
 | **App** | A ToolJet application; types: `FRONT_END` (visual app), `WORKFLOW` (automation), `MODULE` (reusable building block) | — |
 | **App-Builder** | The visual IDE/editor where apps are constructed | Editor (frontend code term; ambiguous with the Builder role) |
+| **Build Mode** | How an app is built, chosen once when it is created and stored on the app (`apps.build_mode`): React builder or Visual builder | — |
+| **React Builder** | Build mode where the AI writes a React app that can be edited in ToolJet or locally (EE feature). User-facing name in the UI, errors and messages | Code mode, `build_mode: 'code'`, `CodeMode/`, `code-mode-source` (code and comments) |
+| **Visual Builder** | Build mode where the app is assembled from components on the canvas; every app gets it where React builder is unavailable (CE, or a workspace without it) | Visual mode, `build_mode: 'visual'` (code and comments) |
 | **Page** | A view/screen within an app; one page is designated the Home Page | — |
 | **Page Handle** | The unique URL slug for a page within an app | — |
 | **Component** | A pre-designed, drag-and-drop building block on the canvas (45+ built-in types) | Widget (legacy; docs folder is `widgets/` but content says "Components") |
 | **Custom Component** | A user-created component built with React for functionality beyond built-in components | — |
 | **Layout** | Positioning metadata (top, left, width, height) for a component on the canvas grid | — |
 | **Canvas** | The visual workspace area in the App-Builder where components are placed | — |
-| **Left Sidebar** | App-Builder panel containing Pages, Inspector, and Debugger | — |
+| **Left Sidebar** | App-Builder navigation rail and contextual panel containing Pages, Components, Queries, and Settings. Each rail item is named after the panel it opens (`SIDEBAR_ITEMS` in `frontend/src/AppBuilder/panelLayout.js`): one name for its accessible name, tooltip, panel title and "Close <name>" button | — |
 | **Right Sidebar** | App-Builder panel for component properties and styles | — |
 | **Toolbar** | The top bar of the App-Builder with version management, undo/redo, preview, and release | — |
 | **Module** | A reusable app-level building block shared across apps (EE feature; app type `MODULE`) | "module" also means a NestJS backend module — always qualify |
@@ -71,12 +74,15 @@ The "Also appears as" column maps only names that genuinely occur in code, docs,
 |------|-----------|-----------------|
 | **Variable** | An app-scoped runtime value set via `setVariable(key, value)` | Global variable (ambiguous with Workspace Constant) |
 | **Page Variable** | A page-scoped runtime value set via `setPageVariable(key, value)` | — |
+| **Declared Variable** | A Variable or Page Variable defined in the Variables panel with an initial value (static or `{{ }}`); saved in `globalSettings.variables` (app) or `pages.variables` (page), keyed by name (identified by scope + name, no separate id), and recomputed whenever what its initial value reads changes. `setVariable` / `setPageVariable` overwrite it until the next recompute. Code: `variablesSlice`, `_utils/variableDefinitions.js` | Variable definition (code name) |
+| **Runtime-only Variable** | A Variable or Page Variable that only a script or event creates; it has no saved definition and is undefined until that code runs | — |
 | **Exposed Variable** | An auto-generated, read-only variable holding component state (e.g., `components.textinput1.value`) | — |
 | **Workspace Constant** | A reusable, non-secret value available across all apps in a workspace; resolved server-side; syntax: `{{constants.name}}` | Global Constant (acceptable), Workspace Variable / Environment Variable (deprecated docs terms) |
 | **Workspace Secret** | An encrypted workspace constant for sensitive data; masked in frontend; syntax: `{{secrets.name}}` | — |
 | **Environment-Specific Configuration** | Constants and secrets can hold different values per environment (dev/staging/prod) | — |
-| **Inspector** | The App-Builder panel for viewing all runtime state (sections: Queries, Components, Globals, Variables, Page, Constants) | Debugger (separate panel) |
-| **Debugger** | The App-Builder panel for debugging code execution errors | Console (the browser console is separate) |
+| **Inspector** | The Runtime Drawer tab for viewing runtime state: a split view with an entity list (sections: Queries, Components, Globals, Variables, Page, Constants) beside the selected entity's values | Debugger (separate tab) |
+| **Debugger** | The Runtime Drawer tab listing runtime logs (errors, warnings, info, success) from queries, transformations, events and component validation, filterable by level and page, beside the selected log's details | Console (the browser console is separate) |
+| **Runtime Drawer** | The collapsible bottom App-Builder panel containing Inspector and Debugger. In the UI it is always called by its open tab ("Open inspector", "Close debugger"), never "runtime panel" (`RUNTIME_PANEL_ITEMS`, `getRuntimeToggleLabel`) | Query Panel (legacy bottom panel) |
 | **Transformation** | A JavaScript/Python transform applied to query results before binding to components | — |
 
 ## Versioning & Deployment
@@ -91,8 +97,12 @@ The "Also appears as" column maps only names that genuinely occur in code, docs,
 | **Environment** | A deployment stage — development, staging, production — with per-environment data source configs; priority-ordered per workspace | — |
 | **Promote** | Moving an app version from one environment to the next (e.g., dev to staging to production) (EE feature) | Deploy (informal in docs) |
 | **Maintenance Mode** | A flag that takes a released app offline temporarily while preserving the release | — |
-| **Async Migration Mode** | `MIGRATION_MODE=async`: schema migrations apply at boot, data migrations run in the background while the instance serves; runs listed on the super-admin Migrations page (`server/docs/MIGRATION_FLOW.md`, Async mode). The default is blocking mode | — |
+| **Async Migration Mode** | `MIGRATION_MODE=async`: schema migrations apply at boot, data migrations run in the background while the instance serves, cleanup migrations run after writes reopen; runs listed on the super-admin Migrations page (`server/docs/MIGRATION_FLOW.md`, Async mode). The default is blocking mode | — |
 | **Upgrade Gate** | `MigrationGateMiddleware`: in async mode, answers API writes with 503 while a migration runs or after it failed; the banner tells users | Maintenance (end-user banner text; not Maintenance Mode) |
+| **Migration Phase** | `MigrationPhase`: schema (adds only, before boot), data (fills what schema added, writes paused), cleanup (removes what no released code uses, after writes reopen). Folders `server/migrations/{schema,data,cleanup}/`; set by `MIGRATION_PHASE` | Schema migration, data migration |
+| **Migration Baseline** | A `migration_baselines` row: per newest shipped migration (`code_head`), the last migration id recorded when that code first ran. A cleanup migration runs only when its `requires` migration was recorded at or before the baseline (`planCleanup`) | Not **Baseline** (ToolJet Database) |
+| **Migration Run** | One async-mode data phase, a `migration_runs` row: its steps, state and log, shown on the super-admin Migrations page | — |
+| **Legacy 3.21.58 Upgrade** | The async upgrade of a 3.21.58 database: rules its data phase breaks are dropped first and restored if it fails (`legacy-3-21-58-upgrade.ts`, `npm run db:legacy-upgrade:restore`) | — |
 | **App History** | An audit trail of changes to an app version with undo capability (EE feature) | — |
 | **Write Source** | Who made an app-definition save: `ui`, `pat` (personal access token sessions — agents/MCP), `ext_api`, `import`, `git`, `ai` (AI builder sessions), `copy`, `restore` (`app-validation/core/constants.ts` `WRITE_SOURCES`; resolved from the request by `resolveSource`) | source |
 | **Validation Mode** | What app validation does per write source: `off`, `report` (log + return `validationWarnings`), `enforce` (reject with 400 `APP_VALIDATION_FAILED`). `pat` is the only enforced source today; `copy`/`restore` are hard-capped to report | — |
@@ -107,14 +117,14 @@ The "Also appears as" column maps only names that genuinely occur in code, docs,
 | **App-Level Data Source** | A data source scoped to a single app | "local" type (code term, not user-facing) |
 | **Data Source Version** | A branch-aware version row of a data source (`DataSourceVersion`; `is_default`, `branch_id`); its per-Environment options/credentials live in `DataSourceVersionOptions` — there is no single "the options", always resolve with an environment | DSV/DSVO (code shorthand) |
 | **Query** | A parameterized operation against a data source; created in the Query Panel | Data Query (formal alias, use when distinguishing from SQL queries) |
-| **Query Panel** | The App-Builder panel for creating and managing queries | — |
-| **Query Manager** | The left section of the Query Panel listing all queries | — |
-| **Query Editor** | The right section of the Query Panel for writing/configuring a query | — |
+| **Query Panel** | The App-Builder left contextual panel for creating and managing the query list | Bottom Query Panel (legacy) |
+| **Query Manager** | The query-list surface in the left contextual panel | — |
+| **Query Editor** | The right configuration panel for writing and configuring the selected query | — |
 | **ToolJet Database** | ToolJet's built-in PostgreSQL-backed database offering | TJDB (informal shorthand in docs) |
 | **Internal Table** | A table within ToolJet Database | — |
 | **Internal Table Relation** | An Internal Table's physical presence at one (Environment, Workspace Branch) pair — carries the physical Postgres relation's identity and per-relation configuration (`internal_table_relations`) | Relation (short form, context-dependent) |
 | **Internal Table Migration** | An immutable recorded schema change for an Internal Table — authored (`structured`/`raw_sql`) or synthesized for a pre-existing table (`baseline`) (`internal_table_migrations`) | — |
-| **Baseline** | A synthesized `internal_table_migration` recording the shape a pre-existing physical table already has, so it has a migration history to promote/replay from without ever running DDL | — |
+| **Baseline** | A synthesized `internal_table_migration` recording the shape a pre-existing physical table already has, so it has a migration history to promote/replay from without ever running DDL | Not **Migration Baseline** (runner) |
 | **Internal Table Migration Application** | The record that one Internal Table Migration has been applied to one Internal Table Relation (`internal_table_migration_applications`) | — |
 | **Run JavaScript** | A special query type that executes JavaScript code instead of querying a data source | RunJS (code shorthand) |
 | **Run Python** | A special query type that executes Python code instead of querying a data source | RunPy (code shorthand) |

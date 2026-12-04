@@ -1,6 +1,7 @@
 import { createJavaScriptSuggestions } from '@/AppBuilder/CodeEditor/utils';
 import { ACTIONS } from '@/AppBuilder/_stores/constants/actions';
-import { ROW_SCOPED_WIDGET_TYPES, ROW_SCOPED_RESOLVABLE_KEY_MAP } from '@/AppBuilder/AppCanvas/appCanvasConstants';
+import { canRefreshQueryCache } from '@/AppBuilder/_utils/queryResponseCache';
+import { ROW_SCOPED_RESOLVABLE_KEY_MAP, isRowScopedParent } from '@/AppBuilder/AppCanvas/appCanvasConstants';
 
 /**
  * Arrays at or above this length get one hint describing the array, templated off element 0;
@@ -100,7 +101,12 @@ function buildQueryHints(storeState, moduleId) {
     const queryData = exposedQueries[id];
     hints.push({ hint: `queries.${name}`, type: 'Object' });
     hints.push({ hint: `queries.${name}.run()`, type: 'Function' });
+    const query = storeState.dataQuery?.queries?.modules?.[moduleId]?.find((q) => q.id === id);
+    if (canRefreshQueryCache(storeState, query)) hints.push({ hint: `queries.${name}.refresh()`, type: 'Function' });
     hints.push({ hint: `queries.${name}.reset()`, type: 'Function' });
+    // Parked: pause/resume periodic-run CSAs are not exposed in v1 (engine kept for future).
+    // hints.push({ hint: `queries.${name}.pausePeriodicRun()`, type: 'Function' });
+    // hints.push({ hint: `queries.${name}.resumePeriodicRun()`, type: 'Function' });
     hints.push({ hint: `queries.${name}.getData()`, type: 'Function' });
     hints.push({ hint: `queries.${name}.getRawData()`, type: 'Function' });
     hints.push({ hint: `queries.${name}.getloadingState()`, type: 'Function' });
@@ -461,7 +467,7 @@ export const createCodeHinterSlice = (set, get) => ({
       visited.add(baseParentId);
       const parentType = getParentComponentType(currentParentId, moduleId);
 
-      if (ROW_SCOPED_WIDGET_TYPES.includes(parentType)) {
+      if (isRowScopedParent(parentType, currentParentId, baseParentId)) {
         const resolvableKey = ROW_SCOPED_RESOLVABLE_KEY_MAP[parentType];
         nearestListViewOrKanbanId = nearestListViewOrKanbanId || baseParentId;
         const resolvables = customResolvables[baseParentId];
