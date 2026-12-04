@@ -14,7 +14,7 @@ RUN --mount=type=secret,id=github_token \
       echo "Branch ${BRANCH_NAME} not found in tooljet-mcp, using ${TOOLJET_MCP_REF}" && \
       git checkout --detach "${TOOLJET_MCP_REF}"; \
     fi
-RUN npm ci && npm run build:plugin
+RUN npm ci && npm run build:plugin && node scripts/install-app-test-runtime.mjs
 
 # Custom component SDK (private), packed for app projects (TOOLJET_SDK_SPEC below) and served to a teammate's
 # `tooljet app install` at /api/code-mode/cli/custom-component-sdk.tgz: npm's published SDK is older. Follows BRANCH_NAME
@@ -282,7 +282,8 @@ COPY --from=builder /app/server/ee/workflows/nsjail/python-execution.cfg /etc/ns
 COPY --from=mcp-builder /mcp/bundle/ ./app/mcp/
 COPY --from=mcp-builder /mcp/package.json ./app/mcp/package.json
 COPY --from=mcp-builder /mcp/data ./app/data
-# App tests: the runtime's types (app-test.d.ts) and harness. No browser here, so runs report runner_unavailable.
+# App tests: the harness, its types, the nsjail profile and the packages it loads (jsdom, esbuild, Testing Library).
+# Each test file runs in jsdom inside nsjail; like RunPy, that needs the container's seccomp profile to be Unconfined.
 COPY --from=mcp-builder /mcp/app-test-runtime ./app/app-test-runtime
 # Code mode: the MCP's code app tools run the `tooljet` CLI, install the SDK into each project and keep projects
 # under TOOLJET_CODE_APP_ROOT; the server scans Code mode apps with the app scanner. The render check stays off
@@ -298,7 +299,8 @@ RUN mkdir -p /app/code-mode/custom-component-sdk /app/code-mode/apps && \
 ENV TOOLJET_SDK_SPEC=file:/app/code-mode/custom-component-sdk \
     TOOLJET_CODE_APP_ROOT=/app/code-mode/apps \
     TOOLJET_APP_SCANNER_BIN=/app/server/ee/packages/app-scanner/bin/tj-app-scan.js \
-    MCP_RENDER_AUDIT_ENABLED=false
+    MCP_RENDER_AUDIT_ENABLED=false \
+    MCP_APP_TEST_NSJAIL=/usr/local/bin/nsjail
 
 WORKDIR /app
 

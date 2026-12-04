@@ -36,7 +36,7 @@ RUN --mount=type=secret,id=github_token \
     export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.https://x-access-token:${TOKEN}@github.com/.insteadOf" GIT_CONFIG_VALUE_0="https://github.com/" && \
     git clone https://github.com/ToolJet/tooljet-mcp.git . && \
     git checkout --detach "${TOOLJET_MCP_REF}"
-RUN npm ci && npm run build:plugin
+RUN npm ci && npm run build:plugin && node scripts/install-app-test-runtime.mjs
 
 
 # Custom component SDK (private), packed for Code mode app projects (TOOLJET_SDK_SPEC below) and served to a teammate's
@@ -307,7 +307,8 @@ RUN mkdir -p /app/code-mode/custom-component-sdk /app/code-mode/apps && \
 ENV TOOLJET_SDK_SPEC=file:/app/code-mode/custom-component-sdk \
     TOOLJET_CODE_APP_ROOT=/app/code-mode/apps \
     TOOLJET_APP_SCANNER_BIN=/app/server/ee/packages/app-scanner/bin/tj-app-scan.js \
-    MCP_RENDER_AUDIT_ENABLED=false
+    MCP_RENDER_AUDIT_ENABLED=false \
+    MCP_APP_TEST_NSJAIL=/usr/local/bin/nsjail
 COPY ./docker/pre-release/ee/ee-entrypoint.sh ./app/server/ee-entrypoint.sh
 
 # Set group write permissions for frontend build files to support RedHat arbitrary user assignment
@@ -318,7 +319,8 @@ RUN chmod -R g+w /app/frontend/build
 COPY --from=mcp-builder --chown=appuser:0 /mcp/bundle/ ./app/mcp/
 COPY --from=mcp-builder --chown=appuser:0 /mcp/package.json ./app/mcp/package.json
 COPY --from=mcp-builder --chown=appuser:0 /mcp/data ./app/data
-# App tests: the runtime's types (app-test.d.ts) and harness. No browser here, so runs report runner_unavailable.
+# App tests: the harness, its types, the nsjail profile and the packages it loads (jsdom, esbuild, Testing Library).
+# Each test file runs in jsdom inside nsjail; like RunPy, that needs the container's seccomp profile to be Unconfined.
 COPY --from=mcp-builder --chown=appuser:0 /mcp/app-test-runtime ./app/app-test-runtime
 
 

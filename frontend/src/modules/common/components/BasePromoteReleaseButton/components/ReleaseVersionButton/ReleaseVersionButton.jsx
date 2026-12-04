@@ -172,6 +172,7 @@ const ReleaseVersionButton = function DeployVersionButton({ version = null, vari
             show={showConfirmation}
             onClose={() => setShowConfirmation(false)}
             onConfirm={onReleaseConfirm}
+            versionId={versionToBeReleased}
           />
         </span>
         <ToolTip

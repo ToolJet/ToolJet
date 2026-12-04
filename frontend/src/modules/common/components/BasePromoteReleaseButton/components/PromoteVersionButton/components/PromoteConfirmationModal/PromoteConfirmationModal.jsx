@@ -320,6 +320,7 @@ const PromoteConfirmationModal = React.memo(({ data, onClose, editingVersion }) 
             appId={appId}
             versionId={versionIdToPromote}
             action="promote"
+            gateTests={!!data?.target?.isDefault}
             onLockedChange={setScanLocked}
           />
         )}
@@ -337,12 +338,14 @@ const PromoteConfirmationModal = React.memo(({ data, onClose, editingVersion }) 
             )}
             <div className="promote-missing-tables__error">{promoteError}</div>
             {testsBlock?.failing?.length > 0 && (
-              <div className="promote-missing-tables__names" data-cy="promote-failing-tests">
-                {testsBlock.failing.join('\n')}
-              </div>
+              <ul className="promote-missing-tables__list" data-cy="promote-failing-tests">
+                {testsBlock.failing.map((name) => (
+                  <li key={name}>{name}</li>
+                ))}
+              </ul>
             )}
             {testsBlock?.overridable && (
-              <div className="promote-missing-tables__names">Publish anyway is recorded with your name.</div>
+              <div className="promote-missing-tables__help">Publish anyway is recorded with your name.</div>
             )}
           </div>
         )}
