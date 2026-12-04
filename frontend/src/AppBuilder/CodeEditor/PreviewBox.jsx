@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useContext, useEffect, useState } from 'react';
 import { computeCoercion, getCurrentNodeType, hasDeepChildren, resolveReferences } from './utils';
-import CodeHinter from '.';
+import { PopupIcon, DeprecatedWorkspaceVariableAlert } from './CodehinterOverlayTriggers';
 import { copyToClipboard } from '@/_helpers/appUtils';
 import { Alert } from '@/_ui/Alert/Alert';
 import { Button } from '@/components/ui/Button/Button';
@@ -21,6 +21,26 @@ import { findDefault } from '../_utils/component-properties-validation';
 import FixWithAi from './FixWithAi';
 import { useIsAiBlockedOnDefaultBranch } from '@/_hooks/useIsAiBlockedOnDefaultBranch';
 import { INLINE_AI_FEATURES_ENABLED } from '@/_helpers/constants';
+import { CodeHinterContext } from '../CodeBuilder/CodeHinterContext';
+import { CodeEditorDocumentContext } from './codeEditorDocument';
+import { PreviewButtons } from './PreviewButtons';
+import { findBindings } from './extensions/bindings';
+import { fixFromPreview, ignoreFromPreview, turnOffWarningsFromPreview } from './extensions/diagnostics';
+import { buildFieldContext } from './extensions/fieldContext';
+import { inspectorPathFor, warningInspectorPathFor } from './extensions/runtimeValues';
+import { walkReferences } from './extensions/references';
+import { describeValue, previewEntries } from './extensions/values';
+
+const valueTypePhrase = {
+  string: 'text',
+  text: 'text',
+  number: 'a number',
+  boolean: 'true or false',
+  array: 'a list',
+  list: 'a list',
+  object: 'an object',
+  empty: 'an empty value',
+};
 
 const sanitizeLargeDataset = (data, callback) => {
   const SIZE_LIMIT_KB = 5 * 1024; // 5 KB in bytes
@@ -125,8 +145,18 @@ export const PreviewBox = ({
   customVariables,
   isWorkspaceVariable,
   validationFn,
+  compact,
+  ruleDiagnostics = [],
+  editorView,
+  queryId,
+  moduleId: activeModuleId,
+  mode = 'binding',
+  secondaryAction,
 }) => {
-  const { moduleId } = useModuleContext();
+  const { moduleId: contextModuleId, isModuleEditor, isModuleMode } = useModuleContext();
+  const moduleId = activeModuleId ?? contextModuleId;
+  const ownerDocument = useContext(CodeEditorDocumentContext) ?? document;
+  const codeHinterContext = useContext(CodeHinterContext);
   const [resolvedValue, setResolvedValue] = useState('');
   const [error, setError] = useState(null);
   const [coersionData, setCoersionData] = useState(null);
@@ -155,8 +185,13 @@ export const PreviewBox = ({
   let previewType = getCurrentNodeType(resolvedValue);
   let previewContent = resolvedValue;
   let isGlobalConstant = currentValue && currentValue.includes('{{constants.');
-  let isSecretConstant = currentValue && currentValue.includes('{{secrets.');
-  const isServerConstant = currentValue && currentValue.match(globalServerConstantsRegex);
+  const references = compact && mode === 'binding' ? walkReferences(currentValue ?? '', mode) : [];
+  const isSecretConstant = compact
+    ? references.some((ref) => ref.namespace === 'secrets')
+    : currentValue && currentValue.includes('{{secrets.');
+  const isServerConstant = compact
+    ? references.some((ref) => ref.namespace === 'globals' && ref.segments[0]?.name === 'server')
+    : currentValue && currentValue.match(globalServerConstantsRegex);
   let invalidConstants = null;
   let undefinedError = null;
   if (isGlobalConstant || isSecretConstant) {
@@ -173,7 +208,7 @@ export const PreviewBox = ({
     return value;
   };
 
-  const content = getPreviewContent(previewContent, previewType);
+  const content = compact ? undefined : getPreviewContent(previewContent, previewType);
 
   useEffect(() => {
     if (error) {
@@ -187,10 +222,27 @@ export const PreviewBox = ({
   }, [error]);
 
   useEffect(() => {
+    if (compact && (mode === 'code' || isSecretConstant || isServerConstant)) {
+      const queryField = queryId || codeHinterContext.queryId;
+      const message =
+        queryField || mode === 'code'
+          ? null
+          : isServerConstant
+            ? 'Server variables cannot be used in apps'
+            : 'secrets cannot be used in apps';
+      setError(message ? { message } : null);
+      setResolvedValue(undefined);
+      setCoersionData(null);
+      return;
+    }
+    const customObjects =
+      compact && codeHinterContext.parameters
+        ? { ...customVariables, parameters: codeHinterContext.parameters }
+        : customVariables;
     const [valid, _error, rawNewValue, rawResolvedValue] = resolveReferences(
       currentValue,
       validationSchema,
-      customVariables,
+      customObjects,
       validationFn
     );
 
@@ -203,11 +255,18 @@ export const PreviewBox = ({
       currentValue?.includes('secrets.') || _error?.includes('ReferenceError: secrets is not defined');
 
     if ((isWorkspaceVariable || !validationSchema || isEmpty(validationSchema)) && !validationFn) {
-      return setResolvedValue(newValue);
+      setResolvedValue(newValue);
+      if (compact) {
+        setError(
+          completeErrMessage && !isSecretError && !isServerConstant
+            ? { message: completeErrMessage, completeErrorMessage: completeErrMessage, value: resolvedValue }
+            : null
+        );
+      }
+      return;
     }
 
-    // we dont need to add or update the resolved value if the value has deep children
-    const _resolveValue = sanitizeLargeDataset(resolvedValue, setLargeDataset);
+    const _resolveValue = compact ? resolvedValue : sanitizeLargeDataset(resolvedValue, setLargeDataset);
 
     if (valid && !isSecretError) {
       const [coercionPreview, typeAfterCoercion, typeBeforeCoercion] = computeCoercion(resolvedValue, newValue);
@@ -218,6 +277,7 @@ export const PreviewBox = ({
         coercionPreview,
         typeAfterCoercion,
         typeBeforeCoercion,
+        valueAfterCoercion: newValue,
       });
       setError(null);
     } else if (!valid && !newValue && !resolvedValue && !isSecretError) {
@@ -234,7 +294,7 @@ export const PreviewBox = ({
               ? 'SyntaxError'
               : 'Invalid';
 
-      const errValue = ifCoersionErrorHasCircularDependency(_resolveValue);
+      const errValue = compact ? resolvedValue : ifCoersionErrorHasCircularDependency(_resolveValue);
 
       setError({
         message: isServerConstant
@@ -244,7 +304,7 @@ export const PreviewBox = ({
             : _error,
         value: isSecretError
           ? 'Undefined'
-          : jsErrorType === 'Invalid'
+          : jsErrorType === 'Invalid' && !compact
             ? JSON.stringify(errValue, reservedKeywordReplacer)
             : resolvedValue,
         type: isSecretError ? 'Error' : jsErrorType,
@@ -254,6 +314,120 @@ export const PreviewBox = ({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentValue]);
+
+  if (compact) {
+    const expected = validationSchema?.schema?.type;
+    const rawError = error?.completeErrorMessage;
+    const exposeRaw = !isSecretConstant && !isServerConstant;
+    const secret = Boolean(isSecretConstant || isServerConstant);
+    const [top, ...remaining] = ruleDiagnostics;
+    const isError = top?.level === 'error' || Boolean(error || undefinedError);
+    const diagnosticLevel = top?.level ?? (isError ? 'error' : 'warning');
+    const actual = describeValue(error ? error.value : resolvedValue, { secret });
+    const expectedType = valueTypePhrase[expected] ?? expected;
+    const message =
+      top?.message ??
+      (error && expectedType && error.type === 'Invalid'
+        ? 'This field needs ' + expectedType
+        : (error?.message ?? (undefinedError ? 'Invalid constants' : undefined)));
+    const help =
+      top?.help ??
+      (error?.type === 'Invalid' && expectedType && !top
+        ? 'This gives ' + (valueTypePhrase[actual.kind] ?? actual.kind) + '.'
+        : undefined);
+    const conversion =
+      coersionData?.typeAfterCoercion === 'boolean' && coersionData?.typeBeforeCoercion !== 'boolean'
+        ? 'This field wants true or false, so it reads this as ' + coersionData.valueAfterCoercion
+        : undefined;
+    const context = buildFieldContext({
+      mode,
+      moduleId,
+      queryId: queryId ?? codeHinterContext.queryId,
+      parameters: codeHinterContext.parameters,
+      rowValues: customVariables,
+      isModule: isModuleEditor || isModuleMode,
+    });
+    const firstReference = references.find((reference) => context.roots.has(reference.namespace));
+    const inspectorPath =
+      top?.level === 'warning'
+        ? warningInspectorPathFor(top, context, ownerDocument)
+        : !isError && firstReference
+          ? inspectorPathFor(firstReference, context, ownerDocument)
+          : undefined;
+    const { entries, remaining: more } = secret ? { entries: [], remaining: 0 } : previewEntries(resolvedValue, 2);
+    return (
+      <section className="codehinter-compact-card" aria-label="Field preview">
+        {message && (
+          <div className={`codehinter-card-band codehinter-card-band-${diagnosticLevel}`}>
+            <div className="codehinter-card-message" role="status">
+              <strong>{message}</strong>
+              {help && <div>{help}</div>}
+            </div>
+            {top?.level === 'warning' && (
+              <details className="codehinter-warning-options">
+                <summary aria-label="Warning options">⋯</summary>
+                <div className="codehinter-warning-menu">
+                  {context.appId && (
+                    <button type="button" onClick={() => ignoreFromPreview(top)}>
+                      Ignore this warning
+                    </button>
+                  )}
+                  <button type="button" onClick={() => turnOffWarningsFromPreview(top)}>
+                    Turn off all warnings
+                  </button>
+                </div>
+              </details>
+            )}
+          </div>
+        )}
+        {remaining.length > 0 && (
+          <details>
+            <summary>+{remaining.length} more</summary>
+            {remaining.map((item) => (
+              <div key={item.ruleId + item.from}>
+                <strong>{item.message}</strong>
+                {item.help && <div>{item.help}</div>}
+              </div>
+            ))}
+          </details>
+        )}
+        {!isError && (
+          <>
+            <div className={'codehinter-detail-row codehinter-value-' + actual.kind}>
+              <span>{actual.short}</span>
+              <span>{actual.kind}</span>
+            </div>
+            {conversion && <div>{conversion}</div>}
+            {entries.map(([key, value]) => (
+              <div className="codehinter-detail-row" key={key}>
+                <span>{key}</span>
+                <span>{describeValue(value).short}</span>
+              </div>
+            ))}
+            {more > 0 && <div>and {more} more</div>}
+          </>
+        )}
+        {isError && exposeRaw && rawError && (
+          <details>
+            <summary>What the app said</summary>
+            <div>{rawError}</div>
+          </details>
+        )}
+        <PreviewButtons
+          primary={
+            top?.fix && editorView && !editorView.state.readOnly
+              ? {
+                  label: top.fix.label,
+                  run: () => fixFromPreview(editorView, top),
+                }
+              : undefined
+          }
+          secondary={isError && top?.level !== 'warning' ? secondaryAction : undefined}
+          inspectorPath={inspectorPath}
+        />
+      </section>
+    );
+  }
 
   return (
     <>
@@ -269,7 +443,7 @@ export const PreviewBox = ({
         isLargeDataset={largeDataset}
         isServerConstant={isServerConstant}
       />
-      <CodeHinter.PopupIcon
+      <PopupIcon
         callback={() => copyToClipboard(error ? error?.value : content)}
         icon={'copy'}
         tip={'Copy to clipboard'}
@@ -357,6 +531,11 @@ const PreviewContainer = ({
   isPortalOpen,
   previewRef,
   showPreview,
+  setShowPreview,
+  completionOpen,
+  compact,
+  ruleDiagnostics = [],
+  previewCardId,
   onAiSuggestionAccept,
   wrapperWidth,
   overlayKey,
@@ -476,13 +655,29 @@ const PreviewContainer = ({
   const popover = (
     <Popover
       bsPrefix="codehinter-preview-popover"
-      id="codehinter-preview-box-popover"
+      id={previewCardId ?? 'codehinter-preview-box-popover'}
       className={`${darkMode && 'dark-theme'}`}
       style={{
         zIndex: 1400,
       }}
       onMouseEnter={() => setCursorInsidePreview(true)}
       onMouseLeave={() => setCursorInsidePreview(false)}
+      onKeyDown={(event) => {
+        if (compact && event.key === 'Escape') {
+          event.stopPropagation();
+          restProps.editorView?.focus();
+          setShowPreview?.(false);
+        }
+      }}
+      onBlur={(event) => {
+        if (!compact) return;
+        if (
+          !event.currentTarget.contains(event.relatedTarget) &&
+          !restProps.editorView?.dom.contains(event.relatedTarget)
+        ) {
+          setShowPreview?.(false);
+        }
+      }}
     >
       <Popover.Body
         style={{
@@ -497,130 +692,155 @@ const PreviewContainer = ({
               }),
         }}
       >
-        <div>
-          {errorStateActive && (
-            <div className="mb-2">
-              <Alert
-                svg="tj-info-error"
-                cls={`codehinter preview-alert-banner p-2 mb-0 mt-2 bg-red-lt`}
-                iconCls="align-items-start"
-                data-cy={``}
-                imgHeight={18}
-                imgWidth={18}
-              >
-                <div className="d-flex align-items-center">
-                  <div className="">{errorMsg !== 'null' ? errorMsg : 'Invalid'}</div>
-                </div>
-
-                {aiFeaturesEnabled && INLINE_AI_FEATURES_ENABLED && !isAiBlockedByBranch && (
-                  <ToolTip
-                    placement="left"
-                    message={<FixIssueTooltipContent />}
-                    tooltipClassName="[&_.tooltip-inner]:tw-text-left [&_.tooltip-inner]:tw-p-3"
+        {compact ? (
+          <PreviewBox
+            {...restProps}
+            compact
+            ruleDiagnostics={ruleDiagnostics}
+            setErrorMessage={setErrorMessage}
+            secondaryAction={
+              aiFeaturesEnabled &&
+              INLINE_AI_FEATURES_ENABLED &&
+              !isAiBlockedByBranch && (
+                <Button size="medium" variant="outline" leadingIcon="tooljetai" onClick={handleFixErrorWithAI}>
+                  Auto-fix
+                </Button>
+              )
+            }
+          />
+        ) : (
+          <>
+            <div>
+              {errorStateActive && (
+                <div className="mb-2">
+                  <Alert
+                    svg="tj-info-error"
+                    cls={`codehinter preview-alert-banner p-2 mb-0 mt-2 bg-red-lt`}
+                    iconCls="align-items-start"
+                    data-cy={``}
+                    imgHeight={18}
+                    imgWidth={18}
                   >
-                    <Button
-                      size="medium"
-                      variant="outline"
-                      leadingIcon="tooljetai"
-                      className="mt-2"
-                      onClick={handleFixErrorWithAI}
+                    <div className="d-flex align-items-center">
+                      <div className="">{errorMsg !== 'null' ? errorMsg : 'Invalid'}</div>
+                    </div>
+
+                    {aiFeaturesEnabled && INLINE_AI_FEATURES_ENABLED && !isAiBlockedByBranch && (
+                      <ToolTip
+                        placement="left"
+                        message={<FixIssueTooltipContent />}
+                        tooltipClassName="[&_.tooltip-inner]:tw-text-left [&_.tooltip-inner]:tw-p-3"
+                      >
+                        <Button
+                          size="medium"
+                          variant="outline"
+                          leadingIcon="tooljetai"
+                          className="mt-2"
+                          onClick={handleFixErrorWithAI}
+                        >
+                          Auto-fix
+                        </Button>
+                      </ToolTip>
+                    )}
+                  </Alert>
+                </div>
+              )}
+              {!isEmpty(validationSchema) && (
+                <>
+                  <div className="mb-1">
+                    <span
+                      style={{
+                        fontSize: '11px',
+                        fontWeight: '500',
+                        lineHeight: '16px',
+                        letterSpacing: '0em',
+                        color: '#6A727C',
+                      }}
                     >
-                      Auto-fix
-                    </Button>
-                  </ToolTip>
-                )}
-              </Alert>
+                      Expected
+                    </span>
+                  </div>
+                  <Card
+                    className={cx({
+                      'bg-slate2': darkMode,
+                    })}
+                  >
+                    <Card.Body
+                      className="p-1"
+                      style={{
+                        minHeight: '60px',
+                        maxHeight: '100px',
+                      }}
+                    >
+                      <div className="d-flex flex-column align-content-between flex-wrap p-0">
+                        <div className="p-2">
+                          <span
+                            className={`badge bg-light-gray font-500 mute-text text-capitalize`}
+                            style={{ fontSize: '12px', background: 'var(--interactive-default)' }}
+                          >
+                            {validationSchema?.schema?.type}
+                          </span>
+                        </div>
+
+                        <PreviewBox.CodeBlock code={validationSchema?.defaultValue} isExpectValue={true} />
+                      </div>
+                    </Card.Body>
+                  </Card>
+                </>
+              )}
             </div>
-          )}
-          {!isEmpty(validationSchema) && (
-            <>
-              <div className="mb-1">
-                <span
-                  style={{
-                    fontSize: '11px',
-                    fontWeight: '500',
-                    lineHeight: '16px',
-                    letterSpacing: '0em',
-                    color: '#6A727C',
-                  }}
-                >
-                  Expected
-                </span>
-              </div>
+            <div className={`${!isEmpty(validationSchema) && 'mt-2'}`}>
+              {!isEmpty(validationSchema) && (
+                <div className={`mb-1`}>
+                  <span
+                    style={{
+                      fontSize: '11px',
+                      fontWeight: '500',
+                      lineHeight: '16px',
+                      letterSpacing: '0em',
+                      color: '#6A727C',
+                    }}
+                  >
+                    Current
+                  </span>
+                </div>
+              )}
+
               <Card
                 className={cx({
                   'bg-slate2': darkMode,
+                  'query-manager-input-preview-popover-card': isInsideQueryManager,
                 })}
-              >
-                <Card.Body
-                  className="p-1"
-                  style={{
-                    minHeight: '60px',
-                    maxHeight: '100px',
-                  }}
-                >
-                  <div className="d-flex flex-column align-content-between flex-wrap p-0">
-                    <div className="p-2">
-                      <span
-                        className={`badge bg-light-gray font-500 mute-text text-capitalize`}
-                        style={{ fontSize: '12px', background: 'var(--interactive-default)' }}
-                      >
-                        {validationSchema?.schema?.type}
-                      </span>
-                    </div>
-
-                    <PreviewBox.CodeBlock code={validationSchema?.defaultValue} isExpectValue={true} />
-                  </div>
-                </Card.Body>
-              </Card>
-            </>
-          )}
-        </div>
-        <div className={`${!isEmpty(validationSchema) && 'mt-2'}`}>
-          {!isEmpty(validationSchema) && (
-            <div className={`mb-1`}>
-              <span
                 style={{
-                  fontSize: '11px',
-                  fontWeight: '500',
-                  lineHeight: '16px',
-                  letterSpacing: '0em',
-                  color: '#6A727C',
+                  borderColor: errorStateActive ? 'var(--tomato8)' : 'var(--slate6)',
                 }}
               >
-                Current
-              </span>
+                <Card.Body
+                  className="p-1 code-hinter-preview-card-body"
+                  style={{
+                    minHeight: '60px',
+                    maxHeight: '240px',
+                    overflowY: 'auto',
+                  }}
+                >
+                  <PreviewBox isFocused={isFocused} setErrorMessage={setErrorMessage} {...restProps} />
+                </Card.Body>
+              </Card>
             </div>
-          )}
-
-          <Card
-            className={cx({
-              'bg-slate2': darkMode,
-              'query-manager-input-preview-popover-card': isInsideQueryManager,
-            })}
-            style={{
-              borderColor: errorStateActive ? 'var(--tomato8)' : 'var(--slate6)',
-            }}
-          >
-            <Card.Body
-              className="p-1 code-hinter-preview-card-body"
-              style={{
-                minHeight: '60px',
-                maxHeight: '240px',
-                overflowY: 'auto',
-              }}
-            >
-              <PreviewBox isFocused={isFocused} setErrorMessage={setErrorMessage} {...restProps} />
-            </Card.Body>
-          </Card>
-        </div>
-        {isWorkspaceVariable && <CodeHinter.DepericatedAlert text={'Deprecating soon'} />}
+          </>
+        )}
+        {isWorkspaceVariable && <DeprecatedWorkspaceVariableAlert text={'Deprecating soon'} />}
       </Popover.Body>
     </Popover>
   );
 
   const initialPlacement = isInsideQueryManager ? 'bottom-start' : previewPlacement || 'left';
   const hasValue = currentValue !== '' && currentValue !== undefined && currentValue !== null;
+  const hasBinding = typeof currentValue === 'string' && findBindings(currentValue).length > 0;
+  const hasDiagnostic = ruleDiagnostics.length > 0 || errorStateActive;
+  const visible = compact
+    ? showPreview && isFocused && !completionOpen && (hasDiagnostic || (enablePreview && hasBinding))
+    : showPreview && hasValue;
 
   return (
     <>
@@ -629,10 +849,13 @@ const PreviewContainer = ({
           key={overlayKey}
           placement={initialPlacement}
           {...(previewRef?.current ? { target: previewRef.current } : {})}
-          show={showPreview && hasValue}
+          show={visible}
           rootClose
+          onHide={(event) => {
+            if (compact && !restProps.editorView?.dom.contains(event?.target)) setShowPreview?.(false);
+          }}
           shouldUpdatePosition={true}
-          container={document.body}
+          container={restProps.editorView?.dom.ownerDocument.body ?? document.body}
           popperConfig={{
             modifiers: [
               {

@@ -1,21 +1,14 @@
 /* eslint-disable import/no-unresolved */
 import React, { useContext, useEffect, useMemo, useRef } from 'react';
 import CodeMirror from '@uiw/react-codemirror';
-import { javascript, javascriptLanguage } from '@codemirror/lang-javascript';
 import { defaultKeymap, indentWithTab } from '@codemirror/commands';
 import { keymap, EditorView } from '@codemirror/view';
-import { completionKeymap, acceptCompletion, autocompletion, completionStatus } from '@codemirror/autocomplete';
-import { python } from '@codemirror/lang-python';
-import { sql } from '@codemirror/lang-sql';
+import { completionKeymap, acceptCompletion, completionStatus } from '@codemirror/autocomplete';
 import _ from 'lodash';
 import cx from 'classnames';
-import { sass, sassCompletionSource } from '@codemirror/lang-sass';
 import { getCodeTheme } from './codeTheme';
-import { getSuggestionsForMultiLine } from './autocompleteExtensionConfig';
 import ErrorBoundary from '@/_ui/ErrorBoundary';
 import CodeHinter from './CodeHinter';
-import { CodeHinterContext } from '../CodeBuilder/CodeHinterContext';
-import { createReferencesLookup } from '@/_stores/utils';
 import { PreviewBox } from './PreviewBox';
 import useStore from '@/AppBuilder/_stores/store';
 import { shallow } from 'zustand/shallow';
@@ -23,22 +16,11 @@ import { search, searchKeymap, searchPanelOpen } from '@codemirror/search';
 import { handleSearchPanel } from './SearchBox';
 import { codeSearchHighlight } from './codeSearchHighlight';
 import { useQueryPanelKeyHooks } from './useQueryPanelKeyHooks';
-import { isInsideParent } from './utils';
 import { CodeHinterBtns } from './CodehinterOverlayTriggers';
-import useWorkflowStore from '@/_stores/workflowStore';
-import { useModuleContext } from '@/AppBuilder/_contexts/ModuleContext';
-import { TableColumnContext } from '@/AppBuilder/RightSideBar/Inspector/Components/Table/ColumnManager/TableColumnContext';
 import { useStableCallback } from '@/AppBuilder/_hooks/useStableCallback';
-import { completionLabelTooltip } from './completionLabelTooltip';
-import { CodeEditorDocumentContext, getTooltipExtension } from './codeEditorDocument';
-
-const langSupport = Object.freeze({
-  javascript: javascript(),
-  python: python(),
-  sql: sql(),
-  jsx: javascript({ jsx: true }),
-  css: sass(),
-});
+import { useCodeHinterExtensions, useLegacyCodeHinter } from './extensions';
+import { findBindings } from './extensions/bindings';
+import { CodeEditorDocumentContext } from './codeEditorDocument';
 
 const lineWrappingExtension = EditorView.lineWrapping;
 
@@ -79,36 +61,31 @@ const MultiLineCodeEditor = (props) => {
     onInputChange, // Added this prop to immediately handle value changes
     foldGutter = true, // controls the left gray bar
     componentId,
+    queryId,
+    fieldKey = props.paramName ||
+      (props.cyLabel?.includes('transformation') ? 'transformation' : lang === 'sql' ? 'query' : 'code'),
   } = props;
-  const { moduleId: contextModuleId } = useModuleContext();
-  const moduleId = props.moduleId || contextModuleId || 'canvas';
   const editorRef = useRef(null);
+  const [ruleDiagnostics, setRuleDiagnostics] = React.useState([]);
+  const [previewVisible, setPreviewVisible] = React.useState(false);
+  const [completionOpen, setCompletionOpen] = React.useState(false);
+  const legacyPreview = useLegacyCodeHinter(lang);
 
   const replaceIdsWithName = useStore((state) => state.replaceIdsWithName, shallow);
   const wrapperRef = useRef(null);
-  const getSuggestions = useStore((state) => state.getSuggestions, shallow);
-  // Context-aware hints for components inside ListView/Kanban and table columns
-  const getContextHints = useStore((state) => state.getContextHints, shallow);
-  const getTableColumnContextHints = useStore((state) => state.getTableColumnContextHints, shallow);
-  const tableColumnComponentId = useContext(TableColumnContext)?.tableId; // Set at ColumnPopover level
-  const getServerSideGlobalResolveSuggestions = useStore(
-    (state) => state.getServerSideGlobalResolveSuggestions,
-    shallow
-  );
-
   const ownerDocument = useContext(CodeEditorDocumentContext) ?? document;
   const isInsideQueryPane = !!ownerDocument.querySelector('.code-hinter-wrapper')?.closest('.query-details');
-  const isInsideQueryManager = useMemo(
-    () => isInsideParent(wrapperRef?.current, 'query-manager'),
-    [wrapperRef.current]
-  );
-
-  const context = useContext(CodeHinterContext);
-  const tooltipExtension = getTooltipExtension(ownerDocument);
-
-  const { workflowSuggestions } = useWorkflowStore((state) => ({ workflowSuggestions: state.suggestions }), shallow);
-
-  const { suggestionList: paramList } = createReferencesLookup(context, true);
+  const codeHinterExtensions = useCodeHinterExtensions({
+    mode: lang === 'sql' ? 'binding' : 'code',
+    layout: 'multiline',
+    lang,
+    componentId,
+    queryId,
+    fieldKey,
+    onDiagnostics: setRuleDiagnostics,
+    moduleId: props.moduleId,
+    wrapperRef,
+  });
 
   const currentValueRef = useRef(initialValue);
 
@@ -157,7 +134,8 @@ const MultiLineCodeEditor = (props) => {
     onInputChange && onInputChange(val);
   });
 
-  const handleOnBlur = () => {
+  const handleOnBlur = (event) => {
+    if (!event.relatedTarget?.closest?.('.multiline-previewbox-wrapper')) setPreviewVisible(false);
     if (!delayOnChange) return onChange(currentValueRef.current);
     setTimeout(() => {
       onChange(currentValueRef.current);
@@ -168,7 +146,6 @@ const MultiLineCodeEditor = (props) => {
   const heightInPx = typeof height === 'string' && height?.includes('px') ? height : `${height}px`;
 
   const theme = getCodeTheme(darkMode);
-  const langExtention = langSupport[lang] ?? null;
 
   const setupConfig = useMemo(
     () => ({
@@ -186,25 +163,6 @@ const MultiLineCodeEditor = (props) => {
     [lineNumbers, foldGutter, hideSuggestion]
   );
 
-  function autoCompleteExtensionConfig(context) {
-    const hasWorkflowSuggestions =
-      workflowSuggestions?.appHints?.length > 0 || workflowSuggestions?.jsHints?.length > 0;
-    const hints = hasWorkflowSuggestions ? workflowSuggestions : getSuggestions();
-    const serverHints = getServerSideGlobalResolveSuggestions(isInsideQueryManager);
-
-    // Prepend context-aware hints (listItem, cardData, rowData, siblings) before app hints
-    const contextHints = componentId ? getContextHints(componentId, moduleId) : [];
-    const tableContextHints = tableColumnComponentId
-      ? getTableColumnContextHints(tableColumnComponentId, moduleId)
-      : [];
-    const allHints = {
-      ...hints,
-      appHints: [...tableContextHints, ...contextHints, ...hints.appHints, ...serverHints],
-    };
-
-    return getSuggestionsForMultiLine(context, allHints, hints, lang, paramList);
-  }
-
   const customTabKeymap = useMemo(
     () =>
       keymap.of([
@@ -215,6 +173,13 @@ const MultiLineCodeEditor = (props) => {
               return acceptCompletion(view);
             }
 
+            const button = wrapperRef.current?.querySelector(
+              '.codehinter-compact-card button:not([disabled]), .codehinter-compact-card summary'
+            );
+            if (button) {
+              button.focus();
+              return true;
+            }
             const { state } = view;
             const { selection } = state;
             const { anchor } = selection.main;
@@ -232,43 +197,16 @@ const MultiLineCodeEditor = (props) => {
     [queryPanelKeybindings]
   );
 
-  // Stable identity, fresh values: the override function handed to CodeMirror never
-  // changes, but it always delegates to the latest closure (with current hints,
-  // suggestions and paramList). A changing identity here would invalidate the
-  // extensions and force a full editor reconfigure on every render.
-  const overRideFunction = useStableCallback(autoCompleteExtensionConfig);
-
   const editorExtensions = useMemo(
     () => [
-      langExtention,
+      ...codeHinterExtensions,
       lineWrappingExtension,
       searchExtension,
       codeSearchHighlight,
-      tooltipExtension,
-      javascriptLanguage.data.of({
-        autocomplete: overRideFunction,
-      }),
-      python().language.data.of({
-        autocomplete: overRideFunction,
-      }),
-      sql().language.data.of({
-        autocomplete: overRideFunction,
-      }),
-      sass().language.data.of({
-        autocomplete: sassCompletionSource,
-      }),
-      autocompletion({
-        override: [overRideFunction],
-        activateOnTyping: true,
-        compareCompletions: (a, b) => {
-          return a.section.rank - b.section.rank && a.label.localeCompare(b.label);
-        },
-      }),
-      completionLabelTooltip,
       customTabKeymap,
-      keymap.of([...staticCustomKeyMaps]),
+      keymap.of(staticCustomKeyMaps),
     ],
-    [langExtention, overRideFunction, customTabKeymap, tooltipExtension]
+    [codeHinterExtensions, customTabKeymap]
   );
 
   const { handleTogglePopupExapand, isOpen, setIsOpen, forceUpdate } = portalProps;
@@ -311,6 +249,7 @@ const MultiLineCodeEditor = (props) => {
   // must keep a stable identity.
   const handleEditorUpdate = useStableCallback((view) => {
     setIsSearchPanelOpen(searchPanelOpen(view.state));
+    setCompletionOpen(completionStatus(view.state) === 'active');
     updateCurrentLineObserver(view);
   });
 
@@ -372,6 +311,10 @@ const MultiLineCodeEditor = (props) => {
                 extensions={editorExtensions}
                 onChange={handleChange}
                 onBlur={handleOnBlur}
+                onFocus={() => setPreviewVisible(true)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape' && !completionOpen) setPreviewVisible(false);
+                }}
                 basicSetup={setupConfig}
                 style={{
                   overflowY: 'auto',
@@ -379,6 +322,7 @@ const MultiLineCodeEditor = (props) => {
                 className={cx('codehinter-multi-line-input', {
                   'code-editor-query-panel': isInsideQueryPane,
                   'has-overlay-controls': !isSearchPanelOpen || Boolean(copilotBtnSlot),
+                  'border-danger': !legacyPreview && ruleDiagnostics.some(({ level }) => level === 'error'),
                 })}
                 indentWithTab={false}
                 readOnly={readOnly}
@@ -392,10 +336,39 @@ const MultiLineCodeEditor = (props) => {
                 onUpdate={handleEditorUpdate}
               />
             </div>
-            {showPreview && (
-              <div className="multiline-previewbox-wrapper">
+            {(legacyPreview
+              ? showPreview
+              : previewVisible &&
+                !completionOpen &&
+                (ruleDiagnostics.length > 0 ||
+                  (showPreview &&
+                    typeof currentValueRef.current === 'string' &&
+                    findBindings(currentValueRef.current).length > 0))) && (
+              <div
+                className="multiline-previewbox-wrapper"
+                onBlur={(event) => {
+                  if (
+                    !event.currentTarget.contains(event.relatedTarget) &&
+                    !editorView?.dom.contains(event.relatedTarget)
+                  ) {
+                    setPreviewVisible(false);
+                  }
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') {
+                    editorView?.focus();
+                    setPreviewVisible(false);
+                  }
+                }}
+              >
                 <PreviewBox
                   currentValue={currentValueRef.current}
+                  compact={!legacyPreview}
+                  ruleDiagnostics={ruleDiagnostics}
+                  editorView={editorView}
+                  mode={lang === 'sql' ? 'binding' : 'code'}
+                  queryId={queryId}
+                  moduleId={props.moduleId}
                   validationSchema={null}
                   setErrorStateActive={() => null}
                   componentId={null}

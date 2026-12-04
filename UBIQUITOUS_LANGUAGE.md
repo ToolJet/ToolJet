@@ -68,6 +68,31 @@ The "Also appears as" column maps only names that genuinely occur in code, docs,
 | **Action** | A function executed in response to an event (e.g., Show Alert, Run Query, Switch Page, Set Variable) | — |
 | **Component-Specific Action** | An action that targets a specific component instance (e.g., scroll into view, set value) | — |
 
+## CodeHinter
+
+| Term | Means | Do not call it |
+|---|---|---|
+| **CodeHinter** | The editor behind every `{{ }}` field and JS editor. Builder-facing text says "this field" | Code Editor (a canvas component) |
+| **Binding** | One whole `{{ … }}` in a field | Dynamic value |
+| **Expression** | The JavaScript inside a binding | |
+| **Reference** | A dotted path to app state, such as `components.button1.buttonText` | |
+| **Entity** | What a reference points at: a component, a query | |
+| **Namespace** | The first segment: `components`, `queries`, `variables`, `page`, `globals`, `constants`, `actions` | Keyword, scope, root |
+| **Diagnostic** | Anything a rule reports. A family name for code and this document | Problem, issue |
+| **Error** | Certainly wrong. Red underline | |
+| **Warning** | Probably wrong. Amber underline | |
+| **Note** | True right now and worth knowing. Hover card only, never an underline | |
+| **Rule** | One check that produces diagnostics. Has an id, such as `unknown-component` | |
+| **Suggestion list**, **suggestion** | The completion popup and its rows | Hint, autocomplete (in builder-facing text) |
+| **Info pane** | The second pane of the suggestion list, showing what is inside the selected row | Info card |
+| **Preview card** | The card showing what a field resolves to (code: `PreviewBox`) | Preview box, resolving popup |
+| **Hover card** | The card shown when pointing at a reference | |
+| **Button slot** | The button area of the preview card | CTA slot; anything with "action" |
+| **Quick fix** | A rule-based one-click fix. No AI | Auto-fix |
+| **Auto-fix** | The existing AI button, unchanged | Quick fix |
+| **Signature catalog**, **signature** | The list of ToolJet function signatures, and one entry | |
+| **Runtime state** | What the rules read: the app's state in the builder's session. Messages say "right now" | Live state |
+
 ## Variables & State
 
 | Term | Definition | Also appears as |

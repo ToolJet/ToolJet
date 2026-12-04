@@ -5,37 +5,26 @@ import { ToolTip } from '@/AppBuilder/RightSideBar/Inspector/Elements/Components
 import { useTranslation } from 'react-i18next';
 import { camelCase, isEmpty, noop, get } from 'lodash';
 import CodeMirror from '@uiw/react-codemirror';
-import { javascript } from '@codemirror/lang-javascript';
-import {
-  autocompletion,
-  completionKeymap,
-  completionStatus,
-  acceptCompletion,
-  startCompletion,
-} from '@codemirror/autocomplete';
+import { completionKeymap, completionStatus, acceptCompletion, startCompletion } from '@codemirror/autocomplete';
 import { defaultKeymap } from '@codemirror/commands';
-import { keymap, tooltips, EditorView } from '@codemirror/view';
+import { keymap, EditorView } from '@codemirror/view';
 import FxButton from '../CodeBuilder/Elements/FxButton';
 import cx from 'classnames';
 import { DynamicFxTypeRenderer } from './DynamicFxTypeRenderer';
 import { isInsideParent, resolveReferences } from './utils';
 import { getCodeTheme } from './codeTheme';
-import { getAutocompletion, getSuggestionsForMultiLine } from './autocompleteExtensionConfig';
 import ErrorBoundary from '@/_ui/ErrorBoundary';
 import CodeHinter from './CodeHinter';
-import { removeNestedDoubleCurlyBraces } from '@/_helpers/utils';
 import useStore from '@/AppBuilder/_stores/store';
 import { shallow } from 'zustand/shallow';
 import { getCssVarValue } from '@/AppBuilder/Widgets/utils';
 import { useModuleContext } from '@/AppBuilder/_contexts/ModuleContext';
-import { CodeHinterContext } from '../CodeBuilder/CodeHinterContext';
-import { createReferencesLookup } from '@/_stores/utils';
 import { useQueryPanelKeyHooks } from './useQueryPanelKeyHooks';
 import Icon from '@/_ui/Icon/solidIcons/index';
-import useWorkflowStore from '@/_stores/workflowStore';
 import { TableColumnContext } from '@/AppBuilder/RightSideBar/Inspector/Components/Table/ColumnManager/TableColumnContext';
 import { useStableCallback } from '@/AppBuilder/_hooks/useStableCallback';
-import { completionLabelTooltip } from './completionLabelTooltip';
+import { useCodeHinterExtensions, useLegacyCodeHinter } from './extensions';
+import { findBindings } from './extensions/bindings';
 import { CHOICE_FIELDS, holdsExpression } from './heldExpression';
 import { codeSearchHighlight } from './codeSearchHighlight';
 
@@ -47,9 +36,6 @@ const staticCustomKeyMaps = [
   ...defaultKeymap.filter((keyBinding) => keyBinding.key !== 'Mod-Enter'), // Remove default keybinding for Mod-Enter
   ...completionKeymap,
 ];
-const tooltipExtension = tooltips({
-  parent: document.body,
-});
 
 const SingleLineCodeEditor = ({ componentName, fieldMeta = {}, componentId, moduleId: moduleIdProp, ...restProps }) => {
   const { moduleId: contextModuleId } = useModuleContext();
@@ -60,6 +46,11 @@ const SingleLineCodeEditor = ({ componentName, fieldMeta = {}, componentId, modu
   const [isFocused, setIsFocused] = useState(false);
   const [currentValue, setCurrentValue] = useState('');
   const [errorStateActive, setErrorStateActive] = useState(false);
+  const [ruleDiagnostics, setRuleDiagnostics] = useState([]);
+  const [completionOpen, setCompletionOpen] = useState(false);
+  const [previewEditor, setPreviewEditor] = useState(null);
+  const legacyPreview = useLegacyCodeHinter(restProps.lang);
+  const previewCardId = React.useId();
   const [cursorInsidePreview, setCursorInsidePreview] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(true);
   const validationFn = restProps?.validationFn;
@@ -85,14 +76,18 @@ const SingleLineCodeEditor = ({ componentName, fieldMeta = {}, componentId, modu
   }, shallow);
 
   const customVariables = useMemo(() => {
-    if (!Array.isArray(tableCurrentData) || tableCurrentData.length === 0) return baseCustomVariables;
+    if (!Array.isArray(tableCurrentData) || tableCurrentData.length === 0) {
+      return tableColumnContext?.tableId
+        ? { ...baseCustomVariables, rowData: undefined, cellValue: undefined }
+        : baseCustomVariables;
+    }
     const firstRow = tableCurrentData[0];
     return {
       ...baseCustomVariables,
       rowData: firstRow,
       cellValue: tableColumnContext?.columnKey != null ? firstRow?.[tableColumnContext.columnKey] : undefined,
     };
-  }, [baseCustomVariables, tableCurrentData, tableColumnContext?.columnKey]);
+  }, [baseCustomVariables, tableCurrentData, tableColumnContext?.columnKey, tableColumnContext?.tableId]);
 
   useEffect(() => {
     const observer = new IntersectionObserver(
@@ -184,8 +179,17 @@ const SingleLineCodeEditor = ({ componentName, fieldMeta = {}, componentId, modu
   }, [componentName, newInitialValue, validationFn]);
 
   useEffect(() => {
+    if (legacyPreview || !isFocused || (!validationFn && isEmpty(validation)) || findBindings(currentValue).length > 0)
+      return;
+    const [valid] = resolveReferences(currentValue, validation, customVariables, validationFn);
+    setErrorStateActive(!valid);
+  }, [currentValue, customVariables, isFocused, legacyPreview, validation, validationFn]);
+
+  useEffect(() => {
     const handleClickOutside = (event) => {
-      if (cursorInsidePreview || portalProps?.isOpen || event.target.closest('.cm-tooltip-autocomplete')) {
+      const target = event.target;
+      const inOwnPreview = target.closest?.('.codehinter-preview-popover')?.id === previewCardId;
+      if (cursorInsidePreview || inOwnPreview || portalProps?.isOpen || target.closest?.('.cm-tooltip-autocomplete')) {
         return;
       }
 
@@ -199,7 +203,7 @@ const SingleLineCodeEditor = ({ componentName, fieldMeta = {}, componentId, modu
       document.removeEventListener('mousedown', handleClickOutside);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wrapperRef, isFocused, isPreviewFocused, currentValue, portalProps?.isOpen, cursorInsidePreview]);
+  }, [wrapperRef, isFocused, isPreviewFocused, currentValue, portalProps?.isOpen, cursorInsidePreview, previewCardId]);
 
   const isWorkspaceVariable =
     typeof currentValue === 'string' && (currentValue.includes('%%client') || currentValue.includes('%%server'));
@@ -219,6 +223,14 @@ const SingleLineCodeEditor = ({ componentName, fieldMeta = {}, componentId, modu
         overlayKey={overlayKey}
         isInsideQueryManager={isInsideQueryManager}
         showPreview={showPreview}
+        setShowPreview={setShowPreview}
+        compact={!legacyPreview}
+        previewCardId={previewCardId}
+        completionOpen={completionOpen}
+        ruleDiagnostics={legacyPreview ? [] : ruleDiagnostics}
+        editorView={previewEditor}
+        queryId={restProps.queryId}
+        moduleId={moduleId}
         customVariables={customVariables}
         enablePreview={enablePreview}
         currentValue={currentValue}
@@ -253,9 +265,17 @@ const SingleLineCodeEditor = ({ componentName, fieldMeta = {}, componentId, modu
               setCurrentValue={setCurrentValue}
               isFocused={isFocused}
               setFocus={setIsFocused}
-              validationType={validation?.schema?.type}
+              fieldMeta={fieldMeta}
               onBlurUpdate={onChange}
-              error={errorStateActive}
+              error={errorStateActive || (!legacyPreview && ruleDiagnostics.some(({ level }) => level === 'error'))}
+              onDiagnostics={setRuleDiagnostics}
+              onCompletionChange={setCompletionOpen}
+              enhancedPreview={!legacyPreview}
+              completionOpen={completionOpen}
+              previewCardId={!legacyPreview ? previewCardId : undefined}
+              onViewReady={setPreviewEditor}
+              rowValues={customVariables}
+              fieldKey={paramName || restProps.cyLabel}
               cyLabel={restProps.cyLabel}
               portalProps={portalProps}
               componentName={componentName}
@@ -279,7 +299,7 @@ const EditorInput = ({
   currentValue,
   setCurrentValue,
   setFocus,
-  validationType,
+  fieldMeta,
   onBlurUpdate,
   placeholder = '',
   error,
@@ -291,6 +311,15 @@ const EditorInput = ({
   lang,
   isFocused,
   componentId,
+  queryId,
+  fieldKey,
+  rowValues,
+  onDiagnostics,
+  onCompletionChange,
+  enhancedPreview,
+  completionOpen,
+  previewCardId,
+  onViewReady,
   type,
   delayOnChange = true, // Added this prop to immediately update the onBlurUpdate callback
   paramLabel = '',
@@ -305,126 +334,32 @@ const EditorInput = ({
   cursorInsidePreview = false,
   moduleId = 'canvas',
 }) => {
-  const codeHinterContext = useContext(CodeHinterContext);
-  // TableColumnContext provides the table component ID for rowData/cellValue hints.
-  // Set once at ColumnPopover level, consumed automatically by all nested CodeHinters.
-  const tableColumnContext = useContext(TableColumnContext);
-  const tableColumnComponentId = tableColumnContext?.tableId;
-  const { suggestionList: paramHints } = createReferencesLookup(codeHinterContext, true);
   const { handleTogglePopupExapand, isOpen, setIsOpen, forceUpdate } = portalProps;
-
-  const getSuggestions = useStore((state) => state.getSuggestions, shallow);
-  const getContextHints = useStore((state) => state.getContextHints, shallow);
-  const getTableColumnContextHints = useStore((state) => state.getTableColumnContextHints, shallow);
   const [codeMirrorView, setCodeMirrorView] = useState(undefined);
-
-  const getServerSideGlobalResolveSuggestions = useStore(
-    (state) => state.getServerSideGlobalResolveSuggestions,
-    shallow
-  );
-
   const { queryPanelKeybindings } = useQueryPanelKeyHooks(onBlurUpdate, currentValue, 'singleline');
-
-  const { workflowSuggestions } = useWorkflowStore((state) => ({ workflowSuggestions: state.suggestions }), shallow);
-
-  const isInsideQueryManager = useMemo(
-    () => isInsideParent(wrapperRef?.current, 'query-manager'),
-    [wrapperRef.current]
-  );
-  function autoCompleteExtensionConfig(context) {
-    const hasWorkflowSuggestions =
-      workflowSuggestions?.appHints?.length > 0 || workflowSuggestions?.jsHints?.length > 0;
-    const hintsWithoutParamHints = hasWorkflowSuggestions ? workflowSuggestions : getSuggestions();
-    const serverHints = getServerSideGlobalResolveSuggestions(isInsideQueryManager);
-
-    // Context-aware hints: listItem/cardData (from ancestor ListView/Kanban),
-    // row-scoped siblings, and table column rowData/cellValue.
-    // These are prepended so they appear first in the autocomplete dropdown.
-    const contextHints = componentId ? getContextHints(componentId, moduleId) : [];
-    const tableContextHints = tableColumnComponentId
-      ? getTableColumnContextHints(tableColumnComponentId, moduleId)
-      : [];
-    const hints = {
-      ...hintsWithoutParamHints,
-      appHints: [
-        ...tableContextHints,
-        ...contextHints,
-        ...hintsWithoutParamHints.appHints,
-        ...serverHints,
-        ...paramHints,
-      ],
-    };
-
-    if (!hasWorkflowSuggestions) {
-      let word = context.matchBefore(/\w*/);
-
-      const totalReferences = (context.state.doc.toString().match(/{{/g) || []).length;
-
-      let queryInput = context.state.doc.toString();
-      const originalQueryInput = queryInput;
-
-      if (totalReferences > 0) {
-        const currentCursor = context.state.selection.main.head;
-        const currentCursorPos = context.pos;
-
-        let currentWord = queryInput.substring(currentCursor, currentCursorPos);
-
-        if (currentWord?.length === 0) {
-          const lastBracesFromPos = queryInput.lastIndexOf('{{', currentCursorPos);
-          currentWord = queryInput.substring(lastBracesFromPos, currentCursorPos);
-          //remove curly braces from the current word as will append it later
-          currentWord = removeNestedDoubleCurlyBraces(currentWord);
-        }
-
-        if (currentWord.includes(' ')) {
-          currentWord = currentWord.split(' ').pop();
-        }
-
-        // remove \n from the current word if it is present
-        currentWord = currentWord.replace(/\n/g, '');
-
-        queryInput = '{{' + currentWord + '}}';
-      }
-
-      let completions = getAutocompletion(queryInput, validationType, hints, totalReferences, originalQueryInput);
-
-      return {
-        from: word.from,
-        options: completions,
-        validFor: /^\{\{.*\}\}$/,
-        filter: false,
-      };
-    } else return getSuggestionsForMultiLine(context, hints, hintsWithoutParamHints, lang, paramHints); //Need multiline behaviour inside workflows editor, where suggestions are shown on each keystroke
-  }
-
-  // Stable identity, fresh values: the override function handed to CodeMirror never
-  // changes, but it always delegates to the latest closure (with current hints,
-  // suggestions and lang). A changing identity here would invalidate the extensions
-  // and force a full editor reconfigure on every render.
-  const overRideFunction = useStableCallback(autoCompleteExtensionConfig);
-
-  const autoCompleteConfig = useMemo(
-    () =>
-      autocompletion({
-        override: [overRideFunction],
-        compareCompletions: (a, b) => {
-          return a.section.rank - b.section.rank && a.label.localeCompare(b.label);
-        },
-        aboveCursor: false,
-        defaultKeymap: true,
-        positionInfo: () => {
-          return {
-            class: 'cm-completionInfo-top cm-custom-completion-info cm-custom-singleline-completion-info',
-          };
-        },
-        maxRenderedOptions: 10,
-      }),
-    [overRideFunction]
-  );
+  const codeHinterExtensions = useCodeHinterExtensions({
+    mode: 'binding',
+    lang,
+    componentId,
+    moduleId,
+    fieldMeta,
+    queryId,
+    fieldKey,
+    rowValues,
+    onDiagnostics,
+    wrapperRef,
+    showSuggestions,
+  });
 
   const handleTabKey = useStableCallback((view) => {
     if (completionStatus(view.state)) {
       return acceptCompletion(view);
+    }
+    const card = previewCardId ? view.dom.ownerDocument.getElementById(previewCardId) : null;
+    const button = card?.querySelector('button:not([disabled]), summary');
+    if (button) {
+      button.focus();
+      return true;
     }
     if (isOpen) {
       const { state } = view;
@@ -456,8 +391,16 @@ const EditorInput = ({
     onInputChange && onInputChange(val);
   });
 
-  const handleOnBlur = () => {
-    !cursorInsidePreview && setShowPreview(false);
+  const handleOnBlur = (event) => {
+    if (!enhancedPreview) {
+      if (!cursorInsidePreview) setShowPreview(false);
+    } else if (
+      !cursorInsidePreview &&
+      !event.relatedTarget?.closest?.('.codehinter-preview-popover, .fix-with-ai-popover')
+    ) {
+      setShowPreview(false);
+      setFocus(false);
+    }
 
     if (!delayOnChange) {
       setFirstTimeFocus(false);
@@ -484,31 +427,15 @@ const EditorInput = ({
   const isInsideQueryPane = !!currentEditorHeightRef?.current?.closest('.query-details');
   const showLineNumbers = lang == 'jsx' || type === 'extendedSingleLine' || false;
 
-  const langExtension = useMemo(() => javascript({ jsx: lang === 'jsx' }), [lang]);
-
   const editorExtensions = useMemo(
-    () =>
-      showSuggestions
-        ? [
-            langExtension,
-            autoCompleteConfig,
-            completionLabelTooltip,
-            keymap.of([...staticCustomKeyMaps]),
-            customTabKeymap,
-            tooltipExtension,
-            // CSS forces visual wrapping for long values (e.g.
-            // REST URL with `{{...}}` interpolations). Without
-            // `lineWrapping`, CM6 still treats the doc as one
-            // unwrapped row and `drawSelection` paints a single
-            // rect for the logical line -- so selection rects
-            // miss the right-edge area on intermediate visual
-            // rows. Enable wrapping so per-row selection rects
-            // are generated.
-            EditorView.lineWrapping,
-            codeSearchHighlight,
-          ]
-        : [langExtension, tooltipExtension, EditorView.lineWrapping, codeSearchHighlight],
-    [showSuggestions, langExtension, autoCompleteConfig, customTabKeymap]
+    () => [
+      ...codeHinterExtensions,
+      ...(showSuggestions ? [keymap.of(staticCustomKeyMaps), customTabKeymap] : []),
+      // Wrapping lets CodeMirror paint one selection rectangle per visual row.
+      EditorView.lineWrapping,
+      codeSearchHighlight,
+    ],
+    [codeHinterExtensions, showSuggestions, customTabKeymap]
   );
 
   const basicSetupConfig = useMemo(
@@ -538,10 +465,17 @@ const EditorInput = ({
 
   const handleFocus = () => {
     setFirstTimeFocus(true);
-    setTimeout(() => {
-      setFocus(true);
-    }, 50);
+    if (!enhancedPreview) {
+      setTimeout(() => setFocus(true), 50);
+      return;
+    }
+    setFocus(true);
+    if (!isOpen) setShowPreview(true);
   };
+
+  const handleViewUpdate = useStableCallback(({ state }) => {
+    onCompletionChange?.(completionStatus(state) === 'active');
+  });
 
   // in query panel we are allowing code editor to have dynamic height, this observer is to show/hide preview box based on the visibility of the editor
   useEffect(() => {
@@ -619,6 +553,7 @@ const EditorInput = ({
             <CodeMirror
               onCreateEditor={(view) => {
                 setCodeMirrorView(view);
+                onViewReady?.(view);
                 if (setCodeEditorView) {
                   setCodeEditorView(view);
                 }
@@ -630,16 +565,17 @@ const EditorInput = ({
               extensions={editorExtensions}
               onChange={handleEditorChange}
               basicSetup={basicSetupConfig}
-              onMouseDown={() => handleFocus()}
-              onBlur={() => handleOnBlur()}
+              onFocus={enhancedPreview ? handleFocus : undefined}
+              onMouseDown={handleFocus}
+              onBlur={handleOnBlur}
+              onUpdate={enhancedPreview ? handleViewUpdate : undefined}
               className={customClassNames}
               theme={theme}
               indentWithTab={false}
               readOnly={disabled}
               onKeyDown={(event) => {
-                if (event.key === 'Backspace') {
-                  startCompletion(codeMirrorView);
-                }
+                if (enhancedPreview && event.key === 'Escape' && !completionOpen) setShowPreview(false);
+                if (event.key === 'Backspace' && codeMirrorView) startCompletion(codeMirrorView);
               }}
             />
           </div>
