@@ -357,8 +357,8 @@
                         "requiredGithub": "مطلوب إذا كان GitHub مستضافًا ذاتيًا",
                         "clientId": "معرّف العميل",
                         "enterClientId": "أدخل معرّف العميل",
-                        "clientSecret": "السر السري للعميل",
-                        "enterClientSecret": "أدخل السر السري للعميل",
+                        "clientSecret": "السر الخاص بالعميل",
+                        "enterClientSecret": "أدخل السر الخاص بالعميل",
                         "encrypted": "مشفّر",
                         "redirectUrl": "رابط إعادة التوجيه"
                     },
@@ -421,7 +421,7 @@
             "cloneApp": "استنساخ التطبيق",
             "launch": "تشغيل",
             "maintenance": "صيانة",
-            "noDeployedVersion": "لا يحتوي التطبيق على نسخة منشورة",
+            "noDeployedVersion": "لا يحتوي التطبيق على إصدار منشور",
             "openInAppViewer": "فتح في عارض التطبيقات",
             "removeFromFolder": "إزالة من المجلد"
         },
