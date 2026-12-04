@@ -1903,3 +1903,50 @@
   -webkit-mask-image: radial-gradient(45% 55% at 50% 0%, #000, transparent 80%);
   mask-image: radial-gradient(45% 55% at 50% 0%, #000, transparent 80%);
 }
+
+/* ================================================================== */
+/* Platform cards share the hero cards' surface, border and hover:     */
+/* a 1px hairline that brightens, a light tint, no ring or big shadow. */
+/* ================================================================== */
+.tj-home a.tj-feature--plain,
+.tj-home a.tj-feature--plain:hover {
+  background-image: none;
+}
+.tj-home a.tj-feature--plain {
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  background-color: rgba(255, 255, 255, 0.04);
+  box-shadow: none;
+  transition: border-color var(--tj-dur-base) var(--tj-ease-out),
+    background-color var(--tj-dur-base) var(--tj-ease-out),
+    box-shadow var(--tj-dur-base) var(--tj-ease-out);
+}
+.tj-home a.tj-feature--plain:hover {
+  border-color: rgba(255, 255, 255, 0.24);
+  background-color: rgba(255, 255, 255, 0.07);
+  box-shadow: none;
+}
+[data-theme='light'] .tj-home a.tj-feature--plain {
+  border-color: rgba(17, 17, 23, 0.08);
+  background-color: rgba(255, 255, 255, 0.72);
+  box-shadow: var(--tj-shadow-sm);
+}
+[data-theme='light'] .tj-home a.tj-feature--plain:hover {
+  border-color: var(--card-hover);
+  background-color: rgba(255, 255, 255, 0.92);
+  box-shadow: var(--tj-shadow-md);
+}
+.tj-feature--plain .tj-icon {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25),
+    0 6px 16px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+/* Product window: a single hairline edge, no outer ring. The 8px ring read
+   as a grey frame, most of all in light mode while the window tilts. */
+.tj-home .tj-window {
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow: 0 30px 80px -40px rgba(70, 90, 255, 0.25);
+}
+[data-theme='light'] .tj-home .tj-window {
+  border-color: rgba(17, 17, 23, 0.07);
+  box-shadow: 0 30px 70px -40px rgba(30, 40, 90, 0.22);
+}

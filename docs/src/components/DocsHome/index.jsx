@@ -146,7 +146,7 @@ function Feature({ href, icon: Icon, title, badge, accent, children }) {
     return (
         <MLink
             to={href}
-            className="tj-card tj-ring tj-feature tj-feature--plain tj-spot"
+            className="tj-card tj-feature tj-feature--plain tj-spot"
             style={accent ? { '--accent': accent } : undefined}
             variants={fadeUp}
             onPointerMove={spot}

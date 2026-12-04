@@ -101,6 +101,7 @@
 
 /* An explicit page background, so the OS dark preference can't leak
    through as a black page in light mode. */
+html,
 body {
   background-color: var(--tj-bg);
   -webkit-font-smoothing: antialiased;
@@ -280,10 +281,62 @@ input:focus-visible,
   padding-left: 0;
 }
 
-/* Collapse button at the bottom of the sidebar */
-.theme-doc-sidebar-container button[title] {
-  border-radius: var(--tj-r-sm);
-  transition: background-color var(--tj-dur-fast) var(--tj-ease-out);
+/* Category carets: a thin chevron drawn in the text color, instead of
+   Infima's heavy filled arrow. It points up, and Infima rotates it to
+   point down (open) or right (closed). */
+.menu__caret::before,
+.menu__link--sublist-caret::after {
+  width: 16px !important;
+  height: 16px !important;
+  min-width: 16px !important;
+  background: currentColor !important;
+  filter: none !important;
+  opacity: 0.45;
+  -webkit-mask: var(--tj-chevron) center / 16px 16px no-repeat;
+  mask: var(--tj-chevron) center / 16px 16px no-repeat;
+}
+.menu__caret:hover::before,
+.menu__link--sublist-caret:hover::after {
+  opacity: 0.8;
+}
+:root {
+  --tj-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m17 14.5-5-5-5 5'/%3E%3C/svg%3E");
+  --tj-chevrons-left: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m11 17-5-5 5-5M18 17l-5-5 5-5'/%3E%3C/svg%3E");
+}
+
+/* Collapse and expand buttons for the whole sidebar */
+.theme-doc-sidebar-container button[title='Collapse sidebar'],
+.theme-doc-sidebar-container [title='Expand sidebar'] {
+  border: 0;
+  border-top: 1px solid var(--tj-hairline);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ifm-color-emphasis-600);
+  transition: background-color var(--tj-dur-fast) var(--tj-ease-out),
+    color var(--tj-dur-fast) var(--tj-ease-out);
+}
+.theme-doc-sidebar-container button[title='Collapse sidebar']:hover,
+.theme-doc-sidebar-container [title='Expand sidebar']:hover {
+  background: var(--tj-brand-soft);
+  color: var(--tj-brand-strong);
+}
+.theme-doc-sidebar-container button[title='Collapse sidebar'] svg,
+.theme-doc-sidebar-container [title='Expand sidebar'] svg {
+  display: none;
+}
+.theme-doc-sidebar-container button[title='Collapse sidebar']::before,
+.theme-doc-sidebar-container [title='Expand sidebar']::before {
+  content: '';
+  display: block;
+  width: 18px;
+  height: 18px;
+  margin: auto;
+  background: currentColor;
+  -webkit-mask: var(--tj-chevrons-left) center / 18px 18px no-repeat;
+  mask: var(--tj-chevrons-left) center / 18px 18px no-repeat;
+}
+.theme-doc-sidebar-container [title='Expand sidebar']::before {
+  transform: scaleX(-1);
 }
 
 /* ------------------------------------------------------------------ */
