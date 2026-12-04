@@ -11,6 +11,7 @@ import { useModuleContext } from '@/AppBuilder/_contexts/ModuleContext';
 import PanelIconButton from '@/AppBuilder/Shared/Panel/PanelIconButton';
 import SolidIcon from '@/_ui/Icon/SolidIcons';
 import { QueryRenameInput } from './QueryRenameInput';
+import { isLibraryQueryLocked } from '@/AppBuilder/_stores/slices/queryLibrarySlice';
 import { EllipsisVerticalIcon } from 'lucide-react';
 import { RIGHT_SIDE_BAR_TAB } from '@/AppBuilder/RightSideBar/rightSidebarConstants';
 
@@ -35,6 +36,8 @@ export const QueryCard = ({ dataQuery, darkMode = false, localDs }) => {
     setActiveRightSideBarTab(RIGHT_SIDE_BAR_TAB.QUERY);
     setRightSidebarOpen(true);
   };
+
+  const isLibraryLocked = useStore((state) => isLibraryQueryLocked(state, dataQuery.id));
 
   const renamingQueryId = useStore((state) => state.queryPanel.renamingQueryId);
   const setRenamingQuery = useStore((state) => state.queryPanel.setRenamingQuery);
@@ -129,7 +132,8 @@ export const QueryCard = ({ dataQuery, darkMode = false, localDs }) => {
       >
         <div className="query-card-leading">
           <div className="query-icon d-flex">
-            <DataSourceIcon source={dataQuery} height={16} />
+            {/* A Query Library row has no kind until its version loads; it brings its icon source separately. */}
+            <DataSourceIcon source={dataQuery.librarySource ?? dataQuery} height={16} />
           </div>
           <div className="query-row-query-name">
             {isRenaming ? (
@@ -147,7 +151,7 @@ export const QueryCard = ({ dataQuery, darkMode = false, localDs }) => {
                     className={`text-truncate${isQuerySelected ? ' query-name-editable' : ''}`}
                     onDoubleClick={(e) => {
                       e.stopPropagation();
-                      if (!shouldFreeze) setRenamingQuery(dataQuery.id);
+                      if (!shouldFreeze && !isLibraryLocked) setRenamingQuery(dataQuery.id);
                     }}
                   >
                     {decodeEntities(dataQuery.name)}
@@ -158,7 +162,9 @@ export const QueryCard = ({ dataQuery, darkMode = false, localDs }) => {
                     {licenseValid && isRestricted && <SolidIcon width="16" name="lock" fill="var(--icon-strong)" />}
                   </div>
                 </ToolTip>{' '}
-                {!isQueryRunnable(dataQuery) && <small className="mx-2 text-secondary">Draft</small>}
+                {!dataQuery.librarySource && !isQueryRunnable(dataQuery) && (
+                  <small className="mx-2 text-secondary">Draft</small>
+                )}
                 {localDs && (
                   <>
                     <a

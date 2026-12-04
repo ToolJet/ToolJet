@@ -125,6 +125,11 @@ const SingleLineCodeEditor = ({ componentName, fieldMeta = {}, componentId, modu
     () => isInsideParent(wrapperRef?.current, 'query-manager'),
     [wrapperRef?.current]
   );
+  // The Query library card's Cancel/Create query sit right under its inputs; a preview below would cover them (QL-11).
+  const previewAbove = useMemo(
+    () => isInsideParent(wrapperRef?.current, 'library-consumer-picker'),
+    [wrapperRef?.current]
+  );
 
   const [wrapperWidth, setWrapperWidth] = useState(0);
   const [_wrapperHeight, setWrapperHeight] = useState(0);
@@ -218,6 +223,7 @@ const SingleLineCodeEditor = ({ componentName, fieldMeta = {}, componentId, modu
         {...(isInsideQueryManager && { wrapperWidth: wrapperWidth })}
         overlayKey={overlayKey}
         isInsideQueryManager={isInsideQueryManager}
+        previewAbove={previewAbove}
         showPreview={showPreview}
         customVariables={customVariables}
         enablePreview={enablePreview}
@@ -262,6 +268,7 @@ const SingleLineCodeEditor = ({ componentName, fieldMeta = {}, componentId, modu
               setShowPreview={setShowPreview}
               showPreview={showPreview}
               wrapperRef={wrapperRef}
+              hintsAbove={previewAbove}
               showSuggestions={showSuggestions}
               cursorInsidePreview={cursorInsidePreview}
               moduleId={moduleId}
@@ -300,6 +307,7 @@ const EditorInput = ({
   setShowPreview,
   onInputChange,
   wrapperRef,
+  hintsAbove = false,
   showSuggestions,
   setCodeEditorView = null, // Function to set the CodeMirror view
   cursorInsidePreview = false,
@@ -410,7 +418,7 @@ const EditorInput = ({
         compareCompletions: (a, b) => {
           return a.section.rank - b.section.rank && a.label.localeCompare(b.label);
         },
-        aboveCursor: false,
+        aboveCursor: hintsAbove,
         defaultKeymap: true,
         positionInfo: () => {
           return {
@@ -419,7 +427,7 @@ const EditorInput = ({
         },
         maxRenderedOptions: 10,
       }),
-    [overRideFunction]
+    [overRideFunction, hintsAbove]
   );
 
   const handleTabKey = useStableCallback((view) => {
