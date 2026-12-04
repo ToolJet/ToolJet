@@ -55,7 +55,21 @@ export const useComponentContextMenu = ({ enabled, moduleId = 'canvas', canvasRe
 
   const canvasHandlers = enabled
     ? {
-        onContextMenuCapture: (event) => open(event, resolveComponentMenuElement(event.target)),
+        onContextMenuCapture: (event) => {
+          let element = resolveComponentMenuElement(event.target);
+          // Moveable's group area covers the actual components. Hit-test only that
+          // overlay, and inspect the first underlying surface (never tunnel through inputs/rows).
+          if (!element && event.target?.closest?.('.moveable-area')) {
+            const hit = document
+              .elementsFromPoint?.(event.clientX, event.clientY)
+              .find(
+                (candidate) =>
+                  !candidate.closest('.moveable-control-box, .moveable-area') && canvasRef?.current?.contains(candidate)
+              );
+            element = resolveComponentMenuElement(hit);
+          }
+          open(event, element);
+        },
         onMouseDownCapture: (event) => {
           // Stop Moveable/Selecto's mousedown path without suppressing native editing.
           if (isContextMenuMouseDown(event) && resolveComponentMenuElement(event.target)) {

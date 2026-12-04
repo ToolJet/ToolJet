@@ -2235,6 +2235,9 @@ export const createComponentsSlice = (set, get) => ({
 
     try {
       const response = await saveComponentChanges(batchDiff, 'components/batch', 'update', moduleId);
+      // The shared save helper reports HTTP failures as null and already shows the error.
+      // Keep the unsaved local components, but do not publish them or report a successful paste.
+      if (response === null) return false;
 
       // Add created events to the local store
       if (response?.events && response.events.length > 0) {

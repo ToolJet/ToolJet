@@ -1,4 +1,6 @@
 import React, { useEffect, useRef } from 'react';
+import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu';
+import './inspectorComponentMenu.scss';
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -15,6 +17,11 @@ export default function ComponentMenuOverlay({
   onOpenChange,
 }) {
   const root = useRef(null);
+  const dismissOnMouseUp = useRef(false);
+  // Keep the Inspector's existing popover shell without Rocket surface/shadow
+  // utilities competing with it. Both entries retain the same Radix lifecycle.
+  const Content = position ? DropdownMenuContent : DropdownMenuPrimitive.Content;
+  const Portal = position ? React.Fragment : DropdownMenuPrimitive.Portal;
   useEffect(() => {
     if (!open) return;
     const outsideScroll = (event) => {
@@ -22,9 +29,22 @@ export default function ComponentMenuOverlay({
     };
     window.addEventListener('scroll', outsideScroll, true);
     window.addEventListener('resize', onClose);
+    const finishCanvasDismiss = () => {
+      if (dismissOnMouseUp.current) {
+        dismissOnMouseUp.current = false;
+        onClose();
+      }
+    };
+    // Canvas deselection runs on mouseup. Keep the semantic popup marker mounted
+    // until that event has bubbled through the canvas, including a held click.
+    window.addEventListener('mouseup', finishCanvasDismiss);
+    window.addEventListener('pointercancel', finishCanvasDismiss);
     return () => {
       window.removeEventListener('scroll', outsideScroll, true);
       window.removeEventListener('resize', onClose);
+      window.removeEventListener('mouseup', finishCanvasDismiss);
+      window.removeEventListener('pointercancel', finishCanvasDismiss);
+      dismissOnMouseUp.current = false;
     };
   }, [onClose, open]);
   return (
@@ -42,28 +62,38 @@ export default function ComponentMenuOverlay({
           />
         )}
       </DropdownMenuTrigger>
-      <DropdownMenuContent
-        ref={root}
-        align={position ? 'start' : 'end'}
-        sideOffset={4}
-        collisionPadding={8}
-        className={`tw-z-[1100] ${darkMode ? 'dark-theme theme-dark' : ''}`}
-        aria-label="Component options"
-        data-cy="component-context-menu"
-        onOpenAutoFocus={(event) => {
-          event.preventDefault();
-          root.current?.querySelector('[role=menuitem]:not([data-disabled])')?.focus();
-        }}
-        onCloseAutoFocus={(event) => {
-          if (position) event.preventDefault();
-        }}
-        onKeyDown={(event) => {
-          event.stopPropagation();
-          if (event.key === 'Tab') onClose();
-        }}
-      >
-        {children}
-      </DropdownMenuContent>
+      <Portal>
+        <Content
+          ref={root}
+          align={position ? 'start' : 'end'}
+          sideOffset={4}
+          collisionPadding={8}
+          className={`component-options-menu tw-z-[1100] ${position ? '' : 'popover inspector-component-options'} ${darkMode ? 'dark-theme theme-dark' : ''}`}
+          data-inspector-popover={position ? undefined : ''}
+          aria-label="Component options"
+          data-cy="component-context-menu"
+          onPointerDownOutside={(event) => {
+            if (
+              !position &&
+              event.detail.originalEvent.target?.matches?.(
+                '#rm-container, #real-canvas, #modal, #app-canvas-container, .canvas-content'
+              )
+            ) {
+              event.preventDefault();
+              dismissOnMouseUp.current = true;
+            }
+          }}
+          onCloseAutoFocus={(event) => {
+            if (position) event.preventDefault();
+          }}
+          onKeyDown={(event) => {
+            event.stopPropagation();
+            if (event.key === 'Tab') onClose();
+          }}
+        >
+          {children}
+        </Content>
+      </Portal>
     </DropdownMenu>
   );
 }

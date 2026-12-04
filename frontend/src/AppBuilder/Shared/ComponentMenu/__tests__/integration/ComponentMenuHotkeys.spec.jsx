@@ -64,7 +64,10 @@ const openMenu = async (session, entryPoint) => {
   }));
   session.render(<EditorMenus entryPoint={entryPoint} target={target} />);
   if (entryPoint === 'inspector') await session.user.click(screen.getByRole('button', { name: 'Component options' }));
-  expect(screen.getByRole('menuitem', { name: 'Open properties' })).toHaveFocus();
+  await session.user.keyboard('{ArrowDown}');
+  expect(
+    screen.getByRole('menuitem', { name: entryPoint === 'inspector' ? 'Open inspector' : 'Open properties' })
+  ).toHaveFocus();
 };
 
 describe.each(['canvas', 'inspector'])('%s component menu keyboard ownership', (entryPoint) => {
@@ -84,7 +87,9 @@ describe.each(['canvas', 'inspector'])('%s component menu keyboard ownership', (
       expect(session.store.read((state) => state.selectedComponents)).toEqual(['c1']);
       expect(session.store.read((state) => state.showWidgetDeleteConfirmation)).toBe(false);
       expect(session.store.read((state) => state.canUndo)).toBe(false);
-      expect(screen.getByRole('menuitem', { name: 'Open properties' })).toHaveFocus();
+      expect(
+        screen.getByRole('menuitem', { name: entryPoint === 'inspector' ? 'Open inspector' : 'Open properties' })
+      ).toHaveFocus();
 
       await session.user.keyboard('{Escape}');
       expect(screen.queryByRole('menu')).not.toBeInTheDocument();

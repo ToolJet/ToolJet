@@ -35,7 +35,7 @@ const prepare = async () => {
 test('CONTEXT-04 right click targets and selects the component without opening the sidebar; version change closes it', async () => {
   const session = await prepare();
   session.render(<Canvas />);
-  fireEvent.contextMenu(screen.getByText('Button'), { clientX: 120, clientY: 80 });
+  expect(fireEvent.contextMenu(screen.getByText('Button'), { clientX: 120, clientY: 80 })).toBe(false);
   expect(screen.getByRole('status')).toHaveTextContent('button');
   expect(session.store.read((s) => s.selectedComponents)).toEqual(['button']);
   expect(screen.getByTestId('canvas')).toHaveAttribute('data-selected-count', '1');
@@ -115,3 +115,52 @@ test('CONTEXT-13 nested components and embedded module instances select the corr
   fireEvent.contextMenu(screen.getByRole('textbox', { name: 'Module input' }));
   expect(session.store.read((s) => s.selectedComponents)).toEqual(['module']);
 });
+
+// Break this catches: Moveable's group overlay hides the component under the pointer from context-menu targeting.
+test.each(['component', 'input', 'mirrored', 'blank'])(
+  'CONTEXT-14 group overlay hit testing preserves %s targeting',
+  async (hit) => {
+    const session = await prepare();
+    seedApp({
+      button: componentDefinition('button', 'button', 'Button'),
+      other: componentDefinition('other', 'other', 'Text'),
+    });
+    await session.store.act('setSelectedComponents', ['button', 'other']);
+    function GroupCanvas() {
+      const canvasRef = React.useRef(null);
+      const menu = useComponentContextMenu({ enabled: true, canvasRef });
+      return (
+        <div ref={canvasRef} data-testid="blank" {...menu.canvasHandlers}>
+          <div className="moveable-area" data-testid="overlay" />
+          <div className="moveable-box" widgetid="button" data-testid="hit-component">
+            <input data-testid="hit-input" />
+            <div widgetid="mirror" data-testid="hit-mirrored" />
+          </div>
+          {menu.target && <output>{menu.target.componentId}</output>}
+        </div>
+      );
+    }
+    session.render(<GroupCanvas />);
+    const original = document.elementsFromPoint;
+    document.elementsFromPoint = jest.fn(() => [
+      screen.getByTestId('overlay'),
+      screen.getByTestId(hit === 'blank' ? 'blank' : `hit-${hit}`),
+      screen.getByTestId('hit-component'),
+    ]);
+    try {
+      const native = fireEvent.contextMenu(screen.getByTestId('overlay'), { clientX: 45, clientY: 50 });
+      expect(native).toBe(hit !== 'component');
+      expect(session.store.read((s) => s.getSelectedComponents())).toEqual(
+        hit === 'component' ? ['button'] : ['button', 'other']
+      );
+      if (hit === 'component') expect(screen.getByRole('status')).toHaveTextContent('button');
+      else expect(screen.queryByRole('status')).not.toBeInTheDocument();
+      // A blank-canvas click must never invoke hit testing as a general fallback.
+      document.elementsFromPoint.mockClear();
+      expect(fireEvent.contextMenu(screen.getByTestId('blank'))).toBe(true);
+      expect(document.elementsFromPoint).not.toHaveBeenCalled();
+    } finally {
+      document.elementsFromPoint = original;
+    }
+  }
+);
