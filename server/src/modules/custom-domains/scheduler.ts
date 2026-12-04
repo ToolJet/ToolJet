@@ -2,6 +2,7 @@ import { Injectable, Optional } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { CustomDomain } from '@entities/custom_domain.entity';
 import { CustomDomainCacheService } from './cache.service';
+import { AWAITING_PROVIDER } from './repository';
 import { TransactionLogger } from '@modules/logging/service';
 import { dbTransactionWrap } from '@helpers/database.helper';
 import { EntityManager, In, LessThan } from 'typeorm';
@@ -46,10 +47,7 @@ export class CustomDomainStatusScheduler {
     if (!hasPending) return;
 
     await dbTransactionWrap(async (manager: EntityManager) => {
-      const pendingDomains = await manager.find(CustomDomain, {
-        where: { status: In(['pending_verification', 'pending_ssl']) },
-        take: 50,
-      });
+      const pendingDomains = await manager.find(CustomDomain, { where: AWAITING_PROVIDER, take: 50 });
 
       if (pendingDomains.length === 0) {
         // Self-healing: flag was set but DB has no pending domains — clear it
@@ -168,10 +166,7 @@ export class CustomDomainStatusScheduler {
       }
 
       // If we cleaned domains, check whether any pending remain
-      const remaining = await manager.find(CustomDomain, {
-        where: { status: In(['pending_verification', 'pending_ssl']) },
-        take: 1,
-      });
+      const remaining = await manager.find(CustomDomain, { where: AWAITING_PROVIDER, take: 1 });
       if (remaining.length === 0) {
         await this.customDomainCacheService?.clearPendingFlag();
       }
