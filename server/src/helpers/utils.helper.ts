@@ -110,7 +110,13 @@ export function cleanObject<T extends object>(options: Partial<T>): Partial<T> {
   return result;
 }
 
-export function sanitizeInput(value: string) {
+export function sanitizeInput(value: string): string;
+export function sanitizeInput(value: boolean): boolean;
+export function sanitizeInput(value: string | boolean): string | boolean {
+  // sanitize-html parses text: a boolean (a TJDB column default, which the column DTOs type as
+  // string | number | boolean) makes htmlparser2 throw "this.buffers[0].slice is not a function".
+  // A boolean carries no markup, so it passes through untouched.
+  if (typeof value === 'boolean') return value;
   return sanitizeHtml(value, {
     allowedTags: [],
     allowedAttributes: {},
@@ -127,9 +133,18 @@ export function isJSONString(value: string): boolean {
   }
 }
 
+/**
+ * now()/current_timestamp must stay an expression: quoted, Postgres evaluates it once at DDL time
+ * and stores a constant, so every row gets the table's creation instant instead of the insert time.
+ */
+export function isTimestampExpression(value: unknown): boolean {
+  return typeof value === 'string' && /^\s*(now\(\)|current_timestamp)\s*$/i.test(value);
+}
+
 export function formatTimestamp(value: any, params: any) {
   const { data_type } = params;
   if (data_type === 'timestamp with time zone' && value) {
+    if (isTimestampExpression(value)) return value;
     return `'${value}'`;
   }
   return value;
@@ -238,7 +253,13 @@ export function isPlural(data: Array<any>) {
 
 export function validateDefaultValue(value: any, params: any) {
   const { data_type } = params;
-  if (data_type === 'boolean') return value || 'false';
+  if (data_type === 'boolean') {
+    // MatchTypeConstraint compares a boolean default against the strings Postgres accepts, so a
+    // real boolean (allowed by the column DTOs) is normalized here instead of failing the match.
+    if (value === true) return 'true';
+    if (value === false) return 'false';
+    return value || 'false';
+  }
   return value;
 }
 

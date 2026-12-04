@@ -1,11 +1,19 @@
 /** @group platform */
-import { FolderAppsUtilService } from '../../../../src/modules/folder-apps/util.service';
+import type { FolderAppsUtilService as FolderAppsUtilServiceType } from '../../../../src/modules/folder-apps/util.service';
 
 jest.mock('../../../../src/helpers/database.helper', () => ({
   dbTransactionWrap: jest.fn(),
   getConnectionInstance: jest.fn(),
 }));
 import { dbTransactionWrap } from '../../../../src/helpers/database.helper';
+
+// Test setup already loads the apps module graph (which imports this service), so load it in a
+// fresh registry where the database.helper mock applies.
+let FolderAppsUtilService: typeof FolderAppsUtilServiceType;
+jest.isolateModules(() => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  ({ FolderAppsUtilService } = require('../../../../src/modules/folder-apps/util.service'));
+});
 
 describe('FolderAppsUtilService.bulkCreate', () => {
   const saved: Array<{ folderId: string; appId: string }> = [];

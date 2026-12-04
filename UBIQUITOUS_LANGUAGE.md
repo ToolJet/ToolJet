@@ -54,6 +54,7 @@ The "Also appears as" column maps only names that genuinely occur in code, docs,
 | **Toolbar** | The top bar of the App-Builder with version management, undo/redo, preview, and release | — |
 | **Module** | A reusable app-level building block shared across apps (EE feature; app type `MODULE`) | "module" also means a NestJS backend module — always qualify |
 | **Module Pin** | A ModuleViewer component pinning a specific module version via `moduleReferenceId` (stable UUID per version row, survives git/zip round-trips); publishing blocks on draft/orphan/unpinned modules | — |
+| **Pinned item** | An app or folder a user pins to the top of their dashboard list; per user, per branch (`pinned_items`), shown first in every dashboard v2 list mode | Not a Module Pin (a ModuleViewer locked to a module version) |
 | **Template** | A pre-built app sample that users can clone as a starting point (60+ across 10 categories) | — |
 | **Conditional Styling** | Dynamic styles applied to components based on runtime conditions | — |
 | **Custom CSS** | User-defined free-form CSS applied at component or app level | Custom Styling (related but different — see Flagged Ambiguities) |
@@ -79,7 +80,11 @@ The "Also appears as" column maps only names that genuinely occur in code, docs,
 | **Exposed Variable** | An auto-generated, read-only variable holding component state (e.g., `components.textinput1.value`) | — |
 | **Workspace Constant** | A reusable, non-secret value available across all apps in a workspace; resolved server-side; syntax: `{{constants.name}}` | Global Constant (acceptable), Workspace Variable / Environment Variable (deprecated docs terms) |
 | **Workspace Secret** | An encrypted workspace constant for sensitive data; masked in frontend; syntax: `{{secrets.name}}` | — |
-| **Environment-Specific Configuration** | Constants and secrets can hold different values per environment (dev/staging/prod) | — |
+| **Environment-Specific Configuration** | Constants and secrets can hold different values per environment (dev/staging/prod). Each environment's value is reported with `has_value`; every workspace constant is listed in every environment, and one with no value there reports `has_value: false`. An `.env` constant is listed only in environments where its variable is set. Without the multi-environment license a constant takes one value, written to every environment | — |
+| **Constant Type** | `Global` (`{{constants.name}}`) or `Secret` (`{{secrets.name}}`) (`OrganizationConstantType`). A Global and a Secret may share a name: the unique key is name + workspace + type | — |
+| **Constant Source** | Where a constant comes from (`ConstantSource`): `workspace` (a database row, editable) or `env` (a server environment variable, read-only, id `env:<type>:<name>`, enterprise edition only). The Constants page labels them Workspace and `.env`. Not an Environment, and not a Write Source | `.env` constant |
+| **Pinned Constant** | A constant the user pins to the top of its tab on the Constants page (`pins` in `constantsListStore`). Kept in memory only, so pins reset on reload; never stored on the server | — |
+| **Bulk Delete Result** | The response of `POST /v2/organization-constants/bulk-delete`: `deleted_ids` and `skipped_ids`. An id is skipped when it is not a constant of the workspace, which includes every `.env` constant | — |
 | **Inspector** | The Runtime Drawer tab for viewing runtime state: a split view with an entity list (sections: Queries, Components, Globals, Variables, Page, Constants) beside the selected entity's values | Debugger (separate tab) |
 | **Debugger** | The Runtime Drawer tab listing runtime logs (errors, warnings, info, success) from queries, transformations, events and component validation, filterable by level and page, beside the selected log's details | Console (the browser console is separate) |
 | **Runtime Drawer** | The collapsible bottom App-Builder panel containing Inspector and Debugger. In the UI it is always called by its open tab ("Open inspector", "Close debugger"), never "runtime panel" (`RUNTIME_PANEL_ITEMS`, `getRuntimeToggleLabel`) | Query Panel (legacy bottom panel) |
@@ -234,6 +239,8 @@ The "Also appears as" column maps only names that genuinely occur in code, docs,
 - **"Widget"** appears as the docs folder name (`docs/docs/widgets/`) but the content inside consistently says **"Components"**. The `widgets` folder name is historical. Use **Component** everywhere.
 
 - **"Editor" / "Viewer"** appear in license code (`editor` count, `NumberOfEditor`, `viewer` count) but user-facing terminology is **Builder** and **End User** respectively. Use the user-facing terms.
+
+- **".env" (Constant Source) vs. "Environment"**: a `.env` constant is a **Workspace Constant** read from a server environment variable (**Constant Source** `env`). An **Environment** is dev/staging/production. A `.env` constant can still carry a value per Environment, but the two words name different things: never call the source "Environment".
 
 - **"Workspace Variable" / "Environment Variable"** appear in legacy docs and some code paths but the current canonical terms are **Workspace Constant** (non-secret) and **Workspace Secret** (encrypted). The variable terminology is deprecated.
 

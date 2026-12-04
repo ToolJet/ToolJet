@@ -22,3 +22,16 @@ export function getGitSyncLicenseLockMessage(featureAccess) {
     ? 'Your plan has expired. Renew your plan or disable git sync to continue.'
     : 'Git sync is not enabled as per your current plan. Disable git sync to continue.';
 }
+
+// Single source of truth for whether the workspace branches store gets initialized: Layout runs
+// initialize() on it, and branch-gated queries use it to know whether to wait for that.
+// Covers a git-sync license (valid or invalid; invalid still needs the store to show the frozen UI),
+// a workspace, and a user who can build.
+export function shouldInitializeBranchStore(featureAccess, session) {
+  const isAdminOrBuilder = session?.admin || session?.user_permissions?.is_builder;
+  return !!(
+    (featureAccess?.gitSync || isGitSyncLicenseInvalid(featureAccess)) &&
+    session?.current_organization_id &&
+    isAdminOrBuilder
+  );
+}
