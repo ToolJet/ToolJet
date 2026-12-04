@@ -165,3 +165,31 @@ describe('LicenseBase.automaticSsoLogin', () => {
     expect(license.automaticSsoLogin).toBe(false);
   });
 });
+
+describe('LicenseBase.appUsageAnalytics', () => {
+  const ANALYTICS_BASIC_TERMS = { features: { appUsageAnalytics: false } } as any;
+
+  it('is off on a license key that turns the feature off', () => {
+    const license = new LicenseBase(ANALYTICS_BASIC_TERMS, {
+      ...ENTERPRISE_KEY,
+      features: { appUsageAnalytics: false },
+    } as any);
+
+    expect(license.appUsageAnalytics).toBe(false);
+  });
+
+  it('falls back to the basic-plan term when the license is expired', () => {
+    const license = new LicenseBase(ANALYTICS_BASIC_TERMS, ENTERPRISE_KEY as any, undefined, undefined, EXPIRED);
+
+    expect(license.appUsageAnalytics).toBe(false);
+  });
+
+  it('is on for a license key that includes the feature', () => {
+    const license = new LicenseBase(ANALYTICS_BASIC_TERMS, {
+      ...ENTERPRISE_KEY,
+      features: { appUsageAnalytics: true },
+    } as any);
+
+    expect(license.appUsageAnalytics).toBe(true);
+  });
+});
