@@ -46,7 +46,7 @@
       justify-content: center;
       outline: none !important;
 
-      &:hover:not(.disabled):not(.selected) {
+      &:hover:not(.disabled):not(.selected):not(.locked) {
         background-color: var(--surfaces-surface-02);
         color: var(--text-default);
       }
@@ -60,6 +60,11 @@
         border-color: var(--indigo5) !important;
         color: var(--editor-text-accent, var(--indigo9));
         font-weight: 400;
+      }
+
+      // Figma 5822:20329: locked tab text stays disabled, even when selected.
+      &.locked {
+        color: var(--text-disabled);
       }
 
       &.disabled {
