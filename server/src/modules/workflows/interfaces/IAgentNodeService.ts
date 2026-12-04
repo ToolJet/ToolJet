@@ -19,7 +19,8 @@ export interface AgentModelList {
 
 /**
  * Configuration for AI model used in agent node
- * Extracted from AI model datasource connected to agent via 'ai-model' handle
+ * Extracted from the AI model data source connected to the agent via the 'ai-model' handle,
+ * or via the 'ai-model-backup' handle for the backup model
  */
 export interface AgentAIModelConfig {
   /** AI provider (e.g., 'openai', 'anthropic', 'gemini', 'mistral_ai') */
@@ -85,6 +86,8 @@ export interface AgentStep {
   /** 1-based, in the order things happened. */
   index: number;
   kind: 'tool-call' | 'text' | 'output-retry';
+  /** `<provider>/<model>` of the model that answered this step. */
+  model: string;
   toolName?: string;
   input?: unknown;
   /** For a tool call, exactly what the model saw (after the tool's transform and size limit). */
@@ -107,6 +110,8 @@ export interface AgentUsage {
   stepCount: number;
   /** The step limit the run used: Max steps, plus one when an output schema is set. */
   stepLimit: number;
+  /** True when the run switched to the backup model (even if the backup then also failed). */
+  usedBackupModel: boolean;
 }
 
 export interface AgentNodeResult {
