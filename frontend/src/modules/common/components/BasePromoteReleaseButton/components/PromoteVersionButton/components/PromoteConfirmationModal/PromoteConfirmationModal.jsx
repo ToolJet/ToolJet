@@ -16,6 +16,7 @@ import PromoteConfirmationExtras from './PromoteConfirmationExtras';
 import { ReleaseScanGate } from '@/AppBuilder/_helpers/codeModeHooks';
 import { NESTED_WORKFLOW_PINS_BLOCKED } from '@/AppBuilder/Header/NestedWorkflowPinsBlockedDialog';
 import { useVersionManagerStore } from '@/_stores/versionManagerStore';
+import { TESTS_BLOCK_RELEASE, overrideTests } from '../../../../appTestsGate';
 
 const PromoteConfirmationModal = React.memo(({ data, onClose, editingVersion }) => {
   const { moduleId } = useModuleContext();
@@ -27,6 +28,7 @@ const PromoteConfirmationModal = React.memo(({ data, onClose, editingVersion }) 
   const [promotedTables, setPromotedTables] = useState(null);
   // Why the app step failed, kept in the dialog: a toast is gone before it is read.
   const [promoteError, setPromoteError] = useState(null);
+  const [testsBlock, setTestsBlock] = useState(null);
   // A Code mode app's security result holds the promotion (ReleaseScanGate): checked before anything moves.
   const [scanLocked, setScanLocked] = useState(false);
   // A review still waiting on this version holds the promotion (PromoteConfirmationExtras says why).
@@ -87,6 +89,7 @@ const PromoteConfirmationModal = React.memo(({ data, onClose, editingVersion }) 
   const handleConfirm = () => {
     setPromotingEnvironment(true);
     setPromoteError(null);
+    setTestsBlock(null);
 
     promoteAppVersionAction(
       versionIdToPromote,
@@ -156,6 +159,9 @@ const PromoteConfirmationModal = React.memo(({ data, onClose, editingVersion }) 
         if (rawError?.code === NESTED_WORKFLOW_PINS_BLOCKED) {
           useVersionManagerStore.getState().setPinsBlocked(rawError);
           handleClose();
+        } else if (rawError?.code === TESTS_BLOCK_RELEASE) {
+          setTestsBlock(rawError);
+          setPromoteError(errorMessage);
         } else {
           toast.error(errorMessage);
           setPromoteError(errorMessage);
@@ -174,6 +180,18 @@ const PromoteConfirmationModal = React.memo(({ data, onClose, editingVersion }) 
       },
       moduleId
     );
+  };
+
+  const handlePublishAnyway = async () => {
+    setPromotingEnvironment(true);
+    try {
+      await overrideTests(appId, versionIdToPromote);
+    } catch (error) {
+      toast.error(error.message);
+      setPromotingEnvironment(false);
+      return;
+    }
+    handleConfirm();
   };
 
   const handlePromoteTablesAndApp = async () => {
@@ -308,6 +326,7 @@ const PromoteConfirmationModal = React.memo(({ data, onClose, editingVersion }) 
             appId={appId}
             versionId={versionIdToPromote}
             action="promote"
+            gateTests={!!data?.target?.isDefault}
             onLockedChange={setScanLocked}
           />
         )}
@@ -324,6 +343,16 @@ const PromoteConfirmationModal = React.memo(({ data, onClose, editingVersion }) 
               </div>
             )}
             <div className="promote-missing-tables__error">{promoteError}</div>
+            {testsBlock?.failing?.length > 0 && (
+              <ul className="promote-missing-tables__list" data-cy="promote-failing-tests">
+                {testsBlock.failing.map((name) => (
+                  <li key={name}>{name}</li>
+                ))}
+              </ul>
+            )}
+            {testsBlock?.overridable && (
+              <div className="promote-missing-tables__help">Publish anyway is recorded with your name.</div>
+            )}
           </div>
         )}
       </Modal.Body>
@@ -331,6 +360,16 @@ const PromoteConfirmationModal = React.memo(({ data, onClose, editingVersion }) 
         <ButtonSolid variant="tertiary" onClick={handleClose} data-cy="cancel-button">
           {t('globals.cancel', 'Cancel')}
         </ButtonSolid>
+        {testsBlock?.overridable && (
+          <ButtonSolid
+            variant="secondary"
+            onClick={handlePublishAnyway}
+            disabled={promotingEnvironment || scanLocked || promoteLocked}
+            data-cy="promote-publish-anyway"
+          >
+            Publish anyway
+          </ButtonSolid>
+        )}
         <ButtonSolid
           variant="primary"
           onClick={missingTables?.length ? handlePromoteTablesAndApp : handleConfirm}
