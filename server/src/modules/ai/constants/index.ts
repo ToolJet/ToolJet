@@ -1,5 +1,6 @@
 export enum FEATURE_KEY {
   PING = 'ping',
+  VERIFY_ATTACHMENT_ACCESS = 'verifyAttachmentAccess',
   FETCH_ZERO_STATE = 'fetchZeroState',
   SEND_USER_MESSAGE = 'sendUserMessage',
   SEND_DOCS_MESSAGE = 'sendDocsMessage',

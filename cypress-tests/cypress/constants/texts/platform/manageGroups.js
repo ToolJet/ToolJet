@@ -62,7 +62,7 @@ export const groupsText = {
   appViewHelperText: "Access preview & released versions of apps",
   appHideHelperText: "App will be accessible by URL only",
   appHideLabel: "Hide from dashboard",
-  appHideLabelPermissionModal: "Hide from dashbaord",
+  appHideLabelPermissionModal: "Hide from dashboard",
   groupChipText: 'All apps',
   adminAccessHelperText: " Admin has all permissions. This is not editableread documentation to know more !",
   enduserAccessHelperText: " End-user can only have permission to view appsread documentation to know more !",

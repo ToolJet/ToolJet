@@ -153,6 +153,7 @@ export const TRANSFORMATION_DISABLED_KINDS = new Set(['runjs', 'runpy', 'workflo
 
 export const AI_QUERY_SUPPORTED_KINDS = [
   'postgresql',
+  'fujitsupostgres',
   'openapi',
   'gmail',
   'googlecalendar',
