@@ -287,6 +287,9 @@ describe("Git Sync — E2E Flow", () => {
       );
 
       cy.gitSyncGoToDashboard();
+      // The dashboard reopens the last-used branch (the feature branch the
+      // API setup worked on), so go back to master.
+      cy.gitSyncSwitchBranch("master");
 
       // Lock banner and Pull-only state restored on master
       cy.wait(2000)
