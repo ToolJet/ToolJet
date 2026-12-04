@@ -34,6 +34,7 @@ import {
 import {
   validateUrlForSSRF,
   validateUrlForSSRFSync,
+  createSSRFSafeLookup,
   isPrivateIP,
   getSSRFConfig,
   getSSRFProtectionOptions,
@@ -92,6 +93,7 @@ export {
   sanitizeSortPairs,
   validateUrlForSSRF,
   validateUrlForSSRFSync,
+  createSSRFSafeLookup,
   isPrivateIP,
   getSSRFConfig,
   getSSRFProtectionOptions,

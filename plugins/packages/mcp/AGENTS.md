@@ -1,0 +1,28 @@
+# MCP server data source (`mcp`)
+
+ToolJet as an MCP **client**: a builder connects a remote MCP server and each query calls one of its tools. Not to be confused with ToolJet acting as an MCP server for AI clients (`frontend/src/McpOAuth`).
+
+## Key files
+
+| File | Purpose |
+|---|---|
+| `lib/index.ts` | `Mcp` QueryService: `testConnection`, `invokeMethod('listTools')`, `run` (one `tools/call`) |
+| `lib/session.ts` | `openSession`: Streamable HTTP first, legacy SSE on a 4xx other than 401/403/429; auth headers |
+| `lib/fetch.ts` | The only network path: SSRF URL check + safe DNS lookup, redirects refused, response byte cap |
+| `lib/sdk.ts` | The only file that loads the MCP SDK, via untyped require(); hand-written types, because plugins/ compiles with TypeScript 4.9 and the SDK's typings need 5.x |
+| `lib/errors.ts` | `toQueryError`: one message per failure kind, never with credentials |
+| `lib/arguments.ts`, `lib/result.ts` | Pure: argument clean-up and coercion by schema type; tool result mapping |
+
+## Invariants
+
+- Every request goes through `createMcpFetch`. Don't pass the SDK another `fetch`, and don't let it follow redirects.
+- SSRF follows the instance setting and admin allowlist, like REST API. There is no MCP-specific switch.
+- A connection lives for one call (`openSession` … `close()` in `finally`). There is no pooling. `close()` gives the Streamable HTTP session DELETE `TERMINATE_BUDGET_MS` (2 s), then closes the client, which aborts it: a server that never answers the DELETE can't hold the caller.
+- Listing reads at most `MAX_TOOL_PAGES` (20) pages. A server still sending a `nextCursor` after that fails the listing instead of returning a partial list (a partial list would silently hide the rest from the tool picker).
+- The query saves a copy of the tool (`options.tool`: name, description, inputSchema, savedAt); `run` never lists tools first.
+- Only `lib/sdk.ts` may import `@modelcontextprotocol/sdk`; importing it elsewhere breaks the plugins build and can split the SDK's error classes so `instanceof` checks fail.
+- Sign-in is none, bearer token (encrypted) or custom headers (not encrypted, like REST API). MCP OAuth is not supported yet.
+
+## Tests
+
+`npm test --prefix plugins -- packages/mcp` runs against an in-process MCP server (`__tests__/helpers/test-mcp-server.ts`) on 127.0.0.1, opened through the SSRF runtime allowlist (`__tests__/helpers/ssrf.ts`). Test files importing the SDK need the `@jest-environment ./packages/mcp/__tests__/helpers/node-web-environment.js` docblock. CI builds and lints plugins but does not run plugin Jest suites; run them locally.

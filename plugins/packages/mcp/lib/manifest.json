@@ -1,0 +1,72 @@
+{
+  "$schema": "https://raw.githubusercontent.com/ToolJet/ToolJet/develop/plugins/schemas/manifest.schema.json",
+  "title": "MCP server datasource",
+  "description": "A schema defining an MCP server datasource",
+  "type": "api",
+  "source": {
+    "name": "MCP server",
+    "kind": "mcp",
+    "exposedVariables": {
+      "isLoading": false,
+      "data": {},
+      "rawData": {}
+    },
+    "options": {
+      "url": {
+        "type": "string"
+      },
+      "bearer_token": {
+        "encrypted": true
+      },
+      "headers": {
+        "type": "array"
+      }
+    },
+    "customTesting": false
+  },
+  "defaults": {
+    "url": { "value": "" },
+    "auth_type": { "value": "none" },
+    "bearer_token": { "value": "" },
+    "headers": { "value": [["", ""]] }
+  },
+  "properties": {
+    "url": {
+      "label": "Server URL",
+      "key": "url",
+      "type": "text",
+      "description": "https://example.com/mcp",
+      "helpText": "The server's Streamable HTTP or SSE endpoint. Local (stdio) servers aren't supported."
+    },
+    "auth_type": {
+      "label": "Authentication",
+      "key": "auth_type",
+      "type": "dropdown-component-flip",
+      "description": "Select auth type",
+      "list": [
+        { "value": "none", "name": "None" },
+        { "value": "bearer", "name": "Bearer token" },
+        { "value": "headers", "name": "Custom headers" }
+      ]
+    },
+    "bearer": {
+      "bearer_token": {
+        "label": "Bearer token",
+        "key": "bearer_token",
+        "type": "password",
+        "encrypted": true,
+        "description": "Enter token"
+      }
+    },
+    "headers": {
+      "headers": {
+        "label": "Headers",
+        "key": "headers",
+        "type": "react-component-headers",
+        "description": "Header name and value",
+        "helpText": "Headers aren't encrypted. Keep keys in a secret or workspace constant and reference it here, for example {{secrets.mcp_key}}."
+      }
+    }
+  },
+  "required": ["url"]
+}
