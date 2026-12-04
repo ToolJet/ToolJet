@@ -76,7 +76,7 @@ export default class Smartsheet implements QueryService {
     }
     const authType = this.option(sourceOptions, 'auth_type');
     if (authType === 'personal_access_token') {
-      return this.option(sourceOptions, 'access_token');
+      return this.option(sourceOptions, 'api_token');
     }
     const tokenData = this.option(sourceOptions, 'tokenData');
     const tokenDataAccessToken = Array.isArray(tokenData) ? tokenData[0]?.access_token : tokenData?.access_token;

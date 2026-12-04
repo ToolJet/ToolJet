@@ -109,9 +109,9 @@
       }
     },
     "personal_access_token": {
-      "access_token": {
+      "api_token": {
         "label": "API Access Token",
-        "key": "access_token",
+        "key": "api_token",
         "type": "password",
         "description": "Enter a Smartsheet API token",
         "encrypted": true
