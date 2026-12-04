@@ -8,7 +8,7 @@ import type {
   TabsTriggerProps as RadixTabsTriggerProps,
 } from '@radix-ui/react-tabs';
 
-type TabsVariant = 'underline' | 'underline-inverted';
+type TabsVariant = 'underline' | 'underline-inverted' | 'pill';
 type TabsSize = 'large' | 'default' | 'small';
 
 export interface TabsListProps extends RadixTabsListProps {

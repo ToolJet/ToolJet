@@ -6,7 +6,7 @@
 
 ## Overview
 
-Tab navigation component for switching between content panels. Compound component (Shape E) wrapping shadcn tabs primitives (Radix `@radix-ui/react-tabs`). Two variants (underline, underline-inverted — Figma `bottom` / `top`) and three sizes.
+Tab navigation component for switching between content panels. Compound component (Shape E) wrapping shadcn tabs primitives (Radix `@radix-ui/react-tabs`). Three variants (underline, underline-inverted — Figma `bottom` / `top` — and pill) and three sizes.
 
 ## Sub-components
 
@@ -22,7 +22,7 @@ Tab navigation component for switching between content panels. Compound componen
 ### TabsList
 | Prop | Type | Values | Default |
 |---|---|---|---|
-| variant | string | underline \| underline-inverted | underline |
+| variant | string | underline \| underline-inverted \| pill | underline |
 
 ### TabsTrigger
 | Prop | Type | Values | Default |
@@ -94,7 +94,7 @@ See the `WithActions` story.
 ## CVA Shape
 
 Shape E — compound/multi-part
-- TabsList: CVA with `variant` (underline | underline-inverted) — Shape B
+- TabsList: CVA with `variant` (underline | underline-inverted | pill) — Shape B
 - TabsTrigger: CVA with `size` (large | default | small) and `variant` (indicator edge); `variant` comes from TabsList via context
 - Tabs (root): re-export, no CVA
 - TabsContent: static cn(), no CVA

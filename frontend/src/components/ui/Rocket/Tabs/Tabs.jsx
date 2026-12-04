@@ -30,6 +30,7 @@ const tabsListVariants = cva(
           'tw-border-0 tw-border-t tw-border-solid tw-border-border-weak',
           'tw-bg-transparent tw-rounded-none',
         ],
+        pill: ['tw-bg-background-surface-layer-02', 'tw-rounded-lg tw-p-1', 'tw-border-0'],
       },
     },
     defaultVariants: { variant: 'underline' },
@@ -51,7 +52,7 @@ const TabsList = forwardRef(function TabsList({ className, variant = 'underline'
 TabsList.displayName = 'TabsList';
 
 TabsList.propTypes = {
-  variant: PropTypes.oneOf(['underline', 'underline-inverted']),
+  variant: PropTypes.oneOf(['underline', 'underline-inverted', 'pill']),
   className: PropTypes.string,
 };
 
@@ -91,8 +92,18 @@ const tabsTriggerVariants = cva(
       variant: {
         underline: 'after:-tw-bottom-1',
         'underline-inverted': 'after:-tw-top-1',
+        // The active tab is a raised pill: no hover box or underline, and 4px shorter so the list padding shows
+        pill: [
+          'tw-rounded-md before:tw-hidden after:tw-hidden hover:tw-text-text-default',
+          'data-[state=active]:tw-bg-switch-tab data-[state=active]:tw-shadow-elevation-100',
+        ],
       },
     },
+    compoundVariants: [
+      { variant: 'pill', size: 'large', class: 'tw-h-9' },
+      { variant: 'pill', size: 'default', class: 'tw-h-7' },
+      { variant: 'pill', size: 'small', class: 'tw-h-6' },
+    ],
     defaultVariants: { size: 'default', variant: 'underline' },
   }
 );
