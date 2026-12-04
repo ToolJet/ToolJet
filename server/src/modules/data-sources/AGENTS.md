@@ -30,6 +30,8 @@ Owns Data Source connections: creating/configuring connectors (Postgres, REST AP
 | `dashboard/dashboard.controller.ts` + `dashboard.service.ts` | `GET /api/v2/data-sources` — paginated root / folder / search list (see "Dashboard v2 list" below) |
 | `dashboard/bulk.service.ts` + `bulk-folder-delete.service.ts` | v2 bulk delete / move / remove and folder bulk delete (see "Dashboard v2 bulk" below) |
 | `dashboard/dashboard.service.ts` `saveAll` | `PUT /api/v2/data-sources/:id` — every edited environment in one call (see "Dashboard v2 save all" below) |
+| `suggestions/suggestions.controller.ts` + `suggestions.service.ts` | `POST /api/data-sources/suggestions` — see "Data source suggestions" below |
+| `suggestions/suggestions-receiver.controller.ts` | `POST /api/data-source-suggestions` — Cloud-only public receiver for self-hosted relays |
 
 ## Edition split
 
@@ -83,6 +85,27 @@ Owns Data Source connections: creating/configuring connectors (Postgres, REST AP
 - `PUT /api/v2/data-sources/:id?branch_id` `{ name?, environments: [{ environment_id, options }] }` → 204. Runs `DataSourcesUtilService.updateWithManager` (the v1 `update` body, on a passed manager) per entry inside one `dbTransactionWrap`; refusals are prefixed with the environment name. Without the multi-environment licence exactly one entry (written to every environment, as v1).
 - Refusals checked before writing: sample (400), environment outside the workspace (404), duplicate `environment_id` or empty `options` (400, DTO), a name already taken (400, checked once, unprefixed), constants on default branch (400) and the git-sync edit rule per entry — `assertDataSourceEditAllowed` (`guards/git-sync-datasource.guard.ts`, also what `GitSyncDataSourceEditGuard` calls). One `DATA_SOURCE_UPDATE` audit entry per environment.
 - Save-all and bulk delete emit one audit entry per item through `dashboard/audit-log.ts` `emitRequestAuditLogEntry`, which adds the request metadata (`transactionId`, `route`, `totalDuration`, OAuth fields) `ResponseInterceptor` adds to v1 entries.
+
+## Data source suggestions
+
+- `POST /api/data-sources/suggestions` (`FEATURE_KEY.SUGGEST`) lets a caller who can create data sources (admin,
+  super admin, or granular `dataSourceCreate`) submit free-text `suggestion_text` (trimmed, 1-500 chars, no NUL
+  character) for a connector they want. Own throttler bucket, 20/hour per user (`DATA_SOURCE_SUGGESTION_THROTTLE_*`
+  env vars) — never shared with data-queries or frontend-metrics throttling.
+- On Cloud, `SuggestionsService` inserts into `data_source_suggestions` with the session user's `email` and
+  `organizationId`; a body `email`/`organization_id`/`instance_id` is ignored (stripped by the global
+  `ValidationPipe({ whitelist: true })` — `CreateSuggestionDto` only declares `suggestion_text`).
+- On CE/EE the same route relays `{ suggestion_text, instance_id, email }` to
+  `<TOOLJET_CLOUD_API_URL>/data-source-suggestions` (default `https://app.tooljet.ai/api`, trailing slashes stripped)
+  via `SuggestionsService.postToCloud`: 5s timeout, no retry, no redirects, nothing saved locally. Anything but 201,
+  or no answer → 503; the log line names the URL and reason, never the email or text. Specs stub `postToCloud` or
+  point the URL at a local server — never mock `got`. `instance_id` = the `metadata` row id.
+- `POST /api/data-source-suggestions` (`FEATURE_KEY.RECEIVE_SUGGESTION`, `isPublic`) is the Cloud receiver:
+  `CloudFeatureGuard` (403 on CE/EE), no session, own per-IP throttler bucket (same limits). Saves `instance_id` +
+  `email` with `organization_id` null; never accepts a workspace id, does no lookups. Sender is unverified: treat
+  `email` and `instance_id` as hints, never auto-mail them.
+- Insert-only: no read/update/delete route, and the service never injects a data-source repository, service, or
+  credentials — it writes only its own table and reads only the `metadata` row id.
 
 ## Related modules
 

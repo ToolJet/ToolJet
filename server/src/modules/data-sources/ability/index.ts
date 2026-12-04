@@ -52,7 +52,7 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
     if (canConfigureDataSource) {
       can(FEATURE_KEY.GET_OAUTH2_BASE_URL, DataSource);
     }
-    can(FEATURE_KEY.AUTHORIZE, DataSource);
+    can([FEATURE_KEY.AUTHORIZE, FEATURE_KEY.RECEIVE_SUGGESTION], DataSource);
     if ((toolJetEdition === TOOLJET_EDITIONS.EE && superAdmin) || (toolJetEdition !== TOOLJET_EDITIONS.EE && isAdmin)) {
       can(FEATURE_KEY.QUERIES_DATASOURCE_LINKED_TO_MARKETPLACE_PLUGIN, DataSource);
     }
@@ -77,6 +77,7 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
           FEATURE_KEY.GET_FOR_APP,
           FEATURE_KEY.QUERIES_LINKED_TO_DATASOURCE,
           FEATURE_KEY.VALIDATE_OPTIONS,
+          FEATURE_KEY.SUGGEST,
         ],
         DataSource
       );
@@ -94,6 +95,7 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
           FEATURE_KEY.TEST_CONNECTION,
           FEATURE_KEY.TEST_CONNECTION_SAMPLE_DB,
           FEATURE_KEY.VALIDATE_OPTIONS,
+          FEATURE_KEY.SUGGEST,
         ],
         DataSource
       );
