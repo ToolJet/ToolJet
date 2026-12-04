@@ -837,7 +837,7 @@
         },
         "Chart": {
             "displayName": "مخطط",
-            "description": "تصوير البيانات بيانيًا"
+            "description": "تمثيل البيانات بيانيًا"
         },
         "Modal": {
             "displayName": "نافذة منبثقة",
@@ -861,7 +861,7 @@
         },
         "Checkbox": {
             "displayName": "مربع اختيار",
-            "description": "مفتاح اختيار واحد"
+            "description": "مربع اختيار واحد"
         },
         "Radio-button": {
             "displayName": "زر اختيار",
