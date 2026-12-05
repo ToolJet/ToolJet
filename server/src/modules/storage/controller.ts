@@ -42,6 +42,13 @@ export class StorageController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @HttpCode(200)
+  @Post('connection/test')
+  async testConnection(@User() user): Promise<unknown> {
+    return this.storageService.testConnection(user.organizationId);
+  }
+
+  @UseGuards(JwtAuthGuard)
   @HttpCode(204)
   @Delete('connection')
   async deleteConnection(@User() user): Promise<void> {

@@ -2,6 +2,7 @@ import { Injectable, NotImplementedException } from '@nestjs/common';
 import {
   StorageActor,
   StorageConnectionInput,
+  StorageConnectionTestResult,
   StorageConnectionView,
   StorageFileContent,
   StorageFilePage,
@@ -42,6 +43,10 @@ export class StorageService {
   }
 
   async deleteConnection(organizationId: string): Promise<void> {
+    throw new NotImplementedException();
+  }
+
+  async testConnection(organizationId: string): Promise<StorageConnectionTestResult[]> {
     throw new NotImplementedException();
   }
 

@@ -16,6 +16,8 @@ export const FEATURES: FeaturesConfig = {
     // Admins only (the ability); reading it stays open after a lapse, like settings.
     [FEATURE_KEY.GET_CONNECTION]: readable(),
     [FEATURE_KEY.SAVE_CONNECTION]: licensed(),
+    // Changes nothing, so it stays open after a lapse: an admin can still find out why files stopped loading.
+    [FEATURE_KEY.TEST_CONNECTION]: readable(),
     // Open after a lapse: an admin can always let go of the bucket.
     [FEATURE_KEY.DELETE_CONNECTION]: readable(),
     [FEATURE_KEY.LIST_FILES]: readable(),

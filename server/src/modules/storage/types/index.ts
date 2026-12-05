@@ -52,6 +52,15 @@ export interface StorageEnvironmentConnectionView {
   prefix: string;
   accessKeyId: string | null;
   forcePathStyle: boolean;
+  /** Public links recorded for this environment: what a change of its bucket, folder or sharing would end. */
+  publicFiles: number;
+}
+
+/** One saved connection, tested as setup tests it. `message` says which step failed. */
+export interface StorageConnectionTestResult {
+  environmentId: string;
+  ok: boolean;
+  message?: string;
 }
 
 /** What the connection test found at the top level of an environment's bucket. */
