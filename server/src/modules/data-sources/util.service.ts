@@ -41,6 +41,7 @@ import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { DatasourceUserTokenData } from '@entities/data_source_user_token.entity';
 import { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
 import { CustomDomainCacheService } from '@modules/custom-domains/cache.service';
+import { onBranch } from '@helpers/branch_scope.helper';
 
 @Injectable()
 export class DataSourcesUtilService implements IDataSourcesUtilService {
@@ -1491,6 +1492,7 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
   // does any request carrying a marketplace `plugin_id` (which picks the plugin whatever `kind` says).
   private static readonly SSRF_UNCHECKED_DATABASE_KINDS = new Set([
     'postgresql',
+    'fujitsupostgres',
     'mysql',
     'mariadb',
     'mssql',
@@ -1530,18 +1532,6 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
     }
   }
 
-  private fetchEnvVariables(pluginKind: string, keyAppend: string): string {
-    const dataSourcePrefix = {
-      googlecalendar: 'GOOGLE',
-      gmail: 'GOOGLE',
-      snowflake: 'SNOWFLAKE',
-      microsoft_graph: 'MICROSFT',
-      hubspot: 'HUBSPOT',
-    };
-    const key = dataSourcePrefix[pluginKind] + '_' + keyAppend;
-    return key;
-  }
-
   /* This function fetches the access token from the token url set in REST API (oauth) datasource */
   async fetchOAuthToken(
     sourceOptions: any,
@@ -1557,10 +1547,16 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
       : await this.resolveOAuthRedirectHost(organizationId);
     const accessTokenUrl = sourceOptions['access_token_url'];
     if (isTooljetManagedApp) {
-      const clientIdKey = this.fetchEnvVariables(dataSource.kind, 'CLIENT_ID');
-      const clientSecretKey = this.fetchEnvVariables(dataSource.kind, 'CLIENT_SECRET');
-      sourceOptions['client_id'] = process.env[sourceOptions[clientIdKey]];
-      sourceOptions['client_secret'] = process.env[sourceOptions[clientSecretKey]];
+      // Managed (tooljet_app / "Use environment variables") OAuth is handled centrally for the
+      // registered providers (google*, snowflake, microsoft_graph, hubspot, ...), which exchange their
+      // token through fetchAPITokenFromPlugins() against the provider's own fixed token endpoint.
+      // fetchOAuthToken() is the generic path and has no trusted endpoint — the only access_token_url
+      // it sees is the request-supplied one. Completing a managed exchange here would therefore POST
+      // ToolJet's managed client_id/client_secret (read from server env vars) to a URL the creator
+      // chooses, exfiltrating them; the earlier process.env[sourceOptions[key]] form additionally let a
+      // caller resolve ANY server env var (PG_PASS, SECRET_KEY_BASE, LOCKBOX_MASTER_KEY, ...) by name.
+      // No legitimate managed provider reaches this path, so reject tooljet_app outright for every kind.
+      throw new BadRequestException('Managed OAuth (tooljet_app) is not supported for this data source');
     }
 
     if (!accessTokenUrl) {
@@ -2216,12 +2212,9 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
       })
       .andWhere('ds.organizationId = :organizationId', { organizationId });
 
-    if (branchId) {
-      query.andWhere('dsv.branchId = :branchId', { branchId });
-    } else {
-      const defaultBranchId = await DataSourcesRepository.resolveDefaultBranchId(manager, organizationId);
-      query.andWhere('dsv.branchId = :defaultBranchId', { defaultBranchId });
-    }
+    // onBranch: a legacy 3.21.58 NULL-branch row counts as default-branch, else CleanupLegacyBranchModel hits 23505.
+    const scopeBranchId = branchId || (await DataSourcesRepository.resolveDefaultBranchId(manager, organizationId));
+    query.andWhere(onBranch('dsv.branch_id', 'scopeBranchId'), { scopeBranchId });
 
     const existing = await query.getOne();
 

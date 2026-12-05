@@ -17,7 +17,16 @@ import { ImportExportResourcesService } from '@modules/import-export-resources/s
 import { PluginsService } from '@modules/plugins/service';
 import { LicenseTermsService } from '@modules/licensing/interfaces/IService';
 import { LICENSE_FIELD } from '@modules/licensing/constants';
+import { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
+import { assertGitSyncCreateAllowedForOrg } from '@modules/git-sync-configs/guards/git-sync-edit-guard';
 import { defaultThemeName, TJDefaultTheme } from '@modules/organization-themes/constants';
+import { TemplateAppManifests } from 'src/../templates';
+import { AppVersion } from '@entities/app_version.entity';
+import { App } from '@entities/app.entity';
+import { WorkspaceBranch } from '@entities/workspace_branch.entity';
+import { APP_TYPES } from '@modules/apps/constants';
+import { TemplateManifest } from './template-assets';
+import { escapeLike, nextTemplateAppName } from './default-app-name';
 
 type TemplateDefinitionWithTables = { tooljet_database?: Array<{ id?: string }> };
 
@@ -29,7 +38,8 @@ export class TemplatesService {
     protected tooljetDbBulkUploadService: TooljetDbBulkUploadService,
     protected pluginsService: PluginsService,
     protected logger: Logger,
-    protected licenseTermsService: LicenseTermsService
+    protected licenseTermsService: LicenseTermsService,
+    protected gitSyncConfigsUtilService: GitSyncConfigsUtilService
   ) {}
 
   async perform(
@@ -37,15 +47,23 @@ export class TemplatesService {
     identifier: string,
     appName: string,
     dependentPlugins: Array<string>,
-    shouldAutoImportPlugin: boolean,
-    branchId?: string
+    shouldAutoImportPlugin: boolean
   ) {
+    // user.branchId is resolved server-side (explicit branch_id param, else the default branch) and checked against
+    // the workspace, so a request that arrives before the client knows its branch still lands on the default branch
+    // and is rejected here rather than creating an app on it.
+    await assertGitSyncCreateAllowedForOrg(
+      this.gitSyncConfigsUtilService,
+      currentUser.organizationId,
+      currentUser.branchId,
+      'template app'
+    );
     let templateDefinition = this.findTemplateDefinition(identifier);
     if (!(await this.licenseTermsService.getLicenseTerms(LICENSE_FIELD.CUSTOM_THEMES, currentUser.organizationId)))
       templateDefinition = this.withThemeColours(templateDefinition);
     if (dependentPlugins.length)
       await this.pluginsService.autoInstallPluginsForTemplates(dependentPlugins, shouldAutoImportPlugin);
-    return this.importTemplate(currentUser, templateDefinition, appName, identifier, branchId);
+    return this.importTemplate(currentUser, templateDefinition, appName, identifier, currentUser.branchId);
   }
 
   // Free plans ignore app themes: write in their light colours (icons use placeholder text), keep the default theme
@@ -170,13 +188,55 @@ export class TemplatesService {
     }
   }
 
+  // Only known template ids reach the file system: the id becomes part of a file path
+  protected findManifest(identifier: string): TemplateManifest {
+    const manifest = (TemplateAppManifests as TemplateManifest[]).find((m) => m.id === identifier);
+    if (!manifest) throw new BadRequestException('App definition not found');
+    return manifest;
+  }
+
   findTemplateDefinition(identifier: string) {
+    this.findManifest(identifier);
     try {
       return this.readTemplateJson(`templates/${identifier}/definition.json`);
     } catch (err) {
       this.logger.error(err);
       throw new BadRequestException('App definition not found');
     }
+  }
+
+  // Names are unique per (branch, app type), so look on the branch the app will be created on. The workspace filter
+  // also keeps a branchId from another workspace from revealing that workspace's app names.
+  async getDefaultAppName(user: User, identifier: string, branchId?: string): Promise<string> {
+    const { name } = this.findManifest(identifier);
+    const manager = this.appsRepository.manager;
+    const targetBranchId =
+      branchId ??
+      (
+        await manager.findOne(WorkspaceBranch, {
+          where: { organizationId: user.organizationId, isDefault: true },
+          select: ['id'],
+        })
+      )?.id;
+    if (!targetBranchId) return name;
+
+    const rows: Array<{ app_name: string }> = await manager
+      .createQueryBuilder(AppVersion, 'av')
+      .select('DISTINCT av.app_name', 'app_name')
+      .innerJoin(App, 'app', 'app.id = av.app_id')
+      .where('app.organization_id = :organizationId', { organizationId: user.organizationId })
+      .andWhere('app.type = :type', { type: APP_TYPES.FRONT_END })
+      .andWhere('av.branch_id = :branchId', { branchId: targetBranchId })
+      .andWhere("(av.app_name = :name OR av.app_name LIKE :pattern ESCAPE '\\')", {
+        name,
+        pattern: `${escapeLike(name)}\\_%`,
+      })
+      .getRawMany();
+
+    return nextTemplateAppName(
+      name,
+      rows.map((row) => row.app_name)
+    );
   }
 
   // Templates may be stored Brotli-compressed as `<file>.br`; fall back to the plain JSON file.

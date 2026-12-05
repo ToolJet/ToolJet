@@ -6,7 +6,9 @@ export const licenseService = {
   update,
   updateEnvSetting,
   getFeatureAccess,
+  getInstanceSettingsAccess,
   generateCloudTrial,
+  canStartCloudTrial,
   getDomainsList,
   upgradePlan,
   getUpcomingInvoice,
@@ -43,6 +45,11 @@ function getFeatureAccess() {
   return fetch(`${config.apiUrl}/license/access`, requestOptions).then(handleResponse);
 }
 
+function getInstanceSettingsAccess() {
+  const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
+  return fetch(`${config.apiUrl}/license/instance-settings-access`, requestOptions).then(handleResponse);
+}
+
 function getDomainsList() {
   const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
   return fetch(`${config.apiUrl}/license/domains`, requestOptions).then(handleResponse);
@@ -62,6 +69,13 @@ function generateCloudTrial(createCloudTrialLicenseDto) {
     credentials: 'include',
   };
   return fetch(`${config.apiUrl}/license/organization/${organizationId}/trial`, requestOptions).then(handleResponse);
+}
+
+function canStartCloudTrial(organizationId) {
+  const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
+  return fetch(`${config.apiUrl}/license/organization/${organizationId}/can-start-trial`, requestOptions).then(
+    handleResponse
+  );
 }
 
 function upgradePlan(planDetails) {

@@ -31,6 +31,7 @@ export const commonSelectors = {
   skipButton: ".driver-close-btn",
   skipInstallationModal: "[data-cy=skip-button]",
   homePageLogo: "[data-cy=home-page-logo]",
+  homePagePromptHeader: '[data-cy="home-page-prompt-header"]',
   pageLogo: 'svg[viewBox="0 0 375 63"], [data-cy=page-logo]',
   workEmailLabel: '[data-cy="work-email-label"]',
   workEmailInputField: "[data-cy=work-email-input]",
@@ -281,6 +282,7 @@ export const commonSelectors = {
   cloneAppTitle: '[data-cy="clone-app-title"]',
   cloneAppButton: '[data-cy="clone-app"]',
   appNameErrorLabel: '[data-cy="app-name-error-label"]',
+  createAppBuildMode: '[data-cy="create-app-build-mode"]',
   importAppTitle: '[data-cy="import-an-app"]',
   importAppButton: '[data-cy="import-app"]',
   chooseFromTemplateButton: '[data-cy="choose-from-template-button"]',
@@ -302,7 +304,7 @@ export const commonSelectors = {
   workspaceConstantsIcon: '[data-cy="icon-workspace-constants"]',
   confirmationButton: '[data-cy="confirmation-button"]',
   modalConfirmButton: '[data-cy="modal-confirm-button"]',
-  rightSidebarPlusButton: '[data-cy="right-sidebar-components-button"]',
+  rightSidebarPlusButton: '[data-cy="left-sidebar-components-button"]',
 
   textField: (fieldName) => {
     return `[data-cy="${cyParamName(fieldName)}-text-field"]`;
@@ -399,7 +401,7 @@ export const commonWidgetSelector = {
   buttonStylesEditorSideBar: "#inspector .nav-link:eq(1)",
   WidgetNameInputField: "[data-cy=edit-widget-name]",
   constantInspectorIcon: '[data-cy="inspector-constants-expand-button"]',
-  inspectorIcon: '[data-cy="left-sidebar-inspector-button"]',
+  inspectorIcon: '[data-cy="runtime-panel-tab-inspect"]',
   tooltipInputField: "[data-cy='tooltip-input-field']",
   tooltipLabel: "[id=button-tooltip]",
   togglrButton: (value) => `[data-cy="togglr-button-${value}"]`,
@@ -424,7 +426,7 @@ export const commonWidgetSelector = {
   changeLayoutToMobileButton: '[data-cy="button-change-layout-to-mobile"]',
   changeLayoutToDesktopButton: '[data-cy="button-change-layout-to-desktop"]',
 
-   sidebarinspector: "[data-cy='left-sidebar-inspector-button']",
+   sidebarinspector: "[data-cy='runtime-panel-tab-inspect']",
 
   appHistoryButton: "[data-cy='left-sidebar-app-history-button']",
   appHistoryCloseButton: "[data-cy='left-sidebar-close-button']",
@@ -509,6 +511,7 @@ export const whiteLabelSelectors = {
   appLogoInput: '[data-cy="input-field-app-logo"]',
   pageTitleInput: '[data-cy="input-field-page-title"]',
   favIconInput: '[data-cy="input-field-fav-icon"]',
+  loginBannerInput: '[data-cy="input-field-login-banner"]',
   appLogoHelpText: '[data-cy="app-logo-help-text"]',
   favIconHelpText: '[data-cy="fav-icon-help-text"]',
   cancelButton: '[data-cy="cancel-button"]',

@@ -3,6 +3,7 @@ import { ExceptionFilter, Catch, ArgumentsHost, HttpException, HttpStatus } from
 import { SentryExceptionCaptured } from '@sentry/nestjs';
 import { Logger } from 'nestjs-pino';
 import { QueryFailedError } from 'typeorm';
+import { sanitizeTraceObject } from '@otel/sanitize';
 
 interface ErrorResponse {
   message: string;
@@ -31,7 +32,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         {
           method: request.method,
           url: request.url,
-          headers: request.headers,
+          headers: sanitizeTraceObject(request.headers),
           exception,
         },
         exception.stack
@@ -50,6 +51,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
       // AppValidationException: clients (e.g. the MCP) need the full problem list.
       const validationIssues = Array.isArray(exception?.response?.issues) ? exception.response.issues : undefined;
       const validationWarnings = Array.isArray(exception?.response?.warnings) ? exception.response.warnings : [];
+      // A machine-readable reason a client can act on, when the exception carries one.
+      const reason = typeof exception?.response?.reason === 'string' ? exception.response.reason : undefined;
 
       if (exception instanceof HttpException) {
         errorResponse = { status: exception.getStatus(), message };
@@ -70,6 +73,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
         ...(statement && { statement }),
         ...(organizationSlug && { organizationSlug }),
         ...(validationIssues && { issues: validationIssues, warnings: validationWarnings }),
+        // AI parallel-run refusal: app of the running action
+        ...(exception?.runningApp && { runningApp: exception.runningApp }),
+        ...(reason && { reason }),
       });
     } catch (error) {
       this.logger.error('Error while processing uncaught exception', (error as any).stack);

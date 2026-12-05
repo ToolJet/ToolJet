@@ -94,12 +94,12 @@ jobs:
           CUSTOM_GITHUB_TOKEN: ${{ secrets.CUSTOM_GITHUB_TOKEN }}
         run: |
           echo "Building EE Docker image..."
-          # PR branches cut before the secret change still read the token as a build arg;
-          # pass both until they've all merged it. The image is --load only, never pushed.
-          CUSTOM_GITHUB_TOKEN="${{ secrets.CUSTOM_GITHUB_TOKEN }}" docker buildx build \
+          # The token goes in only as a BuildKit secret: this image is pushed, and an older
+          # Dockerfile would write a token build arg into a layer. Branches cut before the
+          # secret change need main merged before a run.
+          docker buildx build \
             --platform=linux/amd64 \
             -f cypress-tests/cypress-lts.Dockerfile \
-            --build-arg CUSTOM_GITHUB_TOKEN=${{ secrets.CUSTOM_GITHUB_TOKEN }} \
             --secret id=github_token,env=CUSTOM_GITHUB_TOKEN \
             --build-arg BRANCH_NAME="$BRANCH_NAME" \
             -t tooljet/tj-osv:${{ env.SAFE_BRANCH_NAME }}-ee \
@@ -498,6 +498,15 @@ jobs:
           working-directory: ./cypress-tests
           runTests: false
 
+      # Chrome 158 crashes Cypress 15.18.0 between specs ("* is not a valid URL");
+      # pinned until Cypress is upgraded
+      - name: Set up Chrome 157
+        id: setup-chrome
+        uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4 # v2.2.0
+        with:
+          chrome-version: 157
+          install-dependencies: true
+
       - name: App Builder
         working-directory: ./cypress-tests
         env:
@@ -515,7 +524,7 @@ jobs:
             /components/toggleSwitchV2/,filebutton/csa;
             /components/textInput/,/components/table/;
             /components/checkbox/,filebutton/properties.cy.js,filebutton/events,filebutton/inspector
-          BROWSER: chrome
+          BROWSER: ${{ steps.setup-chrome.outputs.chrome-path }}
           CONFIG_FILE: cypress-appbuilder.config.js
           CYPRESS_CONFIG: "baseUrl=http://localhost:3000"
         run: node cy-ci-run.js
