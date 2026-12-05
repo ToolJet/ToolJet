@@ -34,6 +34,14 @@ export function sanitizeOAuthUrl(value: unknown): unknown {
   }
 }
 
+const STORAGE_TABLES = /\bstorage_(?:public_files|connections|settings)\b/i;
+
+/**
+ * Storage requests are not traced, but a database span can still start outside a request span. Queries on the storage
+ * tables bind link tokens and keys, so their parameter values stay out of it.
+ */
+export const queryBindsCredentials = (text: unknown): boolean => typeof text === 'string' && STORAGE_TABLES.test(text);
+
 export function sanitizeOAuthRequest(request: any): any {
   const url = sanitizeOAuthUrl(request.url);
   const oauth = typeof request.url === 'string' && request.url.includes('/mcp-oauth/');

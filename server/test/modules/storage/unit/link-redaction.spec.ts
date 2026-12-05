@@ -1,7 +1,7 @@
 import { InternalServerErrorException, NotFoundException } from '@nestjs/common';
 import { QueryFailedError } from 'typeorm';
 import { AllExceptionsFilter } from '@modules/app/filters/all-exceptions-filter';
-import { sanitizeOAuthRequest, sanitizeOAuthUrl, sanitizeSentryEvent } from '@otel/sanitize';
+import { queryBindsCredentials, sanitizeOAuthRequest, sanitizeOAuthUrl, sanitizeSentryEvent } from '@otel/sanitize';
 
 const token = 'Q2xhdWRlIHdhcyBoZXJlIGFuZCBsZWZ0IGEgdG9rZW4x';
 const sig = 'a'.repeat(64);
@@ -22,6 +22,17 @@ describe('request log redaction for storage links', () => {
       '/API/Storage/Public/[REDACTED]',
       '/api/storage/objects/11111111-1111-4111-8111-111111111111/content',
     ]);
+  });
+
+  it('hides the values bound to queries on the storage tables in database trace spans', () => {
+    expect(
+      [
+        'SELECT * FROM "storage_public_files" WHERE "token" = $1',
+        'INSERT INTO storage_connections (organization_id) VALUES ($1)',
+        'SELECT * FROM "storage_settings" WHERE "organization_id" = $1',
+        'SELECT * FROM "data_sources" WHERE "kind" = $1',
+      ].map(queryBindsCredentials)
+    ).toEqual([true, true, true, false]);
   });
 
   it('hides them in the logged request params and query', () => {
