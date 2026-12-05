@@ -16,20 +16,18 @@ describe('Storage on CE', () => {
 
   it('returns 501 from the storage routes', async () => {
     const admin = await createAdmin(app, 'storage-ce-admin@tooljet.io');
-    const id = '00000000-0000-4000-8000-000000000000';
-    const routes: Array<[method: 'get' | 'post' | 'patch' | 'delete', url: string]> = [
+    const routes: Array<[method: 'get' | 'post' | 'patch' | 'put', url: string]> = [
       ['get', '/api/storage/settings'],
       ['patch', '/api/storage/settings'],
-      ['get', '/api/storage/buckets'],
-      ['post', '/api/storage/buckets'],
-      ['patch', `/api/storage/buckets/${id}`],
-      ['delete', `/api/storage/buckets/${id}`],
-      ['post', `/api/storage/buckets/${id}/visibility`],
-      ['get', `/api/storage/buckets/${id}/objects`],
-      ['post', `/api/storage/buckets/${id}/objects`],
-      ['get', `/api/storage/objects/${id}/content`],
-      ['patch', `/api/storage/objects/${id}`],
-      ['delete', `/api/storage/objects/${id}`],
+      ['get', '/api/storage/connection'],
+      ['put', '/api/storage/connection'],
+      ['get', '/api/storage/files'],
+      ['post', '/api/storage/files'],
+      ['post', '/api/storage/folders'],
+      ['get', '/api/storage/files/content?key=a.pdf'],
+      ['patch', '/api/storage/files'],
+      ['post', '/api/storage/files/delete'],
+      ['post', '/api/storage/files/visibility'],
     ];
 
     const statuses: string[] = [];
@@ -48,7 +46,9 @@ describe('Storage on CE', () => {
   it('has no public or signed file links', async () => {
     const id = '00000000-0000-4000-8000-000000000000';
     const publicLink = await request(app.getHttpServer()).get(`/api/storage/public/${'A'.repeat(43)}`);
-    const signedLink = await request(app.getHttpServer()).get(`/api/storage/signed/${id}?exp=1&sig=${'a'.repeat(64)}`);
+    const signedLink = await request(app.getHttpServer()).get(
+      `/api/storage/signed/${id}/YS5wZGY?exp=1&sig=${'a'.repeat(64)}`
+    );
 
     expect([publicLink.status, signedLink.status]).toEqual([404, 404]);
   });

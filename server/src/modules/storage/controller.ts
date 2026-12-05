@@ -1,20 +1,12 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { InitModule } from '@modules/app/decorators/init-module';
 import { MODULES } from '@modules/app/constants/modules';
 import { User } from '@modules/app/decorators/user.decorator';
 import { JwtAuthGuard } from '@modules/session/guards/jwt-auth.guard';
 import { StorageService } from './service';
-import {
-  StorageBucketCreateInput,
-  StorageBucketListQuery,
-  StorageBucketUpdateInput,
-  StorageBucketVisibilityInput,
-  StorageBucketDeleteQuery,
-  StorageObjectListQuery,
-  StorageObjectUpdateInput,
-  StorageObjectUploadFields,
-  StorageSettingsInput,
-} from './types';
+import { StorageConnectionInput, StorageFileUpdateInput, StorageSelection, StorageSettingsInput } from './types';
+
+type EnvironmentQuery = { environmentId?: string };
 
 /*
   CE stub: the same routes as ee/storage/controller.ts, each answering 501 through the CE service. The EE controller
@@ -38,85 +30,79 @@ export class StorageController {
   }
 
   @UseGuards(JwtAuthGuard)
-  @Get('buckets')
-  async listBuckets(@User() user, @Query() query: StorageBucketListQuery): Promise<unknown> {
-    return this.storageService.listBuckets(user.organizationId, query?.environmentId);
+  @Get('connection')
+  async getConnection(@User() user): Promise<unknown> {
+    return this.storageService.getConnection(user.organizationId);
   }
 
   @UseGuards(JwtAuthGuard)
-  @Post('buckets')
-  async createBucket(@User() user, @Body() body: StorageBucketCreateInput): Promise<unknown> {
-    return this.storageService.createBucket(user.organizationId, body);
+  @Put('connection')
+  async saveConnection(@User() user, @Body() body: StorageConnectionInput): Promise<unknown> {
+    return this.storageService.saveConnection(user.organizationId, body);
   }
 
   @UseGuards(JwtAuthGuard)
-  @Patch('buckets/:id')
-  async updateBucket(@User() user, @Param('id') id: string, @Body() body: StorageBucketUpdateInput): Promise<unknown> {
-    return this.storageService.updateBucket(user.organizationId, id, body);
+  @Get('files')
+  async listFiles(@User() user, @Query() query: EnvironmentQuery & { prefix?: string }): Promise<unknown> {
+    return this.storageService.listFiles(user.organizationId, query?.environmentId, { prefix: query?.prefix });
   }
 
   @UseGuards(JwtAuthGuard)
-  @Post('buckets/:id/visibility')
-  async setBucketVisibility(
-    @User() user,
-    @Param('id') id: string,
-    @Body() body: StorageBucketVisibilityInput
-  ): Promise<unknown> {
-    return this.storageService.setBucketVisibility(user.organizationId, id, body);
-  }
-
-  @UseGuards(JwtAuthGuard)
-  @HttpCode(204)
-  @Delete('buckets/:id')
-  async deleteBucket(@User() user, @Param('id') id: string, @Query() query: StorageBucketDeleteQuery): Promise<void> {
-    return this.storageService.deleteBucket(user.organizationId, id, { force: query?.force === 'true' });
-  }
-
-  @UseGuards(JwtAuthGuard)
-  @Get('buckets/:id/objects')
-  async listObjects(@User() user, @Param('id') id: string, @Query() query: StorageObjectListQuery): Promise<unknown> {
-    return this.storageService.listObjects(user.organizationId, id, query?.environmentId, query ?? {});
-  }
-
-  @UseGuards(JwtAuthGuard)
-  @Post('buckets/:id/objects')
-  async uploadObject(
-    @User() user,
-    @Param('id') id: string,
-    @Query() query: StorageBucketListQuery,
-    @Body() body: StorageObjectUploadFields
-  ): Promise<unknown> {
-    return this.storageService.putObject(user.organizationId, {
-      bucketId: id,
+  @Post('files')
+  async uploadFile(@User() user, @Query() query: EnvironmentQuery, ..._rest: unknown[]): Promise<unknown> {
+    return this.storageService.putFile(user.organizationId, {
       environmentId: query?.environmentId,
-      key: body?.key ?? '',
+      key: '',
       bytes: Buffer.alloc(0),
-      uploadedBy: user.id,
-      overwrite: body?.overwrite === 'true',
     });
   }
 
   @UseGuards(JwtAuthGuard)
-  @Get('objects/:id/content')
-  async downloadObject(@User() user, @Param('id') id: string, ..._rest: unknown[]): Promise<unknown> {
-    return this.storageService.getObjectContent(user.organizationId, id);
+  @Post('folders')
+  async createFolder(
+    @User() user,
+    @Query() query: EnvironmentQuery,
+    @Body() body: { prefix: string }
+  ): Promise<unknown> {
+    return this.storageService.createFolder(user.organizationId, query?.environmentId, body?.prefix);
   }
 
   @UseGuards(JwtAuthGuard)
-  @Patch('objects/:id')
-  async updateObject(
+  @Get('files/content')
+  async downloadFile(
     @User() user,
-    @Param('id') id: string,
-    @Body() body: StorageObjectUpdateInput,
+    @Query() query: EnvironmentQuery & { key: string },
     ..._rest: unknown[]
   ): Promise<unknown> {
-    return this.storageService.updateObject(user.organizationId, id, body ?? {}, { userId: user.id, isAdmin: false });
+    return this.storageService.getFileContent(user.organizationId, query?.environmentId, query?.key);
   }
 
   @UseGuards(JwtAuthGuard)
-  @HttpCode(204)
-  @Delete('objects/:id')
-  async deleteObject(@User() user, @Param('id') id: string): Promise<void> {
-    return this.storageService.deleteObject(user.organizationId, id);
+  @Patch('files')
+  async updateFile(
+    @User() user,
+    @Query() query: EnvironmentQuery,
+    @Body() body: StorageFileUpdateInput,
+    ..._rest: unknown[]
+  ): Promise<unknown> {
+    return this.storageService.updateFile(user.organizationId, query?.environmentId, body, { isAdmin: false });
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(200)
+  @Post('files/delete')
+  async deleteFiles(@User() user, @Query() query: EnvironmentQuery, @Body() body: StorageSelection): Promise<unknown> {
+    return this.storageService.deleteFiles(user.organizationId, query?.environmentId, body);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(200)
+  @Post('files/visibility')
+  async setFilesPublic(
+    @User() user,
+    @Query() query: EnvironmentQuery,
+    @Body() body: StorageSelection & { isPublic: boolean }
+  ): Promise<unknown> {
+    return this.storageService.setFilesPublic(user.organizationId, query?.environmentId, body, body?.isPublic);
   }
 }

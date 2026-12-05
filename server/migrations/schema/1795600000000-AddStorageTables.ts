@@ -2,66 +2,50 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
 
 // FKs to existing tables: data phase (AddStorageForeignKeys1795600000001); adding them here blocks writes to those tables.
 // migration-lint: allow-destructive constraints are on tables created in this migration
+// Files live in each environment's own S3-compatible bucket; Postgres keeps the upload rules, the connections and
+// which files are public.
 export class AddStorageTables1795600000000 implements MigrationInterface {
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`
       CREATE TABLE IF NOT EXISTS storage_settings (
         organization_id uuid PRIMARY KEY,
-        quota_bytes bigint NULL,
-        used_bytes bigint NOT NULL DEFAULT 0,
+        allowed_types text[] NOT NULL DEFAULT '{pdf,png,jpeg,gif,webp,heic,avif,csv,txt,json,xlsx,docx,pptx,md}',
+        max_file_bytes bigint NOT NULL DEFAULT 10485760,
         updated_at timestamp NOT NULL DEFAULT now()
       )
     `);
     await queryRunner.query(`
-      CREATE TABLE IF NOT EXISTS storage_buckets (
-        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      CREATE TABLE IF NOT EXISTS storage_connections (
         organization_id uuid NOT NULL,
-        name varchar(63) NOT NULL,
-        default_public boolean NOT NULL DEFAULT false,
-        allowed_types text[] NOT NULL DEFAULT '{pdf,png,jpeg,gif,webp}',
-        created_at timestamp NOT NULL DEFAULT now(),
+        environment_id uuid NOT NULL,
+        shares_production boolean NOT NULL DEFAULT false,
+        endpoint varchar(512) NULL,
+        region varchar(64) NULL,
+        bucket varchar(255) NULL,
+        prefix varchar(512) NOT NULL DEFAULT '',
+        access_key_id varchar(256) NULL,
+        secret_access_key text NULL,
+        force_path_style boolean NOT NULL DEFAULT false,
         updated_at timestamp NOT NULL DEFAULT now(),
-        CONSTRAINT uq_storage_buckets_org_name UNIQUE (organization_id, name)
+        PRIMARY KEY (organization_id, environment_id)
       )
     `);
     await queryRunner.query(`
-      CREATE TABLE IF NOT EXISTS storage_objects (
-        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      CREATE TABLE IF NOT EXISTS storage_public_files (
         organization_id uuid NOT NULL,
-        bucket_id uuid NOT NULL REFERENCES storage_buckets (id) ON DELETE CASCADE,
         environment_id uuid NOT NULL,
         key varchar(1024) NOT NULL,
-        size bigint NOT NULL,
-        content_type varchar(100) NOT NULL,
-        is_public boolean NOT NULL DEFAULT false,
-        public_token varchar(64) NULL,
-        uploaded_by uuid NULL,
+        token varchar(64) NOT NULL,
         created_at timestamp NOT NULL DEFAULT now(),
-        updated_at timestamp NOT NULL DEFAULT now(),
-        CONSTRAINT uq_storage_objects_bucket_env_key UNIQUE (bucket_id, environment_id, key),
-        CONSTRAINT uq_storage_objects_public_token UNIQUE (public_token)
-      )
-    `);
-    await queryRunner.query(`
-      CREATE INDEX IF NOT EXISTS idx_storage_objects_prefix
-      ON storage_objects (bucket_id, environment_id, key text_pattern_ops)
-    `);
-    await queryRunner.query(`
-      CREATE INDEX IF NOT EXISTS idx_storage_objects_org_env
-      ON storage_objects (organization_id, environment_id)
-    `);
-    await queryRunner.query(`
-      CREATE TABLE IF NOT EXISTS storage_object_blobs (
-        object_id uuid PRIMARY KEY REFERENCES storage_objects (id) ON DELETE CASCADE,
-        data bytea NOT NULL
+        PRIMARY KEY (organization_id, environment_id, key),
+        CONSTRAINT uq_storage_public_files_token UNIQUE (token)
       )
     `);
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
-    await queryRunner.query('DROP TABLE IF EXISTS storage_object_blobs');
-    await queryRunner.query('DROP TABLE IF EXISTS storage_objects');
-    await queryRunner.query('DROP TABLE IF EXISTS storage_buckets');
+    await queryRunner.query('DROP TABLE IF EXISTS storage_public_files');
+    await queryRunner.query('DROP TABLE IF EXISTS storage_connections');
     await queryRunner.query('DROP TABLE IF EXISTS storage_settings');
   }
 }

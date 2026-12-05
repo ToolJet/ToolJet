@@ -473,13 +473,13 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
     }
   }
 
-  /** Saved bucket and anonymous opt-in; read before options are resolved in place. */
+  /** The saved anonymous opt-in; read before options are resolved in place. */
   protected savedStorageOptions(
     dataSource: DataSource,
     dataQuery: { options?: Record<string, unknown> }
-  ): { bucket: unknown; allowAnonymous: boolean } | undefined {
+  ): { allowAnonymous: boolean } | undefined {
     if (dataSource?.kind !== 'tooljetstorage') return undefined;
-    return { bucket: dataQuery?.options?.bucket, allowAnonymous: dataQuery?.options?.allowAnonymous === true };
+    return { allowAnonymous: dataQuery?.options?.allowAnonymous === true };
   }
 
   /** Status goes to the audit log; keep only an upload's file name. */

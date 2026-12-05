@@ -9,15 +9,14 @@ export class StorageSubject {}
 type Subjects = InferSubjects<typeof StorageSubject> | 'all';
 export type FeatureAbility = Ability<[FEATURE_KEY, Subjects]>;
 
-/** What a builder may do: read settings, list, and work with files. Making a file public is checked in the service. */
+/** What a builder may do: read the upload rules and work with files. Admins alone connect storage and make files public. */
 const BUILDER_FEATURES = [
   FEATURE_KEY.GET_SETTINGS,
-  FEATURE_KEY.LIST_BUCKETS,
-  FEATURE_KEY.LIST_OBJECTS,
-  FEATURE_KEY.UPLOAD_OBJECT,
-  FEATURE_KEY.DOWNLOAD_OBJECT,
-  FEATURE_KEY.UPDATE_OBJECT,
-  FEATURE_KEY.DELETE_OBJECT,
+  FEATURE_KEY.LIST_FILES,
+  FEATURE_KEY.UPLOAD_FILE,
+  FEATURE_KEY.DOWNLOAD_FILE,
+  FEATURE_KEY.UPDATE_FILE,
+  FEATURE_KEY.DELETE_FILES,
 ];
 
 @Injectable()

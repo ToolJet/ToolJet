@@ -12,10 +12,10 @@ type ForeignKey = {
 
 const FOREIGN_KEYS: ForeignKey[] = [
   { table: 'storage_settings', column: 'organization_id', references: 'organizations', onDelete: 'CASCADE' },
-  { table: 'storage_buckets', column: 'organization_id', references: 'organizations', onDelete: 'CASCADE' },
-  { table: 'storage_objects', column: 'organization_id', references: 'organizations', onDelete: 'CASCADE' },
-  { table: 'storage_objects', column: 'environment_id', references: 'app_environments', onDelete: 'RESTRICT' },
-  { table: 'storage_objects', column: 'uploaded_by', references: 'users', onDelete: 'SET NULL' },
+  { table: 'storage_connections', column: 'organization_id', references: 'organizations', onDelete: 'CASCADE' },
+  { table: 'storage_connections', column: 'environment_id', references: 'app_environments', onDelete: 'CASCADE' },
+  { table: 'storage_public_files', column: 'organization_id', references: 'organizations', onDelete: 'CASCADE' },
+  { table: 'storage_public_files', column: 'environment_id', references: 'app_environments', onDelete: 'CASCADE' },
 ];
 
 export class AddStorageForeignKeys1795600000001 implements DataMigration {

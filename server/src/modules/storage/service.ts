@@ -1,19 +1,16 @@
 import { Injectable, NotImplementedException } from '@nestjs/common';
 import {
-  StorageBucketCreateInput,
-  StorageBucketDeleteOptions,
-  StorageBucketUpdateInput,
-  StorageBucketVisibilityInput,
-  StorageBucketVisibilityResult,
-  StorageBucketView,
-  StorageObjectContent,
-  StorageLinkContent,
-  StorageObjectListOptions,
-  StorageObjectPage,
   StorageActor,
-  StorageObjectPutInput,
-  StorageObjectUpdateInput,
-  StorageObjectView,
+  StorageConnectionInput,
+  StorageConnectionView,
+  StorageFileContent,
+  StorageFilePage,
+  StorageFilePutInput,
+  StorageFileUpdateInput,
+  StorageFileView,
+  StorageLinkContent,
+  StorageListOptions,
+  StorageSelection,
   StorageSettingsInput,
   StorageSettingsView,
 } from './types';
@@ -36,66 +33,77 @@ export class StorageService {
     throw new NotImplementedException();
   }
 
-  async listBuckets(organizationId: string, environmentId?: string): Promise<StorageBucketView[]> {
+  async getConnection(organizationId: string): Promise<StorageConnectionView> {
     throw new NotImplementedException();
   }
 
-  async createBucket(organizationId: string, input: StorageBucketCreateInput): Promise<StorageBucketView> {
+  async saveConnection(organizationId: string, input: StorageConnectionInput): Promise<StorageConnectionView> {
     throw new NotImplementedException();
   }
 
-  async updateBucket(organizationId: string, id: string, patch: StorageBucketUpdateInput): Promise<StorageBucketView> {
-    throw new NotImplementedException();
-  }
-
-  async setBucketVisibility(
+  async listFiles(
     organizationId: string,
-    id: string,
-    input: StorageBucketVisibilityInput
-  ): Promise<StorageBucketVisibilityResult> {
-    throw new NotImplementedException();
-  }
-
-  async deleteBucket(organizationId: string, id: string, options: StorageBucketDeleteOptions): Promise<void> {
-    throw new NotImplementedException();
-  }
-
-  async putObject(organizationId: string, input: StorageObjectPutInput): Promise<StorageObjectView> {
-    throw new NotImplementedException();
-  }
-
-  async listObjects(
-    organizationId: string,
-    bucketId: string,
     environmentId: string | undefined,
-    options: StorageObjectListOptions
-  ): Promise<StorageObjectPage> {
+    options: StorageListOptions
+  ): Promise<StorageFilePage> {
     throw new NotImplementedException();
   }
 
-  async getObjectContent(organizationId: string, objectId: string): Promise<StorageObjectContent> {
+  async putFile(organizationId: string, input: StorageFilePutInput): Promise<StorageFileView> {
     throw new NotImplementedException();
   }
 
-  async deleteObject(organizationId: string, objectId: string): Promise<void> {
-    throw new NotImplementedException();
-  }
-
-  async updateObject(
+  async createFolder(
     organizationId: string,
-    objectId: string,
-    patch: StorageObjectUpdateInput,
-    actor: StorageActor
-  ): Promise<StorageObjectView> {
+    environmentId: string | undefined,
+    prefix: string
+  ): Promise<{ prefix: string }> {
     throw new NotImplementedException();
   }
 
-  async setPublic(
+  async getFileContent(
     organizationId: string,
-    objectId: string,
-    isPublic: boolean,
+    environmentId: string | undefined,
+    key: string
+  ): Promise<StorageFileContent> {
+    throw new NotImplementedException();
+  }
+
+  async findFile(
+    organizationId: string,
+    environmentId: string | undefined,
+    key: string
+  ): Promise<StorageFileView & { environmentId: string }> {
+    throw new NotImplementedException();
+  }
+
+  async updateFile(
+    organizationId: string,
+    environmentId: string | undefined,
+    input: StorageFileUpdateInput,
     actor: StorageActor
-  ): Promise<StorageObjectView> {
+  ): Promise<StorageFileView> {
+    throw new NotImplementedException();
+  }
+
+  async deleteFiles(
+    organizationId: string,
+    environmentId: string | undefined,
+    selection: StorageSelection
+  ): Promise<{ deleted: number }> {
+    throw new NotImplementedException();
+  }
+
+  async setFilesPublic(
+    organizationId: string,
+    environmentId: string | undefined,
+    selection: StorageSelection,
+    isPublic: boolean
+  ): Promise<{ updated: number }> {
+    throw new NotImplementedException();
+  }
+
+  linkFor(file: StorageFileView & { environmentId: string }): { url: string; expiresAt?: string } {
     throw new NotImplementedException();
   }
 
@@ -104,24 +112,12 @@ export class StorageService {
   }
 
   async getSignedContent(
-    objectId: string,
+    environmentId: string,
+    encodedKey: string,
     exp: unknown,
     sig: unknown,
     ifNoneMatch?: string
   ): Promise<StorageLinkContent> {
-    throw new NotImplementedException();
-  }
-
-  async getBucketByName(organizationId: string, name: string): Promise<StorageBucketView> {
-    throw new NotImplementedException();
-  }
-
-  async findObjectByKey(
-    organizationId: string,
-    environmentId: string,
-    bucketName: string,
-    key: string
-  ): Promise<StorageObjectView> {
     throw new NotImplementedException();
   }
 }

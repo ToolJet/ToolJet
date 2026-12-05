@@ -1,6 +1,7 @@
 import { DynamicModule } from '@nestjs/common';
 import { SubModule } from '@modules/app/sub-module';
 import { AppEnvironmentsModule } from '@modules/app-environments/module';
+import { EncryptionModule } from '@modules/encryption/module';
 import { FeatureAbilityFactory } from './ability';
 import { RolesRepository } from '@modules/roles/repository';
 import { StorageService as StorageServiceBase } from './service';
@@ -22,7 +23,7 @@ export class StorageModule extends SubModule {
     const controllers = [StorageController, ...(StoragePublicController ? [StoragePublicController] : [])];
     return this.cacheModule(cacheKey, {
       module: StorageModule,
-      imports: [await AppEnvironmentsModule.register(configs)],
+      imports: [await AppEnvironmentsModule.register(configs), await EncryptionModule.register(configs)],
       providers: [
         { provide: StorageServiceBase, useClass: StorageService },
         { provide: TooljetStorageDataOperationsServiceBase, useClass: TooljetStorageDataOperationsService },

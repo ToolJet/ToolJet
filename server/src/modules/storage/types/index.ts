@@ -1,159 +1,148 @@
-import { MODULES } from '@modules/app/constants/modules';
+import { Readable } from 'stream';
+import { FEATURE_KEY } from '../constants';
 import { FeatureConfig } from '@modules/app/types';
-import { FEATURE_KEY, StorageFileType } from '../constants';
+import { MODULES } from '@modules/app/constants/modules';
 
 export interface FeaturesConfig {
   [MODULES.STORAGE]: Record<FEATURE_KEY, FeatureConfig>;
 }
 
-/** Usage of one environment. Files belong to one environment; bucket definitions are shared. */
-export interface StorageEnvironmentUsage {
-  environmentId: string;
-  name: string;
-  usedBytes: number;
-  fileCount: number;
-}
-
+/** Workspace-wide upload rules. `connected` is true once every environment has object storage. */
 export interface StorageSettingsView {
-  /** The effective quota: the workspace's own, else TOOLJET_STORAGE_DEFAULT_QUOTA_MB, else null (unlimited). */
-  quotaBytes: number | null;
-  /** All environments together; this is what the quota counts. */
-  usedBytes: number;
-  fileCount: number;
-  /** The per-file upload limit in bytes (TOOLJET_STORAGE_MAX_FILE_SIZE_MB, default 10 MB). */
+  allowedTypes: string[];
   maxFileBytes: number;
-  byEnvironment: StorageEnvironmentUsage[];
+  connected: boolean;
 }
 
 export interface StorageSettingsInput {
-  quotaBytes: number | null;
+  allowedTypes?: string[];
+  maxFileBytes?: number;
 }
 
-export interface StorageBucketView {
-  id: string;
-  name: string;
-  defaultPublic: boolean;
-  allowedTypes: StorageFileType[];
-  /** Files and bytes in the environment the list was asked for. */
-  fileCount: number;
-  sizeBytes: number;
-  createdAt: Date;
-  updatedAt: Date;
-}
+/** A key with more access than Storage needs, found by the connection test. Saving still works with `acceptWarnings`. */
+export type StorageConnectionWarning = 'LISTS_ALL_BUCKETS' | 'ROOT_KEY';
 
-export interface StorageBucketCreateInput {
-  name: string;
-  defaultPublic?: boolean;
-  allowedTypes?: StorageFileType[];
-}
-
-export interface StorageBucketUpdateInput {
-  defaultPublic?: boolean;
-  allowedTypes?: StorageFileType[];
-}
-
-/** Every file in the bucket made public or private: in one environment, or in all of them when none is given. */
-export interface StorageBucketVisibilityInput {
-  isPublic: boolean;
-  environmentId?: string;
-}
-
-export interface StorageBucketVisibilityResult {
-  bucket: StorageBucketView;
-  /** Files whose status changed. */
-  updated: number;
-}
-
-export interface StorageBucketDeleteOptions {
-  /** Required to delete a bucket that still holds files in any environment. */
-  force?: boolean;
-}
-
-export interface StorageBucketListQuery {
-  environmentId?: string;
-}
-
-export interface StorageBucketDeleteQuery {
-  force?: string;
-}
-
-/** Multipart fields sent next to an uploaded file. */
-export interface StorageObjectUploadFields {
-  key?: string;
-  overwrite?: string;
-}
-
-/** One file's metadata. The bytes are never part of it. */
-export interface StorageObjectView {
-  id: string;
-  bucketId: string;
+/** One environment's object storage, as an admin enters it. A blank secret keeps the saved one. */
+export interface StorageEnvironmentConnectionInput {
   environmentId: string;
-  key: string;
-  size: number;
-  /** The MIME type detected from the file's bytes. */
-  contentType: string;
-  isPublic: boolean;
-  publicUrl: string | null;
-  /** NULL for anonymous uploads or a deleted user. */
-  uploadedBy: string | null;
-  createdAt: Date;
-  updatedAt: Date;
-}
-
-/** An upload. The bucket is given by id (Storage page) or by name (data source). */
-export interface StorageObjectPutInput {
-  bucketId?: string;
-  bucketName?: string;
-  /** The workspace's default environment when omitted. */
-  environmentId?: string;
-  key: string;
-  bytes: Buffer;
-  uploadedBy: string | null;
-  overwrite: boolean;
-  /** A new file is private whatever the bucket's default (anonymous uploads). */
-  forcePrivate?: boolean;
-}
-
-export interface StorageObjectListOptions {
+  /** Use the default environment's connection and files. Not allowed on the default environment itself. */
+  sharesProduction?: boolean;
+  endpoint?: string | null;
+  region?: string;
+  bucket?: string;
+  /** Folder in the bucket, e.g. `tooljet/`. Storage sees only keys under it. */
   prefix?: string;
-  search?: string;
-  cursor?: string;
-  limit?: number;
+  accessKeyId?: string;
+  secretAccessKey?: string;
+  forcePathStyle?: boolean;
 }
 
-export interface StorageObjectPage {
-  objects: StorageObjectView[];
+/** Every environment of the workspace at once: all are tested, none saved unless all pass. */
+export interface StorageConnectionInput {
+  environments: StorageEnvironmentConnectionInput[];
+  /** Save even though the test flagged a key (the admin chose "Connect anyway"). */
+  acceptWarnings?: boolean;
+}
+
+/** One environment's object storage, without the secret. */
+export interface StorageEnvironmentConnectionView {
+  environmentId: string;
+  name: string;
+  isDefault: boolean;
+  configured: boolean;
+  sharesProduction: boolean;
+  endpoint: string | null;
+  region: string | null;
+  bucket: string | null;
+  prefix: string;
+  accessKeyId: string | null;
+  forcePathStyle: boolean;
+}
+
+/** What the connection test found at the top level of an environment's bucket. */
+export interface StorageFoundFiles {
+  environmentId: string;
+  folders: number;
+  files: number;
+  /** More than one listing page: the counts are a floor. */
+  more: boolean;
+}
+
+export interface StorageConnectionView {
+  connected: boolean;
+  environments: StorageEnvironmentConnectionView[];
+  /** Only after a save. */
+  found?: StorageFoundFiles[];
+}
+
+/** A file in the bucket. `key` is its full path in ToolJet (without the connection's prefix). */
+export interface StorageFileView {
+  key: string;
+  name: string;
+  size: number;
+  updatedAt: string;
+  isPublic: boolean;
+  publicUrl?: string;
+}
+
+export interface StorageFolderView {
+  name: string;
+  /** Ends with `/`. */
+  prefix: string;
+}
+
+/** One folder level of the bucket. */
+export interface StorageFilePage {
+  prefix: string;
+  folders: StorageFolderView[];
+  files: StorageFileView[];
   nextCursor: string | null;
 }
 
-export interface StorageObjectContent {
-  meta: StorageObjectView;
-  data: Buffer;
+export interface StorageListOptions {
+  prefix?: string;
+  cursor?: string;
+  limit?: number;
+  /** Every file under the prefix, not one folder level (the data source's list). */
+  recursive?: boolean;
 }
 
-/** A file reached through a link: its bytes, or only its metadata when the caller's cached copy is current (304). */
-export type StorageLinkContent = StorageObjectContent | { meta: StorageObjectView; notModified: true };
+export interface StorageFilePutInput {
+  environmentId?: string;
+  key: string;
+  bytes: Buffer;
+  overwrite?: boolean;
+}
 
-/** A change to one file: a new key (builder+), a new public status (admin only), or both. At least one is required. */
-export interface StorageObjectUpdateInput {
-  key?: string;
+export interface StorageFileUpdateInput {
+  key: string;
+  newKey?: string;
   isPublic?: boolean;
 }
 
-/** Who is acting, for the checks the ability guard can't make per field (only an admin may change public status). */
+/** Files picked one by one and folders picked whole. */
+export interface StorageSelection {
+  keys?: string[];
+  prefixes?: string[];
+}
+
 export interface StorageActor {
   userId?: string;
   isAdmin: boolean;
 }
 
-export interface StorageObjectListQuery extends StorageObjectListOptions {
-  environmentId?: string;
+/** A file's bytes as a stream, with what the response headers need. */
+export interface StorageFileContent {
+  meta: { key: string; size: number; contentType: string; updatedAt: Date };
+  data: Readable;
 }
+
+/** A link's file, or `notModified` when the caller's ETag still matches (no bytes read). */
+export type StorageLinkContent = StorageFileContent | { meta: StorageFileContent['meta']; notModified: true };
 
 /** A query's options after `{{ }}` resolution. Values come from the browser, so every field is checked before use. */
 export interface StorageQueryOptions {
   operation?: string;
-  bucket?: unknown;
   key?: unknown;
   prefix?: unknown;
   limit?: unknown;
@@ -166,7 +155,7 @@ export interface StorageQueryOptions {
 
 /**
  * What the run path passes to the data source. `saved_options` is read from the saved query before its `{{ }}` are
- * resolved, so the bucket scope and the anonymous opt-in never come from the browser.
+ * resolved, so the anonymous opt-in never comes from the browser.
  */
 export interface StorageQueryContext {
   user?: { id?: string };
@@ -174,6 +163,6 @@ export interface StorageQueryContext {
     id?: string;
     organization_id?: string;
     environment_id?: string;
-    saved_options?: { bucket?: unknown; allowAnonymous?: boolean };
+    saved_options?: { allowAnonymous?: boolean };
   };
 }
