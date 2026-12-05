@@ -145,6 +145,7 @@ The "Also appears as" column maps only names that genuinely occur in code, docs,
 | **Comment** | An individual message within a thread | — |
 | **Multiplayer Editing** | Real-time collaborative editing of an app by multiple users simultaneously (EE feature) | — |
 | **Audit Log** | A compliance record of user actions (who did what, when); retention varies by plan | — |
+| **Git Sync audit event** | The Audit Log entry for one finished Git Sync push or pull: `RESOURCE_PUSH_COMMIT`, `RESOURCE_DELETE_PUSH_COMMIT`, `RESOURCE_PULL_COMMIT`, `WORKSPACE_PUSH_COMMIT`, `WORKSPACE_PULL_COMMIT` | `MASTER_PULL_COMMIT`, `GIT_SYNC_PUSH`, `GIT_SYNC_APP_CREATE` (older names) |
 | **Usage analytics** | Workspace-admin dashboards of how released apps are used: active users, retention, reach, lifecycle (EE feature). Shown in the UI as "Analytics" | App usage analytics; `app-usage-analytics` module, `/api/analytics` routes |
 | **App open** | A logged-in user loading a released app through its released link (a signed-in workspace member counts on a public app too); editor, preview and anonymous visits are not app opens | `app_opened` event |
 | **Active user** | A distinct logged-in user with at least one app open in the selected period | — |

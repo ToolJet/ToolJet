@@ -11,6 +11,7 @@ import * as fs from 'fs';
 import { CreateFileDto, UpdateFileDto } from '@modules/files/dto';
 import { IPluginsUtilService } from './interfaces/IUtilService';
 import { Injectable } from '@nestjs/common';
+import { isJsonObjectText } from '@helpers/plugin-files.helper';
 
 /**
  * Extracts @spec/ references from operations.json content to discover spec file names.
@@ -122,7 +123,14 @@ export class PluginsUtilService implements IPluginsUtilService {
     if (!/^[A-Za-z0-9_-]+$/.test(id ?? '')) throw new BadRequestException('Invalid plugin id');
 
     // Plugins are only fetched from the ToolJet marketplace, never from user-supplied repos
-    return this.fetchPluginFilesFromS3(id);
+    return this.fetchPluginFilesFromS3(id).then((files) => {
+      // Install, update and reload all persist these verbatim, and every plugin/data source listing parses them
+      const [, operations, , manifest] = files;
+      if (!isJsonObjectText(manifest) || !isJsonObjectText(operations)) {
+        throw new InternalServerErrorException(`Invalid plugin files for '${id}'`);
+      }
+      return files;
+    });
   }
 
   private async fetchPluginFilesFromS3(id: string): Promise<any> {
