@@ -39,7 +39,6 @@ export type StorageFileType = (typeof STORAGE_FILE_TYPES)[number];
 export const DEFAULT_FILE_TYPES: StorageFileType[] = STORAGE_FILE_TYPES.filter((t) => t !== 'svg' && t !== 'zip');
 
 const MB = 1024 * 1024;
-/** The per-file upload limit until an admin changes it. */
 export const DEFAULT_MAX_FILE_BYTES = 10 * MB;
 /** The highest per-file limit: uploads are held in server memory while they are checked. */
 export const MAX_FILE_BYTES_CEILING = 100 * MB;

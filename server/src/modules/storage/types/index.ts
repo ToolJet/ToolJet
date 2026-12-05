@@ -22,7 +22,6 @@ export interface StorageSettingsInput {
 /** A key with more access than Storage needs, found by the connection test. Saving still works with `acceptWarnings`. */
 export type StorageConnectionWarning = 'LISTS_ALL_BUCKETS' | 'ROOT_KEY';
 
-/** One environment's object storage, as an admin enters it. A blank secret keeps the saved one. */
 export interface StorageEnvironmentConnectionInput {
   environmentId: string;
   /** Use the default environment's connection and files. Not allowed on the default environment itself. */
@@ -30,21 +29,17 @@ export interface StorageEnvironmentConnectionInput {
   endpoint?: string | null;
   region?: string;
   bucket?: string;
-  /** Folder in the bucket, e.g. `tooljet/`. Storage sees only keys under it. */
   prefix?: string;
   accessKeyId?: string;
   secretAccessKey?: string;
   forcePathStyle?: boolean;
 }
 
-/** Every environment of the workspace at once: all are tested, none saved unless all pass. */
 export interface StorageConnectionInput {
   environments: StorageEnvironmentConnectionInput[];
-  /** Save even though the test flagged a key (the admin chose "Connect anyway"). */
   acceptWarnings?: boolean;
 }
 
-/** One environment's object storage, without the secret. */
 export interface StorageEnvironmentConnectionView {
   environmentId: string;
   name: string;
@@ -91,7 +86,6 @@ export interface StorageFolderView {
   prefix: string;
 }
 
-/** One folder level of the bucket. */
 export interface StorageFilePage {
   prefix: string;
   folders: StorageFolderView[];
@@ -127,11 +121,9 @@ export interface StorageSelection {
 }
 
 export interface StorageActor {
-  userId?: string;
   isAdmin: boolean;
 }
 
-/** A file's bytes as a stream, with what the response headers need. */
 export interface StorageFileContent {
   meta: { key: string; size: number; contentType: string; updatedAt: Date };
   data: Readable;
