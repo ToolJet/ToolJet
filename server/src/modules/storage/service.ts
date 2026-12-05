@@ -41,6 +41,10 @@ export class StorageService {
     throw new NotImplementedException();
   }
 
+  async deleteConnection(organizationId: string): Promise<void> {
+    throw new NotImplementedException();
+  }
+
   async listFiles(
     organizationId: string,
     environmentId: string | undefined,

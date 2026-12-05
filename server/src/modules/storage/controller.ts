@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { InitModule } from '@modules/app/decorators/init-module';
 import { MODULES } from '@modules/app/constants/modules';
 import { User } from '@modules/app/decorators/user.decorator';
@@ -39,6 +39,13 @@ export class StorageController {
   @Put('connection')
   async saveConnection(@User() user, @Body() body: StorageConnectionInput): Promise<unknown> {
     return this.storageService.saveConnection(user.organizationId, body);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(204)
+  @Delete('connection')
+  async deleteConnection(@User() user): Promise<void> {
+    return this.storageService.deleteConnection(user.organizationId);
   }
 
   @UseGuards(JwtAuthGuard)
