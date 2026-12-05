@@ -21,9 +21,10 @@ export const FEATURES: FeaturesConfig = {
     [FEATURE_KEY.LIST_FILES]: readable(),
     [FEATURE_KEY.UPLOAD_FILE]: licensed(),
     [FEATURE_KEY.DOWNLOAD_FILE]: readable(),
-    [FEATURE_KEY.UPDATE_FILE]: licensed(),
+    // Open here, licensed in the service: making a file private must work after a lapse, rename and making public don't.
+    [FEATURE_KEY.UPDATE_FILE]: readable(),
     [FEATURE_KEY.DELETE_FILES]: licensed(),
-    [FEATURE_KEY.SET_FILES_PUBLIC]: licensed(),
+    [FEATURE_KEY.SET_FILES_PUBLIC]: readable(),
     // Anyone holding a public link or a valid signature; the service answers 404 for everything else.
     [FEATURE_KEY.PUBLIC_DOWNLOAD]: { isPublic: true },
     [FEATURE_KEY.SIGNED_DOWNLOAD]: { isPublic: true },
