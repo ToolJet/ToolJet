@@ -47,6 +47,8 @@ export interface GroupPermissionsData {
   folderDelete: boolean;
   orgConstantCRUD: boolean;
   tjdbCRUD: boolean;
+  tjdbCreate: boolean;
+  tjdbDelete: boolean;
   dataSourceCreate: boolean;
   dataSourceDelete: boolean;
   appPromote: boolean;

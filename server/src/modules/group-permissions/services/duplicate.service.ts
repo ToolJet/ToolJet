@@ -1,9 +1,11 @@
 import { AppsGroupPermissions } from '@entities/apps_group_permissions.entity';
 import { DataSourcesGroupPermissions } from '@entities/data_sources_group_permissions.entity';
+import { TooljetDbTablesGroupPermissions } from '@entities/tooljet_db_tables_group_permissions.entity';
 import { FoldersGroupPermissions } from '@entities/folders_group_permissions.entity';
 import { GranularPermissions } from '@entities/granular_permissions.entity';
 import { GroupApps } from '@entities/group_apps.entity';
 import { GroupDataSources } from '@entities/group_data_source.entity';
+import { GroupTooljetDbTables } from '@entities/group_tooljet_db_tables.entity';
 import { GroupFolders } from '@entities/group_folders.entity';
 import { GroupPermissions } from '@entities/group_permissions.entity';
 import { dbTransactionWrap } from '@helpers/database.helper';
@@ -56,6 +58,7 @@ export class GroupPermissionsDuplicateService implements IGroupPermissionsDuplic
         'appsGroupPermissions',
         'dataSourcesGroupPermission',
         'foldersGroupPermissions',
+        'tooljetDbTablesGroupPermission',
       ];
       keysToDelete.forEach((key) => {
         delete granularPermissions[key];
@@ -94,6 +97,13 @@ export class GroupPermissionsDuplicateService implements IGroupPermissionsDuplic
         case ResourceType.DATA_SOURCE_FOLDER:
           await this.duplicationFolderPermissions(
             granularPermissionsToDuplicate.foldersGroupPermissions,
+            newGranularPermissionsId,
+            manager
+          );
+          break;
+        case ResourceType.TOOLJET_DB_TABLE:
+          await this.duplicationTooljetDbTablesPermissions(
+            granularPermissionsToDuplicate.tooljetDbTablesGroupPermission,
             newGranularPermissionsId,
             manager
           );
@@ -152,6 +162,23 @@ export class GroupPermissionsDuplicateService implements IGroupPermissionsDuplic
         dataSourceId: groupDs.dataSourceId,
       }))
     );
+  }
+
+  async duplicationTooljetDbTablesPermissions(
+    tooljetDbTablesPermissions: TooljetDbTablesGroupPermissions,
+    granularPermissionId: string,
+    manager: EntityManager
+  ) {
+    const { canEdit, canUse, canRunQuery, groupTooljetDbTables } = tooljetDbTablesPermissions;
+    const copy = await manager.save(
+      manager.create(TooljetDbTablesGroupPermissions, { granularPermissionId, canEdit, canUse, canRunQuery })
+    );
+    if (groupTooljetDbTables?.length) {
+      await manager.insert(
+        GroupTooljetDbTables,
+        groupTooljetDbTables.map(({ tableId }) => ({ tableId, tooljetDbTablesGroupPermissionsId: copy.id }))
+      );
+    }
   }
 
   async duplicationFolderPermissions(

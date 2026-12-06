@@ -19,6 +19,7 @@ type CreateResourcePermissionMap = {
   [ResourceType.WORKFLOW_FOLDER]: CreateFolderPermissionsObject;
   [ResourceType.MODULE_FOLDER]: CreateFolderPermissionsObject;
   [ResourceType.DATA_SOURCE_FOLDER]: CreateFolderPermissionsObject;
+  [ResourceType.TOOLJET_DB_TABLE]: CreateTooljetDbTablesPermissionsObject;
 };
 
 export type CreateResourcePermissionObject<T extends ResourceType> = CreateResourcePermissionMap[T];
@@ -47,6 +48,11 @@ export interface CreateDataSourcePermissionsObject {
   resourcesToAdd?: GranularPermissionAddResourceItems<ResourceType.DATA_SOURCE>;
 }
 
+export interface CreateTooljetDbTablesPermissionsObject {
+  action?: TooljetDbTablesGroupPermissionsActions;
+  resourcesToAdd?: GranularPermissionAddResourceItems<ResourceType.TOOLJET_DB_TABLE>;
+}
+
 export interface CreateFolderPermissionsObject {
   canEditFolder?: boolean;
   canEditApps?: boolean;
@@ -60,6 +66,12 @@ export interface CreateFolderPermissionsObject {
 export interface DataSourcesGroupPermissionsActions {
   canConfigure: boolean;
   canUse: boolean;
+  canRunQuery?: boolean;
+}
+
+export interface TooljetDbTablesGroupPermissionsActions {
+  canEdit?: boolean;
+  canUse?: boolean;
   canRunQuery?: boolean;
 }
 
@@ -77,9 +89,15 @@ type ResourceToPermissionItemMap = {
   [ResourceType.WORKFLOW_FOLDER]: FolderPermissionAddResourceItem[];
   [ResourceType.MODULE_FOLDER]: FolderPermissionAddResourceItem[];
   [ResourceType.DATA_SOURCE_FOLDER]: FolderPermissionAddResourceItem[];
+  [ResourceType.TOOLJET_DB_TABLE]: TooljetDbTablePermissionAddResourceItem[];
 };
 
 export type GranularPermissionAddResourceItems<T extends ResourceType> = ResourceToPermissionItemMap[T];
+
+// internal_tables.id: the logical table, the same in every environment.
+export interface TooljetDbTablePermissionAddResourceItem {
+  tableId: string;
+}
 
 interface BaseAppsPermissionAddResourceItem {
   appId: string;
@@ -151,7 +169,8 @@ export interface UpdateResourceGroupPermissionsObject<
     | ResourceType.MODULE
     | ResourceType.WORKFLOW_FOLDER
     | ResourceType.MODULE_FOLDER
-    | ResourceType.DATA_SOURCE_FOLDER,
+    | ResourceType.DATA_SOURCE_FOLDER
+    | ResourceType.TOOLJET_DB_TABLE,
 > {
   group: GroupPermissions;
   granularPermissions: GranularPermissions;
@@ -176,6 +195,7 @@ type ResourceActionMap = {
   [ResourceType.WORKFLOW_FOLDER]: FoldersGroupPermissionsActions;
   [ResourceType.MODULE_FOLDER]: FoldersGroupPermissionsActions;
   [ResourceType.DATA_SOURCE_FOLDER]: FoldersGroupPermissionsActions;
+  [ResourceType.TOOLJET_DB_TABLE]: TooljetDbTablesGroupPermissionsActions;
 };
 
 export type ResourceGroupActions<T extends ResourceType> = ResourceActionMap[T];

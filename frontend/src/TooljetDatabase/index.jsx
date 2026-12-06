@@ -10,6 +10,7 @@ import { TooljetDatabaseProvider } from './TooljetDatabaseContext';
 import { HeaderSlotPortal } from './HeaderSlotPortal';
 import EnvironmentSwitcher from './EnvironmentSwitcher';
 import { useTjdbActions, useIsDevelopmentEnvironment } from './_stores/tjdbStore';
+import { tableActionState, tableEditChecker } from './tableActionState';
 import './styles/styles.scss';
 
 export { TooljetDatabaseContext };
@@ -35,10 +36,15 @@ const TooljetDatabase = () => {
 
   const { collapseSidebar, setCollapseSidebar, setEnableCollapsibleSidebar } = useOutletContext();
   const navigate = useNavigate();
-  const { admin, user_permissions } = authenticationService.currentSessionValue;
-  const canEditTjdb = admin || !!user_permissions?.tjdb_c_r_u_d;
+  const session = authenticationService.currentSessionValue;
+  const { admin, user_permissions } = session;
   const isDevelopmentEnvironment = useIsDevelopmentEnvironment();
+  const canEditTable = useMemo(() => tableEditChecker(session, tables), [session, tables]);
+  // The selected table: rows change on every environment, the schema only on Development.
+  const canEditTjdb = canEditTable(selectedTable?.id);
   const canEditSchema = canEditTjdb && isDevelopmentEnvironment;
+  const createTableAction = tableActionState(admin || !!user_permissions?.tjdb_create, isDevelopmentEnvironment);
+  const deleteTableAction = tableActionState(admin || !!user_permissions?.tjdb_delete, isDevelopmentEnvironment);
 
   if (!canAccessTooljetDbDashboard()) {
     navigate('/');
@@ -69,8 +75,11 @@ const TooljetDatabase = () => {
 
   const value = useMemo(
     () => ({
+      canEditTable,
       canEditTjdb,
       canEditSchema,
+      createTableAction,
+      deleteTableAction,
       searchParam,
       setSearchParam,
       organizationId,
@@ -114,7 +123,10 @@ const TooljetDatabase = () => {
       totalRecords,
       foreignKeys,
       configurations,
+      canEditTable,
+      canEditTjdb,
       canEditSchema,
+      isDevelopmentEnvironment,
     ]
   );
 

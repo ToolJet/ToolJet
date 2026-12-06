@@ -56,6 +56,7 @@ const Header = ({
     selectedTable,
     organizationId,
     handleRefetchQuery,
+    canEditTjdb,
   } = useTooljetDatabaseContext();
   const { queryFilters, sortFilters, pageSize } = useTjdbStore(
     (state) => ({ queryFilters: state.queryFilters, sortFilters: state.sortFilters, pageSize: state.pageSize }),
@@ -166,7 +167,7 @@ const Header = ({
                   {(isDirectRowExpand || Object.keys(selectedRowIds).length === 0) && (
                     <>
                       <AddNewDataPopOver
-                        disabled={false}
+                        disabled={!canEditTjdb}
                         show={isAddNewDataMenuOpen}
                         darkMode={darkMode}
                         toggleAddNewDataMenu={toggleAddNewDataMenu}
@@ -178,7 +179,7 @@ const Header = ({
                         <span className="col-auto">
                           <ButtonSolid
                             variant="tertiary"
-                            disabled={false}
+                            disabled={!canEditTjdb}
                             onClick={() => toggleAddNewDataMenu(true)}
                             size="sm"
                             className="px-1 pe-3 ps-2 gap-1"
@@ -219,12 +220,14 @@ const Header = ({
                       isDirectRowExpand={isDirectRowExpand}
                       referencedColumnDetails={referencedColumnDetails}
                       setReferencedColumnDetails={setReferencedColumnDetails}
+                      disabled={!canEditTjdb}
                     />
                   ) : null}
                   {!isDirectRowExpand && Object.keys(selectedRowIds).length > 0 && (
                     <div>
                       <ButtonSolid
                         variant="dangerTertiary"
+                        disabled={!canEditTjdb}
                         onClick={handleDeleteRow}
                         size="sm"
                         className="gap-0"

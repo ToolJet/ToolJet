@@ -142,6 +142,24 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
 - HTTP `/proxy/*` serves only admins/builders (dashboard, App Builder editor). App queries reach
   PostgREST in-process (`.perform()`), never through this route, so anyone else needs a data query of
   their own workspace to pass `FEATURE_KEY.PROXY_POSTGREST`.
+- **Edit per table** (granular row "ToolJet Database", `UserPermissions[MODULES.TOOLJET_DATABASE]`) gates
+  every change to one table on the Database page: schema (`TABLE_EDIT_FEATURES` in `ability/index.ts`), bulk
+  upload, seed SQL and `/proxy` POST/PATCH/DELETE for builders. `ability/guard.ts` resolves the table into
+  `tj_resource_id` (`:tableId`, `:tableName`, rename BODY `table_name`, proxy path via `proxiedTableRef`, which reads
+  the URL the way `proxy()` does: decoded only when it holds `${name}`). `proxy()` refuses a row change whose
+  table differs from `tj_resource_id`; keep both readers on the shared helpers. Reads, exports and app
+  queries never need Edit. A table's creator (`internal_tables.created_by`, set only by the create endpoint)
+  can always edit it. Create/Drop are workspace flags (`tjdbCreate`/`tjdbDelete`); `tjdbCRUD` is legacy.
+- **Build with** (`can_use`; Edit includes it) is browser-only: the tables list is not filtered server-side,
+  because saved queries need every name. The App Builder hides non-usable tables from the table and Joining
+  Table pickers and locks a saved query that reads one (`frontend/src/TooljetDatabase/tableActionState.js`).
+  A locked query still runs.
+- **Restrict query run** (`can_run_query = false`) blocks only `run()` in `tooljet-db-data-operations.service.ts`
+  (app, module, workflow and AI runs). `run()` calls `assertQueryRunAllowed` (no-op in CE) with every table
+  from `tableRefsInQuery` (`table_id`, `tablesInJoin`, parsed SQL names). A cached response skips `run()`, so the
+  EE data-query runner calls `assertQueryRunAllowed` itself on a cache hit. Restrict wins over Edit from another
+  group; admins and runs without a user (public apps) are never restricted. Database-page row edits use ops or
+  `/proxy` directly and never enter `run()`, so they stay governed by Edit only.
 - `internal_table_migrations.resulting_schema` and `internal_table_migration_applications.applied_at`
   are both NULL until `.confirm()` fills them together; `.discard()` deletes both rows.
   `.adjudicatePending()` is the crash-recovery sweep (ignores anything younger than 1 minute, so an

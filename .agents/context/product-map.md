@@ -91,6 +91,7 @@ App-definition imports reject malformed declared-variable maps, reserved names, 
 1. An authorized user creates a workspace table through `TooljetDbController.createTable`.
 2. `TooljetDbTableOperationsService` applies schema operations to the ToolJet DB PostgreSQL connection and records table metadata through `InternalTable`.
 3. App queries use table IDs; `PostgrestProxyService` maps them to workspace-scoped tables, issues a scoped JWT, and forwards row operations to PostgREST.
+4. Access per table comes from the group's granular "ToolJet Database" row: **Edit** (schema and row changes on the Database page; a table's creator always has it), **Build with** (pick the table in App Builder queries), and **Restrict query run** (blocks app, module and workflow query runs on the table; wins over Edit). Creating and deleting tables are workspace flags (`tjdbCreate`, `tjdbDelete`). Details: `server/src/modules/tooljet-db/AGENTS.md`.
 
 ## Confirmed business rules
 

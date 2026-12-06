@@ -38,6 +38,8 @@ export interface UserPermissions {
   dataSourceFolderDelete?: boolean;
   orgConstantCRUD: boolean;
   tjdbCRUD: boolean;
+  tjdbCreate: boolean;
+  tjdbDelete: boolean;
   orgVariableCRUD: boolean;
   [MODULES.APP]?: UserAppsPermissions;
   [MODULES.GLOBAL_DATA_SOURCE]?: UserDataSourcePermissions;
@@ -50,6 +52,7 @@ export interface UserPermissions {
   // Data-source folders reuse the folder permission shape; `canEditFolder` resolves to
   // editableFoldersId/isAllEditable, which is what authorizes renaming one.
   [MODULES.DATA_SOURCE_FOLDER]?: UserFolderPermissions;
+  [MODULES.TOOLJET_DATABASE]?: UserTooljetDbPermissions;
 }
 export interface UserWorkflowPermissions {
   editableWorkflowsId: string[];
@@ -83,6 +86,14 @@ export interface UserDataSourcePermissions {
   isAllUsable: boolean;
   configurableDataSourceId: string[];
   isAllConfigurable: boolean;
+}
+
+// Edit includes Build with, so every editable table is also usable.
+export interface UserTooljetDbPermissions {
+  editableTablesId: string[];
+  isAllEditable: boolean;
+  usableTablesId: string[];
+  isAllUsable: boolean;
 }
 
 export interface UserFolderPermissions {

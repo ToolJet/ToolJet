@@ -29,6 +29,8 @@ function AddResourcePermissionsMenu({
         return 'folder';
       case RESOURCE_TYPE.DATA_SOURCE_FOLDERS:
         return 'folder';
+      case RESOURCE_TYPE.TOOLJET_DB_TABLES:
+        return 'table';
       default:
         return '';
     }
@@ -43,9 +45,16 @@ function AddResourcePermissionsMenu({
     [RESOURCE_TYPE.WORKFLOW_FOLDERS]: 'Workflow folders',
     [RESOURCE_TYPE.MODULE_FOLDERS]: 'Module folders',
     [RESOURCE_TYPE.DATA_SOURCE_FOLDERS]: 'Data source folders',
+    [RESOURCE_TYPE.TOOLJET_DB_TABLES]: 'ToolJet Database',
   };
 
-  const order = [RESOURCE_TYPE.APPS, RESOURCE_TYPE.MODULES, RESOURCE_TYPE.DATA_SOURCES, RESOURCE_TYPE.WORKFLOWS];
+  const order = [
+    RESOURCE_TYPE.APPS,
+    RESOURCE_TYPE.MODULES,
+    RESOURCE_TYPE.DATA_SOURCES,
+    RESOURCE_TYPE.TOOLJET_DB_TABLES,
+    RESOURCE_TYPE.WORKFLOWS,
+  ];
 
   const rank = (type) => {
     const i = order.indexOf(type);
