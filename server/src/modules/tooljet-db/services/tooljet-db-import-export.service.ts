@@ -7,6 +7,7 @@ import { transformTjdbImportDto } from '@dto/transformers/tjdb-dto-transforms';
 import { InjectEntityManager } from '@nestjs/typeorm';
 import { TooljetDbTableOperationsService } from './tooljet-db-table-operations.service';
 import { v4 as uuidv4 } from 'uuid';
+import { RequestContext } from '@modules/request-context/service';
 
 @Injectable()
 export class TooljetDbImportExportService {
@@ -198,6 +199,8 @@ export class TooljetDbImportExportService {
       {
         table_name: tableName,
         ...{ columns, foreign_keys: [] },
+        // The importer owns the copy, as if they had created it; null outside a request.
+        createdBy: (RequestContext.currentContext?.req as { user?: { id?: string } })?.user?.id ?? null,
       },
       undefined,
       connectionManagers

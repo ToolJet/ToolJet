@@ -5,13 +5,15 @@ import { ResourceType, USER_ROLE } from '../constants';
 import {
   CreateGranularPermissionObject,
   CreateResourcePermissionObject,
+  GranularPermissionAddResourceItems,
   ResourceCreateValidation,
   ResourceGroupActions,
+  TooljetDbTablesGroupPermissionsActions,
   UpdateGranularPermissionObject,
   UpdateResourceGroupPermissionsObject,
   ValidateResourceAction,
 } from '../types/granular_permissions';
-import { EntityManager } from 'typeorm';
+import { EntityManager, In } from 'typeorm';
 import { dbTransactionWrap } from '@helpers/database.helper';
 import { GranularPermissions } from '@entities/granular_permissions.entity';
 import { catchDbException } from '@helpers/utils.helper';
@@ -19,6 +21,9 @@ import { AppsGroupPermissions } from '@entities/apps_group_permissions.entity';
 import { GroupApps } from '@entities/group_apps.entity';
 import { FoldersGroupPermissions } from '@entities/folders_group_permissions.entity';
 import { GroupFolders } from '@entities/group_folders.entity';
+import { TooljetDbTablesGroupPermissions } from '@entities/tooljet_db_tables_group_permissions.entity';
+import { GroupTooljetDbTables } from '@entities/group_tooljet_db_tables.entity';
+import { InternalTable } from '@entities/internal_table.entity';
 import { RolesUtilService } from '@modules/roles/util.service';
 import { GroupPermissionsRepository } from '../repository';
 import * as _ from 'lodash';
@@ -28,6 +33,8 @@ import { IGranularPermissionsUtilService } from '../interfaces/IUtilService';
 import { APP_TYPES } from '@modules/apps/constants';
 import { LicenseTermsService } from '@modules/licensing/interfaces/IService';
 import { LICENSE_FIELD } from '@modules/licensing/constants';
+import { isTooljetDbBuilderLevel, toStoredTooljetDbAccess } from '../helpers/tooljet-db-actions';
+import { isUUID } from 'class-validator';
 
 @Injectable()
 export class GranularPermissionsUtilService implements IGranularPermissionsUtilService {
@@ -155,10 +162,127 @@ export class GranularPermissionsUtilService implements IGranularPermissionsUtilS
             manager
           );
           break;
+        case ResourceType.TOOLJET_DB_TABLE:
+          await this.createTooljetDbTablesGroupPermission(
+            organizationId,
+            granularPermissions,
+            createResourcePermissionsObj as CreateResourcePermissionObject<ResourceType.TOOLJET_DB_TABLE>,
+            manager
+          );
+          break;
         default:
           break;
       }
     }, manager);
+  }
+
+  protected async createTooljetDbTablesGroupPermission(
+    organizationId: string,
+    granularPermissions: GranularPermissions,
+    tooljetDbPermissionsObj?: CreateResourcePermissionObject<ResourceType.TOOLJET_DB_TABLE>,
+    manager?: EntityManager
+  ): Promise<void> {
+    const action = tooljetDbPermissionsObj?.action;
+    const isBuilderPermissions = isTooljetDbBuilderLevel(action);
+    await dbTransactionWrap(async (manager: EntityManager) => {
+      if (isBuilderPermissions) {
+        const group = await this.groupPermissionsRepository.getGroup(
+          { id: granularPermissions.groupId, organizationId },
+          manager
+        );
+        this.validateTooljetDbResourcePermissionUpdateOperation(group, action);
+      }
+      await this.validateResourceCreation(
+        { groupId: granularPermissions.groupId, organizationId, isBuilderPermissions },
+        manager
+      );
+      const tooljetDbTablesGroupPermissions = await manager.save(
+        manager.create(TooljetDbTablesGroupPermissions, {
+          ...toStoredTooljetDbAccess(action),
+          canRunQuery: action?.canRunQuery ?? true,
+          granularPermissionId: granularPermissions.id,
+        })
+      );
+      await this.addGroupTooljetDbTables(
+        organizationId,
+        tooljetDbTablesGroupPermissions.id,
+        tooljetDbPermissionsObj?.resourcesToAdd,
+        manager
+      );
+    }, manager);
+  }
+
+  // Only live tables of this workspace can be picked; a foreign or dropped table id is refused.
+  protected async addGroupTooljetDbTables(
+    organizationId: string,
+    tooljetDbTablesGroupPermissionsId: string,
+    resourcesToAdd: GranularPermissionAddResourceItems<ResourceType.TOOLJET_DB_TABLE> | undefined,
+    manager: EntityManager
+  ): Promise<void> {
+    const tableIds = [...new Set((resourcesToAdd ?? []).map((item) => item.tableId))];
+    if (!tableIds.length) return;
+    if (!tableIds.every((tableId) => isUUID(tableId))) {
+      throw new BadRequestException('One or more ToolJet Database tables do not exist in this workspace');
+    }
+    const liveTableCount = await manager.count(InternalTable, { where: { id: In(tableIds), organizationId } });
+    if (liveTableCount !== tableIds.length) {
+      throw new BadRequestException('One or more ToolJet Database tables do not exist in this workspace');
+    }
+    await manager.insert(
+      GroupTooljetDbTables,
+      tableIds.map((tableId) => ({ tableId, tooljetDbTablesGroupPermissionsId }))
+    );
+  }
+
+  protected async updateTooljetDbTablesGroupPermission(
+    updateObject: UpdateResourceGroupPermissionsObject<ResourceType.TOOLJET_DB_TABLE>,
+    organizationId: string,
+    manager?: EntityManager
+  ) {
+    return await dbTransactionWrap(async (manager: EntityManager) => {
+      const { granularPermissions, actions, group, allowRoleChange, resourcesToAdd, resourcesToDelete } = updateObject;
+      this.validateTooljetDbResourcePermissionUpdateOperation(group, actions);
+      const tooljetDbTablesGroupPermissions =
+        granularPermissions.tooljetDbTablesGroupPermission ??
+        (await manager.findOneOrFail(TooljetDbTablesGroupPermissions, {
+          where: { granularPermissionId: granularPermissions.id },
+        }));
+      await this.validateResourceAction(
+        {
+          groupId: granularPermissions.groupId,
+          organizationId,
+          isBuilderPermissions: isTooljetDbBuilderLevel(actions ?? tooljetDbTablesGroupPermissions),
+        },
+        allowRoleChange,
+        manager
+      );
+      if (actions) {
+        await manager.update(TooljetDbTablesGroupPermissions, tooljetDbTablesGroupPermissions.id, {
+          ...toStoredTooljetDbAccess({
+            canEdit: actions.canEdit ?? tooljetDbTablesGroupPermissions.canEdit,
+            canUse: actions.canUse ?? tooljetDbTablesGroupPermissions.canUse,
+          }),
+          ...(actions.canRunQuery !== undefined && { canRunQuery: actions.canRunQuery }),
+        });
+      }
+      if (resourcesToDelete?.length) {
+        // Scoped to this row, so another group's picks can't be removed through it.
+        await manager.delete(GroupTooljetDbTables, {
+          id: In(resourcesToDelete.map((item) => item.id)),
+          tooljetDbTablesGroupPermissionsId: tooljetDbTablesGroupPermissions.id,
+        });
+      }
+      await this.addGroupTooljetDbTables(organizationId, tooljetDbTablesGroupPermissions.id, resourcesToAdd, manager);
+    }, manager);
+  }
+
+  protected validateTooljetDbResourcePermissionUpdateOperation(
+    group: { name?: string } | null,
+    actions?: TooljetDbTablesGroupPermissionsActions
+  ) {
+    if (group?.name === USER_ROLE.END_USER && isTooljetDbBuilderLevel(actions)) {
+      throw new BadRequestException(ERROR_HANDLER.EDITOR_LEVEL_PERMISSION_NOT_ALLOWED_END_USER);
+    }
   }
 
   protected async createAppGroupPermission(
@@ -611,6 +735,13 @@ export class GranularPermissionsUtilService implements IGranularPermissionsUtilS
           break;
         case ResourceType.DATA_SOURCE_FOLDER:
           await this.updateFoldersGroupPermission(updateResourceGroupPermissionsObject, organizationId, manager);
+          break;
+        case ResourceType.TOOLJET_DB_TABLE:
+          await this.updateTooljetDbTablesGroupPermission(
+            updateResourceGroupPermissionsObject,
+            organizationId,
+            manager
+          );
           break;
         default:
           break;

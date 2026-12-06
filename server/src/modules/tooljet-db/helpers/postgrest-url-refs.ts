@@ -1,3 +1,5 @@
+import { maybeSetSubPath } from '@helpers/utils.helper';
+
 // Pure calculations over a PostgREST URL. No I/O, no entity access — the effects live in
 // PostgrestProxyService, which decides what a missing resolution means.
 //
@@ -31,6 +33,33 @@ export function extractTableRefs(url: string): { path: string | null; embedded: 
   }
 
   return { path: pathMatch ? pathMatch[1] : null, embedded };
+}
+
+const PATH_NAME_PLACEHOLDER = /^\/\$\{([^}]+)\}$/;
+const NAME_PLACEHOLDER = /\$\{.+\}/;
+
+export type ProxiedTableRef = { id: string } | { name: string };
+
+// Must read the URL exactly as PostgrestProxyService.proxy does (decoded only when it holds a ${name}
+// placeholder), or the guard checks one table while the proxy changes another.
+export function proxiedTableRef(rawUrl: string): ProxiedTableRef | undefined {
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(rawUrl);
+  } catch {
+    return undefined;
+  }
+  const [pathPart] = splitUrl(replaceUrlForPostgrest(NAME_PLACEHOLDER.test(decoded) ? decoded : rawUrl));
+  const id = extractTableRefs(pathPart).path;
+  if (id) return { id };
+  const name = pathPart.match(PATH_NAME_PLACEHOLDER)?.[1];
+  return name ? { name } : undefined;
+}
+
+export function replaceUrlForPostgrest(url: string): string {
+  const pathRegex = new RegExp(`${maybeSetSubPath('/api/tooljet-db')}/proxy`);
+  const [pathPart, queryString] = url.split('?');
+  return pathPart.replace(pathRegex, '') + (queryString ? '?' + queryString : '');
 }
 
 export function rewriteTableRefs(url: string, relationIdByLogicalId: Map<string, string>): string {

@@ -12,6 +12,8 @@ import {
 import { shallow } from 'zustand/shallow';
 import { ToolTip } from '@/_components';
 import { canDeleteDataSource, canReadDataSource, canUpdateDataSource } from '@/_helpers';
+import { authenticationService } from '@/_services';
+import { isTooljetDbQueryLocked } from '@/TooljetDatabase/tableActionState';
 import useStore from '@/AppBuilder/_stores/store';
 import { useContainerWidth } from '@/_hooks/useContainerWidth';
 import { useModuleContext } from '@/AppBuilder/_contexts/ModuleContext';
@@ -338,11 +340,12 @@ const NameInput = ({ onInput, value, isDiabled, selectedQuery }) => {
   const setIsFocused = useStore((state) => state.queryPanel.setNameInputFocused, shallow);
   const selectedDataSourceScope = useStore((state) => state.queryPanel.selectedDataSource?.scope, shallow);
   const hasPermissions =
-    selectedDataSourceScope === 'global'
+    !isTooljetDbQueryLocked(authenticationService.currentSessionValue, selectedQuery) &&
+    (selectedDataSourceScope === 'global'
       ? canUpdateDataSource(selectedQuery?.data_source_id) ||
         canReadDataSource(selectedQuery?.data_source_id) ||
         canDeleteDataSource()
-      : true;
+      : true);
   return (
     <div data-param="name" className="query-name-breadcrum d-flex align-items-center ms-1">
       <QueryInlineNameEditor
@@ -447,11 +450,12 @@ const PreviewButton = ({ buttonLoadingState, onClick }) => {
   const selectedQuery = useStore((state) => state.queryPanel.selectedQuery);
   const selectedDataSource = useStore((state) => state.queryPanel.selectedDataSource);
   const hasPermissions =
-    selectedDataSource?.scope === 'global' && selectedDataSource?.type !== DATA_SOURCE_TYPE.SAMPLE
+    !isTooljetDbQueryLocked(authenticationService.currentSessionValue, selectedQuery) &&
+    (selectedDataSource?.scope === 'global' && selectedDataSource?.type !== DATA_SOURCE_TYPE.SAMPLE
       ? canUpdateDataSource(selectedQuery?.data_source_id) ||
         canReadDataSource(selectedQuery?.data_source_id) ||
         canDeleteDataSource()
-      : true;
+      : true);
   const isPreviewQueryLoading = useStore((state) => state.queryPanel.isPreviewQueryLoading);
   const isLoading = useStore(
     (state) => state.resolvedStore.modules.canvas.exposedValues.queries[selectedQuery?.id]?.isLoading ?? false

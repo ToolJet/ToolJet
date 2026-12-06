@@ -6,6 +6,8 @@ import { shallow } from 'zustand/shallow';
 import DataSourceIcon from '../QueryManager/Components/DataSourceIcon';
 import { isQueryRunnable, decodeEntities } from '@/_helpers/utils';
 import { canDeleteDataSource, canReadDataSource, canUpdateDataSource } from '@/_helpers';
+import { authenticationService } from '@/_services';
+import { isTooljetDbQueryLocked } from '@/TooljetDatabase/tableActionState';
 import useStore from '@/AppBuilder/_stores/store';
 import { useModuleContext } from '@/AppBuilder/_contexts/ModuleContext';
 import PanelIconButton from '@/AppBuilder/Shared/Panel/PanelIconButton';
@@ -41,11 +43,12 @@ export const QueryCard = ({ dataQuery, darkMode = false, localDs }) => {
   const isRenaming = renamingQueryId === dataQuery.id;
 
   const hasPermissions =
-    selectedDataSourceScope === 'global'
+    !isTooljetDbQueryLocked(authenticationService.currentSessionValue, dataQuery) &&
+    (selectedDataSourceScope === 'global'
       ? canUpdateDataSource(dataQuery?.data_source_id) ||
         canReadDataSource(dataQuery?.data_source_id) ||
         canDeleteDataSource()
-      : true;
+      : true);
 
   const updateQuerySuggestions = useStore((state) => state.queryPanel.updateQuerySuggestions);
 

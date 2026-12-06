@@ -320,12 +320,12 @@ describe('FeatureAbilityFactory — modules ability', () => {
       expect(notModule.can(FEATURE_KEY.EXPORT_MODULE, App)).toBe(false);
     });
 
-    it('builder WITH moduleCreate but WITHOUT tjdbCRUD → cannot EXPORT a module with its tables', async () => {
+    it('builder WITH moduleCreate but WITHOUT tjdbCreate → can EXPORT a module with its tables, like an app', async () => {
       const ability = await buildAbility(
         withModules({ moduleCreate: true }, ['m1']),
         exportRequest({ app: [{ id: 'm1' }], tooljet_database: [{ table_id: 't1' }] })
       );
-      expect(ability.can(FEATURE_KEY.EXPORT_MODULE, App)).toBe(false);
+      expect(ability.can(FEATURE_KEY.EXPORT_MODULE, App)).toBe(true);
     });
 
     it('end-user (isBuilder=false, not admin) → cannot CLONE/EXPORT/IMPORT', async () => {

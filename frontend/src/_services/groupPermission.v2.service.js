@@ -23,6 +23,7 @@ export const groupPermissionV2Service = {
   updateGranularPermission,
   duplicate,
   fetchAddableDs,
+  fetchAddableTooljetDbTables,
   getGroupAdmins,
   getAddableAdmins,
   assignGroupAdmin,
@@ -80,6 +81,18 @@ function fetchAddableApps() {
   return fetch(`${config.apiUrl}/v2/group-permissions/granular-permissions/addable-apps`, requestOptions).then(
     handleResponse
   );
+}
+
+function fetchAddableTooljetDbTables() {
+  const requestOptions = {
+    method: 'GET',
+    headers: authHeader(),
+    credentials: 'include',
+  };
+  return fetch(
+    `${config.apiUrl}/v2/group-permissions/granular-permissions/addable-tooljet-db-tables`,
+    requestOptions
+  ).then(handleResponse);
 }
 
 function fetchAddableDs() {
@@ -168,6 +181,16 @@ function deleteUserFromGroup(id) {
   return fetch(`${config.apiUrl}/v2/group-permissions/users/${id}`, requestOptions).then(handleResponse);
 }
 
+const GRANULAR_ROUTE_SEGMENTS = {
+  app: 'app',
+  folder: 'folder',
+  workflow_folder: 'workflow-folder',
+  module_folder: 'module-folder',
+  data_source_folder: 'data-source-folder',
+  tooljet_db_table: 'tooljet-db',
+};
+const granularRouteSegment = (type) => GRANULAR_ROUTE_SEGMENTS[type] ?? 'data-source';
+
 function createGranularPermission(id, body) {
   const requestOptions = {
     method: 'POST',
@@ -175,20 +198,7 @@ function createGranularPermission(id, body) {
     credentials: 'include',
     body: JSON.stringify(body),
   };
-  let type;
-  if (body.type === 'app') {
-    type = 'app';
-  } else if (body.type === 'folder') {
-    type = 'folder';
-  } else if (body.type === 'workflow_folder') {
-    type = 'workflow-folder';
-  } else if (body.type === 'module_folder') {
-    type = 'module-folder';
-  } else if (body.type === 'data_source_folder') {
-    type = 'data-source-folder';
-  } else {
-    type = 'data-source';
-  }
+  const type = granularRouteSegment(body.type);
   return fetch(`${config.apiUrl}/v2/group-permissions/${id}/granular-permissions/${type}`, requestOptions).then(
     handleResponse
   );
@@ -202,20 +212,7 @@ function updateGranularPermission(permission, body) {
     credentials: 'include',
     body: JSON.stringify(body),
   };
-  let type;
-  if (permission.type === 'app') {
-    type = 'app';
-  } else if (permission.type === 'folder') {
-    type = 'folder';
-  } else if (permission.type === 'workflow_folder') {
-    type = 'workflow-folder';
-  } else if (permission.type === 'module_folder') {
-    type = 'module-folder';
-  } else if (permission.type === 'data_source_folder') {
-    type = 'data-source-folder';
-  } else {
-    type = 'data-source';
-  }
+  const type = granularRouteSegment(permission.type);
   return fetch(`${config.apiUrl}/v2/group-permissions/granular-permissions/${type}/${id}`, requestOptions).then(
     handleResponse
   );
@@ -228,20 +225,7 @@ function deleteGranularPermission(permission) {
     headers: authHeader(),
     credentials: 'include',
   };
-  let type;
-  if (permission.type === 'app') {
-    type = 'app';
-  } else if (permission.type === 'folder') {
-    type = 'folder';
-  } else if (permission.type === 'workflow_folder') {
-    type = 'workflow-folder';
-  } else if (permission.type === 'module_folder') {
-    type = 'module-folder';
-  } else if (permission.type === 'data_source_folder') {
-    type = 'data-source-folder';
-  } else {
-    type = 'data-source';
-  }
+  const type = granularRouteSegment(permission.type);
   return fetch(`${config.apiUrl}/v2/group-permissions/granular-permissions/${type}/${id}`, requestOptions).then(
     handleResponse
   );

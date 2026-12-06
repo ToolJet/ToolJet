@@ -73,6 +73,14 @@ export class UpdateGroupPermissionDto {
 
   @IsBoolean()
   @IsOptional()
+  tjdbCreate: boolean;
+
+  @IsBoolean()
+  @IsOptional()
+  tjdbDelete: boolean;
+
+  @IsBoolean()
+  @IsOptional()
   workflowCreate: boolean;
 
   @IsBoolean()

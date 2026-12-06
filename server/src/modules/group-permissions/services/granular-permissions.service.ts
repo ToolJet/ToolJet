@@ -1,5 +1,6 @@
 import { AppBase } from '@entities/app_base.entity';
 import { AppVersion } from '@entities/app_version.entity';
+import { InternalTable } from '@entities/internal_table.entity';
 import { dbTransactionWrap, getConnectionInstance } from '@helpers/database.helper';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { EntityManager } from 'typeorm';
@@ -114,6 +115,18 @@ export class GranularPermissionsService implements IGranularPermissionsService {
 
   async getAddableDataSources(organizationId: string): Promise<AddableResourceItem[]> {
     return [];
+  }
+
+  // Real in every edition: the permission rows exist in CE too, so the picker has the same source of truth.
+  async getAddableTooljetDbTables(organizationId: string): Promise<AddableResourceItem[]> {
+    return getConnectionInstance()
+      .createQueryBuilder()
+      .select(['t.id AS id', 't.table_name AS name'])
+      .from(InternalTable, 't')
+      .where('t.organization_id = :organizationId', { organizationId })
+      .andWhere('t.deleted_at IS NULL')
+      .orderBy('t.table_name')
+      .getRawMany<AddableResourceItem>();
   }
 
   async getAddableFolders(organizationId: string): Promise<AddableResourceItem[]> {

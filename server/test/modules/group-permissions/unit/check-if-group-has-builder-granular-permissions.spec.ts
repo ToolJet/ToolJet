@@ -15,6 +15,7 @@
 
 import { GroupPermissionsUtilService } from '../../../../src/modules/group-permissions/util.service';
 import { ResourceType } from '../../../../src/modules/group-permissions/constants';
+import { GranularPermissions } from '../../../../src/entities/granular_permissions.entity';
 
 function makeFolderPermission(
   type: ResourceType,
@@ -77,5 +78,23 @@ describe('GroupPermissionsUtilService.checkIfGroupHasBuilderGranularPermissions'
     const service = makeService(jest.fn().mockResolvedValue([]));
 
     await expect(service.checkIfGroupHasBuilderGranularPermissions(groupId, organizationId)).resolves.toBe(false);
+  });
+
+  describe('ToolJet Database rows', () => {
+    const tooljetDbRow = (access: { canEdit?: boolean; canUse?: boolean; canRunQuery?: boolean }) =>
+      ({
+        type: ResourceType.TOOLJET_DB_TABLE,
+        tooljetDbTablesGroupPermission: access,
+      }) as unknown as GranularPermissions;
+
+    it.each([
+      ['Edit', { canEdit: true }, true],
+      ['Build with', { canUse: true }, true],
+      ['Restrict query run only', { canRunQuery: false }, false],
+    ])('should treat %s as builder-level: %s', async (_label, access, expected) => {
+      const service = makeService(jest.fn().mockResolvedValue([tooljetDbRow(access)]));
+
+      await expect(service.checkIfGroupHasBuilderGranularPermissions(groupId, organizationId)).resolves.toBe(expected);
+    });
   });
 });

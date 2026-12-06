@@ -12,9 +12,10 @@
  *
  * @group database
  */
-import { FeatureAbilityFactory } from 'src/modules/tooljet-db/ability';
+import { FeatureAbilityFactory, needsTableEdit } from 'src/modules/tooljet-db/ability';
 import { FEATURE_KEY } from 'src/modules/tooljet-db/constants';
 import { InternalTable } from 'src/entities/internal_table.entity';
+import { MODULES } from 'src/modules/app/constants/modules';
 
 const ORG_A = 'org-a';
 const ORG_B = 'org-b';
@@ -25,6 +26,9 @@ type RoleFlags = {
   isBuilder?: boolean;
   isEndUser?: boolean;
   tjdbCRUD?: boolean;
+  tjdbCreate?: boolean;
+  tjdbDelete?: boolean;
+  tooljetDb?: { editableTablesId?: string[]; isAllEditable?: boolean };
 };
 
 /**
@@ -38,8 +42,18 @@ async function buildAbility(opts: {
   /** The org the resolved data query's app belongs to (undefined => manager returns null). */
   dataQueryAppOrg?: string;
   dataQueryIsPublic?: boolean;
+  tableId?: string;
+  method?: string;
 }) {
-  const { role, organizationId = ORG_A, dataQueryId, dataQueryAppOrg, dataQueryIsPublic } = opts;
+  const {
+    role,
+    organizationId = ORG_A,
+    dataQueryId,
+    dataQueryAppOrg,
+    dataQueryIsPublic,
+    tableId,
+    method = 'GET',
+  } = opts;
 
   const dataQuery =
     dataQueryAppOrg === undefined
@@ -57,7 +71,9 @@ async function buildAbility(opts: {
 
   const user = { id: 'user-1', organizationId: organizationId ?? undefined } as any;
   const request: any = {
+    method,
     headers,
+    tj_resource_id: tableId,
     user: organizationId === null ? undefined : user,
     tj_user_permissions: {
       isSuperAdmin: !!role.isSuperAdmin,
@@ -65,6 +81,14 @@ async function buildAbility(opts: {
       isBuilder: !!role.isBuilder,
       isEndUser: !!role.isEndUser,
       tjdbCRUD: !!role.tjdbCRUD,
+      tjdbCreate: !!role.tjdbCreate,
+      tjdbDelete: !!role.tjdbDelete,
+      [MODULES.TOOLJET_DATABASE]: {
+        editableTablesId: role.tooljetDb?.editableTablesId ?? [],
+        isAllEditable: !!role.tooljetDb?.isAllEditable,
+        usableTablesId: [],
+        isAllUsable: false,
+      },
     },
   };
 
@@ -144,5 +168,178 @@ describe('ToolJet-DB FeatureAbilityFactory', () => {
         expect(ability.can(FEATURE_KEY.VIEW_TABLES, InternalTable)).toBe(true);
       }
     });
+  });
+
+  describe('CREATE_TABLE / DROP_TABLE — the Create and Delete group permissions', () => {
+    afterEach(() => {
+      delete process.env.TOOLJET_DB_DISABLE_BUILDER_EDIT;
+    });
+
+    it('allows creating but not dropping a table with Create only', async () => {
+      const ability = await buildAbility({ role: { isBuilder: true, tjdbCreate: true } });
+      expect(ability.can(FEATURE_KEY.CREATE_TABLE, InternalTable)).toBe(true);
+      expect(ability.can(FEATURE_KEY.DROP_TABLE, InternalTable)).toBe(false);
+    });
+
+    it('allows dropping but not creating a table with Delete only', async () => {
+      const ability = await buildAbility({ role: { isBuilder: true, tjdbDelete: true } });
+      expect(ability.can(FEATURE_KEY.DROP_TABLE, InternalTable)).toBe(true);
+      expect(ability.can(FEATURE_KEY.CREATE_TABLE, InternalTable)).toBe(false);
+    });
+
+    it('denies creating and dropping a table with neither, even when table edits are allowed', async () => {
+      const ability = await buildAbility({ role: { isBuilder: true, tooljetDb: { isAllEditable: true } } });
+      expect(ability.can(FEATURE_KEY.CREATE_TABLE, InternalTable)).toBe(false);
+      expect(ability.can(FEATURE_KEY.DROP_TABLE, InternalTable)).toBe(false);
+      expect(ability.can(FEATURE_KEY.ADD_COLUMN, InternalTable)).toBe(true);
+    });
+
+    it('allows an admin to create and drop a table without either permission', async () => {
+      const ability = await buildAbility({ role: { isAdmin: true } });
+      expect(ability.can(FEATURE_KEY.CREATE_TABLE, InternalTable)).toBe(true);
+      expect(ability.can(FEATURE_KEY.DROP_TABLE, InternalTable)).toBe(true);
+    });
+
+    it('denies a builder with Create and Delete when table changes are restricted to admins', async () => {
+      process.env.TOOLJET_DB_DISABLE_BUILDER_EDIT = 'true';
+      const ability = await buildAbility({ role: { isBuilder: true, tjdbCreate: true, tjdbDelete: true } });
+      expect(ability.can(FEATURE_KEY.CREATE_TABLE, InternalTable)).toBe(false);
+      expect(ability.can(FEATURE_KEY.DROP_TABLE, InternalTable)).toBe(false);
+    });
+  });
+
+  describe('Edit on a table — schema and row changes on the Database page', () => {
+    const TABLE_A = '11111111-1111-1111-1111-111111111111';
+    const TABLE_B = '22222222-2222-2222-2222-222222222222';
+    const EDIT_FEATURES = [
+      FEATURE_KEY.ADD_COLUMN,
+      FEATURE_KEY.DROP_COLUMN,
+      FEATURE_KEY.EDIT_COLUMN,
+      FEATURE_KEY.RENAME_TABLE,
+      FEATURE_KEY.ADD_FOREIGN_KEY,
+      FEATURE_KEY.UPDATE_FOREIGN_KEY,
+      FEATURE_KEY.DELETE_FOREIGN_KEY,
+      FEATURE_KEY.PROMOTE_TABLE,
+      FEATURE_KEY.PROMOTE_TABLE_PREVIEW,
+      FEATURE_KEY.REPAIR_BASELINE,
+      FEATURE_KEY.ADD_RAW_SQL_MIGRATION,
+      FEATURE_KEY.REVERT_MIGRATION,
+      FEATURE_KEY.BULK_UPLOAD,
+      FEATURE_KEY.SQL_EXECUTION,
+    ];
+    const builderWithEditOnA = { isBuilder: true, tooljetDb: { editableTablesId: [TABLE_A] } };
+
+    afterEach(() => {
+      delete process.env.TOOLJET_DB_DISABLE_BUILDER_EDIT;
+    });
+
+    it('allows every table change on a table the builder can edit', async () => {
+      const ability = await buildAbility({ role: builderWithEditOnA, tableId: TABLE_A });
+      for (const feature of EDIT_FEATURES)
+        expect([feature, ability.can(feature, InternalTable)]).toEqual([feature, true]);
+    });
+
+    it('denies every table change on a table the builder cannot edit', async () => {
+      const ability = await buildAbility({ role: builderWithEditOnA, tableId: TABLE_B });
+      for (const feature of EDIT_FEATURES)
+        expect([feature, ability.can(feature, InternalTable)]).toEqual([feature, false]);
+    });
+
+    it('allows table changes on any table with Edit on all tables', async () => {
+      const ability = await buildAbility({
+        role: { isBuilder: true, tooljetDb: { isAllEditable: true } },
+        tableId: TABLE_B,
+      });
+      expect(ability.can(FEATURE_KEY.ADD_COLUMN, InternalTable)).toBe(true);
+    });
+
+    it('allows an admin to change any table without a grant', async () => {
+      const ability = await buildAbility({ role: { isAdmin: true }, tableId: TABLE_B });
+      expect(ability.can(FEATURE_KEY.ADD_COLUMN, InternalTable)).toBe(true);
+    });
+
+    it('denies table changes to a builder with Edit when table changes are restricted to admins', async () => {
+      process.env.TOOLJET_DB_DISABLE_BUILDER_EDIT = 'true';
+      const ability = await buildAbility({
+        role: { isBuilder: true, tooljetDb: { isAllEditable: true } },
+        tableId: TABLE_A,
+      });
+      expect(ability.can(FEATURE_KEY.ADD_COLUMN, InternalTable)).toBe(false);
+    });
+
+    it('still lets a builder without Edit view the table and its history', async () => {
+      const ability = await buildAbility({ role: { isBuilder: true }, tableId: TABLE_B });
+      for (const feature of [
+        FEATURE_KEY.VIEW_TABLE,
+        FEATURE_KEY.TABLE_MIGRATIONS,
+        FEATURE_KEY.TABLE_DEPENDENTS,
+        FEATURE_KEY.BASELINE_REPORT,
+      ]) {
+        expect(ability.can(feature, InternalTable)).toBe(true);
+      }
+    });
+
+    it('lets a builder without Edit read rows through the proxy', async () => {
+      const ability = await buildAbility({ role: builderWithEditOnA, tableId: TABLE_B, method: 'GET' });
+      expect(ability.can(FEATURE_KEY.PROXY_POSTGREST, InternalTable)).toBe(true);
+    });
+
+    it.each(['POST', 'PATCH', 'DELETE'])(
+      'denies a builder without Edit a %s row change through the proxy',
+      async (method) => {
+        const ability = await buildAbility({ role: builderWithEditOnA, tableId: TABLE_B, method });
+        expect(ability.can(FEATURE_KEY.PROXY_POSTGREST, InternalTable)).toBe(false);
+      }
+    );
+
+    it('denies a builder without Edit a row change even with a data query header', async () => {
+      const ability = await buildAbility({
+        role: builderWithEditOnA,
+        tableId: TABLE_B,
+        method: 'PATCH',
+        dataQueryId: 'dq-1',
+        dataQueryAppOrg: ORG_A,
+      });
+      expect(ability.can(FEATURE_KEY.PROXY_POSTGREST, InternalTable)).toBe(false);
+    });
+
+    it('allows a row change through the proxy on a table the builder can edit', async () => {
+      const ability = await buildAbility({ role: builderWithEditOnA, tableId: TABLE_A, method: 'PATCH' });
+      expect(ability.can(FEATURE_KEY.PROXY_POSTGREST, InternalTable)).toBe(true);
+    });
+
+    it('keeps row changes through the proxy for a builder with Edit when table changes are restricted to admins', async () => {
+      process.env.TOOLJET_DB_DISABLE_BUILDER_EDIT = 'true';
+      const ability = await buildAbility({ role: builderWithEditOnA, tableId: TABLE_A, method: 'PATCH' });
+      expect(ability.can(FEATURE_KEY.PROXY_POSTGREST, InternalTable)).toBe(true);
+    });
+
+    it('allows an admin a row change through the proxy without a grant', async () => {
+      const ability = await buildAbility({ role: { isAdmin: true }, tableId: TABLE_B, method: 'DELETE' });
+      expect(ability.can(FEATURE_KEY.PROXY_POSTGREST, InternalTable)).toBe(true);
+    });
+
+    it('keeps an end-user row change through an in-workspace data query', async () => {
+      const ability = await buildAbility({
+        role: { isEndUser: true },
+        tableId: TABLE_B,
+        method: 'POST',
+        dataQueryId: 'dq-1',
+        dataQueryAppOrg: ORG_A,
+      });
+      expect(ability.can(FEATURE_KEY.PROXY_POSTGREST, InternalTable)).toBe(true);
+    });
+  });
+});
+
+describe('needsTableEdit | requests that need Edit on one table, so only they load table permissions', () => {
+  it.each([
+    [[FEATURE_KEY.ADD_COLUMN], 'POST', true],
+    [[FEATURE_KEY.PROXY_POSTGREST], 'PATCH', true],
+    [[FEATURE_KEY.PROXY_POSTGREST], 'GET', false],
+    [[FEATURE_KEY.VIEW_TABLE], 'GET', false],
+    [[FEATURE_KEY.DROP_TABLE], 'DELETE', false],
+  ])('should return %p %s -> %p', (features, method, expected) => {
+    expect(needsTableEdit(features, method)).toBe(expected);
   });
 });

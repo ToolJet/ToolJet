@@ -28,6 +28,11 @@ describe('TooljetDb proxy access', () => {
       groups: ['end-user'],
       organization,
     });
+    await createUser(app, {
+      email: 'proxy-access-builder@tooljet.io',
+      groups: ['builder'],
+      organization,
+    });
   });
 
   afterAll(async () => {
@@ -53,6 +58,20 @@ describe('TooljetDb proxy access', () => {
         .agent(app.getHttpServer())
         .get(`/api/tooljet-db/proxy/${uuidv4()}`)
         .set({ Cookie: tokenCookie, 'tj-workspace-id': orgId });
+
+      expect(res.statusCode).not.toBe(403);
+    });
+  });
+
+  describe('PATCH /api/tooljet-db/proxy/:tableId | row change', () => {
+    it('should let a builder of the default group past the guard, which edits every table', async () => {
+      const { tokenCookie } = await login(app, 'proxy-access-builder@tooljet.io');
+
+      const res = await request
+        .agent(app.getHttpServer())
+        .patch(`/api/tooljet-db/proxy/${uuidv4()}?id=eq.1`)
+        .set({ Cookie: tokenCookie, 'tj-workspace-id': orgId })
+        .send({ id: 1 });
 
       expect(res.statusCode).not.toBe(403);
     });
