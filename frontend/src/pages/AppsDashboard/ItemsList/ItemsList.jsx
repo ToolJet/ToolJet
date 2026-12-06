@@ -9,6 +9,7 @@ import PageFooter from '@/pages/components/PageFooter';
 import { ROOT_PAGE_SIZE } from '@/pages/AppsDashboard/helper';
 import { useRootAppsQuery } from '@/pages/AppsDashboard/hooks/useRootAppsQuery';
 import { getSelectedKind, isInPinnedSection } from '@/pages/AppsDashboard/items';
+import { DOCKED_SEPARATOR_CLASS } from '@/pages/components/DataTable/constants';
 import { DataTable } from '@/pages/components/DataTable/DataTable';
 import { useListQueryParams } from './hooks/useListQueryParams';
 import { usePinReorder } from './hooks/usePinReorder';
@@ -120,7 +121,7 @@ export default function ItemsList({ appType }) {
         // Pinned rows come first, so the divider goes after the last one (and its open folder children).
         renderRowSeparator={(row, nextRow) =>
           !isSearching && isInPinnedSection(row.original) && nextRow && !isInPinnedSection(nextRow.original) ? (
-            <Separator decorative className="tw-my-2" />
+            <Separator decorative className={DOCKED_SEPARATOR_CLASS} />
           ) : null
         }
         reorder={reorder}

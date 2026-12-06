@@ -63,14 +63,21 @@ export function DataTable<T>({
     scrollContainerRef.current?.scrollTo?.({ top: 0 });
   }, [scrollResetKey]);
 
-  // The docking animation (DataTable.module.scss) maps its 0→1 progress onto this distance.
-  // Re-runs on `hasEmptyState` because the empty state unmounts the scroller.
+  // Sticky dividers are as wide as the visible content area (clientWidth minus the left padding), so they can't
+  // extend the scrollable width; the docking animation (DataTable.module.scss) maps its 0→1 progress onto the
+  // max scroll distance. Re-runs on `hasEmptyState` because the empty state unmounts the scroller.
   useEffect(() => {
     const scroller = scrollContainerRef.current;
-    if (!SUPPORTS_SCROLL_TIMELINE || !scroller) return undefined;
-    const syncMaxScrollLeft = () =>
-      scroller.style.setProperty('--data-table-max-scroll-left', `${scroller.scrollWidth - scroller.clientWidth}px`);
-    const observer = new ResizeObserver(syncMaxScrollLeft);
+    // jsdom (tests) has no ResizeObserver.
+    if (!scroller || typeof ResizeObserver === 'undefined') return undefined;
+    const syncMeasurements = () => {
+      const paddingLeft = parseFloat(getComputedStyle(scroller).paddingLeft) || 0;
+      scroller.style.setProperty('--data-table-content-width', `${scroller.clientWidth - paddingLeft}px`);
+      if (SUPPORTS_SCROLL_TIMELINE) {
+        scroller.style.setProperty('--data-table-max-scroll-left', `${scroller.scrollWidth - scroller.clientWidth}px`);
+      }
+    };
+    const observer = new ResizeObserver(syncMeasurements);
     observer.observe(scroller);
     if (scroller.firstElementChild) observer.observe(scroller.firstElementChild);
     return () => observer.disconnect();
