@@ -1,5 +1,4 @@
-import { HostedOAuthFlow } from './hosted-flow';
-import { HOSTED_PREFIX, HOSTED_CLIENT_PREFIX, openHosted, pkceChallenge, hostedInstances } from './hosted';
+import { currentPrivateInstallation } from './private-installation';
 import { isMcpOAuthEnabled } from './http-security';
 import { REFRESH_RETRY_SECONDS, sealRefreshRetry, openRefreshRetry } from './refresh-retry';
 import { McpOAuthIdentityService } from './identity.service';
@@ -24,7 +23,7 @@ import { createHmac, randomUUID } from 'crypto';
 import * as OAuth2Server from '@node-oauth/oauth2-server';
 import { User } from '@entities/user.entity';
 import { USER_TYPE } from '@modules/users/constants/lifecycle';
-import { OAuthStore, promoteOAuthClient, prunePendingOAuthClients } from './store';
+import { OAuthStore } from './store';
 import { createOAuthEngine } from './engine';
 import { DelegationIdentity, ViewerIdentity, isDelegationClaims } from './claims';
 import { ConnectedClientResponse, InteractionPreviewResponse } from './dto';
@@ -70,10 +69,7 @@ export class McpOAuthService implements OnModuleInit {
   ) {}
 
   onModuleInit() {
-    if (this.enabled()) {
-      this.settings();
-      hostedInstances(this.config);
-    }
+    if (this.enabled()) this.settings();
   }
 
   @Cron('0 4 * * *')
@@ -199,7 +195,7 @@ export class McpOAuthService implements OnModuleInit {
       if (!policies.has(grant.organization_id))
         policies.set(grant.organization_id, this.loginPolicy(grant.organization_id));
       const policy = await policies.get(grant.organization_id);
-      validateGrantPolicy(grant, policy, this.config.get('MCP_OAUTH_HOSTED_ISSUER'));
+      validateGrantPolicy(grant, policy);
     });
   }
 
@@ -219,6 +215,9 @@ export class McpOAuthService implements OnModuleInit {
     }
   }
 
+  private get privateInstallation() {
+    return currentPrivateInstallation(this.config.get('TOOLJET_EDITION'), this.config.get('MCP_OAUTH_ENABLED'));
+  }
   enabled() {
     return isMcpOAuthEnabled(this.config.get('TOOLJET_EDITION'), this.config.get('MCP_OAUTH_ENABLED'));
   }
@@ -287,7 +286,6 @@ export class McpOAuthService implements OnModuleInit {
     }
   }
   metadata() {
-    if (this.hostedInstallation) throw new NotFoundException();
     const { issuer } = this.settings();
     return {
       issuer,
@@ -304,13 +302,7 @@ export class McpOAuthService implements OnModuleInit {
       authorization_response_iss_parameter_supported: true,
     };
   }
-  private get hostedInstallation() {
-    return (
-      this.config.get<string>('TOOLJET_EDITION')?.toLowerCase() === 'ee' && !!this.config.get('MCP_OAUTH_HOSTED_ISSUER')
-    );
-  }
   async register(body: Record<string, unknown>) {
-    if (this.hostedInstallation) throw new NotFoundException();
     this.settings();
     const { redirects, name, authMethod } = parseRegistration(body);
     const clientSecret = authMethod === 'none' ? undefined : secret('tj_mcp_secret_');
@@ -320,7 +312,11 @@ export class McpOAuthService implements OnModuleInit {
       await manager.query("SELECT pg_advisory_xact_lock(hashtext('mcp-oauth-registration'))");
       // Pending clients are a bounded rolling cache, not consumers of the approved-client quota.
       // Evict expired/oldest pending entries synchronously so junk registrations cannot close onboarding.
-      await prunePendingOAuthClients(manager);
+      await manager.query(`DELETE FROM mcp_oauth_clients WHERE first_authorized_at IS NULL
+        AND created_at < now() - interval '1 hour'`);
+      await manager.query(`DELETE FROM mcp_oauth_clients WHERE id IN (
+        SELECT id FROM mcp_oauth_clients WHERE first_authorized_at IS NULL
+        ORDER BY created_at DESC, id DESC OFFSET 999)`);
       await manager.query(
         `INSERT INTO mcp_oauth_clients
         (id,name,redirect_uris,token_endpoint_auth_method,client_secret_hash) VALUES ($1,$2,$3,$4,$5)`,
@@ -353,40 +349,14 @@ export class McpOAuthService implements OnModuleInit {
     if (!org) throw new OAuthFailure('invalid_target', 'Workspace is unavailable');
     return org;
   }
-  get hosted() {
-    return new HostedOAuthFlow(this.config, this.dataSource, this.settings());
-  }
-
-  async openHosted(ticket: string) {
-    this.assertEnabled();
-    return this.dataSource.transaction(async (manager) => {
-      const params = await this.hosted.redeemTicket(stringParam(ticket, 'ticket'), manager);
-      const org = params.resource === this.settings().resource ? null : await this.workspace(params.resource, manager);
-      return this.createInteraction(params, org, manager);
-    });
-  }
-  async start(query: Record<string, unknown>, offerInstances = true) {
-    if (this.hostedInstallation) throw new NotFoundException();
+  async start(query: Record<string, unknown>) {
     this.settings();
     const clientId = stringParam(query.client_id, 'client_id');
     const redirectUri = stringParam(query.redirect_uri, 'redirect_uri');
     const store = this.store();
     const client = await store.client(clientId);
-    if (
-      !client ||
-      client.id.startsWith(HOSTED_CLIENT_PREFIX) ||
-      !client.redirectUris.some((registered) => matchesRedirectUri(redirectUri, registered))
-    )
+    if (!client || !client.redirectUris.some((registered) => matchesRedirectUri(redirectUri, registered)))
       throw new OAuthFailure('invalid_client', 'Unregistered client or redirect URI');
-    const redirectFailure = (error: unknown): never => {
-      if (!(error instanceof OAuthFailure)) throw error;
-      const redirect = new URL(redirectUri);
-      redirect.searchParams.set('error', error.error);
-      redirect.searchParams.set('iss', this.settings().issuer);
-      if (typeof query.state === 'string' && query.state.length <= 4096)
-        redirect.searchParams.set('state', query.state);
-      throw new OAuthRedirectFailure(error, redirect.href);
-    };
     const parsed = await (async () => {
       try {
         const params = Object.fromEntries(
@@ -408,19 +378,20 @@ export class McpOAuthService implements OnModuleInit {
           throw new OAuthFailure('invalid_request', 'Authorization Code with S256 PKCE is required');
         }
         const scopes = scopesParam(query.scope);
-        const instance = this.hosted.shortcut(params.resource);
-        const org =
-          instance || params.resource === this.settings().resource ? null : await this.workspace(params.resource);
-        return { params, scopes, org, instance };
+        const org = params.resource === this.settings().resource ? null : await this.workspace(params.resource);
+        return { params, scopes, org };
       } catch (error) {
-        return redirectFailure(error);
+        if (!(error instanceof OAuthFailure)) throw error;
+        const redirect = new URL(redirectUri);
+        redirect.searchParams.set('error', error.error);
+        redirect.searchParams.set('iss', this.settings().issuer);
+        if (typeof query.state === 'string' && query.state.length <= 4096)
+          redirect.searchParams.set('state', query.state);
+        throw new OAuthRedirectFailure(error, redirect.href);
       }
     })();
-    const { params, scopes, org, instance } = parsed;
-    const validated = { ...params, scope: scopes.join(' ') };
-    if (instance) return this.hosted.handoff(validated, client, instance).catch(redirectFailure);
-    if (offerInstances && this.hosted.available(params.resource)) return this.hosted.chooser(validated, client);
-    return this.createInteraction(validated, org);
+    const { params, scopes, org } = parsed;
+    return this.createInteraction({ ...params, scope: scopes.join(' ') }, org);
   }
   private async createInteraction(
     params: Record<string, string>,
@@ -594,7 +565,7 @@ export class McpOAuthService implements OnModuleInit {
       await this.store(manager).consume(row.id);
       const redirect = new URL(row.payload.params.redirect_uri);
       redirect.searchParams.set('state', row.payload.params.state);
-      redirect.searchParams.set('iss', row.payload.params.hostedIssuer || this.settings().issuer);
+      redirect.searchParams.set('iss', this.settings().issuer);
       redirect.searchParams.set('error', 'access_denied');
       return { redirectUrl: redirect.href };
     });
@@ -630,7 +601,7 @@ export class McpOAuthService implements OnModuleInit {
       // Deterministic only for this ticket+browser nonce. This makes an
       // ambiguous network retry idempotent without issuing a second browser
       // binding or storing the CSRF secret in the database.
-      const csrf = createHmac('sha256', this.config.get<string>('MCP_OAUTH_EXCHANGE_SECRET'))
+      const csrf = createHmac('sha256', this.settings().exchangeSecret)
         .update(`${id}\0${token}\0${browserNonce}`)
         .digest('base64url');
       const payload = row.payload;
@@ -651,7 +622,7 @@ export class McpOAuthService implements OnModuleInit {
     stringParam(id, 'request');
     const row = await this.store(manager).artifact(id, 'interaction');
     if (
-      !row?.payload.params ||
+      !row ||
       row.consumed_at ||
       row.expires_at <= new Date() ||
       typeof csrf !== 'string' ||
@@ -741,7 +712,7 @@ export class McpOAuthService implements OnModuleInit {
       const params = interaction.payload.params;
       const redirect = new URL(params.redirect_uri);
       redirect.searchParams.set('state', params.state);
-      redirect.searchParams.set('iss', params.hostedIssuer || issuer);
+      redirect.searchParams.set('iss', issuer);
       if (!allow) {
         redirect.searchParams.set('error', 'access_denied');
         return { redirectUrl: redirect.href };
@@ -752,7 +723,19 @@ export class McpOAuthService implements OnModuleInit {
         [user.sessionId, user.id]
       );
       if (!session) throw new UnauthorizedException();
-      await promoteOAuthClient(manager, interaction.client_id);
+      const [capacity] = await manager.query(
+        `SELECT
+        (SELECT count(*) FROM mcp_oauth_clients WHERE first_authorized_at IS NOT NULL) AS approved,
+        (SELECT first_authorized_at IS NOT NULL FROM mcp_oauth_clients WHERE id = $1) AS existing`,
+        [interaction.client_id]
+      );
+      if (!capacity.existing && Number(capacity.approved) >= 10000)
+        throw new OAuthFailure('temporarily_unavailable', 'Approved client limit reached', 503);
+      // Lock the client before the grant's policy lock, matching the client-disable transaction.
+      await manager.query(
+        'UPDATE mcp_oauth_clients SET first_authorized_at = now() WHERE id = $1 AND first_authorized_at IS NULL',
+        [interaction.client_id]
+      );
       await lockMcpOAuthConsent(manager);
       await manager.query(
         `INSERT INTO mcp_oauth_grants(id,client_id,user_id,organization_id,resource,scopes,authentication,expires_at)
@@ -765,7 +748,9 @@ export class McpOAuthService implements OnModuleInit {
           params.resource,
           JSON.stringify(params.scope.split(' ')),
           JSON.stringify(
-            params.hostedIssuer ? { ...authentication, hostedIssuer: params.hostedIssuer } : authentication
+            this.privateInstallation
+              ? { ...authentication, relayEnrollment: this.privateInstallation.enrollmentId }
+              : authentication
           ),
           new Date(Date.now() + GRANT_SECONDS * 1000),
         ]
@@ -781,10 +766,7 @@ export class McpOAuthService implements OnModuleInit {
       const code = await createOAuthEngine(store, params.resource).authorize(request, new OAuth2Server.Response(), {
         authenticateHandler: { handle: async () => ({ id: user.id, grantId }) },
       });
-      redirect.searchParams.set(
-        'code',
-        params.hostedCapsule ? params.hostedCapsule + '.' + code.authorizationCode : code.authorizationCode
-      );
+      redirect.searchParams.set('code', code.authorizationCode);
       return { redirectUrl: redirect.href };
     });
   }
@@ -793,7 +775,6 @@ export class McpOAuthService implements OnModuleInit {
     const client = await store.client(credentials.clientId);
     if (
       !client ||
-      (this.hostedInstallation && !client.id.startsWith(HOSTED_CLIENT_PREFIX)) ||
       client.authMethod !== credentials.method ||
       (credentials.method !== 'none' && !equalSecret(hash(credentials.clientSecret), client.secretHash))
     ) {
@@ -827,23 +808,6 @@ export class McpOAuthService implements OnModuleInit {
         route === 'revoke' ? body.token : body[kind === 'code' ? 'code' : 'refresh_token'],
         'credential'
       );
-      const hostedKind = (['access', 'refresh', 'code'] as const).find((k) => raw.startsWith(HOSTED_PREFIX[k]));
-      if (hostedKind && (!kind || kind === hostedKind)) {
-        const { binding, instance } = openHosted(this.config, hostedKind, raw.split('.')[0]);
-        if (
-          binding.client !== client.id ||
-          (hostedKind === 'code' &&
-            (typeof body.code_verifier !== 'string' || pkceChallenge(body.code_verifier) !== binding.challenge))
-        )
-          return undefined;
-        if (
-          route !== 'revoke' &&
-          (typeof body.resource !== 'string' || pkceChallenge(body.resource) !== binding.resourceHash)
-        )
-          return undefined;
-        // Upstream EE still applies its authoritative live-grant bucket and revocation checks.
-        return 'hosted:' + instance.id + ':' + hash(binding.credential || raw.split('.')[0]);
-      }
       const artifact = kind
         ? await this.store().artifact(raw, kind)
         : (await this.store().artifact(raw, 'access')) || (await this.store().artifact(raw, 'refresh'));
@@ -873,10 +837,6 @@ export class McpOAuthService implements OnModuleInit {
       throw new OAuthFailure('unsupported_grant_type', 'Only authorization_code and refresh_token are supported');
     const raw = stringParam(body[kind === 'code' ? 'code' : 'refresh_token'], kind);
     const resource = stringParam(body.resource, 'resource');
-    if (raw.startsWith(HOSTED_PREFIX[kind])) {
-      const { client } = await this.authenticateClient(body, authorization);
-      return this.hosted.token(kind, raw, body, client);
-    }
     const result = await this.dataSource.transaction(async (manager) => {
       const store = this.store(manager);
       const { client, credentials } = await this.authenticateClient(body, authorization, store);
@@ -954,7 +914,7 @@ export class McpOAuthService implements OnModuleInit {
         ...(credentials.clientSecret === undefined ? {} : { client_secret: credentials.clientSecret }),
       };
       try {
-        await createOAuthEngine(store, resource, client).token(
+        await createOAuthEngine(store, resource, client, !!this.privateInstallation).token(
           new OAuth2Server.Request({
             method: 'POST',
             headers: {
@@ -997,9 +957,6 @@ export class McpOAuthService implements OnModuleInit {
     const raw = stringParam(body.token, 'token');
     const store = this.store();
     const { client } = await this.authenticateClient(body, authorization, store);
-    for (const kind of ['access', 'refresh'] as const) {
-      if (raw.startsWith(HOSTED_PREFIX[kind])) return this.hosted.revoke(kind, raw, client);
-    }
     const artifact = (await store.artifact(raw, 'refresh')) || (await store.artifact(raw, 'access'));
     if (artifact?.client_id === client.id) await store.revoke(artifact.grant_id);
   }
@@ -1008,7 +965,7 @@ export class McpOAuthService implements OnModuleInit {
   }
   private async exchangeToken(body: Record<string, unknown>, authorization?: string) {
     const { issuer } = this.settings();
-    if (!equalSecret(authorization || '', `Bearer ${this.config.get('MCP_OAUTH_EXCHANGE_SECRET')}`))
+    if (!equalSecret(authorization || '', `Bearer ${this.settings().exchangeSecret}`))
       throw new OAuthFailure('invalid_client', 'MCP exchange service authentication failed', 401);
     if (
       body.grant_type !== 'urn:ietf:params:oauth:grant-type:token-exchange' ||
@@ -1018,14 +975,9 @@ export class McpOAuthService implements OnModuleInit {
     }
     const raw = stringParam(body.subject_token, 'subject_token');
     const resource = stringParam(body.resource, 'resource');
-    if (raw.startsWith(HOSTED_PREFIX.access)) return this.hosted.exchange(raw, resource);
     const store = this.store();
     const artifact = await store.artifact(raw, 'access');
-    if (
-      !artifact ||
-      artifact.expires_at <= new Date() ||
-      (this.hostedInstallation && !artifact.client_id.startsWith(HOSTED_CLIENT_PREFIX))
-    )
+    if (!artifact || artifact.expires_at <= new Date())
       throw new OAuthFailure('invalid_token', 'Access token expired or invalid', 401);
     const grant = await store.activeGrant(artifact.grant_id);
     if (grant.resource !== resource) throw new OAuthFailure('invalid_target', 'Incorrect MCP resource', 403);

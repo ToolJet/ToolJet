@@ -115,31 +115,34 @@ test.each([
   ['cloud', 204],
   ['ce', 403],
   ['ee', 204],
-])('enabled Enterprise and Cloud exempt public protocol POSTs from browser-origin CSRF checks (%s)', async (edition, status) => {
-  const module = await Test.createTestingModule({
-    providers: [{ provide: DataSource, useValue: { query: async () => [] } }],
-  }).compile();
-  const app = module.createNestApplication();
-  setupCsrfOriginCheck(
-    app,
-    new ConfigService({
-      TOOLJET_EDITION: edition,
-      MCP_OAUTH_ENABLED: 'true',
-      TOOLJET_HOST: 'https://tooljet.synthetic.example',
-      ENABLE_CUSTOM_DOMAINS: 'true',
-      ENABLE_CORS: 'false',
-    })
-  );
-  app.use((_req, res) => res.status(204).end());
-  await app.init();
-  try {
-    await supertest(app.getHttpServer())
-      .post('/api/mcp-oauth/token')
-      .set('Origin', 'https://client.synthetic.example')
-      .type('form')
-      .send({})
-      .expect(status);
-  } finally {
-    await app.close();
+])(
+  'enabled Enterprise and Cloud exempt public protocol POSTs from browser-origin CSRF checks (%s)',
+  async (edition, status) => {
+    const module = await Test.createTestingModule({
+      providers: [{ provide: DataSource, useValue: { query: async () => [] } }],
+    }).compile();
+    const app = module.createNestApplication();
+    setupCsrfOriginCheck(
+      app,
+      new ConfigService({
+        TOOLJET_EDITION: edition,
+        MCP_OAUTH_ENABLED: 'true',
+        TOOLJET_HOST: 'https://tooljet.synthetic.example',
+        ENABLE_CUSTOM_DOMAINS: 'true',
+        ENABLE_CORS: 'false',
+      })
+    );
+    app.use((_req, res) => res.status(204).end());
+    await app.init();
+    try {
+      await supertest(app.getHttpServer())
+        .post('/api/mcp-oauth/token')
+        .set('Origin', 'https://client.synthetic.example')
+        .type('form')
+        .send({})
+        .expect(status);
+    } finally {
+      await app.close();
+    }
   }
-});
+);

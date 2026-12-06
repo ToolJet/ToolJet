@@ -63,6 +63,11 @@ import { AddMcpOAuthClientAuthentication1791763200000 } from '@migrations/schema
 
 jest.mock('@modules/users/repositories/repository', () => ({ UserRepository: class {} }));
 import { McpOAuthService } from '@modules/mcp-oauth/service';
+import {
+  privateInstallation,
+  setPrivateInstallation,
+  PRIVATE_MCP_SETTING,
+} from '@modules/mcp-oauth/private-installation';
 import { hash, DELEGATION_AUDIENCE } from '@modules/mcp-oauth/protocol';
 
 const connection = process.env.MCP_OAUTH_TEST_DATABASE_URL;
@@ -253,6 +258,44 @@ export function oauthFlowTests(registerTests?: (context: () => McpOAuthFlowConte
         return;
       }
 
+      test('a private installation issues a team-scoped token and revokes it when enrollment ends', async () => {
+        const row = await db.getRepository(InstanceSettings).save({
+          key: PRIVATE_MCP_SETTING,
+          type: 'system',
+          value: 'true',
+          label: 'Hosted MCP',
+          labelKey: '',
+          dataType: 'boolean',
+          helperText: '',
+          helperTextKey: '',
+        });
+        const eeSettings = { ...settings, TOOLJET_EDITION: 'ee', MCP_OAUTH_ENABLED: undefined };
+        const installation = privateInstallation(row.id, eeSettings);
+        setPrivateInstallation(installation);
+        try {
+          oauth = new McpOAuthService(db, new ConfigService(eeSettings), new JwtService(), loginConfigs);
+          expect(oauth.metadata().issuer).toBe(installation.issuer);
+          const target = installation.resource + '/' + organizationId;
+          const minted = await redeem(await approve({ resource: target }), { resource: target });
+          expect(minted.access_token).toMatch(new RegExp('^tj_oauth_ee_' + hash(target) + '_'));
+          const delegated = await exchange(
+            minted.access_token,
+            { resource: target },
+            'Bearer ' + installation.exchangeSecret
+          );
+          expect(delegated.organization_id).toBe(organizationId);
+          await expect(
+            exchange(minted.access_token, { resource: resource() }, 'Bearer ' + installation.exchangeSecret)
+          ).rejects.toThrow();
+          await db.getRepository(InstanceSettings).delete(row.id);
+          await expect(
+            exchange(minted.access_token, { resource: target }, 'Bearer ' + installation.exchangeSecret)
+          ).rejects.toThrow();
+        } finally {
+          setPrivateInstallation(undefined);
+        }
+      });
+
       test('requires a fresh MFA proof after a password session predates EE enrolment', async () => {
         const ee = new McpOAuthService(
           db,
@@ -270,140 +313,6 @@ export function oauthFlowTests(registerTests?: (context: () => McpOAuthFlowConte
         user.workspaceAuthentication = { ...user.workspaceAuthentication, mfaVerified: true };
         await expect(ee.assertCurrentAuthentication(user, organizationId)).resolves.toMatchObject({ method: 'form' });
       });
-
-      test.each(['shared', 'team'])(
-        'authorizes a %s hosted connection through the installation and preserves its resource on refresh',
-        async (mode) => {
-          const instance = {
-            id: 'tidal',
-            url: 'https://tidal.synthetic.example',
-            exchangeSecret: 'tidal-instance-exchange-secret-for-test-only',
-          };
-          const cloudSettings = new ConfigService({
-            ...settings,
-            MCP_OAUTH_HOSTED_INSTANCES: JSON.stringify([instance]),
-          });
-          const cloud = new McpOAuthService(db, cloudSettings, new JwtService(), loginConfigs as any);
-          const eeBase = resourceBase + '/instances/tidal';
-          const eeSettings = new ConfigService({
-            ...settings,
-            TOOLJET_EDITION: 'ee',
-            TOOLJET_HOST: instance.url,
-            MCP_OAUTH_HOSTED_ISSUER: cloud.settings().issuer,
-            MCP_OAUTH_RESOURCE_URL: eeBase,
-            MCP_OAUTH_EXCHANGE_SECRET: instance.exchangeSecret,
-            SECRET_KEY_BASE: 'a-separate-installation-signing-secret',
-          });
-          const ee = new McpOAuthService(db, eeSettings, new JwtService(), loginConfigs as any);
-          await expect(ee.register({})).rejects.toMatchObject({ status: 404 });
-          await expect(ee.start({})).rejects.toMatchObject({ status: 404 });
-          await expect(
-            ee.hosted.receive({ issuer: cloud.settings().issuer, version: 1 }, 'Bearer incorrect')
-          ).rejects.toMatchObject({ error: 'invalid_client' });
-          const fetcher = jest.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
-            const endpoint = new URL(String(url));
-            expect(endpoint.origin).toBe(instance.url);
-            const authorization = new Headers(init.headers).get('authorization');
-            const payload = String(init.body);
-            expect(payload).not.toContain(verifier);
-            try {
-              switch (endpoint.pathname) {
-                case '/api/mcp-oauth/hosted/requests':
-                  return Response.json(await ee.hosted.receive(JSON.parse(payload), authorization), { status: 201 });
-                case '/api/mcp-oauth/token':
-                  return Response.json(
-                    await ee.token(Object.fromEntries(new URLSearchParams(payload)), authorization ?? undefined)
-                  );
-                case '/api/mcp-oauth/exchange':
-                  return Response.json(await ee.exchange(JSON.parse(payload), authorization));
-                case '/api/mcp-oauth/revoke':
-                  await ee.revoke(Object.fromEntries(new URLSearchParams(payload)));
-                  return new Response(null, { status: 200 });
-                default:
-                  throw new Error('Unexpected installation endpoint');
-              }
-            } catch (error) {
-              if (!error.error) throw error;
-              return Response.json({ error: error.error }, { status: error.status });
-            }
-          });
-          try {
-            const audience = mode === 'shared' ? resourceBase : eeBase + '/' + organizationId;
-            let flow = await cloud.start(request({ resource: audience }));
-            if (mode === 'shared') {
-              expect(flow.location).toContain('/hosted/choose');
-              const { params, client: outerClient } = await cloud.hosted.choice(flow.id, flow.csrf, true);
-              flow = await cloud.hosted.handoff(params, outerClient, cloud.hosted.find(instance.url));
-            }
-            const ticket = new URL(flow.location).searchParams.get('ticket');
-            let login = await ee.openHosted(ticket);
-            await expect(ee.openHosted(ticket)).rejects.toThrow('expired');
-            if (mode === 'shared')
-              login = await ee.selectWorkspace(login.id, login.csrf, organizationId, instance.url, true);
-            const consent = await ee.preview(login.id, login.csrf, instance.url);
-            expect(consent).toMatchObject({ clientName: client.client_name, redirectUri, organizationId });
-            const result = await ee.consent(login.id, login.csrf, user, true, instance.url);
-            const callback = new URL(result.redirectUrl);
-            expect(callback.searchParams.get('iss')).toBe(cloud.settings().issuer);
-            expect(callback.searchParams.get('state')).toBe('synthetic-state');
-            const grant = {
-              grant_type: 'authorization_code',
-              code: callback.searchParams.get('code'),
-              redirect_uri: redirectUri,
-              client_id: client.client_id,
-              code_verifier: verifier,
-              resource: audience,
-            };
-            await expect(cloud.token({ ...grant, code_verifier: 'r'.repeat(43) })).rejects.toThrow(
-              'Invalid authorization'
-            );
-            const tokens = await cloud.token(grant);
-            const exchangeBody = {
-              grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange',
-              subject_token_type: 'urn:ietf:params:oauth:token-type:access_token',
-              subject_token: tokens.access_token,
-              resource: audience,
-            };
-            for (const invalidLifetime of [null, true, '300']) {
-              fetcher.mockResolvedValueOnce(Response.json({ expires_in: invalidLifetime }));
-              await expect(cloud.exchange(exchangeBody, 'Bearer ' + exchangeSecret)).rejects.toMatchObject({
-                error: 'temporarily_unavailable',
-                status: 503,
-              });
-            }
-            expect(await cloud.exchange(exchangeBody, 'Bearer ' + exchangeSecret)).toMatchObject({
-              hosted_instance_url: instance.url,
-              organization_id: organizationId,
-            });
-            await expect(
-              cloud.exchange({ ...exchangeBody, resource: resourceBase + '/other' }, 'Bearer ' + exchangeSecret)
-            ).rejects.toThrow();
-            await expect(
-              cloud.token({
-                grant_type: 'refresh_token',
-                client_id: client.client_id,
-                refresh_token: tokens.refresh_token,
-                resource: audience,
-                scope: 'apps workflows',
-              })
-            ).rejects.toMatchObject({ error: 'invalid_scope' });
-            const renewed = await cloud.token({
-              grant_type: 'refresh_token',
-              client_id: client.client_id,
-              refresh_token: tokens.refresh_token,
-              resource: audience,
-              scope: 'apps',
-            });
-            expect(renewed.scope).toBe('apps');
-            await cloud.revoke({ token: renewed.refresh_token, client_id: client.client_id });
-            await expect(
-              cloud.exchange({ ...exchangeBody, subject_token: renewed.access_token }, 'Bearer ' + exchangeSecret)
-            ).rejects.toThrow();
-          } finally {
-            fetcher.mockRestore();
-          }
-        }
-      );
 
       describe('shared resource workspace selection', () => {
         const choose = async () => {

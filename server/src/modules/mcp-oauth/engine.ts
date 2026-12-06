@@ -1,12 +1,21 @@
 import * as OAuth2Server from '@node-oauth/oauth2-server';
 import { OAuthStore, OAuthArtifactKind } from './store';
-import { ACCESS_SECONDS, CODE_SECONDS, REFRESH_SECONDS, OAuthFailure, secret, matchesRedirectUri } from './protocol';
+import {
+  ACCESS_SECONDS,
+  CODE_SECONDS,
+  REFRESH_SECONDS,
+  OAuthFailure,
+  hash,
+  secret,
+  matchesRedirectUri,
+} from './protocol';
 
 /** A fresh model per transaction; no user, client or grant is held in singleton state. */
 export function createOAuthEngine(
   store: OAuthStore,
   resource: string,
-  tokenClient?: NonNullable<Awaited<ReturnType<OAuthStore['client']>>>
+  tokenClient?: NonNullable<Awaited<ReturnType<OAuthStore['client']>>>,
+  privateResource = false
 ): OAuth2Server {
   const load = async (raw: string, kind: OAuthArtifactKind): Promise<any> => {
     const artifact = await store.artifact(raw, kind);
@@ -40,7 +49,7 @@ export function createOAuthEngine(
       validateRedirectUri: async (redirectUri, client) =>
         Array.isArray(client.redirectUris) &&
         client.redirectUris.some((registered) => matchesRedirectUri(redirectUri, registered)),
-      generateAccessToken: async () => secret('tj_oauth_at_'),
+      generateAccessToken: async () => secret(privateResource ? 'tj_oauth_ee_' + hash(resource) + '_' : 'tj_oauth_at_'),
       generateRefreshToken: async () => secret('tj_oauth_rt_'),
       generateAuthorizationCode: async () => secret('tj_oauth_code_'),
       validateScope: async (user, client, scopes) => {

@@ -26,12 +26,17 @@ test.each(['ce', 'unknown', '', undefined])('edition %s fails closed even with t
   expect(isMcpOAuthEnabled(edition, 'true')).toBe(false);
   expect(() => parseOAuthSettings(config({ ...settings, TOOLJET_EDITION: edition }))).toThrow('Not Found');
 });
-test.each(['cloud', 'Cloud', 'CLOUD', 'ee', 'EE'])('%s requires the explicit flag and valid deployment settings', (edition) => {
-  const cloudSettings = { ...settings, TOOLJET_EDITION: edition };
-  expect(parseOAuthSettings(config(cloudSettings)).issuer).toBe('https://tooljet.synthetic.example/api/mcp-oauth');
-  expect(() => parseOAuthSettings(config({ ...cloudSettings, MCP_OAUTH_ENABLED: 'false' }))).toThrow('Not Found');
-  expect(() => parseOAuthSettings(config({ ...cloudSettings, MCP_OAUTH_RESOURCE_URL: undefined }))).toThrow('requires');
-});
+test.each(['cloud', 'Cloud', 'CLOUD', 'ee', 'EE'])(
+  '%s requires the explicit flag and valid deployment settings',
+  (edition) => {
+    const cloudSettings = { ...settings, TOOLJET_EDITION: edition };
+    expect(parseOAuthSettings(config(cloudSettings)).issuer).toBe('https://tooljet.synthetic.example/api/mcp-oauth');
+    expect(() => parseOAuthSettings(config({ ...cloudSettings, MCP_OAUTH_ENABLED: 'false' }))).toThrow('Not Found');
+    expect(() => parseOAuthSettings(config({ ...cloudSettings, MCP_OAUTH_RESOURCE_URL: undefined }))).toThrow(
+      'requires'
+    );
+  }
+);
 
 test.each([
   { deploymentEdition: 'ce', enabled: 'true' },

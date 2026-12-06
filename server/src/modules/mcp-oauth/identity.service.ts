@@ -31,7 +31,7 @@ export class McpOAuthIdentityService {
       if (!policies.has(grant.organization_id))
         policies.set(grant.organization_id, loadLoginPolicy(this.dataSource, this.loginConfigs, grant.organization_id));
       const policy = await policies.get(grant.organization_id);
-      validateGrantPolicy(grant, policy, this.config.get('MCP_OAUTH_HOSTED_ISSUER'));
+      validateGrantPolicy(grant, policy);
     });
   }
 

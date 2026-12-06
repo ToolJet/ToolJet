@@ -1,9 +1,11 @@
+import { currentPrivateInstallation } from './private-installation';
+
 export function supportsMcpOAuth(edition: unknown): boolean {
   return typeof edition === 'string' && ['cloud', 'ee'].includes(edition.toLowerCase());
 }
 
 export function isMcpOAuthEnabled(edition: unknown, flag: unknown): boolean {
-  return supportsMcpOAuth(edition) && flag === 'true';
+  return supportsMcpOAuth(edition) && (flag === 'true' || !!currentPrivateInstallation(edition, flag));
 }
 
 /** A consent return selects the stricter SSO path; it is not authorization by itself. */
