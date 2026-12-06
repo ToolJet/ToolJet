@@ -6,11 +6,53 @@ const MIGRATION_NAME = 'BackfillTooljetDbPermissions1796294474100';
 const RESOURCE_TYPE = 'tooljet_db_table';
 const PERMISSION_NAME = 'ToolJet Database';
 const ROLES = ['admin', 'builder'];
+// Keys from this release's new tables to existing tables, left out of the schema migration (see there).
+const FOREIGN_KEYS = [
+  {
+    name: 'fk_tooljet_db_tables_group_permissions_granular_permission_id',
+    table: 'tooljet_db_tables_group_permissions',
+    column: 'granular_permission_id',
+    references: 'granular_permissions',
+  },
+  {
+    name: 'fk_group_tooljet_db_tables_internal_table_id',
+    table: 'group_tooljet_db_tables',
+    column: 'internal_table_id',
+    references: 'internal_tables',
+  },
+];
 
 export class BackfillTooljetDbPermissions1796294474100 implements DataMigration {
   public async up(queryRunner: QueryRunner): Promise<void> {
     await this.copyLegacyFlag(queryRunner);
     await this.seedDefaultGroups(queryRunner);
+  }
+
+  // NOT VALID then VALIDATE keeps the write lock short. A key that exists (a database that ran the inline version) is skipped.
+  public async beforeCommit(queryRunner: QueryRunner): Promise<void> {
+    console.log(`${MIGRATION_NAME}: [START] ToolJet Database permission foreign keys: ${FOREIGN_KEYS.length}`);
+    let done = 0;
+    for (const { name, table, column, references } of FOREIGN_KEYS) {
+      const [{ exists }] = await queryRunner.query(
+        `SELECT EXISTS (
+           SELECT 1 FROM pg_constraint c
+           JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY (c.conkey)
+           WHERE c.contype = 'f' AND c.conrelid = $1::regclass AND a.attname = $2
+         ) AS "exists"`,
+        [table, column]
+      );
+      if (!exists) {
+        await queryRunner.query(
+          `ALTER TABLE "${table}" ADD CONSTRAINT "${name}" FOREIGN KEY ("${column}") REFERENCES "${references}" ("id") ON DELETE CASCADE NOT VALID`
+        );
+        await queryRunner.query(`ALTER TABLE "${table}" VALIDATE CONSTRAINT "${name}"`);
+      }
+      done += 1;
+      console.log(
+        `${MIGRATION_NAME}: [PROGRESS] ${done}/${FOREIGN_KEYS.length} (${Math.round((done / FOREIGN_KEYS.length) * 100)}%)`
+      );
+    }
+    console.log(`${MIGRATION_NAME}: [SUCCESS] ToolJet Database permission foreign keys finished.`);
   }
 
   // Groups with tjdb_crud get create and delete; skipped if either is already on.

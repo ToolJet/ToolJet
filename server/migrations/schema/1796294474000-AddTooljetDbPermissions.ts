@@ -12,6 +12,8 @@ export class AddTooljetDbPermissions1796294474000 implements MigrationInterface 
 
     await queryRunner.query(`ALTER TYPE "public"."resource_type" ADD VALUE IF NOT EXISTS 'tooljet_db_table'`);
 
+    // Keys to existing tables (granular_permissions, internal_tables) are added by the data migration's beforeCommit():
+    // inline, they lock those tables against writes while the old release serves.
     // migration-lint: allow-destructive constraints belong to the new tables created here
     await queryRunner.query(`
       CREATE TABLE IF NOT EXISTS "tooljet_db_tables_group_permissions" (
@@ -22,9 +24,7 @@ export class AddTooljetDbPermissions1796294474000 implements MigrationInterface 
         "can_run_query" boolean NOT NULL DEFAULT true,
         "created_at" TIMESTAMP NOT NULL DEFAULT now(),
         "updated_at" TIMESTAMP NOT NULL DEFAULT now(),
-        CONSTRAINT "tooljet_db_tables_group_permissions_pkey" PRIMARY KEY ("id"),
-        CONSTRAINT "fk_tooljet_db_tables_group_permissions_granular_permission_id"
-          FOREIGN KEY ("granular_permission_id") REFERENCES "granular_permissions"("id") ON DELETE CASCADE
+        CONSTRAINT "tooljet_db_tables_group_permissions_pkey" PRIMARY KEY ("id")
       )
     `);
     await queryRunner.query(`
@@ -43,9 +43,7 @@ export class AddTooljetDbPermissions1796294474000 implements MigrationInterface 
         CONSTRAINT "group_tooljet_db_tables_permission_table_unique"
           UNIQUE ("tooljet_db_tables_group_permissions_id", "internal_table_id"),
         CONSTRAINT "fk_group_tooljet_db_tables_permissions_id" FOREIGN KEY ("tooljet_db_tables_group_permissions_id")
-          REFERENCES "tooljet_db_tables_group_permissions"("id") ON DELETE CASCADE,
-        CONSTRAINT "fk_group_tooljet_db_tables_internal_table_id" FOREIGN KEY ("internal_table_id")
-          REFERENCES "internal_tables"("id") ON DELETE CASCADE
+          REFERENCES "tooljet_db_tables_group_permissions"("id") ON DELETE CASCADE
       )
     `);
     await queryRunner.query(`
