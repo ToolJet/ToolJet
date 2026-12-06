@@ -27,3 +27,14 @@ export function appVersionOnDefaultBranch(alias: string, branchAlias: string): s
 export function nullBranchLast(column: string): string {
   return `${column} IS NULL`;
 }
+
+// JOIN condition for `apps.appVersions` aliased `appVersions` in a query on `apps`, binding `:branchId`: the one version row per app.
+// One row per app is what lets LIMIT/OFFSET page by app; joining every version row makes pages short and repeat apps.
+export function singleAppVersionOnBranch(): string {
+  return `appVersions.id = (
+    SELECT av_pick.id FROM app_versions av_pick
+    WHERE av_pick.app_id = apps.id AND ${onBranch('av_pick.branch_id', 'branchId')}
+    ORDER BY ${nullBranchLast('av_pick.branch_id')}, av_pick.is_stub ASC, av_pick.updated_at DESC, av_pick.id ASC
+    LIMIT 1
+  )`;
+}
