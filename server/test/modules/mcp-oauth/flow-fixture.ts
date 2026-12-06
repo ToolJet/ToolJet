@@ -271,12 +271,24 @@ export function oauthFlowTests(registerTests?: (context: () => McpOAuthFlowConte
         });
         const eeSettings = { ...settings, TOOLJET_EDITION: 'ee', MCP_OAUTH_ENABLED: undefined };
         const installation = privateInstallation(row.id, eeSettings);
+        await expect(oauth.start(request({ resource: installation.resource }))).rejects.toMatchObject({
+          error: 'invalid_target',
+        });
         setPrivateInstallation(installation);
         try {
           oauth = new McpOAuthService(db, new ConfigService(eeSettings), new JwtService(), loginConfigs);
           expect(oauth.metadata().issuer).toBe(installation.issuer);
           const target = installation.resource + '/' + organizationId;
-          const minted = await redeem(await approve({ resource: target }), { resource: target });
+          const code = await approve({ resource: target });
+          const foreign = privateInstallation('synthetic-second-enrollment', eeSettings).resource;
+          for (const wrong of [foreign, target + '/nested', settings.MCP_OAUTH_RESOURCE_URL]) {
+            await expect(oauth.start(request({ resource: wrong }))).rejects.toMatchObject({ error: 'invalid_target' });
+            await expect(redeem(code, { resource: wrong })).rejects.toMatchObject({ error: 'invalid_target' });
+          }
+          const minted = await redeem(code, { resource: target });
+          await expect(refresh(minted.refresh_token, { resource: foreign })).rejects.toMatchObject({
+            error: 'invalid_target',
+          });
           expect(minted.access_token).toMatch(new RegExp('^tj_oauth_ee_' + hash(target) + '_'));
           const delegated = await exchange(
             minted.access_token,

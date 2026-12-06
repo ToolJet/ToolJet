@@ -8,7 +8,7 @@ export function privateInstallation(enrollmentId: string, env: NodeJS.ProcessEnv
   if (!env.SECRET_KEY_BASE || env.SECRET_KEY_BASE.length < 32) throw new Error('Installation signing key unavailable');
   const subpath = (env.SUB_PATH || '').replace(/^\/+|\/+$/g, '');
   const browser = new URL(env.TOOLJET_HOST).origin + (subpath ? '/' + subpath : '');
-  const issuer = env.MCP_OAUTH_ISSUER || browser + '/api/mcp-oauth';
+  const issuer = new URL(env.MCP_OAUTH_ISSUER || browser + '/api/mcp-oauth').href;
   const base = new URL(env.MCP_OAUTH_HOSTED_RESOURCE_URL || 'https://mcp-oauth.tooljet.com/mcp');
   for (const url of [base, new URL(issuer), new URL(browser)]) {
     if (
