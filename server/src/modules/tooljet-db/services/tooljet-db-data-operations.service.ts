@@ -24,8 +24,8 @@ import { PostgrestError, TooljetDatabaseError } from '../types';
 import { TooljetDbBulkUploadService } from './tooljet-db-bulk-upload.service';
 import { TooljetDbRelationResolverService } from './relation-resolver.service';
 import { SELF_PLACEHOLDER, SELF_PLACEHOLDER_REGEX, containsTablePlaceholder } from '../helpers/sql-placeholders';
-import { isUUID } from 'class-validator';
-import { JoinQueryTables, tablesInJoin } from '../repository';
+import { tableIdsIn } from '../helpers/postgrest-url-refs';
+import { JoinQueryTables } from '../repository';
 
 export type QueryTableRefs = { ids: string[]; names: string[] };
 
@@ -391,19 +391,19 @@ export class TooljetDbDataOperationsService implements QueryService {
     return undefined;
   }
 
+  // Builder ops copy raw option strings (group_by, aggregate columns) into the URL, so every UUID counts.
   // SQL that does not parse names no tables; sqlExecution reports the syntax error.
   protected tableRefsInQuery(queryOptions: TooljetDbRunOptions): QueryTableRefs {
-    if (queryOptions.operation === 'sql_execution') {
-      try {
-        const { tableList } = new Parser().parse(queryOptions.sql_execution?.sqlQuery || '');
-        return { ids: [], names: this.parseTableListFromASTParser(tableList).tablesUsedInQuery };
-      } catch {
-        return { ids: [], names: [] };
-      }
+    if (queryOptions.operation !== 'sql_execution') {
+      return { ids: tableIdsIn(JSON.stringify(queryOptions)), names: [] };
     }
-    const ids =
-      queryOptions.operation === 'join_tables' ? tablesInJoin(queryOptions.join_table) : [queryOptions.table_id];
-    return { ids: ids.filter((id) => typeof id === 'string' && isUUID(id)), names: [] };
+    const sql = queryOptions.sql_execution?.sqlQuery || '';
+    try {
+      const { tableList } = new Parser().parse(sql);
+      return { ids: tableIdsIn(sql), names: this.parseTableListFromASTParser(tableList).tablesUsedInQuery };
+    } catch {
+      return { ids: tableIdsIn(sql), names: [] };
+    }
   }
 
   protected async proxyPostgrest(

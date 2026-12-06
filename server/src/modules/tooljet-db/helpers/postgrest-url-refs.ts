@@ -11,15 +11,20 @@ import { maybeSetSubPath } from '@helpers/utils.helper';
 
 const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
 
-// `<uuid>(` — an embedded resource, optionally behind an alias (`alias:`) or a hint (`!hint`).
+// `<uuid>(` — an embedded resource, optionally behind an alias (`alias:`) or a hint chain (`!fk-name!inner`).
 // Depth is irrelevant: a nested embed matches the same shape.
-const EMBEDDED_RESOURCE = new RegExp(`(${UUID})(?=!?[A-Za-z0-9_]*\\()`, 'g');
+const EMBEDDED_RESOURCE = new RegExp(`(${UUID})(?=(?:![A-Za-z0-9_-]+)*\\()`, 'g');
 
 // `<uuid>.` at the start of a query-string KEY — the `<rel>.` filter prefix. Anchored on `?`/`&`
 // so it can never match inside a value.
 const FILTER_KEY_PREFIX = new RegExp(`(?<=[?&])(${UUID})(?=\\.)`, 'g');
 
 const PATH_SEGMENT = new RegExp(`^/(${UUID})$`);
+
+// A stored table_id is sent into the proxy URL as is, so "<uuid>?" still reads that table.
+export function tableIdsIn(value: unknown): string[] {
+  return typeof value === 'string' ? (value.match(new RegExp(UUID, 'g')) ?? []) : [];
+}
 
 export function extractTableRefs(url: string): { path: string | null; embedded: string[] } {
   const [pathPart, queryString = ''] = splitUrl(url);

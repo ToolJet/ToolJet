@@ -47,9 +47,20 @@ export class BackfillTooljetDbPermissions1796294474100 implements DataMigration 
         new_granular AS (
           INSERT INTO granular_permissions (name, type, group_id, is_all)
           SELECT
-            -- (name, group_id) is unique; an admin may already have used this name on the group.
-            CASE WHEN EXISTS (SELECT 1 FROM granular_permissions n WHERE n.group_id = targets.id AND n.name = $3)
-              THEN $3 || ' (all tables)' ELSE $3 END,
+            -- (name, group_id) is unique; an admin may already have used these names on the group.
+            (
+              SELECT candidate.name
+              FROM (
+                SELECT $3 AS name, 0 AS rank
+                UNION ALL SELECT $3 || ' (all tables)', 1
+                UNION ALL SELECT $3 || ' (all tables ' || n || ')', n FROM generate_series(2, 1000) n
+              ) candidate
+              WHERE NOT EXISTS (
+                SELECT 1 FROM granular_permissions g WHERE g.group_id = targets.id AND g.name = candidate.name
+              )
+              ORDER BY candidate.rank
+              LIMIT 1
+            ),
             $2::resource_type, id, true
           FROM targets
           RETURNING id

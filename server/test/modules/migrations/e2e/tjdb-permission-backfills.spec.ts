@@ -178,6 +178,24 @@ describe('ToolJet Database permission backfills', () => {
       });
     });
 
+    it('should pick a free name when both "ToolJet Database" and its fallback are taken', async () => {
+      const workspaceId = await workspaceBeforeRow();
+      await getDefaultDataSource().query(
+        `INSERT INTO granular_permissions (name, type, group_id, is_all)
+         SELECT n, 'app', pg.id, true FROM permission_groups pg,
+           unnest(ARRAY['ToolJet Database', 'ToolJet Database (all tables)']) n
+         WHERE pg.organization_id = $1 AND pg.name = 'builder'`,
+        [workspaceId]
+      );
+
+      await runBackfill();
+
+      expect((await tooljetDbRowsOf(workspaceId)).builder).toEqual({
+        ...EDIT_ALL_TABLES,
+        name: 'ToolJet Database (all tables 2)',
+      });
+    });
+
     it('should fill in Edit on all tables when an older migration left the admin row without its access', async () => {
       const workspaceId = await workspaceBeforeRow();
       await getDefaultDataSource().query(

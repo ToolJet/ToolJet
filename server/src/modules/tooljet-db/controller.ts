@@ -45,7 +45,7 @@ import { TooljetDbPromoteService } from './services/tooljet-db-promote.service';
 import { TooljetDbEnvironmentAssignmentService } from './services/tooljet-db-environment-assignment.service';
 import { TooljetDbRawSqlMigrationService } from './services/tooljet-db-raw-sql-migration.service';
 import { TooljetDbDataOperationsService, restrictedTableMessage } from './services/tooljet-db-data-operations.service';
-import { extractTableRefs, proxiedTableRef, replaceUrlForPostgrest } from './helpers/postgrest-url-refs';
+import { extractTableRefs, replaceUrlForPostgrest } from './helpers/postgrest-url-refs';
 import { User } from '@modules/app/decorators/user.decorator';
 import { User as UserEntity } from '@entities/user.entity';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -429,13 +429,19 @@ export class TooljetDbController {
   }
 
   private async assertProxyRunAllowed(req): Promise<void> {
-    const ref = proxiedTableRef(req.url);
-    // Embedded resources read other tables in the same request.
-    const { embedded } = extractTableRefs(replaceUrlForPostgrest(req.url));
-    const refs = {
-      ids: [...(ref && 'id' in ref ? [ref.id] : []), ...embedded],
-      names: ref && 'name' in ref ? [ref.name] : [],
-    };
+    // Resolve ${name} the way the proxy does, then decode, so every table PostgREST reads is checked.
+    const resolved = await this.postgrestProxyService.replaceTableNamesAtPlaceholder(
+      req.url,
+      req.headers['tj-workspace-id']
+    );
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(resolved);
+    } catch {
+      throw new BadRequestException('Invalid request URL');
+    }
+    const { path, embedded } = extractTableRefs(replaceUrlForPostgrest(decoded));
+    const refs = { ids: [...(path ? [path] : []), ...embedded], names: [] };
     const blocked = await this.dataOperationsService.restrictedTableName(
       req.user.id,
       req.headers['tj-workspace-id'],

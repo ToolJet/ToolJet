@@ -33,10 +33,31 @@ const TABLE_EDIT_FEATURES = [
 
 const READ_METHODS = ['GET', 'HEAD', 'OPTIONS'];
 
+// A foreign key constrains the table it points at, so these need Build with on every referenced table.
+const LINKING_FEATURES = [
+  FEATURE_KEY.CREATE_TABLE,
+  FEATURE_KEY.ADD_COLUMN,
+  FEATURE_KEY.ADD_FOREIGN_KEY,
+  FEATURE_KEY.UPDATE_FOREIGN_KEY,
+];
+
+export function referencedTableNames(features: string[], body: { foreign_keys?: unknown } | undefined): string[] {
+  if (!features.some((feature) => LINKING_FEATURES.includes(feature as FEATURE_KEY))) return [];
+  const foreignKeys = Array.isArray(body?.foreign_keys) ? body.foreign_keys : [];
+  return foreignKeys
+    .map((fk: { referenced_table_name?: unknown }) => fk?.referenced_table_name)
+    .filter((name): name is string => typeof name === 'string' && name.length > 0);
+}
+
 // Only these requests read the per-table permissions, so only they load them.
 export function needsTableEdit(features: string[], method: string): boolean {
   if (features.includes(FEATURE_KEY.PROXY_POSTGREST)) return !READ_METHODS.includes(method);
   return features.some((feature) => TABLE_EDIT_FEATURES.includes(feature as FEATURE_KEY));
+}
+
+export function canUseTooljetDbTable(permissions: UserTooljetDbPermissions | undefined, tableId: string): boolean {
+  if (!permissions) return false;
+  return permissions.isAllUsable || permissions.usableTablesId.includes(tableId);
 }
 
 export function canEditTooljetDbTable(permissions: UserTooljetDbPermissions | undefined, tableId?: string): boolean {
@@ -90,8 +111,16 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
     const isGranted = (groupPermission: boolean) =>
       superAdmin || isAdmin || (groupPermission && !isEditRestrictedToAdmins);
 
+    const tablePermissions = userPermission[MODULES.TOOLJET_DATABASE];
+    const canLinkReferencedTables =
+      superAdmin ||
+      isAdmin ||
+      (requestContext.tj_referenced_table_ids ?? []).every((id: string) => canUseTooljetDbTable(tablePermissions, id));
+    const withLinking = (features: FEATURE_KEY[]) =>
+      canLinkReferencedTables ? features : features.filter((feature) => !LINKING_FEATURES.includes(feature));
+
     if (isGranted(userPermission.tjdbCreate)) {
-      can([FEATURE_KEY.CREATE_TABLE], InternalTable);
+      can(withLinking([FEATURE_KEY.CREATE_TABLE]), InternalTable);
     }
     if (isGranted(userPermission.tjdbDelete)) {
       can([FEATURE_KEY.DROP_TABLE], InternalTable);
@@ -99,9 +128,10 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
     const hasTableEditGrant =
       superAdmin ||
       isAdmin ||
-      canEditTooljetDbTable(userPermission[MODULES.TOOLJET_DATABASE], requestContext.tj_resource_id);
+      // Edit is a builder right; an end user never gets it, whatever rows its groups hold.
+      (isBuilder && canEditTooljetDbTable(tablePermissions, requestContext.tj_resource_id));
     if (hasTableEditGrant && !isEditRestrictedToAdmins) {
-      can(TABLE_EDIT_FEATURES, InternalTable);
+      can(withLinking(TABLE_EDIT_FEATURES), InternalTable);
     }
 
     // Non-builder access to the proxy requires a resolved in-workspace data query.

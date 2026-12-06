@@ -1,6 +1,7 @@
 import { AbilityGuard } from '@modules/app/guards/ability.guard';
 import { ExecutionContext, Injectable } from '@nestjs/common';
-import { FeatureAbilityFactory, needsTableEdit } from '.';
+import { In } from 'typeorm';
+import { FeatureAbilityFactory, needsTableEdit, referencedTableNames } from '.';
 import { InternalTable } from '@entities/internal_table.entity';
 import { ResourceDetails } from '@modules/app/types';
 import { MODULES } from '@modules/app/constants/modules';
@@ -24,8 +25,12 @@ export class FeatureAbilityGuard extends AbilityGuard {
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest();
     const features = this.getFeatures(context);
-    request.tj_needs_table_edit = needsTableEdit(features, request.method);
-    request.tj_resource_id = request.tj_needs_table_edit ? await this.resolveTableId(request, features) : undefined;
+    const referencedNames = referencedTableNames(features, request.body);
+    const needsEdit = needsTableEdit(features, request.method);
+    request.tj_needs_table_edit = needsEdit || referencedNames.length > 0;
+    request.tj_resource_id = needsEdit ? await this.resolveTableId(request, features) : undefined;
+    // A name that resolves to no table is left to the service, which reports it as missing.
+    request.tj_referenced_table_ids = await this.findTableIds(request.params?.organizationId, referencedNames);
     return super.canActivate(context);
   }
 
@@ -48,6 +53,15 @@ export class FeatureAbilityGuard extends AbilityGuard {
     // Rename acts on the table named in the body; the path segment is not read.
     const tableName = features.includes(FEATURE_KEY.RENAME_TABLE) ? body?.table_name : params.tableName;
     return this.findTableId(params.organizationId, tableName);
+  }
+
+  private async findTableIds(organizationId: string | undefined, tableNames: string[]): Promise<string[]> {
+    if (!tableNames.length || !organizationId) return [];
+    const tables = await this.dataSource.manager.find(InternalTable, {
+      where: { organizationId, tableName: In(tableNames) },
+      select: ['id'],
+    });
+    return tables.map((table) => table.id);
   }
 
   private async findTableId(organizationId: string | undefined, tableName: string | undefined) {

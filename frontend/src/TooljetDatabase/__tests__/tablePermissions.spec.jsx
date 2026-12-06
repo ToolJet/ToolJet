@@ -12,6 +12,8 @@ import {
   tableEditChecker,
   canUseTooljetDbTable,
   canBuildWithTooljetDbQuery,
+  linkableTables,
+  withCreatedTable,
   tableActionState,
   DISABLED_TABLE_ACTION,
 } from '@/TooljetDatabase/tableActionState';
@@ -126,6 +128,46 @@ describe('Permission helpers', () => {
 
     it('should refuse without permissions in the session', () => {
       expect(canUseTooljetDbTable(useSession({ tooljet_db_group_permissions: undefined }), 'students')).toBe(false);
+    });
+  });
+
+  describe('withCreatedTable', () => {
+    it('should add a table the user just created to the tables it can edit and build with', () => {
+      const permissions = {
+        is_all_editable: false,
+        editable_tables_id: ['a'],
+        is_all_usable: false,
+        usable_tables_id: ['b'],
+      };
+      expect(withCreatedTable(permissions, 'new')).toEqual({
+        is_all_editable: false,
+        editable_tables_id: ['a', 'new'],
+        is_all_usable: false,
+        usable_tables_id: ['b', 'new'],
+      });
+    });
+
+    it('should leave a session without permissions as it is', () => {
+      expect(withCreatedTable(undefined, 'new')).toBeUndefined();
+    });
+  });
+
+  describe('linkableTables', () => {
+    const tables = [
+      { id: 'students', table_name: 'students' },
+      { id: 'courses', table_name: 'courses' },
+      { id: 'mine', table_name: 'mine', created_by: 'me' },
+    ];
+
+    it('should offer only other tables the user can build with or created', () => {
+      const session = { ...useSession(), current_user: { id: 'me' } };
+      expect(linkableTables(session, tables, 'mine').map(({ id }) => id)).toEqual(['students']);
+      expect(linkableTables(session, tables, 'students').map(({ id }) => id)).toEqual(['mine']);
+    });
+
+    it('should offer every other table to an admin', () => {
+      const admin = useSession({ admin: true });
+      expect(linkableTables(admin, tables, 'mine').map(({ id }) => id)).toEqual(['students', 'courses']);
     });
   });
 

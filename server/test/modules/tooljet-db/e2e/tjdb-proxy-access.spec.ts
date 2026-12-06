@@ -8,7 +8,7 @@
 import { INestApplication } from '@nestjs/common';
 import * as request from 'supertest';
 import { v4 as uuidv4 } from 'uuid';
-import { createUser, initTestApp, login, closeTestApp } from 'test-helper';
+import { createUser, initTestApp, login, closeTestApp, ensureAppEnvironments } from 'test-helper';
 
 describe('TooljetDb proxy access', () => {
   let app: INestApplication;
@@ -23,6 +23,8 @@ describe('TooljetDb proxy access', () => {
     });
     orgId = admin.user.defaultOrganizationId;
     organization = admin.organization;
+    // So a request past the guard reaches the table lookup and gets its 404.
+    await ensureAppEnvironments(app, orgId);
     await createUser(app, {
       email: 'proxy-access-end-user@tooljet.io',
       groups: ['end-user'],
@@ -59,7 +61,7 @@ describe('TooljetDb proxy access', () => {
         .get(`/api/tooljet-db/proxy/${uuidv4()}`)
         .set({ Cookie: tokenCookie, 'tj-workspace-id': orgId });
 
-      expect(res.statusCode).not.toBe(403);
+      expect(res.statusCode).toBe(404);
     });
   });
 
@@ -73,7 +75,7 @@ describe('TooljetDb proxy access', () => {
         .set({ Cookie: tokenCookie, 'tj-workspace-id': orgId })
         .send({ id: 1 });
 
-      expect(res.statusCode).not.toBe(403);
+      expect(res.statusCode).toBe(404);
     });
   });
 });

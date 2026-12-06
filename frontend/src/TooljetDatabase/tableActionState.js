@@ -28,6 +28,23 @@ export const canUseTooljetDbTable = (session, tableId) => {
   return !!permissions && (permissions.is_all_usable || !!permissions.usable_tables_id?.includes(tableId));
 };
 
+// The server lets a builder edit what it created; the session catches up without a reload.
+export const withCreatedTable = (permissions, tableId) =>
+  permissions && {
+    ...permissions,
+    editable_tables_id: [...(permissions.editable_tables_id ?? []), tableId],
+    usable_tables_id: [...(permissions.usable_tables_id ?? []), tableId],
+  };
+
+// A foreign key needs Build with on the table it points at.
+export const linkableTables = (session, tables = [], tableName) =>
+  tables.filter(
+    (table) =>
+      table?.table_name !== tableName &&
+      (canUseTooljetDbTable(session, table.id) ||
+        (!!table.created_by && table.created_by === session?.current_user?.id))
+  );
+
 // SQL mode is skipped: its tables live in free text, so the editor cannot know them.
 const tooljetDbQueryTableIds = (options) => {
   if (!options || options.activeTab === 'SQL mode') return [];
