@@ -78,8 +78,10 @@ const Header = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isBulkUploadDrawerOpen]);
 
+  // After a bulk upload finishes. uploadResult starts null, so this must not run on mount: the table view
+  // already loads the table when it opens, and a second read from here doubled every open.
   useEffect(() => {
-    if (isEmpty(selectedTable)) return;
+    if (isEmpty(selectedTable) || !uploadResult) return;
 
     setBulkUploadFile(null);
     setIsBulkUploadDrawerOpen(false);

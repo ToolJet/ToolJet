@@ -14,6 +14,7 @@ import { isSQLModeDisabled, validateTjdbJSONBColumnInputs } from 'src/helpers/to
 import { QueryError } from '@modules/data-sources/types';
 import { PostgrestError, TooljetDatabaseError, TooljetDbActions } from '../types';
 import { extractTableRefs, replaceUrlForPostgrest, rewriteTableRefs } from '../helpers/postgrest-url-refs';
+import { TJDB_NOTICE_DATA_IN_HIGHER_ENVIRONMENT, TJDB_NOTICE_HEADER } from '../constants';
 
 @Injectable()
 export class PostgrestProxyService {
@@ -63,7 +64,7 @@ export class PostgrestProxyService {
     // passed through, so an arbitrary client Accept can't reshape the proxy's responses.
     if (requestedAccept === 'text/csv') req.headers['Accept'] = 'text/csv';
 
-    res.set('Access-Control-Expose-Headers', 'Content-Range');
+    res.set('Access-Control-Expose-Headers', `Content-Range, ${TJDB_NOTICE_HEADER}`);
 
     // environment_id rides the querystring on this route (the editor's direct /proxy/* passthrough
     // has no other channel for it) and must never reach PostgREST itself, or it's forwarded as a
@@ -79,14 +80,14 @@ export class PostgrestProxyService {
 
     // replaceUrlForPostgrest strips the /api/tooljet-db/proxy prefix — resolveAndRewrite is
     // written against the bare `/<uuid>?...` form (see its own doc comment).
-    const { url: rewrittenUrl, tableInfo } = await this.resolveAndRewrite(
-      replaceUrlForPostgrest(req.url),
-      organizationId,
-      environmentId,
-      isRead
-    );
+    const {
+      url: rewrittenUrl,
+      tableInfo,
+      dataAboveDevelopment,
+    } = await this.resolveAndRewrite(replaceUrlForPostgrest(req.url), organizationId, environmentId, isRead);
     req.url = rewrittenUrl;
     req.headers['tableInfo'] = tableInfo;
+    if (dataAboveDevelopment) res.set(TJDB_NOTICE_HEADER, TJDB_NOTICE_DATA_IN_HIGHER_ENVIRONMENT);
 
     if (['PATCH', 'POST'].includes(req.method)) {
       const { path: resolvedTableId } = extractTableRefs(rewrittenUrl);
@@ -209,11 +210,11 @@ export class PostgrestProxyService {
     organizationId: string,
     environmentId: string | undefined,
     readOnly = false
-  ): Promise<{ url: string; tableInfo: Record<string, string> }> {
+  ): Promise<{ url: string; tableInfo: Record<string, string>; dataAboveDevelopment: boolean }> {
     const { path, embedded } = extractTableRefs(url);
     if (!path) throw new NotFoundException('Table not found');
 
-    const resolved = await this.relationResolverService.resolve(
+    const { relations: resolved, dataAboveDevelopment } = await this.relationResolverService.resolveWithNotice(
       organizationId,
       [path, ...embedded],
       environmentId,
@@ -252,7 +253,7 @@ export class PostgrestProxyService {
       {}
     );
 
-    return { url: rewriteTableRefs(url, resolved), tableInfo };
+    return { url: rewriteTableRefs(url, resolved), tableInfo, dataAboveDevelopment };
   }
 
   protected httpProxy: RequestHandler = proxy(this.configService.get<string>('PGRST_HOST') || 'http://localhost:3001', {

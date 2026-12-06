@@ -1,9 +1,12 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
-import { EntityManager } from 'typeorm';
+import { EntityManager, In } from 'typeorm';
+import { InternalTable } from '@entities/internal_table.entity';
 import { InternalTableRelation } from '@entities/internal_table_relation.entity';
 import { InternalTableMigration } from '@entities/internal_table_migration.entity';
 import { InternalTableMigrationApplication } from '@entities/internal_table_migration_application.entity';
-import type { StructuredMigrationPayload } from './tooljet-db-migration-recorder.service';
+import { foreignKeyParentRelationIds } from '../helpers/foreign-key-parents';
+import { findForeignKeyParents } from '../helpers/foreign-key-parent-lookup';
+import { tablePlaceholderNames } from '../helpers/sql-placeholders';
 
 export type PromoteResult = {
   promoted_to: string;
@@ -78,29 +81,136 @@ export async function computeMissingMigrations(
 
 /**
  * The other tables a set of migrations needs to exist in the target environment before they can
- * replay: foreign keys embedded in structured migrations (by display name, how replay resolves
- * them) and the `refs` map of baseline and raw SQL migrations (by co_relation_id).
+ * replay: the foreign key parents of structured migrations (the relations their own recorded schema
+ * says the keys were bound to - not the names in the request, which go stale on a rename) and the
+ * `refs` map of baseline and raw SQL migrations (by co_relation_id). A raw SQL migration recorded before
+ * `{{table.<name>}}` references were listed in `refs` is named by the table's current display name instead.
  *
  * Pure - names the references without looking them up.
  */
 export function referencedTablesOf(migrations: InternalTableMigration[]): {
-  tableNames: string[];
+  relationIds: string[];
   coRelationIds: string[];
+  tableNames: string[];
 } {
-  const tableNames = new Set<string>();
+  const relationIds = new Set<string>();
   const coRelationIds = new Set<string>();
+  const tableNames = new Set<string>();
   for (const migration of migrations) {
     if (migration.kind === 'structured') {
-      const { request } = migration.payload as StructuredMigrationPayload<{
-        foreign_keys?: Array<{ referenced_table_name: string }>;
-      }>;
-      for (const foreignKey of request?.foreign_keys ?? []) tableNames.add(foreignKey.referenced_table_name);
+      for (const relationId of foreignKeyParentRelationIds(migration)) relationIds.add(relationId);
     } else {
-      const { refs } = migration.payload as { refs?: Record<string, string> };
+      const { refs, sql } = migration.payload as { refs?: Record<string, string>; sql?: string };
       for (const coRelationId of Object.values(refs ?? {})) coRelationIds.add(coRelationId);
+      // ponytail: by name, so a parent renamed after an old migration was written is not found; new migrations record co_relation_id
+      for (const name of tablePlaceholderNames(sql ?? '')) if (!refs?.[`table.${name}`]) tableNames.add(name);
     }
   }
-  return { tableNames: [...tableNames], coRelationIds: [...coRelationIds] };
+  return { relationIds: [...relationIds], coRelationIds: [...coRelationIds], tableNames: [...tableNames] };
+}
+
+/**
+ * The tables `internalTable`'s missing migrations reference that the target environment lacks.
+ * A self-reference never counts; a crashed promote's pending application counts as missing, which only over-includes.
+ * `alreadyMissing` is the table's missing migrations when the caller has computed them.
+ */
+export async function findUnpromotedReferences(
+  organizationId: string,
+  internalTable: InternalTable,
+  sourceRelation: InternalTableRelation,
+  targetEnvironmentId: string,
+  branchId: string,
+  manager: EntityManager,
+  alreadyMissing?: InternalTableMigration[]
+): Promise<InternalTable[]> {
+  const missing =
+    alreadyMissing ??
+    (await computeMissingMigrations(
+      internalTable.id,
+      sourceRelation,
+      await manager.findOne(InternalTableRelation, {
+        where: { internalTableId: internalTable.id, environmentId: targetEnvironmentId, branchId },
+      }),
+      manager
+    ));
+  const { relationIds, coRelationIds, tableNames } = referencedTablesOf(missing);
+  // A dropped parent is not promotable and is left out here: replay names it when it fails.
+  const parents = [...(await findForeignKeyParents(manager, organizationId, relationIds)).values()].filter(
+    (parent) => !parent.deleted
+  );
+  const referenceFilters = [
+    ...(parents.length ? [{ organizationId, id: In(parents.map((parent) => parent.internalTableId)) }] : []),
+    ...(coRelationIds.length ? [{ organizationId, co_relation_id: In(coRelationIds) }] : []),
+    ...(tableNames.length ? [{ organizationId, tableName: In(tableNames) }] : []),
+  ];
+  if (!referenceFilters.length) return [];
+
+  const referencedTables = (await manager.find(InternalTable, { where: referenceFilters })).filter(
+    (table) => table.id !== internalTable.id
+  );
+  if (!referencedTables.length) return [];
+
+  const targetRelations = await manager.find(InternalTableRelation, {
+    where: {
+      internalTableId: In(referencedTables.map((table) => table.id)),
+      environmentId: targetEnvironmentId,
+      branchId,
+    },
+  });
+  const promotedTableIds = new Set(targetRelations.map((relation) => relation.internalTableId));
+  return referencedTables.filter((table) => !promotedTableIds.has(table.id));
+}
+
+/**
+ * `ids` with every table after the tables it depends on (`dependsOn`: id -> ids it references).
+ * Tables that reference each other (directly or through others) can't be promoted in any order: they
+ * are grouped in `cycles` and listed after the tables they need and before the tables that need them.
+ */
+export function orderByDependencies(
+  ids: string[],
+  dependsOn: Map<string, string[]>
+): { ordered: string[]; cycles: string[][] } {
+  const position = new Map(ids.map((id, index) => [id, index]));
+  const parentsOf = (id: string) => (dependsOn.get(id) ?? []).filter((dep) => dep !== id && position.has(dep));
+
+  // Tarjan: a component is emitted only after every component it depends on, so emission order is parents first.
+  const ordered: string[] = [];
+  const cycles: string[][] = [];
+  const index = new Map<string, number>();
+  const lowLink = new Map<string, number>();
+  const stack: string[] = [];
+  const onStack = new Set<string>();
+
+  const visit = (id: string): void => {
+    index.set(id, index.size);
+    lowLink.set(id, index.get(id));
+    stack.push(id);
+    onStack.add(id);
+
+    for (const parent of parentsOf(id)) {
+      if (!index.has(parent)) {
+        visit(parent);
+        lowLink.set(id, Math.min(lowLink.get(id), lowLink.get(parent)));
+      } else if (onStack.has(parent)) {
+        lowLink.set(id, Math.min(lowLink.get(id), index.get(parent)));
+      }
+    }
+
+    if (lowLink.get(id) !== index.get(id)) return;
+    const component: string[] = [];
+    let member: string;
+    do {
+      member = stack.pop();
+      onStack.delete(member);
+      component.push(member);
+    } while (member !== id);
+    component.sort((a, b) => position.get(a) - position.get(b));
+    ordered.push(...component);
+    if (component.length > 1) cycles.push(component);
+  };
+
+  for (const id of ids) if (!index.has(id)) visit(id);
+  return { ordered, cycles };
 }
 
 /**

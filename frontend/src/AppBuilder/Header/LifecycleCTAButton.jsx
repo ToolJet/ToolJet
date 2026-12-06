@@ -10,6 +10,7 @@ import { toast } from 'react-hot-toast';
 import { PushAppsModal } from '@ee/modules/Appbuilder/components/GitSyncManager/PushAppsModal';
 import { PushValidationErrorModal } from '@ee/modules/Appbuilder/components/GitSyncManager/PushValidationErrorModal';
 import { gitSyncService } from '@/_services';
+import { getGitDefaultBranch, getGitProviderName } from '@/_helpers/gitProviderConfig';
 
 /**
  * LifecycleCTAButton - Dynamic button that shows git operations based on branch type
@@ -74,7 +75,7 @@ const LifecycleCTAButton = () => {
   const isMultiBranchingEnabled = useWorkspaceBranchesStore((state) => state.isMultiBranchingEnabled);
   // eslint-disable-next-line react-hooks/rules-of-hooks
   const orgGit = useStore((state) => state.orgGit);
-  const defaultBranchName = orgGit?.git_https?.github_branch || 'main';
+  const defaultBranchName = getGitDefaultBranch(orgGit) || 'main';
   const isOnDefaultBranch = workspaceActiveBranch
     ? workspaceActiveBranch.is_default ||
       workspaceActiveBranch.isDefault ||
@@ -243,7 +244,7 @@ const LifecycleCTAButton = () => {
           </ToolTip>
         ) : (
           <ToolTip
-            message={config.unsynced ? 'App not synced in remote git' : ''}
+            message={config.unsynced ? `App not synced in ${getGitProviderName(orgGit) ?? 'remote git'}` : ''}
             placement="bottom"
             show={config.unsynced}
           >
