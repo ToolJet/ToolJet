@@ -323,7 +323,12 @@ export function oauthFlowTests(registerTests?: (context: () => McpOAuthFlowConte
         await db.query('UPDATE users SET mfa_enabled=true WHERE id=$1', [user.id]);
         await expect(ee.assertCurrentAuthentication(user, organizationId)).rejects.toThrow('MFA');
         user.workspaceAuthentication = { ...user.workspaceAuthentication, mfaVerified: true };
-        await expect(ee.assertCurrentAuthentication(user, organizationId)).resolves.toMatchObject({ method: 'form' });
+        oauth = ee;
+        const minted = await redeem(await approve());
+        const delegated = await exchange(minted.access_token);
+        expect(delegated.organization_id).toBe(organizationId);
+        const [grant] = await db.query('SELECT authentication FROM mcp_oauth_grants WHERE id=$1', [delegated.grant_id]);
+        expect(grant.authentication).toMatchObject({ method: 'form', mfaVerified: true });
       });
 
       describe('shared resource workspace selection', () => {

@@ -1,3 +1,4 @@
+import { privateInstallation, setPrivateInstallation } from '@modules/mcp-oauth/private-installation';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
@@ -146,3 +147,40 @@ test.each([
     }
   }
 );
+
+test('enrolling a running EE instance enables protocol CORS and CSRF exemptions until disabled', async () => {
+  const settings = {
+    TOOLJET_EDITION: 'ee',
+    TOOLJET_HOST: 'https://studio.example',
+    ENABLE_CUSTOM_DOMAINS: 'true',
+    SUB_PATH: '',
+  };
+  const module = await Test.createTestingModule({
+    providers: [{ provide: DataSource, useValue: { query: async () => [] } }],
+  }).compile();
+  const app = module.createNestApplication();
+  const config = new ConfigService(settings);
+  setSecurityHeaders(app, config, { log: jest.fn(), warn: jest.fn(), error: jest.fn() });
+  setupCsrfOriginCheck(app, config);
+  app.use((_req, res) => res.status(204).end());
+  await app.init();
+  try {
+    const http = supertest(app.getHttpServer());
+    const post = () => http.post('/api/mcp-oauth/token').set('Origin', 'https://client.example').type('form').send({});
+    await post().expect(403);
+    setPrivateInstallation(
+      privateInstallation('studio', { ...settings, SECRET_KEY_BASE: 'synthetic-key-for-enrollment-test-only' })
+    );
+    const preflight = await http
+      .options('/api/mcp-oauth/token')
+      .set('Origin', 'https://client.example')
+      .set('Access-Control-Request-Method', 'POST');
+    expect(preflight.headers['access-control-allow-origin']).toBe('*');
+    await post().expect(204);
+    setPrivateInstallation(undefined);
+    await post().expect(403);
+  } finally {
+    setPrivateInstallation(undefined);
+    await app.close();
+  }
+});
