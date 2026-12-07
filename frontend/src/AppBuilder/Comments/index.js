@@ -7,3 +7,6 @@ const Nothing = () => null;
 
 export const CommentsOverlay = ee.CommentsOverlay ?? Nothing;
 export const CodeCommentsOverlay = ee.CodeCommentsOverlay ?? Nothing;
+export const PreviewCommentsButton = ee.PreviewCommentsButton ?? Nothing;
+export const PreviewCommentsPanel = ee.PreviewCommentsPanel ?? Nothing;
+export const PREVIEW_COMMENTS_PANEL_WIDTH = ee.PREVIEW_COMMENTS_PANEL_WIDTH ?? 0;

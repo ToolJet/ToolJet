@@ -16,6 +16,7 @@ import { getPatToken, setPatToken } from '@/AppBuilder/EmbedApp';
 import Spinner from '@/_ui/Spinner';
 import TooljetBanner from './TooljetBanner';
 import PreviewHeader from './PreviewHeader';
+import { PreviewCommentsPanel, PREVIEW_COMMENTS_PANEL_WIDTH } from '@/AppBuilder/Comments';
 import { useAutoMobileLayout } from '@/AppBuilder/_hooks/useAutoMobileLayout';
 import { useCompareOverlayBridge } from './useCompareOverlayBridge';
 import { useCodePage, viewerLayoutFor } from '@/AppBuilder/_helpers/codeModeHooks';
@@ -115,6 +116,10 @@ export const Viewer = ({
 
   const canvasRef = useRef(null);
   const viewerWrapperRef = useRef(null);
+  // Preview's comments side panel is docked on the right: the app gives it room instead of sitting under it.
+  const commentsPanelWidth = useStore((state) =>
+    state.comments?.isPreviewPanelOpen ? PREVIEW_COMMENTS_PANEL_WIDTH : 0
+  );
   const isMobilePreviewMode = !moduleMode && selectedVersion?.id && currentLayout === 'mobile';
   const isAppLoaded = !!editingVersion;
 
@@ -195,7 +200,7 @@ export const Viewer = ({
                   {currentLayout === 'desktop' && !moduleMode && (
                     <PreviewHeader showHeader={showHeader} currentLayout={currentLayout} darkMode={darkMode} />
                   )}
-                  <div className="sub-section">
+                  <div className="sub-section" style={{ paddingRight: commentsPanelWidth || undefined }}>
                     <div className="main">
                       <div
                         className="canvas-container align-items-center"
@@ -257,6 +262,7 @@ export const Viewer = ({
               </DndProvider>
             </div>
           </Suspense>
+          <PreviewCommentsPanel darkMode={darkMode} />
           <Popups darkMode={darkMode} />
         </ErrorBoundary>
       </div>

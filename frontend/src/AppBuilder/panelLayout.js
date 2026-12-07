@@ -10,7 +10,7 @@ export const SIDEBAR_ITEMS = {
   libraries: { name: 'Libraries', label: 'Libraries', cy: 'libraries' },
   search: { name: 'Code search', label: 'Search', cy: 'code-search' },
   dependencies: { name: 'Dependencies', label: 'Deps', cy: 'dependencies' },
-  comments: { name: 'Comments', label: 'Comments', cy: 'comments' },
+  comments: { name: 'Comments', label: 'Threads', cy: 'comments' },
   apphistory: { name: 'App history', label: 'History', cy: 'app-history' },
   security: { name: 'Security', label: 'Security', cy: 'security' },
   access: { name: 'Access', label: 'Access', cy: 'access' },
