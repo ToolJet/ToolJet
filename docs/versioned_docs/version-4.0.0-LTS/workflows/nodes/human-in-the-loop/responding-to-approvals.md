@@ -9,7 +9,7 @@ Approvers respond to the requests raised by **Human-in-the-loop** nodes from the
 
 ## Approvals Tab
 
-Pending requests are listed on the **Approvals** tab of the **Workflows** page. Approvers see the requests that list them. Users who can edit workflows see all requests in the workspace.
+The **Approvals** tab lists approval requests. Approvers see the requests that list them. Users who can edit workflows see all requests in the workspace.
 
 <img className="screenshot-full img-full" src="/img/workflows/nodes/human-in-the-loop/approvals-tab.png" alt="Approvals tab listing a pending request" />
 

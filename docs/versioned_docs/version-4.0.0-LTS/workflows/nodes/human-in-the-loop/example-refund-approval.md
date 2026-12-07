@@ -59,7 +59,7 @@ Create a ToolJet Database table named `refund_requests` with the following colum
 
 ## 3. Pass Refund Requests to the Workflow
 
-Trigger the workflow from an [application](/docs/workflows/triggers/app) or a [webhook](/docs/workflows/triggers/webhook), and pass the refund request's values as the workflow inputs.
+After a refund request is added to `refund_requests`, trigger the workflow from an [application](/docs/workflows/triggers/app) or a [webhook](/docs/workflows/triggers/webhook). Pass the row's values as the workflow inputs, with its `id` as `request_id`.
 
 ## 4. Approve a Refund from the Approvals Tab
 

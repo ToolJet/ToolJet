@@ -6,7 +6,7 @@ sidebar_label: Configuration
 
 <br/>
 
-The configuration panel of the **Human-in-the-loop** node sets the message shown to the approver, who can respond, the outcomes they can choose, and how long the run waits for a decision.
+The configuration panel of the **Human-in-the-loop** node defines the approval request: the message, the approvers, the outcomes, the input fields, and how long the run waits for a decision.
 
 <img className="screenshot-full img-full" src="/img/workflows/nodes/human-in-the-loop/general-approvers-outcomes.png" alt="Human-in-the-loop configuration showing the General, Approvers and Outcomes sections" />
 
