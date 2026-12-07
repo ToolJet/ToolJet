@@ -37,6 +37,13 @@ Routes: `apps/:id/comment-threads` (list, create) use `ValidAppGuard`; `comment-
 - Mentions must be active members of the workspace (400 otherwise).
 - Only the anchor fields of the anchor's type are stored (`anchorColumns`): `anchorRef` for `component`, `anchors` and `route` for `code`.
 
+## Notifications (EE `comments/notifier.ts`)
+
+- After the change commits, never failing it: mentioned users get an in-app notification and an email; on a reply, the thread's creator and earlier commenters get an in-app notification only. Never the actor; an edit tells only the mentions it adds.
+- Only people who can at least view the app hear (`commentAccess`, shared with the ability). `userType` must reach the ability service, or super admins are missed.
+- Link: `/<workspace slug>/apps/<app slug>?thread=<id>`; `metadata.source` is `comments`. Email: `SEND_COMMENT_MENTION_EMAIL`, template `src/mails/comment_mention.hbs`.
+- Mention tokens in a body are `@[Name](userId)` (as in version reviews); notifications show them as `@Name`. The `mentions` array, not the body, decides who is told.
+
 ## Invariants & gotchas
 
 - A thread or comment of another workspace must be "not found": the repository lookups filter by `organization_id`, the guard never trusts the id alone. Covered by `test/modules/comments/e2e/repository.spec.ts`.
@@ -50,4 +57,4 @@ Routes: `apps/:id/comment-threads` (list, create) use `ValidAppGuard`; `comment-
 ## Related modules
 
 - `apps` — `ValidAppGuard` and the app permission shape the ability reads.
-- `notifications`, `email` — notify mentioned users and thread participants (to come).
+- `notifications`, `email` — in-app notifications and the mention email.
