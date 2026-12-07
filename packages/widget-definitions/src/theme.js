@@ -12,7 +12,8 @@ const DROPPED = ['disabled'];
 const V2_ONLY = { text: ['onSolid'] };
 
 // Built-in border radii and box shadows (the theme design). Locked: editable, never removed; the stable id survives a
-// rename. Themes add their own after them. Shadow colour: the box shadow widgets already default to (black at 25%).
+// rename. Themes add their own after them. Shadow ids are numeric on purpose (the design's names, and the id is in
+// --cc-box-shadow-<id>, tj-shadow-<id> and saved widgets): bindings read them as globals.theme.shadows['300']. Shadow colour: the box shadow widgets already default to (black at 25%).
 const SHADOW_COLOR = '#00000040';
 const shadow = (id, y, blur) => ({
   id,
@@ -32,7 +33,7 @@ export const DEFAULT_BORDER_RADII = [
 ];
 export const DEFAULT_SHADOWS = [
   shadow('none', 0, 0),
-  shadow('100', 2, 4),
+  shadow('100', 1, 1),
   shadow('200', 2, 4),
   shadow('300', 4, 8),
   shadow('400', 8, 16),
@@ -145,7 +146,8 @@ export const themeListError = (incoming, stored) => {
  * The definition to save, in both shapes. A client sends back the row it read, which holds both shapes: a new client
  * edits `colors` (its old groups come back stale), an old bundle edits the old groups (its `colors` come back stale),
  * tooljet-mcp sends the old groups alone. Per colour, a `colors` value that differs from the stored row is an edit and
- * wins; otherwise the old groups' value does, and a v2-only colour (On solid) keeps its `colors` value.
+ * wins; otherwise the old groups' value does. A v2-only colour (On solid) keeps its `colors` value, or the stored one
+ * when no `colors` is sent.
  * @param {object} incoming  the definition the client sent
  * @param {object} [stored]  the row's current definition; absent when creating
  */
@@ -161,8 +163,17 @@ export const resolveThemeWrite = (incoming, stored) => {
 
 const resolveColors = (incoming, stored) => {
   const sent = incoming?.colors;
-  if (!sent) return withLegacyColors(incoming);
   const before = stored ? toV2(stored).colors : {};
+  if (!sent) {
+    // Old groups alone (tooljet-mcp): they can't hold a v2-only colour, so carry the stored one over.
+    const out = toV2(incoming);
+    Object.entries(V2_ONLY).forEach(([group, tokens]) =>
+      tokens.forEach((token) => {
+        if (before[group]?.[token]) out.colors[group] = { ...out.colors[group], [token]: before[group][token] };
+      })
+    );
+    return withLegacyColors(out);
+  }
   const { colors: _ignored, ...oldGroupsOnly } = incoming;
   const fromOldGroups = toV2(oldGroupsOnly).colors;
   const colors = {};

@@ -173,6 +173,21 @@ describe('resolveThemeWrite', () => {
     expect(saved.colors.brand.primary).toEqual(black);
     expect(saved.brand.colors.primary).toEqual(black);
   });
+
+  it('keeps On solid when tooljet-mcp saves the old groups alone', () => {
+    const row = stored();
+    row.colors.text.onSolid = { light: '#ffffff', dark: '#ffffff' };
+    const sent = structuredClone(rose);
+    sent.brand.colors.primary = black;
+    const saved = resolveThemeWrite(sent, row);
+    expect(saved.colors.text.onSolid).toEqual({ light: '#ffffff', dark: '#ffffff' });
+    expect(saved.colors.brand.primary).toEqual(black);
+    expect(saved.text.colors).not.toHaveProperty('onSolid');
+  });
+
+  it('creates a theme from the old groups alone without inventing On solid', () => {
+    expect(resolveThemeWrite(structuredClone(rose)).colors.text).not.toHaveProperty('onSolid');
+  });
 });
 
 describe('themeColorTokens', () => {
@@ -225,12 +240,15 @@ describe('border radius and box shadow lists', () => {
     ]);
     expect(DEFAULT_SHADOWS.map(({ id, name, x, y, blur, spread }) => [id, name, x, y, blur, spread])).toEqual([
       ['none', 'None', 0, 0, 0, 0],
-      ['100', '100', 0, 2, 4, 0],
+      ['100', '100', 0, 1, 1, 0],
       ['200', '200', 0, 2, 4, 0],
       ['300', '300', 0, 4, 8, 0],
       ['400', '400', 0, 8, 16, 0],
       ['500', '500', 0, 16, 24, 0],
     ]);
+    // Each step is its own elevation (ToolJet's --elevation-100..500-box-shadow offsets and blurs).
+    const looks = DEFAULT_SHADOWS.map(({ x, y, blur, spread }) => `${x} ${y} ${blur} ${spread}`);
+    expect(new Set(looks).size).toBe(looks.length);
     DEFAULT_SHADOWS.forEach((s) => expect(s.color).toEqual({ light: expect.any(String), dark: expect.any(String) }));
     [...DEFAULT_BORDER_RADII, ...DEFAULT_SHADOWS].forEach((item) => expect(item.locked).toBe(true));
   });
