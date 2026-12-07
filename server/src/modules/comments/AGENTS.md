@@ -53,7 +53,7 @@ Routes: `apps/:id/comment-threads` (list, create) and `apps/:id/comment-people` 
 - Use query builders for reads that join users: `findOne` with a partial relation `select` plus relation `order` makes TypeORM build a broken DISTINCT query.
 - Known gap (to revisit): undoing a component delete, or pasting a cut back, re-creates the component with a fresh co_relation_id, so its threads stay detached until re-attached. A per-version record of deleted components' identities would restore it.
 - Personal access tokens cannot reach comments (`PAT_UNASSIGNED_MODULES`).
-- Comments are collaboration data, not app data: import/export, clone and git sync never carry them.
+- Comments are collaboration data, not app data: import/export, clone, new versions and git sync never carry them; deleting the app cascades to them, deleting a version leaves them. A new version keeps each component's co_relation_id, so a pin shows on every version. Locked by EE `test/modules/comments/e2e/comments-app-data.spec.ts` (which also pins the cut-and-paste gap above: flip it when fixed).
 - Migrations: `CreateAppCommentThreads1796620507000` (tables), `AddAppCommentForeignKeys1796620507001` (keys to `organizations`, `apps`, `users`), `DropLegacyCommentTables1796620507002` (the removed x/y `threads`/`comments`/`comment_users` tables).
 
 ## Related modules
