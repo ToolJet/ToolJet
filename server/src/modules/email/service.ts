@@ -472,27 +472,22 @@ export class EmailService implements IEmailService {
   }
 
   async sendCommentMentionEmail(payload: SendCommentMentionEmailPayload) {
-    const { to, from, appName, appLink, commentLink, timestamp, comment, fromAvatar, organizationId } = payload;
+    const { to, name, actorName, note, appName, appSlug, workspaceSlug, organizationId, threadId } = payload;
     await this.init(organizationId);
-    const subject = `You were mentioned on ${appName}`;
-    const templateData = {
-      to,
-      from,
-      appName,
-      appLink,
-      timestamp,
-      commentLink,
-      comment,
-      fromAvatar,
-      companyName: this.WHITE_LABEL_TEXT,
-      companyLogo: this.WHITE_LABEL_LOGO,
-      tooljetEdition: this.tooljetEdition,
-    };
-    const htmlEmailContent = this.compileTemplate('mention.hbs', templateData);
-
-    return await this.sendEmail(to, subject, {
+    const host = await this.getOrganizationHost(organizationId);
+    const basePath = this.SUB_PATH ? this.SUB_PATH : '/';
+    const threadUrl = `${this.stripTrailingSlash(host)}${basePath}${workspaceSlug}/apps/${appSlug}?thread=${threadId}`;
+    const headline = `${actorName} mentioned you in a comment on ${appName}`;
+    const htmlEmailContent = this.compileTemplate('comment_mention.hbs', {
+      name: name || '',
+      headline,
+      note,
+      threadUrl,
+      whiteLabelText: this.WHITE_LABEL_TEXT,
+    });
+    return await this.sendEmail(to, headline, {
       bodyContent: htmlEmailContent,
-      footerText: 'You have received this email because a request to reset your password was made',
+      footerText: `You have received this email because you were mentioned in a comment on ${appName}`,
       whiteLabelText: this.WHITE_LABEL_TEXT,
       whiteLabelLogo: this.WHITE_LABEL_LOGO,
     });
