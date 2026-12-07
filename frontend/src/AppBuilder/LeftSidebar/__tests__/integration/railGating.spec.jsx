@@ -74,3 +74,18 @@ eeTest('App history shows below Pro, with the upgrade note', async () => {
 
   expect(await screen.findByText('App history · Available on Pro and above')).toBeInTheDocument();
 });
+
+// Break this catches: comments, which work in both builders, show in one only, or show without the licence the
+// server requires for them.
+const LICENSED = { featureAccess: { licenseStatus: { isLicenseValid: true, isExpired: false } } };
+eeTest.each(['code', 'visual'])('a %s app with a valid licence shows the Comments rail item', (buildMode) => {
+  setup(buildMode, LICENSED);
+
+  expect(railItem('comments')).toBeInTheDocument();
+});
+
+eeTest('without a valid licence there is no Comments rail item', () => {
+  setup('visual', { featureAccess: { licenseStatus: { isLicenseValid: true, isExpired: true } } });
+
+  expect(railItem('comments')).toBeNull();
+});
