@@ -445,7 +445,115 @@ export class TooljetDbEnvironmentAssignmentService {
       ]);
     }
 
-    // 4. Insert the empty development twin. Configurations + baseline_error copied verbatim - the
+    const developmentRelationId = await this.materializeTwin(
+      relation,
+      development.id,
+      schema,
+      columnNames,
+      organizationId,
+      appManager,
+      tjdbQueryRunner
+    );
+    if (!developmentRelationId) return null;
+
+    return { productionRelationId, developmentRelationId };
+  }
+
+  /**
+   * Gives every non-production environment of a migrated table an empty twin with the baseline
+   * history applied, so Development, Staging and Production look the same from day one. Migration
+   * B only ever made the development twin; this fills in the rest (and re-checks development).
+   *
+   * Keyed on the production relation (`id === internal_table_id` AND at the highest-priority
+   * environment), the shape migration B leaves behind. Returns `null` when there is nothing to do:
+   * single-environment workspace, or the table has not been moved to production yet (migration B
+   * has not run for it, or the workspace is unlicensed and still sits in development).
+   *
+   * Idempotent like `assignExistingTableToEnvironments`: an environment that already has a relation
+   * with its physical table is skipped untouched (rows and schema a Builder authored there are never
+   * read or altered), and `materializeTwin` is itself a no-op on a re-run. Same transaction/SAVEPOINT
+   * contract as that method.
+   */
+  async assignMissingEnvironmentTwins(
+    internalTableId: string,
+    organizationId: string,
+    appManager: EntityManager,
+    tjdbQueryRunner: QueryRunner
+  ): Promise<{ twinRelationIds: string[] } | null> {
+    const environments: Array<{ id: string; priority: number }> = await appManager.query(
+      `SELECT id, priority FROM app_environments WHERE organization_id = $1 ORDER BY priority`,
+      [organizationId]
+    );
+    if (environments.length < 2) return null;
+    const production = environments[environments.length - 1];
+
+    const [productionRelation] = await appManager.query(
+      `SELECT id, internal_table_id, environment_id, branch_id, configurations, baseline_error
+       FROM internal_table_relations
+       WHERE id = internal_table_id AND internal_table_id = $1 AND environment_id = $2`,
+      [internalTableId, production.id]
+    );
+    if (!productionRelation) return null;
+
+    const schema = findTenantSchema(organizationId);
+    const columnNames: Record<string, string> = productionRelation.configurations?.columns?.column_names ?? {};
+
+    const twinRelationIds: string[] = [];
+    for (const environment of environments.slice(0, -1)) {
+      // An environment already holding a relation with its physical table (migration B's development
+      // twin, or one a Builder promoted into since) is live: leave it entirely alone - no ownership
+      // transfer, no default rewrite, no extra applications. Only a missing relation or a relation
+      // whose table is gone (crash recovery) is built.
+      const [existing] = await appManager.query(
+        `SELECT id FROM internal_table_relations
+         WHERE internal_table_id = $1 AND environment_id = $2 AND branch_id = $3`,
+        [internalTableId, environment.id, productionRelation.branch_id]
+      );
+      if (existing) {
+        const [{ exists }] = await tjdbQueryRunner.query(`SELECT to_regclass($1) IS NOT NULL AS exists`, [
+          `"${schema}"."${existing.id}"`,
+        ]);
+        if (exists) {
+          twinRelationIds.push(existing.id);
+          continue;
+        }
+      }
+      const twinRelationId = await this.materializeTwin(
+        productionRelation,
+        environment.id,
+        schema,
+        columnNames,
+        organizationId,
+        appManager,
+        tjdbQueryRunner
+      );
+      if (twinRelationId) twinRelationIds.push(twinRelationId);
+    }
+    return { twinRelationIds };
+  }
+
+  /**
+   * One environment's twin of a production relation: relation row, physical `LIKE` clone, tenant
+   * ownership, fresh sequences, and the baseline create migration ticked as applied. Returns the
+   * twin's relation id, or `null` if the row cannot be re-read after the insert.
+   */
+  private async materializeTwin(
+    relation: {
+      id: string;
+      internal_table_id: string;
+      branch_id: string;
+      configurations: unknown;
+      baseline_error: string | null;
+    },
+    environmentId: string,
+    schema: string,
+    columnNames: Record<string, string>,
+    organizationId: string,
+    appManager: EntityManager,
+    tjdbQueryRunner: QueryRunner
+  ): Promise<string | null> {
+    const productionRelationId = relation.id;
+    // 4. Insert the empty twin for this environment. Configurations + baseline_error copied verbatim - the
     // twin carries the same column identity, and a baseline_error table still gets a twin (it just
     // cannot be promoted until repairBaseline repairs it).
     await appManager.query(
@@ -456,22 +564,22 @@ export class TooljetDbEnvironmentAssignmentService {
       [
         uuidv4(),
         relation.internal_table_id,
-        development.id,
+        environmentId,
         relation.branch_id,
         relation.configurations,
         relation.baseline_error,
       ]
     );
 
-    const [developmentRelation] = await appManager.query(
+    const [twinRelation] = await appManager.query(
       `SELECT id FROM internal_table_relations
        WHERE internal_table_id = $1 AND environment_id = $2 AND branch_id = $3`,
-      [relation.internal_table_id, development.id, relation.branch_id]
+      [relation.internal_table_id, environmentId, relation.branch_id]
     );
-    if (!developmentRelation) return null;
+    if (!twinRelation) return null;
     // The uuid minted for the INSERT above loses to an existing twin via this re-read, by design -
     // the returned id and the minted uuid can differ on a re-run.
-    const developmentRelationId: string = developmentRelation.id;
+    const twinRelationId: string = twinRelation.id;
 
     // 5. Materialize the physical twin from the production table's shape. LIKE needs no portability
     // (same schema), so it is not gated on the portable baseline. IF NOT EXISTS: a prior run may
@@ -479,11 +587,11 @@ export class TooljetDbEnvironmentAssignmentService {
     // release orphans a uuid-named physical table with no relation row - garbage to be swept, never
     // corruption; the relation writes are already committed and the re-run repairs from there.
     await tjdbQueryRunner.query(
-      `CREATE TABLE IF NOT EXISTS "${schema}"."${developmentRelationId}" (LIKE "${schema}"."${productionRelationId}" INCLUDING ALL)`
+      `CREATE TABLE IF NOT EXISTS "${schema}"."${twinRelationId}" (LIKE "${schema}"."${productionRelationId}" INCLUDING ALL)`
     );
 
     if (!isSQLModeDisabled()) {
-      await transferTableOwnershipToTenant(tjdbQueryRunner, schema, developmentRelationId, `user_${organizationId}`);
+      await transferTableOwnershipToTenant(tjdbQueryRunner, schema, twinRelationId, `user_${organizationId}`);
     }
 
     // 6. LIKE INCLUDING ALL copies serial columns' DEFAULT verbatim - still pointing at the
@@ -493,7 +601,7 @@ export class TooljetDbEnvironmentAssignmentService {
       tjdbQueryRunner,
       schema,
       productionRelationId,
-      developmentRelationId,
+      twinRelationId,
       columnNames,
       organizationId
     );
@@ -512,11 +620,11 @@ export class TooljetDbEnvironmentAssignmentService {
         `INSERT INTO internal_table_migration_applications (migration_id, relation_id, applied_at)
          VALUES ($1, $2, now())
          ON CONFLICT (migration_id, relation_id) DO NOTHING`,
-        [createMigration.id, developmentRelationId]
+        [createMigration.id, twinRelationId]
       );
     }
 
-    return { productionRelationId, developmentRelationId };
+    return twinRelationId;
   }
 
   private async rewriteTwinSerialDefaults(
