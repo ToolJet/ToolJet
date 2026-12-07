@@ -22,7 +22,7 @@ Comment threads that builders pin to an app in the Visual or React Builder, and 
 | `ability/` | Edit access to the app grants every feature; view access grants `LIST_THREADS` and `GET_THREAD` |
 | `constants/features.ts` | Every feature: `LICENSE_FIELD.VALID`, `shouldNotSkipPublicApp: true` |
 
-Routes: `apps/:id/comment-threads` (list, create) use `ValidAppGuard`; `comment-threads/:threadId[...]` and `comments/:commentId` use `ValidateCommentThreadGuard`.
+Routes: `apps/:id/comment-threads` (list, create) and `apps/:id/comment-people` (mention search: active members who can view the app, editors only) use `ValidAppGuard`; `comment-threads/:threadId[...]` and `comments/:commentId` use `ValidateCommentThreadGuard`.
 
 ## Edition split
 
@@ -41,7 +41,7 @@ Routes: `apps/:id/comment-threads` (list, create) use `ValidAppGuard`; `comment-
 ## Notifications (EE `comments/notifier.ts`)
 
 - After the change commits, never failing it: mentioned users get an in-app notification and an email; on a reply, the thread's creator and earlier commenters get an in-app notification only. Never the actor; an edit tells only the mentions it adds.
-- Only people who can at least view the app hear (`commentAccess`, shared with the ability). `userType` must reach the ability service, or super admins are missed.
+- Only people who can at least view the app hear, and only they are offered for a mention (`CommentAccess` in EE `comments/access.ts`, on `commentAccess` shared with the ability). `userType` must reach the ability service, or super admins are missed.
 - Link: `/<workspace slug>/apps/<app slug>?thread=<id>`; `metadata.source` is `comments`. Email: `SEND_COMMENT_MENTION_EMAIL`, template `src/mails/comment_mention.hbs`.
 - Mention tokens in a body are `@[Name](userId)` (as in version reviews); notifications show them as `@Name`. The `mentions` array, not the body, decides who is told.
 
