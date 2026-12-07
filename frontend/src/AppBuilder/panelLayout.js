@@ -10,6 +10,7 @@ export const SIDEBAR_ITEMS = {
   libraries: { name: 'Libraries', label: 'Libraries', cy: 'libraries' },
   search: { name: 'Code search', label: 'Search', cy: 'code-search' },
   dependencies: { name: 'Dependencies', label: 'Deps', cy: 'dependencies' },
+  comments: { name: 'Comments', label: 'Comments', cy: 'comments' },
   apphistory: { name: 'App history', label: 'History', cy: 'app-history' },
   security: { name: 'Security', label: 'Security', cy: 'security' },
   access: { name: 'Access', label: 'Access', cy: 'access' },
@@ -158,8 +159,9 @@ export const getPageSettingsSections = (surface) => [
   { id: 'styles', sections: ['page-styles'] },
 ];
 
-// Pages and the AI chat scroll their own content; every other panel scrolls as a whole.
-export const getLeftPanelOverflow = (panel) => (panel === 'pages' || panel === 'tooljetai' ? 'hidden' : 'auto');
+// Pages, the AI chat and comments (its reply box stays pinned) scroll their own content; every other panel scrolls
+// as a whole.
+export const getLeftPanelOverflow = (panel) => (['pages', 'tooljetai', 'comments'].includes(panel) ? 'hidden' : 'auto');
 
 // Every rail item, the AI chat included, shares the one left slot. The panel stays mounted while it
 // animates closed and unmounts once the selection clears.
