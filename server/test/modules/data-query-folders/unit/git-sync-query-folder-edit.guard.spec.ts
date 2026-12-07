@@ -6,7 +6,7 @@
  */
 jest.mock('@helpers/database.helper', () => ({ dbTransactionWrap: jest.fn() }));
 
-import { ExecutionContext, ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { dbTransactionWrap } from '@helpers/database.helper';
 import { AppVersion, AppVersionStatus } from '@entities/app_version.entity';
 import { DataQueryFolder } from '@entities/data_query_folder.entity';
@@ -16,6 +16,7 @@ import { GitSyncQueryFolderEditGuard } from '@modules/data-query-folders/guards/
 const DEFAULT_BRANCH = 'branch-default';
 const FEATURE_BRANCH = 'branch-feature';
 const LOCKED_MESSAGE = 'This query is synced with git on the default branch. Create a feature branch to make changes.';
+const SAVED_MESSAGE = 'Cannot edit a saved version. Create a new version to make changes.';
 
 type Version = { id: string; branchId: string; status: AppVersionStatus; isSynced: boolean };
 type Request = { user?: { organizationId: string }; params?: Record<string, unknown>; body?: unknown };
@@ -24,6 +25,12 @@ const lockedDraft: Version = {
   id: 'ver-locked',
   branchId: DEFAULT_BRANCH,
   status: AppVersionStatus.DRAFT,
+  isSynced: true,
+};
+const savedVersion: Version = {
+  id: 'ver-saved',
+  branchId: DEFAULT_BRANCH,
+  status: AppVersionStatus.PUBLISHED,
   isSynced: true,
 };
 const featureDraft: Version = {
@@ -51,9 +58,9 @@ describe('GitSyncQueryFolderEditGuard', () => {
     } as unknown as ExecutionContext);
 
   beforeEach(() => {
-    versions = [lockedDraft, featureDraft];
-    folders = { 'folder-locked': lockedDraft.id, 'folder-feature': featureDraft.id };
-    queries = { 'query-locked': lockedDraft.id, 'query-feature': featureDraft.id };
+    versions = [lockedDraft, featureDraft, savedVersion];
+    folders = { 'folder-locked': lockedDraft.id, 'folder-feature': featureDraft.id, 'folder-saved': savedVersion.id };
+    queries = { 'query-locked': lockedDraft.id, 'query-feature': featureDraft.id, 'query-saved': savedVersion.id };
     gitDetails = { isEnabled: true, isMultiBranchingEnabled: true };
 
     const ownerOf =
@@ -99,6 +106,26 @@ describe('GitSyncQueryFolderEditGuard', () => {
       versions = [{ ...lockedDraft, isSynced: false }];
 
       await expect(run({ params: { id: 'folder-locked' } })).resolves.toBe(true);
+    });
+  });
+
+  describe('on a saved version', () => {
+    it.each<[string, Request]>([
+      ['create', { body: { name: 'Orders', appVersionId: savedVersion.id } }],
+      ['rename or delete', { params: { id: 'folder-saved' }, body: { name: 'Renamed' } }],
+      ['reorder', { body: { childId: 'query-saved', childType: 'query', newIndex: 0 } }],
+      ['batch reorder', { body: { items: [{ childId: 'folder-saved', childType: 'folder', index: 0 }] } }],
+    ])('should refuse a %s as a saved-version edit', async (_, request) => {
+      await expect(run(request)).rejects.toThrow(new BadRequestException(SAVED_MESSAGE));
+    });
+
+    it('should refuse it with git sync off, and on a feature branch', async () => {
+      gitDetails.isEnabled = false;
+      await expect(run({ params: { id: 'folder-saved' } })).rejects.toThrow(new BadRequestException(SAVED_MESSAGE));
+
+      gitDetails.isEnabled = true;
+      versions = [{ ...savedVersion, branchId: FEATURE_BRANCH }];
+      await expect(run({ params: { id: 'folder-saved' } })).rejects.toThrow(new BadRequestException(SAVED_MESSAGE));
     });
   });
 
