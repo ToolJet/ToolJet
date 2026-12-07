@@ -12,9 +12,10 @@ import { App } from './app.entity';
 import { User } from './user.entity';
 import { Organization } from './organization.entity';
 import { AppComment } from './app_comment.entity';
+import { ANCHOR_TYPES, THREAD_STATUSES } from '@modules/comments/constants';
 
-export type CommentAnchorType = 'component' | 'code' | 'canvas';
-export type CommentThreadStatus = 'open' | 'resolved';
+export type CommentAnchorType = (typeof ANCHOR_TYPES)[number];
+export type CommentThreadStatus = (typeof THREAD_STATUSES)[number];
 
 /**
  * Code-mode anchors, tried in this order when the pin is drawn. `source` exists only when the editor had a dev
