@@ -22,7 +22,8 @@ export type CommentThreadStatus = (typeof THREAD_STATUSES)[number];
  * build loaded; `selector` is always built and is the only anchor released apps can use.
  */
 export interface CodeCommentAnchors {
-  source?: { file: string; line: number; col: number; tag: string };
+  /** The JSX call site, and which of the elements it rendered (list rows). */
+  source?: { file: string; line: number; col: number; tag: string; index: number };
   selector: string;
 }
 
@@ -54,7 +55,7 @@ export class AppCommentThread {
   @Column({ name: 'anchors', type: 'jsonb', nullable: true })
   anchors: CodeCommentAnchors | null;
 
-  /** Which match, when an anchor matches several elements (list rows). */
+  /** Which of the selector's matches (React Builder) when it matches several elements (list rows). */
   @Column({ name: 'anchor_index', type: 'integer', default: 0 })
   anchorIndex: number;
 
