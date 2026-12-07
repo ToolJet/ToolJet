@@ -36,6 +36,7 @@ Routes: `apps/:id/comment-threads` (list, create) use `ValidAppGuard`; `comment-
 - Only the author edits a comment (admins included). The author or a workspace admin deletes a comment; the creator or a workspace admin deletes a thread.
 - Mentions must be active members of the workspace (400 otherwise).
 - Only the anchor fields of the anchor's type are stored (`anchorColumns`): `anchorRef` for `component`, `anchors` and `route` for `code`.
+- A component anchor is sent as `componentId` (any version of the app); the thread stores the component's co_relation_id as `anchorRef`, assigning one first if the component has none (`assignMissingComponentCoRelationIds`). A component outside the app is a 400.
 
 ## Notifications (EE `comments/notifier.ts`)
 

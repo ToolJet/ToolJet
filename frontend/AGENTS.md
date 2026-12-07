@@ -174,6 +174,8 @@ In a branching-enabled Git Sync workspace, the configured default branch disable
 
 - The Variables panel's basic CodeHinter uses `onInputChange` to keep the initial-value draft current for previews, fx toggles and saving. The basic editor's `onChange` runs on blur; do not save the same variable through both callbacks, which duplicates saves and undo entries. Blank initial input deliberately means an empty string; preserve explicit `0`, `false`, `null` and expressions through the variable-definition parser.
 
+- Comments (EE): `ee/modules/Appbuilder/slices/commentsSlice.js` owns comment threads of the open app (`state.comments`; CE gets an empty slice). The server is the source of truth: after a change the slice reloads what it affects and writes `{ appId, threadId }` to the shared Yjs map's `comments` key; other editors reload on it. Each shared-map key has its own handler (`RealTimeEditor/sharedChanges.js`), so a new kind of message must take a new key, never reuse `updates`. Spec: `ee/modules/Appbuilder/slices/__tests__/integration/commentThreads.spec.js`.
+
 - AppBuilder store: `AppBuilder/_stores/store.js` (30+ slices), all namespaced by `moduleId` (default `'canvas'`)
 - Global stores (`appDataStore`, `currentStateStore`, `dataQueriesStore`, `resolverStore`) should not be used from AppBuilder code unless truly unavoidable — prefer the AppBuilder store
 

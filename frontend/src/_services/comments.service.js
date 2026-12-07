@@ -1,60 +1,63 @@
-import HttpClient from '@/_helpers/http-client';
+import config from 'config';
+import { authHeader, handleResponse } from '@/_helpers';
 
-// TODO: antipattern to initialize a new instance @ every service
-// TODO: use singleton pattern and move it to a static variable on page load
-// Constructed on first use, not at module load. These service modules are reachable from
-// http-client's own import chain (http-client -> authentication.service -> '@/_helpers' -> ...
-// -> the '@/_services' barrel), so a module-scope `new HttpClient()` can run while http-client
-// is still initialising and has not exported the class yet.
-let httpClient;
-const getAdapter = () => (httpClient ??= new HttpClient());
-
-function getThreads(appId, appVersionsId) {
-  return getAdapter().get(`/threads/${appId}/all?appVersionsId=${appVersionsId}`);
-}
-
-function createThread(data) {
-  return getAdapter().post(`/threads`, data);
-}
-
-function updateThread(threadId, data) {
-  return getAdapter().patch(`/threads/${threadId}`, data);
-}
-
-function deleteThread(threadId) {
-  return getAdapter().delete(`/threads/${threadId}`);
-}
-
-function getComments(threadId, appVersionsId) {
-  return getAdapter().get(`/comments/${threadId}/all?appVersionsId=${appVersionsId}`);
-}
-
-function createComment(data) {
-  return getAdapter().post(`/comments`, data);
-}
-
-function updateComment(commentId, data) {
-  return getAdapter().patch(`/comments/${commentId}`, data);
-}
-
-function deleteComment(commentId) {
-  return getAdapter().delete(`/comments/${commentId}`);
-}
-
-function getNotifications(appId, isResolved, appVersionsId, pageId) {
-  return getAdapter().get(
-    `/comments/${appId}/notifications?isResolved=${isResolved}&appVersionsId=${appVersionsId}&pageId=${pageId}`
-  );
-}
-
+/**
+ * Comment threads pinned to an app being built, and their comments (EE; CE answers 501).
+ * Create a thread with `{ anchor, comment }`: anchor `{ anchorType, componentId, anchors, anchorIndex, offsetX,
+ * offsetY, pageCoRelationId, route }`, comment `{ body, mentions }`.
+ */
 export const commentsService = {
-  getThreads,
+  listThreads,
   createThread,
-  updateThread,
+  getThread,
+  updateThreadStatus,
+  updateThreadAnchor,
   deleteThread,
-  getComments,
   createComment,
   updateComment,
   deleteComment,
-  getNotifications,
 };
+
+const request = (method, path, body) =>
+  fetch(`${config.apiUrl}${path}`, {
+    method,
+    headers: authHeader(),
+    credentials: 'include',
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  }).then(handleResponse);
+
+function listThreads(appId, status) {
+  return request('GET', `/apps/${appId}/comment-threads${status ? `?status=${status}` : ''}`);
+}
+
+function createThread(appId, anchor, comment) {
+  return request('POST', `/apps/${appId}/comment-threads`, { anchor, comment });
+}
+
+function getThread(threadId) {
+  return request('GET', `/comment-threads/${threadId}`);
+}
+
+function updateThreadStatus(threadId, status) {
+  return request('PATCH', `/comment-threads/${threadId}/status`, { status });
+}
+
+function updateThreadAnchor(threadId, anchor) {
+  return request('PATCH', `/comment-threads/${threadId}/anchor`, anchor);
+}
+
+function deleteThread(threadId) {
+  return request('DELETE', `/comment-threads/${threadId}`);
+}
+
+function createComment(threadId, comment) {
+  return request('POST', `/comment-threads/${threadId}/comments`, comment);
+}
+
+function updateComment(commentId, comment) {
+  return request('PATCH', `/comments/${commentId}`, comment);
+}
+
+function deleteComment(commentId) {
+  return request('DELETE', `/comments/${commentId}`);
+}
