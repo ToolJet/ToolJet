@@ -14,6 +14,7 @@ export enum MODULES {
   QUERY_LIBRARY = 'QueryLibrary',
   THREAD = 'Thread',
   COMMENT = 'Comment',
+  APP_COMMENTS = 'AppComments',
   FOLDER = 'Folder',
   ORGANIZATION_VARIABLE = 'OrgEnvironmentVariable',
   ORGANIZATION_CONSTANT = 'OrganizationConstant',

@@ -76,18 +76,6 @@ export enum ORGANIZATION_RESOURCE_ACTIONS {
   UPDATE_USERS = 'updateUser',
   CONFIGURE_GIT_SYNC = 'ConfigureGitSync',
 }
-export enum COMMENT_RESOURCE_ACTION {
-  CREATE = 'create',
-  UPDATE = 'update',
-  DELETE = 'delete',
-  READ = 'read',
-}
-export enum THREAD_RESOURCE_ACTION {
-  CREATE = 'create',
-  UPDATE = 'update',
-  DELETE = 'delete',
-  READ = 'read',
-}
 
 export enum PLUGIN_RESOURCE_ACTION {
   INSTALL = 'install',
