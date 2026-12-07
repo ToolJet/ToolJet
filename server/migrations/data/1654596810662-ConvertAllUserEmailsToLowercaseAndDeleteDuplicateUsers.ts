@@ -1,11 +1,11 @@
-import { User } from '@entities/user.entity';
-import { GroupPermission } from '@entities/group_permission.entity';
+import { User } from '@entities/user.entity'; // migration-import-allowed: pre-cutoff migration; its entity reads predate the rule
+import { GroupPermission } from '@entities/group_permission.entity'; // migration-import-allowed: pre-cutoff migration; its entity reads predate the rule
 import { EntityManager, MigrationInterface, QueryRunner, TableColumn, TableUnique } from 'typeorm';
-import { UserGroupPermission } from '@entities/user_group_permission.entity';
-import { OrganizationUser } from '@entities/organization_user.entity';
-import { App } from '@entities/app.entity';
-import { AppUser } from '@entities/app_user.entity';
-import { AuditLog } from '@entities/audit_log.entity';
+import { UserGroupPermission } from '@entities/user_group_permission.entity'; // migration-import-allowed: pre-cutoff migration; its entity reads predate the rule
+import { OrganizationUser } from '@entities/organization_user.entity'; // migration-import-allowed: pre-cutoff migration; its entity reads predate the rule
+import { App } from '@entities/app.entity'; // migration-import-allowed: pre-cutoff migration; its entity reads predate the rule
+import { AppUser } from '@entities/app_user.entity'; // migration-import-allowed: pre-cutoff migration; its entity reads predate the rule
+import { AuditLog } from '@entities/audit_log.entity'; // migration-import-allowed: pre-cutoff migration; its entity reads predate the rule
 
 export class ConvertAllUserEmailsToLowercaseAndDeleteDuplicateUsers1654596810662 implements MigrationInterface {
   public async up(queryRunner: QueryRunner): Promise<void> {
