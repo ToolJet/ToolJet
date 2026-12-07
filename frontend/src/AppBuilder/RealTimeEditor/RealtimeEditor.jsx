@@ -10,6 +10,7 @@ const Y = require('yjs');
 const psl = require('psl');
 const { WebsocketProvider } = require('y-websocket');
 import { shallow } from 'zustand/shallow';
+import { observeSharedChanges } from './sharedChanges';
 
 const ydoc = new Y.Doc();
 
@@ -48,11 +49,10 @@ export const RealtimeEditor = (props) => {
       const ymap = ydoc.getMap('updates');
       setYMap(ymap);
 
-      ymap.observeDeep((event, transaction) => {
-        const update = ymap.get('updates');
-        if (transaction.local != true) {
-          processUpdate(update);
-        }
+      observeSharedChanges(ymap, {
+        onUpdates: processUpdate,
+        // EE only: CE has no comments slice.
+        onComments: (signal) => useStore.getState().comments?.onRemoteChange?.(signal),
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
