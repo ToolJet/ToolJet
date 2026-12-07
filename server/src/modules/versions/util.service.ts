@@ -1,7 +1,7 @@
 import { AppVersion } from '@entities/app_version.entity';
 import { VersionRepository } from './repository';
 import { AppVersionUpdateDto } from '@dto/app-version-update.dto';
-import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { IVersionUtilService } from './interfaces/IUtilService';
 import { dbTransactionWrap } from '@helpers/database.helper';
 import { EntityManager } from 'typeorm';
@@ -99,13 +99,25 @@ export class VersionUtilService implements IVersionUtilService {
 
   async deleteVersion(app: App, user: User, manager?: EntityManager): Promise<void> {
     return await dbTransactionWrap(async (manager: EntityManager) => {
-      const numVersions = await this.versionRepository.getCount(app.id);
+      // Lock the app row and re-read it so a concurrent release is seen before deleting
+      const lockedApp = await manager
+        .createQueryBuilder(App, 'app')
+        .select(['app.id', 'app.currentVersionId'])
+        .where('app.id = :id', { id: app.id })
+        .setLock('pessimistic_write')
+        .getOne();
+
+      if (!lockedApp) {
+        throw new NotFoundException('App not found');
+      }
+
+      const numVersions = await manager.count(AppVersion, { where: { appId: app.id } });
 
       if (numVersions <= 1) {
         throw new ForbiddenException('Cannot delete only version of app');
       }
 
-      if (app.currentVersionId === app.appVersions[0].id) {
+      if (lockedApp.currentVersionId === app.appVersions[0].id) {
         throw new BadRequestException('You cannot delete a released version');
       }
 
@@ -117,7 +129,19 @@ export class VersionUtilService implements IVersionUtilService {
   }
   async deleteVersionGit(app: App, version: AppVersion, manager?: EntityManager): Promise<void> {
     return await dbTransactionWrap(async (manager: EntityManager) => {
-      if (app.currentVersionId && app.currentVersionId === app.appVersions[0].id) {
+      // Lock the app row and re-read it so a concurrent release is seen before deleting
+      const lockedApp = await manager
+        .createQueryBuilder(App, 'app')
+        .select(['app.id', 'app.currentVersionId'])
+        .where('app.id = :id', { id: app.id })
+        .setLock('pessimistic_write')
+        .getOne();
+
+      if (!lockedApp) {
+        throw new NotFoundException('App not found');
+      }
+
+      if (lockedApp.currentVersionId && lockedApp.currentVersionId === app.appVersions[0].id) {
         throw new BadRequestException('You cannot delete a released version');
       }
       await this.versionRepository.deleteById(version.id, manager);
