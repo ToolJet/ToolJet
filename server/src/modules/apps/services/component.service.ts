@@ -472,6 +472,8 @@ export class ComponentsService implements IComponentsService {
     // Removed manager, it's not used here anymore for DB ops
     const { id, name, properties, styles, generalStyles, validation, parent, displayPreferences, general } =
       componentData;
+    // The component's identity across versions: comment pins anchor on it. Null until assigned (see co_relation_id.helper).
+    const co_relation_id = componentData.co_relation_id ?? null;
 
     const layouts: Record<
       string,
@@ -525,6 +527,7 @@ export class ComponentsService implements IComponentsService {
             others: displayPreferences,
           },
           parent,
+          co_relation_id,
         },
         layouts: {
           ...layouts,
@@ -1075,7 +1078,8 @@ export class ComponentsService implements IComponentsService {
             component = { ...component, parent: moduleContainerId };
           }
         }
-        await manager.update(Component, componentId, component);
+        // co_relation_id is the server's: the editor holds it to anchor comments, but a save never changes it.
+        await manager.update(Component, componentId, _.omit(component, 'co_relation_id'));
       }
     }
   }
