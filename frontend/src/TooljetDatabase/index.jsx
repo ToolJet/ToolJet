@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import TooljetDatabasePage from './TooljetDatabasePage';
 import { useTableRows, useInvalidateTableRows } from './rows/useTableRows';
 import { isTableMissingFromEnvironment } from './constants';
@@ -78,59 +78,41 @@ const TooljetDatabase = () => {
     return columnConfig[property];
   };
 
-  const value = useMemo(
-    () => ({
-      canEditTjdb,
-      canEditSchema,
-      organizationId,
-      setOrganizationId,
-      tables,
-      setTables,
-      tablesLoaded,
-      setTablesLoaded,
-      tablesLimitReached,
-      columns,
-      setColumns,
-      selectedTable,
-      setSelectedTable,
-      openTabIds,
-      openTable,
-      closeTab,
-      closeOtherTabs,
-      closeAllTabs,
-      applyTables,
-      selectedTableData,
-      totalRecords,
-      rowsLoading,
-      rowsRefetching,
-      handleRefetchQuery,
-      loadingState,
-      setLoadingState,
-      foreignKeys,
-      setForeignKeys,
-      configurations,
-      setConfigurations,
-      getConfigurationProperty,
-    }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [
-      organizationId,
-      tables,
-      tablesLoaded,
-      tablesLimitReached,
-      columns,
-      selectedTable,
-      openTabIds,
-      selectedTableData,
-      totalRecords,
-      rowsLoading,
-      rowsRefetching,
-      loadingState,
-      foreignKeys,
-      configurations,
-      canEditSchema,
-    ]
-  );
+  // Not memoized: the value carries closures that are new every render, and a dependency list that
+  // leaves a field out hands consumers a stale copy of it.
+  const value = {
+    canEditTjdb,
+    canEditSchema,
+    organizationId,
+    setOrganizationId,
+    tables,
+    setTables,
+    tablesLoaded,
+    setTablesLoaded,
+    tablesLimitReached,
+    columns,
+    setColumns,
+    selectedTable,
+    setSelectedTable,
+    openTabIds,
+    openTable,
+    closeTab,
+    closeOtherTabs,
+    closeAllTabs,
+    applyTables,
+    selectedTableData,
+    totalRecords,
+    rowsLoading,
+    rowsRefetching,
+    handleRefetchQuery,
+    loadingState,
+    setLoadingState,
+    foreignKeys,
+    setForeignKeys,
+    configurations,
+    setConfigurations,
+    getConfigurationProperty,
+  };
 
   useEffect(() => {
     loadEnvironments(urlEnvironmentId);

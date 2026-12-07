@@ -147,7 +147,7 @@ const CreateDraftVersionModal = ({ showCreateAppVersion, setShowCreateAppVersion
     setCreateError(null);
 
     const draftName = useGitDraftName ? defaultBranch : versionName.trim();
-    const draftDescription = useGitDraftName ? 'Latest commit to main will appear here' : '';
+    const draftDescription = useGitDraftName ? `Latest commit to ${defaultBranch} will appear here` : '';
 
     //TODO: pass environmentId to the func
     createNewVersionAction(

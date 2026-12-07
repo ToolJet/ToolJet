@@ -212,6 +212,7 @@ export {
   PopoverDescription,
   PopoverTrigger,
 } from './Popover/Popover';
+export { Calendar } from './Calendar/Calendar';
 export { SearchInput } from './SearchInput/SearchInput';
 export { Tag, tagVariants } from './Tag/Tag';
 export { LinkButton, linkButtonVariants } from './LinkButton/LinkButton';
