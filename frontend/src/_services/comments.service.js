@@ -16,6 +16,7 @@ export const commentsService = {
   createComment,
   updateComment,
   deleteComment,
+  people,
 };
 
 const request = (method, path, body) =>
@@ -60,4 +61,9 @@ function updateComment(commentId, comment) {
 
 function deleteComment(commentId) {
   return request('DELETE', `/comments/${commentId}`);
+}
+
+/** Workspace members the caller can mention in a comment on this app, matching `q`: `{ people: [{ id, name, email }] }`. */
+function people(appId, q = '') {
+  return request('GET', `/apps/${appId}/comment-people${q ? `?q=${encodeURIComponent(q)}` : ''}`);
 }

@@ -30,10 +30,12 @@ import { ValidateCommentThreadGuard } from './guards/validate-comment-thread.gua
 import { CommentsService } from './service';
 import {
   CommentBodyDto,
+  CommentPeopleResponseDto,
   CommentResponseDto,
   CreateThreadDto,
   DeleteCommentResponseDto,
   ListThreadsQueryDto,
+  PeopleQueryDto,
   ThreadAnchorDto,
   ThreadDetailResponseDto,
   ThreadListResponseDto,
@@ -71,6 +73,14 @@ export class CommentsController {
     @Body() dto: CreateThreadDto
   ): Promise<ThreadDetailResponseDto> {
     return plainToInstance(ThreadDetailResponseDto, await this.commentsService.createThread(app, user, dto));
+  }
+
+  /** People the caller can mention in a comment on this app. */
+  @Get('apps/:id/comment-people')
+  @InitFeature(FEATURE_KEY.LIST_PEOPLE)
+  @UseGuards(ValidAppGuard, FeatureAbilityGuard)
+  async listPeople(@AppDecorator() app: App, @Query() query: PeopleQueryDto): Promise<CommentPeopleResponseDto> {
+    return plainToInstance(CommentPeopleResponseDto, await this.commentsService.listPeople(app, query));
   }
 
   @Get('comment-threads/:threadId')

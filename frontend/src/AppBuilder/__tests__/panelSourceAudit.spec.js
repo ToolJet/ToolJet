@@ -15,12 +15,14 @@ const PANEL_ROOTS = [
   'ee/modules/AiBuilder',
   'ee/modules/AppHistory',
   'ee/modules/AppLibraries',
+  'ee/modules/Comments',
 ];
 const RAIL_FILES = [
   'src/AppBuilder/LeftSidebar/LeftSidebar.jsx',
   'ee/modules/AiBuilder/components/Sidebar/AiSidebarItem.jsx',
   'ee/modules/AppHistory/components/AppHistoryIcon.jsx',
   'ee/modules/AppLibraries/components/AppLibrariesIcon.jsx',
+  'ee/modules/Comments/components/CommentsIcon.jsx',
 ];
 
 function files(roots, extensions = /\.(jsx?|tsx?|scss)$/) {
