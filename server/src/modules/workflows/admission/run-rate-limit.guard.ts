@@ -94,7 +94,7 @@ export class RunRateLimitGuard implements CanActivate {
     workflowMetrics.admissionRefused('rate_limit');
     http.getResponse().setHeader('Retry-After', String(retryAfterSeconds));
     throw new HttpException(
-      `Too many workflow runs. Try again in ${retryAfterSeconds} seconds.`,
+      `Too many ${entry === 'build' ? 'package rebuilds' : 'workflow runs'}. Try again in ${retryAfterSeconds} seconds.`,
       HttpStatus.TOO_MANY_REQUESTS
     );
   }
