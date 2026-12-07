@@ -54,6 +54,8 @@ export interface StorageEnvironmentConnectionView {
   forcePathStyle: boolean;
   /** Public links recorded for this environment: what a change of its bucket, folder or sharing would end. */
   publicFiles: number;
+  /** When this environment's connection was last saved, which is when it last passed the test (ISO). */
+  savedAt: string | null;
 }
 
 /** One saved connection, tested as setup tests it. `message` says which step failed. */
@@ -87,6 +89,8 @@ export interface StorageFileView {
   updatedAt: string;
   isPublic: boolean;
   publicUrl?: string;
+  /** When the file was made public (ISO). Only on public files. */
+  publicSince?: string;
 }
 
 export interface StorageFolderView {
