@@ -10,6 +10,12 @@ export enum FEATURE_KEY {
   DELETE_COMMENT = 'delete_comment',
 }
 
+export const ANCHOR_TYPES = ['component', 'code', 'canvas'] as const;
+export const THREAD_STATUSES = ['open', 'resolved'] as const;
+
+export const COMMENT_BODY_MAX_LENGTH = 10000;
+export const MENTIONS_MAX = 50;
+
 /** What users with view access to the app may do: read threads, nothing else. */
 export const READ_FEATURES = [FEATURE_KEY.LIST_THREADS, FEATURE_KEY.GET_THREAD];
 

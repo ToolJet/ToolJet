@@ -1,6 +1,6 @@
 # comments module
 
-Comment threads that builders pin to an app in the Visual or React Builder, and their replies (glossary: Comment Thread, Comment, Anchor, Detached thread). Enterprise feature; CE serves 501.
+Comment threads that builders pin to an app in the Visual or React Builder, and their replies (glossary: Comment Thread, Comment, Anchor, Detached thread). Enterprise feature; the CE service answers 501.
 
 ## Domain terms
 
@@ -13,9 +13,11 @@ Comment threads that builders pin to an app in the Visual or React Builder, and 
 
 | File | Role |
 |---|---|
-| `module.ts` | Registers the CE controller (switches to edition paths when the EE controller lands) |
-| `controller.ts` | CE stubs: every route throws `NotImplementedException` (501) |
-| `repository.ts` | `findThreadAppId` / `findCommentAppId`: workspace-scoped lookups for the guard |
+| `module.ts` | Loads the controller and service per edition (`getProviders`) |
+| `controller.ts` | Every route, its guards and DTOs; serializes through the response DTOs |
+| `service.ts` | The contract; CE methods throw `NotImplementedException` (501) |
+| `dto/index.ts` | Requests: `CreateThreadDto` = `{ anchor: ThreadAnchorDto, comment: CommentBodyDto }`. Responses: thread, thread detail (with `comments`), thread summary (`firstComment`, `commentCount`, `lastActivityAt`), comment |
+| `repository.ts` | Workspace-scoped lookups for the guard, and the reads (users joined with id and name only) |
 | `guards/validate-comment-thread.guard.ts` | `:threadId` / `:commentId` routes: sets the thread's app as `tj_resource_id` |
 | `ability/` | Edit access to the app grants every feature; view access grants `LIST_THREADS` and `GET_THREAD` |
 | `constants/features.ts` | Every feature: `LICENSE_FIELD.VALID`, `shouldNotSkipPublicApp: true` |
@@ -24,14 +26,23 @@ Routes: `apps/:id/comment-threads` (list, create) use `ValidAppGuard`; `comment-
 
 ## Edition split
 
-- EE implementation: `server/ee/comments/` (controller, service, DTOs).
+- EE implementation: `server/ee/comments/` — the controller only swaps in the EE service; the service holds the rules below.
 - Gated by any valid licence (`LICENSE_FIELD.VALID`), not a dedicated licence term.
+
+## Business rules (EE service)
+
+- A thread is created with its first comment, in one transaction; deleting a thread's last comment deletes the thread. So every thread has at least one comment.
+- A reply on a resolved thread reopens it. Any editor may resolve, reopen or re-attach a thread.
+- Only the author edits a comment (admins included). The author or a workspace admin deletes a comment; the creator or a workspace admin deletes a thread.
+- Mentions must be active members of the workspace (400 otherwise).
+- Only the anchor fields of the anchor's type are stored (`anchorColumns`): `anchorRef` for `component`, `anchors` and `route` for `code`.
 
 ## Invariants & gotchas
 
 - A thread or comment of another workspace must be "not found": the repository lookups filter by `organization_id`, the guard never trusts the id alone. Covered by `test/modules/comments/e2e/repository.spec.ts`.
 - `shouldNotSkipPublicApp` must stay on every feature: without it `AbilityGuard` skips permission checks on public apps.
-- Author-only rules (editing or deleting someone else's comment) are not expressible in the ability; the service enforces them.
+- Author-only rules are not expressible in the ability: the controller passes `canModerate` (workspace admin or super admin) and the service decides.
+- Use query builders for reads that join users: `findOne` with a partial relation `select` plus relation `order` makes TypeORM build a broken DISTINCT query.
 - Personal access tokens cannot reach comments (`PAT_UNASSIGNED_MODULES`).
 - Comments are collaboration data, not app data: import/export, clone and git sync never carry them.
 - Migrations: `CreateAppCommentThreads1796620507000` (tables), `AddAppCommentForeignKeys1796620507001` (keys to `organizations`, `apps`, `users`), `DropLegacyCommentTables1796620507002` (the removed x/y `threads`/`comments`/`comment_users` tables).
@@ -39,4 +50,4 @@ Routes: `apps/:id/comment-threads` (list, create) use `ValidAppGuard`; `comment-
 ## Related modules
 
 - `apps` — `ValidAppGuard` and the app permission shape the ability reads.
-- `notifications`, `email` — mentions and replies (to come).
+- `notifications`, `email` — notify mentioned users and thread participants (to come).
