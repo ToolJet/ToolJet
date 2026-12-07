@@ -33,6 +33,32 @@ export interface StorageEnvironmentConnectionInput {
   accessKeyId?: string;
   secretAccessKey?: string;
   forcePathStyle?: boolean;
+  /**
+   * Copy the key pair and endpoint from this data source's saved values for the same environment, on the server. The
+   * request's own key, secret, endpoint and URL style are then ignored; bucket, region and folder stay the request's.
+   */
+  fromDataSourceId?: string;
+}
+
+/** What one environment of a data source would give a Storage connection, or why it can't. Never the secret. */
+export type StorageConnectionSourceEnvironmentView =
+  | {
+      environmentId: string;
+      usable: true;
+      endpoint: string | null;
+      region: string | null;
+      bucket: string | null;
+      accessKeyId: string;
+      forcePathStyle: boolean;
+    }
+  | { environmentId: string; usable: false; reason: string };
+
+/** A data source of this workspace that a Storage connection can be filled from. */
+export interface StorageConnectionSourceView {
+  id: string;
+  name: string;
+  kind: string;
+  environments: StorageConnectionSourceEnvironmentView[];
 }
 
 export interface StorageConnectionInput {

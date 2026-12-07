@@ -20,6 +20,7 @@ describe('Storage on CE', () => {
       ['get', '/api/storage/settings'],
       ['patch', '/api/storage/settings'],
       ['get', '/api/storage/connection'],
+      ['get', '/api/storage/connection/sources'],
       ['put', '/api/storage/connection'],
       ['post', '/api/storage/connection/test'],
       ['get', '/api/storage/files'],

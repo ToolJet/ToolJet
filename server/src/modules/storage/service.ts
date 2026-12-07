@@ -1,6 +1,7 @@
 import { Injectable, NotImplementedException } from '@nestjs/common';
 import {
   StorageConnectionInput,
+  StorageConnectionSourceView,
   StorageConnectionTestResult,
   StorageConnectionView,
   StorageFileContent,
@@ -29,6 +30,10 @@ export class StorageService {
   }
 
   async getConnection(organizationId: string): Promise<StorageConnectionView> {
+    throw new NotImplementedException();
+  }
+
+  async listConnectionSources(organizationId: string): Promise<StorageConnectionSourceView[]> {
     throw new NotImplementedException();
   }
 

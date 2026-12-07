@@ -48,6 +48,12 @@ export class StorageController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @Get('connection/sources')
+  async listConnectionSources(@User() user): Promise<unknown> {
+    return this.storageService.listConnectionSources(user.organizationId);
+  }
+
+  @UseGuards(JwtAuthGuard)
   @Put('connection')
   async saveConnection(@User() user, @Body() body: StorageConnectionInput): Promise<unknown> {
     return this.storageService.saveConnection(user.organizationId, body);
