@@ -1,4 +1,5 @@
 /** @group working */
+import { ForbiddenException } from '@nestjs/common';
 import { PostgrestProxyService } from '@modules/tooljet-db/services/postgrest-proxy.service';
 
 jest.mock('express-http-proxy', () => () => jest.fn());
@@ -46,5 +47,46 @@ describe('PostgrestProxyService.proxy | read-only resolution', () => {
     await service.proxy(request(method), { set: jest.fn() }, jest.fn());
 
     expect(service.resolveAndRewrite).toHaveBeenCalledWith(expect.any(String), organizationId, environmentId, false);
+  });
+
+  describe('when the data is in a higher environment than the development twin it resolves to', () => {
+    const flaggedResolution = { url: `/${tableId}`, tableInfo: {}, dataAboveDevelopment: true };
+
+    it.each(['GET', 'POST'])('should flag a %s response and still proxy it', async (method) => {
+      const service = buildService();
+      service.resolveAndRewrite = jest.fn().mockResolvedValue(flaggedResolution);
+      const res = { set: jest.fn() };
+
+      await service.proxy(request(method), res, jest.fn());
+
+      expect(res.set).toHaveBeenCalledWith('X-TJDB-Notice', 'data-in-higher-environment');
+      expect(service.httpProxy).toHaveBeenCalled();
+    });
+
+    // perform() runs app queries (released apps, workflows): a lapsed workspace works on the twin like any
+    // other caller, so it must not throw.
+    it.each(['GET', 'POST', 'PATCH', 'DELETE'] as const)(
+      'should answer a %s app query from the twin instead of refusing',
+      async (method) => {
+        const service = buildService();
+        service.resolveAndRewrite = jest.fn().mockResolvedValue(flaggedResolution);
+
+        const outcome = await service
+          .perform(`/${tableId}`, method, { 'tj-workspace-id': organizationId }, {}, undefined)
+          .catch((error: unknown) => error);
+
+        // Past the resolver it tries a real PostgREST call, which may fail here; only the refusal is wrong.
+        expect(outcome).not.toBeInstanceOf(ForbiddenException);
+      }
+    );
+
+    it('should not flag an ordinary response', async () => {
+      const service = buildService();
+      const res = { set: jest.fn() };
+
+      await service.proxy(request('GET'), res, jest.fn());
+
+      expect(res.set).not.toHaveBeenCalledWith('X-TJDB-Notice', expect.anything());
+    });
   });
 });
