@@ -22,6 +22,7 @@ import { Container } from './Container';
 import { SuspenseCountProvider, SuspenseLoadingOverlay } from './SuspenseTracker';
 import { MobileLayout } from './MobileLayout';
 import { DesktopLayout } from './DesktopLayout';
+import { CommentsOverlay, CodeCommentsOverlay } from '@/AppBuilder/Comments';
 // Lazy load editor-only component to reduce viewer bundle size
 const AppCanvasBanner = lazy(() => import('@/AppBuilder/Header/AppCanvasBanner'));
 const EditorSelecto = React.lazy(() => import('./Selecto'));
@@ -379,6 +380,10 @@ export const AppCanvas = ({ appId, switchDarkMode, darkMode }) => {
                   )}
                 </HotkeyProvider>
               </div>
+              {currentMode === 'edit' &&
+                !isModuleMode &&
+                moduleId === 'canvas' &&
+                (isCodePage ? <CodeCommentsOverlay /> : <CommentsOverlay />)}
             </div>
           </div>
         </div>
