@@ -11,6 +11,7 @@ import {
 import { Reflector } from '@nestjs/core';
 import { RedisThrottlerStorage } from '@modules/rate-limit/redis-throttler-storage';
 import { RedisRateLimiter } from '@modules/rate-limit/redis-rate-limiter';
+import { RedisService } from '@modules/redis/service';
 import { resolveWorkflowLimits, WorkflowLimits } from '@modules/workflows/limits/workflow-limits';
 import {
   RateBucket,
@@ -37,9 +38,10 @@ interface RunRequest {
 }
 
 /*
- *   1. trigger payload size: the body becomes job data in Redis; previews exempt (large builder state);
- *   2. per-minute limits in Redis; Redis down: per-pod counting, except anonymous app triggers, which are refused;
- *   3. workspace and instance backlog (QueueDepthTracker).
+ *   1. Redis down: 503, except package builds;
+ *   2. trigger payload size: the body becomes job data in Redis; previews exempt (large builder state);
+ *   3. per-minute limits in Redis; a failed Redis call: per-pod counting, except anonymous app triggers, which are refused;
+ *   4. workspace and instance backlog (QueueDepthTracker).
  */
 @Injectable()
 export class RunRateLimitGuard implements CanActivate {
@@ -49,12 +51,19 @@ export class RunRateLimitGuard implements CanActivate {
     private readonly reflector: Reflector,
     private readonly storage: RedisThrottlerStorage,
     private readonly rateLimiter: RedisRateLimiter,
-    private readonly queueDepth: QueueDepthTracker
+    private readonly queueDepth: QueueDepthTracker,
+    private readonly redisService: RedisService
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const entry = this.reflector.get<RunEntry>(RUN_ENTRY_KEY, context.getHandler());
     if (!entry) return true;
+
+    // Runs queue in Redis: with it down, adding the job waits minutes on retries
+    if (entry !== 'build' && !this.redisReachable()) {
+      workflowMetrics.admissionRefused('redis_unavailable');
+      throw new ServiceUnavailableException('Workflow runs are unavailable right now. Try again later.');
+    }
 
     const http = context.switchToHttp();
     const request = http.getRequest<RunRequest>();
@@ -97,6 +106,11 @@ export class RunRateLimitGuard implements CanActivate {
       `Too many ${entry === 'build' ? 'package rebuilds' : 'workflow runs'}. Try again in ${retryAfterSeconds} seconds.`,
       HttpStatus.TOO_MANY_REQUESTS
     );
+  }
+
+  // ponytail: a silent network drop keeps 'ready' until the socket times out
+  private redisReachable(): boolean {
+    return !['reconnecting', 'close', 'end'].includes(this.redisService.getClient().status);
   }
 
   /** Seconds the bucket stays blocked (0 = allowed); per-pod counting if Redis is down. */
