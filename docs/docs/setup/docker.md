@@ -14,10 +14,6 @@ Follow the steps below to deploy ToolJet on a server using Docker Compose. ToolJ
 If you rather want to try out ToolJet on your local machine with Docker, you can follow the steps [here](/docs/setup/try-tooljet/).
 :::
 
-### Deploy on Weeny Cloud
-
-[Deploy ToolJet on Weeny Cloud](https://weeny.cloud/deploy/tooljet) to install ToolJet Community Edition with PostgreSQL, PostgREST, and Redis. Select an existing server with at least 4 GB of RAM and 20 GiB of disk. Open the private HTTPS address to create your first workspace and owner account.
-
 ### Installing Docker and Docker Compose
 
 Install docker and docker-compose on the server.
