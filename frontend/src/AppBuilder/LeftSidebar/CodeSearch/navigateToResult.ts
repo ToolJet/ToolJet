@@ -24,7 +24,7 @@ const FOCUS_TIMEOUT_MS = 1000;
 const LIBRARY_FIELDS = new Set(['preloadedScript', 'libraries']);
 
 // Resolves true once `isReady(state)` holds, or false after the timeout.
-const waitForStore = (isReady: (state: StoreState) => boolean, timeoutMs = WAIT_TIMEOUT_MS) =>
+export const waitForStore = (isReady: (state: StoreState) => boolean, timeoutMs = WAIT_TIMEOUT_MS) =>
   new Promise<boolean>((resolve) => {
     if (isReady(useStore.getState())) return resolve(true);
     const timer = setTimeout(() => {
@@ -42,7 +42,7 @@ const waitForStore = (isReady: (state: StoreState) => boolean, timeoutMs = WAIT_
 // switchPage starts an async switch and returns nothing. Wait for the page id to change, not for
 // `pageSwitchInProgress`: that flag clears only after the new page's exposed-value batch flushes,
 // which on-load queries can push past any sensible wait, and selection does not need it.
-const waitForPage = (pageId: string, moduleId: string) =>
+export const waitForPage = (pageId: string, moduleId: string) =>
   waitForStore((state) => state.modules[moduleId]?.currentPageId === pageId);
 
 const openRightSidebar = (tab: string) => {
@@ -52,7 +52,7 @@ const openRightSidebar = (tab: string) => {
 };
 
 const MODAL_TYPES = new Set(['Modal', 'ModalV2']);
-const nextFrame = () =>
+export const nextFrame = () =>
   new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 // Resolves after the event that started navigation has finished dispatching.
 const afterCurrentEvent = () => new Promise<void>((resolve) => setTimeout(resolve));
