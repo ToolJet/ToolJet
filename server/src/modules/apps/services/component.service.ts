@@ -183,10 +183,9 @@ export class ComponentsService implements IComponentsService {
       ? null
       : await this.beforeComponentCreate(componentIds, pageId, appVersionId, componentDiff);
 
-    const result = await dbTransactionWrap(async (manager: EntityManager) => {
-      await this.createComponentsAndLayouts(componentDiff, pageId, appVersionId, manager);
-      return {};
-    });
+    const result = await dbTransactionWrap(async (manager: EntityManager) => ({
+      coRelationIds: await this.createComponentsAndLayouts(componentDiff, pageId, appVersionId, manager),
+    }));
 
     const operationTimestamp = Date.now();
     if (!skipHistoryCapture) {
@@ -559,6 +558,7 @@ export class ComponentsService implements IComponentsService {
     const result = await dbTransactionWrap(async (manager: EntityManager) => {
       const results: {
         created?: number;
+        coRelationIds?: Record<string, string>;
         updated?: number;
         deleted?: number;
         layout?: number;
@@ -568,7 +568,7 @@ export class ComponentsService implements IComponentsService {
       // Handle create operation if present
       if (batchOperations.create) {
         const { diff, pageId } = batchOperations.create;
-        await this.createComponentsAndLayouts(diff, pageId, appVersionId, manager);
+        results.coRelationIds = await this.createComponentsAndLayouts(diff, pageId, appVersionId, manager);
         results.created = Object.keys(diff).length;
       }
 
@@ -804,12 +804,13 @@ export class ComponentsService implements IComponentsService {
   }
 
   // Common methods used by both the original methods and batch operations
+  /** Returns the co_relation_id minted for each created component, by component id: the editor keeps it for comments. */
   protected async createComponentsAndLayouts(
     diff: object,
     pageId: string,
     appVersionId: string,
     manager: EntityManager
-  ) {
+  ): Promise<Record<string, string>> {
     const page = await manager.findOne(Page, {
       where: { appVersionId, id: pageId },
     });
@@ -942,6 +943,7 @@ export class ComponentsService implements IComponentsService {
     if (moduleContainerId) {
       await this.fitModuleContainerToChildren(moduleContainerId, manager);
     }
+    return Object.fromEntries(newComponents.map((component) => [component.id, component.co_relation_id]));
   }
 
   /** The build mode of the app that owns `appVersionId`. */

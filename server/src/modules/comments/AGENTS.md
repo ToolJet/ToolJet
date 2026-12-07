@@ -51,6 +51,7 @@ Routes: `apps/:id/comment-threads` (list, create) use `ValidAppGuard`; `comment-
 - `shouldNotSkipPublicApp` must stay on every feature: without it `AbilityGuard` skips permission checks on public apps.
 - Author-only rules are not expressible in the ability: the controller passes `canModerate` (workspace admin or super admin) and the service decides.
 - Use query builders for reads that join users: `findOne` with a partial relation `select` plus relation `order` makes TypeORM build a broken DISTINCT query.
+- Known gap (to revisit): undoing a component delete, or pasting a cut back, re-creates the component with a fresh co_relation_id, so its threads stay detached until re-attached. A per-version record of deleted components' identities would restore it.
 - Personal access tokens cannot reach comments (`PAT_UNASSIGNED_MODULES`).
 - Comments are collaboration data, not app data: import/export, clone and git sync never carry them.
 - Migrations: `CreateAppCommentThreads1796620507000` (tables), `AddAppCommentForeignKeys1796620507001` (keys to `organizations`, `apps`, `users`), `DropLegacyCommentTables1796620507002` (the removed x/y `threads`/`comments`/`comment_users` tables).
