@@ -1,5 +1,5 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
-import { AppVersion } from '@entities/app_version.entity';
+import { AppVersion } from '@entities/app_version.entity'; // migration-import-allowed: pre-cutoff migration; its entity reads predate the rule
 
 export class ConnectExistingCommentThreadsToPageIds1669293520796 implements MigrationInterface {
   public async up(queryRunner: QueryRunner): Promise<void> {
