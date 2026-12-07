@@ -7,7 +7,7 @@ describe('StreamLimiter', () => {
     const first = limiter.admit('run-1');
     limiter.admit('run-1');
 
-    expect(() => limiter.admit('run-1')).toThrow('WORKFLOW_LIMIT_STREAMS_PER_RUN');
+    expect(() => limiter.admit('run-1')).toThrow('WORKFLOW_STREAMS_PER_RUN');
     expect(() => limiter.admit('run-2')).not.toThrow();
 
     first();

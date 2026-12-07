@@ -24,7 +24,7 @@ describe('startStepDeadline', () => {
 
     expect(deadline.remainingMs).toBe(30);
     expect(deadline.signal.reason).toMatchObject({
-      message: 'Step stopped after 30 ms (WORKFLOW_LIMIT_STEP_TIMEOUT_MS)',
+      message: 'Step stopped after 30 ms (WORKFLOW_NODE_TIMEOUT_MS)',
     });
   });
 

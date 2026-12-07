@@ -26,7 +26,7 @@ describe('RunBudget', () => {
       const budget = RunBudget.forRoot(limits({ maxNodes: 0 }), 'root');
 
       expect(() => budget.chargeNode()).toThrow(
-        'This run stopped: it exceeded the limit of 0 nodes executed (WORKFLOW_LIMIT_MAX_NODES)'
+        'This run stopped: it exceeded the limit of 0 nodes executed (WORKFLOW_MAX_NODES)'
       );
     });
   });

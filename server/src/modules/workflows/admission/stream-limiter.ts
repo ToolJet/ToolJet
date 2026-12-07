@@ -15,7 +15,7 @@ export class StreamLimiter {
   admit(runId: string): () => void {
     const count = this.open.get(runId) ?? 0;
     if (count >= this.maxPerRun) {
-      throw tooManyStreams('Too many open streams for this workflow run (WORKFLOW_LIMIT_STREAMS_PER_RUN)');
+      throw tooManyStreams('Too many open streams for this workflow run (WORKFLOW_STREAMS_PER_RUN)');
     }
     if (this.total >= this.maxPerPod) {
       throw tooManyStreams('Too many open workflow run streams. Try again shortly.');

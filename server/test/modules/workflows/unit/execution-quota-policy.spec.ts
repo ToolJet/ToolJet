@@ -92,7 +92,7 @@ describe('Execution quota policy', () => {
     });
 
     it('should take the default caps from the limits policy, so env can change them', () => {
-      const tuned = resolveWorkflowLimits({ WORKFLOW_LIMIT_DEFAULT_WORKSPACE_DAILY_EXECUTIONS: '42' });
+      const tuned = resolveWorkflowLimits({ WORKFLOW_DEFAULT_DAILY_RUNS_PER_WORKSPACE: '42' });
 
       expect(quotaLimitsFromPlan({ workspace: { daily_executions: '' } }, tuned).workspaceDaily).toBe(42);
     });

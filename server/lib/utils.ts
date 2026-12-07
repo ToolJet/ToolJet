@@ -167,7 +167,7 @@ function withResultSizeCheck(expression: string, maxBytes: number): string {
   let __tjSize = 0;
   try { __tjSize = (JSON.stringify(__tjResult) || '').length; } catch (e) {}
   if (__tjSize > ${Math.floor(maxBytes)}) {
-    throw new Error('The result is larger than the ${Math.floor(maxBytes)} bytes allowed (WORKFLOW_LIMIT_MAX_NODE_RESULT_BYTES)');
+    throw new Error('The result is larger than the ${Math.floor(maxBytes)} bytes allowed (WORKFLOW_MAX_NODE_RESULT_BYTES)');
   }
   return __tjResult;
 })()`;

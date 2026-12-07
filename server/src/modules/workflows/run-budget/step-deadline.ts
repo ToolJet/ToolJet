@@ -21,7 +21,7 @@ export interface StepDeadline {
 
 export interface StepDeadlineOptions {
   runRemainingMs: number;
-  /** A shorter cap for every step (WORKFLOW_LIMIT_STEP_TIMEOUT_MS); 0 or less = none. */
+  /** A shorter cap for every step (WORKFLOW_NODE_TIMEOUT_MS); 0 or less = none. */
   stepTimeoutMs?: number;
   /** Polled while the step runs, so terminating the run stops the step too. */
   isTerminated?: () => Promise<boolean>;
@@ -48,7 +48,7 @@ export function startStepDeadline(options: StepDeadlineOptions): StepDeadline {
         new StepStoppedError(
           'timeout',
           capped
-            ? `Step stopped after ${stepTimeoutMs} ms (WORKFLOW_LIMIT_STEP_TIMEOUT_MS)`
+            ? `Step stopped after ${stepTimeoutMs} ms (WORKFLOW_NODE_TIMEOUT_MS)`
             : "Step stopped: the run's time limit was reached"
         )
       ),

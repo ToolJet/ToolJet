@@ -98,12 +98,12 @@ describe('Workflow limits policy', () => {
       expect(resolveWorkflowLimits({}, { executionTimeoutSeconds: planTimeout }).run.timeoutSeconds).toBe(60);
     });
 
-    it('should name one env var per limit, all under WORKFLOW_LIMIT_', () => {
+    it('should name one env var per limit, all under WORKFLOW_', () => {
       const names = Object.values(WORKFLOW_LIMIT_ENV_VARS);
       expect(new Set(names).size).toBe(names.length);
       for (const [path, name] of Object.entries(WORKFLOW_LIMIT_ENV_VARS)) {
         if (path === 'run.timeoutSeconds') expect(name).toBe('WORKFLOW_TIMEOUT_SECONDS');
-        else expect(name).toMatch(/^WORKFLOW_LIMIT_[A-Z_]+$/);
+        else expect(name).toMatch(/^WORKFLOW_[A-Z_]+$/);
       }
     });
   });

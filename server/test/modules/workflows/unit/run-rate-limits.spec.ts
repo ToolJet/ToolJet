@@ -45,7 +45,7 @@ describe('runRateBuckets', () => {
   });
 
   it('should take the numbers from the env overrides', () => {
-    const tight = resolveWorkflowLimits({ WORKFLOW_LIMIT_ANONYMOUS_RUNS_PER_WORKFLOW_PER_MINUTE: '5' });
+    const tight = resolveWorkflowLimits({ WORKFLOW_ANONYMOUS_RUNS_PER_WORKFLOW_PER_MIN: '5' });
     expect(runRateBuckets('app', { workflowId: 'wf1' }, tight)[0]).toEqual({ key: 'anon:wf:wf1', limit: 5 });
   });
 
