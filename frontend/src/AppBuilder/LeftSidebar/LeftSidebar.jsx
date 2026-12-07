@@ -47,6 +47,8 @@ import {
   SIDEBAR_ITEMS,
 } from '@/AppBuilder/panelLayout';
 import AppHistoryIcon from './AppHistory/AppHistoryIcon';
+import CommentsIcon from './Comments/CommentsIcon';
+import CommentsPanel from './Comments';
 import AppHistory from './AppHistory';
 import AppLibrariesIcon from './AppLibraries/AppLibrariesIcon';
 import AppLibraries from './AppLibraries';
@@ -271,6 +273,8 @@ export const BaseLeftSidebar = ({
         return <VariablesPanel darkMode={darkMode} onClose={() => toggleLeftSidebar(false)} moduleId={moduleId} />;
       case 'dependencies':
         return <DependencyViewer darkMode={darkMode} onClose={() => toggleLeftSidebar(false)} moduleId={moduleId} />;
+      case 'comments':
+        return <CommentsPanel darkMode={darkMode} onClose={() => toggleLeftSidebar(false)} />;
       case 'apphistory':
         return codeMode ? (
           <CodeHistoryPanel darkMode={darkMode} onClose={() => toggleLeftSidebar(false)} />
@@ -413,6 +417,15 @@ export const BaseLeftSidebar = ({
         >
           <Network size={16} strokeWidth={1.8} />
         </SidebarItem>
+      )}
+      {/* Both builders; EE with a valid licence only (the edition's component decides). */}
+      {!isModuleEditor && (
+        <CommentsIcon
+          darkMode={darkMode}
+          selectedSidebarItem={selectedSidebarItem}
+          handleSelectedSidebarItem={handleSelectedSidebarItem}
+          setSideBarBtnRefs={setSideBarBtnRefs}
+        />
       )}
       {/* Code mode: shown on every plan; below Pro it opens the upgrade prompt (the edition's component decides). */}
       {codeMode && !isModuleEditor && (

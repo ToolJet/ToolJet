@@ -112,6 +112,31 @@ export class CommentThreadsRepository extends Repository<AppCommentThread> {
     return row ?? null;
   }
 
+  /**
+   * Active members of the workspace whose first name, last name or email starts with `q` (everyone when `q` is
+   * empty), by name, at most `limit`. The candidates of a mention search, before the app access check.
+   */
+  async findMentionCandidates(
+    organizationId: string,
+    q: string,
+    limit: number
+  ): Promise<Array<{ id: string; userType: string; firstName: string; lastName: string; email: string }>> {
+    const prefix = `${q
+      .trim()
+      .toLowerCase()
+      .replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    return this.manager.query(
+      `SELECT u.id, u.user_type AS "userType", u.first_name AS "firstName", u.last_name AS "lastName", u.email
+         FROM users u
+         JOIN organization_users ou ON ou.user_id = u.id AND ou.organization_id = $1 AND ou.status = 'active'
+        WHERE u.status = 'active'
+          AND (lower(u.first_name) LIKE $2 OR lower(u.last_name) LIKE $2 OR lower(u.email) LIKE $2)
+        ORDER BY lower(u.first_name), lower(u.last_name), u.email
+        LIMIT $3`,
+      [organizationId, prefix, limit]
+    );
+  }
+
   /** Those of `userIds` who are active members of the workspace. */
   async findActiveMemberIds(organizationId: string, userIds: string[]): Promise<string[]> {
     if (!userIds.length) return [];

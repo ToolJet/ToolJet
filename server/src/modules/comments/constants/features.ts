@@ -17,5 +17,6 @@ export const FEATURES: FeaturesConfig = {
     [FEATURE_KEY.CREATE_COMMENT]: licensed,
     [FEATURE_KEY.UPDATE_COMMENT]: licensed,
     [FEATURE_KEY.DELETE_COMMENT]: licensed,
+    [FEATURE_KEY.LIST_PEOPLE]: licensed,
   },
 };

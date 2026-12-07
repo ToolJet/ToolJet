@@ -144,6 +144,13 @@ export class UpdateThreadStatusDto {
   status: CommentThreadStatus;
 }
 
+export class PeopleQueryDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  q?: string;
+}
+
 export class ListThreadsQueryDto {
   @IsOptional()
   @IsIn(THREAD_STATUSES)
@@ -208,6 +215,19 @@ export class ThreadSummaryResponseDto extends ThreadResponseDto {
 export class ThreadListResponseDto {
   /** Most recent activity first. */
   @Expose() @Type(() => ThreadSummaryResponseDto) threads: ThreadSummaryResponseDto[];
+}
+
+/** Someone who can be mentioned: an active member of the workspace who can view the app. */
+@Exclude()
+export class CommentPersonDto {
+  @Expose() id: string;
+  @Expose() name: string;
+  @Expose() email: string;
+}
+
+@Exclude()
+export class CommentPeopleResponseDto {
+  @Expose() @Type(() => CommentPersonDto) people: CommentPersonDto[];
 }
 
 @Exclude()

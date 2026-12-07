@@ -23,8 +23,10 @@ export class CommentsModule extends SubModule {
 
     const edition = getTooljetEdition();
     if (edition === TOOLJET_EDITIONS.EE || edition === TOOLJET_EDITIONS.Cloud) {
-      const { CommentNotifier } = await import(`${await getImportPath(configs?.IS_GET_CONTEXT)}/comments/notifier`);
-      providers.push(CommentNotifier);
+      const importPath = await getImportPath(configs?.IS_GET_CONTEXT);
+      const { CommentNotifier } = await import(`${importPath}/comments/notifier`);
+      const { CommentAccess } = await import(`${importPath}/comments/access`);
+      providers.push(CommentNotifier, CommentAccess);
       imports.push(await NotificationsModule.register(configs));
     }
 

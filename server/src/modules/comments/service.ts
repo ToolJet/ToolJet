@@ -3,10 +3,12 @@ import { App } from '@entities/app.entity';
 import { User } from '@entities/user.entity';
 import {
   CommentBodyDto,
+  CommentPeopleResponseDto,
   CommentResponseDto,
   CreateThreadDto,
   DeleteCommentResponseDto,
   ListThreadsQueryDto,
+  PeopleQueryDto,
   ThreadAnchorDto,
   ThreadDetailResponseDto,
   ThreadListResponseDto,
@@ -54,6 +56,10 @@ export class CommentsService {
   }
 
   async deleteComment(_commentId: string, _user: User, _canModerate: boolean): Promise<DeleteCommentResponseDto> {
+    throw new NotImplementedException();
+  }
+
+  async listPeople(_app: App, _query: PeopleQueryDto): Promise<CommentPeopleResponseDto> {
     throw new NotImplementedException();
   }
 }
