@@ -53,7 +53,7 @@ describe("Cloud Licensing — Workspace Plan Resolution", { retries: 0 }, () => 
     });
   });
 
-  it("should resolve Pro and Team terms from PlanTerms for the workspace [ATC-18]", () => {
+  it("should resolve the Pro and Team plan features for the workspace [ATC-18]", () => {
     cy.apiSetCloudPlan("pro", { workspaceId }).then((access) => {
       expect(access.plan).to.equal("pro");
       expect(access.licenseStatus.isLicenseValid).to.equal(true);

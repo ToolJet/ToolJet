@@ -19,16 +19,25 @@ describe("Cloud Subscription — Overview and Feature Access", { retries: 0 }, (
     );
   });
 
-  it("should show the overview with the Trial plan tag and trial feature access", () => {
+  it("should show the overview with the Trial plan tag and trial feature access [ATC-52]", () => {
+    // A cloud trial turns every listed feature on.
+    const trialFeatureAccess = Object.fromEntries(
+      [
+        ...Object.keys(cloudSubscriptionText.featureLabels),
+        "appPermissionComponent",
+        "appPermissionQuery",
+        "appPermissionPages",
+        "promote",
+        "release",
+      ].map((key) => [key, true])
+    );
     stubCurrentSubscription();
     openSubscriptionPage(workspaceId);
     verifyPlanTag(cloudSubscriptionText.planTags.trial);
     cy.get(cloudSubscriptionSelectors.planTag).should("have.class", "valid-status");
     cy.get(cloudSubscriptionSelectors.subscriptionLimitsLabel).should("have.text", cloudSubscriptionText.subscriptionLimits);
-    cy.apiGetLicenseAccess(workspaceId).then((access) => {
-      expect(access.auditLogs).to.equal(true);
-      verifyFeatureAccess(access);
-    });
+    cy.apiGetLicenseAccess(workspaceId).its("auditLogs").should("equal", true);
+    verifyFeatureAccess(trialFeatureAccess);
   });
 
   it("should show the Free plan tag and Basic feature access for a workspace without a licence", () => {
@@ -63,9 +72,16 @@ describe("Cloud Subscription — Overview and Feature Access", { retries: 0 }, (
     });
   });
 
-  it("should fall back to the Business plan tag when the Stripe subscription can't be read", () => {
+  it("should fall back to the Business plan tag when the Stripe subscription can't be read [ATC-55]", () => {
     cy.apiSetCloudPlan("pro", { workspaceId });
+    cy.intercept("GET", "**/api/organization/payment/*/plan", {
+      statusCode: 500,
+      body: { statusCode: 500, message: "Internal server error" },
+    }).as("planFailure");
     openSubscriptionPage(workspaceId);
+    cy.wait("@planFailure").its("response.statusCode").should("equal", 500);
     verifyPlanTag(cloudSubscriptionText.planTags.business);
+    cy.get(cloudSubscriptionSelectors.subscriptionOverview).should("be.visible");
+    cy.get("body").should("not.contain.text", "Internal server error");
   });
 });
