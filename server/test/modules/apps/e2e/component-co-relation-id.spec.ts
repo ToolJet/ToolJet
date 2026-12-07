@@ -32,28 +32,24 @@ describe('ComponentsController | component co_relation_id', () => {
     (await getDefaultDataSource().manager.query('SELECT co_relation_id FROM components WHERE id = $1', [id]))[0]
       .co_relation_id as string;
 
+  const buttonDiff = (id: string) => ({
+    name: `button${id.slice(0, 4)}`,
+    type: 'Button',
+    layouts: { desktop: { top: 0, left: 0, width: 10, height: 40 } },
+    properties: {},
+    styles: {},
+    general: {},
+    generalStyles: {},
+    validation: {},
+    others: { showOnDesktop: { value: '{{true}}' }, showOnMobile: { value: '{{false}}' } },
+    parent: null,
+  });
+
   const createButton = async (id: string) =>
     asAdmin(
       http()
         .post(`/api/v2/apps/${appId}/versions/${version.id}/components`)
-        .send({
-          is_user_switched_version: false,
-          pageId: version.homePageId,
-          diff: {
-            [id]: {
-              name: `button${id.slice(0, 4)}`,
-              type: 'Button',
-              layouts: { desktop: { top: 0, left: 0, width: 10, height: 40 } },
-              properties: {},
-              styles: {},
-              general: {},
-              generalStyles: {},
-              validation: {},
-              others: { showOnDesktop: { value: '{{true}}' }, showOnMobile: { value: '{{false}}' } },
-              parent: null,
-            },
-          },
-        })
+        .send({ is_user_switched_version: false, pageId: version.homePageId, diff: { [id]: buttonDiff(id) } })
     ).expect(201);
 
   beforeAll(async () => {
@@ -70,6 +66,24 @@ describe('ComponentsController | component co_relation_id', () => {
   afterAll(async () => {
     await closeTestApp(nestApp);
   }, 60000);
+
+  it('should return the co_relation_id of each created component', async () => {
+    const id = randomUUID();
+    const res = await createButton(id);
+
+    expect(res.body).toEqual({ coRelationIds: { [id]: await storedCoRelationId(id) } });
+  });
+
+  it('should return the co_relation_id of each component a batch creates', async () => {
+    const id = randomUUID();
+    const res = await asAdmin(
+      http()
+        .put(`/api/v2/apps/${appId}/versions/${version.id}/components/batch`)
+        .send({ diff: { create: { diff: { [id]: buttonDiff(id) }, pageId: version.homePageId }, events: [] } })
+    ).expect(200);
+
+    expect(res.body.coRelationIds).toEqual({ [id]: await storedCoRelationId(id) });
+  });
 
   it('should send each component co_relation_id with the app definition', async () => {
     const id = randomUUID();
