@@ -9,6 +9,7 @@ import useStore from '@/AppBuilder/_stores/store';
 import { shallow } from 'zustand/shallow';
 import { useAppType } from '@/AppBuilder/_contexts/ModuleContext';
 import Loader from '@/ToolJetUI/Loader/Loader';
+import { PreviewCommentsButton } from '@/AppBuilder/Comments';
 // import { AppEnvironments } from '@/modules/Appbuilder/components';
 // import { AppVersionsManager } from '@/AppBuilder/Header/AppVersionsManager';
 // Lazy load editor-only components to reduce viewer bundle size
@@ -82,6 +83,7 @@ const PreviewSettings = ({ isMobileLayout, showHeader, darkMode }) => {
         <span style={{ marginLeft: appType === 'module' && '10px' }}>
           <HeaderActions showToggleLayoutBtn darkMode={darkMode} showPreviewBtn={false} />
         </span>
+        <PreviewCommentsButton />
       </div>
     </div>
   );
@@ -143,6 +145,10 @@ const PreviewSettings = ({ isMobileLayout, showHeader, darkMode }) => {
               >
                 <span style={{ marginRight: '24px' }}>Layout</span>
                 <HeaderActions showToggleLayoutBtn showFullWidth={true} darkMode={darkMode} showPreviewBtn={false} />
+              </div>
+              <div className="d-flex px-2 pb-2 align-items-center">
+                <span style={{ marginRight: '24px' }}>Comments</span>
+                <PreviewCommentsButton />
               </div>
             </Offcanvas.Body>
           )}

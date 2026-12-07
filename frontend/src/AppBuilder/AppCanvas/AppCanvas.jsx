@@ -50,6 +50,10 @@ export const AppCanvas = ({ appId, switchDarkMode, darkMode }) => {
   const [canvasWidth, setCanvasWidth] = useState(getCanvasWidth(moduleId));
   const gridWidth = canvasWidth / NO_OF_GRIDS;
   const currentMode = useStore((state) => state.modeStore.modules[moduleId].currentMode, shallow);
+  // In preview the comment overlays mount while the side panel is open, or while the pins are kept showing.
+  const isPreviewCommentsActive = useStore(
+    (state) => !!state.comments?.isPreviewPanelOpen || state.comments?.showOnCanvas === true
+  );
   const pageSidebarStyle = useStore((state) => state?.pageSettings?.definition?.properties?.style, shallow);
   const currentLayout = useStore((state) => state.currentLayout, shallow);
   const queryPanelHeight = useStore((state) => state?.queryPanel?.queryPanelHeight || 0);
@@ -380,7 +384,7 @@ export const AppCanvas = ({ appId, switchDarkMode, darkMode }) => {
                   )}
                 </HotkeyProvider>
               </div>
-              {currentMode === 'edit' &&
+              {(currentMode === 'edit' || (isAppPreview && isPreviewCommentsActive)) &&
                 !isModuleMode &&
                 moduleId === 'canvas' &&
                 (isCodePage ? <CodeCommentsOverlay /> : <CommentsOverlay />)}
