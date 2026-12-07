@@ -2990,6 +2990,20 @@ export const createComponentsSlice = (set, get) => ({
       false,
       { type: 'setFocusedParentId', payload: { parentId } });
   },
+  /** Records the co_relation_ids the server minted for created components (comment pins anchor on them). */
+  setComponentCoRelationIds: (coRelationIds, moduleId = 'canvas') =>
+    set(
+      (state) => {
+        for (const page of state.modules[moduleId].pages) {
+          for (const [componentId, coRelationId] of Object.entries(coRelationIds)) {
+            const component = page.components?.[componentId]?.component;
+            if (component) component.co_relation_id = coRelationId;
+          }
+        }
+      },
+      false,
+      'setComponentCoRelationIds'
+    ),
   saveComponentChanges: (diff, type, operation, moduleId = 'canvas', { onCycleReject } = {}) => {
     const { getAppId, currentVersionId, getCurrentPageId, trackAppSave } = get();
     const appId = getAppId(moduleId);
@@ -3011,6 +3025,10 @@ export const createComponentsSlice = (set, get) => ({
         moduleId
       )
         .then((response) => {
+          if (response?.coRelationIds) {
+            get().setComponentCoRelationIds(response.coRelationIds, moduleId);
+            get().multiplayer.broadcastUpdates(response.coRelationIds, 'components', 'co_relation_ids');
+          }
           resolve(response);
         })
         .catch((error) => {

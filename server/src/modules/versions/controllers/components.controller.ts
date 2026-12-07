@@ -32,8 +32,13 @@ export class ComponentsController implements IComponentsController {
   @UseGuards(JwtAuthGuard, ValidAppGuard, FeatureAbilityGuard, GitSyncEditGuard, MutableAppVersionGuard)
   @Post(':id/versions/:versionId/components')
   async createComponent(@App() app: AppEntity, @Body() createComponentDto: CreateComponentDto) {
-    await this.componentsService.create(createComponentDto.diff, createComponentDto.pageId, app.appVersions[0].id);
-    return;
+    // `coRelationIds`: each created component's co_relation_id, which the editor keeps for comment pins.
+    const { coRelationIds } = await this.componentsService.create(
+      createComponentDto.diff,
+      createComponentDto.pageId,
+      app.appVersions[0].id
+    );
+    return { coRelationIds };
   }
 
   @InitFeature(FEATURE_KEY.UPDATE_COMPONENTS)
