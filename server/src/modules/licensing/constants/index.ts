@@ -144,6 +144,7 @@ export enum LICENSE_FIELD {
   APP_PERMISSIONS_QUERY = 'appPermissionQueryEnabled',
   APP_PERMISSIONS_PAGES = 'appPermissionPagesEnabled',
   CUSTOM_DOMAINS = 'customDomainsEnabled',
+  APP_USAGE_ANALYTICS = 'appUsageAnalyticsEnabled',
   STORAGE = 'storageEnabled',
   APP_PAGES_LIMIT = 'appPagesLimit',
   APP_PAGE_GROUPS_LIMIT = 'appPageGroupsLimit',
@@ -227,3 +228,12 @@ export enum FEATURE_KEY {
 }
 
 export const ORGANIZATION_INSTANCE_KEY = 'INSTANCE';
+
+/**
+ * The body of the 403 for a request that needs multi-environment on a workspace without it. `reason` is the
+ * machine-readable part (AllExceptionsFilter forwards it); clients branch on it, never on `message`.
+ */
+export const MULTI_ENV_LICENSE_REQUIRED = {
+  message: 'Multi-environment is not enabled for this organization. Please contact the super admin.',
+  reason: 'MULTI_ENV_LICENSE_REQUIRED',
+} as const;

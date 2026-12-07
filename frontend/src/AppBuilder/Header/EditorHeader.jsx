@@ -21,6 +21,7 @@ import {
   LocalBehindNote,
   SecurityStatusChip,
 } from '@/AppBuilder/_helpers/codeModeHooks';
+import { getGitDefaultBranch } from '@/_helpers/gitProviderConfig';
 
 export const EditorHeader = ({ darkMode, appType }) => {
   const { moduleId, isModuleEditor } = useModuleContext();
@@ -63,7 +64,7 @@ export const EditorHeader = ({ darkMode, appType }) => {
 
   const workspaceActiveBranch = useWorkspaceBranchesStore((state) => state.currentBranch);
 
-  const defaultBranchName = orgGit?.git_https?.github_branch || 'main';
+  const defaultBranchName = getGitDefaultBranch(orgGit) || 'main';
   const isOnDefaultBranch = workspaceActiveBranch
     ? workspaceActiveBranch.is_default ||
       workspaceActiveBranch.isDefault ||

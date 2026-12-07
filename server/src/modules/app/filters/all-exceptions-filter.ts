@@ -3,7 +3,7 @@ import { ExceptionFilter, Catch, ArgumentsHost, HttpException, HttpStatus } from
 import { SentryExceptionCaptured } from '@sentry/nestjs';
 import { Logger } from 'nestjs-pino';
 import { QueryFailedError } from 'typeorm';
-import { sanitizeOAuthUrl } from '@otel/sanitize';
+import { sanitizeOAuthUrl, sanitizeTraceObject } from '@otel/sanitize';
 
 interface ErrorResponse {
   message: string;
@@ -36,7 +36,10 @@ export class AllExceptionsFilter implements ExceptionFilter {
         {
           method: request.method,
           url,
-          headers: request.headers && { ...request.headers, referer: sanitizeOAuthUrl(request.headers.referer) },
+          headers: request.headers && {
+            ...sanitizeTraceObject(request.headers),
+            referer: sanitizeOAuthUrl(request.headers.referer),
+          },
           exception: carriedSecret
             ? { name: exception.name, message: exception.message, ...exception, parameters: '[REDACTED]' }
             : exception,
