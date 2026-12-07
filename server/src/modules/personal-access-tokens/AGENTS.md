@@ -18,13 +18,14 @@ Owns personal access tokens (PATs) and their exchange for workspace sessions.
 - OAuth delegated and viewer requests share these scope bundles and ceilings through `../mcp-oauth/scope.interceptor.ts`; changing `constants/scopes.ts` changes PAT and OAuth access together.
 - Unassigned modules and routes without module metadata fail closed.
 - Credential modules are never grantable; a PAT must not mint another PAT.
+- `guards/pat-auth.guard.ts` authenticates raw `Bearer tj_pat_…` routes. Owner rules (EE access): `server/ee/docs/session-and-origin-trust.md`.
 - Minting (`POST /personal-access-tokens`) is gated by the `CREATE_PAT` feature ability: `isAdmin || superAdmin || patCreate`. The token binds to the request workspace (`user.organizationId`); a body `organizationId` is ignored.
 - The AI app builder's service token (`getOrCreateServicePat`) never passes through that gate and is hidden from the list.
 - `PAT_CREATE` audit is set in `createPat` via `AUDIT_LOGS_REQUEST_CONTEXT_KEY`. `PAT_REVOKE` is set in `deletePat` the same way, with the token owner as `resourceData`.
 - Revoker = `isAdmin || isSuperAdmin || patRevoke` (from `@UserPermissionsDecorator()`, filled by `FeatureAbilityGuard`); the controller passes it as `canRevokeAny` to delete. A revoker deletes any non-service token of the request workspace; everyone else only their own.
 - Viewer = revoker or `patCreate`; the controller passes it as `canViewAll` to list, which then returns every non-service token of the request workspace. Users with neither list only their own. Deleting anything else is a 404, including another workspace's token and a service token that is not the caller's.
 - PAT page access = non-end-user and (admin, `patCreate`, `patRevoke` or owns a non-service workspace token). The ownership leg is `hasOwnPats` in `getPermissionDataToAuthorize` (`has_own_pats` on the session); it is only queried for users with neither flag who are not end-users, and is `false` otherwise.
-- Browser sessions and embed sessions (`patScope='app'`) are exempt from this workspace ceiling.
+- Browser sessions and embed sessions (`patScope='app'`) are exempt from this workspace ceiling; embed sessions go through `embedSessionDenial`.
 
 ## Session kinds
 
@@ -33,7 +34,7 @@ token can pin a session to an app, "has an appId" stops meaning "is an embed ses
 
 | `patScope` | `appId` | Session | Ceiling |
 |---|---|---|---|
-| `app` | set | embed viewer | unrestricted; the token is bound to the app row, so the binding is the scope |
+| `app` | set | embed viewer | `embedSessionDenial` |
 | `workspace` | set | app-pinned render check | `PAT_APP_VIEWER_MODULES`, pinned to that one app, read-only |
 | `workspace` | none | automation | `PAT_ALLOWED_BUNDLES` |
 

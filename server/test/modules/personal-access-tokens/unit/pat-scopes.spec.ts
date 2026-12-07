@@ -233,15 +233,50 @@ describe('PatScopeInterceptor', () => {
     expect(interceptorFor(MODULES.APP).intercept(contextFor(undefined), nextHandler)).toBe('HANDLED');
   });
 
-  it('exempts the app-scoped embed flow', () => {
+  it('exempts the app-scoped embed flow from the workspace ceiling', () => {
     // Keyed on patScope, NOT on patAppId: a workspace token can pin a session to an app too.
-    const embedSession = { isPATLogin: true, patScope: PersonalAccessTokenScope.APP, patAppId: 'some-app-id' };
+    const embedSession = { isPATLogin: true, patScope: PersonalAccessTokenScope.APP, patAppId: APP_ID };
     expect(interceptorFor(MODULES.ORGANIZATIONS).intercept(contextFor(embedSession), nextHandler)).toBe('HANDLED');
   });
 
   it('still exempts a pre-patScope embed session', () => {
-    const legacyEmbed = { isPATLogin: true, patAppId: 'some-app-id' };
+    const legacyEmbed = { isPATLogin: true, patAppId: APP_ID };
     expect(interceptorFor(MODULES.ORGANIZATIONS).intercept(contextFor(legacyEmbed), nextHandler)).toBe('HANDLED');
+  });
+
+  describe.each([
+    ['an embed session', { isPATLogin: true, patScope: PersonalAccessTokenScope.APP }],
+    ['a pre-patScope embed session', { isPATLogin: true }],
+  ])('%s', (_, session) => {
+    const OTHER_APP = '22222222-2222-2222-2222-222222222222';
+    const embed = { ...session, patAppId: OTHER_APP, organizationId: 'ws-1' };
+
+    it('cannot open another app', () => {
+      expect(() => interceptorFor(MODULES.APP).intercept(contextFor(embed), nextHandler)).toThrow(
+        /scoped to a single app/
+      );
+    });
+
+    it('can load a module of its own workspace', () => {
+      const moduleRequest = { tj_app: { id: APP_ID, type: 'module', organizationId: 'ws-1' } };
+      expect(interceptorFor(MODULES.APP).intercept(contextFor(embed, 'http', moduleRequest), nextHandler)).toBe(
+        'HANDLED'
+      );
+    });
+
+    it("cannot load another workspace's module", () => {
+      const moduleRequest = { tj_app: { id: APP_ID, type: 'module', organizationId: 'ws-2' } };
+      expect(() =>
+        interceptorFor(MODULES.APP).intercept(contextFor(embed, 'http', moduleRequest), nextHandler)
+      ).toThrow(ForbiddenException);
+    });
+
+    it('cannot manage personal access tokens', () => {
+      const ownApp = { ...embed, patAppId: APP_ID };
+      expect(() => interceptorFor(MODULES.PERSONAL_ACCESS_TOKENS).intercept(contextFor(ownApp), nextHandler)).toThrow(
+        /cannot manage personal access tokens/
+      );
+    });
   });
 
   it('does NOT exempt a workspace token merely because the session names an app', () => {
