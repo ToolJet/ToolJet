@@ -65,17 +65,17 @@ export class CodeAnchorsDto {
 // ---- Requests ----
 
 /**
- * Where a pin sits. Only the anchor fields of the given type are kept: `anchorRef` for `component`, `anchors` and
+ * Where a pin sits. Only the anchor fields of the given type are kept: `componentId` for `component`, `anchors` and
  * `route` for `code`, neither for `canvas`.
  */
 export class ThreadAnchorDto {
   @IsIn(ANCHOR_TYPES)
   anchorType: CommentAnchorType;
 
-  /** The component's co_relation_id. */
+  /** A component of this app, in any version; the thread stores its co_relation_id (as `anchorRef`). */
   @ValidateIf((anchor: ThreadAnchorDto) => anchor.anchorType === 'component')
   @IsUUID()
-  anchorRef: string | null;
+  componentId: string | null;
 
   @ValidateIf((anchor: ThreadAnchorDto) => anchor.anchorType === 'code')
   @IsDefined()

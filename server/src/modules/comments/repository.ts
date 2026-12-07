@@ -96,6 +96,22 @@ export class CommentThreadsRepository extends Repository<AppCommentThread> {
       .getOneOrFail();
   }
 
+  /** The component, if it belongs to a version of this app. */
+  async findComponentOfApp(
+    componentId: string,
+    appId: string,
+    manager: EntityManager = this.manager
+  ): Promise<{ id: string; co_relation_id: string | null } | null> {
+    const [row] = await manager.query(
+      `SELECT c.id, c.co_relation_id FROM components c
+         JOIN pages p ON p.id = c.page_id
+         JOIN app_versions v ON v.id = p.app_version_id
+        WHERE c.id = $1 AND v.app_id = $2`,
+      [componentId, appId]
+    );
+    return row ?? null;
+  }
+
   /** Those of `userIds` who are active members of the workspace. */
   async findActiveMemberIds(organizationId: string, userIds: string[]): Promise<string[]> {
     if (!userIds.length) return [];
