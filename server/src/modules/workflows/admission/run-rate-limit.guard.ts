@@ -25,11 +25,10 @@ import { workflowMetrics } from '@modules/workflows/governance-metrics';
 
 const RUN_ENTRY_KEY = 'tj:workflow-run-entry';
 
-/** Marks a route as starting a workflow run; RunRateLimitGuard applies that entry's limits. */
 export const RunEntryRoute = (entry: RunEntry) => SetMetadata(RUN_ENTRY_KEY, entry);
 
 interface RunRequest {
-  ip?: string;
+  params?: { token?: string };
   headers?: Record<string, string | string[] | undefined>;
   user?: { id?: string };
   body?: Record<string, unknown>;
@@ -38,13 +37,9 @@ interface RunRequest {
 }
 
 /*
- * Admission checks for the routes marked with @RunEntryRoute, after the route's auth guards, which
- * resolve the caller (request.user) and the app (request.tj_app, request.tj_workflow_query):
- *   1. trigger payload size (R9): the body becomes job data in Redis; previews are exempt, since a
- *      builder's preview state is legitimately large and only signed-in builders send it;
- *   2. per-minute run-start limits, counted in Redis so they hold across pods. If Redis is down,
- *      signed-in callers fall back to per-pod counting; anonymous callers are refused (D27);
- *   3. the workspace's backlog of queued and running runs (QueueDepthTracker).
+ *   1. trigger payload size: the body becomes job data in Redis; previews exempt (large builder state);
+ *   2. per-minute limits in Redis; Redis down: per-pod counting, except anonymous app triggers, which are refused;
+ *   3. workspace and instance backlog (QueueDepthTracker).
  */
 @Injectable()
 export class RunRateLimitGuard implements CanActivate {
@@ -149,7 +144,7 @@ function callerOf(entry: RunEntry, request: RunRequest): RunCaller {
     entry === 'webhook' ? request.tj_app?.id : (request.tj_workflow_query?.options?.workflowId ?? request.tj_app?.id);
   return {
     userId: request.user?.id,
-    ip: request.ip,
+    approvalToken: entry === 'approval' ? request.params?.token : undefined,
     workflowId,
     // The editor's routes resolve no app; JwtAuthGuard has checked the user belongs to this workspace
     organizationId: request.tj_app?.organizationId ?? firstHeader(request.headers?.['tj-workspace-id']),

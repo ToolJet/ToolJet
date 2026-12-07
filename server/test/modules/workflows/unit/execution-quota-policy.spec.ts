@@ -54,7 +54,6 @@ describe('Execution quota policy', () => {
       ['empty', ''],
       ['null', null],
       ['missing', undefined],
-      ['zero', 0],
       ['not a number', 'lots'],
     ])('should use the default cap where the plan value is %s (decision D17)', (_label, value) => {
       expect(
@@ -66,6 +65,21 @@ describe('Execution quota policy', () => {
           limits
         )
       ).toEqual({ workspaceDaily: 500, workspaceMonthly: 10000, instanceDaily: 25000, instanceMonthly: 50000 });
+    });
+
+    it.each([
+      ['the number', 0],
+      ['the string', '0'],
+    ])('should allow zero runs where the plan value is %s 0', (_label, value) => {
+      expect(
+        quotaLimitsFromPlan(
+          {
+            workspace: { daily_executions: value, monthly_executions: value },
+            instance: { daily_executions: value, monthly_executions: value },
+          },
+          limits
+        )
+      ).toEqual({ workspaceDaily: 0, workspaceMonthly: 0, instanceDaily: 0, instanceMonthly: 0 });
     });
 
     it('should apply no instance limits when the plan has no instance section, and the same for workspace', () => {

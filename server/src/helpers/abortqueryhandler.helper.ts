@@ -8,12 +8,7 @@ export interface IAbortControllerHandler {
   isAborted(): boolean;
 }
 
-/*
- * Stops a data query at its `query_timeout`, or when an outer signal fires (a workflow step's
- * deadline: the run's time is up, or the run was terminated). The signal is also handed to the
- * plugin (its `context.signal`), so a plugin that honours it cancels its request instead of
- * leaving it running after the query has been given up on.
- */
+// Outer signal (step deadline) is also handed to the plugin so it cancels its request.
 export class AbortControllerHandler implements IAbortControllerHandler {
   public readonly timeoutMs: number;
   public readonly canAbort: boolean;

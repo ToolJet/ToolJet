@@ -15,8 +15,6 @@ import { isSuperAdmin } from '@helpers/utils.helper';
 import { cloneDeep } from 'lodash';
 import { TransactionLogger } from '@modules/logging/service';
 
-// "Public" lets anonymous viewers open a front-end app. A workflow is only ever run, never viewed:
-// even if one is marked public (import, old data), it is never treated as public.
 export const isAppPublic = (app?: Pick<App, 'isPublic' | 'type'>): boolean =>
   !!app?.isPublic && app.type !== APP_TYPES.WORKFLOW;
 

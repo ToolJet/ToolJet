@@ -42,7 +42,7 @@ export function resolveCode(codeContext: any): any {
       globalState,
       wrapInIIFE
     );
-    // A result too large to keep is refused inside the sandbox, before it is copied out (R11)
+    // A result too large to keep is refused inside the sandbox, before it is copied out
     const codeToExecute =
       wrapInIIFE && maxResultBytes > 0 ? withResultSizeCheck(wrappedCode, maxResultBytes) : wrappedCode;
     const isolate =

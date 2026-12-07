@@ -49,7 +49,6 @@ describe('Workflow limits policy', () => {
         ratesPerMinute: {
           anonymousPerWorkflow: 30,
           anonymousPerWorkspace: 120,
-          anonymousPerIp: 20,
           appPerUserPerWorkflow: 60,
           webhookPerWorkflow: 100,
           editorPerUser: 60,
@@ -76,12 +75,12 @@ describe('Workflow limits policy', () => {
       const limits = resolveWorkflowLimits({
         [WORKFLOW_LIMIT_ENV_VARS['run.maxDepth']]: '3',
         [WORKFLOW_LIMIT_ENV_VARS['concurrency.activeRunsPerWorkspace']]: '0',
-        [WORKFLOW_LIMIT_ENV_VARS['ratesPerMinute.anonymousPerIp']]: 'lots',
+        [WORKFLOW_LIMIT_ENV_VARS['ratesPerMinute.anonymousPerWorkflow']]: 'lots',
       });
 
       expect(limits.run.maxDepth).toBe(3);
       expect(limits.concurrency.activeRunsPerWorkspace).toBe(10);
-      expect(limits.ratesPerMinute.anonymousPerIp).toBe(20);
+      expect(limits.ratesPerMinute.anonymousPerWorkflow).toBe(30);
     });
 
     it('should keep WORKFLOW_TIMEOUT_SECONDS above the plan, and the plan above the default', () => {

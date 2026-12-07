@@ -1,9 +1,6 @@
 import { IsBoolean, IsObject, IsOptional, IsString, IsUUID } from 'class-validator';
 
-/*
- * Request bodies for the schedule routes. The global ValidationPipe only whitelists class DTOs, so
- * these list exactly what a client may set; anything else (id, appId, ...) is dropped.
- */
+// Class DTOs so the global ValidationPipe whitelists them; unlisted fields are dropped.
 
 export interface WorkflowScheduleDetails {
   frequency?: string;
@@ -14,7 +11,6 @@ export interface WorkflowScheduleDetails {
 }
 
 export class CreateWorkflowScheduleDto {
-  /** The workflow version the schedule runs. */
   @IsUUID()
   workflowId: string;
 

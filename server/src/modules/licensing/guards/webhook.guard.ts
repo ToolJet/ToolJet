@@ -75,9 +75,7 @@ export class WebhookGuard implements CanActivate {
       throw new HttpException(`Webhook endpoint disabled or doesn't exists`, 403);
     }
 
-    // The daily/monthly execution quota is reserved where the run is created
-    // (ExecutionQuotaService, via WorkflowExecutionsService.create), so it applies to the trigger
-    // routes only and never blocks reading a run's status.
+    // Quota is reserved at run creation (ExecutionQuotaService), so status reads are never blocked.
 
     return true;
   }

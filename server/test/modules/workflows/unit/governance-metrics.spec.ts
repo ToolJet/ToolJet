@@ -12,7 +12,6 @@ import { startStepDeadline } from '@modules/workflows/run-budget/step-deadline';
 const exporter = new InMemoryMetricExporter(AggregationTemporality.CUMULATIVE);
 const reader = new PeriodicExportingMetricReader({ exporter, exportIntervalMillis: 60_000 });
 
-/** Sums of each counter by its label set, as exported. */
 const collected = async () => {
   await reader.forceFlush();
   const sums: Record<string, number> = {};
@@ -30,11 +29,7 @@ const collected = async () => {
   return sums;
 };
 
-/**
- * Governance counters (Phase 5, D46): exported through OpenTelemetry with low-cardinality labels.
- *
- * @group workflows
- */
+/** @group workflows */
 describe('Workflow governance metrics', () => {
   beforeAll(() => {
     metrics.setGlobalMeterProvider(new MeterProvider({ readers: [reader] }));

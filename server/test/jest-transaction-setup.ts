@@ -58,10 +58,7 @@ afterAll(async () => {
   } catch {
     // ignore — cleanup best-effort
   }
-  // Jest gives every spec file its own module registry, so the app cache in test/helpers/setup.ts
-  // never outlives the file. Close its apps here, before the file ends: the Nest shutdown closes the
-  // in-process BullMQ workflow worker. A worker left running keeps taking jobs from the shared Redis
-  // queue after its DataSource is gone, and fails the next file's sync runs ("Driver not Connected").
+  // Close cached apps per file: a live BullMQ worker would take the next file's jobs.
   await closeAllCachedApps().catch(() => {});
   await destroyAllDataSources().catch(() => {});
 });

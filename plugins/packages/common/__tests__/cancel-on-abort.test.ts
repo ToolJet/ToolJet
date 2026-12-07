@@ -76,6 +76,37 @@ describe('cancelOnSignal', () => {
     expect(cancelQuery).toHaveBeenCalledWith(connection);
     expect(connection.cancel).not.toHaveBeenCalled();
   });
+
+  it('should send a PostgreSQL cancel request instead of opening a database session', async () => {
+    const sent: unknown[][] = [];
+    class FakePgClient {
+      processID = 42;
+      secretKey = 7;
+      activeQuery = { text: 'SELECT pg_sleep(10)' };
+      connection = { on: jest.fn() };
+      constructor(readonly connectionParameters: unknown) {}
+      cancel(client: unknown, query: unknown) {
+        sent.push([this.connectionParameters, client, query]);
+      }
+    }
+    const busy = new FakePgClient({ host: 'db', port: 5432 });
+    const cancelQuery = jest.fn();
+
+    await cancelOnSignal({ client: { canCancelQuery: true, cancelQuery } }, busy);
+
+    expect(sent).toEqual([[{ host: 'db', port: 5432 }, busy, busy.activeQuery]]);
+    expect(cancelQuery).not.toHaveBeenCalled();
+  });
+
+  it('should log a warning when the cancel fails', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const cancelQuery = jest.fn().mockRejectedValue(new Error('too many connections'));
+
+    await cancelOnSignal({ client: { canCancelQuery: true, cancelQuery } }, {});
+
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('too many connections'));
+    warn.mockRestore();
+  });
 });
 
 describe('limitResponseSize', () => {
@@ -100,7 +131,6 @@ describe('limitResponseSize', () => {
         name: 'ResponseTooLargeError',
         message: expect.stringContaining('262144 bytes'),
       });
-      // Under the cap, the response comes through
       await expect(limitResponseSize(got(url, { retry: 0 }), 8 * 1024 * 1024)).resolves.toMatchObject({
         statusCode: 200,
       });

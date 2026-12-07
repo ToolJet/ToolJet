@@ -118,7 +118,6 @@ export default class MssqlQueryService implements QueryService {
     queryOptions: QueryOptions,
     dataSourceId: string,
     dataSourceUpdatedAt: string,
-    // signal: a workflow step's deadline; the running SQL query is cancelled on the server when it fires
     context?: { signal?: AbortSignal }
   ): Promise<QueryResult> {
     let knexInstance: Knex | undefined;

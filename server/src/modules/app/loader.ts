@@ -70,8 +70,7 @@ export class AppModuleLoader {
       // transaction long enough to be killed. See AppModule.register conditional providers.
       ...(isTest || configs.IS_GET_CONTEXT ? [] : [ScheduleModule.forRoot()]),
       BullModule.forRoot({
-        // Tests: each jest process gets its own queues, so a worker never picks up a job enqueued by
-        // another process (whose rows sit in a different, uncommitted suite transaction)
+        // Tests: per-process queues so a worker never takes another jest process's job.
         ...(isTest && { prefix: `bull-test-${process.pid}` }),
         // Fallback for queues and jobs that set no retention; finished jobs otherwise stay in Redis forever
         defaultJobOptions: {
@@ -91,10 +90,7 @@ export class AppModuleLoader {
           // preventing open handles when unit tests don't use BullMQ queues.
           ...(isTest && {
             maxRetriesPerRequest: null,
-            // A few quick reconnects, then give up. BullMQ's worker guards its blocking BZPOPMIN with
-            // a watchdog that disconnects the connection and expects it to reconnect; with none
-            // allowed, a busy event loop in a test silently killed the in-process worker. A
-            // connection closed on purpose (app shutdown) never reconnects, so nothing lingers.
+            // Few reconnects: BullMQ's BZPOPMIN watchdog needs one, or a busy test loop kills the worker.
             retryStrategy: (attempt: number) => (attempt > 5 ? null : 100),
             lazyConnect: true,
           }),

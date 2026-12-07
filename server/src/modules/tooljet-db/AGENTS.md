@@ -68,6 +68,8 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
 - **App-facing result shape is a contract:** data queries (`TooljetDbDataOperationsService.run()`) return SQL
   rows as `data.results` and join rows as `data.result`; apps bind to these. `sqlExecution()`/`joinTables()`
   return raw rows for internal callers (dashboard). Change the app shape only by adding a key, never by moving one.
+- `run()` honours `context.signal`: PostgREST ops cancel their `got` request, SQL mode runs on one query runner and
+  `pg_cancel_backend`s it on abort. Join and bulk ops ignore it. No signal = old path, unchanged.
 - Fail-closed: a uuid this workspace doesn't own is always 404. An owned-but-unpromoted uuid is 404
   in the URL path (doesn't exist here), 400 in an embedded querystring reference (malformed request).
 - **Five independent resolution seams**, each wireable to `environmentId` — a miss silently resolves

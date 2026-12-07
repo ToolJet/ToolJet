@@ -506,18 +506,13 @@ export async function initTestApp(options?: InitTestAppOptions): Promise<InitTes
   return { app };
 }
 
-/*
- * Sync workflow runs wait for a worker (enqueue-and-wait), and tests run that worker in-process.
- * Its Redis connection comes up a few seconds after the app does (lazyConnect in tests), and until
- * then the queue reports no worker, so a suite's first sync run would get the production 503.
- * Wait for it once per app, so suites see the worker a deployment would have.
- */
+// In-process worker's Redis connects lazily; wait so a suite's first sync run doesn't 503.
 async function waitForWorkflowWorker(app: INestApplication, timeoutMs = 20_000): Promise<void> {
   let queue: Queue;
   try {
     queue = app.get<Queue>(getQueueToken(WORKFLOW_EXECUTION_QUEUE), { strict: false });
   } catch {
-    return; // No workflow queue in this app
+    return;
   }
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
@@ -527,12 +522,7 @@ async function waitForWorkflowWorker(app: INestApplication, timeoutMs = 20_000):
   console.warn(`No workflow worker registered within ${timeoutMs} ms; sync runs in this suite will get 503`);
 }
 
-/*
- * Webhook rate limits (`tj:rl:*`, `@modules/rate-limit`) and workflow execution quotas
- * (`tj:wfq:*`), queue depth (`tj:wfdepth:*`) and run slots (`tj:wfslots:*`) count in Redis, so they outlive a test app: a suite that trips a limit would leave
- * it tripped for the next one, and quota counters would not match the suite's database rows.
- * Each suite starts with no counters.
- */
+// Redis counters (tj:rl, tj:wfq, tj:wfdepth, tj:wfslots) outlive the app: clear per suite.
 async function clearRateLimitCounters(app: INestApplication): Promise<void> {
   try {
     const redis = app.get(RedisService, { strict: false }).getClient();

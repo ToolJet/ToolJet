@@ -7,13 +7,12 @@ import { resolveWorkflowLimits } from '@modules/workflows/limits/workflow-limits
 import { QuotaPeriod, WorkflowPlanQuota, quotaLimitsFromPlan, quotaPeriods } from './execution-quota.policy';
 import { workflowMetrics } from '@modules/workflows/governance-metrics';
 
-/** Stored in workflow_executions.refused_reason for a run that was recorded but never started. */
 export const RUN_REFUSED_REASON = {
   EXECUTION_QUOTA: 'execution_quota',
 } as const;
 export type RunRefusedReason = (typeof RUN_REFUSED_REASON)[keyof typeof RUN_REFUSED_REASON];
 
-/** A daily/monthly execution limit was reached; the run must not start. HTTP 451, as before. */
+/** HTTP 451, which existing clients expect. */
 export class ExecutionQuotaExceededError extends HttpException {
   /** Some callers (the webhook service) read statusCode rather than getStatus(). */
   readonly statusCode = 451;
@@ -32,19 +31,10 @@ interface QuotaCounter {
 }
 
 export interface QuotaReservation {
-  /** Redis keys incremented for this run; empty when nothing is limited. */
   counters: string[];
 }
 
-/*
- * Atomically, for counters in one Redis Cluster slot:
- *   1. a counter that doesn't exist yet is seeded from the database count passed in ARGV, or, if
- *      no seed was passed (-1), reported back as missing so the caller can count and retry;
- *   2. if any counter is at its limit, nothing changes and its index is returned;
- *   3. otherwise every counter is incremented.
- * KEYS: counters. ARGV per counter, in order: limit, ttl ms, seed (-1 = unknown).
- * Returns {0} reserved | {1, i} counter i full | {2, i, j, ...} counters needing a seed
- */
+// Returns {0} reserved | {1,i} counter i full | {2,i..} counters needing a DB seed
 const RESERVE_SCRIPT = `
 local missing = {}
 for i = 1, #KEYS do
@@ -82,12 +72,7 @@ const MESSAGES = {
   notLicensed: 'Workflow is not enabled in the license, contact admin',
 };
 
-/*
- * The daily/monthly execution quota for top-level workflow runs (editor, app, public app, webhook,
- * schedule; decision D2). One reservation per run, taken where the run row is created. Unlike the
- * old guards (count, then insert), the reservation is atomic, so concurrent starts can't overshoot.
- * If Redis is unreachable it falls back to the old database check.
- */
+// Atomic, so concurrent starts can't overshoot; falls back to the DB check if Redis is down.
 @Injectable()
 export class ExecutionQuotaService {
   private readonly logger = new Logger(ExecutionQuotaService.name);
@@ -98,8 +83,15 @@ export class ExecutionQuotaService {
     private readonly licenseTermsService: LicenseTermsService
   ) {}
 
-  /** @throws ExecutionQuotaExceededError when a limit is reached or workflows aren't licensed. */
-  async reserve(organizationId: string, now: Date = new Date()): Promise<QuotaReservation> {
+  /**
+   * @param manager the caller's transaction, so a counter seed doesn't take a second connection
+   * @throws ExecutionQuotaExceededError when a limit is reached or workflows aren't licensed.
+   */
+  async reserve(
+    organizationId: string,
+    manager: EntityManager = this.manager,
+    now: Date = new Date()
+  ): Promise<QuotaReservation> {
     const plan = (await this.licenseTermsService.getLicenseTerms(LICENSE_FIELD.WORKFLOWS, organizationId)) as
       | WorkflowPlanQuota
       | undefined;
@@ -125,9 +117,9 @@ export class ExecutionQuotaService {
 
     try {
       // Different hash tags, so two atomic steps; the first is undone if the second refuses
-      await this.reserveAll(workspaceCounters, now, (period) => this.countRuns(period, organizationId));
+      await this.reserveAll(workspaceCounters, now, (period) => this.countRuns(manager, period, organizationId));
       try {
-        await this.reserveAll(instanceCounters, now, (period) => this.countRuns(period));
+        await this.reserveAll(instanceCounters, now, (period) => this.countRuns(manager, period));
       } catch (error) {
         await this.release({ counters: workspaceCounters.map((counter) => counter.key) });
         throw error;
@@ -135,14 +127,13 @@ export class ExecutionQuotaService {
     } catch (error) {
       if (error instanceof ExecutionQuotaExceededError) throw error;
       this.logger.warn(`Execution quota falling back to a database check: Redis is unavailable (${error?.message})`);
-      await this.checkWithoutRedis([...workspaceCounters, ...instanceCounters], organizationId);
+      await this.checkWithoutRedis(manager, [...workspaceCounters, ...instanceCounters], organizationId);
       return { counters: [] };
     }
 
     return { counters: [...workspaceCounters, ...instanceCounters].map((counter) => counter.key) };
   }
 
-  /** Gives back a reservation whose run was never created. */
   async release(reservation: QuotaReservation): Promise<void> {
     if (!reservation?.counters.length) return;
     try {
@@ -183,15 +174,11 @@ export class ExecutionQuotaService {
     throw new Error('execution quota counters could not be seeded');
   }
 
-  /*
-   * Top-level runs created in the UTC period: child runs (trigger_type 'workflow') and refused
-   * runs don't count. created_at is a timestamp without time zone written in the database's own
-   * zone, so the UTC bounds are converted into that zone (keeping the created_at index usable).
-   */
-  private async countRuns(period: QuotaPeriod, organizationId?: string): Promise<number> {
+  // created_at is local-zone: convert the UTC bounds so the index stays usable.
+  private async countRuns(manager: EntityManager, period: QuotaPeriod, organizationId?: string): Promise<number> {
     const params: unknown[] = [period.start.toISOString(), period.end.toISOString()];
     const workspaceFilter = organizationId ? `AND organization_id = $${params.push(organizationId)}` : '';
-    const [row] = await this.manager.query(
+    const [row] = await manager.query(
       `SELECT COUNT(*) AS count
          FROM workflow_executions
         WHERE created_at >= ($1::timestamptz AT TIME ZONE current_setting('TimeZone'))
@@ -204,11 +191,15 @@ export class ExecutionQuotaService {
     return parseInt(row.count, 10);
   }
 
-  /** Redis down: the old check-then-act behaviour, so limits still apply (not atomically). */
-  private async checkWithoutRedis(counters: QuotaCounter[], organizationId: string): Promise<void> {
+  /** Redis down: non-atomic DB check, so limits still apply. */
+  private async checkWithoutRedis(
+    manager: EntityManager,
+    counters: QuotaCounter[],
+    organizationId: string
+  ): Promise<void> {
     for (const counter of counters) {
       const isWorkspace = counter.key.includes('{ws:');
-      const count = await this.countRuns(counter.period, isWorkspace ? organizationId : undefined);
+      const count = await this.countRuns(manager, counter.period, isWorkspace ? organizationId : undefined);
       if (count >= counter.limit) throw new ExecutionQuotaExceededError(counter.refusal);
     }
   }

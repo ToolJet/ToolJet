@@ -2,7 +2,6 @@ import { ConfigService } from '@nestjs/config';
 import { ThrottlerModuleOptions } from '@nestjs/throttler';
 import { RedisThrottlerStorage } from './redis-throttler-storage';
 
-/** Webhook routes (workflows, git sync): WEBHOOK_THROTTLE_LIMIT per WEBHOOK_THROTTLE_TTL, counted in Redis. */
 export const webhookThrottlerOptions = (
   config: ConfigService,
   storage: RedisThrottlerStorage

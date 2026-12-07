@@ -3,12 +3,7 @@ import { DataMigration } from '../../src/migration-helpers/migration-mode';
 
 const MIGRATION_NAME = 'AddWaitingRunsIndexToWorkflowExecutions1795726100000';
 
-/**
- * Counts a workspace's waiting runs (paused at a Human or Wait node) cheaply: the waiting-run cap
- * checks it each time a run is about to pause. Partial, so it holds only waiting rows and stays
- * small however long a workspace's run history grows. The build runs in beforeCommit(): it locks
- * workflow_executions, which old pods keep writing during the data phase.
- */
+// Partial so it stays small; built in beforeCommit(): it locks workflow_executions, which old pods still write.
 export class AddWaitingRunsIndexToWorkflowExecutions1795726100000 implements DataMigration {
   public async up(): Promise<void> {
     console.log(`${MIGRATION_NAME}: [START] Waiting runs index: deferred to before commit`);

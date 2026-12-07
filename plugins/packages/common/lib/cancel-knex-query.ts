@@ -1,10 +1,4 @@
-/*
- * Cancels a SQL query on the database server when `signal` fires (a workflow step's deadline or
- * the run's termination), instead of leaving it running after the caller has given up on it.
- * PostgreSQL and MySQL use knex's own cancel (pg_cancel_backend / KILL QUERY, sent on a separate
- * connection); MSSQL cancels its request on the tedious connection. Only this query's connection
- * is cancelled: pooled connections are shared with other queries.
- */
+// Cancels only this query's connection: pooled connections are shared.
 
 interface KnexLike {
   client?: {
@@ -18,20 +12,42 @@ interface EmittingQuery<T> extends PromiseLike<T> {
   on?: (event: 'query', listener: (data: { __knexUid?: string }) => void) => unknown;
 }
 
+/** A `pg` Client: `new Client(params).cancel(busy, query)` sends a protocol CancelRequest. */
+interface PgClientLike {
+  processID: number;
+  secretKey: number;
+  activeQuery: unknown;
+  connectionParameters: unknown;
+  constructor: new (config: unknown) => {
+    connection: { on: (event: 'error', listener: (error: Error) => void) => unknown };
+    cancel: (client: PgClientLike, query: unknown) => void;
+  };
+}
+
+const isPgClient = (connection: unknown): connection is PgClientLike =>
+  typeof (connection as PgClientLike)?.processID === 'number' && 'secretKey' in (connection as object);
+
+const warnCancelFailed = (error: unknown) =>
+  console.warn(`Could not cancel the query on the database: ${(error as Error)?.message ?? error}`);
+
 export async function cancelOnSignal(knex: KnexLike, connection: unknown): Promise<void> {
   try {
-    // knex's base client has cancelQuery and throws when the dialect can't cancel (MSSQL)
-    if (knex?.client?.canCancelQuery && knex.client.cancelQuery) {
+    if (isPgClient(connection)) {
+      // knex's pg cancel logs in a new session, which a database at max_connections refuses
+      const canceller = new connection.constructor(connection.connectionParameters);
+      canceller.connection.on('error', warnCancelFailed);
+      canceller.cancel(connection, connection.activeQuery);
+    } else if (knex?.client?.canCancelQuery && knex.client.cancelQuery) {
+      // knex's base client has cancelQuery and throws when the dialect can't cancel (MSSQL)
       await knex.client.cancelQuery(connection);
     } else if (typeof (connection as { cancel?: () => void })?.cancel === 'function') {
       (connection as { cancel: () => void }).cancel(); // tedious (MSSQL)
     }
-  } catch {
-    // Best effort: the statement timeout still bounds the query
+  } catch (error) {
+    warnCancelFailed(error);
   }
 }
 
-/** Runs a knex query (builder or raw), cancelling it server-side if `signal` fires first. */
 export async function cancelKnexQueryOnAbort<T>(
   knex: KnexLike,
   query: EmittingQuery<T>,

@@ -1,6 +1,5 @@
 import { LocalPool, PoolWaitAbortedError, SingleFlight } from '@modules/workflows/admission/local-pool';
 
-/** Work that finishes only when the test says so. */
 const gate = () => {
   let open: () => void;
   const opened = new Promise<void>((resolve) => (open = resolve));
@@ -8,11 +7,7 @@ const gate = () => {
 };
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
-/**
- * Per-pod pools for heavy local work (Python processes, bundle builds).
- *
- * @group workflows
- */
+/** @group workflows */
 describe('LocalPool', () => {
   it('should run at most `size` jobs at once and start the next as one finishes, in order', async () => {
     const pool = new LocalPool('python', 2);

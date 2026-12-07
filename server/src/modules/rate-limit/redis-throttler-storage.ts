@@ -7,12 +7,7 @@ const FALLBACK_WARNING_INTERVAL_MS = 60_000;
 // The record type isn't exported from the package root
 type ThrottlerStorageRecord = Awaited<ReturnType<ThrottlerStorage['increment']>>;
 
-/*
- * @nestjs/throttler storage that counts in Redis, so a limit holds across every server pod instead
- * of per pod. If Redis can't be reached it falls back to counting on this pod (the library's own
- * in-memory storage) rather than failing every request or allowing everything; a warning is logged
- * at most once a minute while that lasts.
- */
+// Redis down: count per pod (library in-memory storage), warn at most once a minute.
 @Injectable()
 export class RedisThrottlerStorage implements ThrottlerStorage, OnApplicationShutdown {
   private readonly logger = new Logger(RedisThrottlerStorage.name);

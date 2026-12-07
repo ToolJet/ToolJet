@@ -167,7 +167,6 @@ export class WorkflowsModule extends SubModule {
           inject: [ConfigService, RedisThrottlerStorage],
           useFactory: webhookThrottlerOptions,
         }),
-        // RedisThrottlerStorage for RunRateLimitGuard
         RateLimitModule,
         // Register BullMQ queues for workflow scheduling and execution
         BullModule.registerQueue({

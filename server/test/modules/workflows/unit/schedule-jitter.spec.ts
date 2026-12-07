@@ -1,10 +1,6 @@
 import { scheduleJitterMs } from '@modules/workflows/admission/schedule-jitter';
 
-/**
- * The fixed start offset that spreads schedules sharing a cron (D44).
- *
- * @group workflows
- */
+/** @group workflows */
 describe('scheduleJitterMs', () => {
   it('should give a schedule the same offset every time, within the maximum', () => {
     const offset = scheduleJitterMs('3f1c7e9a-0000-4000-8000-000000000001', 30);

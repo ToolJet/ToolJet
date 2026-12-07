@@ -8,11 +8,7 @@ const limits = (overrides: Partial<WorkflowLimits['run']> = {}): WorkflowLimits[
 
 const exceeded = (limit: string) => expect.objectContaining({ name: 'RunBudgetExceededError', limit });
 
-/**
- * The budget a run tree (a run and all its child runs) is held to.
- *
- * @group workflows
- */
+/** @group workflows */
 describe('RunBudget', () => {
   describe('chargeNode | Nodes executed', () => {
     it('should allow up to the cap, shared by the whole run tree', () => {

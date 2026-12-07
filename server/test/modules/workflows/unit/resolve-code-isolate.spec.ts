@@ -20,12 +20,7 @@ jest.mock('isolated-vm', () => {
 
 const created = (ivm as unknown as { __created: ivm.Isolate[] }).__created;
 
-/**
- * resolveCode runs an expression in an isolated-vm sandbox. An isolate it creates for that one
- * evaluation must be freed with it; one the caller passes in is the caller's to free.
- *
- * @group workflows
- */
+/** @group workflows */
 describe('resolveCode | sandbox isolates', () => {
   beforeEach(() => created.splice(0));
 

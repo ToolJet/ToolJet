@@ -17,8 +17,10 @@ export interface DataQueryExecutionOptions {
   responseCache?: { refresh?: boolean; clearAll?: boolean };
   /** Stops the query when it fires (a workflow step's deadline); also handed to the plugin. */
   signal?: AbortSignal;
-  /** The largest response the plugin should read (workflow queries, R11); HTTP plugins honour it. */
+  /** The largest response the plugin should read (workflow queries); HTTP plugins honour it. */
   maxResponseBytes?: number;
+  /** Gets the plugin's own run, which keeps going after `signal` or `query_timeout` gives up on it. */
+  onQueryStarted?: (query: Promise<unknown>) => void;
 }
 
 export interface IDataQueriesUtilService {

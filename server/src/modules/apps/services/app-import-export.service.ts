@@ -1895,7 +1895,6 @@ export class AppImportExportService {
       (importedApp as any).__importMetadata = {
         appName: appParams.name || null,
         icon: appParams.icon || null,
-        // A workflow is never public
         isPublic: appParams.type !== APP_TYPES.WORKFLOW && (appParams.isPublic ?? false),
         slug: appParams.slug || null,
       };

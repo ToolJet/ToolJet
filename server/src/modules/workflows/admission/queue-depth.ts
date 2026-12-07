@@ -1,25 +1,14 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { RedisService } from '@modules/redis/service';
 
-/*
- * How many runs of a workspace are queued or running (R6, R9): a backlog cap, so one workspace
- * can't fill the shared queue (and Redis) while others wait.
- *
- * Checked before a run is created (RunRateLimitGuard), recorded when it's queued, cleared when its
- * job ends. Checking and recording are separate steps so a refusal never leaves a run row that was
- * created but not queued; concurrent starts can overshoot by a few, which is fine for a backlog cap.
- * Entries expire on their own, so a pod that dies mid-run can't hold a slot forever. Redis errors
- * never block a run: this is a load guard, and the quota and rate limits stay in force.
- */
+// Check and record are separate: a refusal never leaves an unqueued run row; small overshoot is fine.
 
 // An entry outlives the longest plausible queue wait plus run; it only matters if its pod died
 const ENTRY_TTL_MS = 2 * 60 * 60 * 1000;
 
 const workspaceKey = (organizationId: string) => `tj:wfdepth:{${organizationId}}`;
-// Every queued or running run, whatever its workspace (R3: many workspaces can't fill the queue)
 const INSTANCE_KEY = 'tj:wfdepth:{instance}';
 
-/** Which backlog is full, if any. */
 export type FullBacklog = 'workspace' | 'instance' | null;
 
 @Injectable()
@@ -28,7 +17,6 @@ export class QueueDepthTracker {
 
   constructor(private readonly redisService: RedisService) {}
 
-  /** Whether the workspace, or the whole instance, already has its limit of runs queued or running. */
   async fullBacklog(
     organizationId: string | null | undefined,
     limits: { workspace: number; instance: number }

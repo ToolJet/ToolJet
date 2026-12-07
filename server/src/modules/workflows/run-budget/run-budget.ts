@@ -2,7 +2,6 @@ import { WORKFLOW_LIMIT_ENV_VARS, WorkflowLimits } from '@modules/workflows/limi
 
 type RunLimits = WorkflowLimits['run'];
 
-/** The caps a run tree is held to; each maps to a `run.*` limit and its env override. */
 type BudgetLimit =
   | 'maxNodes'
   | 'maxDepth'
@@ -22,7 +21,6 @@ const DESCRIBE: Record<BudgetLimit, (max: number) => string> = {
   maxStateBytes: (max) => `${max} bytes of run state`,
 };
 
-/** A run hit one of its budget caps; the run fails with this message (decision D37). */
 export class RunBudgetExceededError extends Error {
   constructor(
     readonly limit: BudgetLimit,
@@ -43,11 +41,7 @@ interface TreeCounters {
 
 export type LogVerdict = 'keep' | 'cap' | 'drop';
 
-/*
- * Bounds a run's log (decision D37: the log truncates, the run goes on). Entries are kept until
- * the entry or byte cap; the caller then writes one "log limit reached" entry ('cap') and drops
- * everything after it.
- */
+// Log truncates with one 'cap' entry; the run goes on.
 export class LogGate {
   private entries = 0;
   private bytes = 0;
@@ -71,12 +65,7 @@ export class LogGate {
   }
 }
 
-/*
- * The budget of one run tree (Phase 3): a root run and every child run it starts, at any depth,
- * share the node and child-run counters; depth is per run. Lives in memory for one run segment,
- * like the run timeout (a resumed run starts a new segment, D39). Every check throws
- * RunBudgetExceededError, which the engine turns into a failed run.
- */
+// Child runs share node/child counters, depth is per run; in memory per run segment.
 export class RunBudget {
   private constructor(
     private readonly limits: RunLimits,
@@ -97,7 +86,6 @@ export class RunBudget {
     return new RunBudget(this.limits, this.rootExecutionId, this.depth + 1, this.tree);
   }
 
-  /** Called once per node about to execute, anywhere in the tree. */
   chargeNode(): void {
     this.cap('maxNodes', this.tree.nodes + 1);
     this.tree.nodes++;
@@ -111,8 +99,8 @@ export class RunBudget {
     this.cap('maxFilterItems', count);
   }
 
-  /** A node's input state: each earlier node's result, and the whole of it, must fit. */
-  checkState(state: Record<string, unknown>): void {
+  /** A node's input state: each earlier node's result, and the whole of it, must fit. Returns its size. */
+  checkState(state: Record<string, unknown>): number {
     let total = 0;
     for (const value of Object.values(state ?? {})) {
       const size = byteLength(value);
@@ -120,6 +108,13 @@ export class RunBudget {
       total += size;
     }
     this.cap('maxStateBytes', total);
+    return total;
+  }
+
+  /** A finished node's result (or a loop's results so far), and the state it leaves. */
+  checkResult(resultBytes: number, inputStateBytes = 0): void {
+    this.cap('maxNodeResultBytes', resultBytes);
+    this.cap('maxStateBytes', inputStateBytes + resultBytes);
   }
 
   logGate(): LogGate {
@@ -131,7 +126,7 @@ export class RunBudget {
   }
 }
 
-function byteLength(value: unknown): number {
+export function byteLength(value: unknown): number {
   if (value === undefined) return 0;
   try {
     return Buffer.byteLength(typeof value === 'string' ? value : (JSON.stringify(value) ?? ''));

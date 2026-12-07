@@ -1,11 +1,6 @@
 import { LICENSE_LIMIT } from '@modules/licensing/constants';
 import { WorkflowLimits, positiveOr } from '@modules/workflows/limits/workflow-limits';
 
-/*
- * Pure rules for the daily/monthly execution quota. The service (execution-quota.service.ts) does
- * the counting; these decide which limits apply and which period a run falls in.
- */
-
 export interface QuotaPeriod {
   /** Stable id used in Redis keys: YYYY-MM-DD or YYYY-MM. */
   id: string;
@@ -13,7 +8,7 @@ export interface QuotaPeriod {
   end: Date;
 }
 
-/** The UTC day and month containing `now` (decision D14). */
+/** The UTC day and month containing `now`. */
 export function quotaPeriods(now: Date): { day: QuotaPeriod; month: QuotaPeriod } {
   const y = now.getUTCFullYear();
   const m = now.getUTCMonth();
@@ -43,17 +38,13 @@ export interface QuotaLimits {
   instanceMonthly: number | null;
 }
 
-/*
- * 'UNLIMITED' means no limit. A section the plan doesn't have means no limit at that level (as
- * today). Within a section, '', null, missing, 0 or a non-number means the default cap from the
- * limits policy (decision D17): neither unlimited nor "refuse everything", which is what the old
- * guards did with ''.
- */
+// 0 → no runs; '', null, non-number → default cap; 'UNLIMITED' or a missing section → no limit.
 export function quotaLimitsFromPlan(plan: WorkflowPlanQuota | undefined, limits: WorkflowLimits): QuotaLimits {
   const read = (section: { [key: string]: unknown } | undefined, key: string, fallback: number) => {
     if (!section) return null;
     const value = section[key];
-    return value === LICENSE_LIMIT.UNLIMITED ? null : positiveOr(value, fallback);
+    if (value === LICENSE_LIMIT.UNLIMITED) return null;
+    return value === 0 || value === '0' ? 0 : positiveOr(value, fallback);
   };
   const defaults = limits.quotaDefaults;
   return {

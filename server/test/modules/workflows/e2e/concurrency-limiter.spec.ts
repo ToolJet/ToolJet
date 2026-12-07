@@ -4,12 +4,7 @@ import { ConcurrencyLimiter } from '@modules/workflows/admission/concurrency-lim
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/**
- * Shared slots with leases (Redis): at most N holders per scope across all pods, and a holder that
- * stops renewing loses its slot once the lease lapses.
- *
- * @group workflows
- */
+/** @group workflows */
 describe('ConcurrencyLimiter', () => {
   let app: INestApplication;
   let limiter: ConcurrencyLimiter;

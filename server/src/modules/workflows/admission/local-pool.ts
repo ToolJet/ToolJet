@@ -1,12 +1,7 @@
 import { workflowMetrics } from '@modules/workflows/governance-metrics';
 
-/*
- * Per-pod limits on heavy local work (decision D43): Python processes and bundle builds each spawn
- * processes on the pod that runs them, so they are bounded per pod, not across pods. Work beyond the
- * pool's size waits its turn, first come first served; a waiter can give up through a signal.
- */
+// Per pod, not cluster-wide: this work spawns processes on the pod.
 
-/** The work waited for a free slot longer than its caller allowed. */
 export class PoolWaitAbortedError extends Error {
   constructor(
     readonly pool: string,
@@ -41,7 +36,6 @@ export class LocalPool {
     }
   }
 
-  /** Slots in use and work waiting, for metrics and tests. */
   stats(): { active: number; waiting: number } {
     return { active: this.active, waiting: this.waiters.length };
   }
@@ -79,10 +73,7 @@ export class LocalPool {
   }
 }
 
-/*
- * Concurrent calls with the same key share one in-flight promise: two saves of the same workflow
- * version's packages run one build, and both callers get its outcome.
- */
+// Same key shares one in-flight build and its outcome.
 export class SingleFlight<T> {
   private readonly inFlight = new Map<string, Promise<T>>();
 
@@ -95,7 +86,6 @@ export class SingleFlight<T> {
   }
 }
 
-/** The pools of this pod, created on first use with the sizes from the workflow limits. */
 const podPools = new Map<string, LocalPool>();
 
 export type PodPoolName = 'python' | 'bundle-build';

@@ -27,7 +27,7 @@ Cluster-wide rate limiting on the shared Redis connection (`RedisService`). It b
 - `ThrottlerModule` only uses a custom `storage` in the **object** options form (`{ throttlers, storage }`). The array form silently ignores `storage` (`throttler.providers.js`).
 - Redis down means counting per pod (warning logged at most once a minute), never "allow everything".
 - Only the webhook throttles use Redis storage so far. Data-query run and frontend-metrics throttles are still per pod by decision (2026-11-18), until their limits are tuned for cluster-wide counting.
-- `req.ip` is only the real client IP when `TRUST_PROXY` is set (`src/helpers/trust-proxy.helper.ts`, applied in `main.ts`); unset keeps Express's default.
+- Don't key a new limit on `req.ip`: Express's `trust proxy` is not set, so behind a proxy `req.ip` is the proxy's address for every client. Key on a user, workflow, workspace or run; per-client limits belong at the operator's proxy (decision 2026-12-07).
 
 ## Related modules
 

@@ -1,11 +1,4 @@
-/*
- * One place for every number that bounds workflow runs. Order: built-in defaults, then the plan
- * (only the run timeout comes from the plan today), then env overrides for operators. Every value
- * is normalised with positiveOr, so 0, '', null, negative or non-numeric input means "use the
- * fallback": on a shared server no limit silently becomes unbounded.
- *
- * Phase 0 defines the policy; later phases read it (admission, run budget, node limits).
- */
+// Defaults, then plan (run timeout only), then env; 0/''/NaN → fallback, never unbounded.
 
 export interface WorkflowLimits {
   run: {
@@ -21,10 +14,7 @@ export interface WorkflowLimits {
     maxStateBytes: number;
     /** A data-source response a workflow query may receive (HTTP plugins stop reading past it). */
     maxResponseBytes: number;
-    /**
-     * An optional cap on each step (query, agent call, Python run) below the run's remaining time.
-     * 0 = none: a step may use whatever time its run has left (decision D40).
-     */
+    /** 0 = none: a step may use its run's remaining time. */
     stepTimeoutMs: number;
     /** How long a sync request waits for a worker on top of the run timeout before answering 202. */
     syncQueueWaitSeconds: number;
@@ -33,48 +23,38 @@ export interface WorkflowLimits {
   ratesPerMinute: {
     anonymousPerWorkflow: number;
     anonymousPerWorkspace: number;
-    anonymousPerIp: number;
     appPerUserPerWorkflow: number;
     webhookPerWorkflow: number;
     editorPerUser: number;
-    /** Anonymous run starts per minute across the whole instance (R3). */
     anonymousPerInstance: number;
-    /** Public approval-link requests per IP (R17). */
-    approvalLinkPerIp: number;
-    /** Bundle rebuilds per user (R17). */
+    approvalLinkPerLink: number;
     rebuildsPerUser: number;
-    /** Data-source requests a workspace's workflows may make (R13). */
     outboundPerWorkspace: number;
   };
   concurrency: {
     activeRunsPerWorkspace: number;
     queuedRunsPerWorkspace: number;
     waitingSyncRequestsPerPod: number;
-    /** Python processes one pod runs at once (D43); more wait for a free slot. */
+    /** Python processes one pod runs at once; more wait for a free slot. */
     pythonProcessesPerPod: number;
-    /** Bundle builds (npm/pip installs) one pod runs at once (D43). */
     bundleBuildsPerPod: number;
-    /** Runs executing at once across the instance (R3). */
     activeRunsPerInstance: number;
-    /** Runs queued or running across the instance (R3). */
     queuedRunsPerInstance: number;
-    /** How long a run may wait in the queue for a free slot before it fails (R8). */
+    /** How long a run may wait in the queue for a free slot before it fails. */
     maxQueueWaitSeconds: number;
-    /** Open run streams (SSE) per IP on one pod (R17). */
-    streamsPerIp: number;
-    /** ToolJet DB queries a workspace's workflows run at once (R15). */
+    streamsPerRun: number;
+    streamsPerPod: number;
     tooljetDbQueriesPerWorkspace: number;
   };
   waiting: { maxWaitingRunsPerWorkspace: number };
-  /** Approval notifications (email, webhook) per workspace per hour (R14). */
   notifications: { perWorkspacePerHour: number };
   schedules: {
     maxPerWorkflow: number;
     maxPerWorkspace: number;
-    /** Each schedule's runs start a fixed 0..N seconds after their time, spreading bursts (D44). */
+    /** Each schedule's runs start a fixed 0..N seconds after their time, spreading bursts. */
     jitterMaxSeconds: number;
   };
-  /** Daily/monthly execution caps used when the plan's value is '', null or missing (decision D17). */
+  /** Daily/monthly execution caps used when the plan's value is '', null or missing. */
   quotaDefaults: {
     workspaceDailyExecutions: number;
     workspaceMonthlyExecutions: number;
@@ -105,12 +85,11 @@ export const DEFAULT_WORKFLOW_LIMITS: WorkflowLimits = Object.freeze({
   ratesPerMinute: {
     anonymousPerWorkflow: 30,
     anonymousPerWorkspace: 120,
-    anonymousPerIp: 20,
     appPerUserPerWorkflow: 60,
     webhookPerWorkflow: 100,
     editorPerUser: 60,
     anonymousPerInstance: 600,
-    approvalLinkPerIp: 20,
+    approvalLinkPerLink: 20,
     rebuildsPerUser: 10,
     outboundPerWorkspace: 600,
   },
@@ -123,13 +102,13 @@ export const DEFAULT_WORKFLOW_LIMITS: WorkflowLimits = Object.freeze({
     activeRunsPerInstance: 200,
     queuedRunsPerInstance: 5000,
     maxQueueWaitSeconds: 1800,
-    streamsPerIp: 10,
+    streamsPerRun: 5,
+    streamsPerPod: 1000,
     tooljetDbQueriesPerWorkspace: 5,
   },
   waiting: { maxWaitingRunsPerWorkspace: 500 },
   notifications: { perWorkspacePerHour: 200 },
   schedules: { maxPerWorkflow: 20, maxPerWorkspace: 200, jitterMaxSeconds: 30 },
-  // The Basic plan's values
   quotaDefaults: {
     workspaceDailyExecutions: 500,
     workspaceMonthlyExecutions: 10000,
@@ -159,12 +138,11 @@ export const WORKFLOW_LIMIT_ENV_VARS: Record<LimitPath, string> = {
   'trigger.maxPayloadBytes': 'WORKFLOW_LIMIT_MAX_PAYLOAD_BYTES',
   'ratesPerMinute.anonymousPerWorkflow': 'WORKFLOW_LIMIT_ANONYMOUS_RUNS_PER_WORKFLOW_PER_MINUTE',
   'ratesPerMinute.anonymousPerWorkspace': 'WORKFLOW_LIMIT_ANONYMOUS_RUNS_PER_WORKSPACE_PER_MINUTE',
-  'ratesPerMinute.anonymousPerIp': 'WORKFLOW_LIMIT_ANONYMOUS_RUNS_PER_IP_PER_MINUTE',
   'ratesPerMinute.appPerUserPerWorkflow': 'WORKFLOW_LIMIT_APP_RUNS_PER_USER_PER_WORKFLOW_PER_MINUTE',
   'ratesPerMinute.webhookPerWorkflow': 'WORKFLOW_LIMIT_WEBHOOK_RUNS_PER_WORKFLOW_PER_MINUTE',
   'ratesPerMinute.editorPerUser': 'WORKFLOW_LIMIT_EDITOR_RUNS_PER_USER_PER_MINUTE',
   'ratesPerMinute.anonymousPerInstance': 'WORKFLOW_LIMIT_ANONYMOUS_RUNS_PER_INSTANCE_PER_MINUTE',
-  'ratesPerMinute.approvalLinkPerIp': 'WORKFLOW_LIMIT_APPROVAL_LINK_REQUESTS_PER_IP_PER_MINUTE',
+  'ratesPerMinute.approvalLinkPerLink': 'WORKFLOW_LIMIT_APPROVAL_LINK_REQUESTS_PER_LINK_PER_MINUTE',
   'ratesPerMinute.rebuildsPerUser': 'WORKFLOW_LIMIT_BUNDLE_REBUILDS_PER_USER_PER_MINUTE',
   'ratesPerMinute.outboundPerWorkspace': 'WORKFLOW_LIMIT_OUTBOUND_REQUESTS_PER_WORKSPACE_PER_MINUTE',
   'concurrency.activeRunsPerWorkspace': 'WORKFLOW_LIMIT_ACTIVE_RUNS_PER_WORKSPACE',
@@ -175,7 +153,8 @@ export const WORKFLOW_LIMIT_ENV_VARS: Record<LimitPath, string> = {
   'concurrency.activeRunsPerInstance': 'WORKFLOW_LIMIT_ACTIVE_RUNS_PER_INSTANCE',
   'concurrency.queuedRunsPerInstance': 'WORKFLOW_LIMIT_QUEUED_RUNS_PER_INSTANCE',
   'concurrency.maxQueueWaitSeconds': 'WORKFLOW_LIMIT_MAX_QUEUE_WAIT_SECONDS',
-  'concurrency.streamsPerIp': 'WORKFLOW_LIMIT_STREAMS_PER_IP',
+  'concurrency.streamsPerRun': 'WORKFLOW_LIMIT_STREAMS_PER_RUN',
+  'concurrency.streamsPerPod': 'WORKFLOW_LIMIT_STREAMS_PER_POD',
   'concurrency.tooljetDbQueriesPerWorkspace': 'WORKFLOW_LIMIT_TOOLJET_DB_QUERIES_PER_WORKSPACE',
   'waiting.maxWaitingRunsPerWorkspace': 'WORKFLOW_LIMIT_MAX_WAITING_RUNS_PER_WORKSPACE',
   'notifications.perWorkspacePerHour': 'WORKFLOW_LIMIT_NOTIFICATIONS_PER_WORKSPACE_PER_HOUR',
@@ -188,7 +167,6 @@ export const WORKFLOW_LIMIT_ENV_VARS: Record<LimitPath, string> = {
   'quotaDefaults.instanceMonthlyExecutions': 'WORKFLOW_LIMIT_DEFAULT_INSTANCE_MONTHLY_EXECUTIONS',
 };
 
-/** `value` as a positive finite number, else `fallback`. */
 export function positiveOr(value: unknown, fallback: number): number {
   if (value === null || value === undefined || value === '') return fallback;
   const n = Number(value);

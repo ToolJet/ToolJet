@@ -1,6 +1,4 @@
-// An async workflow query watches its run over SSE. The stream only opens with the token the
-// trigger returned, so the App Builder must carry it from the trigger response to the stream URL.
-// Real store and real service; only the browser's EventSource is stubbed (jsdom has none).
+// Real store and service; only EventSource is stubbed (jsdom has none).
 import useStore from '@/AppBuilder/_stores/store';
 
 describe('async workflow query: watching the run', () => {

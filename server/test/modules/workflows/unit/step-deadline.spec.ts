@@ -2,11 +2,7 @@ import { startStepDeadline, StepStoppedError } from '@modules/workflows/run-budg
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/**
- * A workflow step's deadline: the run's remaining time, a shorter step cap if set, and termination.
- *
- * @group workflows
- */
+/** @group workflows */
 describe('startStepDeadline', () => {
   it("should fire when the run's time is up, saying so", async () => {
     const deadline = startStepDeadline({ runRemainingMs: 30 });

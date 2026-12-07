@@ -1,10 +1,6 @@
 import { triggerRunsSync } from '@modules/workflows/admission/run-mode';
 
-/**
- * Sync or queued for an app trigger: the saved query decides, not the request (WF-NEW-01).
- *
- * @group workflows
- */
+/** @group workflows */
 describe('triggerRunsSync', () => {
   describe('with a saved query', () => {
     it('should follow the saved option whatever the request asks', () => {

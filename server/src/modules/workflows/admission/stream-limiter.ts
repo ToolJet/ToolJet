@@ -1,41 +1,46 @@
 import { resolveWorkflowLimits } from '@modules/workflows/limits/workflow-limits';
 import { HttpException, HttpStatus } from '@nestjs/common';
 
-/*
- * Open run streams (SSE) per client IP on this pod (R17): each holds a connection and a Redis
- * subscription for as long as the client keeps it open. Per pod and in memory, since a connection
- * lives on the pod that serves it.
- */
+// In memory: a stream's connection lives on the pod serving it.
 export class StreamLimiter {
   private readonly open = new Map<string, number>();
+  private total = 0;
 
-  constructor(private readonly maxPerIp: number) {}
+  constructor(
+    private readonly maxPerRun: number,
+    private readonly maxPerPod: number
+  ) {}
 
-  /** Counts a new stream for `ip`; returns its release, or throws 429 past the limit. */
-  admit(ip: string | undefined): () => void {
-    const key = ip || 'unknown';
-    const count = this.open.get(key) ?? 0;
-    if (count >= this.maxPerIp) {
-      throw new HttpException(
-        `Too many open workflow run streams from this address (WORKFLOW_LIMIT_STREAMS_PER_IP)`,
-        HttpStatus.TOO_MANY_REQUESTS
-      );
+  /** Counts a new stream of run `runId`; returns its release, or throws 429 past a limit. */
+  admit(runId: string): () => void {
+    const count = this.open.get(runId) ?? 0;
+    if (count >= this.maxPerRun) {
+      throw tooManyStreams('Too many open streams for this workflow run (WORKFLOW_LIMIT_STREAMS_PER_RUN)');
     }
-    this.open.set(key, count + 1);
+    if (this.total >= this.maxPerPod) {
+      throw tooManyStreams('Too many open workflow run streams. Try again shortly.');
+    }
+    this.open.set(runId, count + 1);
+    this.total++;
     let released = false;
     return () => {
       if (released) return;
       released = true;
-      const left = (this.open.get(key) ?? 1) - 1;
-      if (left > 0) this.open.set(key, left);
-      else this.open.delete(key);
+      this.total--;
+      const left = (this.open.get(runId) ?? 1) - 1;
+      if (left > 0) this.open.set(runId, left);
+      else this.open.delete(runId);
     };
   }
 }
 
+function tooManyStreams(message: string): HttpException {
+  return new HttpException(message, HttpStatus.TOO_MANY_REQUESTS);
+}
+
 let podStreamLimiter: StreamLimiter | undefined;
 
-/** This pod's stream limiter, sized from the workflow limits on first use. */
 export function streamLimiter(): StreamLimiter {
-  return (podStreamLimiter ??= new StreamLimiter(resolveWorkflowLimits(process.env).concurrency.streamsPerIp));
+  const { streamsPerRun, streamsPerPod } = resolveWorkflowLimits(process.env).concurrency;
+  return (podStreamLimiter ??= new StreamLimiter(streamsPerRun, streamsPerPod));
 }

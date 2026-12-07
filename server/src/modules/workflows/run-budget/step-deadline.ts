@@ -11,31 +11,24 @@ export class StepStoppedError extends Error {
   }
 }
 
-/** The deadline of one step (a query, an agent call, a Python run) of a workflow run. */
 export interface StepDeadline {
   /** Fires with a StepStoppedError as its reason. Hand it to whatever the step waits on. */
   readonly signal: AbortSignal;
-  /** Time left for the step when it started, in ms. */
   readonly remainingMs: number;
   /** Stops the timer and the termination poll; call when the step ends. */
   dispose(): void;
 }
 
 export interface StepDeadlineOptions {
-  /** The run's time left (its timeout minus what it has used). */
   runRemainingMs: number;
-  /** A shorter cap for every step (WORKFLOW_LIMIT_STEP_TIMEOUT_MS); 0 or less = none (D40). */
+  /** A shorter cap for every step (WORKFLOW_LIMIT_STEP_TIMEOUT_MS); 0 or less = none. */
   stepTimeoutMs?: number;
-  /** Polled while the step runs, so terminating the run stops the step too (D42). */
+  /** Polled while the step runs, so terminating the run stops the step too. */
   isTerminated?: () => Promise<boolean>;
   pollMs?: number;
 }
 
-/*
- * A step may run until its run's time is up, or until the step cap if one is set and shorter, and
- * not past a termination (decisions D40, D42). The signal lets the step's own work stop at that
- * point (an HTTP request is cancelled) instead of running on after the run has given up on it.
- */
+// Run's time left, or the step cap if shorter; also fires on termination.
 export function startStepDeadline(options: StepDeadlineOptions): StepDeadline {
   const { runRemainingMs, stepTimeoutMs = 0, isTerminated, pollMs = 1000 } = options;
   const capped = stepTimeoutMs > 0 && stepTimeoutMs < runRemainingMs;

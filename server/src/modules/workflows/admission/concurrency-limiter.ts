@@ -1,20 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { RedisService } from '@modules/redis/service';
 
-/** A held slot. Renew it before it lapses; release it when the work ends. */
 export interface Lease {
   /** False when the lease had already lapsed (and its slot may be someone else's now). */
   renew(): Promise<boolean>;
   release(): Promise<void>;
 }
 
-/*
- * Leases on N slots per scope, shared by every pod: a sorted set of holder → expiry (Redis time).
- * A holder that stops renewing (its pod died) drops out once its lease lapses, so slots can't be
- * stuck. All steps are single Lua scripts, so concurrent acquirers never overshoot.
- * The whole key expires a lease length after its last write, so idle scopes leave nothing behind
- * (every lease is the same length, so no member outlives the key).
- */
+// Leases in a zset (Redis time): a dead pod's lease lapses, so slots can't stick.
 const NOW_MS = `local t = redis.call('TIME'); local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)`;
 
 // KEYS[1] slots; ARGV: max, leaseMs, holder → 1 acquired (or already held) | 0 full
@@ -59,7 +52,6 @@ export class ConcurrencyLimiter {
     };
   }
 
-  /** Slots of `scope` currently held (lapsed leases excluded). */
   async held(scope: string): Promise<number> {
     const redis = this.redisService.getClient();
     const [seconds] = await redis.time();

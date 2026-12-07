@@ -247,8 +247,7 @@ RUN useradd --create-home --home-dir /home/appuser appuser
 
 # Copy nsjail and Python runtime from builder
 COPY --from=builder /build-nsjail/nsjail/nsjail /usr/local/bin/nsjail
-# Not setuid: a setuid nsjail lets the server user become container root. python-execution.cfg
-# maps the jail to the starting user, which an unprivileged nsjail can do.
+# Not setuid: setuid nsjail lets the server user become container root.
 RUN chmod 755 /usr/local/bin/nsjail
 
 # Copy Python runtime with pre-installed packages

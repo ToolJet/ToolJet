@@ -223,6 +223,7 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
             },
           }
         );
+        opts?.onQueryStarted?.(queryPromise);
         promises.push(queryPromise);
 
         if (abortCtrl.canAbort) {
@@ -347,6 +348,7 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
                 },
               }
             );
+            opts?.onQueryStarted?.(queryPromise);
             promises.push(queryPromise);
 
             if (abortCtrl.canAbort) {

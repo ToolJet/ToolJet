@@ -7,7 +7,7 @@ import { LicenseTermsService } from '../interfaces/IService';
 
 @Injectable()
 export class WorkflowGuard implements CanActivate {
-  // manager is no longer used here but stays in the signature: the EE WorkflowGuard passes it on
+  // manager unused here; the EE WorkflowGuard passes it on
   constructor(
     protected manager: EntityManager,
     @InjectRepository(AppVersion)
@@ -42,8 +42,7 @@ export class WorkflowGuard implements CanActivate {
     if (!workflowsLimit?.workspace && !workflowsLimit?.instance)
       throw new HttpException('Workflow is not enabled in the license, contact admin', 451);
 
-    // The daily/monthly execution quota is reserved where the run is created
-    // (ExecutionQuotaService, via WorkflowExecutionsService.create), atomically and for every trigger.
+    // Quota is reserved atomically at run creation (ExecutionQuotaService).
 
     return true;
   }
