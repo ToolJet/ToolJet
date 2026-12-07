@@ -2,6 +2,11 @@
 
 export const LIBRARY_KIND = 'library';
 
+// A consumer of a library query draws the icon of the query it runs (RunJS, REST API, ...), not the Query library mark.
+// Null for anything else, including the Query library source itself.
+export const libraryIconSource = (query) =>
+  query?.kind === LIBRARY_KIND && query.options?.libraryKind ? { kind: query.options.libraryKind } : null;
+
 // Names `queries.x.run({ ... })` passes on: a library query's inputs, any other query's parameters.
 export const runArgNames = (query) =>
   query?.kind === LIBRARY_KIND

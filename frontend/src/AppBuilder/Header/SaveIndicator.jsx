@@ -3,7 +3,7 @@ import { CloudCheck, CloudAlert } from 'lucide-react';
 import Loader from '@/ToolJetUI/Loader/Loader';
 import { ToolTip } from '@/_components';
 
-const SaveIndicator = ({ isSaving, saveError, showLabel = false, onRetry }) => {
+const SaveIndicator = ({ isSaving, saveError, onRetry }) => {
   if (isSaving) {
     return (
       <ToolTip message="Saving in progress! Don't close the app yet." placement="bottom">
@@ -34,8 +34,13 @@ const SaveIndicator = ({ isSaving, saveError, showLabel = false, onRetry }) => {
   return (
     <ToolTip message="Changes saved!" placement="bottom">
       <div className="d-flex align-items-center" style={{ gap: '4px' }}>
-        <CloudCheck width={16} height={16} color="var(--editor-text-success, var(--icon-success))" />
-        {showLabel && <span>Saved</span>}
+        <CloudCheck
+          role="img"
+          aria-label="Changes saved"
+          width={16}
+          height={16}
+          color="var(--editor-text-success, var(--icon-success))"
+        />
       </div>
     </ToolTip>
   );

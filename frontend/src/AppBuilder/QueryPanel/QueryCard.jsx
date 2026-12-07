@@ -12,6 +12,7 @@ import PanelIconButton from '@/AppBuilder/Shared/Panel/PanelIconButton';
 import SolidIcon from '@/_ui/Icon/SolidIcons';
 import { QueryRenameInput } from './QueryRenameInput';
 import { isLibraryQueryLocked } from '@/AppBuilder/_stores/slices/queryLibrarySlice';
+import QueryLibraryBadge from '@/AppBuilder/QueryLibrary/QueryLibraryBadge';
 import { EllipsisVerticalIcon } from 'lucide-react';
 import { RIGHT_SIDE_BAR_TAB } from '@/AppBuilder/RightSideBar/rightSidebarConstants';
 
@@ -157,6 +158,7 @@ export const QueryCard = ({ dataQuery, darkMode = false, localDs }) => {
                     {decodeEntities(dataQuery.name)}
                   </span>
                 </ToolTip>
+                <QueryLibraryBadge query={dataQuery} />
                 <ToolTip message={getTooltip()} show={licenseValid && isRestricted}>
                   <div className="d-flex align-items-center query-card-lock-wrapper">
                     {licenseValid && isRestricted && <SolidIcon width="16" name="lock" fill="var(--icon-strong)" />}

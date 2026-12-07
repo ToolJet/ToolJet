@@ -30,6 +30,9 @@ import { useIsAiBlockedOnDefaultBranch } from '@/_hooks/useIsAiBlockedOnDefaultB
 import { useWriteQueryEntry } from '@/AppBuilder/QueryManager/_hooks/useWriteQueryEntry';
 import SaveIndicator from '@/AppBuilder/Header/SaveIndicator';
 import LibraryVersionDropdown from '@/AppBuilder/QueryLibrary/LibraryVersionDropdown';
+import QueryLibraryBadge from '@/AppBuilder/QueryLibrary/QueryLibraryBadge';
+import DataSourceIcon from './DataSourceIcon';
+import { libraryIconSource } from '@/AppBuilder/_utils/libraryQuery';
 import { getPanelCloseLabel } from '@/AppBuilder/panelLayout';
 import PanelHeader from '@/AppBuilder/Shared/Panel/PanelHeader';
 import PanelIconButton from '@/AppBuilder/Shared/Panel/PanelIconButton';
@@ -153,12 +156,28 @@ export const QueryManagerHeader = ({ darkMode, setActiveTab, activeTab }) => {
         titleClassName="query-manager-header__title"
         title={
           selectedQuery && (
-            <NameInput
-              onInput={executeQueryNameUpdation}
-              selectedQuery={selectedQuery}
-              value={queryName}
-              isDiabled={shouldFreeze || isLibraryLocked}
-            />
+            <>
+              {/* The kind it runs, as in the query list. The data source carries a plugin's icon file. */}
+              <span className="tw-flex tw-shrink-0 tw-items-center tw-mr-2" data-cy="query-header-icon">
+                <DataSourceIcon
+                  source={libraryIconSource(selectedQuery) ?? selectedDataSource ?? selectedQuery}
+                  height={16}
+                />
+              </span>
+              <NameInput
+                onInput={executeQueryNameUpdation}
+                selectedQuery={selectedQuery}
+                value={queryName}
+                isDiabled={shouldFreeze || isLibraryLocked}
+              />
+              <QueryLibraryBadge query={selectedQuery} />
+              {/* Beside the name, as the app header shows it beside the app name. */}
+              {isQueryLibrary && (
+                <span className="tw-flex tw-shrink-0 tw-items-center tw-ml-2 tw-font-body-default">
+                  <SaveIndicator {...librarySave} onRetry={retryLibrarySaves} />
+                </span>
+              )}
+            </>
           )
         }
         // The Query Library page shows the editor permanently: nothing to close.
@@ -166,12 +185,7 @@ export const QueryManagerHeader = ({ darkMode, setActiveTab, activeTab }) => {
         closeLabel={getPanelCloseLabel('query')}
         closeDataCy="query-configuration-close-button"
       >
-        {selectedQuery && isQueryLibrary && (
-          <div className="tw-flex tw-items-center tw-gap-3">
-            <LibraryVersionDropdown queryId={selectedQuery.id} darkMode={darkMode} />
-            <SaveIndicator {...librarySave} showLabel onRetry={retryLibrarySaves} />
-          </div>
-        )}
+        {selectedQuery && isQueryLibrary && <LibraryVersionDropdown queryId={selectedQuery.id} darkMode={darkMode} />}
         {queryDocumentation && (
           <PanelDocumentationLink
             href={queryDocumentation.href}
