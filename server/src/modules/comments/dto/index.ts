@@ -43,6 +43,12 @@ export class SourceLocationDto {
   @IsString()
   @MaxLength(128)
   tag: string;
+
+  /** Which of the elements this call site rendered (list rows). */
+  @Expose()
+  @IsInt()
+  @Min(0)
+  index: number;
 }
 
 /** React Builder anchors, tried in this order when the pin is drawn. */

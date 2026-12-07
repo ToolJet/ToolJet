@@ -6,7 +6,7 @@ Comment threads that builders pin to an app in the Visual or React Builder, and 
 
 - **Comment Thread** (`AppCommentThread`, `app_comment_threads`) — belongs to the app, not a version; `open` or `resolved`.
 - **Comment** (`AppComment`, `app_comments`) — a message in a thread; `mentions` holds mentioned user ids.
-- **Anchor** — `anchor_type` `component` (`anchor_ref` = component `co_relation_id`), `code` (`anchors` = `{ source?, selector }`) or `canvas`. `offset_x`/`offset_y` are percentages of the anchor's box.
+- **Anchor** — `anchor_type` `component` (`anchor_ref` = component `co_relation_id`), `code` (`anchors` = `{ source?: { file, line, col, tag, index }, selector }`, `anchor_index` = which selector match) or `canvas`. `offset_x`/`offset_y` are percentages of the anchor's box.
 - **Detached** — computed by the client when the anchor matches nothing; never stored.
 
 ## Key files
