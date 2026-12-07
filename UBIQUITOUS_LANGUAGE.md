@@ -141,8 +141,10 @@ The "Also appears as" column maps only names that genuinely occur in code, docs,
 | **SSRF allowlist** | Hostnames, IP addresses and CIDR ranges a Super Admin permits through SSRF protection (EE, Settings -> Security -> Outbound requests); a match skips all SSRF checks | Outbound request allowlist, Allowed addresses (`SSRF_ALLOWED_ADDRESSES` setting) |
 | **SSRF protection** | Blocking outbound requests from data sources and queries to private network addresses; on EE a Super Admin toggles it under Settings -> Security | Outbound requests, "Block requests to private networks" (UI); `ssrf` in code, setting keys and API routes |
 | **Embeddable Link** | A URL for embedding a ToolJet app in an iframe within another application | — |
-| **Thread** | A spatially-positioned comment thread on an app canvas (x/y coordinates) | — |
-| **Comment** | An individual message within a thread | — |
+| **Comment Thread** | A conversation pinned to a spot in an app being built, in the Visual or React Builder; open or resolved. Belongs to the app, so it shows on every version where its anchor exists (EE feature) | Thread, `app_comment_threads`, `comments` module |
+| **Comment** | One message in a comment thread; may mention workspace users | Reply, `app_comments` |
+| **Anchor** | What a comment thread's pin is attached to: a component's correlation ID (Visual Builder), the element's source location or DOM selector (React Builder), or the canvas. The pin sits at a percentage offset of the anchor's box | `anchor_type`, `anchor_ref`, `anchors` |
+| **Detached thread** | A comment thread whose anchor matches nothing on screen right now; listed only in the Comments tab until it matches again or is re-attached | — |
 | **Multiplayer Editing** | Real-time collaborative editing of an app by multiple users simultaneously (EE feature) | — |
 | **Audit Log** | A compliance record of user actions (who did what, when); retention varies by plan | — |
 | **Usage analytics** | Workspace-admin dashboards of how released apps are used: active users, retention, reach, lifecycle (EE feature). Shown in the UI as "Analytics" | App usage analytics; `app-usage-analytics` module, `/api/analytics` routes |

@@ -90,6 +90,7 @@ import { InjectEntityManager } from '@nestjs/typeorm';
 import { MetricsModule } from '@modules/metrices/module';
 import { FrontendMetricsModule } from '@modules/frontend-metrics/module';
 import { AppHistoryModule } from '@modules/app-history/module';
+import { CommentsModule } from '@modules/comments/module';
 import { ScimModule } from '@modules/scim/module';
 import { CustomDomainsModule } from '@modules/custom-domains/module';
 import { AppUsageAnalyticsModule } from '@modules/app-usage-analytics/module';
@@ -193,6 +194,7 @@ export class AppModule implements OnModuleInit, NestModule {
       await InMemoryCacheModule.register(configs),
       await OrganizationEnvModule.register(configs),
       await AppHistoryModule.register(configs, true),
+      await CommentsModule.register(configs, true),
       await ScimModule.register(configs, true),
       await CustomDomainsModule.register(configs, true),
       await AppUsageAnalyticsModule.register(configs, true),
