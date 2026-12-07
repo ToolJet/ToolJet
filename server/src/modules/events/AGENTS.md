@@ -19,6 +19,7 @@ Realtime WebSocket endpoints: `/yjs` (multiplayer editing of one app, y-websocke
 ## Invariants & gotchas
 
 - Every gateway authenticates through `SocketAuthService`; a new gateway must too.
+- Origins are compared parsed (`URL#origin`), so `TOOLJET_HOST=http://localhost:80` matches the browser's `http://localhost`. Refused origins are logged.
 - A refused connection closes with code 4000; the frontend does not reconnect on 4000 (`RealtimeEditor.jsx`, `notificationsStore.js`).
 
 ## Related modules

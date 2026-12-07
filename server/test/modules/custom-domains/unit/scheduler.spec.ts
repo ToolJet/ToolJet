@@ -75,7 +75,9 @@ describe('CustomDomainStatusScheduler', () => {
 
     it('should mark an active domain deleted when Cloudflare no longer knows it', async () => {
       givenActiveDomains([activeDomain()]);
-      fetchSpy.mockResolvedValue(cloudflareReply(404));
+      fetchSpy
+        .mockResolvedValueOnce(cloudflareReply(404))
+        .mockResolvedValueOnce(cloudflareReply(200, { success: true, result: [] }));
 
       await scheduler.handleLiveRecheck();
 

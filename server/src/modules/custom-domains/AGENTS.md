@@ -16,7 +16,7 @@ Lets a Workspace serve ToolJet on its own hostname (e.g. `tools.example.com`) th
 | `controller.ts` / `service.ts` | CE stubs (404); the EE override implements them |
 | `repository.ts` | `LIVE_DOMAIN` and `AWAITING_PROVIDER` predicates, active/pending lookups |
 | `cache.service.ts` | Redis: per-Workspace domain (5 min), CORS origin → Workspace map, pending flag that gates the scheduler |
-| `scheduler.ts` | Every 10 min polls domains awaiting provider; hourly re-checks live domains (a Cloudflare 404 marks it `deleted`); daily removes `pending_*` domains older than 48 h |
+| `scheduler.ts` | Every 10 min polls domains awaiting provider; hourly re-checks live domains (demotes only on `moved`/`blocked`/`deleted` or a deleted certificate; a 404 counts only when the zone answers); daily removes `pending_*` domains older than 48 h |
 | `live-origin.ts` | SSO / MCP OAuth callback host selection |
 
 ## Edition split
@@ -28,6 +28,7 @@ Lets a Workspace serve ToolJet on its own hostname (e.g. `tools.example.com`) th
 
 - **Route only to live domains.** Anything that redirects users, builds links, or trusts an origin (login redirect, emails, OAuth/SSO hosts, CORS, CSRF, frame ancestors, workspace switcher) must filter with `LIVE_DOMAIN` / `ssl_status = 'active'`. Cloudflare marks the hostname active as soon as the CNAME resolves, before the certificate exists; routing then fails TLS and locks users out.
 - The scheduler must keep polling verified hostnames until their certificate is active, or `ssl_status` never moves and the domain never goes live.
+- Any status write that leaves a row in `AWAITING_PROVIDER` must set the pending flag: the 10-minute poller skips while it is unset, and `handleStaleCleanup` deletes `pending_*` rows untouched for 48 h.
 - The origin map (`custom-domain-origins.helper.ts`, Redis hash `custom_domain:cors_origin_orgs`) holds origin → Workspace id; CORS, the origin check and realtime sockets read it. Keep `rebuildOriginsSet()` as the single rebuild entry point (EE calls it). Origin rules (EE access): `server/ee/docs/session-and-origin-trust.md`.
 - Cloudflare status mapping lives twice (provider and scheduler); keep them in sync.
 - Stale cleanup deletes only `pending_*` rows, never a verified hostname awaiting its certificate.

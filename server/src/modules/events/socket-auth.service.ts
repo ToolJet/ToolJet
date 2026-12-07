@@ -29,6 +29,16 @@ export const readCookie = (cookieHeader: string | undefined, name: string): stri
   return match ? match[1] : '';
 };
 
+/** `URL#origin` lowercases the host and drops default ports, so `http://localhost:80` matches `http://localhost`. */
+const toOrigin = (value: string | undefined): string | undefined => {
+  if (!value) return undefined;
+  try {
+    return new URL(value).origin;
+  } catch {
+    return undefined;
+  }
+};
+
 /** Authenticates realtime socket connections (live editing and notifications). */
 export class SocketAuthService {
   private readonly logger = new Logger(SocketAuthService.name);
@@ -64,12 +74,17 @@ export class SocketAuthService {
     // Non-browser clients send no Origin.
     if (!origin) return { allowed: true };
 
-    const tooljetHost = this.configService.get<string>('TOOLJET_HOST')?.replace(/\/+$/, '');
-    if (origin === tooljetHost) return { allowed: true };
+    const requestOrigin = toOrigin(origin);
+    if (requestOrigin && requestOrigin === toOrigin(this.configService.get<string>('TOOLJET_HOST'))) {
+      return { allowed: true };
+    }
 
     const customDomains = await fetchCustomDomainOrigins(this.dataSource, this.logger);
-    const workspaceId = customDomains.get(origin.toLowerCase());
-    return workspaceId ? { allowed: true, workspaceId } : { allowed: false };
+    const workspaceId = requestOrigin && customDomains.get(requestOrigin);
+    if (workspaceId) return { allowed: true, workspaceId };
+
+    this.logger.warn(`Refused realtime socket from origin ${origin}: neither TOOLJET_HOST nor a live custom domain`);
+    return { allowed: false };
   }
 
   private verify(token: string): (SessionJwt & { username: string; sessionId: string }) | null {

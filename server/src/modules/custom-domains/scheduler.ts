@@ -10,6 +10,8 @@ import { EntityManager, In, LessThan, MoreThan } from 'typeorm';
 const STALE_TTL_SECONDS = parseInt(process.env.CUSTOM_DOMAIN_STALE_TTL_SECONDS || '172800', 10);
 const cronKey = process.env.CUSTOM_DOMAIN_CLEANUP_INTERVAL || 'EVERY_DAY_AT_MIDNIGHT';
 const LIVE_RECHECK_BATCH = 100;
+// A live domain is demoted only on these; unknown or in-between states (e.g. certificate renewal) keep it live.
+const LIVE_DEMOTING_STATUSES = new Set(['failed', 'deleted']);
 const CLEANUP_CRON = CronExpression[cronKey as keyof typeof CronExpression] || CronExpression.EVERY_DAY_AT_MIDNIGHT;
 
 // NOTE: These status maps must stay in sync with CloudflareProvider.mapStatus / mapSslStatus.
@@ -31,6 +33,15 @@ const SSL_STATUS_MAP: Record<string, string> = {
   pending_deletion: 'deleted',
   deleted: 'deleted',
 };
+
+const cloudflareHeaders = () => ({
+  Authorization: `Bearer ${process.env.CLOUDFLARE_API_TOKEN}`,
+  'Content-Type': 'application/json',
+});
+
+/** Mirrors AWAITING_PROVIDER for one row's new state. */
+const awaitsProvider = (status: string, sslStatus: string | null) =>
+  status === 'pending_verification' || status === 'pending_ssl' || (status === 'active' && sslStatus !== 'active');
 
 @Injectable()
 export class CustomDomainStatusScheduler {
@@ -71,6 +82,10 @@ export class CustomDomainStatusScheduler {
   async handleLiveRecheck() {
     if (process.env.ENABLE_CUSTOM_DOMAINS !== 'true') return;
 
+    // A 404 is trusted only once Cloudflare answers for the zone: a wrong zone or token 404s every hostname.
+    let zoneCheck: Promise<boolean> | undefined;
+    const trustNotFound = () => (zoneCheck ??= this.isZoneReachable());
+
     // Keyset pages: a row that stops being live must not shift the next page.
     let afterId: string | undefined;
     for (;;) {
@@ -83,29 +98,44 @@ export class CustomDomainStatusScheduler {
 
       await dbTransactionWrap(async (manager: EntityManager) => {
         for (const domain of liveDomains) {
-          await this.pollDomain(manager, domain);
+          await this.pollDomain(manager, domain, { live: true, trustNotFound });
         }
       });
       if (liveDomains.length < LIVE_RECHECK_BATCH) return;
     }
   }
 
-  private async pollDomain(manager: EntityManager, domain: CustomDomain): Promise<void> {
+  private async isZoneReachable(): Promise<boolean> {
+    try {
+      const response = await fetch(
+        `https://api.cloudflare.com/client/v4/zones/${process.env.CLOUDFLARE_ZONE_ID}/custom_hostnames?per_page=1`,
+        { headers: cloudflareHeaders() }
+      );
+      const data = await response.json();
+      return data?.success === true;
+    } catch {
+      return false;
+    }
+  }
+
+  private async pollDomain(
+    manager: EntityManager,
+    domain: CustomDomain,
+    live?: { live: true; trustNotFound: () => Promise<boolean> }
+  ): Promise<void> {
     try {
       if (!domain.providerHostnameId) return;
 
       const response = await fetch(
         `https://api.cloudflare.com/client/v4/zones/${process.env.CLOUDFLARE_ZONE_ID}/custom_hostnames/${domain.providerHostnameId}`,
-        {
-          headers: {
-            Authorization: `Bearer ${process.env.CLOUDFLARE_API_TOKEN}`,
-            'Content-Type': 'application/json',
-          },
-        }
+        { headers: cloudflareHeaders() }
       );
 
-      // The hostname no longer exists at Cloudflare: the domain is gone.
       if (response.status === 404) {
+        if (live && !(await live.trustNotFound())) {
+          this.logger.warn(`Cloudflare returned 404 for ${domain.domain} but the zone is unreachable; keeping it live`);
+          return;
+        }
         await this.applyStatus(manager, domain, 'deleted', 'deleted', null);
         return;
       }
@@ -138,6 +168,8 @@ export class CustomDomainStatusScheduler {
         }
       }
 
+      if (live && !LIVE_DEMOTING_STATUSES.has(newStatus) && newSslStatus !== 'deleted') return;
+
       await this.applyStatus(manager, domain, newStatus, newSslStatus, data.result.verification_errors || null);
     } catch (error) {
       this.logger.error(`Failed to poll status for ${domain.domain}: ${error.message}`);
@@ -158,6 +190,8 @@ export class CustomDomainStatusScheduler {
       verificationErrors: verificationErrors as CustomDomain['verificationErrors'],
     });
     this.logger.log(`Domain ${domain.domain}: ${domain.status} -> ${newStatus}`);
+    // The 10-minute poller skips work while the flag is unset; without it this row would never be polled again.
+    if (awaitsProvider(newStatus, newSslStatus)) await this.customDomainCacheService?.setPendingFlag();
     await this.customDomainCacheService?.invalidate(domain.organizationId);
     await this.customDomainCacheService?.rebuildOriginsSet();
   }
