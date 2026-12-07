@@ -45,7 +45,7 @@ export enum FEATURE_KEY {
   UPDATE_WORKSPACE_USER_V2 = 'UPDATE_WORKSPACE_USER_V2',
 }
 
-export type DefaultDataSourceKind = 'restapi' | 'runjs' | 'runpy' | 'tooljetdb' | 'workflows' | 'tooljetstorage';
+export type DefaultDataSourceKind = 'restapi' | 'runjs' | 'runpy' | 'tooljetdb' | 'workflows';
 export type NewRevampedComponent =
   | 'Text'
   | 'TextInput'
@@ -59,24 +59,15 @@ export type DefaultDataSourceName =
   | 'runjsdefault'
   | 'runpydefault'
   | 'tooljetdbdefault'
-  | 'workflowsdefault'
-  | 'tooljetstoragedefault';
+  | 'workflowsdefault';
 
-export const DefaultDataSourceKinds: DefaultDataSourceKind[] = [
-  'restapi',
-  'runjs',
-  'runpy',
-  'tooljetdb',
-  'workflows',
-  'tooljetstorage',
-];
+export const DefaultDataSourceKinds: DefaultDataSourceKind[] = ['restapi', 'runjs', 'runpy', 'tooljetdb', 'workflows'];
 export const DefaultDataSourceNames: DefaultDataSourceName[] = [
   'restapidefault',
   'runjsdefault',
   'runpydefault',
   'tooljetdbdefault',
   'workflowsdefault',
-  'tooljetstoragedefault',
 ];
 export const NewRevampedComponents: NewRevampedComponent[] = [
   'Text',

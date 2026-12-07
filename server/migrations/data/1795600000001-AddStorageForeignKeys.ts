@@ -3,19 +3,12 @@ import { DataMigration } from '../../src/migration-helpers/migration-mode';
 
 const MIGRATION_NAME = 'AddStorageForeignKeys1795600000001';
 
-type ForeignKey = {
-  table: string;
-  column: string;
-  references: string;
-  onDelete: 'CASCADE' | 'SET NULL' | 'RESTRICT';
-};
-
-const FOREIGN_KEYS: ForeignKey[] = [
-  { table: 'storage_settings', column: 'organization_id', references: 'organizations', onDelete: 'CASCADE' },
-  { table: 'storage_connections', column: 'organization_id', references: 'organizations', onDelete: 'CASCADE' },
-  { table: 'storage_connections', column: 'environment_id', references: 'app_environments', onDelete: 'CASCADE' },
-  { table: 'storage_public_files', column: 'organization_id', references: 'organizations', onDelete: 'CASCADE' },
-  { table: 'storage_public_files', column: 'environment_id', references: 'app_environments', onDelete: 'CASCADE' },
+const FOREIGN_KEYS = [
+  { table: 'storage_settings', column: 'organization_id', references: 'organizations' },
+  { table: 'storage_connections', column: 'organization_id', references: 'organizations' },
+  { table: 'storage_connections', column: 'environment_id', references: 'app_environments' },
+  { table: 'storage_public_files', column: 'organization_id', references: 'organizations' },
+  { table: 'storage_public_files', column: 'environment_id', references: 'app_environments' },
 ];
 
 export class AddStorageForeignKeys1795600000001 implements DataMigration {
@@ -26,7 +19,7 @@ export class AddStorageForeignKeys1795600000001 implements DataMigration {
   public async beforeCommit(queryRunner: QueryRunner): Promise<void> {
     const total = FOREIGN_KEYS.length;
     let done = 0;
-    for (const { table, column, references, onDelete } of FOREIGN_KEYS) {
+    for (const { table, column, references } of FOREIGN_KEYS) {
       const [{ exists }] = await queryRunner.query(
         `SELECT EXISTS (
            SELECT 1 FROM pg_constraint c
@@ -38,7 +31,7 @@ export class AddStorageForeignKeys1795600000001 implements DataMigration {
       if (!exists) {
         const name = `fk_${table}_${column}`;
         await queryRunner.query(
-          `ALTER TABLE ${table} ADD CONSTRAINT ${name} FOREIGN KEY (${column}) REFERENCES ${references} (id) ON DELETE ${onDelete} NOT VALID`
+          `ALTER TABLE ${table} ADD CONSTRAINT ${name} FOREIGN KEY (${column}) REFERENCES ${references} (id) ON DELETE CASCADE NOT VALID`
         );
         await queryRunner.query(`ALTER TABLE ${table} VALIDATE CONSTRAINT ${name}`);
       }

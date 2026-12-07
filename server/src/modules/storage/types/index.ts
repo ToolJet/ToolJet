@@ -133,10 +133,6 @@ export interface StorageSelection {
   prefixes?: string[];
 }
 
-export interface StorageActor {
-  isAdmin: boolean;
-}
-
 export interface StorageFileContent {
   meta: { key: string; size: number; contentType: string; updatedAt: Date };
   data: Readable;

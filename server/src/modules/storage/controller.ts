@@ -1,4 +1,16 @@
-import { Body, Controller, Delete, Get, HttpCode, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  NotImplementedException,
+  Patch,
+  Post,
+  Put,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { InitModule } from '@modules/app/decorators/init-module';
 import { MODULES } from '@modules/app/constants/modules';
 import { User } from '@modules/app/decorators/user.decorator';
@@ -64,11 +76,7 @@ export class StorageController {
   @UseGuards(JwtAuthGuard)
   @Post('files')
   async uploadFile(@User() user, @Query() query: EnvironmentQuery, ..._rest: unknown[]): Promise<unknown> {
-    return this.storageService.putFile(user.organizationId, {
-      environmentId: query?.environmentId,
-      key: '',
-      bytes: Buffer.alloc(0),
-    });
+    throw new NotImplementedException();
   }
 
   @UseGuards(JwtAuthGuard)
@@ -99,7 +107,7 @@ export class StorageController {
     @Body() body: StorageFileUpdateInput,
     ..._rest: unknown[]
   ): Promise<unknown> {
-    return this.storageService.updateFile(user.organizationId, query?.environmentId, body, { isAdmin: false });
+    return this.storageService.updateFile(user.organizationId, query?.environmentId, body, false);
   }
 
   @UseGuards(JwtAuthGuard)

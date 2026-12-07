@@ -1,6 +1,5 @@
 import { Injectable, NotImplementedException } from '@nestjs/common';
 import {
-  StorageActor,
   StorageConnectionInput,
   StorageConnectionTestResult,
   StorageConnectionView,
@@ -9,7 +8,6 @@ import {
   StorageFilePutInput,
   StorageFileUpdateInput,
   StorageFileView,
-  StorageLinkContent,
   StorageListOptions,
   StorageSelection,
   StorageSettingsInput,
@@ -22,10 +20,6 @@ import {
 */
 @Injectable()
 export class StorageService {
-  async resolveEnvironment(organizationId: string, environmentId?: string): Promise<string> {
-    throw new NotImplementedException();
-  }
-
   async getSettings(organizationId: string): Promise<StorageSettingsView> {
     throw new NotImplementedException();
   }
@@ -90,7 +84,7 @@ export class StorageService {
     organizationId: string,
     environmentId: string | undefined,
     input: StorageFileUpdateInput,
-    actor: StorageActor
+    isAdmin: boolean
   ): Promise<StorageFileView> {
     throw new NotImplementedException();
   }
@@ -113,20 +107,6 @@ export class StorageService {
   }
 
   linkFor(file: StorageFileView & { environmentId: string }): { url: string; expiresAt?: string } {
-    throw new NotImplementedException();
-  }
-
-  async getPublicContent(token: unknown, ifNoneMatch?: string): Promise<StorageLinkContent> {
-    throw new NotImplementedException();
-  }
-
-  async getSignedContent(
-    environmentId: string,
-    encodedKey: string,
-    exp: unknown,
-    sig: unknown,
-    ifNoneMatch?: string
-  ): Promise<StorageLinkContent> {
     throw new NotImplementedException();
   }
 }
