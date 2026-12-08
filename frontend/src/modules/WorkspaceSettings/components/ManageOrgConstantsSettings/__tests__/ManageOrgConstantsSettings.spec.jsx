@@ -401,14 +401,8 @@ describe('ManageOrgConstantsSettings header controls', () => {
     await waitFor(() => expect(requests.at(-1)).toMatchObject({ source: 'workspace' }));
   });
 
-  it.each([
-    ['in the community edition', () => fetchEdition.mockReturnValue('ce')],
-    [
-      'when the license has no multi-environment',
-      () => useLicenseStore.setState({ featureAccess: { multiEnvironment: false } }),
-    ],
-  ])('hides the environment select and ignores ?env= %s', async (_, restrict) => {
-    restrict();
+  it('hides the environment select and ignores ?env= in the community edition', async () => {
+    fetchEdition.mockReturnValue('ce');
     const requests = respond();
     renderPage('/?env=env-dev');
     await screen.findByText('API_URL');
@@ -416,6 +410,33 @@ describe('ManageOrgConstantsSettings header controls', () => {
     expect(screen.queryByRole('button', { name: /environment$/i })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Filter' })).toBeInTheDocument();
     expect(requests.every((request) => request.environment_id === 'env-prod')).toBe(true);
+  });
+
+  it('locks the environments the license does not cover and falls back to Development', async () => {
+    useLicenseStore.setState({ featureAccess: { multiEnvironment: false } });
+    const requests = respond();
+    renderPage('/?env=env-prod');
+    await screen.findByText('API_URL');
+
+    expect(requests.every((request) => request.environment_id === 'env-dev')).toBe(true);
+    await userEvent.click(screen.getByRole('button', { name: /environment$/i }));
+    expect(await screen.findByRole('menuitemcheckbox', { name: /Production/ })).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+  });
+
+  it('locks an environment the server flags as not enabled, with a valid license', async () => {
+    ENVIRONMENTS[1].enabled = false;
+    try {
+      const requests = respond();
+      renderPage('/');
+      await screen.findByText('API_URL');
+
+      expect(requests.every((request) => request.environment_id === 'env-dev')).toBe(true);
+    } finally {
+      ENVIRONMENTS[1].enabled = true;
+    }
   });
 
   it('removes an ?env= the workspace does not have from the URL', async () => {

@@ -68,6 +68,9 @@ export type TableGridProps = {
 const SKELETON_ROWS = 10;
 const MIN_SKELETON_COLUMNS = 5;
 const SCROLL_END_DELAY_MS = 150;
+// A save that comes back at once would flash the saving bar for a frame, so a successful one is held for this long.
+// A refused one is not: its toast and red cell come at once.
+const MIN_SAVING_MS = 300;
 
 // The table body: pinned and resizable columns, sort indicators, virtualised rows. Sort order and the rows themselves
 // come from the server. Rows can be selected (to edit one or delete several), cells focused with the keyboard and
@@ -265,6 +268,7 @@ export function TableGrid({
       }
 
       savingRef.current = true;
+      const startedAt = Date.now();
       setSaveState({ rowId, columnId, status: 'saving' });
       let succeeded = false;
       try {
@@ -278,6 +282,8 @@ export function TableGrid({
           environmentId,
         });
         if (!saved) return false;
+        const remaining = MIN_SAVING_MS - (Date.now() - startedAt);
+        if (remaining > 0) await new Promise((resolve) => setTimeout(resolve, remaining));
         succeeded = true;
         // Written into the cache instead of refetching, so the row keeps its place even under a sort on this column.
         patchCachedRow(

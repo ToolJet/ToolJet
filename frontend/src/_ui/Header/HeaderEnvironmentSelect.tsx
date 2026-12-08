@@ -2,7 +2,7 @@ import React from 'react';
 
 import { useHeaderEnvironmentStore } from '@/_stores/headerEnvironmentStore';
 import { environmentTone } from '@/_helpers/environmentTone';
-import { EnvironmentSwitcher } from '@/components/ui/Rocket';
+import { EnvironmentSwitcher } from '@/components/ui/Rocket/EnvironmentSwitcher/EnvironmentSwitcher';
 
 // Shows the environment select the current page set through `useHeaderEnvironmentSelect`; nothing otherwise.
 export default function HeaderEnvironmentSelect() {

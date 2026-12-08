@@ -339,6 +339,19 @@ describe('TableGrid | cell navigation and editing', () => {
       expect(focusedCell()).toBe(cellAt('1', 'title'));
     });
 
+    it('keeps the saving state on the cell for a moment when the request returns at once', async () => {
+      await setup();
+      await userEvent.dblClick(cellAt('1', 'title'));
+
+      await userEvent.type(field('title'), '!{Enter}');
+      await waitFor(() => expect(patches).toHaveLength(1));
+
+      expect(cellAt('1', 'title')).toHaveAttribute('data-save-status', 'saving');
+      expect(editor()).toBeInTheDocument();
+      await waitFor(() => expect(editor()).not.toBeInTheDocument());
+      expect(cellAt('1', 'title')).not.toHaveAttribute('data-save-status');
+    });
+
     it('saves from the Save button', async () => {
       await setup();
       await userEvent.dblClick(cellAt('1', 'title'));
@@ -361,7 +374,7 @@ describe('TableGrid | cell navigation and editing', () => {
       await waitFor(() => expect(patches).toHaveLength(1));
       expect(patches[0].url.searchParams.get('a')).toBe('eq.1');
       expect(patches[0].url.searchParams.get('b')).toBe('eq.3');
-      expect(cellAt('1\u00003', 'title', COMPOSITE_COLUMNS)).toHaveTextContent('z');
+      await waitFor(() => expect(cellAt('1\u00003', 'title', COMPOSITE_COLUMNS)).toHaveTextContent('z'));
       expect(cellAt('1\u00002', 'title', COMPOSITE_COLUMNS)).toHaveTextContent('x');
     });
 

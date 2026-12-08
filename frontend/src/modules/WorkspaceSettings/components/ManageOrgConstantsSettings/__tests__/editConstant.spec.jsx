@@ -107,12 +107,8 @@ describe('editing a constant from the list', () => {
     editButton.focus();
 
     await userEvent.click(editButton);
-    // Browsers drop focus from a button that turns disabled while it loads; jsdom keeps it, and ignores blur() on a
-    // disabled element, so lift the attribute for the blur.
-    editButton.disabled = false;
-    editButton.blur();
-    editButton.disabled = true;
-    expect(document.body).toHaveFocus();
+    // While it loads the button is aria-disabled, so it keeps focus.
+    expect(editButton).toHaveFocus();
     release();
     const dialog = await screen.findByRole('dialog', { name: 'Edit constant' });
     expect(dialog).toContainElement(document.activeElement);

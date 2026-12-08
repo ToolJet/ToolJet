@@ -1,14 +1,7 @@
 import React from 'react';
 import { KeyRound, Lock, Plus, SearchX, type LucideIcon } from 'lucide-react';
-import {
-  Button,
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from '@/components/ui/Rocket';
+import { Button } from '@/components/ui/Rocket/Button/Button';
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/Rocket/Empty/Empty';
 import { cn } from '@/lib/utils';
 
 type ContentVariant = 'secret' | 'global';

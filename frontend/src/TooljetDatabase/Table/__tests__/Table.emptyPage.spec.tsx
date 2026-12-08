@@ -67,7 +67,7 @@ describe('Table | add row on an empty page', () => {
     act(() => useTjdbStore.setState({ environments: [], selectedEnvironment: null }));
   });
 
-  const ui = (rows: Record<string, unknown>[], totalRecords = rows.length) => (
+  const ui = (rows: Record<string, unknown>[], totalRecords = rows.length, canEditTjdb = true) => (
     <TooljetDatabaseContext.Provider
       value={
         {
@@ -85,7 +85,7 @@ describe('Table | add row on an empty page', () => {
           getConfigurationProperty: (_header: string, _property: string, fallback: unknown) => fallback,
           handleRefetchQuery: () => {},
           rowsLoading: false,
-          canEditTjdb: true,
+          canEditTjdb,
           canEditSchema: false,
         } as unknown as React.ContextType<typeof TooljetDatabaseContext>
       }
@@ -131,5 +131,17 @@ describe('Table | add row on an empty page', () => {
 
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Add row' })).not.toBeInTheDocument());
     expect(screen.queryByRole('textbox', { name: 'title' })).not.toBeInTheDocument();
+  });
+
+  it('turns Add data on for a user who can edit the database', async () => {
+    render(ui([{ id: 1, title: 'one' }]));
+
+    expect(await screen.findByRole('button', { name: 'Add data' })).toBeEnabled();
+  });
+
+  it('turns Add data off for a user who cannot edit the database', async () => {
+    render(ui([{ id: 1, title: 'one' }], 1, false));
+
+    expect(await screen.findByRole('button', { name: 'Add data' })).toBeDisabled();
   });
 });

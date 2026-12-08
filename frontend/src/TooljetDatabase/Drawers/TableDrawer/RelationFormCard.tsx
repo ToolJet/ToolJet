@@ -199,7 +199,7 @@ export function RelationFormCard({
 
         <Labelled label="Column" disabled={sourceColumnDisabled}>
           <Select
-            value={form.sourceColumn || undefined}
+            value={form.sourceColumn}
             disabled={sourceColumnDisabled}
             onValueChange={(name) => {
               const source = columns.find((column) => column.column_name === name);
@@ -221,7 +221,10 @@ export function RelationFormCard({
         <Arrow />
         <Labelled label="Column" disabled={targetColumnDisabled}>
           <Select
-            value={form.targetColumn || undefined}
+            // Remounted when the form resets it (a new target table or source column): Radix keeps showing the text of
+            // the item picked before, though the value is now empty, and picking that item again fires no change.
+            key={`${targetTableName}:${form.sourceColumn}`}
+            value={form.targetColumn}
             disabled={targetColumnDisabled}
             onValueChange={(name) => set({ targetColumn: name })}
           >

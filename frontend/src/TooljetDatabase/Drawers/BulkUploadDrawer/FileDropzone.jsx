@@ -2,16 +2,20 @@ import React, { useState, useEffect } from 'react';
 // eslint-disable-next-line import/no-unresolved
 import { useDropzone } from 'react-dropzone';
 import { toast } from 'react-hot-toast';
+import config from 'config';
 import { CircleAlert, CircleCheck, CloudUpload, FileUp } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const duration = 1000;
+// The same limit the server enforces and Header.jsx validates a chosen file against.
+const MAX_FILE_SIZE_MB = config.TOOLJET_DB_BULK_UPLOAD_MAX_CSV_FILE_SIZE_MB || 5;
 
 export function FileDropzone({ handleClick, hiddenFileInput, errors, handleFileChange, setProgress, progress }) {
   const [fileData, setFileData] = useState();
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
-    accept: { parsedFileType: ['text/csv'] },
+    // A MIME type is the key: with any other key every file type is accepted. Windows browsers report a .csv as Excel.
+    accept: { 'text/csv': ['.csv'], 'application/vnd.ms-excel': ['.csv'] },
     onDrop: (acceptedFiles) => {
       if (acceptedFiles.length > 0) {
         const file = acceptedFiles[0];
@@ -20,12 +24,9 @@ export function FileDropzone({ handleClick, hiddenFileInput, errors, handleFileC
       }
     },
     noClick: true,
-    onDropRejected: (files) => {
-      if (Math.round(files[0].size / 1024) > 2 * 1024) {
-        handleFileChange(files[0]);
-      } else {
-        toast.error('Please upload a CSV file');
-      }
+    // Only a wrong file type is rejected here; a file that is too large is chosen and shown with its size error.
+    onDropRejected: () => {
+      toast.error('Please upload a CSV file');
     },
     maxFiles: 1,
     onFileDialogCancel: () => {
@@ -139,7 +140,7 @@ export function FileDropzone({ handleClick, hiddenFileInput, errors, handleFileC
       </div>
       <div className="tw-flex tw-items-center tw-justify-between tw-font-body-small tw-text-text-placeholder">
         <span>Supported formats: CSV</span>
-        <span>Max: 2 MB</span>
+        <span>{`Max: ${MAX_FILE_SIZE_MB} MB`}</span>
       </div>
     </div>
   );

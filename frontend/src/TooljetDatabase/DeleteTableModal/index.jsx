@@ -1,6 +1,6 @@
 import React from 'react';
 import { Trash, TriangleAlert } from 'lucide-react';
-import { InlineInfo } from '@/components/ui/Rocket';
+import { InlineInfo } from '@/components/ui/Rocket/InlineInfo/InlineInfo';
 import ActionDialog from '@/components/ui/Rocket/Dialog/ActionDialog';
 import { DialogDescription, DialogTitle } from '@/components/ui/Rocket/Dialog/Dialog';
 import MigrationDependents from '../_components/MigrationDependents';

@@ -31,7 +31,7 @@ The Workspace Constants page (route `/workspace-constants`): lists, creates, edi
 - A Secret's value is never in the client. The list and detail APIs return `null` for it; the table shows a fixed mask and the edit field shows the mask as a placeholder, so the only Secret text the client holds is what the user types.
 - The list is paged by the server (50 per page). `.env` rows are read-only: no edit, and they are never sent to bulk delete (they can still be selected to pin).
 - Creating a constant opens the modal on the open tab's type and, once saved, switches to the tab of the type created.
-- Without the multi-environment license the page passes `multiEnvironment={false}` to the modal: create and edit take one value, which the server writes to every environment. Environment switching is hidden then too.
+- Without the multi-environment license the page passes `multiEnvironment={false}` to the modal: create and edit take one value, which the server writes to every environment. The header select stays (every edition but CE) and locks the environments the licence does not cover (`isEnvironmentLocked`, `_helpers/multiEnvLicense.js`); an `env` that is locked falls back to the default environment, or the first unlocked one (Development) when the default is locked.
 - Every workspace constant is listed in every Environment. One with no value in the viewed Environment has `has_value: false` and shows "No value in <environment>" in place of the mask and the eye; Edit still works.
 
 ## Gotchas

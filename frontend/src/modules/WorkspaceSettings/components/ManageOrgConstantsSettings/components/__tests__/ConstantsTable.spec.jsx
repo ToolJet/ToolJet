@@ -237,10 +237,11 @@ describe('ConstantsTable', () => {
 
       await userEvent.click(screen.getByRole('button', { name: 'Edit API_URL' }));
       expect(onEdit).toHaveBeenCalledWith(globalItem);
-      expect(screen.getByRole('button', { name: 'Edit API_URL' })).toBeDisabled();
+      // A pending button is aria-disabled and aria-busy, not `disabled`: it stays focusable.
+      expect(screen.getByRole('button', { name: 'Edit API_URL' })).toHaveAttribute('aria-disabled', 'true');
 
       await act(async () => finish());
-      expect(screen.getByRole('button', { name: 'Edit API_URL' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Edit API_URL' })).not.toHaveAttribute('aria-disabled', 'true');
     });
 
     it('disables Edit on an .env constant and explains why', async () => {
