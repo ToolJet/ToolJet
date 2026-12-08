@@ -1,5 +1,5 @@
 import { buildGitPrUrl } from '@/_helpers/gitPrUrl';
-import { getGitRepoUrl, getGitDefaultBranch } from '@/_helpers/gitProviderConfig';
+import { getGitRepoUrl, getGitDefaultBranch, getGitProviderName } from '@/_helpers/gitProviderConfig';
 
 // What the branch menu's pull request button does, from the branch's review status (see
 // workspaceBranchesService.getBranchReviewStatus). The pull request comes first: reviews are requested on it, and
@@ -26,7 +26,7 @@ export const changedInGitNote = (status, versionId) => {
   return `${app.name} changed in git after it was approved. Pull it in ToolJet; it then needs a new approval.`;
 };
 
-export const providerName = (orgGit) => (orgGit?.git_lab?.is_enabled ? 'GitLab' : 'GitHub');
+export const providerName = (orgGit) => getGitProviderName(orgGit) || 'GitHub';
 
 // What the active git provider calls a pull request, and how it numbers one: GitLab's merge request !7, GitHub's #7.
 export const requestTerms = (orgGit) =>
