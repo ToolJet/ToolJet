@@ -21,7 +21,7 @@
   --popover: var(--tj-surface, #ffffff);
   --popover-foreground: var(--tj-text, #030712);
   --primary: var(--tj-brand, #4368e3);
-  --primary-foreground: var(--tj-on-brand, #ffffff);
+  --primary-foreground: var(--cc-onSolid-text, var(--tj-on-brand, #ffffff));
   --secondary: var(--tj-surface-alt, #f3f4f6);
   --secondary-foreground: var(--tj-text, #111827);
   --muted: var(--tj-surface-alt, #f3f4f6);
@@ -57,7 +57,7 @@
   --popover: var(--tj-surface, #030712);
   --popover-foreground: var(--tj-text, #f9fafb);
   --primary: var(--tj-brand, #4368e3);
-  --primary-foreground: var(--tj-on-brand, #ffffff);
+  --primary-foreground: var(--cc-onSolid-text, var(--tj-on-brand, #ffffff));
   --secondary: var(--tj-surface-alt, #1f2937);
   --secondary-foreground: var(--tj-text, #f9fafb);
   --muted: var(--tj-surface-alt, #1f2937);
