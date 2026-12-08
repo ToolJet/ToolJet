@@ -112,6 +112,8 @@ describe('SeedDataDrawer', () => {
     );
     act(() =>
       useTjdbStore.setState({
+        // A saved filter waits for its columns to be checked; this harness has no Table to do it.
+        viewCheckedFor: `env-development|${SELECTED_TABLE.id}`,
         views: {
           [SELECTED_TABLE.id]: {
             ...DEFAULT_VIEW,

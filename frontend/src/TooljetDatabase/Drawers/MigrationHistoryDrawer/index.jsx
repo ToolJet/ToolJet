@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { capitalize } from 'lodash';
 import { toast } from 'react-hot-toast';
+import { useQueryClient } from '@tanstack/react-query';
 import Drawer from '@/_ui/Drawer';
 import { ToolTip } from '@/_components/ToolTip';
 import { tooljetDatabaseService } from '@/_services';
@@ -11,6 +12,7 @@ import { ROCKET_SCROLLBAR } from '@/components/ui/Rocket/scrollbar';
 import generateFile from '@/_lib/generate-file';
 import useMigrationModal from '../../MigrationConfirmModal/useMigrationModal';
 import { useTjdbStore, useTjdbActions } from '../../_stores/tjdbStore';
+import { METADATA_KEY } from '../../metadata/useTableMetadata';
 import { useLicenseStore } from '@/_stores/licenseStore';
 import { isMultiEnvLicenseInvalid, getMultiEnvLicenseLockMessage } from '@/_helpers/multiEnvLicense';
 import {
@@ -72,6 +74,7 @@ const MigrationHistoryDrawer = ({
   const [promoteTarget, setPromoteTarget] = useState(null);
   const selectedEnvironment = useTjdbStore((state) => state.selectedEnvironment);
   const { switchEnvironment } = useTjdbActions();
+  const queryClient = useQueryClient();
   const { runMigration, modal: newMigrationModal } = useMigrationModal();
   const featureAccess = useLicenseStore((state) => state.featureAccess);
   // Environment actions need a fresh license verdict: a plan that expired or was downgraded
@@ -252,11 +255,11 @@ const MigrationHistoryDrawer = ({
                   modalTitle: 'New migration',
                   titlePlaceholder: 'Explain your changes briefly..',
                   // The migration ran against development - refetchMigrations only updates this
-                  // drawer's list. switchEnvironment re-triggers Table/index.jsx's registered
-                  // handler, which reloads both the grid rows and column metadata for that env
-                  // (same mechanism PromotePreviewView.runPromote uses below).
+                  // drawer's list. The cached table metadata is stale now, so it is read again
+                  // (same as PromotePreviewView.runPromote below).
                   onSuccess: () => {
                     refetchMigrations();
+                    queryClient.invalidateQueries({ queryKey: METADATA_KEY });
                     switchEnvironment(allEnvironments[activeTab]);
                   },
                 })
@@ -303,6 +306,7 @@ const PromotePreviewView = ({
   const [isRunning, setIsRunning] = useState(false);
   const [isBackingUp, setIsBackingUp] = useState(false);
   const { switchEnvironment } = useTjdbActions();
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     tooljetDatabaseService
@@ -329,6 +333,7 @@ const PromotePreviewView = ({
       toast.success(`Migrations applied to ${environment.name}`, { position: 'top-center' });
       refetchMigrations();
       refetchTables?.();
+      queryClient.invalidateQueries({ queryKey: METADATA_KEY });
       switchEnvironment(environment);
       onBack();
     });

@@ -111,7 +111,7 @@ function EditTableForm({ table, onRenamed, onClose, onCancel }: EditTableFormPro
 
   // The scope's context is this table's own: the page sees these writes only when the table is the open one.
   const handleSaved = (tableName: string) => {
-    fetchTableMetadata(organizationId, tableName).then((metadata) => {
+    fetchTableMetadata(organizationId, tableName, table.id).then((metadata) => {
       if (!metadata) return;
       context.setConfigurations(metadata.configurations);
       if (metadata.columns.length > 0) context.setColumns(metadata.columns);

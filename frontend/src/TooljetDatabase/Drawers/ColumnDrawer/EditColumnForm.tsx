@@ -210,7 +210,7 @@ export function EditColumnForm({ column, rows, onClose, onCancel }: EditColumnFo
   };
 
   const refresh = async () => {
-    const metadata = (await fetchTableMetadata(organizationId, selectedTable.table_name)) as {
+    const metadata = (await fetchTableMetadata(organizationId, selectedTable.table_name, selectedTable.id)) as {
       configurations: Record<string, unknown>;
       columns: StoredColumn[];
       foreignKeys: unknown[];

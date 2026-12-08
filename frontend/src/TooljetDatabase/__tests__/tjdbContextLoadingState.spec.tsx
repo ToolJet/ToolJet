@@ -41,7 +41,10 @@ describe('TJDB | loading flag seen through the page context', () => {
     act(() => useTjdbStore.getState().actions.resetStore());
     server.use(
       http.get('*/white-labelling', () => HttpResponse.json({})),
-      http.get('*/app-environments', () => HttpResponse.json({ environments: [] })),
+      // Rows are not read until the environment is known.
+      http.get('*/app-environments', () =>
+        HttpResponse.json({ environments: [{ id: 'env-development', name: 'development', priority: 1 }] })
+      ),
       http.get('*/tooljet-db/organizations/:org/table/:tableId/migrations', () =>
         HttpResponse.json({ result: { migrations: [], environments: [] } })
       ),

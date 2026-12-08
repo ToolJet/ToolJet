@@ -64,7 +64,9 @@ export function useLiveRelations(
   const tableName = table.table_name;
 
   const refresh = async () => {
-    const metadata = (await fetchTableMetadata(organizationId, tableName)) as { foreignKeys: StoredRelation[] } | null;
+    const metadata = (await fetchTableMetadata(organizationId, tableName, table.id)) as {
+      foreignKeys: StoredRelation[];
+    } | null;
     if (!metadata) return;
     setForeignKeys([...metadata.foreignKeys]);
     draft.replaceRelations(buildEditRelations(metadata.foreignKeys).filter(keep));

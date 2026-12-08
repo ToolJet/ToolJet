@@ -33,7 +33,7 @@ const CreateColumnDrawer = ({
       >
         <AddColumnForm
           onCreate={() => {
-            fetchTableMetadata(organizationId, selectedTable.table_name).then((metadata) => {
+            fetchTableMetadata(organizationId, selectedTable.table_name, selectedTable.id).then((metadata) => {
               if (!metadata) return;
               setConfigurations(metadata.configurations);
               if (metadata.columns.length > 0) setColumns(metadata.columns);

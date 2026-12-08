@@ -62,10 +62,10 @@ const Table = () => {
   const prevSelectedTableRef = useRef({});
 
   // A table staging lacks cannot load there; the fallback effect below moves to Development and loads it.
-  const metadata = useTableMetadata(organizationId, selectedTable.table_name, {
+  const metadata = useTableMetadata(organizationId, selectedTable, {
     enabled: !selectedTableMissingFromEnvironment,
   });
-  const metadataFor = `${selectedEnvironment?.id ?? ''}|${selectedTable.table_name}`;
+  const metadataFor = `${selectedEnvironment?.id ?? ''}|${selectedTable.id}`;
   // The environment and table the context's columns were read for. Rows are cached per table and can arrive before
   // the columns, and rendered against another table's columns every cell reads NULL.
   const [columnsFor, setColumnsFor] = useState(null);

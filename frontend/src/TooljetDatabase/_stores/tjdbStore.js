@@ -19,9 +19,6 @@ const initialState = {
   // `<environment id>|<table id>` of the last table whose saved filters and sort were checked against its columns. Rows
   // with such rules wait for it (see useTableRows): a rule naming a missing column is a 400.
   viewCheckedFor: null,
-  // Set by Table/index.jsx, which is the only component holding every derived cache an environment
-  // switch has to clear. Never select this into a component - it is a callback slot, not state.
-  onEnvironmentSwitch: null,
   migrationsVersion: 0,
   // The history drawer is opened from more than one place (the header's environment menu, the table toolbar).
   isMigrationHistoryOpen: false,
@@ -63,7 +60,7 @@ const editView = (set, change) =>
 
 export const useTjdbStore = create(
   zustandDevTools(
-    immer((set, get) => ({
+    immer((set) => ({
       ...initialState,
       actions: {
         // Org-scoped (no app_id) - CE gets back a single-entry list (its one licensed environment),
@@ -186,11 +183,6 @@ export const useTjdbStore = create(
             view.sortFilters = keepKnown(view.sortFilters);
           }),
 
-        registerEnvironmentSwitchHandler: (handler) =>
-          set((state) => {
-            state.onEnvironmentSwitch = handler;
-          }),
-
         // Bumped whenever a migration is recorded. useTableMigrations owns the migration-chain fetch
         // in local state; this is the one signal that tells it to re-read. Called from useMigrationModal
         // and the Tables panel (which calls deleteTable directly).
@@ -208,13 +200,13 @@ export const useTjdbStore = create(
             state.isMigrationHistoryOpen = false;
           }),
 
-        // The one ordered environment switch. Rows follow on their own (the environment is in their
-        // query key); the registered handler clears the metadata caches Table/index.jsx owns.
+        // The one ordered environment switch. Rows and column metadata follow on their own (the environment is in
+        // their query keys).
         //
         // Filters and sort stay across the switch (the same filter is applied in the next environment); the page and
         // scroll do not, since "page 7" means nothing when dev has 12 rows and prod has 400k. Rules naming a column the
         // target environment lacks are dropped when its columns arrive (dropViewRulesForMissingColumns).
-        switchEnvironment: async (environment) => {
+        switchEnvironment: (environment) => {
           writeSelectedEnvironmentId(environment.id);
           set((state) => {
             state.selectedEnvironment = environment;
@@ -223,7 +215,6 @@ export const useTjdbStore = create(
               view.scrollTop = 0;
             });
           });
-          await get().onEnvironmentSwitch?.();
         },
 
         // Called on TooljetDatabase unmount (leaving the admin panel). This store is a module-level

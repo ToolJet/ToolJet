@@ -44,7 +44,7 @@ export function useColumnActions(rows: GridRow[]) {
       onSuccess: async () => {
         // The saved filters and sort may name the dropped column.
         resetView(selectedTable.id);
-        const metadata = await fetchTableMetadata(organizationId, selectedTable.table_name);
+        const metadata = await fetchTableMetadata(organizationId, selectedTable.table_name, selectedTable.id);
         if (metadata) {
           setConfigurations(metadata.configurations);
           if (metadata.columns.length > 0) setColumns(metadata.columns);

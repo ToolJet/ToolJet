@@ -15,10 +15,11 @@ type FetchTableMetadata = (
   environmentId?: string | null
 ) => Promise<TableMetadata | null>;
 
-// Every table's metadata sits under this prefix: ['tjdb', 'metadata', environmentId, tableName].
+// Every table's metadata sits under this prefix: ['tjdb', 'metadata', environmentId, tableId]. By id, not name: a
+// table that is deleted and created again under the same name must not be served the old table's columns.
 export const METADATA_KEY = ['tjdb', 'metadata'] as const;
-export const metadataKey = (environmentId: string | null, tableName: string) =>
-  [...METADATA_KEY, environmentId, tableName] as const;
+export const metadataKey = (environmentId: string | null, tableId: string) =>
+  [...METADATA_KEY, environmentId, tableId] as const;
 
 // The store action reports a failed read with a toast and `null`; a query needs a throw.
 const useReadMetadata = () => {
@@ -35,15 +36,19 @@ const useReadMetadata = () => {
 
 // The columns, relations and configuration of a table in the selected environment. Cached per environment and table,
 // so a table that was open before shows its header at once and refreshes behind it.
-export const useTableMetadata = (organizationId: string, tableName: string, { enabled }: { enabled: boolean }) => {
+export const useTableMetadata = (
+  organizationId: string,
+  table: { id: string; table_name: string },
+  { enabled }: { enabled: boolean }
+) => {
   const environmentId = useTjdbStore(
     (state: { selectedEnvironment: { id: string } | null }) => state.selectedEnvironment?.id ?? null
   );
   const read = useReadMetadata();
   return useQuery<TableMetadata, Error>({
-    queryKey: metadataKey(environmentId, tableName),
-    queryFn: () => read(organizationId, tableName, environmentId),
-    enabled: enabled && !!environmentId && !!tableName && !!organizationId,
+    queryKey: metadataKey(environmentId, table.id),
+    queryFn: () => read(organizationId, table.table_name, environmentId),
+    enabled: enabled && !!environmentId && !!table.id && !!table.table_name && !!organizationId,
   });
 };
 
@@ -53,12 +58,16 @@ export const useRefreshTableMetadata = () => {
   const queryClient = useQueryClient();
   const read = useReadMetadata();
   return useCallback(
-    async (organizationId: string | null, tableName: string | undefined): Promise<TableMetadata | null> => {
-      if (!organizationId || !tableName) return null;
+    async (
+      organizationId: string | null,
+      tableName: string | undefined,
+      tableId: string | undefined
+    ): Promise<TableMetadata | null> => {
+      if (!organizationId || !tableName || !tableId) return null;
       const environmentId = currentEnvironmentId();
       try {
         return await queryClient.fetchQuery({
-          queryKey: metadataKey(environmentId, tableName),
+          queryKey: metadataKey(environmentId, tableId),
           queryFn: () => read(organizationId, tableName, environmentId),
           staleTime: 0,
         });

@@ -144,6 +144,18 @@ describe('Table | columns of the open table', () => {
       expect(screen.queryByTestId('grid-skeleton')).toBeNull();
     });
 
+    it('reads again for a new table that reuses the name of one opened before', async () => {
+      const { rerender } = render(ui(ORDERS));
+      await waitFor(() => expect(screen.queryByTestId('grid-skeleton')).toBeNull());
+      expect(readsByTable.orders).toBe(1);
+
+      rerender(ui({ id: 'table-orders-recreated', table_name: 'orders' }));
+
+      expect(await screen.findByTestId('grid-skeleton')).toBeInTheDocument();
+      await waitFor(() => expect(readsByTable.orders).toBe(2));
+      await waitFor(() => expect(screen.queryByTestId('grid-skeleton')).toBeNull());
+    });
+
     it('checks the saved filters and sort again for a table that comes back from the cache', async () => {
       const { rerender } = render(ui(ORDERS));
       await waitFor(() => expect(useTjdbStore.getState().viewCheckedFor).toBe('env-development|table-orders'));
