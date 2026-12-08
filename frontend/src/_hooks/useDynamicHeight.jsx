@@ -87,20 +87,21 @@ export const useDynamicHeight = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [watched, id, context, moduleId]);
 
-  // While the widget asks to keep its height (a Table loading its data), its reports are ignored and its box is held
-  // at the height it is placed at, so what is under it stays put rather than a gap opening under a short spinner.
+  // While the widget asks to keep its height (a Table loading its data), its box doesn't shrink below the height it is
+  // placed at (its drawn height until it is placed), so what is under it stays put rather than a gap opening under a
+  // short spinner. It may still grow: a Table that was never measured is held from its second render.
   useEffect(() => {
     if (!watched || !skipAdjustment) return undefined;
     const scheduler = schedulerOf();
     const key = getDynamicLayoutKey(id, contextIndices, '', moduleId);
-    scheduler.setFrozen(key, true);
+    const floorHeight = useStore.getState().temporaryLayouts[key]?.height ?? height;
+    scheduler.hold(key, floorHeight);
     const element = document.querySelector(getDynamicElementSelector(id, contextIndices, moduleId));
-    const placedHeight = useStore.getState().temporaryLayouts[key]?.height;
-    const inlineHeight = element?.style.height;
-    if (element && placedHeight != null) element.style.height = `${placedHeight}px`;
+    const inlineMinHeight = element?.style.minHeight;
+    if (element) element.style.minHeight = `${floorHeight}px`;
     return () => {
-      scheduler.setFrozen(key, false);
-      if (element && placedHeight != null) element.style.height = inlineHeight;
+      scheduler.release(key);
+      if (element) element.style.minHeight = inlineMinHeight;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [watched, skipAdjustment, id, context, moduleId]);

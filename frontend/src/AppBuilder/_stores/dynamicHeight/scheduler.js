@@ -17,7 +17,7 @@ import { getDynamicElementSelector, getDynamicLayoutKey } from './layoutKeys';
 // frame, so a burst of changes costs one pass and one store write.
 //
 // One scheduler per store. It owns the app's height registry, so widgets are
-// observed through it (`observe`, `unobserve`, `setFrozen`).
+// observed through it (`observe`, `unobserve`, `hold`, `release`).
 // ─────────────────────────────────────────────────────────────────────────────
 
 // A widget that just started being observed has not reported its size yet. A
@@ -198,6 +198,7 @@ export const createDynamicHeightScheduler = (options) => {
     watchSavedLayouts,
     observe: registry.observe,
     unobserve: registry.unobserve,
-    setFrozen: registry.setFrozen,
+    hold: registry.hold,
+    release: registry.release,
   };
 };

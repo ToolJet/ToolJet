@@ -36,7 +36,8 @@ export const createHeightRegistry = (options) => {
   // widget key → its last report ({ ...widget, height }). The browser reports only changes, so this is the one
   // place a widget's height is still known after the rendered layouts were cleared (see measuredHeights).
   const lastReports = new Map();
-  const frozenKeys = new Set(); // widget keys whose reports are ignored for now
+  const floors = new Map(); // held widget key → the height it may not shrink below
+  const heldReports = new Map(); // held widget key → its latest report below its floor, dropped for now
   const awaited = new Set(); // elements observed but not reported on yet
   // Created when the first widget is watched, and let go when the last one is: a page with no dynamic height widget
   // left keeps no observer alive.
@@ -52,11 +53,16 @@ export const createHeightRegistry = (options) => {
 
       const height = Math.round(borderBoxHeight(entry));
       if (height <= NOT_DRAWN_MAX_HEIGHT) continue;
-      // A frozen widget keeps its last height; one frozen before it was ever drawn has none, so it gives its first.
-      if (frozenKeys.has(widget.key) && lastReports.has(widget.key)) continue;
+      const change = { ...widget, height };
+      if (floors.has(widget.key)) {
+        if (height < floors.get(widget.key)) {
+          heldReports.set(widget.key, change);
+          continue;
+        }
+        heldReports.delete(widget.key);
+      }
       if (lastReports.get(widget.key)?.height === height) continue;
 
-      const change = { ...widget, height };
       lastReports.set(widget.key, change);
       changes.push(change);
     }
@@ -78,6 +84,7 @@ export const createHeightRegistry = (options) => {
     const widget = element && widgets.get(element);
     if (!widget) return;
     lastReports.delete(widget.key); // a remount reports its first height even if it matches
+    heldReports.delete(widget.key);
     awaited.delete(element);
     widgets.delete(element);
     observer?.unobserve(element);
@@ -88,11 +95,19 @@ export const createHeightRegistry = (options) => {
     }
   };
 
-  // A frozen widget (one showing a loading state, say) keeps its last height:
-  // its reports are ignored until it is unfrozen, after its first one.
-  const setFrozen = (key, frozen) => {
-    if (frozen) frozenKeys.add(key);
-    else frozenKeys.delete(key);
+  // A held widget (one showing a loading state, say) does not shrink below
+  // `floorHeight`, where it is placed: smaller reports are dropped until it is
+  // released, when the latest one is reported if it is still news (the browser
+  // reports only changes, so it would not come again). It may still grow.
+  const hold = (key, floorHeight) => floors.set(key, floorHeight);
+
+  const release = (key) => {
+    floors.delete(key);
+    const change = heldReports.get(key);
+    heldReports.delete(key);
+    if (!change || lastReports.get(key)?.height === change.height) return;
+    lastReports.set(key, change);
+    report([change]);
   };
 
   // Whether a watched widget has not reported its first size yet. The
@@ -105,9 +120,9 @@ export const createHeightRegistry = (options) => {
   // detached), so one lost widget cannot delay every later pass.
   const forgetAwaitedMeasurements = () => awaited.clear();
 
-  // The last height reported for each watched widget, with what it registered with. A frozen widget, or one not
+  // The last height reported for each watched widget, with what it registered with. A held widget, or one not
   // drawn for now, keeps its last real height. The scheduler hands these to a pass that places a whole module again.
   const measuredHeights = () => lastReports.values();
 
-  return { observe, unobserve, setFrozen, isAwaitingMeasurement, forgetAwaitedMeasurements, measuredHeights };
+  return { observe, unobserve, hold, release, isAwaitingMeasurement, forgetAwaitedMeasurements, measuredHeights };
 };

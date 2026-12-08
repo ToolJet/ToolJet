@@ -120,13 +120,14 @@ describe('useDynamicHeight', () => {
       await waitFor(() => expect(temps().a).toEqual({ top: 0, height: 300 }));
 
       rerender({ ...props, skipAdjustment: true });
-      // The box keeps the height it is placed at, so the widgets under it stay put instead of a gap opening.
-      expect(box.style.height).toBe('300px');
+      // The box doesn't shrink below the height it is placed at, so the widgets under it stay put instead of a gap
+      // opening.
+      expect(box.style.minHeight).toBe('300px');
       reportSize(box, 80); // the loading state
       await act(() => new Promise((resolve) => requestAnimationFrame(resolve)));
       expect(temps().a).toEqual({ top: 0, height: 300 });
       rerender({ ...props, skipAdjustment: false });
-      expect(box.style.height).toBe('');
+      expect(box.style.minHeight).toBe('');
       reportSize(box, 200);
       await waitFor(() => expect(temps().a).toEqual({ top: 0, height: 200 }));
       unmount();
