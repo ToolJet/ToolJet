@@ -1,9 +1,8 @@
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { capitalize } from 'lodash';
 import { toast } from 'react-hot-toast';
 import { KeyRound, Lock } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/Rocket/Tabs/Tabs';
-import { appEnvironmentService } from '@/_services/app_environment.service';
 import { orgConstantsV2Service } from '@/_services/organization_constants_v2.service';
 import { authenticationService } from '@/_services/authentication.service';
 import { getWorkspaceId } from '@/_helpers/utils';
@@ -24,6 +23,9 @@ import ConstantsTableFooter from './components/ConstantsTableFooter';
 import { ConstantTypes } from './helpers/constantType';
 import SelectionBar from './components/SelectionBar';
 import { CONSTANT_SOURCES, useConstantsListQueryParams } from './hooks/useConstantsListQueryParams';
+import { useConstantsList } from './hooks/useConstantsList';
+import { useConstantsMutations } from './hooks/useConstantsMutations';
+import { useWorkspaceEnvironments } from './hooks/useWorkspaceEnvironments';
 import { useConstantsListStore } from './store/constantsListStore';
 
 const ENVIRONMENT_TOOLTIP = 'Choose which environment’s values the list shows.';
@@ -40,26 +42,19 @@ const ManageOrgConstantsSettings = () => {
     workspaceId: getWorkspaceId(),
   });
 
-  const items = useConstantsListStore((state) => state.root.items);
-  const meta = useConstantsListStore((state) => state.root.meta);
-  const listStatus = useConstantsListStore((state) => state.root.status);
   const page = useConstantsListStore((state) => state.query.page);
   const searchKey = useConstantsListStore((state) => state.query.searchKey);
-  const fetchList = useConstantsListStore((state) => state.fetchList);
-  const createConstant = useConstantsListStore((state) => state.createConstant);
-  const updateConstant = useConstantsListStore((state) => state.updateConstant);
   const rowSelection = useConstantsListStore((state) => state.rowSelection);
   const setRowSelection = useConstantsListStore((state) => state.setRowSelection);
   const clearSelection = useConstantsListStore((state) => state.clearSelection);
-  const pinnedIds = useConstantsListStore((state) => state.pins[tab]);
-  const pinConstants = useConstantsListStore((state) => state.pinConstants);
-  const unpinConstants = useConstantsListStore((state) => state.unpinConstants);
-  const movePin = useConstantsListStore((state) => state.movePin);
-  const bulkDeleteConstants = useConstantsListStore((state) => state.bulkDeleteConstants);
+  const deselect = useConstantsListStore((state) => state.deselect);
 
   // `null` until the environments load. The list needs an environment id, so nothing is fetched before then.
-  const [environments, setEnvironments] = useState(null);
-  const [environmentsFailed, setEnvironmentsFailed] = useState(false);
+  const {
+    environments,
+    failed: environmentsFailed,
+    refetch: loadEnvironments,
+  } = useWorkspaceEnvironments(getWorkspaceId());
   const [creating, setCreating] = useState(false);
   // The constant being edited, kept after the modal closes so it can finish its exit animation.
   const [editing, setEditing] = useState(null);
@@ -69,18 +64,6 @@ const ManageOrgConstantsSettings = () => {
   // The Edit button is disabled while the constant loads, which drops focus before the modal opens.
   const editOpener = useRef(null);
   if (creating) createOpened.current = true;
-
-  const loadEnvironments = useCallback(() => {
-    setEnvironmentsFailed(false);
-    appEnvironmentService
-      .getAllEnvironments()
-      .then((response) => setEnvironments(response.environments))
-      .catch(() => setEnvironmentsFailed(true));
-  }, []);
-
-  useEffect(() => {
-    loadEnvironments();
-  }, [loadEnvironments]);
 
   useHeaderSearchConfig({ placeholder: 'Search constants' });
   const debouncedSearch = useSearchStore((state) => state.debouncedSearchQuery);
@@ -132,15 +115,32 @@ const ManageOrgConstantsSettings = () => {
     []
   );
 
-  const loadList = useCallback(
-    () => fetchList({ environmentId, type: tab, sort, source, pinScope }),
-    [fetchList, environmentId, tab, sort, source, pinScope]
+  // Until the licence loads, a lapsed licence is not known yet and a Production request would go out first.
+  const licenseLoaded = useLicenseStore((state) => state.featuresLoaded);
+  const view = useMemo(
+    () => ({ environmentId, type: tab, sort, source, pinScope }),
+    [environmentId, tab, sort, source, pinScope]
   );
+  const {
+    items,
+    meta,
+    status: listStatus,
+    queryKey,
+    refetch: loadList,
+  } = useConstantsList(view, {
+    enabled: licenseLoaded,
+  });
+  const { createConstant, updateConstant, bulkDeleteConstants, pinConstants, unpinConstants, movePin } =
+    useConstantsMutations(view, queryKey);
 
+  // Selection belongs to the rows on screen: any change of view starts it afresh.
+  const viewKey = `${environmentId}|${tab}|${sort}|${source.join(',')}|${searchKey}|${page}`;
   useEffect(() => {
-    if (environmentId) loadList();
-    // The store reads page and search itself, so a change to either must refetch.
-  }, [loadList, environmentId, page, searchKey]);
+    clearSelection();
+  }, [viewKey, clearSelection]);
+
+  // Pinned rows lead the list, so the pins on the page are the pinned items in list order.
+  const pinnedIds = useMemo(() => items.filter((item) => item.pinned).map((item) => item.id), [items]);
 
   // The API returns names like "development"; the modal shows them as headings and menu items.
   const modalEnvironments = useMemo(
@@ -165,7 +165,7 @@ const ManageOrgConstantsSettings = () => {
 
   const counts = meta?.counts;
 
-  const status = environmentsFailed ? 'error' : listStatus;
+  const status = environmentsFailed ? 'error' : environments ? listStatus : 'loading';
 
   // The list row has no per-environment values, so the full constant is fetched before the modal opens.
   const openEdit = async (item) => {
@@ -208,6 +208,7 @@ const ManageOrgConstantsSettings = () => {
 
   const handleDelete = async (ids) => {
     const result = await bulkDeleteConstants(ids);
+    deselect(result.deleted_ids);
     const count = result.deleted_ids.length;
     if (count) toast.success(count === 1 ? 'Constant deleted successfully' : `${count} constants deleted successfully`);
     return result;
@@ -215,9 +216,9 @@ const ManageOrgConstantsSettings = () => {
 
   // A failed save leaves the pins as the server has them; the user is told and can retry.
   const reportPinFailure = () => toast.error('Could not update pinned constants. Please try again.');
-  const pin = (ids) => pinConstants(tab, ids, sort).catch(reportPinFailure);
-  const unpin = (ids) => unpinConstants(tab, ids).catch(reportPinFailure);
-  const reorderPin = (id, toIndex) => movePin(tab, id, toIndex).catch(reportPinFailure);
+  const pin = (ids) => pinConstants(ids).catch(reportPinFailure);
+  const unpin = (ids) => unpinConstants(ids).catch(reportPinFailure);
+  const reorderPin = (id, toIndex) => movePin(id, toIndex).catch(reportPinFailure);
 
   const selectedItems = items.filter((item) => rowSelection[item.id]);
   const selectedIds = selectedItems.map((item) => item.id);

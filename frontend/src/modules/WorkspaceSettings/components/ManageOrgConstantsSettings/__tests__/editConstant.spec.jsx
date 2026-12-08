@@ -1,5 +1,7 @@
 import '@/test/setupMsw';
 import React from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useLicenseStore } from '@/_stores/licenseStore';
 import { MemoryRouter } from 'react-router-dom';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -55,14 +57,24 @@ function mockApi(detail = () => HttpResponse.json(DETAIL)) {
   return calls;
 }
 
+// The app mounts one query client at the root; each render gets its own so no spec reads another's cache.
+const queryWrapper = () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 10000 } } });
+  return ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+};
+
 const renderPage = () =>
   render(
     <MemoryRouter>
       <ManageOrgConstantsSettings />
-    </MemoryRouter>
+    </MemoryRouter>,
+    { wrapper: queryWrapper() }
   );
 
-beforeEach(() => sessionStorage.clear());
+beforeEach(() => {
+  useLicenseStore.setState({ featuresLoaded: true });
+  sessionStorage.clear();
+});
 
 describe('editing a constant from the list', () => {
   it('loads the constant and opens the edit modal with its name and values', async () => {
