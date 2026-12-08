@@ -52,7 +52,8 @@ export const createHeightRegistry = (options) => {
 
       const height = Math.round(borderBoxHeight(entry));
       if (height <= NOT_DRAWN_MAX_HEIGHT) continue;
-      if (frozenKeys.has(widget.key)) continue;
+      // A frozen widget keeps its last height; one frozen before it was ever drawn has none, so it gives its first.
+      if (frozenKeys.has(widget.key) && lastReports.has(widget.key)) continue;
       if (lastReports.get(widget.key)?.height === height) continue;
 
       const change = { ...widget, height };
@@ -88,7 +89,7 @@ export const createHeightRegistry = (options) => {
   };
 
   // A frozen widget (one showing a loading state, say) keeps its last height:
-  // its reports are ignored until it is unfrozen.
+  // its reports are ignored until it is unfrozen, after its first one.
   const setFrozen = (key, frozen) => {
     if (frozen) frozenKeys.add(key);
     else frozenKeys.delete(key);

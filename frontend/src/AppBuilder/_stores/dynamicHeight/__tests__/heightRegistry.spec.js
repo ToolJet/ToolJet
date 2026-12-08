@@ -128,6 +128,18 @@ describe('dynamic height: height registry', () => {
     expect(reports.map((batch) => batch.map(({ height }) => height))).toEqual([[300], [320]]);
   });
 
+  it('[DynamicHeight-REG-019] takes the first height of a widget frozen before it was ever drawn', () => {
+    // An empty Table is frozen from its second render, before the browser sizes it, or while it waits on a hidden tab.
+    // With no height to keep, the frozen widget still gives its first one, then keeps it.
+    const element = document.createElement('div');
+    registry.observe(element, widget('a'));
+    registry.setFrozen('a', true);
+    reportSizes([element, 0]); // on a hidden tab
+    reportSizes([element, 255]);
+    reportSizes([element, 40]);
+    expect(reports.map((batch) => batch.map(({ height }) => height))).toEqual([[255]]);
+  });
+
   it('[DynamicHeight-REG-009] stops reporting a widget once it is no longer watched, and forgets its height', () => {
     const element = document.createElement('div');
     registry.observe(element, widget('a'));
