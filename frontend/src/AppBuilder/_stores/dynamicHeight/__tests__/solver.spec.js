@@ -168,6 +168,13 @@ describe('dynamic height solver: rendered tops', () => {
     expect(topsWith(boxes, { h: 0 }).wide).toBe(60);
   });
 
+  it('[DynamicHeight-SOLVE-029] keeps the gap drawn under a widget above apart from one the widget was drawn over', () => {
+    // `b` was drawn 20px under `a`, over the lower part of `big` (a widget hidden on this layout keeps its slot): the
+    // overlap with `big` is not a gap to keep under `a`.
+    const boxes = [box('big', 80, 10, 15, 300), box('a', 180, 15, 6, 40), box('b', 240, 15, 6, 40)];
+    expect(topsWith(boxes, { a: 279 }).b).toBe(479);
+  });
+
   it('[DynamicHeight-SOLVE-028] keeps the smallest gap drawn under side-by-side widgets, under whichever reaches lowest', () => {
     // X ends at 100, Y at 80, and Z is drawn 10px under X (30px under Y).
     const boxes = [box('x', 0, 0, 20, 100, { collapsible: true }), box('y', 0, 20, 23, 80), box('z', 110, 0, 43, 40)];

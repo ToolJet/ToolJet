@@ -110,14 +110,16 @@ export const buildBlockers = (sortedBoxes) => {
 //
 //   top(W) = W.top                                     when W has no blockers
 //   top(W) = max over blockers B of (top(B) + flow(B)) + gap(W)
-//   gap(W) = W.top − the lowest saved bottom of its blockers
+//   gap(W) = W.top − the lowest saved bottom of the blockers W sits below
 //
 // In words: W keeps one gap, the smallest the builder drew under its blockers,
 // under whichever blocker now reaches lowest. Two widgets side by side ending
 // at 100 and 80 with W at 110: W stays 10px under the one at 100, and when that
 // one shrinks above 80, 10px under the other, not the 30px drawn under it.
 // Taking the max (not adding the pushes up) keeps two side-by-side widgets that
-// both grew from pushing W twice.
+// both grew from pushing W twice. A blocker W was drawn over (its saved bottom
+// below W's top) keeps its own overlap with W: that overlap is no gap to keep
+// under the others.
 //
 // flow(B) is B's current height: what it renders at, its saved height when it
 // does not size to content, 0 when it is hidden and collapses. Nothing is
@@ -140,11 +142,16 @@ const collapsedAbove = (blocker, box, flow) =>
 const topFromBlockers = (box, blockersOfBox, tops, flowOf) => {
   if (blockersOfBox.length === 0) return box.top;
 
-  const gap = box.top - Math.max(...blockersOfBox.map((blocker) => gapBottom(blocker, box.top)));
+  const bottomsAbove = blockersOfBox
+    .map((blocker) => gapBottom(blocker, box.top))
+    .filter((bottom) => bottom <= box.top);
+  const gap = box.top - Math.max(...bottomsAbove);
   let top = -Infinity;
   for (const blocker of blockersOfBox) {
     const flow = flowOf(blocker.id);
-    const pushedTo = collapsedAbove(blocker, box, flow) ? tops.get(blocker.id) : tops.get(blocker.id) + flow + gap;
+    const bottom = gapBottom(blocker, box.top);
+    let pushedTo = tops.get(blocker.id) + flow + (bottom > box.top ? box.top - bottom : gap);
+    if (collapsedAbove(blocker, box, flow)) pushedTo = tops.get(blocker.id);
     if (pushedTo > top) top = pushedTo;
   }
   return top;
