@@ -19,6 +19,7 @@ import { isQueryLibraryMode } from '@/AppBuilder/_stores/slices/queryLibrarySlic
 import { staticDataSources, LIBRARY_UNSUPPORTED_KINDS } from '../constants';
 import { DATA_SOURCE_TYPE } from '@/_helpers/constants';
 import { isQueryLibraryEnabled } from '@/AppBuilder/QueryLibrary/queryLibraryApp';
+import LibraryGitSyncWarning from '@/AppBuilder/QueryLibrary/LibraryGitSyncWarning';
 import { buildDataSourceFolderGroups } from './dataSourceFolderGrouping';
 import { create } from 'zustand';
 
@@ -35,6 +36,7 @@ function DataSourcePicker({ darkMode }) {
   const createFolder = useStore((state) => state.queryFolders?.createFolder);
   const currentVersionId = useStore((state) => state.currentVersionId);
   const isQueryLibrary = useStore((state) => isQueryLibraryMode(state));
+  const isGitSyncConfigured = useStore((state) => state.isGitSyncConfigured);
 
   const allUserDefinedSources = useMemo(
     () => [...dataSources, ...globalDataSources].filter((ds) => ds.type !== DATA_SOURCE_TYPE.STATIC && !ds.is_dummy),
@@ -197,6 +199,7 @@ function DataSourcePicker({ darkMode }) {
   if (librarySource) {
     return (
       <div className="library-consumer-picker tw-flex tw-flex-col tw-gap-3" data-cy="library-consumer-picker">
+        {isGitSyncConfigured && <LibraryGitSyncWarning />}
         <Library options={libraryOptions} optionsChanged={setLibraryOptions} darkMode={darkMode} />
         {librarySourceError && <div role="alert">{librarySourceError}</div>}
         <div className="tw-flex tw-justify-end tw-gap-2">

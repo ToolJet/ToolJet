@@ -255,6 +255,8 @@ Query Library uses the same version picker and Save/Create draft/Edit details/Pr
 
 Browser verification: `cypress-tests/cypress/e2e/happyPath/platform/eeTestcases/queryLibrary/versionLifecycle.cy.js`; shared renderer regressions: `VersionManager/__tests__/integration/lifecycleParity.spec.jsx` and `moduleLifecycle.spec.jsx`. Consumer credentials/authorization remain unchanged; Query Library has no Git integration.
 
+Until library queries sync through git, `QueryLibrary/LibraryGitSyncWarning` warns in workspaces with GitSync on: above the Query Library page grid (`useWorkspaceBranchesStore.isGitSyncConfigured`, loaded by `Layout`) and in the data source picker once Query library is chosen (the App Builder store's `isGitSyncConfigured`). It blocks nothing. Remove the component and both call sites when library GitSync ships.
+
 Query Library consumer creation keeps query/snapshot selection local in the existing Library editor until Create query sends both UUIDs. Draft autosave overlays cover only unsent, in-flight or failed revisions; successful revisions yield to fresh server data. Session exit clears retry/display state but retains transport tails by workspace/query/draft until settled, so a new session cannot overtake old writes. Creating a draft selects its UUID together with the configured Development environment only while the request still owns selection.
 
 - Library promotion follows the selected saved UUID into its returned environment atomically. Delayed promotion must not steal a different query, session, version or environment selection.
