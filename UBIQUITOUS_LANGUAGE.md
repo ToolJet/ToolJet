@@ -126,6 +126,10 @@ The "Also appears as" column maps only names that genuinely occur in code, docs,
 | **Internal Table Migration** | An immutable recorded schema change for an Internal Table — authored (`structured`/`raw_sql`) or synthesized for a pre-existing table (`baseline`) (`internal_table_migrations`) | — |
 | **Baseline** | A synthesized `internal_table_migration` recording the shape a pre-existing physical table already has, so it has a migration history to promote/replay from without ever running DDL | Not **Migration Baseline** (runner) |
 | **Internal Table Migration Application** | The record that one Internal Table Migration has been applied to one Internal Table Relation (`internal_table_migration_applications`) | — |
+| **Object Storage Connection** | One Environment's S3-compatible bucket in ToolJet Storage (EE feature): endpoint, region, bucket, optional folder in the bucket, and an encrypted key, or "same as Production" (`storage_connections`). The bucket is the source of truth for that Environment's files | Bucket alone (say whose), Storage Bucket (the old ToolJet-side bucket, removed) |
+| **Storage File** | A file in an Environment's connected bucket, addressed by its path, which is its key in the bucket. Private unless listed in `storage_public_files` | Storage Object (old name), Blob |
+| **Upload Rules** | The workspace's allowed file types and per-file size limit, the same in every Environment (`storage_settings`) | Bucket settings |
+| **Public Link** | The no-login URL of a public Storage File, `/api/storage/public/<token>`; making the file private again revokes it at once | Signed URL (expires, works for private files) |
 | **Run JavaScript** | A special query type that executes JavaScript code instead of querying a data source | RunJS (code shorthand) |
 | **Run Python** | A special query type that executes Python code instead of querying a data source | RunPy (code shorthand) |
 | **REST API** | Built-in data source type for making HTTP requests to external APIs | — |

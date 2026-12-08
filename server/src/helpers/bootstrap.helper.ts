@@ -11,7 +11,7 @@ import { ILicenseUtilService } from '@modules/licensing/interfaces/IUtilService'
 import { getTooljetEdition } from '@helpers/utils.helper';
 import { resolveCodeModeIsolation } from '@helpers/code-mode-isolation.helper';
 import * as Sentry from '@sentry/nestjs';
-import { isLlmKeyRequest } from '@otel/sanitize';
+import { isLlmKeyRequest, sanitizeSentryEvent } from '@otel/sanitize';
 import { DataSource } from 'typeorm';
 import { LoggerService } from '@nestjs/common';
 import { Request, Response, NextFunction } from 'express';
@@ -250,7 +250,8 @@ export function initSentry(logger: any, configService: ConfigService) {
       sendDefaultPii: true,
       beforeSend(event) {
         if (isLlmKeyRequest(event.request?.url)) delete event.request.data;
-        return event;
+        // Keep storage link tokens and signatures (and OAuth secrets) out of error events.
+        return sanitizeSentryEvent(event);
       },
       // OTel SDK (otel/tracing.ts) owns tracing; else Sentry double-registers spans, splits every trace in two.
       skipOpenTelemetrySetup: true,

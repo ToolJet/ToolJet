@@ -40,6 +40,7 @@ function Header({
       if (pathParts[2] === 'usage-analytics') return 'Analytics';
       // A selected data source's page ends in its id (/:workspaceId/data-sources/:selectedId).
       if (parentPath === 'data-sources') return 'Data sources';
+      if (parentPath === 'storage') return 'Storage';
     }
     switch (pathEnd) {
       case 'workspaceId':
@@ -71,6 +72,8 @@ function Header({
         return 'Workspace constants';
       case 'modules':
         return 'Modules';
+      case 'storage':
+        return 'Storage';
       default:
         return 'Applications';
     }
@@ -93,10 +96,11 @@ function Header({
   };
   const isGitSupportedPage = isWorkspaceGitPage(location.pathname);
   const isDatabasePage = location.pathname.split('/').filter(Boolean).includes('database');
+  const showSectionTitle = !collapseSidebar && pathname !== 'Storage';
   return (
     <header className="layout-header">
       <div className="row w-100 gx-0">
-        {!collapseSidebar && (
+        {showSectionTitle && (
           <div className="tj-dashboard-section-header" data-name={pathname}>
             <div className="row tw-w-full">
               <div className="col-9 d-flex">

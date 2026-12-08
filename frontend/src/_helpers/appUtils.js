@@ -5,6 +5,7 @@ import Tooltip from 'react-bootstrap/Tooltip';
 import { componentTypes } from '@/AppBuilder/WidgetManager';
 import RunjsIcon from '@/AppBuilder/QueryManager/Icons/Icons/runjs.svg';
 import RunTooljetDbIcon from '@/AppBuilder/QueryManager/Icons/Icons/tooljetdb.svg';
+import TooljetStorageIcon from '@/AppBuilder/QueryManager/Icons/Icons/tooljetstorage.svg';
 import RunPyIcon from '@/AppBuilder/QueryManager/Icons/Icons/runpy.svg';
 // eslint-disable-next-line import/no-unresolved
 import { allSvgs } from '@tooljet/plugins/client';
@@ -46,6 +47,7 @@ export const getSvgIcon = (key, height = 50, width = 50, iconFile = undefined, s
   if (iconFile) return <img src={`data:image/svg+xml;base64,${iconFile}`} style={{ height, width }} />;
   if (key === 'runjs') return <RunjsIcon style={{ height, width }} />;
   if (key === 'tooljetdb') return <RunTooljetDbIcon style={{ height, width }} />;
+  if (key === 'tooljetstorage') return <TooljetStorageIcon style={{ height, width }} />;
   if (key === 'runpy') return <RunPyIcon style={{ height, width }} />;
   if (key === 'workflows') return <SolidIcon name="workflows" fill="#3D63DC" />;
 

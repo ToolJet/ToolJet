@@ -63,4 +63,5 @@ export enum MODULES {
   APP_SECURITY = 'AppSecurity',
   APP_SECURITY_POLICY = 'AppSecurityPolicy',
   CODE_MODE_SOURCE = 'CodeModeSource',
+  STORAGE = 'Storage',
 }

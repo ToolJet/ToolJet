@@ -432,6 +432,10 @@ async function readThroughRepositories(database: string): Promise<RepositoryRead
     [MODULES.GLOBAL_DATA_SOURCE]: { isAllConfigurable: true, isAllUsable: true },
   } as unknown as UserPermissions;
   const ids = (rows: { id: string }[]) => rows.map(({ id }) => id).sort();
+  // The data phase adds one built-in data source to every workspace (ToolJet Storage). That is a new row, not a
+  // changed read of an existing one, so it stays out of the before/after comparison.
+  const ADDED_BY_DATA_PHASE = 'tooljetstorage';
+  const existing = <T extends { kind?: string }>(rows: T[]) => rows.filter(({ kind }) => kind !== ADDED_BY_DATA_PHASE);
   try {
     const reads: RepositoryReads = {};
     for (const { id: organizationId } of await db.query('SELECT id FROM organizations ORDER BY id')) {
@@ -468,17 +472,20 @@ async function readThroughRepositories(database: string): Promise<RepositoryRead
           editingVersion: organizationId === GITON ? await editingVersionOf(id, organizationId, defaultBranchId) : null,
         };
       }
-      for (const { id } of await db.query('SELECT id FROM data_sources WHERE organization_id = $1 ORDER BY id', [
-        organizationId,
-      ])) {
+      for (const { id } of await db.query(
+        'SELECT id FROM data_sources WHERE organization_id = $1 AND kind <> $2 ORDER BY id',
+        [organizationId, ADDED_BY_DATA_PHASE]
+      )) {
         read[`default version of data source ${id}`] = (
           await DataSourcesRepository.findDefaultDsvForDataSource(db.manager, id, { activeOnly: true })
         )?.id;
       }
-      read['global data sources'] = ids(await dataSources.allGlobalDS(admin, organizationId, { environmentId }));
+      read['global data sources'] = ids(
+        existing(await dataSources.allGlobalDS(admin, organizationId, { environmentId }))
+      );
       for (const branchId of featureBranchIds) {
         read[`global data sources on ${branchId}`] = ids(
-          await dataSources.allGlobalDS(admin, organizationId, { environmentId, branchId })
+          existing(await dataSources.allGlobalDS(admin, organizationId, { environmentId, branchId }))
         );
       }
       const folders: { id: string }[] = await db.query('SELECT id FROM folders WHERE organization_id = $1', [

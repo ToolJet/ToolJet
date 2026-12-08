@@ -145,6 +145,7 @@ export enum LICENSE_FIELD {
   APP_PERMISSIONS_PAGES = 'appPermissionPagesEnabled',
   CUSTOM_DOMAINS = 'customDomainsEnabled',
   APP_USAGE_ANALYTICS = 'appUsageAnalyticsEnabled',
+  STORAGE = 'storageEnabled',
   APP_PAGES_LIMIT = 'appPagesLimit',
   APP_PAGE_GROUPS_LIMIT = 'appPageGroupsLimit',
   GOOGLE = 'googleEnabled',

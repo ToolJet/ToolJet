@@ -22,6 +22,7 @@ import { Reflector } from '@nestjs/core';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { migrateSchemaBeforeBoot } from './migration-helpers/migrate-before-boot';
 import { MigrationRunsService } from '@modules/app/migration-runs/service';
+import { applyTrustProxy } from '@helpers/trust-proxy.helper';
 
 // Import helper functions
 import {
@@ -62,6 +63,9 @@ async function bootstrap() {
     const configService = app.get<ConfigService>(ConfigService);
     const appLogger = app.get<Logger>(Logger);
     appLogger.log('✅ NestJS application created successfully');
+
+    const trustProxy = applyTrustProxy(app);
+    if (trustProxy !== undefined) appLogger.log(`✅ trust proxy set: ${JSON.stringify(trustProxy)}`);
 
     // Validate edition
     appLogger.log('Validating ToolJet edition...');

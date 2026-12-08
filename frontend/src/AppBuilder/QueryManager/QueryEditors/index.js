@@ -11,6 +11,7 @@ import { Workflows } from './Workflows';
 import Grpc from './GRPC';
 import Grpcv2 from './GRPCv2';
 import tooljetDbOperations from './TooljetDatabase/operations.json';
+import { withEditionSpecificComponent } from '@/modules/common/helpers/withEditionSpecificComponent';
 
 import { querySelectStyle } from '@/_ui/Select/styles';
 import { getQueryPluginSchemaForSurface } from '@/AppBuilder/QueryManager/utils';
@@ -19,6 +20,11 @@ const selectStylesFor = (surface) => (width) => {
   const darkMode = localStorage.getItem('darkMode') === 'true';
   return querySelectStyle(surface, darkMode, width);
 };
+
+// Registry swaps in the EE editor by this function's name.
+function Tooljetstorage() {
+  return <div className="tw-p-4 tw-text-text-placeholder">ToolJet Storage is not available in this edition.</div>;
+}
 
 export const allSources = {
   ...Object.keys(allOperations).reduce((accumulator, currentValue) => {
@@ -43,6 +49,7 @@ export const allSources = {
       layout="horizontal"
     />
   ),
+  Tooljetstorage: withEditionSpecificComponent(Tooljetstorage, 'Appbuilder'),
   Restapi,
   Runjs,
   Runpy,

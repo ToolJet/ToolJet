@@ -50,6 +50,7 @@ function DataSourceSelect({
   const defaultStaticDataSources = useStore((state) => state.globalDataSources)?.filter(
     (gds) => gds.type === DATA_SOURCE_TYPE.STATIC
   );
+  const storageEnabled = useStore((state) => !!state.license?.featureAccess?.storage);
   const sampleDataSource = useStore((state) => state.sampleDataSource);
   const storeDataSourceFolders = useStore((state) => state.dataSourceFolders);
   const dataSourceFolders = dataSourceFoldersProp ?? storeDataSourceFolders;
@@ -134,7 +135,10 @@ function DataSourceSelect({
     const term = searchTerm.toLowerCase();
 
     // Defaults section
-    const staticSources = dataSources?.filter((gds) => gds.type === DATA_SOURCE_TYPE.STATIC) || [];
+    const staticSources =
+      dataSources?.filter(
+        (gds) => gds.type === DATA_SOURCE_TYPE.STATIC && (gds.kind !== 'tooljetstorage' || storageEnabled)
+      ) || [];
     const defaultsList = workflowDataSources ? defaultDataSources || [] : staticSources;
     const filteredDefaults = searchTerm
       ? defaultsList.filter((ds) => {
@@ -212,6 +216,7 @@ function DataSourceSelect({
     createFolder,
     dataSourceFolders,
     expandedFolders,
+    storageEnabled,
   ]);
 
   const listHeight = useMemo(

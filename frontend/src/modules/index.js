@@ -12,6 +12,7 @@ import InstanceSettings from './InstanceSettings';
 import onboarding from './onboarding';
 import Settings from './Settings';
 import Workflows from './workflows';
+import Storage from './storage';
 import Modules from './Modules';
 
 export {
@@ -21,6 +22,7 @@ export {
   Settings,
   Dashboard,
   Workflows,
+  Storage,
   getDataSourcesRoutes,
   Appbuilder,
   getAuditLogsRoutes,

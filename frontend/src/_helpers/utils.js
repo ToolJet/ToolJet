@@ -1418,6 +1418,12 @@ export const canAccessTooljetDbDashboard = () => {
   return hasBuilderRole(role ?? {}) && window.public_config?.TOOLJET_DB_DISABLE_BUILDER_EDIT !== 'true';
 };
 
+/** The Storage page and sidebar item: admins and builders, the same roles the server lets list buckets. */
+export const canAccessStorage = () => {
+  const { admin, super_admin, role } = authenticationService.currentSessionValue ?? {};
+  return !!(admin || super_admin || hasBuilderRole(role ?? {}));
+};
+
 export function checkIfToolJetCloud(version) {
   if (!version) return false;
   const parsed = version.split('-');

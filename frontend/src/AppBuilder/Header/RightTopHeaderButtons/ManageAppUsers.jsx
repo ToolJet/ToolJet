@@ -15,6 +15,7 @@ import { useAppDataStore } from '@/_stores/appDataStore';
 import { retrieveWhiteLabelText } from '@white-label/whiteLabelling';
 import useStore from '@/AppBuilder/_stores/store';
 import { Button } from '@/components/ui/Button/Button';
+import { InlineInfo } from '@/components/ui/Rocket/InlineInfo/InlineInfo';
 import { Share2, TriangleAlert } from 'lucide-react';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { TOOLTIP_MESSAGES } from '@/_helpers/constants';
@@ -190,6 +191,8 @@ class ManageAppUsersComponent extends React.Component {
       (currentBranch.is_default || currentBranch.isDefault)
     );
 
+    const showStorageWarning = !!this.props.isPublic && !!this.props.storageEnabled;
+
     return (
       <div className="manage-app-users">
         <Button
@@ -289,6 +292,16 @@ class ManageAppUsersComponent extends React.Component {
                     )}
                   </div>
                 </div>
+
+                {showStorageWarning && (
+                  <InlineInfo
+                    type="warning"
+                    variant="filled"
+                    className="mb-3"
+                    data-cy="storage-public-warning"
+                    description="Once public, everyone using this app, including logged-in members, can only upload through queries that allow it and get links to public files."
+                  />
+                )}
 
                 <div className="shareable-link tj-app-input mb-2">
                   <label data-cy="shareable-app-link-label" className="field-name">
@@ -456,4 +469,9 @@ class ManageAppUsersComponent extends React.Component {
   }
 }
 
-export const ManageAppUsers = withTranslation()(ManageAppUsersComponent);
+const ManageAppUsersWithLicense = (props) => {
+  const storageEnabled = useStore((state) => !!state.license?.featureAccess?.storage);
+  return <ManageAppUsersComponent {...props} storageEnabled={storageEnabled} />;
+};
+
+export const ManageAppUsers = withTranslation()(ManageAppUsersWithLicense);

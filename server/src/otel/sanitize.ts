@@ -1,5 +1,5 @@
 const CREDENTIAL_KEYS =
-  /^(?:password|current_password|new_password|token|access_token|refresh_token|subject_token|actor_token|id_token|client_secret|code|code_verifier|code_challenge|state|ticket|bootstrap|nonce|clientSecret|csrfToken|secret|api[_-]?key|x-tooljet-llm-config|x-tooljet-attachment-token|authorization|cookie|tj_oauth_viewer|x-tooljet-delegation|x-tooljet-oauth-csrf)$/i;
+  /^(?:password|current_password|new_password|token|access_token|refresh_token|subject_token|actor_token|id_token|client_secret|code|code_verifier|code_challenge|state|ticket|bootstrap|nonce|clientSecret|csrfToken|secret|secretAccessKey|secret_access_key|sig|api[_-]?key|x-tooljet-llm-config|x-tooljet-attachment-token|authorization|cookie|tj_oauth_viewer|x-tooljet-delegation|x-tooljet-oauth-csrf)$/i;
 
 /** LLM settings requests can contain manually entered provider credentials, including in invalid inputs. */
 export function isLlmKeyRequest(url: unknown): boolean {
@@ -17,6 +17,9 @@ export function sanitizeTraceObject(value: any): any {
   );
 }
 
+/** A public file link carries its credential in the path: `/api/storage/public/<token>`. */
+const STORAGE_PUBLIC_LINK = /(\/storage\/public\/)[^/?#]+/i;
+
 /** Remove authorization parameters and browser interaction handles from HTTP telemetry. */
 export function sanitizeOAuthUrl(value: unknown): unknown {
   if (typeof value !== 'string' || !value) return value;
@@ -25,25 +28,70 @@ export function sanitizeOAuthUrl(value: unknown): unknown {
     const oauthPath = /\/(?:mcp-oauth|mcp\/consent)(?:\/|$)/.test(url.pathname);
     const oauthReturn = /(?:mcp(?:%2f|\/)consent)/i.test(url.search);
     const secretQuery = [...url.searchParams.keys()].some((key) => CREDENTIAL_KEYS.test(key));
-    if (!oauthPath && !oauthReturn && !secretQuery) return value;
-    const path = url.pathname.replace(/(\/mcp-oauth\/interactions\/)[^/]+/, '$1[REDACTED]');
+    const storageLink = STORAGE_PUBLIC_LINK.test(url.pathname);
+    if (!oauthPath && !oauthReturn && !secretQuery && !storageLink) return value;
+    const path = url.pathname
+      .replace(/(\/mcp-oauth\/interactions\/)[^/]+/, '$1[REDACTED]')
+      .replace(STORAGE_PUBLIC_LINK, '$1[REDACTED]');
     return value.startsWith('/') ? path : `${url.origin}${path}`;
   } catch {
     return '[REDACTED URL]';
   }
 }
 
+const STORAGE_TABLES = /\bstorage_(?:public_files|connections|settings)\b/i;
+
+/**
+ * Storage requests are not traced, but a database span can still start outside a request span. Queries on the storage
+ * tables bind link tokens and keys, so their parameter values stay out of it.
+ */
+export const queryBindsCredentials = (text: unknown): boolean => typeof text === 'string' && STORAGE_TABLES.test(text);
+
 export function sanitizeOAuthRequest(request: any): any {
   const url = sanitizeOAuthUrl(request.url);
   const oauth = typeof request.url === 'string' && request.url.includes('/mcp-oauth/');
+  const secretParams = oauth || (typeof request.url === 'string' && STORAGE_PUBLIC_LINK.test(request.url));
   return {
     ...request,
     url,
     ...(request.query ? { query: oauth ? '[REDACTED]' : sanitizeTraceObject(request.query) } : {}),
-    ...(request.params && oauth ? { params: '[REDACTED]' } : {}),
+    ...(request.params && secretParams ? { params: '[REDACTED]' } : {}),
     ...(request.body ? { body: isLlmKeyRequest(request.url) ? '[REDACTED]' : sanitizeTraceObject(request.body) } : {}),
     ...(request.headers
       ? { headers: { ...sanitizeTraceObject(request.headers), referer: sanitizeOAuthUrl(request.headers.referer) } }
       : {}),
+  };
+}
+
+function sanitizeQueryString(query: unknown): unknown {
+  if (typeof query === 'string') {
+    const params = new URLSearchParams(query);
+    for (const key of [...params.keys()]) if (CREDENTIAL_KEYS.test(key)) params.set(key, '[REDACTED]');
+    return params.toString();
+  }
+  if (Array.isArray(query)) {
+    return query.map((pair) =>
+      Array.isArray(pair) && CREDENTIAL_KEYS.test(String(pair[0])) ? [pair[0], '[REDACTED]'] : pair
+    );
+  }
+  return sanitizeTraceObject(query);
+}
+
+/** Sentry `beforeSend`: with sendDefaultPii an error event carries the request URL, query and referer. */
+type SentryRequest = { url?: string; query_string?: unknown; headers?: { [key: string]: string } };
+
+export function sanitizeSentryEvent<T extends object>(event: T): T {
+  const request = (event as { request?: SentryRequest })?.request;
+  if (!request) return event;
+  return {
+    ...event,
+    request: {
+      ...request,
+      url: sanitizeOAuthUrl(request.url) as string,
+      ...('query_string' in request ? { query_string: sanitizeQueryString(request.query_string) } : {}),
+      ...(request.headers?.referer
+        ? { headers: { ...request.headers, referer: sanitizeOAuthUrl(request.headers.referer) as string } }
+        : {}),
+    },
   };
 }

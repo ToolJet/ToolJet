@@ -160,7 +160,7 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
       abortCtrl = new AbortControllerHandler(queryTimeoutMs);
       abortCtrl.start();
 
-      queryStatus.setOptions(parsedQueryOptions);
+      queryStatus.setOptions(this.optionsForStatus(dataSource, parsedQueryOptions));
 
       try {
         abortCtrl.throwIfAborted();
@@ -317,7 +317,7 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
               sourceOptions['tj_redirect_host'] =
                 await this.dataSourceUtilService.resolveOAuthRedirectHost(organizationId);
             }
-            queryStatus.setOptions(parsedQueryOptions);
+            queryStatus.setOptions(this.optionsForStatus(dataSource, parsedQueryOptions));
             abortCtrl.start();
 
             const promises = [];
@@ -471,6 +471,13 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
         });
       }
     }
+  }
+
+  /** Status goes to the audit log; keep only an upload's file name. */
+  protected optionsForStatus(dataSource: DataSource, parsedQueryOptions: object): object {
+    const file = (parsedQueryOptions as { file?: { name?: unknown } })?.file;
+    if (dataSource?.kind !== 'tooljetstorage' || !file) return parsedQueryOptions;
+    return { ...parsedQueryOptions, file: { name: typeof file.name === 'string' ? file.name : undefined } };
   }
 
   // Direct OTEL emission — metrics flow regardless of audit log licensing.

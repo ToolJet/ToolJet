@@ -12,6 +12,7 @@ import { FEATURES as CUSTOM_COMPONENT_LIBRARIES_FEATURES } from '@modules/custom
 import { FEATURES as CODE_PAGE_SECURITY_FEATURES } from '@modules/code-page-security/constants/feature';
 import { FEATURES as APP_SECURITY_FEATURES } from '@modules/app-security/constants/feature';
 import { FEATURES as CODE_MODE_SOURCE_FEATURES } from '@modules/code-mode-source/constants/feature';
+import { FEATURES as STORAGE_FEATURES } from '@modules/storage/constants/feature';
 import { FEATURES as VERSION_FEATURES } from '@modules/versions/constants/features';
 import { FEATURES as SMTP_FEATURES } from '@modules/smtp/constants/features';
 import { FEATURES as GLOBAL_DATA_SOURCE_FEATURES } from '@modules/data-sources/constants/feature';
@@ -82,6 +83,7 @@ export const MODULE_INFO: { [key: string]: any } = {
   ...CODE_PAGE_SECURITY_FEATURES,
   ...APP_SECURITY_FEATURES,
   ...CODE_MODE_SOURCE_FEATURES,
+  ...STORAGE_FEATURES,
   ...VERSION_FEATURES,
   ...SMTP_FEATURES,
   ...GLOBAL_DATA_SOURCE_FEATURES,

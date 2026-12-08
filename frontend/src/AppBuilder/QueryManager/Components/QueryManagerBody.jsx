@@ -211,6 +211,7 @@ export const BaseQueryManagerBody = ({
             (selectedDataSource?.kind === 'runjs' ||
               selectedDataSource?.kind === 'runpy' ||
               selectedDataSource?.kind === 'tooljetdb' ||
+              selectedDataSource?.kind === 'tooljetstorage' ||
               (selectedDataSource?.kind === 'restapi' && selectedDataSource?.type !== 'default')) && (
               <>
                 <ParameterList
@@ -530,7 +531,7 @@ export const BaseQueryManagerBody = ({
     );
   };
   useEffect(() => {
-    const staticDataSources = ['runjs', 'runpy', 'tooljetdb'];
+    const staticDataSources = ['runjs', 'runpy', 'tooljetdb', 'tooljetstorage'];
     // added specific check for rest api - as it is a part of both : default and global data sources
     const showDeprecationBanner =
       selectedDataSource == null &&

@@ -59,6 +59,7 @@ import {
   InstanceSettings,
   Settings,
   Workflows,
+  Storage,
   getDataSourcesRoutes,
   getAuditLogsRoutes,
   getUsageAnalyticsRoutes,
@@ -420,6 +421,19 @@ class AppComponent extends React.Component {
                       <DesktopOnlyRoute darkMode={darkMode}>
                         <PrivateRoute darkMode={darkMode}>
                           <Workflows switchDarkMode={this.switchDarkMode} darkMode={darkMode} />
+                        </PrivateRoute>
+                      </DesktopOnlyRoute>
+                    }
+                  />
+                )}
+                {fetchEdition() !== 'ce' && (
+                  <Route
+                    exact
+                    path="/:workspaceId/storage/*"
+                    element={
+                      <DesktopOnlyRoute darkMode={darkMode}>
+                        <PrivateRoute darkMode={darkMode}>
+                          <Storage switchDarkMode={this.switchDarkMode} darkMode={darkMode} />
                         </PrivateRoute>
                       </DesktopOnlyRoute>
                     }

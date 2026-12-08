@@ -15,7 +15,9 @@ import { fetchEdition } from '@/modules/common/helpers/utils';
   each workspace related component has organizations list component which can be moved to a single wrapper. 
   otherwise this component will intiate everytime we switch between pages
 */
-const BaseOrganizationList = ({ workspacesLimit = null, LicenseBadge = () => null, ...props }) => {
+// switchPath: the page to open in the picked workspace, when the current one only exists in this workspace
+// (a page addressed by a record id). Defaults to the current page.
+const BaseOrganizationList = ({ workspacesLimit = null, LicenseBadge = () => null, switchPath, ...props }) => {
   const { current_organization_id, admin, super_admin } = authenticationService.currentSessionValue;
   const { fetchOrganizations, organizationList, isGettingOrganizations } = useCurrentSessionStore(
     (state) => ({
@@ -39,7 +41,7 @@ const BaseOrganizationList = ({ workspacesLimit = null, LicenseBadge = () => nul
     newTabRef.current = newTab;
     const organization = organizationList.find((org) => org.id === id);
     if (![id, organization.slug].includes(getWorkspaceIdOrSlugFromURL())) {
-      const newPath = appendWorkspaceId(organization.slug || id, location.pathname, true);
+      const newPath = appendWorkspaceId(organization.slug || id, switchPath ?? location.pathname, true);
       const targetDomain = getTargetDomainURL(organization);
       const currentOrigin = window.location.origin;
 

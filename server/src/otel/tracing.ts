@@ -1,4 +1,4 @@
-import { isLlmKeyRequest, sanitizeTraceObject as sanitizeObject } from './sanitize';
+import { isLlmKeyRequest, queryBindsCredentials, sanitizeTraceObject as sanitizeObject } from './sanitize';
 import { CompositePropagator, W3CTraceContextPropagator, W3CBaggagePropagator } from '@opentelemetry/core';
 import { getWorkspaceLabel, getWorkspaceNameLabel } from './org-plan-cache';
 import {
@@ -84,13 +84,14 @@ function createSDK(): NodeSDK {
       new HttpInstrumentation({
         ignoreIncomingRequestHook: (request: any) => {
           const url = request.url || '';
-          return url.includes('/api/health') || url.includes('/api/mcp-oauth/');
+          // ToolJet Storage stays out of traces for now: its URLs and bodies carry link tokens, signatures and keys.
+          return url.includes('/api/health') || url.includes('/api/mcp-oauth/') || url.includes('/api/storage/');
         },
       }),
       new ExpressInstrumentation({
         requestHook: (span: Span, { request }) => {
           const path = request.route?.path || request.path || '';
-          if (path.includes('/mcp-oauth/')) return;
+          if (path.includes('/mcp-oauth/') || path.includes('/storage/')) return;
           if (path.startsWith('/api/') && path !== '/api/health') {
             span.updateName(`${request.method} ${path}`);
             span.setAttribute('http.route', path);
@@ -128,6 +129,8 @@ function createSDK(): NodeSDK {
           if (requestInfo?.query) {
             // Truncate very long queries for better readability
             const query = requestInfo.query.text || requestInfo.query;
+            // enhancedDatabaseReporting recorded the parameter values before this hook ran.
+            if (queryBindsCredentials(query)) span.setAttribute('db.postgresql.values', ['[REDACTED]']);
             const truncatedQuery = query.length > 500 ? query.substring(0, 500) + '...' : query;
             span.setAttribute('db.statement', truncatedQuery);
 
