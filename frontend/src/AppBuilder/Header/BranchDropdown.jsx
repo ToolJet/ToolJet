@@ -17,7 +17,13 @@ import OverflowTooltip from '@/_components/OverflowTooltip';
 import { AlertTriangle, Tag, Info, ExternalLink } from 'lucide-react';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { workspaceBranchesService } from '@/_services/workspace_branches.service';
-import { pullRequestAction, pullRequestUrl, resolveDefaultBranchName, statusErrorNote } from './branchPullRequest';
+import {
+  pullRequestAction,
+  pullRequestUrl,
+  requestTerms,
+  resolveDefaultBranchName,
+  statusErrorNote,
+} from './branchPullRequest';
 import { saveVersionAction, useSaveGate } from './branchSaveVersion';
 
 export function BranchDropdown({ appId, organizationId }) {
@@ -82,7 +88,7 @@ export function BranchDropdown({ appId, organizationId }) {
       window.open(prUrl, '_blank', 'noopener,noreferrer');
       setShowDropdown(false);
     } else {
-      toast.error('Unable to determine repository URL for PR creation');
+      toast.error(`Unable to determine repository URL for ${terms.short} creation`);
     }
   };
 
@@ -186,7 +192,8 @@ export function BranchDropdown({ appId, organizationId }) {
       cancelled = true;
     };
   }, [showDropdown, isMultiBranchingEnabled, activeBranchId, activeBranchIsDefault, reviewStatusReads]);
-  const prAction = pullRequestAction(reviewStatus);
+  const prAction = pullRequestAction(reviewStatus, orgGit);
+  const terms = requestTerms(orgGit);
 
   const draftId = selectedVersion?.id;
   const saveGate = useSaveGate(appId, draftId, showDropdown && isMultiBranchingEnabled && !activeBranchIsDefault);
@@ -651,12 +658,14 @@ export function BranchDropdown({ appId, organizationId }) {
                             <AlertTriangle width="18" height="18" />
                             <div className="empty-pr-content">
                               <div className="empty-pr-title">
-                                {activeTab === 'open' ? 'There are no open PRs' : 'There are no closed PRs'}
+                                {activeTab === 'open'
+                                  ? `There are no open ${terms.short}s`
+                                  : `There are no closed ${terms.short}s`}
                               </div>
                               <div className="empty-pr-description">
                                 {activeTab === 'open'
-                                  ? 'Create a pull request to contribute your changes'
-                                  : 'Merge a pull request to contribute your changes'}
+                                  ? `Create a ${terms.noun} to contribute your changes`
+                                  : `Merge a ${terms.noun} to contribute your changes`}
                               </div>
                             </div>
                           </div>
@@ -734,7 +743,7 @@ export function BranchDropdown({ appId, organizationId }) {
                           <div className="empty-state-content">
                             <div className="empty-state-title">There are no commits yet</div>
                             <div className="empty-state-description">
-                              Commit your changes to create a pull request to contribute them
+                              Commit your changes to create a {terms.noun} to contribute them
                             </div>
                           </div>
                         </div>
