@@ -109,13 +109,15 @@ export const buildBlockers = (sortedBoxes) => {
 // The rule, applied in saved order:
 //
 //   top(W) = W.top                                     when W has no blockers
-//   top(W) = max over blockers B of
-//              top(B) + flow(B) + (W.top − B's saved bottom)
+//   top(W) = max over blockers B of (top(B) + flow(B)) + gap(W)
+//   gap(W) = W.top − the lowest saved bottom of its blockers
 //
-// In words: W keeps the gap the builder drew under each blocker, measured from
-// where that blocker is drawn now and how tall it is now, and the blocker that
-// reaches lowest wins. Taking the max (not adding the pushes up) is what keeps
-// two side-by-side widgets that both grew from pushing W twice.
+// In words: W keeps one gap, the smallest the builder drew under its blockers,
+// under whichever blocker now reaches lowest. Two widgets side by side ending
+// at 100 and 80 with W at 110: W stays 10px under the one at 100, and when that
+// one shrinks above 80, 10px under the other, not the 30px drawn under it.
+// Taking the max (not adding the pushes up) keeps two side-by-side widgets that
+// both grew from pushing W twice.
 //
 // flow(B) is B's current height: what it renders at, its saved height when it
 // does not size to content, 0 when it is hidden and collapses. Nothing is
@@ -130,22 +132,19 @@ const gapBottom = (blocker, boxTop) => {
   return blocker.collapsible && boxTop < savedBottom ? blocker.top : savedBottom;
 };
 
-// How far below B's rendered bottom W is drawn. A collapsed widget gives up
-// the gap under it as well as its height: what was below it moves up to where
-// its top was, as if it had never been placed.
-const offsetBelow = (blocker, box, flow) => {
-  const collapsed = blocker.collapsible && flow === 0;
-  if (collapsed && box.top >= blocker.top + blocker.height) return 0;
-  return box.top - gapBottom(blocker, box.top);
-};
+// A collapsed widget gives up the gap under it as well as its height: what was
+// below it moves up to where its top was, as if it had never been placed.
+const collapsedAbove = (blocker, box, flow) =>
+  blocker.collapsible && flow === 0 && box.top >= blocker.top + blocker.height;
 
 const topFromBlockers = (box, blockersOfBox, tops, flowOf) => {
   if (blockersOfBox.length === 0) return box.top;
 
+  const gap = box.top - Math.max(...blockersOfBox.map((blocker) => gapBottom(blocker, box.top)));
   let top = -Infinity;
   for (const blocker of blockersOfBox) {
     const flow = flowOf(blocker.id);
-    const pushedTo = tops.get(blocker.id) + flow + offsetBelow(blocker, box, flow);
+    const pushedTo = collapsedAbove(blocker, box, flow) ? tops.get(blocker.id) : tops.get(blocker.id) + flow + gap;
     if (pushedTo > top) top = pushedTo;
   }
   return top;

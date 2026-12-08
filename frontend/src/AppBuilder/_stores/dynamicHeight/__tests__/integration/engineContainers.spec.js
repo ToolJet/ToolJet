@@ -85,6 +85,24 @@ describe('dynamic height engine: Accordion', () => {
     // header 40 + 12
     expect(temps()).toEqual({ [ACCORDION]: { top: 0, height: 52 }, after: { top: 72, height: 40 } });
   });
+
+  it('[DynamicHeight-ENGINE-059] moves a widget wider than a closed Accordion up under it, past the title above', () => {
+    // A page title across the canvas, the Accordion on the left half under it, and a Text under the Accordion that
+    // runs to the right edge: right of the Accordion, the title is what sits above the Text.
+    seedApp({
+      title: widget('title', 'Text', { top: 0, width: 43 }),
+      [ACCORDION]: widget(ACCORDION, 'Accordion', {
+        top: 60,
+        width: 20,
+        height: 250,
+        properties: { ...DH, showHeader: binding('{{true}}'), headerHeight: binding('{{40}}') },
+      }),
+      after: widget('after', 'Text', { top: 330, width: 43 }),
+    });
+    s().setExposedValue(ACCORDION, 'isExpanded', false);
+    pass({ changes: [{ id: ACCORDION }] });
+    expect(temps().after).toEqual({ top: 132, height: 40 });
+  });
 });
 
 describe('dynamic height engine: modal body', () => {

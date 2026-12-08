@@ -150,6 +150,33 @@ describe('dynamic height solver: rendered tops', () => {
     expect(topsWith(boxes, { h: 0 }).b).toBe(50);
     expect(topsWith(boxes, { h: 100 }).b).toBe(150);
   });
+
+  it('[DynamicHeight-SOLVE-026] moves a wide widget up by the room a widget above it gave up, past a hold in other columns', () => {
+    // A page title, an Accordion under it on the left, and a wide Text under both: in the columns right of the
+    // Accordion, the title is the widget above the Text.
+    const boxes = [box('title', 0, 0, 43, 40), box('acc', 60, 0, 20, 250), box('wide', 330, 0, 43, 40)];
+    // The Accordion closes to its 52px header: the Text keeps its 20px under it.
+    expect(topsWith(boxes, { acc: 52 }).wide).toBe(132);
+  });
+
+  it('[DynamicHeight-SOLVE-027] moves a wide widget up into the place of a collapsed widget, past a hold in other columns', () => {
+    const boxes = [
+      box('title', 0, 0, 43, 40),
+      box('h', 60, 0, 20, 100, { collapsible: true }),
+      box('wide', 180, 0, 43, 40),
+    ];
+    expect(topsWith(boxes, { h: 0 }).wide).toBe(60);
+  });
+
+  it('[DynamicHeight-SOLVE-028] keeps the smallest gap drawn under side-by-side widgets, under whichever reaches lowest', () => {
+    // X ends at 100, Y at 80, and Z is drawn 10px under X (30px under Y).
+    const boxes = [box('x', 0, 0, 20, 100, { collapsible: true }), box('y', 0, 20, 23, 80), box('z', 110, 0, 43, 40)];
+    expect(topsWith(boxes).z).toBe(110);
+    // X shrinks to end above Y: Z keeps its 10px, now under Y.
+    expect(topsWith(boxes, { x: 70 }).z).toBe(90);
+    // X goes away: the same.
+    expect(topsWith(boxes, { x: 0 }).z).toBe(90);
+  });
 });
 
 describe('dynamic height solver: one container', () => {
