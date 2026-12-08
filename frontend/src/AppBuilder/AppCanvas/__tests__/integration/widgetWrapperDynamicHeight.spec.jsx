@@ -100,4 +100,18 @@ describe('the canvas box of a widget that sizes to its content', () => {
     renderIn('view', 'text1', { layoutMode: 'flex', flexDirection: 'column', containerWidth: 600 });
     await waitFor(() => expect(box('text1')).toHaveStyle({ flex: '0 0 auto', height: 'auto', minHeight: '120px' }));
   });
+
+  it('[DynamicHeight-BOX-007] draws a container in a List view row at the height worked out for that row', async () => {
+    // Its children are placed absolutely, so at height: auto the box would collapse to nothing.
+    seedOne('accordion1', 'Accordion', DH);
+    useStore.getState().setTemporaryLayouts({ 'accordion1-0': { top: 0, height: 293 } });
+    renderIn('view', 'accordion1', { subContainerIndex: 0 });
+    await waitFor(() => expect(box('accordion1')).toHaveStyle({ height: '293px' }));
+  });
+
+  it('[DynamicHeight-BOX-008] lets a widget in a List view row follow its content', async () => {
+    seedOne('text1', 'Text', { ...DH, text: binding('Hello') });
+    renderIn('view', 'text1', { subContainerIndex: 0 });
+    await waitFor(() => expect(box('text1')).toHaveStyle({ height: 'auto' }));
+  });
 });

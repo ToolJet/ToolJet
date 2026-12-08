@@ -14,7 +14,6 @@ import { ConfigHandle } from './ConfigHandle/ConfigHandle';
 import cx from 'classnames';
 import RenderWidget from './RenderWidget';
 import { NO_OF_GRIDS, HIDDEN_COMPONENT_HEIGHT, SUBCONTAINER_WIDGETS, isModalType } from './appCanvasConstants';
-import { isTruthyOrZero } from '@/_helpers/appUtils';
 import { useSubcontainerContext } from '@/AppBuilder/_contexts/SubcontainerContext';
 import { getDynamicLayoutKey, serializeLayoutContext } from '@/AppBuilder/_stores/dynamicHeight/layoutKeys';
 import { useFlexWidgetLayout } from '@/AppBuilder/Widgets/FlexContainer/useFlexWidgetLayout';
@@ -235,13 +234,10 @@ const WidgetWrapper = memo(
     const serializedLayoutContext = serializeLayoutContext(layoutContext);
 
     // In the viewer, a widget that sizes to its content is drawn at height: auto where its box follows that content
-    // (dynamicHeightPolicy.boxFollowsContent), and so is every one inside a List view row.
+    // (dynamicHeightPolicy.boxFollowsContent). A container, in a List view row too, is drawn at the engine's height.
     const gridOuterStyle = {
       width: gridWidthPx + 'px',
-      height:
-        isDynamicHeightEnabledInModeView && (isTruthyOrZero(subContainerIndex) || boxFollowsContent(componentType))
-          ? 'auto'
-          : gridFinalHeight + 'px',
+      height: isDynamicHeightEnabledInModeView && boxFollowsContent(componentType) ? 'auto' : gridFinalHeight + 'px',
       transform: `translate(${newLayoutData.left * gridWidth}px, ${temporaryLayouts?.top ?? newLayoutData.top}px)`,
       WebkitFontSmoothing: 'antialiased',
       borderTop: !visibility && mode === 'edit' ? `1px dashed var(--border-accent-strong)` : 'none',
