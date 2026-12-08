@@ -1,8 +1,4 @@
-<<<<<<< HEAD
 import { isAppNameTakenError, getAiOnboardingAction } from '../helper';
-=======
-import { isAppNameTakenError } from '../helper';
->>>>>>> origin/main
 
 describe('isAppNameTakenError', () => {
   it('recognises the 409 the database constraint produces', () => {
@@ -29,7 +25,6 @@ describe('isAppNameTakenError', () => {
     expect(isAppNameTakenError(undefined)).toBe(false);
   });
 });
-<<<<<<< HEAD
 
 describe('getAiOnboardingAction', () => {
   const base = { aiCookies: { tj_template_id: 'expense-reimbursement' }, canCreateApp: true, appType: 'front-end' };
@@ -64,5 +59,3 @@ describe('getAiOnboardingAction', () => {
     expect(getAiOnboardingAction({ ...base, appType: 'module', canCreateApp: false })).toBe('none');
   });
 });
-=======
->>>>>>> origin/main

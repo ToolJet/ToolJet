@@ -43,10 +43,7 @@ import {
   appTypeToDisplayNameMapping,
   getFolderPermissionField,
   isAppNameTakenError,
-<<<<<<< HEAD
   getAiOnboardingAction,
-=======
->>>>>>> origin/main
 } from './helper';
 import { shallow } from 'zustand/shallow';
 import { fetchAndSetWindowTitle, pageTitles } from '@white-label/whiteLabelling';
@@ -206,15 +203,11 @@ export class HomePageComponent extends React.Component {
           .defaultAppName(templateId, activeBranchId)
           .then(({ name } = {}) => name || templateId.replace(/-/g, ' '))
           .catch(() => templateId.replace(/-/g, ' '))
-<<<<<<< HEAD
           .then((appName) => this.deployApp(new Event('deploy'), appName, { id: templateId }))
           .then((result) => {
             // deployApp stays silent on a taken name because the name dialog shows it. There is no dialog here.
             if (result === false) toast.error('Could not create the app from the template. The app name is taken.');
           });
-=======
-          .then((appName) => this.deployApp(new Event('deploy'), appName, { id: templateId }));
->>>>>>> origin/main
         break;
       }
       default:
