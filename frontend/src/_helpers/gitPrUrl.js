@@ -57,3 +57,12 @@ export function buildGitPrUrl({ repoUrl, gitType, sourceBranch, defaultBranch })
 
   return null;
 }
+
+// Repo URL of the active provider. A disabled provider keeps its saved config, so an enabled GitLab
+// must win over a stale GitHub one.
+export const getActiveRepoUrl = (orgGit) =>
+  (orgGit?.git_lab?.is_enabled && orgGit.git_lab.gitlab_url) ||
+  orgGit?.git_https?.https_url ||
+  orgGit?.git_https?.repository ||
+  orgGit?.git_lab?.gitlab_url ||
+  '';
