@@ -2,12 +2,12 @@ const get = (name) => cy.get(`[data-cy="${name}"]`);
 const request = (method, path, body, failOnStatusCode = true) => cy.getAuthHeaders().then((headers) =>
   cy.request({ method, url: `${Cypress.env('server_host')}/api/${path}`, headers, body, failOnStatusCode, log: false }));
 const menu = () => {
-  get('version-switcher-button').then(($button) => {
+  cy.settledVersionSwitcher().then(($button) => {
     if (!$button.hasClass('opened')) cy.wrap($button).click();
   });
   cy.get('#version-manager-popover').should('be.visible');
 };
-const select = (name, environment) => get('version-switcher-button').then(($button) => {
+const select = (name, environment) => cy.settledVersionSwitcher().then(($button) => {
   if ($button.text().includes(name) && (!environment || $button.text().includes(environment))) return;
   menu();
   if (environment) cy.get('.environment-toggle').contains('button', environment).click();
@@ -51,7 +51,7 @@ const promote = (screenshot) => {
   if (screenshot) picture(screenshot);
   cy.get('.modal').find('[data-cy="promote-button"]').click();
   cy.get('.modal').should('not.exist');
-  get('version-switcher-button').then(($button) => {
+  cy.settledVersionSwitcher().then(($button) => {
     if ($button.hasClass('opened')) cy.wrap($button).click();
   });
   cy.get('#version-manager-popover').should('not.exist');

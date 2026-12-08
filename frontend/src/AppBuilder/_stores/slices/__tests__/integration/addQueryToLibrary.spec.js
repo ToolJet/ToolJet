@@ -8,6 +8,7 @@ beforeEach(() => {
  * swaps the query in place to the converted library row. Real composed store + MSW at the HTTP boundary.
  */
 import '@/test/setupMsw';
+import { waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import config from 'config';
 import { server } from '@/test/msw/server';
@@ -192,10 +193,10 @@ describe('addQueryToLibrary', () => {
     const before = stored();
 
     await expect(state().dataQuery.addQueryToLibrary('q1', body, 'canvas')).rejects.toBeDefined();
-    await new Promise((r) => setTimeout(r, 100));
+    // saveData's own toast lands when its catch runs, which can be later than any fixed sleep.
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('App could not be saved.'));
 
     expect(stored()).toEqual(before);
-    expect(toastError.mock.calls.filter(([m]) => m === 'App could not be saved.').length).toBeGreaterThan(0);
     expect(toastError.mock.calls.filter(([m]) => m !== 'App could not be saved.')).toHaveLength(0);
     toastError.mockRestore();
   });

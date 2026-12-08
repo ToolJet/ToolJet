@@ -2,15 +2,18 @@ const get = (name) => cy.get(`[data-cy="${name}"]`);
 const request = (method, path, body, failOnStatusCode = true) => cy.getAuthHeaders().then((headers) =>
   cy.request({ method, url: `${Cypress.env('server_host')}/api/${path}`, headers, body, failOnStatusCode, log: false }));
 const menu = () => {
-  get('version-switcher-button').then(($button) => {
+  cy.settledVersionSwitcher().then(($button) => {
     if (!$button.hasClass('opened')) cy.wrap($button).click();
   });
   cy.get('#version-manager-popover').should('be.visible');
 };
-const closeMenu = () => get('version-switcher-button').then(($button) => {
-  if ($button.hasClass('opened')) cy.wrap($button).click();
-});
-const select = (name, environment) => get('version-switcher-button').then(($button) => {
+const closeMenu = () => {
+  cy.settledVersionSwitcher().then(($button) => {
+    if ($button.hasClass('opened')) cy.wrap($button).click();
+  });
+  cy.get('#version-manager-popover').should('not.exist');
+};
+const select = (name, environment) => cy.settledVersionSwitcher().then(($button) => {
   if ($button.text().includes(name) && (!environment || $button.text().includes(environment))) return;
   menu();
   if (environment) cy.get('.environment-toggle').contains('button', environment).click();
@@ -244,6 +247,8 @@ describe('Query Library consumer journeys', () => {
     get('yes-button').click();
     cy.wait('@releaseSnapshot').its('response.statusCode').should('eq', 400);
     cy.contains('Release blocked').should('be.visible');
+    // Let the release confirmation finish closing first, so a dialog that is still fading out isn't clicked.
+    get('yes-button').should('not.exist');
     cy.get('body').then(($body) => {
       if ($body.find('[data-cy="cancel-button"]').length) cy.get('[data-cy="cancel-button"]').click();
     });

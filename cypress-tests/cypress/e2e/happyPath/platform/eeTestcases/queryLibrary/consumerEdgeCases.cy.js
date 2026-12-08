@@ -5,14 +5,17 @@ const get = (name) => cy.get(`[data-cy="${name}"]`);
 const request = (method, path, body, failOnStatusCode = true) => cy.getAuthHeaders().then((headers) =>
   cy.request({ method, url: `${Cypress.env('server_host')}/api/${path}`, headers, body, failOnStatusCode, log: false }));
 const menu = () => {
-  get('version-switcher-button').then(($button) => {
+  cy.settledVersionSwitcher().then(($button) => {
     if (!$button.hasClass('opened')) cy.wrap($button).click();
   });
   cy.get('#version-manager-popover').should('be.visible');
 };
-const closeMenu = () => get('version-switcher-button').then(($button) => {
-  if ($button.hasClass('opened')) cy.wrap($button).click();
-});
+const closeMenu = () => {
+  cy.settledVersionSwitcher().then(($button) => {
+    if ($button.hasClass('opened')) cy.wrap($button).click();
+  });
+  cy.get('#version-manager-popover').should('not.exist');
+};
 // Licensed scenarios run once with no licence phase; the unlicensed import runs in the harness's `disabled` phase.
 const scenario = (name, run, onlyPhase) => {
   if ((phase ?? 'licensed') !== (onlyPhase ?? 'licensed')) return;
