@@ -20,10 +20,18 @@ import { buildGitPrUrl } from '@/_helpers/gitPrUrl';
 // Provider-neutral git config reads. orgGit carries whichever provider is active — git_https for
 // GitHub, git_lab for GitLab — so reading only git_https broke Create PR / default-branch detection
 // on GitLab workspaces (repoUrl came back empty → "Unable to determine repository URL").
+// A disabled provider keeps its saved config, so the enabled GitLab row must win over a stale GitHub one.
 const resolveRepoUrl = (orgGit) =>
-  orgGit?.git_https?.https_url || orgGit?.git_https?.repository || orgGit?.git_lab?.gitlab_url || '';
+  (orgGit?.git_lab?.is_enabled && orgGit.git_lab.gitlab_url) ||
+  orgGit?.git_https?.https_url ||
+  orgGit?.git_https?.repository ||
+  orgGit?.git_lab?.gitlab_url ||
+  '';
 const resolveDefaultBranchName = (orgGit) =>
-  orgGit?.git_https?.github_branch || orgGit?.git_lab?.gitlab_branch || 'main';
+  (orgGit?.git_lab?.is_enabled && orgGit.git_lab.gitlab_branch) ||
+  orgGit?.git_https?.github_branch ||
+  orgGit?.git_lab?.gitlab_branch ||
+  'main';
 // Only assert a provider when one is actually known/enabled; otherwise leave it undefined so
 // buildGitPrUrl falls back to host detection instead of mislabeling the repo as GitHub.
 const resolveGitType = (orgGit) =>
