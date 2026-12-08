@@ -30,6 +30,8 @@ import {
   warnIfDatabaseSuperuser,
   replaceSubpathPlaceHoldersInStaticAssets,
   setupCsrfOriginCheck,
+  setupLoginCookieOriginCheck,
+  setupViewerIsolation,
   setSecurityHeaders,
   setupEditionEarlyRoutes,
   buildVersion,
@@ -119,6 +121,9 @@ async function bootstrap() {
     setupBodyParsers(app, configService);
     appLogger.log('✅ Body parsers configured');
 
+    // Ignore the login cookie on requests from other origins (sandboxed pages, other sites)
+    setupLoginCookieOriginCheck(app, configService);
+
     // Setup CSRF origin check (only active when custom domains are enabled)
     setupCsrfOriginCheck(app, configService);
 
@@ -136,6 +141,7 @@ async function bootstrap() {
     appLogger.log('Setting up security headers...');
     setSecurityHeaders(app, configService, appLogger);
     appLogger.log('✅ Security headers configured');
+    setupViewerIsolation(app, configService);
     app.use((req, res, next) => {
       if (req.path === `${urlPrefix.replace(/\/$/, '')}/mcp/consent`) {
         res.setHeader('X-Frame-Options', 'DENY');

@@ -1,3 +1,5 @@
+// Must stay the first import: a sandboxed viewer page has no storage until this installs stand-ins.
+import '@/_helpers/sandboxedDocument';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 

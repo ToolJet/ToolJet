@@ -10,6 +10,7 @@
  * - Persistent cache via experiments.cache (Rspack-native).
  * - No SMP/ProgressPlugin profiling (use RSDOCTOR=true with @rsdoctor if needed).
  */
+const { viewerIsolationDevMiddleware } = require('./scripts/dev-viewer-isolation');
 const rspack = require('@rspack/core');
 const path = require('path');
 const fs = require('fs');
@@ -594,6 +595,8 @@ module.exports = {
     // every request, so this needs the function form to scope it to just this path.
     headers: (req) =>
       req.url.startsWith('/assets/custom-components/') ? { 'Access-Control-Allow-Origin': 'null' } : {},
+    // A public app's viewer page runs sandboxed unless a member of its workspace opens it (scripts/dev-viewer-isolation.js).
+    setupMiddlewares: (middlewares) => [viewerIsolationDevMiddleware(API_URL.development), ...middlewares],
   },
   // widget-definitions are watched by WidgetDefsAfterServerPlugin instead (see above).
   watchOptions: {
