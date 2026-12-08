@@ -7,8 +7,10 @@ export function AppsMultiSelect({ value, options, inFolder, ...rest }) {
   const isAllSelected = (value || []).some((v) => v.isAllField);
   const count = nonAllSelected.length;
 
-  const MultiValue = (mvProps) => {
-    if (mvProps.data.isAllField) return null;
+  const MultiValue = (props) => {
+    if (props.data.isAllField) return null;
+    // react-select names the remove button from its children, which is an element here; name it after the app it removes.
+    const mvProps = { ...props, removeProps: { ...props.removeProps, 'aria-label': `Remove ${props.data.name}` } };
 
     if (isAllSelected) {
       if (mvProps.data.value !== nonAllSelected[0]?.value) return null;

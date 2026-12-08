@@ -108,3 +108,17 @@ it('promotes and closes when both steps go through', async () => {
   expect(mockServices.promoteTable).toHaveBeenCalledWith('org-1', 't-1', 'env-dev');
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
+
+it('says tables that reference each other cannot be promoted, and holds Promote', async () => {
+  mockServices.getMissingTablesForPromote.mockResolvedValue({
+    tables: [
+      { id: 't-1', name: 'a', cycle_with: ['t-2'] },
+      { id: 't-2', name: 'b', cycle_with: ['t-1'] },
+    ],
+  });
+  render(<PromoteConfirmationModal data={data} onClose={jest.fn()} />);
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveTextContent("a and b reference each other, so they can't be promoted in any order");
+  expect(screen.getByRole('button', { name: /Promote tables and app/ })).toBeDisabled();
+  expect(mockServices.promoteTable).not.toHaveBeenCalled();
+});
