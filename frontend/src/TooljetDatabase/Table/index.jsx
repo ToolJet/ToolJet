@@ -66,12 +66,16 @@ const Table = () => {
   const [filterEnable, setFilterEnable] = useState(false);
 
   const prevSelectedTableRef = useRef({});
+  // The table the columns above were read for. Rows are cached per table and can arrive before this table's columns,
+  // and rendered against another table's columns every cell reads NULL.
+  const [columnsTableId, setColumnsTableId] = useState(null);
 
   const fetchTableMetadata = async () => {
     if (isEmpty(selectedTable)) {
       setColumns([]);
       return;
     }
+    const metadataTableId = selectedTable.id;
     const metadata = await fetchMetadata(organizationId, selectedTable.table_name);
     if (!metadata) return;
     setConfigurations(metadata.configurations);
@@ -81,6 +85,7 @@ const Table = () => {
       metadata.columns.map((column) => column.accessor)
     );
     if (metadata.columns.length > 0) setColumns(metadata.columns);
+    setColumnsTableId(metadataTableId);
     setForeignKeys([...metadata.foreignKeys]);
   };
 
@@ -101,6 +106,7 @@ const Table = () => {
   // Rows need no step here: the environment is part of their query key, so the new environment's read starts on its own.
   const handleEnvironmentSwitch = async () => {
     setColumns([]);
+    setColumnsTableId(null);
     setConfigurations({});
     setForeignKeys([]);
     await fetchTableMetadata();
@@ -146,7 +152,9 @@ const Table = () => {
 
   if (!selectedTable) return null;
 
-  const isEmptyTable = gridRows.length === 0 && !rowsLoading;
+  // Until this table's columns are read, the rows are not shown: they would sit under another table's columns.
+  const gridLoading = rowsLoading || columnsTableId !== selectedTable.id;
+  const isEmptyTable = gridRows.length === 0 && !gridLoading;
   // Only a table with no rows at all loses the add row. A filter with no match, or a page emptied by a delete while the
   // table has more, keeps it mounted: unmounting would drop an inline draft.
   const hasNoRowsAtAll = isEmptyTable && !hasQueryFilters && !totalRecords;
@@ -177,7 +185,7 @@ const Table = () => {
             onScrollEnd={handleScrollEnd}
             columns={gridColumns}
             rows={gridRows}
-            isLoading={rowsLoading}
+            isLoading={gridLoading}
             isRefetching={rowsRefetching}
             canEditSchema={canEditSchema}
             canSelectRows={canEditTjdb}

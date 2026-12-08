@@ -72,7 +72,8 @@ export const useTableRows = (tableId: string | undefined, { enabled = true }: { 
         total: Number(headers?.['content-range']?.split('/')[1] ?? 0),
       };
     },
-    enabled: enabled && !!tableId && viewIsForTable && rulesChecked,
+    // No read before the environment is known: without environment_id the proxy reads development.
+    enabled: enabled && !!tableId && !!environmentId && viewIsForTable && rulesChecked,
     // Keep the last page on screen while the next one loads, but never another table's or environment's rows:
     // they would render against this table's columns.
     placeholderData: (previous, previousQuery) =>
