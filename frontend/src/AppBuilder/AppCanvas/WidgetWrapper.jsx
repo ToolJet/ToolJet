@@ -112,6 +112,10 @@ const WidgetWrapper = memo(
       shallow
     );
     const isDynamicHeightEnabledInModeView = isDynamicHeightEnabled && mode === 'view';
+    const jsonSchemaForm = useStore(
+      (state) => componentType === 'Form' && state.isJsonSchemaInGenerateFormFrom(id, moduleId),
+      shallow
+    );
     // The editor's dynamic-height marker (purple outline and handle): only for widgets whose box follows their content.
     const showsDynamicHeight = useStore(
       (state) => marksDynamicHeight(componentType, state.getResolvedComponent(id, resolveIndex, moduleId)?.properties),
@@ -182,7 +186,7 @@ const WidgetWrapper = memo(
       measureWidth: isFlexSubcontainer,
       dynamicHeight: isDynamicHeightEnabledInModeView,
       temporaryHeight: temporaryLayouts?.height,
-      followsContent: boxFollowsContent(componentType),
+      followsContent: boxFollowsContent(componentType, { jsonSchemaForm }),
       // A stretched leaf (a Stat card) is measured as it is drawn, at its line's height: its slot's floor is its drawn
       // height, never a measured one (followContentInSlot), so the line still shrinks when its tallest child does. A
       // FlexContainer takes its height from its children's layout, never from a DOM measurement.
@@ -237,7 +241,10 @@ const WidgetWrapper = memo(
     // (dynamicHeightPolicy.boxFollowsContent). A container, in a List view row too, is drawn at the engine's height.
     const gridOuterStyle = {
       width: gridWidthPx + 'px',
-      height: isDynamicHeightEnabledInModeView && boxFollowsContent(componentType) ? 'auto' : gridFinalHeight + 'px',
+      height:
+        isDynamicHeightEnabledInModeView && boxFollowsContent(componentType, { jsonSchemaForm })
+          ? 'auto'
+          : gridFinalHeight + 'px',
       transform: `translate(${newLayoutData.left * gridWidth}px, ${temporaryLayouts?.top ?? newLayoutData.top}px)`,
       WebkitFontSmoothing: 'antialiased',
       borderTop: !visibility && mode === 'edit' ? `1px dashed var(--border-accent-strong)` : 'none',

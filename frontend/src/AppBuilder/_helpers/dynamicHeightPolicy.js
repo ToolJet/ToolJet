@@ -37,11 +37,13 @@ export const fitsContentInView = (componentType, properties = {}) => {
  *   auto and anything else at an explicit height (SdkComponentHost), so an auto box always holds what it draws.
  * - A native List view does: its rows are drawn one under another, so the box is their height.
  * - A container sized from its children does not: they are placed absolutely, so an auto box would collapse. Its
- *   height comes from the engine.
+ *   height comes from the engine. A Form generated from a JSON schema does: it draws its fields one under another.
  * @param {string | undefined} componentType
+ * @param {{ jsonSchemaForm?: boolean }} [options]
  * @returns {boolean}
  */
-export const boxFollowsContent = (componentType) => {
+export const boxFollowsContent = (componentType, { jsonSchemaForm = false } = {}) => {
+  if (componentType === 'Form' && jsonSchemaForm) return true;
   const contract = heightContractOf(componentType);
   return contract === null || contract.measured === true || componentType === 'Listview';
 };

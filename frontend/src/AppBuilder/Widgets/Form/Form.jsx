@@ -155,7 +155,8 @@ const FormComponent = (props) => {
     id,
     height,
     currentLayout,
-    isContainer: true,
+    // A Form generated from a JSON schema draws its fields one under another: it is measured like a leaf.
+    isContainer: !isJSONSchema,
     componentCount,
     // Refire reflow when slot visibility/heights change — resizing the form's
     // header or footer must recompute the container's dynamic height.

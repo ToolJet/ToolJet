@@ -109,6 +109,19 @@ describe('the canvas box of a widget that sizes to its content', () => {
     await waitFor(() => expect(box('accordion1')).toHaveStyle({ height: '293px' }));
   });
 
+  it('[DynamicHeight-BOX-009] lets a Form generated from a JSON schema follow its content in the viewer', async () => {
+    // Its fields are drawn one under another, not placed: unlike a Form holding widgets, its box can follow them.
+    seedOne('form1', 'Form', { ...DH, generateFormFrom: binding('jsonSchema') });
+    renderIn('view', 'form1');
+    await waitFor(() => expect(box('form1')).toHaveStyle({ height: 'auto' }));
+  });
+
+  it('[DynamicHeight-BOX-010] keeps a Form holding widgets at the height worked out from them', async () => {
+    seedOne('form1', 'Form', DH);
+    renderIn('view', 'form1');
+    await waitFor(() => expect(box('form1')).toHaveStyle({ height: '120px' }));
+  });
+
   it('[DynamicHeight-BOX-008] lets a widget in a List view row follow its content', async () => {
     seedOne('text1', 'Text', { ...DH, text: binding('Hello') });
     renderIn('view', 'text1', { subContainerIndex: 0 });
