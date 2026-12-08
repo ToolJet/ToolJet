@@ -68,6 +68,8 @@ describe('useTableRows', () => {
 
     act(() => {
       useTjdbStore.getState().actions.setQueryFilters({ 0: { column: 'tag', operator: 'eq', value: 'v1' } });
+      // What the page does once the table's columns are read: rows with filters wait for it.
+      useTjdbStore.getState().actions.dropViewRulesForMissingColumns('table-1', ['tag']);
     });
 
     await waitFor(() => expect(requests[requests.length - 1]?.searchParams.get('tag')).toBe('eq.v1'));

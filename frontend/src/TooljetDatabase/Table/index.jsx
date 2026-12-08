@@ -50,6 +50,7 @@ const Table = () => {
     openTableView,
     setScrollTop,
     switchEnvironment,
+    dropViewRulesForMissingColumns,
   } = useTjdbActions();
 
   // Read, not subscribed to: the grid uses it once, when its rows first render, and its own reports would otherwise
@@ -74,6 +75,11 @@ const Table = () => {
     const metadata = await fetchMetadata(organizationId, selectedTable.table_name);
     if (!metadata) return;
     setConfigurations(metadata.configurations);
+    // Before the columns are set, so the one render that follows has no rule naming a column this environment lacks.
+    dropViewRulesForMissingColumns(
+      selectedTable.id,
+      metadata.columns.map((column) => column.accessor)
+    );
     if (metadata.columns.length > 0) setColumns(metadata.columns);
     setForeignKeys([...metadata.foreignKeys]);
   };

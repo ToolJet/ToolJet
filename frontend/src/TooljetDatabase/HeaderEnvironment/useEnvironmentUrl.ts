@@ -19,6 +19,10 @@ export function useEnvironmentUrl(): string | null {
 
   useEffect(() => {
     if (!selectedEnvironment) return;
+    const wanted = selectedEnvironment.priority === DEVELOPMENT_PRIORITY ? null : selectedEnvironment.id;
+    // `previous` below is the URL of this render, so a write another hook queued in the same commit can be lost;
+    // `searchParams` is a dependency so the next render sees that and writes again.
+    if (searchParams.get(ENV_PARAM) === wanted) return;
     setSearchParams(
       (previous) => {
         const params = new URLSearchParams(previous);
@@ -28,7 +32,7 @@ export function useEnvironmentUrl(): string | null {
       },
       { replace: true }
     );
-  }, [selectedEnvironment, setSearchParams]);
+  }, [selectedEnvironment, searchParams, setSearchParams]);
 
   return openedWithRef.current;
 }

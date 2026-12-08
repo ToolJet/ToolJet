@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { useTjdbActions } from '../_stores/tjdbStore';
+import { useTjdbActions, useTjdbStore } from '../_stores/tjdbStore';
 import { runUnlessDirty } from '../_stores/unsavedChanges';
 import type { TjdbTable } from '../TooljetDatabaseContext';
 import {
@@ -32,6 +32,34 @@ function writeStored(organizationId: string, state: TabsState) {
   }
 }
 
+type SavedViews = Record<string, { queryFilters: Record<string, unknown>; sortFilters: Record<string, unknown> }>;
+const viewsKey = (organizationId: string) => `tjdb-views:${organizationId}`;
+
+function readStoredViews(organizationId: string | null): SavedViews {
+  try {
+    const parsed = JSON.parse((organizationId && localStorage.getItem(viewsKey(organizationId))) || '{}');
+    if (typeof parsed !== 'object' || parsed === null) return {};
+    // A hand-edited or older entry is skipped rather than trusted: the rules go straight into a query.
+    return Object.fromEntries(
+      Object.entries(parsed).filter(
+        ([, view]) =>
+          typeof (view as SavedViews[string])?.queryFilters === 'object' &&
+          typeof (view as SavedViews[string])?.sortFilters === 'object'
+      )
+    ) as SavedViews;
+  } catch {
+    return {};
+  }
+}
+
+function writeStoredViews(organizationId: string, saved: SavedViews) {
+  try {
+    localStorage.setItem(viewsKey(organizationId), JSON.stringify(saved));
+  } catch {
+    // Private mode or a full quota: filters and sort just stop surviving a reload.
+  }
+}
+
 export interface UseOpenTabsArgs {
   organizationId: string | null;
   /** The loaded table list, for names (a rename must reach the tab that is shown next). */
@@ -58,7 +86,7 @@ export interface OpenTabs {
 export function useOpenTabs({ organizationId, tables, selectedTable, setSelectedTable }: UseOpenTabsArgs): OpenTabs {
   const [openTabIds, setOpenTabIds] = useState<string[]>([]);
   const [searchParams, setSearchParams] = useSearchParams();
-  const { pruneViews } = useTjdbActions();
+  const { pruneViews, hydrateViews } = useTjdbActions();
 
   // The callbacks below are handed to hooks that capture them once, so they read the latest state through refs.
   const stateRef = useRef<TabsState>({ ids: openTabIds, activeId: selectedTable.id ?? null });
@@ -118,25 +146,46 @@ export function useOpenTabs({ organizationId, tables, selectedTable, setSelected
       } else {
         restoredRef.current = true;
         next = settleTabs(readStored(organizationId), existing);
+        hydrateViews(readStoredViews(organizationId));
         const linked = urlTableRef.current;
         if (linked && existing.includes(linked)) next = openTab(next, linked);
       }
       if (opened && existing.includes(opened.id)) next = openTab(next, opened.id);
       show(next);
     },
-    [organizationId, show]
+    [organizationId, show, hydrateViews]
   );
 
   // A table's view (filters, sort, page, scroll) lasts as long as its tab.
+  // Not before the restore: the tabs are still empty then, and the saved views would be dropped with them.
   useEffect(() => {
-    pruneViews(openTabIds);
+    if (restoredRef.current) pruneViews(openTabIds);
   }, [openTabIds, pruneViews]);
+
+  // Each open table's filters and sort are saved in this browser, so a reload returns to them.
+  useEffect(() => {
+    if (!organizationId) return;
+    let last = '';
+    return useTjdbStore.subscribe((state: { views: Record<string, SavedViews[string]> }) => {
+      if (!restoredRef.current) return;
+      const saved = Object.fromEntries(
+        Object.entries(state.views).map(([id, { queryFilters, sortFilters }]) => [id, { queryFilters, sortFilters }])
+      );
+      const serialised = JSON.stringify(saved);
+      if (serialised === last) return;
+      last = serialised;
+      writeStoredViews(organizationId, saved);
+    });
+  }, [organizationId]);
 
   // Persist, and keep the address bar pointing at the open table. Nothing is written until the first restore, or the
   // empty initial state would overwrite what was saved.
   useEffect(() => {
     if (!restoredRef.current) return;
     if (organizationId) writeStored(organizationId, { ids: openTabIds, activeId: selectedTable.id ?? null });
+    // `previous` is the URL of this render, not of the writes queued in the same commit, so another hook's write can be
+    // overwritten. `searchParams` is a dependency: the next render sees the lost write and corrects it.
+    if (searchParams.get(TABLE_PARAM) === (selectedTable.id ?? null)) return;
     setSearchParams(
       (previous) => {
         const params = new URLSearchParams(previous);
@@ -146,7 +195,7 @@ export function useOpenTabs({ organizationId, tables, selectedTable, setSelected
       },
       { replace: true }
     );
-  }, [openTabIds, selectedTable.id, organizationId, setSearchParams]);
+  }, [openTabIds, selectedTable.id, organizationId, searchParams, setSearchParams]);
 
   return {
     openTabIds,
