@@ -14,12 +14,15 @@ import { listviewHeight } from './listviewHeight';
 // drawn height, or hidden, never has its content solved.
 // ─────────────────────────────────────────────────────────────────────────────
 
-// The first tab a Tabs shows before one is picked: the first visible one, or
-// the first one when all are hidden. Older Tabs keep their list under `tabs`.
-const firstTabId = (properties) => {
+// The tab a Tabs shows before one is picked: its default tab if that is one of
+// its tabs (a new Tabs' default is '0', its tabs t0, t1, t2), else the first
+// visible one, or the first one when all are hidden (Tabs.jsx:119-125). Older
+// Tabs keep their list under `tabs`.
+const defaultTabId = (properties) => {
   const tabs = properties.tabItems || properties.tabs;
-  if (!Array.isArray(tabs)) return null;
-  return (tabs.find((tab) => tab?.visible !== false) ?? tabs[0])?.id ?? null;
+  if (!Array.isArray(tabs)) return properties.defaultTab;
+  if (tabs.some((tab) => tab?.id === properties.defaultTab)) return properties.defaultTab;
+  return (tabs.find((tab) => tab?.visible !== false) ?? tabs[0])?.id;
 };
 
 // A tab id, or undefined for "no tab": a Tabs reports '' as its currentTab
@@ -34,7 +37,7 @@ const tabIdOrNone = (value) => (isTruthyOrZero(value) ? value : undefined);
  */
 export const getContentSlotId = ({ componentId, contract, properties = {}, currentTab }) => {
   if (contract?.contentSlot !== 'activeTab') return componentId;
-  const activeTab = tabIdOrNone(currentTab) ?? tabIdOrNone(properties.defaultTab) ?? firstTabId(properties);
+  const activeTab = tabIdOrNone(currentTab) ?? tabIdOrNone(defaultTabId(properties));
   return isTruthyOrZero(activeTab) ? `${componentId}-${activeTab}` : componentId;
 };
 

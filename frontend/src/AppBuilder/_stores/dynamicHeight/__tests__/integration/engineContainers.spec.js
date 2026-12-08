@@ -49,6 +49,18 @@ describe('dynamic height engine: Tabs', () => {
     expect(temps()).toEqual({ onSecond: { top: 0, height: 300 } });
   });
 
+  it('[DynamicHeight-ENGINE-058] sizes a new Tabs from its first tab before it reports one', () => {
+    // A Tabs as dropped: tabs t0, t1, t2 and a default tab of '0', which is not one of them; the Tabs shows t0.
+    seedApp({
+      [TABS]: widget(TABS, 'Tabs', { top: 0, height: 200, properties: DH }),
+      onFirst: widget('onFirst', 'Text', { parent: `${TABS}-t0`, top: 0, properties: DH }),
+      after: widget('after', 'Text', { top: 220 }),
+    });
+    pass({ changes: [{ id: 'onFirst', height: 300 }] });
+    expect(temps()[TABS]).toEqual({ top: 0, height: 382 });
+    expect(temps().after).toEqual({ top: 402, height: 40 });
+  });
+
   it('[DynamicHeight-ENGINE-018] resizes a Tabs when another tab is shown', () => {
     seedApp(tabsPage());
     s().setTemporaryLayouts({ onSecond: { top: 0, height: 300 } });
