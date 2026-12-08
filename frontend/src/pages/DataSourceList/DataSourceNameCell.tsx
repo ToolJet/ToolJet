@@ -3,11 +3,13 @@ import type { Row } from '@tanstack/react-table';
 import { ChevronDown, ChevronRight, Folder, FolderOpen, TriangleAlert } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
+import { useSearchStore } from '@/_stores/searchStore';
 import { DATA_SOURCE_TYPE } from '@/_helpers/constants';
 import { decodeEntities } from '@/_helpers/utils';
 import Tooltip from '@/components/ui/Rocket/Tooltip';
 import TruncatedText from '@/components/ui/Rocket/Tooltip/TruncatedText';
 import DataSourceIcon from '@/pages/components/DataSourceIcon';
+import FolderTag, { LIST_FOLDER_TAG_CLASSES } from '@/pages/AppsDashboard/components/FolderTag';
 
 import DataSourcePinButton from './components/DataSourcePinButton';
 import DataSourceUnsyncedButton from './components/DataSourceUnsyncedButton';
@@ -26,6 +28,9 @@ interface DataSourceNameCellProps {
 
 export default function DataSourceNameCell({ row, depth }: DataSourceNameCellProps) {
   const item = row.original;
+  const isSearching = useSearchStore((state) => state.debouncedSearchQuery.trim() !== '');
+  // Inside an open folder (depth > 0) the folder is already the parent, so only top-level search hits are tagged.
+  const folderName = isSearching && depth === 0 && item.kind === 'data_source' ? item.folder?.name : undefined;
   const isExpanded = row.getIsExpanded();
   const FolderIcon = isExpanded ? FolderOpen : Folder;
   const ChevronIcon = isExpanded ? ChevronDown : ChevronRight;
@@ -72,6 +77,11 @@ export default function DataSourceNameCell({ row, depth }: DataSourceNameCellPro
       <TruncatedText as="span" arrow content={dsName} className="tw-pl-2 tw-font-body-large tw-text-text-default">
         {dsName}
       </TruncatedText>
+      {folderName && (
+        <span className="tw-flex tw-min-w-0 tw-pl-2">
+          <FolderTag folderName={folderName} classes={LIST_FOLDER_TAG_CLASSES} />
+        </span>
+      )}
       {/* Status buttons trail the name, pin first (as in the apps list). */}
       <div className="tw-flex tw-shrink-0 tw-items-center tw-gap-1 tw-pl-2">
         {isDummy && (

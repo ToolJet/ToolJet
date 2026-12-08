@@ -147,17 +147,19 @@ export default function AppsDashboard({ appType }: IAppsDashboardProps) {
           title={staticContentMappingByAppType[appType].title}
           description={staticContentMappingByAppType[appType].description}
           actions={
-            <>
-              {hasItems && (
-                <>
-                  <AddNewAppButton appType={appType} />
-                  <BuildWithAIButton appType={appType} data-cy="page-header-build-with-ai" />
-                </>
-              )}
+            hasCreatePermission ? (
+              <>
+                {hasItems && (
+                  <>
+                    <AddNewAppButton appType={appType} />
+                    <BuildWithAIButton appType={appType} data-cy="page-header-build-with-ai" />
+                  </>
+                )}
 
-              <AddFolderButton appType={appType} />
-              <MoreActionsMenu appType={appType} />
-            </>
+                <AddFolderButton appType={appType} />
+                <MoreActionsMenu appType={appType} />
+              </>
+            ) : null
           }
         />
 
@@ -168,8 +170,12 @@ export default function AppsDashboard({ appType }: IAppsDashboardProps) {
             <Separator className="tw-mx-[4.375rem] tw-w-auto" />
 
             <NoAppsExist {...staticContentMappingByAppType[appType].emptyState}>
-              <AddNewAppButton appType={appType} />
-              <BuildWithAIButton appType={appType} data-cy="no-apps-build-with-ai" />
+              {hasCreatePermission && (
+                <>
+                  <AddNewAppButton appType={appType} />
+                  <BuildWithAIButton appType={appType} data-cy="no-apps-build-with-ai" />
+                </>
+              )}
             </NoAppsExist>
           </>
         )}

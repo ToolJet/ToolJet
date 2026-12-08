@@ -18,6 +18,9 @@ export const searchPlaceholderByAppType: Record<TAppType, string> = {
 };
 
 // Page sizes the grid view requests from `/v2/apps`.
+// End users can't edit, so the dashboard shows them when they last viewed an item instead of when it was edited.
+export const isEndUser = (role?: { name?: string } | null): boolean => role?.name === 'end-user';
+
 export const ROOT_PAGE_SIZE = 50;
 export const FOLDER_PAGE_SIZE = 20;
 
