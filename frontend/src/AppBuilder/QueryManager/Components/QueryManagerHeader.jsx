@@ -1,3 +1,4 @@
+import { isQueryLibraryEnabled } from '@/AppBuilder/QueryLibrary/queryLibraryApp';
 import React, { useState, useRef, useEffect } from 'react';
 import cx from 'classnames';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
@@ -13,6 +14,11 @@ import { shallow } from 'zustand/shallow';
 import { ToolTip } from '@/_components';
 import { canDeleteDataSource, canReadDataSource, canUpdateDataSource } from '@/_helpers';
 import useStore from '@/AppBuilder/_stores/store';
+import {
+  isQueryLibraryMode,
+  viewedLibraryDraft,
+  isLibraryQueryLocked,
+} from '@/AppBuilder/_stores/slices/queryLibrarySlice';
 import { useContainerWidth } from '@/_hooks/useContainerWidth';
 import { useModuleContext } from '@/AppBuilder/_contexts/ModuleContext';
 import { Button as ButtonComponent } from '@/components/ui/Button/Button';
@@ -22,6 +28,11 @@ import TooljetAi from '@/_ui/Icon/solidIcons/TooljetAI';
 import SolidIcon from '@/_ui/Icon/SolidIcons';
 import { useIsAiBlockedOnDefaultBranch } from '@/_hooks/useIsAiBlockedOnDefaultBranch';
 import { useWriteQueryEntry } from '@/AppBuilder/QueryManager/_hooks/useWriteQueryEntry';
+import SaveIndicator from '@/AppBuilder/Header/SaveIndicator';
+import LibraryVersionDropdown from '@/AppBuilder/QueryLibrary/LibraryVersionDropdown';
+import QueryLibraryBadge from '@/AppBuilder/QueryLibrary/QueryLibraryBadge';
+import DataSourceIcon from './DataSourceIcon';
+import { libraryIconSource } from '@/AppBuilder/_utils/libraryQuery';
 import { getPanelCloseLabel } from '@/AppBuilder/panelLayout';
 import PanelHeader from '@/AppBuilder/Shared/Panel/PanelHeader';
 import PanelIconButton from '@/AppBuilder/Shared/Panel/PanelIconButton';
@@ -33,6 +44,10 @@ import { getQueryDocumentationPresentation } from './QueryRename.utils';
 
 const ICON_ONLY_BUTTON_BREAKPOINT = 700;
 const HEADER_CONTROL_CLASS = 'query-header-control';
+
+// Clicking Run or Preview blurs the field being typed in, and the code editors commit a typed value
+// on blur in a zero-delay timer. Waiting one timer tick lets that commit land before the query runs.
+const afterPendingEdit = (fn) => setTimeout(fn, 0);
 
 export const QueryManagerHeader = ({ darkMode, setActiveTab, activeTab }) => {
   const { moduleId, isModuleEditor } = useModuleContext();
@@ -48,7 +63,20 @@ export const QueryManagerHeader = ({ darkMode, setActiveTab, activeTab }) => {
   const setRightSidebarOpen = useStore((state) => state.setRightSidebarOpen);
   const queryName = selectedQuery?.name ?? '';
   const shouldFreeze = useStore((state) => state.getShouldFreeze(false, isModuleEditor));
+  const isQueryLibrary = useStore((state) => isQueryLibraryMode(state));
+  // Only a library query's draft can be renamed; the server refuses it while a saved version is shown.
+  const isLibraryLocked = useStore((state) => isLibraryQueryLocked(state, state.queryPanel.selectedQuery?.id));
 
+  const librarySave = useStore(
+    (state) => ({
+      isSaving: state.queryLibrary.isSaving,
+      saveError: state.queryLibrary.saveError,
+    }),
+    shallow
+  );
+  const draftId = useStore((state) => viewedLibraryDraft(state, state.queryPanel.selectedQuery?.id)?.id);
+  const retryDraftSave = useStore((state) => state.dataQuery.retryLibraryDraftSave);
+  const retryLibrarySaves = () => retryDraftSave(selectedQuery?.id, draftId);
   const headerRef = useRef(null);
   const headerWidth = useContainerWidth(headerRef);
 
@@ -92,7 +120,9 @@ export const QueryManagerHeader = ({ darkMode, setActiveTab, activeTab }) => {
     shallow
   );
 
-  const previewButtonOnClick = () => {
+  const previewButtonOnClick = () => afterPendingEdit(previewLatestQuery);
+  const previewLatestQuery = () => {
+    const { selectedQuery } = useStore.getState().queryPanel;
     const _options = { ...selectedQuery.options };
     posthogHelper.captureEvent('click_preview', { dataSource: selectedDataSource?.kind, appId });
     const query = {
@@ -126,18 +156,36 @@ export const QueryManagerHeader = ({ darkMode, setActiveTab, activeTab }) => {
         titleClassName="query-manager-header__title"
         title={
           selectedQuery && (
-            <NameInput
-              onInput={executeQueryNameUpdation}
-              selectedQuery={selectedQuery}
-              value={queryName}
-              isDiabled={shouldFreeze}
-            />
+            <>
+              {/* The kind it runs, as in the query list. The data source carries a plugin's icon file. */}
+              <span className="tw-flex tw-shrink-0 tw-items-center tw-mr-2" data-cy="query-header-icon">
+                <DataSourceIcon
+                  source={libraryIconSource(selectedQuery) ?? selectedDataSource ?? selectedQuery}
+                  height={16}
+                />
+              </span>
+              <NameInput
+                onInput={executeQueryNameUpdation}
+                selectedQuery={selectedQuery}
+                value={queryName}
+                isDiabled={shouldFreeze || isLibraryLocked}
+              />
+              <QueryLibraryBadge query={selectedQuery} />
+              {/* Beside the name, as the app header shows it beside the app name. */}
+              {isQueryLibrary && (
+                <span className="tw-flex tw-shrink-0 tw-items-center tw-ml-2 tw-font-body-default">
+                  <SaveIndicator {...librarySave} onRetry={retryLibrarySaves} />
+                </span>
+              )}
+            </>
           )
         }
-        onClose={closeQueryPanel}
+        // The Query Library page shows the editor permanently: nothing to close.
+        onClose={isQueryLibrary ? undefined : closeQueryPanel}
         closeLabel={getPanelCloseLabel('query')}
         closeDataCy="query-configuration-close-button"
       >
+        {selectedQuery && isQueryLibrary && <LibraryVersionDropdown queryId={selectedQuery.id} darkMode={darkMode} />}
         {queryDocumentation && (
           <PanelDocumentationLink
             href={queryDocumentation.href}
@@ -158,17 +206,25 @@ export const QueryManagerHeader = ({ darkMode, setActiveTab, activeTab }) => {
       </PanelHeader>
       {selectedQuery && (
         <div className="query-manager-tabs-row">
-          <QueryTabs kind={selectedQuery.kind} activeTab={activeTab} setActiveTab={setActiveTab} />
+          <QueryTabs
+            kind={selectedQuery.kind}
+            hideSettings={isQueryLibrary}
+            activeTab={activeTab}
+            setActiveTab={setActiveTab}
+          />
           {showQueryActions && (
             <div className="query-manager-tabs-actions">
               {INLINE_AI_FEATURES_ENABLED && <GenerateQueryButton compact={iconOnly} />}
               <AbortButton />
               <RunButton buttonLoadingState={buttonLoadingState} compact={iconOnly} />
-              <PreviewButton
-                disabled={shouldFreeze}
-                onClick={previewButtonOnClick}
-                buttonLoadingState={buttonLoadingState}
-              />
+              {/* In the library, Run and Preview make the same request and fill the same preview pane: one button. */}
+              {!isQueryLibrary && (
+                <PreviewButton
+                  disabled={shouldFreeze}
+                  onClick={previewButtonOnClick}
+                  buttonLoadingState={buttonLoadingState}
+                />
+              )}
             </div>
           )}
         </div>
@@ -185,6 +241,8 @@ const QueryHeaderOptionsMenu = ({ selectedQuery, appId, darkMode, disabled }) =>
   const toggleQueryPermissionModal = useStore((state) => state.queryPanel.toggleQueryPermissionModal);
   const setEntityToViewDependencies = useStore((state) => state.setEntityToViewDependencies);
   const hasAppPermissionQuery = useStore((state) => state?.license?.featureAccess?.appPermissionQuery ?? false);
+  // The library page has no app: no dependency graph to show and no app permissions to set (QA QL-07).
+  const inLibrary = useStore(isQueryLibraryMode);
 
   const actions = [
     {
@@ -202,13 +260,13 @@ const QueryHeaderOptionsMenu = ({ selectedQuery, appId, darkMode, disabled }) =>
         setPreviewData(null);
       },
     },
-    {
+    !inLibrary && {
       label: 'View dependencies',
       icon: Waypoints,
       dataCy: 'query-header-view-dependencies-button',
       onSelect: () => setEntityToViewDependencies?.({ kind: 'query', id: selectedQuery.id }),
     },
-    {
+    !inLibrary && {
       label: 'Query permission',
       icon: Lock,
       dataCy: 'query-header-permission-button',
@@ -228,7 +286,7 @@ const QueryHeaderOptionsMenu = ({ selectedQuery, appId, darkMode, disabled }) =>
       destructive: true,
       onSelect: () => deleteDataQuery(selectedQuery.id),
     },
-  ];
+  ].filter(Boolean);
 
   return (
     <DropdownMenu.Root modal={false}>
@@ -290,11 +348,12 @@ const QueryHeaderOptionsMenu = ({ selectedQuery, appId, darkMode, disabled }) =>
 };
 
 // Setup, Transformation and Settings: one Tab stop, the arrow keys (and Home / End) move between tabs.
-const QueryTabs = ({ kind, activeTab, setActiveTab }) => {
+const QueryTabs = ({ kind, hideSettings, activeTab, setActiveTab }) => {
   const tabs = [
     { id: 1, label: 'Setup' },
     { id: 2, label: 'Transformation', hidden: TRANSFORMATION_DISABLED_KINDS.has(kind) },
-    { id: 3, label: 'Settings' },
+    // Library queries have no triggers, notifications or events of their own.
+    { id: 3, label: 'Settings', hidden: hideSettings },
   ].filter((tab) => !tab.hidden);
 
   const onKeyDown = (event) => {
@@ -357,6 +416,8 @@ const NameInput = ({ onInput, value, isDiabled, selectedQuery }) => {
 };
 
 const RunButton = ({ buttonLoadingState, compact }) => {
+  const libraryEnabled = useStore((state) => isQueryLibraryEnabled(state.license.featureAccess));
+  const isQueryLibrary = useStore(isQueryLibraryMode);
   const selectedQuery = useStore((state) => state.queryPanel.selectedQuery);
   const runQuery = useStore((state) => state.queryPanel.runQuery);
   const isInDraft = selectedQuery?.status === 'draft';
@@ -367,7 +428,9 @@ const RunButton = ({ buttonLoadingState, compact }) => {
   const isActive = isLoading || isPreviewQueryLoading;
   const isMac = typeof navigator !== 'undefined' && navigator?.userAgent?.toLowerCase().includes('mac');
 
-  const shortcutDisplay = isMac ? 'Run query ⌘↩' : 'Run query Ctrl+Enter';
+  const label = isQueryLibrary ? 'Preview' : 'Run';
+  const shortcutDisplay = `${label} query ${isMac ? '⌘↩' : 'Ctrl+Enter'}`;
+  const width = isQueryLibrary ? (isMac ? '!tw-w-[112px]' : '!tw-w-[144px]') : isMac ? '!tw-w-[88px]' : '!tw-w-[120px]';
   return (
     <span>
       <ToolTip message={shortcutDisplay} placement="bottom" trigger={['hover']} show={true} tooltipClassName="">
@@ -375,18 +438,23 @@ const RunButton = ({ buttonLoadingState, compact }) => {
           isLucid
           size="medium"
           variant="secondary"
-          onClick={() => runQuery(selectedQuery?.id, selectedQuery?.name, undefined, 'edit', {}, true, undefined, true)}
+          onClick={() =>
+            afterPendingEdit(() => {
+              const { id, name } = useStore.getState().queryPanel.selectedQuery ?? {};
+              runQuery(id, name, undefined, 'edit', {}, true, undefined, true);
+            })
+          }
           leadingIcon="play"
-          aria-label="Run query"
-          disabled={isInDraft || isActive}
+          aria-label={`${label} query`}
+          disabled={isInDraft || isActive || ((isQueryLibrary || selectedQuery?.kind === 'library') && !libraryEnabled)}
           isLoading={isLoading}
           iconOnly={compact}
-          className={cx(HEADER_CONTROL_CLASS, !compact && (isMac ? '!tw-w-[88px]' : '!tw-w-[120px]'))}
+          className={cx(HEADER_CONTROL_CLASS, !compact && width)}
           data-cy="query-run-button"
         >
           {!compact && (
             <>
-              Run
+              {label}
               <span className="query-manager-btn-shortcut">{isMac ? '⌘↩' : 'Ctrl+Enter'}</span>
             </>
           )}
@@ -448,9 +516,7 @@ const PreviewButton = ({ buttonLoadingState, onClick }) => {
   const selectedDataSource = useStore((state) => state.queryPanel.selectedDataSource);
   const hasPermissions =
     selectedDataSource?.scope === 'global' && selectedDataSource?.type !== DATA_SOURCE_TYPE.SAMPLE
-      ? canUpdateDataSource(selectedQuery?.data_source_id) ||
-        canReadDataSource(selectedQuery?.data_source_id) ||
-        canDeleteDataSource()
+      ? canUpdateDataSource(selectedDataSource.id) || canReadDataSource(selectedDataSource.id) || canDeleteDataSource()
       : true;
   const isPreviewQueryLoading = useStore((state) => state.queryPanel.isPreviewQueryLoading);
   const isLoading = useStore(

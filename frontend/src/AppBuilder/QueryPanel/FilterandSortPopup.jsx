@@ -12,6 +12,7 @@ import { staticDataSources } from '../QueryManager/constants';
 import { ToolTip } from '@/_components';
 import { PillButton } from '../QueryManager/Components/ParameterDetails';
 import useStore from '@/AppBuilder/_stores/store';
+import { isQueryLibraryMode } from '@/AppBuilder/_stores/slices/queryLibrarySlice';
 import { getQueryPopoverMotion } from '@/AppBuilder/panelLayout';
 
 const FilterandSortPopup = ({ darkMode, selectedDataSources, onFilterDatasourcesChange, clearSelectedDataSources }) => {
@@ -30,6 +31,7 @@ const FilterandSortPopup = ({ darkMode, selectedDataSources, onFilterDatasources
   const dataQueries = useStore((state) => state.dataQuery.queries.modules.canvas);
   const globalDataSources = useStore((state) => state.globalDataSources);
   const sampleDataSources = useStore((state) => state.sampleDataSources);
+  const inLibrary = useStore(isQueryLibraryMode);
   const [sources, setSources] = useState();
   const popoverMotion = getQueryPopoverMotion('filter');
 
@@ -103,33 +105,38 @@ const FilterandSortPopup = ({ darkMode, selectedDataSources, onFilterDatasources
       default:
         return (
           <div className="card-body p-0 tj-scrollbar query-editor-sort-filter-popup query-editor-sort-filter-body">
-            <div className="tw-text-text-placeholder px-3 pb-2 w-100">
-              <span className="tj-text-xsm" data-cy="label-filter-by">
-                Filter by
-              </span>
-            </div>
-            <div className={`tj-list-btn mx-1 ${selectedDataSources.length ? 'd-flex align-items-center' : ''}`}>
-              <MenuButton
-                id="filter-by-datasource"
-                text="Data source"
-                callback={handlePageCallback}
-                disabled={dataQueries.length === 0}
-                autoFocus={dataQueries.length > 0}
-                noMargin
-              />
-              {selectedDataSources.length ? (
-                <PillButton
-                  name={selectedDataSources.length}
-                  onRemove={clearSelectedDataSources}
-                  onClick={() => handlePageCallback('filter-by-datasource')}
-                  className="m-1 bg-slate6"
-                  size="sm"
-                />
-              ) : (
-                ''
-              )}
-            </div>
-            <div className="border-bottom mt-1"></div>
+            {/* Query library rows carry no kind or data source until a version loads, so there is nothing to filter. */}
+            {!inLibrary && (
+              <>
+                <div className="tw-text-text-placeholder px-3 pb-2 w-100">
+                  <span className="tj-text-xsm" data-cy="label-filter-by">
+                    Filter by
+                  </span>
+                </div>
+                <div className={`tj-list-btn mx-1 ${selectedDataSources.length ? 'd-flex align-items-center' : ''}`}>
+                  <MenuButton
+                    id="filter-by-datasource"
+                    text="Data source"
+                    callback={handlePageCallback}
+                    disabled={dataQueries.length === 0}
+                    autoFocus={dataQueries.length > 0}
+                    noMargin
+                  />
+                  {selectedDataSources.length ? (
+                    <PillButton
+                      name={selectedDataSources.length}
+                      onRemove={clearSelectedDataSources}
+                      onClick={() => handlePageCallback('filter-by-datasource')}
+                      className="m-1 bg-slate6"
+                      size="sm"
+                    />
+                  ) : (
+                    ''
+                  )}
+                </div>
+                <div className="border-bottom mt-1"></div>
+              </>
+            )}
             <div className="tw-text-text-placeholder px-3 pb-2 pt-1 w-100">
               <span className="tj-text-xsm" data-cy="label-sort-by">
                 Sort by
@@ -140,7 +147,7 @@ const FilterandSortPopup = ({ darkMode, selectedDataSources, onFilterDatasources
               text="Custom order"
               callback={handleSort}
               active={sortBy === 'custom'}
-              autoFocus={dataQueries.length === 0}
+              autoFocus={dataQueries.length === 0 || inLibrary}
             />
             <MenuButton
               id="name"

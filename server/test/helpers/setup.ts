@@ -308,17 +308,25 @@ export async function rollbackTestTransaction() {
  *
  * Currently used by: tooljet-db-import-export.service.spec.ts (bulk import rollback test).
  */
-export async function withRealTransactions(fn: () => Promise<void>) {
+export async function withRealTransactions(fn: () => Promise<void>, { resetAfter = false } = {}) {
+  // rollbackSuiteTransaction drops the current test's SAVEPOINT. beginTestTransaction
+  // opens a fresh one on the new suite transaction so afterEach can still roll back to it.
   const inTest = !!_testSavepoint;
   await rollbackSuiteTransaction();
   try {
     await fn();
   } finally {
+    // fn's rows are committed, and later spec files in the same shard would read them (extra users,
+    // workspaces). resetAfter wipes them; leave it off only when the spec cleans up itself.
+    if (resetAfter) await resetDB();
     await beginSuiteTransaction();
-    // afterEach rolls back to the test savepoint; without a fresh one it aborts the new suite transaction.
     if (inTest) await beginTestTransaction();
   }
 }
+
+/** withRealTransactions, then wipes what fn committed so later spec files in the shard never read it. */
+export const withRealTransactionsThenReset = (fn: () => Promise<void>) =>
+  withRealTransactions(fn, { resetAfter: true });
 
 // ---------------------------------------------------------------------------
 // App factory
@@ -407,6 +415,8 @@ async function configureApp(app: INestApplication, moduleRef: { get: <T>(token: 
 }
 
 export interface InitTestAppOptions {
+  /** Local browser harness origin; applied before Nest installs its routes. */
+  browserOrigin?: string;
   /** Edition to simulate. Default: 'ce'. Each edition loads different modules — gets its own cache slot. */
   edition?: 'ce' | 'ee' | 'cloud';
   /**
@@ -479,7 +489,9 @@ export async function initTestApp(options?: InitTestAppOptions): Promise<InitTes
   moduleBuilder.overrideProvider(LicenseTermsService).useValue(createResilientLicenseTermsMock(plan));
 
   const moduleRef = await moduleBuilder.compile();
-  const app = moduleRef.createNestApplication();
+  const app = moduleRef.createNestApplication(
+    options?.browserOrigin ? { cors: { origin: options.browserOrigin, credentials: true } } : {}
+  );
 
   await configureApp(app, moduleRef);
   await app.init();
