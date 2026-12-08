@@ -75,15 +75,11 @@ import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { Component } from '@entities/component.entity';
 import { Page } from '@entities/page.entity';
 import { FolderApp } from '@entities/folder_app.entity';
+import { hasFolderEditPermission } from './ability/folder-edit-permission';
 import { decamelizeKeysKeepingVariableMaps } from '@helpers/variable-map-keys.helper';
 
 // App type → the UserPermissions bucket holding its folder's resolved access.
 // Add an entry here (not another ternary arm) when a new folder-owning app type is introduced.
-const FOLDER_RESOURCE_TYPE_BY_APP_TYPE: Partial<Record<APP_TYPES, MODULES>> = {
-  [APP_TYPES.WORKFLOW]: MODULES.WORKFLOW_FOLDER,
-  [APP_TYPES.MODULE]: MODULES.MODULE_FOLDER,
-};
-
 @Injectable()
 export class AppsService implements IAppsService {
   constructor(
@@ -1088,6 +1084,7 @@ export class AppsService implements IAppsService {
     await dbTransactionWrap(async (manager: EntityManager) => {
       const { versionToBeReleased } = versionReleaseDto;
       const { id: appId } = app;
+      await this.appsUtilService.assertVersionBelongsToApp(manager, appId, versionToBeReleased);
       //check if the app version is eligible for release
       const currentEnvironment: AppEnvironment = await manager
         .createQueryBuilder(AppEnvironment, 'app_environments')
@@ -1186,41 +1183,9 @@ export class AppsService implements IAppsService {
    * This checks if the app belongs to any folder where the user has canEditApps permission.
    */
   protected async checkFolderEditPermission(appId: string, user: User, appType: APP_TYPES): Promise<boolean> {
-    return await dbTransactionWrap(async (manager: EntityManager) => {
-      const folderResource = FOLDER_RESOURCE_TYPE_BY_APP_TYPE[appType] ?? MODULES.FOLDER;
-      // Get folder permissions from the ability service
-      const userPermissions = await this.abilityService.resourceActionsPermission(user, {
-        resources: [{ resource: folderResource }],
-        organizationId: user.organizationId,
-      });
-
-      const folderPermissions = userPermissions?.[folderResource];
-      if (!folderPermissions) {
-        return false;
-      }
-
-      // Get the folders this app belongs to
-      const folderApps = await manager
-        .createQueryBuilder(FolderApp, 'folder_apps')
-        .where('folder_apps.app_id = :appId', { appId })
-        .getMany();
-
-      // Apps not in any folder should NOT get folder-level edit permission
-      if (!folderApps || folderApps.length === 0) {
-        return false;
-      }
-
-      // If user can edit apps in all folders AND app is in at least one folder, grant edit
-      if (folderPermissions.isAllEditApps) {
-        return true;
-      }
-
-      // Check if any of the app's folders are in the list of folders where user can edit apps
-      const appFolderIds = folderApps.map((fa) => fa.folderId);
-      const editableFolderIds = folderPermissions.editAppsInFoldersId || [];
-
-      return appFolderIds.some((folderId) => editableFolderIds.includes(folderId));
-    });
+    return await dbTransactionWrap((manager: EntityManager) =>
+      hasFolderEditPermission(this.abilityService, manager, appId, user, appType)
+    );
   }
 
   /**

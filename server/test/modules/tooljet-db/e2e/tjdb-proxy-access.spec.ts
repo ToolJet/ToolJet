@@ -1,19 +1,20 @@
 /**
  * Who may call the HTTP `/proxy/*` passthrough. App queries never use this route - they reach
  * PostgREST in-process - so it serves only the TJDB dashboard and the App Builder editor, both
- * admin/builder surfaces. An end user must not get raw row access to any table by calling it.
+ * admin/builder surfaces, whatever headers a request carries.
  *
  * @group database
  */
 import { INestApplication } from '@nestjs/common';
 import * as request from 'supertest';
 import { v4 as uuidv4 } from 'uuid';
-import { createUser, initTestApp, login, closeTestApp } from 'test-helper';
+import { createUser, createAppWithDependencies, initTestApp, login, closeTestApp } from 'test-helper';
 
 describe('TooljetDb proxy access', () => {
   let app: INestApplication;
   let orgId: string;
   let organization: any;
+  let dataQueryId: string;
 
   beforeAll(async () => {
     ({ app } = await initTestApp());
@@ -23,6 +24,13 @@ describe('TooljetDb proxy access', () => {
     });
     orgId = admin.user.defaultOrganizationId;
     organization = admin.organization;
+    // A query of a released app in the same workspace: its id is visible to every viewer of the app.
+    const { dataQuery } = await createAppWithDependencies(
+      app,
+      { ...admin.user, organizationId: orgId },
+      { dsKind: 'tooljetdb', queryOptions: { operation: 'list_rows' } }
+    );
+    dataQueryId = dataQuery.id;
     await createUser(app, {
       email: 'proxy-access-end-user@tooljet.io',
       groups: ['end-user'],
@@ -42,6 +50,26 @@ describe('TooljetDb proxy access', () => {
         .agent(app.getHttpServer())
         .get(`/api/tooljet-db/proxy/${uuidv4()}`)
         .set({ Cookie: tokenCookie, 'tj-workspace-id': orgId });
+
+      expect(res.statusCode).toBe(403);
+    });
+
+    it('should 403 an end user who sends an in-workspace data-query-id header', async () => {
+      const { tokenCookie } = await login(app, 'proxy-access-end-user@tooljet.io');
+
+      const res = await request
+        .agent(app.getHttpServer())
+        .delete(`/api/tooljet-db/proxy/${uuidv4()}`)
+        .set({ Cookie: tokenCookie, 'tj-workspace-id': orgId, 'data-query-id': dataQueryId });
+
+      expect(res.statusCode).toBe(403);
+    });
+
+    it('should 403 an anonymous caller who sends a data-query-id header', async () => {
+      const res = await request
+        .agent(app.getHttpServer())
+        .get(`/api/tooljet-db/proxy/${uuidv4()}`)
+        .set({ 'data-query-id': dataQueryId });
 
       expect(res.statusCode).toBe(403);
     });

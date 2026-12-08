@@ -3,11 +3,11 @@ import { OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { WebSocketGateway, WebSocketServer, OnGatewayConnection } from '@nestjs/websockets';
 import { Server, WebSocket } from 'ws';
 import type { Redis } from 'ioredis';
-import { isEmpty } from 'lodash';
 import { maybeSetSubPath } from '../../helpers/utils.helper';
 import { SessionUtilService } from '@modules/session/util.service';
 import { RedisService } from '@modules/redis/service';
 import { NOTIFICATION_REALTIME_CHANNEL } from '@modules/notifications/constants';
+import { authenticateSocketSession } from './socket-session';
 
 // Dedicated user-scoped socket for live notifications. The producer (worker pod) publishes to
 // NOTIFICATION_REALTIME_CHANNEL; each web pod subscribes here and relays to its local sockets
@@ -27,20 +27,15 @@ export class NotificationsGateway implements OnGatewayConnection, OnModuleInit, 
   // error code 4000 tells the client not to reconnect after an auth failure
   private static readonly AUTH_FAILED = 4000;
 
-  private getCookie(cookie: string, name: string): string {
-    const a = `; ${cookie}`.match(`;\\s*${name}=([^;]+)`);
-    return a ? a[1] : '';
-  }
-
-  handleConnection(client: any, request: http.IncomingMessage): void {
-    const token = this.getCookie(request?.headers?.cookie, 'tj_auth_token');
-    const signedJwt = isEmpty(token) ? null : this.sessionUtilService.verifyToken(token);
-    if (isEmpty(signedJwt)) {
+  // Authenticated from the handshake cookie against the live session, like every other request, and
+  // closed when that session ends.
+  async handleConnection(client: any, request: http.IncomingMessage): Promise<void> {
+    const principal = await authenticateSocketSession(this.sessionUtilService, client, request);
+    if (!principal) {
       client.close(NotificationsGateway.AUTH_FAILED);
       return;
     }
-    // JWT payload: username holds the user id (see session util generateLoginResultPayload)
-    client.userId = signedJwt.username;
+    client.userId = principal.userId;
   }
 
   onModuleInit(): void {

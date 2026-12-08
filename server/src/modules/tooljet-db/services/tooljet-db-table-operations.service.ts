@@ -25,8 +25,8 @@ import { tablePlaceholderNames } from '../helpers/sql-placeholders';
 import { InternalTableRelation } from 'src/entities/internal_table_relation.entity';
 import { AppEnvironment } from 'src/entities/app_environments.entity';
 import { TooljetDbRelationResolverService, tableNotInEnvironmentMessage } from './relation-resolver.service';
-import { formatJoinsJSONBPath, formatJSONB, getTooljetEdition } from 'src/helpers/utils.helper';
-import { isString, isEmpty, camelCase } from 'lodash';
+import { formatJoinsJSONBPath, getTooljetEdition } from 'src/helpers/utils.helper';
+import { isEmpty, camelCase } from 'lodash';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   findTenantSchema,
@@ -64,6 +64,7 @@ import { LicenseTermsService } from '@modules/licensing/interfaces/IService';
 import { TOOLJET_EDITIONS } from '@modules/app/constants';
 import { buildTableSchemaSnapshot, fetchForeignKeys, TableSchemaSnapshot } from '../helpers/table-schema-snapshot';
 import { assertStructuredTypeChangeAllowed, normalizeRequestedType } from '../helpers/column-type-change';
+import { columnDefaultToSql } from '../helpers/column-default-sql';
 import { TooljetDbMigrationRecorderService, StructuredMigrationPayload } from './tooljet-db-migration-recorder.service';
 import { reconcileColumns } from '../helpers/reconcile-columns';
 import { matchRecordedForeignKeys } from '../helpers/foreign-key-parents';
@@ -512,16 +513,6 @@ export class TooljetDbTableOperationsService {
     }));
   }
 
-  protected addQuotesIfString(value) {
-    if (isString(value)) return `'${value}'`;
-    return value;
-  }
-
-  protected addQuotesIfMissing(value) {
-    if (!!value && !value.includes("'")) return `'${value}'`;
-    return value;
-  }
-
   /**
    * Resolves names and mints identity for create_table: a uuid per column and a co_relation_id per
    * embedded foreign key's referenced table (the portable identity, not a physical name - apply()
@@ -939,13 +930,7 @@ export class TooljetDbTableOperationsService {
           new TableColumn({
             name: new_column.column_name,
             type: new_column.data_type,
-            ...(new_column?.column_default &&
-              new_column.data_type !== 'serial' && {
-                default:
-                  new_column.data_type === 'character varying'
-                    ? this.addQuotesIfString(new_column.column_default)
-                    : new_column.column_default,
-              }),
+            default: columnDefaultToSql(new_column.data_type, new_column.column_default),
             isNullable: !new_column?.constraints_type.is_not_null,
             isUnique: new_column?.constraints_type.is_unique && !is_primary_key_column ? true : false,
             isPrimary: new_column?.constraints_type.is_primary_key || false,
@@ -957,13 +942,7 @@ export class TooljetDbTableOperationsService {
           oldColumn: new TableColumn({
             name: new_column.column_name,
             type: new_column.data_type,
-            ...(new_column?.column_default &&
-              new_column.data_type !== 'serial' && {
-                default:
-                  new_column.data_type === 'character varying'
-                    ? this.addQuotesIfString(new_column.column_default)
-                    : new_column.column_default,
-              }),
+            default: columnDefaultToSql(new_column.data_type, new_column.column_default),
             isNullable: !new_column?.constraints_type.is_not_null,
             isUnique: new_column?.constraints_type.is_unique && !is_primary_key_column ? true : false,
             isPrimary: new_column?.constraints_type.is_primary_key || false,
@@ -971,13 +950,7 @@ export class TooljetDbTableOperationsService {
           newColumn: new TableColumn({
             name: new_column.column_name,
             type: new_column.data_type,
-            ...(new_column?.column_default &&
-              new_column.data_type !== 'serial' && {
-                default:
-                  new_column.data_type === 'character varying'
-                    ? this.addQuotesIfString(new_column.column_default)
-                    : new_column.column_default,
-              }),
+            default: columnDefaultToSql(new_column.data_type, new_column.column_default),
             isNullable: !new_column?.constraints_type.is_not_null,
             isUnique: new_column?.constraints_type.is_unique && !is_primary_key_column ? true : false,
             isPrimary: new_column?.constraints_type.is_primary_key || false,
@@ -992,13 +965,7 @@ export class TooljetDbTableOperationsService {
           oldColumn: new TableColumn({
             name: old_column.column_name,
             type: old_column.data_type,
-            ...(old_column?.column_default &&
-              old_column.data_type !== 'serial' && {
-                default:
-                  old_column.data_type === 'character varying'
-                    ? this.addQuotesIfString(old_column.column_default)
-                    : old_column.column_default,
-              }),
+            default: columnDefaultToSql(old_column.data_type, old_column.column_default),
             isNullable: !old_column?.constraints_type.is_not_null,
             isUnique: old_column?.constraints_type.is_unique,
             isPrimary: old_column?.constraints_type.is_primary_key || false,
@@ -1006,13 +973,7 @@ export class TooljetDbTableOperationsService {
           newColumn: new TableColumn({
             name: new_column.column_name,
             type: new_column.data_type,
-            ...(new_column?.column_default &&
-              new_column.data_type !== 'serial' && {
-                default:
-                  new_column.data_type === 'character varying'
-                    ? this.addQuotesIfString(new_column.column_default)
-                    : new_column.column_default,
-              }),
+            default: columnDefaultToSql(new_column.data_type, new_column.column_default),
             isNullable: !new_column?.constraints_type.is_not_null,
             isUnique: new_column?.constraints_type.is_unique && !is_primary_key_column ? true : false,
             isPrimary: new_column?.constraints_type.is_primary_key || false,
@@ -1218,12 +1179,7 @@ export class TooljetDbTableOperationsService {
       new TableColumn({
         name: column['column_name'],
         type: column['data_type'],
-        ...(column['column_default'] && {
-          default:
-            column['data_type'] === 'character varying'
-              ? this.addQuotesIfString(column['column_default'])
-              : column['column_default'],
-        }),
+        default: columnDefaultToSql(column['data_type'], column['column_default']),
         isNullable: !column?.constraints_type.is_not_null || false,
         isUnique: column?.constraints_type.is_unique || false,
         ...(column?.constraints_type.is_primary_key && { isPrimary: true }),
@@ -2041,12 +1997,7 @@ export class TooljetDbTableOperationsService {
       new TableColumn({
         name: columnName,
         type: column['data_type'],
-        ...(column['column_default'] && {
-          default:
-            column['data_type'] === 'character varying'
-              ? this.addQuotesIfString(column['column_default'])
-              : column['column_default'],
-        }),
+        default: columnDefaultToSql(column['data_type'], column['column_default']),
         isNullable: !column?.constraints_type.is_not_null || false,
         isUnique: column?.constraints_type.is_unique || false,
         isPrimary: column?.constraints_type.is_primary_key || false,
@@ -2133,35 +2084,9 @@ export class TooljetDbTableOperationsService {
       const prepareDataTypeAndDefault = (column): { data_type: TooljetDatabaseDataTypes; column_default: unknown } => {
         const { data_type, column_default = undefined } = column;
         const isSerial = () => data_type === TJDB.integer && /^nextval\(/.test(column_default);
-        const isCharacterVarying = () => data_type === TJDB.character_varying;
-        const isTimestampWithTimeZone = () => data_type === TJDB.timestampz;
-        const isJSONB = () => data_type === TJDB.jsonb;
 
         if (isSerial()) return { data_type: TJDB.serial, column_default: undefined };
-        if (isCharacterVarying())
-          return {
-            data_type,
-            column_default: this.addQuotesIfString(column_default),
-          };
-        if (isTimestampWithTimeZone())
-          return {
-            data_type,
-            // now() must stay an expression: quoted, Postgres would fix it to the table's creation time
-            column_default:
-              typeof column_default === 'string' && /^\s*(now\(\)|current_timestamp)\s*$/i.test(column_default)
-                ? column_default
-                : this.addQuotesIfMissing(column_default),
-          };
-        if (isJSONB()) {
-          if (typeof column_default === 'object') {
-            return {
-              data_type,
-              column_default: formatJSONB(column_default, { data_type }),
-            };
-          }
-        }
-
-        return { data_type, column_default };
+        return { data_type, column_default: columnDefaultToSql(data_type, column_default) };
       };
 
       const { data_type, column_default } = prepareDataTypeAndDefault(column);

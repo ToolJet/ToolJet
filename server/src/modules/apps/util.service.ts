@@ -539,6 +539,7 @@ export class AppsUtilService implements IAppsUtilService {
       // Setting current_version_id releases a version, so it passes the same release hooks.
       const isNewRelease = !!appParams.currentVersionId && currentVersionId !== lastReleasedVersion;
       if (appParams.currentVersionId) {
+        await this.assertVersionBelongsToApp(manager, appId, currentVersionId);
         if (isNewRelease) await this.beforeVersionRelease(manager, appId, currentVersionId);
         //check if the app version is eligible for release
         const currentEnvironment: AppEnvironment = await this.getEnvironmentOfVersion(currentVersionId, manager);
@@ -794,6 +795,13 @@ export class AppsUtilService implements IAppsUtilService {
         return result;
       }
     }, manager);
+  }
+
+  // Both release routes authorize the app in the URL, and release one of that app's own versions.
+  async assertVersionBelongsToApp(manager: EntityManager, appId: string, versionId: string): Promise<void> {
+    if (!(await manager.existsBy(AppVersion, { id: versionId, appId }))) {
+      throw new NotFoundException('Version not found');
+    }
   }
 
   /**

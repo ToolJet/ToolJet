@@ -6,7 +6,7 @@
  *    because the grant keyed on `!orgMismatch`, which is false when no data query is
  *    resolved (direct /proxy call with no `data-query-id` header). Any member of
  *    any role, including a foreign-workspace member switching via `tj-workspace-id`, was
- *    granted. Access now requires a resolved in-workspace data query (or builder/admin/tjdbCRUD).
+ *    granted. Access now requires builder/admin/tjdbCRUD.
  *  - VIEW_TABLE / VIEW_TABLES were granted unconditionally, letting end-users enumerate
  *    the workspace's internal tables. Now builder/admin/tjdbCRUD only.
  *
@@ -84,14 +84,15 @@ describe('ToolJet-DB FeatureAbilityFactory', () => {
       expect(ability.can(FEATURE_KEY.PROXY_POSTGREST, InternalTable)).toBe(false);
     });
 
-    it('allows an end-user running a valid in-workspace data query (app runtime)', async () => {
+    // App queries reach PostgREST in-process (PostgrestProxyService.perform), never through this route.
+    it('denies an end-user who sends an in-workspace data-query-id header', async () => {
       const ability = await buildAbility({
         role: { isEndUser: true },
         organizationId: ORG_A,
         dataQueryId: 'dq-1',
         dataQueryAppOrg: ORG_A,
       });
-      expect(ability.can(FEATURE_KEY.PROXY_POSTGREST, InternalTable)).toBe(true);
+      expect(ability.can(FEATURE_KEY.PROXY_POSTGREST, InternalTable)).toBe(false);
     });
 
     it('denies an end-user whose data query belongs to a different workspace (orgMismatch)', async () => {
@@ -119,7 +120,7 @@ describe('ToolJet-DB FeatureAbilityFactory', () => {
       expect(ability.can(FEATURE_KEY.PROXY_POSTGREST, InternalTable)).toBe(true);
     });
 
-    it('allows a public-app request (no org, public data query)', async () => {
+    it('denies an anonymous request carrying a public data-query-id header', async () => {
       const ability = await buildAbility({
         role: { isEndUser: true },
         organizationId: null,
@@ -127,7 +128,7 @@ describe('ToolJet-DB FeatureAbilityFactory', () => {
         dataQueryAppOrg: ORG_A,
         dataQueryIsPublic: true,
       });
-      expect(ability.can(FEATURE_KEY.PROXY_POSTGREST, InternalTable)).toBe(true);
+      expect(ability.can(FEATURE_KEY.PROXY_POSTGREST, InternalTable)).toBe(false);
     });
   });
 
