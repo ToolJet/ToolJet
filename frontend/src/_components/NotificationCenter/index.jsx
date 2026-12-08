@@ -7,7 +7,7 @@ import Spinner from '@/_ui/Spinner';
 import { useTranslation } from 'react-i18next';
 import OverlayTrigger from 'react-bootstrap/OverlayTrigger';
 import { IconBellCheck } from '@tabler/icons-react';
-import { ToolTip } from '@/_components/ToolTip';
+import { ToolTip, HOVER_TOOLTIP_DELAY } from '@/_components/ToolTip';
 import { useNotificationsStore, useNotificationsActions } from '@/_stores/notificationsStore';
 import NotificationRow from './NotificationRow';
 import ErrorDetailModal from './ErrorDetailModal';
@@ -154,7 +154,7 @@ export const NotificationCenter = ({ darkMode }) => {
       >
         {/* Had to use function instead of JSX element directly because button is wrapped inside a tooltip and trigger props contains ref to which element the overlay should be attached */}
         {(triggerProps) => (
-          <ToolTip message="Notifications" placement="right">
+          <ToolTip delay={HOVER_TOOLTIP_DELAY} message="Notifications" placement="right">
             <button
               type="button"
               className={cn('tw-relative cursor-pointer tj-leftsidebar-icon-items', {
