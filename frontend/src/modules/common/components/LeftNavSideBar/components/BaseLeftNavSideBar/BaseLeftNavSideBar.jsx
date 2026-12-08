@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Home, Blocks, ToyBrick, Workflow, Table2, Puzzle, KeyRound, Moon, Sun } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
-import { ToolTip, HOVER_INTENT_TOOLTIP_DELAY } from '@/_components/ToolTip';
+import { ToolTip } from '@/_components/ToolTip';
 import { NotificationCenter } from '@/_components/NotificationCenter';
 import ReviewInbox from '../../ReviewInbox';
 import { getPrivateRoute } from '@/_helpers/routes';
@@ -36,7 +36,7 @@ const BaseLeftNavSideBar = ({
       <ul className="sidebar-inner nav nav-vertical">
         {showNewHomePage && (
           <li className="text-center">
-            <ToolTip delay={HOVER_INTENT_TOOLTIP_DELAY} message="Home" placement="right">
+            <ToolTip message="Home" placement="right">
               <Link
                 to={getPrivateRoute('home')}
                 onClick={(event) => checkForUnsavedChanges(getPrivateRoute('home'), event)}
@@ -50,7 +50,7 @@ const BaseLeftNavSideBar = ({
           </li>
         )}
         <li className="text-center">
-          <ToolTip delay={HOVER_INTENT_TOOLTIP_DELAY} message="Apps" placement="right">
+          <ToolTip message="Apps" placement="right">
             <Link
               to={appendBranchName(getPrivateRoute('dashboard'))}
               onClick={(event) => checkForUnsavedChanges(getPrivateRoute('dashboard'), event)}
@@ -67,7 +67,7 @@ const BaseLeftNavSideBar = ({
 
         {hasModuleAccess && (
           <li className="text-center">
-            <ToolTip delay={HOVER_INTENT_TOOLTIP_DELAY} message="Modules" placement="right">
+            <ToolTip message="Modules" placement="right">
               <Link
                 to={appendBranchName(getPrivateRoute('modules'))}
                 onClick={(event) => checkForUnsavedChanges(getPrivateRoute('modules'), event)}
@@ -83,7 +83,7 @@ const BaseLeftNavSideBar = ({
 
         {workflowsEnabled && (
           <li className="text-center">
-            <ToolTip delay={HOVER_INTENT_TOOLTIP_DELAY} message="Workflows" placement="right">
+            <ToolTip message="Workflows" placement="right">
               <Link
                 to={appendBranchName(getPrivateRoute('workflows'))}
                 onClick={(event) => checkForUnsavedChanges(getPrivateRoute('workflows'), event)}
@@ -99,7 +99,7 @@ const BaseLeftNavSideBar = ({
 
         {canAccessTooljetDbDashboard() && (
           <li className="text-center" data-cy={`database-icon`}>
-            <ToolTip delay={HOVER_INTENT_TOOLTIP_DELAY} message="ToolJet Database" placement="right">
+            <ToolTip message="ToolJet Database" placement="right">
               <Link
                 to={getPrivateRoute('database')}
                 onClick={(event) => checkForUnsavedChanges(getPrivateRoute('database'), event)}
@@ -116,7 +116,7 @@ const BaseLeftNavSideBar = ({
         {/* DATASOURCES */}
         {isAuthorizedForGDS && (
           <li className="text-center">
-            <ToolTip delay={HOVER_INTENT_TOOLTIP_DELAY} message="Data sources" placement="right">
+            <ToolTip message="Data sources" placement="right">
               <Link
                 to={appendBranchName(getPrivateRoute('data_sources'))}
                 onClick={(event) => checkForUnsavedChanges(getPrivateRoute('data_sources'), event)}
@@ -131,7 +131,7 @@ const BaseLeftNavSideBar = ({
         )}
         {canCreateVariableOrConstant() && (
           <li className="text-center">
-            <ToolTip delay={HOVER_INTENT_TOOLTIP_DELAY} message="Workspace constants" placement="right">
+            <ToolTip message="Workspace constants" placement="right">
               <Link
                 to={getPrivateRoute('workspace_constants')}
                 onClick={(event) => checkForUnsavedChanges(getPrivateRoute('workspace_constants'), event)}
@@ -146,7 +146,7 @@ const BaseLeftNavSideBar = ({
         )}
 
         <li className="tj-leftsidebar-icon-items-bottom text-center">
-          <ToolTip delay={HOVER_INTENT_TOOLTIP_DELAY} message="Mode" placement="right">
+          <ToolTip delay={{ show: 0, hide: 0 }} message="Mode" placement="right">
             <button
               type="button"
               className="cursor-pointer tj-leftsidebar-icon-items"

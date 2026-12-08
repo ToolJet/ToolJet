@@ -16,13 +16,7 @@ import WorkspaceSelectorV2 from '@/modules/dashboard/components/OrganizationList
   each workspace related component has organizations list component which can be moved to a single wrapper. 
   otherwise this component will intiate everytime we switch between pages
 */
-const BaseOrganizationList = ({
-  workspacesLimit = null,
-  LicenseBadge = () => null,
-  variant = 'v1',
-  loadWorkspacesLimit,
-  ...props
-}) => {
+const BaseOrganizationList = ({ workspacesLimit = null, LicenseBadge = () => null, variant = 'v1', ...props }) => {
   const { current_organization_id, admin, super_admin } = authenticationService.currentSessionValue;
   const { fetchOrganizations, organizationList, isGettingOrganizations } = useCurrentSessionStore(
     (state) => ({
@@ -40,16 +34,9 @@ const BaseOrganizationList = ({
   const showLicenseInfoToolTip = edition === 'cloud' && super_admin === false;
   const darkMode = localStorage.getItem('darkMode') === 'true';
   useEffect(() => {
-    // The v2 switcher loads the list when it opens; its trigger reads the name from the session.
-    if (variant === 'v2') return;
     fetchOrganizations();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  const handleSwitcherOpen = () => {
-    fetchOrganizations();
-    loadWorkspacesLimit?.();
-  };
   const newTabRef = useRef(false);
   const switchToOrganization = useSwitchOrganization();
 
@@ -149,8 +136,6 @@ const BaseOrganizationList = ({
           onSwitchWorkspace={switchOrganization}
           onCreateNewWorkspace={handleAddWorkspace}
           onEditWorkspace={handleEditWorkspace}
-          onOpen={handleSwitcherOpen}
-          isLoading={isGettingOrganizations}
           workspacesLimit={workspacesLimit}
         />
       )}

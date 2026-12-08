@@ -1,6 +1,5 @@
 import { create, zustandDevTools } from './utils';
-import { appsService } from '@/_services';
-import { requestFeatureAccess } from '@/_helpers/sharedFeatureAccess';
+import { licenseService, appsService } from '@/_services';
 import { shallow } from 'zustand/shallow';
 import { authenticationService } from '@/_services/authentication.service';
 
@@ -17,10 +16,10 @@ export const useLicenseStore = create(
       ...initialState,
       actions: {
         fetchFeatureAccess: () =>
-          requestFeatureAccess()
+          licenseService
+            .getFeatureAccess()
             .then((data) => {
               set({ featureAccess: data, featuresLoaded: true });
-              return data;
             })
             // Callers fire and forget, so an unhandled failure would surface as an uncaught rejection.
             .catch((error) => {

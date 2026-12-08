@@ -6,9 +6,6 @@ import 'bootstrap/dist/css/bootstrap.min.css';
 import { Tooltip as RocketTooltip, TooltipContent, TooltipTrigger } from '@/components/ui/Rocket/Tooltip/Tooltip';
 import { useAppBuilderTooltip } from '@/AppBuilder/_contexts/AppBuilderTooltipContext';
 
-// Same open delay as the Rocket tooltip, so a cursor passing by doesn't flash a tooltip.
-export const HOVER_INTENT_TOOLTIP_DELAY = { show: 700, hide: 0 };
-
 export function ToolTip({
   message,
   children,

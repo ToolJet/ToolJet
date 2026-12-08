@@ -58,7 +58,7 @@ export interface IFeatureAccess {
 }
 
 export interface ILicenseActions {
-  fetchFeatureAccess: () => Promise<IFeatureAccess | undefined>;
+  fetchFeatureAccess: () => void;
   checkModuleAccess: () => void;
 }
 

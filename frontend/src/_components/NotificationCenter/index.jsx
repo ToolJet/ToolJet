@@ -7,7 +7,7 @@ import Spinner from '@/_ui/Spinner';
 import { useTranslation } from 'react-i18next';
 import OverlayTrigger from 'react-bootstrap/OverlayTrigger';
 import { IconBellCheck } from '@tabler/icons-react';
-import { ToolTip, HOVER_INTENT_TOOLTIP_DELAY } from '@/_components/ToolTip';
+import { ToolTip } from '@/_components/ToolTip';
 import { useNotificationsStore, useNotificationsActions } from '@/_stores/notificationsStore';
 import NotificationRow from './NotificationRow';
 import ErrorDetailModal from './ErrorDetailModal';
@@ -70,11 +70,7 @@ export const NotificationCenter = ({ darkMode }) => {
           </h1>
           {unreadCount > 0 && <span className="notification-new-pill">{unreadCount} new</span>}
           <div className="notification-header-actions ms-auto">
-            <ToolTip
-              delay={HOVER_INTENT_TOOLTIP_DELAY}
-              message={t('notifications.markAllRead', 'Mark all as read')}
-              placement="bottom"
-            >
+            <ToolTip message={t('notifications.markAllRead', 'Mark all as read')} placement="bottom">
               <button
                 className="notification-header-action"
                 onClick={handleMarkAllRead}
@@ -85,11 +81,7 @@ export const NotificationCenter = ({ darkMode }) => {
                 <IconBellCheck size={16} />
               </button>
             </ToolTip>
-            <ToolTip
-              delay={HOVER_INTENT_TOOLTIP_DELAY}
-              message={t('notifications.clearRead', 'Clear read notifications')}
-              placement="bottom"
-            >
+            <ToolTip message={t('notifications.clearRead', 'Clear read notifications')} placement="bottom">
               <button
                 className="notification-header-action"
                 onClick={handleClearRead}
@@ -162,7 +154,7 @@ export const NotificationCenter = ({ darkMode }) => {
       >
         {/* Had to use function instead of JSX element directly because button is wrapped inside a tooltip and trigger props contains ref to which element the overlay should be attached */}
         {(triggerProps) => (
-          <ToolTip delay={HOVER_INTENT_TOOLTIP_DELAY} message="Notifications" placement="right">
+          <ToolTip message="Notifications" placement="right">
             <button
               type="button"
               className={cn('tw-relative cursor-pointer tj-leftsidebar-icon-items', {
