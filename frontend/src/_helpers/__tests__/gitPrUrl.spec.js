@@ -1,4 +1,4 @@
-import { buildGitPrUrl } from '../gitPrUrl';
+import { buildGitPrUrl, getActiveRepoUrl } from '../gitPrUrl';
 
 describe('buildGitPrUrl', () => {
   describe('GitHub', () => {
@@ -165,5 +165,32 @@ describe('buildGitPrUrl', () => {
           '?merge_request[source_branch]=branch-1&merge_request[target_branch]=main'
       );
     });
+  });
+});
+
+describe('getActiveRepoUrl', () => {
+  const staleGithub = { is_enabled: false, https_url: 'https://github.com/acme/old.git' };
+
+  // Regression: switching GitHub → GitLab keeps the disabled GitHub row; its URL was read first.
+  it('prefers the enabled GitLab repo over a disabled GitHub config', () => {
+    expect(
+      getActiveRepoUrl({
+        git_https: staleGithub,
+        git_lab: { is_enabled: true, gitlab_url: 'https://gitlab.com/acme/new' },
+      })
+    ).toBe('https://gitlab.com/acme/new');
+  });
+
+  it('uses GitHub when GitHub is the enabled provider', () => {
+    expect(
+      getActiveRepoUrl({
+        git_https: { ...staleGithub, is_enabled: true },
+        git_lab: { is_enabled: false, gitlab_url: 'https://gitlab.com/acme/new' },
+      })
+    ).toBe('https://github.com/acme/old.git');
+  });
+
+  it('returns an empty string when no provider is configured', () => {
+    expect(getActiveRepoUrl(null)).toBe('');
   });
 });

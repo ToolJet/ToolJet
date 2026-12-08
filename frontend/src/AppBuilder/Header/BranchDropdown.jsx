@@ -15,18 +15,12 @@ import { getSubpath } from '@/_helpers/routes';
 import OverflowTooltip from '@/_components/OverflowTooltip';
 import { AlertTriangle, Tag, Info, ExternalLink } from 'lucide-react';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
-import { buildGitPrUrl } from '@/_helpers/gitPrUrl';
+import { buildGitPrUrl, getActiveRepoUrl } from '@/_helpers/gitPrUrl';
 
 // Provider-neutral git config reads. orgGit carries whichever provider is active — git_https for
 // GitHub, git_lab for GitLab — so reading only git_https broke Create PR / default-branch detection
 // on GitLab workspaces (repoUrl came back empty → "Unable to determine repository URL").
 // A disabled provider keeps its saved config, so the enabled GitLab row must win over a stale GitHub one.
-const resolveRepoUrl = (orgGit) =>
-  (orgGit?.git_lab?.is_enabled && orgGit.git_lab.gitlab_url) ||
-  orgGit?.git_https?.https_url ||
-  orgGit?.git_https?.repository ||
-  orgGit?.git_lab?.gitlab_url ||
-  '';
 const resolveDefaultBranchName = (orgGit) =>
   (orgGit?.git_lab?.is_enabled && orgGit.git_lab.gitlab_branch) ||
   orgGit?.git_https?.github_branch ||
@@ -93,7 +87,7 @@ export function BranchDropdown({ appId, organizationId }) {
   // Helper function to build PR creation URL
   const buildPRCreationURL = () =>
     buildGitPrUrl({
-      repoUrl: resolveRepoUrl(orgGit),
+      repoUrl: getActiveRepoUrl(orgGit),
       gitType: resolveGitType(orgGit),
       sourceBranch: currentBranchName,
       defaultBranch: resolveDefaultBranchName(orgGit),
