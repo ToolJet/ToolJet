@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { isEmpty } from 'lodash';
 import { useTooljetDatabaseContext } from '../TooljetDatabaseContext';
 import TableFooter from './Footer';
@@ -13,6 +13,7 @@ import {
   getLocalTimeZone,
 } from '@/AppBuilder/QueryManager/QueryEditors/TooljetDatabase/util';
 import { useTjdbStore, useTjdbActions, selectView } from '../_stores/tjdbStore';
+import { useTableMetadata } from '../metadata/useTableMetadata';
 import './styles.scss';
 
 const TIMESTAMP_TYPE = 'timestamp with time zone';
@@ -43,15 +44,8 @@ const Table = () => {
     selectedTable.id,
     selectedEnvironment
   );
-  const {
-    registerEnvironmentSwitchHandler,
-    fetchTableMetadata: fetchMetadata,
-    setQueryFilters,
-    openTableView,
-    setScrollTop,
-    switchEnvironment,
-    dropViewRulesForMissingColumns,
-  } = useTjdbActions();
+  const { setQueryFilters, openTableView, setScrollTop, switchEnvironment, dropViewRulesForMissingColumns } =
+    useTjdbActions();
 
   // Read, not subscribed to: the grid uses it once, when its rows first render, and its own reports would otherwise
   // re-render this page after every scroll pause.
@@ -66,61 +60,50 @@ const Table = () => {
   const [filterEnable, setFilterEnable] = useState(false);
 
   const prevSelectedTableRef = useRef({});
-  // The table the columns above were read for. Rows are cached per table and can arrive before this table's columns,
-  // and rendered against another table's columns every cell reads NULL.
-  const [columnsTableId, setColumnsTableId] = useState(null);
 
-  const fetchTableMetadata = async () => {
-    if (isEmpty(selectedTable)) {
-      setColumns([]);
-      return;
+  // A table staging lacks cannot load there; the fallback effect below moves to Development and loads it.
+  const metadata = useTableMetadata(organizationId, selectedTable.table_name, {
+    enabled: !selectedTableMissingFromEnvironment,
+  });
+  const metadataFor = `${selectedEnvironment?.id ?? ''}|${selectedTable.table_name}`;
+  // The environment and table the context's columns were read for. Rows are cached per table and can arrive before
+  // the columns, and rendered against another table's columns every cell reads NULL.
+  const [columnsFor, setColumnsFor] = useState(null);
+  const rulesCheckedFor = useRef(null);
+  // A table opened from the cache gets its view one effect later; rules it carries must be checked once it exists.
+  const hasView = useTjdbStore((state) => !!state.views[selectedTable.id]);
+
+  // A layout effect, so a table whose metadata is already cached gets its columns before anything is painted.
+  useLayoutEffect(() => {
+    const data = metadata.data;
+    if (!data) return;
+    // Once per environment and table: later reads of the same table (after a schema edit) must not undo a filter the
+    // user has set since.
+    const checkedKey = `${metadataFor}|${hasView}`;
+    if (rulesCheckedFor.current !== checkedKey) {
+      rulesCheckedFor.current = checkedKey;
+      // Before the columns are set, so the one render that follows has no rule naming a column this environment lacks.
+      dropViewRulesForMissingColumns(
+        selectedTable.id,
+        data.columns.map((column) => column.accessor)
+      );
     }
-    const metadataTableId = selectedTable.id;
-    const metadata = await fetchMetadata(organizationId, selectedTable.table_name);
-    if (!metadata) return;
-    setConfigurations(metadata.configurations);
-    // Before the columns are set, so the one render that follows has no rule naming a column this environment lacks.
-    dropViewRulesForMissingColumns(
-      selectedTable.id,
-      metadata.columns.map((column) => column.accessor)
-    );
-    if (metadata.columns.length > 0) setColumns(metadata.columns);
-    setColumnsTableId(metadataTableId);
-    setForeignKeys([...metadata.foreignKeys]);
-  };
+    setConfigurations(data.configurations);
+    setColumns(data.columns);
+    setForeignKeys([...data.foreignKeys]);
+    setColumnsFor(metadataFor);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [metadata.data, metadataFor, hasView]);
 
   useEffect(() => {
     if (prevSelectedTableRef.current.id !== selectedTable.id && !isEmpty(selectedTable)) {
       openTableView(selectedTable.id);
-      // A table staging lacks cannot load there; the fallback effect below moves to Development and loads it.
-      if (!selectedTableMissingFromEnvironment) fetchTableMetadata();
     }
     prevSelectedTableRef.current = selectedTable;
 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedTable]);
 
-  // Steps 3-5 of the ordered environment switch (see switchEnvironment in tjdbStore.js). This
-  // component owns every derived cache involved, which is why the store calls back into it rather
-  // than trying to hold them itself.
-  // Rows need no step here: the environment is part of their query key, so the new environment's read starts on its own.
-  const handleEnvironmentSwitch = async () => {
-    setColumns([]);
-    setColumnsTableId(null);
-    setConfigurations({});
-    setForeignKeys([]);
-    await fetchTableMetadata();
-  };
-
-  // Deliberately no dependency array: re-registering on every render is what keeps the handler's
-  // closure over selectedTable/columns fresh. The store slot holds exactly one handler, so this is
-  // an assignment, not an accumulating subscription.
-  useEffect(() => {
-    registerEnvironmentSwitchHandler(handleEnvironmentSwitch);
-    return () => registerEnvironmentSwitchHandler(null);
-  });
-
-  // After the handler registration above, so the switch runs the handler for this render's table.
   useEffect(() => {
     if (selectedTableMissingFromEnvironment && developmentEnvironment) switchEnvironment(developmentEnvironment);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -153,7 +136,8 @@ const Table = () => {
   if (!selectedTable) return null;
 
   // Until this table's columns are read, the rows are not shown: they would sit under another table's columns.
-  const gridLoading = rowsLoading || columnsTableId !== selectedTable.id;
+  const metadataFailed = metadata.isError && !metadata.data;
+  const gridLoading = rowsLoading || columnsFor !== metadataFor;
   const isEmptyTable = gridRows.length === 0 && !gridLoading;
   // Only a table with no rows at all loses the add row. A filter with no match, or a page emptied by a delete while the
   // table has more, keeps it mounted: unmounting would drop an inline draft.
@@ -178,23 +162,34 @@ const Table = () => {
         style={{ height: 'calc(100vh - 144px - var(--tjdb-above-table, 0px))' }}
         data-cy="tjdb-table-area"
       >
-        <div className={isEmptyTable ? 'tw-shrink-0' : 'tw-min-h-0 tw-flex-1'}>
-          <TableGrid
-            key={selectedTable.id}
-            initialScrollTop={initialScrollTop}
-            onScrollEnd={handleScrollEnd}
-            columns={gridColumns}
-            rows={gridRows}
-            isLoading={gridLoading}
-            isRefetching={rowsRefetching}
-            canEditSchema={canEditSchema}
-            canSelectRows={canEditTjdb}
-            canEditCells={canEditTjdb}
-            canAddRows={canEditTjdb && !hasNoRowsAtAll}
-            onAddColumn={() => setIsCreateColumnDrawerOpen(true)}
-          />
-        </div>
-        {isEmptyTable && (
+        {metadataFailed ? (
+          <div className="tw-flex tw-flex-1 tw-items-center tw-justify-center">
+            <EmptyAndNoResultsState
+              variant="empty"
+              title="Could not load this table"
+              description="Its columns could not be read."
+              action={<LinkButton onClick={() => metadata.refetch()}>Try again</LinkButton>}
+            />
+          </div>
+        ) : (
+          <div className={isEmptyTable ? 'tw-shrink-0' : 'tw-min-h-0 tw-flex-1'}>
+            <TableGrid
+              key={selectedTable.id}
+              initialScrollTop={initialScrollTop}
+              onScrollEnd={handleScrollEnd}
+              columns={gridColumns}
+              rows={gridRows}
+              isLoading={gridLoading}
+              isRefetching={rowsRefetching}
+              canEditSchema={canEditSchema}
+              canSelectRows={canEditTjdb}
+              canEditCells={canEditTjdb}
+              canAddRows={canEditTjdb && !hasNoRowsAtAll}
+              onAddColumn={() => setIsCreateColumnDrawerOpen(true)}
+            />
+          </div>
+        )}
+        {isEmptyTable && !metadataFailed && (
           <div className="tw-flex tw-flex-1 tw-items-center tw-justify-center">
             {filterEnable ? (
               <EmptyAndNoResultsState

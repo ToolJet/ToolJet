@@ -30,6 +30,18 @@ const ORDERS = {
   table_name: 'orders',
   environments: [{ environment_id: DEVELOPMENT.id, has_relation: true }],
 };
+const PRODUCTS = {
+  id: 'table-products',
+  table_name: 'products',
+  environments: [{ environment_id: DEVELOPMENT.id, has_relation: true }],
+};
+const metadataBody = (columns: string[]) => ({
+  result: {
+    columns: columns.map((column_name) => ({ column_name, data_type: 'integer' })),
+    foreign_keys: [],
+    configurations: {},
+  },
+});
 
 // jsdom has no layout, so the virtualizer sees a 0px viewport and mounts no rows.
 beforeAll(() => {
@@ -58,14 +70,14 @@ describe('Table | columns of the open table', () => {
   });
 
   // The page still holds the previously open table's columns, and the new table's rows are already cached.
-  const ui = () => (
+  const ui = (open: { id: string; table_name: string } = ORDERS) => (
     <TooljetDatabaseContext.Provider
       value={
         {
           organizationId: 'org-1',
-          tables: [ORDERS],
+          tables: [ORDERS, PRODUCTS],
           columns: ORDER_ITEMS_COLUMNS,
-          selectedTable: { id: ORDERS.id, table_name: ORDERS.table_name },
+          selectedTable: { id: open.id, table_name: open.table_name },
           selectedTableData: [{ id: 1, status: 'paid' }],
           totalRecords: 1,
           setColumns: () => {},
@@ -103,5 +115,65 @@ describe('Table | columns of the open table', () => {
 
     releaseMetadata();
     await waitFor(() => expect(screen.queryByTestId('grid-skeleton')).toBeNull());
+  });
+
+  describe('with tables already read', () => {
+    const readsByTable: Record<string, number> = {};
+    beforeEach(() => {
+      Object.keys(readsByTable).forEach((key) => delete readsByTable[key]);
+      act(() => useTjdbStore.setState({ environments: [DEVELOPMENT], selectedEnvironment: DEVELOPMENT }));
+      server.use(
+        http.get('*/tooljet-db/organizations/:organizationId/table/:tableName', ({ params }) => {
+          const name = String(params.tableName);
+          readsByTable[name] = (readsByTable[name] ?? 0) + 1;
+          return HttpResponse.json(metadataBody(['id', name === 'orders' ? 'status' : 'sku']));
+        })
+      );
+    });
+
+    it('shows a table opened before at once, without the skeleton, when going back to it', async () => {
+      const { rerender } = render(ui(ORDERS));
+      await waitFor(() => expect(screen.queryByTestId('grid-skeleton')).toBeNull());
+      rerender(ui(PRODUCTS));
+      await waitFor(() => expect(screen.queryByTestId('grid-skeleton')).toBeNull());
+      expect(readsByTable.products).toBe(1);
+
+      rerender(ui(ORDERS));
+
+      // Synchronously: the cached columns are in place before anything is painted.
+      expect(screen.queryByTestId('grid-skeleton')).toBeNull();
+    });
+
+    it('checks the saved filters and sort again for a table that comes back from the cache', async () => {
+      const { rerender } = render(ui(ORDERS));
+      await waitFor(() => expect(useTjdbStore.getState().viewCheckedFor).toBe('env-development|table-orders'));
+      rerender(ui(PRODUCTS));
+      await waitFor(() => expect(useTjdbStore.getState().viewCheckedFor).toBe('env-development|table-products'));
+
+      rerender(ui(ORDERS));
+
+      await waitFor(() => expect(useTjdbStore.getState().viewCheckedFor).toBe('env-development|table-orders'));
+    });
+  });
+
+  it('shows an error with a way to retry when the columns cannot be read', async () => {
+    act(() => useTjdbStore.setState({ environments: [DEVELOPMENT], selectedEnvironment: DEVELOPMENT }));
+    let failing = true;
+    server.use(
+      http.get('*/tooljet-db/organizations/:organizationId/table/:tableName', () =>
+        failing
+          ? HttpResponse.json({ statusCode: 500, message: 'boom' }, { status: 500 })
+          : HttpResponse.json(metadataBody(['id', 'status']))
+      )
+    );
+
+    render(ui());
+
+    expect(await screen.findByText('Could not load this table')).toBeInTheDocument();
+    expect(screen.queryByTestId('grid-skeleton')).toBeNull();
+
+    failing = false;
+    screen.getByRole('button', { name: 'Try again' }).click();
+    await waitFor(() => expect(screen.queryByText('Could not load this table')).toBeNull());
   });
 });

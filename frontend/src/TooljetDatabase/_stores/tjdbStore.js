@@ -90,8 +90,8 @@ export const useTjdbStore = create(
         //
         // Returns rather than sets: setColumns/setForeignKeys/setConfigurations live in
         // TooljetDatabaseContext and stay there (design doc 3.4), so a store action cannot call them.
-        fetchTableMetadata: async (organizationId, tableName) => {
-          const { data = [], error } = await tooljetDatabaseService.viewTable(organizationId, tableName);
+        fetchTableMetadata: async (organizationId, tableName, environmentId) => {
+          const { data = [], error } = await tooljetDatabaseService.viewTable(organizationId, tableName, environmentId);
           if (error) {
             toast.error(error?.message ?? `Error fetching metadata for table "${tableName}"`);
             return null;

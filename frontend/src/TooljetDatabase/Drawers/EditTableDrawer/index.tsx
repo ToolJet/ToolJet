@@ -11,6 +11,7 @@ import { TableSchemaScope } from '../../TableActions/TableSchemaScope';
 import type { TableColumn } from '../../TableActions/editTableFormData';
 import { useTooljetDatabaseContext, type TjdbTable } from '../../TooljetDatabaseContext';
 import { useTjdbActions } from '../../_stores/tjdbStore';
+import { useRefreshTableMetadata } from '../../metadata/useTableMetadata';
 import { useGuardedClose, useReportUnsaved } from '../../_stores/unsavedChanges';
 import { DrawerShell } from '../TableDrawer/DrawerShell';
 import { FooterNote } from '../TableDrawer/FooterNote';
@@ -68,7 +69,8 @@ type EditTableFormProps = {
 // Runs inside TableSchemaScope, so the context describes `table` whichever table the grid has open.
 function EditTableForm({ table, onRenamed, onClose, onCancel }: EditTableFormProps) {
   const context = useTooljetDatabaseContext();
-  const { fetchTableMetadata, resetView } = useTjdbActions();
+  const { resetView } = useTjdbActions();
+  const fetchTableMetadata = useRefreshTableMetadata();
   const {
     organizationId,
     tables,
@@ -109,16 +111,12 @@ function EditTableForm({ table, onRenamed, onClose, onCancel }: EditTableFormPro
 
   // The scope's context is this table's own: the page sees these writes only when the table is the open one.
   const handleSaved = (tableName: string) => {
-    fetchTableMetadata(organizationId, tableName).then(
-      (
-        metadata: { configurations: Record<string, unknown>; columns: TableColumn[]; foreignKeys: unknown[] } | null
-      ) => {
-        if (!metadata) return;
-        context.setConfigurations(metadata.configurations);
-        if (metadata.columns.length > 0) context.setColumns(metadata.columns);
-        context.setForeignKeys([...metadata.foreignKeys]);
-      }
-    );
+    fetchTableMetadata(organizationId, tableName).then((metadata) => {
+      if (!metadata) return;
+      context.setConfigurations(metadata.configurations);
+      if (metadata.columns.length > 0) context.setColumns(metadata.columns);
+      context.setForeignKeys([...metadata.foreignKeys]);
+    });
     // The edit can rename or drop columns, so the saved filters and sort of this table may name one that is gone.
     resetView(table.id);
     context.handleRefetchQuery();

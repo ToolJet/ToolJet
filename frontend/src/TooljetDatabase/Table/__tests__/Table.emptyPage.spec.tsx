@@ -57,7 +57,17 @@ describe('Table | add row on an empty page', () => {
     act(() => useTjdbStore.setState({ environments: [DEVELOPMENT], selectedEnvironment: DEVELOPMENT }));
     server.use(
       http.get('*/tooljet-db/organizations/:organizationId/table/:tableName', () =>
-        HttpResponse.json({ result: { columns: [], foreign_keys: [], configurations: {} } })
+        HttpResponse.json({
+          result: {
+            // The table's own columns: a read that lands late must not drop a filter on one of them.
+            columns: [
+              { column_name: 'id', data_type: 'integer' },
+              { column_name: 'title', data_type: 'character varying' },
+            ],
+            foreign_keys: [],
+            configurations: {},
+          },
+        })
       ),
       http.get('*/tooljet-db/proxy/:tableId', () => HttpResponse.json([], { headers: { 'content-range': '*/0' } }))
     );

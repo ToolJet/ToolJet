@@ -3,6 +3,7 @@ import Drawer from '@/_ui/Drawer';
 import { AddColumnForm } from '../ColumnDrawer/AddColumnForm';
 import { useTooljetDatabaseContext } from '../../TooljetDatabaseContext';
 import { useTjdbActions } from '../../_stores/tjdbStore';
+import { useRefreshTableMetadata } from '../../metadata/useTableMetadata';
 import { useGuardedClose } from '../../_stores/unsavedChanges';
 
 const CreateColumnDrawer = ({
@@ -14,7 +15,8 @@ const CreateColumnDrawer = ({
 }) => {
   const { organizationId, selectedTable, setColumns, handleRefetchQuery, setForeignKeys, setConfigurations } =
     useTooljetDatabaseContext();
-  const { fetchTableMetadata, setPageCount } = useTjdbActions();
+  const { setPageCount } = useTjdbActions();
+  const fetchTableMetadata = useRefreshTableMetadata();
   // Backdrop, Cancel and Escape ask about unsaved input; creating the column closes through `onCreate`, unasked.
   const requestClose = useGuardedClose('createColumn', () => setIsCreateColumnDrawerOpen(false));
 

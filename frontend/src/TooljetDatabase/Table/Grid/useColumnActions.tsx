@@ -6,6 +6,7 @@ import { EditColumnForm } from '../../Drawers/ColumnDrawer/EditColumnForm';
 import { CHANGE_TYPE } from '../../MigrationConfirmModal';
 import useMigrationModal from '../../MigrationConfirmModal/useMigrationModal';
 import { useTjdbActions } from '../../_stores/tjdbStore';
+import { useRefreshTableMetadata } from '../../metadata/useTableMetadata';
 import { useGuardedClose } from '../../_stores/unsavedChanges';
 import { useTooljetDatabaseContext } from '../../TooljetDatabaseContext';
 import type { GridColumn, GridRow } from './useTableGrid';
@@ -16,7 +17,8 @@ import type { GridColumn, GridRow } from './useTableGrid';
 export function useColumnActions(rows: GridRow[]) {
   const { organizationId, selectedTable, setColumns, setForeignKeys, setConfigurations, handleRefetchQuery } =
     useTooljetDatabaseContext();
-  const { fetchTableMetadata, resetView } = useTjdbActions();
+  const { resetView } = useTjdbActions();
+  const fetchTableMetadata = useRefreshTableMetadata();
   const { runMigration, modal } = useMigrationModal();
   const [isEditOpen, setIsEditOpen] = useState(false);
   // Kept while the drawer slides out.
