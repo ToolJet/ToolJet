@@ -188,6 +188,7 @@ export const CustomComponent = (props) => {
         style={{ width: '100%', height: '100%', border: 'none' }}
         ref={iFrameRef}
         data-id={id}
+        name={id}
       ></iframe>
     </div>
   );

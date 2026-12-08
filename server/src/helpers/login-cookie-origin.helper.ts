@@ -1,4 +1,6 @@
+import { IncomingMessage } from 'http';
 import { Request, Response, NextFunction } from 'express';
+import { WsAdapter } from '@nestjs/platform-ws';
 
 /**
  * Decides whether a request may use the login cookie, from the headers the browser sets and page code can't change.
@@ -60,12 +62,12 @@ export function loginCookieVerdict(headers: LoginCookieHeaders): LoginCookieVerd
   return keep;
 }
 
-function header(req: Request, name: string): string | undefined {
+function header(req: IncomingMessage, name: string): string | undefined {
   const value = req.headers[name];
   return Array.isArray(value) ? value[0] : value;
 }
 
-function headersOf(req: Request): LoginCookieHeaders {
+function headersOf(req: IncomingMessage): LoginCookieHeaders {
   return {
     method: req.method,
     secFetchSite: header(req, 'sec-fetch-site'),
@@ -76,11 +78,13 @@ function headersOf(req: Request): LoginCookieHeaders {
   };
 }
 
+const isLoginCookiePair = (pair: string) => LOGIN_COOKIES.some((name) => pair.trim().startsWith(`${name}=`));
+
 /** The Cookie header without the login cookies, so code that reads or forwards the raw header can't see them. */
 export function withoutLoginCookies(cookieHeader: string): string {
   return cookieHeader
     .split(';')
-    .filter((pair) => !LOGIN_COOKIES.some((name) => pair.trim().startsWith(`${name}=`)))
+    .filter((pair) => !isLoginCookiePair(pair))
     .join(';')
     .trim();
 }
@@ -113,4 +117,47 @@ export function loginCookieOriginMiddleware(isAllowedOrigin: (origin: string) =>
       .then((allowed) => (allowed ? next() : dropCookies()))
       .catch(() => dropCookies());
   };
+}
+
+/**
+ * The same check for a WebSocket handshake, which Express middleware never sees. The gateways read the login cookie
+ * from the raw Cookie header, so a handshake that may not use it loses it there and connects as signed out.
+ */
+export async function checkHandshakeLoginCookie(
+  req: IncomingMessage,
+  isAllowedOrigin: (origin: string) => Promise<boolean>
+): Promise<void> {
+  const cookieHeader = header(req, 'cookie');
+  if (!cookieHeader?.split(';').some(isLoginCookiePair)) return;
+  const verdict = loginCookieVerdict(headersOf(req));
+  if (verdict.use === 'keep') return;
+  if (verdict.use === 'if-allowed' && (await isAllowedOrigin(verdict.origin).catch(() => false))) return;
+  req.headers.cookie = withoutLoginCookies(cookieHeader);
+}
+
+type VerifyClientInfo = { req: IncomingMessage };
+type VerifyClientDone = (result: boolean) => void;
+
+/**
+ * Nest's WebSocket adapter with the login cookie check on every handshake (Yjs, notifications, events), through ws's
+ * `verifyClient`. It never refuses a connection: one that may not use the login cookie connects without it.
+ */
+export class LoginCookieWsAdapter extends WsAdapter {
+  constructor(
+    appOrHttpServer: ConstructorParameters<typeof WsAdapter>[0],
+    private readonly isAllowedOrigin: (origin: string) => Promise<boolean>
+  ) {
+    super(appOrHttpServer);
+  }
+
+  create(port: number, options: Record<string, unknown> = {}) {
+    const verifyClient = (info: VerifyClientInfo, done: VerifyClientDone) => {
+      checkHandshakeLoginCookie(info.req, this.isAllowedOrigin)
+        .catch(() => {
+          info.req.headers.cookie = withoutLoginCookies(header(info.req, 'cookie') ?? '');
+        })
+        .finally(() => done(true));
+    };
+    return super.create(port, { ...options, verifyClient });
+  }
 }

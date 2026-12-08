@@ -15,7 +15,7 @@ import { isLlmKeyRequest } from '@otel/sanitize';
 import { DataSource } from 'typeorm';
 import { LoggerService } from '@nestjs/common';
 import { Request, Response, NextFunction } from 'express';
-import { loginCookieOriginMiddleware } from '@helpers/login-cookie-origin.helper';
+import { LoginCookieWsAdapter, loginCookieOriginMiddleware } from '@helpers/login-cookie-origin.helper';
 import { membershipCheck, viewerIsolationMiddleware } from '@helpers/viewer-isolation.helper';
 import { AppsRepository } from '@modules/apps/repository';
 
@@ -401,6 +401,7 @@ export async function setupEditionEarlyRoutes(app: NestExpressApplication, confi
  * Ignores the login cookie on requests from pages other than ToolJet's own: a sandboxed page (null origin) or another
  * site. Runs on every setup and every method. The request is then handled as signed out, not rejected, so public apps
  * still work there. Allowed origins are the same as for CORS. See `login-cookie-origin.helper.ts`.
+ * Also sets the WebSocket adapter, which applies the same check to every handshake.
  */
 export function setupLoginCookieOriginCheck(app: NestExpressApplication, configService: ConfigService) {
   const logger = createLogger('LoginCookieOriginCheck');
@@ -418,6 +419,7 @@ export function setupLoginCookieOriginCheck(app: NestExpressApplication, configS
   };
 
   app.use(loginCookieOriginMiddleware(isAllowedOrigin));
+  app.useWebSocketAdapter(new LoginCookieWsAdapter(app, isAllowedOrigin));
 }
 
 /**

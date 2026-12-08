@@ -178,6 +178,18 @@ describe('CustomComponent widget', () => {
     expect(wrapper).toHaveStyle({ height: '136px' });
   });
 
+  test('[CustomComponent-ISO-008] Each frame carries its component id as its name', async () => {
+    // Break this catches: dropping the frame's name, which is how the bridge learns its component id when it
+    // cannot reach the host page's DOM (ISO-007); every message it sends would then carry no id and be ignored.
+    const { container } = widget.render({
+      extraComponents: { [ID2]: ccDefinition(ID2, HANDLE2) },
+      also: [{ id: ID2, componentType: 'CustomComponent' }],
+    });
+
+    expect(frame(container)).toHaveAttribute('name', ID);
+    expect(frame(container, HANDLE2)).toHaveAttribute('name', ID2);
+  });
+
   test('[CustomComponent-REN-002] Saved apps carrying the removed visible key still load', async () => {
     // Break this catches: wiring properties.visible to real visibility (which
     // would hide every saved app that still carries it), or letting the two
@@ -1035,6 +1047,26 @@ describe('CustomComponent frame bridge', () => {
     const afterCleanup = props.length;
     send(frameWindow, { message: 'DATA_UPDATED', data: { title: 'after cleanup' } }, window);
     expect(props).toHaveLength(afterCleanup);
+  });
+
+  test('[CustomComponent-ISO-007] The frame finds its component id without reaching into the host page', () => {
+    // Break this catches: reading the id only through window.frameElement, which is null whenever the host page
+    // and the frame do not share an origin. The bridge then throws before it starts and the component stays blank.
+    const host = document.createElement('iframe');
+    document.body.append(host);
+    mounted.push(host);
+    const frameWindow = host.contentWindow;
+    // A browser gives the frame's window the iframe's name (ISO-008); jsdom doesn't, so it is set here.
+    frameWindow.name = ID;
+    Object.defineProperty(frameWindow, 'frameElement', { configurable: true, get: () => null });
+    const postSpy = jest.spyOn(window, 'postMessage').mockImplementation(() => {});
+
+    frameWindow.eval(BRIDGE_SCRIPT);
+    frameWindow.Tooljet.cleanup();
+    frameWindow.Tooljet.init();
+
+    expect(frameWindow.Tooljet.componentId).toBe(ID);
+    expect(postSpy).toHaveBeenCalledWith(expect.objectContaining({ message: 'INIT', componentId: ID }), '*');
   });
 
   test('[CustomComponent-SEC-004] Loading code leaves author-owned globals alone', () => {
