@@ -2,6 +2,7 @@ import { HomePageComponent } from '../HomePage';
 import { toast } from 'react-hot-toast';
 import { authenticationService, aiOnboardingService, libraryAppService } from '@/_services';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
+import { websitePromptApp } from '../websitePrompt';
 
 // handleAiOnboarding is what turns the website cookies into a deploy, a create, or the denied modal.
 // The instance is built directly: its collaborators are stubbed so each test sees one decision.
@@ -59,13 +60,14 @@ describe('HomePage.handleAiOnboarding', () => {
     const page = build({ aiCookies: { tj_ai_prompt: 'a%20crm' } });
     await page.handleAiOnboarding();
 
-    // Last two args: the build mode, which is undefined without the enterprise module
+    // Last arg: the build mode websitePromptApp picks (undefined without the enterprise module); websitePrompt.spec covers which
+    const { buildMode } = await websitePromptApp('a%20crm');
     expect(page.createApp).toHaveBeenCalledWith(
       expect.stringMatching(/^Untitled App: /),
       undefined,
       'a crm',
       undefined,
-      undefined
+      buildMode
     );
     expect(page.deployApp).not.toHaveBeenCalled();
   });
