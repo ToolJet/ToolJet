@@ -254,11 +254,34 @@
             padding: 24px 16px;
             align-items: center;
             width: 100% !important;
+            // Clips the title while the menu animates open (see .app-text).
+            overflow: hidden;
+            // The icon rail narrows the padding (icon-only below); slide with the menu's width (200ms linear)
+            // instead of jumping.
+            transition: padding 200ms linear;
 
+            // The logo never shrinks: the title keeps its width, so a narrow header squeezed the logo instead.
+            > :not(.app-text) {
+                flex-shrink: 0;
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+                transition: none;
+            }
+
+            // The title keeps the width it has in the open menu (sidebar width minus padding 32px, logo 32px and gap
+            // 12px) instead of shrinking with the opening animation, where it wrapped one letter per line and made the
+            // header jump.
             .app-text {
                 white-space: normal;
                 overflow-wrap: anywhere;
-                max-width: 260px;
+                flex-shrink: 0;
+                max-width: calc(var(--sidebar-width, 256px) - 76px);
+
+                // No logo: only the padding.
+                &:only-child {
+                    max-width: calc(var(--sidebar-width, 256px) - 32px);
+                }
             }
 
             .collapse-icon {
@@ -514,6 +537,9 @@
                     white-space: nowrap;
                     overflow: hidden;
                     text-overflow: ellipsis;
+                    // The top bar shrinks the title to an ellipsis; the side menu's fixed width doesn't apply here.
+                    flex-shrink: 1;
+                    max-width: none;
                 }
 
                 img {

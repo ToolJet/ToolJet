@@ -37,10 +37,23 @@ describe('the app title in the page menu', () => {
     expect(own(sideName)).not.toMatch(/(^|[^-])height: 80px;/);
   });
 
+  // Expanding the side menu animates its width from the icon rail (~54px). A title that shrank with it wrapped one
+  // letter per line and the header jumped (91px, 45px, 22px tall), pushing the page list. It now keeps the width it has
+  // in the expanded menu and the header clips it while the menu opens.
+  it('keeps its expanded width while the side menu opens, clipped by the header', () => {
+    const text = own(block(sideName, '.app-text'));
+    expect(text).toMatch(/flex-shrink: 0;/);
+    expect(text).toMatch(/max-width: calc\(var\(--sidebar-width, 256px\) - 76px\);/);
+    expect(own(block(sideName, '&:only-child'))).toMatch(/max-width: calc\(var\(--sidebar-width, 256px\) - 32px\);/);
+    expect(own(sideName)).toMatch(/overflow: hidden;/);
+  });
+
   it('keeps to one line in the top bar', () => {
     const top = block(side, '&.position-top');
     const text = own(block(block(top, '.app-name'), '.app-text'));
     expect(text).toMatch(/white-space: nowrap;/);
     expect(text).toMatch(/text-overflow: ellipsis;/);
+    expect(text).toMatch(/flex-shrink: 1;/);
+    expect(text).toMatch(/max-width: none;/);
   });
 });

@@ -3,6 +3,9 @@
  * to start from the raw, flat page list and only swap in the filtered, grouped list one animation frame later, so on
  * every mount (full load, and each page switch, which remounts the layout) the hidden group's pages flashed as plain
  * items. jsdom runs requestAnimationFrame asynchronously, so the DOM right after the render is that first frame.
+ *
+ * On a full load the licence arrives after the menu mounts. Until then the menu could not tell a nav group from a page
+ * (grouping is licensed), so the hidden group's pages showed as plain items for a few frames (longer on slow machines).
  */
 import React from 'react';
 import { within, waitFor } from '@testing-library/react';
@@ -23,9 +26,20 @@ const scenario = defineAppBuilderScenario({
   capabilities: {
     observers: true,
     media: { matches: false },
-    network: [{ url: '*/license/access', json: () => ({ appPagesAddNavGroupEnabled: true }) }],
+    network: [
+      {
+        url: '*/license/access',
+        json: async () => {
+          await licenceArrives;
+          return { appPagesAddNavGroupEnabled: true };
+        },
+      },
+    ],
   },
 });
+
+// The licence response waits for this; a test that holds it back renders the menu before the licence is known.
+let licenceArrives = Promise.resolve();
 
 const page = (id, name, extra = {}) => ({ id, name, handle: id, index: 0, components: {}, ...extra });
 const PAGES = [
@@ -35,11 +49,23 @@ const PAGES = [
   page('other', 'Other page'),
 ];
 
-const renderMenu = async (session) => {
+const menuProps = {
+  isMobileDevice: false,
+  currentPageId: 'home',
+  switchDarkMode: () => {},
+  setIsSidebarPinned: () => {},
+  darkMode: false,
+  canvasMaxWidth: 1200,
+  canvasContentRef: { current: null },
+};
+
+const renderMenu = async (session, { awaitLicence = true } = {}) => {
   await session.store.act('updateFeatureAccess');
-  await waitFor(() =>
-    expect(session.store.read((s) => s.license.featureAccess?.appPagesAddNavGroupEnabled)).toBe(true)
-  );
+  if (awaitLicence) {
+    await waitFor(() =>
+      expect(session.store.read((s) => s.license.featureAccess?.appPagesAddNavGroupEnabled)).toBe(true)
+    );
+  }
   await session.store.act((state) => {
     state.setPages(PAGES, 'canvas');
     state.setCurrentPageId('home', 'canvas');
@@ -48,18 +74,7 @@ const renderMenu = async (session) => {
     state.setPageSettings({ definition: { properties: { position: 'side', style: 'texticon' }, styles: {} } });
     state.setResolvedValueForOthers({ isPagesSidebarHidden: false, pages: { group: { hidden: true } } }, 'canvas');
   });
-  return session.render(
-    <PagesSidebarNavigation
-      isMobileDevice={false}
-      currentPageId="home"
-      switchDarkMode={() => {}}
-      isSidebarPinned
-      setIsSidebarPinned={() => {}}
-      darkMode={false}
-      canvasMaxWidth={1200}
-      canvasContentRef={{ current: null }}
-    />
-  );
+  return session.render(<PagesSidebarNavigation {...menuProps} isSidebarPinned />);
 };
 
 // The visible menu, not the hidden copy the overflow pass measures widths from.
@@ -80,5 +95,38 @@ describe('page menu with a nav group hidden by a condition', () => {
     await waitFor(() => expect(menu().getByText('Other page')).toBeInTheDocument());
     expect(menu().queryByText('Secret page')).not.toBeInTheDocument();
     expect(menu().queryByText('Secret group')).not.toBeInTheDocument();
+  });
+
+  test('never shows the hidden group’s pages while the licence is still loading', async () => {
+    let release;
+    licenceArrives = new Promise((resolve) => (release = resolve));
+    try {
+      await renderMenu(session, { awaitLicence: false });
+      expect(session.store.read((s) => s.isLicenseFetched)).toBe(false);
+      expect(menu().queryByText('Secret page')).not.toBeInTheDocument();
+
+      release();
+      await waitFor(() => expect(session.store.read((s) => s.isLicenseFetched)).toBe(true));
+      await waitFor(() => expect(menu().getByText('Other page')).toBeInTheDocument());
+      expect(menu().queryByText('Secret page')).not.toBeInTheDocument();
+    } finally {
+      release();
+      licenceArrives = Promise.resolve();
+    }
+  });
+});
+
+// Collapsing or expanding the side menu animates its width and the header's padding. The menu used to rebuild its
+// header (and the whole sidebar) on every render, so nothing could animate: the logo jumped and was squeezed.
+describe('side menu collapse and expand', () => {
+  test('keeps the same header, so its layout can animate', async () => {
+    const session = new AppBuilderTestSession({ scenario });
+    await renderMenu(session);
+    const header = document.querySelector('.navigation-area .app-name');
+    expect(header).toBeInTheDocument();
+
+    session.render(<PagesSidebarNavigation {...menuProps} isSidebarPinned={false} />);
+    expect(document.querySelector('.navigation-area')).toHaveClass('icon-only');
+    expect(document.querySelector('.navigation-area .app-name')).toBe(header);
   });
 });

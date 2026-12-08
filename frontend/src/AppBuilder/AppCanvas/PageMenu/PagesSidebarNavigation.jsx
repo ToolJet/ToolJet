@@ -88,10 +88,13 @@ export const PagesSidebarNavigation = ({
     [style, isSidebarPinned, position]
   );
 
-  const pagesTree = useMemo(
-    () => (hasAppPagesAddNavGroupEnabled ? buildTree(pages, PAGE_PROPERTY_NAMES) : pages),
-    [hasAppPagesAddNavGroupEnabled, pages]
-  );
+  // Nav groups are licensed, so until the licence is known a group's pages look like plain pages: on a full load a
+  // hidden group's pages showed for a few frames. Show no pages until then (featureAccess also covers a later refetch).
+  const isLicenceKnown = useStore((state) => state.isLicenseFetched || state.license?.featureAccess !== undefined);
+  const pagesTree = useMemo(() => {
+    if (!isLicenceKnown) return [];
+    return hasAppPagesAddNavGroupEnabled ? buildTree(pages, PAGE_PROPERTY_NAMES) : pages;
+  }, [isLicenceKnown, hasAppPagesAddNavGroupEnabled, pages]);
 
   const mainNavBarPages = useMemo(() => {
     return pagesTree.filter((page) => {
@@ -380,6 +383,9 @@ export const PagesSidebarNavigation = ({
     return null;
   }
 
+  // Header and Sidebar are called as functions ({Header()}), not rendered as <Header />: defined in this component, each
+  // render made them a new component type, so React rebuilt their DOM and collapsing the menu could not animate the
+  // header (the logo jumped). They hold no hooks.
   const Header = () => {
     if (headerHidden && logoHidden) {
       return null;
@@ -531,9 +537,7 @@ export const PagesSidebarNavigation = ({
         {position === 'side' && !isPagesSidebarHidden ? (
           // Using shadcn sidebar component when the page menu is side aligned
           <>
-            <SidebarHeader>
-              <Header />
-            </SidebarHeader>
+            <SidebarHeader>{Header()}</SidebarHeader>
             <SidebarContent className="page-menu-scroll">
               <Body />
             </SidebarContent>
@@ -543,7 +547,7 @@ export const PagesSidebarNavigation = ({
           </>
         ) : (
           <>
-            <Header />
+            {Header()}
             <Body />
             <Footer />
           </>
@@ -613,11 +617,11 @@ export const PagesSidebarNavigation = ({
               className="group-data-[side=left]:!tw-border-r-0 tw-flex"
               wrapperClassName="tw-block"
             >
-              <Sidebar />
+              {Sidebar()}
             </SidebarWrapper>
           </SidebarProvider>
         ) : (
-          <Sidebar />
+          Sidebar()
         )}
 
         {/* Show tooltip on hover or when tab is active (only in edit mode, controlled by CSS) */}
