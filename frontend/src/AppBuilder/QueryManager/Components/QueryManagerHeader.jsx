@@ -217,11 +217,14 @@ export const QueryManagerHeader = ({ darkMode, setActiveTab, activeTab }) => {
               {INLINE_AI_FEATURES_ENABLED && <GenerateQueryButton compact={iconOnly} />}
               <AbortButton />
               <RunButton buttonLoadingState={buttonLoadingState} compact={iconOnly} />
-              <PreviewButton
-                disabled={shouldFreeze}
-                onClick={previewButtonOnClick}
-                buttonLoadingState={buttonLoadingState}
-              />
+              {/* In the library, Run and Preview make the same request and fill the same preview pane: one button. */}
+              {!isQueryLibrary && (
+                <PreviewButton
+                  disabled={shouldFreeze}
+                  onClick={previewButtonOnClick}
+                  buttonLoadingState={buttonLoadingState}
+                />
+              )}
             </div>
           )}
         </div>
@@ -425,7 +428,9 @@ const RunButton = ({ buttonLoadingState, compact }) => {
   const isActive = isLoading || isPreviewQueryLoading;
   const isMac = typeof navigator !== 'undefined' && navigator?.userAgent?.toLowerCase().includes('mac');
 
-  const shortcutDisplay = isMac ? 'Run query ⌘↩' : 'Run query Ctrl+Enter';
+  const label = isQueryLibrary ? 'Preview' : 'Run';
+  const shortcutDisplay = `${label} query ${isMac ? '⌘↩' : 'Ctrl+Enter'}`;
+  const width = isQueryLibrary ? (isMac ? '!tw-w-[112px]' : '!tw-w-[144px]') : isMac ? '!tw-w-[88px]' : '!tw-w-[120px]';
   return (
     <span>
       <ToolTip message={shortcutDisplay} placement="bottom" trigger={['hover']} show={true} tooltipClassName="">
@@ -440,16 +445,16 @@ const RunButton = ({ buttonLoadingState, compact }) => {
             })
           }
           leadingIcon="play"
-          aria-label="Run query"
+          aria-label={`${label} query`}
           disabled={isInDraft || isActive || ((isQueryLibrary || selectedQuery?.kind === 'library') && !libraryEnabled)}
           isLoading={isLoading}
           iconOnly={compact}
-          className={cx(HEADER_CONTROL_CLASS, !compact && (isMac ? '!tw-w-[88px]' : '!tw-w-[120px]'))}
+          className={cx(HEADER_CONTROL_CLASS, !compact && width)}
           data-cy="query-run-button"
         >
           {!compact && (
             <>
-              Run
+              {label}
               <span className="query-manager-btn-shortcut">{isMac ? '⌘↩' : 'Ctrl+Enter'}</span>
             </>
           )}

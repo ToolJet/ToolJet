@@ -139,7 +139,10 @@ it('allows preview of an accessible saved source when the draft source is inacce
     state().queryLibrary.viewLibraryVersion('q1', 'saved');
     renderHeader();
     await screen.findByRole('button', { name: /^v1/ });
-    expect(screen.getByRole('button', { name: 'Preview' })).toBeEnabled();
+    // Run and Preview make the same library request, so the library shows one button, labelled Preview.
+    expect(screen.getByRole('button', { name: 'Preview query' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Run query' })).toBeNull();
+    expect(document.querySelector('[data-cy="query-preview-button"]')).toBeNull();
     expect(state().queryPanel.selectedQuery.data_source_id).toBe('source-A');
     expect(state().queryLibrary.versionsByQueryId.q1.drafts[0].dataSourceId).toBe('source-B');
   } finally {

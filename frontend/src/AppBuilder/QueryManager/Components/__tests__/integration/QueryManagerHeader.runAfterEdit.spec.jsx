@@ -6,7 +6,7 @@
  */
 import '@/test/setupMsw';
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, fireEvent, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import config from 'config';
 import { server } from '@/test/msw/server';
@@ -76,9 +76,14 @@ describe.each(['front-end', 'query_library'])('QueryManagerHeader (%s)', (appTyp
     }));
     render(<QueryManagerHeader darkMode={false} activeTab={1} setActiveTab={jest.fn()} ref={React.createRef()} />);
     blurWithPendingCommit();
-    fireEvent.click(screen.getByRole('button', { name: 'Run query' }));
+    // The library labels this button Preview (it has no separate Preview button).
+    fireEvent.click(document.querySelector('[data-cy="query-run-button"]'));
     await waitFor(() => expect(seen).toEqual([NEW.url]));
   });
+});
+
+describe('QueryManagerHeader (front-end)', () => {
+  beforeEach(() => seed('front-end'));
 
   it('previews with the value typed just before clicking Preview', async () => {
     const seen = [];
