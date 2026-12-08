@@ -1,4 +1,10 @@
-import { approvedCommitNote, changedInGitNote, pullRequestAction, statusErrorNote } from '../branchPullRequest';
+import {
+  approvedCommitNote,
+  changedInGitNote,
+  pullRequestAction,
+  requestTerms,
+  statusErrorNote,
+} from '../branchPullRequest';
 
 // With git branching on, a branch's pull request is created only once every app committed on it is approved.
 const status = (overrides) => ({ pullRequest: null, apps: [], ready: true, ...overrides });
@@ -121,5 +127,27 @@ describe("the warning when ToolJet's status could not be posted", () => {
     expect(statusErrorNote(refused(null), GITHUB)).toBeNull();
     expect(statusErrorNote(status({ reviewComment: null }), GITHUB)).toBeNull();
     expect(statusErrorNote(null, GITHUB)).toBeNull();
+  });
+});
+
+// A GitLab workspace calls it a merge request, numbered !7; GitHub (and any workspace with no provider) a pull request, #7.
+describe('what the git provider calls a pull request', () => {
+  const GITLAB = { git_lab: { is_enabled: true }, git_https: { is_enabled: false } };
+
+  it('is a merge request on GitLab, numbered with !', () => {
+    expect(requestTerms(GITLAB)).toMatchObject({ noun: 'merge request', short: 'MR' });
+    expect(requestTerms(GITLAB).ref(7)).toBe('MR !7');
+  });
+
+  it('is a pull request on GitHub, or while the provider is unknown', () => {
+    expect(requestTerms({ git_https: { is_enabled: true } })).toMatchObject({ noun: 'pull request', short: 'PR' });
+    expect(requestTerms(undefined).ref(7)).toBe('PR #7');
+  });
+
+  it('names the branch menu button for it', () => {
+    expect(pullRequestAction(status(), GITLAB).label).toBe('Create merge request');
+    expect(pullRequestAction(status({ pullRequest: { status: 'open', url: 'u' } }), GITLAB).label).toBe(
+      'View merge request'
+    );
   });
 });
