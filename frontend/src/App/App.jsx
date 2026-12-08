@@ -360,7 +360,15 @@ class AppComponent extends React.Component {
                     element={<ProfileSettingsPage darkMode={darkMode} />}
                   />
 
-                  <Route exact path="/:workspaceId/database" element={<TooljetDatabase />} />
+                  <Route
+                    exact
+                    path="/:workspaceId/database"
+                    element={
+                      <DesktopOnlyRoute darkMode={darkMode}>
+                        <TooljetDatabase />
+                      </DesktopOnlyRoute>
+                    }
+                  />
                 </Route>
 
                 <Route
