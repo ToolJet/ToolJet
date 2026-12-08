@@ -80,6 +80,34 @@ export const hasFolderOperationPermission = (
   return userPermissions?.[`${prefix}folder_${action}`];
 };
 
+export const MAX_APP_NAME_LENGTH = 100;
+
+// Whether the current user may create an app of this type (also gates duplicating one).
+export const hasCreatePermissionForAppType = (appType: TAppType): boolean => {
+  const {
+    role,
+    admin: isAdmin,
+    super_admin: isSuperAdmin,
+    user_permissions: userPermissions,
+    module_group_permissions: moduleGroupPermissions,
+  } = authenticationService.currentSessionValue;
+
+  if (isSuperAdmin) return true;
+
+  switch (appType) {
+    case 'front-end':
+      return Boolean(userPermissions?.app_create);
+    case 'module':
+      if (isAdmin) return true;
+      // Without module group permissions (CE) every builder can create modules.
+      return moduleGroupPermissions ? Boolean(userPermissions?.module_create) : role?.name === 'builder';
+    case 'workflow':
+      return Boolean(isAdmin || userPermissions?.workflow_create);
+    default:
+      return false;
+  }
+};
+
 export function canUserPerformWorkflowAction(app = {} as { id?: string }) {
   const { user_permissions, workflow_group_permissions, super_admin, admin } =
     authenticationService.currentSessionValue;

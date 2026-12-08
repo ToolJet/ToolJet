@@ -7,11 +7,13 @@ import { Button } from '@/components/ui/Button/Button';
 import DropdownMenu, { type DropdownMenuSection } from '@/components/ui/Rocket/DropdownMenu';
 import { HEADER_MENU_CLASSES } from './headerMenuClasses';
 
-import type { TAppType } from '../helper';
+import { MAX_APP_NAME_LENGTH, type TAppType } from '../helper';
 import { useAppsStore } from '@/_stores/appsStore';
 import { useLicenseStore } from '@/_stores/licenseStore';
+import { authenticationService } from '@/_services/authentication.service';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { useIsWorkspaceBranchLocked } from '../hooks/useIsWorkspaceBranchLocked';
+import posthogHelper from '@/modules/common/helpers/posthogHelper';
 
 import type { ILicenseStore } from '@/_stores/types/licenseStore';
 import type { IWorkspaceBranchesStore } from '@/_stores/types/workspaceBranchesStore';
@@ -31,6 +33,7 @@ export default function MoreActionsMenu({ appType }: MoreActionsMenuProps) {
   const checkBranchExistsOnRemote = useWorkspaceBranchesStore(
     (state: IWorkspaceBranchesStore) => state.actions.checkBranchExistsOnRemote
   );
+  const orgGitConfig = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => state.orgGitConfig);
 
   const isModulesFeatureEnabled = useLicenseStore(
     (state: ILicenseStore) => state.featureAccess?.modulesEnabled ?? false
@@ -59,6 +62,21 @@ export default function MoreActionsMenu({ appType }: MoreActionsMenuProps) {
   const handleOpenTemplateDialog = () => {
     if (isCreationDisabled) return;
 
+    if (isBranchLocked) {
+      toggleSwitchBranchModal({
+        open: true,
+        postSwitchActionDetails: { type: 'choose-from-template', appDetails: null },
+      });
+      return;
+    }
+
+    posthogHelper.captureEvent('click_import_from_template', {
+      workspace_id:
+        authenticationService?.currentUserValue?.organization_id ||
+        authenticationService?.currentSessionValue?.current_organization_id,
+      button_name: 'click_import_from_template',
+    });
+
     setAppDialogState({ type: 'choose-from-template', appDetails: null });
   };
 
@@ -74,10 +92,10 @@ export default function MoreActionsMenu({ appType }: MoreActionsMenuProps) {
         );
         return;
       }
-
-      // Importing from git is allowed on a locked branch.
-      setAppDialogState({ type: 'import-from-git', appDetails: null }, true);
     }
+
+    // Importing from git is allowed on a locked branch.
+    setAppDialogState({ type: 'import-from-git', appDetails: null }, true);
   };
 
   const sections: DropdownMenuSection[] = [
@@ -102,6 +120,10 @@ export default function MoreActionsMenu({ appType }: MoreActionsMenuProps) {
                 disabled: isCreationDisabled,
                 'data-cy': 'more-actions-create-from-template',
               },
+            ]
+          : []),
+        ...(appType === 'front-end' && orgGitConfig?.is_finalized && orgGitConfig?.is_enabled
+          ? [
               {
                 id: 'import-git',
                 label: 'Import app from Git repo',
@@ -164,7 +186,7 @@ const useReadAndImportFile = (appType: TAppType) => {
       if (!file) return;
 
       const fileReader = new FileReader();
-      const fileName = file.name.replace('.json', '').substring(0, 50);
+      const fileName = file.name.replace('.json', '').substring(0, MAX_APP_NAME_LENGTH);
 
       fileReader.readAsText(file, 'UTF-8');
       fileReader.onload = async (event) => {
@@ -201,7 +223,8 @@ const useReadAndImportFile = (appType: TAppType) => {
                   dependentPluginsDetail: { ...pluginsListIdToDetailsMap },
                 },
               },
-              appType
+              // Import is allowed on a locked branch, as in the legacy page.
+              true
             );
           },
         });

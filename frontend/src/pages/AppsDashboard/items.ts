@@ -49,6 +49,10 @@ export const isAppItem = (item: ListItem): item is AppItem => item.kind === 'app
 export const isInPinnedSection = (item: ListItem): boolean =>
   item.pinned || (item.kind === 'folder' && Boolean(item.has_pinned_apps));
 
+// Singular noun for a row kind: 'folder', or the app type's name (app, module or workflow).
+export const getItemNoun = (kind: TItemKind, appType: TAppType): string =>
+  kind === 'folder' ? 'folder' : appTypeToDisplayNameMapping[appType];
+
 // e.g. "9 apps • Edited Sep 12, 2026" for a folder, "Edited 2 hours ago by Priya Nair" for an app.
 // The folder's noun follows the app type: app(s), module(s) or workflow(s).
 export const getItemDescription = (item: ListItem, appType: TAppType): string => {

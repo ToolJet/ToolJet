@@ -31,6 +31,7 @@ import Dialogs from './components/Dialogs';
 import {
   appTypeToDisplayNameMapping,
   canUserPerformWorkflowAction,
+  hasCreatePermissionForAppType,
   searchPlaceholderByAppType,
   staticContentMappingByAppType,
   type TAppType,
@@ -88,22 +89,9 @@ export default function AppsDashboard({ appType }: IAppsDashboardProps) {
     setSearchParams(nextParams, { replace: true });
   }, [appType, searchParams, setAppDialogState, setSearchParams]);
 
-  const {
-    role,
-    admin: isAdmin,
-    super_admin: isSuperAdmin,
-    user_permissions: userPermissions,
-  } = authenticationService.currentSessionValue;
+  const { role } = authenticationService.currentSessionValue;
 
-  const hasCreatePermission = isSuperAdmin
-    ? true
-    : appType === 'front-end'
-      ? userPermissions?.app_create
-      : appType === 'module'
-        ? isAdmin || userPermissions?.module_create || role?.name === 'builder'
-        : appType === 'workflow'
-          ? isAdmin || userPermissions?.workflow_create
-          : false;
+  const hasCreatePermission = hasCreatePermissionForAppType(appType);
 
   useEffect(() => {
     let timeoutId: number;
@@ -190,7 +178,7 @@ export default function AppsDashboard({ appType }: IAppsDashboardProps) {
       <Dialogs
         appType={appType}
         isBranchLocked={isBranchLocked}
-        limits={appsLimit?.appsCount ?? {}}
+        limits={appsLimit ?? {}}
         hasCreatePermission={hasCreatePermission}
         showInsufficentPermissionModalstate={showPermissionDenied}
         handleClosePermissionDeniedModal={closePermissionDenied}

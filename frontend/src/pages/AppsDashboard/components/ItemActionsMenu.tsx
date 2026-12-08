@@ -18,7 +18,7 @@ import DropdownMenu from '@/components/ui/Rocket/DropdownMenu';
 
 import type { ItemKindWithDetails } from '../types';
 import { AppDialogType, FolderDialogType } from '@/_stores/types/appsStore';
-import { appTypeToDisplayNameMapping } from '../helper';
+import { appTypeToDisplayNameMapping, hasCreatePermissionForAppType } from '../helper';
 
 import type { IWorkspaceBranchesStore } from '@/_stores/types/workspaceBranchesStore';
 
@@ -114,12 +114,18 @@ export default function ItemActionsMenu({ appType, itemKind, itemDetails }: Item
         icon: <PencilRuler size={MENU_ICON_SIZE} />,
         onSelect: handleAppActionClick('change-icon'),
       },
-      {
-        id: 'duplicate',
-        label: `Duplicate ${appTypeToDisplayNameMapping[appType]}`,
-        icon: <Copy size={MENU_ICON_SIZE} />,
-        onSelect: handleAppActionClick('duplicate'),
-      },
+      // Same gate as the legacy AppMenu clone: edit access on this app and permission to create one.
+      itemKind === 'app' &&
+      itemDetails.actions?.edit &&
+      hasCreatePermissionForAppType(appType) &&
+      appType !== 'workflow'
+        ? {
+            id: 'duplicate',
+            label: `Duplicate ${appTypeToDisplayNameMapping[appType]}`,
+            icon: <Copy size={MENU_ICON_SIZE} />,
+            onSelect: handleAppActionClick('duplicate'),
+          }
+        : null,
       itemKind === 'app' && itemDetails.folder?.id && (isBranchLocked ? !itemDetails.git?.synced : true)
         ? {
             id: 'move',
@@ -136,12 +142,15 @@ export default function ItemActionsMenu({ appType, itemKind, itemDetails }: Item
             onSelect: handleFolderActionClick('add-to-folder'),
           }
         : null,
-      {
-        id: 'export',
-        label: `Export ${appTypeToDisplayNameMapping[appType]}`,
-        icon: <FileUp size={MENU_ICON_SIZE} />,
-        onSelect: handleAppActionClick('export'),
-      },
+      // Same gate as the legacy AppMenu export: edit access on this app and permission to create one.
+      itemKind === 'app' && itemDetails.actions?.edit && hasCreatePermissionForAppType(appType)
+        ? {
+            id: 'export',
+            label: `Export ${appTypeToDisplayNameMapping[appType]}`,
+            icon: <FileUp size={MENU_ICON_SIZE} />,
+            onSelect: handleAppActionClick('export'),
+          }
+        : null,
       {
         id: 'delete',
         label: `Delete ${appTypeToDisplayNameMapping[appType]}`,

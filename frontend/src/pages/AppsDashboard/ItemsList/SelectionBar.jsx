@@ -4,7 +4,7 @@ import { FolderInput, FolderOutput, Pin, Trash } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { usePinResources } from '@/_services/hooks/appsServiceHooks';
 import { useAppsStore } from '@/_stores/appsStore';
-import { getIdFromRowId } from '@/pages/AppsDashboard/items';
+import { getIdFromRowId, getItemNoun } from '@/pages/AppsDashboard/items';
 import { Button } from '@/components/ui/Button/Button';
 import { Separator } from '@/components/ui/Rocket/Separator/Separator';
 import DropdownMenu from '@/components/ui/Rocket/DropdownMenu';
@@ -48,10 +48,11 @@ export default function SelectionBar({ kind, selectedRowIds, pageState, onClear,
   const { isBranchLocked } = useIsWorkspaceBranchLocked();
 
   const selectedRowCount = selectedRowIds.length;
+  const noun = getItemNoun(kind, appType);
   const label =
     pageState === 'all'
-      ? `All ${pluralize(selectedRowCount, kind)} on this page selected`
-      : `${pluralize(selectedRowCount, kind)} selected`;
+      ? `All ${pluralize(selectedRowCount, noun)} on this page selected`
+      : `${pluralize(selectedRowCount, noun)} selected`;
 
   // A selection holds one kind, which the endpoint requires per call.
   const handlePin = () =>

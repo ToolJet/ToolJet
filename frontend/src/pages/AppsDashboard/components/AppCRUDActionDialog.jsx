@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { capitalize, cloneDeep, isEmpty, sample } from 'lodash';
 import { toast } from 'react-hot-toast';
-import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { CircleAlert, Trash } from 'lucide-react';
 import config from 'config';
@@ -30,9 +29,7 @@ import CreateAppModeChoice from '@ee/modules/CodeMode/modules/AiBuilder/componen
 
 import Collapsible from './Collapsible';
 import ActionDialog from './ActionDialog';
-import { appTypeToDisplayNameMapping } from '../helper';
-
-const MAX_APP_NAME_LENGTH = 100;
+import { appTypeToDisplayNameMapping, MAX_APP_NAME_LENGTH } from '../helper';
 
 // `defaultAppType` is the page's app type, used when the dialog's app doesn't carry its own.
 export default function AppCRUDActionDialog({ open, defaultAppType, limits }) {
@@ -139,10 +136,14 @@ export default function AppCRUDActionDialog({ open, defaultAppType, limits }) {
         deleteApp({ appId: appDetails?.id, appType }, { onSuccess: handleResetState });
         break;
       case 'duplicate': {
-        if (!limits?.canAddUnlimited && (limits?.current ?? 0) >= (limits?.total ?? 0)) {
+        // Previously, the limit check was applied to all app types which seemed like a bug.
+        // As workflow does not have duplicate action and module does not have a limit API, so the check should be only applicable to front-end apps.
+        // TODO: Check with Shah, appType !== 'workflow' might need to be removed now as branching is applicable to all app types
+        if (appType === 'front-end' && !limits?.canAddUnlimited && (limits?.current ?? 0) >= (limits?.total ?? 0)) {
           toast.error('You have reached your maximum limit for apps. Upgrade your plan for more.');
           return;
         }
+
         cloneApp(
           {
             body: {
@@ -160,6 +161,14 @@ export default function AppCRUDActionDialog({ open, defaultAppType, limits }) {
       case 'import':
       case 'import-anyway': {
         const { fileContent, fileName, dependentPlugins, dependentPluginsDetail } = appDetails;
+
+        // TODO: Check with Shah, appType !== 'workflow' might need to be removed now as branching is applicable to all app types
+        if (currentBranch && appType !== 'workflow' && !branchActions.checkBranchExistsOnRemote(currentBranch.name)) {
+          toast.error(
+            'Branch does not exist in git. Delete this branch and create a new one to continue to make changes.'
+          );
+          return;
+        }
 
         let installedPluginsInfo = [];
 
@@ -205,6 +214,13 @@ export default function AppCRUDActionDialog({ open, defaultAppType, limits }) {
           const importResourceResponse = await importResource({ body: requestBody, appType });
 
           toast.success(`${appTypeDisplayName} imported successfully.`);
+
+          if (importResourceResponse.imports.app?.[0]?.codeMissing) {
+            toast.error(
+              "This file doesn't include the app's code: it was exported before exports carried it. Export the app again from the original and import the new file.",
+              { duration: 10000, style: { maxWidth: '425px' } }
+            );
+          }
 
           if (!isEmpty(importResourceResponse.imports.app)) {
             navigate(`/${getWorkspaceId()}/apps/${importResourceResponse.imports.app[0].id}`, {
@@ -252,6 +268,15 @@ export default function AppCRUDActionDialog({ open, defaultAppType, limits }) {
       }
       case 'create-from-template': {
         const { id } = appDetails;
+
+        // TODO: Check with Shah, appType !== 'workflow' might need to be removed now as branching is applicable to all app types
+        if (currentBranch && appType !== 'workflow' && !branchActions.checkBranchExistsOnRemote(currentBranch.name)) {
+          toast.error(
+            'Branch does not exist in git. Delete this branch and create a new one to continue to make changes.'
+          );
+          return;
+        }
+
         const dependentPlugins = templateDependentPlugins?.plugins_to_be_installed ?? [];
 
         deployTemplateApp(
