@@ -18,6 +18,7 @@ import { User as UserEntity } from '@entities/user.entity';
 import { FEATURE_KEY } from './constants';
 import { FeatureAbilityGuard } from './ability/guard';
 import { AppUsageAnalyticsService } from './service';
+import { WorkflowRunsAnalyticsService } from './workflow-runs.service';
 import {
   ActiveUsersSeriesResponseDto,
   AnalyticsRangeQueryDto,
@@ -26,6 +27,11 @@ import {
   AppSummaryResponseDto,
   AppUsersQueryDto,
   AppUsersResponseDto,
+  RunSeriesResponseDto,
+  WorkflowSummaryResponseDto,
+  WorkflowsListQueryDto,
+  WorkflowsListResponseDto,
+  WorkflowsSummaryResponseDto,
   WorkspaceAppsQueryDto,
   WorkspaceAppsResponseDto,
   WorkspaceSummaryResponseDto,
@@ -36,7 +42,10 @@ import {
 @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
 @UseInterceptors(ClassSerializerInterceptor)
 export class AppUsageAnalyticsController {
-  constructor(protected readonly analyticsService: AppUsageAnalyticsService) {}
+  constructor(
+    protected readonly analyticsService: AppUsageAnalyticsService,
+    protected readonly workflowRunsService: WorkflowRunsAnalyticsService
+  ) {}
 
   @Get('status')
   @InitFeature(FEATURE_KEY.GET_STATUS)
@@ -116,6 +125,65 @@ export class AppUsageAnalyticsController {
     return plainToInstance(
       AppUsersResponseDto,
       await this.analyticsService.getAppUsers(user.organizationId, appId, query)
+    );
+  }
+
+  @Get('workflows/summary')
+  @InitFeature(FEATURE_KEY.GET_WORKFLOWS_SUMMARY)
+  async getWorkflowsSummary(
+    @User() user: UserEntity,
+    @Query() query: AnalyticsRangeQueryDto
+  ): Promise<WorkflowsSummaryResponseDto> {
+    return plainToInstance(
+      WorkflowsSummaryResponseDto,
+      await this.workflowRunsService.getSummary(user.organizationId, query)
+    );
+  }
+
+  @Get('workflows/runs')
+  @InitFeature(FEATURE_KEY.GET_WORKFLOWS_RUNS)
+  async getWorkflowsRuns(
+    @User() user: UserEntity,
+    @Query() query: AnalyticsSeriesQueryDto
+  ): Promise<RunSeriesResponseDto> {
+    return plainToInstance(RunSeriesResponseDto, await this.workflowRunsService.getRuns(user.organizationId, query));
+  }
+
+  @Get('workflows/list')
+  @InitFeature(FEATURE_KEY.GET_WORKFLOWS_LIST)
+  async getWorkflowsList(
+    @User() user: UserEntity,
+    @Query() query: WorkflowsListQueryDto
+  ): Promise<WorkflowsListResponseDto> {
+    return plainToInstance(
+      WorkflowsListResponseDto,
+      await this.workflowRunsService.getWorkflows(user.organizationId, query)
+    );
+  }
+
+  @Get('workflows/:workflowId/summary')
+  @InitFeature(FEATURE_KEY.GET_WORKFLOW_SUMMARY)
+  async getWorkflowSummary(
+    @User() user: UserEntity,
+    @Param('workflowId', ParseUUIDPipe) workflowId: string,
+    @Query() query: AnalyticsRangeQueryDto
+  ): Promise<WorkflowSummaryResponseDto> {
+    return plainToInstance(
+      WorkflowSummaryResponseDto,
+      await this.workflowRunsService.getWorkflowSummary(user.organizationId, workflowId, query)
+    );
+  }
+
+  @Get('workflows/:workflowId/runs')
+  @InitFeature(FEATURE_KEY.GET_WORKFLOW_RUNS)
+  async getWorkflowRuns(
+    @User() user: UserEntity,
+    @Param('workflowId', ParseUUIDPipe) workflowId: string,
+    @Query() query: AnalyticsSeriesQueryDto
+  ): Promise<RunSeriesResponseDto> {
+    return plainToInstance(
+      RunSeriesResponseDto,
+      await this.workflowRunsService.getWorkflowRuns(user.organizationId, workflowId, query)
     );
   }
 }
