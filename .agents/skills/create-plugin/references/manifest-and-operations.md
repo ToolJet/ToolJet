@@ -100,7 +100,7 @@ holding its parameters. Only the selected group renders. Template: `v1/api-opera
   }
   ```
 
-  Single-line values: `height: "36px"`. JSON bodies: `"150px"`. SQL: `"250px"`.
+  Single-line values: `height: "36px"`. JSON bodies and SQL: `"150px"`; SQL also needs `"editorType": "multiline"` and `"mode": "sql"`.
 
 - Pagination: `page` and `page_size` codehinters with the default in the `placeholder`.
 

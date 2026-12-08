@@ -572,10 +572,19 @@ describe('SvgImage widget: dynamic height', () => {
     expect(imageNode).toHaveClass('svg-image-widget', 'svg-image-widget--dynamic');
     expect(root(container)).toHaveStyle({ height: 'auto' });
 
-    await widget.session.store.act((state) => state.clearTemporaryLayouts());
+    // The mount reflow lands on its own animation frame, and what it writes depends on whether that
+    // frame ran before or after the element was tagged above (layout height or measured height). Wait
+    // for it to land, whatever it wrote, so it can't race the assertion below. Clearing temporary
+    // layouts and asserting the mount height instead passed only when that frame ran after the clear.
+    await waitFor(() => expect(tempLayout()?.height).toBeDefined());
+
+    // The new vector renders taller. Only a height the widget measures and reports after the data
+    // change can reach the shared layout, so this proves the data change itself triggers the reflow.
+    const GROWN_HEIGHT = OFFSET_HEIGHT + 32;
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get: () => GROWN_HEIGHT });
     await setProperty('data', CIRCLE_SVG);
     await waitFor(() => expect(shapes(container, 'circle')).toHaveLength(1));
-    await waitFor(() => expect(tempLayout()?.height).toBe(OFFSET_HEIGHT));
+    await waitFor(() => expect(tempLayout()?.height).toBe(GROWN_HEIGHT));
   });
 
   test('[SvgImage-DYN-002] Dynamic height only applies in view mode, never on the editor canvas', async () => {
