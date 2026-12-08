@@ -143,3 +143,21 @@ it('blocks creation when the authorized source becomes unavailable before confir
   expect(requests).toEqual([]);
   expect(screen.getByRole('button', { name: 'Create query' })).toBeDisabled();
 });
+
+const GIT_SYNC_WARNING = "Library queries aren't synced with GitSync yet.";
+it('warns that library queries are not synced once Query library is chosen in a GitSync workspace', async () => {
+  useStore.setState({ isGitSyncConfigured: true });
+  render(<DataSourcePicker darkMode={false} />);
+  expect(screen.queryByText(GIT_SYNC_WARNING)).toBeNull();
+  await userEvent.click(document.querySelector('[data-cy="library-add-query-card"]'));
+  expect(await screen.findByText(GIT_SYNC_WARNING)).toBeInTheDocument();
+  await userEvent.click(await screen.findByText('Select a query'));
+  await userEvent.click(await screen.findByRole('option', { name: 'Customer lookup' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Create query' }));
+  await waitFor(() => expect(requests).toHaveLength(1));
+});
+it('shows no GitSync warning in a workspace without GitSync', async () => {
+  await open();
+  await screen.findByText('Select a query');
+  expect(screen.queryByText(GIT_SYNC_WARNING)).toBeNull();
+});
