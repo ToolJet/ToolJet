@@ -1,0 +1,48 @@
+# action-confirmations module
+
+Holds back admin and credential actions made from a browser login until the user confirms them with their password in
+ToolJet's confirm window. App code (RunJS, `{{ }}`) runs inside the browser login, so without this it could make such
+changes as the user. A plain NestJS module, the same in every edition (no `SubModule`, no EE override).
+
+## Flow
+
+1. `ActionConfirmationInterceptor` (global, after `PatScopeInterceptor`) sees a request listed in `CONFIRMED_ACTIONS`
+   from a login that `needsConfirmation`. Without an approved confirmation it stores one and answers 428 with
+   `reason: action_confirmation_required` and `confirmationId` (passed through by `AllExceptionsFilter`).
+2. The frontend (`frontend/src/_helpers/actionConfirmation.ts`, a `window.fetch` wrapper) shows a dialog; its button
+   opens `GET /api/action-confirmations/:id/page` in a popup.
+3. The page is served only to a window load (`isOwnWindowLoad`: navigate + document) and carries a new one-time key.
+   COOP `same-origin` cuts the opener off; CSP allows only its own nonce script and no framing.
+4. `POST /api/action-confirmations/:id/approve` with the password and the key approves it. No login cookie is used.
+5. The frontend polls `GET /api/action-confirmations/:id` and sends the request again with the
+   `tj-action-confirmation` header. `consume` lets it through once.
+
+## Key files
+
+| File | Role |
+|---|---|
+| `constants.ts` | `CONFIRMED_ACTIONS` (module → `'all-writes'` or features), action names for the window |
+| `interceptor.ts` | `needsConfirmation` (who is asked), the 428 |
+| `request-binding.ts` | `requestHash`, `actionDetails` (fields shown, secret-looking ones hidden) |
+| `service.ts` | raw SQL on `action_confirmations`: create, `openWindow`, `approve`, `consume`, `status` |
+| `controller.ts`, `page.ts` | the confirm window and its headers |
+
+## Invariants & gotchas
+
+- Asked: browser logins and embedded-app sessions (`patScope: app`). Not asked: workspace PATs and MCP OAuth
+  delegations; no app code runs there, and making a PAT or approving a CLI login is itself confirmed.
+- A confirmation is bound to user, session and `requestHash` (method, URL with query, workspace, body). Anything else
+  gets a new 428. Multipart files aren't parsed when the interceptor runs, so an upload binds only its other fields.
+- The password alone never approves: the window key is handed out only to a window load, which page scripts can't make.
+  Opening the window again replaces the key. Five wrong passwords end the confirmation. Rows expire after 5 minutes
+  and are deleted an hour later.
+- SSO users get a random password at sign-up, so they can't confirm here yet.
+- e2e tests: `initTestApp` turns the confirmation off unless `{ actionConfirmations: true }`
+  (`test/helpers/setup.ts`), so specs of the listed routes test the routes themselves.
+- Adding a route to a listed module (or a feature to the list) asks for the password there too; update the UI if it
+  sends many such requests in a row.
+
+## Related modules
+
+- `personal-access-tokens` — the same session kinds (`isPATLogin`, `patScope`); see its AGENTS.md.
+- `app/filters/all-exceptions-filter.ts` — passes `confirmationId` through.

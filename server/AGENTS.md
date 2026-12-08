@@ -105,6 +105,7 @@ Widget configs live in the shared `packages/widget-definitions` package and are 
 
 - Parameterized queries only. Never concatenate user input into SQL.
 - Only ToolJet's own pages may use the login cookie. `login-cookie-origin.helper.ts` strips it from other origins' requests and WebSocket handshakes (via `LoginCookieWsAdapter`), so new routes and gateways get the check without extra code. Don't read the login token from anywhere the browser sends on its own (a query string, another cookie).
+- Admin and credential actions from a browser login need the user's password, given in ToolJet's confirm window: `src/modules/action-confirmations/` (list in its `constants.ts`). A new risky route belongs on that list. Tokens (PAT, MCP) aren't asked.
 
 ### Language
 

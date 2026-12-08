@@ -1,5 +1,6 @@
 // Must stay the first import: a sandboxed viewer page has no storage until this installs stand-ins.
 import '@/_helpers/sandboxedDocument';
+import { installActionConfirmation } from '@/_helpers/actionConfirmation';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 
@@ -19,6 +20,9 @@ import { captureMcpOAuthBootstrap } from './McpOAuth/bootstrap';
 // OAuth bootstrap fragments are credentials. Remove them before config,
 // analytics, error reporting, or the router can capture the page URL.
 captureMcpOAuthBootstrap();
+
+// Admin and credential actions the server holds back for a password confirmation: ask, then send them again.
+installActionConfirmation();
 
 // When on a custom domain, use relative API path so requests go through the
 // Cloudflare Worker proxy, making cookies first-party (fixes incognito sign-in).

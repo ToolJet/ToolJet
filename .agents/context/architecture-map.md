@@ -111,6 +111,7 @@ Nest schedules and BullMQ share Redis configuration from `AppModuleLoader`. Work
 
 - JWT session: `server/src/modules/session/`, cookie `tj_auth_token`.
 - Login cookie origin check: requests and WebSocket handshakes that don't come from ToolJet's own page or an allowed (CORS) origin lose the login cookies and are handled as signed out, never rejected (`server/src/helpers/login-cookie-origin.helper.ts`; `Sec-Fetch-Site` and `Origin` are trusted, `Referer` only for `same-site`).
+- Action confirmation: admin and credential actions from a browser login or an embedded-app session get 428 until the user approves them with their password in a confirm popup that its opener can't script; the same request is then sent again with `tj-action-confirmation` and goes through once (`server/src/modules/action-confirmations/`, `frontend/src/_helpers/actionConfirmation.ts`). PAT and MCP OAuth requests aren't asked.
 - Viewer isolation: the server decides per page load whether a public app's page is sandboxed; only a live session of an active member of the app's workspace gets the normal page, and anything unconfirmed is sandboxed. In development the frontend dev server asks `/api/viewer-isolation`, opt-in via `TOOLJET_DEV_SANDBOXED_VIEWER=true`.
 - Feature authorization: module/feature metadata plus CASL in `server/src/modules/app/ability-factory.ts` and `guards/ability.guard.ts`.
 - Resource validation: App, Version, Data Source, workspace, public/private, and feature/license guards close to each controller.
