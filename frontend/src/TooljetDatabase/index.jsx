@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import TooljetDatabasePage from './TooljetDatabasePage';
 import { usePostgrestQueryBuilder } from './usePostgrestQueryBuilder';
 import { authenticationService } from '../_services/authentication.service';
@@ -67,56 +67,42 @@ const TooljetDatabase = () => {
     return columnConfig[property];
   };
 
-  const value = useMemo(
-    () => ({
-      canEditTjdb,
-      canEditSchema,
-      searchParam,
-      setSearchParam,
-      organizationId,
-      setOrganizationId,
-      tables,
-      setTables,
-      tablesLoaded,
-      setTablesLoaded,
-      columns,
-      setColumns,
-      selectedTable,
-      setSelectedTable,
-      selectedTableData,
-      setSelectedTableData,
-      totalRecords,
-      setTotalRecords,
-      handleBuildFilterQuery,
-      handleBuildSortQuery,
-      buildPaginationQuery,
-      resetSortQuery,
-      resetFilterQuery,
-      resetAll,
-      handleRefetchQuery,
-      loadingState,
-      setLoadingState,
-      foreignKeys,
-      setForeignKeys,
-      configurations,
-      setConfigurations,
-      getConfigurationProperty,
-    }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [
-      searchParam,
-      organizationId,
-      tables,
-      tablesLoaded,
-      columns,
-      selectedTable,
-      selectedTableData,
-      totalRecords,
-      foreignKeys,
-      configurations,
-      canEditSchema,
-    ]
-  );
+  // Not memoized: the value carries closures that are new every render, and a dependency list that
+  // leaves a field out hands consumers a stale copy of it.
+  const value = {
+    canEditTjdb,
+    canEditSchema,
+    searchParam,
+    setSearchParam,
+    organizationId,
+    setOrganizationId,
+    tables,
+    setTables,
+    tablesLoaded,
+    setTablesLoaded,
+    columns,
+    setColumns,
+    selectedTable,
+    setSelectedTable,
+    selectedTableData,
+    setSelectedTableData,
+    totalRecords,
+    setTotalRecords,
+    handleBuildFilterQuery,
+    handleBuildSortQuery,
+    buildPaginationQuery,
+    resetSortQuery,
+    resetFilterQuery,
+    resetAll,
+    handleRefetchQuery,
+    loadingState,
+    setLoadingState,
+    foreignKeys,
+    setForeignKeys,
+    configurations,
+    setConfigurations,
+    getConfigurationProperty,
+  };
 
   useEffect(() => {
     setEnableCollapsibleSidebar(true);

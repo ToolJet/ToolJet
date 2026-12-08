@@ -34,6 +34,7 @@ import { skipAppEditingVersionHydration } from './subscribers/apps.subscriber';
 import { AppAuthGuard } from './guards/app-auth.guard';
 import { ValidAppGuard } from './guards/valid-app.guard';
 import { ValidatePublicAppGuard } from './guards/validate-public-app.guard';
+import { PublicAppViewer, PublicAppViewerGuard } from '@modules/apps/guards/public-app-viewer.guard';
 import { PrivateAppAuthGuard } from './guards/private-app-auth.guard';
 import { MenuAppsViewerGuard } from './guards/menu-apps-viewer.guard';
 import { IAppsController } from './interfaces/IController';
@@ -119,10 +120,15 @@ export class AppsController implements IAppsController {
   }
 
   @InitFeature(FEATURE_KEY.VALIDATE_RELEASED_APP_ACCESS)
-  @UseGuards(AppAuthGuard, ValidatePublicAppGuard, FeatureAbilityGuard)
+  @UseGuards(AppAuthGuard, ValidatePublicAppGuard, FeatureAbilityGuard, PublicAppViewerGuard)
   @Get('validate-released-app-access/:slug')
-  validateReleasedAppAccess(@Ability() ability: AppAbility, @App() app: AppEntity, @User() user: UserEntity) {
-    return this.appsService.validateReleasedApp(ability, app, user);
+  validateReleasedAppAccess(
+    @Ability() ability: AppAbility,
+    @App() app: AppEntity,
+    @User() user: UserEntity,
+    @PublicAppViewer() publicAppViewer?: UserEntity
+  ) {
+    return this.appsService.validateReleasedApp(ability, app, user, publicAppViewer);
   }
 
   @InitFeature(FEATURE_KEY.UPDATE)
