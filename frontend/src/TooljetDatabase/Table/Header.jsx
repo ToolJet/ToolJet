@@ -33,7 +33,7 @@ const Header = ({
   const [isBulkUploading, setIsBulkUploading] = useState(false);
   const [errors, setErrors] = useState({ client: [], server: [] });
   const [uploadResult, setUploadResult] = useState(null);
-  const { selectedTable, organizationId, handleRefetchQuery } = useTooljetDatabaseContext();
+  const { selectedTable, organizationId, handleRefetchQuery, canEditTjdb } = useTooljetDatabaseContext();
   const { queryFilters, sortFilters } = useTjdbStore(
     (state) => ({ queryFilters: selectView(state).queryFilters, sortFilters: selectView(state).sortFilters }),
     shallow
@@ -136,6 +136,7 @@ const Header = ({
             onBulkUpload={() => setIsBulkUploadDrawerOpen(true)}
             onSeedData={() => setIsSeedDataDrawerOpen(true)}
             hideSeedDataOption={isSqlModeDisabled()}
+            disabled={!canEditTjdb}
           />
         }
       />
