@@ -1,6 +1,7 @@
 import {
   approvedCommitNote,
   changedInGitNote,
+  providerName,
   pullRequestAction,
   requestTerms,
   statusErrorNote,
@@ -142,6 +143,12 @@ describe('what the git provider calls a pull request', () => {
   it('is a pull request on GitHub, or while the provider is unknown', () => {
     expect(requestTerms({ git_https: { is_enabled: true } })).toMatchObject({ noun: 'pull request', short: 'PR' });
     expect(requestTerms(undefined).ref(7)).toBe('PR #7');
+  });
+
+  it('names the active provider, including Bitbucket', () => {
+    expect(providerName({ git_bitbucket: { is_enabled: true }, git_https: { is_enabled: false } })).toBe('Bitbucket');
+    expect(providerName({ git_lab: { is_enabled: true } })).toBe('GitLab');
+    expect(providerName(undefined)).toBe('GitHub');
   });
 
   it('names the branch menu button for it', () => {
