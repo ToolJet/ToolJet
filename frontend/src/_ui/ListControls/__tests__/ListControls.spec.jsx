@@ -1,7 +1,9 @@
 import React from 'react';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { AppliedFilters, FilterMenu, SortMenu } from '..';
+import { AppliedFilters } from '../AppliedFilters';
+import { FilterMenu } from '../FilterMenu';
+import { SortMenu } from '../SortMenu';
 
 const OPTIONS = [
   { value: 'red', label: 'Red' },

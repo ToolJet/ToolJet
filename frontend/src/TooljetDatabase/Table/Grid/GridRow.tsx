@@ -157,14 +157,13 @@ function GridRowComponent({
               ))
             )}
             {status === 'saving' && (
-              // The ring's bottom edge is the track. --interactive-focus-outline is the same blue as accent-strong, so a
-              // segment of that blue would vanish on it: a lighter tint of it (half-way to --text-on-solid, white in both
-              // themes) runs along it. A tint of the token, not --border-accent-weak, which is 40% alpha in dark mode.
+              // Inside the 2px focus ring with a 2px gap (inset-x-1, bottom-1), never on it: the ring is the same blue as
+              // the segment, so a bar on the ring's edge cannot be told apart from it. A neutral track keeps it legible.
               <span
                 aria-hidden
-                className="tw-pointer-events-none tw-absolute tw-inset-x-0 tw-bottom-0 tw-z-[1] tw-h-0.5 tw-overflow-hidden tw-bg-interactive-focus-outline"
+                className="tw-pointer-events-none tw-absolute tw-inset-x-1 tw-bottom-1 tw-z-[1] tw-h-0.5 tw-overflow-hidden tw-rounded-full tw-bg-border-weak"
               >
-                <span className="tjdb-grid-refetch-bar tw-absolute tw-inset-y-0 tw-left-0 tw-w-[55%] tw-bg-[color-mix(in_srgb,var(--background-accent-strong)_50%,var(--text-on-solid))]" />
+                <span className="tjdb-grid-refetch-bar tw-absolute tw-inset-y-0 tw-left-0 tw-w-[55%] tw-rounded-full tw-bg-background-accent-strong" />
               </span>
             )}
           </div>

@@ -1,6 +1,7 @@
 import React, { forwardRef, type ButtonHTMLAttributes, type KeyboardEvent } from 'react';
 
-import { Button, Input } from '@/components/ui/Rocket';
+import { Button } from '@/components/ui/Rocket/Button/Button';
+import { Input } from '@/components/ui/Rocket/Input/Input';
 import Tooltip from '@/components/ui/Rocket/Tooltip';
 import type { MenuSearch } from './useMenuSearch';
 

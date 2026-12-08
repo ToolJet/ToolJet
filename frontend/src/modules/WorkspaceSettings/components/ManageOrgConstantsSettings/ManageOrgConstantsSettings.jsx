@@ -2,7 +2,7 @@ import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useStat
 import { capitalize } from 'lodash';
 import { toast } from 'react-hot-toast';
 import { KeyRound, Lock } from 'lucide-react';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/Rocket';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/Rocket/Tabs/Tabs';
 import { appEnvironmentService } from '@/_services/app_environment.service';
 import { orgConstantsV2Service } from '@/_services/organization_constants_v2.service';
 import { authenticationService } from '@/_services/authentication.service';
@@ -24,7 +24,7 @@ import { useConstantsListStore } from './store/constantsListStore';
 
 const ENVIRONMENT_TOOLTIP = 'Choose which environment’s values the list shows.';
 
-const ConstantModal = lazy(() => import('./components/ConstantModal'));
+const ConstantModal = lazy(() => import('./components/ConstantModal/ConstantModal'));
 
 // The list API rejects a longer `search`.
 const MAX_SEARCH_LENGTH = 50;

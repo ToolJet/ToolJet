@@ -1,7 +1,7 @@
 // ponytail: ported from the apps dashboard; dedupe once that lands on main
 import React, { useState } from 'react';
 import { Pin, PinOff, Trash } from 'lucide-react';
-import { Button } from '@/components/ui/Rocket';
+import { Button } from '@/components/ui/Rocket/Button/Button';
 import { Separator } from '@/components/ui/Rocket/Separator/Separator';
 import Tooltip from '@/components/ui/Rocket/Tooltip';
 import { ENV_CONSTANT_TOOLTIP, ENV_CONSTANT_TOOLTIP_CLASSES } from '../helpers/constants';

@@ -2,7 +2,10 @@
 import React, { useId, useState } from 'react';
 import { Info, LockKeyhole, Trash } from 'lucide-react';
 import * as PopoverPrimitive from '@radix-ui/react-popover';
-import { Button, FieldError, Popover, PopoverContent, PopoverTrigger, Textarea } from '@/components/ui/Rocket';
+import { Button } from '@/components/ui/Rocket/Button/Button';
+import { FieldError } from '@/components/ui/Rocket/Field/Field';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/Rocket/Popover/Popover';
+import { Textarea } from '@/components/ui/Rocket/Textarea/Textarea';
 import { cn } from '@/lib/utils';
 import { SECRET_MASK } from '../../helpers/constants';
 import type { FormRow } from './useConstantForm';

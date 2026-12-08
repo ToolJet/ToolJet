@@ -1,4 +1,4 @@
-// The page reads `loadingState` through a context value built in TooljetDatabase/index.jsx. Whatever else
+// The page reads `rowsLoading` through a context value built in TooljetDatabase/index.jsx. Whatever else
 // changes while a read is in flight (here: the schema state), a consumer must see the flag's latest value
 // once the read ends, failed or not. A value that kept a stale flag left the table on its skeleton forever.
 import '@/test/setupMsw';
@@ -16,18 +16,20 @@ jest.mock('@/TooljetDatabase/TooljetDatabasePage', () => {
   const ReactModule = jest.requireActual('react');
   const { TooljetDatabaseContext: Context } = jest.requireActual('@/TooljetDatabase/context');
   const Probe = () => {
-    const { loadingState, selectedTable, setSelectedTable, handleRefetchQuery, setConfigurations } =
+    const { rowsLoading, selectedTable, setSelectedTable, handleRefetchQuery, setConfigurations } =
       ReactModule.useContext(Context);
     ReactModule.useEffect(() => {
       setSelectedTable({ id: 'table-1', table_name: 'orders' });
     }, []);
     ReactModule.useEffect(() => {
       if (!selectedTable?.id) return;
+      // The real table page points the rows view at the open table; the read waits for it.
+      jest.requireActual('@/TooljetDatabase/_stores/tjdbStore').useTjdbStore.getState().actions.openTableView(selectedTable.id);
       handleRefetchQuery();
       // A schema-state change while the row read is in flight, as a real table open causes.
       setConfigurations({});
     }, [selectedTable?.id]);
-    return ReactModule.createElement('div', { 'data-cy': 'probe' }, `loading:${String(loadingState)}`);
+    return ReactModule.createElement('div', { 'data-cy': 'probe' }, `loading:${String(rowsLoading)}`);
   };
   return { __esModule: true, default: Probe };
 });
@@ -40,6 +42,9 @@ describe('TJDB | loading flag seen through the page context', () => {
     server.use(
       http.get('*/white-labelling', () => HttpResponse.json({})),
       http.get('*/app-environments', () => HttpResponse.json({ environments: [] })),
+      http.get('*/tooljet-db/organizations/:org/table/:tableId/migrations', () =>
+        HttpResponse.json({ result: { migrations: [], environments: [] } })
+      ),
       http.get('*/tooljet-db/proxy/:tableId', async () => {
         await delay(60);
         return HttpResponse.json({ statusCode: 500, message: 'read failed' }, { status: 500 });

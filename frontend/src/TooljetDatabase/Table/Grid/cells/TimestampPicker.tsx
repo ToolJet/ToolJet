@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { cn } from '@/lib/utils';
 import { Separator } from '@/components/ui/Rocket/Separator/Separator';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/Rocket/ToggleGroup/ToggleGroup';
-import { DatePickerCalendar } from '@/components/ui/Rocket/DateTimePicker';
+import { DatePickerCalendar } from '@/components/ui/Rocket/DateTimePicker/DatePickerCalendar';
 import { setTimeParts, to12h, to24h, type Period } from '@/components/ui/Rocket/DateTimePicker/dateUtils';
 
 const MIN_DATE = new Date(1800, 0, 1);
