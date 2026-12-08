@@ -14,6 +14,16 @@ export const CONFIRMATION_HEADER = 'tj-action-confirmation';
 /** How long a confirmation may wait for approval and then for the action to be sent again. */
 export const CONFIRMATION_TTL_MINUTES = 5;
 
+/**
+ * The confirmed window: after a confirmed action, the ToolJet page that asked may skip the password for this long. The
+ * grant is a secret the server gives that page once; the frontend keeps it only in memory, and only on settings
+ * pages, where no app code runs.
+ */
+export const GRANT_HEADER = 'tj-action-confirmation-grant';
+/** Sent with the confirmed request to ask for a grant. */
+export const WANT_GRANT_HEADER = 'tj-action-confirmation-want-grant';
+export const GRANT_TTL_MINUTES = 15;
+
 /** Wrong passwords a confirmation accepts before it can no longer be approved. */
 export const MAX_FAILED_ATTEMPTS = 5;
 

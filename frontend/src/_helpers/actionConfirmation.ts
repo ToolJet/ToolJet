@@ -7,10 +7,19 @@
  * the caller gets the 428.
  *
  * The confirm window shuts out the page that opened it, so this page learns the result by asking the server.
+ *
+ * Confirmed window: on settings pages, the confirmed request also asks for a grant, which lets this tab skip the
+ * password for the next 15 minutes. The grant lives only in this module's memory, never in storage, and is dropped as
+ * soon as the tab leaves the settings pages (an app, the editor, anything else), because app code runs there. A reload
+ * drops it too.
  */
 import config from 'config';
 
 export const CONFIRMATION_HEADER = 'tj-action-confirmation';
+export const GRANT_HEADER = 'tj-action-confirmation-grant';
+const WANT_GRANT_HEADER = 'tj-action-confirmation-want-grant';
+/** As the server's GRANT_TTL_MINUTES; the server decides, this only stops sending a grant it has ended. */
+const GRANT_TTL_MS = 15 * 60 * 1000;
 const CONFIRMATION_REQUIRED = 'action_confirmation_required';
 const POLL_INTERVAL_MS = 1000;
 const GIVE_UP_AFTER_MS = 5 * 60 * 1000;
@@ -18,6 +27,51 @@ const GIVE_UP_AFTER_MS = 5 * 60 * 1000;
 type ConfirmationStatus = 'pending' | 'approved' | 'used' | 'expired';
 
 let realFetch: typeof window.fetch | undefined;
+
+let grant: { secret: string; expiresAt: number } | undefined;
+
+/** Pages where no app code runs: instance, workspace and profile settings, data sources, constants. */
+const TOP_LEVEL_SETTINGS = new Set(['settings', 'profile-settings', 'workspace-settings', 'cli']);
+const WORKSPACE_SETTINGS = new Set([
+  'settings',
+  'workspace-settings',
+  'data-sources',
+  'workspace-constants',
+  'profile-settings',
+]);
+const APP_CODE_PAGES = new Set(['apps', 'applications', 'embed-apps', 'workflows', 'modules']);
+
+export function isSettingsPage(pathname: string = window.location.pathname): boolean {
+  const publicConfig = (window as Window & { public_config?: { SUB_PATH?: string } }).public_config;
+  const subPath = String(publicConfig?.SUB_PATH ?? '').replace(/\/+$/, '');
+  const path = subPath && pathname.startsWith(subPath) ? pathname.slice(subPath.length) : pathname;
+  const [first, second] = path.split('/').filter(Boolean);
+  if (APP_CODE_PAGES.has(first) || APP_CODE_PAGES.has(second)) return false;
+  return TOP_LEVEL_SETTINGS.has(first) || WORKSPACE_SETTINGS.has(second);
+}
+
+/** The grant, if it may be used here and now. Leaving the settings pages drops it. */
+function liveGrant(): string | undefined {
+  if (grant && (Date.now() >= grant.expiresAt || !isSettingsPage())) grant = undefined;
+  return grant?.secret;
+}
+
+/** Drops the grant as soon as the tab moves off the settings pages, before any app code there can run. */
+function forgetGrantOffSettings(): void {
+  if (grant && !isSettingsPage()) grant = undefined;
+}
+
+function watchNavigation(): void {
+  for (const method of ['pushState', 'replaceState'] as const) {
+    const original = window.history[method];
+    window.history[method] = function (...args: Parameters<History['pushState']>) {
+      const result = original.apply(this, args);
+      forgetGrantOffSettings();
+      return result;
+    };
+  }
+  window.addEventListener('popstate', forgetGrantOffSettings);
+}
 
 /** One dialog at a time: actions that arrive while one is open wait their turn. */
 let queue: Promise<unknown> = Promise.resolve();
@@ -177,9 +231,9 @@ export function confirmAction(id: string, headers: Headers = new Headers()): Pro
   });
 }
 
-function withConfirmationHeader(headers: HeadersInit | undefined, id: string): Headers {
+function withHeaders(headers: HeadersInit | undefined, extra: Record<string, string>): Headers {
   const next = new Headers(headers ?? {});
-  next.set(CONFIRMATION_HEADER, id);
+  for (const [name, value] of Object.entries(extra)) next.set(name, value);
   return next;
 }
 
@@ -188,23 +242,52 @@ export function installActionConfirmation(): void {
   if (realFetch || typeof window === 'undefined' || typeof window.fetch !== 'function') return;
   const original = window.fetch.bind(window);
   realFetch = original;
+  watchNavigation();
 
   window.fetch = async function fetchWithConfirmation(input: RequestInfo | URL, init?: RequestInit) {
     // A Request's body can be read once; keep a copy to send again.
-    const retry = input instanceof Request ? input.clone() : undefined;
-    const response = await original(input, init);
-    const id = await readConfirmationId(response);
+    const template = input instanceof Request ? input.clone() : undefined;
+    const send = (extra: Record<string, string>) => {
+      if (!template) return original(input, { ...init, headers: withHeaders(init?.headers, extra) });
+      const copy = template.clone();
+      return original(new Request(copy, { headers: withHeaders(copy.headers, extra) }));
+    };
+
+    let response = await original(input, init);
+    let id = await readConfirmationId(response);
     if (!id) return response;
 
-    const asked = sessionHeaders(retry ? retry.headers : new Headers(init?.headers ?? {}));
+    const secret = liveGrant();
+    if (secret) {
+      const viaGrant = await send({ [GRANT_HEADER]: secret });
+      const heldAgain = await readConfirmationId(viaGrant);
+      if (!heldAgain) return viaGrant;
+      grant = undefined;
+      response = viaGrant;
+      id = heldAgain;
+    }
+
+    const confirmationId = id;
+    const asked = sessionHeaders(template ? template.headers : new Headers(init?.headers ?? {}));
     const turn = queue.then(
-      () => confirmAction(id, asked),
-      () => confirmAction(id, asked)
+      () => confirmAction(confirmationId, asked),
+      () => confirmAction(confirmationId, asked)
     );
     queue = turn;
     if (!(await turn)) return response;
 
-    if (retry) return original(new Request(retry, { headers: withConfirmationHeader(retry.headers, id) }));
-    return original(input, { ...init, headers: withConfirmationHeader(init?.headers, id) });
+    const onSettings = isSettingsPage();
+    const confirmed = await send({
+      [CONFIRMATION_HEADER]: confirmationId,
+      ...(onSettings ? { [WANT_GRANT_HEADER]: '1' } : {}),
+    });
+    const newGrant = confirmed.headers.get(GRANT_HEADER);
+    if (newGrant && onSettings && isSettingsPage()) grant = { secret: newGrant, expiresAt: Date.now() + GRANT_TTL_MS };
+    return confirmed;
   };
+}
+
+/** For tests: forget the grant. */
+export function resetActionConfirmationGrant(): void {
+  grant = undefined;
 }

@@ -29,9 +29,26 @@ describe('installActionConfirmation', () => {
         return json(200, { status: statuses.shift() ?? 'pending' });
       }
       const headers = new Headers(input instanceof Request ? input.headers : init?.headers);
-      return headers.get('tj-action-confirmation') === ID ? json(201, { ok: true }) : held();
+      network.sent.push(headers);
+      if (headers.get('tj-action-confirmation-grant')) {
+        return network.grantValid && headers.get('tj-action-confirmation-grant') === 'G1'
+          ? json(201, { ok: true })
+          : held();
+      }
+      if (headers.get('tj-action-confirmation') !== ID) return held();
+      const wantsGrant = headers.get('tj-action-confirmation-want-grant') === '1';
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 201,
+        headers: {
+          'Content-Type': 'application/json',
+          ...(wantsGrant ? { 'tj-action-confirmation-grant': 'G1' } : {}),
+        },
+      });
     });
     network.bodies = [];
+    network.sent = [];
+    network.grantValid = true;
+    window.history.replaceState({}, '', '/');
     network.statusHeaders = [];
     window.fetch = network;
     openSpy = jest.spyOn(window, 'open').mockReturnValue({});
@@ -131,5 +148,109 @@ describe('installActionConfirmation', () => {
     await flush();
     button('action-confirmation-review').click();
     expect(button('action-confirmation-dialog').textContent).toContain('Allow popups');
+  });
+
+  describe('confirmed window', () => {
+    /** Runs one held-back action through the dialog and the confirm window. */
+    const confirmOnce = async (url) => {
+      const pending = window.fetch(url, { method: 'POST', headers: { 'tj-workspace-id': 'w1' } });
+      await flush();
+      statuses = ['approved'];
+      button('action-confirmation-review').click();
+      await settle();
+      return pending;
+    };
+    /** Sends an action and reports whether it went through without the dialog. */
+    const sendWithoutDialog = async (url) => {
+      const pending = window.fetch(url, { method: 'POST', headers: { 'tj-workspace-id': 'w1' } });
+      await flush();
+      const dialog = !!button('action-confirmation-dialog');
+      if (dialog) button('action-confirmation-cancel').click();
+      return { dialog, response: await pending };
+    };
+
+    it('[ACTCONF-007] on a settings page, does not ask again for the next actions', async () => {
+      window.history.pushState({}, '', '/acme/workspace-settings/users');
+      expect((await confirmOnce('http://tj.test/api/organization-users')).status).toBe(201);
+      const next = await sendWithoutDialog('http://tj.test/api/organization-users/2/archive');
+      expect(next.dialog).toBe(false);
+      expect(next.response.status).toBe(201);
+      expect(network.sent[network.sent.length - 1].get('tj-action-confirmation-grant')).toBe('G1');
+    });
+
+    it('[ACTCONF-008] outside the settings pages, neither asks for nor keeps a window', async () => {
+      window.history.pushState({}, '', '/acme/apps/crm');
+      await confirmOnce('http://tj.test/api/organization-users');
+      expect(network.sent.some((h) => h.get('tj-action-confirmation-want-grant'))).toBe(false);
+      expect((await sendWithoutDialog('http://tj.test/api/organization-users')).dialog).toBe(true);
+    });
+
+    it('[ACTCONF-009] drops the window when the tab opens an app, even after coming back', async () => {
+      window.history.pushState({}, '', '/acme/data-sources');
+      await confirmOnce('http://tj.test/api/data-sources');
+      window.history.pushState({}, '', '/acme/apps/crm');
+      window.history.pushState({}, '', '/acme/data-sources');
+      expect((await sendWithoutDialog('http://tj.test/api/data-sources')).dialog).toBe(true);
+      expect(network.sent.some((h) => h.get('tj-action-confirmation-grant'))).toBe(false);
+    });
+
+    it('[ACTCONF-010] asks again when the server has ended the window', async () => {
+      window.history.pushState({}, '', '/acme/settings/smtp');
+      await confirmOnce('http://tj.test/api/smtp');
+      network.grantValid = false;
+      expect((await sendWithoutDialog('http://tj.test/api/smtp')).dialog).toBe(true);
+      // The ended grant is dropped: the next action doesn't try it again.
+      expect((await sendWithoutDialog('http://tj.test/api/smtp')).dialog).toBe(true);
+      expect(network.sent.filter((h) => h.get('tj-action-confirmation-grant'))).toHaveLength(1);
+    });
+
+    it('[ACTCONF-011] stops using the window after 15 minutes', async () => {
+      window.history.pushState({}, '', '/acme/workspace-constants');
+      await confirmOnce('http://tj.test/api/organization-constants');
+      await jest.advanceTimersByTimeAsync(15 * 60 * 1000);
+      expect((await sendWithoutDialog('http://tj.test/api/organization-constants')).dialog).toBe(true);
+      expect(network.sent.filter((h) => h.get('tj-action-confirmation-grant'))).toHaveLength(0);
+    });
+  });
+});
+
+describe('isSettingsPage', () => {
+  const { isSettingsPage } = jest.requireActual('@/_helpers/actionConfirmation');
+
+  it('[ACTCONF-012] counts settings, data sources and constants pages, and nothing where app code runs', () => {
+    for (const path of [
+      '/acme/settings/smtp',
+      '/acme/workspace-settings/personal-access-tokens',
+      '/acme/data-sources/123',
+      '/acme/workspace-constants',
+      '/acme/profile-settings',
+      '/settings/all-users',
+      '/profile-settings',
+      '/cli/activate',
+    ]) {
+      expect([path, isSettingsPage(path)]).toEqual([path, true]);
+    }
+    for (const path of [
+      '/acme/home',
+      '/acme/apps/crm',
+      '/acme/apps/settings',
+      '/settings/apps/crm',
+      '/applications/crm',
+      '/acme/workflows/settings',
+      '/embed-apps/x',
+      '/',
+    ]) {
+      expect([path, isSettingsPage(path)]).toEqual([path, false]);
+    }
+  });
+
+  it('[ACTCONF-013] reads the path below a sub-path install', () => {
+    window.public_config = { SUB_PATH: '/tooljet/' };
+    try {
+      expect(isSettingsPage('/tooljet/acme/settings/smtp')).toBe(true);
+      expect(isSettingsPage('/tooljet/acme/apps/crm')).toBe(false);
+    } finally {
+      delete window.public_config;
+    }
   });
 });

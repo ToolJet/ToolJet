@@ -5,7 +5,7 @@ import { switchMap } from 'rxjs/operators';
 import { MODULES } from '@modules/app/constants/modules';
 import { User } from '@entities/user.entity';
 import { PersonalAccessTokenScope } from '@modules/external-apis/constants';
-import { actionName, CONFIRMATION_HEADER, isConfirmedAction } from './constants';
+import { actionName, CONFIRMATION_HEADER, GRANT_HEADER, isConfirmedAction, WANT_GRANT_HEADER } from './constants';
 import { actionDetails, requestHash } from './request-binding';
 import { ActionConfirmationsService } from './service';
 
@@ -39,7 +39,9 @@ export function needsConfirmation(user: (User & { oauthGrantId?: string }) | und
 /**
  * Holds back the actions in CONFIRMED_ACTIONS until the user confirms them with the password in ToolJet's confirm
  * window. The first request gets 428 and a confirmation id. Once the user approves it, the same request sent again
- * with the id in the `tj-action-confirmation` header goes through, once.
+ * with the id in the `tj-action-confirmation` header goes through, once. That request may ask for a grant
+ * (`tj-action-confirmation-want-grant`): a secret, returned in the `tj-action-confirmation-grant` response header,
+ * that lets later held-back actions of the same session and workspace through for GRANT_TTL_MINUTES.
  *
  * An interceptor, like PatScopeInterceptor: global interceptors run after the route guards, so the user is known.
  */
@@ -60,14 +62,33 @@ export class ActionConfirmationInterceptor implements NestInterceptor {
     const feature = this.reflector.get<string>('tjFeatureId', context.getHandler());
     if (!isConfirmedAction(module, feature, { method: request.method, query: request.query })) return next.handle();
 
-    return from(this.check(request, user, module, feature)).pipe(switchMap(() => next.handle()));
+    const response = context.switchToHttp().getResponse();
+    return from(this.check(request, response, user, module, feature)).pipe(switchMap(() => next.handle()));
   }
 
-  private async check(request: any, user: User, module: MODULES, feature: string | undefined): Promise<void> {
+  private async check(
+    request: any,
+    response: any,
+    user: User,
+    module: MODULES,
+    feature: string | undefined
+  ): Promise<void> {
     const workspaceId = user.organizationId;
+    const grant = firstHeader(request, GRANT_HEADER);
+    if (
+      grant &&
+      (await this.confirmations.hasGrant({
+        secret: grant,
+        userId: user.id,
+        sessionId: user.sessionId,
+        organizationId: workspaceId,
+      }))
+    ) {
+      return;
+    }
+
     const hash = requestHash({ method: request.method, url: request.originalUrl, workspaceId, body: request.body });
-    const header = request.headers?.[CONFIRMATION_HEADER];
-    const confirmationId = Array.isArray(header) ? header[0] : header;
+    const confirmationId = firstHeader(request, CONFIRMATION_HEADER);
     if (
       typeof confirmationId === 'string' &&
       UUID.test(confirmationId) &&
@@ -78,6 +99,10 @@ export class ActionConfirmationInterceptor implements NestInterceptor {
         requestHash: hash,
       }))
     ) {
+      if (firstHeader(request, WANT_GRANT_HEADER) === '1') {
+        const secret = await this.confirmations.openGrant(confirmationId);
+        if (secret) response.setHeader(GRANT_HEADER, secret);
+      }
       return;
     }
 
@@ -101,4 +126,10 @@ export class ActionConfirmationInterceptor implements NestInterceptor {
     };
     throw new HttpException(body, HttpStatus.PRECONDITION_REQUIRED);
   }
+}
+
+function firstHeader(request: any, name: string): string | undefined {
+  const value = request.headers?.[name];
+  const first = Array.isArray(value) ? value[0] : value;
+  return typeof first === 'string' && first ? first : undefined;
 }

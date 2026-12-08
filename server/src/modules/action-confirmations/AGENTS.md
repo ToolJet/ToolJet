@@ -16,6 +16,10 @@ changes as the user. A plain NestJS module, the same in every edition (no `SubMo
 4. `POST /api/action-confirmations/:id/approve` with the password and the key approves it. No login cookie is used.
 5. The frontend polls `GET /api/action-confirmations/:id` and sends the request again with the
    `tj-action-confirmation` header. `consume` lets it through once.
+6. Confirmed window: on settings pages the frontend adds `tj-action-confirmation-want-grant: 1` to that request, and
+   the response carries a grant (`tj-action-confirmation-grant`). For 15 minutes (`GRANT_TTL_MINUTES`), held-back
+   actions sent again with the grant go through without asking, for the same user, session and workspace. The
+   frontend keeps it in memory only and drops it when the tab leaves the settings pages, where app code may run.
 
 ## Key files
 
@@ -42,6 +46,8 @@ changes as the user. A plain NestJS module, the same in every edition (no `SubMo
   `isPasswordLogin` when it adds an SSO workspace, so it is asked.
 - e2e tests: `initTestApp` turns the confirmation off unless `{ actionConfirmations: true }`
   (`test/helpers/setup.ts`), so specs of the listed routes test the routes themselves.
+- Anyone who gets a confirmed request through can ask for a grant, including app code whose action the user just
+  approved in the window. The frontend's page check decides where a grant is kept, not the server.
 - Adding a route to a listed module (or a feature to the list) asks for the password there too; update the UI if it
   sends many such requests in a row.
 

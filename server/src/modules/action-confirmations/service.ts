@@ -4,7 +4,7 @@ import { randomBytes } from 'crypto';
 import * as bcrypt from 'bcrypt';
 import { DataSource } from 'typeorm';
 import { ActionDetail, sha256 } from './request-binding';
-import { CONFIRMATION_TTL_MINUTES, MAX_FAILED_ATTEMPTS } from './constants';
+import { CONFIRMATION_TTL_MINUTES, GRANT_TTL_MINUTES, MAX_FAILED_ATTEMPTS } from './constants';
 
 export type ActionSummary = { action: string; method: string; path: string; details: ActionDetail[] };
 
@@ -39,7 +39,11 @@ export class ActionConfirmationsService {
     requestHash: string;
     summary: ActionSummary;
   }): Promise<string> {
-    await this.dataSource.query(`DELETE FROM action_confirmations WHERE expires_at < now() - interval '1 hour'`);
+    await this.dataSource.query(
+      `DELETE FROM action_confirmations
+        WHERE expires_at < now() - interval '1 hour'
+          AND (grant_expires_at IS NULL OR grant_expires_at < now() - interval '1 hour')`
+    );
     const [{ id }] = await this.dataSource.query(
       `INSERT INTO action_confirmations (user_id, session_id, organization_id, request_hash, summary, expires_at)
        VALUES ($1, $2, $3, $4, $5, now() + make_interval(mins => $6))
@@ -66,6 +70,33 @@ export class ActionConfirmationsService {
       [input.id, input.userId, input.sessionId, input.requestHash]
     );
     return rowCount(rows) === 1;
+  }
+
+  /**
+   * Opens the confirmed window for a confirmation just used: returns a secret that skips the password for
+   * GRANT_TTL_MINUTES, for the same user, session and workspace. Only the hash is stored.
+   */
+  async openGrant(id: string): Promise<string | undefined> {
+    const secret = randomBytes(32).toString('base64url');
+    const rows = await this.dataSource.query(
+      `UPDATE action_confirmations SET grant_hash = $2, grant_expires_at = now() + make_interval(mins => $3)
+        WHERE id = $1 AND used_at IS NOT NULL AND grant_hash IS NULL
+        RETURNING id`,
+      [id, sha256(secret), GRANT_TTL_MINUTES]
+    );
+    return rowCount(rows) === 1 ? secret : undefined;
+  }
+
+  /** Whether this secret is a live grant of this user, session and workspace. */
+  async hasGrant(input: { secret: string; userId: string; sessionId: string; organizationId?: string }) {
+    const rows = await this.dataSource.query(
+      `SELECT 1 FROM action_confirmations
+        WHERE grant_hash = $1 AND user_id = $2 AND session_id = $3
+          AND organization_id IS NOT DISTINCT FROM $4 AND grant_expires_at > now()
+        LIMIT 1`,
+      [sha256(input.secret), input.userId, input.sessionId, input.organizationId ?? null]
+    );
+    return rows.length === 1;
   }
 
   /**

@@ -620,7 +620,8 @@ export function setSecurityHeaders(app: NestExpressApplication, configService: C
       },
       credentials: true,
       maxAge: 86400,
-      exposedHeaders: ['X-SSO-Info-Updated'],
+      // The action confirmation grant is read by the frontend when it is on another origin (development).
+      exposedHeaders: ['X-SSO-Info-Updated', 'tj-action-confirmation-grant'],
     });
 
     // Get CSP whitelisted domains

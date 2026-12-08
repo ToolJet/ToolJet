@@ -11,6 +11,7 @@ import { DataSource } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { buildTestSession, closeTestApp, createUser, initTestApp } from 'test-helper';
+import { ActionConfirmationsService } from '@modules/action-confirmations/service';
 
 const POPUP = { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document', 'sec-fetch-site': 'same-origin' };
 
@@ -35,10 +36,31 @@ describe('action confirmations', () => {
   }, 60000);
 
   const server = () => request(app.getHttpServer());
-  const invite = (email: string, confirmationId?: string, as = cookie) => {
-    const req = server().post('/api/organization-users').set('tj-workspace-id', workspaceId).set('Cookie', as);
+  const invite = (
+    email: string,
+    confirmationId?: string,
+    as = cookie,
+    extra: Record<string, string> = {},
+    workspace = workspaceId
+  ) => {
+    const req = server().post('/api/organization-users').set('tj-workspace-id', workspace).set('Cookie', as).set(extra);
     if (confirmationId) req.set('tj-action-confirmation', confirmationId);
     return req.send({ email, role: 'end-user' });
+  };
+  /** A login token for this admin's own new session, signed like the server does. */
+  const sessionToken = async (fields: Record<string, unknown>) => {
+    const [{ id: sessionId }] = await dataSource.query(
+      `INSERT INTO user_sessions (user_id, device, expiry) VALUES ($1, 'test-agent', now() + interval '1 day') RETURNING id`,
+      [admin.id]
+    );
+    const token = new JwtService({ secret: app.get(ConfigService).get<string>('SECRET_KEY_BASE') }).sign({
+      sessionId,
+      username: admin.id,
+      sub: admin.email,
+      organizationIds: [workspaceId],
+      ...fields,
+    });
+    return [`tj_auth_token=${token}`];
   };
   const userExists = async (email: string) =>
     (await dataSource.query('SELECT 1 FROM users WHERE email = $1', [email])).length > 0;
@@ -51,6 +73,7 @@ describe('action confirmations', () => {
   };
   const approve = (id: string, body: Record<string, unknown>) =>
     server().post(`/api/action-confirmations/${id}/approve`).send(body);
+  const service = () => app.get(ActionConfirmationsService);
   const status = async (id: string) =>
     (
       await server()
@@ -167,20 +190,76 @@ describe('action confirmations', () => {
   });
 
   it('should not ask a session signed in with SSO, which has no password to give', async () => {
-    const [{ id: sessionId }] = await dataSource.query(
-      `INSERT INTO user_sessions (user_id, device, expiry) VALUES ($1, 'test-agent', now() + interval '1 day') RETURNING id`,
-      [admin.id]
-    );
-    const token = new JwtService({ secret: app.get(ConfigService).get<string>('SECRET_KEY_BASE') }).sign({
-      sessionId,
-      username: admin.id,
-      sub: admin.email,
-      organizationIds: [workspaceId],
-      isPasswordLogin: false,
-      isSSOLogin: true,
-    });
-    await invite('sso-session@tooljet.io', undefined, [`tj_auth_token=${token}`]).expect(201);
+    const sso = await sessionToken({ isPasswordLogin: false, isSSOLogin: true });
+    await invite('sso-session@tooljet.io', undefined, sso).expect(201);
     expect(await userExists('sso-session@tooljet.io')).toBe(true);
+  });
+
+  describe('confirmed window', () => {
+    const WANT = { 'tj-action-confirmation-want-grant': '1' };
+    /** Confirms one invite, asking for a grant, and returns the grant. */
+    const openWindow15 = async (email: string, as = cookie) => {
+      const held = await invite(email, undefined, as).expect(428);
+      const { pageKey } = await openWindow(held.body.confirmationId);
+      await approve(held.body.confirmationId, { password: 'password', pageKey }).expect(204);
+      const res = await invite(email, held.body.confirmationId, as, WANT).expect(201);
+      return res.headers['tj-action-confirmation-grant'] as string;
+    };
+    const withGrant = (grant: string) => ({ 'tj-action-confirmation-grant': grant });
+
+    it('should let later actions of the session through without asking, once asked for', async () => {
+      const grant = await openWindow15('window-first@tooljet.io');
+      expect(grant).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      await invite('window-second@tooljet.io', undefined, cookie, withGrant(grant)).expect(201);
+      await invite('window-third@tooljet.io', undefined, cookie, withGrant(grant)).expect(201);
+      expect(await userExists('window-third@tooljet.io')).toBe(true);
+    });
+
+    it('should not open a window unless asked', async () => {
+      const id = await confirmedInvite('no-window@tooljet.io');
+      const res = await invite('no-window@tooljet.io', id).expect(201);
+      expect(res.headers['tj-action-confirmation-grant']).toBeUndefined();
+    });
+
+    it('should not open a second window from the same confirmation', async () => {
+      const id = await confirmedInvite('one-window@tooljet.io');
+      await invite('one-window@tooljet.io', id, cookie, WANT).expect(201);
+      const [{ count }] = await dataSource.query(
+        'SELECT count(*)::int AS count FROM action_confirmations WHERE id = $1 AND grant_hash IS NOT NULL',
+        [id]
+      );
+      expect(count).toBe(1);
+      expect(await service().openGrant(id)).toBeUndefined();
+    });
+
+    it('should end the window after its time', async () => {
+      const grant = await openWindow15('window-expires@tooljet.io');
+      await dataSource.query(
+        `UPDATE action_confirmations SET grant_expires_at = now() - interval '1 second' WHERE grant_hash IS NOT NULL`
+      );
+      await invite('after-window@tooljet.io', undefined, cookie, withGrant(grant)).expect(428);
+      expect(await userExists('after-window@tooljet.io')).toBe(false);
+    });
+
+    it('should not work for another session, another workspace, or a made-up grant', async () => {
+      const grant = await openWindow15('window-own@tooljet.io');
+      const otherSession = await sessionToken({ isPasswordLogin: true });
+      await invite('other-session@tooljet.io', undefined, otherSession, withGrant(grant)).expect(428);
+
+      // The admin is also an admin of a second workspace, and the session covers both.
+      const { organization: other } = await createUser(app, { email: 'window-ws-owner@tooljet.io' });
+      await createUser(
+        app,
+        { email: 'confirm-admin@tooljet.io', groups: ['admin', 'end-user'], organization: other },
+        admin
+      );
+      const bothWorkspaces = await sessionToken({ isPasswordLogin: true, organizationIds: [workspaceId, other.id] });
+      // A window opened in this session's first workspace doesn't cover the second.
+      const firstHere = await openWindow15('window-ws@tooljet.io', bothWorkspaces);
+      await invite('other-ws@tooljet.io', undefined, bothWorkspaces, withGrant(firstHere), other.id).expect(428);
+
+      await invite('made-up@tooljet.io', undefined, cookie, withGrant('made-up-grant')).expect(428);
+    });
   });
 
   it('should hold back reading secret values, but not global constants', async () => {
