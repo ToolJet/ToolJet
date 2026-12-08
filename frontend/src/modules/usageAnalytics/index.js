@@ -30,6 +30,12 @@ const getUsageAnalyticsRoutes = (props) => [
     path="/:workspaceId/usage-analytics/apps/:appId"
     element={<UsageAnalyticsPage {...props} />}
   />,
+  <Route
+    exact
+    key="usage-analytics-workflow"
+    path="/:workspaceId/usage-analytics/workflows/:workflowId"
+    element={<UsageAnalyticsPage {...props} />}
+  />,
 ];
 
 export default getUsageAnalyticsRoutes;

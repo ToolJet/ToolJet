@@ -23,6 +23,7 @@ export const routes = {
   audit_logs: '/audit-logs',
   usage_analytics: '/usage-analytics',
   usage_analytics_app: '/usage-analytics/apps/:appId',
+  usage_analytics_workflow: '/usage-analytics/workflows/:workflowId',
   home: '/home',
   workflows: '/workflows',
   workspace_constants: '/workspace-constants',
