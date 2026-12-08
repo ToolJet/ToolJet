@@ -30,6 +30,9 @@ interface WorkspaceSelectorV2Props {
   onSwitchWorkspace: (workspaceId: string) => void;
   onCreateNewWorkspace: () => void;
   onEditWorkspace: () => void;
+  /** Called each time the switcher opens; the list is fetched then, not on page load. */
+  onOpen?: () => void;
+  isLoading?: boolean;
   // ee specific props
   workspacesLimit?: WorkspacesLimit | null;
 }
@@ -39,6 +42,8 @@ export default function WorkspaceSelectorV2({
   onSwitchWorkspace,
   onCreateNewWorkspace,
   onEditWorkspace,
+  onOpen,
+  isLoading = false,
   // ee specific props
   workspacesLimit = null,
 }: WorkspaceSelectorV2Props) {
@@ -47,11 +52,20 @@ export default function WorkspaceSelectorV2({
   const [searchTerm, setSearchTerm] = useState('');
   const [openWorkspaceDropdown, setOpenWorkspaceDropdown] = useState(false);
 
-  const { current_organization_id: selectedWorkspaceId, admin: isAdmin } = authenticationService.currentSessionValue;
+  const {
+    current_organization_id: selectedWorkspaceId,
+    current_organization_name: selectedWorkspaceName,
+    admin: isAdmin,
+  } = authenticationService.currentSessionValue;
 
-  const currentWorkspaceDetails = workspaceList?.find((workspace) => workspace.id === selectedWorkspaceId) ?? null;
+  const loadedWorkspaceDetails = workspaceList?.find((workspace) => workspace.id === selectedWorkspaceId) ?? null;
+  // Until the list loads (on open), show the current workspace from the session.
+  const currentWorkspaceDetails =
+    loadedWorkspaceDetails ??
+    (selectedWorkspaceId ? ({ id: selectedWorkspaceId, name: selectedWorkspaceName ?? '' } as IOrganization) : null);
 
   const handleOpenChange = (open: boolean) => {
+    if (open) onOpen?.();
     setOpenWorkspaceDropdown(open);
     // Base UI may write the selected label into the input on select/close; always start a session unfiltered.
     setSearchTerm('');
@@ -119,6 +133,8 @@ export default function WorkspaceSelectorV2({
                           variant="ghost"
                           leadingIcon="square-pen"
                           data-cy="edit-workspace-button"
+                          // The edit form reads the workspace from the list, so it waits for the list.
+                          disabled={!loadedWorkspaceDetails}
                           onClick={handleEditWorkspaceDetails}
                         />
                       </TooltipComp>
@@ -180,7 +196,7 @@ export default function WorkspaceSelectorV2({
             )}
           </ComboboxList>
 
-          <ComboboxEmpty>No workspaces found</ComboboxEmpty>
+          <ComboboxEmpty>{isLoading ? 'Loading workspaces…' : 'No workspaces found'}</ComboboxEmpty>
 
           <ComboboxSeparator className="tw-hidden has-[+*]:tw-block" />
 

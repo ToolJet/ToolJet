@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { capitalize } from 'lodash';
 import { toast } from 'react-hot-toast';
 import Drawer from '@/_ui/Drawer';
-import { ToolTip } from '@/_components/ToolTip';
+import { ToolTip, HOVER_INTENT_TOOLTIP_DELAY } from '@/_components/ToolTip';
 import { tooljetDatabaseService } from '@/_services';
 import { ArrowLeft, ArrowRight, Download, Lock, Plus, TriangleAlert, X } from 'lucide-react';
 import { Button } from '@/components/ui/Rocket/Button/Button';
@@ -192,7 +192,7 @@ const MigrationHistoryDrawer = ({
               if (available) return <React.Fragment key={label}>{cell}</React.Fragment>;
               const tooltipMessage = locked ? getMultiEnvLicenseLockMessage(featureAccess) : TABLE_ABSENT_TOOLTIP;
               return (
-                <ToolTip key={label} message={tooltipMessage} placement="top">
+                <ToolTip key={label} delay={HOVER_INTENT_TOOLTIP_DELAY} message={tooltipMessage} placement="top">
                   {cell}
                 </ToolTip>
               );

@@ -214,7 +214,7 @@ const ComboboxItem = forwardRef(function ComboboxItem({ className, ...props }, r
     <ShadcnComboboxItem
       ref={ref}
       className={cn(
-        'tw-h-8 tw-text-base tw-text-text-default tw-rounded-md tw-pl-[30px] tw-pr-2 tw-py-1.5',
+        'tw-h-8 tw-cursor-pointer tw-text-base tw-text-text-default tw-rounded-md tw-pl-[30px] tw-pr-2 tw-py-1.5',
         'data-[highlighted]:tw-bg-interactive-hover data-[highlighted]:tw-text-text-default',
         // Move check indicator from right → left (match Select pattern)
         '[&_[data-slot=combobox-item-indicator]]:tw-left-2 [&_[data-slot=combobox-item-indicator]]:tw-right-auto',

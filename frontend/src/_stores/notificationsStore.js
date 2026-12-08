@@ -22,6 +22,10 @@ const initialState = {
 let socket = null;
 let reconnectTimer = null;
 let manualClose = false;
+// Set when the socket drops on its own; only that reopen needs a backfill (the mount already fetched the count).
+let reconnecting = false;
+// The list loads when the popover first opens; until then a backfill only refreshes the count.
+let listLoaded = false;
 const RECONNECT_MS = 5000;
 
 // Fired only for fresh WS deliveries — never REST backfill.
@@ -52,6 +56,7 @@ export const useNotificationsStore = create(
             return;
           }
           const fetched = res.data?.notifications ?? [];
+          listLoaded = true;
           set({ items: fetched, isLoading: false, hasMore: fetched.length === PAGE_SIZE });
           get().actions.refreshUnread();
         },
@@ -132,9 +137,13 @@ export const useNotificationsStore = create(
           } catch {
             return;
           }
+          const ws = socket;
           socket.addEventListener('open', () => {
             // Backfill anything missed while disconnected — socket is best-effort, DB is truth.
-            get().actions.fetch('all');
+            if (!reconnecting) return;
+            reconnecting = false;
+            if (listLoaded) get().actions.fetch('all');
+            else get().actions.refreshUnread();
           });
           socket.addEventListener('message', (e) => {
             try {
@@ -145,13 +154,16 @@ export const useNotificationsStore = create(
             }
           });
           socket.addEventListener('close', () => {
-            if (manualClose) return;
+            // A socket replaced by a newer connect() can close late; that isn't a drop of the current one.
+            if (manualClose || socket !== ws) return;
+            reconnecting = true;
             clearTimeout(reconnectTimer);
             reconnectTimer = setTimeout(() => get().actions.connect(), RECONNECT_MS);
           });
         },
         disconnect() {
           manualClose = true;
+          reconnecting = false;
           clearTimeout(reconnectTimer);
           socket?.close();
           socket = null;

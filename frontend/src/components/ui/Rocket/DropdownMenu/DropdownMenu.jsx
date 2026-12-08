@@ -45,7 +45,7 @@ DropdownMenuContent.propTypes = {
 // ── Item ─────────────────────────────────────────────────────────────────────
 
 const itemClasses = [
-  'tw-text-text-default',
+  'tw-cursor-pointer tw-text-text-default',
   'tw-rounded-md',
   // Radix focuses items on pointer hover, so focus: is hover and focus-visible: is keyboard focus
   'focus:tw-bg-interactive-default focus:tw-text-text-default',
@@ -77,7 +77,7 @@ DropdownMenuItem.propTypes = {
 // ── CheckboxItem ─────────────────────────────────────────────────────────────
 
 const checkRadioClasses = [
-  'tw-text-text-default',
+  'tw-cursor-pointer tw-text-text-default',
   'tw-rounded-md',
   'focus:tw-bg-interactive-hover focus:tw-text-text-default',
   'data-[disabled]:tw-opacity-50 data-[disabled]:tw-pointer-events-none',
@@ -154,7 +154,7 @@ const DropdownMenuSubTrigger = forwardRef(function DropdownMenuSubTrigger({ clas
       ref={ref}
       inset={inset}
       className={cn(
-        'tw-text-text-default tw-rounded-md',
+        'tw-cursor-pointer tw-text-text-default tw-rounded-md',
         'focus:tw-bg-interactive-hover data-[state=open]:tw-bg-interactive-hover',
         className
       )}

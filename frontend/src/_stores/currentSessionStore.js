@@ -21,6 +21,7 @@ export const useCurrentSessionStore = create(
             set({ organizations: response.organizations, isGettingOrganizations: false });
           } catch (error) {
             console.error('Error while fetching organizations', error);
+            set({ isGettingOrganizations: false });
           }
         },
         setOrganizations: (organizations) => set({ organizations }),
