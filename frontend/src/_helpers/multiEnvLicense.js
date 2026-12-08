@@ -22,3 +22,9 @@ export function getMultiEnvLicenseLockMessage(featureAccess) {
     ? 'Multi-environments are available only in paid plans'
     : "Your plan doesn't support multiple environments";
 }
+
+// After a multi-environment licence lapse the server still lists every environment but flags the
+// unlicensed ones `enabled: false`. `multiEnvLocked` is the live licence verdict, for a list loaded
+// before the lapse. Development (priority 1) is never locked.
+export const isEnvironmentLocked = (environment, multiEnvLocked = false) =>
+  environment.priority !== 1 && (environment.enabled === false || multiEnvLocked);

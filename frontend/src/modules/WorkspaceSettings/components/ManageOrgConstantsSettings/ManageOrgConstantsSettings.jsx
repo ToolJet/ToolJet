@@ -7,7 +7,11 @@ import { appEnvironmentService } from '@/_services/app_environment.service';
 import { orgConstantsV2Service } from '@/_services/organization_constants_v2.service';
 import { authenticationService } from '@/_services/authentication.service';
 import { getWorkspaceId } from '@/_helpers/utils';
-import { isMultiEnvLicenseInvalid } from '@/_helpers/multiEnvLicense';
+import {
+  getMultiEnvLicenseLockMessage,
+  isEnvironmentLocked,
+  isMultiEnvLicenseInvalid,
+} from '@/_helpers/multiEnvLicense';
 import { useLicenseStore } from '@/_stores/licenseStore';
 import { useSearchStore } from '@/_stores/searchStore';
 import { useHeaderSearchConfig } from '@/_hooks/useHeaderSearchConfig';
@@ -100,22 +104,27 @@ const ManageOrgConstantsSettings = () => {
   );
 
   const featureAccess = useLicenseStore((state) => state.featureAccess);
-  // Every workspace has all environment rows, but only licensed EE can switch between them.
-  const showEnv = fetchEdition() !== 'ce' && !isMultiEnvLicenseInvalid(featureAccess);
+  // Every workspace has all environment rows. The select is on in every edition but CE; environments the licence does
+  // not cover are locked in it, and per-environment values need the licence.
+  const multiEnvLocked = isMultiEnvLicenseInvalid(featureAccess);
+  const canSwitch = fetchEdition() !== 'ce';
+  const showEnv = canSwitch && !multiEnvLocked;
+  const isUsable = (e) => !isEnvironmentLocked(e, multiEnvLocked);
 
-  // A saved or hand-edited `env` that no longer exists falls back to the default environment, and so does any
-  // `env` when switching is not available.
+  // An `env` that is unknown, locked, or ignored (CE) falls back to the default environment, or the first one that is
+  // not locked when the default is.
   const environment =
-    (showEnv ? environments?.find((e) => e.id === env) : undefined) ??
-    environments?.find((e) => e.is_default) ??
+    (canSwitch ? environments?.find((e) => e.id === env && isUsable(e)) : undefined) ??
+    environments?.find((e) => e.is_default && isUsable(e)) ??
+    environments?.find(isUsable) ??
     environments?.[0];
   const environmentId = environment?.id;
 
-  // Drop an unknown `env` from the URL (and the saved view) so a shared link does not carry it. Only when the
-  // select is shown: otherwise `env` is ignored on purpose and a licensed user's choice should survive.
+  // Drop an unknown `env` from the URL (and the saved view) so a shared link does not carry it. A locked one is kept:
+  // it is ignored while the licence lapses, and a licensed user's choice should survive.
   useEffect(() => {
-    if (showEnv && environments && env && !environments.some((e) => e.id === env)) setEnv(null);
-  }, [showEnv, environments, env, setEnv]);
+    if (canSwitch && environments && env && !environments.some((e) => e.id === env)) setEnv(null);
+  }, [canSwitch, environments, env, setEnv]);
 
   // Whose device holds the `.env` pins: they have no database row, so only this browser knows them.
   const pinScope = useMemo(
@@ -139,14 +148,19 @@ const ManageOrgConstantsSettings = () => {
     [environments]
   );
 
-  // The select lives in the header, right of the search; nothing is shown when switching is not available.
-  const headerEnvironmentSelect = useMemo(
-    () =>
-      showEnv
-        ? { environments: modalEnvironments, environmentId, onChange: setEnv, tooltip: ENVIRONMENT_TOOLTIP }
-        : null,
-    [showEnv, modalEnvironments, environmentId, setEnv]
-  );
+  // The select lives in the header, right of the search; nothing is shown in CE.
+  const headerEnvironmentSelect = useMemo(() => {
+    if (!canSwitch) return null;
+    const lockMessage = getMultiEnvLicenseLockMessage(featureAccess);
+    return {
+      environments: modalEnvironments.map((e) =>
+        isEnvironmentLocked(e, multiEnvLocked) ? { ...e, disabled: true, locked: true, disabledReason: lockMessage } : e
+      ),
+      environmentId,
+      onChange: setEnv,
+      tooltip: ENVIRONMENT_TOOLTIP,
+    };
+  }, [canSwitch, modalEnvironments, multiEnvLocked, featureAccess, environmentId, setEnv]);
   useHeaderEnvironmentSelect(headerEnvironmentSelect);
 
   const counts = meta?.counts;
