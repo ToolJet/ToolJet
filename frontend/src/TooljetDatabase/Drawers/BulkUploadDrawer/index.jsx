@@ -1,6 +1,5 @@
-import React, { useState, useCallback, useRef } from 'react';
+import React, { useState, useRef } from 'react';
 import Drawer from '@/_ui/Drawer';
-import { toast } from 'react-hot-toast';
 import { useTooljetDatabaseContext } from '../../TooljetDatabaseContext';
 import { Download } from 'lucide-react';
 import { Button } from '@/components/ui/Rocket/Button/Button';
@@ -23,16 +22,6 @@ function BulkUploadDrawer({
   const [progress, setProgress] = useState(0);
   const { columns, selectedTable } = useTooljetDatabaseContext();
   const hiddenFileInput = useRef(null);
-
-  const onDrop = useCallback((acceptedFiles) => {
-    const file = acceptedFiles[0];
-    if (Math.round(file.size / 1024) > 2 * 1024) {
-      toast.error('File size cannot exceed more than 2MB');
-    } else {
-      handleBulkUploadFileChange(file);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   const handleTemplateDownload = () => {
     setIsDownloadingTemplate(true);
@@ -124,7 +113,6 @@ function BulkUploadDrawer({
             hiddenFileInput={hiddenFileInput}
             errors={errors}
             handleFileChange={handleBulkUploadFileChange}
-            onDrop={onDrop}
             progress={progress}
             setProgress={setProgress}
           />
