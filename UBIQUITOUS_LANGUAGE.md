@@ -156,7 +156,7 @@ The "Also appears as" column maps only names that genuinely occur in code, docs,
 | **Lifecycle group** | Each user who ever opened an app falls in one per period: New (first open in the period), Retained (active in this and the previous period), Reactivated (active now, absent last period, first seen earlier), Inactive (opened before, not in the period) | — |
 | **Reach** | Active users of an app ÷ users who can open it today (historical access is not stored) | — |
 | **Git Sync** | Bidirectional sync between a workspace and a Git repository — apps, data sources, and modules pushed/pulled per Workspace Branch (EE feature) | Version control (docs use that for app Versions, a different feature) |
-| **Correlation ID** | Portable identity (`co_relation_id`) carried by apps, versions, components, and data sources so entities survive git/zip round-trips; unique only per workspace — git clones share it, always scope lookups | Git id (adapter-internal term) |
+| **Correlation ID** | Portable identity (`co_relation_id`) carried by apps, versions, components, data sources, internal tables, and internal table migrations so entities survive git/zip round-trips; unique only per workspace (per table for internal table migrations) — git clones share it, always scope lookups | Git id (adapter-internal term) |
 | **Import** | Loading an app definition (JSON) into a workspace from another ToolJet instance | — |
 | **Export** | Saving an app definition (JSON) for transfer to another ToolJet instance | — |
 

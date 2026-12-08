@@ -25,6 +25,7 @@ import { TooljetDbBulkUploadService } from './tooljet-db-bulk-upload.service';
 import { TooljetDbRelationResolverService } from './relation-resolver.service';
 import { SetRowDefaultDto } from '../dto/set-row-default.dto';
 import { assertCanSetDefault, buildSetDefaultQuery, quoteIdentifier, type ColumnDefault } from '../helpers/row-default';
+import { boundedAlias } from './tooljet-db-result-alias';
 import { SELF_PLACEHOLDER, SELF_PLACEHOLDER_REGEX, containsTablePlaceholder } from '../helpers/sql-placeholders';
 
 // This service encapsulates all TJDB data manipulation operations
@@ -1114,7 +1115,8 @@ export class TooljetDbDataOperationsService implements QueryService {
         const { aggFx, column } = aggregateDetail;
         if (isEmpty(column) || isEmpty(aggFx))
           throw new Error('There are empty values in certain aggregate conditions.');
-        if (aggFx && column) query.push(`${tableName}_${column}_${aggFx}:${column}.${AggregateFunctions[aggFx]}()`);
+        if (aggFx && column)
+          query.push(`${boundedAlias(tableName, `${column}_${aggFx}`)}:${column}.${AggregateFunctions[aggFx]}()`);
       });
     }
 

@@ -52,6 +52,9 @@ export class WorkspaceBranch extends BaseEntity {
   @Column({ name: 'workflows_git_tree_sha', type: 'varchar', length: 64, nullable: true, default: null })
   workflowsGitTreeSha: string;
 
+  @Column({ name: 'tooljet_db_git_tree_sha', type: 'varchar', length: 64, nullable: true, default: null })
+  tooljetDbGitTreeSha: string;
+
   @CreateDateColumn({ default: () => 'now()', name: 'created_at' })
   createdAt: Date;
 

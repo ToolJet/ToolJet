@@ -21,6 +21,9 @@ export class InternalTableRelation extends BaseEntity {
   @Column({ name: 'branch_id' })
   branchId: string;
 
+  @Column({ name: 'is_synced', type: 'boolean', default: false })
+  isSynced: boolean;
+
   // { columns: { column_names: { [name]: uuid }, configurations: { [uuid]: cfg } } }
   @Column({ type: 'jsonb', name: 'configurations', nullable: true })
   configurations: any;

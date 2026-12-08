@@ -117,7 +117,7 @@ export class ConstraintTypeDto {
 export class CreatePostgrestTableDto {
   @IsString()
   @IsNotEmpty()
-  @MaxLength(32, { message: 'Table name must be less than 32 characters' })
+  @MaxLength(100, { message: 'Table name must be at most 100 characters' })
   @MinLength(1, { message: 'Table name must be at least 1 character' })
   @Matches(/^[a-zA-Z0-9_]*$/, {
     message:
@@ -153,7 +153,7 @@ export class PostgrestForeignKeyDto {
 
   @IsString()
   @IsNotEmpty()
-  @MaxLength(31, { message: 'Referenced table name must be less than 32 characters' })
+  @MaxLength(100, { message: 'Referenced table name must be at most 100 characters' })
   @MinLength(1, { message: 'Referenced table name must be at least 1 character' })
   @Matches(/^[a-zA-Z0-9_]*$/, {
     message:
@@ -252,7 +252,7 @@ export class EditTableDto {
   @IsOptional()
   @IsString()
   @IsNotEmpty()
-  @MaxLength(32, { message: 'Table name must be less than 32 characters' })
+  @MaxLength(100, { message: 'Table name must be at most 100 characters' })
   @MinLength(1, { message: 'Table name must be at least 1 character' })
   @Matches(/^[a-zA-Z0-9_]*$/, {
     message:

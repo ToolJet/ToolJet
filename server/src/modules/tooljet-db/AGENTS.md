@@ -10,7 +10,8 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
 - **Relation** — the physical table a logical table resolves to in one (environment, branch); one
   row in `internal_table_relations`, holding `configurations` (column metadata) for that instance.
 - Five names for one table, each read by a different layer: **display name** (`tableName`), **logical
-  id** (`internal_tables.id`), **portable id** (`co_relation_id`, git-sync's identity), **relation id**
+  id** (`internal_tables.id`), **portable id** (`internal_tables.co_relation_id`, git-sync's identity; a
+  migration's own `internal_table_migrations.co_relation_id` is a different id), **relation id**
   (`internal_table_relations.id`, the actual Postgres table name), **schema**
   (`workspace_<organizationId>`, the tenant boundary).
 
@@ -217,7 +218,19 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   lapses — route is admin-gated and repair-oriented.
 - `repairBaseline` synthesizes from the highest-priority relation but records and confirms the
   baseline on every sibling relation that has a physical table (twins are structural clones). A
-  twin left with no applications reads as "nothing applied" to promote.
+  twin left with no applications reads as "nothing applied" to promote. When no relation has a
+  physical table it returns 400 rather than record a migration nothing applies.
+- **No orphan migrations:** every `internal_table_migrations` row has at least one application row.
+  Deleting a relation cascades to its application rows; `deleteMigrationsWithoutApplications`
+  (`server/ee/workspace-branches/tjdb-migration-cleanup.util.ts`) removes migrations left with none.
+  It has no caller on the branch-delete path yet.
+- `internal_table_migrations.branch_id` means "authored on" and is `ON DELETE SET NULL`: a migration
+  outlives the branch it was authored on.
+- `internal_table_migrations.co_relation_id` has a `gen_random_uuid()` DB default. The upgrade backfills
+  existing rows with `co_relation_id = id`; rows written during the upgrade run get random values.
+  NOT NULL lands one upgrade later (cleanup migration).
+- Query result keys `<table>_<rest>` are bounded to 63 bytes (Postgres' identifier limit) by
+  `boundedAlias` (`services/tooljet-db-result-alias.ts`), which truncates the table part.
 - `view_tables`'s per-environment shape adds `has_relation` (no equivalent in the other two routes,
   which imply "no relation" by omission). "Applied on environment X" is always
   `computeMissingMigrations(internalTableId, sourceRelation, targetRelation: null, manager)` — never

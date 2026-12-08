@@ -186,7 +186,7 @@ export class TooljetDbImportExportService {
       return { id: internalTableWithSameNameExists.id, table_name: internalTableWithSameNameExists.tableName };
 
     const tableName = internalTableWithSameNameExists
-      ? `${tjDbDto.table_name}_${new Date().getTime()}`
+      ? `${tjDbDto.table_name.slice(0, 86)}_${new Date().getTime()}`
       : tjDbDto.table_name;
 
     const { columns } = tjDbDto.schema;

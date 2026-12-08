@@ -71,6 +71,7 @@ import { InternalTableMigration } from 'src/entities/internal_table_migration.en
 import { InternalTableMigrationApplication } from 'src/entities/internal_table_migration_application.entity';
 import { computeMigrationSync } from '../helpers/migration-sync';
 import { InternalTableRepository } from '../repository';
+import { boundedAlias } from './tooljet-db-result-alias';
 
 enum AggregateFunctions {
   sum = 'SUM',
@@ -1769,7 +1770,7 @@ export class TooljetDbTableOperationsService {
           ? `"${internalTableIdToNameMap[field.table]}"."${field.name}"${formatJoinsJSONBPath(field.jsonpath)}`
           : `"${internalTableIdToNameMap[field.table]}"."${field.name}"`;
 
-        const fieldAlias = `${internalTableIdToNameMap[field.table]}_${field.name}`;
+        const fieldAlias = boundedAlias(internalTableIdToNameMap[field.table], field.name);
         queryBuilder.addSelect(fieldName, fieldAlias);
       });
     }
@@ -1788,7 +1789,7 @@ export class TooljetDbTableOperationsService {
 
         queryBuilder.addSelect(
           `${AggregateFunctions[aggFx]}("${internalTableIdToNameMap[tableId]}"."${column}")`,
-          `${internalTableIdToNameMap[tableId]}_${column}_${aggFx}`
+          boundedAlias(internalTableIdToNameMap[tableId], `${column}_${aggFx}`)
         );
       });
     }
@@ -1801,7 +1802,7 @@ export class TooljetDbTableOperationsService {
             // The 'SELECT' statement needs to have 'GROUP_BY' columns added.
             queryBuilder.addSelect(
               `"${internalTableIdToNameMap[groupByTableId]}"."${groupByColum}"`,
-              `${internalTableIdToNameMap[groupByTableId]}_${groupByColum}`
+              boundedAlias(internalTableIdToNameMap[groupByTableId], groupByColum)
             );
 
             // Building `GROUP_BY` statement
@@ -1813,6 +1814,8 @@ export class TooljetDbTableOperationsService {
 
     // from table
     // Physical name is the relation id; the alias stays the display name every other clause reads.
+    // ponytail: the table alias is the display name; two joined tables whose names share the first 63 bytes collide, and so do
+    // their result keys (`boundedAlias` truncates the table part) when they select the same column. Alias tables internally (t0, t1, …) if that ever matters.
     queryBuilder.from(relationIdByLogicalId.get(queryJson.from.name), internalTableIdToNameMap[queryJson.from.name]);
 
     // join tables with conditions

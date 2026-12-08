@@ -172,6 +172,12 @@ export class TooljetDbEnvironmentAssignmentService {
         if (exists) relationsWithTable.push(relation);
       }
 
+      // A migration with no application row would break the "every migration is applied somewhere"
+      // invariant.
+      if (!relationsWithTable.length) {
+        throw new BadRequestException("None of the table's relations has a physical table to baseline");
+      }
+
       try {
         await this.manager.transaction(async (transactionManager) => {
           for (const migration of migrations) {
