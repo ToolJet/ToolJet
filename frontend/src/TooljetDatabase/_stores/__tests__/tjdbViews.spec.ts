@@ -75,17 +75,48 @@ describe('tjdbStore | view per table', () => {
     expect(useTjdbStore.getState().views).toEqual({});
   });
 
-  it('forgets every view when the environment changes', async () => {
-    actions().setQueryFilters(FILTER);
+  it('keeps filters and sort but not the page or scroll when the environment changes', async () => {
     actions().openTableView('users');
-    actions().setPageSize(100);
+    actions().setQueryFilters(FILTER);
+    actions().setSortFilters({ 0: { column: 'name', order: 'asc' } });
+    actions().setPageCount(4);
+    actions().setScrollTop('users', 300);
 
     await actions().switchEnvironment({ id: 'env-2', priority: 2 });
 
-    expect(useTjdbStore.getState().views).toEqual({});
-    expect(view()).toEqual(DEFAULT_VIEW);
-    actions().openTableView('orders');
-    expect(view()).toEqual(DEFAULT_VIEW);
+    expect(view()).toMatchObject({
+      queryFilters: FILTER,
+      sortFilters: { 0: { column: 'name', order: 'asc' } },
+      pageCount: 1,
+      scrollTop: 0,
+    });
+  });
+
+  it('drops filters and sort that name a column the table does not have', () => {
+    actions().openTableView('users');
+    actions().setQueryFilters({
+      0: { column: 'name', operator: 'eq', value: 'a' },
+      1: { column: 'gone', operator: 'eq', value: 'b' },
+    });
+    actions().setSortFilters({ 0: { column: 'gone', order: 'asc' } });
+
+    actions().dropViewRulesForMissingColumns('users', ['id', 'name']);
+
+    expect(view().queryFilters).toEqual({ 0: { column: 'name', operator: 'eq', value: 'a' } });
+    expect(view().sortFilters).toEqual({});
+  });
+
+  it('puts saved filters back only for tables that have no view yet', () => {
+    actions().openTableView('users');
+    actions().setQueryFilters(FILTER);
+
+    actions().hydrateViews({
+      users: { queryFilters: {}, sortFilters: {} },
+      orders: { queryFilters: FILTER, sortFilters: {} },
+    });
+
+    expect(view().queryFilters).toEqual(FILTER);
+    expect(useTjdbStore.getState().views.orders).toMatchObject({ queryFilters: FILTER, pageCount: 1 });
   });
 
   it('forgets the views of tables that are no longer open', () => {
