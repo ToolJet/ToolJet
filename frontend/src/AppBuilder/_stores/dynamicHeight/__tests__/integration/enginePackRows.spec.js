@@ -3,7 +3,7 @@
  * component built with the SDK that has rows (a pack list). Each row is the list's canvas drawn at that row, as for
  * the native List view, but the list measures its own height (it is drawn by its code, not by the canvas):
  *
- *   - a UI 2.0 List view row fits its components plus 8px, never below its Row height (ui2Rows.js);
+ *   - a UI 2.0 List view row fits its components plus 8px, never below its Row height (containerHeight.js);
  *   - a UI 2.0 Kanban card does too, and leaves out a component hidden on it;
  *   - a pack list's rows are sized by its host (usePackHost.fittedRowHeight) from the components the engine placed.
  *

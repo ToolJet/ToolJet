@@ -164,7 +164,7 @@ export default function Grid({ gridWidth, currentLayout, mainCanvasWidth }) {
   // Where a widget is drawn now: its saved layout, or where dynamic height placed it. A resize starts from there, so a
   // widget that grew or was pushed down does not jump to its saved place when its edge is grabbed.
   const drawnLayoutOf = (widget) => {
-    const drawn = useStore.getState().temporaryLayouts?.[getDynamicLayoutKey(widget.id, null, '', moduleId)];
+    const drawn = useStore.getState().temporaryLayouts?.[getDynamicLayoutKey(widget.id, null, moduleId)];
     return { top: drawn?.top ?? widget.top, height: drawn?.height ?? widget.height };
   };
 
@@ -172,7 +172,7 @@ export default function Grid({ gridWidth, currentLayout, mainCanvasWidth }) {
     useStore
       .getState()
       .getDynamicHeightScheduler()
-      .setFrozen(getDynamicLayoutKey(id, null, '', moduleId), frozen);
+      .setFrozen(getDynamicLayoutKey(id, null, moduleId), frozen);
 
   // Set moveable reference in grid store for access by other components
   useEffect(() => {

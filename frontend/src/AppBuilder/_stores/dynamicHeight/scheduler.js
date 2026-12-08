@@ -5,18 +5,18 @@ import { getDynamicElementSelector, getDynamicLayoutKey } from './layoutKeys';
 // ─────────────────────────────────────────────────────────────────────────────
 // Dynamic height scheduler: decides when the engine runs.
 //
-// Height changes arrive all the time and from three places:
+// Height changes come from three places:
 //
-//   - the height registry: heights the browser measured (scheduleMeasuredHeights)
-//   - widgets: "my height may have changed" without a height, e.g. after a
-//     visibility or property change (scheduleDynamicHeight)
+//   - the height registry: heights the browser measured
+//   - widgets: "my height may have changed", e.g. after a visibility or
+//     property change (scheduleDynamicHeight)
 //   - saved-layout edits: a widget moved, added or deleted, a page or layout
 //     switched (watchSavedLayouts → scheduleFullSolve)
 //
-// They are collected and handed to the engine together, once per browser
-// frame, so a burst of changes costs one pass and one store write.
+// They are collected and handed to the engine once per browser frame, so a
+// burst of changes costs one pass and one store write.
 //
-// One scheduler per store. It owns the app's height registry, so widgets are
+// One scheduler per store. It owns the height registry, so widgets are
 // observed through it (`observe`, `unobserve`, `setFrozen`).
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -69,6 +69,7 @@ export const createDynamicHeightScheduler = (options) => {
   const {
     getState,
     requestFrame = (callback) => requestAnimationFrame(callback),
+    ResizeObserver,
     measureWidth = readWrapperWidth,
   } = options;
 
@@ -88,26 +89,19 @@ export const createDynamicHeightScheduler = (options) => {
   };
 
   /**
-   * Asks for a widget to be sized again on the next frame: with `height` when the browser measured it. Asked about
-   * twice in one frame, it is solved once, with the latest height known.
+   * Asks for a widget to be sized again on the next frame, with `height` when the browser measured it. Asked about
+   * twice in one frame, it is solved once, with the latest height.
    *
-   * Without a height, a watched widget is sized at the height last measured for it. The browser reports a size only
-   * when it changes, so a widget drawn again at its last size reports nothing: one shown again in the editor, placed
-   * at its drawn height while it was hidden (moduleScope.knownHeight), would otherwise keep that height.
+   * Without a height, it is sized at the height last measured for it: the browser reports a size only when it
+   * changes, so a widget shown again at its last size reports nothing.
    *
    * @param {{id: string, contextIndices?: Array<number>|null, moduleId?: string, height?: number}} change
    */
   const scheduleDynamicHeight = ({ id, contextIndices = null, moduleId = 'canvas', height }) => {
-    const key = getDynamicLayoutKey(id, contextIndices, '', moduleId);
+    const key = getDynamicLayoutKey(id, contextIndices, moduleId);
     const latestHeight = height ?? pendingChanges.get(key)?.height ?? registry.measuredHeight(key);
     pendingChanges.set(key, { id, contextIndices, moduleId, height: latestHeight });
     requestFlush();
-  };
-
-  // The registry's report: heights measured this frame (each entry also carries its key and what the widget
-  // registered with, which the engine does not need).
-  const scheduleMeasuredHeights = (entries) => {
-    for (const entry of entries) scheduleDynamicHeight(entry);
   };
 
   // Every canvas of the module is placed again on the next frame (its saved layout changed).
@@ -116,18 +110,21 @@ export const createDynamicHeightScheduler = (options) => {
     requestFlush();
   };
 
+  // The browser's measured heights, a batch per frame, each with the widget it belongs to.
   const registry = createHeightRegistry({
-    report: scheduleMeasuredHeights,
-    ...('ResizeObserver' in options && { ResizeObserver: options.ResizeObserver }),
+    report: (changes) => {
+      for (const change of changes) scheduleDynamicHeight(change);
+    },
+    ResizeObserver,
   });
 
-  // A module placed whole is placed at the heights last measured in it, not only at those its rendered layouts
-  // remember: those may have been cleared (a layout or page switch does), and the browser reports a height only when
-  // it changes. A widget already pending keeps the height it came with, if any, as it is at least as new.
+  // A module placed whole uses the heights last measured in it: its rendered layouts may have been cleared (a layout
+  // or page switch does), and the browser won't report a height that didn't change. A widget already pending keeps
+  // the height it came with, which is at least as new.
   const addMeasuredHeights = () => {
     for (const { id, contextIndices = null, moduleId = 'canvas', height } of registry.measuredHeights()) {
       if (!pendingModules.has(moduleId)) continue;
-      const key = getDynamicLayoutKey(id, contextIndices, '', moduleId);
+      const key = getDynamicLayoutKey(id, contextIndices, moduleId);
       const pendingHeight = pendingChanges.get(key)?.height;
       pendingChanges.set(key, { id, contextIndices, moduleId, height: pendingHeight ?? height });
     }
@@ -207,7 +204,6 @@ export const createDynamicHeightScheduler = (options) => {
 
   return {
     scheduleDynamicHeight,
-    scheduleMeasuredHeights,
     scheduleFullSolve,
     flush,
     watchSavedLayouts,

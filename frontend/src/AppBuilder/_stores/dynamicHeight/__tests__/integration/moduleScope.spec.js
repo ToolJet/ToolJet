@@ -7,7 +7,7 @@
  */
 import useStore from '@/AppBuilder/_stores/store';
 import { seedApp, binding } from '@/test/app-builder';
-import { bindModuleAwareGetResolvedComponent, createModuleScope } from '../../moduleScope';
+import { createModuleScope } from '../../moduleScope';
 import { bootModule, uuid, widget } from './dynamicHeightPage';
 
 const s = () => useStore.getState();
@@ -245,8 +245,7 @@ describe('dynamic height: a module root takes Dynamic height from the module it 
   };
 
   const resolvedDynamicHeight = (moduleId, id) =>
-    bindModuleAwareGetResolvedComponent(s().getResolvedComponent, s().getComponentTypeFromId, moduleId)(id, null)
-      ?.properties?.dynamicHeight;
+    scopeOf(moduleId).getResolvedComponent(id, null)?.properties?.dynamicHeight;
 
   it('[DynamicHeight-SCOPE-016] takes it from the instance, both ways', () => {
     seedModule({ instanceDynamicHeight: '{{true}}', rootDynamicHeight: '{{false}}' });

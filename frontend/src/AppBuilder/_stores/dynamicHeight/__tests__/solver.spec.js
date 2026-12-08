@@ -1,4 +1,4 @@
-import { buildBlockers, compareBoxes, solveContainer, solveTops, sortBoxes } from '../solver';
+import { buildBlockers, compareBoxes, contentBottom, solveTops, sortBoxes } from '../solver';
 
 // A widget's saved layout inside one container, in grid units: `left`/`width` in
 // columns (43 per row), `top`/`height` in px.
@@ -163,7 +163,12 @@ describe('dynamic height solver: rendered tops', () => {
 });
 
 describe('dynamic height solver: one container', () => {
-  const solveWith = (boxes, heights = {}) => solveContainer(boxes, flowFrom(boxes, heights));
+  const solveWith = (boxes, heights = {}) => {
+    const flowOf = flowFrom(boxes, heights);
+    const sorted = sortBoxes(boxes);
+    const tops = solveTops(sorted, buildBlockers(sorted), flowOf);
+    return { tops, bottom: contentBottom(sorted, tops, flowOf) };
+  };
 
   it('[DynamicHeight-SOLVE-021] gives the rendered tops and the lowest rendered bottom', () => {
     const boxes = [box('a', 0, 0, 43, 100), box('b', 110, 0, 43, 40), box('c', 160, 0, 43, 40)];

@@ -178,7 +178,7 @@ export const createAppSlice = (set, get) => ({
       if (currentMode === 'view' && !visibility) {
         return max;
       }
-      const temporaryLayout = temporaryLayouts?.[getDynamicLayoutKey(component.id, null, '', moduleId)];
+      const temporaryLayout = temporaryLayouts?.[getDynamicLayoutKey(component.id, null, moduleId)];
       const top = temporaryLayout?.top ?? layout.top;
       const height = visibility ? (temporaryLayout?.height ?? layout.height) : 10;
       return Math.max(max, top + height);
@@ -216,7 +216,7 @@ export const createAppSlice = (set, get) => ({
           if (!visibility) {
             return max;
           }
-          const temp = temporaryLayouts?.[getDynamicLayoutKey(component.id, null, '', moduleId)];
+          const temp = temporaryLayouts?.[getDynamicLayoutKey(component.id, null, moduleId)];
           const top = temp?.top ?? canonical.top;
           const height = temp?.height ?? canonical.height;
           return Math.max(max, top + height);

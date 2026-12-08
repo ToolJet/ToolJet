@@ -1,69 +1,48 @@
 import { isTruthyOrZero } from '@/_helpers/appUtils';
 
-// Where a widget's rendered layout lives. The engine writes each widget's
-// rendered `top`/`height` to `temporaryLayouts` under the key built here, and the
-// canvas finds the widget's box with the selector built here.
-//
-// A context is the row path of a widget inside a ListView (or another
-// row-scoped container): null on the canvas, otherwise the row indices from the
-// outermost list in. The same widget id has one rendered layout per row.
+// Where a widget's rendered layout lives.
+// The engine writes each widget's rendered `top`/`height` to `temporaryLayouts` under the key built here,
+// and the canvas finds the widget's box with the selector built here.
 
-export const ROOT_LAYOUT_CONTEXT = 'root';
+// A context is the row path of a widget inside a ListView (or another row-scoped container):
+// null on the canvas, otherwise the row indices from the outermost list in.
+// The same widget id has one rendered layout per row.
 
 // null at the canvas, otherwise a non-empty array of row indices (row 0 kept).
-export const normalizeLayoutContext = (contextIndices = null) => {
-  if (contextIndices === null || contextIndices === undefined) {
-    return null;
-  }
-
+export const normalizeLayoutContext = (contextIndices) => {
+  if (contextIndices === null || contextIndices === undefined) return null;
   const indices = Array.isArray(contextIndices) ? contextIndices : [contextIndices];
-  const normalized = indices.filter((value) => isTruthyOrZero(value));
-
+  const normalized = indices.filter(isTruthyOrZero);
   return normalized.length > 0 ? normalized : null;
 };
 
-// The `data-layout-context` attribute value and the row part of a key.
-export const serializeLayoutContext = (contextIndices = null) => {
-  const normalized = normalizeLayoutContext(contextIndices);
-  return normalized ? normalized.join('.') : ROOT_LAYOUT_CONTEXT;
+// The `data-layout-context` value on a widget's box - WidgetWrapper.jsx
+export const serializeLayoutContext = (contextIndices) => normalizeLayoutContext(contextIndices)?.join('.') ?? 'root';
+
+// Key of a widget's rendered layout in `temporaryLayouts`.
+// Inside an embedded module the key is prefixed with the module instance:
+// one module used twice has the same component ids in both.
+export const getDynamicLayoutKey = (componentId, contextIndices, moduleId = 'canvas') => {
+  const context = normalizeLayoutContext(contextIndices);
+  const key = context ? `${componentId}-${context.join('.')}` : componentId;
+  return moduleId && moduleId !== 'canvas' ? `${moduleId}::${key}` : key;
 };
 
-// Key of a widget's rendered layout in `temporaryLayouts`. Widgets of an embedded
-// module are scoped by the module instance: one module used twice shares its
-// component ids, and unscoped keys would overwrite each other. The main canvas
-// stays unscoped. `suffix` is only used for the modal body (`-body`).
-export const getDynamicLayoutKey = (componentId, contextIndices = null, suffix = '', moduleId = 'canvas') => {
-  const normalized = normalizeLayoutContext(contextIndices);
-  const baseKey = normalized ? `${componentId}-${normalized.join('.')}` : componentId;
-  const scopedKey = moduleId && moduleId !== 'canvas' ? `${moduleId}::${baseKey}` : baseKey;
-  return suffix ? `${scopedKey}${suffix}` : scopedKey;
-};
+// Finds the widget's box. WidgetWrapper renders the attributes it matches.
+export const getDynamicElementSelector = (componentId, contextIndices, moduleId) =>
+  `.ele-${componentId}[data-layout-context="${serializeLayoutContext(contextIndices)}"]` +
+  `[data-module-id="${moduleId || 'canvas'}"]`;
 
-// Selector for a widget's box on the canvas. `WidgetWrapper` renders the
-// `data-layout-context` and `data-module-id` attributes it matches.
-export const getDynamicElementSelector = (componentId, contextIndices = null, moduleId = 'canvas') => {
-  return (
-    `.ele-${componentId}` +
-    `[data-layout-context="${serializeLayoutContext(contextIndices)}"]` +
-    `[data-module-id="${moduleId || 'canvas'}"]`
-  );
-};
-
-// The saved layout with the rendered top and height laid over it: where the
-// widget is drawn right now. Null when the widget has no layout in `currentLayout`.
+// Where the widget is drawn now: its saved layout with the drawn top and height over it. Null without a saved layout.
 export const getEffectiveLayout = (
   componentId,
   currentLayout,
-  currentPageComponents,
+  components,
   temporaryLayouts,
   contextIndices,
   moduleId = 'canvas'
 ) => {
-  const baseLayout = currentPageComponents?.[componentId]?.layouts?.[currentLayout];
-  if (!baseLayout) {
-    return null;
-  }
-
-  const temporaryLayout = temporaryLayouts?.[getDynamicLayoutKey(componentId, contextIndices, '', moduleId)] || {};
-  return { ...baseLayout, ...temporaryLayout };
+  const saved = components?.[componentId]?.layouts?.[currentLayout];
+  if (!saved) return null;
+  return { ...saved, ...temporaryLayouts?.[getDynamicLayoutKey(componentId, contextIndices, moduleId)] };
 };

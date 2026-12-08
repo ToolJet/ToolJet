@@ -92,7 +92,7 @@ const WidgetWrapper = memo(
     });
     const temporaryLayouts = useStore((state) => {
       const layoutContext = indices ?? subContainerIndex;
-      return state.temporaryLayouts?.[getDynamicLayoutKey(id, layoutContext, '', moduleId)];
+      return state.temporaryLayouts?.[getDynamicLayoutKey(id, layoutContext, moduleId)];
     }, shallow);
     const getExposedPropertyForAdditionalActions = useStore(
       (state) => state.getExposedPropertyForAdditionalActions,

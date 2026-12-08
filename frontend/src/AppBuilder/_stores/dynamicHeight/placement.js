@@ -1,4 +1,4 @@
-import { blockersAt, sortBoxes, topFromBlockers } from './solver';
+import { buildBlockersForComponent, sortBoxes, topFromBlockers } from './solver';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Where a dropped widget is saved: the solver backwards.
@@ -34,7 +34,7 @@ export const savedTopFor = ({ boxes, tops, flowOf, box, visibleTop, step = 1 }) 
   const others = sortBoxes(boxes.filter((other) => other.id !== box.id));
   const drawnAt = (savedTop) => {
     const candidate = { ...box, top: savedTop, updatedAt: NEWEST };
-    return topFromBlockers(candidate, blockersAt(others, candidate), tops, flowOf);
+    return topFromBlockers(candidate, buildBlockersForComponent(others, candidate), tops, flowOf);
   };
 
   // A widget above that draws shorter than saved lets what is under it rise, so the saved top can be below the drop;

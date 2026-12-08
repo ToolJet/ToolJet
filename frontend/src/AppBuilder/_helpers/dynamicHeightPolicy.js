@@ -37,16 +37,14 @@ export const fitsContentInView = (componentType, properties = {}) => {
 };
 
 /**
- * Whether the canvas box (WidgetWrapper) of a widget that sizes to its content (fitsContentInView) follows that
- * content in the viewer: drawn at height: auto, so the browser sizes it from what the widget draws, and the height
- * registry measures it there.
+ * Whether a widget that sizes to its content (fitsContentInView) has its canvas box (WidgetWrapper) drawn at
+ * height: auto, so the browser sizes the box from what the widget draws and the height registry measures it there.
  *
- * - A widget the engine measures in the browser does: one with no height contract (a native leaf, a UI 2.0 or pack
- *   widget), or a `measured` one (a UI 2.0 or pack list, an SDK component). A pack's host draws fitted content at
- *   auto and anything else at an explicit height (SdkComponentHost), so an auto box always holds what it draws.
- * - A native List view does: its rows are drawn one under another, so the box is their height.
- * - A container sized from its children does not: they are placed absolutely, so an auto box would collapse. Its
- *   height comes from the engine.
+ * - Yes for a widget measured in the browser: one with no height contract (a leaf), or a `measured` list. A pack's
+ *   host draws fitted content at auto and anything else at an explicit height (SdkComponentHost).
+ * - Yes for a native List view: its rows are drawn one under another, so the box is their height.
+ * - No for a container sized from its children: they are placed absolutely, so an auto box would collapse. The
+ *   engine gives it its height.
  * @param {string | undefined} componentType
  * @returns {boolean}
  */
@@ -96,7 +94,7 @@ const PACK_BOX_SIZED = [
 export const marksDynamicHeight = (componentType, properties = {}) =>
   fitsContentInView(componentType, properties) && !PACK_BOX_SIZED.includes(componentType);
 
-/** The reflow's gate: a height the author turned off dynamic height for stays as drawn. A FlexContainer card or row
+/** Whether a widget is held at its drawn height: the author turned dynamic height off. A FlexContainer card or row
  *  is never held (it always fits its content); every other widget keeps ToolJet's rule, dynamicHeight === false. */
 export const heightHeldInView = (componentType, properties = {}) => {
   if (componentType === 'FlexContainer' && fitsContentInView(componentType, { ...properties, dynamicHeight: false })) {

@@ -70,17 +70,16 @@ export const useDynamicHeight = ({
   );
   // A string, so effects re-run when the row changes, not when an equal array is built again.
   const context = serializeLayoutContext(contextIndices);
-  const measured = !isContainer;
-  const watched = measured && !!isDynamicHeightEnabled;
+  // A widget the engine measures (not a container) is watched while dynamic height is on.
+  const watched = !isContainer && !!isDynamicHeightEnabled;
 
-  // A widget the engine measures: its box is watched while dynamic height is on. The registry reports its first size
-  // and every change, so nothing has to say when its content changed.
+  // The registry reports its first size and every change, so nothing has to say when its content changed.
   useEffect(() => {
     if (!watched) return undefined;
     const element = document.querySelector(getDynamicElementSelector(id, contextIndices, moduleId));
     if (!element) return undefined;
     const scheduler = schedulerOf();
-    const key = getDynamicLayoutKey(id, contextIndices, '', moduleId);
+    const key = getDynamicLayoutKey(id, contextIndices, moduleId);
     scheduler.observe(element, { key, id, contextIndices, moduleId });
     return () => scheduler.unobserve(element);
     // contextIndices is read through `context`.
@@ -92,7 +91,7 @@ export const useDynamicHeight = ({
   useEffect(() => {
     if (!watched || !skipAdjustment) return undefined;
     const scheduler = schedulerOf();
-    const key = getDynamicLayoutKey(id, contextIndices, '', moduleId);
+    const key = getDynamicLayoutKey(id, contextIndices, moduleId);
     scheduler.setFrozen(key, true);
     const element = document.querySelector(getDynamicElementSelector(id, contextIndices, moduleId));
     const placedHeight = useStore.getState().temporaryLayouts[key]?.height;

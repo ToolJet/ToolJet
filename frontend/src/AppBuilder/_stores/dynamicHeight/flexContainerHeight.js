@@ -27,8 +27,8 @@ import { resolveWidgetVisibility } from './visibility';
 // lts-3.16 rules where noted.
 // ─────────────────────────────────────────────────────────────────────────────
 
-// What FlexContainer.jsx draws when gap or padding is not set (`gap ?? 8`,
-// `padding ?? 12`); kept equal so a default container measures as drawn.
+// What FlexContainer.jsx draws when gap or padding is not set (`gap ?? 8`, `padding ?? 12`);
+// kept equal so a default container measures as drawn.
 const DEFAULT_GAP = 8;
 const DEFAULT_PADDING = 12;
 
@@ -49,18 +49,9 @@ const flexSettingsOf = (properties) => {
   };
 };
 
-// Children in the order the container draws them (its saved `childOrder`, with
-// any child missing from it appended).
-const childIdsInOrder = (currentPageComponents, componentId, childIds) => {
-  const childOrder = currentPageComponents?.[componentId]?.component?.definition?.properties?.childOrder?.value;
-  return normalizeChildOrder(Array.isArray(childOrder) ? childOrder : [], childIds);
-};
-
-// Whether a child's own fitted height counts even below the height it was
-// drawn at. A component pack widget, a shadcn-look Table (as tall as its rows),
-// and a FlexContainer drawn as a card or as a UI 2.0 row all fit their content
-// (dynamicHeightPolicy.fitsContentInView). Any other child is floored at its
-// drawn height, which for a top-label input includes its label row.
+// A child that fits its own content can be shorter than it was drawn: a component pack widget, a shadcn-look Table,
+// and a FlexContainer card or UI 2.0 row. Any other child is never shorter than drawn (a top-label input's drawn
+// height includes its label row).
 const fitsOwnContent = (childType, child) =>
   /^Shad[A-Z]/.test(childType) ||
   (childType === 'Table' && child?.styles?.tableLook === 'shadcn') ||
@@ -68,11 +59,9 @@ const fitsOwnContent = (childType, child) =>
     (child?.properties?.cardStyle === 'shadcnCard' ||
       (child?.properties?.direction === 'row' && usesFlexLayoutV2(child?.properties))));
 
-// The children that take space in the flow, with the height and width each
-// one takes. A hidden child is drawn at 0 in a flex container, so it is left
-// out, "Collapse when hidden" or not; lts-3.16 kept its slot unless it
-// collapses.
-const measureChildren = ({ childIds, settings, availableWidth, context }) => {
+// The children that take space, each with its height and width. A hidden child is drawn at 0 in a flex container,
+// so it is left out; lts-3.16 kept its slot unless it collapses.
+const measureChildren = (childIds, settings, availableWidth, args) => {
   const {
     currentLayout,
     contextIndices,
@@ -82,7 +71,7 @@ const measureChildren = ({ childIds, settings, availableWidth, context }) => {
     getResolvedComponent,
     getExposedPropertyForAdditionalActions,
     calculateMoveableBoxHeightWithId,
-  } = context;
+  } = args;
   const children = [];
 
   for (const childId of childIds) {
@@ -98,8 +87,7 @@ const measureChildren = ({ childIds, settings, availableWidth, context }) => {
       getResolvedComponent,
       getExposedPropertyForAdditionalActions,
     });
-    const inFlow = visible || (!settings.layoutV2 && !child?.properties?.collapseWhenHidden);
-    if (!inFlow) continue;
+    if (!visible && (settings.layoutV2 || child?.properties?.collapseWhenHidden)) continue;
 
     const layout = getEffectiveLayout(
       childId,
@@ -111,7 +99,7 @@ const measureChildren = ({ childIds, settings, availableWidth, context }) => {
     );
     let height = layout?.height ?? savedLayout.height ?? 0;
     const childType = definition?.component?.component ?? '';
-    if (typeof calculateMoveableBoxHeightWithId === 'function' && !fitsOwnContent(childType, child)) {
+    if (!fitsOwnContent(childType, child)) {
       const drawnHeight = calculateMoveableBoxHeightWithId(
         childId,
         currentLayout,
@@ -128,19 +116,16 @@ const measureChildren = ({ childIds, settings, availableWidth, context }) => {
   return children;
 };
 
-// The width a child claims on a line of a wrapping row. In the UI 2.0 layout a
-// fill child is packed at its minimum width and grows afterwards
-// (computeFlexChildFlexStyle); in lts-3.16 it has the whole line as its basis
-// and cannot shrink (computeFlexChildFlexStyleV1), so it claims a line alone.
+// The width a child takes on a line of a wrapping row. In the UI 2.0 layout a fill child is packed at its minimum
+// width and grows afterwards (computeFlexChildFlexStyle); in lts-3.16 it takes the whole line (computeFlexChildFlexStyleV1).
 const lineWidthOf = (child, { layoutV2 }, availableWidth) => {
   const width = Number.isFinite(child.width) ? child.width : availableWidth;
   if (layoutV2) return Math.min(flexChildLineWidth({ ...child, width }), availableWidth);
   return child.fillWidth ? availableWidth : width;
 };
 
-// A wrapping row, packed as the browser packs it: each child goes on the
-// current line until the next one would not fit, then a new line starts. Each
-// line is as tall as its tallest child, with the gap between lines.
+// A wrapping row, packed as the browser packs it: a child goes on the current line if it fits, else starts a new
+// one. Each line is as tall as its tallest child, with the gap between lines.
 const wrappedRowHeight = (children, settings, availableWidth) => {
   const lines = [];
   let line = null;
@@ -159,74 +144,48 @@ const wrappedRowHeight = (children, settings, availableWidth) => {
 
 const contentHeightOf = (children, settings, availableWidth) => {
   if (!settings.isRow) {
-    // A column: every child stacked, with the gap between neighbours.
+    // A column: every child stacked, with the gap between them.
     return children.reduce((total, { height }) => total + height, 0) + settings.gap * (children.length - 1);
   }
-  // A row that does not wrap is one line. So is a wrapping row whose width is
-  // not known yet (an early or off-screen pass): better one line than guessed
-  // line breaks.
+  // A row that does not wrap is one line. So is a wrapping row whose width is not measured yet: one line is better
+  // than guessed line breaks.
   if (!settings.wraps || !Number.isFinite(availableWidth)) {
     return Math.max(...children.map(({ height }) => height));
   }
   return wrappedRowHeight(children, settings, availableWidth);
 };
 
-// A card and a UI 2.0 row always fit their content, so they have no floor:
-// a row of cards shorter than drawn leaves no empty band under it.
-const fitsContentBothWays = (properties, { layoutV2 }) =>
-  !!flexCardHeaderPx(properties) ||
-  properties.cardStyle === 'shadcnCard' ||
-  (properties.direction === 'row' && layoutV2);
-
 /**
- * The FlexContainer's height: its content laid out by flex rules plus its
- * chrome (padding, the widget's box padding, the canvas border, a card header),
- * floored at the saved height unless it is a card or a UI 2.0 row.
+ * The FlexContainer's height: its children laid out by flex rules plus its chrome, never below its saved height
+ * unless it is a card or a UI 2.0 row.
  *
- * `wrapperWidth` is the container's measured width (border excluded, padding
- * included), or null when it has not been measured; it only matters for a
- * wrapping row. The getters are the store's, bound to the container's module.
+ * `wrapperWidth` is the container's drawn width (padding included, border excluded), or null when not measured yet;
+ * only a wrapping row uses it. The getters are the store's, for the container's module.
  */
-export const resolveFlexContainerHeight = ({
-  componentId,
-  currentLayout,
-  contextIndices = null,
-  moduleId = 'canvas',
-  currentPageComponents,
-  temporaryLayouts,
-  wrapperWidth,
-  getResolvedComponent,
-  getExposedPropertyForAdditionalActions,
-  getContainerChildrenMapping,
-  calculateMoveableBoxHeightWithId,
-}) => {
+export const resolveFlexContainerHeight = (args) => {
+  const {
+    componentId,
+    currentLayout,
+    contextIndices = null,
+    moduleId = 'canvas',
+    currentPageComponents,
+    wrapperWidth,
+    getResolvedComponent,
+    getContainerChildrenMapping,
+  } = args;
   const savedHeight = currentPageComponents?.[componentId]?.layouts?.[currentLayout]?.height ?? 0;
   const container = getResolvedComponent(componentId, contextIndices);
   const properties = container?.properties || {};
   const settings = flexSettingsOf(properties);
 
-  // The flex canvas draws its own padding inside the wrapper, so the children
-  // share the wrapper's width less that padding on both sides.
+  // The children share the wrapper's width less the container's padding on both sides.
   const availableWidth = Number.isFinite(wrapperWidth)
     ? Math.max(wrapperWidth - settings.padding * 2, 0)
     : Number.POSITIVE_INFINITY;
 
-  const childIds = childIdsInOrder(currentPageComponents, componentId, getContainerChildrenMapping(componentId));
-  const children = measureChildren({
-    childIds,
-    settings,
-    availableWidth,
-    context: {
-      currentLayout,
-      contextIndices,
-      moduleId,
-      currentPageComponents,
-      temporaryLayouts,
-      getResolvedComponent,
-      getExposedPropertyForAdditionalActions,
-      calculateMoveableBoxHeightWithId,
-    },
-  });
+  const childOrder = currentPageComponents?.[componentId]?.component?.definition?.properties?.childOrder?.value;
+  const childIds = normalizeChildOrder(childOrder, getContainerChildrenMapping(componentId));
+  const children = measureChildren(childIds, settings, availableWidth, { ...args, contextIndices, moduleId });
   if (children.length === 0) return savedHeight;
 
   // The widget's box padding (RenderWidget's BOX_PADDING, unless its padding
@@ -236,8 +195,10 @@ export const resolveFlexContainerHeight = ({
     contentHeightOf(children, settings, availableWidth) +
     settings.padding * 2 +
     boxPadding * 2 +
-    SUBCONTAINER_CANVAS_BORDER_WIDTH * 2 +
+    SUBCONTAINER_CANVAS_BORDER_WIDTH * 2 + // FlexContainer.jsx:133
     flexCardHeaderPx(properties);
 
-  return fitsContentBothWays(properties, settings) ? height : Math.max(height, savedHeight);
+  // A card and a UI 2.0 row always fit their content, so a row of cards shorter than drawn leaves no empty band.
+  const noFloor = properties.cardStyle === 'shadcnCard' || (properties.direction === 'row' && settings.layoutV2);
+  return noFloor ? height : Math.max(height, savedHeight);
 };

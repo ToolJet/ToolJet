@@ -2,7 +2,7 @@ import { GRID_HEIGHT } from '@/AppBuilder/AppCanvas/appCanvasConstants';
 import { getDynamicLayoutKey } from './layoutKeys';
 import { createModuleScope } from './moduleScope';
 import { savedTopFor } from './placement';
-import { blockersAt, sortBoxes, topFromBlockers } from './solver';
+import { buildBlockersForComponent, sortBoxes, topFromBlockers } from './solver';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // A widget dropped on a dynamic height canvas (decisions D2, D4, D5).
@@ -49,7 +49,7 @@ const keepDrawn = (boxes, drawnTop, flowOf, moved) => {
   for (const box of sortBoxes(current)) {
     if (moved.has(box.id)) continue;
     const others = sortBoxes(current.filter((other) => other.id !== box.id));
-    const wouldDraw = topFromBlockers(box, blockersAt(others, box), tops, flowOf);
+    const wouldDraw = topFromBlockers(box, buildBlockersForComponent(others, box), tops, flowOf);
     if (wouldDraw === tops.get(box.id)) continue;
     const { savedTop } = savedTopFor({ boxes: current, tops, flowOf, box, visibleTop: tops.get(box.id) });
     box.top = savedTop;
@@ -64,7 +64,7 @@ const dropContext = (state, moduleId, ids) => {
   const dropped = new Set(ids);
   const scope = createModuleScope(state, moduleId, state.currentLayout);
   const temporaryLayouts = state.temporaryLayouts ?? {};
-  const drawn = (widgetId) => temporaryLayouts[getDynamicLayoutKey(widgetId, null, '', moduleId)];
+  const drawn = (widgetId) => temporaryLayouts[getDynamicLayoutKey(widgetId, null, moduleId)];
   const savedOf = (widgetId) => scope.savedLayout(widgetId) ?? {};
   const drawnTopOf = (widgetId) => drawn(widgetId)?.top ?? savedOf(widgetId).top ?? 0;
   const drawnHeightOf = (widgetId) => drawn(widgetId)?.height ?? scope.savedHeight(widgetId);
@@ -305,7 +305,7 @@ export const keepInPlaceOnDelete = (state, { moduleId = 'canvas', ids }) => {
  */
 export const drawnLayoutFor = (state, id, moduleId = 'canvas') => {
   const saved = state.getCurrentPageComponents(moduleId)?.[id]?.layouts?.[state.currentLayout];
-  const drawn = state.temporaryLayouts?.[getDynamicLayoutKey(id, null, '', moduleId)];
+  const drawn = state.temporaryLayouts?.[getDynamicLayoutKey(id, null, moduleId)];
   if (!saved && !drawn) return null;
   return { top: drawn?.top ?? saved?.top ?? 0, height: drawn?.height ?? saved?.height ?? 0 };
 };

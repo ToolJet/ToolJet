@@ -11,14 +11,6 @@ import { resolveWidgetVisibility } from '@/AppBuilder/_stores/dynamicHeight/visi
 import { useMeasuredWidth } from './useMeasuredWidth';
 
 const SubContainerComponent = SubContainer as React.ComponentType<any>;
-// The reflow helpers are JS: the key's `contextIndices = null` default types that parameter as null alone, though the
-// reflow passes a row's indices there too.
-const dynamicLayoutKey = getDynamicLayoutKey as (
-  componentId: string,
-  contextIndices: number[] | null,
-  suffix: string,
-  moduleId: string
-) => string;
 
 // The corner radius a native Container gives its body canvas by default, so the drag outline matches.
 const SLOT_CANVAS_RADIUS = 6;
@@ -152,7 +144,7 @@ export const fittedSlotHeight = (
     });
     const collapses = state.getResolvedComponent(childId, contextIndices, moduleId)?.properties?.collapseWhenHidden;
     if (!visible && collapses === true) return lowest;
-    const sized = temporaryLayouts?.[dynamicLayoutKey(childId, contextIndices, '', moduleId)]?.height != null;
+    const sized = temporaryLayouts?.[getDynamicLayoutKey(childId, contextIndices, moduleId)]?.height != null;
     const drawn = sized
       ? 0
       : state.calculateMoveableBoxHeightWithId(

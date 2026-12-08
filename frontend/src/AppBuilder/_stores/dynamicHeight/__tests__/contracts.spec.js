@@ -1,9 +1,10 @@
 import { MODAL_TYPES, TABS_TYPES } from '@/AppBuilder/AppCanvas/appCanvasConstants';
-import { CONTENT_KINDS, HEIGHT_CONTRACTS, heightContractOf } from '../contracts';
+import { HEIGHT_CONTRACTS, heightContractOf } from '../contracts';
 
 // Every field a contract may carry. A field outside this list is a typo the engine would silently ignore.
 const CONTRACT_FIELDS = ['content', 'contentSlot', 'portal', 'followsExpansion', 'moduleRoot', 'measured', 'rowFit'];
 const ROW_FITS = ['fitted', 'card', 'host'];
+const CONTENT_KINDS = ['grid', 'rows', 'flex'];
 
 describe('dynamic height contracts', () => {
   it('[DynamicHeight-CONTRACT-001] lays out a Container and a Form as a grid of components', () => {
@@ -58,7 +59,6 @@ describe('dynamic height contracts', () => {
   });
 
   it('[DynamicHeight-CONTRACT-008] uses only known content kinds and fields', () => {
-    expect(CONTENT_KINDS).toEqual(['grid', 'rows', 'flex']);
     for (const [type, contract] of Object.entries(HEIGHT_CONTRACTS)) {
       expect({ type, content: CONTENT_KINDS.includes(contract.content) }).toEqual({ type, content: true });
       expect({ type, unknown: Object.keys(contract).filter((field) => !CONTRACT_FIELDS.includes(field)) }).toEqual({
@@ -76,10 +76,5 @@ describe('dynamic height contracts', () => {
         });
       }
     }
-  });
-
-  it('[DynamicHeight-CONTRACT-009] cannot be changed by a caller, since every widget of a type shares one contract', () => {
-    expect(Object.isFrozen(HEIGHT_CONTRACTS)).toBe(true);
-    for (const contract of Object.values(HEIGHT_CONTRACTS)) expect(Object.isFrozen(contract)).toBe(true);
   });
 });

@@ -28,7 +28,7 @@ const ROOT = uuid(51);
 
 describe('dynamic height engine: Tabs', () => {
   // A Tabs drawn 200 high showing t1, with a widget on t1 and on t2, and a widget 20px under the Tabs.
-  // Tabs chrome is 82px (tab strip and pane padding, containerChrome.js).
+  // Tabs chrome is 82px (tab strip and pane padding, containerHeight.js).
   const tabsPage = () => ({
     [TABS]: widget(TABS, 'Tabs', { top: 0, height: 200, properties: { ...DH, defaultTab: binding('t1') } }),
     onFirst: widget('onFirst', 'Text', { parent: `${TABS}-t1`, top: 0, properties: DH }),
@@ -196,8 +196,8 @@ describe('dynamic height engine: a whole module solved again', () => {
     expect(temps()[BOX]).toEqual({ top: 0, height: 380 });
 
     seedApp(page(100));
-    const { solvedSlots } = pass({ fullModules: ['canvas'] });
-    expect(solvedSlots).toEqual([BOX, ROOT_CANVAS]);
+    const { solvedCanvases } = pass({ fullModules: ['canvas'] });
+    expect(solvedCanvases).toEqual([BOX, ROOT_CANVAS]);
     expect(temps().under).toEqual({ top: 360, height: 40 });
     expect(temps()[BOX]).toEqual({ top: 0, height: 420 });
     expect(temps().after).toEqual({ top: 440, height: 40 });
@@ -208,7 +208,7 @@ describe('dynamic height engine: a whole module solved again', () => {
       a: widget('a', 'Text', { top: 0 }),
       orphan: widget('orphan', 'Text', { parent: uuid(99), top: 0 }),
     });
-    const { solvedSlots } = pass({ fullModules: ['canvas'] });
-    expect(solvedSlots).toEqual([ROOT_CANVAS]);
+    const { solvedCanvases } = pass({ fullModules: ['canvas'] });
+    expect(solvedCanvases).toEqual([ROOT_CANVAS]);
   });
 });

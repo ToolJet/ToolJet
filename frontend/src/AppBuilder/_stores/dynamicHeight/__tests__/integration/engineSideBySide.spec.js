@@ -1,8 +1,7 @@
 /**
- * The dynamic height engine and widgets that grow side by side. Ported from the old engine's
- * dynamicHeightReflowSideBySide.spec.js (same IDs, same drawn layouts), where these were bugs: each text's growth ran
- * its own pass on top of the layout the earlier passes left, so the widget below was pushed by the sum of both. Here
- * each growth is its own pass too, in the order the browser reported it.
+ * The dynamic height engine and widgets that grow side by side. A widget under two texts that both grow sits its drawn
+ * gap under the lower one, whichever grows first, never pushed by both growths added up. Each growth runs as its own
+ * pass, in the order the browser reported it.
  *
  * Runs on the real composed store, seeded through `seedApp`, as engine.spec.js does.
  */

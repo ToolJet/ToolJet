@@ -1,13 +1,10 @@
 /**
- * The dynamic height engine and component pack widgets: the rules the old reflow kept for them
- * (dynamicHeightPolicy.js), which the engine meets with its general rules.
+ * The dynamic height engine and component pack widgets.
  *
  *   - A widget that fits its content keeps the height it fitted when a sibling moves it, even below the height it was
- *     drawn at (old keepsFittedHeightWhenMoved). The engine never re-floors a height: each widget is placed at the
- *     height it is drawn at, whichever widget changed.
- *   - A pack container sizes itself around its drop areas (`<id>-<slot>`), measuring the box it draws (old
- *     sizesToDropAreas). The engine places what is in a drop area and leaves the container's height to its own
- *     measurement.
+ *     drawn at: each widget is placed at the height it is drawn at, whichever widget changed.
+ *   - A pack container sizes itself around its drop areas (`<id>-<slot>`) by measuring the box it draws. The engine
+ *     places what is in a drop area and leaves the container's height to that measurement.
  *
  * Runs on the real composed store, seeded through `seedApp`, as engine.spec.js does. Widgets are 10 columns wide at
  * column 0, so each one sits under the one above it.
@@ -65,8 +62,8 @@ describe('dynamic height engine: a widget fitted below its drawn height, moved b
   });
 
   it('[DynamicHeight-ENGINE-039] keeps a native widget’s fitted height too', () => {
-    // The old reflow floored a native widget moved by a sibling at its drawn height, so its height depended on which
-    // widget changed last. Release-note difference (D1).
+    // It is not floored at its drawn height, so its height never depends on which widget changed last. Before this
+    // engine it was (release-note difference, D1).
     seedApp(page(widget('fitted', 'Text', { top: 60, height: 100, properties: DH })));
     growFirst(30);
     expect(temps().fitted).toEqual({ top: 110, height: 30 });
@@ -93,8 +90,8 @@ describe('dynamic height engine: a pack container’s drop area', () => {
   });
 
   it('[DynamicHeight-ENGINE-041] places the drop area’s content and leaves the card at the height it measured', () => {
-    // Break this catches (PackComponent-DYNHEIGHT-007 on the old reflow): sizing the card from its own canvas, which
-    // holds nothing (its components sit on `<id>-body`): it went back to its drawn 200 over the 420 it measured.
+    // Break this catches (PackComponent-DYNHEIGHT-007): sizing the card from its own canvas, which holds nothing (its
+    // components sit on `<id>-body`), takes it back to its drawn 200 over the 420 it measured.
     seedApp(cardPage(DH));
     s().setTemporaryLayouts({ [CARD]: { top: 0, height: 420 }, below: { top: 440, height: 40 } });
     const { patch } = pass({ changes: [{ id: 'inTop', height: 100 }] });

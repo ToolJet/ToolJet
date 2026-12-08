@@ -19,7 +19,7 @@ const LIST = uuid(1);
 const INNER = uuid(2);
 const FLEX = uuid(3);
 
-// A List view with `rows` rows of data, rows 100 high, no border or pagination: its chrome is 18px (listviewHeight.js).
+// A List view with `rows` rows of data, rows 100 high, no border or pagination: its chrome is 18px (containerHeight.js).
 const listProperties = (rows) => ({
   ...DH,
   dataSourceSelector: binding('rawJson'),
@@ -98,8 +98,8 @@ describe('dynamic height engine: List view rows', () => {
 
     // The builder moves the lower widget 40px down.
     seedApp(listPage(100));
-    const { solvedSlots } = pass({ fullModules: ['canvas'] });
-    expect(solvedSlots).toEqual([`${LIST}-0`, `${LIST}-1`, `${LIST}-2`, ROOT_CANVAS]);
+    const { solvedCanvases } = pass({ fullModules: ['canvas'] });
+    expect(solvedCanvases).toEqual([`${LIST}-0`, `${LIST}-1`, `${LIST}-2`, ROOT_CANVAS]);
     expect(temps()['rowBelow-1']).toEqual({ top: 260, height: 40 });
     expect(temps()[`${LIST}-0`]).toEqual({ height: 140 });
     expect(temps()[`${LIST}-1`]).toEqual({ height: 300 });
@@ -128,8 +128,8 @@ describe('dynamic height engine: List view rows', () => {
         { moduleId: instance }
       );
     }
-    const { solvedSlots } = pass({ fullModules: [FIRST, SECOND] });
-    const rowsOf = (instance) => solvedSlots.filter((slot) => slot.startsWith(`${instance}::${LIST}-`));
+    const { solvedCanvases } = pass({ fullModules: [FIRST, SECOND] });
+    const rowsOf = (instance) => solvedCanvases.filter((slot) => slot.startsWith(`${instance}::${LIST}-`));
     expect(rowsOf(FIRST)).toHaveLength(2);
     expect(rowsOf(SECOND)).toHaveLength(3);
   });

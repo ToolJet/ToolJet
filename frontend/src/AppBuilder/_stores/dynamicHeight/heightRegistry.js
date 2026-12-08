@@ -1,3 +1,5 @@
+import { createGridRowFill } from './gridRowFill';
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Height registry: one ResizeObserver for every widget that sizes to its
 // content.
@@ -11,11 +13,9 @@
 // moduleId, layout }. Only `key` (its layout key, see layoutKeys.js) is read
 // here; the rest is handed back untouched with each height.
 //
-// A widget is drawn in whole grid rows (gridRowFill.js): the registry fills
-// its box to the next row, and takes that fill off what it measures, so what
-// it reports is always the widget's content height.
+// A widget's box is filled down to the next grid row (gridRowFill.js).
+// That fill is taken off what is measured, so the reported height is always the content's.
 // ─────────────────────────────────────────────────────────────────────────────
-import { createGridRowFill } from './gridRowFill';
 
 // Heights at or below this are not real sizes: 0 is a widget that is not drawn
 // (a hidden tab, a closed modal, a collapsed accordion) and 1 is the editor's
@@ -33,25 +33,22 @@ const borderBoxHeight = (entry) => entry.borderBoxSize?.[0]?.blockSize ?? entry.
  *   browser's requestAnimationFrame by default, injectable for tests
  */
 export const createHeightRegistry = (options) => {
-  const { report } = options;
-  // Read when the first widget is watched, not now: the app's registry is made when the store is, which may be before
-  // a ResizeObserver exists (a polyfill, a test). `in`, not a default value: a caller passing `undefined` means "no
-  // observer here".
-  const observerClass = () => ('ResizeObserver' in options ? options.ResizeObserver : globalThis.ResizeObserver);
-  const fill = createGridRowFill({
-    requestFrame: options.requestFrame ?? ((callback) => globalThis.requestAnimationFrame?.(callback)),
-  });
+  const { report, ResizeObserver, requestFrame } = options;
 
-  const widgets = new WeakMap(); // element → widget; a detached element is collected with its entry
-  // widget key → its last report ({ ...widget, height }). The browser reports only changes, so this is the one
-  // place a widget's height is still known after the rendered layouts were cleared (see measuredHeights).
-  const lastReports = new Map();
+  let observer = null; // made when the first widget is watched, dropped when the last one is unwatched
+
+  const widgets = new Map(); // element → widget
   const frozenKeys = new Set(); // widget keys whose reports are ignored for now
   const awaited = new Set(); // elements observed but not reported on yet
-  // Created when the first widget is watched, and let go when the last one is: a page with no dynamic height widget
-  // left keeps no observer alive.
-  let observer = null;
-  let watchedCount = 0;
+
+  // The browser reports only changes, so this is where a widget's height is still known after the rendered layouts were cleared.
+  const lastReports = new Map(); // Widget key → its last report ({ ...widget, height })
+
+  // A widget sized to its content rarely ends on a grid line.
+  // The fill adds bottom padding to the widget so it reaches the next grid row, and remembers how much it added (gridRowFill.js).
+  const fill = createGridRowFill({
+    requestFrame: requestFrame ?? ((callback) => globalThis.requestAnimationFrame?.(callback)),
+  });
 
   const handleResize = (entries) => {
     const changes = [];
@@ -60,12 +57,19 @@ export const createHeightRegistry = (options) => {
       if (!widget) continue;
       awaited.delete(entry.target); // any report counts as measured, even one dropped below
 
-      // The box is the content plus the fill drawn to the next grid row; the content is what is reported.
+      // Tells the fill this widget box did resize, so the padding it added worked and it need not pad the box instead.
       fill.resized(entry.target);
+
+      // The widget box includes the padding the fill added. Take that off to get the content's own height.
       const height = Math.round(borderBoxHeight(entry)) - fill.drawnFill(entry.target);
-      // A frozen widget's box is held at its placed height (useDynamicHeight): its fill stays as it is.
+
+      // A frozen widget is held at its placed height (useDynamicHeight), so its padding is left alone.
       if (frozenKeys.has(widget.key)) continue;
+
+      // Pads the box up to the next grid row, on the next frame.
+      // Called before the checks below because a hidden widget must lose its padding, and one whose padding was overwritten must get it back, with no new height.
       fill.fillTo(entry.target, height);
+
       if (height <= NOT_DRAWN_MAX_HEIGHT) continue;
       if (lastReports.get(widget.key)?.height === height) continue;
 
@@ -77,27 +81,30 @@ export const createHeightRegistry = (options) => {
   };
 
   const observe = (element, widget) => {
-    const Observer = observerClass();
+    // Read now, not when the registry is made: the store makes it before a test or polyfill may define one.
+    const Observer = ResizeObserver ?? globalThis.ResizeObserver;
     if (!Observer || !element) return;
     observer ??= new Observer(handleResize);
-    if (!widgets.has(element)) watchedCount += 1;
+
     widgets.set(element, widget);
     awaited.add(element);
+
     // The border box is what the widget takes on the canvas, padding and border included.
     observer.observe(element, { box: 'border-box' });
   };
 
   const unobserve = (element) => {
-    const widget = element && widgets.get(element);
+    const widget = widgets.get(element);
     if (!widget) return;
-    lastReports.delete(widget.key); // a remount reports its first height even if it matches
+
+    lastReports.delete(widget.key); // so a remount reports its first height even if it matches
     awaited.delete(element);
     widgets.delete(element);
-    fill.release(element);
-    observer?.unobserve(element);
-    watchedCount -= 1;
-    if (watchedCount === 0) {
-      observer?.disconnect();
+    fill.release(element); // takes off the padding the fill added
+    observer.unobserve(element);
+
+    if (widgets.size === 0) {
+      observer.disconnect();
       observer = null;
     }
   };
@@ -109,21 +116,21 @@ export const createHeightRegistry = (options) => {
     else frozenKeys.delete(key);
   };
 
-  // Whether a watched widget has not reported its first size yet. The
-  // scheduler waits a few frames for these, so a container that just mounted
-  // is sized once from real heights rather than from defaults and again a
-  // frame later.
+  // Whether a watched widget has not reported its first size yet.
+  // The scheduler waits a few frames for these, so a container that just mounted
+  // is sized once from real heights rather than from defaults and again a frame later.
   const isAwaitingMeasurement = () => awaited.size > 0;
 
-  // Gives up on widgets that never got a size (an element that stays
-  // detached), so one lost widget cannot delay every later pass.
+  // Gives up on widgets that never got a size (an element that stays detached),
+  // so one lost widget cannot delay every later pass.
   const forgetAwaitedMeasurements = () => awaited.clear();
 
-  // The last height reported for each watched widget, with what it registered with. A frozen widget, or one not
-  // drawn for now, keeps its last real height. The scheduler hands these to a pass that places a whole module again.
+  // The last report of every watched widget, each with its height.
+  // The scheduler places a whole module from these, since the browser won't report a height that hasn't changed.
   const measuredHeights = () => lastReports.values();
 
-  // The last height reported for one widget, by its key, or undefined.
+  // The last height a widget reported, or undefined if it hasn't reported one.
+  // The scheduler falls back to it when a widget is placed again without a new height.
   const measuredHeight = (key) => lastReports.get(key)?.height;
 
   return {
