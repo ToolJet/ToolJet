@@ -432,6 +432,8 @@ async function readThroughRepositories(database: string): Promise<RepositoryRead
     [MODULES.GLOBAL_DATA_SOURCE]: { isAllConfigurable: true, isAllUsable: true },
   } as unknown as UserPermissions;
   const ids = (rows: { id: string }[]) => rows.map(({ id }) => id).sort();
+  // The data phase gives every workspace the new static library data source; 3.21.58 never reads it.
+  const existingSources = (rows: { id: string; kind: string }[]) => ids(rows.filter(({ kind }) => kind !== 'library'));
   try {
     const reads: RepositoryReads = {};
     for (const { id: organizationId } of await db.query('SELECT id FROM organizations ORDER BY id')) {
@@ -468,16 +470,19 @@ async function readThroughRepositories(database: string): Promise<RepositoryRead
           editingVersion: organizationId === GITON ? await editingVersionOf(id, organizationId, defaultBranchId) : null,
         };
       }
-      for (const { id } of await db.query('SELECT id FROM data_sources WHERE organization_id = $1 ORDER BY id', [
-        organizationId,
-      ])) {
+      for (const { id } of await db.query(
+        'SELECT id FROM data_sources WHERE organization_id = $1 AND kind <> $2 ORDER BY id',
+        [organizationId, 'library']
+      )) {
         read[`default version of data source ${id}`] = (
           await DataSourcesRepository.findDefaultDsvForDataSource(db.manager, id, { activeOnly: true })
         )?.id;
       }
-      read['global data sources'] = ids(await dataSources.allGlobalDS(admin, organizationId, { environmentId }));
+      read['global data sources'] = existingSources(
+        await dataSources.allGlobalDS(admin, organizationId, { environmentId })
+      );
       for (const branchId of featureBranchIds) {
-        read[`global data sources on ${branchId}`] = ids(
+        read[`global data sources on ${branchId}`] = existingSources(
           await dataSources.allGlobalDS(admin, organizationId, { environmentId, branchId })
         );
       }

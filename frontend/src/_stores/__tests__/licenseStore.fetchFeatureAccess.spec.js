@@ -26,12 +26,12 @@ describe('licenseStore.fetchFeatureAccess', () => {
 
   // Break this catches: a failed licence request rejecting with no handler. Callers fire and forget, so
   // in Jest the rejection kills the worker process after the test ends; in the browser it is uncaught.
-  it('settles a failed request instead of rejecting, and leaves the state as it was', async () => {
+  it('settles a failed request instead of rejecting, and marks the licence loaded with no access', async () => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
     licenseService.getFeatureAccess.mockRejectedValue(new TypeError('fetch failed'));
 
     await expect(useLicenseStore.getState().actions.fetchFeatureAccess()).resolves.toBeUndefined();
     expect(console.error).toHaveBeenCalledWith('Failed to load feature access', expect.any(TypeError));
-    expect(useLicenseStore.getState()).toMatchObject({ featureAccess: {}, featuresLoaded: false });
+    expect(useLicenseStore.getState()).toMatchObject({ featureAccess: {}, featuresLoaded: true });
   });
 });
