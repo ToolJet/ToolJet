@@ -152,6 +152,7 @@ No change may break existing saved applications. Always ask: would an app saved 
 - Viewer (`/applications/*`) and editor are separate lazy bundles via `RootRouter.jsx`. Never import editor-only code into viewer paths
 - Avoid `JSON.parse(JSON.stringify(...))` and `_.cloneDeep` in render or hot paths — use Immer
 - Watch for O(N) loops inside already-O(N) resolution paths (eager resolution for ListView children)
+- A public app opened by someone outside its workspace runs in a sandboxed page (null origin). `_helpers/sandboxedDocument.ts` must stay the entry bundle's first import: it puts in-memory `localStorage`, `sessionStorage` and `document.cookie` in place, since the real ones throw there. IndexedDB throws too, so the released-app cache is skipped. A frame inside the page gets its own origin, so viewer code must not reach across frames (`window.frameElement`, `parent.document`); talk with `postMessage`. `Routes/ServedDocumentGuard.tsx` reloads on in-app navigation into or out of an app page, because the server decides the sandbox per document. Test it in dev with `TOOLJET_DEV_SANDBOXED_VIEWER=true`.
 - Inline pack components mount only after code and CSS are ready. Keep mount-batching effects aligned with both signals so delayed or failed stylesheets do not leave initial SDK writes unbatched.
 
 ### Dependency patches
