@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useSubcontainerContext } from '@/AppBuilder/_contexts/SubcontainerContext';
 import { useModuleContext } from '@/AppBuilder/_contexts/ModuleContext';
 import {
@@ -109,12 +109,16 @@ export const useDynamicHeight = ({
   // Ask for a pass while Dynamic height is on:
   //   - a container or row whenever what it holds may have changed (the engine sizes it from that);
   //   - a measured widget when it is shown or hidden (it may collapse); the registry covers its size.
-  // Turning Dynamic height off needs nothing here: it changes the widget's definition, and the store places the
-  // module again (scheduler.watchSavedLayouts).
+  // And once when it turns off, so the widget goes back to its drawn height: switched off in the editor, the store
+  // also places the module again (scheduler.watchSavedLayouts), but a binding that turns it off while the app runs
+  // changes nothing saved.
   // Always five entries, so the effect's dependency list keeps its length.
   const containerInputs = isContainer ? [height, value, currentLayout, width, componentCount] : NO_CONTAINER_INPUTS;
+  const wasEnabled = useRef(isDynamicHeightEnabled);
   useEffect(() => {
-    if (!isDynamicHeightEnabled) return;
+    const turnedOff = !isDynamicHeightEnabled && wasEnabled.current;
+    wasEnabled.current = isDynamicHeightEnabled;
+    if (!isDynamicHeightEnabled && !turnedOff) return;
     schedulerOf().scheduleDynamicHeight({ id, contextIndices, moduleId });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDynamicHeightEnabled, id, context, moduleId, visibility, ...containerInputs]);

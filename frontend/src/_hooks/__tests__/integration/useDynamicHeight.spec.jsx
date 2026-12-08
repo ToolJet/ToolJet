@@ -148,6 +148,25 @@ describe('useDynamicHeight', () => {
     });
   });
 
+  describe('Dynamic height switched off while the app runs', () => {
+    it('[DynamicHeight-HOOK-007] asks for a pass, so the widget goes back to its drawn height and what is under it moves up', async () => {
+      // Dynamic height bound to a value that changes at runtime ({{!components.toggleswitch1.value}}): the binding
+      // resolves to false, and nothing in the saved layout changes, so only the hook's request places the page again.
+      page();
+      const box = drawBox('a');
+      const props = { id: 'a', height: 40, currentLayout: 'desktop', visibility: true, isDynamicHeightEnabled: true };
+      const { rerender, unmount } = leaf(props);
+      reportSize(box, 300);
+      await waitFor(() => expect(temps().b).toEqual({ top: 320, height: 40 }));
+
+      act(() => s().setResolvedComponentByProperty('a', 'properties', 'dynamicHeight', false));
+      rerender({ ...props, isDynamicHeightEnabled: false });
+      await waitFor(() => expect(temps().b).toEqual({ top: 60, height: 40 }));
+      expect(temps().a).toEqual({ top: 0, height: 40 });
+      unmount();
+    });
+  });
+
   describe('a container, and a List view row', () => {
     const BOX = uuid(1);
     const LIST = uuid(2);
