@@ -47,7 +47,7 @@ describe("New Version Creation Flow", () => {
     // Step 3: Save v1 with description
     openVersionSwitcher();
     saveVersionWithDescription("v1", data.firstVersionDescription);
-    cy.verifyToastMessage(".go3958317564", "Version Created successfully");
+    cy.verifyToastMessage(".go3958317564", "Version saved successfully");
 
     // Step 4: Verify v1 saved state (no draft tag, has promote button, description visible)
     openVersionSwitcher();
