@@ -8,6 +8,8 @@
 import * as request from 'supertest';
 import { INestApplication } from '@nestjs/common';
 import { DataSource } from 'typeorm';
+import { ConfigService } from '@nestjs/config';
+import { JwtService } from '@nestjs/jwt';
 import { buildTestSession, closeTestApp, createUser, initTestApp } from 'test-helper';
 
 const POPUP = { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document', 'sec-fetch-site': 'same-origin' };
@@ -162,6 +164,23 @@ describe('action confirmations', () => {
       .set('tj-workspace-id', workspaceId)
       .set('Cookie', otherCookie)
       .expect(404);
+  });
+
+  it('should not ask a session signed in with SSO, which has no password to give', async () => {
+    const [{ id: sessionId }] = await dataSource.query(
+      `INSERT INTO user_sessions (user_id, device, expiry) VALUES ($1, 'test-agent', now() + interval '1 day') RETURNING id`,
+      [admin.id]
+    );
+    const token = new JwtService({ secret: app.get(ConfigService).get<string>('SECRET_KEY_BASE') }).sign({
+      sessionId,
+      username: admin.id,
+      sub: admin.email,
+      organizationIds: [workspaceId],
+      isPasswordLogin: false,
+      isSSOLogin: true,
+    });
+    await invite('sso-session@tooljet.io', undefined, [`tj_auth_token=${token}`]).expect(201);
+    expect(await userExists('sso-session@tooljet.io')).toBe(true);
   });
 
   it('should hold back reading secret values, but not global constants', async () => {

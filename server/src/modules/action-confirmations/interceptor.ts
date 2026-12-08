@@ -22,14 +22,17 @@ export type ConfirmationRequiredBody = {
 export const CONFIRMATION_REQUIRED = 'action_confirmation_required';
 
 /**
- * Who is asked. A browser login is, because app code (RunJS, `{{ }}`) runs inside it and could act as the user. An
- * embedded app's session is too: app code runs there as well. Tokens (CLI, API, MCP) aren't: no app code runs in
- * them, and making one needs this confirmation.
+ * Who is asked. A browser login signed in with a password is, because app code (RunJS, `{{ }}`) runs inside it and
+ * could act as the user. An embedded app's session is too: app code runs there as well. Not asked: sessions signed in
+ * with SSO (they have no password to give yet), and tokens (CLI, API, MCP), where no app code runs and making one
+ * needs this confirmation.
  */
 export function needsConfirmation(user: (User & { oauthGrantId?: string }) | undefined): boolean {
   if (!user?.id || !user.sessionId) return false;
   if (user.oauthGrantId) return false;
-  if (!user.isPATLogin) return true;
+  // For now, only sessions signed in with a password: an SSO user doesn't know the password ToolJet keeps for them
+  // (a random one), so they couldn't confirm. Fresh SSO sign-in in the confirm window is still to come.
+  if (!user.isPATLogin) return user.isPasswordLogin === true;
   return user.patScope === PersonalAccessTokenScope.APP || (!user.patScope && !!user.patAppId);
 }
 

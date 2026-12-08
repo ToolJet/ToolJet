@@ -29,14 +29,17 @@ changes as the user. A plain NestJS module, the same in every edition (no `SubMo
 
 ## Invariants & gotchas
 
-- Asked: browser logins and embedded-app sessions (`patScope: app`). Not asked: workspace PATs and MCP OAuth
-  delegations; no app code runs there, and making a PAT or approving a CLI login is itself confirmed.
+- Asked: browser sessions signed in with a password (`isPasswordLogin` in the login token) and embedded-app sessions
+  (`patScope: app`). Not asked: workspace PATs and MCP OAuth delegations (no app code runs there; making a PAT or
+  approving a CLI login is itself confirmed), and, for now, sessions signed in only with SSO.
 - A confirmation is bound to user, session and `requestHash` (method, URL with query, workspace, body). Anything else
   gets a new 428. Multipart files aren't parsed when the interceptor runs, so an upload binds only its other fields.
 - The password alone never approves: the window key is handed out only to a window load, which page scripts can't make.
   Opening the window again replaces the key. Five wrong passwords end the confirmation. Rows expire after 5 minutes
   and are deleted an hour later.
-- SSO users get a random password at sign-up, so they can't confirm here yet.
+- SSO users get a random password at sign-up, so they couldn't confirm; their sessions are skipped until the confirm
+  window can do a fresh SSO sign-in (or an emailed code). A session that signed in with a password once keeps
+  `isPasswordLogin` when it adds an SSO workspace, so it is asked.
 - e2e tests: `initTestApp` turns the confirmation off unless `{ actionConfirmations: true }`
   (`test/helpers/setup.ts`), so specs of the listed routes test the routes themselves.
 - Adding a route to a listed module (or a feature to the list) asks for the password there too; update the UI if it

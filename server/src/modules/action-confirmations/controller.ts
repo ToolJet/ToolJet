@@ -29,7 +29,10 @@ import { confirmPageHeaders, newNonce, renderConfirmPage, renderMessagePage } fr
 export function isOwnWindowLoad(req: Pick<Request, 'method' | 'headers'>): boolean {
   const { 'sec-fetch-mode': mode, 'sec-fetch-dest': dest, 'sec-fetch-site': site } = req.headers;
   return (
-    req.method === 'GET' && mode === 'navigate' && dest === 'document' && (site === 'same-origin' || site === 'same-site' || site === 'none')
+    req.method === 'GET' &&
+    mode === 'navigate' &&
+    dest === 'document' &&
+    (site === 'same-origin' || site === 'same-site' || site === 'none')
   );
 }
 

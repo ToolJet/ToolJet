@@ -49,8 +49,14 @@ describe('isConfirmedAction', () => {
 describe('needsConfirmation', () => {
   const user = (fields: Record<string, unknown>) => ({ id: 'u', sessionId: 's', ...fields }) as any;
 
-  it('should ask a browser login', () => {
-    expect(needsConfirmation(user({}))).toBe(true);
+  it('should ask a browser login signed in with a password', () => {
+    expect(needsConfirmation(user({ isPasswordLogin: true }))).toBe(true);
+    expect(needsConfirmation(user({ isPasswordLogin: true, isSSOLogin: true }))).toBe(true);
+  });
+
+  it('should not ask a browser login signed in with SSO only, for now: it has no password to give', () => {
+    expect(needsConfirmation(user({ isSSOLogin: true, isPasswordLogin: false }))).toBe(false);
+    expect(needsConfirmation(user({ isSSOLogin: false, isPasswordLogin: false }))).toBe(false);
   });
 
   it('should ask an embedded app session, where app code runs', () => {
@@ -67,7 +73,7 @@ describe('needsConfirmation', () => {
 
   it('should not ask a request without a signed-in session', () => {
     expect(needsConfirmation(undefined)).toBe(false);
-    expect(needsConfirmation({ id: 'u' } as any)).toBe(false);
+    expect(needsConfirmation({ id: 'u', isPasswordLogin: true } as any)).toBe(false);
   });
 });
 
