@@ -89,13 +89,18 @@ describe('rowRules | create', () => {
     expect(buildCreatePayload(columns, statesFor(columns, 'create'))).toEqual({ title: '' });
   });
 
-  it('flags a number, JSON or cleared time left empty, but not a text column', () => {
-    const columns = [column('n', 'integer'), column('s', 'character varying')];
-    expect(hasBlankField(columns, statesFor(columns, 'create'))).toBe(true);
-    expect(hasBlankField([columns[1]], statesFor([columns[1]], 'create'))).toBe(false);
-    const states = statesFor(columns, 'create');
-    states.n = { mode: 'null', value: null };
-    expect(hasBlankField(columns, states)).toBe(false);
+  it('flags a required number left empty, but not a text column or a nullable number', () => {
+    const required = column('n', 'integer', { constraints_type: { is_primary_key: false, is_not_null: true } });
+    const nullable = column('m', 'bigint');
+    const text = column('s', 'character varying');
+    expect(hasBlankField([required], statesFor([required], 'create'))).toBe(true);
+    expect(hasBlankField([nullable], statesFor([nullable], 'create'))).toBe(false);
+    expect(hasBlankField([text], statesFor([text], 'create'))).toBe(false);
+  });
+
+  it('saves a nullable number, JSON or time left empty as NULL', () => {
+    const columns = [column('n', 'integer'), column('f', 'double precision'), column('doc', 'jsonb')];
+    expect(buildCreatePayload(columns, statesFor(columns, 'create'))).toEqual({ n: null, f: null, doc: null });
   });
 
   it('does not flag a serial column', () => {

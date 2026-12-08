@@ -87,17 +87,22 @@ export const switchMode = (
   return { mode, value: restored === '' ? customStart(column) : restored };
 };
 
-// A column that must hold a typed value but holds none: a number, a JSON document or a time cleared out.
+// A number, a JSON document or a time cleared out. In a nullable column that saves as NULL; in a NOT NULL or key column
+// it holds the save back, since there is nothing to store.
 export const isBlank = (column: GridColumn, state: RowFieldState): boolean =>
   state.mode === 'custom' && state.value === '' && BLANK_NOT_ALLOWED(column.dataType);
 
 export const hasBlankField = (columns: GridColumn[], states: Record<string, RowFieldState>): boolean =>
   columns.some(
-    (column) => !isLocked(column, 'create') && states[column.accessor] && isBlank(column, states[column.accessor])
+    (column) =>
+      !isLocked(column, 'create') &&
+      !canBeNull(column) &&
+      states[column.accessor] &&
+      isBlank(column, states[column.accessor])
   );
 
 const sendable = (column: GridColumn, state: RowFieldState): unknown => {
-  if (state.mode === 'null') return null;
+  if (state.mode === 'null' || (isBlank(column, state) && canBeNull(column))) return null;
   return state.value;
 };
 
