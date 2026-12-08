@@ -431,11 +431,13 @@ export class EmailService implements IEmailService {
    */
   async sendVersionReviewEmail(payload: SendVersionReviewEmailPayload) {
     const { to, name, actorName, reason, note, appName, appSlug, workspaceSlug, organizationId } = payload;
-    const { reviewId, reviewTitle, versionName } = payload;
+    const { reviewId, reviewTitle, versionName, branchName } = payload;
     await this.init(organizationId);
     const host = await getHostForOrganization(organizationId, this.customDomainCacheService);
     const basePath = this.SUB_PATH ? this.SUB_PATH : '/';
-    const reviewUrl = `${this.stripTrailingSlash(host)}${basePath}${workspaceSlug}/apps/${appSlug}?review=${reviewId}`;
+    const reviewUrl = `${this.stripTrailingSlash(host)}${basePath}${workspaceSlug}/apps/${appSlug}?review=${reviewId}${
+      branchName ? `&branch=${encodeURIComponent(branchName)}` : ''
+    }`;
     const copy = {
       review_requested: [`${actorName} asked you to review ${versionName} of ${appName}`, 'Review changes'],
       mentioned: [`${actorName} mentioned you in a review of ${appName}`, 'Open the review'],
@@ -449,6 +451,19 @@ export class EmailService implements IEmailService {
       ],
       approvals_reset: [
         `${versionName} of ${appName} was changed after it was approved, so its approval was reset`,
+        'Open the review',
+      ],
+      approvals_reset_commit: [
+        `${actorName} committed new changes to ${versionName} of ${appName}, so its approval was reset`,
+        'Review changes',
+      ],
+      approvals_reset_pull: [
+        `${actorName} pulled new changes into ${versionName} of ${appName}, so its approval was reset`,
+        'Review changes',
+      ],
+      // The merge happened in git, so no ToolJet user is named.
+      merged_unapproved: [
+        `The pull request for ${versionName} of ${appName} was merged in git before it was approved`,
         'Open the review',
       ],
     }[reason];

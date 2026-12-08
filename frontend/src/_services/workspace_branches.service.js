@@ -15,6 +15,9 @@ export const workspaceBranchesService = {
   checkForUpdates,
   listRemoteBranches,
   fetchPullRequests,
+  getBranchReviewStatus,
+  retryReviewStatus,
+  getSaveGate,
   getEntityTags,
 };
 
@@ -168,6 +171,34 @@ function listRemoteBranches() {
 function fetchPullRequests() {
   const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
   return fetch(`${config.apiUrl}/workspace-branches/pull-requests`, requestOptions).then(handleResponse);
+}
+
+// The branch's pull request into the default branch and the review of each app on it.
+// Whether a branch draft may be saved as a version now, and why not (the review gate's save check). Enterprise only.
+function getSaveGate(appId, versionId) {
+  const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
+  return fetch(
+    `${config.apiUrl}/v2/apps/${encodeURIComponent(appId)}/versions/${encodeURIComponent(versionId)}/release-gate?action=save`,
+    requestOptions
+  ).then((response) => handleResponse(response, false, null, true));
+}
+
+function getBranchReviewStatus(branchId) {
+  const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
+  return fetch(
+    `${config.apiUrl}/workspace-branches/${encodeURIComponent(branchId)}/review-status`,
+    requestOptions
+  ).then(handleResponse);
+}
+
+// Posts ToolJet's approval status on the branch's pull request again (after its missing access is granted); read
+// getBranchReviewStatus afterwards for the outcome.
+function retryReviewStatus(branchId) {
+  const requestOptions = { method: 'POST', headers: authHeader(), credentials: 'include' };
+  return fetch(
+    `${config.apiUrl}/workspace-branches/${encodeURIComponent(branchId)}/review-status/retry`,
+    requestOptions
+  ).then(handleResponse);
 }
 
 function getEntityTags(coRelationId) {

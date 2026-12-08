@@ -108,8 +108,12 @@ export function setActiveBranch(branch) {
   _resolvedBranchName = branch?.name || null;
   setBranchInUrl(branch?.name || null);
   try {
-    if (branch?.id) sessionStorage.setItem(TAB_BRANCH_KEY, JSON.stringify({ id: branch.id, name: branch.name }));
-    else sessionStorage.removeItem(TAB_BRANCH_KEY);
+    // A page inside a frame (the compare view's version frames) shares the tab's sessionStorage: it keeps its branch
+    // to itself rather than becoming the tab's branch.
+    if (window.self === window.top) {
+      if (branch?.id) sessionStorage.setItem(TAB_BRANCH_KEY, JSON.stringify({ id: branch.id, name: branch.name }));
+      else sessionStorage.removeItem(TAB_BRANCH_KEY);
+    }
   } catch {
     // storage unavailable — URL/server fallback still apply
   }
