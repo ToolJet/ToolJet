@@ -66,10 +66,6 @@ export const PagesSidebarNavigation = ({
 
   const measurementContainerRef = useRef(null);
 
-  const [links, setLinks] = useState({
-    visible: pages,
-    overflow: [],
-  });
   const [measuredHeaderWidth, setMeasuredHeaderWidth] = useState(0);
   const [measuredDarkModeToggleWidth, setMeasuredDarkModeToggleWidth] = useState(0);
 
@@ -114,6 +110,13 @@ export const PagesSidebarNavigation = ({
       );
     });
   }, [pagesTree, pagesVisibilityState, currentMode]);
+
+  // Start from the filtered, grouped pages: the overflow pass below runs a frame later, and starting from the raw list
+  // painted hidden pages (and the pages of a hidden group, ungrouped) for that frame on every mount.
+  const [links, setLinks] = useState(() => ({
+    visible: mainNavBarPages,
+    overflow: [],
+  }));
 
   const measureStaticElements = useCallback(() => {
     if (headerRef.current) {
