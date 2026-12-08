@@ -46,6 +46,22 @@ describe('resolveAllWorkflowRefsForVersion', () => {
     expect(refs).toEqual([{ dataQueryId: 'dq-1', workflowCoRel: 'co-rel-1' }]);
   });
 
+  it('skips a List approvals / Resolve request query that kept its Execute workflowId', async () => {
+    const manager = makeManager(
+      [
+        { dataQueryId: 'dq-list', options: { operation: 'listApprovals', workflowId: 'co-rel-1' } },
+        { dataQueryId: 'dq-exec', options: { operation: 'execute', workflowId: 'co-rel-2' } },
+      ],
+      // Both workflows exist, so only the operation check can drop dq-list.
+      [
+        { id: 'app-pk-1', coRel: 'co-rel-1' },
+        { id: 'app-pk-2', coRel: 'co-rel-2' },
+      ]
+    );
+    const refs = await resolveAllWorkflowRefsForVersion(manager, parentVersionId, organizationId, null);
+    expect(refs).toEqual([{ dataQueryId: 'dq-exec', workflowCoRel: 'co-rel-2' }]);
+  });
+
   it('drops a reference whose target workflow does not exist in this workspace', async () => {
     const manager = makeManager([{ dataQueryId: 'dq-1', options: { workflowId: 'nonexistent' } }], []);
     const refs = await resolveAllWorkflowRefsForVersion(manager, parentVersionId, organizationId, null);

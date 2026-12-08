@@ -1173,7 +1173,8 @@ export const createQueryPanelSlice = (set, get) => ({
           queryExecutionPromise = runWorkflowApprovalOperation(
             moduleId,
             query,
-            selectedEnvironment?.id || (currentAppEnvironmentId ?? environmentId)
+            // currentAppEnvironmentId is '' here when none is selected, and ?? does not skip ''.
+            selectedEnvironment?.id || environmentId
           );
         } else if (query.kind === 'workflows') {
           queryExecutionPromise = triggerWorkflow(

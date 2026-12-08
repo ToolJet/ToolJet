@@ -7,7 +7,7 @@ export interface ApprovalListFilters {
   appId?: string;
   /** Folder membership only; folder_apps.branch_id ignored (workflows are not git-synced). */
   folderId?: string;
-  /** Matches `apps.co_relation_id`; the caller's workspace scoping still applies. */
+  /** Matches `apps.id` or `apps.co_relation_id`; the caller's workspace scoping still applies. */
   workflowRef?: string;
   executionId?: string;
   environmentId?: string;

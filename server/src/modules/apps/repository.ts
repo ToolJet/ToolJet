@@ -476,6 +476,7 @@ export class AppsRepository extends Repository<App> {
           JOIN app_versions av ON av.id = dq.app_version_id
           WHERE av.app_id = app.id
             AND ds.kind = 'workflows'
+            AND COALESCE(dq.options::jsonb ->> 'operation', 'execute') = 'execute'
             AND COALESCE(dq.options::jsonb ->> 'workflowId', dq.options::jsonb ->> 'workflow_id') IN (:...workflowRefs)
         )`,
         // Separate binding: a shared one is typed uuid and fails against JSON text.

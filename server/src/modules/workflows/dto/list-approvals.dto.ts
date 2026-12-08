@@ -15,7 +15,7 @@ export class ListApprovalsDto {
   @IsUUID()
   folder_id?: string;
 
-  /** Portable workflow reference (`apps.co_relation_id`) — what an app's Workflows query stores. */
+  /** Workflow id (`apps.id`, as list rows return it) or its `apps.co_relation_id` (what an app query stores). */
   @IsOptional()
   @IsUUID()
   workflow_id?: string;
