@@ -8587,6 +8587,7 @@ tbody {
   // justify-content: center;
 
   &[data-name="Audit logs"],
+  &[data-name="Analytics"],
   &[data-name="Workspace constants"],
   &[data-name="Profile settings"] {
     border-right: none;
@@ -8597,7 +8598,8 @@ tbody {
     }
   }
 
-  &[data-name="Audit logs"] {
+  &[data-name="Audit logs"],
+  &[data-name="Analytics"] {
     flex: 1 0 0%;
     max-width: unset;
   }

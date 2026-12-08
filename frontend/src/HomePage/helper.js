@@ -27,6 +27,7 @@ export const getFolderPermissionField = (userPermissions, appType, action) => {
 export const isAppNameTakenError = (error) =>
   error?.statusCode === 409 ||
   (error?.statusCode === 400 && typeof error?.error === 'string' && /name is already taken/i.test(error.error));
+<<<<<<< HEAD
 
 // front-end lists only: workflow and module lists share HomePage but cannot create these apps
 export const getAiOnboardingAction = ({ aiCookies, canCreateApp, appType }) => {
@@ -37,3 +38,5 @@ export const getAiOnboardingAction = ({ aiCookies, canCreateApp, appType }) => {
   if (!canCreateApp) return 'denied';
   return hasPrompt ? 'prompt' : 'template';
 };
+=======
+>>>>>>> origin/main
