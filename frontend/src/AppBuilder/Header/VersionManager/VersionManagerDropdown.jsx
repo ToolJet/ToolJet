@@ -23,6 +23,7 @@ import { useVersionManagerStore } from '@/_stores/versionManagerStore';
 import useStore from '@/AppBuilder/_stores/store';
 import { useModuleContext } from '@/AppBuilder/_contexts/ModuleContext';
 import { EnvironmentSwitcher } from '@/modules/Appbuilder/components';
+import { onJobSwitch } from '@/_helpers/backgroundJobs';
 import './style.scss';
 
 const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
@@ -199,6 +200,11 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
     setSelectedEnvironmentFilter(currentEnvironment);
   };
 
+  // the "Switch to version" toast switched for the user — close the now-stale version list
+  const closeDropdownRef = useRef(closeDropdown);
+  closeDropdownRef.current = closeDropdown;
+  useEffect(() => onJobSwitch(() => closeDropdownRef.current()), []);
+
   const handleToggleDropdown = () => {
     if (isPullingVersion) return;
     if (!isDropdownOpen) {
@@ -357,7 +363,8 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
             (error) => {
               toast.error(error.message || 'Failed to switch version');
             },
-            moduleId
+            moduleId,
+            { keepSelectedEnvironment: true }
           );
         },
         undefined,
@@ -471,28 +478,26 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
 
   const confirmDeleteVersion = () => {
     if (!deleteVersion.versionId) return;
-    const deletingToast = toast.loading('Deleting version...');
+    const { versionId, versionName } = deleteVersion;
+    // Non-blocking: the delete runs in the store, so closing the modal doesn't drop it
+    toast(`Version ${versionName} will be deleted shortly`);
+    resetDeleteModal();
+    closeDropdown();
     deleteVersionAction(
       appId,
-      deleteVersion.versionId,
-      (_newVersionDef) => {
-        toast.dismiss(deletingToast);
-        toast.success(`Version - ${deleteVersion.versionName} Deleted`);
-        resetDeleteModal();
-        closeDropdown();
+      versionId,
+      () => {
+        toast.success(`Version ${versionName} deleted`);
         // Refresh versions for the currently filtered environment, not the global currentEnvironment
         const environmentToRefresh = selectedEnvironmentFilter || currentEnvironment;
         refreshVersions(appId, environmentToRefresh?.id);
       },
       (error) => {
-        toast.dismiss(deletingToast);
         if (error?.error?.startsWith('Cannot delete this version.')) {
-          setInUseWarning({ show: true, versionName: deleteVersion.versionName });
-          resetDeleteModal();
+          setInUseWarning({ show: true, versionName });
           return;
         }
         toast.error(error?.error || error?.message || 'Failed to delete version');
-        resetDeleteModal();
       }
     );
   };
