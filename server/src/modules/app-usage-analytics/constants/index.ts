@@ -1,3 +1,4 @@
+import { WORKFLOW_TRIGGER_TYPE } from '@modules/workflows/types';
 export enum FEATURE_KEY {
   GET_STATUS = 'GET_STATUS',
   GET_WORKSPACE_SUMMARY = 'GET_WORKSPACE_SUMMARY',
@@ -25,14 +26,22 @@ export type TimeGrain = (typeof TIME_GRAINS)[number];
 /** Default longest range a client may ask for. App ranges never exceed it: daily app rows are kept 13 months. */
 export const MAX_RANGE_DAYS = 400;
 
-/** Longest range of an analytics request (ANALYTICS_MAX_RANGE_DAYS); an invalid value falls back to the default. */
+/** Longest preset on the page; a lower limit would make the default view fail. */
+export const MIN_RANGE_DAYS = 90;
+
+/** Longest range of an analytics request (ANALYTICS_MAX_RANGE_DAYS); an invalid or too-low value falls back to the default. */
 export function maxRangeDays(): number {
   const value = Number(process.env.ANALYTICS_MAX_RANGE_DAYS);
-  return Number.isInteger(value) && value > 0 ? value : MAX_RANGE_DAYS;
+  return Number.isInteger(value) && value >= MIN_RANGE_DAYS ? value : MAX_RANGE_DAYS;
 }
 
 /** Triggers that are real use. `manual` (editor test runs) and `workflow` (child runs) are left out. */
-export const COUNTED_RUN_TRIGGERS = ['webhook', 'schedule', 'app', 'unknown'] as const;
+export const COUNTED_RUN_TRIGGERS = [
+  WORKFLOW_TRIGGER_TYPE.WEBHOOK,
+  WORKFLOW_TRIGGER_TYPE.SCHEDULE,
+  WORKFLOW_TRIGGER_TYPE.APP,
+  WORKFLOW_TRIGGER_TYPE.UNKNOWN,
+] as const;
 export type CountedRunTrigger = (typeof COUNTED_RUN_TRIGGERS)[number];
 
 /** Whole months of daily rows kept (monthly partitions older than this are dropped). */

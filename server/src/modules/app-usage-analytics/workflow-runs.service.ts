@@ -12,11 +12,19 @@ import {
 /** Workflow run analytics is an EE/Cloud feature; the CE build only carries this contract. */
 @Injectable()
 export class WorkflowRunsAnalyticsService {
-  async getSummary(_workspaceId: string, _query: AnalyticsRangeQueryDto): Promise<WorkflowsSummaryResponseDto> {
+  async getSummary(
+    _workspaceId: string,
+    _query: AnalyticsRangeQueryDto,
+    _workflowId?: string
+  ): Promise<WorkflowsSummaryResponseDto> {
     throw new NotImplementedException();
   }
 
-  async getRuns(_workspaceId: string, _query: AnalyticsSeriesQueryDto): Promise<RunSeriesResponseDto> {
+  async getRuns(
+    _workspaceId: string,
+    _query: AnalyticsSeriesQueryDto,
+    _workflowId?: string
+  ): Promise<RunSeriesResponseDto> {
     throw new NotImplementedException();
   }
 
@@ -29,14 +37,6 @@ export class WorkflowRunsAnalyticsService {
     _workflowId: string,
     _query: AnalyticsRangeQueryDto
   ): Promise<WorkflowSummaryResponseDto> {
-    throw new NotImplementedException();
-  }
-
-  async getWorkflowRuns(
-    _workspaceId: string,
-    _workflowId: string,
-    _query: AnalyticsSeriesQueryDto
-  ): Promise<RunSeriesResponseDto> {
     throw new NotImplementedException();
   }
 }

@@ -183,7 +183,7 @@ export class AppUsageAnalyticsController {
   ): Promise<RunSeriesResponseDto> {
     return plainToInstance(
       RunSeriesResponseDto,
-      await this.workflowRunsService.getWorkflowRuns(user.organizationId, workflowId, query)
+      await this.workflowRunsService.getRuns(user.organizationId, query, workflowId)
     );
   }
 }
