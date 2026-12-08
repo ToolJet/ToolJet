@@ -113,7 +113,7 @@ const FilterandSortPopup = ({ darkMode, selectedDataSources, onFilterDatasources
                     Filter by
                   </span>
                 </div>
-                <div className={`tj-list-btn mx-1 ${selectedDataSources.length ? 'd-flex' : ''}`}>
+                <div className={`tj-list-btn mx-1 ${selectedDataSources.length ? 'd-flex align-items-center' : ''}`}>
                   <MenuButton
                     id="filter-by-datasource"
                     text="Data source"
@@ -217,7 +217,7 @@ const FilterandSortPopup = ({ darkMode, selectedDataSources, onFilterDatasources
             darkMode && 'popover-dark-themed dark-theme tj-dark-mode'
           }`}
         >
-          <Popover.Body key={'1'} bsPrefix="popover-body" className="pt-1 p-0">
+          <Popover.Body key={'1'} bsPrefix="popover-body" className="px-0 py-1">
             {renderPopupComponent(action)}
           </Popover.Body>
         </Popover>
@@ -347,7 +347,7 @@ const MenuButton = ({
   };
 
   return (
-    <div className={`field ${noMargin ? '' : 'mx-1'} tj-list-btn`}>
+    <div className={`field ${noMargin ? '' : 'mx-1'} tj-list-btn tw-min-w-0 tw-flex-1`}>
       <button
         type="button"
         onClick={handleOnClick}

@@ -203,6 +203,8 @@ export const PreviewBox = ({
       currentValue?.includes('secrets.') || _error?.includes('ReferenceError: secrets is not defined');
 
     if ((isWorkspaceVariable || !validationSchema || isEmpty(validationSchema)) && !validationFn) {
+      // A field can drop its validationFn as the value changes; clear the error it raised.
+      setError(null);
       return setResolvedValue(newValue);
     }
 

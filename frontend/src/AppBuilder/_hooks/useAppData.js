@@ -487,7 +487,8 @@ const useAppData = (
         // their own. Standalone module editor (moduleId === 'canvas') is its own canvas mount too.
         const isFreshCanvasMount = !moduleMode || moduleId === 'canvas';
         if (isFreshCanvasMount) cleanUpStore();
-        let appData = { ...result };
+        const loaded = normalizeLoadedApp(result, isPreviewForVersion);
+        let appData = loaded.appData;
         // The module-by-name endpoint returns the module alone, without `editorEnvironment`
         // (that field is only populated by the parent app's fetchApp response). Fall back to
         // the environmentId prop so downstream `.id` access doesn't throw and surface a
@@ -495,9 +496,6 @@ const useAppData = (
         let editorEnvironment = result.editorEnvironment ?? (moduleMode ? { id: environmentId } : undefined);
         let editingVersion = result.editing_version;
         if (isPreviewForVersion) {
-          // `convertAllKeysToSnakeCase` normalises the metadata envelope.
-          appData = convertAllKeysToSnakeCase(appData);
-
           editorEnvironment = {
             id: environmentId,
             name: queryParams.env,
@@ -792,7 +790,7 @@ const useAppData = (
         );
         setComponentNameIdMapping(moduleId);
         updateEventsField('events', appData.events, moduleId);
-        setLinkedApps(appData.linkedApps ?? {}, moduleId);
+        setLinkedApps(loaded.linkedApps, moduleId);
         if (!moduleMode) {
           updateFeatureAccess();
           setCurrentVersionId(appData.editing_version?.id || appData.current_version_id);
@@ -1351,4 +1349,12 @@ export function isEmbeddedModuleInstance(mode, moduleMode) {
   // As of now this would be True only when Viewer is mounted by ModuleViewer for an embedded module (module
   // preview uses the same Viewer path but with moduleMode false, so it's unaffected).
   return mode === 'view' && moduleMode;
+}
+
+// The viewer and version-preview loads snake_case the whole payload, which would turn `linkedApps`
+// into `linked_apps` and `currentVersionId` into `current_version_id`. Go-to-app lookups read the
+// camelCase map, so it comes from the response as the server sent it.
+export function normalizeLoadedApp(result, isPreviewForVersion) {
+  const appData = isPreviewForVersion ? convertAllKeysToSnakeCase({ ...result }) : { ...result };
+  return { appData, linkedApps: result?.linkedApps ?? {} };
 }

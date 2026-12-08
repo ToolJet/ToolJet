@@ -85,6 +85,8 @@ On top of the above:
 
 No change may break existing saved applications. Always ask: would an app saved before this PR still load and behave correctly after it?
 
+- All Apps navigation excludes the current app by ID and canonical slug. Anonymous public viewers may have a slug without an app ID; keep self-exclusion working for that payload shape.
+
 ### Resolution system (`{{}}`)
 
 - Flow: unresolved value → `extractAndReplaceReferencesFromString` → `resolveDynamicValues` → `resolveCode` (via `new Function()`) → resolved value stored in `resolvedSlice`
