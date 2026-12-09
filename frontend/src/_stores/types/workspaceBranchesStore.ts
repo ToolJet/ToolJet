@@ -12,6 +12,7 @@ interface ICurrentBranch {
   organizationId: string;
   name: string;
   isDefault: boolean;
+  is_default?: boolean;
   sourceBranchId: string | null;
   createdBy: string;
   lastSyncedCommit: string;
@@ -57,6 +58,7 @@ export interface IWorkspaceBranchesActions {
   pullModule: (moduleId: string, tagSha?: string, tagName?: string, tagDescription?: string) => Promise<unknown>;
   setPullingModuleComponentId: (componentId?: string | null) => void;
   setHasUnsyncedDatasources: (value: boolean) => void;
+  setIsActiveTableUnsynced: (value: boolean) => void;
   fetchRemoteBranches: () => Promise<{ name: string }[]>;
   loadMoreRemoteBranches: () => void;
   checkForUpdates: (branch?: string) => Promise<unknown>;
@@ -74,6 +76,9 @@ export interface IWorkspaceBranchesStore {
   activeBranchId: string | null;
   isInitialized: boolean;
   isGitSyncConfigured: boolean;
+  isMultiBranchingEnabled: boolean;
+  isActiveTableUnsynced: boolean;
+  lastPullAt: number | null;
   orgGitConfig: IOrgGitConfig | null;
   currentBranch: ICurrentBranch | null;
   actions: IWorkspaceBranchesActions;

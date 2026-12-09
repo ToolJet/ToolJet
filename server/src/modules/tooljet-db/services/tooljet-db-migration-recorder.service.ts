@@ -207,8 +207,15 @@ export class TooljetDbMigrationRecorderService {
         appliedAt: null,
       })
     );
+    await this.markUnsynced(relation, entityManager);
 
     return migration;
+  }
+
+  /** Authoring a migration makes the relation's chain differ from what was last pushed to git. */
+  async markUnsynced(relation: InternalTableRelation, entityManager: EntityManager): Promise<void> {
+    // Raw SQL: the column is `update: false`, so neither save() nor update() would write it.
+    await entityManager.query(`UPDATE internal_table_relations SET is_synced = false WHERE id = $1`, [relation.id]);
   }
 
   /**
@@ -263,6 +270,7 @@ export class TooljetDbMigrationRecorderService {
           appliedAt: new Date(),
         })
       );
+      await this.markUnsynced(relation, entityManager);
 
       return migration;
     };

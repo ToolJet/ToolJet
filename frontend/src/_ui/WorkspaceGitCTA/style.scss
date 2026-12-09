@@ -1,0 +1,11 @@
+@import '../../_styles/lifecycle-cta-unsynced';
+
+// Same size and look as the App Builder header's unsynced Sync button.
+.lifecycle-cta-button [data-unsynced='true'] {
+  @include lifecycle-cta-unsynced;
+  box-sizing: border-box;
+  height: 32px !important;
+  border-radius: 6px;
+  font-size: 13px;
+  box-shadow: none !important;
+}

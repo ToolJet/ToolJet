@@ -16,7 +16,7 @@ const TAB_BRANCH_KEY = 'tj-tab-branch';
 /**
  * Whether the given dashboard path is a Git/branch-relevant page — mirrors the Header's
  * `isWorkspaceGitPage` (which gates the branch dropdown): the apps list (`/<ws>`) and the
- * `data-sources` / `modules` / `workflows` sections. Everything else (the `/home` landing,
+ * `data-sources` / `modules` / `workflows` / `database` sections. Everything else (the `/home` landing,
  * settings, …) is branch-agnostic and must NOT carry `?branch`. Editor / preview routes
  * (`/<ws>/apps/...`, `/applications/...`) manage the branch param themselves.
  */
@@ -25,7 +25,7 @@ function isBranchRelevantPath(pathname = window.location.pathname) {
   if (parts.length === 1) return true; // /<workspaceId> → apps list
   if (parts[0] === 'applications') return true; // preview / viewer (/applications/:slug/...)
   if (parts[1] === 'apps') return true; // editor (/<workspaceId>/apps/:slug/...)
-  return parts.length >= 2 && ['data-sources', 'modules', 'workflows'].includes(parts[1]);
+  return parts.length >= 2 && ['data-sources', 'modules', 'workflows', 'database'].includes(parts[1]);
 }
 
 // In-memory id cache, set by the branches store when it resolves the URL branch name -> id.

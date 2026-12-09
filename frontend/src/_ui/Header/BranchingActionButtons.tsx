@@ -51,9 +51,12 @@ export default function BranchingActionButtons() {
       <Separator orientation="vertical" className="tw-h-4 tw-hidden has-[+*]:tw-block" />
 
       {/* Single "Pull commit" button. WorkspaceGitCTA decides whether the modal
-      offers push based on the page + branch state (push only on the data-sources
-      page, and never on the multi-branch default branch). */}
-      <WorkspaceGitCTA isDataSourcesPage={location.pathname.split('/').includes('data-sources')} />
+      offers push based on the page + branch state (Commit only on the data-sources
+      page, never on the multi-branch default branch; Sync for tables only on the database page in single-branch mode). */}
+      <WorkspaceGitCTA
+        isDataSourcesPage={location.pathname.split('/').includes('data-sources')}
+        isTooljetDbPage={location.pathname.split('/').filter(Boolean)[1] === 'database'}
+      />
     </div>
   );
 }

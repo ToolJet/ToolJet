@@ -21,6 +21,7 @@ const initialState = {
   isDeletingBranch: false,
   deleteBranchError: null,
   hasUnsyncedDatasources: false,
+  isActiveTableUnsynced: false,
   // When false (single-branch mode) only the default branch is available; the UI hides feature
   // branches and disables branch create / switch. Defaults to true (multi-branch).
   isMultiBranchingEnabled: true,
@@ -309,6 +310,10 @@ export const useWorkspaceBranchesStore = create(
 
         setHasUnsyncedDatasources(value) {
           set({ hasUnsyncedDatasources: value });
+        },
+
+        setIsActiveTableUnsynced(value) {
+          set({ isActiveTableUnsynced: value });
         },
 
         async fetchRemoteBranches() {

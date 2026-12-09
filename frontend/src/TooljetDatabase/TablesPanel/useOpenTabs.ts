@@ -11,6 +11,7 @@ import {
   parseStoredTabs,
   settleTabs,
   type TabsState,
+  withTableParam,
 } from './openTabs';
 
 const TABLE_PARAM = 'table';
@@ -183,18 +184,10 @@ export function useOpenTabs({ organizationId, tables, selectedTable, setSelected
   useEffect(() => {
     if (!restoredRef.current) return;
     if (organizationId) writeStored(organizationId, { ids: openTabIds, activeId: selectedTable.id ?? null });
-    // `previous` is the URL of this render, not of the writes queued in the same commit, so another hook's write can be
-    // overwritten. `searchParams` is a dependency: the next render sees the lost write and corrects it.
+    // Another hook's write queued in the same commit can still be overwritten. `searchParams` is a dependency: the next
+    // render sees the lost write and corrects it.
     if (searchParams.get(TABLE_PARAM) === (selectedTable.id ?? null)) return;
-    setSearchParams(
-      (previous) => {
-        const params = new URLSearchParams(previous);
-        if (selectedTable.id) params.set(TABLE_PARAM, selectedTable.id);
-        else params.delete(TABLE_PARAM);
-        return params;
-      },
-      { replace: true }
-    );
+    setSearchParams(withTableParam(window.location.search, selectedTable.id ?? null), { replace: true });
   }, [openTabIds, selectedTable.id, organizationId, searchParams, setSearchParams]);
 
   return {

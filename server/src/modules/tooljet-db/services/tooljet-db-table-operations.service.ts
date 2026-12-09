@@ -523,9 +523,19 @@ export class TooljetDbTableOperationsService {
       }
     }
 
+    const developmentEnvironmentId = allEnvironments.find((environment) => environment.priority === 1)?.id;
+
+    // null = nothing a push would write: no development relation, a failed baseline, or no applied migration.
+    const syncStateFor = (tableId: string): boolean | null => {
+      const relation = relationsByTable.get(tableId)?.find((r) => r.environmentId === developmentEnvironmentId);
+      if (!relation || relation.baselineError || !appliedByRelationId.get(relation.id)?.size) return null;
+      return relation.isSynced;
+    };
+
     return tables.map((table) => ({
       id: table.id,
       tableName: table.tableName,
+      isSynced: syncStateFor(table.id),
       // Environments are in priority order; one without a relation has applied nothing.
       migrationSync: computeMigrationSync(
         environments.map((environment) => {

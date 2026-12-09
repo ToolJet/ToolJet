@@ -1,3 +1,5 @@
+@import '../../../_styles/lifecycle-cta-unsynced';
+
 .app-name {
   .form-control-plaintext {
     background-color: var(--surfaces-surface-01);
@@ -249,9 +251,7 @@
   }
 
   [data-cy='lifecycle-cta-button'][data-unsynced='true'] {
-    color: var(--orange9) !important;
-    border-color: var(--orange8) !important;
-    background: var(--orange3) !important;
+    @include lifecycle-cta-unsynced;
   }
 
   [data-cy='layout-toggle-buttons'] {

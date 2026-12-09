@@ -1,0 +1,7 @@
+// The orange "not synced in git" look of a lifecycle Sync button, shared by the App Builder header and the
+// workspace header.
+@mixin lifecycle-cta-unsynced {
+  color: var(--orange9) !important;
+  border-color: var(--orange8) !important;
+  background: var(--orange3) !important;
+}

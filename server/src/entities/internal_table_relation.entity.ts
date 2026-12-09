@@ -21,7 +21,8 @@ export class InternalTableRelation extends BaseEntity {
   @Column({ name: 'branch_id' })
   branchId: string;
 
-  @Column({ name: 'is_synced', type: 'boolean', default: false })
+  // Never written by entity saves: a stale entity would overwrite a reset. Raw SQL only (recorder, push).
+  @Column({ name: 'is_synced', type: 'boolean', default: false, insert: false, update: false })
   isSynced: boolean;
 
   // { columns: { column_names: { [name]: uuid }, configurations: { [uuid]: cfg } } }

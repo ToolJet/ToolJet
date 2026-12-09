@@ -197,6 +197,9 @@ export class TooljetDbEnvironmentAssignmentService {
               await this.migrationRecorderService.confirmApplications([saved.id], relation, transactionManager);
             }
           }
+          for (const relation of relationsWithTable) {
+            await this.migrationRecorderService.markUnsynced(relation, transactionManager);
+          }
           // Every relation on this branch, not just the one just repaired — a baseline_error on the
           // migration-B twin (copied verbatim from the relation this just re-baselined) describes the
           // same table, and is equally stale now that the chain exists. Branch-scoped to match the

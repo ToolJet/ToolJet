@@ -61,7 +61,7 @@ export class WorkspacePushDto {
 
   @IsOptional()
   @IsString()
-  scope?: 'app' | 'module' | 'workflow' | 'datasource' | 'all';
+  scope?: 'app' | 'module' | 'workflow' | 'datasource' | 'tooljetdb' | 'all';
   @IsOptional()
   @IsBoolean()
   onlyUnsyncedDatasources?: boolean;

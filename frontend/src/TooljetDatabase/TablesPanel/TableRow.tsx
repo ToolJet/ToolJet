@@ -1,10 +1,14 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Columns3, EllipsisVertical, FileDown, FileSpreadsheet, SquarePen, Table2, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import SolidIcon from '@/_ui/Icon/SolidIcons';
 import { Button } from '@/components/ui/Rocket/Button/Button';
 import DropdownMenu, { type DropdownMenuItem, type DropdownMenuSection } from '@/components/ui/Rocket/DropdownMenu';
 import Tooltip from '@/components/ui/Rocket/Tooltip';
 import { TruncatingText } from '@/components/ui/Rocket/TruncatingText/TruncatingText';
+import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
+import { PushAppsModal as UntypedPushAppsModal } from '@ee/modules/Appbuilder/components/GitSyncManager/PushAppsModal';
+import type { IWorkspaceBranchesStore } from '@/_stores/types/workspaceBranchesStore';
 import { SCHEMA_ENV_TOOLTIP } from '../constants';
 import type { TjdbTable } from '../TooljetDatabaseContext';
 import { MigrationSyncDot } from './MigrationSyncDot';
@@ -19,10 +23,36 @@ export interface TableRowProps {
   canEditSchema: boolean;
 }
 
+interface PushTableModalProps {
+  show: boolean;
+  onClose: () => void;
+  resourceType: 'tooljetdb';
+  resourceName: string;
+  onSuccess: () => void;
+}
+
+// Untyped EE JS: TS infers every prop as required, but a table push uses only these. Undefined on CE, where `@ee/`
+// resolves to an empty module.
+const PushAppsModal = UntypedPushAppsModal as React.ComponentType<PushTableModalProps> | undefined;
+
 // Figma menu: 8px of padding round 32px rows, 180px wide. The group's 4px plus the content's 4px make the 8px.
 const MENU_CLASSES = { content: 'tw-w-[196px] tw-py-1', group: 'tw-px-2 tw-py-1' };
 
 export function TableRow({ table, onSelect, onAction, canEditTjdb, canEditSchema }: TableRowProps) {
+  const [pushModalOpen, setPushModalOpen] = useState(false);
+  const isGitSyncConfigured = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => state.isGitSyncConfigured);
+  const isMultiBranchingEnabled = useWorkspaceBranchesStore(
+    (state: IWorkspaceBranchesStore) => state.isMultiBranchingEnabled
+  );
+  const currentBranch = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => state.currentBranch);
+  const [syncIconHovered, setSyncIconHovered] = useState(false);
+  const isOnDefaultBranch = !!(currentBranch?.is_default || currentBranch?.isDefault);
+  const isUnsynced =
+    isGitSyncConfigured &&
+    !!currentBranch &&
+    isOnDefaultBranch &&
+    !isMultiBranchingEnabled &&
+    table.is_synced === false;
   const slug = String(table.table_name).toLowerCase().replace(/\s+/g, '-');
   // A schema action is blocked either for lack of the TJDB permission (no tooltip) or because the user is not on
   // Development (tooltip). Only the environment block explains itself.
@@ -113,6 +143,38 @@ export function TableRow({ table, onSelect, onAction, canEditTjdb, canEditSchema
         <Table2 aria-hidden className="tw-size-4 tw-shrink-0 tw-text-icon-default" />
         <TruncatingText text={table.table_name} data-cy={`${slug}-table-name`} />
       </button>
+      {isUnsynced && (
+        // The apps dashboard's row icon, sized down to the data sources list's 24px to fit the 32px row.
+        <Tooltip content={syncIconHovered ? 'Click to push table to git' : 'Table not synced in remote git'}>
+          <button
+            type="button"
+            aria-label={`Push ${table.table_name} to git`}
+            data-cy="tjdb-unsynced-badge"
+            onMouseEnter={() => setSyncIconHovered(true)}
+            onMouseLeave={() => setSyncIconHovered(false)}
+            onClick={(event) => {
+              event.stopPropagation();
+              setPushModalOpen(true);
+            }}
+            style={{
+              width: '24px',
+              height: '24px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              borderRadius: '4px',
+              border: 0,
+              padding: 0,
+              flexShrink: 0,
+              backgroundColor: syncIconHovered ? '#FFEEF0' : 'transparent',
+              transition: 'background-color 0.15s',
+              cursor: 'pointer',
+            }}
+          >
+            <SolidIcon name="refresh" width="14" fill="#E54D2E" />
+          </button>
+        </Tooltip>
+      )}
       <MigrationSyncDot sync={table.migration_sync} />
       <DropdownMenu
         side="bottom"
@@ -139,6 +201,15 @@ export function TableRow({ table, onSelect, onAction, canEditTjdb, canEditSchema
           </Button>
         }
       />
+      {isUnsynced && pushModalOpen && PushAppsModal && (
+        <PushAppsModal
+          show={pushModalOpen}
+          onClose={() => setPushModalOpen(false)}
+          resourceType="tooljetdb"
+          resourceName={table.table_name}
+          onSuccess={() => setPushModalOpen(false)}
+        />
+      )}
     </div>
   );
 }

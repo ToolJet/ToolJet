@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
 import { Button } from '@/components/ui/Button/Button';
 import SolidIcon from '@/_ui/Icon/SolidIcons';
+import { RefreshCw } from 'lucide-react';
+import { getGitProviderName } from '@/_helpers/gitProviderConfig';
+import './style.scss';
 import { ToolTip } from '@/_components';
 import { Separator } from '@/components/ui/Rocket/Separator/Separator';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
@@ -11,21 +14,29 @@ import { isGitSyncLicenseInvalid } from '@/_helpers/gitSyncLicense';
 import { PushAppsModal } from '@ee/modules/Appbuilder/components/GitSyncManager/PushAppsModal';
 
 // Pull and Commit are separate buttons on the data-sources page (single-branch OR feature branch).
-// All other pages show only Pull. The multi-branch default branch datasource page is pull-only.
-export function WorkspaceGitCTA({ isDataSourcesPage = false }) {
+// The database page shows Pull, plus Sync in single-branch mode. All other pages show only Pull. The multi-branch default branch datasource page is pull-only.
+export function WorkspaceGitCTA({ isDataSourcesPage = false, isTooljetDbPage = false }) {
   // const [showModal, setShowModal] = useState(false);
   const [showPullModal, setShowPullModal] = useState(false);
   const [showCommitModal, setShowCommitModal] = useState(false);
   const [showPushModal, setShowPushModal] = useState(false);
-  const { currentBranch, orgGitConfig, actions, isMultiBranchingEnabled, isGitSyncConfigured, hasUnsyncedDatasources } =
-    useWorkspaceBranchesStore((state) => ({
-      currentBranch: state.currentBranch,
-      orgGitConfig: state.orgGitConfig,
-      actions: state.actions,
-      isMultiBranchingEnabled: state.isMultiBranchingEnabled,
-      isGitSyncConfigured: state.isGitSyncConfigured,
-      hasUnsyncedDatasources: state.hasUnsyncedDatasources,
-    }));
+  const {
+    currentBranch,
+    orgGitConfig,
+    actions,
+    isMultiBranchingEnabled,
+    isGitSyncConfigured,
+    hasUnsyncedDatasources,
+    isActiveTableUnsynced,
+  } = useWorkspaceBranchesStore((state) => ({
+    currentBranch: state.currentBranch,
+    orgGitConfig: state.orgGitConfig,
+    actions: state.actions,
+    isMultiBranchingEnabled: state.isMultiBranchingEnabled,
+    isGitSyncConfigured: state.isGitSyncConfigured,
+    hasUnsyncedDatasources: state.hasUnsyncedDatasources,
+    isActiveTableUnsynced: state.isActiveTableUnsynced,
+  }));
 
   const featureAccess = useLicenseStore((state) => state.featureAccess);
 
@@ -39,11 +50,16 @@ export function WorkspaceGitCTA({ isDataSourcesPage = false }) {
   const defaultGitBranch = orgGitConfig?.default_git_branch || orgGitConfig?.defaultGitBranch || 'main';
   const isOnDefaultBranch =
     !currentBranch || currentBranch.is_default || currentBranch.isDefault || currentBranch.name === defaultGitBranch;
-  // Pushable everywhere except the multi-branch default branch.
+  // Data sources are pushable everywhere except the multi-branch default branch. Commit (an app-scoped push) is
+  // never shown on the database page: tables are pushed only through Sync and the row icon.
   const allowPush = isDataSourcesPage && (!isMultiBranchingEnabled || !isOnDefaultBranch);
+  // Tables have no feature-branch relations, so their push is single-branch only.
+  const showTableSyncButton =
+    isTooljetDbPage && !isMultiBranchingEnabled && !!currentBranch && isOnDefaultBranch && isActiveTableUnsynced;
   // Data sources pushed locally but never committed to git — only surfaces on the default branch,
   // where "unsynced" is a meaningful state (feature-branch DSVs are always in sync by definition).
   const showSyncButton = isDataSourcesPage && isOnDefaultBranch && hasUnsyncedDatasources;
+  const syncResourceType = isTooljetDbPage ? 'tooljetdb' : 'datasource';
 
   const checkRemoteBranch = async () => {
     const branchName = currentBranch?.name;
@@ -119,6 +135,31 @@ export function WorkspaceGitCTA({ isDataSourcesPage = false }) {
         </>
       )}
 
+      {/* The open table's Sync, in the App Builder header's style. A push writes every table. */}
+      {showTableSyncButton && (
+        <>
+          <Separator orientation="vertical" className="tw-h-4" />
+
+          <div className="lifecycle-cta-button">
+            <ToolTip
+              message={`Table not synced in ${getGitProviderName(orgGitConfig) ?? 'remote git'}`}
+              placement="bottom"
+            >
+              <Button
+                variant="secondary"
+                onClick={() => setShowPushModal(true)}
+                disabled={gitLicenseLocked}
+                data-cy="workspace-git-sync-tables-button"
+                data-unsynced="true"
+              >
+                <RefreshCw size={15} strokeWidth={1.8} aria-hidden="true" />
+                <span>Sync</span>
+              </Button>
+            </ToolTip>
+          </div>
+        </>
+      )}
+
       {!gitLicenseLocked && showPullModal && (
         <WorkspaceGitSyncModal initialTab="pull" allowPush={false} onClose={() => setShowPullModal(false)} />
       )}
@@ -131,7 +172,7 @@ export function WorkspaceGitCTA({ isDataSourcesPage = false }) {
         <PushAppsModal
           show={showPushModal}
           onClose={() => setShowPushModal(false)}
-          resourceType="datasource"
+          resourceType={syncResourceType}
           onSuccess={() => setShowPushModal(false)}
         />
       )}
