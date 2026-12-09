@@ -55,10 +55,19 @@ export const getItemNoun = (kind: TItemKind, appType: TAppType): string =>
 
 // e.g. "9 apps • Edited Sep 12, 2026" for a folder, "Edited 2 hours ago by Priya Nair" for an app.
 // The folder's noun follows the app type: app(s), module(s) or workflow(s).
-export const getItemDescription = (item: ListItem, appType: TAppType): string => {
+// End users can't edit, so they see when they last opened the item instead ("Viewed 2 hours ago"), or nothing if they never have.
+export const getItemDescription = (item: ListItem, appType: TAppType, isEndUserView = false): string => {
+  const viewedText = item.last_viewed_at ? `Viewed ${moment(item.last_viewed_at).fromNow()}` : '';
+
   if (item.kind === 'folder') {
     const noun = appTypeToDisplayNameMapping[appType];
-    return `${item.app_count} ${item.app_count === 1 ? noun : `${noun}s`} • Edited ${moment(item.last_modified_at).format('MMM DD, YYYY')}`;
+    const count = `${item.app_count} ${item.app_count === 1 ? noun : `${noun}s`}`;
+    const activity = isEndUserView ? viewedText : `Edited ${moment(item.last_modified_at).format('MMM DD, YYYY')}`;
+    // A never-viewed folder has no activity text, so the separator is dropped too.
+    return activity ? `${count} • ${activity}` : count;
   }
-  return `Edited ${moment(item.last_modified_at).fromNow()}${item.modified_by ? ` by ${item.modified_by.name}` : ''}`;
+
+  return isEndUserView
+    ? viewedText
+    : `Edited ${moment(item.last_modified_at).fromNow()}${item.modified_by ? ` by ${item.modified_by.name}` : ''}`;
 };

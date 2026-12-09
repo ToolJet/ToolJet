@@ -5,6 +5,7 @@ import TruncatedText from '@/components/ui/Rocket/Tooltip/TruncatedText';
 import { authenticationService } from '@/_services/authentication.service';
 import { fetchEdition } from '@/modules/common/helpers/utils';
 import { canShowBuildModeTag } from '@/HomePage/appCardActions';
+import { isEndUser } from '@/pages/AppsDashboard/helper';
 import ItemNameCell from './ItemNameCell';
 
 // "1 hour ago" / "Yesterday" / "3 days ago" / "2 weeks ago", then an absolute date after a month.
@@ -15,6 +16,9 @@ function formatLastModified(isoDate) {
   if (calendarDaysAgo < 30) return moment.duration(date.diff(moment())).humanize(true, { h: 24, d: 7, w: 4 });
   return date.format('MMM D, YYYY');
 }
+
+// Never-viewed items have no timestamp to format.
+const formatLastViewed = (isoDate) => (isoDate ? formatLastModified(isoDate) : '-');
 
 const BUILD_MODE_LABELS = { visual: 'Visual builder', code: 'React builder' };
 
@@ -56,6 +60,13 @@ const allColumns = [
     cell: ({ getValue }) => renderTruncatedText(formatLastModified(getValue())),
   },
   {
+    id: 'lastViewed',
+    header: 'Last viewed',
+    accessorKey: 'last_viewed_at',
+    meta: { width: '160px', sortField: 'activity' },
+    cell: ({ getValue }) => renderTruncatedText(formatLastViewed(getValue())),
+  },
+  {
     id: 'modifiedBy',
     header: 'Modified by',
     accessorFn: (item) => item.modified_by?.name,
@@ -80,14 +91,19 @@ const allColumns = [
 ];
 
 // Only front-end apps have a build mode; modules and workflows always read as visual. Same role check as the
-// legacy AppCard badge, and React builder apps are EE only. Both arrays are module constants so the table gets a stable reference.
-const columnsWithoutType = allColumns.filter((column) => column.id !== 'type');
-export const getColumns = (appType) =>
-  appType === 'front-end' &&
-  fetchEdition() !== 'ce' &&
-  canShowBuildModeTag({ role: authenticationService.currentSessionValue?.role })
-    ? allColumns
-    : columnsWithoutType;
+// legacy AppCard badge, and React builder apps are EE only. The arrays are module constants so the table gets a stable reference.
+// End users can't edit, so they only get the name and when they last opened each item; builders already have Last modified.
+const endUserColumns = allColumns.filter((column) => ['name', 'lastViewed'].includes(column.id));
+const builderColumns = allColumns.filter((column) => column.id !== 'lastViewed');
+const builderColumnsWithoutType = builderColumns.filter((column) => column.id !== 'type');
+
+export const getColumns = (appType) => {
+  const role = authenticationService.currentSessionValue?.role;
+  if (isEndUser(role)) return endUserColumns;
+  return appType === 'front-end' && fetchEdition() !== 'ce' && canShowBuildModeTag({ role })
+    ? builderColumns
+    : builderColumnsWithoutType;
+};
 
 // Kind-prefixed because folder and app ids come from different tables and may collide.
 export const getRowId = (item) => `${item.kind}:${item.id}`;

@@ -5,11 +5,13 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/Button/Button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/Rocket/Dialog/Dialog';
 import { Input } from '@/components/ui/Rocket/Input/Input';
+import Tooltip from '@/components/ui/Rocket/Tooltip';
+import DataSourceIcon from '@/pages/components/DataSourceIcon';
 import EmptyState from '@/pages/components/EmptyState';
+import HoverActionCard from '@/_ui/HoverActionCard/HoverActionCard';
 import { WorkspaceSwitchBranchModal } from '@/_ui/WorkspaceBranchDropdown/SwitchBranchModal';
 
 import { filterSections, type CatalogItem, type SectionId } from './catalog';
-import DataSourceCard from './DataSourceCard';
 import { SECTION_META, type PillId } from './sectionMeta';
 import { useDataSourceCatalog } from './useDataSourceCatalog';
 import { useDataSourceCreation } from './useDataSourceCreation';
@@ -92,6 +94,30 @@ function SelectDataSourceContent({ onClose, onCreated, onRequestDataSource }: Se
       return;
     }
     createDataSource(item.source);
+  };
+
+  const renderConnectButton = (item: CatalogItem) => {
+    const button = (
+      <Button
+        variant="secondary"
+        size="medium"
+        disabled={isCreating || !hasCreatePermission || isGitLicenseLocked}
+        isLoading={isCreating && pendingItem?.key === item.key}
+        onClick={() => handleConnect(item)}
+        aria-label={`Connect ${item.name}`}
+        data-cy={`${item.name.toLowerCase().replace(/\s+/g, '-')}-connect-button`}
+      >
+        Connect
+      </Button>
+    );
+    // A disabled button swallows hover, so the tooltip hangs off a wrapper.
+    return hasCreatePermission ? (
+      button
+    ) : (
+      <Tooltip arrow content={NO_PERMISSION_MESSAGE}>
+        <span>{button}</span>
+      </Tooltip>
+    );
   };
 
   const openMarketplace = () => window.open('/integrations/marketplace', '_blank');
@@ -276,13 +302,12 @@ function SelectDataSourceContent({ onClose, onCreated, onRequestDataSource }: Se
                     </h2>
                     <ul className="tw-m-0 tw-grid tw-list-none tw-grid-cols-3 tw-gap-4 tw-p-0">
                       {items.map((item) => (
-                        <DataSourceCard
+                        <HoverActionCard
                           key={item.key}
-                          item={item}
-                          onConnect={handleConnect}
-                          disabled={isCreating || !hasCreatePermission || isGitLicenseLocked}
-                          disabledReason={hasCreatePermission ? undefined : NO_PERMISSION_MESSAGE}
-                          isLoading={isCreating && pendingItem?.key === item.key}
+                          icon={<DataSourceIcon kind={item.kind} iconData={item.iconData} size={16} />}
+                          title={item.name}
+                          description={item.description}
+                          hoverContent={renderConnectButton(item)}
                         />
                       ))}
                     </ul>

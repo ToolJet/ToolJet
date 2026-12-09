@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   AppWindow,
+  ChartColumn,
   Copy,
   EllipsisVertical,
   FileUp,
@@ -10,7 +11,12 @@ import {
   Trash2,
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
+import { useNavigate } from 'react-router-dom';
 
+import { authenticationService } from '@/_services/authentication.service';
+import { getPrivateRoute } from '@/_helpers/routes';
+import { getFolderGroupPermissions } from '@/HomePage/helper';
+import { fetchEdition } from '@/modules/common/helpers/utils';
 import { useAppsStore } from '@/_stores/appsStore';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { Button } from '@/components/ui/Button/Button';
@@ -44,6 +50,7 @@ const checkIsBranchLocked = ({ currentBranch, orgGitConfig, isInitialized }) => 
 
 // Sits beside the name; REVEAL_ON_ROW_HOVER_CLASS keeps it shown while open so the menu keeps its anchor.
 export default function ItemActionsMenu({ appType, itemKind, itemDetails }: ItemKindWithDetails) {
+  const navigate = useNavigate();
   const setAppDialogState = useAppsStore((state) => state.setAppDialogState);
   const setFolderDialogState = useAppsStore((state) => state.setFolderDialogState);
   const toggleSwitchBranchModal = useAppsStore((state) => state.toggleSwitchBranchModal);
@@ -74,7 +81,7 @@ export default function ItemActionsMenu({ appType, itemKind, itemDetails }: Item
           : itemDetails,
     };
 
-    const showSwitchBranchModal = isBranchLocked && itemKind === 'app' && itemDetails.git?.version_synced === false;
+    const showSwitchBranchModal = isBranchLocked && itemKind === 'app' && itemDetails.git?.version_synced === true;
 
     if (showSwitchBranchModal) {
       switch (actionName) {
@@ -99,91 +106,125 @@ export default function ItemActionsMenu({ appType, itemKind, itemDetails }: Item
     setAppDialogState(payload);
   };
 
+  const edition = fetchEdition();
+  const canEditApp = itemKind === 'app' && itemDetails.actions.edit;
+  const canDeleteApp = itemKind === 'app' && itemDetails.actions.delete;
+  const canCreateApp = itemKind === 'app' && hasCreatePermissionForAppType(appType);
+
+  // Folder actions stay hidden while the branch is locked, as they were disabled before.
+  const canRenameFolder = itemKind === 'folder' && !isBranchLocked && itemDetails.actions.rename;
+  const canDeleteFolder = itemKind === 'folder' && !isBranchLocked && itemDetails.actions.delete;
+
+  // Same gates as the legacy AppMenu's canAddAppToFolder / canRemoveFromFolder. Not covered yet: folders the user
+  // owns, since an app row carries no folder owner (only `{ id, name }`).
+  const session = authenticationService.currentSessionValue;
+  const folderGroupPermissions = getFolderGroupPermissions(session, appType);
+  const isAdmin = !!(session?.admin || session?.super_admin);
+  const isFolderBranchUnlocked = !isBranchLocked || (itemKind === 'app' && !itemDetails.git?.synced);
+
+  const canMoveToFolder =
+    canEditApp &&
+    isFolderBranchUnlocked &&
+    (isAdmin ||
+      !!folderGroupPermissions?.is_all_editable ||
+      (folderGroupPermissions?.editable_folders_id?.length ?? 0) > 0);
+  const canRemoveFromFolder =
+    canEditApp &&
+    isFolderBranchUnlocked &&
+    !!itemDetails.folder?.id &&
+    (isAdmin ||
+      !!folderGroupPermissions?.is_all_editable ||
+      !!folderGroupPermissions?.editable_folders_id?.includes(itemDetails.folder.id));
+
+  const canViewUsageAnalytics =
+    itemKind === 'app' &&
+    appType === 'front-end' &&
+    ['ee', 'cloud'].includes(edition) &&
+    !!authenticationService.currentSessionValue?.admin &&
+    !!itemDetails.released_version;
+
   const MENU_ITEMS = {
     app: [
-      {
+      canEditApp && {
         id: 'rename',
         label: `Rename ${appTypeToDisplayNameMapping[appType]}`,
         icon: <AppWindow size={MENU_ICON_SIZE} />,
-        disabled: !itemDetails.actions?.edit,
         onSelect: handleAppActionClick('rename'),
       },
-      {
+      canEditApp && {
         id: 'customize-icon',
         label: 'Customize icon',
         icon: <PencilRuler size={MENU_ICON_SIZE} />,
         onSelect: handleAppActionClick('change-icon'),
       },
-      // Same gate as the legacy AppMenu clone: edit access on this app and permission to create one.
-      itemKind === 'app' &&
-      itemDetails.actions?.edit &&
-      hasCreatePermissionForAppType(appType) &&
-      appType !== 'workflow'
-        ? {
-            id: 'duplicate',
-            label: `Duplicate ${appTypeToDisplayNameMapping[appType]}`,
-            icon: <Copy size={MENU_ICON_SIZE} />,
-            onSelect: handleAppActionClick('duplicate'),
-          }
-        : null,
-      itemKind === 'app' && itemDetails.folder?.id && (isBranchLocked ? !itemDetails.git?.synced : true)
-        ? {
-            id: 'move',
-            label: 'Remove from folder',
-            icon: <FolderOutput size={MENU_ICON_SIZE} />,
-            onSelect: handleFolderActionClick('remove-app-from-folder'),
-          }
-        : null,
-      (itemKind === 'app' && isBranchLocked ? !itemDetails.git?.synced : true)
-        ? {
-            id: 'move',
-            label: 'Move to folder',
-            icon: <FolderInput size={MENU_ICON_SIZE} />,
-            onSelect: handleFolderActionClick('add-to-folder'),
-          }
-        : null,
-      // Same gate as the legacy AppMenu export: edit access on this app and permission to create one.
-      itemKind === 'app' && itemDetails.actions?.edit && hasCreatePermissionForAppType(appType)
-        ? {
-            id: 'export',
-            label: `Export ${appTypeToDisplayNameMapping[appType]}`,
-            icon: <FileUp size={MENU_ICON_SIZE} />,
-            onSelect: handleAppActionClick('export'),
-          }
-        : null,
-      {
+      canViewUsageAnalytics && {
+        id: 'usage-analytics',
+        label: 'View analytics',
+        icon: <ChartColumn size={MENU_ICON_SIZE} />,
+        onSelect: () => navigate(getPrivateRoute('usage_analytics_app', { appId: itemDetails.id })),
+      },
+      canEditApp &&
+        canCreateApp &&
+        appType !== 'workflow' && {
+          id: 'duplicate',
+          label: `Duplicate ${appTypeToDisplayNameMapping[appType]}`,
+          icon: <Copy size={MENU_ICON_SIZE} />,
+          onSelect: handleAppActionClick('duplicate'),
+        },
+      canRemoveFromFolder && {
+        id: 'remove-from-folder',
+        label: 'Remove from folder',
+        icon: <FolderOutput size={MENU_ICON_SIZE} />,
+        onSelect: handleFolderActionClick('remove-app-from-folder'),
+      },
+      canMoveToFolder && {
+        id: 'move',
+        label: 'Move to folder',
+        icon: <FolderInput size={MENU_ICON_SIZE} />,
+        onSelect: handleFolderActionClick('add-to-folder'),
+      },
+      canEditApp &&
+        canCreateApp && {
+          id: 'export',
+          label: `Export ${appTypeToDisplayNameMapping[appType]}`,
+          icon: <FileUp size={MENU_ICON_SIZE} />,
+          onSelect: handleAppActionClick('export'),
+        },
+      canDeleteApp && {
         id: 'delete',
         label: `Delete ${appTypeToDisplayNameMapping[appType]}`,
         icon: <Trash2 size={MENU_ICON_SIZE} />,
         destructive: true,
-        disabled: !itemDetails.actions?.delete,
         onSelect: handleAppActionClick('delete'),
       },
     ],
     folder: [
-      {
+      canRenameFolder && {
         id: 'rename',
         label: 'Rename folder',
         icon: <AppWindow size={MENU_ICON_SIZE} />,
-        disabled: isBranchLocked || !itemDetails.actions?.rename,
         onSelect: handleFolderActionClick('rename-folder'),
       },
-      {
+      canDeleteFolder && {
         id: 'delete',
         label: 'Delete folder',
         icon: <Trash2 size={MENU_ICON_SIZE} />,
         destructive: true,
-        disabled: isBranchLocked || !itemDetails.actions?.delete,
         onSelect: handleFolderActionClick('delete-folder'),
       },
     ],
   };
 
+  // `filter(Boolean)` doesn't narrow away `false`, so the guard does.
+  const items = MENU_ITEMS[itemKind].filter((item): item is Exclude<typeof item, false> => Boolean(item));
+  // An app the user can't act on has nothing to open, so the trigger is dropped too.
+  if (items.length === 0) return null;
+
   return (
     <DropdownMenu
       align="end"
       classes={ROW_MENU_CLASSES}
-      sections={[{ id: 'actions', items: MENU_ITEMS[itemKind].filter(Boolean) }]}
+      sections={[{ id: 'actions', items }]}
       trigger={
         <Button
           iconOnly

@@ -32,6 +32,7 @@ const initialState: IAppsStoreInitialState = {
   folderDialogState: { ...folderDialogInitialState },
   expanded: {},
   rowSelection: {},
+  showAIOnboardingLoadingScreen: false,
 };
 
 const createAppsStore: AppsStoreCreator = (set, get) => ({
@@ -73,6 +74,14 @@ const createAppsStore: AppsStoreCreator = (set, get) => ({
       false,
       'clearSelection'
     ),
+  setShowAIOnboardingLoadingScreen: (show) =>
+    set(
+      (state) => {
+        state.showAIOnboardingLoadingScreen = show;
+      },
+      false,
+      'setShowAIOnboardingLoadingScreen'
+    ),
   setAppDialogState: (updatedState, skipBranchLockCheck = false) => {
     if (!updatedState.type) return;
 
@@ -92,7 +101,6 @@ const createAppsStore: AppsStoreCreator = (set, get) => ({
             open: true,
             postSwitchActionDetails: updatedState,
           };
-          console.log('Branch is locked, cannot open app dialog');
           return;
         }
 

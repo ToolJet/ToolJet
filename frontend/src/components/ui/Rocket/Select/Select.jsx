@@ -99,7 +99,7 @@ const SelectItem = forwardRef(function SelectItem({ className, children, showChe
     <SelectPrimitive.Item
       ref={ref}
       className={cn(
-        'tw-relative tw-flex tw-w-full tw-cursor-default tw-select-none tw-items-center tw-rounded-md tw-outline-none',
+        'tw-relative tw-flex tw-w-full tw-cursor-pointer tw-select-none tw-items-center tw-rounded-md tw-outline-none',
         'tw-h-8 tw-text-base tw-text-text-default tw-py-1.5 tw-pr-2',
         showCheckIcon ? 'tw-pl-[30px]' : 'tw-pl-2',
         'focus:tw-bg-interactive-hover focus:tw-text-text-default',

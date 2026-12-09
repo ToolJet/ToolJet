@@ -13,6 +13,7 @@ import ItemActionsMenu from './ItemActionsMenu';
 import UnsyncedAppButton from './UnsyncedAppButton';
 
 import { getItemDescription } from '../items';
+import { isEndUser } from '../helper';
 
 import type { DashboardCardProps } from './types';
 
@@ -32,7 +33,11 @@ export default function DashboardCard({
   ...item
 }: DashboardCardProps) {
   const { name } = item.itemDetails;
-  const description = getItemDescription(item.itemDetails, appType);
+  const description = getItemDescription(
+    item.itemDetails,
+    appType,
+    isEndUser(authenticationService.currentSessionValue?.role)
+  );
 
   return (
     <div className="tw-group tw-flex tw-h-[104px] tw-min-w-0 tw-flex-col tw-justify-between tw-rounded-lg tw-border tw-border-solid tw-border-border-weak tw-bg-background-surface-layer-01 tw-p-4 hover:tw-shadow-elevation-200 has-[[data-state=open]]:tw-shadow-elevation-200">
@@ -59,7 +64,8 @@ export default function DashboardCard({
           </div>
 
           <TruncatedText arrow className="tw-m-0 tw-font-body-default tw-text-text-placeholder" content={description}>
-            {description}
+            {/* A non-breaking space keeps the line's height when there is no description, so the name stays put. */}
+            {description || '\u00A0'}
           </TruncatedText>
         </div>
 
