@@ -117,6 +117,30 @@ function resolveActiveBranch(branches, serverActiveBranchId) {
   return resolveCurrentBranch(branches, serverActiveBranchId);
 }
 
+// The status response also carries the branch's workspace pull commit (X), which a push or pull
+// moves; copy it onto the branch so the dashboard git tag names the current commit without a
+// branch refetch. Undefined (an older server) leaves the branch as it is. Both casings are set:
+// commitFromBranch reads whichever the branch row carries.
+function withWorkspacePullCommit(state, branchId, pulled) {
+  if (pulled === undefined) return {};
+  const sha = pulled?.sha ?? null;
+  const message = pulled?.message ?? null;
+  const at = pulled?.at ?? null;
+  const apply = (branch) =>
+    branch?.id === branchId
+      ? {
+          ...branch,
+          workspace_pull_commit_sha: sha,
+          workspace_pull_commit_message: message,
+          workspace_pull_at: at,
+          workspacePullCommitSha: sha,
+          workspacePullCommitMessage: message,
+          workspacePullAt: at,
+        }
+      : branch;
+  return { currentBranch: apply(state.currentBranch), branches: (state.branches || []).map(apply) };
+}
+
 export const useWorkspaceBranchesStore = create(
   zustandDevTools(
     (set, get) => ({
@@ -333,7 +357,10 @@ export const useWorkspaceBranchesStore = create(
           try {
             const data = await workspaceBranchesService.getUncommittedStatus(branchId);
             if (get().activeBranchId !== branchId) return;
-            set({ branchHasUncommittedChanges: !!(data?.has_uncommitted_changes ?? data?.hasUncommittedChanges) });
+            set({
+              branchHasUncommittedChanges: !!(data?.has_uncommitted_changes ?? data?.hasUncommittedChanges),
+              ...withWorkspacePullCommit(get(), branchId, data?.workspacePullCommit ?? data?.workspace_pull_commit),
+            });
           } catch (error) {
             console.error('Failed to fetch branch uncommitted status:', error);
           }

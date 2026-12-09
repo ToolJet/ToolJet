@@ -28,6 +28,10 @@ export interface CheckUpdatesResponse {
 export interface BranchUncommittedStatus {
   hasUncommittedChanges: boolean;
   resources: { type: string; id: string; name: string; slug?: string }[];
+  // The branch's workspace pull commit (X), named by the dashboard git tag. Returned here so the
+  // header refreshes it with the status on every page and after a push or pull. Null until the
+  // branch has been pulled (or created) since the upgrade that added it.
+  workspacePullCommit: { sha: string; message: string | null; at: Date | null } | null;
 }
 
 // upToDate: the remote branch HEAD hasn't moved since the last full pull, so the pull was skipped

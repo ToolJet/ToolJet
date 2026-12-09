@@ -127,14 +127,17 @@ logic is in `server/ee/git-sync/`.
   or copied from a saved version): its edits may be untracked, so it is never pulled on open until a
   push or explicit pull records its commit. When a kept draft is known to be behind X, the open response carries `workspace_pull_skipped`
   (the builder's AppBehindWorkspacePullModal). Push, pull and hydration write `synced_commit_sha`/`_message`/`synced_at`; the export
-  blacklist keeps them out of git. `last_synced_commit` is not X: a single-app push moves it too.
-  A workspace push (data sources, deletions) becomes X only when its commit's parent is X — the
-  pre-push rebase may pull in commits this workspace never pulled — and then stamps the pushed
-  data sources' `git_tree_sha`. Re-applying data sources from git never overwrites one flagged
+  blacklist keeps them out of git. A push (workspace push of data sources or deletions, or a
+  single-app push from the builder) becomes X, and the branch's `last_synced_commit`, only when its
+  commit's parent is X (`advanceWorkspacePullCommitAfterPush`, one conditional UPDATE): otherwise it
+  includes commits this workspace never pulled, so both stay put and the next pull, not skipped by
+  the HEAD check, brings them in. A workspace push then stamps the pushed data sources' `git_tree_sha`. Re-applying data sources from git never overwrites one flagged
   `has_uncommitted_changes`.
   The builder header's git status tag shows that version's `synced_commit_*`; the dashboard's shows
   the branch's `workspace_pull_commit_*`, and its "Uncommitted changes" state comes from
-  `GET /workspace-branches/:id/uncommitted-status` (one answer per branch, same on every page) (`frontend/src/_ui/GitCommitStatusTag`). A null SHA has
+  `GET /workspace-branches/:id/uncommitted-status` (one answer per branch, same on every page) (`frontend/src/_ui/GitCommitStatusTag`).
+  That response also returns X (`workspacePullCommit`), so the tag follows a push or pull on the next
+  status refresh (every page change, and after a push) without a branch refetch. A null SHA has
   nothing to show, so the tag's dropdown does not open. No tag at all while the status is unknown:
   a synced version with no recorded commit (`isGitStatusUnknown`), or a branch with no pull commit.
 - Pull / create-branch clone the default `organization_git_sync_branches` row's `branch_name`, not the

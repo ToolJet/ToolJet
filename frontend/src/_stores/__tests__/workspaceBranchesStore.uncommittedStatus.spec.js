@@ -4,6 +4,7 @@ import '@/test/setupMsw';
 import { http, HttpResponse, delay } from 'msw';
 import { server } from '@/test/msw/server';
 import { useWorkspaceBranchesStore as store } from '@/_stores/workspaceBranchesStore';
+import { commitFromBranch } from '@/_helpers/gitCommitInfo';
 
 const MAIN = { id: 'branch-main', name: 'main', is_default: true };
 const FEATURE = { id: 'branch-feature', name: 'feat-branch-1', is_default: false };
@@ -64,5 +65,47 @@ describe('workspace branch uncommitted status', () => {
     await store.getState().actions.pushWorkspace('msg');
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(store.getState().branchHasUncommittedChanges).toBe(false);
+  });
+
+  describe('workspace pull commit', () => {
+    const PUSHED = { sha: 'b'.repeat(40), message: 'push app-1', at: '2026-12-09T06:00:00.000Z' };
+    const withOldCommit = {
+      ...FEATURE,
+      workspace_pull_commit_sha: 'a'.repeat(40),
+      workspace_pull_commit_message: 'old',
+    };
+
+    beforeEach(() => {
+      store.setState({ branches: [MAIN, withOldCommit], currentBranch: withOldCommit });
+    });
+
+    const serveCommit = (workspacePullCommit) =>
+      server.use(
+        http.get('*/workspace-branches/:id/uncommitted-status', () =>
+          HttpResponse.json({ has_uncommitted_changes: false, workspace_pull_commit: workspacePullCommit })
+        )
+      );
+
+    it('should name the commit the server reports, so the dashboard follows a push without a pull', async () => {
+      serveCommit(PUSHED);
+      await store.getState().actions.refreshUncommittedStatus();
+      expect(commitFromBranch(store.getState().currentBranch)).toEqual(PUSHED);
+      expect(commitFromBranch(store.getState().branches.find((b) => b.id === FEATURE.id))).toEqual(PUSHED);
+      expect(store.getState().branches.find((b) => b.id === MAIN.id)).toEqual(MAIN);
+    });
+
+    it('should clear it when the server has none, and keep it when an older server sends no field', async () => {
+      server.use(
+        http.get('*/workspace-branches/:id/uncommitted-status', () =>
+          HttpResponse.json({ has_uncommitted_changes: false })
+        )
+      );
+      await store.getState().actions.refreshUncommittedStatus();
+      expect(commitFromBranch(store.getState().currentBranch)?.sha).toBe('a'.repeat(40));
+
+      serveCommit(null);
+      await store.getState().actions.refreshUncommittedStatus();
+      expect(commitFromBranch(store.getState().currentBranch)).toBeNull();
+    });
   });
 });
