@@ -25,6 +25,7 @@ import {
   ComboboxEmpty,
 } from '@/components/ui/Rocket/Combobox/Combobox';
 import { Field, FieldLabel } from '@/components/ui/Rocket/Field/Field';
+import { Tag } from '@/components/ui/Rocket/Tag/Tag';
 
 export type BulkFolderAction = 'move' | 'remove';
 
@@ -184,9 +185,7 @@ function AppsToAct({ label, items, onDrop }: AppsToActProps) {
     <div data-cy="apps-to-act">
       <p className="tw-mb-1 tw-flex tw-items-center tw-gap-1 tw-font-title-default tw-text-text-default">
         {label}
-        <span className="tw-rounded-full tw-bg-background-accent-strong tw-px-[7px] tw-text-[10px] tw-leading-3 tw-text-text-on-solid">
-          {items.length}
-        </span>
+        <Tag variant="background">{items.length}</Tag>
       </p>
 
       {items?.length ? (

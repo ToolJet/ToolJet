@@ -22,6 +22,7 @@ import ActionDialog from '@/pages/AppsDashboard/components/ActionDialog';
 import { useDataSourceBulkActionFlow } from '../hooks/useDataSourceBulkActionFlow';
 import { getIdFromRowId, getLoadedDataSourceItems, type LoadedDataSourceItem } from '../selection';
 import BulkBlockedItems from './BulkBlockedItems';
+import { Tag } from '@/components/ui/Rocket/Tag/Tag';
 
 export type DataSourceBulkFolderAction = 'move' | 'remove';
 
@@ -172,9 +173,7 @@ function DataSourcesToAct({ label, items, onDrop }: DataSourcesToActProps) {
     <div data-cy="datasources-to-act">
       <p className="tw-mb-1 tw-flex tw-items-center tw-gap-1 tw-font-title-default tw-text-text-default">
         {label}
-        <span className="tw-rounded-full tw-bg-background-accent-strong tw-px-[7px] tw-text-[10px] tw-leading-3 tw-text-text-on-solid">
-          {items.length}
-        </span>
+        <Tag variant="background">{items.length}</Tag>
       </p>
 
       {items.length ? (
