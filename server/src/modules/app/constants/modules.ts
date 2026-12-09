@@ -54,6 +54,7 @@ export enum MODULES {
   CUSTOM_DOMAINS = 'customDomains',
   APP_USAGE_ANALYTICS = 'appUsageAnalytics',
   DATA_QUERY_FOLDERS = 'DataQueryFolders',
+  WORKSPACE_CONTEXT = 'WorkspaceContext',
   WORKFLOW_FOLDER = 'WorkflowFolder',
   MODULE_FOLDER = 'ModuleFolder',
   PERSONAL_ACCESS_TOKENS = 'PersonalAccessTokens',

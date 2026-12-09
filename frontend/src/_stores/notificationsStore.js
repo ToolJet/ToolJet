@@ -23,6 +23,7 @@ let socket = null;
 let reconnectTimer = null;
 let manualClose = false;
 const RECONNECT_MS = 5000;
+const AUTH_FAILED_CLOSE_CODE = 4000;
 
 // Fired only for fresh WS deliveries — never REST backfill.
 const liveSubscribers = new Set();
@@ -144,8 +145,9 @@ export const useNotificationsStore = create(
               /* ignore malformed frames */
             }
           });
-          socket.addEventListener('close', () => {
-            if (manualClose) return;
+          socket.addEventListener('close', (event) => {
+            // 4000 = the server refused the session; retrying cannot succeed until the user logs in again.
+            if (manualClose || event.code === AUTH_FAILED_CLOSE_CODE) return;
             clearTimeout(reconnectTimer);
             reconnectTimer = setTimeout(() => get().actions.connect(), RECONNECT_MS);
           });

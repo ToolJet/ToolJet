@@ -128,7 +128,7 @@ async function bootstrap() {
     setupBodyParsers(app, configService);
     appLogger.log('✅ Body parsers configured');
 
-    // Setup CSRF origin check (only active when custom domains are enabled)
+    // Setup CSRF origin check (active when custom domains, CORS or private embed are enabled)
     setupCsrfOriginCheck(app, configService);
 
     // Enable versioning
