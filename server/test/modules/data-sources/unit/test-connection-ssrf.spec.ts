@@ -118,12 +118,49 @@ describe('DataSourcesUtilService.validateSourceOptionsForSSRF', () => {
       await expect(validate('woocommerce', { host: 'https://store.example.com' })).resolves.toBeUndefined();
     });
 
+    it('checks the server of a SQL Server string that mixes a URL prefix with key=value pairs', async () => {
+      const options = (connection_string: string) => ({ connection_type: 'string', connection_string });
+      await expect(validate('mssql', options('sqlserver://127.0.0.1:1433;database=app'))).rejects.toThrow();
+      await expect(validate('mssql', options('sqlserver://db.example.com:1433;database=app'))).resolves.toBeUndefined();
+    });
+
+    it('checks a gRPC address, which has no scheme or a grpc one, as a host', async () => {
+      await expect(validate('grpc', { url: 'grpc.example.com:50051' })).resolves.toBeUndefined();
+      await expect(validate('grpcv2', { url: 'grpcs://grpc.example.com:443' })).resolves.toBeUndefined();
+      await expect(validate('grpc', { url: '169.254.169.254:50051' })).rejects.toThrow('169.254.169.254');
+      await expect(validate('grpcv2', { url: 'grpc://169.254.169.254:50051' })).rejects.toThrow('169.254.169.254');
+    });
+
+    it('still refuses a URL option with a scheme that is not for the web', async () => {
+      await expect(validate('restapi', { url: 'file:///etc/passwd' })).rejects.toThrow("'file:' is not allowed");
+    });
+
     it('checks the per-query host only when dynamic connection parameters are on', async () => {
       const options = { host: 'db.example.com' };
       await expect(
         validate('postgresql', { ...options, allow_dynamic_connection_parameters: true }, undefined, '169.254.169.254')
       ).rejects.toThrow();
       await expect(validate('postgresql', options, undefined, '169.254.169.254')).resolves.toBeUndefined();
+    });
+  });
+
+  describe('an IPv6 address as the host, on Cloud', () => {
+    const originalEdition = process.env.TOOLJET_EDITION;
+
+    beforeEach(() => {
+      delete (globalThis as Record<string, unknown>)[SSRF_RUNTIME_CONFIG_KEY];
+      process.env.TOOLJET_EDITION = 'cloud';
+    });
+
+    afterEach(() => {
+      if (originalEdition === undefined) delete process.env.TOOLJET_EDITION;
+      else process.env.TOOLJET_EDITION = originalEdition;
+    });
+
+    it('allows a public address and blocks a private one, with or without a port', async () => {
+      await expect(validate('postgresql', { host: '2606:4700:4700::1111', port: 5432 })).resolves.toBeUndefined();
+      await expect(validate('postgresql', { host: '2606:4700:4700::1111' })).resolves.toBeUndefined();
+      await expect(validate('postgresql', { host: '::1', port: 5432 })).rejects.toThrow('private network address');
     });
   });
 

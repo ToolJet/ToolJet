@@ -1,3 +1,4 @@
+import * as net from 'net';
 import { DataSource } from '@entities/data_source.entity';
 import {
   BadRequestException,
@@ -1502,7 +1503,7 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
 
   // Hosts named by a connection string. URL-style strings may list several hosts; key=value strings name one server.
   private static hostsFromConnectionString(connectionString: string): string[] {
-    const url = connectionString.trim().match(/^([a-z][a-z0-9+.-]*):\/\/([^/?#]*)/i);
+    const url = connectionString.trim().match(/^([a-z][a-z0-9+.-]*):\/\/([^/?#;]*)/i);
     if (url) {
       // ponytail: a +srv name resolves through SRV records, which the address check cannot follow; add an SRV
       // lookup here if that gap matters.
@@ -1526,11 +1527,21 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
     sourceOptions: Record<string, any>,
     queryHost?: unknown
   ): Promise<void> {
+    // `protocol` is only a scheme when it is http/https; other values (e.g. 'hostname') are not.
+    const rawProtocol = typeof sourceOptions?.protocol === 'string' ? sourceOptions.protocol.replace(/:$/, '') : '';
+    const protocol = rawProtocol === 'http' || rawProtocol === 'https' ? rawProtocol : 'https';
+    const checkHost = async (value: unknown, port = ''): Promise<void> => {
+      if (typeof value !== 'string' || value.length === 0) return;
+      // A gRPC address is a host with a grpc scheme or none, so it is checked as a host.
+      const host = value.replace(/^grpcs?:\/\//i, '');
+      // Some kinds keep a whole URL in `host` (a store URL, say); it carries its own scheme and port.
+      if (/^[a-z][a-z0-9+.-]*:\/\//i.test(host)) await validateUrlForSSRF(host);
+      // A bare IPv6 address needs brackets before a port can follow it.
+      else await validateHostForSSRF(`${net.isIP(host) === 6 ? `[${host}]` : host}${port}`, protocol);
+    };
+
     for (const key of DataSourcesUtilService.SSRF_SENSITIVE_OPTION_KEYS) {
-      const value = sourceOptions?.[key];
-      if (typeof value === 'string' && value.length > 0) {
-        await validateUrlForSSRF(value);
-      }
+      await checkHost(sourceOptions?.[key]);
     }
 
     // host/port/protocol travel as separate fields on most plugins rather than one
@@ -1541,16 +1552,6 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
       !pluginId &&
       DataSourcesUtilService.SSRF_UNCHECKED_DATABASE_KINDS.has(kind);
     if (isUncheckedDatabaseKind) return;
-
-    // `protocol` is only a scheme when it is http/https; other values (e.g. 'hostname') are not.
-    const rawProtocol = typeof sourceOptions?.protocol === 'string' ? sourceOptions.protocol.replace(/:$/, '') : '';
-    const protocol = rawProtocol === 'http' || rawProtocol === 'https' ? rawProtocol : 'https';
-    const checkHost = async (host: unknown, port = ''): Promise<void> => {
-      if (typeof host !== 'string' || host.length === 0) return;
-      // Some kinds keep a whole URL in `host` (a store URL, say); it carries its own scheme and port.
-      if (/^[a-z][a-z0-9+.-]*:\/\//i.test(host)) await validateUrlForSSRF(host);
-      else await validateHostForSSRF(`${host}${port}`, protocol);
-    };
 
     await checkHost(sourceOptions?.host, sourceOptions?.port ? `:${sourceOptions.port}` : '');
     if (sourceOptions?.allow_dynamic_connection_parameters) await checkHost(queryHost);
