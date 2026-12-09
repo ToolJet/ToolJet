@@ -1280,7 +1280,7 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
       // know about; this is a blanket check across every plugin kind reachable here,
       // covering the ones that haven't had a plugin-level fix applied yet.
       // GHSA-v64h-hqhj-2h7r.
-      await this.validateTestConnectionOptionsForSSRF(kind, plugin_id, sourceOptions);
+      await this.validateSourceOptionsForSSRF(kind, plugin_id, sourceOptions);
 
       const service = await this.pluginsServiceSelector.getService(plugin_id, kind);
       if (!service?.testConnection) {
@@ -1500,10 +1500,31 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
     'rethinkdb',
   ]);
 
-  private async validateTestConnectionOptionsForSSRF(
+  // Hosts named by a connection string. URL-style strings may list several hosts; key=value strings name one server.
+  private static hostsFromConnectionString(connectionString: string): string[] {
+    const url = connectionString.trim().match(/^([a-z][a-z0-9+.-]*):\/\/([^/?#]*)/i);
+    if (url) {
+      // ponytail: a +srv name resolves through SRV records, which the address check cannot follow; add an SRV
+      // lookup here if that gap matters.
+      if (/\+srv$/i.test(url[1])) return [];
+      return url[2]
+        .slice(url[2].lastIndexOf('@') + 1)
+        .split(',')
+        .filter(Boolean);
+    }
+    const server = connectionString.match(
+      /(?:^|;)\s*(?:server|data source|host|address|addr|network address)\s*=\s*(?:tcp:)?([^;,\\]+)/i
+    );
+    return server ? [server[1].trim()] : [];
+  }
+
+  // Runs on test connection and every time a query or plugin method runs. `queryHost` is the per-query host,
+  // which replaces the saved one only when the data source allows dynamic connection parameters.
+  async validateSourceOptionsForSSRF(
     kind: string,
     pluginId: string | null | undefined,
-    sourceOptions: Record<string, any>
+    sourceOptions: Record<string, any>,
+    queryHost?: unknown
   ): Promise<void> {
     for (const key of DataSourcesUtilService.SSRF_SENSITIVE_OPTION_KEYS) {
       const value = sourceOptions?.[key];
@@ -1519,12 +1540,28 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
       !!(globalThis as Record<string, unknown>)[SSRF_RUNTIME_CONFIG_KEY] &&
       !pluginId &&
       DataSourcesUtilService.SSRF_UNCHECKED_DATABASE_KINDS.has(kind);
-    if (!isUncheckedDatabaseKind && typeof sourceOptions?.host === 'string' && sourceOptions.host.length > 0) {
-      // `protocol` is only a scheme when it is http/https; other values (e.g. 'hostname') are not.
-      const rawProtocol = typeof sourceOptions?.protocol === 'string' ? sourceOptions.protocol.replace(/:$/, '') : '';
-      const protocol = rawProtocol === 'http' || rawProtocol === 'https' ? rawProtocol : 'https';
-      const port = sourceOptions?.port ? `:${sourceOptions.port}` : '';
-      await validateHostForSSRF(`${sourceOptions.host}${port}`, protocol);
+    if (isUncheckedDatabaseKind) return;
+
+    // `protocol` is only a scheme when it is http/https; other values (e.g. 'hostname') are not.
+    const rawProtocol = typeof sourceOptions?.protocol === 'string' ? sourceOptions.protocol.replace(/:$/, '') : '';
+    const protocol = rawProtocol === 'http' || rawProtocol === 'https' ? rawProtocol : 'https';
+    const checkHost = async (host: unknown, port = ''): Promise<void> => {
+      if (typeof host !== 'string' || host.length === 0) return;
+      // Some kinds keep a whole URL in `host` (a store URL, say); it carries its own scheme and port.
+      if (/^[a-z][a-z0-9+.-]*:\/\//i.test(host)) await validateUrlForSSRF(host);
+      else await validateHostForSSRF(`${host}${port}`, protocol);
+    };
+
+    await checkHost(sourceOptions?.host, sourceOptions?.port ? `:${sourceOptions.port}` : '');
+    if (sourceOptions?.allow_dynamic_connection_parameters) await checkHost(queryHost);
+    if (sourceOptions?.ssh_enabled === 'enabled') await checkHost(sourceOptions?.ssh_host);
+
+    const connectionType = sourceOptions?.connection_type;
+    const usesConnectionString = typeof connectionType !== 'string' || connectionType.includes('string');
+    if (usesConnectionString && typeof sourceOptions?.connection_string === 'string') {
+      for (const host of DataSourcesUtilService.hostsFromConnectionString(sourceOptions.connection_string)) {
+        await checkHost(host);
+      }
     }
   }
 

@@ -26,6 +26,7 @@ describe('DataQueriesUtilService.runQuery — isPublic/appName resolution', () =
           provide: DataSourcesUtilService,
           useValue: {
             parseSourceOptions: jest.fn().mockResolvedValue({}),
+            validateSourceOptionsForSSRF: jest.fn(),
             resolveOAuthRedirectHost: jest.fn().mockResolvedValue('http://localhost'),
           },
         },

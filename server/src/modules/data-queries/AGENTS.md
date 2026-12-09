@@ -31,7 +31,9 @@ the right plugin, per-Environment credentials, and `{{ }}` templates before invo
    Environment-specific `data_source_options` row; `branchId` comes from `dataQuery.appVersion`
    (lazy-loaded), making credential resolution git-branch-aware.
 2. `fetchServiceAndParsedParams` — `DataSourcesUtilService.parseSourceOptions` (decrypt credentials,
-   resolve constants) + `parseQueryOptions` + `PluginsServiceSelector.getService(pluginId, kind)`
+   resolve constants) + `parseQueryOptions` + the SSRF check on the resolved hosts
+   (`DataSourcesUtilService.validateSourceOptionsForSSRF`; a blocked host fails the query with a
+   `QueryError` before the plugin loads) + `PluginsServiceSelector.getService(pluginId, kind)`
    (`@modules/data-sources/services/plugin-selector.service.ts`): `tooljetdb` →
    `TooljetDbDataOperationsService`; `pluginId` set → marketplace plugin eval'd from DB `indexFile`
    in a `vm` context (cached); else built-in `new allPlugins[kind]()` from `@tooljet/plugins/dist/server`.

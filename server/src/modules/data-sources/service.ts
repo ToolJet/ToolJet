@@ -31,6 +31,7 @@ import { AUDIT_LOGS_REQUEST_CONTEXT_KEY } from '@modules/app/constants';
 import * as fs from 'fs';
 import { UserPermissions } from '@modules/ability/types';
 import { QueryResult } from '@tooljet/plugins/dist/packages/common/lib';
+import { QueryError } from '@tooljet/plugins';
 import { DataSourceVersion } from '@entities/data_source_version.entity';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { dbTransactionWrap } from '@helpers/database.helper';
@@ -524,6 +525,19 @@ export class DataSourcesService implements IDataSourcesService {
       : args;
 
     try {
+      if (dataSource.type !== DataSourceTypes.SAMPLE) {
+        try {
+          await this.dataSourcesUtilService.validateSourceOptionsForSSRF(
+            dataSource.kind,
+            dataSource.pluginId,
+            sourceOptions,
+            resolvedArgs?.host
+          );
+        } catch (error) {
+          throw new QueryError('Query could not be completed', error.message, {});
+        }
+      }
+
       const result = await service.invokeMethod(
         methodName,
         {

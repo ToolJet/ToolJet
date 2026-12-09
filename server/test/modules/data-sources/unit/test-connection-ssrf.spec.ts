@@ -4,17 +4,18 @@ import { DataSourcesUtilService } from '../../../../src/modules/data-sources/uti
 import { SSRF_RUNTIME_CONFIG_KEY } from '../../../../src/helpers/ssrf-protection.helper';
 
 type ValidateTestConnectionOptions = {
-  validateTestConnectionOptionsForSSRF(
+  validateSourceOptionsForSSRF(
     kind: string,
     pluginId: string | undefined,
-    options: Record<string, unknown>
+    options: Record<string, unknown>,
+    queryHost?: unknown
   ): Promise<void>;
 };
 
-describe('DataSourcesUtilService.validateTestConnectionOptionsForSSRF', () => {
+describe('DataSourcesUtilService.validateSourceOptionsForSSRF', () => {
   const service = Object.create(DataSourcesUtilService.prototype) as unknown as ValidateTestConnectionOptions;
-  const validate = (kind: string, options: Record<string, unknown>, pluginId?: string) =>
-    service.validateTestConnectionOptionsForSSRF(kind, pluginId, options);
+  const validate = (kind: string, options: Record<string, unknown>, pluginId?: string, queryHost?: unknown) =>
+    service.validateSourceOptionsForSSRF(kind, pluginId, options, queryHost);
 
   beforeEach(() => {
     (globalThis as Record<string, unknown>)[SSRF_RUNTIME_CONFIG_KEY] = {
@@ -67,6 +68,88 @@ describe('DataSourcesUtilService.validateTestConnectionOptionsForSSRF', () => {
       process.env.TOOLJET_EDITION = 'cloud';
       await expect(validate('postgresql', { host: '169.254.169.254', port: 5432 })).rejects.toThrow();
       await expect(validate('fujitsupostgres', { host: '169.254.169.254', port: 27500 })).rejects.toThrow();
+    });
+  });
+
+  describe('hosts outside the host field, on CE', () => {
+    const originalEdition = process.env.TOOLJET_EDITION;
+
+    beforeEach(() => {
+      delete (globalThis as Record<string, unknown>)[SSRF_RUNTIME_CONFIG_KEY];
+      process.env.TOOLJET_EDITION = 'ce';
+      jest.spyOn(dns, 'resolve4').mockResolvedValue(['93.184.215.14']);
+      jest.spyOn(dns, 'resolve6').mockResolvedValue([]);
+    });
+
+    afterEach(() => {
+      if (originalEdition === undefined) delete process.env.TOOLJET_EDITION;
+      else process.env.TOOLJET_EDITION = originalEdition;
+    });
+
+    it('checks the SSH tunnel host only when the tunnel is enabled', async () => {
+      const options = { host: 'db.example.com', ssh_host: '169.254.169.254' };
+      await expect(validate('postgresql', { ...options, ssh_enabled: 'enabled' })).rejects.toThrow();
+      await expect(validate('postgresql', { ...options, ssh_enabled: 'disabled' })).resolves.toBeUndefined();
+    });
+
+    it('checks every host of a URL-style connection string', async () => {
+      const options = (connection_string: string) => ({ connection_type: 'string', connection_string });
+      await expect(validate('postgresql', options('postgres://user:p@ss@169.254.169.254:5432/db'))).rejects.toThrow();
+      await expect(validate('mongodb', options('mongodb://db.example.com:27017,127.0.0.1:27017/db'))).rejects.toThrow();
+      await expect(validate('postgresql', options('postgres://user:pass@db.example.com/db'))).resolves.toBeUndefined();
+    });
+
+    it('checks the server of a key=value connection string', async () => {
+      const options = { connection_type: 'string', connection_string: 'Server=tcp:127.0.0.1,1433;Database=app' };
+      await expect(validate('mssql', options)).rejects.toThrow();
+    });
+
+    it('ignores a connection string left behind when the data source is not in connection string mode', async () => {
+      const options = {
+        connection_type: 'manual',
+        host: 'db.example.com',
+        connection_string: 'postgres://127.0.0.1/db',
+      };
+      await expect(validate('postgresql', options)).resolves.toBeUndefined();
+    });
+
+    it('checks a host that carries its own scheme as a URL', async () => {
+      await expect(validate('woocommerce', { host: 'http://169.254.169.254' })).rejects.toThrow();
+      await expect(validate('woocommerce', { host: 'https://store.example.com' })).resolves.toBeUndefined();
+    });
+
+    it('checks the per-query host only when dynamic connection parameters are on', async () => {
+      const options = { host: 'db.example.com' };
+      await expect(
+        validate('postgresql', { ...options, allow_dynamic_connection_parameters: true }, undefined, '169.254.169.254')
+      ).rejects.toThrow();
+      await expect(validate('postgresql', options, undefined, '169.254.169.254')).resolves.toBeUndefined();
+    });
+  });
+
+  describe('hosts outside the host field, with the EE runtime config', () => {
+    it('skips them for a built-in database kind, like the host', async () => {
+      await expect(
+        validate(
+          'postgresql',
+          {
+            host: '127.0.0.1',
+            ssh_enabled: 'enabled',
+            ssh_host: '127.0.0.1',
+            connection_type: 'string',
+            connection_string: 'postgres://127.0.0.1/db',
+            allow_dynamic_connection_parameters: true,
+          },
+          undefined,
+          '127.0.0.1'
+        )
+      ).resolves.toBeUndefined();
+    });
+
+    it('checks them when a marketplace plugin_id comes with a database kind', async () => {
+      await expect(
+        validate('postgresql', { ssh_enabled: 'enabled', ssh_host: '127.0.0.1' }, 'a-marketplace-plugin-id')
+      ).rejects.toThrow();
     });
   });
 
