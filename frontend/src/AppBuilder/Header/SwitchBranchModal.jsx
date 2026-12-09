@@ -13,6 +13,7 @@ import { DeleteBranchConfirmModal } from '@/_ui/WorkspaceBranchDropdown/DeleteBr
 import { PullConflictModal } from '@/_ui/WorkspaceBranchDropdown/WorkspacePullConflictModal';
 import { Tooltip } from 'react-tooltip';
 import TablerIcon from '@/_ui/Icon/TablerIcon';
+import { getActiveRepoUrl } from '@/_helpers/gitPrUrl';
 
 export function SwitchBranchModal({ show, onClose, appId, organizationId }) {
   const [searchTerm, setSearchTerm] = useState('');
@@ -164,6 +165,8 @@ export function SwitchBranchModal({ show, onClose, appId, organizationId }) {
   const [switchingBranchName, setSwitchingBranchName] = useState(null);
   const [branchToDelete, setBranchToDelete] = useState(null);
   const [pullConflictGroups, setPullConflictGroups] = useState(null);
+  // Branch named in the Copy error report.
+  const [conflictBranchName, setConflictBranchName] = useState(null);
 
   const handleBranchClick = async (branch) => {
     if (branch.name === currentBranchName) {
@@ -204,6 +207,7 @@ export function SwitchBranchModal({ show, onClose, appId, organizationId }) {
                   if (parsed?.conflictGroups?.length) {
                     setSwitchingBranchName(null);
                     setPullConflictGroups(parsed.conflictGroups);
+                    setConflictBranchName(branch.name);
                     return;
                   }
                 } catch {
@@ -289,8 +293,7 @@ export function SwitchBranchModal({ show, onClose, appId, organizationId }) {
   };
 
   const handleViewInGitRepo = () => {
-    // Get repository URL from orgGit (check https_url, ssh_url, or repository fields)
-    const repoUrl = orgGit?.git_https?.https_url || orgGit?.git_https?.repository;
+    const repoUrl = getActiveRepoUrl(orgGit);
 
     if (!repoUrl) {
       console.error('No repository URL found in orgGit:', orgGit);
@@ -485,6 +488,7 @@ export function SwitchBranchModal({ show, onClose, appId, organizationId }) {
         show={!!pullConflictGroups}
         conflictGroups={pullConflictGroups || []}
         onClose={() => setPullConflictGroups(null)}
+        branchName={conflictBranchName}
         context="branch-switch"
       />
     </>

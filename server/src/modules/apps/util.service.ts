@@ -4,7 +4,7 @@ import { User } from '@entities/user.entity';
 import { dbTransactionWrap, getConnectionInstance } from '@helpers/database.helper';
 import { skipAppEditingVersionHydration } from './subscribers/apps.subscriber';
 import { DataBaseConstraints } from '@helpers/db_constraints.constants';
-import { appVersionOnBranch, nullBranchLast, onBranch } from '@helpers/branch_scope.helper';
+import { appVersionOnBranch, nullBranchLast, onBranch, singleAppVersionOnBranch } from '@helpers/branch_scope.helper';
 import { catchDbException, cleanObject } from '@helpers/utils.helper';
 import {
   BadRequestException,
@@ -205,6 +205,8 @@ export class AppsUtilService implements IAppsUtilService {
                 // it must start unsynced so it's treated as new content until its first push
                 // (which flips is_synced=true). Explicit so it doesn't depend on the column default.
                 isSynced: false,
+                // Multi-branch: a feature-branch draft is uncommitted from creation, regardless of isSynced.
+                hasUncommittedChanges: true,
                 showViewerNavigation: type === 'module' ? false : true,
                 globalSettings: defaultSettings,
                 pageSettings: {},
@@ -934,6 +936,29 @@ export class AppsUtilService implements IAppsUtilService {
     );
     const syncedIds = new Set(rows.map((r) => r.app_id));
     apps.forEach((a) => ((a as any).isAppSynced = syncedIds.has(a.id)));
+    await this.stampHasUncommittedChanges(apps, branchId);
+  }
+
+  // Batch-check whether the draft has been edited since its last push (hasUncommittedChanges=true).
+  // Same shape as stampIsAppSynced above, minus its version_type='version' filter — that scopes
+  // it to the default branch only, but this needs to work on feature branches too (branchId
+  // already disambiguates, so the type filter would just make this always false there).
+  async stampHasUncommittedChanges(apps: AppBase[], branchId?: string): Promise<void> {
+    if (!branchId || !apps.length) return;
+    const rows: { app_id: string }[] = await this.appRepository.manager.query(
+      `SELECT DISTINCT av.app_id FROM app_versions av
+       WHERE av.app_id = ANY($1::uuid[]) AND av.branch_id = $2::uuid AND av.has_uncommitted_changes = true
+         AND (
+           av.status = 'DRAFT'
+           OR NOT EXISTS (
+             SELECT 1 FROM app_versions av_draft
+             WHERE av_draft.app_id = av.app_id AND av_draft.branch_id = $2::uuid AND av_draft.status = 'DRAFT'
+           )
+         )`,
+      [apps.map((a) => a.id), branchId]
+    );
+    const dirtyIds = new Set(rows.map((r) => r.app_id));
+    apps.forEach((a) => ((a as any).hasUncommittedChanges = dirtyIds.has(a.id)));
   }
 
   private async buildViewableAppsQuery(
@@ -975,12 +1000,7 @@ export class AppsUtilService implements IAppsUtilService {
     branchId: string | undefined,
     isGetAll: boolean
   ): void {
-    const branchPick = `appVersions.id = (
-      SELECT av_pick.id FROM app_versions av_pick
-      WHERE av_pick.app_id = apps.id AND ${onBranch('av_pick.branch_id', 'branchId')}
-      ORDER BY ${nullBranchLast('av_pick.branch_id')}, av_pick.is_stub ASC, av_pick.updated_at DESC
-      LIMIT 1
-    )`;
+    const branchPick = singleAppVersionOnBranch();
     if (type === APP_TYPES.MODULE) {
       if (branchId) {
         qb.innerJoinAndSelect('apps.appVersions', 'appVersions', branchPick, { branchId });
@@ -1943,8 +1963,8 @@ export class AppsUtilService implements IAppsUtilService {
       const versionRepo = manager.getRepository(AppVersion);
       const isWorkflow = app.type === APP_TYPES.WORKFLOW;
 
-      // App metadata is the default-branch canonical row (instance-level identity),
-      // regardless of which branch is being edited. is_synced=true sorts first (the
+      // Default-branch canonical row (used when no feature-branch row applies, below).
+      // is_synced=true sorts first (the
       // authoritative row when git is on); git-off falls back to the latest such row.
       // This mirrors the DB metadata trigger's own canonical-row selection.
       //
@@ -1964,24 +1984,25 @@ export class AppsUtilService implements IAppsUtilService {
       if (!isWorkflow) {
         qb.andWhere('av.status = :status', { status: AppVersionStatus.DRAFT });
       }
-      let source = await qb
-        .orderBy('av.is_synced', 'DESC')
-        .addOrderBy('av.updated_at', 'DESC')
-        .select(['av.id', 'av.appName', 'av.slug', 'av.icon', 'av.isPublic'])
-        .getOne();
-
-      // Fallback: a git-synced app pulled only onto a feature branch has no
-      // default-branch canonical row, so the primary lookup finds nothing and the
-      // response would carry null name/slug (seen on the first open after a branch is
-      // created, before its stub is hydrated). Overlay from the active branch's own
-      // non-stub row instead — mirrors AppsRepository.resolveMetadataVersion so the
-      // guard overlay and this response overlay agree.
-      if (!source && branchId && branchId !== defaultBranchId) {
+      // A feature branch's own non-stub row wins: a rename there is written to that row only,
+      // so reading the default branch first showed the old name. Mirrors
+      // AppsRepository.resolveMetadataVersion so the guard overlay and this response agree.
+      let source: AppVersion | null = null;
+      if (branchId && branchId !== defaultBranchId) {
         source = await versionRepo
           .createQueryBuilder('av')
           .where('av.app_id = :appId', { appId: app.id })
           .andWhere('av.branch_id = :branchId', { branchId })
           .andWhere('av.is_stub = false')
+          .orderBy('av.is_synced', 'DESC')
+          .addOrderBy('av.updated_at', 'DESC')
+          .select(['av.id', 'av.appName', 'av.slug', 'av.icon', 'av.isPublic'])
+          .getOne();
+      }
+
+      // Fallback: the default-branch canonical row (e.g. the branch row is still a stub).
+      if (!source) {
+        source = await qb
           .orderBy('av.is_synced', 'DESC')
           .addOrderBy('av.updated_at', 'DESC')
           .select(['av.id', 'av.appName', 'av.slug', 'av.icon', 'av.isPublic'])

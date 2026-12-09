@@ -6,7 +6,7 @@ import { IFolderAppsUtilService } from './interfaces/IUtilService';
 import { AppBase } from '@entities/app_base.entity';
 import { App } from '@entities/app.entity';
 import { dbTransactionWrap, getConnectionInstance } from '@helpers/database.helper';
-import { onBranch } from '@helpers/branch_scope.helper';
+import { onBranch, singleAppVersionOnBranch } from '@helpers/branch_scope.helper';
 import { FolderApp } from '@entities/folder_app.entity';
 import { MODULES } from '@modules/app/constants/modules';
 import { UserAppsPermissions, UserWorkflowPermissions } from '@modules/ability/types';
@@ -159,10 +159,9 @@ export class FolderAppsUtilService implements IFolderAppsUtilService {
       .addSelect(['user.firstName', 'user.lastName']);
 
     if (branchId) {
-      // App must exist in app_versions on this branch — INNER JOIN enforces that.
-      query.innerJoinAndSelect('apps.appVersions', 'appVersions', onBranch('appVersions.branch_id', 'branchId'), {
-        branchId,
-      });
+      // App must exist in app_versions on this branch — INNER JOIN enforces that. One version row per app,
+      // or take/skip pages by version row and the page sizes, repeats and last page come out wrong.
+      query.innerJoinAndSelect('apps.appVersions', 'appVersions', singleAppVersionOnBranch(), { branchId });
     }
 
     if (searchKey) {

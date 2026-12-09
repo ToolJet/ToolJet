@@ -3877,6 +3877,8 @@ export class AppImportExportService {
           // imports are excluded: that's genuinely new, unpushed content on that branch, so the
           // push flow still needs to pick it up.
           isSynced: isGitApp && isGitSyncConfigured && !isSubBranch ? true : undefined,
+          // Multi-branch: a feature-branch import is uncommitted from creation, regardless of isSynced.
+          hasUncommittedChanges: isSubBranch,
           // Preserve moduleReferenceId from source if present (cross-instance pull / git import).
           // Generate fresh for legacy payloads predating the column. Module-only.
           ...(importedApp.type === APP_TYPES.MODULE && {
@@ -3942,6 +3944,11 @@ export class AppImportExportService {
   private pickLatestVersionFromImport(appVersions: any[]): any | null {
     if (!appVersions?.length) return null;
     if (appVersions.length === 1) return appVersions[0];
+
+    // Export files have no createdAt, so below picks by file order: skip page-less stubs, prefer main.
+    const real = appVersions.filter((v: any) => !v.isStub);
+    const main = real.filter((v: any) => v.versionType === AppVersionType.VERSION);
+    appVersions = main.length ? main : real.length ? real : appVersions;
 
     const drafts = appVersions.filter((v: any) => !v.status || v.status === AppVersionStatus.DRAFT);
     const pool = drafts.length > 0 ? drafts : appVersions;

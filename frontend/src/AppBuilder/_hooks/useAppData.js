@@ -20,6 +20,7 @@ import useStore from '@/AppBuilder/_stores/store';
 import { camelCase, isEmpty, mapKeys, noop } from 'lodash';
 import { usePrevious } from '@dnd-kit/utilities';
 import { deepCamelCase } from '@/_helpers/appUtils';
+import { getWorkspaceId } from '@/_helpers/utils';
 import { useEventActions } from '../_stores/slices/eventsSlice';
 import { setSuppressQueryRerun } from '@/AppBuilder/_stores/slices/componentsSlice';
 import useRouter from '@/_hooks/use-router';
@@ -36,7 +37,9 @@ import { convertAllKeysToSnakeCase, normalizeQueryTransformationOptions } from '
 import { getPreviewQueryParams, redirectToErrorPage, getSubpath, replaceEditorURL } from '@/_helpers/routes';
 import { ERROR_TYPES } from '@/_helpers/constants';
 import { useLocation, useParams } from 'react-router-dom';
-import { whenBranchResolved } from '@/_helpers/active-branch';
+import { whenBranchResolved, getActiveBranchId, setActiveBranch, setVersionInUrl } from '@/_helpers/active-branch';
+import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
+import { isAppMissingOnBranch, redirectAppMissingOnBranch } from '@/AppBuilder/_helpers/appMissingOnBranch';
 import { useMounted } from '@/_hooks/use-mount';
 import useThemeAccess from './useThemeAccess';
 import toast from 'react-hot-toast';
@@ -435,6 +438,42 @@ const useAppData = (
         // misleading "Error fetching module data" toast.
         let editorEnvironment = result.editorEnvironment ?? (moduleMode ? { id: environmentId } : undefined);
         let editingVersion = result.editing_version;
+        if (
+          isAppMissingOnBranch(result, {
+            mode,
+            moduleMode,
+            isPreviewForVersion,
+          })
+        ) {
+          redirectAppMissingOnBranch(getWorkspaceId(), result);
+          return;
+        }
+        // Git-off workspaces deliberately keep the active-branch cache null (see
+        // workspaceBranchesStore) even though every org has a hidden default-branch row —
+        // only reflect a resolved branch here when git sync is actually on for this org.
+        if (
+          (!moduleMode || moduleId === 'canvas') &&
+          !isPreviewForVersion &&
+          editingVersion &&
+          useWorkspaceBranchesStore.getState().isGitSyncConfigured
+        ) {
+          const resolvedBranchId = editingVersion.branchId ?? editingVersion.branch_id;
+          const resolvedBranchName = editingVersion.branch?.name;
+          if (resolvedBranchId && resolvedBranchName && resolvedBranchId !== getActiveBranchId()) {
+            // Closes the write/read-drift window: any query/autosave fired after this line targets
+            // the branch the server actually resolved, not whatever the URL had (or didn't have).
+            setActiveBranch({ id: resolvedBranchId, name: resolvedBranchName });
+          }
+        }
+        // Editor only — on the viewer, isPreviewForVersion above reads `?version=` as an explicit
+        // preview request, so stamping a resolved-not-requested version here would flip the
+        // viewer's own next load into preview mode.
+        if (mode === 'edit' && (!moduleMode || moduleId === 'canvas') && !isPreviewForVersion) {
+          const isBranchType = (editingVersion?.versionType ?? editingVersion?.version_type) === 'branch';
+          // Branch-type versions store an internal UUID in `name` — the human name lives on the
+          // branch, already covered by ?branch= above — so clear rather than leak the UUID.
+          setVersionInUrl(isBranchType ? null : (editingVersion?.name ?? null));
+        }
         if (isPreviewForVersion) {
           // `convertAllKeysToSnakeCase` normalises the metadata envelope.
           appData = convertAllKeysToSnakeCase(appData);
@@ -1214,6 +1253,10 @@ const useAppData = (
           },
           moduleId
         );
+        // Fires for switch, create, and delete alike — all three change currentVersionId.
+        if (mode === 'edit') {
+          setVersionInUrl(selectedVersion?.versionType === 'branch' ? null : (selectedVersion?.name ?? null));
+        }
         setResolvedGlobals('mode', { value: mode });
         setResolvedGlobals('currentUser', {
           ...user,
