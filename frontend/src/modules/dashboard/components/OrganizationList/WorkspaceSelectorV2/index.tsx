@@ -152,7 +152,11 @@ export default function WorkspaceSelectorV2({
 
             <ComboboxPrimitive.Input
               render={
-                <Input type="text" data-cy="search-workspace" className="tw-pl-7 tw-pr-2 focus-visible:tw-ring-inset" />
+                <Input
+                  type="text"
+                  data-cy="search-workspace"
+                  className="tw-pl-7 tw-pr-2 focus-visible:tw-ring-0 focus-visible:tw-border-border-accent-strong"
+                />
               }
               placeholder="Search workspace"
             />
