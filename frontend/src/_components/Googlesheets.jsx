@@ -1,10 +1,13 @@
-import React, { useState } from 'react';
+import React, { useState, useContext } from 'react';
 import { datasourceService, authenticationService } from '@/_services';
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { retrieveWhiteLabelText } from '@white-label/whiteLabelling';
 import Radio from '@/_ui/Radio';
 import Button from '@/_ui/Button';
+import { createPortal } from 'react-dom';
+import { Button as RocketButton } from '@/components/ui/Button/Button';
+import { DataSourcePageActionsContext } from '@/modules/dataSources/components/DataSourceManager/DataSourcePageActionsContext';
 
 const Googlesheets = ({
   optionchanged,
@@ -17,6 +20,7 @@ const Googlesheets = ({
   isWorkspaceBranchLocked = false,
 }) => {
   const [authStatus, setAuthStatus] = useState(null);
+  const pageActionsSlot = useContext(DataSourcePageActionsContext);
   const whiteLabelText = retrieveWhiteLabelText();
   const { t } = useTranslation();
 
@@ -53,6 +57,10 @@ const Googlesheets = ({
       createDataSource();
     });
   }
+
+  // OAuth (v1) has its own Connect/Save buttons instead of the manager's footer.
+  const needsOwnConnectButtons =
+    options?.authentication_type?.value === 'oauth2' && selectedDataSource?.kind !== 'googlesheetsv2';
 
   return (
     <div>
@@ -100,7 +108,37 @@ const Googlesheets = ({
           </div>
         </div>
       </div>
-      {options?.authentication_type?.value === 'oauth2' && selectedDataSource?.kind !== 'googlesheetsv2' && (
+      {needsOwnConnectButtons &&
+        pageActionsSlot &&
+        createPortal(
+          <>
+            {authStatus === 'waiting_for_token' && (
+              <RocketButton
+                variant="primary"
+                isLoading={isSaving}
+                disabled={isSaving || isDisabled}
+                onClick={() => saveDataSource()}
+                data-cy="button-connect-gsheet"
+              >
+                {isSaving ? t('globals.saving', 'Saving...') : t('globals.saveDatasource', 'Save data source')}
+              </RocketButton>
+            )}
+            {(!authStatus || authStatus === 'waiting_for_url') && (
+              <RocketButton
+                variant="primary"
+                isLoading={authStatus === 'waiting_for_url'}
+                disabled={isSaving || isDisabled}
+                onClick={() => authGoogle()}
+                data-cy="button-connect-gsheet"
+              >
+                {selectedDataSource?.id ? t('globals.reconnect', 'Reconnect') : t('globals.connect', 'Connect')}{' '}
+                {t('googleSheets.toGoogleSheets', 'to Google Sheets')}
+              </RocketButton>
+            )}
+          </>,
+          pageActionsSlot
+        )}
+      {needsOwnConnectButtons && !pageActionsSlot && (
         <div className="row mt-3">
           <center>
             {authStatus === 'waiting_for_token' && (

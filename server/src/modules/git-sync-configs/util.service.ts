@@ -65,6 +65,13 @@ async function ensureDefaultBranch(
       .andWhere('id <> :id', { id })
       .execute();
     await manager.update(WorkspaceBranch, { id }, { isDefault: true });
+    // Constants have no branches: their pins follow the default branch so a promotion never hides them.
+    await manager.query(
+      `UPDATE pinned_items SET branch_id = $2
+       WHERE constant_id IS NOT NULL
+         AND branch_id IN (SELECT id FROM organization_git_sync_branches WHERE organization_id = $1 AND id <> $2)`,
+      [organizationId, id]
+    );
     return { id, name: branchName };
   };
 

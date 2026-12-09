@@ -1,9 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useContext } from 'react';
 import { datasourceService, authenticationService } from '@/_services';
 import { getHostURL } from '@/_helpers/routes';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'react-hot-toast';
 import Button from '@/_ui/Button';
+import { createPortal } from 'react-dom';
+import { Button as RocketButton } from '@/components/ui/Button/Button';
+import { DataSourcePageActionsContext } from '@/modules/dataSources/components/DataSourceManager/DataSourcePageActionsContext';
 import { retrieveWhiteLabelText } from '@white-label/whiteLabelling';
 import Input from '@/_ui/Input';
 import Select from '@/_ui/Select';
@@ -24,6 +27,7 @@ const Slack = ({
   workspaceConstants,
 }) => {
   const [authStatus, setAuthStatus] = useState(null);
+  const pageActionsSlot = useContext(DataSourcePageActionsContext);
   const [whiteLabelText, setWhiteLabelText] = useState('');
   const redirectUri = `${getHostURL()}/oauth2/authorize`;
   const { t } = useTranslation();
@@ -216,31 +220,59 @@ const Slack = ({
           </div>
         </div>
       </div>
-      <div className="row mt-3">
-        <center>
-          {authStatus === 'waiting_for_token' && (
-            <div>
-              <Button
-                className={`m2 ${isSaving ? ' loading' : ''}`}
+      {pageActionsSlot &&
+        createPortal(
+          <>
+            {authStatus === 'waiting_for_token' && (
+              <RocketButton
+                variant="primary"
+                isLoading={isSaving}
                 disabled={isSaving || isDisabled}
                 onClick={() => saveDataSource()}
               >
                 {isSaving ? t('globals.saving', 'Saving...') : t('globals.saveDatasource', 'Save data source')}
-              </Button>
-            </div>
-          )}
+              </RocketButton>
+            )}
+            {(!authStatus || authStatus === 'waiting_for_url') && (
+              <RocketButton
+                variant="primary"
+                isLoading={authStatus === 'waiting_for_url'}
+                disabled={isSaving || isDisabled}
+                onClick={() => authGoogle()}
+              >
+                {t('slack.connectSlack', 'Connect to Slack')}
+              </RocketButton>
+            )}
+          </>,
+          pageActionsSlot
+        )}
+      {!pageActionsSlot && (
+        <div className="row mt-3">
+          <center>
+            {authStatus === 'waiting_for_token' && (
+              <div>
+                <Button
+                  className={`m2 ${isSaving ? ' loading' : ''}`}
+                  disabled={isSaving || isDisabled}
+                  onClick={() => saveDataSource()}
+                >
+                  {isSaving ? t('globals.saving', 'Saving...') : t('globals.saveDatasource', 'Save data source')}
+                </Button>
+              </div>
+            )}
 
-          {(!authStatus || authStatus === 'waiting_for_url') && (
-            <Button
-              className={`m2 ${authStatus === 'waiting_for_url' ? ' btn-loading' : ''}`}
-              disabled={isSaving || isDisabled}
-              onClick={() => authGoogle()}
-            >
-              {t('slack.connectSlack', 'Connect to Slack')}
-            </Button>
-          )}
-        </center>
-      </div>
+            {(!authStatus || authStatus === 'waiting_for_url') && (
+              <Button
+                className={`m2 ${authStatus === 'waiting_for_url' ? ' btn-loading' : ''}`}
+                disabled={isSaving || isDisabled}
+                onClick={() => authGoogle()}
+              >
+                {t('slack.connectSlack', 'Connect to Slack')}
+              </Button>
+            )}
+          </center>
+        </div>
+      )}
     </div>
   );
 };

@@ -1,0 +1,257 @@
+import React from 'react';
+import {
+  AppWindow,
+  ChartColumn,
+  Copy,
+  EllipsisVertical,
+  FileUp,
+  FolderInput,
+  FolderOutput,
+  PencilRuler,
+  Trash2,
+} from 'lucide-react';
+import { capitalize } from 'lodash';
+import { toast } from 'react-hot-toast';
+import { useNavigate } from 'react-router-dom';
+
+import { authenticationService } from '@/_services/authentication.service';
+import { getPrivateRoute } from '@/_helpers/routes';
+import { getFolderGroupPermissions } from '@/HomePage/helper';
+import { fetchEdition } from '@/modules/common/helpers/utils';
+import { useAppsStore } from '@/_stores/appsStore';
+import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
+import { Button } from '@/components/ui/Button/Button';
+import DropdownMenu from '@/components/ui/Rocket/DropdownMenu';
+
+import type { ItemKindWithDetails } from '../types';
+import { AppDialogType, FolderDialogType } from '@/_stores/types/appsStore';
+import { appTypeToDisplayNameMapping, hasCreatePermissionForAppType } from '../helper';
+
+import type { IWorkspaceBranchesStore } from '@/_stores/types/workspaceBranchesStore';
+
+// Hidden until the row is hovered, holds keyboard focus (so Tab can reach them) or has its actions menu open.
+const REVEAL_ON_ROW_HOVER_CLASS =
+  'group-hover:tw-flex group-focus-within:tw-flex group-has-[[data-state=open]]:tw-flex';
+const MENU_ICON_SIZE = 14;
+// Figma menu/action: 156px wide, 8px radius, elevation 300.
+// `data-[state=closed]:tw-hidden` skips the exit animation: the card's action row (the anchor) collapses on close,
+// and the menu would otherwise jump to the top-left while it fades out.
+const ROW_MENU_CLASSES = {
+  content: 'tw-w-44 tw-rounded-lg tw-shadow-[shadow:var(--elevation-300-box-shadow)] data-[state=closed]:tw-hidden',
+  group: 'tw-p-2',
+};
+
+const checkIsBranchLocked = ({ currentBranch, orgGitConfig, isInitialized }) => {
+  if (!isInitialized || !orgGitConfig) return false;
+
+  const isBranchingEnabled = orgGitConfig?.is_branching_enabled || orgGitConfig?.isBranchingEnabled;
+  const isDefault = currentBranch?.is_default || currentBranch?.isDefault;
+  return !!(isBranchingEnabled && isDefault);
+};
+
+// Sits beside the name; REVEAL_ON_ROW_HOVER_CLASS keeps it shown while open so the menu keeps its anchor.
+export default function ItemActionsMenu({ appType, itemKind, itemDetails }: ItemKindWithDetails) {
+  const navigate = useNavigate();
+  const setAppDialogState = useAppsStore((state) => state.setAppDialogState);
+  const setFolderDialogState = useAppsStore((state) => state.setFolderDialogState);
+  const toggleSwitchBranchModal = useAppsStore((state) => state.toggleSwitchBranchModal);
+
+  const orgGitConfig = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => state.orgGitConfig);
+  const isInitialized = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => state.isInitialized);
+  const currentBranch = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => state.currentBranch);
+
+  const isBranchLocked = checkIsBranchLocked({ currentBranch, orgGitConfig, isInitialized });
+
+  const handleFolderActionClick = (actionName: FolderDialogType) => () => {
+    setFolderDialogState({
+      type: actionName,
+      folderDetails: {
+        id: itemKind === 'app' ? (itemDetails.folder?.id ?? '') : itemDetails.id,
+        name: itemKind === 'app' ? (itemDetails.folder?.name ?? '') : itemDetails.name,
+      },
+      appDetails: itemKind === 'app' ? itemDetails : null,
+    });
+  };
+
+  const handleAppActionClick = (actionName: AppDialogType) => () => {
+    const payload = {
+      type: actionName,
+      appDetails:
+        actionName === 'duplicate'
+          ? { ...itemDetails, name: itemDetails?.name ? `${itemDetails.name.slice(0, 95)}_Copy` : '' }
+          : itemDetails,
+    };
+
+    const showSwitchBranchModal = isBranchLocked && itemKind === 'app' && itemDetails.git?.version_synced === true;
+
+    if (showSwitchBranchModal) {
+      switch (actionName) {
+        case 'rename': {
+          toast.error("Renaming isn't allowed on master. Switch branch to update name.");
+          return;
+        }
+        case 'delete':
+        case 'change-icon':
+        case 'duplicate': {
+          toggleSwitchBranchModal({
+            open: true,
+            postSwitchActionDetails: payload,
+          });
+          return;
+        }
+        default:
+          return;
+      }
+    }
+
+    setAppDialogState(payload);
+  };
+
+  // A stub app's contents are still being pulled from Git, so there is nothing to export yet.
+  const handleExportClick = () => {
+    if (itemKind === 'app' && itemDetails.git?.stub) {
+      const appTypeToDisplayName = appTypeToDisplayNameMapping[appType];
+
+      toast.error(
+        `${capitalize(appTypeToDisplayName)} contents are still syncing from Git. Open the ${appTypeToDisplayName} to finish loading, then try again.`,
+        { position: 'top-center' }
+      );
+      return;
+    }
+
+    handleAppActionClick('export')();
+  };
+
+  const edition = fetchEdition();
+  const canEditApp = itemKind === 'app' && itemDetails.actions.edit;
+  const canDeleteApp = itemKind === 'app' && itemDetails.actions.delete;
+  const canCreateApp = itemKind === 'app' && hasCreatePermissionForAppType(appType);
+
+  // Folder actions stay hidden while the branch is locked, as they were disabled before.
+  const canRenameFolder = itemKind === 'folder' && !isBranchLocked && itemDetails.actions.rename;
+  const canDeleteFolder = itemKind === 'folder' && !isBranchLocked && itemDetails.actions.delete;
+
+  // Same gates as the legacy AppMenu's canAddAppToFolder / canRemoveFromFolder. Not covered yet: folders the user
+  // owns, since an app row carries no folder owner (only `{ id, name }`).
+  const session = authenticationService.currentSessionValue;
+  const folderGroupPermissions = getFolderGroupPermissions(session, appType);
+  const isAdmin = !!(session?.admin || session?.super_admin);
+  const isFolderBranchUnlocked = !isBranchLocked || (itemKind === 'app' && !itemDetails.git?.synced);
+
+  const canMoveToFolder =
+    canEditApp &&
+    isFolderBranchUnlocked &&
+    (isAdmin ||
+      !!folderGroupPermissions?.is_all_editable ||
+      (folderGroupPermissions?.editable_folders_id?.length ?? 0) > 0);
+  const canRemoveFromFolder =
+    canEditApp &&
+    isFolderBranchUnlocked &&
+    !!itemDetails.folder?.id &&
+    (isAdmin ||
+      !!folderGroupPermissions?.is_all_editable ||
+      !!folderGroupPermissions?.editable_folders_id?.includes(itemDetails.folder.id));
+
+  const canViewUsageAnalytics =
+    itemKind === 'app' &&
+    appType === 'front-end' &&
+    ['ee', 'cloud'].includes(edition) &&
+    !!authenticationService.currentSessionValue?.admin &&
+    !!itemDetails.released_version;
+
+  const MENU_ITEMS = {
+    app: [
+      canEditApp && {
+        id: 'rename',
+        label: `Rename ${appTypeToDisplayNameMapping[appType]}`,
+        icon: <AppWindow size={MENU_ICON_SIZE} />,
+        onSelect: handleAppActionClick('rename'),
+      },
+      canEditApp && {
+        id: 'customize-icon',
+        label: 'Customize icon',
+        icon: <PencilRuler size={MENU_ICON_SIZE} />,
+        onSelect: handleAppActionClick('change-icon'),
+      },
+      canViewUsageAnalytics && {
+        id: 'usage-analytics',
+        label: 'View analytics',
+        icon: <ChartColumn size={MENU_ICON_SIZE} />,
+        onSelect: () => navigate(getPrivateRoute('usage_analytics_app', { appId: itemDetails.id })),
+      },
+      canEditApp &&
+        canCreateApp &&
+        appType !== 'workflow' && {
+          id: 'duplicate',
+          label: `Duplicate ${appTypeToDisplayNameMapping[appType]}`,
+          icon: <Copy size={MENU_ICON_SIZE} />,
+          onSelect: handleAppActionClick('duplicate'),
+        },
+      canRemoveFromFolder && {
+        id: 'remove-from-folder',
+        label: 'Remove from folder',
+        icon: <FolderOutput size={MENU_ICON_SIZE} />,
+        onSelect: handleFolderActionClick('remove-app-from-folder'),
+      },
+      canMoveToFolder && {
+        id: 'move',
+        label: 'Move to folder',
+        icon: <FolderInput size={MENU_ICON_SIZE} />,
+        onSelect: handleFolderActionClick('add-to-folder'),
+      },
+      canEditApp &&
+        canCreateApp && {
+          id: 'export',
+          label: `Export ${appTypeToDisplayNameMapping[appType]}`,
+          icon: <FileUp size={MENU_ICON_SIZE} />,
+          onSelect: handleExportClick,
+        },
+      canDeleteApp && {
+        id: 'delete',
+        label: `Delete ${appTypeToDisplayNameMapping[appType]}`,
+        icon: <Trash2 size={MENU_ICON_SIZE} />,
+        destructive: true,
+        onSelect: handleAppActionClick('delete'),
+      },
+    ],
+    folder: [
+      canRenameFolder && {
+        id: 'rename',
+        label: 'Rename folder',
+        icon: <AppWindow size={MENU_ICON_SIZE} />,
+        onSelect: handleFolderActionClick('rename-folder'),
+      },
+      canDeleteFolder && {
+        id: 'delete',
+        label: 'Delete folder',
+        icon: <Trash2 size={MENU_ICON_SIZE} />,
+        destructive: true,
+        onSelect: handleFolderActionClick('delete-folder'),
+      },
+    ],
+  };
+
+  // `filter(Boolean)` doesn't narrow away `false`, so the guard does.
+  const items = MENU_ITEMS[itemKind].filter((item): item is Exclude<typeof item, false> => Boolean(item));
+  // An app the user can't act on has nothing to open, so the trigger is dropped too.
+  if (items.length === 0) return null;
+
+  return (
+    <DropdownMenu
+      align="end"
+      classes={ROW_MENU_CLASSES}
+      sections={[{ id: 'actions', items }]}
+      trigger={
+        <Button
+          iconOnly
+          size="medium"
+          variant="outline"
+          aria-label={`More actions for ${itemDetails.name}`}
+          className={`tw-hidden ${REVEAL_ON_ROW_HOVER_CLASS}`}
+        >
+          <EllipsisVertical size={14} className="tw-text-icon-strong" />
+        </Button>
+      }
+    />
+  );
+}

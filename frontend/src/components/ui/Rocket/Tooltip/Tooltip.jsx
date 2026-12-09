@@ -15,12 +15,16 @@ const TooltipTrigger = ShadcnTooltipTrigger;
 
 // ── TooltipContent ───────────────────────────────────────────────────────
 const tooltipContentClasses = [
-  'tw-z-50 tw-overflow-hidden tw-rounded-lg',
+  // No overflow-hidden: it clips the arrow while the content animates in, so the arrow showed up after the box.
+  'tw-z-50 tw-rounded-lg',
   'tw-bg-background-inverse tw-text-text-on-solid',
-  'tw-p-3 tw-text-xs tw-font-medium tw-leading-[18px]',
-  'tw-shadow-elevation-400',
-  'tw-animate-in tw-fade-in-0 tw-zoom-in-95',
-  'data-[state=closed]:tw-animate-out data-[state=closed]:tw-fade-out-0 data-[state=closed]:tw-zoom-out-95',
+  'tw-px-3 tw-py-2.5 tw-text-xs tw-font-medium tw-leading-[18px]',
+  'tw-shadow-elevation-300',
+  // Grows out of the trigger (Radix publishes the origin), from a subtler 0.97 than a menu.
+  'tw-origin-[var(--radix-tooltip-content-transform-origin)]',
+  'tw-animate-in tw-fade-in-0 tw-zoom-in-[0.97]',
+  'data-[state=closed]:tw-animate-out data-[state=closed]:tw-fade-out-0 data-[state=closed]:tw-zoom-out-[0.97]',
+  'data-[state=closed]:tw-duration-100 data-[state=closed]:tw-ease-out',
   'data-[side=bottom]:tw-slide-in-from-top-2',
   'data-[side=left]:tw-slide-in-from-right-2',
   'data-[side=right]:tw-slide-in-from-left-2',

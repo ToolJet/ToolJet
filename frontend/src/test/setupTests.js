@@ -48,6 +48,15 @@ if (typeof window !== 'undefined') {
       }),
     };
   }
+  // jsdom implements no ResizeObserver; useTextOverflow (Rocket TruncatedText) creates one when a cell mounts.
+  // Same class of gap as the stubs below: a missing browser API, so the stub lives in the environment.
+  if (!window.ResizeObserver) {
+    window.ResizeObserver = class ResizeObserver {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+  }
   Object.defineProperty(window, 'scrollTo', {
     writable: true,
     configurable: true,
@@ -96,5 +105,7 @@ afterEach(async () => {
   while (sessions.length) await sessions.pop()();
   // Reset every zustand store created during the test (see __mocks__/zustand.js).
   require('zustand').__resetAllStores?.();
+  // The app's shared query client outlives a test; clear it so one spec's cache is never another's.
+  require('@/_helpers/queryClient').queryClient.clear();
   jest.useRealTimers();
 });

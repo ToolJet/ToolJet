@@ -95,7 +95,7 @@ export default function TemplateLibraryModal(props) {
       button_name: 'create_application_from_template',
       previous_action_button_name: props.fromButton,
     });
-    close();
+    setSelectedTemplate(null);
     props.openCreateAppFromTemplateModal(template);
   };
 

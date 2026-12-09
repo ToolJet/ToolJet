@@ -26,6 +26,7 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
 | `services/tooljet-db-environment-assignment.service.ts` | Rollout migration B: re-points a migration-A relation to the highest-priority environment and clones a development twin; migration B2 (`assignMissingEnvironmentTwins`) clones a twin into every other environment. Also owns the two org-scoped read routes. |
 | `services/tooljet-db-promote.service.ts` (CE stub, real logic in `server/ee/tooljet-db/services/`) | `POST .../table/:tableId/promote` — computes and replays the missing migration set into the next-priority environment. |
 | `helpers/table-schema-snapshot.ts` | Introspects a relation's current shape; shared byte-identical between the recorder and baseline synthesis. |
+| `helpers/row-default.ts` | Pure checks and SQL for `POST table/:tableId/rows/default` (`setCellToDefault`): `UPDATE … SET col = DEFAULT` for one row, because a PostgREST PATCH cannot say `DEFAULT`. The column must have a default and `where` must be exactly the primary key (never a partial key). Runs on `tooljetDbManager` against the physical table of the workspace's own relation (like bulk upload); ability `SET_ROW_DEFAULT` = who may use the proxy as a builder (never a data query). |
 | `helpers/foreign-key-parents.ts` | Pure: pairs a migration's request foreign keys with the same keys in its own `resulting_schema` and returns the relation each was bound to. Fails closed (no match, or two parents) - never falls back to the name. |
 | `helpers/foreign-key-parent-lookup.ts` | `findForeignKeyParents`: relation id -> table (`co_relation_id`, name, `deleted`), dropped tables included. One query for replay and for the promote listing. |
 | `helpers/reconcile-columns.ts` | Mints a uuid for a raw-SQL-introduced column after DDL runs. Kept out of both callers' files — an inter-file import between them previously broke NestJS DI non-deterministically. |
@@ -95,6 +96,14 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   place `uuidv4()` happens outside raw SQL); `apply` only writes DDL/`configurations` for the one
   relation it's handed. Exception: `editColumn`'s `writeThroughColumnConfigurations` (settings-only,
   fans out to every relation sharing that column uuid) lives in the handler, between `normalize` and `apply`.
+- `column_default` on the column DTOs is typed `string | number | boolean`, but `MatchTypeConstraint`
+  only accepts the strings `'true'`/`'false'` for a boolean column. `validateDefaultValue` normalizes a
+  real boolean, and `sanitizeInput` passes booleans through untouched (sanitize-html parses text and
+  throws `this.buffers[0].slice is not a function` on one). A raw boolean default used to 500 the whole
+  create-table/add-column request; the dashboard never hit it because its inputs send strings.
+- A timestamp default of `now()`/`current_timestamp` must reach the DDL unquoted (`isTimestampExpression`,
+  shared by the DTO's `formatTimestamp` and `prepareColumnListForCreateTable`). Quoted, Postgres
+  evaluates it once at DDL time, so every row gets the table's creation instant instead of the insert time.
 - `drop_table` soft-deletes `internal_tables` and drops the physical table of **every** environment's
   relation, not just development's — once the registry row is soft-deleted nothing can reach a
   survivor again. Its foreign-key blocker checks inbound keys into all of those relations
@@ -102,6 +111,7 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   The resolver's raw joins add `deleted_at IS NULL` by hand since raw SQL skips TypeORM's automatic
   filter. The `(organization_id, table_name)` unique index is partial, so a dropped name is
   immediately reusable.
+- `viewTables` (the table list, `GET .../tables`) returns `migrationSync` per table, for the dots in the frontend list: `pending_in_development` when development holds migrations the next environment lacks, `pending_in_staging` when it does not but production lacks what development or staging hold, else `null` (also `null` with fewer than two licensed environments). The rule is `computeMigrationSync` (`helpers/migration-sync.ts`, pure, unit-tested): sets of confirmed migration ids per environment in priority order, never counts, and an environment with no relation counts as having applied nothing, so a table never promoted is `pending_in_development`. The ids come from one query over `internal_table_migration_applications` for every relation (not `computeMissingMigrations` per table and environment), counted only for the table the migration belongs to.
 - `findDependents` (the drop blocker and `/dependents` warning) scans every non-stub version of every app
   type, drafts included - `apps.current_version_id` is the *released* version and `released_at` is never
   written, so filtering on either hid drafts. Matches `options.table_id`, join tables (incl.
