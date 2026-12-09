@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { DataQueriesUtilService } from '../../../../src/modules/data-queries/util.service';
+import { DataSourcesUtilService } from '../../../../src/modules/data-sources/util.service';
 import { DataSourceTypes } from '../../../../src/modules/data-sources/constants';
 
 describe('DataQueriesUtilService.fetchServiceAndParsedParams | SSRF check', () => {
@@ -7,10 +8,10 @@ describe('DataQueriesUtilService.fetchServiceAndParsedParams | SSRF check', () =
     const getService = jest.fn().mockResolvedValue({ run: jest.fn() });
     const service = Object.create(DataQueriesUtilService.prototype);
     Object.assign(service, {
-      dataSourceUtilService: {
+      dataSourceUtilService: Object.assign(Object.create(DataSourcesUtilService.prototype), {
         parseSourceOptions: jest.fn().mockResolvedValue({ host: 'db.example.com' }),
         validateSourceOptionsForSSRF,
-      },
+      }),
       pluginsSelectorService: { getService },
       parseQueryOptions: jest.fn().mockResolvedValue({ host: 'query-host.example.com' }),
     });

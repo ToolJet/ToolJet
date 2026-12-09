@@ -7,7 +7,6 @@ import * as strictMode from '@ee/modules/CodeMode/AppBuilder/Widgets/LibraryComp
 // with the viewer's session. The URL parser decides the scheme, so odd casing or whitespace cannot hide it.
 const FRAME_SCHEMES = ['http:', 'https:', 'data:', 'blob:', 'about:'];
 const safeFrameUrl = (url) => {
-  if (!url) return url;
   try {
     return FRAME_SCHEMES.includes(new URL(url, window.location.href).protocol) ? url : 'about:blank';
   } catch {

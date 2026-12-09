@@ -608,20 +608,7 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
       collectedSecretValues
     );
 
-    // Every query, table listing and retry resolves its options here, so this is where the hosts are checked.
-    // The sample data source is skipped: the server sets its host, not a user.
-    if (dataSource.type !== DataSourceTypes.SAMPLE) {
-      try {
-        await this.dataSourceUtilService.validateSourceOptionsForSSRF(
-          dataSource.kind,
-          dataSource.pluginId,
-          sourceOptions,
-          parsedQueryOptions?.['host']
-        );
-      } catch (error) {
-        throw new QueryError('Query could not be completed', error.message, {});
-      }
-    }
+    await this.dataSourceUtilService.validateQueryHostsForSSRF(dataSource, sourceOptions, parsedQueryOptions?.['host']);
 
     const service = await this.pluginsSelectorService.getService(dataSource.pluginId, dataSource.kind);
 

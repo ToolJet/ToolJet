@@ -24,6 +24,7 @@ describe('stripe', () => {
     ['a path that turns the API host into credentials', '@example.com/v1/customers', {}],
     ['a path that extends the host name', '.example.com/v1/customers', {}],
     ['a path parameter that does the same', '{id}', { id: '@example.com/' }],
+    ['a path that leaves no valid URL', ':not-a-port/v1/customers', {}],
   ])('refuses %s, and sends nothing', async (_name, path, pathParams) => {
     await expect(run(path, pathParams)).rejects.toMatchObject({ name: 'QueryError' });
     expect(got).not.toHaveBeenCalled();

@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { DataSourcesService } from '../../../../src/modules/data-sources/service';
+import { DataSourcesUtilService } from '../../../../src/modules/data-sources/util.service';
 import { DataSourceTypes } from '../../../../src/modules/data-sources/constants';
 
 describe('DataSourcesService.invokeMethod | SSRF check', () => {
@@ -11,10 +12,10 @@ describe('DataSourcesService.invokeMethod | SSRF check', () => {
       appEnvironmentsUtilService: {
         getOptions: jest.fn().mockResolvedValue({ id: 'options', environmentId: 'environment', options: {} }),
       },
-      dataSourcesUtilService: {
+      dataSourcesUtilService: Object.assign(Object.create(DataSourcesUtilService.prototype), {
         parseSourceOptions: jest.fn().mockResolvedValue({ host: 'db.example.com', oauth_type: 'tooljet_app' }),
         validateSourceOptionsForSSRF,
-      },
+      }),
     });
     return { service: service as DataSourcesService, pluginInvokeMethod };
   }

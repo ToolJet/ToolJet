@@ -104,6 +104,18 @@ describe('DataSourcesUtilService.validateSourceOptionsForSSRF', () => {
       await expect(validate('mssql', options)).rejects.toThrow();
     });
 
+    it('ignores a host left behind when the data source is in connection string mode', async () => {
+      const options = { host: '169.254.169.254', connection_string: 'postgres://user:pass@db.example.com/db' };
+      await expect(validate('postgresql', { ...options, connection_type: 'string' })).resolves.toBeUndefined();
+      await expect(validate('postgresql', { ...options, connection_type: 'manual' })).rejects.toThrow();
+    });
+
+    it('ignores a custom endpoint that is switched off', async () => {
+      const options = { endpoint: 'http://169.254.169.254' };
+      await expect(validate('s3', { ...options, endpoint_enabled: false })).resolves.toBeUndefined();
+      await expect(validate('s3', { ...options, endpoint_enabled: true })).rejects.toThrow();
+    });
+
     it('ignores a connection string left behind when the data source is not in connection string mode', async () => {
       const options = {
         connection_type: 'manual',

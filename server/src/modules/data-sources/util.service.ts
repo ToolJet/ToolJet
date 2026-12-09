@@ -1,4 +1,5 @@
 import * as net from 'net';
+import { QueryError } from '@tooljet/plugins';
 import { DataSource } from '@entities/data_source.entity';
 import {
   BadRequestException,
@@ -1501,7 +1502,7 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
     'rethinkdb',
   ]);
 
-  // Hosts named by a connection string. URL-style strings may list several hosts; key=value strings name one server.
+  // URL-style strings may list several hosts; key=value strings name one server.
   private static hostsFromConnectionString(connectionString: string): string[] {
     const url = connectionString.trim().match(/^([a-z][a-z0-9+.-]*):\/\/([^/?#;]*)/i);
     if (url) {
@@ -1519,8 +1520,7 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
     return server ? [server[1].trim()] : [];
   }
 
-  // Runs on test connection and every time a query or plugin method runs. `queryHost` is the per-query host,
-  // which replaces the saved one only when the data source allows dynamic connection parameters.
+  // `queryHost` replaces the saved host only when the data source allows dynamic connection parameters.
   async validateSourceOptionsForSSRF(
     kind: string,
     pluginId: string | null | undefined,
@@ -1532,20 +1532,24 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
     const protocol = rawProtocol === 'http' || rawProtocol === 'https' ? rawProtocol : 'https';
     const checkHost = async (value: unknown, port = ''): Promise<void> => {
       if (typeof value !== 'string' || value.length === 0) return;
-      // A gRPC address is a host with a grpc scheme or none, so it is checked as a host.
+      // gRPC address: a host with a grpc scheme or none.
       const host = value.replace(/^grpcs?:\/\//i, '');
       // Some kinds keep a whole URL in `host` (a store URL, say); it carries its own scheme and port.
       if (/^[a-z][a-z0-9+.-]*:\/\//i.test(host)) await validateUrlForSSRF(host);
-      // A bare IPv6 address needs brackets before a port can follow it.
+      // Bare IPv6 address needs brackets before a port can follow it.
       else await validateHostForSSRF(`${net.isIP(host) === 6 ? `[${host}]` : host}${port}`, protocol);
     };
 
+    // Options the plugin is not using are skipped, so a value left behind cannot block the data source.
+    const connectionType = sourceOptions?.connection_type;
+    const stringMode = typeof connectionType === 'string' && connectionType.includes('string');
+    const manualMode = typeof connectionType === 'string' && !stringMode;
+
     for (const key of DataSourcesUtilService.SSRF_SENSITIVE_OPTION_KEYS) {
+      if (key === 'endpoint' && sourceOptions?.endpoint_enabled === false) continue;
       await checkHost(sourceOptions?.[key]);
     }
 
-    // host/port/protocol travel as separate fields on most plugins rather than one
-    // URL string — validate the same way the fixed connectors do.
     // The database-kind skip is EE-only (runtime config present); CE and Cloud check the host for every kind.
     const isUncheckedDatabaseKind =
       !!(globalThis as Record<string, unknown>)[SSRF_RUNTIME_CONFIG_KEY] &&
@@ -1553,16 +1557,28 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
       DataSourcesUtilService.SSRF_UNCHECKED_DATABASE_KINDS.has(kind);
     if (isUncheckedDatabaseKind) return;
 
-    await checkHost(sourceOptions?.host, sourceOptions?.port ? `:${sourceOptions.port}` : '');
+    if (!stringMode) await checkHost(sourceOptions?.host, sourceOptions?.port ? `:${sourceOptions.port}` : '');
     if (sourceOptions?.allow_dynamic_connection_parameters) await checkHost(queryHost);
     if (sourceOptions?.ssh_enabled === 'enabled') await checkHost(sourceOptions?.ssh_host);
-
-    const connectionType = sourceOptions?.connection_type;
-    const usesConnectionString = typeof connectionType !== 'string' || connectionType.includes('string');
-    if (usesConnectionString && typeof sourceOptions?.connection_string === 'string') {
+    if (!manualMode && typeof sourceOptions?.connection_string === 'string') {
       for (const host of DataSourcesUtilService.hostsFromConnectionString(sourceOptions.connection_string)) {
         await checkHost(host);
       }
+    }
+  }
+
+  // The check as a query sees it: a blocked host fails the query like any other query error.
+  async validateQueryHostsForSSRF(
+    dataSource: Pick<DataSource, 'kind' | 'pluginId' | 'type'>,
+    sourceOptions: Record<string, any>,
+    queryHost?: unknown
+  ): Promise<void> {
+    // Sample data source: the server sets its host, not a user.
+    if (dataSource.type === DataSourceTypes.SAMPLE) return;
+    try {
+      await this.validateSourceOptionsForSSRF(dataSource.kind, dataSource.pluginId, sourceOptions, queryHost);
+    } catch (error) {
+      throw new QueryError('Query could not be completed', error.message, {});
     }
   }
 
