@@ -72,3 +72,7 @@ Owns the AppVersion lifecycle: named development snapshots of an App. Create/clo
 - `git-sync` — branching flags (`isBranchingEnabled`), `version-rename-commit` event, EE git tags/freeze
 - `app-history` (EE) — before/after hooks queue deltas via `AppHistoryUtilService`
 - `licensing` — gates multi-environment, JS libraries, page/query/component permissions
+
+## Gotchas
+
+- **Limits do not depend on the client's `mode`.** EE `getVersion`, the query list, the run check and the events endpoint hold anyone who cannot edit the app to its page, component and query limits whatever `mode` is sent (`appLimitsApply`, `ee/app-permissions/code-app-limits.ts`); `mode=view` applies them to everyone. Modules read edit access from the modules bucket. Events of a limited query, page or component are left out of `getVersion`, and `GET .../events` returns the same filtered set for a limited caller (`VersionService.getEventsForCaller`). Only `mode=view` responses of the released version are cached by ETag. New routes decide limits with `appLimitsApply`, never from `mode` alone.
