@@ -57,4 +57,22 @@ describe('EmailService.sendVersionReviewEmail', () => {
     await service.sendVersionReviewEmail(payload());
     expect(reviewUrl(service)).toMatch(/\/acme\/apps\/help-desk\?review=r-1$/);
   });
+
+  describe('a pull request merged in git before it was approved', () => {
+    const subject = async (extra: Partial<SendVersionReviewEmailPayload> = {}) => {
+      const { service } = makeService();
+      await service.sendVersionReviewEmail(payload({ reason: 'merged_unapproved', ...extra }));
+      return (service as unknown as { sendEmail: jest.Mock }).sendEmail.mock.calls[0][1] as string;
+    };
+
+    it('says pull request by default', async () => {
+      expect(await subject()).toBe('The pull request for v2 of Help desk was merged in git before it was approved');
+    });
+
+    it('says merge request when the provider calls it that', async () => {
+      expect(await subject({ requestNoun: 'merge request' })).toBe(
+        'The merge request for v2 of Help desk was merged in git before it was approved'
+      );
+    });
+  });
 });
