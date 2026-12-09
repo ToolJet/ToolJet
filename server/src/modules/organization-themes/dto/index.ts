@@ -15,6 +15,7 @@ import {
   Max,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { FONT_FAMILIES } from '@tooljet/widget-definitions';
 
 class Color {
   @IsString()
@@ -57,8 +58,10 @@ class TextColors {
 }
 
 class Text {
+  // Mirrors typography.fontFamily. Optional: rows saved before typography have `text: { colors }` alone.
+  @IsOptional()
   @IsString()
-  font: string;
+  font?: string;
 
   @ValidateNested()
   @Type(() => TextColors)
@@ -264,6 +267,12 @@ class ShadowItem extends ThemeListItem {
   color: Color;
 }
 
+// The theme's typography; for now its font family, one of FONT_FAMILIES. Font styles come with the Typography tab.
+class Typography {
+  @IsIn(FONT_FAMILIES)
+  fontFamily: string;
+}
+
 /** A theme holds its colours in `colors` (v2), in the old `<group>.colors` groups, or in both: rows keep the old groups
  *  until a cleanup migration, and tooljet-mcp and old bundles still send them alone. Either shape must be present. */
 export class Definition {
@@ -275,6 +284,11 @@ export class Definition {
   @ValidateNested()
   @Type(() => ThemeColors)
   colors?: ThemeColors;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => Typography)
+  typography?: Typography;
 
   @IsOptional()
   @IsArray()

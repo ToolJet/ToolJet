@@ -57,6 +57,23 @@ describe('theme definition DTO (v2)', () => {
     expect(validate({ ...TJDefaultTheme, version: 3, colors }).errors).not.toEqual([]);
   });
 
+  describe('typography', () => {
+    it('accepts a font family from the list and keeps it through the whitelist', () => {
+      const { errors, kept } = validate({ version: 2, colors, typography: { fontFamily: 'IBM Plex Sans' } });
+      expect(errors).toEqual([]);
+      expect(kept.typography).toEqual({ fontFamily: 'IBM Plex Sans' });
+    });
+
+    it('rejects a font family that is not in the list', () => {
+      expect(validate({ version: 2, colors, typography: { fontFamily: 'Comic Sans' } }).errors).not.toEqual([]);
+    });
+
+    // TH-04: rows saved before typography have `text: { colors }` with no font; they must still save.
+    it('accepts an old text group without a font', () => {
+      expect(validate({ version: 2, colors, text: { colors: { primary: pair('#222222') } } }).errors).toEqual([]);
+    });
+  });
+
   describe('border radii and box shadows', () => {
     const radius = { id: 'c-8', name: 'Rounded', value: 8 };
     const shadow = { id: 'c-s', name: 'Card', x: 0, y: 1, blur: 3, spread: 0, color: pair('#00000040') };

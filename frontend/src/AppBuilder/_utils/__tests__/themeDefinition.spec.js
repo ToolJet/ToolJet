@@ -6,6 +6,7 @@ import {
   themeColorTokens,
   resolveThemeWrite,
   themeListError,
+  FONT_FAMILIES,
   DEFAULT_BORDER_RADII,
   DEFAULT_SHADOWS,
 } from '@tooljet/widget-definitions';
@@ -317,5 +318,51 @@ describe('themeListError', () => {
     expect(
       themeListError({ borderRadius: [...DEFAULT_BORDER_RADII, { id: 'cardLarge', name: 'Card large', value: 16 }] })
     ).toBeUndefined();
+  });
+});
+
+// Typography (the Typography tab is coming soon): a theme's font family, one of FONT_FAMILIES. Later it gains font
+// styles. The old `text.font` mirrors it for old bundles, tooljet-mcp and the component packs.
+describe('typography (font family)', () => {
+  const pair = (hex) => ({ light: hex, dark: hex });
+  const v2Only = {
+    version: 2,
+    colors: {
+      brand: { primary: pair('#111111') },
+      text: { primary: pair('#222222'), placeholder: pair('#333333') },
+      surface: { appBackground: pair('#444444') },
+      border: { strong: pair('#555555'), weak: pair('#666666') },
+      systemStatus: { success: pair('#00aa00') },
+    },
+  };
+
+  it('offers IBM Plex Sans only, for now', () => {
+    expect(FONT_FAMILIES).toEqual(['IBM Plex Sans']);
+  });
+
+  it('reads the font from typography, else the old text.font, else the default', () => {
+    expect(toV2({ typography: { fontFamily: 'IBM Plex Sans' } }).typography).toEqual({ fontFamily: 'IBM Plex Sans' });
+    expect(toV2({ text: { font: 'Legacy Font', colors: {} } }).typography.fontFamily).toBe('Legacy Font');
+    expect(toV2({}).typography.fontFamily).toBe('IBM Plex Sans');
+  });
+
+  // TH-04: a theme created with v2 colours only was stored with `text: { colors }` and no font, which the old DTO
+  // requires once `text` is present, so it could never be saved again.
+  it('saves a theme created with v2 colours only with the font in both places', () => {
+    const saved = resolveThemeWrite(v2Only);
+    expect(saved.typography).toEqual({ fontFamily: 'IBM Plex Sans' });
+    expect(saved.text.font).toBe('IBM Plex Sans');
+  });
+
+  it('keeps the stored font when a write sends none', () => {
+    const stored = resolveThemeWrite(v2Only);
+    const { typography: _t, ...sentWithoutTypography } = stored;
+    const { font: _f, ...textWithoutFont } = sentWithoutTypography.text;
+    const saved = resolveThemeWrite(
+      { ...sentWithoutTypography, text: textWithoutFont },
+      { ...stored, typography: { fontFamily: 'Stored Font' }, text: { ...stored.text, font: 'Stored Font' } }
+    );
+    expect(saved.typography.fontFamily).toBe('Stored Font');
+    expect(saved.text.font).toBe('Stored Font');
   });
 });

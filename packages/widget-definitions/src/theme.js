@@ -47,6 +47,16 @@ const listsOf = (def) =>
     Object.entries(LISTS).map(([key, builtIn]) => [key, Array.isArray(def[key]) ? def[key] : copy(builtIn)])
   );
 
+// Font families a theme can use. The Typography tab (coming soon) will offer more, then font styles (name, size,
+// weight, line height, letter spacing) beside the family.
+export const FONT_FAMILIES = ['IBM Plex Sans'];
+const DEFAULT_FONT_FAMILY = FONT_FAMILIES[0];
+// The theme's typography: its own font family, else the old `text.font`, else the default.
+const typographyOf = (def) => ({
+  ...def.typography,
+  fontFamily: def.typography?.fontFamily ?? def.text?.font ?? DEFAULT_FONT_FAMILY,
+});
+
 const v2Name = (group, token) => RENAMED[group]?.[token] ?? token;
 const oldName = (group, token) =>
   Object.keys(RENAMED[group] || {}).find((old) => RENAMED[group][old] === token) ?? token;
@@ -58,7 +68,7 @@ const oldName = (group, token) =>
  */
 export const toV2 = (definition) => {
   const def = definition || {};
-  if (def.colors) return { ...def, version: 2, ...listsOf(def) };
+  if (def.colors) return { ...def, version: 2, typography: typographyOf(def), ...listsOf(def) };
   const colors = {};
   GROUPS.forEach((group) => {
     const tokens = def[group]?.colors;
@@ -68,12 +78,13 @@ export const toV2 = (definition) => {
       if (!DROPPED.includes(token)) colors[group][v2Name(group, token)] = pair;
     });
   });
-  return { ...def, version: 2, colors, ...listsOf(def) };
+  return { ...def, version: 2, colors, typography: typographyOf(def), ...listsOf(def) };
 };
 
 /**
  * Rewrites the old groups' colours from `colors`, so both shapes agree when a v2 definition is saved. Keeps the old
- * groups' other keys (`text.font`, `border.radius`, which the component packs read).
+ * groups' other keys (`border.radius`, which the component packs read) and sets `text.font` to the typography's font
+ * family (the old Text schema requires it once `text` is present).
  */
 export const withLegacyColors = (definition) => {
   const def = toV2(definition);
@@ -85,6 +96,7 @@ export const withLegacyColors = (definition) => {
     });
     out[group] = { ...def[group], colors };
   });
+  if (out.text) out.text = { ...out.text, font: out.typography.fontFamily };
   return out;
 };
 
@@ -161,6 +173,13 @@ export const resolveThemeWrite = (incoming, stored) => {
     const list = Array.isArray(incoming?.[key]) ? incoming[key] : toV2(stored)[key];
     out[key] = withBuiltIns(list, builtIns);
   });
+  // Font family: the one sent (typography, else an old bundle's text.font), else the stored one.
+  const fontFamily =
+    incoming?.typography?.fontFamily ??
+    incoming?.text?.font ??
+    (stored ? toV2(stored).typography.fontFamily : DEFAULT_FONT_FAMILY);
+  out.typography = { ...out.typography, fontFamily };
+  if (out.text) out.text = { ...out.text, font: fontFamily };
   return out;
 };
 

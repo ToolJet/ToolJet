@@ -99,6 +99,7 @@ export {
   themeColorTokens,
   themeListError,
   resolveThemeWrite,
+  FONT_FAMILIES,
   DEFAULT_BORDER_RADII,
   DEFAULT_SHADOWS,
 } from './theme.js';

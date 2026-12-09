@@ -46,7 +46,14 @@ const writtenToday = (themeObj, mode) => {
 };
 
 // What the old loop wrote as a side effect of walking non-colour keys (the v2 lists included); nothing reads them.
-const JUNK = [/-colors$/, /^--cc-\d+-text$/, /^--cc-(small|large)-border$/, /-shadows$/, /-borderRadius$/];
+const JUNK = [
+  /-colors$/,
+  /^--cc-\d+-text$/,
+  /^--cc-(small|large)-border$/,
+  /-shadows$/,
+  /-borderRadius$/,
+  /-typography$/,
+];
 const withoutJunk = (vars) => Object.fromEntries(Object.entries(vars).filter(([n]) => !JUNK.some((j) => j.test(n))));
 
 // The built-in border radii and shadows every theme without its own lists writes.
@@ -110,6 +117,15 @@ describe('themeVariables', () => {
     expect(vars['--cc-primary-brand']).toBe('#2563EB');
     expect(vars['--cc-on-primary-brand']).toBe(onBrandText('#2563EB'));
     expect(vars['--cc-onSolid-text']).toBe(onBrandText('#2563EB'));
+  });
+
+  it('writes the font from typography, the old text.font, or nothing when the theme stores none', () => {
+    const font = (definition) => themeVariables(definition, 'light')['--cc-font-family'];
+    expect(font({ typography: { fontFamily: 'IBM Plex Sans' } })).toBe(
+      "'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif"
+    );
+    expect(font(rose)).toBe("'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif");
+    expect(font({ brand: { colors: {} } })).toBeNull();
   });
 
   it('clears what the theme does not set, so a previous theme does not linger', () => {
