@@ -27,9 +27,28 @@ export const readAiCookiesFromUrl = (): AiCookies => {
   return found;
 };
 
+export const SET_COOKIE_TIMEOUT_MS = 5000;
+
 export const persistAiCookiesFromUrl = async (setAiCookie: (cookies: AiCookies) => Promise<unknown>) => {
   const cookies = readAiCookiesFromUrl();
   if (Object.keys(cookies).length === 0) return;
+
+  // timeout: a hung call must not hold the first render
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      setAiCookie(cookies),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('set-ai-cookie timed out')), SET_COOKIE_TIMEOUT_MS);
+      }),
+    ]);
+  } catch (error) {
+    // Keep the params in the URL: they are the only copy, and a reload retries
+    console.error('Failed to set AI onboarding cookie:', error);
+    return;
+  } finally {
+    clearTimeout(timer);
+  }
 
   // Drop the params so a reload does not deploy / build a second time
   const url = new URL(window.location.href);
@@ -37,11 +56,5 @@ export const persistAiCookiesFromUrl = async (setAiCookie: (cookies: AiCookies) 
   if (strippedKeys.length > 0) {
     strippedKeys.forEach((key) => url.searchParams.delete(key));
     window.history.replaceState(window.history.state, '', url);
-  }
-
-  try {
-    await setAiCookie(cookies);
-  } catch (error) {
-    console.error('Failed to set AI onboarding cookie:', error);
   }
 };
