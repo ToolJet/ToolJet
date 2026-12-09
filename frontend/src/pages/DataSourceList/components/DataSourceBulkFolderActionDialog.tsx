@@ -15,6 +15,7 @@ import {
   ComboboxContent,
   ComboboxList,
   ComboboxItem,
+  ComboboxEmpty,
 } from '@/components/ui/Rocket/Combobox/Combobox';
 import { Field, FieldLabel } from '@/components/ui/Rocket/Field/Field';
 import ActionDialog from '@/pages/AppsDashboard/components/ActionDialog';
@@ -148,6 +149,7 @@ export default function DataSourceBulkFolderActionDialog({
                       </ComboboxItem>
                     )}
                   </ComboboxList>
+                  <ComboboxEmpty>{folders.length ? 'No folders found' : 'No folders yet'}</ComboboxEmpty>
                 </ComboboxContent>
               </Combobox>
             </Field>
