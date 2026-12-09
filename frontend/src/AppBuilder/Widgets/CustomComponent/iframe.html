@@ -11,7 +11,9 @@
             let messageEventListener = null;
             let loadEventListener = null;
             window.Tooljet = {
-                componentId: window.frameElement.getAttribute('data-id'),
+                // The host names the frame after the component. frameElement is null when the host page and the
+                // frame don't share an origin (a public app opened in a sandboxed page), so the name comes first.
+                componentId: window.name || window.frameElement?.getAttribute('data-id'),
                 subscribe: fn => {
                     fn(props);
                     callbackFn = fn;

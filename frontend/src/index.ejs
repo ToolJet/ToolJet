@@ -136,14 +136,16 @@
   </div>
 </body>
 <script>
-  if (typeof localStorage !== 'undefined') {
-      const darkModeEnabled = localStorage.getItem('darkMode') === 'true';
-      const loaderElement = document.getElementById('app-loader');
-      if (darkModeEnabled) {
-        loaderElement.classList.add('dark-loader');
-      } else {
-        loaderElement.style.display = 'flex';
-      }
+  // A sandboxed viewer page (null origin) has no localStorage: even reading the property throws there.
+  var darkModeEnabled = false;
+  try {
+    darkModeEnabled = localStorage.getItem('darkMode') === 'true';
+  } catch (e) {}
+  var loaderElement = document.getElementById('app-loader');
+  if (darkModeEnabled) {
+    loaderElement.classList.add('dark-loader');
+  } else {
+    loaderElement.style.display = 'flex';
   }
 </script>
 </html>

@@ -15,6 +15,9 @@ import { isLlmKeyRequest } from '@otel/sanitize';
 import { DataSource } from 'typeorm';
 import { LoggerService } from '@nestjs/common';
 import { Request, Response, NextFunction } from 'express';
+import { LoginCookieWsAdapter, loginCookieOriginMiddleware } from '@helpers/login-cookie-origin.helper';
+import { membershipCheck, viewerIsolationMiddleware } from '@helpers/viewer-isolation.helper';
+import { AppsRepository } from '@modules/apps/repository';
 
 /**
  * Creates a logger instance with a specific context
@@ -395,6 +398,54 @@ export async function setupEditionEarlyRoutes(app: NestExpressApplication, confi
 }
 
 /**
+ * Ignores the login cookie on requests from pages other than ToolJet's own: a sandboxed page (null origin) or another
+ * site. Runs on every setup and every method. The request is then handled as signed out, not rejected, so public apps
+ * still work there. Allowed origins are the same as for CORS. See `login-cookie-origin.helper.ts`.
+ * Also sets the WebSocket adapter, which applies the same check to every handshake.
+ */
+export function setupLoginCookieOriginCheck(app: NestExpressApplication, configService: ConfigService) {
+  const logger = createLogger('LoginCookieOriginCheck');
+  const tooljetHost = configService.get<string>('TOOLJET_HOST')?.replace(/\/+$/, '');
+  const corsWildcard = configService.get<string>('ENABLE_CORS') === 'true';
+  let dataSource: DataSource | null = null;
+  let cacheService: CorsOriginsCache | null = null;
+
+  const isAllowedOrigin = async (origin: string): Promise<boolean> => {
+    if (corsWildcard || origin === tooljetHost) return true;
+    if (!dataSource) dataSource = app.get(DataSource);
+    if (!cacheService) cacheService = tryGetCacheService(app);
+    const customDomains = await fetchCustomDomainOrigins(dataSource, logger, cacheService ?? undefined);
+    return customDomains.has(origin);
+  };
+
+  app.use(loginCookieOriginMiddleware(isAllowedOrigin));
+  app.useWebSocketAdapter(new LoginCookieWsAdapter(app, isAllowedOrigin));
+}
+
+/**
+ * Serves a public app's viewer page sandboxed (null origin) unless the person opening it is a signed-in member of the
+ * app's workspace. Register after the security headers: it adds to helmet's CSP and sets its own Cache-Control.
+ * In development the frontend dev server serves the HTML, so it asks `/api/viewer-isolation` instead.
+ */
+export function setupViewerIsolation(app: NestExpressApplication, configService: ConfigService) {
+  const subPath = configService.get<string>('SUB_PATH') || '';
+  const isMember = membershipCheck(app.get(DataSource), configService.get<string>('SECRET_KEY_BASE'));
+  const findApp = (slug: string) => app.get(AppsRepository, { strict: false }).findAppBySlug(slug);
+  const prefix = subPath.replace(/^\/+|\/+$/g, '');
+  const devEndpoint =
+    process.env.NODE_ENV === 'production' ? undefined : `${prefix ? `/${prefix}` : ''}/api/viewer-isolation`;
+  app.use(viewerIsolationMiddleware({ findApp, isMember }, { subPath, devEndpoint }));
+  // The sandboxed page has a null origin, and helmet's `Cross-Origin-Resource-Policy: same-origin` would stop it loading
+  // ToolJet's own scripts, styles and fonts. These files are public (anyone can download them), so any origin may load
+  // them. API responses keep helmet's policy.
+  const apiPrefix = `${prefix ? `/${prefix}` : ''}/api/`;
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    if (!req.path.startsWith(apiPrefix)) res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    next();
+  });
+}
+
+/**
  * Middleware that validates the Origin header on mutation requests when custom domains are enabled.
  *
  * With custom domains, cookies must use SameSite=None, which means any site can send
@@ -441,6 +492,10 @@ export function setupCsrfOriginCheck(app: NestExpressApplication, configService:
     )
       return next();
     if (exemptPrefixes.some((p) => req.path === p || req.path.startsWith(p))) return next();
+
+    // A sandboxed page (the isolated viewer): setupLoginCookieOriginCheck has already removed its login cookie, so it
+    // can only act as a signed-out visitor and there is nothing to forge.
+    if (req.headers.origin === 'null') return next();
 
     let origin = req.headers.origin as string | undefined;
     if (!origin && req.headers.referer) {
@@ -530,6 +585,12 @@ export function setSecurityHeaders(app: NestExpressApplication, configService: C
           return callback(null, true);
         }
 
+        // A sandboxed page (the isolated viewer of a public app). Its login cookie is removed before any guard reads it
+        // (setupLoginCookieOriginCheck), so it reads exactly what a signed-out visitor can.
+        if (requestOrigin === 'null') {
+          return callback(null, true);
+        }
+
         // If ENABLE_CORS is true, allow all origins
         if (corsWildcard) {
           return callback(null, true);
@@ -559,7 +620,8 @@ export function setSecurityHeaders(app: NestExpressApplication, configService: C
       },
       credentials: true,
       maxAge: 86400,
-      exposedHeaders: ['X-SSO-Info-Updated'],
+      // The action confirmation grant is read by the frontend when it is on another origin (development).
+      exposedHeaders: ['X-SSO-Info-Updated', 'tj-action-confirmation-grant'],
     });
 
     // Get CSP whitelisted domains

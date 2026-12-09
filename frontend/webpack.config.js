@@ -2,6 +2,7 @@ const HtmlWebpackPlugin = require('html-webpack-plugin');
 const webpack = require('webpack');
 const path = require('path');
 const hash = require('string-hash');
+const { viewerIsolationDevMiddleware } = require('./scripts/dev-viewer-isolation');
 const CompressionPlugin = require('compression-webpack-plugin');
 const TerserPlugin = require('terser-webpack-plugin');
 const MiniCssExtractPlugin = require('mini-css-extract-plugin');
@@ -476,6 +477,11 @@ module.exports = {
     // every request, so this needs the function form to scope it to just this path.
     headers: (req) =>
       req.url.startsWith('/assets/custom-components/') ? { 'Access-Control-Allow-Origin': 'null' } : {},
+    // A public app's viewer page runs sandboxed unless a member of its workspace opens it (scripts/dev-viewer-isolation.js).
+    setupMiddlewares: (middlewares) => [
+      viewerIsolationDevMiddleware(stripTrailingSlash(API_URL.development)),
+      ...middlewares,
+    ],
   },
   output: {
     filename: environment === 'production' ? '[name].[contenthash:8].js' : '[name].js',

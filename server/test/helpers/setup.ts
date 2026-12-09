@@ -23,6 +23,7 @@ import * as fs from 'fs';
 import { getEnvVars } from 'scripts/database-config-utils';
 import { setConnectionInstance } from '@helpers/database.helper';
 import { InternalTable } from '@entities/internal_table.entity';
+import { ActionConfirmationInterceptor } from '@modules/action-confirmations/interceptor';
 
 // ---------------------------------------------------------------------------
 // Environment loading (runs once at module load time)
@@ -428,6 +429,25 @@ export interface InitTestAppOptions {
    * existing workflow specs that pass it keep compiling.
    */
   withWorkflows?: boolean;
+  /**
+   * When true, admin and credential actions ask for a password confirmation as in production
+   * (src/modules/action-confirmations). Off by default, so specs of those routes test the route itself.
+   */
+  actionConfirmations?: boolean;
+}
+
+const realConfirmationIntercept = ActionConfirmationInterceptor.prototype.intercept;
+
+/**
+ * Turns the password confirmation on or off for the test app. Replaces the method on the class, not with a jest spy,
+ * so `jest.resetAllMocks()` and `restoreAllMocks()` in specs can't flip it.
+ */
+function setActionConfirmations(on: boolean): void {
+  ActionConfirmationInterceptor.prototype.intercept = on
+    ? realConfirmationIntercept
+    : function skipConfirmation(_context, next) {
+        return next.handle();
+      };
 }
 
 export interface InitTestAppResult {
@@ -437,6 +457,7 @@ export interface InitTestAppResult {
 /** Creates or reuses a cached NestJS test app for the given edition, configured with the specified license plan. */
 export async function initTestApp(options?: InitTestAppOptions): Promise<InitTestAppResult> {
   const { edition = 'ce', plan = 'basic', freshApp = false, extraModules } = options ?? {};
+  setActionConfirmations(options?.actionConfirmations === true);
 
   // Cache key: only edition matters. Plan reconfigures the mock, not the app.
   const isCacheable = !freshApp;

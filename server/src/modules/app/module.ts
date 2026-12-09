@@ -1,6 +1,8 @@
 import { McpDelegationGuard } from '@modules/mcp-oauth/delegation.guard';
 import { McpOAuthScopeInterceptor } from '@modules/mcp-oauth/scope.interceptor';
 import { McpOAuthModule } from '@modules/mcp-oauth/module';
+import { ActionConfirmationsModule } from '@modules/action-confirmations/module';
+import { ActionConfirmationInterceptor } from '@modules/action-confirmations/interceptor';
 import { APP_GUARD, APP_INTERCEPTOR, DiscoveryModule } from '@nestjs/core';
 import { PatScopeInterceptor } from '@modules/personal-access-tokens/interceptors/pat-scope.interceptor';
 import { OnModuleInit, DynamicModule, NestModule, MiddlewareConsumer } from '@nestjs/common';
@@ -130,6 +132,7 @@ export class AppModule implements OnModuleInit, NestModule {
      */
     const baseImports = [
       await McpOAuthModule.register(configs),
+      ActionConfirmationsModule,
       await AbilityModule.forRoot(configs),
       await LicenseModule.forRoot(configs),
       await FilesModule.register(configs, true),
@@ -277,6 +280,8 @@ export class AppModule implements OnModuleInit, NestModule {
         { provide: APP_GUARD, useClass: McpDelegationGuard },
         { provide: APP_INTERCEPTOR, useClass: McpOAuthScopeInterceptor },
         { provide: APP_INTERCEPTOR, useClass: PatScopeInterceptor },
+        // After the scope checks: a request a token may not make is refused before anyone is asked to confirm it.
+        { provide: APP_INTERCEPTOR, useClass: ActionConfirmationInterceptor },
         ShutdownHook,
         GetConnection,
         AppService,

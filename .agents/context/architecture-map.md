@@ -46,7 +46,7 @@ graph LR
 
 ## Boot and request processing
 
-`server/src/main.ts::bootstrap` creates `AppModule.register`, validates the selected edition, configures Pino logging, global validation/interceptors/exception handling, cookies/compression/body limits, CSRF-origin checks, security headers, URI versioning, static assets, and `WsAdapter`, then listens on `PORT` (default 3000). `GuardValidator.validateJwtGuard` fails startup validation for unguarded feature routes.
+`server/src/main.ts::bootstrap` creates `AppModule.register`, validates the selected edition, configures Pino logging, global validation/interceptors/exception handling, cookies/compression/body limits, the login cookie origin check, CSRF-origin checks, security headers, viewer isolation, URI versioning, static assets, and `LoginCookieWsAdapter`, then listens on `PORT` (default 3000). `GuardValidator.validateJwtGuard` fails startup validation for unguarded feature routes.
 
 `server/src/modules/app/loader.ts::AppModuleLoader.loadModules` initializes configuration, the event emitter, schedules, BullMQ, the main and ToolJet DB TypeORM connections, Redis, request context, logging, optional static frontend serving, Sentry, and optional OpenTelemetry.
 
@@ -85,7 +85,7 @@ sequenceDiagram
 2. `AppsService.create` wraps creation in `dbTransactionWrap`; `AppsUtilService.create` writes the App, initial Version, environment association, and default metadata.
 3. App-Builder operations persist pages, components, layouts, events, and queries under an App Version through `server/src/modules/apps/services/` and `server/src/modules/versions/`.
 4. `AppsController.releaseVersion` calls `AppsService.release`, which validates environment/version constraints and sets the released version.
-5. `RootRouter` loads the isolated `ViewerApp` bundle for `/applications/:slug`. Access guards resolve public/private access; `useAppData` hydrates the released definition; `Viewer` renders `AppCanvas`.
+5. `RootRouter` loads the isolated `ViewerApp` bundle for `/applications/:slug`. Access guards resolve public/private access; `useAppData` hydrates the released definition; `Viewer` renders `AppCanvas`. A public app's page is served with CSP `sandbox` (null origin) unless the viewer is a signed-in member of its workspace (`server/src/helpers/viewer-isolation.helper.ts`); the page then runs signed out, with in-memory storage (`frontend/src/_helpers/sandboxedDocument.ts`).
 
 ### 3. Execute a connector query
 
@@ -110,6 +110,9 @@ Nest schedules and BullMQ share Redis configuration from `AppModuleLoader`. Work
 ## Authentication and authorization
 
 - JWT session: `server/src/modules/session/`, cookie `tj_auth_token`.
+- Login cookie origin check: requests and WebSocket handshakes that don't come from ToolJet's own page or an allowed (CORS) origin lose the login cookies and are handled as signed out, never rejected (`server/src/helpers/login-cookie-origin.helper.ts`; `Sec-Fetch-Site` and `Origin` are trusted, `Referer` only for `same-site`).
+- Action confirmation: admin and credential actions from a browser session signed in with a password, or from an embedded-app session, get 428 until the user approves them with their password in a confirm popup that its opener can't script; the same request is then sent again with `tj-action-confirmation` and goes through once; on settings pages it also opens a 15-minute window for that tab, kept only in page memory (`server/src/modules/action-confirmations/`, `frontend/src/_helpers/actionConfirmation.ts`). PAT and MCP OAuth requests, and for now sessions signed in only with SSO, aren't asked.
+- Viewer isolation: the server decides per page load whether a public app's page is sandboxed; only a live session of an active member of the app's workspace gets the normal page, and anything unconfirmed is sandboxed. In development the frontend dev server asks `/api/viewer-isolation`, opt-in via `TOOLJET_DEV_SANDBOXED_VIEWER=true`.
 - Feature authorization: module/feature metadata plus CASL in `server/src/modules/app/ability-factory.ts` and `guards/ability.guard.ts`.
 - Resource validation: App, Version, Data Source, workspace, public/private, and feature/license guards close to each controller.
 - Workflow approval links: `GET /workflow-approvals/:token` and `POST /workflow-approvals/:token/resolve` are authorized by the approval request's token, not a session. `OptionalJwtAuthGuard` (`server/src/modules/session/guards/optional-jwt-auth.guard.ts`) attaches the session user when the JWT is valid and proceeds anonymously otherwise (never 401), so a signed-in approver is identified when the request does not allow token-only resolution.

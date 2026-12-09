@@ -1,0 +1,50 @@
+/**
+ * Dev server middleware: serves a public app's viewer page sandboxed, as the server does in production
+ * (server/src/helpers/viewer-isolation.helper.ts). In development the dev server serves the HTML, so it asks the API
+ * server for the decision, forwarding the browser's cookie. If the API server can't answer, the page is sandboxed.
+ * Off unless TOOLJET_DEV_SANDBOXED_VIEWER=true (see allowSandboxedPages): production builds always sandbox.
+ */
+const VIEWER_SANDBOX_CSP =
+  'sandbox allow-scripts allow-forms allow-modals allow-downloads allow-popups allow-popups-to-escape-sandbox ' +
+  'allow-top-navigation-by-user-activation';
+
+/**
+ * The sandboxed page has a null origin and loads the bundle cross-site. The dev server refuses cross-site script loads
+ * and marks other files `Cross-Origin-Resource-Policy: same-origin`, so that other websites can't read the bundle. A
+ * null-origin page carries no identity (not even a Referer), so letting ours through lets any site's sandboxed iframe
+ * through too, and the dev bundle holds private code. Hence opt-in: TOOLJET_DEV_SANDBOXED_VIEWER=true.
+ */
+function allowSandboxedPages(req, res) {
+  // fetch() of a static file (translations): the API server's CORS answers `Origin: null` the same way in production.
+  if (req.headers.origin === 'null') res.setHeader('Access-Control-Allow-Origin', 'null');
+  if (req.headers['sec-fetch-site'] !== 'cross-site' || req.headers['sec-fetch-mode'] !== 'no-cors') return;
+  req.headers['sec-fetch-site'] = 'same-origin';
+  const setHeader = res.setHeader.bind(res);
+  res.setHeader = (name, value) =>
+    setHeader(name, String(name).toLowerCase() === 'cross-origin-resource-policy' ? 'cross-origin' : value);
+}
+
+function viewerIsolationDevMiddleware(apiBase) {
+  return {
+    name: 'viewer-isolation',
+    middleware: (req, res, next) => {
+      if (process.env.TOOLJET_DEV_SANDBOXED_VIEWER !== 'true') return next();
+      allowSandboxedPages(req, res);
+      const isPageLoad = req.method === 'GET' && (req.headers['sec-fetch-dest'] || 'document') === 'document';
+      if (!isPageLoad || !req.url.includes('/applications/')) return next();
+      const path = new URL(req.url, 'http://dev-server').pathname;
+      fetch(`${apiBase}/api/viewer-isolation?path=${encodeURIComponent(path)}`, {
+        headers: { cookie: req.headers.cookie || '' },
+      })
+        .then((response) => (response.ok ? response.json() : { isolate: true }))
+        .catch(() => ({ isolate: true }))
+        .then(({ isolate }) => {
+          res.setHeader('Cache-Control', 'private, no-cache');
+          if (isolate) res.setHeader('Content-Security-Policy', VIEWER_SANDBOX_CSP);
+          next();
+        });
+    },
+  };
+}
+
+module.exports = { viewerIsolationDevMiddleware };
