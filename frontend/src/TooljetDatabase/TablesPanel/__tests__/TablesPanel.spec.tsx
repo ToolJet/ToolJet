@@ -13,6 +13,7 @@ import { SCHEMA_ENV_TOOLTIP } from '@/TooljetDatabase/constants';
 import { DEFAULT_VIEW, useTjdbStore } from '@/TooljetDatabase/_stores/tjdbStore';
 import { useOpenTabs } from '../useOpenTabs';
 import { useTablesLimit } from '../useTablesLimit';
+import { EMPTY_TABLES, useApplyTablesToTabs, useTablesQuery } from '../tablesQuery';
 import { TablesPanel } from '../TablesPanel';
 
 // jsdom has no layout, so focus-trap finds no tabbable node and throws. External adapter, not product logic.
@@ -96,26 +97,25 @@ function serve({ tablesLimit = { current: 1, total: 10 } } = {}) {
 type HarnessProps = { canEditTjdb?: boolean; canEditSchema?: boolean; onCollapse?: () => void };
 
 function Harness({ canEditTjdb = true, canEditSchema = true, onCollapse = () => {} }: HarnessProps) {
-  const [tables, setTables] = useState<TjdbTable[]>([]);
+  const tablesQuery = useTablesQuery('org-1');
+  const tables = tablesQuery.data ?? EMPTY_TABLES;
   const [selectedTable, setSelectedTable] = useState<Partial<TjdbTable>>({});
-  const [tablesLoaded, setTablesLoaded] = useState(false);
-  const [loadingState, setLoadingState] = useState(false);
+  const tablesLoaded = tablesQuery.isSuccess;
+  const loadingState = tablesQuery.isFetching;
   const tabs = useOpenTabs({ organizationId: 'org-1', tables, selectedTable, setSelectedTable });
-  const { reached: tablesLimitReached } = useTablesLimit(tables.length, tablesLoaded);
+  useApplyTablesToTabs(tablesQuery.data, tabs.applyTables);
+  const { reached: tablesLimitReached } = useTablesLimit('org-1', tablesLoaded);
   const value = {
     organizationId: 'org-1',
     canEditTjdb,
     canEditSchema,
     tables,
-    setTables,
     selectedTable,
     setSelectedTable,
     ...tabs,
     tablesLimitReached,
     tablesLoaded,
-    setTablesLoaded,
     loadingState,
-    setLoadingState,
     columns: [],
     setColumns: () => {},
     foreignKeys: [],

@@ -105,5 +105,7 @@ afterEach(async () => {
   while (sessions.length) await sessions.pop()();
   // Reset every zustand store created during the test (see __mocks__/zustand.js).
   require('zustand').__resetAllStores?.();
+  // The app's shared query client outlives a test; clear it so one spec's cache is never another's.
+  require('@/_helpers/queryClient').queryClient.clear();
   jest.useRealTimers();
 });

@@ -48,7 +48,7 @@ function Harness({
   const [tables, setTables] = useState<TjdbTable[]>(ALL);
   const [selectedTable, setSelectedTable] = useState<Partial<TjdbTable>>(active);
   const tabs = useOpenTabs({ organizationId: 'org-1', tables, selectedTable, setSelectedTable });
-  const { reached: tablesLimitReached } = useTablesLimit(tables.length);
+  const { reached: tablesLimitReached } = useTablesLimit('org-1');
   // The first list load is what restores the saved tabs.
   const [loaded, setLoaded] = useState(false);
   if (!loaded) {

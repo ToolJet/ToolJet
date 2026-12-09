@@ -11,11 +11,12 @@ import { tooljetDatabaseService } from '@/_services';
 import { envHasRelation, headMigrationLabel, TABLE_ABSENT_TOOLTIP } from '../constants';
 import generateFile from '@/_lib/generate-file';
 import { useTjdbStore } from '../_stores/tjdbStore';
+import { useTableMigrationsQuery } from '../HeaderEnvironment/tableMigrationsQuery';
 
 /**
- * Environment picker for a data export. Row counts and the head-migration label are read once per
- * environment when the modal opens (getTableMigrations for the chain, one getTableRowCount per
- * environment in parallel) - there is no bulk endpoint for either. A failed row count degrades to
+ * Environment picker for a data export. Row counts are read once per environment when the modal opens
+ * (one getTableRowCount per environment in parallel) and the head-migration label comes from the table's cached
+ * migration chain - there is no bulk endpoint for either. A failed row count degrades to
  * "—", it never blocks picking that environment or exporting it.
  */
 export default function ExportCsvModal({
@@ -28,14 +29,13 @@ export default function ExportCsvModal({
   relationsByEnvironment = [],
   onCancel,
 }) {
-  const [migrationsData, setMigrationsData] = useState(null);
+  const { data: migrationsData } = useTableMigrationsQuery(organizationId, tableId, { enabled: show });
   const [rowCounts, setRowCounts] = useState({});
   const [selectedEnvironmentId, setSelectedEnvironmentId] = useState(null);
   const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
     if (!show) return;
-    setMigrationsData(null);
     setRowCounts({});
     setExporting(false);
     // Start on the environment being viewed; fall back to the first one that has the table.
@@ -45,11 +45,6 @@ export default function ExportCsvModal({
         ? viewedEnvironmentId
         : (environments.find((env) => envHasRelation(relationsByEnvironment, env.id))?.id ?? null)
     );
-
-    tooljetDatabaseService.getTableMigrations(organizationId, tableId).then(({ data, error }) => {
-      if (error) return;
-      setMigrationsData(data?.result ?? null);
-    });
 
     environments
       .filter((env) => envHasRelation(relationsByEnvironment, env.id))

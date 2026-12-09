@@ -25,7 +25,7 @@ import SelectionBar from './components/SelectionBar';
 import { CONSTANT_SOURCES, useConstantsListQueryParams } from './hooks/useConstantsListQueryParams';
 import { useConstantsList } from './hooks/useConstantsList';
 import { useConstantsMutations } from './hooks/useConstantsMutations';
-import { useWorkspaceEnvironments } from './hooks/useWorkspaceEnvironments';
+import { useWorkspaceEnvironments } from '@/_hooks/useWorkspaceEnvironments';
 import { useConstantsListStore } from './store/constantsListStore';
 
 const ENVIRONMENT_TOOLTIP = 'Choose which environment’s values the list shows.';

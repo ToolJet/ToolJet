@@ -17,7 +17,8 @@ import CreateTableDrawer from '../Drawers/CreateTableDrawer';
 import { useTooljetDatabaseContext } from '../TooljetDatabaseContext';
 import { TableRow } from './TableRow';
 import { useTableActions } from './TableActionsHost';
-import { useTables } from './useTables';
+import { useRefreshTables } from './tablesQuery';
+import type { TjdbTable } from '../TooljetDatabaseContext';
 
 export interface TablesPanelProps {
   /** Hides the panel. Showing it again is the page's job. */
@@ -27,10 +28,13 @@ export interface TablesPanelProps {
 // The left panel of the database page: lists the workspace's tables, searches them, creates one, and carries each
 // table's row menu.
 export function TablesPanel({ onCollapse }: TablesPanelProps) {
-  const { openTable, canEditTjdb, canEditSchema, tablesLimitReached } = useTooljetDatabaseContext();
-  const { tables, loading, refetch } = useTables();
+  const { openTable, canEditTjdb, canEditSchema, tablesLimitReached, organizationId, loadingState, ...page } =
+    useTooljetDatabaseContext();
+  const tables = page.tables as TjdbTable[];
+  const loading = loadingState;
+  const refreshTables = useRefreshTables(organizationId);
   // After a delete the open tabs drop the deleted table on their own.
-  const { run, host } = useTableActions({ refetchTables: refetch });
+  const { run, host } = useTableActions({ refetchTables: () => refreshTables({ limit: true }) });
   const [query, setQuery] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
 

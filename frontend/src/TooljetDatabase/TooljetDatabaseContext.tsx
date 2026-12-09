@@ -31,9 +31,7 @@ export type TooljetDatabaseContextValue = {
   /** The open page of the open table's rows, from useTableRows. */
   selectedTableData: unknown[];
   tables: unknown[];
-  setTables: Dispatch<SetStateAction<unknown[]>>;
   tablesLoaded: boolean;
-  setTablesLoaded: Dispatch<SetStateAction<boolean>>;
   /** The workspace has used all the tables its plan allows. Read once per page, in `index.jsx`. */
   tablesLimitReached: boolean;
   columns: unknown[];
@@ -43,9 +41,8 @@ export type TooljetDatabaseContextValue = {
   rowsLoading: boolean;
   /** A refetch behind rows already on screen: the opposite of rowsLoading, never both. */
   rowsRefetching: boolean;
-  /** The tables list fetch, owned by the tables panel. */
+  /** The tables list is being read (first read or a refresh). */
   loadingState: boolean;
-  setLoadingState: Dispatch<SetStateAction<boolean>>;
   selectRows: unknown[];
   setSelectRows: Dispatch<SetStateAction<unknown[]>>;
   /** Refetches the open view after a write. Arguments are ignored. */

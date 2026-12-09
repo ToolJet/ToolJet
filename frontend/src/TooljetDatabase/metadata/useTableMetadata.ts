@@ -52,9 +52,9 @@ export const useTableMetadata = (
   });
 };
 
-// For the writes that change a table's schema: reads the metadata again and leaves it in the cache, so the table
-// never comes back from the cache with the columns it had before the write. Resolves `null` when the read fails.
-export const useRefreshTableMetadata = () => {
+// Reads a table's metadata into the cache and resolves it, `null` when the read fails. `staleTime` 0 forces a read;
+// leaving it out serves a cached read the query client still counts as fresh.
+const useFetchTableMetadata = (staleTime?: number) => {
   const queryClient = useQueryClient();
   const read = useReadMetadata();
   return useCallback(
@@ -69,12 +69,20 @@ export const useRefreshTableMetadata = () => {
         return await queryClient.fetchQuery({
           queryKey: metadataKey(environmentId, tableId),
           queryFn: () => read(organizationId, tableName, environmentId),
-          staleTime: 0,
+          ...(staleTime === undefined ? {} : { staleTime }),
         });
       } catch {
         return null;
       }
     },
-    [queryClient, read]
+    [queryClient, read, staleTime]
   );
 };
+
+// For the writes that change a table's schema: reads the metadata again and leaves it in the cache, so the table
+// never comes back from the cache with the columns it had before the write. Resolves `null` when the read fails.
+export const useRefreshTableMetadata = () => useFetchTableMetadata(0);
+
+// For a panel action on a table that may not be open: the cached read when it is fresh, else a read that fills the
+// cache. Resolves `null` when the read fails.
+export const useReadTableMetadata = () => useFetchTableMetadata();

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import { toast } from 'react-hot-toast';
 import { tooljetDatabaseService } from '@/_services/tooljetDatabase.service';
-import { useTjdbActions } from '../_stores/tjdbStore';
+import { useReadTableMetadata } from '../metadata/useTableMetadata';
 import type { TjdbTable } from '../TooljetDatabaseContext';
 import type { TableColumn } from './editTableFormData';
 
@@ -23,10 +23,10 @@ export interface TableSchema extends SchemaState {
   setConfigurations: Dispatch<SetStateAction<Record<string, unknown>>>;
 }
 
-// Loads one table's schema (columns, foreign keys, configurations) and whether it has rows, independent of which table
+// Loads one table's schema (columns, foreign keys, configurations; from the metadata cache when fresh) and whether it has rows, independent of which table
 // the grid has open. A failed load is toasted and ends as status 'error'. The setters edit the loaded copy only.
 export function useTableSchema(table: TjdbTable, organizationId: string | null): TableSchema {
-  const { fetchTableMetadata } = useTjdbActions();
+  const readTableMetadata = useReadTableMetadata();
   const [schema, setSchema] = useState<SchemaState>(LOADING);
 
   useEffect(() => {
@@ -34,7 +34,7 @@ export function useTableSchema(table: TjdbTable, organizationId: string | null):
     setSchema(LOADING);
 
     Promise.all([
-      fetchTableMetadata(organizationId, table.table_name),
+      readTableMetadata(organizationId, table.table_name, table.id),
       tooljetDatabaseService.findOne(table.id, 'limit=1'),
     ])
       .then(([metadata, rowsResult]) => {
@@ -50,7 +50,7 @@ export function useTableSchema(table: TjdbTable, organizationId: string | null):
         }
         setSchema({
           status: 'ready',
-          columns: metadata.columns,
+          columns: metadata.columns as unknown as TableColumn[],
           foreignKeys: metadata.foreignKeys,
           configurations: metadata.configurations,
           rows: Array.isArray(rowsResult?.data) ? rowsResult.data : [],
@@ -65,7 +65,7 @@ export function useTableSchema(table: TjdbTable, organizationId: string | null):
     return () => {
       cancelled = true;
     };
-  }, [organizationId, table.id, table.table_name, fetchTableMetadata]);
+  }, [organizationId, table.id, table.table_name, readTableMetadata]);
 
   // Accepts a value or an updater, like React's own setters.
   const setField = useCallback(

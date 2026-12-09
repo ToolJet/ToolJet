@@ -10,6 +10,7 @@ import HeaderEnvironmentSelect from '@/_ui/Header/HeaderEnvironmentSelect';
 import { useTjdbStore } from '@/TooljetDatabase/_stores/tjdbStore';
 import { useHeaderEnvironmentStore } from '@/_stores/headerEnvironmentStore';
 import { useLicenseStore } from '@/_stores/licenseStore';
+import { useTablesQuery } from '../../TablesPanel/tablesQuery';
 import { UnsavedChangesGuard } from '@/TooljetDatabase/_components/UnsavedChangesGuard';
 import { setUnsaved } from '@/TooljetDatabase/_stores/unsavedChanges';
 
@@ -32,7 +33,6 @@ const ORDERS = {
 const contextValue = (overrides) => ({
   organizationId: 'org-1',
   tables: [ORDERS],
-  setTables: () => {},
   selectedTable: { id: ORDERS.id, table_name: ORDERS.table_name },
   tablesLoaded: true,
   ...overrides,
@@ -51,6 +51,12 @@ const renderHeaderAndPage = (value) =>
       </TooljetDatabaseContext.Provider>
     </>
   );
+
+// The page reads the table list for the whole tree; the header only marks it stale.
+const TablesReader = () => {
+  useTablesQuery('org-1');
+  return null;
+};
 
 const trigger = () => screen.queryByRole('button', { name: /environment$/i });
 
@@ -185,14 +191,21 @@ describe('TJDB environment select in the page Header', () => {
         return HttpResponse.json({ result: [ORDERS] });
       })
     );
-    renderHeaderAndPage(contextValue());
+    render(
+      <>
+        <TablesReader />
+        <TooljetDatabaseContext.Provider value={contextValue()}>
+          <TjdbHeaderEnvironment />
+        </TooljetDatabaseContext.Provider>
+      </>
+    );
     await waitFor(() => expect(migrationRequests).toHaveLength(1));
-    // Opening the page does not read the list again: the page already did.
-    expect(tableRequests).toHaveLength(0);
+    // Opening the page reads the list once, for everyone: the header adds no read of its own.
+    await waitFor(() => expect(tableRequests).toHaveLength(1));
 
     act(() => useTjdbStore.getState().actions.bumpMigrations());
 
-    await waitFor(() => expect(tableRequests).toHaveLength(1));
+    await waitFor(() => expect(tableRequests).toHaveLength(2));
   });
 
   test('should not open the drawer when no table is open', () => {
