@@ -14,7 +14,7 @@ import { PullConflictModal } from '@/_ui/WorkspaceBranchDropdown/WorkspacePullCo
 import Dropdown from '@/components/ui/Dropdown/Index.jsx';
 import { AlertTriangle, RefreshCcw } from 'lucide-react';
 import { v4 as uuidv4 } from 'uuid';
-import { UncommittedChangesPullModal } from './UncommittedChangesPullModal';
+import { UncommittedChangesPullModal, parseUncommittedChangesConflict } from './UncommittedChangesPullModal';
 import './WorkspaceGitSyncModal.scss';
 
 const UPDATE_STATUS = {
@@ -23,18 +23,6 @@ const UPDATE_STATUS = {
   FETCHING: 'FETCHING',
   NONE: 'NONE',
 };
-
-// pullWorkspace's assertNoUncommittedChangesForPull (server/ee/workspace-branches/service.ts)
-// throws this 409 shape when any app/module/datasource on the branch would be overwritten by
-// the pull while still having local, unpushed edits.
-function parseUncommittedChangesConflict(error) {
-  try {
-    const parsed = JSON.parse(error?.data?.message || error?.error || '{}');
-    return parsed?.code === 'UNCOMMITTED_CHANGES' ? parsed.resources || [] : null;
-  } catch {
-    return null;
-  }
-}
 
 export function WorkspaceGitSyncModal({ initialTab = 'push', allowPush = false, pushOnly = false, onClose }) {
   const darkMode = localStorage.getItem('darkMode') === 'true';

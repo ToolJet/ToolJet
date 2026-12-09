@@ -27,6 +27,20 @@ function resourceUrl(resource, branchName) {
   return appendBranchName(path, branchName || undefined);
 }
 
+/**
+ * The resources a pull was blocked on, from the 409 the server throws when one of them has
+ * uncommitted changes (assertNoUncommittedChangesForPull / assertNoUncommittedChangesForAppPull,
+ * server/ee/workspace-branches/service.ts). Null when the error is anything else.
+ */
+export function parseUncommittedChangesConflict(error) {
+  try {
+    const parsed = JSON.parse(error?.data?.message || error?.error || '{}');
+    return parsed?.code === 'UNCOMMITTED_CHANGES' ? parsed.resources || [] : null;
+  } catch {
+    return null;
+  }
+}
+
 const PULL_BLOCKED_DESCRIPTION =
   'You cannot pull from git without committing all changes in this branch. Commit changes across the following resources and try again.';
 

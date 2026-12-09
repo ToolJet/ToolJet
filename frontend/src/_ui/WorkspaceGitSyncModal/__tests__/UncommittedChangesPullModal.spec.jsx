@@ -2,7 +2,10 @@
 // resource on that branch rather than the user's last-used one (which another tab may have changed).
 import React from 'react';
 import { render, within } from '@testing-library/react';
-import { UncommittedChangesPullModal } from '@/_ui/WorkspaceGitSyncModal/UncommittedChangesPullModal';
+import {
+  UncommittedChangesPullModal,
+  parseUncommittedChangesConflict,
+} from '@/_ui/WorkspaceGitSyncModal/UncommittedChangesPullModal';
 
 jest.mock('@/_helpers/utils', () => ({ getWorkspaceId: () => 'ws-1' }));
 
@@ -72,5 +75,26 @@ describe('custom copy and actions', () => {
     byDataCy('uncommitted-changes-pull-understand-button').click();
     expect(onTurnOn).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+// Every pull that can be blocked (workspace pull, pull inside an app, a version pull from the
+// version dropdown) reads the same 409, rejected by handleResponse as { error, data, statusCode }.
+describe('parseUncommittedChangesConflict', () => {
+  const blocked = (body) => {
+    const message = JSON.stringify(body);
+    return { error: message, data: { statusCode: 409, message }, statusCode: 409 };
+  };
+
+  test('returns the resources a pull was blocked on', () => {
+    expect(parseUncommittedChangesConflict(blocked({ code: 'UNCOMMITTED_CHANGES', resources }))).toEqual(resources);
+  });
+
+  test('returns null for any other error', () => {
+    expect(
+      parseUncommittedChangesConflict({ error: 'Failed to clone', data: { message: 'Failed to clone' } })
+    ).toBeNull();
+    expect(parseUncommittedChangesConflict(blocked({ code: 'MERGE_CONFLICT', resources }))).toBeNull();
+    expect(parseUncommittedChangesConflict(undefined)).toBeNull();
   });
 });
