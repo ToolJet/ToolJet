@@ -10,7 +10,7 @@ import { actionName, isConfirmedAction } from '@modules/action-confirmations/con
 import { needsConfirmation } from '@modules/action-confirmations/interceptor';
 import { actionDetails, requestHash } from '@modules/action-confirmations/request-binding';
 import { isOwnWindowLoad } from '@modules/action-confirmations/controller';
-import { confirmPageHeaders, renderConfirmPage } from '@modules/action-confirmations/page';
+import { confirmPageHeaders, fieldLabel, renderConfirmPage } from '@modules/action-confirmations/page';
 
 describe('isConfirmedAction', () => {
   it('should hold back every write to a module listed as all-writes, and no read', () => {
@@ -109,6 +109,12 @@ describe('actionDetails', () => {
     ]);
   });
 
+  it('should leave out fields with nothing to show', () => {
+    expect(
+      actionDetails(undefined, { email: 'bob@x.io', lastName: '', groups: [], userMetadata: {}, note: null })
+    ).toEqual([{ name: 'email', value: 'bob@x.io' }]);
+  });
+
   it('should shorten long values', () => {
     const [{ value }] = actionDetails(undefined, { note: 'x'.repeat(500) });
     expect(value.length).toBe(120);
@@ -164,5 +170,14 @@ describe('confirm page', () => {
     expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
     expect(html).not.toContain('<script>alert(1)');
     expect(html).not.toContain('key</script>');
+  });
+
+  it('should show the fields in plain words, without the API request', () => {
+    const html = renderConfirmPage({ nonce: 'n', confirmation, pageKey: 'k', approveUrl: '/api/x/approve' });
+    expect(html).toContain('<dt>Email</dt>');
+    expect(html).not.toContain('/api/organization-users');
+    expect(fieldLabel('firstName')).toBe('First name');
+    expect(fieldLabel('group_id')).toBe('Group ID');
+    expect(fieldLabel('id')).toBe('ID');
   });
 });

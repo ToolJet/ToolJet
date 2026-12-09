@@ -10,6 +10,19 @@ function escapeHtml(text: string): string {
     .replace(/'/g, '&#39;');
 }
 
+/** A field name as people read it: `firstName` and `first_name` become "First name", `id` becomes "ID". */
+export function fieldLabel(name: string): string {
+  const words = String(name)
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/[_-]+/g, ' ')
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .map((word) => (word === 'id' ? 'ID' : word));
+  const text = words.join(' ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 /** For a `<script>` block: JSON that can't close the tag. */
 function scriptJson(value: unknown): string {
   return JSON.stringify(value).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026');
@@ -124,7 +137,9 @@ export function renderConfirmPage(input: {
 }): string {
   const { nonce, confirmation, pageKey, approveUrl } = input;
   const { summary } = confirmation;
-  const details = summary.details.map((d) => `<dt>${escapeHtml(d.name)}</dt><dd>${escapeHtml(d.value)}</dd>`).join('');
+  const details = summary.details
+    .map((d) => `<dt>${escapeHtml(fieldLabel(d.name))}</dt><dd>${escapeHtml(d.value)}</dd>`)
+    .join('');
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -142,7 +157,6 @@ export function renderConfirmPage(input: {
     <div class="action">
       <strong>${escapeHtml(summary.action)}</strong>
       <dl>
-        <dt>Request</dt><dd>${escapeHtml(summary.method)} ${escapeHtml(summary.path)}</dd>
         ${details}
       </dl>
     </div>

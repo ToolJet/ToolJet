@@ -48,10 +48,18 @@ function shorten(text: string): string {
 /**
  * The request's fields, for the confirm window to show what will change. Values whose names look secret are hidden.
  */
+/** Nothing to show: no value, blank text, or an empty list or object. */
+function isEmpty(value: unknown): boolean {
+  if (value === undefined || value === null) return true;
+  if (typeof value === 'string') return value.trim() === '';
+  if (Array.isArray(value)) return value.length === 0;
+  return typeof value === 'object' && Object.keys(value).length === 0;
+}
+
 export function actionDetails(params: Record<string, unknown> | undefined, body: unknown): ActionDetail[] {
   const details: ActionDetail[] = [];
   const add = (name: string, value: unknown) => {
-    if (details.length >= MAX_DETAILS || value === undefined) return;
+    if (details.length >= MAX_DETAILS || isEmpty(value)) return;
     if (SECRET_KEY.test(name)) return details.push({ name, value: '(hidden)' });
     const text = typeof value === 'string' ? value : stableStringify(value);
     details.push({ name, value: shorten(text) });
