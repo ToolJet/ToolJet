@@ -6,6 +6,7 @@ import { InternalTable } from 'src/entities/internal_table.entity';
 import { transformTjdbImportDto } from '@dto/transformers/tjdb-dto-transforms';
 import { InjectEntityManager } from '@nestjs/typeorm';
 import { TooljetDbTableOperationsService } from './tooljet-db-table-operations.service';
+import { v4 as uuidv4 } from 'uuid';
 
 @Injectable()
 export class TooljetDbImportExportService {
@@ -24,7 +25,7 @@ export class TooljetDbImportExportService {
     const internalTable = await this.manager.findOne(InternalTable, {
       where: { organizationId, id: tjDbDto.table_id },
     });
-    
+
     // Backward compatibility:
     // Older apps may contain stale ToolJet DB table references because
     // table deletion was historically allowed even when queries still referenced them.
@@ -34,10 +35,26 @@ export class TooljetDbImportExportService {
       return null;
     }
 
-    const { configurations = {} } = internalTable;
-    const { columns, foreign_keys } = await this.tableOperationsService.perform(organizationId, 'view_table', {
-      id: tjDbDto.table_id,
-    });
+    // Ensure co_relation_id exists — generate and persist one if missing
+    if (!internalTable.co_relation_id) {
+      const coRelationId = uuidv4();
+      await this.manager.update(InternalTable, { id: internalTable.id }, { co_relation_id: coRelationId });
+      internalTable.co_relation_id = coRelationId;
+    }
+
+    // Import/export has no environment on the wire - always resolves in development.
+    const {
+      columns,
+      foreign_keys,
+      configurations = {},
+    } = await this.tableOperationsService.perform(
+      organizationId,
+      'view_table',
+      {
+        id: tjDbDto.table_id,
+      },
+      undefined
+    );
 
     columns.forEach((column) => {
       const columnUuid = configurations?.columns?.column_names?.[column.column_name];
@@ -53,7 +70,7 @@ export class TooljetDbImportExportService {
     }
 
     return {
-      id: internalTable.id,
+      id: internalTable.co_relation_id,
       table_name: internalTable.tableName,
       schema: { columns, foreign_keys },
     };
@@ -103,6 +120,7 @@ export class TooljetDbImportExportService {
           };
         });
 
+        // Import/export has no environment on the wire - always resolves in development.
         await this.tableOperationsService.perform(
           importResourcesDto.organization_id,
           'create_foreign_key',
@@ -111,6 +129,7 @@ export class TooljetDbImportExportService {
             foreign_keys: foreignKeys,
             shouldDestroyDbConnection: false,
           },
+          undefined,
           connectionManagers
         );
       }
@@ -120,8 +139,11 @@ export class TooljetDbImportExportService {
       await this.tooljetDbManager.query("NOTIFY pgrst, 'reload schema'");
       return { tableNameMapping, tooljet_database: tjdbDatabase };
     } catch (err) {
-      await tjdbQueryRunner.rollbackTransaction();
-      await queryRunner.rollbackTransaction();
+      // A table op's own catch may already have rolled the shared transaction back; a rollback failure
+      // here must not replace the error that caused it.
+      for (const runner of [tjdbQueryRunner, queryRunner]) {
+        if (runner.isTransactionActive) await runner.rollbackTransaction().catch(() => undefined);
+      }
       throw err;
     } finally {
       await tjdbQueryRunner.release();
@@ -137,6 +159,18 @@ export class TooljetDbImportExportService {
     connectionManagers: Record<string, EntityManager> = { appManager: this.manager, tjdbManager: this.tooljetDbManager }
   ) {
     const { appManager } = connectionManagers;
+
+    // For git sync: id in the DTO is the co_relation_id (local IDs are replaced on push).
+    // Look up by co_relation_id first so we don't create duplicate tables in the same workspace.
+    if (tjDbDto.id) {
+      const existingByCoRelationId = await appManager.findOne(InternalTable, {
+        where: { co_relation_id: tjDbDto.id, organizationId },
+      });
+      if (existingByCoRelationId) {
+        return { id: existingByCoRelationId.id, table_name: existingByCoRelationId.tableName };
+      }
+    }
+
     const internalTableWithSameNameExists = await appManager.findOne(InternalTable, {
       where: {
         tableName: tjDbDto.table_name,
@@ -157,26 +191,38 @@ export class TooljetDbImportExportService {
 
     const { columns } = tjDbDto.schema;
 
-    return await this.tableOperationsService.perform(
+    // Import/export has no environment on the wire - always resolves in development.
+    const createdTable = await this.tableOperationsService.perform(
       organizationId,
       'create_table',
       {
         table_name: tableName,
         ...{ columns, foreign_keys: [] },
       },
+      undefined,
       connectionManagers
     );
+
+    // Store co_relation_id on the newly created table for future lookups.
+    // On git sync pull, tjDbDto.id IS the co_relation_id (local IDs are replaced on push).
+    if (tjDbDto.id && createdTable?.id) {
+      await appManager.update(InternalTable, { id: createdTable.id }, { co_relation_id: tjDbDto.id });
+    }
+
+    return createdTable;
   }
 
   async isTableColumnsSubset(internalTable: InternalTable, tjDbDto: ImportTooljetDatabaseDto): Promise<boolean> {
     const dtoColumns = new Set<string>(tjDbDto.schema.columns.map((c) => c.column_name));
 
+    // Import/export has no environment on the wire - always resolves in development.
     const internalTableColumnSchema = await this.tableOperationsService.perform(
       internalTable.organizationId,
       'view_table',
       {
         id: internalTable.id,
-      }
+      },
+      undefined
     );
 
     const internalTableColumns = new Set<string>(internalTableColumnSchema.columns.map((c) => c.column_name));

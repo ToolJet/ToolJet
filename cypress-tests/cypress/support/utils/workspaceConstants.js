@@ -21,6 +21,11 @@ export const contantsNameValidation = (
   cy.get(workspaceConstantsSelectors.addConstantButton).should("be.disabled");
 };
 
+/**
+ * @tjType   andVerifyConstants.add
+ * @tjBlock  shared
+ * @tjUsage  addAndVerifyConstants("rest_api_url_global", "http://130.131.160.149:4000")
+ */
 export const addAndVerifyConstants = (name, value, type = "global") => {
   switchToConstantTab(type);
   cy.get(workspaceConstantsSelectors.addNewConstantButton).click();
@@ -56,6 +61,11 @@ export const existingNameValidation = (
     );
 };
 
+/**
+ * @tjType   constantForm.verify
+ * @tjBlock  shared
+ * @tjUsage  verifyConstantFormUI()
+ */
 export const verifyConstantFormUI = () => {
   cy.get(workspaceConstantsSelectors.addNewConstantButton).click();
   const verificationItems = [
@@ -99,10 +109,20 @@ export const verifyConstantFormUI = () => {
 };
 
 // Function to switch to a specific constant tab (Global or Secrets)
+/**
+ * @tjType   toConstantTab.switch
+ * @tjBlock  shared
+ * @tjUsage  switchToConstantTab("Secrets")
+ */
 export const switchToConstantTab = (constantType) => {
   cy.get(`[data-cy="${constantType.toLowerCase()}-constants-button"]`).click();
 };
 
+/**
+ * @tjType   constantValueVisibility.verify
+ * @tjBlock  shared
+ * @tjUsage  verifyConstantValueVisibility(dataSourceSelector.baseUrlTextField, workspaceConstantsText.secretsHiddenText)
+ */
 export const verifyConstantValueVisibility = (constSelector, constValue) => {
   cy.get(constSelector).click();
   cy.get(dataSourceSelector.editorVariablePreview).should(
@@ -111,6 +131,11 @@ export const verifyConstantValueVisibility = (constSelector, constValue) => {
   );
 };
 
+/**
+ * @tjType   search.verify
+ * @tjBlock  shared
+ * @tjUsage  verifySearch({ envName: "Development" })
+ */
 export const verifySearch = (data) => {
   addAndVerifyConstants("secretconst", "secretvalue", "Secrets");
 
@@ -164,6 +189,11 @@ export const verifySearch = (data) => {
   deleteConstant("secretconst", "Secrets");
 };
 
+/**
+ * @tjType   constantsFormInputValidation.verify
+ * @tjBlock  shared
+ * @tjUsage  VerifyConstantsFormInputValidation()
+ */
 export const VerifyConstantsFormInputValidation = () => {
   const selectorMap = {
     name: {
@@ -215,6 +245,9 @@ export const VerifyConstantsFormInputValidation = () => {
   cy.get(commonSelectors.cancelButton).click();
 };
 
+/**
+ * @tjBlock  shared
+ */
 export const constantsCRUDAndValidations = (data) => {
   cy.get('[data-cy="home-page-icon"]').click();
   cy.wait(500);
@@ -271,30 +304,50 @@ export const constantsCRUDAndValidations = (data) => {
   );
   cy.get('input[type="radio"]').should("be.disabled");
 
-  //update same value and add const should be disabled
-  cy.get(commonSelectors.workspaceConstantValueInput)
-    .click()
-    .clear()
-    .type(data.constName);
-  cy.get(workspaceConstantsSelectors.addConstantButton).should("be.disabled");
+  if (data.constantType === "Secrets") {
+    // Secret values are never sent back in plaintext; editing starts locked and
+    // empty behind an explicit "Edit" gate (mirrors encrypted data source fields).
+    cy.get(commonSelectors.workspaceConstantValueInput).should("be.disabled");
+    cy.get('[data-cy="edit-secret-value-button"]').click();
+    cy.get(commonSelectors.workspaceConstantValueInput)
+      .click()
+      .type(data.newConstvalue);
+    cy.get(workspaceConstantsSelectors.addConstantButton).click();
+    cy.verifyToastMessage(
+      commonSelectors.toastMessage,
+      "Constant updated successfully"
+    );
+    // Secret values can never be revealed inline in the table (the backend never
+    // returns plaintext), so the value stays masked after the update.
+    cy.get(workspaceConstantsSelectors.constantValue(data.constName))
+      .should("be.visible")
+      .and("have.text", "*".repeat(data.newConstvalue.length));
+  } else {
+    //update same value and add const should be disabled
+    cy.get(commonSelectors.workspaceConstantValueInput)
+      .click()
+      .clear()
+      .type(data.constName);
+    cy.get(workspaceConstantsSelectors.addConstantButton).should("be.disabled");
 
-  //update different value
-  cy.clearAndType(
-    commonSelectors.workspaceConstantValueInput,
-    data.newConstvalue
-  );
-  cy.get(workspaceConstantsSelectors.addConstantButton).click();
-  cy.verifyToastMessage(
-    commonSelectors.toastMessage,
-    "Constant updated successfully"
-  );
-  cy.get(
-    `[data-cy="${data.constName.toLowerCase()}-constant-visibility"]`
-  ).click();
-  cy.wait(500);
-  cy.get(workspaceConstantsSelectors.constantValue(data.constName))
-    .should("be.visible")
-    .and("have.text", data.newConstvalue);
+    //update different value
+    cy.clearAndType(
+      commonSelectors.workspaceConstantValueInput,
+      data.newConstvalue
+    );
+    cy.get(workspaceConstantsSelectors.addConstantButton).click();
+    cy.verifyToastMessage(
+      commonSelectors.toastMessage,
+      "Constant updated successfully"
+    );
+    cy.get(
+      `[data-cy="${data.constName.toLowerCase()}-constant-visibility"]`
+    ).click();
+    cy.wait(500);
+    cy.get(workspaceConstantsSelectors.constantValue(data.constName))
+      .should("be.visible")
+      .and("have.text", data.newConstvalue);
+  }
 
   // Delete and verify the constant
   cy.get(workspaceConstantsSelectors.constDeleteButton(data.constName)).click();
@@ -344,6 +397,11 @@ export const selectEnv = (envName) => {
   });
 };
 
+/**
+ * @tjType   andUpdateConstant.create
+ * @tjBlock  shared
+ * @tjUsage  createAndUpdateConstant("gconst", "149", ["Global"], ["development", "staging", "production"])
+ */
 export const createAndUpdateConstant = (
   name,
   value,
@@ -358,6 +416,11 @@ export const createAndUpdateConstant = (
     });
   });
 
+/**
+ * @tjType   inputValues.verify
+ * @tjBlock  shared
+ * @tjUsage  verifyInputValues(3, 6, "Production environment testing")
+ */
 export const verifyInputValues = (
   start,
   end,
@@ -372,6 +435,11 @@ export const verifyInputValues = (
   }
 };
 
+/**
+ * @tjType   constantsApp.import
+ * @tjBlock  shared
+ * @tjUsage  importConstantsApp("cypress/fixtures/templates/workspace_constants.json")
+ */
 export const importConstantsApp = (filePath, app = true) => {
   cy.get(importSelectors.dropDownMenu)
     .should("be.visible")
@@ -380,7 +448,7 @@ export const importConstantsApp = (filePath, app = true) => {
     force: true,
   });
   if (app) {
-    cy.intercept("GET", "/api/apps/*").as("getAppData");
+    cy.intercept({ method: "GET", pathname: /^\/api\/apps\/[0-9a-f-]{36}$/ }).as("getAppData");
     cy.get(importSelectors.importAppButton).click();
     cy.get('[data-cy="draggable-widget-textinput1"]').should("be.visible");
     cy.wait("@getAppData").then((interception) => {
@@ -398,6 +466,11 @@ export const importConstantsApp = (filePath, app = true) => {
   }
 };
 
+/**
+ * @tjType   secretConstantNotResolved.verify
+ * @tjBlock  shared
+ * @tjUsage  verifySecretConstantNotResolved("textinput2")
+ */
 export const verifySecretConstantNotResolved = (inputWidget) => {
   cy.openComponentSidebar();
   cy.get(`[data-cy="${inputWidget}-input"]`)
@@ -405,6 +478,10 @@ export const verifySecretConstantNotResolved = (inputWidget) => {
     .click();
 };
 
+/**
+ * @tjType   globalConst.verify
+ * @tjBlock  shared
+ */
 export const verifyGlobalConstInStaticQuery = (selector, expected) => {
   cy.get(selector).click();
   cy.get(".rest-api-methods-select-element-container .codehinter-container")
@@ -414,6 +491,11 @@ export const verifyGlobalConstInStaticQuery = (selector, expected) => {
   cy.get(".text-secondary").should("have.text", expected);
 };
 
+/**
+ * @tjType   staticQueryPreview.verify
+ * @tjBlock  shared
+ * @tjUsage  verifyStaticQueryPreview('[data-cy="list-query-constants_runjs"]', "customHeader")
+ */
 export const verifyStaticQueryPreview = (selector, expected) => {
   cy.get(selector).click();
   cy.get(dataSourceSelector.queryPreviewButton).click();
@@ -423,6 +505,11 @@ export const verifyStaticQueryPreview = (selector, expected) => {
   );
 };
 
+/**
+ * @tjType   secret.verify
+ * @tjBlock  shared
+ * @tjUsage  verifySecretInStaticQueryRaw('[data-cy="list-query-secret_runjs"]')
+ */
 export const verifySecretInStaticQueryRaw = (selector) => {
   cy.get(selector).click();
   cy.get(dataSourceSelector.queryPreviewButton).click();
@@ -432,6 +519,10 @@ export const verifySecretInStaticQueryRaw = (selector) => {
   );
 };
 
+/**
+ * @tjBlock  shared
+ * @tjUsage  previewAppAndVerify(3, 6, "Development environment testing")
+ */
 export const previewAppAndVerify = (start, end, expectedValue) => {
   cy.openInCurrentTab(commonWidgetSelector.previewButton);
   cy.wait(3000);
@@ -448,6 +539,11 @@ export const previewAppAndVerify = (start, end, expectedValue) => {
   cy.wait(2000);
 };
 
+/**
+ * @tjType   envAndVerify.promote
+ * @tjBlock  shared
+ * @tjUsage  promoteEnvAndVerify("development", "staging", 3, 16, "Staging environment testing")
+ */
 export const promoteEnvAndVerify = (
   fromEnv,
   toEnv,
@@ -466,6 +562,9 @@ export const promoteEnvAndVerify = (
   previewAppAndVerify(start, end, expectedValue);
 };
 
+/**
+ * @tjBlock  shared
+ */
 export const assertTooltipText = (selector, expected) => {
   cy.get(selector).closest("td").trigger("mouseover");
   cy.get(".tooltip-inner")

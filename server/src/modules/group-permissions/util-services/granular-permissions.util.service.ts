@@ -17,6 +17,8 @@ import { GranularPermissions } from '@entities/granular_permissions.entity';
 import { catchDbException } from '@helpers/utils.helper';
 import { AppsGroupPermissions } from '@entities/apps_group_permissions.entity';
 import { GroupApps } from '@entities/group_apps.entity';
+import { FoldersGroupPermissions } from '@entities/folders_group_permissions.entity';
+import { GroupFolders } from '@entities/group_folders.entity';
 import { RolesUtilService } from '@modules/roles/util.service';
 import { GroupPermissionsRepository } from '../repository';
 import * as _ from 'lodash';
@@ -65,8 +67,12 @@ export class GranularPermissionsUtilService implements IGranularPermissionsUtilS
     }
   }
 
-  protected validateDataSourceResourcePermissionUpdateOperation(group: GroupPermissions) {
-    if (group.name === USER_ROLE.END_USER) {
+  protected validateDataSourceResourcePermissionUpdateOperation(
+    group: GroupPermissions,
+    actions?: ResourceGroupActions<ResourceType.DATA_SOURCE>
+  ) {
+    // End-user groups can only hold the query-run restriction, never builder-level access
+    if (group.name === USER_ROLE.END_USER && (actions?.canConfigure || actions?.canUse)) {
       throw new BadRequestException(ERROR_HANDLER.EDITOR_LEVEL_PERMISSION_NOT_ALLOWED_END_USER);
     }
   }
@@ -114,6 +120,38 @@ export class GranularPermissionsUtilService implements IGranularPermissionsUtilS
             organizationId,
             granularPermissions,
             createResourcePermissionsObj as CreateResourcePermissionObject<ResourceType.APP>,
+            manager
+          );
+          break;
+        case ResourceType.FOLDER:
+          await this.createFolderGroupPermission(
+            organizationId,
+            granularPermissions,
+            createResourcePermissionsObj as CreateResourcePermissionObject<ResourceType.FOLDER>,
+            manager
+          );
+          break;
+        case ResourceType.WORKFLOW_FOLDER:
+          await this.createFolderGroupPermission(
+            organizationId,
+            granularPermissions,
+            createResourcePermissionsObj as CreateResourcePermissionObject<ResourceType.WORKFLOW_FOLDER>,
+            manager
+          );
+          break;
+        case ResourceType.MODULE_FOLDER:
+          await this.createFolderGroupPermission(
+            organizationId,
+            granularPermissions,
+            createResourcePermissionsObj as CreateResourcePermissionObject<ResourceType.MODULE_FOLDER>,
+            manager
+          );
+          break;
+        case ResourceType.DATA_SOURCE_FOLDER:
+          await this.createFolderGroupPermission(
+            organizationId,
+            granularPermissions,
+            createResourcePermissionsObj as CreateResourcePermissionObject<ResourceType.DATA_SOURCE_FOLDER>,
             manager
           );
           break;
@@ -179,6 +217,98 @@ export class GranularPermissionsUtilService implements IGranularPermissionsUtilS
         );
       }
     }, manager);
+  }
+
+  protected async createFolderGroupPermission(
+    organizationId: string,
+    granularPermissions: GranularPermissions,
+    createFolderPermissionsObj: CreateResourcePermissionObject<ResourceType.FOLDER>,
+    manager: EntityManager
+  ): Promise<void> {
+    const { resourcesToAdd, canEditFolder, canEditApps, canViewApps, canRunQuery } = createFolderPermissionsObj;
+    // Module folders are never end-user-assignable — reject for view too, unlike plain/workflow
+    // folders where end-users can be granted view-only access.
+    const isModuleFolder = granularPermissions.type === ResourceType.MODULE_FOLDER;
+    // Data-source folders cascade configure/build-with onto the folder's data sources, so (unlike
+    // plain/workflow folders, where view-only stays end-user-safe) canViewApps is builder-level
+    // too. canRunQuery ("Restrict query run") is deliberately excluded — it's the one flag meant
+    // to apply TO end users, matching checkIfGroupHasBuilderGranularPermissions.
+    const isDataSourceFolder = granularPermissions.type === ResourceType.DATA_SOURCE_FOLDER;
+    const isBuilderLevelGrant = isModuleFolder || canEditFolder || canEditApps || (isDataSourceFolder && canViewApps);
+
+    return await dbTransactionWrap(async (manager: EntityManager) => {
+      // Validate end-user constraints: can only have canViewApps (module folders: none at all)
+      await this.validateFolderResourceCreation(
+        {
+          groupId: granularPermissions.groupId,
+          organizationId,
+          isBuilderPermissions: isBuilderLevelGrant,
+        },
+        manager,
+        granularPermissions.type
+      );
+      const foldersGroupPermissions = await manager.save(
+        manager.create(FoldersGroupPermissions, {
+          canEditFolder: canEditFolder ?? false,
+          canEditApps: canEditApps ?? false,
+          canViewApps: canViewApps ?? false,
+          // Defaults true (no restriction) — only data-source folders send/consume this.
+          canRunQuery: canRunQuery ?? true,
+          granularPermissionId: granularPermissions.id,
+        })
+      );
+
+      if (resourcesToAdd?.length) {
+        await manager.insert(
+          GroupFolders,
+          resourcesToAdd.map((folder) => ({
+            folderId: folder.folderId,
+            foldersGroupPermissionsId: foldersGroupPermissions.id,
+          }))
+        );
+      }
+    }, manager);
+  }
+
+  protected async validateFolderResourceCreation(
+    params: ResourceCreateValidation,
+    manager: EntityManager,
+    folderResourceType?: ResourceType
+  ): Promise<void> {
+    const { groupId, organizationId, isBuilderPermissions } = params;
+    if (!isBuilderPermissions) {
+      return;
+    }
+
+    const usersInGroup = await this.groupPermissionsRepository.getUsersInGroup(groupId, organizationId, null, manager);
+
+    if (!usersInGroup?.length) {
+      return;
+    }
+
+    const endUsers = await this.roleRepository.getRoleUsersList(
+      USER_ROLE.END_USER,
+      organizationId,
+      usersInGroup.map((groupUser) => groupUser.userId),
+      manager
+    );
+
+    if (endUsers.length) {
+      const permissionLabel =
+        folderResourceType === ResourceType.MODULE_FOLDER
+          ? 'Module folder permissions'
+          : folderResourceType === ResourceType.DATA_SOURCE_FOLDER
+            ? 'Data source folder permissions'
+            : 'Edit Folder or Edit Apps permissions';
+      throw new BadRequestException({
+        message: {
+          error: `End-users cannot have ${permissionLabel}. If you wish to add this permission, kindly change the following users role from end-user to builder.`,
+          data: endUsers.map((user) => user.email),
+          title: 'Cannot add this permission to the group',
+          type: 'USER_ROLE_CHANGE_ADD_PERMISSIONS',
+        },
+      });
+    }
   }
 
   private getAppTypeFromResourceType(type: ResourceType) {
@@ -280,6 +410,42 @@ export class GranularPermissionsUtilService implements IGranularPermissionsUtilS
     const appGroupPermissions = new AppsGroupPermissions();
     appGranularPermission.appsGroupPermissions = appGroupPermissions;
 
+    const folderGranularPermission = new GranularPermissions();
+    const folderGroupPermissions = new FoldersGroupPermissions();
+    folderGranularPermission.foldersGroupPermissions = folderGroupPermissions;
+
+    // Modules are never end-user-assignable, so module folders have no default-permission
+    // spec for END_USER either — only constructed for ADMIN/BUILDER below.
+    const moduleFolderGranularPermission = new GranularPermissions();
+    const moduleFolderGroupPermissions = new FoldersGroupPermissions();
+    moduleFolderGranularPermission.foldersGroupPermissions = moduleFolderGroupPermissions;
+    moduleFolderGranularPermission.name = DEFAULT_GRANULAR_PERMISSIONS_NAME[ResourceType.MODULE_FOLDER];
+    moduleFolderGranularPermission.isAll = true;
+    moduleFolderGranularPermission.type = ResourceType.MODULE_FOLDER;
+    moduleFolderGroupPermissions.canEditFolder = true;
+    moduleFolderGroupPermissions.canEditApps = false;
+    moduleFolderGroupPermissions.canViewApps = false;
+
+    // Data source folders, like module folders, are never end-user-assignable — constructed only
+    // for ADMIN/BUILDER below, with no END_USER spec.
+    const dataSourceFolderGranularPermission = new GranularPermissions();
+    const dataSourceFolderGroupPermissions = new FoldersGroupPermissions();
+    dataSourceFolderGranularPermission.foldersGroupPermissions = dataSourceFolderGroupPermissions;
+    dataSourceFolderGranularPermission.name = DEFAULT_GRANULAR_PERMISSIONS_NAME[ResourceType.DATA_SOURCE_FOLDER];
+    dataSourceFolderGranularPermission.isAll = true;
+    dataSourceFolderGranularPermission.type = ResourceType.DATA_SOURCE_FOLDER;
+    dataSourceFolderGroupPermissions.canEditFolder = true;
+    dataSourceFolderGroupPermissions.canEditApps = false;
+    dataSourceFolderGroupPermissions.canViewApps = false;
+
+    // Workflow folders follow the plain FOLDER visibility rule (all roles), unlike module folders.
+    const workflowFolderGranularPermission = new GranularPermissions();
+    const workflowFolderGroupPermissions = new FoldersGroupPermissions();
+    workflowFolderGranularPermission.foldersGroupPermissions = workflowFolderGroupPermissions;
+    workflowFolderGranularPermission.name = DEFAULT_GRANULAR_PERMISSIONS_NAME[ResourceType.WORKFLOW_FOLDER];
+    workflowFolderGranularPermission.isAll = true;
+    workflowFolderGranularPermission.type = ResourceType.WORKFLOW_FOLDER;
+
     switch (role) {
       case USER_ROLE.ADMIN:
         appGranularPermission.name = DEFAULT_GRANULAR_PERMISSIONS_NAME[ResourceType.APP];
@@ -292,7 +458,22 @@ export class GranularPermissionsUtilService implements IGranularPermissionsUtilS
         appGroupPermissions.canAccessProduction = true;
         appGroupPermissions.canAccessReleased = true;
 
-        return [appGranularPermission];
+        folderGranularPermission.name = DEFAULT_GRANULAR_PERMISSIONS_NAME[ResourceType.FOLDER];
+        folderGranularPermission.isAll = true;
+        folderGranularPermission.type = ResourceType.FOLDER;
+        folderGroupPermissions.canEditApps = false;
+        folderGroupPermissions.canViewApps = false;
+
+        workflowFolderGroupPermissions.canEditApps = false;
+        workflowFolderGroupPermissions.canViewApps = false;
+
+        return [
+          appGranularPermission,
+          folderGranularPermission,
+          moduleFolderGranularPermission,
+          workflowFolderGranularPermission,
+          dataSourceFolderGranularPermission,
+        ];
 
       case USER_ROLE.BUILDER:
         appGranularPermission.name = DEFAULT_GRANULAR_PERMISSIONS_NAME[ResourceType.APP];
@@ -305,9 +486,28 @@ export class GranularPermissionsUtilService implements IGranularPermissionsUtilS
         appGroupPermissions.canAccessProduction = false;
         appGroupPermissions.canAccessReleased = true;
 
-        return [appGranularPermission];
+        folderGranularPermission.name = DEFAULT_GRANULAR_PERMISSIONS_NAME[ResourceType.FOLDER];
+        folderGranularPermission.isAll = true;
+        folderGranularPermission.type = ResourceType.FOLDER;
+        // Radio button selection: Builder has "Edit folder" permission
+        // Only set the selected permission level to true; implied permissions are derived at runtime
+        folderGroupPermissions.canEditFolder = true;
+        folderGroupPermissions.canEditApps = false;
+        folderGroupPermissions.canViewApps = false;
 
-      case USER_ROLE.END_USER:
+        workflowFolderGroupPermissions.canEditFolder = true;
+        workflowFolderGroupPermissions.canEditApps = false;
+        workflowFolderGroupPermissions.canViewApps = false;
+
+        return [
+          appGranularPermission,
+          folderGranularPermission,
+          moduleFolderGranularPermission,
+          workflowFolderGranularPermission,
+          dataSourceFolderGranularPermission,
+        ];
+
+      case USER_ROLE.END_USER: {
         appGranularPermission.name = DEFAULT_GRANULAR_PERMISSIONS_NAME[ResourceType.APP];
         appGranularPermission.isAll = true;
         appGranularPermission.type = ResourceType.APP;
@@ -317,7 +517,40 @@ export class GranularPermissionsUtilService implements IGranularPermissionsUtilS
         appGroupPermissions.canAccessProduction = false;
         appGroupPermissions.canAccessReleased = true;
 
-        return [appGranularPermission];
+        folderGranularPermission.name = DEFAULT_GRANULAR_PERMISSIONS_NAME[ResourceType.FOLDER];
+        folderGranularPermission.isAll = true;
+        folderGranularPermission.type = ResourceType.FOLDER;
+        folderGroupPermissions.canEditFolder = false;
+        folderGroupPermissions.canEditApps = false;
+        folderGroupPermissions.canViewApps = true;
+
+        workflowFolderGroupPermissions.canEditFolder = false;
+        workflowFolderGroupPermissions.canEditApps = false;
+        workflowFolderGroupPermissions.canViewApps = true;
+
+        // Data source folders: end users get a no-access row (canEditFolder/EditApps/ViewApps all
+        // false, all non-editable in the UI) so only the per-group "restrict query run" control
+        // (canRunQuery, default true = open) is meaningful for them. The shared
+        // dataSourceFolderGranularPermission above is builder/admin-facing (canEditFolder = true), so
+        // end users need their own instance.
+        const endUserDataSourceFolderGranularPermission = new GranularPermissions();
+        const endUserDataSourceFolderGroupPermissions = new FoldersGroupPermissions();
+        endUserDataSourceFolderGranularPermission.foldersGroupPermissions = endUserDataSourceFolderGroupPermissions;
+        endUserDataSourceFolderGranularPermission.name =
+          DEFAULT_GRANULAR_PERMISSIONS_NAME[ResourceType.DATA_SOURCE_FOLDER];
+        endUserDataSourceFolderGranularPermission.isAll = true;
+        endUserDataSourceFolderGranularPermission.type = ResourceType.DATA_SOURCE_FOLDER;
+        endUserDataSourceFolderGroupPermissions.canEditFolder = false;
+        endUserDataSourceFolderGroupPermissions.canEditApps = false;
+        endUserDataSourceFolderGroupPermissions.canViewApps = false;
+
+        return [
+          appGranularPermission,
+          folderGranularPermission,
+          workflowFolderGranularPermission,
+          endUserDataSourceFolderGranularPermission,
+        ];
+      }
 
       default:
         return [];
@@ -364,10 +597,94 @@ export class GranularPermissionsUtilService implements IGranularPermissionsUtilS
     return await dbTransactionWrap(async (manager: EntityManager) => {
       switch (granularPermissions.type) {
         case ResourceType.APP:
+        case ResourceType.MODULE:
           await this.updateAppsGroupPermission(updateResourceGroupPermissionsObject, organizationId, manager);
+          break;
+        case ResourceType.FOLDER:
+          await this.updateFoldersGroupPermission(updateResourceGroupPermissionsObject, organizationId, manager);
+          break;
+        case ResourceType.WORKFLOW_FOLDER:
+          await this.updateFoldersGroupPermission(updateResourceGroupPermissionsObject, organizationId, manager);
+          break;
+        case ResourceType.MODULE_FOLDER:
+          await this.updateFoldersGroupPermission(updateResourceGroupPermissionsObject, organizationId, manager);
+          break;
+        case ResourceType.DATA_SOURCE_FOLDER:
+          await this.updateFoldersGroupPermission(updateResourceGroupPermissionsObject, organizationId, manager);
           break;
         default:
           break;
+      }
+    }, manager);
+  }
+
+  protected async updateFoldersGroupPermission(
+    updateResourceGroupPermissionsObject: UpdateResourceGroupPermissionsObject<ResourceType.FOLDER>,
+    organizationId: string,
+    manager?: EntityManager
+  ) {
+    return await dbTransactionWrap(async (manager: EntityManager) => {
+      const { granularPermissions, actions, resourcesToDelete, resourcesToAdd } = updateResourceGroupPermissionsObject;
+      const foldersGroupPermissions = granularPermissions.foldersGroupPermissions;
+
+      // Module folders are never end-user-assignable — reject for view too.
+      const isModuleFolder = granularPermissions.type === ResourceType.MODULE_FOLDER;
+      // Data-source folders cascade configure/build-with onto the folder's data sources, so (unlike
+      // plain/workflow folders, where view-only stays end-user-safe) canViewApps is builder-level
+      // too. canRunQuery ("Restrict query run") is deliberately excluded — it's the one flag meant
+      // to apply TO end users, matching checkIfGroupHasBuilderGranularPermissions. Resulting
+      // (post-update) values, not just the raw patch, so an unrelated field left untouched by
+      // this update still counts if it was already builder-level.
+      const isDataSourceFolder = granularPermissions.type === ResourceType.DATA_SOURCE_FOLDER;
+      const resultingCanEditFolder = actions?.canEditFolder ?? foldersGroupPermissions?.canEditFolder;
+      const resultingCanEditApps = actions?.canEditApps ?? foldersGroupPermissions?.canEditApps;
+      const resultingCanViewApps = actions?.canViewApps ?? foldersGroupPermissions?.canViewApps;
+      const isBuilderLevelGrant =
+        isModuleFolder ||
+        resultingCanEditFolder ||
+        resultingCanEditApps ||
+        (isDataSourceFolder && resultingCanViewApps);
+
+      // Validate end-user constraints
+      if (actions && isBuilderLevelGrant) {
+        await this.validateFolderResourceCreation(
+          {
+            groupId: granularPermissions.groupId,
+            organizationId,
+            isBuilderPermissions: true,
+          },
+          manager,
+          granularPermissions.type
+        );
+      }
+
+      // Update permission flags
+      if (actions) {
+        await manager.update(FoldersGroupPermissions, foldersGroupPermissions.id, {
+          canEditFolder: actions.canEditFolder ?? foldersGroupPermissions.canEditFolder,
+          canEditApps: actions.canEditApps ?? foldersGroupPermissions.canEditApps,
+          canViewApps: actions.canViewApps ?? foldersGroupPermissions.canViewApps,
+          canRunQuery: actions.canRunQuery ?? foldersGroupPermissions.canRunQuery,
+        });
+      }
+
+      // Delete removed folders
+      if (resourcesToDelete?.length) {
+        await manager.delete(
+          GroupFolders,
+          resourcesToDelete.map((item) => item.id)
+        );
+      }
+
+      // Add new folders
+      if (resourcesToAdd?.length) {
+        await manager.insert(
+          GroupFolders,
+          resourcesToAdd.map((folder) => ({
+            folderId: folder.folderId,
+            foldersGroupPermissionsId: foldersGroupPermissions.id,
+          }))
+        );
       }
     }, manager);
   }

@@ -19,6 +19,10 @@ ENV NODE_ENV=production
 RUN npm --prefix plugins run build
 RUN npm --prefix plugins prune --production
 
+# Copy shared widget-definitions package (required by server file: dependency)
+COPY ./packages/widget-definitions/package.json ./packages/widget-definitions/package.json
+COPY ./packages/widget-definitions/src/ ./packages/widget-definitions/src/
+
 # Building ToolJet server
 COPY ./server/package.json ./server/package-lock.json ./server/
 RUN npm --prefix server install --only=production
@@ -78,6 +82,9 @@ COPY --from=builder /app/plugins/node_modules ./app/plugins/node_modules
 COPY --from=builder /app/plugins/packages/common ./app/plugins/packages/common
 COPY --from=builder /app/plugins/package.json ./app/plugins/package.json
 
+# copy widget-definitions (server node_modules symlinks to this)
+COPY --from=builder /app/packages/widget-definitions ./app/packages/widget-definitions
+
 # copy server build
 COPY --from=builder /app/server/package.json ./app/server/package.json
 COPY --from=builder /app/server/.version ./app/server/.version
@@ -102,6 +109,6 @@ USER appuser
 
 WORKDIR /app
 # Dependencies for scripts outside nestjs
-RUN npm install dotenv@10.0.0 joi@17.4.1
+RUN npm install dotenv@10.0.0 joi@17.13.8
 
 ENTRYPOINT ["./server/entrypoint.sh"]

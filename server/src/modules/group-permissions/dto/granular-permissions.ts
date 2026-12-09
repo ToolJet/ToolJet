@@ -36,7 +36,15 @@ export class CreateGranularPermissionDto {
   createResourcePermissionObject: CreateResourcePermissionObject<any>;
 }
 
-export class UpdateGranularPermissionDto<T extends ResourceType.APP | ResourceType.DATA_SOURCE> {
+export class UpdateGranularPermissionDto<
+  T extends
+    | ResourceType.APP
+    | ResourceType.DATA_SOURCE
+    | ResourceType.FOLDER
+    | ResourceType.WORKFLOW_FOLDER
+    | ResourceType.MODULE_FOLDER
+    | ResourceType.DATA_SOURCE_FOLDER,
+> {
   @IsString()
   @IsOptional()
   name: string;

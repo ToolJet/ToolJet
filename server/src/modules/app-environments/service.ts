@@ -1,7 +1,7 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { AppEnvironment } from 'src/entities/app_environments.entity';
 import { EntityManager, FindOneOptions, In } from 'typeorm';
-import { AppVersion } from 'src/entities/app_version.entity';
+import { AppVersion, AppVersionType } from 'src/entities/app_version.entity';
 import { AppEnvironmentActions } from './constants';
 import { IAppEnvironmentService } from './interfaces/IService';
 import { AppEnvironmentActionParametersDto } from './dto';
@@ -20,9 +20,30 @@ export class AppEnvironmentService implements IAppEnvironmentService {
   async init(editingVersionId: string, organizationId: string): Promise<IAppEnvironmentResponse> {
     return await dbTransactionWrap(async (manager: EntityManager) => {
       const editorVersion = await manager.findOne(AppVersion, {
-        select: ['id', 'name', 'description', 'status', 'currentEnvironmentId', 'appId'],
-        where: { id: editingVersionId },
+        select: [
+          'id',
+          'name',
+          'description',
+          'status',
+          'versionType',
+          'currentEnvironmentId',
+          'appId',
+          'isSynced',
+          'branchId',
+        ],
+        relations: ['branch'],
+        where: { id: editingVersionId, app: { organizationId } },
       });
+      if (!editorVersion) {
+        throw new NotFoundException();
+      }
+
+      // For branch-type versions the `name` column holds a UUID. Replace with the
+      // human-readable branch name so globals.appVersion.name resolves correctly.
+      if (editorVersion.versionType === AppVersionType.BRANCH && editorVersion.branch?.name) {
+        editorVersion.displayName = editorVersion.branch.name;
+      }
+
       return await this.appEnvironmentUtilService.init(editorVersion, organizationId, false, manager);
     });
   }
@@ -31,6 +52,12 @@ export class AppEnvironmentService implements IAppEnvironmentService {
     const { editorEnvironmentId, deletedVersionId, editorVersionId, appId } = actionParameters;
 
     return await dbTransactionWrap(async (manager: EntityManager) => {
+      await this.appEnvironmentUtilService.assertOwnedByOrganization(
+        user.organizationId,
+        { appId, environmentId: editorEnvironmentId },
+        manager
+      );
+
       switch (action) {
         case AppEnvironmentActions.VERSION_DELETED: {
           const appEnvironmentResponse: Partial<IAppEnvironmentResponse> = {};
@@ -48,7 +75,13 @@ export class AppEnvironmentService implements IAppEnvironmentService {
             if (isUserDeletedTheCurrentVersion) {
               const newVersionQuery = manager
                 .createQueryBuilder(AppVersion, 'appVersion')
-                .select(['appVersion.name', 'appVersion.id', 'appVersion.currentEnvironmentId'])
+                .select([
+                  'appVersion.name',
+                  'appVersion.id',
+                  'appVersion.currentEnvironmentId',
+                  'appVersion.status',
+                  'appVersion.isSynced',
+                ])
                 .where('appVersion.appId = :appId', { appId: 'your_app_id' })
                 .orderBy('appVersion.updatedAt', 'DESC')
                 .limit(1)
@@ -179,12 +212,18 @@ export class AppEnvironmentService implements IAppEnvironmentService {
 
   async getAll(organizationId: string, appId?: string, manager?: EntityManager): Promise<AppEnvironment[]> {
     return await dbTransactionWrap(async (manager: EntityManager) => {
+      await this.appEnvironmentUtilService.assertOwnedByOrganization(organizationId, { appId }, manager);
       return await this.appEnvironmentUtilService.getAll(organizationId, appId, manager);
     }, manager);
   }
 
   async getVersionsByEnvironment(organizationId: string, appId: string, currentEnvironmentId?: string) {
+    // TypeORM drops `undefined` from `where`, so a missing app_id would match every app in every workspace.
+    if (!appId) {
+      throw new BadRequestException('app_id is required');
+    }
     return await dbTransactionWrap(async (manager: EntityManager) => {
+      await this.appEnvironmentUtilService.assertOwnedByOrganization(organizationId, { appId }, manager);
       const conditions = { appId };
       if (currentEnvironmentId) {
         const env = await this.appEnvironmentUtilService.get(organizationId, currentEnvironmentId, false, manager);
@@ -207,8 +246,9 @@ export class AppEnvironmentService implements IAppEnvironmentService {
         }
       }
 
-      return await manager.find(AppVersion, {
+      const appVersions = await manager.find(AppVersion, {
         where: { ...conditions },
+        relations: ['branch'],
         order: {
           createdAt: 'DESC',
         },
@@ -221,12 +261,24 @@ export class AppEnvironmentService implements IAppEnvironmentService {
           'currentEnvironmentId',
           'parentVersionId',
           'promotedFrom',
+          'versionType',
+          'branchId',
           'createdAt',
           'updatedAt',
           'publishedAt',
           'releasedAt',
+          'isSynced',
         ],
       });
+
+      // For branch-type versions, replace the UUID name with the human-readable branch name
+      for (const version of appVersions) {
+        if (version.versionType === AppVersionType.BRANCH && version.branch?.name) {
+          version.displayName = version.branch.name;
+        }
+      }
+
+      return appVersions;
     });
   }
 

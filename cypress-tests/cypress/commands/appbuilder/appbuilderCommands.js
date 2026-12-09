@@ -19,8 +19,14 @@ Cypress.Commands.add(
     widgetName2 = widgetName,
     canvas = null // null = auto-detect: #real-canvas, or ModuleContainer's sub-canvas if in module editor
   ) => {
-    // Open widget panel and search
-    cy.get('[data-cy="right-sidebar-components-button"]').click();
+    // Open widget panel and search. The sidebar button TOGGLES the panel and the
+    // panel can stay open after a drop, so only click it when the search box is
+    // not already showing — a blind click would close it.
+    cy.get("body").then(($body) => {
+      if (!$body.find(`${commonSelectors.searchField}:visible`).length) {
+        cy.get('[data-cy="right-sidebar-components-button"]').click();
+      }
+    });
     cy.get(commonSelectors.searchField)
       .should("be.visible")
       .first()
@@ -52,6 +58,9 @@ Cypress.Commands.add(
       // renderer's intercept state; without this the first drag goes cold and
       // the plugin's retry loop can overrun the 15s task timeout. Priming here
       // lands the drag on the first attempt.
+      cy.wait(1000);
+      cy.realDragInit();
+      cy.wait(1000);
       cy.realDragRewarm();
       cy.realDragAndDrop(sourceSelector, resolvedCanvas, {
         targetX: positionX,

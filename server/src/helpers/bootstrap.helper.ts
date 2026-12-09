@@ -11,6 +11,7 @@ import { ILicenseUtilService } from '@modules/licensing/interfaces/IUtilService'
 import { getTooljetEdition } from '@helpers/utils.helper';
 import * as Sentry from '@sentry/nestjs';
 import { DataSource } from 'typeorm';
+import { LoggerService } from '@nestjs/common';
 import { Request, Response, NextFunction } from 'express';
 
 /**
@@ -73,16 +74,38 @@ export async function handleLicensingInit(app: NestExpressApplication, logger: a
 
     logger.log('Validating hostname and subpath...');
     licenseUtilService.validateHostnameSubpath(license.Instance()?.domains);
-
-    const licenseInfo = license.Instance();
     logger.log(`✅ License validation completed`);
-    logger.log(`License valid: ${licenseInfo.isValid}`);
-    logger.log(`License terms: ${JSON.stringify(licenseInfo.terms)}`);
-
-    console.log(`License valid : ${licenseInfo.isValid} License Terms : ${JSON.stringify(licenseInfo.terms)} 🚀`);
   } catch (error) {
     logger.error('❌ Failed to initialize licensing:', error);
     throw error;
+  }
+}
+
+/**
+ * Re-points sample data sources when their connection settings changed since the last start.
+ * Non-fatal. If the restricted role can't be set up, sample SQL is disabled; `npm run db:sample:reset` forces a sync.
+ */
+export async function handleSampleDataSourceSync(app: NestExpressApplication, logger: LoggerService) {
+  try {
+    const importPath = await getImportPath(false, getTooljetEdition() as TOOLJET_EDITIONS);
+    const { SampleDataSourceService } = await import(`${importPath}/data-sources/services/sample-ds.service`);
+    const updated = await app.get(SampleDataSourceService).syncSampleDataSources();
+    logger.log(updated ? '✅ Sample data sources updated' : '✅ Sample data sources up to date');
+  } catch (error) {
+    logger.error('Failed to sync sample data source credentials:', error);
+  }
+}
+
+export async function warnIfDatabaseSuperuser(app: NestExpressApplication, logger: LoggerService) {
+  try {
+    const [{ is_superuser }] = await app
+      .get(DataSource)
+      .query("SELECT current_setting('is_superuser') AS is_superuser");
+    if (is_superuser === 'on') {
+      logger.warn('Application database user has superuser rights; a least-privilege user is recommended');
+    }
+  } catch (error) {
+    logger.error('Could not check application database user privileges:', error);
   }
 }
 
@@ -120,6 +143,42 @@ export async function initializeOtel(app: NestExpressApplication, logger: any) {
   } catch (error) {
     logger.error('❌ Failed to initialize OpenTelemetry:', error);
     // Don't throw - observability should never break the app
+  }
+}
+
+export async function initializeEnvConfigRegistry(app: NestExpressApplication, logger?: any) {
+  if (!logger) {
+    logger = createLogger('EnvConfigRegistry');
+  }
+  try {
+    const tooljetEdition = getTooljetEdition() as TOOLJET_EDITIONS;
+
+    if (tooljetEdition !== TOOLJET_EDITIONS.EE) {
+      logger.log('Skipping environment config registry initialization for non-EE edition');
+      return;
+    }
+
+    logger.log('Initializing environment config registry...');
+    const importPath = await getImportPath(false, tooljetEdition);
+    const { OrganizationEnvUtilService } = await import(`${importPath}/organization-env/util.service`);
+
+    const orgEnvUtilService = app.get(OrganizationEnvUtilService, { strict: false });
+    await orgEnvUtilService.initialize();
+    logger.log('✅ Environment config registry initialized successfully');
+
+    try {
+      const { LoginConfigsService } = await import(`${importPath}/login-configs/service`);
+      const loginConfigsService = app.get(LoginConfigsService, { strict: false });
+      await loginConfigsService.autoEnableEnvConfigs();
+      logger.log('✅ Auto-enabled env-managed SSO providers where eligible');
+    } catch (error) {
+      // Never let an auto-enable failure block app startup — env-config staying off just
+      // means an admin toggles it manually, same as before this existed.
+      logger.error('❌ Failed to auto-enable env-managed SSO providers:', error);
+    }
+  } catch (error) {
+    logger.error('❌ Failed to initialize environment config registry:', error);
+    throw error;
   }
 }
 
@@ -211,6 +270,7 @@ type CorsOriginsCache = { getOriginsSet(): Promise<Set<string> | null> };
 
 function tryGetCacheService(app: NestExpressApplication): CorsOriginsCache | null {
   try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { CustomDomainCacheService } = require('@modules/custom-domains/cache.service');
     return app.get(CustomDomainCacheService, { strict: false }) ?? null;
   } catch {
@@ -303,7 +363,8 @@ export function setupCsrfOriginCheck(app: NestExpressApplication, configService:
     if (
       isMcpOAuthEnabled(configService.get('TOOLJET_EDITION'), configService.get('MCP_OAUTH_ENABLED')) &&
       isPublicOAuthProtocolPath(req.path, configService.get('SUB_PATH'))
-    ) return next();
+    )
+      return next();
     if (exemptPrefixes.some((p) => req.path === p || req.path.startsWith(p))) return next();
 
     let origin = req.headers.origin as string | undefined;
@@ -375,7 +436,8 @@ export function setSecurityHeaders(app: NestExpressApplication, configService: C
       if (
         !isMcpOAuthEnabled(configService.get('TOOLJET_EDITION'), configService.get('MCP_OAUTH_ENABLED')) ||
         !isPublicOAuthProtocolPath(req.path, configService.get('SUB_PATH'))
-      ) return next();
+      )
+        return next();
       res.setHeader('Access-Control-Allow-Origin', '*');
       if (req.method === 'OPTIONS') {
         res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -608,6 +670,25 @@ export function logStartupInfo(configService: ConfigService, logger: any) {
   );
   logger.log(`Metrics Enabled: ${configService.get('ENABLE_METRICS') === 'true'}`);
   logger.log('='.repeat(60));
+}
+
+// Inside the Kubernetes default 30s grace period, so we exit before the kubelet's SIGKILL.
+export const SHUTDOWN_TIMEOUT_MS = 20_000;
+
+/** Runs `shutdown` once per process, then exits with its code; exits 1 if it outlasts `timeoutMs`. */
+export function onceWithDeadline(
+  shutdown: (signal: string) => Promise<number>,
+  exit: (code: number) => void,
+  timeoutMs = SHUTDOWN_TIMEOUT_MS
+): (signal: string) => void {
+  let started = false;
+  return (signal) => {
+    // tini -g and each npm in the start chain all deliver the same SIGTERM.
+    if (started) return;
+    started = true;
+    setTimeout(() => exit(1), timeoutMs).unref();
+    shutdown(signal).then(exit, () => exit(1));
+  };
 }
 
 /**

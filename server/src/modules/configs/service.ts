@@ -3,11 +3,36 @@ import { InstanceSettingsUtilService } from '@modules/instance-settings/util.ser
 import { Injectable } from '@nestjs/common';
 import { IConfigService } from './interfaces/IService';
 import { getMcpOAuthPublicConfig } from './mcp-oauth-public-config';
+import { InMemoryCacheService } from '@modules/inMemoryCache/in-memory-cache.service';
+import { isServerManagedMigrationMode } from '../../migration-helpers/migration-mode';
+
+// Instance-wide (not per-user/per-org) settings + env vars. Concurrent calls (the bootstrap burst on
+// page load) share one lookup, which is dropped as soon as it settles: a setting saved through the API,
+// edited in the database or saved on another server shows up on the very next request. The TTL only
+// bounds a lookup that never settles.
+const PUBLIC_CONFIG_CACHE_TTL_MS = 30_000;
+const PUBLIC_CONFIG_CACHE_KEY = 'public_config';
 
 @Injectable()
 export class ConfigService implements IConfigService {
-  constructor(protected instanceSettingsUtilService: InstanceSettingsUtilService) {}
+  constructor(
+    protected instanceSettingsUtilService: InstanceSettingsUtilService,
+    protected readonly inMemoryCacheService: InMemoryCacheService
+  ) {}
   async public_config() {
+    const cached = this.inMemoryCacheService.get(PUBLIC_CONFIG_CACHE_KEY);
+    if (cached) return cached;
+
+    const configPromise = this.computePublicConfig();
+    this.inMemoryCacheService.set(PUBLIC_CONFIG_CACHE_KEY, configPromise, PUBLIC_CONFIG_CACHE_TTL_MS);
+    configPromise.then(
+      () => this.inMemoryCacheService.delete(PUBLIC_CONFIG_CACHE_KEY),
+      () => this.inMemoryCacheService.delete(PUBLIC_CONFIG_CACHE_KEY)
+    );
+    return configPromise;
+  }
+
+  private async computePublicConfig() {
     const whitelistedConfigVars = process.env.ALLOWED_CLIENT_CONFIG_VARS
       ? this.fetchAllowedConfigFromEnv()
       : this.fetchDefaultConfig();
@@ -32,6 +57,9 @@ export class ConfigService implements IConfigService {
       publicConfigVars.ENABLE_MARKETPLACE_DEV_MODE = process.env.ENABLE_MARKETPLACE_DEV_MODE || 'false';
     }
 
+    // Blocking mode migrates before boot, so the migration banner never needs to ask.
+    publicConfigVars.MIGRATION_ASYNC = String(isServerManagedMigrationMode());
+
     return { ...publicConfigVars, ...getMcpOAuthPublicConfig(process.env) };
   }
 
@@ -54,6 +82,7 @@ export class ConfigService implements IConfigService {
       'SSO_HUBSPOT_FORM_ID',
       'ENABLE_OTEL_FRONTEND',
       'OTEL_FRONTEND_FLUSH_INTERVAL_SECONDS',
+      'TOOLJET_DB_DISABLE_BUILDER_EDIT',
     ];
   }
 

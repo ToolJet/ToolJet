@@ -11,43 +11,58 @@ import {
 } from '../dto';
 import { UserPermissions } from '@modules/ability/types';
 import { QueryResult } from '@tooljet/plugins/dist/packages/common/lib';
+import { FeatureAbility } from '../ability';
 
 export interface IDataSourcesController {
-  fetchGlobalDataSources(user: User, userPermissions: UserPermissions): Promise<{ data_sources: object[] }>;
+  fetchGlobalDataSources(
+    user: User,
+    userPermissions: UserPermissions,
+    branchId?: string
+  ): Promise<{ data_sources: object[] }>;
 
   fetchGlobalDataSourcesForVersion(
     user: User,
     appVersionId: string,
     environmentId: string,
-    userPermissions: UserPermissions
+    userPermissions: UserPermissions,
+    branchId?: string
   ): Promise<{ data_sources: object[] }>;
 
-  createGlobalDataSources(user: User, createDataSourceDto: CreateDataSourceDto): Promise<any>;
+  createGlobalDataSources(user: User, createDataSourceDto: CreateDataSourceDto, branchId?: string): Promise<any>;
 
   update(
     user: User,
     dataSourceId: string,
     environmentId: string,
-    updateDataSourceDto: UpdateDataSourceDto
+    updateDataSourceDto: UpdateDataSourceDto,
+    branchId?: string
   ): Promise<void>;
 
-  delete(user: User, dataSourceId: string): Promise<void>;
+  delete(user: User, dataSourceId: string, branchId?: string): Promise<void>;
 
   changeScope(user: User, dataSourceId: string): Promise<void>;
 
   getDataSourceByEnvironment(user: User, dataSourceId: string, environmentId: string): Promise<any>;
 
-  testConnection(user: User, testDataSourceDto: TestDataSourceDto): Promise<object>;
+  testConnection(
+    user: User,
+    dataSourceId: string,
+    testDataSourceDto: TestDataSourceDto,
+    dataSource: DataSourceEntity,
+    userPermissions: UserPermissions,
+    branchId?: string
+  ): Promise<object>;
 
   testConnectionSampleDb(user: User, testDataSourceDto: TestSampleDataSourceDto): Promise<object>;
 
-  getAuthUrl(getDataSourceOauthUrlDto: GetDataSourceOauthUrlDto): Promise<{ url: string }>;
+  getAuthUrl(user: User, getDataSourceOauthUrlDto: GetDataSourceOauthUrlDto): Promise<{ url: string }>;
 
   authorizeOauth2(
     user: User,
     id: string,
     environmentId: string,
-    authorizeDataSourceOauthDto: AuthorizeDataSourceOauthDto
+    authorizeDataSourceOauthDto: AuthorizeDataSourceOauthDto,
+    ability: FeatureAbility
   ): Promise<void>;
 
   validateOptions(
@@ -60,6 +75,7 @@ export interface IDataSourcesController {
   invokeDataSourceMethod(
     user: User,
     invokeDto: InvokeDataSourceMethodDto,
-    dataSource: DataSourceEntity
+    dataSource: DataSourceEntity,
+    branchId?: string
   ): Promise<QueryResult>;
 }

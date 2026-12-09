@@ -23,14 +23,16 @@ export class TemplateAppsController {
     @Body('identifier') identifier,
     @Body('appName') appName,
     @Body('dependentPlugins') dependentPlugins,
-    @Body('shouldAutoImportPlugin') shouldAutoImportPlugin
+    @Body('shouldAutoImportPlugin') shouldAutoImportPlugin,
+    @Body('branchId') branchId?: string
   ) {
     const newApp = await this.templatesService.perform(
       user,
       identifier,
       appName,
       dependentPlugins,
-      shouldAutoImportPlugin
+      shouldAutoImportPlugin,
+      branchId
     );
 
     return newApp;
@@ -43,6 +45,7 @@ export class TemplateAppsController {
     return await this.templatesService.createSampleApp(user);
   }
 
+  // Unused: onboarding no longer creates a sample app. Kept until the removal is confirmed.
   @InitFeature(FEATURE_KEY.CREATE_SAMPLE_ONBOARD_APP)
   @Get('sample-onboard-app')
   @UseGuards(JwtAuthGuard, FeatureAbilityGuard)

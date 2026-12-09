@@ -1,11 +1,12 @@
-import { AbilityBuilder, Ability } from '@casl/ability';
+/** @group platform */
+import { Ability } from '@casl/ability';
 import { defineAppAbility } from 'src/modules/apps/ability/app.ability';
 import { App } from 'src/entities/app.entity';
 import { FEATURE_KEY, APP_TYPES } from 'src/modules/apps/constants';
 import { MODULES } from 'src/modules/app/constants/modules';
 import { UserAllPermissions } from 'src/modules/app/types';
-import { plainToClass } from 'class-transformer';
 import { ForbiddenException } from '@nestjs/common';
+import { buildPermissions, makeAbilityBuilder } from 'test-helper';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -14,35 +15,18 @@ import { ForbiddenException } from '@nestjs/common';
 type FeatureAbility = Ability<[FEATURE_KEY, typeof App | 'all']>;
 
 function buildAbility(permissions: Partial<UserAllPermissions>, appId?: string): FeatureAbility {
-  const { can, build } = new AbilityBuilder<FeatureAbility>(Ability as any);
+  const { can, build } = makeAbilityBuilder<FeatureAbility>();
   defineAppAbility(can as any, permissions as UserAllPermissions, appId);
   return build();
 }
 
 function makeModulePermissions(override: Partial<UserAllPermissions> = {}): UserAllPermissions {
-  return {
-    superAdmin: false,
-    isAdmin: false,
+  return buildPermissions({
     isBuilder: true,
-    isEndUser: false,
     user: { id: 'user-1' } as any,
     resource: [{ resourceType: MODULES.MODULES }],
     userPermission: {
-      appCreate: false,
-      appDelete: false,
-      appRelease: false,
-      appPromote: false,
-      workflowCreate: false,
-      workflowDelete: false,
-      dataSourceCreate: false,
-      dataSourceDelete: false,
-      folderCRUD: false,
-      orgConstantCRUD: false,
-      orgVariableCRUD: false,
-      isAdmin: false,
       isBuilder: true,
-      isEndUser: false,
-      isSuperAdmin: false,
       [MODULES.APP]: {
         editableAppsId: [],
         isAllEditable: false,
@@ -54,11 +38,10 @@ function makeModulePermissions(override: Partial<UserAllPermissions> = {}): User
       [MODULES.MODULES]: undefined,
     } as any,
     ...override,
-  };
+  });
 }
 
 const MODULE_APP_ID = 'module-app-uuid-1';
-const OTHER_MODULE_APP_ID = 'module-app-uuid-2';
 
 // ---------------------------------------------------------------------------
 // Tests — defineAppAbility (module resource type)
@@ -92,6 +75,10 @@ describe('defineAppAbility — MODULES.MODULES resource', () => {
     it('can(VALIDATE_PRIVATE_APP_ACCESS, App, appId) = true', () => {
       expect(ability.can(FEATURE_KEY.VALIDATE_PRIVATE_APP_ACCESS, App, MODULE_APP_ID)).toBe(true);
     });
+
+    it('can(RELEASE, App, appId) = true — module editor can release', () => {
+      expect(ability.can(FEATURE_KEY.RELEASE, App, MODULE_APP_ID)).toBe(true);
+    });
   });
 
   describe('Case 2: viewable-only (viewableAppsId includes appId, not in editable)', () => {
@@ -120,6 +107,10 @@ describe('defineAppAbility — MODULES.MODULES resource', () => {
 
     it('can(VALIDATE_PRIVATE_APP_ACCESS, App, appId) = true', () => {
       expect(ability.can(FEATURE_KEY.VALIDATE_PRIVATE_APP_ACCESS, App, MODULE_APP_ID)).toBe(true);
+    });
+
+    it('can(RELEASE, App, appId) = false — Build-with cannot release', () => {
+      expect(ability.can(FEATURE_KEY.RELEASE, App, MODULE_APP_ID)).toBe(false);
     });
   });
 
@@ -270,7 +261,8 @@ describe('defineAppAbility — MODULES.MODULES resource', () => {
           workflowDelete: false,
           dataSourceCreate: false,
           dataSourceDelete: false,
-          folderCRUD: false,
+          folderCreate: false,
+          folderDelete: false,
           orgConstantCRUD: false,
           orgVariableCRUD: false,
           isAdmin: false,
@@ -338,9 +330,13 @@ function makeApp(type: APP_TYPES, id = MODULE_APP_ID, orgId = 'org-1') {
 // Minimal mock service (bypass constructor DI)
 function makeService() {
   const svc = Object.create(AppsService.prototype) as AppsService;
-  // Stub versionRepository and appsUtilService to avoid real DB calls
+  // Stub versionRepository and appsUtilService to avoid real DB calls.
+  // overlayAppMetadata mutates `app` in place with branch-scoped metadata in the real
+  // implementation; a no-op is correct here since these cases don't assert on it.
   (svc as any).versionRepository = {};
-  (svc as any).appsUtilService = {};
+  (svc as any).appsUtilService = { overlayAppMetadata: jest.fn().mockResolvedValue(undefined) };
+  // folder-edit fallback hits the DB; these tests cover app-level ability only
+  (svc as any).checkFolderEditPermission = jest.fn().mockResolvedValue(false);
   return svc;
 }
 
@@ -404,7 +400,9 @@ describe('AppsService.validatePrivateAppAccess — module canEdit behavior', () 
         findByName: jest.fn().mockResolvedValue(fakeVersion),
       };
       (service as any).appsUtilService = {
+        overlayAppMetadata: jest.fn().mockResolvedValue(undefined),
         validateVersionEnvironment: jest.fn().mockResolvedValue(fakeEnv),
+        overlayAppMetadata: jest.fn().mockResolvedValue(undefined),
       };
 
       const dto = { accessType: 'view', versionName: 'v1', environmentName: 'development' };

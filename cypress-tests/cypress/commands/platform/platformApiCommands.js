@@ -5,13 +5,17 @@ const licenseKeys = {
   expired: Cypress.env("expiredLicenseKey"),
 };
 
+/**
+ * @tjBlock  shared
+ * @tjUsage  cy.apiLogin()
+ */
 Cypress.Commands.add(
   "apiLogin",
   (
     userEmail = "dev@tooljet.io",
     userPassword = "password",
     workspaceId = "",
-    redirection = "/"
+    redirection = "/",
   ) => {
     cy.request({
       url: `${Cypress.env("server_host")}/api/authenticate/${workspaceId}`,
@@ -32,9 +36,13 @@ Cypress.Commands.add(
           message: `: Success`,
         });
       });
-  }
+  },
 );
 
+/**
+ * @tjBlock  shared
+ * @tjUsage  cy.apiLogout()
+ */
 Cypress.Commands.add("apiLogout", (cachedHeader = false) => {
   cy.getAuthHeaders(cachedHeader).then((headers) => {
     cy.request(
@@ -43,13 +51,18 @@ Cypress.Commands.add("apiLogout", (cachedHeader = false) => {
         url: `${Cypress.env("server_host")}/api/session/logout`,
         headers: headers,
       },
-      { log: false }
+      { log: false },
     ).then((response) => {
       expect(response.status).to.equal(200);
     });
   });
 });
 
+/**
+ * @tjType   environments.get
+ * @tjBlock  shared
+ * @tjUsage  cy.apiGetEnvironments()
+ */
 Cypress.Commands.add("apiGetEnvironments", () => {
   cy.getAuthHeaders().then((headers) => {
     cy.request({
@@ -63,6 +76,11 @@ Cypress.Commands.add("apiGetEnvironments", () => {
   });
 });
 
+/**
+ * @tjType   workspace.create
+ * @tjBlock  shared
+ * @tjUsage  cy.apiCreateWorkspace(wsName, wsSlug)
+ */
 Cypress.Commands.add(
   "apiCreateWorkspace",
   (workspaceName, workspaceSlug, cacheHeaders = false) => {
@@ -88,9 +106,13 @@ Cypress.Commands.add(
           return response;
         });
     });
-  }
+  },
 );
 
+/**
+ * @tjBlock  shared
+ * @tjUsage  cy.apiUserInvite(name, email)
+ */
 Cypress.Commands.add(
   "apiUserInvite",
   (userName, userEmail, userRole = "end-user", metaData = {}, groups = []) => {
@@ -109,21 +131,28 @@ Cypress.Commands.add(
     };
 
     return cy.getAuthHeaders().then((headers) => {
-    return cy.request(
-        {
-          method: "POST",
-          url: `${Cypress.env("server_host")}/api/organization-users`,
-          headers: headers,
-          body: requestBody,
-        },
-        { log: false }
-      ).then((response) => {
-        expect(response.status).to.equal(201);
-      });
+      return cy
+        .request(
+          {
+            method: "POST",
+            url: `${Cypress.env("server_host")}/api/organization-users`,
+            headers: headers,
+            body: requestBody,
+          },
+          { log: false },
+        )
+        .then((response) => {
+          expect(response.status).to.equal(201);
+        });
     });
-  }
+  },
 );
 
+/**
+ * @tjType   workspaceConstant.create
+ * @tjBlock  shared
+ * @tjUsage  cy.apiCreateWorkspaceConstant(CONSTANT_NAME, DS_BASE_URL, ["Global"], ["development", "staging", "production"])
+ */
 Cypress.Commands.add(
   "apiCreateWorkspaceConstant",
   (constantName, value, types = [], environmentNames = []) => {
@@ -151,9 +180,14 @@ Cypress.Commands.add(
         });
       });
     });
-  }
+  },
 );
 
+/**
+ * @tjType   wsConstant.update
+ * @tjBlock  shared
+ * @tjUsage  cy.apiUpdateWsConstant(data.secretId, "prod-secret", "production")
+ */
 Cypress.Commands.add("apiUpdateWsConstant", (id, updateValue, envName) => {
   cy.apiGetEnvironments().then((environments) => {
     const environment = environments.find((env) => env.name === envName);
@@ -176,6 +210,11 @@ Cypress.Commands.add("apiUpdateWsConstant", (id, updateValue, envName) => {
   });
 });
 
+/**
+ * @tjType   groupId.get
+ * @tjBlock  shared
+ * @tjUsage  cy.apiGetGroupId(data.g1)
+ */
 Cypress.Commands.add("apiGetGroupId", (groupName) => {
   return cy.getAuthHeaders().then((headers) => {
     return cy
@@ -188,7 +227,7 @@ Cypress.Commands.add("apiGetGroupId", (groupName) => {
       .then((response) => {
         expect(response.status).to.equal(200);
         const group = response.body.groupPermissions.find(
-          (g) => g.name === groupName
+          (g) => g.name === groupName,
         );
         if (!group) throw new Error(`Group with name ${groupName} not found`);
         return group.id;
@@ -196,6 +235,11 @@ Cypress.Commands.add("apiGetGroupId", (groupName) => {
   });
 });
 
+/**
+ * @tjType   datasourceIds.get
+ * @tjBlock  shared
+ * @tjUsage  cy.apiGetDatasourceIds([dataSourceName])
+ */
 Cypress.Commands.add("apiGetDatasourceIds", (datasourceNames) => {
   const namesArray = Array.isArray(datasourceNames)
     ? datasourceNames
@@ -216,31 +260,13 @@ Cypress.Commands.add("apiGetDatasourceIds", (datasourceNames) => {
           .map((dsName) => {
             const normalizedSearchName = dsName.toLowerCase().trim();
             const ds = response.body.data_sources.find(
-              (d) => d.name.toLowerCase().trim() === normalizedSearchName
+              (d) => d.name.toLowerCase().trim() === normalizedSearchName,
             );
             return ds?.id;
           })
           .filter(Boolean);
 
         return dsIds;
-      });
-  });
-});
-
-Cypress.Commands.add("apiGetAppIdByName", (appName) => {
-  return cy.getAuthHeaders().then((headers) => {
-    return cy
-      .request({
-        method: "GET",
-        url: `${Cypress.env("server_host")}/api/apps`,
-        headers: headers,
-        log: false,
-      })
-      .then((response) => {
-        expect(response.status).to.equal(200);
-        const app = response.body.apps.find((app) => app.name === appName);
-        expect(app, `App with name "${appName}" not found`).to.exist;
-        return app.id;
       });
   });
 });
@@ -264,6 +290,11 @@ Cypress.Commands.add("apiGetUserDetails", (options = {}) => {
   });
 });
 
+/**
+ * @tjType   userRole.update
+ * @tjBlock  shared
+ * @tjUsage  cy.apiUpdateUserRole(data.email, "builder")
+ */
 Cypress.Commands.add("apiUpdateUserRole", (email, role) => {
   return cy.apiGetUserDetails().then((response) => {
     const userId = response.body.users.find((u) => u.email === email).user_id;
@@ -285,6 +316,11 @@ Cypress.Commands.add("apiUpdateUserRole", (email, role) => {
   });
 });
 
+/**
+ * @tjType   superAdmin.update
+ * @tjBlock  shared
+ * @tjUsage  cy.apiUpdateSuperAdmin(userId1)
+ */
 Cypress.Commands.add("apiUpdateSuperAdmin", (userId, userType = "instance") => {
   if (!userId) {
     throw new Error("userId is required to update user type");
@@ -312,6 +348,11 @@ Cypress.Commands.add("apiUpdateSuperAdmin", (userId, userType = "instance") => {
   });
 });
 
+/**
+ * @tjType   granularPermission.create
+ * @tjBlock  shared
+ * @tjUsage  cy.apiCreateGranularPermission(groupName, `${groupName} perm`, 'folder', TIERS.viewItems, [folder.id], false)
+ */
 Cypress.Commands.add(
   "apiCreateGranularPermission",
   (
@@ -320,7 +361,7 @@ Cypress.Commands.add(
     resourceType = "app",
     permissions = {},
     resourcesToAdd = [],
-    isAll = true
+    isAll = true,
   ) => {
     // Normalize resourcesToAdd to always be an array
     const normalizedResources = Array.isArray(resourcesToAdd)
@@ -329,9 +370,17 @@ Cypress.Commands.add(
 
     const formatResources = (type, resources, isAll) => {
       if (isAll) return [];
-      return type === "datasource"
-        ? resources.map((id) => ({ dataSourceId: id }))
-        : resources.map((id) => ({ appId: id }));
+      else if (type === "datasource") {
+        return resources.map((id) => ({ dataSourceId: id }));
+      } else if (
+        resourceType === "folder" ||
+        resourceType === "workflow_folder" ||
+        resourceType === "module_folder" ||
+        resourceType === "data_source_folder"
+      ) {
+        return resources.map((id) => ({ folderId: id }));
+      }
+      return resources.map((id) => ({ appId: id }));
     };
 
     const buildPermissionObject = (type, perms, formattedResources) => {
@@ -341,6 +390,30 @@ Cypress.Commands.add(
             canUse: perms.canUse ?? true,
             canConfigure: perms.canConfigure ?? false,
           },
+          resourcesToAdd: formattedResources,
+        };
+      }
+
+      if (type === "data_source_folder") {
+        return {
+          canEditFolder: perms.canEditFolder ?? false,
+          canEditApps: perms.canEditApps ?? false,
+          canViewApps: perms.canViewApps ?? false,
+          // Defaults true = unrestricted.
+          canRunQuery: perms.canRunQuery ?? true,
+          resourcesToAdd: formattedResources,
+        };
+      }
+
+      if (
+        type === "folder" ||
+        type === "workflow_folder" ||
+        type === "module_folder"
+      ) {
+        return {
+          canEditFolder: perms.canEditFolder ?? true,
+          canEditApps: perms.canEditApps ?? false,
+          canViewApps: perms.canViewApps ?? false,
           resourcesToAdd: formattedResources,
         };
       }
@@ -362,7 +435,7 @@ Cypress.Commands.add(
       type,
       groupId,
       isAll,
-      permObj
+      permObj,
     ) => {
       const baseBody = { name, groupId, isAll };
       if (isEnterprise) {
@@ -380,14 +453,19 @@ Cypress.Commands.add(
     };
 
     const sendRequest = (url, headers, body, resourceType, name) => {
+      // failOnStatusCode:false so a rejection surfaces the server's message instead of Cypress' generic "status code was not 2xx" wall of headers.
       cy.request({
         method: "POST",
         url,
         headers,
         body,
         log: false,
+        failOnStatusCode: false,
       }).then((res) => {
-        expect(res.status).to.equal(201);
+        expect(
+          res.status,
+          `Create ${resourceType} granular permission '${name}' -> ${JSON.stringify(res.body)}`,
+        ).to.equal(201);
       });
     };
 
@@ -396,8 +474,20 @@ Cypress.Commands.add(
         const isEnterprise = Cypress.env("environment") === "Enterprise";
         const typeMap = {
           app: { type: "app", endpoint: "app" },
-          workflow: { type: "workflow", endpoint: "data-source" },
+          module: { type: "module", endpoint: "data-source" },
+          // Workflow resources ride the app granular endpoint (there is no /granular-permissions/workflow route); the DTO's `type` is what the service dispatches on.
+          workflow: { type: "workflow", endpoint: "app" },
           datasource: { type: "data_source", endpoint: "data-source" },
+          folder: { type: "folder", endpoint: "folder" },
+          workflow_folder: {
+            type: "workflow_folder",
+            endpoint: "workflow-folder",
+          },
+          module_folder: { type: "module_folder", endpoint: "module-folder" },
+          data_source_folder: {
+            type: "data_source_folder",
+            endpoint: "data-source-folder",
+          },
         };
         const { type, endpoint } = typeMap[resourceType] || typeMap.app;
         const url = isEnterprise
@@ -409,12 +499,12 @@ Cypress.Commands.add(
             const formattedResources = formatResources(
               "datasource",
               dsIds,
-              false
+              false,
             );
             const permissionObject = buildPermissionObject(
               type,
               permissions,
-              formattedResources
+              formattedResources,
             );
             const body = buildRequestBody(
               isEnterprise,
@@ -422,7 +512,7 @@ Cypress.Commands.add(
               type,
               groupId,
               false,
-              permissionObject
+              permissionObject,
             );
             sendRequest(url, headers, body, resourceType, name);
           });
@@ -430,12 +520,12 @@ Cypress.Commands.add(
           const formattedResources = formatResources(
             resourceType,
             normalizedResources,
-            isAll
+            isAll,
           );
           const permissionObject = buildPermissionObject(
             type,
             permissions,
-            formattedResources
+            formattedResources,
           );
           const body = buildRequestBody(
             isEnterprise,
@@ -443,15 +533,20 @@ Cypress.Commands.add(
             type,
             groupId,
             isAll,
-            permissionObject
+            permissionObject,
           );
           sendRequest(url, headers, body, resourceType, name);
         }
       });
     });
-  }
+  },
 );
 
+/**
+ * @tjType   granularPermission.delete
+ * @tjBlock  shared
+ * @tjUsage  cy.apiDeleteGranularPermission('builder', [R.itemGrantType, R.granularType])
+ */
 Cypress.Commands.add(
   "apiDeleteGranularPermission",
   (groupName, typesToDelete = []) => {
@@ -468,8 +563,8 @@ Cypress.Commands.add(
 
           const permissionsToDelete = typesToDelete.length
             ? granularPermissions.filter((perm) =>
-              typesToDelete.includes(perm.type)
-            )
+                typesToDelete.includes(perm.type),
+              )
             : granularPermissions;
 
           permissionsToDelete.forEach((permission) => {
@@ -477,6 +572,11 @@ Cypress.Commands.add(
               app: "app",
               workflow: "app",
               data_source: "data-source",
+              folder: "folder",
+              modules:"data-source",
+              workflow_folder: "workflow-folder",
+              module_folder: "module-folder",
+              data_source_folder: "data-source-folder",
             };
             const endpoint = typeEndpointMap[permission.type] || "app";
 
@@ -488,16 +588,21 @@ Cypress.Commands.add(
             }).then((deleteResponse) => {
               expect(deleteResponse.status).to.equal(200);
               cy.log(
-                `Deleted ${permission.type} granular permission: ${permission.name}`
+                `Deleted ${permission.type} granular permission: ${permission.name}`,
               );
             });
           });
         });
       });
     });
-  }
+  },
 );
 
+/**
+ * @tjType   allApps.delete
+ * @tjBlock  shared
+ * @tjUsage  cy.apiDeleteAllApps()
+ */
 Cypress.Commands.add("apiDeleteAllApps", () => {
   cy.getAuthHeaders().then((headers) => {
     cy.request({
@@ -521,6 +626,8 @@ Cypress.Commands.add("apiDeleteAllApps", () => {
 /**
  * @tjCmd   api · delete every workflow in the workspace via the REST API, mirroring apiDeleteAllApps
  * @tjUsage cy.apiDeleteAllWorkflows()
+ * @tjType   allWorkflows.delete
+ * @tjBlock  shared
  */
 Cypress.Commands.add("apiDeleteAllWorkflows", () => {
   cy.getAuthHeaders().then((headers) => {
@@ -542,6 +649,11 @@ Cypress.Commands.add("apiDeleteAllWorkflows", () => {
   });
 });
 
+/**
+ * @tjType   ssoConfig.update
+ * @tjBlock  shared
+ * @tjUsage  cy.apiUpdateSSOConfig(config)
+ */
 Cypress.Commands.add(
   "apiUpdateSSOConfig",
   (ssoConfig, level = "workspace", cachedHeaders = false) => {
@@ -563,14 +675,19 @@ Cypress.Commands.add(
         cy.log("SSO configuration updated successfully.");
       });
     });
-  }
+  },
 );
 
+/**
+ * @tjType   ssoConfigId.get
+ * @tjBlock  shared
+ * @tjUsage  cy.getSsoConfigId("openid")
+ */
 Cypress.Commands.add(
   "getSsoConfigId",
   (ssoType, workspaceSlug = "my-workspace") => {
     cy.request(
-      `${Cypress.env("server_host")}/api/login-configs/${workspaceSlug}/public`
+      `${Cypress.env("server_host")}/api/login-configs/${workspaceSlug}/public`,
     ).then((response) => {
       const configSection = response.body.sso_configs[ssoType];
       return (
@@ -579,9 +696,8 @@ Cypress.Commands.add(
         null
       );
     });
-  }
+  },
 );
-
 
 Cypress.Commands.add(
   "getOktaAuthorizationCode",
@@ -632,9 +748,8 @@ Cypress.Commands.add(
         Cypress.log({ message: "Authorization code obtained" });
         return code;
       });
-  }
+  },
 );
-
 
 Cypress.Commands.add(
   "exchangeCodeForTokens",
@@ -657,10 +772,13 @@ Cypress.Commands.add(
         Cypress.log({ message: "Tokens obtained successfully" });
         return tokenResp.body;
       });
-  }
+  },
 );
 
-
+/**
+ * @tjBlock  shared
+ * @tjUsage  cy.oidcLogin(params)
+ */
 Cypress.Commands.add(
   "oidcLogin",
   ({
@@ -736,9 +854,14 @@ Cypress.Commands.add(
         });
       });
     });
-  }
+  },
 );
 
+/**
+ * @tjType   profile.update
+ * @tjBlock  shared
+ * @tjUsage  cy.apiUpdateProfile({ firstName: "The", lastName: "Developer" })
+ */
 Cypress.Commands.add("apiUpdateProfile", ({ firstName, lastName }) => {
   cy.getCookie("tj_auth_token").then((cookie) => {
     cy.request({
@@ -764,6 +887,11 @@ Cypress.Commands.add("apiUpdateProfile", ({ firstName, lastName }) => {
   });
 });
 
+/**
+ * @tjType   allowSignUp.update
+ * @tjBlock  shared
+ * @tjUsage  cy.apiUpdateAllowSignUp(true, "organization")
+ */
 Cypress.Commands.add(
   "apiUpdateAllowSignUp",
   (state, scope = "instance", returnCached = false) => {
@@ -775,8 +903,13 @@ Cypress.Commands.add(
         body: { enableSignUp: state },
       });
     });
-  }
+  },
 );
+/**
+ * @tjType   autoSso.update
+ * @tjBlock  shared
+ * @tjUsage  cy.apiUpdateAutoSSO(false, "organization")
+ */
 Cypress.Commands.add(
   "apiUpdateAutoSSO",
   (state, scope = "instance", returnCached = false) => {
@@ -788,9 +921,13 @@ Cypress.Commands.add(
         body: { automaticSsoLogin: state },
       });
     });
-  }
+  },
 );
 
+/**
+ * @tjBlock  shared
+ * @tjUsage  cy.apiFullUserOnboarding('QA', userEmail, 'builder', 'password', wsName)
+ */
 Cypress.Commands.add(
   "apiFullUserOnboarding",
   (
@@ -800,7 +937,7 @@ Cypress.Commands.add(
     userPassword = "password",
     workspaceName = "My workspace",
     metaData = {},
-    groups = []
+    groups = [],
   ) => {
     let invitationToken, organizationToken;
 
@@ -808,33 +945,45 @@ Cypress.Commands.add(
       const groupArray = Array.isArray(groups) ? groups : [groups];
       const groupIds = [];
 
-      return cy.wrap(groupArray)
+      return cy
+        .wrap(groupArray)
         .each((groupName) => {
-         return cy.apiGetGroupId(groupName).then((id) => {
+          return cy.apiGetGroupId(groupName).then((id) => {
             groupIds.push(id);
           });
         })
         .then(() => {
-          return cy.apiUserInvite(userName, userEmail, userRole, metaData, groupIds).then(()=>{
-            return performOnboarding(userEmail, userPassword, organizationToken);
-          });
+          return cy
+            .apiUserInvite(userName, userEmail, userRole, metaData, groupIds)
+            .then(() => {
+              return performOnboarding(
+                userEmail,
+                userPassword,
+                organizationToken,
+              );
+            });
         });
     } else {
-      return cy.apiUserInvite(userName, userEmail, userRole, metaData, []).then(()=>{
-        return performOnboarding(userEmail, userPassword, organizationToken);
-      })
+      return cy
+        .apiUserInvite(userName, userEmail, userRole, metaData, [])
+        .then(() => {
+          return performOnboarding(userEmail, userPassword, organizationToken);
+        });
     }
 
     function performOnboarding(email, password, orgToken) {
-      return cy.task("dbConnection", {
-        dbconfig: Cypress.env("app_db"),
-        sql: `
-      SELECT ou.invitation_token 
+      return cy
+        .task("dbConnection", {
+          dbconfig: Cypress.env("app_db"),
+          sql: `
+      SELECT ou.invitation_token
       FROM organization_users ou
       JOIN users u ON u.id = ou.user_id
       WHERE u.email='${email}'
+      AND ou.invitation_token IS NOT NULL
+      ORDER BY ou.created_at DESC
       LIMIT 1;`,
-      })
+        })
         .then((resp) => {
           organizationToken = resp.rows[0]?.invitation_token;
           invitationToken = organizationToken;
@@ -878,9 +1027,14 @@ Cypress.Commands.add(
             });
         });
     }
-  }
+  },
 );
 
+/**
+ * @tjType   byGoogle.login
+ * @tjBlock  shared
+ * @tjUsage  cy.apiLoginByGoogle()
+ */
 Cypress.Commands.add(
   "apiLoginByGoogle",
   (defaultid = "/688f4b68-8c3b-41b2-aecb-1c1e9a112de1", state = "") => {
@@ -913,33 +1067,33 @@ Cypress.Commands.add(
         cy.visit(fullUrl);
       });
     });
-  }
+  },
 );
 
+/**
+ * @tjType   folder.create
+ * @tjBlock  shared
+ * @tjUsage  cy.apiCreateFolder(folderName)
+ */
 Cypress.Commands.add(
   "apiCreateFolder",
-  (
-    folderName,
-    folderType = "front-end",
-    workspaceId = Cypress.env("workspaceId")
-  ) => {
-    cy.getAuthHeaders().then((headers) => {
-      cy.request({
-        method: "POST",
-        url: `${Cypress.env("server_host")}/api/folders`,
-        headers: headers,
-        body: {
-          name: folderName,
-          type: folderType,
-        },
-      }).then((response) => {
-        expect(response.status).to.equal(201);
-
-        const folderId = response.body.id || response.body.folderId;
-        Cypress.env("createdFolderId", folderId);
-      });
-    });
-  }
+  (folderName, folderType = "front-end") => {
+    return cy.getAuthHeaders().then((headers) =>
+      cy
+        .request({
+          method: "POST",
+          url: `${Cypress.env("server_host")}/api/folders`,
+          headers,
+          body: { name: folderName, type: folderType },
+        })
+        .then((response) => {
+          expect(response.status).to.equal(201);
+          const folderId = response.body.id || response.body.folderId;
+          Cypress.env("createdFolderId", folderId);
+          return response.body;
+        }),
+    );
+  },
 );
 
 Cypress.Commands.add(
@@ -954,9 +1108,14 @@ Cypress.Commands.add(
         expect(response.status).to.equal(200);
       });
     });
-  }
+  },
 );
 
+/**
+ * @tjType   groupPermission.update
+ * @tjBlock  shared
+ * @tjUsage  cy.apiUpdateGroupPermission('builder', { [R.coarse.create]: false, [R.coarse.delete]: false })
+ */
 Cypress.Commands.add(
   "apiUpdateGroupPermission",
   (groupName, permissionPayload) => {
@@ -976,7 +1135,7 @@ Cypress.Commands.add(
           });
       });
     });
-  }
+  },
 );
 const defaultEnvPermissionBody = {
   name: "Apps",
@@ -994,10 +1153,13 @@ const defaultEnvPermissionBody = {
   resourcesToDelete: [],
 };
 
+/**
+ * @tjType   environmentPermission.update
+ * @tjBlock  shared
+ */
 Cypress.Commands.add(
   "apiUpdateEnvironmentPermission",
   (groupName, bodyOverrides = {}, permissionName = "Apps") => {
-
     const requestBody = {
       ...defaultEnvPermissionBody,
       ...bodyOverrides,
@@ -1007,7 +1169,8 @@ Cypress.Commands.add(
       },
     };
 
-    return cy.apiGetGroupId(groupName)
+    return cy
+      .apiGetGroupId(groupName)
       .then((groupId) => {
         return cy.getAuthHeaders().then((headers) => {
           return cy.request({
@@ -1019,8 +1182,7 @@ Cypress.Commands.add(
       })
       .then((response) => {
         const permission = response.body.find(
-          (gp) => gp.type === "app"
-            && gp.name === permissionName
+          (gp) => gp.type === "app" && gp.name === permissionName,
         );
 
         expect(permission).to.exist;
@@ -1040,10 +1202,14 @@ Cypress.Commands.add(
         expect(response.status).to.eq(200);
         return response.body;
       });
-  }
+  },
 );
 
-
+/**
+ * @tjType   authHeaders.get
+ * @tjBlock  shared
+ * @tjUsage  cy.getAuthHeaders()
+ */
 Cypress.Commands.add("getAuthHeaders", (returnCached = false) => {
   let headers = {};
   if (returnCached) {
@@ -1060,6 +1226,10 @@ Cypress.Commands.add("getAuthHeaders", (returnCached = false) => {
   }
 });
 
+/**
+ * @tjType   userIdByEmail.get
+ * @tjBlock  shared
+ */
 Cypress.Commands.add("getUserIdByEmail", (email, idType = "organization") => {
   return cy.getAuthHeaders().then((headers) => {
     return cy
@@ -1081,6 +1251,10 @@ Cypress.Commands.add("getUserIdByEmail", (email, idType = "organization") => {
   });
 });
 
+/**
+ * @tjBlock  shared
+ * @tjUsage  cy.apiBulkUploadUsers(generateBulkUsersCSV(50, "end-user", "cloudeu"))
+ */
 Cypress.Commands.add(
   "apiBulkUploadUsers",
   (csvContent, fileName = "users_upload.csv") => {
@@ -1101,9 +1275,14 @@ Cypress.Commands.add(
           return response;
         });
     });
-  }
+  },
 );
 
+/**
+ * @tjType   license.update
+ * @tjBlock  shared
+ * @tjUsage  cy.apiUpdateLicense("valid")
+ */
 Cypress.Commands.add("apiUpdateLicense", (keyType = "valid") => {
   const licenseKey = Cypress.env("license_keys")[keyType];
 
@@ -1126,6 +1305,11 @@ Cypress.Commands.add("apiUpdateLicense", (keyType = "valid") => {
   });
 });
 
+/**
+ * @tjType   workspace.archive
+ * @tjBlock  shared
+ * @tjUsage  cy.apiArchiveWorkspace(workspaceId)
+ */
 Cypress.Commands.add("apiArchiveWorkspace", (workspaceId) => {
   if (!workspaceId) {
     throw new Error("Workspace ID is required to archive workspace");
@@ -1149,6 +1333,11 @@ Cypress.Commands.add("apiArchiveWorkspace", (workspaceId) => {
       });
   });
 });
+/**
+ * @tjType   smtp.configure
+ * @tjBlock  shared
+ * @tjUsage  cy.apiConfigureSmtp(smtpConfig)
+ */
 Cypress.Commands.add("apiConfigureSmtp", (smtpBody) => {
   return cy.getAuthHeaders().then((headers) => {
     cy.request({
@@ -1179,6 +1368,11 @@ Cypress.Commands.add("apiConfigureSmtp", (smtpBody) => {
   });
 });
 
+/**
+ * @tjType   workspaceIDs.get
+ * @tjBlock  shared
+ * @tjUsage  cy.apiGetWorkspaceIDs()
+ */
 Cypress.Commands.add(
   "apiGetWorkspaceIDs",
   (parameters = "?status=active", cacheHeaders = false) => {
@@ -1201,15 +1395,21 @@ Cypress.Commands.add(
           return response.body.organizations;
         });
     });
-  }
+  },
 );
 
-Cypress.Commands.add("apiUpdateWhiteLabeling", (whiteLabelConfig) => {
+/**
+ * @tjType   whiteLabeling.update
+ * @tjBlock  shared
+ * @tjUsage  cy.apiUpdateWhiteLabeling(whiteLabelConfig, workspaceId)
+ */
+Cypress.Commands.add("apiUpdateWhiteLabeling", (whiteLabelConfig, organizationId = Cypress.env("workspaceId")) => {
+  const scope = Cypress.env("environment") === "Cloud" ? `/${organizationId}` : "";
   return cy.getAuthHeaders().then((headers) => {
     return cy
       .request({
         method: "PUT",
-        url: `${Cypress.env("server_host")}/api/white-labelling`,
+        url: `${Cypress.env("server_host")}/api/white-labelling${scope}`,
         headers: headers,
         body: whiteLabelConfig,
         log: false,
@@ -1225,6 +1425,11 @@ Cypress.Commands.add("apiUpdateWhiteLabeling", (whiteLabelConfig) => {
   });
 });
 
+/**
+ * @tjType   allWorkspaces.delete
+ * @tjBlock  shared
+ * @tjUsage  cy.apiDeleteAllWorkspaces()
+ */
 Cypress.Commands.add("apiDeleteAllWorkspaces", () => {
   cy.apiGetWorkspaceIDs().then((ids) => {
     ids.forEach((org) => {
@@ -1239,32 +1444,46 @@ Cypress.Commands.add("apiDeleteAllWorkspaces", () => {
 });
 
 Cypress.Commands.add("apiGetDefaultWorkspace", () => {
-  return cy.apiGetWorkspaceIDs().then(workspaces => {
-    const defaultWorkspace = workspaces.find(ws => ws.is_default);
+  return cy.apiGetWorkspaceIDs().then((workspaces) => {
+    const defaultWorkspace = workspaces.find((ws) => ws.is_default);
     if (!defaultWorkspace) {
-      throw new Error('No default workspace found');
+      throw new Error("No default workspace found");
     }
     return defaultWorkspace;
   });
 });
 
+/**
+ * @tjType   llmKey.update
+ * @tjBlock  shared
+ * @tjUsage  cy.apiUpdateLLMKey(`sk-ant-${Date.now()}`, "byok", false, { workspaceId, provider: "anthropic" })
+ */
 Cypress.Commands.add(
   "apiUpdateLLMKey",
-  (apikey = "", licenseType = "selfhostai", useEnvironmentConfig = false) => {
+  (
+    apikey = "",
+    licenseType = "selfhostai",
+    useEnvironmentConfig = false,
+    { workspaceId, provider, expectedStatus = 200 } = {},
+  ) => {
     return cy.getAuthHeaders().then((headers) => {
       return cy
         .request({
           method: "PATCH",
           url: `${Cypress.env("server_host")}/api/ai/update-key`,
-          headers: headers,
+          headers: workspaceId
+            ? { ...headers, "Tj-Workspace-Id": workspaceId }
+            : headers,
           body: {
             apikey: apikey,
             licenseType: licenseType,
             useEnvironmentConfig: useEnvironmentConfig,
+            ...(provider && { provider }),
           },
+          failOnStatusCode: expectedStatus === 200,
         })
         .then((response) => {
-          expect(response.status).to.equal(200);
+          expect(response.status).to.equal(expectedStatus);
           Cypress.log({
             name: "apiUpdateKey",
             displayName: `AI KEY UPDATED : ${licenseType}`,
@@ -1272,5 +1491,428 @@ Cypress.Commands.add(
           return response.body;
         });
     });
-  }
+  },
 );
+
+/**
+ * @tjType   allModules.delete
+ * @tjBlock  shared
+ * @tjUsage  cy.apiDeleteAllModules()
+ */
+Cypress.Commands.add("apiDeleteAllModules", () => {
+  cy.getAuthHeaders().then((headers) => {
+    cy.request({
+      method: "GET",
+      url: `${Cypress.env("server_host")}/api/apps?page=1&folder=&searchKey=&type=module`,
+      headers,
+      log: false,
+    }).then((response) => {
+      expect(response.status).to.equal(200);
+      const modules = response.body.apps || [];
+      if (modules.length > 0) {
+        cy.wrap(modules).each((module) => {
+          cy.request({
+            method: "DELETE",
+            url: `${Cypress.env("server_host")}/api/modules/${module.id}`,
+            headers,
+            log: false,
+          }).then((deleteResponse) => {
+            expect(deleteResponse.status).to.equal(200);
+          });
+        });
+      }
+    });
+  });
+});
+
+Cypress.Commands.add("apiCreateModuleFolder", (folderName) => {
+  return cy.getAuthHeaders().then((headers) => {
+    return cy
+      .request({
+        method: "POST",
+        url: `${Cypress.env("server_host")}/api/folders`,
+        headers,
+        body: { name: folderName, type: "module" },
+        log: false,
+      })
+      .then((response) => {
+        expect(response.status).to.equal(201);
+        return response.body;
+      });
+  });
+});
+
+Cypress.Commands.add("apiGetModuleFolderId", (folderName) => {
+  return cy.getAuthHeaders().then((headers) => {
+    return cy
+      .request({
+        method: "GET",
+        url: `${Cypress.env("server_host")}/api/folder-apps?searchKey=&type=module`,
+        headers,
+        log: false,
+      })
+      .then((response) => {
+        expect(response.status).to.equal(200);
+        const folder = response.body.folders.find((f) => f.name === folderName);
+        if (!folder) throw new Error(`Module folder with name ${folderName} not found`);
+        return folder.id;
+      });
+  });
+});
+
+Cypress.Commands.add("apiRenameFolder", (folderId, newName) => {
+  return cy.getAuthHeaders().then((headers) => {
+    return cy
+      .request({
+        method: "PUT",
+        url: `${Cypress.env("server_host")}/api/folders/${folderId}`,
+        headers,
+        body: { name: newName },
+        log: false,
+      })
+      .then((response) => {
+        expect(response.status).to.equal(200);
+        return response.body;
+      });
+  });
+});
+
+Cypress.Commands.add("apiAddModuleToFolder", (moduleId, folderId) => {
+  return cy.getAuthHeaders().then((headers) => {
+    return cy
+      .request({
+        method: "POST",
+        url: `${Cypress.env("server_host")}/api/folder-apps`,
+        headers,
+        body: { app_id: moduleId, folder_id: folderId },
+        log: false,
+      })
+      .then((response) => {
+        expect(response.status).to.equal(201);
+        return response.body;
+      });
+  });
+});
+
+Cypress.Commands.add("apiRemoveModuleFromFolder", (moduleId, folderId) => {
+  return cy.getAuthHeaders().then((headers) => {
+    return cy.request({
+      method: "PUT",
+      url: `${Cypress.env("server_host")}/api/folder-apps/${folderId}`,
+      headers,
+      body: { app_id: moduleId },
+      log: false,
+    });
+  });
+});
+
+const createFolderOfType = (folderName, folderType) =>
+  cy.getAuthHeaders().then((headers) =>
+    cy
+      .request({
+        method: "POST",
+        url: `${Cypress.env("server_host")}/api/folders`,
+        headers,
+        body: { name: folderName, type: folderType },
+      })
+      .then((response) => {
+        expect(response.status, `Create ${folderType} folder '${folderName}'`).to.equal(201);
+        return response.body;
+      }),
+  );
+
+const getFolderIdOfType = (folderName, appType) =>
+  cy.getAuthHeaders().then((headers) =>
+    cy
+      .request({
+        method: "GET",
+        url: `${Cypress.env("server_host")}/api/folder-apps?searchKey=&type=${appType}`,
+        headers,
+        log: false,
+      })
+      .then((response) => {
+        expect(response.status).to.equal(200);
+        const folder = (response.body.folders || []).find((f) => f.name === folderName);
+        if (!folder) throw new Error(`${appType} folder with name ${folderName} not found`);
+        return folder.id;
+      }),
+  );
+
+const addAppIdToFolder = (appId, folderId) =>
+  cy.getAuthHeaders().then((headers) =>
+    cy
+      .request({
+        method: "POST",
+        url: `${Cypress.env("server_host")}/api/folder-apps`,
+        headers,
+        body: { app_id: appId, folder_id: folderId },
+        log: false,
+        failOnStatusCode: false,
+      })
+      .then((response) => {
+        expect(
+          response.status,
+          `Add app ${appId} to folder ${folderId} -> ${JSON.stringify(response.body)}`,
+        ).to.equal(201);
+        return response.body;
+      }),
+  );
+
+const removeAppIdFromFolder = (appId, folderId) =>
+  cy.getAuthHeaders().then((headers) =>
+    cy.request({
+      method: "PUT",
+      url: `${Cypress.env("server_host")}/api/folder-apps/${folderId}`,
+      headers,
+      body: { app_id: appId },
+      log: false,
+    }),
+  );
+
+/**
+ * @tjType   appFolder.create
+ * @tjBlock  shared
+ * @tjUsage  cy.apiCreateAppFolder(folderName)
+ */
+Cypress.Commands.add("apiCreateAppFolder", (folderName) =>
+  createFolderOfType(folderName, "front-end"),
+);
+
+/**
+ * @tjType   appFolderId.get
+ * @tjBlock  shared
+ * @tjUsage  cy.apiGetAppFolderId(`beta ${testId}`)
+ */
+Cypress.Commands.add("apiGetAppFolderId", (folderName) =>
+  getFolderIdOfType(folderName, "front-end"),
+);
+
+// Argument order is (folderId, appId) — the signature this command has always had, kept so existing gitSync callers are unaffected by the move from gitSyncAppCommands.js.
+/**
+ * @tjType   appToFolder.add
+ * @tjBlock  shared
+ * @tjUsage  cy.apiAddAppToFolder(folderId, appId)
+ */
+Cypress.Commands.add("apiAddAppToFolder", (folderId, appId) =>
+  addAppIdToFolder(appId, folderId),
+);
+
+/**
+ * @tjType   app.remove
+ * @tjBlock  shared
+ * @tjUsage  cy.apiRemoveAppFromFolder(appIds.removed, folder.id)
+ */
+Cypress.Commands.add("apiRemoveAppFromFolder", (appId, folderId) =>
+  removeAppIdFromFolder(appId, folderId),
+);
+
+/**
+ * @tjBlock  shared
+ * @tjUsage  cy.apiBulkAddAppsToFolder(dest.id, bulkIds)
+ */
+Cypress.Commands.add("apiBulkAddAppsToFolder", (folderId, appIds = []) =>
+  cy.getAuthHeaders().then((headers) =>
+    cy
+      .request({
+        method: "POST",
+        url: `${Cypress.env("server_host")}/api/folder-apps`,
+        headers,
+        body: { app_ids: appIds, folder_id: folderId },
+        log: false,
+        failOnStatusCode: false,
+      })
+      .then((response) => {
+        expect(
+          response.status,
+          `Bulk add ${appIds.length} apps to folder ${folderId} -> ${JSON.stringify(response.body)}`,
+        ).to.equal(201);
+        return response.body;
+      }),
+  ),
+);
+
+Cypress.Commands.add("apiCreateWorkflowFolder", (folderName) =>
+  createFolderOfType(folderName, "workflow"),
+);
+
+Cypress.Commands.add("apiGetWorkflowFolderId", (folderName) =>
+  getFolderIdOfType(folderName, "workflow"),
+);
+
+Cypress.Commands.add("apiAddWorkflowToFolder", (workflowId, folderId) =>
+  addAppIdToFolder(workflowId, folderId),
+);
+
+Cypress.Commands.add("apiRemoveWorkflowFromFolder", (workflowId, folderId) =>
+  removeAppIdFromFolder(workflowId, folderId),
+);
+
+const dataSourceFolderUrl = (path, branchId) => {
+  const url = `${Cypress.env("server_host")}/api/folder-data-sources${path}`;
+  return branchId
+    ? `${url}${url.includes("?") ? "&" : "?"}branch_id=${branchId}`
+    : url;
+};
+
+/**
+ * @tjType   dataSourceFolder.create
+ * @tjBlock  shared
+ * @tjUsage  cy.apiCreateDataSourceFolder(folderName)
+ */
+Cypress.Commands.add("apiCreateDataSourceFolder", (folderName) => {
+  return cy.apiCreateFolder(folderName, "data_source");
+});
+
+Cypress.Commands.add(
+  "apiGetDataSourceFolders",
+  (searchKey = "", { branchId = null } = {}) => {
+    return cy.getAuthHeaders().then((headers) => {
+      return cy
+        .request({
+          method: "GET",
+          url: dataSourceFolderUrl(
+            `?searchKey=${encodeURIComponent(searchKey)}`,
+            branchId,
+          ),
+          headers,
+          log: false,
+        })
+        .then((response) => {
+          expect(response.status).to.equal(200);
+          return response.body.folders ?? [];
+        });
+    });
+  },
+);
+
+/**
+ * @tjType   dataSourceFolderId.get
+ * @tjBlock  shared
+ * @tjUsage  cy.apiGetDataSourceFolderId(folderName)
+ */
+Cypress.Commands.add("apiGetDataSourceFolderId", (folderName) => {
+  return cy.apiGetDataSourceFolders().then((folders) => {
+    const folder = folders.find((f) => f.name === folderName);
+    if (!folder)
+      throw new Error(`Data source folder with name ${folderName} not found`);
+    return folder.id;
+  });
+});
+
+/**
+ * @tjType   dataSourceIds.get
+ * @tjBlock  shared
+ * @tjUsage  cy.apiGetDataSourceIdsInFolder(alphaFolder.id)
+ */
+Cypress.Commands.add("apiGetDataSourceIdsInFolder", (folderId) => {
+  return cy.apiGetDataSourceFolders().then((folders) => {
+    const folder = folders.find((f) => f.id === folderId);
+    return (folder?.folder_data_sources ?? []).map((m) => m.data_source_id);
+  });
+});
+
+/**
+ * @tjType   dataSourceToFolder.add
+ * @tjBlock  shared
+ * @tjUsage  cy.apiAddDataSourceToFolder(dataSourceId, folderId)
+ */
+Cypress.Commands.add(
+  "apiAddDataSourceToFolder",
+  (dataSourceId, folderId, { branchId = null, failOnStatusCode = false } = {}) => {
+    return cy.getAuthHeaders().then((headers) => {
+      return cy.request({
+        method: "POST",
+        url: dataSourceFolderUrl("", branchId),
+        headers,
+        body: { folder_id: folderId, data_source_id: dataSourceId },
+        failOnStatusCode,
+        log: false,
+      });
+    });
+  },
+);
+
+// Bulk variant — a DIFFERENT request body from the single move.
+Cypress.Commands.add(
+  "apiBulkAddDataSourcesToFolder",
+  (dataSourceIds = [], folderId, { branchId = null, failOnStatusCode = false } = {}) => {
+    return cy.getAuthHeaders().then((headers) => {
+      return cy.request({
+        method: "POST",
+        url: dataSourceFolderUrl("", branchId),
+        headers,
+        body: { folder_id: folderId, data_source_ids: dataSourceIds },
+        failOnStatusCode,
+        log: false,
+      });
+    });
+  },
+);
+
+// PUT, not DELETE — removes one data source from a folder on this branch.
+/**
+ * @tjType   dataSource.remove
+ * @tjBlock  shared
+ * @tjUsage  cy.apiRemoveDataSourceFromFolder(id, folderId)
+ */
+Cypress.Commands.add(
+  "apiRemoveDataSourceFromFolder",
+  (dataSourceId, folderId, { branchId = null, failOnStatusCode = false } = {}) => {
+    return cy.getAuthHeaders().then((headers) => {
+      return cy.request({
+        method: "PUT",
+        url: dataSourceFolderUrl(`/${folderId}`, branchId),
+        headers,
+        body: { data_source_id: dataSourceId },
+        failOnStatusCode,
+        log: false,
+      });
+    });
+  },
+);
+
+/**
+ * @tjType   globalDataSource.create
+ * @tjBlock  shared
+ * @tjUsage  cy.apiCreateGlobalDataSource(dataSourceName)
+ */
+Cypress.Commands.add("apiCreateGlobalDataSource", (dataSourceName) => {
+  cy.apiCreateDataSource(
+    `${Cypress.env("server_host")}/api/data-sources`,
+    dataSourceName,
+    "restapi",
+    [
+      { key: "url", value: "https://example.com" },
+      { key: "auth_type", value: "none" },
+    ],
+  );
+  return cy.then(() => Cypress.env(`${dataSourceName}-dataSource-id`));
+});
+
+/**
+ * @tjType   user.remove
+ * @tjBlock  shared
+ * @tjUsage  cy.apiRemoveUserFromGroup(id, ctx.userEmail)
+ */
+Cypress.Commands.add("apiRemoveUserFromGroup", (groupId, email) => {
+  return cy.getAuthHeaders().then((headers) => {
+    return cy
+      .request({
+        method: "GET",
+        url: `${Cypress.env("server_host")}/api/v2/group-permissions/${groupId}/users`,
+        headers,
+        log: false,
+      })
+      .then((response) => {
+        expect(response.status).to.equal(200);
+        const groupUser = response.body.find((gu) => gu.user?.email === email);
+        if (!groupUser) throw new Error(`User ${email} not found in group ${groupId}`);
+        return cy.request({
+          method: "DELETE",
+          url: `${Cypress.env("server_host")}/api/v2/group-permissions/users/${groupUser.id}`,
+          headers,
+          log: false,
+        });
+      });
+  });
+});

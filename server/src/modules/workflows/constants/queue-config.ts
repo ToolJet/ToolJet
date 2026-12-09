@@ -13,8 +13,8 @@
  * SCHEDULED: Priority 1 - Scheduled workflows run with slightly lower priority
  */
 export const WORKFLOW_PRIORITY = {
-  MANUAL: 0,    // Manual workflow executions from UI
-  WEBHOOK: 0,   // Webhook-triggered workflow executions
+  MANUAL: 0, // Manual workflow executions from UI
+  WEBHOOK: 0, // Webhook-triggered workflow executions
   SCHEDULED: 1, // Scheduled workflow executions
 };
 
@@ -43,7 +43,7 @@ export const WORKFLOW_JOB_RETRY_CONFIG = {
  */
 export const WORKFLOW_QUEUE_RETENTION = {
   removeOnComplete: 100, // Keep last 100 completed jobs
-  removeOnFail: 50,      // Keep last 50 failed jobs
+  removeOnFail: 50, // Keep last 50 failed jobs
 };
 
 /**
@@ -114,3 +114,17 @@ export function mapDbStatusToDisplayState(dbStatus: string | undefined | null): 
   }
   return mapped;
 }
+
+const positiveNumberOr = (raw: string | undefined, fallback: number): number => {
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+};
+
+/**
+ * Webhook rate limit: requests allowed per window (default 100).
+ * Read from process.env on each request, so it follows WEBHOOK_THROTTLE_LIMIT as the process sees it.
+ */
+export const webhookThrottleLimit = (): number => positiveNumberOr(process.env.WEBHOOK_THROTTLE_LIMIT, 100);
+
+/** Webhook rate limit window in milliseconds (default 60000), from WEBHOOK_THROTTLE_TTL. */
+export const webhookThrottleTtl = (): number => positiveNumberOr(process.env.WEBHOOK_THROTTLE_TTL, 60000);

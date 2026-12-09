@@ -1,5 +1,6 @@
 import config from 'config';
 import { authHeader, handleResponse, handleResponseWithoutValidation } from '@/_helpers';
+import { getActiveBranchId, appendBranchParam } from '@/_helpers/active-branch';
 import queryString from 'query-string';
 
 export const appsService = {
@@ -41,7 +42,9 @@ function getAppAuthenticationConfig(slug) {
 
 function getWorkflows(id) {
   const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
-  return fetch(`${config.apiUrl}/apps/${id}/workflows`, requestOptions).then(handleResponse);
+  // Needs the branch param — without it the backend resolves the org default branch and a
+  // workflow that exists only on a feature branch comes back with a null name.
+  return fetch(appendBranchParam(`${config.apiUrl}/apps/${id}/workflows`), requestOptions).then(handleResponse);
 }
 
 function getAppsLimit() {
@@ -59,7 +62,7 @@ function validatePrivateApp(slug, queryParams) {
   const query = queryString.stringify(queryParams);
 
   return fetch(
-    `${config.apiUrl}/apps/validate-private-app-access/${slug}${query ? `?${query}` : ''}`,
+    appendBranchParam(`${config.apiUrl}/apps/validate-private-app-access/${slug}${query ? `?${query}` : ''}`),
     requestOptions
   ).then((response) => handleResponse(response, false, { param: 'version', value: 'versionName' }));
 }
@@ -67,15 +70,21 @@ function validatePrivateApp(slug, queryParams) {
 //use default value for type of apps i.e.'front-end'
 function getAll(page, folder, searchKey, type = 'front-end', context = undefined) {
   const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
+  const branchId = getActiveBranchId();
+  const branchParam = branchId ? `&branch_id=${branchId}` : '';
+  const contextParam = context ? `&context=${context}` : '';
   if (page === 0)
-    return fetch(`${config.apiUrl}/apps?type=${type}${context ? `&context=${context}` : ''}`, requestOptions).then(
-      handleResponse
-    );
+    return fetch(
+      `${config.apiUrl}/apps?all=true&folder=${folder || ''}&type=${type}${
+        searchKey ? `&searchKey=${searchKey}` : ''
+      }${branchParam}${contextParam}`,
+      requestOptions
+    ).then(handleResponse);
   else
     return fetch(
-      `${config.apiUrl}/apps?page=${page}&folder=${folder || ''}&searchKey=${searchKey}&type=${type}${
-        context ? `&context=${context}` : ''
-      }`,
+      `${config.apiUrl}/apps?page=${page}&folder=${
+        folder || ''
+      }&searchKey=${searchKey}&type=${type}${branchParam}${contextParam}`,
       requestOptions
     ).then(handleResponse);
 }
@@ -83,10 +92,14 @@ function getAll(page, folder, searchKey, type = 'front-end', context = undefined
 // get all addable apps
 function getAllAddableApps() {
   const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
-  return fetch(`${config.apiUrl}/apps/addable`, requestOptions).then(handleResponse);
+  const branchId = getActiveBranchId();
+  const branchParam = branchId ? `?branch_id=${branchId}` : '';
+  return fetch(`${config.apiUrl}/apps/addable${branchParam}`, requestOptions).then(handleResponse);
 }
 
 function createApp(body = {}) {
+  const branchId = getActiveBranchId();
+  if (branchId) body.branchId = branchId;
   const requestOptions = {
     method: 'POST',
     headers: authHeader(),
@@ -118,19 +131,20 @@ function cloneApp(id, name) {
     credentials: 'include',
     body: JSON.stringify({ name }),
   };
-  return fetch(`${config.apiUrl}/apps/${id}/clone`, requestOptions).then(handleResponse);
+  return fetch(appendBranchParam(`${config.apiUrl}/apps/${id}/clone`), requestOptions).then(handleResponse);
 }
 
 function exportApp(id, versionId) {
   const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
-  return fetch(`${config.apiUrl}/apps/${id}/export${versionId ? `?versionId=${versionId}` : ''}`, requestOptions).then(
-    handleResponse
-  );
+  return fetch(
+    appendBranchParam(`${config.apiUrl}/apps/${id}/export${versionId ? `?versionId=${versionId}` : ''}`),
+    requestOptions
+  ).then(handleResponse);
 }
 
 function getVersions(id) {
   const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
-  return fetch(`${config.apiUrl}/apps/${id}/versions`, requestOptions).then(handleResponse);
+  return fetch(appendBranchParam(`${config.apiUrl}/apps/${id}/versions`), requestOptions).then(handleResponse);
 }
 
 function importApp(app, name) {
@@ -144,44 +158,54 @@ function importApp(app, name) {
 }
 
 function changeIcon(icon, appId) {
+  const body = { icon };
+  const branchId = getActiveBranchId();
+  if (branchId) body.branch_id = branchId;
   const requestOptions = {
     method: 'PUT',
     headers: authHeader(),
     credentials: 'include',
-    body: JSON.stringify({ icon }),
+    body: JSON.stringify(body),
   };
-  return fetch(`${config.apiUrl}/apps/${appId}/icons`, requestOptions).then(handleResponse);
+  return fetch(appendBranchParam(`${config.apiUrl}/apps/${appId}/icons`), requestOptions).then(handleResponse);
 }
 
 function getApp(id, accessType) {
   const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
-  return fetch(`${config.apiUrl}/apps/${id}${accessType ? `?access_type=${accessType}` : ''}`, requestOptions).then(
-    handleResponse
-  );
+  return fetch(
+    appendBranchParam(`${config.apiUrl}/apps/${id}${accessType ? `?access_type=${accessType}` : ''}`),
+    requestOptions
+  ).then(handleResponse);
 }
 
 function deleteApp(id, appType) {
   const requestOptions = { method: 'DELETE', headers: authHeader(), credentials: 'include' };
-  return fetch(`${config.apiUrl}/${appType === 'module' ? 'modules' : 'apps'}/${id}`, requestOptions).then(
-    handleResponse
-  );
+  return fetch(
+    appendBranchParam(`${config.apiUrl}/${appType === 'module' ? 'modules' : 'apps'}/${id}`),
+    requestOptions
+  ).then(handleResponse);
 }
 
 function getAppByVersion(appId, versionId) {
   const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
-  return fetch(`${config.apiUrl}/v2/apps/${appId}/versions/${versionId}`, requestOptions).then(handleResponse);
+  return fetch(appendBranchParam(`${config.apiUrl}/v2/apps/${appId}/versions/${versionId}`), requestOptions).then(
+    handleResponse
+  );
 }
 
 function saveApp(id, attributes, appType) {
+  const branchId = getActiveBranchId();
+  if (branchId) attributes.branch_id = branchId;
   const requestOptions = {
     method: 'PUT',
     headers: authHeader(),
     credentials: 'include',
     body: JSON.stringify({ app: attributes }),
   };
-  return fetch(`${config.apiUrl}/${appType === 'module' ? 'modules' : 'apps'}/${id}`, requestOptions).then(
-    handleResponse
-  );
+  return fetch(
+    appendBranchParam(`${config.apiUrl}/${appType === 'module' ? 'modules' : 'apps'}/${id}`),
+    requestOptions
+  ).then(handleResponse);
 }
 
 function getAppUsers(id) {
@@ -190,13 +214,16 @@ function getAppUsers(id) {
 }
 
 function setVisibility(appId, visibility) {
+  const body = { app: { is_public: visibility } };
+  const branchId = getActiveBranchId();
+  if (branchId) body.app.branch_id = branchId;
   const requestOptions = {
     method: 'PUT',
     headers: authHeader(),
     credentials: 'include',
-    body: JSON.stringify({ app: { is_public: visibility } }),
+    body: JSON.stringify(body),
   };
-  return fetch(`${config.apiUrl}/apps/${appId}/public`, requestOptions).then(handleResponse);
+  return fetch(appendBranchParam(`${config.apiUrl}/apps/${appId}/public`), requestOptions).then(handleResponse);
 }
 
 function setMaintenance(appId, value) {
@@ -206,17 +233,20 @@ function setMaintenance(appId, value) {
     credentials: 'include',
     body: JSON.stringify({ app: { is_maintenance_on: value } }),
   };
-  return fetch(`${config.apiUrl}/apps/${appId}`, requestOptions).then(handleResponse);
+  return fetch(appendBranchParam(`${config.apiUrl}/apps/${appId}`), requestOptions).then(handleResponse);
 }
 
 function setSlug(appId, slug) {
+  const body = { app: { slug: slug } };
+  const branchId = getActiveBranchId();
+  if (branchId) body.app.branch_id = branchId;
   const requestOptions = {
     method: 'PUT',
     headers: authHeader(),
     credentials: 'include',
-    body: JSON.stringify({ app: { slug: slug } }),
+    body: JSON.stringify(body),
   };
-  return fetch(`${config.apiUrl}/apps/${appId}`, requestOptions).then(handleResponse);
+  return fetch(appendBranchParam(`${config.apiUrl}/apps/${appId}`), requestOptions).then(handleResponse);
 }
 
 function exportResource(body, appType) {
@@ -227,13 +257,15 @@ function exportResource(body, appType) {
     credentials: 'include',
   };
   if (appType === 'module') {
-    return fetch(`${config.apiUrl}/modules/export`, requestOptions).then(handleResponse);
+    return fetch(appendBranchParam(`${config.apiUrl}/modules/export`), requestOptions).then(handleResponse);
   } else {
-    return fetch(`${config.apiUrl}/v2/resources/export`, requestOptions).then(handleResponse);
+    return fetch(appendBranchParam(`${config.apiUrl}/v2/resources/export`), requestOptions).then(handleResponse);
   }
 }
 
 function importResource(body, appType) {
+  const branchId = getActiveBranchId();
+  if (branchId) body.branchId = branchId;
   const requestOptions = {
     method: 'POST',
     headers: authHeader(),
@@ -241,13 +273,15 @@ function importResource(body, appType) {
     body: JSON.stringify(body),
   };
   if (appType === 'module') {
-    return fetch(`${config.apiUrl}/modules/import`, requestOptions).then(handleResponse);
+    return fetch(appendBranchParam(`${config.apiUrl}/modules/import`), requestOptions).then(handleResponse);
   } else {
-    return fetch(`${config.apiUrl}/v2/resources/import`, requestOptions).then(handleResponse);
+    return fetch(appendBranchParam(`${config.apiUrl}/v2/resources/import`), requestOptions).then(handleResponse);
   }
 }
 
 function cloneResource(body, appType) {
+  const branchId = getActiveBranchId();
+  if (branchId) body.branchId = branchId;
   const requestOptions = {
     method: 'POST',
     headers: authHeader(),
@@ -255,15 +289,15 @@ function cloneResource(body, appType) {
     credentials: 'include',
   };
   if (appType === 'module') {
-    return fetch(`${config.apiUrl}/modules/clone`, requestOptions).then(handleResponse);
+    return fetch(appendBranchParam(`${config.apiUrl}/modules/clone`), requestOptions).then(handleResponse);
   } else {
-    return fetch(`${config.apiUrl}/v2/resources/clone`, requestOptions).then(handleResponse);
+    return fetch(appendBranchParam(`${config.apiUrl}/v2/resources/clone`), requestOptions).then(handleResponse);
   }
 }
 
 function getTables(id) {
   const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
-  return fetch(`${config.apiUrl}/apps/${id}/tables`, requestOptions).then(handleResponse);
+  return fetch(appendBranchParam(`${config.apiUrl}/apps/${id}/tables`), requestOptions).then(handleResponse);
 }
 
 function getWorkflowLimit(type) {

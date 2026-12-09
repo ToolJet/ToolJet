@@ -2,7 +2,12 @@ import { fake } from "Fixtures/fake";
 
 import { commonSelectors } from "Selectors/common";
 import { commonEeSelectors } from "Selectors/platform/eeCommon";
-import { groupsSelector } from "Selectors/platform/manageGroups";
+import { groupsSelector, groupAdminSelector } from "Selectors/platform/manageGroups";
+import { groupAdminText } from "Texts/platform/manageGroups";
+import {
+  verifyGroupAdminTabOrder,
+  verifyGroupAdminEmptyState,
+} from "Support/utils/platform/groupAdmin";
 import {
   apiAddUserToGroup,
   apiCreateGroup,
@@ -45,10 +50,11 @@ describe("Custom groups UI and Functionality verification", () => {
   const appPermissionName = "Apps";
   const workflowPermissionName = "Workflows";
   const datasourcePermissionName = "  Data sources";
+  const folderPermissionName = "App folders";
   const permissionName2 = "Permission2";
   const data = {
     firstName: fake.firstName,
-    email: fake.email.toLowerCase().replaceAll("[^A-Za-z]", ""),
+    email: `${fake.firstName.toLowerCase()}${Date.now()}@example.com`,
   };
 
   const visitGroupsSettingsPage = () => {
@@ -103,6 +109,12 @@ describe("Custom groups UI and Functionality verification", () => {
       addGranularPermissionViaUI(datasourcePermissionName, {
         resourceType: "datasource",
         permission: "configure",
+        scope: "all",
+      });
+
+      addGranularPermissionViaUI(folderPermissionName, {
+        resourceType: "folder",
+        permission: "editFolder",
         scope: "all",
       });
     });
@@ -196,10 +208,49 @@ describe("Custom groups UI and Functionality verification", () => {
     cy.get(groupsSelector.cancelButton).click();
   };
 
+  const verifyFolderGranularModalFlow = () => {
+    cy.get('[data-cy="folder-granular-access"]').realHover();
+    cy.get('[data-cy="edit-folder-granular-access"]').click();
+
+    verifyGranularPermissionModalStates("folder", "custom");
+
+    cy.get(groupsSelector.editAppRadio).check();
+    switchBetweenAllAndCustom("custom");
+
+    verifyGranularPermissionModalStates("folder", "custom", {
+      editFolderRadio: { checked: false, enabled: true },
+      editAppRadio: { checked: true, enabled: true },
+      viewAppRadio: { checked: false, enabled: true },
+      allAppsRadio: { checked: false, enabled: true },
+      customRadio: { checked: true, enabled: true },
+    });
+
+    switchBetweenAllAndCustom("all");
+    verifyGranularPermissionModalStates("folder", "custom", {
+      editFolderRadio: { checked: false, enabled: true },
+      editAppRadio: { checked: true, enabled: true },
+      viewAppRadio: { checked: false, enabled: true },
+      allAppsRadio: { checked: true, enabled: true },
+      customRadio: { checked: false, enabled: true },
+    });
+
+    cy.get(groupsSelector.viewAppRadio).check();
+    verifyGranularPermissionModalStates("folder", "custom", {
+      editFolderRadio: { checked: false, enabled: true },
+      editAppRadio: { checked: false, enabled: true },
+      viewAppRadio: { checked: true, enabled: true },
+      allAppsRadio: { checked: true, enabled: true },
+      customRadio: { checked: false, enabled: true },
+    });
+
+    cy.get(groupsSelector.cancelButton).click();
+  };
+
   const verifyEnterpriseGranularModalFlows = () => {
     cy.ifEnv("Enterprise", () => {
       verifyWorkflowGranularModalFlow();
       verifyDatasourceGranularModalFlow();
+      verifyFolderGranularModalFlow();
     });
   };
 
@@ -231,8 +282,8 @@ describe("Custom groups UI and Functionality verification", () => {
   let groupId3;
 
   beforeEach(() => {
-    data.workspaceName = fake.firstName;
-    data.workspaceSlug = fake.firstName.toLowerCase().replaceAll("[^A-Za-z]", "");
+    data.workspaceName = `${fake.firstName}${Date.now()}`;
+    data.workspaceSlug = data.workspaceName.toLowerCase();
 
     cy.apiLogin();
     cy.apiCreateWorkspace(data.workspaceName, data.workspaceSlug).then((response) => {
@@ -267,6 +318,7 @@ describe("Custom groups UI and Functionality verification", () => {
 
     openGroupAndValidateEmptyStates(groupName2);
     configureInitialGranularPermissions();
+
     cy.wait(1000) // need to add alias to avoid flakiness
     verifyAppGranularModalFlow(groupName2);
     verifyEnterpriseGranularModalFlows();
@@ -292,6 +344,7 @@ describe("Custom groups UI and Functionality verification", () => {
         []
       );
 
+
       cy.ifEnv("Enterprise", () => {
         cy.apiCreateGranularPermission(
           groupName3,
@@ -307,6 +360,13 @@ describe("Custom groups UI and Functionality verification", () => {
           { canUse: false, canConfigure: true },
           []
         );
+        cy.apiCreateGranularPermission(
+          groupName3,
+          "App folders",
+          "folder",
+          { canEditFolder: true, canEditApps: false, canViewApps: false },
+          []
+        );
       });
     });
 
@@ -320,5 +380,38 @@ describe("Custom groups UI and Functionality verification", () => {
 
     apiDeleteGroup(duplicatedGroupName);
     apiDeleteGroup(groupName3);
+  });
+
+  it("Group admins tab renders for a workspace admin (visibility, tab order, empty state, users-table column)", () => {
+    visitGroupsSettingsPage();
+    createGroupViaUI(groupName);
+    cy.get(groupsSelector.groupLink(groupName)).click();
+
+    // Tab is visible in a custom group
+    cy.get(groupAdminSelector.groupAdminsLink)
+      .should("be.visible")
+      .and("contain.text", groupAdminText.groupAdminsTab);
+
+    // Tabs render Users -> Group admins -> Permissions -> Granular access; Users is the default active tab
+    verifyGroupAdminTabOrder();
+    cy.get(`${groupAdminSelector.usersLink}.active`).should("exist");
+
+    // Group admins tab shows the assign section and the empty state
+    cy.get(groupAdminSelector.groupAdminsLink).click();
+    cy.wait(1000);
+    verifyGroupAdminEmptyState();
+
+    // Tab is hidden in the default groups
+    ["Admin", "Builder", "End-user"].forEach((defaultGroup) => {
+      cy.get(groupsSelector.groupLink(defaultGroup)).click();
+      cy.get(groupAdminSelector.groupAdminsLink).should("not.exist");
+    });
+
+    // Workspace Settings users table exposes the "Group admins" column
+    cy.visit(`${data.workspaceSlug}/workspace-settings/users`);
+    cy.wait(2000);
+    cy.get(groupAdminSelector.usersTableAdminGroupsColumnHeader).should(
+      "be.visible"
+    );
   });
 });

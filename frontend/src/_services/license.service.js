@@ -4,8 +4,10 @@ import { authHeader, handleResponse } from '@/_helpers';
 export const licenseService = {
   get,
   update,
+  updateEnvSetting,
   getFeatureAccess,
   generateCloudTrial,
+  canStartCloudTrial,
   getDomainsList,
   upgradePlan,
   getUpcomingInvoice,
@@ -32,6 +34,11 @@ async function update(body) {
   return updatedData;
 }
 
+async function updateEnvSetting(body) {
+  const requestOptions = { method: 'PATCH', headers: authHeader(), body: JSON.stringify(body), credentials: 'include' };
+  return fetch(`${config.apiUrl}/license/env-setting`, requestOptions).then(handleResponse);
+}
+
 function getFeatureAccess() {
   const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
   return fetch(`${config.apiUrl}/license/access`, requestOptions).then(handleResponse);
@@ -56,6 +63,13 @@ function generateCloudTrial(createCloudTrialLicenseDto) {
     credentials: 'include',
   };
   return fetch(`${config.apiUrl}/license/organization/${organizationId}/trial`, requestOptions).then(handleResponse);
+}
+
+function canStartCloudTrial(organizationId) {
+  const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
+  return fetch(`${config.apiUrl}/license/organization/${organizationId}/can-start-trial`, requestOptions).then(
+    handleResponse
+  );
 }
 
 function upgradePlan(planDetails) {

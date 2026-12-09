@@ -68,6 +68,7 @@ export const ColorPicker = (props) => {
   const labelRef = useRef(null);
 
   // ===== COMPUTED VALUES =====
+  const isInactive = exposedVariablesTemporaryState.isDisabled || exposedVariablesTemporaryState.isLoading;
   const displayedColor =
     exposedVariablesTemporaryState.colorFormat === 'rgb'
       ? exposedVariablesTemporaryState.selectedColorRGB
@@ -114,6 +115,10 @@ export const ColorPicker = (props) => {
   useFormClear(clearColorValue);
 
   // ===== EFFECTS =====
+  useEffect(() => {
+    if (isInactive) setShowColorPicker(false);
+  }, [isInactive]);
+
   useBatchedUpdateEffectArray([
     {
       dep: loadingState,
@@ -247,10 +252,10 @@ export const ColorPicker = (props) => {
   const buttonBorderColor = !isValid
     ? errTextColor
     : isFocusedOrOpen
-    ? accentColor
-    : isHovered
-    ? getModifiedColor(borderColor, 24)
-    : borderColor;
+      ? accentColor
+      : isHovered
+        ? getModifiedColor(borderColor, 24)
+        : borderColor;
 
   const buttonStyles = {
     borderRadius: `${borderRadius}px`,
@@ -347,6 +352,7 @@ export const ColorPicker = (props) => {
           <Popover.Trigger asChild>
             <button
               type="button"
+              disabled={isInactive}
               className="color-picker-button"
               style={buttonStyles}
               data-cy={`${dataCy}-button`}
@@ -382,6 +388,7 @@ export const ColorPicker = (props) => {
                         event.stopPropagation();
                         clearColorValue();
                         setUserInteracted(true);
+                        fireEvent('onChange');
                       }}
                     >
                       <IconX size={16} color="var(--borders-strong)" className="cursor-pointer clear-indicator" />

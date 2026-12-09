@@ -10,6 +10,7 @@ import {
   getAuthUrl,
   validateUrlForSSRF,
   getSSRFProtectionOptions,
+  queryErrorMessage,
 } from '@tooljet-plugins/common';
 import { SourceOptions, QueryOptions, RestAPIResult } from './types';
 import got, { HTTPError, OptionsOfTextResponseBody } from 'got';
@@ -138,7 +139,7 @@ export default class Openapi implements QueryService {
       if (sourceOptions['auth_type'] === 'oauth2' && error?.response?.statusCode == 401) {
         throw new OAuthUnauthorizedClientError('Unauthorized status from API server', error.message, result);
       }
-      throw new QueryError('Query could not be completed', error.message, result);
+      throw new QueryError(queryErrorMessage(error), error.message, result);
     }
 
     return {
@@ -164,12 +165,12 @@ export default class Openapi implements QueryService {
     dataSourceUpdatedAt: string
   ): Promise<QueryResult> {
     try {
-      const spec = sourceOptions.spec; 
+      const spec = sourceOptions.spec;
       const paths = spec?.paths || {};
 
       const endpoints = Object.entries(paths).flatMap(([path, methods]: [string, any]) =>
         Object.keys(methods)
-          .filter((m) => ['get','post','put','patch','delete','head','options'].includes(m))
+          .filter((m) => ['get', 'post', 'put', 'patch', 'delete', 'head', 'options'].includes(m))
           .map((method) => ({
             path,
             method: method.toUpperCase(),

@@ -20,10 +20,9 @@ describe("License - Multi-Environment Flow", () => {
     deleteAllUIConstants();
 
     cy.visit("/");
-    cy.intercept("GET", "/api/apps/*").as("getAppData");
+    cy.intercept({ method: "GET", pathname: /^\/api\/apps\/[0-9a-f-]{36}$/ }).as("getAppData");
 
     multiEnvAppSetup(appName);
-
     cy.apiUpdateLicense("expired");
     cy.apiLogout();
   });
@@ -57,6 +56,7 @@ describe("License - Multi-Environment Flow", () => {
 
     // Preview app and verify
     cy.openInCurrentTab(commonWidgetSelector.previewButton);
+    cy.wait(3000);
     cy.get(commonWidgetSelector.draggableWidget("text1")).verifyVisibleElement(
       "have.text",
       "Development environment testing"

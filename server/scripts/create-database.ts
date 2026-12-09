@@ -40,7 +40,7 @@ async function createDatabase(): Promise<void> {
     await createDb(envVars, envVars.PG_DB);
     await createTooljetDb(envVars, envVars.TOOLJET_DB);
     createSampleDb(envVars, envVars.SAMPLE_DB);
-    populateSampleData(envVars);
+    await populateSampleData(envVars);
   }
 }
 
@@ -103,7 +103,6 @@ async function createTooljetDb(envVars, dbName): Promise<void> {
   }
 }
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 async function createSampleDb(envVars, dbName): Promise<void> {
   if (isEmpty(dbName)) {
     throw new Error('Database name cannot be empty');

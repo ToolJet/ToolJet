@@ -132,6 +132,10 @@ export class User extends BaseEntity {
   @Column({ name: 'company_size' })
   companySize: string;
 
+  // Cloud only: when the account used its one trial. Null = never claimed.
+  @Column({ name: 'trial_claimed_at', type: 'timestamptz', nullable: true, default: null })
+  trialClaimedAt: Date | null;
+
   @Column({ name: 'auto_activated', default: false })
   autoActivated: boolean;
 
@@ -223,6 +227,10 @@ export class User extends BaseEntity {
   componentUsers: ComponentUser[];
 
   organizationId: string;
+  // Active Git branch for the request, resolved once in the JWT strategy from the
+  // `branch_id` query param (falls back to the org's default branch). Mirrors how
+  // organizationId is resolved per-request from the tj-workspace-id header.
+  branchId?: string;
   invitedOrganizationId: string;
   organizationIds?: Array<string>;
   isPasswordLogin: boolean;

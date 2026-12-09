@@ -4,12 +4,18 @@
   "private": true,
   "scripts": {
     "cy:run": "cypress run --browser=chrome 103, --headless",
-    "cy:open": "cypress open --browser=chrome 103, --e2e"
+    "cy:open": "cypress open --browser=chrome 103, --e2e",
+    "cy:cloud": "cypress run --config-file cypress-cloud-platform.config.js",
+    "cy:cloud:open": "cypress open --config-file cypress-cloud-platform.config.js --e2e",
+    "suite:index": "node tools/suite-index/generate.js",
+    "suite:find": "node tools/suite-index/find.js",
+    "suite:check": "node tools/suite-index/spec-check.js",
+    "suite:test": "node tools/suite-index/run-tests.js"
   },
   "devDependencies": {
-    "@cypress/code-coverage": "^3.12.12",
+    "@babel/parser": "7.26.2",
     "@cypress/webpack-preprocessor": "^5.12.0",
-    "@faker-js/faker": "^7.3.0",
+    "@faker-js/faker": "^10.5.0",
     "chrome-remote-interface": "^0.34.0",
     "cypress": "^15.18.0",
     "cypress-live-reporter": "^0.1.0",
@@ -22,5 +28,8 @@
     "node-xlsx": "^0.4.0",
     "pdf-parse": "^1.1.1",
     "pg": "^8.8.0"
+  },
+  "overrides": {
+    "qs": "^6.16.0"
   }
 }

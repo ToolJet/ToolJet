@@ -42,14 +42,20 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
     if (!isEmpty(dataQueryId)) {
       dataQuery = await this.manager.findOne(DataQuery, {
         where: { id: dataQueryId },
-        relations: ['apps'],
+        relations: ['apps', 'appVersion'],
       });
     }
-    const isPublicAppRequest = isEmpty(organizationId) && !isEmpty(dataQuery) && dataQuery.app.isPublic;
+    // Every app type carries is_public on its own app_versions row.
+    const isQueryPublic = dataQuery?.appVersion?.isPublic;
+    const isPublicAppRequest = isEmpty(organizationId) && !isEmpty(dataQuery) && isQueryPublic;
     const isUserLoggedin = !isEmpty(requestContext.user) && !isEmpty(organizationId);
     const orgMismatch = !isEmpty(dataQuery) && dataQuery?.app?.organizationId !== organizationId;
 
-    if (superAdmin || isAdmin || userPermission.tjdbCRUD) {
+    // Instance-wide switch: only admins may change ToolJet Database schema, regardless of group permissions.
+    // The flag deliberately leaves proxy access alone: app code (e.g. RunJS) calls the proxy directly.
+    const isEditRestrictedToAdmins = process.env.TOOLJET_DB_DISABLE_BUILDER_EDIT === 'true' && !(superAdmin || isAdmin);
+
+    if (superAdmin || isAdmin || (userPermission.tjdbCRUD && !isEditRestrictedToAdmins)) {
       can(
         [
           FEATURE_KEY.CREATE_TABLE,
@@ -61,23 +67,47 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
           FEATURE_KEY.ADD_FOREIGN_KEY,
           FEATURE_KEY.UPDATE_FOREIGN_KEY,
           FEATURE_KEY.DELETE_FOREIGN_KEY,
+          FEATURE_KEY.PROMOTE_TABLE,
+          FEATURE_KEY.PROMOTE_TABLE_PREVIEW,
+          FEATURE_KEY.REPAIR_BASELINE,
+          FEATURE_KEY.BASELINE_REPORT,
+          FEATURE_KEY.ADD_RAW_SQL_MIGRATION,
+          FEATURE_KEY.REVERT_MIGRATION,
         ],
         InternalTable
       );
     }
-    if (superAdmin || isAdmin || isBuilder) {
-      can([FEATURE_KEY.BULK_UPLOAD], InternalTable);
+    if (superAdmin || isAdmin || (isBuilder && !isEditRestrictedToAdmins)) {
+      can([FEATURE_KEY.BULK_UPLOAD, FEATURE_KEY.SQL_EXECUTION], InternalTable);
     }
+
+    // Non-builder access to the proxy requires a resolved in-workspace data query.
+    // `!orgMismatch` alone failed open (false when no data query is resolved).
+    const isValidDataQueryForOrg = !isEmpty(dataQuery) && !orgMismatch;
 
     if (isPublicAppRequest) {
       can([FEATURE_KEY.PROXY_POSTGREST], InternalTable);
     }
 
-    if (isUserLoggedin && (isAdmin || isBuilder || !orgMismatch)) {
-      //For logged in users only with valid organization and data query, allow proxy postgrest feature
+    // RunJS compatibility opt-in. Signed-in workspace members can read and write tables through
+    // the proxy without a workspace data query.
+    const isLegacyProxyCompat = process.env.TOOLJET_DB_PROXY_LEGACY_COMPAT === 'true';
+
+    // With compatibility disabled, direct access requires an admin, builder, or TJDB CRUD grant.
+    // Other signed-in users need a data query from the same workspace.
+    if (
+      isUserLoggedin &&
+      (isAdmin || isBuilder || userPermission.tjdbCRUD || isLegacyProxyCompat || isValidDataQueryForOrg)
+    ) {
       can([FEATURE_KEY.PROXY_POSTGREST], InternalTable);
     }
 
-    can([FEATURE_KEY.VIEW_TABLE, FEATURE_KEY.VIEW_TABLES, FEATURE_KEY.JOIN_TABLES], InternalTable);
+    // Viewing table metadata is a builder/admin action, not for end-users.
+    if (superAdmin || isAdmin || isBuilder || userPermission.tjdbCRUD) {
+      can(
+        [FEATURE_KEY.VIEW_TABLE, FEATURE_KEY.VIEW_TABLES, FEATURE_KEY.TABLE_MIGRATIONS, FEATURE_KEY.TABLE_DEPENDENTS],
+        InternalTable
+      );
+    }
   }
 }

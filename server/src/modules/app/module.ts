@@ -1,8 +1,9 @@
 import { McpDelegationGuard } from '@modules/mcp-oauth/delegation.guard';
 import { McpOAuthScopeInterceptor } from '@modules/mcp-oauth/scope.interceptor';
 import { McpOAuthModule } from '@modules/mcp-oauth/module';
-import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR, DiscoveryModule } from '@nestjs/core';
 import { PatScopeInterceptor } from '@modules/personal-access-tokens/interceptors/pat-scope.interceptor';
+import { GitSyncAuditModule } from '@modules/git-sync-audit/module';
 import { OnModuleInit, DynamicModule, NestModule, MiddlewareConsumer } from '@nestjs/common';
 import { GetConnection } from './database/getConnection';
 import { ShutdownHook } from './schedulers/shut-down.hook';
@@ -10,6 +11,7 @@ import { AppModuleLoader } from './loader';
 import { getTooljetEdition } from '@helpers/utils.helper';
 import { TOOLJET_EDITIONS } from '@modules/app/constants';
 import { InstanceSettingsModule } from '@modules/instance-settings/module';
+import { SsrfModule } from '@modules/ssrf/module';
 import { AbilityModule } from '@modules/ability/module';
 import { LicenseModule } from '@modules/licensing/module';
 import { AppConfigModule } from '@modules/configs/module';
@@ -18,7 +20,11 @@ import { MetaModule } from '@modules/meta/module';
 import { SessionModule } from '@modules/session/module';
 import { EncryptionModule } from '@modules/encryption/module';
 import { AppController } from './controller';
+import { MigrationRunsController } from './migration-runs/controller';
+import { MigrationRunsService } from './migration-runs/service';
+import { FeatureAbilityFactory } from './ability';
 import { AppService } from './service';
+import { AppUtilService } from './util.service';
 import { ProfileModule } from '@modules/profile/module';
 import { SMTPModule } from '@modules/smtp/module';
 import { UsersModule } from '@modules/users/module';
@@ -38,9 +44,11 @@ import { WhiteLabellingModule } from '@modules/white-labelling/module';
 import { EmailModule } from '@modules/email/module';
 import { OrganizationConstantModule } from '@modules/organization-constants/module';
 import { FolderAppsModule } from '@modules/folder-apps/module';
+import { FolderDataSourcesModule } from '@modules/folder-data-sources/module';
 import { DataQueryFoldersModule } from '@modules/data-query-folders/module';
 import { PersonalAccessTokensModule } from '@modules/personal-access-tokens/module';
 import { AppsModule } from '@modules/apps/module';
+import { AppValidationModule } from '@modules/app-validation/module';
 import { VersionModule } from '@modules/versions/module';
 import { DataQueriesModule } from '@modules/data-queries/module';
 import { PluginsModule } from '@modules/plugins/module';
@@ -55,7 +63,10 @@ import { AppPermissionsModule } from '@modules/app-permissions/module';
 import { EventsModule } from '@modules/events/module';
 import { ExternalApiModule } from '@modules/external-apis/module';
 import { GitSyncModule } from '@modules/git-sync/module';
+import { GitSyncConfigsModule } from '@modules/git-sync-configs/module';
 import { AppGitModule } from '@modules/app-git/module';
+import { WorkspaceBranchesModule } from '@modules/workspace-branches/module';
+import { GitSyncWebhookModule } from '@modules/git-sync-webhooks/module';
 import { OrganizationPaymentModule } from '@modules/organization-payments/module';
 import { CrmModule } from '@modules/CRM/module';
 import { ClearSSOResponseScheduler } from '@modules/auth/schedulers/clear-sso-response.scheduler';
@@ -67,7 +78,12 @@ import { CustomDomainStatusScheduler } from '@modules/custom-domains/scheduler';
 import { ModulesModule } from '@modules/modules/module';
 import { EmailListenerModule } from '@modules/email-listener/module';
 import { InMemoryCacheModule } from '@modules/inMemoryCache/module';
-import { reconfigurePostgrest, reconfigurePostgrestWithoutSchemaSync } from '@modules/tooljet-db/helper';
+import { OrganizationEnvModule } from '@modules/organization-env/module';
+import {
+  reconfigurePostgrest,
+  reconfigurePostgrestWithoutSchemaSync,
+  resolveStatementTimeoutMs,
+} from '@modules/tooljet-db/helper';
 import { isSQLModeDisabled } from '@helpers/tooljet_db.helper';
 import { EntityManager } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
@@ -82,6 +98,9 @@ import { ExpressAdapter } from '@bull-board/express';
 import * as basicAuth from 'express-basic-auth';
 import { MfaCleanupScheduler } from '@modules/auth/scheduler';
 import { OtelMiddleware } from './middlewares/otel.middleware';
+import { MigrationGateMiddleware } from './middlewares/migration-gate.middleware';
+import { WorkspaceContextModule } from '@modules/workspace-context/module';
+import { NotificationsModule } from '@modules/notifications/module';
 
 export class AppModule implements OnModuleInit, NestModule {
   constructor(
@@ -91,7 +110,9 @@ export class AppModule implements OnModuleInit, NestModule {
   ) {}
 
   configure(consumer: MiddlewareConsumer) {
-    consumer.apply(OtelMiddleware).forRoutes('*'); // global
+    // MigrationGateMiddleware first: while a deploy is migrating there is nothing worth
+    // tracing about a request we are about to reject.
+    consumer.apply(MigrationGateMiddleware, OtelMiddleware).forRoutes('*'); // global
   }
 
   static async register(configs: { IS_GET_CONTEXT: boolean }): Promise<DynamicModule> {
@@ -111,11 +132,13 @@ export class AppModule implements OnModuleInit, NestModule {
       await McpOAuthModule.register(configs),
       await AbilityModule.forRoot(configs),
       await LicenseModule.forRoot(configs),
+      await GitSyncAuditModule.forRoot(configs),
       await FilesModule.register(configs, true),
       await EncryptionModule.register(configs),
       await InstanceSettingsModule.register(configs, true),
       await FoldersModule.register(configs, true),
       await FolderAppsModule.register(configs, true),
+      await FolderDataSourcesModule.register(configs, true),
       await DataQueryFoldersModule.register(configs, true),
       await PersonalAccessTokensModule.register(configs, true),
       await SMTPModule.register(configs, true),
@@ -138,6 +161,7 @@ export class AppModule implements OnModuleInit, NestModule {
       await SetupOrganizationsModule.register(configs, true),
       await WhiteLabellingModule.register(configs, true),
       await EmailModule.register(configs),
+      await AppValidationModule.register(configs),
       await AppsModule.register(configs, true),
       await VersionModule.register(configs, true),
       await DataQueriesModule.register(configs, true),
@@ -153,20 +177,40 @@ export class AppModule implements OnModuleInit, NestModule {
       await EventsModule.register(configs),
       await ExternalApiModule.register(configs, true),
       await GitSyncModule.register(configs, true),
+      // Registered AFTER GitSyncModule so the legacy /git-sync/finalize/:id and
+      // /git-sync/test-connection routes are added to the Express router first; the
+      // bare :id routes in GitSyncConfigsModule come later and won't shadow them.
+      await GitSyncConfigsModule.register(configs, true),
       await AppGitModule.register(configs, true),
+      await WorkspaceBranchesModule.register(configs, true),
+      await GitSyncWebhookModule.register(configs, true),
       await CrmModule.register(configs, true),
       await OrganizationPaymentModule.register(configs, true),
       await EmailListenerModule.register(configs),
       await InMemoryCacheModule.register(configs),
+      await OrganizationEnvModule.register(configs),
       await AppHistoryModule.register(configs, true),
       await ScimModule.register(configs, true),
       await CustomDomainsModule.register(configs, true),
+      await WorkspaceContextModule.register(configs, true),
+      await NotificationsModule.register(configs, true),
     ];
 
     const conditionalImports = [];
 
+    // Outbound requests (SSRF) settings and their runtime publisher. Left out of the migration app context:
+    // migrations send no outbound requests, and the publisher's boot read of instance_settings would wait on
+    // the migration transaction's own lock forever (fresh install / db:reset hang).
+    if (!configs.IS_GET_CONTEXT) {
+      conditionalImports.push(await SsrfModule.register(configs, true));
+    }
+
     if (getTooljetEdition() !== TOOLJET_EDITIONS.Cloud) {
-      conditionalImports.push(await WorkflowsModule.register(configs, true));
+      // BullBoard's root instance ('bull_board_instance') must exist whenever any
+      // BullBoardModule.forFeature is registered (app-history, git-sync queues) — including in
+      // migration/get-context mode, or those forFeature providers fail to resolve. forRoot is
+      // lightweight: it wires the dashboard route/adapter, it does not start queue workers or open
+      // Redis connections.
       conditionalImports.push(
         BullBoardModule.forRoot({
           route: '/jobs',
@@ -177,6 +221,14 @@ export class AppModule implements OnModuleInit, NestModule {
           }),
         })
       );
+
+      // The workflow scheduler is the heavy part — it loads every schedule from the DB on boot (a
+      // multi-second query) and registers cron timers. That's never needed in migration/get-context
+      // mode, where it would idle the shared migration transaction. Nothing else depends on
+      // WorkflowsModule, so it's safe to omit there.
+      if (!configs.IS_GET_CONTEXT) {
+        conditionalImports.push(await WorkflowsModule.register(configs, true));
+      }
     }
 
     if (getTooljetEdition() === TOOLJET_EDITIONS.Cloud) {
@@ -195,10 +247,25 @@ export class AppModule implements OnModuleInit, NestModule {
 
     const imports = [...baseImports, ...conditionalImports];
 
+    // Cron schedulers are pure @Cron providers (nothing depends on them via DI). They are only
+    // meaningful with ScheduleModule, which is itself excluded in migration/get-context mode — so
+    // omit them there too, keeping the migration context free of background timers.
+    const schedulerProviders = configs.IS_GET_CONTEXT
+      ? []
+      : [
+          ClearSSOResponseScheduler,
+          ClearStaleAiRunsScheduler,
+          SampleDBScheduler,
+          SessionScheduler,
+          AuditLogsClearScheduler,
+          MfaCleanupScheduler,
+          CustomDomainStatusScheduler,
+        ];
+
     return {
       module: AppModule,
-      imports: [...modules, ...imports],
-      controllers: [AppController],
+      imports: [DiscoveryModule, ...modules, ...imports],
+      controllers: [AppController, MigrationRunsController],
       providers: [
         /* Bound here rather than in main.ts so enforcement is part of the module graph: any
            consumer that builds this module gets it, including the e2e harness, which never runs
@@ -208,14 +275,11 @@ export class AppModule implements OnModuleInit, NestModule {
         { provide: APP_INTERCEPTOR, useClass: PatScopeInterceptor },
         ShutdownHook,
         GetConnection,
-        ClearSSOResponseScheduler,
-        ClearStaleAiRunsScheduler,
-        SampleDBScheduler,
-        SessionScheduler,
-        AuditLogsClearScheduler,
-        MfaCleanupScheduler,
-        CustomDomainStatusScheduler,
         AppService,
+        AppUtilService,
+        MigrationRunsService,
+        FeatureAbilityFactory,
+        ...schedulerProviders,
       ],
     };
   }
@@ -225,20 +289,19 @@ export class AppModule implements OnModuleInit, NestModule {
     console.log(`Initializing server modules 📡 `);
 
     const tooljtDbUser = this.configService.get('TOOLJET_DB_USER');
-    const statementTimeout = this.configService.get('TOOLJET_DB_STATEMENT_TIMEOUT') || 60000;
-    const statementTimeoutInSecs = Number.isNaN(Number(statementTimeout)) ? 60 : Number(statementTimeout) / 1000;
+    const statementTimeoutMs = resolveStatementTimeoutMs(this.configService.get('TOOLJET_DB_STATEMENT_TIMEOUT'));
 
     if (isSQLModeDisabled()) {
       await reconfigurePostgrestWithoutSchemaSync(this.tooljetDbManager, {
         user: tooljtDbUser,
         enableAggregates: true,
-        statementTimeoutInSecs: statementTimeoutInSecs,
+        statementTimeoutMs,
       });
     } else {
       await reconfigurePostgrest(this.tooljetDbManager, {
         user: tooljtDbUser,
         enableAggregates: true,
-        statementTimeoutInSecs: statementTimeoutInSecs,
+        statementTimeoutMs,
       });
     }
 

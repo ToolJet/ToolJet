@@ -6,6 +6,7 @@ import { FEATURES as APP_FEATURES } from '@modules/apps/constants/features';
 import { FEATURES as METADATA_FEATURES } from '@modules/meta/constants/feature';
 import { FEATURES as FOLDER_FEATURES } from '@modules/folders/constants/features';
 import { FEATURES as FOLDER_APPS_FEATURES } from '@modules/folder-apps/constants/feature';
+import { FEATURES as FOLDER_DATA_SOURCES_FEATURES } from '@modules/folder-data-sources/constants/feature';
 import { FEATURES as CUSTOM_STYLES_FEATURES } from '@modules/custom-styles/constants/feature';
 import { FEATURES as CUSTOM_COMPONENT_LIBRARIES_FEATURES } from '@modules/custom-component-libraries/constants/feature';
 import { FEATURES as VERSION_FEATURES } from '@modules/versions/constants/features';
@@ -27,6 +28,7 @@ import { FEATURES as APP_ENVIRONMENTS_FEATURES } from '@modules/app-environments
 import { FEATURES as LICENSING_FEATURES } from '@modules/licensing/constants/features';
 import { FEATURES as WORKFLOW_FEATURES } from '@modules/workflows/constants/feature';
 import { FEATURES as INSTANCE_SETTINGS_FEATURES } from '@modules/instance-settings/constants/features';
+import { FEATURES as SSRF_FEATURES } from '@modules/ssrf/constants/features';
 import { FEATURES as ORGANIZATION_THEMES_FEATURES } from '@modules/organization-themes/constants/feature';
 import { FEATURES as PLUGINS_FEATURES } from '@modules/plugins/constants/features';
 import { FEATURES as TOOLJET_DATABASE_FEATURES } from '@modules/tooljet-db/constants/features';
@@ -42,10 +44,12 @@ import { FEATURES as EXTERNAL_API_FEATURES } from '@modules/external-apis/consta
 import { FEATURES as MODULE_FEATURES } from '@modules/modules/constants/feature';
 import { FEATURES as APP_GIT_FEATURES } from '@modules/app-git/constants/feature';
 import { FEATURES as GIT_SYNC_FEATURES } from '@modules/git-sync/constants/feature';
+import { FEATURES as GIT_SYNC_CONFIGS_FEATURES } from '@modules/git-sync-configs/constants/feature';
 import { FEATURES as APP_HISTORY_FEATURES } from '@modules/app-history/constants/features';
 import { FEATURES as CRM_FEATURES } from '@modules/CRM/constants/feature';
 import { FEATURES as METRICS } from '@modules/metrices/constants/features';
 import { FEATURES as SCIM_FEATURES } from '@modules/scim/constants/feature';
+import { FEATURES as WORKSPACE_BRANCHES_FEATURES } from '@modules/workspace-branches/constants/feature';
 import { FEATURES as CUSTOM_DOMAINS_FEATURES } from '@modules/custom-domains/constant/feature';
 import { FEATURES as DATA_QUERY_FOLDERS_FEATURES } from '@modules/data-query-folders/constants/features';
 import { FEATURES as PERSONAL_ACCESS_TOKENS_FEATURES } from '@modules/personal-access-tokens/constants/feature';
@@ -68,6 +72,7 @@ export const MODULE_INFO: { [key: string]: any } = {
   ...METADATA_FEATURES,
   ...FOLDER_FEATURES,
   ...FOLDER_APPS_FEATURES,
+  ...FOLDER_DATA_SOURCES_FEATURES,
   ...CUSTOM_STYLES_FEATURES,
   ...CUSTOM_COMPONENT_LIBRARIES_FEATURES,
   ...VERSION_FEATURES,
@@ -86,6 +91,7 @@ export const MODULE_INFO: { [key: string]: any } = {
   ...LICENSING_FEATURES,
   ...WORKFLOW_FEATURES,
   ...INSTANCE_SETTINGS_FEATURES,
+  ...SSRF_FEATURES,
   ...ORGANIZATION_THEMES_FEATURES,
   ...PLUGINS_FEATURES,
   ...TOOLJET_DATABASE_FEATURES,
@@ -101,9 +107,11 @@ export const MODULE_INFO: { [key: string]: any } = {
   ...MODULE_FEATURES,
   ...APP_GIT_FEATURES,
   ...GIT_SYNC_FEATURES,
+  ...GIT_SYNC_CONFIGS_FEATURES,
   ...APP_HISTORY_FEATURES,
   ...CRM_FEATURES,
   ...SCIM_FEATURES,
+  ...WORKSPACE_BRANCHES_FEATURES,
   ...CUSTOM_DOMAINS_FEATURES,
   ...DATA_QUERY_FOLDERS_FEATURES,
   ...PERSONAL_ACCESS_TOKENS_FEATURES,

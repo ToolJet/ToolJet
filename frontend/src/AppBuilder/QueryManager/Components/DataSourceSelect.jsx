@@ -1,17 +1,11 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { groupBy, isEmpty } from 'lodash';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import DataSourceIcon from './DataSourceIcon';
 import { getWorkspaceId, decodeEntities } from '@/_helpers/utils';
 import { defaultSources, workflowDefaultSources } from '../constants';
 import Search from '@/_ui/Icon/solidIcons/Search';
 import { Tooltip } from 'react-tooltip';
-import {
-  DataBaseSources,
-  ApiSources,
-  CloudStorageSources,
-  AiSources,
-} from '@/modules/common/components/DataSourceComponents';
+import { Virtuoso } from 'react-virtuoso';
 import { canCreateDataSource } from '@/_helpers';
 import './../queryManager.theme.scss';
 import { DATA_SOURCE_TYPE } from '@/_helpers/constants';
@@ -19,6 +13,18 @@ import useStore from '@/AppBuilder/_stores/store';
 import SolidIcon from '@/_ui/Icon/SolidIcons';
 import { DynamicIcon } from 'lucide-react/dynamic.mjs';
 import { ToolTip } from '@/_components';
+import { buildDataSourceFolderGroups } from './dataSourceFolderGrouping';
+
+const ITEM_HEIGHTS = {
+  'defaults-header': 40,
+  'defaults-new-folder': 32,
+  'defaults-item': 32,
+  'folder-header': 32,
+  'folder-item': 32,
+  'stray-item': 32,
+  'group-end': 8,
+  'section-space': 8,
+};
 
 function DataSourceSelect({
   isDisabled,
@@ -29,11 +35,13 @@ function DataSourceSelect({
   staticDataSources: defaultDataSources,
   onQueryCreate,
   skipClosePopup = false,
-  sampleDataSources = [],
   allowNewFolder = false,
   onQueryStart,
   queryFoldersLicensed = true,
   folderId,
+  // Workflow editor supplies its own folders (it loads getForApp into the workflow store, not the
+  // app-builder one). Everywhere else the folders come straight off the app-builder store.
+  dataSourceFolders: dataSourceFoldersProp,
 }) {
   const dataSources = useStore((state) => state.globalDataSources);
   const globalDataSources = useStore((state) => state.globalDataSources)?.filter(
@@ -43,16 +51,18 @@ function DataSourceSelect({
     (gds) => gds.type === DATA_SOURCE_TYPE.STATIC
   );
   const sampleDataSource = useStore((state) => state.sampleDataSource);
+  const storeDataSourceFolders = useStore((state) => state.dataSourceFolders);
+  const dataSourceFolders = dataSourceFoldersProp ?? storeDataSourceFolders;
   const createFolder = useStore((state) => state.queryFolders?.createFolder);
   const currentVersionId = useStore((state) => state.currentVersionId);
 
   const [userDefinedSources, setUserDefinedSources] = useState(
     [...dataSources, ...globalDataSources, !!sampleDataSource && sampleDataSource].filter(Boolean)
   );
-  const [dataSourcesKinds, setDataSourcesKinds] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [defaultsCollapsed, setDefaultsCollapsed] = useState(false);
-  const [collapsedKinds, setCollapsedKinds] = useState(new Set());
+  // Data-source folders start collapsed; a folder is shown expanded while searching so matches surface.
+  const [expandedFolders, setExpandedFolders] = useState(new Set());
 
   const inputRef = useRef(null);
   const navigate = useNavigate();
@@ -93,12 +103,6 @@ function DataSourceSelect({
       Boolean
     );
     setUserDefinedSources(allDataSources);
-    const dataSourceKindsList = [...DataBaseSources, ...ApiSources, ...CloudStorageSources, ...AiSources];
-    allDataSources.forEach(({ plugin }) => {
-      if (isEmpty(plugin)) return;
-      dataSourceKindsList.push({ name: plugin.name, kind: plugin.pluginId });
-    });
-    setDataSourcesKinds(dataSourceKindsList);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dataSources]);
 
@@ -113,11 +117,11 @@ function DataSourceSelect({
     if (!skipClosePopup) closePopup();
   };
 
-  const toggleKind = (kind) => {
-    setCollapsedKinds((prev) => {
+  const toggleFolder = (folderId) => {
+    setExpandedFolders((prev) => {
       const next = new Set(prev);
-      if (next.has(kind)) next.delete(kind);
-      else next.add(kind);
+      if (next.has(folderId)) next.delete(folderId);
+      else next.add(folderId);
       return next;
     });
   };
@@ -126,47 +130,228 @@ function DataSourceSelect({
     if (e.key === 'Escape') closePopup();
   };
 
-  // Determine defaults list
-  const defaultsList = workflowDataSources ? defaultDataSources || [] : defaultStaticDataSources || [];
-
-  // Filter defaults by search
-  const filteredDefaults = searchTerm
-    ? defaultsList.filter((ds) => {
-        const term = searchTerm.toLowerCase();
-        const displayName = workflowDataSources
-          ? workflowDefaultSources[cleanWord(ds.name)]?.name || ds.name
-          : defaultSources[cleanWord(ds.name)]?.name || ds.name;
-        return displayName.toLowerCase().includes(term) || (ds.kind || '').toLowerCase().includes(term);
-      })
-    : defaultsList;
-
-  // Build user-defined grouped sources
-  const availableDataSources = workflowDataSources ? workflowDataSources : userDefinedSources;
-  const filteredUserDefined = availableDataSources
-    .filter((ds) => ds.type !== DATA_SOURCE_TYPE.STATIC)
-    .filter((ds) => {
-      if (!searchTerm) return true;
-      const term = searchTerm.toLowerCase();
-      return ds.name.toLowerCase().includes(term) || (ds.kind || '').toLowerCase().includes(term);
-    })
-    .sort((a, b) => {
-      if (a.type === 'sample' && b.type !== 'sample') return -1;
-      if (b.type === 'sample' && a.type !== 'sample') return 1;
-      return 0;
-    });
-
-  const groupedUserDefined = Object.entries(groupBy(filteredUserDefined, 'kind'));
-
-  // Sample data sources (workflow mode only — provided as prop)
-  const filteredSampleDS = sampleDataSources.filter((ds) => {
-    if (!searchTerm) return true;
+  const flatItems = useMemo(() => {
     const term = searchTerm.toLowerCase();
-    return ds.name.toLowerCase().includes(term) || (ds.kind || '').toLowerCase().includes(term);
-  });
-  const groupedSampleDS = Object.entries(groupBy(filteredSampleDS, 'kind'));
 
-  const showNewFolder = allowNewFolder && !workflowDataSources && !!createFolder;
-  const showDefaultsSection = showNewFolder ? true : filteredDefaults.length > 0;
+    // Defaults section
+    const staticSources = dataSources?.filter((gds) => gds.type === DATA_SOURCE_TYPE.STATIC) || [];
+    const defaultsList = workflowDataSources ? defaultDataSources || [] : staticSources;
+    const filteredDefaults = searchTerm
+      ? defaultsList.filter((ds) => {
+          const displayName = workflowDataSources
+            ? workflowDefaultSources[ds.name.replace(/default/g, '')]?.name || ds.name
+            : defaultSources[ds.name.replace(/default/g, '')]?.name || ds.name;
+          return displayName.toLowerCase().includes(term) || (ds.kind || '').toLowerCase().includes(term);
+        })
+      : defaultsList;
+    const showNewFolder = allowNewFolder && !workflowDataSources && !!createFolder;
+    const showDefaultsSection = filteredDefaults.length > 0;
+
+    // User-defined sources — connected sources are grouped by their data-source folder (folders
+    // first, then stray sources flat) instead of by kind. Same in the app builder and the workflow
+    // editor's "Add new node" panel.
+    const availableDataSources = workflowDataSources ? workflowDataSources : userDefinedSources;
+    const nonStaticSources = availableDataSources.filter((ds) => ds.type !== DATA_SOURCE_TYPE.STATIC);
+    const { folders: dsFolderGroups, stray: strayDataSources } = buildDataSourceFolderGroups(
+      nonStaticSources,
+      dataSourceFolders,
+      searchTerm
+    );
+
+    const items = [];
+
+    // "New folder" is a top-level action — it sits above the Defaults section, not inside it, with a
+    // little breathing room above it.
+    if (showNewFolder) {
+      items.push({ type: 'section-space', key: 'top-space' });
+      items.push({ type: 'defaults-new-folder' });
+      // Divider under New folder, above Defaults.
+      items.push({ type: 'group-end', key: 'new-folder-end' });
+    }
+
+    if (showDefaultsSection) {
+      items.push({ type: 'defaults-header' });
+      if (!defaultsCollapsed) {
+        filteredDefaults.forEach((source) => {
+          const displayName = workflowDataSources
+            ? workflowDefaultSources[source.name.replace(/default/g, '')]?.name || source.name
+            : defaultSources[source.name.replace(/default/g, '')]?.name || source.name;
+          items.push({ type: 'defaults-item', source, displayName });
+        });
+      }
+      // Divider after Defaults — always present, whether the section is expanded or collapsed.
+      items.push({ type: 'group-end', key: 'defaults-end' });
+    }
+
+    // Data-source folders (collapsed by default; expanded while searching) separated by whitespace
+    // only — no rules between them — then stray (unfoldered) sources as a flat list.
+    dsFolderGroups.forEach(({ folder, sources }) => {
+      const isExpanded = expandedFolders.has(folder.id) || !!term;
+      items.push({ type: 'folder-header', folder, isExpanded });
+      if (isExpanded) {
+        sources.forEach((source) => items.push({ type: 'folder-item', source }));
+        // Whitespace between folders — no horizontal rule.
+        items.push({ type: 'group-end', key: `folder-${folder.id}-end`, noBorder: true });
+      }
+    });
+    strayDataSources.forEach((source) => items.push({ type: 'stray-item', source }));
+
+    // No divider directly above the external "Add new data source" row — a trailing section end
+    // would draw a bottom border right against that button, so drop it.
+    while (items.length && items[items.length - 1].type === 'group-end') items.pop();
+
+    return items;
+  }, [
+    searchTerm,
+    userDefinedSources,
+    dataSources,
+    defaultDataSources,
+    workflowDataSources,
+    defaultsCollapsed,
+    allowNewFolder,
+    createFolder,
+    dataSourceFolders,
+    expandedFolders,
+  ]);
+
+  const listHeight = useMemo(
+    () =>
+      Math.min(
+        flatItems.reduce((sum, item) => sum + (ITEM_HEIGHTS[item.type] || 32), 0),
+        448
+      ),
+    [flatItems]
+  );
+
+  const renderItem = (item) => {
+    switch (item.type) {
+      case 'defaults-header':
+        return (
+          <button style={accordionHeaderStyle} onClick={() => setDefaultsCollapsed((v) => !v)}>
+            <span style={{ fontWeight: 500, fontSize: '12px', color: 'var(--text-default, #1b1f24)' }}>Defaults</span>
+            <SolidIcon name={defaultsCollapsed ? 'TriangleUpCenter' : 'TriangleDownCenter'} width="16" height="16" />
+          </button>
+        );
+
+      case 'defaults-new-folder':
+        return (
+          <div style={{ padding: '0 8px' }}>
+            <ToolTip
+              message="Keep queries organized in folders. Available on paid plans."
+              placement="right"
+              show={!queryFoldersLicensed}
+            >
+              <button
+                style={{ ...itemStyle, cursor: queryFoldersLicensed ? 'pointer' : 'default' }}
+                className="ds-select-item"
+                onClick={queryFoldersLicensed ? handleNewFolder : undefined}
+                data-cy="new-folder-ds-select"
+              >
+                <DynamicIcon
+                  name="folder-plus"
+                  size={16}
+                  style={{ flexShrink: 0, color: queryFoldersLicensed ? 'var(--icon-default, #6a727c)' : '#9E9EA8' }}
+                />
+                <span
+                  style={{
+                    ...itemTextStyle,
+                    flex: 1,
+                    color: queryFoldersLicensed ? 'var(--text-default, #1b1f24)' : '#9E9EA8',
+                  }}
+                >
+                  New folder
+                </span>
+                {!queryFoldersLicensed && <SolidIcon width={16} name="enterprisecrown" className="mx-1" />}
+              </button>
+            </ToolTip>
+          </div>
+        );
+
+      case 'defaults-item':
+        return (
+          <div style={{ padding: '0 8px' }}>
+            <button
+              key={item.source.id || item.source.name}
+              style={itemStyle}
+              className="ds-select-item"
+              onClick={() => handleSourceClick(item.source)}
+              data-cy={`ds-${(item.source.name || '').toLowerCase()}`}
+            >
+              <DataSourceIcon source={item.source} height={16} />
+              <span style={itemTextStyle}>{item.displayName}</span>
+            </button>
+          </div>
+        );
+
+      case 'folder-header':
+        return (
+          <div style={{ padding: '0 8px' }}>
+            <button
+              style={itemStyle}
+              className="ds-select-item"
+              onClick={() => toggleFolder(item.folder.id)}
+              data-cy={`ds-folder-${String(item.folder.name).toLowerCase().replace(/\s+/g, '-')}`}
+            >
+              <DynamicIcon
+                name={item.isExpanded ? 'folder-open' : 'folder-dot'}
+                size={16}
+                style={{ flexShrink: 0, color: 'var(--icon-default, #6a727c)' }}
+              />
+              <span style={{ ...itemTextStyle, flex: 1 }} title={decodeEntities(item.folder.name)}>
+                {decodeEntities(item.folder.name)}
+              </span>
+            </button>
+          </div>
+        );
+
+      case 'folder-item':
+        return (
+          <div style={{ padding: '0 8px 0 20px' }}>
+            <button
+              style={itemStyle}
+              className="ds-select-item"
+              onClick={() => handleSourceClick(item.source)}
+              data-tooltip-id="tooltip-for-add-query-dd-option"
+              data-tooltip-content={decodeEntities(item.source.name)}
+              data-cy={`ds-${String(item.source.name).toLowerCase().replace(/\s+/g, '-')}`}
+            >
+              <DataSourceIcon source={item.source} height={16} />
+              <span style={itemTextStyle}>{decodeEntities(item.source.name)}</span>
+            </button>
+          </div>
+        );
+
+      case 'stray-item':
+        return (
+          <div style={{ padding: '0 8px' }}>
+            <button
+              style={itemStyle}
+              className="ds-select-item"
+              onClick={() => handleSourceClick(item.source)}
+              data-tooltip-id="tooltip-for-add-query-dd-option"
+              data-tooltip-content={decodeEntities(item.source.name)}
+              data-cy={`ds-${String(item.source.name).toLowerCase().replace(/\s+/g, '-')}`}
+            >
+              <DataSourceIcon source={item.source} height={16} />
+              <span style={itemTextStyle}>{decodeEntities(item.source.name)}</span>
+            </button>
+          </div>
+        );
+
+      case 'group-end':
+        return (
+          <div
+            style={{ height: '8px', borderBottom: item.noBorder ? 'none' : '1px solid var(--border-weak, #e4e7eb)' }}
+          />
+        );
+
+      case 'section-space':
+        return <div style={{ height: '8px' }} />;
+
+      default:
+        return null;
+    }
+  };
 
   return (
     <div
@@ -212,168 +397,29 @@ function DataSourceSelect({
       {/* Divider */}
       <div style={{ height: '1px', background: 'var(--border-weak, #e4e7eb)', flexShrink: 0 }} />
 
-      {/* Scrollable list */}
-      <div style={{ maxHeight: '448px', overflowY: 'auto', flex: 1 }} className="tj-scrollbar">
-        {/* Defaults accordion */}
-        {showDefaultsSection && (
-          <div style={{ borderBottom: '1px solid var(--border-weak, #e4e7eb)' }}>
-            <button style={accordionHeaderStyle} onClick={() => setDefaultsCollapsed((v) => !v)}>
-              <span style={{ fontWeight: 500, fontSize: '12px', color: 'var(--text-default, #1b1f24)' }}>Defaults</span>
-              <SolidIcon name={defaultsCollapsed ? 'TriangleUpCenter' : 'TriangleDownCenter'} width="16" height="16" />
-            </button>
-            {!defaultsCollapsed && (
-              <div style={{ padding: '0 8px 8px' }}>
-                {showNewFolder && (
-                  <ToolTip
-                    message="Keep queries organized in folders. Available on paid plans."
-                    placement="right"
-                    show={!queryFoldersLicensed}
-                  >
-                    <button
-                      style={{ ...itemStyle, cursor: queryFoldersLicensed ? 'pointer' : 'default' }}
-                      className="ds-select-item"
-                      onClick={queryFoldersLicensed ? handleNewFolder : undefined}
-                      data-cy="new-folder-ds-select"
-                    >
-                      <DynamicIcon
-                        name="folder-plus"
-                        size={16}
-                        style={{
-                          flexShrink: 0,
-                          color: queryFoldersLicensed ? 'var(--icon-default, #6a727c)' : '#9E9EA8',
-                        }}
-                      />
-                      <span
-                        style={{
-                          ...itemTextStyle,
-                          flex: 1,
-                          color: queryFoldersLicensed ? 'var(--text-default, #1b1f24)' : '#9E9EA8',
-                        }}
-                      >
-                        New folder
-                      </span>
-                      {!queryFoldersLicensed && <SolidIcon width={16} name="enterprisecrown" className="mx-1" />}
-                    </button>
-                  </ToolTip>
-                )}
-                {filteredDefaults.map((source) => {
-                  const displayName = workflowDataSources
-                    ? workflowDefaultSources[cleanWord(source.name)]?.name || source.name
-                    : defaultSources[cleanWord(source.name)]?.name || source.name;
-                  return (
-                    <button
-                      key={source.id || source.name}
-                      style={itemStyle}
-                      className="ds-select-item"
-                      onClick={() => handleSourceClick(source)}
-                      data-cy={`ds-${(source.name || '').toLowerCase()}`}
-                    >
-                      <DataSourceIcon source={source} height={16} />
-                      <span style={itemTextStyle}>{displayName}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
+      {/* Virtualized list */}
+      <Tooltip id="tooltip-for-add-query-dd-option" className="tooltip query-manager-ds-select-tooltip" />
+      <Virtuoso
+        className="tj-scrollbar"
+        style={{ height: listHeight }}
+        data={flatItems}
+        itemKey={(_, item) =>
+          item.type === 'folder-item'
+            ? `folder-item-${item.source.id}`
+            : item.type === 'stray-item'
+              ? `stray-${item.source.id}`
+              : item.type === 'folder-header'
+                ? `folder-header-${item.folder.id}`
+                : item.type === 'group-end' || item.type === 'section-space'
+                  ? item.key
+                  : `${item.type}-defaults`
+        }
+        itemContent={(_, item) => renderItem(item)}
+      />
 
-        {/* User-defined sources grouped by kind */}
-        {groupedUserDefined.map(([kind, sources]) => {
-          const representative = sources[0];
-          const kindName =
-            dataSourcesKinds.find((dsk) => dsk.kind === kind)?.name || kind.charAt(0).toUpperCase() + kind.slice(1);
-          const isCollapsed = collapsedKinds.has(kind);
-          return (
-            <div key={kind} style={{ borderBottom: '1px solid var(--border-weak, #e4e7eb)' }}>
-              <button style={accordionHeaderStyle} onClick={() => toggleKind(kind)} data-cy={`ds-group-${kind}`}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <DataSourceIcon source={representative} height={16} />
-                  <span
-                    style={{
-                      fontWeight: 500,
-                      fontSize: '12px',
-                      color: 'var(--text-default, #1b1f24)',
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    {kindName}
-                  </span>
-                </div>
-                <SolidIcon name={isCollapsed ? 'TriangleUpCenter' : 'TriangleDownCenter'} width="16" height="16" />
-              </button>
-              {!isCollapsed && (
-                <div style={{ padding: '0 8px 8px' }}>
-                  {sources.map((source) => (
-                    <button
-                      key={source.id}
-                      style={itemStyle}
-                      className="ds-select-item"
-                      onClick={() => handleSourceClick(source)}
-                      data-tooltip-id="tooltip-for-add-query-dd-option"
-                      data-tooltip-content={decodeEntities(source.name)}
-                      data-cy={`ds-${String(source.name).toLowerCase().replace(/\s+/g, '-')}`}
-                    >
-                      <span style={itemTextStyle}>{decodeEntities(source.name)}</span>
-                      <Tooltip
-                        id="tooltip-for-add-query-dd-option"
-                        className="tooltip query-manager-ds-select-tooltip"
-                      />
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          );
-        })}
-
-        {/* Sample data sources (workflow mode, from prop) */}
-        {groupedSampleDS.map(([kind, sources]) => {
-          const representative = sources[0];
-          const kindName =
-            dataSourcesKinds.find((dsk) => dsk.kind === kind)?.name || kind.charAt(0).toUpperCase() + kind.slice(1);
-          const isCollapsed = collapsedKinds.has(`sample-${kind}`);
-          return (
-            <div key={`sample-${kind}`} style={{ borderBottom: '1px solid var(--border-weak, #e4e7eb)' }}>
-              <button style={accordionHeaderStyle} onClick={() => toggleKind(`sample-${kind}`)}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <DataSourceIcon source={representative} height={16} />
-                  <span
-                    style={{
-                      fontWeight: 500,
-                      fontSize: '12px',
-                      color: 'var(--text-default, #1b1f24)',
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    {kindName}
-                  </span>
-                </div>
-                <SolidIcon name={isCollapsed ? 'TriangleUpCenter' : 'TriangleDownCenter'} width="16" height="16" />
-              </button>
-              {!isCollapsed && (
-                <div style={{ padding: '0 8px 8px' }}>
-                  {sources.map((source) => (
-                    <button
-                      key={source.id}
-                      style={itemStyle}
-                      className="ds-select-item"
-                      onClick={() => handleSourceClick(source)}
-                      data-cy={`ds-${String(source.name).toLowerCase().replace(/\s+/g, '-')}`}
-                    >
-                      <span style={itemTextStyle}>{decodeEntities(source.name)}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Add new data source — last accordion's borderBottom already separates this */}
+      {/* Add new data source — a fixed divider sits above it, regardless of the list's last item */}
       {canCreateDataSource() && (
-        <div style={{ padding: '8px' }}>
+        <div style={{ padding: '8px', borderTop: '1px solid var(--border-weak, #e4e7eb)' }}>
           <button
             style={{
               display: 'flex',

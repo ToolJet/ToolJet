@@ -18,6 +18,10 @@ COPY ./plugins/ ./plugins/
 RUN NODE_ENV=production npm --prefix plugins run build
 RUN npm --prefix plugins prune --production
 
+# Copy shared widget-definitions package (required by frontend + server file: dependency)
+COPY ./packages/widget-definitions/package.json ./packages/widget-definitions/package.json
+COPY ./packages/widget-definitions/src/ ./packages/widget-definitions/src/
+
 # Build frontend
 COPY ./frontend/package.json ./frontend/package-lock.json ./frontend/
 RUN npm --prefix frontend install
@@ -60,7 +64,7 @@ RUN node -e "if (process.versions.tz < '2026e') throw new Error('stale tz data: 
 ENV NODE_ENV=production
 ENV NODE_OPTIONS="--max-old-space-size=4096"
 RUN apt-get update && \
-    apt-get install -y postgresql-client freetds-dev libaio1 libxml2 wget supervisor && \
+    apt-get install -y postgresql-client freetds-dev libaio1 libxml2 wget supervisor tini && \
     apt-get -o Dpkg::Options::="--force-confold" upgrade -q -y --force-yes && \
     apt-get -y autoremove && \
     apt-get -y autoclean
@@ -97,6 +101,9 @@ COPY --from=builder /app/plugins/packages/common ./app/plugins/packages/common
 COPY --from=builder /app/plugins/package.json ./app/plugins/package.json
 # copy frontend build
 COPY --from=builder /app/frontend/build ./app/frontend/build
+# copy widget-definitions (server node_modules symlinks to this)
+COPY --from=builder /app/packages/widget-definitions ./app/packages/widget-definitions
+
 # copy server build
 COPY --from=builder /app/server/package.json ./app/server/package.json
 COPY --from=builder /app/server/.version ./app/server/.version
@@ -129,6 +136,6 @@ USER appuser
 
 WORKDIR /app
 # Dependencies for scripts outside nestjs
-RUN npm install dotenv@10.0.0 joi@17.4.1
+RUN npm install dotenv@10.0.0 joi@17.13.8
 
-ENTRYPOINT ["./server/entrypoint.sh"]
+ENTRYPOINT ["/usr/bin/tini", "-g", "--", "./server/entrypoint.sh"]

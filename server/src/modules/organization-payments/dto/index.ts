@@ -7,29 +7,7 @@ import { Stripe } from 'stripe';
 export class PortalDto {
   @IsString()
   @IsNotEmpty()
-  customerId: string;
-
-  @IsString()
-  @IsNotEmpty()
   returnUrl: string;
-}
-
-class ItemDto {
-  @IsString()
-  @IsNotEmpty()
-  id: string;
-
-  @IsString()
-  @IsOptional()
-  quantity: string;
-
-  @IsString()
-  @IsNotEmpty()
-  interval: string;
-
-  @IsString()
-  @IsNotEmpty()
-  planId: string;
 }
 
 enum PlanType {

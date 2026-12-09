@@ -8,6 +8,7 @@ import {
   ConnectionTestResult,
   getCurrentToken,
   createQueryBuilder,
+  validateUrlForSSRF,
 } from '@tooljet-plugins/common';
 import { SourceOptions, QueryOptions } from './types';
 import { DBSQLClient } from '@databricks/sql';
@@ -49,7 +50,8 @@ export default class Databricks implements QueryService {
     if (!workspaceHost) throw new Error('Databricks workspace host is required for OAuth U2M');
     if (!clientId) throw new Error('Databricks OAuth Client ID is required');
 
-    const tooljetHost = this.getSourceOptionValue(source_options as any, 'tj_redirect_host') || process.env.TOOLJET_HOST;
+    const tooljetHost =
+      this.getSourceOptionValue(source_options as any, 'tj_redirect_host') || process.env.TOOLJET_HOST;
     const subpath = process.env.SUB_PATH;
     const fullUrl = `${tooljetHost}${subpath ? subpath : '/'}`;
 
@@ -101,6 +103,10 @@ export default class Databricks implements QueryService {
     const fullUrl = `${tooljetHost}${subpath ? subpath : '/'}`;
     const redirectUri = `${fullUrl}oauth2/authorize`;
     const tokenUrl = `https://${workspaceHost}/oidc/v1/token`;
+
+    // SSRF Protection: workspaceHost is data-source config, same shape as
+    // access_token_url elsewhere — validate before sending client_id/client_secret.
+    await validateUrlForSSRF(tokenUrl);
 
     const data = {
       client_id: clientId,
@@ -184,6 +190,9 @@ export default class Databricks implements QueryService {
     const clientId = sourceOptions['client_id'];
     const clientSecret = sourceOptions['client_secret'];
     const tokenUrl = `https://${workspaceHost}/oidc/v1/token`;
+
+    // SSRF Protection: same token-refresh sink as the code exchange above.
+    await validateUrlForSSRF(tokenUrl);
 
     const data = {
       client_id: clientId,
@@ -316,6 +325,10 @@ export default class Databricks implements QueryService {
       socketTimeout: 60 * 1000,
     };
 
+    // SSRF Protection: DBSQLClient opens its own Thrift/HTTP connection to this
+    // host with no filtering of its own.
+    await validateUrlForSSRF(`https://${credentials.host}`);
+
     try {
       const client = new DBSQLClient();
       await client.connect(credentials);
@@ -446,6 +459,10 @@ export default class Databricks implements QueryService {
     const warehouseId = this.extractWarehouseId(httpPath);
     const host = sourceOptions.host;
 
+    // SSRF Protection: validate before this host is used for the statements
+    // request below, and reused for the poll requests in pollStatementResult().
+    await validateUrlForSSRF(`https://${host}`);
+
     const sqlText = queryOptions.query || queryOptions.sql_query;
     const finalSql = this.isSqlParametersUsed(queryOptions)
       ? this._substituteNamedParams(
@@ -540,7 +557,7 @@ export default class Databricks implements QueryService {
   }
 
   private extractWarehouseId(httpPath: string): string {
-    const match = httpPath.match(/\/warehouses\/([^\/]+)$/);
+    const match = httpPath.match(/\/warehouses\/([^/]+)$/);
     if (!match) {
       throw new QueryError(
         'Invalid http_path',
@@ -664,7 +681,9 @@ export default class Databricks implements QueryService {
   ): Promise<QueryResult> {
     const authType = sourceOptions['authentication_type'] || 'personal_access_token';
     try {
-      let result: { items: Array<{ table_name: string; table_schema: string }>; totalCount: number } | Array<{ table_name: string; table_schema: string }>;
+      let result:
+        | { items: Array<{ table_name: string; table_schema: string }>; totalCount: number }
+        | Array<{ table_name: string; table_schema: string }>;
 
       if (authType === 'oauth_u2m') {
         const httpPath = sourceOptions.http_path || '';
@@ -687,15 +706,20 @@ export default class Databricks implements QueryService {
       }
 
       if (queryOptions?.limit) {
-        const { items, totalCount } = result as { items: Array<{ table_name: string; table_schema: string }>; totalCount: number };
+        const { items, totalCount } = result as {
+          items: Array<{ table_name: string; table_schema: string }>;
+          totalCount: number;
+        };
         const rows = items.map(({ table_name, table_schema }) => ({ table_name, table_schema }));
         return { status: 'ok', data: { rows, totalCount } };
       }
 
-      const rows = (result as Array<{ table_name: string; table_schema: string }>).map(({ table_name, table_schema }) => ({
-        table_name,
-        table_schema,
-      }));
+      const rows = (result as Array<{ table_name: string; table_schema: string }>).map(
+        ({ table_name, table_schema }) => ({
+          table_name,
+          table_schema,
+        })
+      );
       return { status: 'ok', data: rows };
     } catch (err) {
       if (err instanceof QueryError || err instanceof OAuthUnauthorizedClientError) throw err;
@@ -1146,6 +1170,9 @@ export default class Databricks implements QueryService {
       const warehouseId = this.extractWarehouseId(httpPath);
       const host = sourceOptions.host;
 
+      // SSRF Protection: same host validation as the single-auth path above.
+      await validateUrlForSSRF(`https://${host}`);
+
       const response = await got(`https://${host}/api/2.0/sql/statements`, {
         method: 'POST',
         json: { warehouse_id: warehouseId, statement: finalSql, wait_timeout: '50s' },
@@ -1264,7 +1291,9 @@ export default class Databricks implements QueryService {
             queryTimeout: new Int64(10000),
           });
           await rollbackOp.fetchAll();
-        } catch (_) {}
+        } catch (_) {
+          // best-effort rollback — session may already be gone
+        }
       }
       if (err instanceof QueryError || err instanceof OAuthUnauthorizedClientError) throw err;
       const errorMessage = err.message || 'An unknown error occurred';

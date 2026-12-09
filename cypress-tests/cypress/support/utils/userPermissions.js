@@ -45,6 +45,11 @@ export const verifyPermissions = {
   },
 };
 
+/**
+ * @tjType   groupPermissionInput.get
+ * @tjBlock  shared
+ * @tjUsage  getGroupPermissionInput(true, false)
+ */
 export const getGroupPermissionInput = (isEnterprise, flag) => {
   return isEnterprise
     ? {
@@ -56,17 +61,33 @@ export const getGroupPermissionInput = (isEnterprise, flag) => {
       workflowDelete: flag,
       dataSourceCreate: flag,
       dataSourceDelete: flag,
-      folderCRUD: flag,
+      folderCreate: flag,
+      folderDelete: flag,
       orgConstantCRUD: flag,
+      workflowFolderCreate: flag,
+      workflowFolderDelete: flag,
+      tjdbCRUD: flag,
+      moduleFolderCreate: flag,
+      moduleFolderDelete: flag,
+      moduleCreate: flag,
+      moduleDelete: flag,
+      dataSourceFolderCreate: flag,
+      dataSourceFolderDelete: flag,
     }
     : {
       appCreate: flag,
       appDelete: flag,
-      folderCRUD: flag,
+      folderCreate: flag,
+      folderDelete: flag,
       orgConstantCRUD: flag,
     };
 };
 
+/**
+ * @tjType   builderPermissions.verify
+ * @tjBlock  shared
+ * @tjUsage  verifyBuilderPermissions(data.appName, data.folderName, data.firstName, data.appName, true)
+ */
 export const verifyBuilderPermissions = (
   appName,
   folderName,
@@ -108,6 +129,11 @@ export const verifyBuilderPermissions = (
   cy.get(commonSelectors.manageSSOOption).should("not.exist");
 };
 
+/**
+ * @tjType   basicPermissions.verify
+ * @tjBlock  shared
+ * @tjUsage  verifyBasicPermissions(false)
+ */
 export const verifyBasicPermissions = (canCreate = true) => {
   cy.get(commonSelectors.appCreateButton).should(
     canCreate ? "be.enabled" : "not.exist"
@@ -127,6 +153,11 @@ export const verifyBasicPermissions = (canCreate = true) => {
   });
 };
 
+/**
+ * @tjType   settingsAccess.verify
+ * @tjBlock  shared
+ * @tjUsage  verifySettingsAccess(false)
+ */
 export const verifySettingsAccess = (shouldExist = true) => {
   cy.get(commonSelectors.settingsIcon).click();
   cy.get(commonSelectors.workspaceSettings).should(
@@ -134,6 +165,11 @@ export const verifySettingsAccess = (shouldExist = true) => {
   );
 };
 
+/**
+ * @tjType   environmentTags.verify
+ * @tjBlock  shared
+ * @tjUsage  verifyEnvironmentTagsInGranularUI("Admin", envTags)
+ */
 export const verifyEnvironmentTagsInGranularUI = (groupName, environmentTags) => {
   navigateToManageGroups();
   cy.get(groupsSelector.groupLink(groupName)).click();
@@ -150,9 +186,15 @@ export const verifyEnvironmentTagsInGranularUI = (groupName, environmentTags) =>
 };
 
 
+/**
+ * @tjType   environmentAccess.verify
+ * @tjBlock  shared
+ * @tjUsage  verifyEnvironmentAccess(environments, { appName: data.appName, canEdit: true, appId: appId1 })
+ */
 export const verifyEnvironmentAccess = (environments, options = {}) => {
   const defaults = {
-    workspaceName: "my-workspace",
+    // Specs that run in their own workspace set workspaceSlug (createSpecWorkspace)
+    workspaceName: Cypress.env("workspaceSlug") || "my-workspace",
     componentName: "text1",
     canEdit: true,
     appId: Cypress.env("appId"),
@@ -237,7 +279,11 @@ export const verifyPreviewAccess = (
   };
 
   if (canEdit) {
-    cy.get(commonWidgetSelector.editorPreviewLink).first().should("have.attr", "href");
+    cy.wait(2000);
+    cy.get(commonWidgetSelector.editorPreviewLink)
+      .first()
+      .should("have.attr", "href")
+      .and("match", /env=.+&version=.+/);
     cy.openInCurrentTab(commonWidgetSelector.previewButton);
   } else {
     if (canAllView === false) return;
@@ -287,6 +333,10 @@ export const verifyPreviewURLAccess = (envNames, { appId, componentName, version
 
 };
 
+/**
+ * @tjBlock  shared
+ * @tjUsage  signup(user1, email1)
+ */
 export const signup = (name, email) => {
   cy.get(commonSelectors.createAnAccountLink, { timout: 10000 }).click();
   cy.wait(2000);

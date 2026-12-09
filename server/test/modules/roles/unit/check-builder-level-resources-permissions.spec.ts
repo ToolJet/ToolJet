@@ -1,3 +1,4 @@
+/** @group platform */
 /**
  * Unit tests for RolesUtilService.checkIfBuilderLevelResourcesPermissions.
  *
@@ -55,10 +56,22 @@ describe('RolesUtilService.checkIfBuilderLevelResourcesPermissions', () => {
     await expect(service.checkIfBuilderLevelResourcesPermissions(groupId, organizationId)).resolves.toBeTruthy();
   });
 
-  it('returns truthy for a group with any DATA_SOURCE permission — existing behaviour', async () => {
-    const service = makeService(jest.fn().mockResolvedValue([makePermission(ResourceType.DATA_SOURCE)]));
+  it('returns truthy for a group with DATA_SOURCE canConfigure/canUse permission', async () => {
+    const service = makeService(
+      jest
+        .fn()
+        .mockResolvedValue([{ type: ResourceType.DATA_SOURCE, dataSourcesGroupPermission: { canConfigure: true } }])
+    );
 
     await expect(service.checkIfBuilderLevelResourcesPermissions(groupId, organizationId)).resolves.toBeTruthy();
+  });
+
+  it('returns falsy for a group with restrict-only DATA_SOURCE permission (no canConfigure/canUse) — the fix', async () => {
+    const service = makeService(
+      jest.fn().mockResolvedValue([{ type: ResourceType.DATA_SOURCE, dataSourcesGroupPermission: {} }])
+    );
+
+    await expect(service.checkIfBuilderLevelResourcesPermissions(groupId, organizationId)).resolves.toBeFalsy();
   });
 
   it('returns truthy for a group with module Build-with (view-only) permission — the fix', async () => {
@@ -79,10 +92,34 @@ describe('RolesUtilService.checkIfBuilderLevelResourcesPermissions', () => {
 
   it('returns truthy for a group with module permission mixed with other view-only permissions', async () => {
     const service = makeService(
-      jest.fn().mockResolvedValue([
-        makePermission(ResourceType.APP, { canEdit: false, canView: true }),
-        makePermission(ResourceType.MODULE, { canEdit: false, canView: true }),
-      ])
+      jest
+        .fn()
+        .mockResolvedValue([
+          makePermission(ResourceType.APP, { canEdit: false, canView: true }),
+          makePermission(ResourceType.MODULE, { canEdit: false, canView: true }),
+        ])
+    );
+
+    await expect(service.checkIfBuilderLevelResourcesPermissions(groupId, organizationId)).resolves.toBeTruthy();
+  });
+
+  // Modules aren't end-user-visible at all, so a MODULE_FOLDER grant is just as disqualifying
+  // as a MODULE grant — even a view-only ("Build-with") one. Mirrors the MODULE cases above.
+  it('returns truthy for a group with module-folder Build-with (view-only) permission', async () => {
+    const service = makeService(
+      jest
+        .fn()
+        .mockResolvedValue([{ type: ResourceType.MODULE_FOLDER, foldersGroupPermissions: { canViewApps: true } }])
+    );
+
+    await expect(service.checkIfBuilderLevelResourcesPermissions(groupId, organizationId)).resolves.toBeTruthy();
+  });
+
+  it('returns truthy for a group with module-folder Edit permission', async () => {
+    const service = makeService(
+      jest
+        .fn()
+        .mockResolvedValue([{ type: ResourceType.MODULE_FOLDER, foldersGroupPermissions: { canEditFolder: true } }])
     );
 
     await expect(service.checkIfBuilderLevelResourcesPermissions(groupId, organizationId)).resolves.toBeTruthy();

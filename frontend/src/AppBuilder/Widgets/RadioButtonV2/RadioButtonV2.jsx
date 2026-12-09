@@ -287,7 +287,7 @@ export const RadioButtonV2 = ({
           <Loader style={{ right: '50%', zIndex: 3, position: 'absolute' }} width="20" />
         ) : (
           <div
-            className="d-flex tw-items-center tw-px-0"
+            className="radio-button-options d-flex tw-items-center tw-px-0"
             ref={radioBtnRef}
             style={{
               ...computedLayoutStyles,
@@ -307,8 +307,8 @@ export const RadioButtonV2 = ({
                         optionsTextColor !== '#1B1F24'
                           ? optionsTextColor
                           : isDisabled || isLoading
-                          ? 'var(--text-disabled)'
-                          : 'var(--text-primary)',
+                            ? 'var(--text-disabled)'
+                            : 'var(--text-primary)',
                     }}
                   >
                     {String(option.label)}

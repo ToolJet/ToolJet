@@ -3,6 +3,7 @@ import { ExceptionFilter, Catch, ArgumentsHost, HttpException, HttpStatus } from
 import { SentryExceptionCaptured } from '@sentry/nestjs';
 import { Logger } from 'nestjs-pino';
 import { QueryFailedError } from 'typeorm';
+import { scrubSecretsIn } from '@helpers/secret-scrub.helper';
 
 interface ErrorResponse {
   message: string;
@@ -41,8 +42,15 @@ export class AllExceptionsFilter implements ExceptionFilter {
       let errorResponse: ErrorResponse;
       const message = exception?.response?.message || exception.message;
       const code = exception?.code;
-      const organizationSlug =
-        INVITE_EXPIRY_MESSAGES.includes(message) ? exception?.response?.organizationSlug : undefined;
+      // Some HttpExceptions (e.g. promote's toPostgresError) put a `statement` alongside `message`
+      // on the response body — the failing SQL, useful only to the caller who can act on it.
+      const statement = exception?.response?.statement;
+      const organizationSlug = INVITE_EXPIRY_MESSAGES.includes(message)
+        ? exception?.response?.organizationSlug
+        : undefined;
+      // AppValidationException: clients (e.g. the MCP) need the full problem list.
+      const validationIssues = Array.isArray(exception?.response?.issues) ? exception.response.issues : undefined;
+      const validationWarnings = Array.isArray(exception?.response?.warnings) ? exception.response.warnings : [];
 
       if (exception instanceof HttpException) {
         errorResponse = { status: exception.getStatus(), message };
@@ -58,9 +66,12 @@ export class AllExceptionsFilter implements ExceptionFilter {
         statusCode: errorResponse.status,
         timestamp: new Date().toISOString(),
         path: request.url,
-        message: errorResponse.message,
+        // Errors from git and other providers can echo authenticated URLs or tokens; never send them out.
+        message: scrubSecretsIn(errorResponse.message),
         code: code,
+        ...(statement && { statement }),
         ...(organizationSlug && { organizationSlug }),
+        ...(validationIssues && { issues: validationIssues, warnings: validationWarnings }),
       });
     } catch (error) {
       this.logger.error('Error while processing uncaught exception', (error as any).stack);

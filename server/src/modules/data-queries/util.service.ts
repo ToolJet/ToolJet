@@ -3,6 +3,7 @@ import { App } from '@entities/app.entity';
 import { AppEnvironment } from '@entities/app_environments.entity';
 import { User } from '@entities/user.entity';
 import { dbTransactionWrap } from '@helpers/database.helper';
+import { redactSecretValues } from '@helpers/utils.helper';
 import { AppEnvironmentUtilService } from '@modules/app-environments/util.service';
 import { VersionRepository } from '@modules/versions/repository';
 import { BadRequestException, Injectable, UnauthorizedException } from '@nestjs/common';
@@ -22,7 +23,9 @@ import { AUDIT_LOGS_REQUEST_CONTEXT_KEY } from '@modules/app/constants';
 import { getQueryVariables } from 'lib/utils';
 import { DataQueryExecutionOptions } from './interfaces/IUtilService';
 import { AbortControllerHandler } from '@helpers/abortqueryhandler.helper';
+import { AppVersion } from '@entities/app_version.entity';
 import { ListTablesDto } from './dto';
+import { DataSourceTypes, SAMPLE_SQL_DISABLED_KEY } from '@modules/data-sources/constants';
 
 @Injectable()
 export class DataQueriesUtilService implements IDataQueriesUtilService {
@@ -78,10 +81,14 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
     const queryStatus = new DataQueryStatus();
     const forwardRestCookies = this.configService.get<string>('FORWARD_RESTAPI_COOKIES') === 'true';
     let abortCtrl = null;
+    // Resolved secret plaintexts, collected during resolution and scrubbed from the returned metadata.
+    const collectedSecretValues: string[] = [];
 
     // Hoist these variables to function scope for access in finally block
     let dataSource: DataSource;
     let appToUse: App;
+    let effectiveAppName: string | undefined;
+    let effectiveIsPublic: boolean | undefined;
     let resolvedEnvironmentId: string | undefined;
 
     try {
@@ -93,7 +100,35 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
       }
       const organizationId = user ? user.organizationId : appToUse.organizationId;
 
-      const dataSourceOptions = await this.appEnvironmentUtilService.getOptions(dataSource.id, organizationId, envId);
+      // Lazy-load appVersion: branchId drives env resolution; isPublic and appName
+      // carry the branch-specific metadata for non-workflows (workflows keep these on apps.*).
+      if (!dataQuery.appVersion && dataQuery.appVersionId) {
+        dataQuery.appVersion = await dbTransactionWrap(async (manager: EntityManager) => {
+          return manager.findOne(AppVersion, {
+            where: { id: dataQuery.appVersionId },
+            select: ['id', 'versionType', 'branchId', 'isPublic', 'appName'],
+          });
+        });
+      }
+
+      // Branch-aware: resolve branchId from appVersion when version type is 'branch'
+      // default branch version type is version
+      const branchId = dataQuery?.appVersion?.branchId || undefined;
+
+      // Every type carries isPublic/appName on its own app_versions row now — use the
+      // dataQuery's own version row directly.
+      const metaSource: { isPublic?: boolean; appName?: string } | undefined = dataQuery?.appVersion;
+      effectiveIsPublic = metaSource?.isPublic;
+      effectiveAppName = metaSource?.appName;
+      // Removed: appVersionId path — released (VERSION-type) versions now use is_default DSV.
+      // const appVersionId = dataQuery?.appVersion?.versionType !== AppVersionType.BRANCH ? dataQuery?.appVersion?.id : undefined;
+
+      const dataSourceOptions = await this.appEnvironmentUtilService.getOptions(
+        dataSource.id,
+        organizationId,
+        envId,
+        branchId
+      );
       const environmentId = dataSourceOptions.environmentId;
       resolvedEnvironmentId = environmentId;
 
@@ -106,7 +141,9 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
         organizationId,
         environmentId,
         user,
-        opts
+        opts,
+        dataSourceOptions.id,
+        collectedSecretValues
       );
 
       const isTooljetManagedApp = sourceOptions['oauth_type'] === 'tooljet_app';
@@ -128,7 +165,7 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
       try {
         abortCtrl.throwIfAborted();
         // multi-auth will not work with public apps
-        if (appToUse?.isPublic && sourceOptions['multiple_auth_enabled']) {
+        if (effectiveIsPublic && sourceOptions['multiple_auth_enabled']) {
           throw new QueryError(
             'Authentication required for all users should be turned off since the app is public',
             '',
@@ -175,8 +212,11 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
             user: { id: user?.id },
             app: {
               id: appToUse?.id,
-              isPublic: appToUse?.isPublic,
-              ...(dataSource.kind === 'tooljetdb' && { organization_id: appToUse.organizationId }),
+              isPublic: effectiveIsPublic,
+              ...(dataSource.kind === 'tooljetdb' && {
+                organization_id: appToUse.organizationId,
+                environment_id: dataSourceOptions.environmentId,
+              }),
             },
           }
         );
@@ -197,7 +237,7 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
                 sourceOptions['multiple_auth_enabled'],
                 sourceOptions['tokenData'],
                 user?.id,
-                appToUse?.isPublic
+                effectiveIsPublic
               );
           if (currentUserToken && currentUserToken['refresh_token']) {
             console.log('Access token expired. Attempting refresh token flow.');
@@ -207,7 +247,7 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
                 sourceOptions,
                 dataSource.id,
                 user?.id,
-                appToUse?.isPublic
+                effectiveIsPublic
               );
             } catch (error) {
               if (error.constructor.name === 'OAuthUnauthorizedClientError') {
@@ -258,7 +298,8 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
             const dataSourceOptions = await this.appEnvironmentUtilService.getOptions(
               dataSource.id,
               user.organizationId,
-              environmentId
+              environmentId,
+              branchId
             );
             dataSource.options = dataSourceOptions.options;
 
@@ -269,7 +310,8 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
               organizationId,
               environmentId,
               user,
-              opts
+              opts,
+              dataSourceOptions.id
             ));
             if (sourceOptions['oauth_type'] !== 'tooljet_app') {
               sourceOptions['tj_redirect_host'] =
@@ -279,6 +321,10 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
             abortCtrl.start();
 
             const promises = [];
+            // This branch only runs after catching an OAuth token error, which a tooljetdb data
+            // source's own error paths never throw — so the spread below is a no-op here today.
+            // Mirrored anyway, rather than argued away in a comment: it costs nothing and survives
+            // a future plugin gaining an OAuth-shaped retry path.
             const queryPromise = service.run(
               sourceOptions,
               parsedQueryOptions,
@@ -286,7 +332,14 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
               dataSourceOptions.updatedAt,
               {
                 user: { id: user?.id },
-                app: { id: appToUse?.id, isPublic: appToUse?.isPublic },
+                app: {
+                  id: appToUse?.id,
+                  isPublic: effectiveIsPublic,
+                  ...(dataSource.kind === 'tooljetdb' && {
+                    organization_id: appToUse.organizationId,
+                    environment_id: dataSourceOptions.environmentId,
+                  }),
+                },
               }
             );
             promises.push(queryPromise);
@@ -305,6 +358,16 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
             dataSource.kind === 'zendesk' ||
             dataSource.kind === 'googlesheetsv2' ||
             dataSource.kind === 'servicenow' ||
+            dataSource.kind === 'salesforce' ||
+            dataSource.kind === 'googlecalendar' ||
+            dataSource.kind === 'snowflake' ||
+            dataSource.kind === 'microsoft_graph' ||
+            dataSource.kind === 'hubspot' ||
+            dataSource.kind === 'xero' ||
+            dataSource.kind === 'bigquery' ||
+            dataSource.kind === 'databricks' ||
+            dataSource.kind === 'asana' ||
+            dataSource.kind === 'gmail' ||
             dataSource.kind === 'confluence'
           ) {
             queryStatus.setSuccess('needs_oauth');
@@ -354,6 +417,9 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
         (result as any)['metadata']['queryDefinition'] = queryDefinition;
       }
 
+      // Scrub resolved secrets from metadata before returning.
+      result['metadata'] = redactSecretValues(result['metadata'], collectedSecretValues);
+
       return result;
     } catch (queryError) {
       // Null if we threw before it was built. Unguarded, that TypeError masked the real error.
@@ -364,6 +430,10 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
         data: queryError?.data,
         stack: queryError?.stack,
       });
+      // Error metadata (e.g. restapi handleError) carries the request too — scrub it before returning.
+      if (queryError && queryError.metadata) {
+        queryError.metadata = redactSecretValues(queryError.metadata, collectedSecretValues);
+      }
       throw queryError;
     } finally {
       abortCtrl?.cleanup();
@@ -375,7 +445,7 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
         const enrichedMetadata = {
           ...queryMetadata,
           appId: appToUse?.id || 'unknown',
-          appName: appToUse?.name || 'unknown',
+          appName: effectiveAppName || 'unknown',
           dataSourceType: dataSource?.kind || 'unknown',
         };
 
@@ -456,6 +526,7 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
     user: User,
     dataSource: DataSource,
     environmentId: string,
+    branchId?: string,
     listTablesOptions?: ListTablesDto
   ): Promise<object> {
     if (!dataSource) {
@@ -466,7 +537,8 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
     const dataSourceOptions = await this.appEnvironmentUtilService.getOptions(
       dataSource.id,
       organizationId,
-      environmentId
+      environmentId,
+      branchId
     );
 
     dataSource.options = dataSourceOptions.options;
@@ -477,7 +549,9 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
       {},
       organizationId,
       dataSourceOptions.environmentId,
-      user
+      user,
+      undefined,
+      dataSourceOptions.id
     );
 
     return await service.listTables(
@@ -501,14 +575,26 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
     organization_id,
     environmentId = undefined,
     user = undefined,
-    opts?: DataQueryExecutionOptions
+    opts?: DataQueryExecutionOptions,
+    dataSourceOptionId = undefined,
+    collectedSecretValues?: string[]
   ) {
     const sourceOptions = await this.dataSourceUtilService.parseSourceOptions(
       dataSource.options,
       organization_id,
       environmentId,
-      user
+      user,
+      dataSourceOptionId,
+      collectedSecretValues
     );
+
+    if (dataSource.type === DataSourceTypes.SAMPLE && sourceOptions[SAMPLE_SQL_DISABLED_KEY]) {
+      throw new QueryError(
+        'Sample data source is disabled',
+        'ToolJet could not create a restricted database user for the sample data source. Ask your admin to give SAMPLE_PG_DB_USER (or PG_USER) permission to create roles, then restart ToolJet.',
+        {}
+      );
+    }
 
     const parsedQueryOptions = await this.parseQueryOptions(
       dataQuery.options,
@@ -516,7 +602,8 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
       organization_id,
       environmentId,
       user,
-      opts
+      opts,
+      collectedSecretValues
     );
     const service = await this.pluginsSelectorService.getService(dataSource.pluginId, dataSource.kind);
 
@@ -588,7 +675,8 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
     organization_id: string,
     environmentId?: string,
     user?: User,
-    opts?: DataQueryExecutionOptions
+    opts?: DataQueryExecutionOptions,
+    collectedSecretValues?: string[]
   ): Promise<object> {
     // If workflow bundle context is available, use the enhanced template resolution
     if (opts?.workflow?.bundleContent || opts?.workflow?.isolate || opts?.workflow?.context) {
@@ -609,11 +697,18 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
       Object.assign(enhancedOptions, templateVariables);
 
       // Use the standard parseQueryOptions logic but with enhanced options
-      return this.parseQueryOptionsInternal(object, enhancedOptions, organization_id, environmentId, user);
+      return this.parseQueryOptionsInternal(
+        object,
+        enhancedOptions,
+        organization_id,
+        environmentId,
+        user,
+        collectedSecretValues
+      );
     }
 
     // Fallback to original logic for non-bundle contexts
-    return this.parseQueryOptionsInternal(object, options, organization_id, environmentId, user);
+    return this.parseQueryOptionsInternal(object, options, organization_id, environmentId, user, collectedSecretValues);
   }
 
   private async parseQueryOptionsInternal(
@@ -621,7 +716,8 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
     options: object,
     organization_id: string,
     environmentId?: string,
-    user?: User
+    user?: User,
+    collectedSecretValues?: string[]
   ): Promise<object> {
     const stack: any[] = [{ obj: object, key: null, parent: null }];
 
@@ -671,7 +767,8 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
             resolvedValue,
             organization_id,
             environmentId,
-            user
+            user,
+            collectedSecretValues
           );
           resolvedValue = resolvingConstant;
           if (parent && key !== null) {

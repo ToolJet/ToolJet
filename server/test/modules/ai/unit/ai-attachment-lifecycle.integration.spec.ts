@@ -5,9 +5,9 @@ import { DataSource } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import { AiAttachment } from '@entities/ai_attachment.entity';
 import { AiAttachmentService } from '@modules/ai/services/ai-attachment.service';
-import { CreateAiAttachments1789689600000 } from '../../../../migrations/1789689600000-CreateAiAttachments';
-import { HardenAiAttachmentLifecycle1790683200000 } from '../../../../migrations/1790683200000-HardenAiAttachmentLifecycle';
-import { IndexAiAttachmentReconciliation1790683260000 } from '../../../../migrations/1790683260000-IndexAiAttachmentReconciliation';
+import { CreateAiAttachments1789689600000 } from '@migrations/schema/1789689600000-CreateAiAttachments';
+import { HardenAiAttachmentLifecycle1790683200000 } from '@migrations/schema/1790683200000-HardenAiAttachmentLifecycle';
+import { IndexAiAttachmentReconciliation1790683260000 } from '@migrations/schema/1790683260000-IndexAiAttachmentReconciliation';
 
 const integration = process.env.ATTACHMENT_TEST_DATABASE_URL ? describe : describe.skip;
 integration('attachment lifecycle with PostgreSQL', () => {
@@ -100,10 +100,11 @@ integration('attachment lifecycle with PostgreSQL', () => {
   it('adds the reconciliation index to an already migrated database and tolerates earlier copies', async () => {
     const runner = db.createQueryRunner();
     const migration = new IndexAiAttachmentReconciliation1790683260000();
-    const indexes = () => db.query(
-      'SELECT indexdef FROM pg_indexes WHERE schemaname=$1 AND indexname=$2',
-      [schema, 'idx_ai_attachments_reconcile']
-    );
+    const indexes = () =>
+      db.query('SELECT indexdef FROM pg_indexes WHERE schemaname=$1 AND indexname=$2', [
+        schema,
+        'idx_ai_attachments_reconcile',
+      ]);
     try {
       expect(await indexes()).toHaveLength(0);
       await migration.up(runner);

@@ -7,17 +7,24 @@
     "npm": "10.9.9"
   },
   "lint-staged": {
-    "./frontend/src/**/*.{js,jsx}": [
-      "eslint --fix"
+    "frontend/src/**/*.{js,jsx,ts,tsx}": [
+      "eslint --fix --config frontend/eslint.config.mjs"
+    ],
+    "server/**/*.ts": [
+      "eslint --fix --config server/eslint.config.js"
     ]
   },
   "devDependencies": {
     "@tooljet/cli": "^0.0.13",
+    "@types/node": "^22.20.5",
     "eslint": "^9.26.0",
     "husky": "^9.1.7",
-    "lint-staged": "^16.1.0"
+    "lint-staged": "^16.1.0",
+    "typescript": "^5.9.3"
   },
   "scripts": {
+    "ci:changed": "bash scripts/test-changed.sh",
+    "tj:check": "tsc -p tools/tj && node --experimental-strip-types --no-warnings --test tools/tj/test/*.test.ts",
     "prebuild:plugins": "npm run install:plugins",
     "install:plugins": "npm --prefix plugins install",
     "build:plugins": "npm --prefix plugins run build",
@@ -34,7 +41,7 @@
     "build:server": "NODE_ENV=production npm --prefix server run build",
     "postbuild:server": "npm --prefix server prune --production",
     "build": "npm run build:plugins:prod && npm run build:frontend && npm run build:server",
-    "start:prod": "npm --prefix server run start:prod",
+    "start:prod": "exec npm --prefix server run start:prod",
     "cloud:setup": "npm run db:setup && npm run plugins:install && npm run plugins:uninstall && npm run plugins:reload",
     "cloud:setup:prod": "npm run db:setup:prod && npm run plugins:install:prod && npm run plugins:uninstall:prod && npm run plugins:reload:prod",
     "db:create": "npm --prefix server run db:create",
@@ -63,5 +70,14 @@
     "prepare": "husky install",
     "update-version": "node update-version.js"
   },
-  "dependencies": {}
+  "dependencies": {},
+  "overrides": {
+    "js-yaml": "^3.15.2",
+    "@eslint/eslintrc": {
+      "js-yaml": "^4.3.2"
+    },
+    "external-editor": {
+      "tmp": "^0.2.6"
+    }
+  }
 }

@@ -1,5 +1,6 @@
 {
   "compilerOptions": {
+    "strict": false,
     "moduleResolution": "node",
     "types": [
       "node",
@@ -39,6 +40,12 @@
       "@otel/*": [
         "src/otel/*"
       ],
+      "@migrations/*": [
+        "migrations/*"
+      ],
+      "test-helper": [
+        "test/test.helper"
+      ]
     },
   },
   "exclude": [

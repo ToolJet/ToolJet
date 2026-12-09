@@ -2,16 +2,16 @@ import { ForbiddenException, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { User } from '@entities/user.entity';
 import { UserRepository } from '@modules/users/repositories/repository';
-import { OrganizationUser } from '../../entities/organization_user.entity';
+import { OrganizationUser } from '@entities/organization_user.entity';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { TrialUserDto } from '@modules/onboarding/dto/user.dto';
 import { LicenseCountsService } from '../licensing/services/count.service';
 import { LICENSE_TRIAL_API, ORGANIZATION_INSTANCE_KEY } from '../licensing/constants';
 import got from 'got/dist/source';
 import { HttpException } from '@nestjs/common';
-import { fullName, generateNextNameAndSlug, generateOrgInviteURL, getTooljetEdition } from 'src/helpers/utils.helper';
+import { fullName, generateOrgInviteURL, getTooljetEdition } from 'src/helpers/utils.helper';
 import { NotAcceptableException } from '@nestjs/common';
-import { Organization } from '../../entities/organization.entity';
+import { Organization } from '@entities/organization.entity';
 import { EntityManager } from 'typeorm';
 import {
   getUserStatusAndSource,
@@ -159,14 +159,14 @@ export class OnboardingUtilService implements IOnboardingUtilService {
     await this.userRepository.updateOne(
       existingUser.id,
       {
-        password: params.password, 
+        password: params.password,
         status: USER_STATUS.ACTIVE,
         invitationToken: null,
         ...(params.firstName && { firstName: params.firstName }),
         ...(params.lastName && { lastName: params.lastName }),
       },
       manager
-    ); 
+    );
     existingUser.status = USER_STATUS.ACTIVE;
     existingUser.password = params.password;
   }
@@ -181,15 +181,13 @@ export class OnboardingUtilService implements IOnboardingUtilService {
     response?: Response
   ) => {
     return dbTransactionWrap(async (manager: EntityManager) => {
-      const { firstName, lastName, password } = userParams;
+      const { password } = userParams;
       const organizationId: string = signingUpOrganization?.id;
       const targetOrg = signingUpOrganization || defaultWorkspace;
 
       const organizationUsers = existingUser.organizationUsers || [];
-      
-      const membershipInCurrentOrg = organizationUsers.find(
-        (ou) => ou.organizationId === targetOrg?.id
-      );
+
+      const membershipInCurrentOrg = organizationUsers.find((ou) => ou.organizationId === targetOrg?.id);
 
       if (membershipInCurrentOrg?.status === WORKSPACE_USER_STATUS.INVITED) {
         throw new NotAcceptableException(
@@ -201,7 +199,6 @@ export class OnboardingUtilService implements IOnboardingUtilService {
       if (membershipInCurrentOrg?.status === WORKSPACE_USER_STATUS.ACTIVE) {
         throw new NotAcceptableException('Email already exists in this workspace');
       }
-      
 
       const edition = getTooljetEdition();
       const isCloudEdition = edition === 'cloud';
@@ -214,15 +211,7 @@ export class OnboardingUtilService implements IOnboardingUtilService {
         }
       }
 
-      if (!isCloudEdition && response) {
-        if (!existingUser.password) {
-          await this.activateUserWithPassword(
-            existingUser,
-            { password, firstName, lastName },
-            targetOrg,
-            manager
-          );
-        }
+      if (!isCloudEdition && response && existingUser.password) {
         if (!targetOrg) {
           throw new NotAcceptableException('No valid workspace found to log into.');
         }
@@ -230,9 +219,7 @@ export class OnboardingUtilService implements IOnboardingUtilService {
         existingUser.organization = targetOrg;
 
         // DO NOT create org user if already invited
-        let orgUser = organizationUsers.find(
-          ou => ou.organizationId === targetOrg.id
-        );
+        let orgUser = organizationUsers.find((ou) => ou.organizationId === targetOrg.id);
 
         // only create if truly not present
         if (!orgUser) {
@@ -255,8 +242,7 @@ export class OnboardingUtilService implements IOnboardingUtilService {
           targetOrg.id
         );
       }
-      
-      
+
       const alreadyInvitedUserByAdmin = organizationUsers.find(
         (organizationUser: OrganizationUser) =>
           organizationUser.organizationId === organizationId &&
@@ -318,9 +304,7 @@ export class OnboardingUtilService implements IOnboardingUtilService {
             instanceInviteToken = uuid.v4();
             const linkExpiryMins = parseInt(process.env.LINK_EXPIRY_MINUTES || '0', 10);
             const newExpiry =
-              !isNaN(linkExpiryMins) && linkExpiryMins > 0
-                ? new Date(Date.now() + linkExpiryMins * 60 * 1000)
-                : null;
+              !isNaN(linkExpiryMins) && linkExpiryMins > 0 ? new Date(Date.now() + linkExpiryMins * 60 * 1000) : null;
             await this.userRepository.updateOne(
               existingUser.id,
               { invitationToken: instanceInviteToken, invitationTokenExpiry: newExpiry },
@@ -370,55 +354,12 @@ export class OnboardingUtilService implements IOnboardingUtilService {
           );
         }
         case hasWorkspaceInviteButUserWantsInstanceSignup: {
+          /*
+            An invited user who uses the public instance signup page. This endpoint is unauthenticated and
+            cannot prove who owns the mailbox, so it must not write credentials, name or workspace onto the
+            invited account. Only re-send the activation link: whoever opens it owns the mailbox and sets the password.
+          */
           const firstTimeSignup = ![SOURCE.SIGNUP, SOURCE.WORKSPACE_SIGNUP].includes(existingUser.source as SOURCE);
-          if (firstTimeSignup) {
-            if (defaultWorkspace) {
-              return this.updateExistingUserDefaultWorkspace(
-                {
-                  password,
-                  firstName,
-                  lastName,
-                },
-                existingUser,
-                defaultWorkspace,
-                manager
-              );
-            }
-
-            /* Invite user doing instance signup. So reset name fields and set password */
-            let defaultOrganizationId = existingUser.defaultOrganizationId;
-            const isPersonalWorkspaceAllowed =
-              (await this.instanceSettingsUtilService.getSettings(INSTANCE_USER_SETTINGS.ALLOW_PERSONAL_WORKSPACE)) ===
-              'true';
-
-            if (!existingUser.defaultOrganizationId && isPersonalWorkspaceAllowed) {
-              const personalWorkspaces = await this.organizationUsersUtilService.personalWorkspaces(existingUser.id);
-              if (personalWorkspaces.length) {
-                defaultOrganizationId = personalWorkspaces[0].organizationId;
-              } else {
-                /* Create a personal workspace for the user */
-                const { name, slug } = generateNextNameAndSlug('My workspace');
-                const defaultOrganization = await this.organizationRepository.createOne({ name, slug }, manager);
-                defaultOrganizationId = defaultOrganization.id;
-                await this.organizationUserRepository.createOne(existingUser, defaultOrganization, true, manager);
-              }
-              await this.rolesUtilService.addUserRole(defaultOrganizationId, {
-                role: USER_ROLE.ADMIN,
-                userId: existingUser.id,
-              });
-            }
-            await this.userRepository.updateOne(
-              existingUser.id,
-              {
-                ...(firstName && { firstName }),
-                ...(lastName && { lastName }),
-                password,
-                source: SOURCE.SIGNUP,
-                defaultOrganizationId,
-              },
-              manager
-            );
-          }
           await this.licenseUserService.validateUser(manager, organizationId);
           // Cloud: regenerate invitation token if expired before resending
           let instanceInviteToken = existingUser.invitationToken;
@@ -431,9 +372,7 @@ export class OnboardingUtilService implements IOnboardingUtilService {
             instanceInviteToken = uuid.v4();
             const linkExpiryMins = parseInt(process.env.LINK_EXPIRY_MINUTES || '0', 10);
             const newExpiry =
-              !isNaN(linkExpiryMins) && linkExpiryMins > 0
-                ? new Date(Date.now() + linkExpiryMins * 60 * 1000)
-                : null;
+              !isNaN(linkExpiryMins) && linkExpiryMins > 0 ? new Date(Date.now() + linkExpiryMins * 60 * 1000) : null;
             instanceInviteTokenExpiry = newExpiry;
             await this.userRepository.updateOne(
               existingUser.id,
@@ -585,7 +524,7 @@ export class OnboardingUtilService implements IOnboardingUtilService {
         lastName: user.lastName,
         role: user.role,
       });
-      
+
       // Auto-activate users for non-cloud editions (skip email verification)
       const edition = getTooljetEdition();
       const isCloudEdition = edition === 'cloud';
@@ -621,14 +560,14 @@ export class OnboardingUtilService implements IOnboardingUtilService {
           manager,
           WORKSPACE_USER_SOURCE.SIGNUP
         );
-        
+
         // Auto-activate organization user for non-cloud editions
         if (!isCloudEdition && organizationUser.status === WORKSPACE_USER_STATUS.INVITED) {
           await this.organizationUsersUtilService.activateOrganization(organizationUser, manager);
         }
-        
+
         await this.licenseUserService.validateUser(manager, organizationId);
-        
+
         // For non-cloud editions, return login payload to auto-login user
         if (!isCloudEdition && response) {
           return await this.sessionUtilService.generateLoginResultPayload(
@@ -641,7 +580,7 @@ export class OnboardingUtilService implements IOnboardingUtilService {
             manager
           );
         }
-        
+
         // Only send verification email for cloud edition
         if (isCloudEdition) {
           this.eventEmitter.emit('emailEvent', {
@@ -688,7 +627,7 @@ export class OnboardingUtilService implements IOnboardingUtilService {
           user.status = USER_STATUS.ACTIVE;
           user.invitationToken = null;
         }
-        
+
         // Use user's default organization ID if signingUpOrganization is null
         const orgIdForValidation = user.defaultOrganizationId || organizationId;
         if (orgIdForValidation) {
@@ -698,8 +637,9 @@ export class OnboardingUtilService implements IOnboardingUtilService {
         // For non-cloud editions, return login payload to auto-login user
         if (!isCloudEdition && response) {
           const userOrg = await this.organizationRepository.get(user.defaultOrganizationId);
-          if (!userOrg) console.log('WARNING: userOrg not found for defaultOrganizationId:', user.defaultOrganizationId);
-          
+          if (!userOrg)
+            console.log('WARNING: userOrg not found for defaultOrganizationId:', user.defaultOrganizationId);
+
           return await this.sessionUtilService.generateLoginResultPayload(
             response,
             user,
@@ -711,7 +651,6 @@ export class OnboardingUtilService implements IOnboardingUtilService {
           );
         }
 
-        
         // Only send verification email for cloud edition
         if (isCloudEdition) {
           this.eventEmitter.emit('emailEvent', {
@@ -952,75 +891,6 @@ export class OnboardingUtilService implements IOnboardingUtilService {
           },
         });
       }
-
-      return {};
-    }, manager);
-  };
-
-  updateExistingUserDefaultWorkspace = async (
-    userParams: { password: string; firstName: string; lastName: string },
-    existingUser: User,
-    defaultWorkspace: Organization,
-    manager?: EntityManager
-  ) => {
-    return await dbTransactionWrap(async (manager: EntityManager) => {
-      const { password, firstName, lastName } = userParams;
-      // Create organization user entry if not exists
-      const existingOrgUser = await this.organizationUserRepository.findOne({
-        where: {
-          userId: existingUser.id,
-          organizationId: defaultWorkspace.id,
-        },
-      });
-
-      if (existingOrgUser) {
-        throw new NotAcceptableException(
-          'The user is already registered. Please check your inbox for the activation link'
-        );
-      }
-
-      // Update user's default organization ID
-      await this.userRepository.updateOne(
-        existingUser.id,
-        {
-          password,
-          firstName,
-          lastName,
-          source: SOURCE.SIGNUP,
-          defaultOrganizationId: defaultWorkspace.id,
-        },
-        manager
-      );
-
-      await this.organizationUserRepository.createOne(
-        existingUser,
-        defaultWorkspace,
-        true,
-        manager,
-        WORKSPACE_USER_SOURCE.SIGNUP
-      );
-
-      // Add end-user role in default workspace if not already present
-      await this.rolesUtilService.addUserRole(
-        defaultWorkspace.id,
-        { role: USER_ROLE.END_USER, userId: existingUser.id },
-        manager
-      );
-
-      // Validate license
-      await this.licenseUserService.validateUser(manager, existingUser?.defaultOrganizationId);
-
-      // send welcome email
-      this.eventEmitter.emit('emailEvent', {
-        type: EMAIL_EVENTS.SEND_WELCOME_EMAIL,
-        payload: {
-          to: existingUser.email,
-          name: existingUser.firstName,
-          invitationtoken: existingUser.invitationToken,
-          organizationId: defaultWorkspace.id,
-          invitationTokenExpiry: existingUser.invitationTokenExpiry,
-        },
-      });
 
       return {};
     }, manager);

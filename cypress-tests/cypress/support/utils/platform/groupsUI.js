@@ -1,7 +1,13 @@
 import { commonSelectors } from "Selectors/common";
 import { groupsSelector } from "Selectors/platform/manageGroups";
+import { dataSourceFolderPermissionSelectors as dsFolderPerm } from "Selectors/platform/dataSourceFolders";
 import { groupsText } from "Texts/platform/manageGroups";
 
+/**
+ * @tjType   adminHelperText.verify
+ * @tjBlock  access
+ * @tjUsage  verifyAdminHelperText(0)
+ */
 export const verifyAdminHelperText = (index = 0) => {
     cy.get(groupsSelector.helperTextAdminAppAccess)
         .eq(index)
@@ -20,6 +26,10 @@ export const verifyAdminHelperText = (index = 0) => {
         );
 };
 
+/**
+ * @tjType   editUserRoleModal.verify
+ * @tjBlock  access
+ */
 export const verifyEditUserRoleModal = (userEmail) => {
     cy.get('[data-cy="modal-title"]')
         .last()
@@ -55,6 +65,11 @@ export const verifyEditUserRoleModal = (userEmail) => {
     cy.get('[data-cy="modal-close-button"]').should("be.visible");
 };
 
+/**
+ * @tjType   allPermissions.toggle
+ * @tjBlock  access
+ * @tjUsage  toggleAllPermissions()
+ */
 export const toggleAllPermissions = (status = ["uncheck", "check"]) => {
     permissions.forEach((permissionSelector) => {
         cy.get(permissionSelector).should("be.visible")[status[0]]();
@@ -76,7 +91,6 @@ export const verifyDeleteConfirmationModal = () => {
     cy.get(groupsSelector.yesButton).should("be.visible").and("be.enabled");
     cy.get(groupsSelector.cancelButton).should("be.visible").and("be.enabled");
 };
-
 
 export const verifyEnvironmentSelectionStateInModal = (role,userType, envOptionList) => {
     const builderEnvOptions = [
@@ -129,8 +143,12 @@ export const selectEnvironments = (envs) => {
     });
 };
 
+/**
+ * @tjType   granularEditModal.verify
+ * @tjBlock  access
+ * @tjUsage  verifyGranularEditModal("builder")
+ */
 export const verifyGranularEditModal = (role, userType) => {
-
     cy.get(groupsSelector.permissionsLink).should("be.visible").click();
     cy.get(groupsSelector.granularLink).should("be.visible").click();
     cy.get(groupsSelector.granularAccessPermission, { timeout: 15000 }).realHover();
@@ -178,6 +196,11 @@ export const verifyGranularEditModal = (role, userType) => {
 
 };
 
+/**
+ * @tjType   granularAddModal.verify
+ * @tjBlock  access
+ * @tjUsage  verifyGranularAddModal("builder")
+ */
 export const verifyGranularAddModal = (role) => {
     cy.ifEnv("Community", () => {
         cy.get(groupsSelector.addAppsButton)
@@ -221,7 +244,11 @@ export const verifyGranularAddModal = (role) => {
     cy.get(groupsSelector.cancelButton).click();
 };
 
-
+/**
+ * @tjType   enduserHelperText.verify
+ * @tjBlock  access
+ * @tjUsage  verifyEnduserHelperText(0)
+ */
 export const verifyEnduserHelperText = (index = 0) => {
     cy.get(groupsSelector.helperTextAdminAppAccess)
         .eq(index)
@@ -240,6 +267,11 @@ export const verifyEnduserHelperText = (index = 0) => {
         );
 };
 
+/**
+ * @tjType   granularPermissionModal.verify
+ * @tjBlock  access
+ * @tjUsage  verifyGranularPermissionModalUI('folder')
+ */
 export const verifyGranularPermissionModalUI = (
     resourceType,
     isEdit = false,
@@ -305,9 +337,9 @@ export const verifyGranularPermissionModalUI = (
     }
 
     if (resourceType === "workflow") {
-        cy.verifyElement(groupsSelector.workflowsBuildLabel, "Build");
+        cy.verifyElement(groupsSelector.workflowsEditLabel, "Edit");
         cy.verifyElement(
-            groupsSelector.workflowsBuildHelperText,
+            groupsSelector.workflowsEditHelperText,
             "Access to workflow builder"
         );
         cy.verifyElement(groupsSelector.workflowsExecuteLabel, "Execute");
@@ -330,6 +362,52 @@ export const verifyGranularPermissionModalUI = (
         );
     }
 
+    if (resourceType === "folder") {
+        cy.verifyElement(dsFolderPerm.sharedModalEditFolderLabel, "Edit folder");
+        cy.verifyElement(
+            dsFolderPerm.sharedModalEditFolderHelperText,
+            "Rename the folder, add, remove and edit apps in the folder"
+        );
+        cy.verifyElement(groupsSelector.editAppsPermissionLabel, "Edit apps");
+        cy.verifyElement(groupsSelector.editAppsPermissionHelperText, "Edit apps in the folder");
+        cy.verifyElement(groupsSelector.viewAppsPermissionLabel, "View apps");
+        cy.verifyElement(groupsSelector.viewAppsPermissionHelperText, "View apps in the folder");
+        cy.get(dsFolderPerm.sharedModalEnvironmentContainer).should("be.visible");
+        cy.verifyElement(dsFolderPerm.sharedModalEnvironmentLabel, "Environment");
+        cy.verifyElement(dsFolderPerm.sharedModalComingSoonChip, "Coming Soon");
+    }
+
+    // Data source folders carry a FOURTH control the other resource types do not: "Restrict query run" is an independent checkbox, not a tier radio, and it is rendered inverted (checked === restricted, default unchecked === unrestricted).
+    if (resourceType === "data_source_folder") {
+        cy.verifyElement(dsFolderPerm.sharedModalEditFolderLabel, "Edit folder");
+        cy.verifyElement(
+            dsFolderPerm.sharedModalEditFolderHelperText,
+            "Rename the folder, move and edit data sources in the folder"
+        );
+        cy.verifyElement(dsFolderPerm.sharedModalConfigureLabel, "Configure");
+        cy.verifyElement(
+            dsFolderPerm.sharedModalConfigureHelperText,
+            "Access and edit connection details of data sources in the folder"
+        );
+        cy.verifyElement(dsFolderPerm.sharedModalBuildWithLabel, "Build with");
+        cy.verifyElement(
+            dsFolderPerm.sharedModalBuildWithHelperText,
+            "Use data sources in the folder in apps & workflows"
+        );
+        cy.verifyElement(
+            dsFolderPerm.sharedModalRestrictQueryRunLabel,
+            "Restrict query run"
+        );
+        cy.verifyElement(
+            dsFolderPerm.sharedModalRestrictQueryRunHelperText,
+            "Prevent running queries on data sources in the folder"
+        );
+
+        cy.get(dsFolderPerm.sharedModalEnvironmentContainer).should("be.visible");
+        cy.verifyElement(dsFolderPerm.sharedModalEnvironmentLabel, "Environment");
+        cy.verifyElement(dsFolderPerm.sharedModalComingSoonChip, "Coming Soon");
+    }
+
     // Resources section
     cy.get(groupsSelector.resourceLabel).verifyVisibleElement(
         "have.text",
@@ -337,21 +415,35 @@ export const verifyGranularPermissionModalUI = (
     );
     cy.get(groupsSelector.allAppsRadio).should("be.visible");
 
-    if (isEdit) {
-        cy.verifyElement(groupsSelector.allAppsLabel, groupsText.allAppsLabel);
+    // The radio itself is always data-cy="all-apps-radio", but its LABEL and helper text build their data-cy from the resource name — `all-data-source-folders-label` for this type — so the apps-shaped constants below only match resourceType "app".
+    if (resourceType === "data_source_folder") {
+        cy.verifyElement(
+            dsFolderPerm.allResourcesLabel,
+            "All data source folders"
+        );
+    } else if (resourceType === "folder") {
+        cy.verifyElement(groupsSelector.allAppFoldersLabel, "All app folders");
     } else {
-        cy.verifyElement(groupsSelector.allAppsLabel, groupsText.groupChipText);
-    }
+        if (isEdit) {
+            cy.verifyElement(groupsSelector.allAppsLabel, groupsText.allAppsLabel);
+        } else {
+            cy.verifyElement(groupsSelector.allAppsLabel, groupsText.groupChipText);
+        }
 
-    cy.verifyElement(
-        groupsSelector.allAppsHelperText,
-        groupsText.allAppsHelperText
-    );
+        cy.verifyElement(
+            groupsSelector.allAppsHelperText,
+            groupsText.allAppsHelperText
+        );
+    }
     cy.get(groupsSelector.customRadio).should("be.visible");
     cy.verifyElement(groupsSelector.customLabel, groupsText.customLabel);
     cy.verifyElement(
         groupsSelector.customHelperText,
-        groupsText.customHelperText
+        resourceType === "data_source_folder"
+            ? "Select specific data source folders you want to add to the group"
+            : resourceType === "folder"
+              ? "Select specific app folders you want to add to the group"
+              : groupsText.customHelperText
     );
 
     cy.verifyElement(
@@ -365,6 +457,11 @@ export const verifyGranularPermissionModalUI = (
     }
 };
 
+/**
+ * @tjType   granularPermissionModalStates.verify
+ * @tjBlock  access
+ * @tjUsage  verifyGranularPermissionModalStates("app", "custom")
+ */
 export const verifyGranularPermissionModalStates = (
     resourceType,
     role,
@@ -428,6 +525,30 @@ export const verifyGranularPermissionModalStates = (
                 customRadio: { checked: false, enabled: true },
             },
         },
+        folder: {
+            builder: {
+                editFolderRadio: { checked: true, enabled: true },
+                editAppRadio: { checked: false, enabled: true },
+                viewAppRadio: { checked: false, enabled: true },
+                allAppsRadio: { checked: true, enabled: false },
+                customRadio: { checked: false, enabled: false },
+            },
+            enduser: {
+                editFolderRadio: { checked: false, enabled: false },
+                editAppRadio: { checked: false, enabled: false },
+                viewAppRadio: { checked: true, enabled: true },
+                allAppsRadio: { checked: true, enabled: false },
+                customRadio: { checked: false, enabled: false },
+            },
+            custom: {
+                editFolderRadio: { checked: true, enabled: true },
+                editAppRadio: { checked: false, enabled: true },
+                viewAppRadio: { checked: false, enabled: true },
+                allAppsRadio: { checked: true, enabled: true },
+                customRadio: { checked: false, enabled: true },
+            },
+
+        }
     };
 
     // Get the base config
@@ -478,6 +599,23 @@ export const verifyGranularPermissionModalStates = (
             .and(config.buildWithRadio.enabled ? "be.enabled" : "be.disabled");
     }
 
+    if (resourceType === "folder") {
+        cy.get(groupsSelector.editFolderRadio)
+            .should("be.visible")
+            .and(config.editFolderRadio.checked ? "be.checked" : "not.be.checked")
+            .and(config.editFolderRadio.enabled ? "be.enabled" : "be.disabled");
+
+        cy.get(groupsSelector.editAppRadio)
+            .should("be.visible")
+            .and(config.editAppRadio.checked ? "be.checked" : "not.be.checked")
+            .and(config.editAppRadio.enabled ? "be.enabled" : "be.disabled");
+
+        cy.get(groupsSelector.viewAppRadio)
+            .should("be.visible")
+            .and(config.viewAppRadio.checked ? "be.checked" : "not.be.checked")
+            .and(config.viewAppRadio.enabled ? "be.enabled" : "be.disabled");
+    }
+
     cy.get(groupsSelector.allAppsRadio)
         .should("be.visible")
         .and(config.allAppsRadio.checked ? "be.checked" : "not.be.checked")
@@ -489,6 +627,11 @@ export const verifyGranularPermissionModalStates = (
         .and(config.customRadio.enabled ? "be.enabled" : "be.disabled");
 };
 
+/**
+ * @tjType   emptyStates.verify
+ * @tjBlock  access
+ * @tjUsage  verifyEmptyStates()
+ */
 export const verifyEmptyStates = () => {
     // Users empty state
     cy.get(groupsSelector.usersLink).click();
@@ -513,6 +656,11 @@ export const verifyEmptyStates = () => {
     );
 };
 
+/**
+ * @tjType   groupLinks.verify
+ * @tjBlock  access
+ * @tjUsage  verifyGroupLinks()
+ */
 export const verifyGroupLinks = () => {
     const links = [
         { selector: groupsSelector.usersLink, text: groupsText.usersLink },
@@ -528,6 +676,10 @@ export const verifyGroupLinks = () => {
     });
 };
 
+/**
+ * @tjBlock  access
+ * @tjUsage  commonGroupVerification()
+ */
 export const commonGroupVerification = () => {
     cy.verifyElement(
         groupsSelector.textDefaultGroup,
@@ -554,6 +706,7 @@ export const permissions =
             groupsSelector.appsCreateCheck,
             groupsSelector.appsDeleteCheck,
             groupsSelector.foldersCreateCheck,
+            groupsSelector.foldersDeleteCheck,
             groupsSelector.workspaceVarCheckbox,
         ]
         : [
@@ -566,9 +719,15 @@ export const permissions =
             groupsSelector.datasourcesCreateCheck,
             groupsSelector.datasourcesDeleteCheck,
             groupsSelector.foldersCreateCheck,
+            groupsSelector.foldersDeleteCheck,
             groupsSelector.workspaceVarCheckbox,
         ];
 
+/**
+ * @tjType   checkPermissionStates.verify
+ * @tjBlock  access
+ * @tjUsage  verifyCheckPermissionStates("builder")
+ */
 export const verifyCheckPermissionStates = (roleType, action = null) => {
     const roleConfig = {
         admin: { checked: true, enabled: false },
@@ -587,6 +746,11 @@ export const verifyCheckPermissionStates = (roleType, action = null) => {
     });
 };
 
+/**
+ * @tjType   permissionCheckBoxLabelsAndHelperTexts.verify
+ * @tjBlock  access
+ * @tjUsage  verifyPermissionCheckBoxLabelsAndHelperTexts()
+ */
 export const verifyPermissionCheckBoxLabelsAndHelperTexts = () => {
     const commonPermissions = [
         { selector: groupsSelector.resourcesApps, text: groupsText.resourcesApps },
@@ -613,8 +777,16 @@ export const verifyPermissionCheckBoxLabelsAndHelperTexts = () => {
             text: groupsText.folderCreateLabel,
         },
         {
-            selector: groupsSelector.foldersHelperText,
-            text: groupsText.folderHelperText,
+            selector: groupsSelector.foldersCreateHelperText,
+            text: groupsText.folderCreateHelperText,
+        },
+        {
+            selector: groupsSelector.folderDeleteLabel,
+            text: groupsText.deleteLabel,
+        },
+        {
+            selector: groupsSelector.folderDeleteHelperText,
+            text: groupsText.folderDeleteHelperText,
         },
         {
             selector: groupsSelector.resourcesWorkspaceVar,
@@ -693,17 +865,25 @@ export const verifyEnvironmentsTags = (selector, role, userType, expectedEnvs) =
         });
 };
 
+/**
+ * @tjType   granularAccessByRole.verify
+ * @tjBlock  access
+ * @tjUsage  verifyGranularAccessByRole("builder")
+ */
 export const verifyGranularAccessByRole = (role) => {
     const roleConfig = {
         admin: {
             appEditRadio: { checked: true, enabled: false },
             appViewRadio: { checked: false, enabled: false },
             appHideCheckbox: { enabled: false },
-            workflowBuildRadio: { checked: true, enabled: false },
+            workflowEditRadio: { checked: true, enabled: false },
             workflowExecuteRadio: { checked: false, enabled: false },
             datasourceConfigureRadio: { checked: true, enabled: false },
             datasourceBuildWithRadio: { checked: false, enabled: false },
             environments: adminEnvsTags,
+            folderEditRadio: { checked: true, enabled: false },
+            folderEditAppRadio: { checked: false, enabled: false },
+            folderViewAppRadio: { checked: false, enabled: false },
             addButtonEnabled: false,
             verifyHelperTexts: true,
             hasDatasource: true,
@@ -712,11 +892,14 @@ export const verifyGranularAccessByRole = (role) => {
             appEditRadio: { checked: true, enabled: true },
             appViewRadio: { checked: false, enabled: true },
             appHideCheckbox: { enabled: true },
-            workflowBuildRadio: { checked: true, enabled: true },
+            workflowEditRadio: { checked: true, enabled: true },
             workflowExecuteRadio: { checked: false, enabled: true },
             datasourceConfigureRadio: { checked: true, enabled: true },
             datasourceBuildWithRadio: { checked: false, enabled: true },
             environments: builderEnvTags,
+            folderEditRadio: { checked: true, enabled: true },
+            folderEditAppRadio: { checked: false, enabled: true },
+            folderViewAppRadio: { checked: false, enabled: true },
             addButtonEnabled: true,
             verifyHelperTexts: false,
             hasDatasource: true,
@@ -725,9 +908,12 @@ export const verifyGranularAccessByRole = (role) => {
             appEditRadio: { checked: false, enabled: false },
             appViewRadio: { checked: true, enabled: false },
             appHideCheckbox: { enabled: true },
-            workflowBuildRadio: { checked: false, enabled: false },
+            workflowEditRadio: { checked: false, enabled: false },
             workflowExecuteRadio: { checked: true, enabled: false },
             environments: enduserEnvTags,
+            folderEditRadio: { checked: false, enabled: false },
+            folderEditAppRadio: { checked: false, enabled: false },
+            folderViewAppRadio: { checked: true, enabled: true },
             addButtonEnabled: true,
             verifyHelperTexts: false,
             hasDatasource: false,
@@ -801,16 +987,16 @@ export const verifyGranularAccessByRole = (role) => {
 
     cy.ifEnv("Enterprise", () => {
         //verify environments for apps
-        verifyEnvironmentsTags(groupsSelector.environmentTag, role, config.environments);
+        verifyEnvironmentsTags(groupsSelector.appEnvironmentTag, role, config.environments);
 
         cy.verifyElement(groupsSelector.workflowsText, "Workflows");
 
-        cy.get(groupsSelector.workflowsBuildRadio)
+        cy.get(groupsSelector.workflowsEditRadio)
             .should("be.visible")
-            .and(config.workflowBuildRadio.checked ? "be.checked" : "not.be.checked")
+            .and(config.workflowEditRadio.checked ? "be.checked" : "not.be.checked")
             .and(
-                config.workflowBuildRadio.enabled ? "be.enabled" : "have.attr",
-                config.workflowBuildRadio.enabled ? "" : "disabled"
+                config.workflowEditRadio.enabled ? "be.enabled" : "have.attr",
+                config.workflowEditRadio.enabled ? "" : "disabled"
             );
 
         cy.get(groupsSelector.workflowsExecuteRadio)
@@ -821,9 +1007,9 @@ export const verifyGranularAccessByRole = (role) => {
             );
 
         if (config.verifyHelperTexts) {
-            cy.verifyElement(groupsSelector.workflowsBuildLabel, "Build");
+            cy.verifyElement(groupsSelector.workflowsEditLabel, "Edit");
             cy.verifyElement(
-                groupsSelector.workflowsBuildHelperText,
+                groupsSelector.workflowsEditHelperText,
                 "Access to workflow builder"
             );
             cy.verifyElement(groupsSelector.workflowsExecuteLabel, "Execute");
@@ -882,6 +1068,50 @@ export const verifyGranularAccessByRole = (role) => {
             );
         }
 
+        cy.verifyElement(groupsSelector.foldersText, "  App folders");
+
+        cy.get(groupsSelector.folderEditRadio)
+            .should("be.visible")
+            .and(config.folderEditRadio.checked ? "be.checked" : "not.be.checked")
+            .and(
+                config.folderEditRadio.enabled ? "be.enabled" : "have.attr",
+                config.folderEditRadio.enabled ? "" : "disabled"
+            );
+
+        cy.get(groupsSelector.folderEditAppRadio)
+            .should("be.visible")
+            .and(
+                config.folderEditAppRadio.enabled ? "be.enabled" : "have.attr",
+                config.folderEditAppRadio.enabled ? "" : "disabled"
+            );
+
+        cy.get(groupsSelector.folderViewAppRadio)
+            .should("be.visible")
+            .and(
+                config.folderViewAppRadio.enabled ? "be.enabled" : "have.attr",
+                config.folderViewAppRadio.enabled ? "" : "disabled"
+            );
+
+        if (config.verifyHelperTexts) {
+            cy.verifyElement(groupsSelector.folderEditLabel, groupsText.folderEditLabel);
+            cy.verifyElement(
+                groupsSelector.folderEditHelperText,
+                groupsText.folderEditHelperText
+            );
+            cy.verifyElement(groupsSelector.folderEditAppLabel, groupsText.folderEditAppLabel);
+            cy.verifyElement(
+                groupsSelector.folderEditAppHelperText,
+                groupsText.folderEditAppHelperText
+            );
+            cy.verifyElement(groupsSelector.folderViewAppLabel, groupsText.folderViewAppLabel);
+            cy.verifyElement(
+                groupsSelector.folderViewAppHelperText,
+                groupsText.folderViewAppHelperText
+            );
+        }
+
+        cy.verifyElement(groupsSelector.groupChip("All app folders"), "All app folders");
+
         cy.verifyElement(groupsSelector.addPermissionButton, "Add permission");
         cy.get(groupsSelector.addPermissionButton).should(
             config.addButtonEnabled ? "be.enabled" : "be.disabled"
@@ -931,6 +1161,11 @@ export const permissionModal = () => {
     );
 };
 
+/**
+ * @tjType   userRow.verify
+ * @tjBlock  access
+ * @tjUsage  verifyUserRow(user.firstName, ` ${user.email}`)
+ */
 export const verifyUserRow = (name, email) => {
     cy.get('[data-cy="avatar-image"]').should("be.visible");
     cy.get('[data-cy="user-name"]')
@@ -939,6 +1174,10 @@ export const verifyUserRow = (name, email) => {
     cy.get('[data-cy="user-email"]').should("be.visible").and("have.text", email);
 };
 
+/**
+ * @tjBlock  access
+ * @tjUsage  granularPermissionEmptyState()
+ */
 export const granularPermissionEmptyState = () => {
     cy.get(groupsSelector.granularLink).click();
 

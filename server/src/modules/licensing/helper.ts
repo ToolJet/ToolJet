@@ -56,6 +56,12 @@ export function getLicenseFieldValue(type: LICENSE_FIELD, licenseInstance: Licen
     case LICENSE_FIELD.GIT_SYNC:
       return licenseInstance.gitSync;
 
+    case LICENSE_FIELD.GIT_SYNC_MULTI_BRANCH:
+      return licenseInstance.gitSyncMultiBranch;
+
+    case LICENSE_FIELD.WORKSPACE_ENV:
+      return licenseInstance.workspaceEnv;
+
     case LICENSE_FIELD.CUSTOM_STYLE:
       return licenseInstance.customStyling;
 
@@ -107,6 +113,7 @@ export function getLicenseFieldValue(type: LICENSE_FIELD, licenseInstance: Licen
         isLicenseValid: licenseInstance.isValid,
         isExpired: licenseInstance.isExpired,
         licenseType: licenseInstance.licenseType,
+        termsType: licenseInstance.termsType,
         expiryDate: licenseInstance.expiry,
       };
 

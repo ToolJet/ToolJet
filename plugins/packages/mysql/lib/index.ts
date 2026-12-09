@@ -15,6 +15,11 @@ import { SourceOptions, QueryOptions } from './types';
 import { isEmpty } from '@tooljet-plugins/common';
 import { Client } from 'ssh2';
 
+// Idle sockets are silently dropped by NAT gateways / load balancers (e.g. AWS), which surfaces as ECONNRESET on the
+// next query. Close idle connections before that happens and keep busy ones alive with TCP keepalive probes.
+const POOL_IDLE_TIMEOUT_MS = 60000;
+const KEEP_ALIVE_INITIAL_DELAY_MS = 10000;
+
 function createSSHStream(sourceOptions: SourceOptions): Promise<{ client: Client; stream: NodeJS.ReadWriteStream }> {
   return new Promise((resolve, reject) => {
     const sshClient = new Client();
@@ -706,6 +711,8 @@ export default class MysqlQueryService implements QueryService {
         password: effectiveOptions.password,
         database: effectiveOptions.database,
         multipleStatements: true,
+        enableKeepAlive: true,
+        keepAliveInitialDelay: KEEP_ALIVE_INITIAL_DELAY_MS,
         ...(shouldUseSSL ? { ssl: sslObject } : {}),
       };
 
@@ -720,6 +727,7 @@ export default class MysqlQueryService implements QueryService {
     const config: Knex.Config = {
       client: 'mysql2',
       connection: connectionConfig,
+      pool: { min: 0, idleTimeoutMillis: POOL_IDLE_TIMEOUT_MS },
       ...this.connectionOptions(effectiveOptions),
     };
 
@@ -773,15 +781,13 @@ export default class MysqlQueryService implements QueryService {
   }
   async listTables(
     sourceOptions: SourceOptions,
-    dataSourceId?: string,
-    dataSourceUpdatedAt?: string,
     queryOptions?: { search?: string; page?: number; limit?: number }
   ): Promise<QueryResult> {
     let knexInstance;
     try {
       knexInstance = await this.buildConnection(sourceOptions);
 
-      const search = typeof queryOptions?.search === 'string' ? queryOptions.search : '';
+      const search = queryOptions?.search || '';
       const searchPattern = `%${search}%`;
 
       if (queryOptions?.limit) {
@@ -791,7 +797,7 @@ export default class MysqlQueryService implements QueryService {
 
         const [dataResult, countResult] = await Promise.all([
           knexInstance.raw(
-            `SELECT TABLE_NAME, TABLE_SCHEMA FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE' AND TABLE_NAME LIKE ? ORDER BY TABLE_NAME LIMIT ? OFFSET ?`,
+            `SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE' AND TABLE_NAME LIKE ? ORDER BY TABLE_NAME LIMIT ? OFFSET ?`,
             [searchPattern, limit, offset]
           ),
           knexInstance.raw(
@@ -800,23 +806,20 @@ export default class MysqlQueryService implements QueryService {
           ),
         ]);
 
-        const rows = (dataResult[0] || []).map((row: any) => ({
-          table_name: row.TABLE_NAME,
-          table_schema: row.TABLE_SCHEMA,
-        }));
+        const rows = (dataResult[0] || []).map((row: any) => ({ label: row.TABLE_NAME, value: row.TABLE_NAME }));
         const totalCount = parseInt(countResult[0]?.[0]?.total ?? '0', 10);
 
         return { status: 'ok', data: { rows, totalCount } };
       }
 
       const result = await knexInstance.raw(
-        `SELECT TABLE_NAME, TABLE_SCHEMA FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE' AND TABLE_NAME LIKE ? ORDER BY TABLE_NAME`,
+        `SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE' AND TABLE_NAME LIKE ? ORDER BY TABLE_NAME`,
         [searchPattern]
       );
 
       const tables = (result[0] || []).map((row: any) => ({
-        table_name: row.TABLE_NAME,
-        table_schema: row.TABLE_SCHEMA,
+        label: row.TABLE_NAME,
+        value: row.TABLE_NAME,
       }));
 
       return { status: 'ok', data: tables };
@@ -911,15 +914,10 @@ export default class MysqlQueryService implements QueryService {
     args?: any
   ): Promise<any> {
     try {
-      if (sourceOptions['allow_dynamic_connection_parameters']) {
-        if (args?.host != null && args?.host !== '') sourceOptions['host'] = args.host;
-        if (args?.database != null && args?.database !== '') sourceOptions['database'] = args.database;
-      }
-
       if (methodName === 'getTables') {
         // return await this.listTables(sourceOptions);
         const isPaginated = !!args?.limit;
-        const result = await this.listTables(sourceOptions, undefined, undefined, {
+        const result = await this.listTables(sourceOptions, {
           search: args?.search,
           page: args?.page,
           limit: args?.limit,
@@ -930,20 +928,10 @@ export default class MysqlQueryService implements QueryService {
         if (isPaginated) {
           const rows = (payload as any)?.rows ?? [];
           const totalCount = (payload as any)?.totalCount ?? 0;
-          const formattedTables = rows.map((row: any) => ({
-            label: String(row.table_name || row.label),
-            value: String(row.table_name || row.value),
-          }));
-          return { items: formattedTables, totalCount };
+          return { items: rows, totalCount };
         }
 
-        const rows = Array.isArray(payload) ? payload : [];
-        const formattedTables = rows.map((row: any) => ({
-          label: String(row.table_name || row.label),
-          value: String(row.table_name || row.value),
-        }));
-
-        return { status: 'ok', data: formattedTables };
+        return { status: 'ok', data: Array.isArray(payload) ? payload : [] };
       }
 
       if (methodName === 'listTables') {

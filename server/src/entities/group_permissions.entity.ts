@@ -43,14 +43,35 @@ export class GroupPermissions extends BaseEntity {
   @Column({ name: 'workflow_delete', default: false })
   workflowDelete: boolean;
 
+  @Column({ name: 'folder_create', default: false })
+  folderCreate: boolean;
+
+  @Column({ name: 'folder_delete', default: false })
+  folderDelete: boolean;
+
   @Column({ name: 'module_create', default: false })
   moduleCreate: boolean;
 
   @Column({ name: 'module_delete', default: false })
   moduleDelete: boolean;
 
-  @Column({ name: 'folder_crud', default: false })
-  folderCRUD: boolean;
+  @Column({ name: 'workflow_folder_create', default: false })
+  workflowFolderCreate: boolean;
+
+  @Column({ name: 'workflow_folder_delete', default: false })
+  workflowFolderDelete: boolean;
+
+  @Column({ name: 'module_folder_create', default: false })
+  moduleFolderCreate: boolean;
+
+  @Column({ name: 'module_folder_delete', default: false })
+  moduleFolderDelete: boolean;
+
+  @Column({ name: 'data_source_folder_create', default: false })
+  dataSourceFolderCreate: boolean;
+
+  @Column({ name: 'data_source_folder_delete', default: false })
+  dataSourceFolderDelete: boolean;
 
   @Column({ name: 'org_constant_crud', default: false })
   orgConstantCRUD: boolean;
@@ -69,6 +90,12 @@ export class GroupPermissions extends BaseEntity {
 
   @Column({ name: 'app_release', default: false })
   appRelease: boolean;
+
+  @Column({ name: 'pat_create', default: false })
+  patCreate: boolean;
+
+  @Column({ name: 'pat_revoke', default: false })
+  patRevoke: boolean;
 
   @CreateDateColumn({ default: () => 'now()', name: 'created_at' })
   createdAt: Date;
