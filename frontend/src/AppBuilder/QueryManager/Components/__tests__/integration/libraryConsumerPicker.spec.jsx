@@ -97,11 +97,12 @@ it('cancels without persisting a provisional query', async () => {
   expect(useStore.getState().dataQuery.queries.modules.canvas).toEqual([]);
   expect(document.querySelector('[data-cy="library-add-query-card"]')).toBeInTheDocument();
 });
-it('keeps creation disabled for an empty catalog', async () => {
+it('shows no actions for an empty catalog', async () => {
   server.use(http.get(`${config.apiUrl}/query-library/catalog`, () => HttpResponse.json({ queries: [] })));
   await open();
-  await screen.findByText('No queries in the query library yet');
-  expect(screen.getByRole('button', { name: 'Create query' })).toBeDisabled();
+  await screen.findByText('No queries created yet');
+  expect(screen.queryByRole('button', { name: 'Create query' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
   expect(requests).toEqual([]);
 });
 
