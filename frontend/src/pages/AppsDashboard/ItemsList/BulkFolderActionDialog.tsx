@@ -183,9 +183,11 @@ interface AppsToActProps {
 function AppsToAct({ label, items, onDrop }: AppsToActProps) {
   return (
     <div data-cy="apps-to-act">
-      <p className="tw-mb-1 tw-flex tw-items-center tw-gap-1 tw-font-title-default tw-text-text-default">
+      <p className="tw-mb-1 tw-flex tw-items-center tw-gap-1.5 tw-font-title-default tw-text-text-default">
         {label}
-        <Tag variant="background">{items.length}</Tag>
+        <Tag variant="background" className="tw-min-w-8 tw-justify-center tw-font-title-default">
+          {items.length}
+        </Tag>
       </p>
 
       {items?.length ? (
