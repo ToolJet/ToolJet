@@ -158,7 +158,7 @@ describe(
       cy.gitSyncCreateBranchViaApi(branchName);
       cy.gitSyncGetBranchId(branchName).then((branchId) => {
         cy.apiCreateModule(originalName, branchId).then((module) => {
-          cy.apiRenameModule(module.id, renamedName);
+          cy.apiRenameModule(module.id, renamedName, branchId);
           cy.getAuthHeaders().then((headers) =>
             cy
               .request({

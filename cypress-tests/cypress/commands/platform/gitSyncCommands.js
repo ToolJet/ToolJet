@@ -544,16 +544,18 @@ Cypress.Commands.add("apiGetModuleCorrelationId", (moduleId) => {
 /**
  * @tjType   module.rename
  * @tjBlock  gitSync
- * @tjUsage  cy.apiRenameModule(module.id, renamedName)
+ * @tjUsage  cy.apiRenameModule(module.id, renamedName, branchId)
  */
-Cypress.Commands.add("apiRenameModule", (moduleId, newName) => {
+Cypress.Commands.add("apiRenameModule", (moduleId, newName, branchId) => {
+  // With multi-branching on, the server refuses a rename without a feature-branch
+  // context (400 "missing branch_id"). Send the branch in the body and the header.
   return cy.getAuthHeaders().then((headers) =>
     cy
       .request({
         method: "PUT",
         url: `${Cypress.env("server_host")}/api/modules/${moduleId}`,
-        headers,
-        body: { app: { name: newName } },
+        headers: branchId ? { ...headers, "x-branch-id": branchId } : headers,
+        body: { app: { name: newName, ...(branchId && { branch_id: branchId }) } },
       })
       .then((res) => {
         expect(res.status, `Rename module to '${newName}'`).to.be.oneOf([200, 201, 204]);
