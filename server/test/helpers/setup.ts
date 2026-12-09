@@ -1,5 +1,9 @@
 /** App factory with caching, license mocking, and DB lifecycle for tests. */
 import { DynamicModule, INestApplication, ValidationPipe, VersioningType, VERSION_NEUTRAL } from '@nestjs/common';
+import { RedisService } from '@modules/redis/service';
+import { getQueueToken } from '@nestjs/bullmq';
+import { Queue } from 'bullmq';
+import { WORKFLOW_EXECUTION_QUEUE } from '@modules/workflows/constants';
 import { Reflector } from '@nestjs/core';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Test } from '@nestjs/testing';
@@ -454,6 +458,7 @@ export async function initTestApp(options?: InitTestAppOptions): Promise<InitTes
         setDataSources(slot.app);
         await beginSuiteTransaction();
         configurePlanMock(slot.app, plan);
+        await clearRateLimitCounters(slot.app);
         return { app: slot.app };
       }
     } catch {
@@ -483,6 +488,7 @@ export async function initTestApp(options?: InitTestAppOptions): Promise<InitTes
 
   await configureApp(app, moduleRef);
   await app.init();
+  if (edition !== 'ce') await waitForWorkflowWorker(app);
   setDataSources(app);
   await beginSuiteTransaction();
   configurePlanMock(app, plan);
@@ -496,7 +502,41 @@ export async function initTestApp(options?: InitTestAppOptions): Promise<InitTes
     _cache[cacheKey] = { app, realClose };
   }
 
+  await clearRateLimitCounters(app);
   return { app };
+}
+
+// In-process worker's Redis connects lazily; wait so a suite's first sync run doesn't 503.
+async function waitForWorkflowWorker(app: INestApplication, timeoutMs = 20_000): Promise<void> {
+  let queue: Queue;
+  try {
+    queue = app.get<Queue>(getQueueToken(WORKFLOW_EXECUTION_QUEUE), { strict: false });
+  } catch {
+    return;
+  }
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if ((await queue.getWorkers()).length) return;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  console.warn(`No workflow worker registered within ${timeoutMs} ms; sync runs in this suite will get 503`);
+}
+
+// Redis counters (tj:rl, tj:wfq, tj:wfdepth, tj:wfslots) outlive the app: clear per suite.
+async function clearRateLimitCounters(app: INestApplication): Promise<void> {
+  try {
+    const redis = app.get(RedisService, { strict: false }).getClient();
+    for (const pattern of ['tj:rl:*', 'tj:wfq:*', 'tj:wfdepth:*', 'tj:wfslots:*']) {
+      let cursor = '0';
+      do {
+        const [next, keys] = await redis.scan(cursor, 'MATCH', pattern, 'COUNT', 500);
+        if (keys.length) await redis.del(...keys);
+        cursor = next;
+      } while (cursor !== '0');
+    }
+  } catch {
+    // No Redis in this suite: nothing was counted there either
+  }
 }
 
 // ---------------------------------------------------------------------------

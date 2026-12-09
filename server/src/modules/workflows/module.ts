@@ -1,6 +1,9 @@
 import { DynamicModule } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
+import { RateLimitModule } from '@modules/rate-limit/module';
+import { RedisThrottlerStorage } from '@modules/rate-limit/redis-throttler-storage';
+import { webhookThrottlerOptions } from '@modules/rate-limit/webhook-throttler.options';
 import { BullModule } from '@nestjs/bullmq';
 import { BullBoardModule } from '@bull-board/nestjs';
 import { BullMQAdapter } from '@bull-board/api/bullMQAdapter';
@@ -46,6 +49,9 @@ import { AppHistoryModule } from '@modules/app-history/module';
 import { WorkflowApprovalRequestRepository } from './repositories/workflow-approval-request.repository';
 import { WorkflowExecutionRepository } from './repositories/workflow-execution.repository';
 import { WORKFLOW_APPROVAL_TIMEOUT_QUEUE } from './constants';
+import { ExecutionQuotaService } from './admission/execution-quota.service';
+import { QueueDepthTracker } from './admission/queue-depth';
+import { ConcurrencyLimiter } from './admission/concurrency-limiter';
 
 const WORKFLOW_SCHEDULE_QUEUE = 'workflow-schedule-queue';
 const WORKFLOW_EXECUTION_QUEUE = 'workflow-execution-queue';
@@ -89,6 +95,7 @@ export class WorkflowsModule extends SubModule {
       WorkflowApprovalTimeoutProcessor,
       ApprovalTimeoutBootstrapService,
       WaitResumeWatchdogService,
+      SyncRunService,
     } = await this.getProviders(configs, 'workflows', [
       'services/workflow-executions.service',
       'controllers/workflow-executions.controller',
@@ -122,6 +129,7 @@ export class WorkflowsModule extends SubModule {
       'processors/workflow-approval-timeout.processor',
       'services/approval-timeout-bootstrap.service',
       'services/wait-resume-watchdog.service',
+      'sync-runs/sync-run.service',
     ]);
 
     // Get apps related providers
@@ -153,16 +161,13 @@ export class WorkflowsModule extends SubModule {
           WorkflowExecutionNode,
           WorkflowBundle,
         ]),
+        // Counted in Redis so the webhook limit holds across all server pods
         ThrottlerModule.forRootAsync({
-          imports: [ConfigModule],
-          inject: [ConfigService],
-          useFactory: (config: ConfigService) => [
-            {
-              ttl: config.get('WEBHOOK_THROTTLE_TTL') || 60000,
-              limit: config.get('WEBHOOK_THROTTLE_LIMIT') || 100,
-            },
-          ],
+          imports: [ConfigModule, RateLimitModule],
+          inject: [ConfigService, RedisThrottlerStorage],
+          useFactory: webhookThrottlerOptions,
         }),
+        RateLimitModule,
         // Register BullMQ queues for workflow scheduling and execution
         BullModule.registerQueue({
           name: WORKFLOW_SCHEDULE_QUEUE,
@@ -249,6 +254,10 @@ export class WorkflowsModule extends SubModule {
         WorkflowExecutionRepository,
         WorkflowApprovalsService,
         WorkflowApprovalTimeoutService,
+        ExecutionQuotaService,
+        QueueDepthTracker,
+        ConcurrencyLimiter,
+        SyncRunService,
         ...(isMainImport
           ? [
               WorkflowStreamService,
@@ -264,7 +273,10 @@ export class WorkflowsModule extends SubModule {
                     ApprovalTimeoutBootstrapService,
                     WaitResumeWatchdogService,
                   ]
-                : []),
+                : process.env.NODE_ENV === 'test'
+                  ? // Sync runs wait for a worker (enqueue-and-wait), so tests run one in-process
+                    [WorkflowExecutionProcessor]
+                  : []),
             ]
           : []),
       ],

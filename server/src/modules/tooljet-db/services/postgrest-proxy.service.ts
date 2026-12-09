@@ -8,6 +8,7 @@ import * as jwt from 'jsonwebtoken';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import got from 'got';
+import { cancelOnAbort } from '@tooljet/plugins/dist/packages/common/lib';
 import { TooljetDbTableOperationsService } from './tooljet-db-table-operations.service';
 import { TooljetDbRelationResolverService, tableNotInEnvironmentMessage } from './relation-resolver.service';
 import { isSQLModeDisabled, validateTjdbJSONBColumnInputs } from 'src/helpers/tooljet_db.helper';
@@ -104,7 +105,8 @@ export class PostgrestProxyService {
     method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     headers: Record<string, any>,
     body: Record<string, any>,
-    environmentId: string | undefined
+    environmentId: string | undefined,
+    signal?: AbortSignal
   ) {
     // Outside the try: NotFoundException/BadRequestException from resolveAndRewrite must
     // propagate as-is. The catch below is shaped for `got`'s HTTP error (error.response.rawBody)
@@ -154,17 +156,20 @@ export class PostgrestProxyService {
         ...(['POST', 'PATCH', 'PUT', 'DELETE'].includes(method) && { 'Content-Profile': dbSchema }),
       };
 
-      const response = await got(postgrestUrl, {
-        method,
-        headers: reqHeaders,
-        responseType: 'json',
-        throwHttpErrors: true,
-        ...(!isEmpty(body) && { body: JSON.stringify(body) }),
-      });
+      const response = await cancelOnAbort(
+        got(postgrestUrl, {
+          method,
+          headers: reqHeaders,
+          responseType: 'json',
+          throwHttpErrors: true,
+          ...(!isEmpty(body) && { body: JSON.stringify(body) }),
+        }),
+        signal
+      );
 
       return response.body;
     } catch (error) {
-      if (!isEmpty(error.response.rawBody) && (error.response.statusCode < 200 || error.response.statusCode >= 300)) {
+      if (!isEmpty(error.response?.rawBody) && (error.response.statusCode < 200 || error.response.statusCode >= 300)) {
         const postgrestResponse = JSON.parse(error.response.rawBody.toString().toString('utf8'));
         const errorMessage = postgrestResponse.message;
         const errorContext: {
