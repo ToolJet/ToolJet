@@ -11,7 +11,6 @@ import { ButtonSolid } from '@/_ui/AppButton/AppButton';
 import Warning from '@/_ui/Icon/solidIcons/Warning';
 import NestedWorkflowPinsBlockedDialog, { NESTED_WORKFLOW_PINS_BLOCKED } from './NestedWorkflowPinsBlockedDialog';
 import '../../_styles/version-modal.scss';
-import { suggestVersionName } from '@/AppBuilder/_helpers/versionNames';
 import {
   BUILDING_CODE_LABEL,
   blocksSave,
@@ -153,7 +152,7 @@ const CreateVersionModal = ({
     const isUuidPlaceholderName = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
       version.name || ''
     );
-    setVersionName(isUuidPlaceholderName ? '' : suggestVersionName(version.name, developmentVersions));
+    setVersionName(isUuidPlaceholderName ? '' : version.name);
     setVersionDescription(isUuidPlaceholderName ? '' : version.description || '');
   };
 
@@ -230,7 +229,7 @@ const CreateVersionModal = ({
         { appId, versionId: selectedVersionForCreation.id, onBuilding: setBuildingCode }
       );
 
-      toast.success(getSuccessMessage ? getSuccessMessage(versionName.trim()) : 'Version Created successfully');
+      toast.success(getSuccessMessage ? getSuccessMessage(versionName.trim()) : 'Version saved successfully');
       setVersionName('');
       setVersionDescription('');
       setSelectedVersionForCreation(null);
