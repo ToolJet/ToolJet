@@ -23,6 +23,7 @@ The base module every other backend module builds on. Owns: the `SubModule` base
 | `module.ts` | Root `AppModule.register()` — `AppModuleLoader.loadModules` + every feature module's `register(configs, true)`; conditional imports (Workflows + BullBoard non-Cloud, `SessionTransferModule` Cloud-only, Metrics via env) |
 | `loader.ts` | Infra modules: TypeORM (main + `tooljetDb`), BullMQ, ConfigModule, pino logger, otel/Sentry, Redis, `GuardValidatorModule` |
 | `middlewares/migration-gate.middleware.ts` | Upgrade gate, async mode only (blocking mode passes everything): answers API writes with 503 while a migration runs or after a failed run. Details: `server/docs/MIGRATION_FLOW.md` (Upgrade gate) |
+| `constants/cli-compatibility.ts` | What the public `GET /api/cli-compatibility` route (on `AppController`) tells the ToolJet CLI: `MIN_CLI_VERSION` (raise when the server drops something an older CLI uses) and `CLI_API_VERSION` (raise when the server adds something a CLI release needs). The CLI side is `cli/src/lib/compatibility.ts`; a CLI test fails when the two stop matching |
 | `migration-runs/` | `MigrationRunsService`: gate status, and async-mode runs (data, then cleanup phase, each in a child process). Super-admin `migration-runs` routes. The public `migration-status` route is on `AppController`. Details: `MIGRATION_FLOW.md` (Async mode) |
 | `validators/feature-guard.validator.ts` | `GuardValidator` — boot-time scan asserting every route has an `AbilityGuard` |
 | `interceptors/response.interceptor.ts` | Emits audit-log events after responses, driven by `MODULE_INFO` feature config |
@@ -55,6 +56,8 @@ Controller wiring (`src/modules/folders/controller.ts`):
 - `IS_GET_CONTEXT: true` is for migrations only (switches `src`/`dist` resolution); normal server startup always passes it false.
 - `AppModule.configure()` applies `MigrationGateMiddleware` before `OtelMiddleware`, both on `'*'`. Health and probe endpoints must be GETs: reads always pass the gate (`MIGRATION_FLOW.md`, Upgrade gate).
 - Root features check abilities against `InstanceSettings` (`FeatureAbilityFactory` is an `AppModule` provider). Non-public root routes need both.
+- In production, `bootstrap()` (`main.ts`) exits when `SECRET_KEY_BASE` is empty or a published example value, and warns for `LOCKBOX_MASTER_KEY` (`@helpers/sample-secrets.helper`). The all-in-one preview/try images generate both via `server/scripts/ensure-secret-keys.sh` and keep them in `tooljet-keys.env` in the Postgres data dir; an install with existing data keeps the legacy example lockbox key until `rotate:keys` (which accepts it as the old key).
+- The `/jobs` queue dashboard (non-Cloud) accepts `admin` only when `TOOLJET_QUEUE_DASH_PASSWORD` is set; with it empty, every login is refused.
 - Workspace = `Organization` entity/`organizationId` fields (legacy naming) — user-facing term is Workspace.
 
 ## Related modules

@@ -58,7 +58,11 @@ import { TooljetDbModule } from '@modules/tooljet-db/module';
 import { WorkflowsModule } from '@modules/workflows/module';
 import { AiModule } from '@modules/ai/module';
 import { CustomStylesModule } from '@modules/custom-styles/module';
+import { CodePageSecurityModule } from '@modules/code-page-security/module';
+import { AppSecurityModule } from '@modules/app-security/module';
+import { CodeModeSourceModule } from '@modules/code-mode-source/module';
 import { CustomComponentLibrariesModule } from '@modules/custom-component-libraries/module';
+import { BuiltinPacksModule } from '@modules/builtin-packs/module';
 import { AppPermissionsModule } from '@modules/app-permissions/module';
 import { EventsModule } from '@modules/events/module';
 import { ExternalApiModule } from '@modules/external-apis/module';
@@ -93,6 +97,7 @@ import { FrontendMetricsModule } from '@modules/frontend-metrics/module';
 import { AppHistoryModule } from '@modules/app-history/module';
 import { ScimModule } from '@modules/scim/module';
 import { CustomDomainsModule } from '@modules/custom-domains/module';
+import { AppUsageAnalyticsModule } from '@modules/app-usage-analytics/module';
 import { BullBoardModule } from '@bull-board/nestjs';
 import { ExpressAdapter } from '@bull-board/express';
 import * as basicAuth from 'express-basic-auth';
@@ -172,7 +177,11 @@ export class AppModule implements OnModuleInit, NestModule {
       await ModulesModule.register(configs, true),
       await AiModule.register(configs, true),
       await CustomStylesModule.register(configs, true),
+      await CodePageSecurityModule.register(configs, true),
+      await AppSecurityModule.register(configs, true),
+      await CodeModeSourceModule.register(configs, true),
       await CustomComponentLibrariesModule.register(configs, true),
+      await BuiltinPacksModule.register(configs, true),
       await AppPermissionsModule.register(configs, true),
       await EventsModule.register(configs),
       await ExternalApiModule.register(configs, true),
@@ -192,6 +201,7 @@ export class AppModule implements OnModuleInit, NestModule {
       await AppHistoryModule.register(configs, true),
       await ScimModule.register(configs, true),
       await CustomDomainsModule.register(configs, true),
+      await AppUsageAnalyticsModule.register(configs, true),
       await WorkspaceContextModule.register(configs, true),
       await NotificationsModule.register(configs, true),
     ];
@@ -215,9 +225,10 @@ export class AppModule implements OnModuleInit, NestModule {
         BullBoardModule.forRoot({
           route: '/jobs',
           adapter: ExpressAdapter,
+          // No password set: no users, so every login is refused.
           middleware: basicAuth({
             challenge: true,
-            users: { admin: process.env.TOOLJET_QUEUE_DASH_PASSWORD },
+            users: process.env.TOOLJET_QUEUE_DASH_PASSWORD ? { admin: process.env.TOOLJET_QUEUE_DASH_PASSWORD } : {},
           }),
         })
       );

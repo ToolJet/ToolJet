@@ -321,6 +321,20 @@ export class FolderAppsUtilService implements IFolderAppsUtilService {
     }
   }
 
+  // Subset of appIds already bound to folderId on this branch. Lets the HTTP path reject a no-op
+  // add; create()/bulkCreate() stay idempotent because git-sync pull re-runs them.
+  async findAppIdsInFolder(
+    folderId: string,
+    appIds: string[],
+    branchId?: string,
+    matchNullAsDefaultBranch = false
+  ): Promise<string[]> {
+    const rows = await getConnectionInstance().manager.find(FolderApp, {
+      where: { folderId, appId: In(appIds), ...this.buildBranchFilter(branchId, matchNullAsDefaultBranch) },
+    });
+    return rows.map((r) => r.appId);
+  }
+
   async bulkCreate(
     folderId: string,
     appIds: string[],
@@ -339,7 +353,8 @@ export class FolderAppsUtilService implements IFolderAppsUtilService {
         await manager.delete(FolderApp, { id: In(toRemove.map((fa) => fa.id)) });
       }
 
-      const toCreate = appIds.filter((id) => !alreadyInFolder.has(id));
+      // Set de-dupes repeated ids in the request; otherwise two identical rows hit the unique index.
+      const toCreate = Array.from(new Set(appIds)).filter((id) => !alreadyInFolder.has(id));
       if (toCreate.length === 0) return [];
 
       const newFolderApps = toCreate.map((appId) =>

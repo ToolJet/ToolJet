@@ -17,6 +17,21 @@ enum PostgresErrorCode {
   ForeignKeyViolation = '23503',
 }
 
+// Allow list, not deny list: a header we did not think of must not reach the log.
+const LOGGABLE_HEADERS = [
+  'user-agent',
+  'content-type',
+  'accept',
+  'origin',
+  'referer',
+  'x-request-id',
+  'tj-workspace-id',
+];
+
+function pickLoggableHeaders(headers: Record<string, unknown> = {}): Record<string, unknown> {
+  return Object.fromEntries(LOGGABLE_HEADERS.filter((name) => name in headers).map((name) => [name, headers[name]]));
+}
+
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
   constructor(private readonly logger: Logger) {}
@@ -32,7 +47,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         {
           method: request.method,
           url: request.url,
-          headers: request.headers,
+          headers: pickLoggableHeaders(request.headers),
           exception,
         },
         exception.stack
@@ -51,6 +66,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
       // AppValidationException: clients (e.g. the MCP) need the full problem list.
       const validationIssues = Array.isArray(exception?.response?.issues) ? exception.response.issues : undefined;
       const validationWarnings = Array.isArray(exception?.response?.warnings) ? exception.response.warnings : [];
+      // A machine-readable reason a client can act on, when the exception carries one.
+      const reason = typeof exception?.response?.reason === 'string' ? exception.response.reason : undefined;
 
       if (exception instanceof HttpException) {
         errorResponse = { status: exception.getStatus(), message };
@@ -72,6 +89,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
         ...(statement && { statement }),
         ...(organizationSlug && { organizationSlug }),
         ...(validationIssues && { issues: validationIssues, warnings: validationWarnings }),
+        // AI parallel-run refusal: app of the running action
+        ...(exception?.runningApp && { runningApp: exception.runningApp }),
+        ...(reason && { reason }),
       });
     } catch (error) {
       this.logger.error('Error while processing uncaught exception', (error as any).stack);

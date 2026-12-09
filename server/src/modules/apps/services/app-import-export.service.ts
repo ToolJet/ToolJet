@@ -1,3 +1,4 @@
+import { assertImportedVariableDefinitions } from '@helpers/import-variable-validation.helper';
 import { BadRequestException, ForbiddenException, HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { isEmpty, set } from 'lodash';
 import { isUUID } from 'class-validator';
@@ -47,9 +48,13 @@ import {
   resolveLegacyPageTargetSlugs,
   resolvePageTargetCorelationId,
 } from 'src/helpers/go_to_app_link.helper';
-import { remapFlexContainerChildOrder } from '@modules/versions/helpers/version-copy-parent.helper';
+import {
+  isChildOfSlottedParent,
+  remapFlexContainerChildOrder,
+} from '@modules/versions/helpers/version-copy-parent.helper';
 import { DataSourceScopes, DataSourceTypes } from '@modules/data-sources/constants';
 import { LayoutDimensionUnits } from '../constants';
+import { isCodePageRoot } from './component.service';
 import { convertAppDefinitionFromSinglePageToMultiPage } from 'src/../lib/single-page-to-and-from-multipage-definition-conversion';
 import { DataSourcesUtilService } from '@modules/data-sources/util.service';
 import { DataSourcesRepository } from '@modules/data-sources/repository';
@@ -71,6 +76,7 @@ import { QueryUser } from '@entities/query_users.entity';
 import { ComponentPermission } from '@entities/component_permissions.entity';
 import { ComponentUser } from '@entities/component_users.entity';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
+import { readVariableDefinitionMap } from '@helpers/variable-definition-map.helper';
 interface AppResourceMappings {
   defaultDataSourceIdMapping: Record<string, string>;
   dataQueryMapping: Record<string, string>;
@@ -98,7 +104,13 @@ type DefaultDataSourceName =
   | 'tooljetdbdefault'
   | 'workflowsdefault';
 
-type PartialRevampedComponent = 'CodeEditor' | 'PDF' | 'Calendar' | 'CustomComponent' | 'RadioButtonV2';
+type PartialRevampedComponent =
+  | 'CodeEditor'
+  | 'PDF'
+  | 'Calendar'
+  | 'CustomComponent'
+  | 'RadioButtonV2'
+  | 'RangeSliderV2';
 
 type NewRevampedComponent =
   | 'Text'
@@ -145,7 +157,10 @@ type NewRevampedComponent =
   | 'ModalV2'
   | 'PopoverMenu'
   | 'Pagination'
-  | 'Timeline';
+  | 'Timeline'
+  | 'RichTextEditor'
+  | 'Calendar'
+  | 'SvgImage';
 
 const DefaultDataSourceNames: DefaultDataSourceName[] = [
   'restapidefault',
@@ -200,6 +215,9 @@ const NewRevampedComponents: NewRevampedComponent[] = [
   'PopoverMenu',
   'Pagination',
   'Timeline',
+  'RichTextEditor',
+  'Calendar',
+  'SvgImage',
 ];
 
 const PartialRevampedComponents: PartialRevampedComponent[] = [
@@ -208,6 +226,7 @@ const PartialRevampedComponents: PartialRevampedComponent[] = [
   'Calendar',
   'CustomComponent',
   'RadioButtonV2',
+  'RangeSliderV2',
 ];
 
 const INPUT_WIDGET_TYPES = [
@@ -318,11 +337,20 @@ const PLACEHOLDER_TEXT_COLOR_COMPONENT_TYPES = ['TextInput', 'PasswordInput', 'N
 
 const MAX_LIMIT_COMPONENT_TYPES = ['MultiselectV2'];
 
+/**
+ * The first release that ships BackfillStripPercentRangeSliderV21792950330429 and the conditional `%` strip in
+ * RangeSliderV2. Every earlier release, on any line, stripped the `%` from every slider and never wrote
+ * `stripPercent`, so an export from before it marks old sliders by the key's absence. If the fix is backported to an
+ * LTS line, that line's first release with it needs its own check here: 3.21.x always compares below 4.x.
+ */
+const STRIP_PERCENT_FIRST_VERSION = '4.0.5-beta';
+
 const TOOLTIP_FORMAT_COMPONENT_TYPES = [
   'Accordion',
   'AudioRecorder',
   'Button',
   'ButtonGroupV2',
+  'Calendar',
   'Camera',
   'Cascader',
   'Checkbox',
@@ -360,8 +388,10 @@ const TOOLTIP_FORMAT_COMPONENT_TYPES = [
   'RadioButtonV2',
   'RangeSliderV2',
   'ReorderableList',
+  'RichTextEditor',
   'StarRating',
   'Statistics',
+  'SvgImage',
   'Tabs',
   'Tags',
   'TagsInput',
@@ -619,7 +649,8 @@ export class AppImportExportService {
           : [];
       const appModules = components.filter((c) => c.type === 'ModuleViewer' || c.properties?.moduleAppId);
       const moduleAppIds = appModules.map((moduleComponent) => ({
-        moduleId: moduleComponent.properties?.moduleAppId.value,
+        // A ModuleViewer saved without a module has no moduleAppId; the dedupe below drops it (QA DVRL-1).
+        moduleId: moduleComponent.properties?.moduleAppId?.value,
         // moduleVersionId.value holds the version's co_relation_id (portable git identity).
         // The git-sync adapter writes co_relation_id as the version `id` in exported JSON,
         // so pulled/imported data and locally-created refs both use co_relation_id.
@@ -677,7 +708,7 @@ export class AppImportExportService {
           // the unresolvable reference instead — the parent app still pushes.
           const moduleAppExists = await manager.findOne(App, {
             where: { id: resolvedId, organizationId: appToExport.organizationId },
-            select: ['id'],
+            select: ['id', 'organizationId'],
           });
           if (!moduleAppExists) {
             console.warn(
@@ -1342,11 +1373,12 @@ export class AppImportExportService {
     manager?: EntityManager,
     branchId?: string,
     isTemplateApp = false
-  ): Promise<{ newApp: App; resourceMapping: AppResourceMappings }> {
+  ): Promise<{ newApp: App; resourceMapping: AppResourceMappings; codeMissing: boolean }> {
     return await dbTransactionWrap(async (manager: EntityManager) => {
       if (typeof appParamsObj !== 'object') {
         throw new BadRequestException('Invalid params for app import');
       }
+      assertImportedVariableDefinitions(appParamsObj);
       let appParams = appParamsObj;
 
       if (appParams?.appV2) {
@@ -1413,7 +1445,12 @@ export class AppImportExportService {
         isTemplateApp
       );
       await this.updateEntityReferencesForImportedApp(manager, resourceMapping, isGitApp);
+      // Git sync carries an app's code in its own folder; every other import reads it from the file.
+      const { codeMissing } = isGitApp
+        ? { codeMissing: false }
+        : await this.restoreCodeModeApp(manager, user, appParams, importedApp.id, appName, resourceMapping, cloning);
       await this.remapCustomComponentLibraries(manager, user.organizationId, resourceMapping);
+      await this.settleImportedBuildMode(manager, importedApp.id);
 
       // Update latest version as editing version
       const { importingAppVersions } = this.extractImportDataFromAppParams(appParams);
@@ -1430,7 +1467,7 @@ export class AppImportExportService {
       const newApp = await manager.findOne(App, {
         where: { id: importedApp.id },
       });
-      return { newApp, resourceMapping };
+      return { newApp, resourceMapping, codeMissing };
     }, manager);
   }
 
@@ -1650,6 +1687,24 @@ export class AppImportExportService {
       await this.updateCoRelationIdsForEntities(manager, resourceMapping);
     }
 
+    const importedPageIds = Object.values(resourceMapping.pagesMapping);
+    if (importedPageIds.length > 0) {
+      const pages = await manager.find(Page, {
+        where: { id: In(importedPageIds) },
+        select: ['id', 'variables'],
+      });
+      for (const page of pages) {
+        if (page.variables !== undefined) {
+          // Imported definitions must already use variable names as keys.
+          const variables = readVariableDefinitionMap(
+            updateEntityReferences(page.variables, mappings),
+            `pages.${page.id}.variables`
+          );
+          await manager.update(Page, { id: page.id }, { variables });
+        }
+      }
+    }
+
     // update Global settings of created versions
     const newAppVersions = await manager.find(AppVersion, {
       where: {
@@ -1660,6 +1715,12 @@ export class AppImportExportService {
     for (const appVersion of newAppVersions) {
       if (appVersion.globalSettings) {
         const updatedGlobalSettings = updateEntityReferences(appVersion.globalSettings, mappings);
+        if (Object.prototype.hasOwnProperty.call(updatedGlobalSettings, 'variables')) {
+          updatedGlobalSettings.variables = readVariableDefinitionMap(
+            updatedGlobalSettings.variables,
+            'globalSettings.variables'
+          );
+        }
         await manager.update(AppVersion, { id: appVersion.id }, { globalSettings: updatedGlobalSettings });
       }
     }
@@ -1676,6 +1737,77 @@ export class AppImportExportService {
     resourceMapping: AppResourceMappings
   ): Promise<void> {
     return;
+  }
+
+  /** Adds an app's stored code to its export definition (ee). `limited`: the result has to fit an import request. */
+  async addCodeToExport(_user: User, _definition: { appV2: App }, _limited: boolean): Promise<void> {
+    return;
+  }
+
+  /*
+    Settles an imported app's build mode. An app with a code page is a Code mode app whatever its file says: a file
+    exported before apps had a build mode carries the code page alone. A Code mode app holds nothing but its code
+    pages' roots, so visual components in such a file are dropped (ComponentsService.assertFitsBuildMode keeps the same
+    rule for later writes). App security and the editor can then go by apps.build_mode.
+    Reads the app's root pack and library components as text and parses them here: a NUL in one would fail a JSON
+    operator in SQL.
+  */
+  protected async settleImportedBuildMode(manager: EntityManager, appId: string): Promise<void> {
+    const [app] = await manager.query('SELECT build_mode FROM apps WHERE id = $1', [appId]);
+    const roots: { id: string; type: string; properties: string | null }[] = await manager.query(
+      `SELECT c.id, c.type, c.properties::text AS properties
+         FROM components c
+         JOIN pages p ON p.id = c.page_id
+         JOIN app_versions v ON v.id = p.app_version_id
+        WHERE v.app_id = $1
+          AND c.type IN ('LibraryComponent', 'PackComponent')
+          AND (c.parent IS NULL OR c.parent = '')`,
+      [appId]
+    );
+    const parse = (text: string | null): unknown => {
+      try {
+        return text ? JSON.parse(text) : null;
+      } catch {
+        return null;
+      }
+    };
+    const candidates = roots.map((root) => ({ id: root.id, type: root.type, properties: parse(root.properties) }));
+    const codePages = candidates.filter(isCodePageRoot).map((root) => root.id);
+    if (app?.build_mode !== 'code' && !codePages.length) return;
+
+    // A Code mode app holds only its code pages. One made before the two modes were kept apart can hold visual
+    // components too (anything else, a code page's children included); they are dropped, so the app imports, clones
+    // and pulls as the Code mode app it is. Layouts and component permissions go with them by cascade.
+    const visual: { id: string }[] = await manager.query(
+      `SELECT c.id FROM components c
+         JOIN pages p ON p.id = c.page_id
+         JOIN app_versions v ON v.id = p.app_version_id
+        WHERE v.app_id = $1
+          AND c.id <> ALL($2::uuid[])`,
+      [appId, codePages]
+    );
+    if (visual.length) {
+      const ids = visual.map((row) => row.id);
+      await manager.query('DELETE FROM event_handlers WHERE source_id = ANY($1::text[])', [ids]);
+      await manager.query('DELETE FROM components WHERE id = ANY($1::uuid[])', [ids]);
+      this.transactionLogger.warn(
+        `[app-import] Dropped ${ids.length} visual component(s) from Code mode app ${appId}, which holds only its code.`
+      );
+    }
+    if (app?.build_mode !== 'code') await manager.update(App, { id: appId }, { buildMode: 'code' });
+  }
+
+  /** Restores an app's stored code from its import definition (ee). codeMissing: the file should have had code and did not. */
+  protected async restoreCodeModeApp(
+    _manager: EntityManager,
+    _user: User,
+    _appParams: Record<string, any>,
+    _appId: string,
+    _appName: string,
+    _resourceMapping: AppResourceMappings,
+    _cloning: boolean
+  ): Promise<{ codeMissing: boolean }> {
+    return { codeMissing: false };
   }
 
   async createImportedAppForUser(
@@ -1869,6 +2001,8 @@ export class AppImportExportService {
     isTemplateApp = false,
     source?: WriteSource
   ): Promise<AppResourceMappings> {
+    assertImportedVariableDefinitions(appParams, importedApp.type === 'module');
+
     // Old version without app version
     // Handle exports prior to 0.12.0
     // TODO: have version based conditional based on app versions
@@ -2090,6 +2224,7 @@ export class AppImportExportService {
                 border: 'var(--cc-weak-border)',
                 height: 60,
               },
+              variables: page.variables ?? null,
               autoComputeLayout: page.autoComputeLayout || false,
               isPageGroup: page.isPageGroup,
               pageGroupIndex: page.pageGroupIndex || null,
@@ -2129,6 +2264,8 @@ export class AppImportExportService {
                   newLayout.height = layout.height;
                   if (layout.widthPx != null) newLayout.widthPx = layout.widthPx;
                   if (layout.fillWidth != null) newLayout.fillWidth = layout.fillWidth;
+                  if (layout.grow != null) newLayout.grow = layout.grow;
+                  if (layout.minWidthPx != null) newLayout.minWidthPx = layout.minWidthPx;
                   newLayout.componentId = appResourceMappings.componentsMapping[componentId];
 
                   componentLayouts.push(newLayout);
@@ -2577,6 +2714,7 @@ export class AppImportExportService {
           hidden: page.hidden || false,
           pageHeader: page.pageHeader || null,
           pageFooter: page.pageFooter || null,
+          variables: page.variables ?? null,
           autoComputeLayout: page.autoComputeLayout || false,
           icon: page.icon || null,
           isPageGroup: !!page.isPageGroup,
@@ -2653,11 +2791,11 @@ export class AppImportExportService {
           // Preserve virtual container parents (canvas-header, canvas-footer) as-is
           // These are not UUID-based and should not be remapped
           if (parentId !== 'canvas-header' && parentId !== 'canvas-footer') {
-            const isParentTabOrCalendar = isChildOfTabsOrCalendar(component, pageComponents, parentId, true);
+            const isParentSlotted = isSlotChild(component, pageComponents, parentId);
             const isParentHeaderOrFooter =
               component?.parent && (component?.parent.includes('header') || component?.parent.includes('footer'));
 
-            if (isParentTabOrCalendar) {
+            if (isParentSlotted) {
               const childTabId = component?.parent ? component.parent?.match(/([a-fA-F0-9-]{36})-(.+)/)?.[2] : null;
 
               const _parentId = component?.parent ? component.parent?.match(/([a-fA-F0-9-]{36})-(.+)/)?.[1] : null;
@@ -2774,6 +2912,8 @@ export class AppImportExportService {
                 newLayout.height = layout.height;
                 if (layout.widthPx != null) newLayout.widthPx = layout.widthPx;
                 if (layout.fillWidth != null) newLayout.fillWidth = layout.fillWidth;
+                if (layout.grow != null) newLayout.grow = layout.grow;
+                if (layout.minWidthPx != null) newLayout.minWidthPx = layout.minWidthPx;
                 newLayout.component = savedComponent;
                 newLayout.co_relation_id = layout.id;
 
@@ -3012,6 +3152,11 @@ export class AppImportExportService {
     return filteredDataSources;
   }
 
+  /** Edition hook: adjusts an imported query's options before they are saved. CE keeps them as exported. */
+  protected normalizeImportedQueryOptions(options: DataQuery['options']): DataQuery['options'] {
+    return options;
+  }
+
   async createDataQueriesForAppVersion(
     manager: EntityManager,
     organizationId: string,
@@ -3040,7 +3185,7 @@ export class AppImportExportService {
 
       const newQuery = manager.create(DataQuery, {
         name: importingQuery.name,
-        options,
+        options: this.normalizeImportedQueryOptions(options),
         dataSourceId: dataSourceForAppVersion.id,
         appVersionId: appResourceMappings.appVersionMapping[importingAppVersion.id],
       });
@@ -4238,14 +4383,15 @@ export class AppImportExportService {
         name: query.name,
         dataSourceId: !dataSourceId ? defaultDataSourceIds[query.kind] : dataSourceId,
         appVersionId: query.appVersionId,
-        options:
+        options: this.normalizeImportedQueryOptions(
           dataSourceId == defaultDataSourceIds['tooljetdb']
             ? this.replaceTooljetDbTableIds(
                 query.options,
                 externalResourceMappings['tooljet_database'],
                 user?.organizationId
               )
-            : query.options,
+            : query.options
+        ),
       });
       await manager.save(newQuery);
       dataQueryMapping[query.id] = newQuery.id;
@@ -4484,7 +4630,10 @@ export class AppImportExportService {
     for (const event of allEvents) {
       const eventDefinition = updateEntityReferences(event.event, mappings);
 
-      if (eventDefinition?.actionId === 'run-query' && oldDataQueryToNewMapping[eventDefinition.queryId]) {
+      if (
+        ['run-query', 'refresh-query-cache'].includes(eventDefinition?.actionId) &&
+        oldDataQueryToNewMapping[eventDefinition.queryId]
+      ) {
         eventDefinition.queryId = oldDataQueryToNewMapping[eventDefinition.queryId];
       }
 
@@ -4709,6 +4858,19 @@ export function migrateProperties(
         properties.layout = { value: 'wrap' };
       }
     }
+
+    // RangeSliderV2 used to strip the first `%` from every mark label. The strip is now conditional on `stripPercent`,
+    // an unregistered property the BackfillStripPercent migration writes onto components that already existed.
+    // Before STRIP_PERCENT_FIRST_VERSION the migration had not run anywhere, so a missing key means "slider built
+    // before the fix" and the strip has to be preserved. From that version on every pre-existing slider carries the
+    // key, so a missing one means "slider created after the fix" and must be left alone.
+    if (
+      componentType === 'RangeSliderV2' &&
+      properties.stripPercent === undefined &&
+      !isVersionGreaterThanOrEqual(tooljetVersion, STRIP_PERCENT_FIRST_VERSION)
+    ) {
+      properties.stripPercent = { value: '{{true}}' };
+    }
   }
   // Check if the component type is included in the specified component types
   if (componentTypes.includes(componentType as NewRevampedComponent)) {
@@ -4840,6 +5002,10 @@ export function migrateProperties(
     if (componentType === 'Form') {
       properties.showHeader = properties?.showHeader || false;
       properties.showFooter = properties?.showFooter || false;
+
+      if (!properties.registerNestedFields) {
+        properties.registerNestedFields = { value: '{{false}}' };
+      }
     }
 
     // Tabs
@@ -5207,14 +5373,9 @@ function transformComponentData(
     // Preserve virtual container parents (canvas-header, canvas-footer) as-is
     // These are not UUID-based and should not be remapped
     if (parentId !== 'canvas-header' && parentId !== 'canvas-footer') {
-      const isParentTabOrCalendar = isChildOfTabsOrCalendar(
-        component,
-        allComponents,
-        parentId,
-        isNormalizedAppDefinitionSchema
-      );
+      const isParentSlotted = isSlotChild(component, allComponents, parentId);
 
-      if (isParentTabOrCalendar) {
+      if (isParentSlotted) {
         const childTabId = component?.parent ? component.parent?.match(/([a-fA-F0-9-]{36})-(.+)/)?.[2] : null;
         const _parentId = component?.parent ? component.parent?.match(/([a-fA-F0-9-]{36})-(.+)/)?.[1] : null;
         const mappedParentId = componentsMapping[_parentId];
@@ -5283,28 +5444,10 @@ function transformComponentData(
   return transformedComponents;
 }
 
-const isChildOfTabsOrCalendar = (
-  component,
-  allComponents = [],
-  componentParentId = undefined,
-  isNormalizedAppDefinitionSchema: boolean
-) => {
-  if (componentParentId) {
-    const parentId = component?.parent ? component.parent?.match(/([a-fA-F0-9-]{36})-(.+)/)?.[1] : null;
-
-    const parentComponent = allComponents.find((comp) => comp.id === parentId);
-
-    if (parentComponent) {
-      if (!isNormalizedAppDefinitionSchema) {
-        return parentComponent.component.component === 'Tabs' || parentComponent.component.component === 'Calendar';
-      }
-
-      return parentComponent.type === 'Tabs' || parentComponent.type === 'Calendar';
-    }
-  }
-
-  return false;
-};
+// A child of a slotted parent (a tab, a Calendar popover, a pack or library component's ToolJet.Slot): its parent is
+// `{parentId}-{slotId}`, remapped on the base id with the slot kept.
+const isSlotChild = (component, allComponents = [], componentParentId = undefined) =>
+  !!componentParentId && !!component?.parent && isChildOfSlottedParent(component.parent, allComponents);
 
 const isChildOfKanbanModal = (
   component,
