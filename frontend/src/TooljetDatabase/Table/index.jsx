@@ -43,6 +43,8 @@ import useMigrationModal from '../MigrationConfirmModal/useMigrationModal';
 import { CHANGE_TYPE } from '../MigrationConfirmModal';
 import './styles.scss';
 
+const DISABLED_AFFORDANCE_STYLE = { opacity: 0.5, cursor: 'not-allowed' };
+
 const Table = ({ collapseSidebar }) => {
   const {
     organizationId,
@@ -976,7 +978,8 @@ const Table = ({ collapseSidebar }) => {
   };
 
   function shouldOpenCellEditMenu(cellColumnIndex) {
-    // Should not be Primary Key & Serial Data-type
+    // Never a Primary Key or Serial column.
+    if (!canEditTjdb) return false;
     if (headerGroups.length && headerGroups[0].headers.length) {
       const tableHeaderList = headerGroups[0].headers;
       const { constraints_type = {}, dataType = '' } = tableHeaderList[cellColumnIndex];
@@ -1144,6 +1147,11 @@ const Table = ({ collapseSidebar }) => {
     resetCellAndRowSelection();
     setIsCreateRowDrawerOpen(true);
   };
+
+  const handleOnClickAddRowIcon = () => {
+    if (canEditTjdb) handleOnClickCreateNewRow();
+  };
+  const addRowIconStyle = { zIndex: 3, ...(!canEditTjdb && DISABLED_AFFORDANCE_STYLE) };
 
   const handleOnClickBulkUpdateData = (isOpenBulkUploadDrawer) => {
     setIsBulkUploadDrawerOpen(isOpenBulkUploadDrawer);
@@ -1338,7 +1346,7 @@ const Table = ({ collapseSidebar }) => {
                         }
                       }}
                       className={darkMode ? 'add-icon-column-dark' : 'add-icon-column'}
-                      style={!canEditSchema ? { opacity: 0.5, cursor: 'not-allowed' } : {}}
+                      style={!canEditSchema ? DISABLED_AFFORDANCE_STYLE : {}}
                     >
                       <div className="icon-styles d-flex align-items-center justify-content-center">+</div>
                     </th>
@@ -1381,20 +1389,21 @@ const Table = ({ collapseSidebar }) => {
                             onChange={() => toggleRowSelection(row.id)}
                           />
 
-                          <div
-                            onClick={() => {
-                              replaceToggleSelectedRow(row.id);
-                              setTimeout(() => setIsEditRowDrawerOpen(true), 100);
-                              // getForeignKeyDetails(0);
-                            }}
-                            className="tjdb-checkbox-cell"
-                            data-cy="edit-cell-expand"
-                            style={{
-                              display: 'none',
-                            }}
-                          >
-                            <SolidIcon name="expand" width={16} viewBox="0 0 16 16" />
-                          </div>
+                          {canEditTjdb && (
+                            <div
+                              onClick={() => {
+                                replaceToggleSelectedRow(row.id);
+                                setTimeout(() => setIsEditRowDrawerOpen(true), 100);
+                              }}
+                              className="tjdb-checkbox-cell"
+                              data-cy="edit-cell-expand"
+                              style={{
+                                display: 'none',
+                              }}
+                            >
+                              <SolidIcon name="expand" width={16} viewBox="0 0 16 16" />
+                            </div>
+                          )}
                         </div>
                       </td>
                       {row.cells.map((cell, index) => {
@@ -1736,14 +1745,9 @@ const Table = ({ collapseSidebar }) => {
             </tbody>
             {rows.length > 0 && (
               <div
-                onClick={() => {
-                  resetCellAndRowSelection();
-                  setIsCreateRowDrawerOpen(true);
-                }}
+                onClick={handleOnClickAddRowIcon}
                 className={darkMode ? 'add-icon-row-dark' : 'add-icon-row'}
-                style={{
-                  zIndex: 3,
-                }}
+                style={addRowIconStyle}
               >
                 +
               </div>
@@ -1766,7 +1770,7 @@ const Table = ({ collapseSidebar }) => {
               </div>
               <div style={{ width: '130px', margin: '0px auto' }}>
                 <AddNewDataPopOver
-                  disabled={false}
+                  disabled={!canEditTjdb}
                   show={isAddNewDataMenuOpen}
                   darkMode={darkMode}
                   toggleAddNewDataMenu={toggleAddNewDataMenu}
@@ -1778,7 +1782,7 @@ const Table = ({ collapseSidebar }) => {
                   <span className="col-auto">
                     <ButtonSolid
                       variant={`${darkMode ? 'zBlack' : 'tertiary'}`}
-                      disabled={false}
+                      disabled={!canEditTjdb}
                       onClick={() => toggleAddNewDataMenu(true)}
                       size="sm"
                       className="px-1 pe-3 ps-2 gap-0"
@@ -1801,14 +1805,9 @@ const Table = ({ collapseSidebar }) => {
         />
         {rows.length === 0 && !loadingState && (
           <div
-            onClick={() => {
-              resetCellAndRowSelection();
-              setIsCreateRowDrawerOpen(true);
-            }}
+            onClick={handleOnClickAddRowIcon}
             className={darkMode ? 'add-icon-row-dark' : 'add-icon-row'}
-            style={{
-              zIndex: 3,
-            }}
+            style={addRowIconStyle}
           >
             +
           </div>

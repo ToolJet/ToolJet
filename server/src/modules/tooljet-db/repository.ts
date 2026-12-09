@@ -23,6 +23,15 @@ export function addTablesInJoinOperation(uniqTableIds: Set<string>, joinOptions:
   });
 }
 
+export type JoinQueryTables = { from?: { name?: string }; joins?: Record<string, unknown>[] };
+
+export function tablesInJoin(join: JoinQueryTables | undefined): string[] {
+  const tables = new Set<string>();
+  if (join?.from?.name) tables.add(join.from.name);
+  addTablesInJoinOperation(tables, join?.joins);
+  return [...tables];
+}
+
 export const MAX_DEPENDENTS = 50;
 
 export interface TableDependent {

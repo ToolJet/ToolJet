@@ -24,6 +24,25 @@ import { PostgrestError, TooljetDatabaseError } from '../types';
 import { TooljetDbBulkUploadService } from './tooljet-db-bulk-upload.service';
 import { TooljetDbRelationResolverService } from './relation-resolver.service';
 import { SELF_PLACEHOLDER, SELF_PLACEHOLDER_REGEX, containsTablePlaceholder } from '../helpers/sql-placeholders';
+import { tableIdsIn } from '../helpers/postgrest-url-refs';
+import { JoinQueryTables } from '../repository';
+
+export type QueryTableRefs = { ids: string[]; names: string[] };
+
+export type TooljetDbRunOptions = {
+  operation?: string;
+  table_id?: string;
+  join_table?: JoinQueryTables;
+  sql_execution?: { sqlQuery?: string };
+};
+
+export const restrictedTableMessage = (tableName: string) =>
+  `You don't have permission to run queries on the "${tableName}" table. Ask a workspace admin for access.`;
+
+export type TooljetDbRunContext = {
+  user?: { id?: string };
+  app?: { id?: string; isPublic?: boolean; organization_id?: string; environment_id?: string };
+};
 
 // This service encapsulates all TJDB data manipulation operations
 // which can act like any other datasource
@@ -331,6 +350,7 @@ export class TooljetDbDataOperationsService implements QueryService {
     _dataSourceCacheUpdatedAt,
     context
   ): Promise<QueryResult> {
+    await this.assertQueryRunAllowed(queryOptions, context);
     switch (queryOptions.operation) {
       case 'list_rows':
         return this.listRows(queryOptions, context);
@@ -361,6 +381,28 @@ export class TooljetDbDataOperationsService implements QueryService {
           data: {},
           errorMessage: 'Invalid operation',
         };
+    }
+  }
+
+  // "Restrict query run" is an EE feature.
+  async assertQueryRunAllowed(_queryOptions: TooljetDbRunOptions, _context: TooljetDbRunContext): Promise<void> {}
+
+  async restrictedTableName(_userId: string, _organizationId: string, _refs: QueryTableRefs): Promise<string> {
+    return undefined;
+  }
+
+  // Builder ops copy raw option strings (group_by, aggregate columns) into the URL, so every UUID counts.
+  // SQL that does not parse names no tables; sqlExecution reports the syntax error.
+  protected tableRefsInQuery(queryOptions: TooljetDbRunOptions): QueryTableRefs {
+    if (queryOptions.operation !== 'sql_execution') {
+      return { ids: tableIdsIn(JSON.stringify(queryOptions)), names: [] };
+    }
+    const sql = queryOptions.sql_execution?.sqlQuery || '';
+    try {
+      const { tableList } = new Parser().parse(sql);
+      return { ids: tableIdsIn(sql), names: this.parseTableListFromASTParser(tableList).tablesUsedInQuery };
+    } catch {
+      return { ids: tableIdsIn(sql), names: [] };
     }
   }
 

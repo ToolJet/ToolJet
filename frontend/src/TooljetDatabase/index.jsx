@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import TooljetDatabasePage from './TooljetDatabasePage';
 import { usePostgrestQueryBuilder } from './usePostgrestQueryBuilder';
 import { authenticationService } from '../_services/authentication.service';
@@ -10,6 +10,7 @@ import { TooljetDatabaseProvider } from './TooljetDatabaseContext';
 import { HeaderSlotPortal } from './HeaderSlotPortal';
 import EnvironmentSwitcher from './EnvironmentSwitcher';
 import { useTjdbActions, useIsDevelopmentEnvironment } from './_stores/tjdbStore';
+import { tableActionState, tableEditChecker, visibleTables } from './tableActionState';
 import './styles/styles.scss';
 
 export { TooljetDatabaseContext };
@@ -35,10 +36,15 @@ const TooljetDatabase = () => {
 
   const { collapseSidebar, setCollapseSidebar, setEnableCollapsibleSidebar } = useOutletContext();
   const navigate = useNavigate();
-  const { admin, user_permissions } = authenticationService.currentSessionValue;
-  const canEditTjdb = admin || !!user_permissions?.tjdb_c_r_u_d;
+  const session = authenticationService.currentSessionValue;
+  const { admin, user_permissions } = session;
   const isDevelopmentEnvironment = useIsDevelopmentEnvironment();
+  const canEditTable = useMemo(() => tableEditChecker(session, tables), [session, tables]);
+  // The selected table: rows change on every environment, the schema only on Development.
+  const canEditTjdb = canEditTable(selectedTable?.id);
   const canEditSchema = canEditTjdb && isDevelopmentEnvironment;
+  const createTableAction = tableActionState(admin || !!user_permissions?.tjdb_create, isDevelopmentEnvironment);
+  const deleteTableAction = tableActionState(admin || !!user_permissions?.tjdb_delete, isDevelopmentEnvironment);
 
   if (!canAccessTooljetDbDashboard()) {
     navigate('/');
@@ -70,8 +76,11 @@ const TooljetDatabase = () => {
   // Not memoized: the value carries closures that are new every render, and a dependency list that
   // leaves a field out hands consumers a stale copy of it.
   const value = {
+    canEditTable,
     canEditTjdb,
     canEditSchema,
+    createTableAction,
+    deleteTableAction,
     searchParam,
     setSearchParam,
     organizationId,
@@ -131,7 +140,7 @@ const TooljetDatabase = () => {
         <HeaderSlotPortal>
           <EnvironmentSwitcher />
         </HeaderSlotPortal>
-        <TooljetDatabasePage totalTables={tables.length || 0} collapseSidebar={collapseSidebar} />
+        <TooljetDatabasePage totalTables={visibleTables(session, tables).length} collapseSidebar={collapseSidebar} />
       </TooljetDatabaseProvider>
     </div>
   );

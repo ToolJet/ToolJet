@@ -974,6 +974,68 @@ class BaseManageGroupPermissionResources extends React.Component {
     );
   };
 
+  renderPermissionCheckbox = ({ groupPermission, flags, label, helperText, dataCy, disabled }) => {
+    const checked = flags.some((flag) => groupPermission[flag]);
+    const toggle = () => {
+      const update = Object.fromEntries(flags.map((flag) => [flag, !checked]));
+      this.updateGroupPermission(groupPermission.id, update);
+      this.setState({ updateParam: update });
+    };
+    return (
+      <label className="form-check form-check-inline">
+        <input
+          className="form-check-input"
+          type="checkbox"
+          checked={checked}
+          disabled={disabled}
+          onChange={toggle}
+          data-cy={`${dataCy}-checkbox`}
+        />
+        <span className="form-check-label" data-cy={`${dataCy}-label`}>
+          {label}
+        </span>
+        <span className={`tj-text-xxsm ${disabled && 'check-label-disable'}`} data-cy={`${dataCy}-helper-text`}>
+          {helperText}
+        </span>
+      </label>
+    );
+  };
+
+  renderTjdbPermissions = ({ groupPermission, isCE, disableNonPromoteReleasePermissions }) => {
+    const { t } = this.props;
+    const disabled = disableNonPromoteReleasePermissions;
+    if (isCE) {
+      return this.renderPermissionCheckbox({
+        groupPermission,
+        flags: ['tjdbCreate', 'tjdbDelete'],
+        label: t('header.organization.menus.manageGroups.permissionResources.createDelete', 'Create/Delete'),
+        helperText: 'Create and delete tables in this workspace',
+        dataCy: 'tjdb-crud',
+        disabled,
+      });
+    }
+    return (
+      <>
+        {this.renderPermissionCheckbox({
+          groupPermission,
+          flags: ['tjdbCreate'],
+          label: t('header.organization.menus.manageGroups.permissionResources.create', 'Create'),
+          helperText: 'Create tables in this workspace',
+          dataCy: 'tjdb-create',
+          disabled,
+        })}
+        {this.renderPermissionCheckbox({
+          groupPermission,
+          flags: ['tjdbDelete'],
+          label: t('header.organization.menus.manageGroups.permissionResources.delete', 'Delete'),
+          helperText: 'Delete any table in this workspace',
+          dataCy: 'tjdb-delete',
+          disabled,
+        })}
+      </>
+    );
+  };
+
   render() {
     if (!this.props.groupPermissionId) return null;
 
@@ -1651,37 +1713,11 @@ class BaseManageGroupPermissionResources extends React.Component {
                                   </div>
                                   <div className="text-muted">
                                     <div className="d-flex apps-permission-wrap flex-column">
-                                      <label className="form-check form-check-inline">
-                                        <input
-                                          className="form-check-input"
-                                          type="checkbox"
-                                          onChange={() => {
-                                            this.updateGroupPermission(groupPermission.id, {
-                                              tjdbCRUD: !groupPermission.tjdbCRUD,
-                                            });
-                                            this.setState({
-                                              updateParam: { tjdbCRUD: !groupPermission.tjdbCRUD },
-                                            });
-                                          }}
-                                          checked={groupPermission.tjdbCRUD}
-                                          disabled={disableNonPromoteReleasePermissions}
-                                          data-cy="tjdb-create-checkbox"
-                                        />
-                                        <span className="form-check-label" data-cy="tjdb-create-label">
-                                          {this.props.t(
-                                            'header.organization.menus.manageGroups.permissionResources.createUpdateDelete',
-                                            'Create/Update/Delete'
-                                          )}
-                                        </span>
-                                        <span
-                                          className={`tj-text-xxsm ${
-                                            disableNonPromoteReleasePermissions && 'check-label-disable'
-                                          }`}
-                                          data-cy="tjdb-helper-text"
-                                        >
-                                          All operations on ToolJet Database
-                                        </span>
-                                      </label>
+                                      {this.renderTjdbPermissions({
+                                        groupPermission,
+                                        isCE,
+                                        disableNonPromoteReleasePermissions,
+                                      })}
                                     </div>
                                   </div>
                                 </div>

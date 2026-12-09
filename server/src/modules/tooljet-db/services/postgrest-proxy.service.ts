@@ -1,4 +1,4 @@
-import { BadRequestException, HttpException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, HttpException, Injectable, NotFoundException } from '@nestjs/common';
 import { isEmpty } from 'lodash';
 import { EntityManager, In, QueryFailedError } from 'typeorm';
 import { InternalTable } from 'src/entities/internal_table.entity';
@@ -13,8 +13,7 @@ import { TooljetDbRelationResolverService, tableNotInEnvironmentMessage } from '
 import { isSQLModeDisabled, validateTjdbJSONBColumnInputs } from 'src/helpers/tooljet_db.helper';
 import { QueryError } from '@modules/data-sources/types';
 import { PostgrestError, TooljetDatabaseError, TooljetDbActions } from '../types';
-import { maybeSetSubPath } from '@helpers/utils.helper';
-import { extractTableRefs, rewriteTableRefs } from '../helpers/postgrest-url-refs';
+import { extractTableRefs, replaceUrlForPostgrest, rewriteTableRefs } from '../helpers/postgrest-url-refs';
 import { TJDB_NOTICE_DATA_IN_HIGHER_ENVIRONMENT, TJDB_NOTICE_HEADER } from '../constants';
 
 @Injectable()
@@ -72,6 +71,12 @@ export class PostgrestProxyService {
     // column filter. Strip it before replaceUrlForPostgrest/resolveAndRewrite see the url.
     const { url: strippedUrl, environmentId } = extractAndStripEnvironmentId(req.url);
     req.url = strippedUrl;
+
+    // The guard checked Edit on tj_resource_id; refuse a row change that would land on any other table.
+    const { path: proxiedTableId } = extractTableRefs(replaceUrlForPostgrest(req.url));
+    if (!isRead && req.tj_resource_id && proxiedTableId !== req.tj_resource_id) {
+      throw new ForbiddenException("You don't have permission to change rows of this table");
+    }
 
     // replaceUrlForPostgrest strips the /api/tooljet-db/proxy prefix — resolveAndRewrite is
     // written against the bare `/<uuid>?...` form (see its own doc comment).
@@ -421,14 +426,4 @@ export function extractAndStripEnvironmentId(url: string): { url: string; enviro
   });
 
   return { url: path + (remaining.length ? '?' + remaining.join('&') : ''), environmentId };
-}
-
-function replaceUrlForPostgrest(url: string) {
-  const path = '/api/tooljet-db';
-  const pathRegex = new RegExp(`${maybeSetSubPath(path)}/proxy`);
-  const parts = url.split('?');
-  const queryString = parts[1];
-  const updatedUrl = parts[0].replace(pathRegex, '');
-
-  return updatedUrl + (queryString ? '?' + queryString : '');
 }

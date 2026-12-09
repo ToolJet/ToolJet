@@ -31,6 +31,7 @@ import {
   UserAppsPermissions,
   UserDataSourcePermissions,
   UserFolderPermissions,
+  UserTooljetDbPermissions,
   UserPermissions,
 } from '@modules/ability/types';
 import { JwtService } from '@nestjs/jwt';
@@ -237,6 +238,7 @@ export class SessionUtilService {
     dataSourceGroupPermissions: UserDataSourcePermissions;
     folderGroupPermissions?: UserFolderPermissions;
     dataSourceFolderGroupPermissions?: UserFolderPermissions;
+    tooljetDbGroupPermissions?: UserTooljetDbPermissions;
     role: GroupPermissions;
     groupPermissions: GroupPermissions[];
     userPermissions: UserPermissions;
@@ -254,6 +256,8 @@ export class SessionUtilService {
           // Renaming a data-source folder is authorized per folder by the granular "Edit folder"
           // grant, so the client needs the resolved id lists to gate the affordance.
           { resource: MODULES.DATA_SOURCE_FOLDER },
+          // The Database page offers table changes only on tables the user can edit.
+          { resource: MODULES.TOOLJET_DATABASE },
         ],
       },
       manager
@@ -266,6 +270,7 @@ export class SessionUtilService {
     const dataSourceGroupPermissions = userPermissions?.[MODULES.GLOBAL_DATA_SOURCE];
     const folderGroupPermissions = userPermissions?.[MODULES.FOLDER];
     const dataSourceFolderGroupPermissions = userPermissions?.[MODULES.DATA_SOURCE_FOLDER];
+    const tooljetDbGroupPermissions = userPermissions?.[MODULES.TOOLJET_DATABASE];
     const userDetails = await this.userRepository.getUserDetails(user.id, user.organizationId, manager);
 
     if (superAdmin && !role) {
@@ -290,6 +295,7 @@ export class SessionUtilService {
       dataSourceGroupPermissions,
       folderGroupPermissions,
       dataSourceFolderGroupPermissions,
+      tooljetDbGroupPermissions,
       ssoUserInfo,
       metadata: decryptedMetadata,
       role,

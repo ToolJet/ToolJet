@@ -2,6 +2,7 @@
 import { HttpException } from '@nestjs/common';
 import { PostgrestProxyService } from '@modules/tooljet-db/services/postgrest-proxy.service';
 import { TooljetDatabaseError } from '@modules/tooljet-db/types';
+import { proxiedTableRef } from '@modules/tooljet-db/helpers/postgrest-url-refs';
 
 type ProxyOptions = { userResDecorator: (...args: unknown[]) => unknown };
 let options: ProxyOptions;
@@ -136,5 +137,87 @@ describe('PostgREST proxy', () => {
       ).rejects.toMatchObject({ status: 451 });
       expect(httpProxy).not.toHaveBeenCalled();
     });
+
+    describe('table the guard checked', () => {
+      const otherTableId = '77777777-7777-4777-8777-777777777777';
+      const patchRequest = (url: string, checkedTableId: string | undefined) => ({
+        method: 'PATCH',
+        url,
+        headers: { 'tj-workspace-id': 'org' },
+        body: { name: 'a' },
+        tj_resource_id: checkedTableId,
+      });
+
+      it('forwards a row change to the table the guard checked', async () => {
+        const { proxy, httpProxy } = proxyFor(500);
+        await proxy.proxy(
+          patchRequest(`/api/tooljet-db/proxy/${tableId}?id=eq.1`, tableId),
+          { set: jest.fn() },
+          jest.fn()
+        );
+        expect(httpProxy).toHaveBeenCalled();
+      });
+
+      it('refuses a row change to another table than the guard checked', async () => {
+        const { proxy, httpProxy } = proxyFor(500);
+        await expect(
+          proxy.proxy(
+            patchRequest(`/api/tooljet-db/proxy/${otherTableId}?id=eq.1`, tableId),
+            { set: jest.fn() },
+            jest.fn()
+          )
+        ).rejects.toMatchObject({ status: 403 });
+        expect(httpProxy).not.toHaveBeenCalled();
+      });
+
+      it('forwards a row change when the guard checked no single table', async () => {
+        const { proxy, httpProxy } = proxyFor(500);
+        await proxy.proxy(
+          patchRequest(`/api/tooljet-db/proxy/${tableId}?id=eq.1`, undefined),
+          { set: jest.fn() },
+          jest.fn()
+        );
+        expect(httpProxy).toHaveBeenCalled();
+      });
+    });
+  });
+});
+
+const TABLE = '11111111-1111-4111-8111-111111111111';
+const OTHER = '77777777-7777-4777-8777-777777777777';
+
+describe('proxiedTableRef | the table a /proxy request changes, read the way the proxy reads it', () => {
+  it('should return the table of the proxy path', () => {
+    expect(proxiedTableRef(`/api/tooljet-db/proxy/${TABLE}`)).toEqual({ id: TABLE });
+  });
+
+  it('should ignore the query string, embedded tables included', () => {
+    expect(proxiedTableRef(`/api/tooljet-db/proxy/${TABLE}?select=*,${OTHER}(name)&id=eq.1`)).toEqual({ id: TABLE });
+  });
+
+  it('should return the first table when an encoded "?" hides a second proxy path in a placeholder URL', () => {
+    const url = `/api/tooljet-db/proxy/${OTHER}%3Fname=neq.%24%7Bx%7D/proxy/${TABLE}`;
+    expect(proxiedTableRef(url)).toEqual({ id: OTHER });
+  });
+
+  it('should keep an encoded "?" as part of the path when the URL has no placeholder', () => {
+    expect(proxiedTableRef(`/api/tooljet-db/proxy/${OTHER}%3Fname=eq.a/proxy/${TABLE}`)).toBeUndefined();
+  });
+
+  it.each([
+    ['encoded', `/api/tooljet-db/proxy/%24%7Bstudents%7D?id=eq.1`],
+    ['plain', '/api/tooljet-db/proxy/${students}?id=eq.1'],
+  ])('should return the table name of a %s ${name} path', (_kind, url) => {
+    expect(proxiedTableRef(url)).toEqual({ name: 'students' });
+  });
+
+  it('should return nothing for a URL that cannot be decoded', () => {
+    expect(proxiedTableRef(`/api/tooljet-db/proxy/${TABLE}?name=eq.%E0%A4%A`)).toBeUndefined();
+  });
+
+  it('should return nothing for a path that does not name one table', () => {
+    expect(proxiedTableRef('/api/tooljet-db/proxy/')).toBeUndefined();
+    expect(proxiedTableRef('/api/tooljet-db/proxy/not-a-table')).toBeUndefined();
+    expect(proxiedTableRef(`/api/tooljet-db/proxy/${TABLE}/extra`)).toBeUndefined();
   });
 });

@@ -51,7 +51,8 @@ const deriveEnvironmentStatus = (isSelected, hasTableContext, hasRelation, migra
 };
 
 const EnvironmentSwitcher = () => {
-  const { organizationId, tables, setTables, selectedTable, tablesLoaded } = useContext(TooljetDatabaseContext);
+  const { organizationId, tables, setTables, selectedTable, tablesLoaded, canEditTable } =
+    useContext(TooljetDatabaseContext);
   const environments = useTjdbStore((state) => state.environments);
   const selectedEnvironment = useTjdbStore((state) => state.selectedEnvironment);
   const migrationsVersion = useTjdbStore((state) => state.migrationsVersion);
@@ -236,6 +237,7 @@ const EnvironmentSwitcher = () => {
         relationsByEnvironment={relationsByEnvironment}
         organizationId={organizationId}
         selectedTable={selectedTable}
+        canEditTable={!!selectedTable?.id && !!canEditTable?.(selectedTable.id)}
         refetchMigrations={fetchTableMigrations}
         refetchTables={refetchTables}
       />

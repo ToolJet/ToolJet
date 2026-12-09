@@ -18,6 +18,7 @@ import { AddUserRoleObject } from '@modules/group-permissions/types';
 import { IRolesUtilService } from './interfaces/IUtilService';
 import { LicenseTermsService } from '@modules/licensing/interfaces/IService';
 import { LICENSE_FIELD } from '@modules/licensing/constants';
+import { isTooljetDbBuilderLevel } from '@modules/group-permissions/helpers/tooljet-db-actions';
 
 @Injectable()
 export class RolesUtilService implements IRolesUtilService {
@@ -225,6 +226,11 @@ export class RolesUtilService implements IRolesUtilService {
           permissions.type === ResourceType.DATA_SOURCE &&
           (permissions.dataSourcesGroupPermission?.canConfigure || permissions.dataSourcesGroupPermission?.canUse)
       );
+      const isBuilderLevelTooljetDbPermissions = allPermission.some(
+        (permissions) =>
+          permissions.type === ResourceType.TOOLJET_DB_TABLE &&
+          isTooljetDbBuilderLevel(permissions.tooljetDbTablesGroupPermission)
+      );
       // Data-source folders cascade configure/build-with onto the data sources inside them, so any
       // Edit folder / Configure / Build with grant is builder-level (same reasoning as the
       // per-data-source rule above). A restrict-query-run-only row (all three levels false) is
@@ -247,6 +253,7 @@ export class RolesUtilService implements IRolesUtilService {
         isBuilderLevelAppsPermission ||
         isBuilderLevelDataSourcePermissions ||
         isBuilderLevelDataSourceFolderPermissions ||
+        isBuilderLevelTooljetDbPermissions ||
         hasModulePermissions
       );
     }, manager);

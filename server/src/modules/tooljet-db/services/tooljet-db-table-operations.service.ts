@@ -68,7 +68,7 @@ import { TooljetDbMigrationRecorderService, StructuredMigrationPayload } from '.
 import { reconcileColumns } from '../helpers/reconcile-columns';
 import { matchRecordedForeignKeys } from '../helpers/foreign-key-parents';
 import { InternalTableMigration } from 'src/entities/internal_table_migration.entity';
-import { InternalTableRepository } from '../repository';
+import { InternalTableRepository, tablesInJoin } from '../repository';
 
 enum AggregateFunctions {
   sum = 'SUM',
@@ -454,7 +454,7 @@ export class TooljetDbTableOperationsService {
   protected async viewTables(organizationId: string) {
     const tables = await this.manager.find(InternalTable, {
       where: { organizationId },
-      select: ['id', 'tableName'],
+      select: ['id', 'tableName', 'createdBy'],
       order: { tableName: 'ASC' },
     });
     if (isEmpty(tables)) return tables;
@@ -500,6 +500,7 @@ export class TooljetDbTableOperationsService {
     return tables.map((table) => ({
       id: table.id,
       tableName: table.tableName,
+      createdBy: table.createdBy,
       environments: environments.map((environment) => {
         const relation = relationsByTable.get(table.id)?.find((r) => r.environmentId === environment.id);
         return {
@@ -672,10 +673,13 @@ export class TooljetDbTableOperationsService {
     try {
       const payload = await this.normalizeCreateTable(organizationId, params, queryRunner.manager);
 
+      // Not part of the table definition; keep out of the recorded migration.
+      const { createdBy = null, ...request } = params;
       const internalTable = queryRunner.manager.create(InternalTable, {
         tableName,
         organizationId,
         co_relation_id: uuidv4(),
+        createdBy,
       });
 
       await queryRunner.manager.save(internalTable);
@@ -706,7 +710,7 @@ export class TooljetDbTableOperationsService {
       // already committed - create_table is the one exception, because there is no table id to
       // record against until these two rows exist.
       const migration = await this.migrationRecorderService.record(
-        { action: 'create_table', request: params },
+        { action: 'create_table', request },
         internalTable,
         relation,
         queryRunner.manager
@@ -1575,24 +1579,8 @@ export class TooljetDbTableOperationsService {
 
     if (!tjdbTenantConfigs) throw new NotFoundException(`Tooljet database schema configuration doesn't exists`);
 
-    // Gathering tables used, from Join coditions
-    const tableSet = new Set();
     // The from-table reaches buildJoinQuery's .from() unvalidated otherwise, so it must join the rest here.
-    if (joinQueryJson?.from?.name) tableSet.add(joinQueryJson.from.name);
-    const joinOptions = joinQueryJson?.['joins'];
-    (joinOptions || []).forEach((join) => {
-      const { table, conditions } = join;
-      tableSet.add(table);
-      conditions?.conditionsList?.forEach((condition) => {
-        const { leftField, rightField } = condition;
-        if (leftField?.table) {
-          tableSet.add(leftField?.table);
-        }
-        if (rightField?.table) {
-          tableSet.add(rightField?.table);
-        }
-      });
-    });
+    const tableSet = new Set(tablesInJoin(joinQueryJson));
 
     const tables = [...tableSet].map((tableId: string) => ({
       name: tableId,

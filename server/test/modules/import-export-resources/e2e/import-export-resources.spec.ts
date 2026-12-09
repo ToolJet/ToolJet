@@ -27,6 +27,7 @@ import {
   closeTestApp,
   saveEntity,
   updateEntity,
+  deleteEntities,
   findEntity,
   findEntities,
   findEntityOrFail,
@@ -445,7 +446,7 @@ describe('ImportExportResourcesController', () => {
       const orgId = admin.user.defaultOrganizationId;
       const builder = await createBuilder(app, 'builder@tooljet.io', { workspace: admin.workspace });
       const builderGroup = await findEntityOrFail(GroupPermissions, { organizationId: orgId, name: 'builder' } as any);
-      await updateEntity(GroupPermissions, builderGroup.id, { appCreate: false, tjdbCRUD: true } as any);
+      await updateEntity(GroupPermissions, builderGroup.id, { appCreate: false, tjdbCreate: true } as any);
       await ensureAppEnvironments(app, orgId);
 
       const table = await saveEntity(InternalTable, {
@@ -464,14 +465,35 @@ describe('ImportExportResourcesController', () => {
       expect(response.body.tooljet_database).toHaveLength(1);
     });
 
-    it('should deny a builder without ToolJet Database create access exporting a table (403)', async () => {
+    it('should allow a builder without ToolJet Database create or edit access to export a table (201)', async () => {
       const admin = await createAdmin(app, 'admin@tooljet.io');
       const orgId = admin.user.defaultOrganizationId;
       const builder = await createBuilder(app, 'builder@tooljet.io', { workspace: admin.workspace });
       const builderGroup = await findEntityOrFail(GroupPermissions, { organizationId: orgId, name: 'builder' } as any);
-      await updateEntity(GroupPermissions, builderGroup.id, { tjdbCRUD: false } as any);
+      await updateEntity(GroupPermissions, builderGroup.id, { tjdbCreate: false, tjdbDelete: false } as any);
+      await deleteEntities(GranularPermissions, {
+        groupId: builderGroup.id,
+        type: ResourceType.TOOLJET_DB_TABLE,
+      } as any);
       await ensureAppEnvironments(app, orgId);
 
+      const table = await seedExportableTable(orgId);
+
+      await exportAs(builder, { organization_id: orgId, tooljet_database: [{ table_id: table.id }] }).expect(201);
+    });
+
+    it('should deny an end user exporting a ToolJet Database table (403)', async () => {
+      const admin = await createAdmin(app, 'admin@tooljet.io');
+      const orgId = admin.user.defaultOrganizationId;
+      const endUser = await createEndUser(app, 'enduser@tooljet.io', { workspace: admin.workspace });
+      await ensureAppEnvironments(app, orgId);
+
+      const table = await seedExportableTable(orgId);
+
+      await exportAs(endUser, { organization_id: orgId, tooljet_database: [{ table_id: table.id }] }).expect(403);
+    });
+
+    async function seedExportableTable(orgId: string) {
       const table = await saveEntity(InternalTable, {
         id: uuidv4(),
         organizationId: orgId,
@@ -480,9 +502,8 @@ describe('ImportExportResourcesController', () => {
       const tjdb = app.get<DataSource>(getDataSourceToken('tooljetDb'));
       await tjdb.query(`CREATE SCHEMA IF NOT EXISTS "workspace_${orgId}"`);
       await tjdb.query(`CREATE TABLE "workspace_${orgId}"."${table.id}" (id integer PRIMARY KEY)`);
-
-      await exportAs(builder, { organization_id: orgId, tooljet_database: [{ table_id: table.id }] }).expect(403);
-    });
+      return table;
+    }
   });
 
   // Regression for tj-ee#5465 (cross-org import/clone via body.organization_id).

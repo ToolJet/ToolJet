@@ -29,6 +29,8 @@ import ParameterList from './ParameterList';
 import { deepClone } from '@/_helpers/utilities/utils.helpers';
 import { DATA_SOURCE_TYPE } from '@/_helpers/constants';
 import { canDeleteDataSource, canReadDataSource, canUpdateDataSource } from '@/_helpers';
+import { authenticationService } from '@/_services';
+import { isTooljetDbQueryLocked } from '@/TooljetDatabase/tableActionState';
 import { getWorkspaceId } from '@/_helpers/utils';
 import { getSubpath } from '@/_helpers/routes';
 import { appendBranchName } from '@/_helpers/active-branch';
@@ -546,11 +548,12 @@ export const BaseQueryManagerBody = ({
   }, [selectedDataSource, selectedQuery]);
   // if (selectedQueryId !== selectedQuery?.id) return;
   const hasPermissions =
-    selectedDataSource?.scope === 'global' && selectedDataSource?.type !== DATA_SOURCE_TYPE.SAMPLE
+    !isTooljetDbQueryLocked(authenticationService.currentSessionValue, selectedQuery) &&
+    (selectedDataSource?.scope === 'global' && selectedDataSource?.type !== DATA_SOURCE_TYPE.SAMPLE
       ? canUpdateDataSource(selectedQuery?.data_source_id) ||
         canReadDataSource(selectedQuery?.data_source_id) ||
         canDeleteDataSource()
-      : true;
+      : true);
 
   return (
     <div
