@@ -12,7 +12,7 @@ import PinUnpinButton from './PinUnpinButton';
 import ItemActionsMenu from './ItemActionsMenu';
 import UnsyncedAppButton from './UnsyncedAppButton';
 
-import { getItemDescription } from '../items';
+import { getDisplayName, getItemDescription } from '../items';
 import { isEndUser } from '../helper';
 
 import type { DashboardCardProps } from './types';
@@ -32,7 +32,7 @@ export default function DashboardCard({
   folderName,
   ...item
 }: DashboardCardProps) {
-  const { name } = item.itemDetails;
+  const name = getDisplayName(item.itemDetails);
   const description = getItemDescription(
     item.itemDetails,
     appType,

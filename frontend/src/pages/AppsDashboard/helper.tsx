@@ -2,6 +2,9 @@ import React from 'react';
 import { LayoutTemplate, Workflow, ToyBrick } from 'lucide-react';
 
 import { authenticationService } from '@/_services/authentication.service';
+import { canEditModule } from '@/modules/Modules/helpers/modulePermissions';
+
+import type { AppItem } from './dummyData/types';
 
 export const appTypeToDisplayNameMapping = {
   'front-end': 'app',
@@ -109,6 +112,41 @@ export const hasCreatePermissionForAppType = (appType: TAppType): boolean => {
     default:
       return false;
   }
+};
+
+// Whether the current user may open this app or module. Mirrors the `read` branch of HomePage.canUserPerform.
+export const canReadApp = (app: Pick<AppItem, 'id' | 'owner'>, appType: TAppType): boolean => {
+  const session = authenticationService.currentSessionValue;
+  if (!session) return false;
+  if (session.super_admin) return true;
+
+  const isOwner = app.owner?.id != null && app.owner.id === session.current_user?.id;
+
+  if (appType === 'front-end') {
+    const perms = session.app_group_permissions;
+    return Boolean(
+      isOwner ||
+      perms?.is_all_editable ||
+      perms?.editable_apps_id?.includes(app.id) ||
+      perms?.is_all_viewable ||
+      perms?.viewable_apps_id?.includes(app.id)
+    );
+  }
+
+  if (appType === 'module') {
+    if (session.admin) return true;
+    const perms = session.module_group_permissions;
+    // Without module group permissions (CE) every builder has full module access.
+    if (!perms) return session.role?.name === 'builder';
+    return Boolean(
+      isOwner ||
+      canEditModule(session, app.id, app.owner?.id) ||
+      perms.is_all_viewable ||
+      perms.viewable_apps_id?.includes(app.id)
+    );
+  }
+
+  return false;
 };
 
 export function canUserPerformWorkflowAction(app = {} as { id?: string }) {

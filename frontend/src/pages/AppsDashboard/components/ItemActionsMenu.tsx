@@ -10,6 +10,7 @@ import {
   PencilRuler,
   Trash2,
 } from 'lucide-react';
+import { capitalize } from 'lodash';
 import { toast } from 'react-hot-toast';
 import { useNavigate } from 'react-router-dom';
 
@@ -106,6 +107,21 @@ export default function ItemActionsMenu({ appType, itemKind, itemDetails }: Item
     setAppDialogState(payload);
   };
 
+  // A stub app's contents are still being pulled from Git, so there is nothing to export yet.
+  const handleExportClick = () => {
+    if (itemKind === 'app' && itemDetails.git?.stub) {
+      const appTypeToDisplayName = appTypeToDisplayNameMapping[appType];
+
+      toast.error(
+        `${capitalize(appTypeToDisplayName)} contents are still syncing from Git. Open the ${appTypeToDisplayName} to finish loading, then try again.`,
+        { position: 'top-center' }
+      );
+      return;
+    }
+
+    handleAppActionClick('export')();
+  };
+
   const edition = fetchEdition();
   const canEditApp = itemKind === 'app' && itemDetails.actions.edit;
   const canDeleteApp = itemKind === 'app' && itemDetails.actions.delete;
@@ -188,7 +204,7 @@ export default function ItemActionsMenu({ appType, itemKind, itemDetails }: Item
           id: 'export',
           label: `Export ${appTypeToDisplayNameMapping[appType]}`,
           icon: <FileUp size={MENU_ICON_SIZE} />,
-          onSelect: handleAppActionClick('export'),
+          onSelect: handleExportClick,
         },
       canDeleteApp && {
         id: 'delete',
