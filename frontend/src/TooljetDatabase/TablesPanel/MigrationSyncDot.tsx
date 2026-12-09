@@ -49,14 +49,14 @@ export function MigrationSyncDot({ sync }: { sync: MigrationSync | undefined }) 
         <TooltipContent
           side="right"
           showArrow
-          className={`${darkMode ? 'dark-theme ' : ''}tw-flex tw-flex-col tw-gap-1 tw-rounded-lg tw-bg-background-inverse tw-p-3 tw-text-text-inverse`}
+          className={`${darkMode ? 'dark-theme ' : ''}tw-flex tw-max-w-[232px] tw-flex-col tw-gap-0.5 tw-rounded-lg tw-bg-background-inverse tw-text-text-inverse`}
         >
-          <span className="tw-flex tw-items-center tw-gap-1 tw-whitespace-nowrap tw-font-title-default">
-            <Info aria-hidden className="tw-size-4 tw-shrink-0 tw-text-icon-accent" />
+          <span className="tw-flex tw-items-center tw-gap-1.5 tw-whitespace-nowrap tw-font-title-default !tw-font-semibold">
+            <Info aria-hidden className="tw-size-4 tw-shrink-0 tw-opacity-60" />
             {title}
           </span>
-          {/* The title stays on one line; the body wraps at the design's 120px. */}
-          <span className="tw-max-w-[120px] tw-font-body-default">{body}</span>
+          {/* The title stays on one line; the body wraps at the tooltip's 232px (208px of text). */}
+          <span className="tw-font-body-default tw-opacity-70">{body}</span>
         </TooltipContent>
       </Tooltip>
     </TooltipProvider>

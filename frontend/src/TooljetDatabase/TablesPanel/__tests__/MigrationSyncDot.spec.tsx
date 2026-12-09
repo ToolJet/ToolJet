@@ -56,13 +56,15 @@ describe('MigrationSyncDot', () => {
     expect(tooltip).toHaveTextContent(body);
   });
 
-  test('should colour the tooltip icon with the accent blue', async () => {
+  test('should dim the tooltip icon instead of colouring it', async () => {
     render(<MigrationSyncDot sync="pending_in_staging" />);
 
     await userEvent.hover(screen.getByRole('img', { name: 'Pending in production' }));
 
     const tooltip = await screen.findByRole('tooltip');
-    expect(tooltip.querySelector('svg.lucide-info')).toHaveClass('tw-text-icon-accent');
+    const icon = tooltip.querySelector('svg.lucide-info');
+    expect(icon).toHaveClass('tw-opacity-60');
+    expect(icon).not.toHaveClass('tw-text-icon-accent');
   });
 
   test('should give the tooltip a hover target much bigger than the 6px dot, the height of a row', () => {
