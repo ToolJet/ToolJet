@@ -18,6 +18,7 @@ import {
   HOVER_CLICK_OUTLINE_BORDER,
   isTabsType,
   isModalType,
+  NEW_WIDGET_PROPERTY_DEFAULTS,
 } from './appCanvasConstants';
 import { createDefaultFlexChildLayout } from '@/AppBuilder/Widgets/FlexContainer/flexContainer.utils';
 import { manifestDefaultToDefinitionValue } from '@/AppBuilder/Widgets/libraryComponentDefaults';
@@ -60,6 +61,7 @@ export const addNewWidgetToTheEditor = (
       componentData.definition.styles[key] = { value };
     });
   }
+  Object.assign(componentData.definition.properties, deepClone(NEW_WIDGET_PROPERTY_DEFAULTS[componentType] ?? {}));
 
   // A custom-component card (LibraryComponent) or a pack card (PackComponent): stamp WHICH component this instance
   // renders — mirrors the moduleInfo pattern below. Must run before the defaultWidth/Height reads so a

@@ -307,6 +307,12 @@ export const tableConfig = {
         defaultValue: false,
       },
     },
+    showRecordCount: {
+      type: 'toggle',
+      displayName: 'Show record count',
+      // no defaultValue: a missing value means "follow pagination" for Tables saved before this property
+      validation: { schema: { type: 'boolean' } },
+    },
     selectRowOnCellEdit: {
       type: 'toggle',
       displayName: 'Select row on cell edit',
@@ -876,6 +882,9 @@ export const tableConfig = {
       addNewRowIn: { value: 'dialog' },
       allowAddingMultipleRows: { value: '{{true}}' },
       showRefreshButton: { value: '{{false}}' },
+      // showRecordCount is deliberately absent: the server merges these defaults into saved Tables on
+      // load, and a Table with no value must keep following pagination. New Tables get it on drop
+      // (addNewWidgetToTheEditor).
       allowSelection: { value: '{{true}}' },
       visibility: { value: '{{true}}' },
 
