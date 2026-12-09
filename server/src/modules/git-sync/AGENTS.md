@@ -135,7 +135,8 @@ logic is in `server/ee/git-sync/`.
   A workspace push onto another branch (data source Sync from the default branch) moves the target
   branch's X, not the source's. A new branch is listed before its create job finishes and records X
   last, so the Sync modal waits for X before pushing (`isCreatedBranchReady`). Re-applying data sources from git never overwrites one flagged
-  `has_uncommitted_changes`.
+  `has_uncommitted_changes`. A workspace push with nothing to commit (an edit to an encrypted value
+  only, which git never stores) still clears the flag on the data sources it wrote.
   The builder header's git status tag shows that version's `synced_commit_*`; the dashboard's shows
   the branch's `workspace_pull_commit_*`, and its "Uncommitted changes" state comes from
   `GET /workspace-branches/:id/uncommitted-status` (one answer per branch, same on every page) (`frontend/src/_ui/GitCommitStatusTag`).
