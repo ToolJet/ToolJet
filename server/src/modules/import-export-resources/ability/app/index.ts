@@ -68,12 +68,30 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
       can([FEATURE_KEY.APP_RESOURCE_EXPORT], App);
     }
 
-    // A module import must be gated on module-create, not app-create — a builder with app-create
-    // but without module-create may not import modules.
-    const importDefinition = requestContext.body?.app?.[0]?.definition;
-    const importedAppType = importDefinition?.appV2?.type ?? importDefinition?.type;
-    const isModuleImport = importedAppType === APP_TYPES.MODULE;
-    const canCreateForImport = isModuleImport ? !!userPermission?.moduleCreate : isAllAppsCreatable;
+    // Every entry of the bundle needs the create permission of its own type (an app, module or workflow
+    // can sit anywhere in the array), and ToolJet Database tables need table access - the same check as
+    // creating a table directly. An entry without a type is an app (older exports); an unknown type is refused.
+    const canCreateOfType = (type: string | undefined) => {
+      switch (type ?? APP_TYPES.FRONT_END) {
+        case APP_TYPES.FRONT_END:
+          return isAllAppsCreatable;
+        case APP_TYPES.MODULE:
+          return !!userPermission?.moduleCreate;
+        case APP_TYPES.WORKFLOW:
+          return !!userPermission?.workflowCreate;
+        default:
+          return false;
+      }
+    };
+    const importEntries: { definition?: { type?: string; appV2?: { type?: string } } }[] =
+      requestContext.body?.app ?? [];
+    const importTables: unknown[] = requestContext.body?.tooljet_database ?? [];
+    const isTjdbEditRestrictedToAdmins = process.env.TOOLJET_DB_DISABLE_BUILDER_EDIT === 'true';
+    const canImportTables = !importTables.length || (!!userPermission?.tjdbCRUD && !isTjdbEditRestrictedToAdmins);
+    const canImportEntries = importEntries.length
+      ? importEntries.every((entry) => canCreateOfType(entry?.definition?.appV2?.type ?? entry?.definition?.type))
+      : importTables.length > 0 || isAllAppsCreatable;
+    const canCreateForImport = canImportEntries && canImportTables;
 
     if (canCreateForImport || isAdmin || superAdmin) {
       can([FEATURE_KEY.APP_RESOURCE_IMPORT], App);

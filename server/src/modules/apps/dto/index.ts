@@ -40,7 +40,7 @@ export class AppCreateDto {
 }
 
 export class AppUpdateDto {
-  @IsString()
+  @IsUUID()
   @IsOptional()
   current_version_id: string;
 

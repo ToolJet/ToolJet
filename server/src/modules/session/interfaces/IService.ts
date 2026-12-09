@@ -14,7 +14,7 @@ export interface ISessionService {
     userId: string,
     sessionId: string,
     organizationId?: string,
-    options?: { fixedExpiry?: boolean }
+    options?: { fixedExpiry?: boolean; readOnly?: boolean }
   ): Promise<void>;
 
   createSession(

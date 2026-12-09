@@ -1,4 +1,8 @@
-import { validateUrlForSSRF } from '@tooljet-plugins/common';
+import {
+  validateUrlForSSRF,
+  getSSRFProtectionOptionsForGot12,
+  getSSRFConfigAllowingSelfHostedLoopback,
+} from '@tooljet-plugins/common';
 import {
   SourceOptions,
   QueryOptions,
@@ -111,7 +115,7 @@ export const buildReflectionClient = async (sourceOptions: SourceOptions, servic
     }
 
     const credentials = buildChannelCredentials(sourceOptions);
-    const cleanUrl = sanitizeGrpcServerUrl(sourceOptions.url, sourceOptions.ssl_enabled);
+    const cleanUrl = await resolveGrpcTarget(sourceOptions);
     const ServiceConstructor = service as new (url: string, credentials: any) => GrpcClient;
     const grpcClient = new ServiceConstructor(cleanUrl, credentials);
 
@@ -140,7 +144,7 @@ export const buildProtoFileClient = async (sourceOptions: SourceOptions, service
     }
 
     const credentials = buildChannelCredentials(sourceOptions);
-    const cleanUrl = sanitizeGrpcServerUrl(sourceOptions.url, sourceOptions.ssl_enabled);
+    const cleanUrl = await resolveGrpcTarget(sourceOptions);
 
     if (typeof service !== 'function') {
       throw new GrpcOperationError(`Service ${serviceName} is not a valid constructor function`);
@@ -239,7 +243,7 @@ export const buildFilesystemClient = async (sourceOptions: SourceOptions, servic
     }
 
     const credentials = buildChannelCredentials(sourceOptions);
-    const cleanUrl = sanitizeGrpcServerUrl(sourceOptions.url, sourceOptions.ssl_enabled);
+    const cleanUrl = await resolveGrpcTarget(sourceOptions);
 
     if (typeof service !== 'function') {
       throw new GrpcOperationError(`Service ${serviceName} is not a valid constructor function`);
@@ -320,6 +324,17 @@ export const sanitizeGrpcServerUrl = (url: string, sslEnabled = false): string =
   }
 
   return cleanUrl;
+};
+
+// The SSRF policy, checked each time a channel is built: every channel dials this, never the raw URL.
+// Self-hosted installs can reach a gRPC server on the same host (loopback).
+export const resolveGrpcTarget = async (sourceOptions: SourceOptions): Promise<string> => {
+  const target = sanitizeGrpcServerUrl(sourceOptions.url, sourceOptions.ssl_enabled);
+  await validateUrlForSSRF(
+    `${sourceOptions.ssl_enabled ? 'https' : 'http'}://${target}`,
+    getSSRFConfigAllowingSelfHostedLoopback()
+  );
+  return target;
 };
 
 export const discoverServicesUsingReflection = async (sourceOptions: SourceOptions): Promise<GrpcService[]> => {
@@ -627,16 +642,24 @@ export const extractMethodsFromService = (
 };
 
 export const loadProtoFromRemoteUrl = async (url: string): Promise<protoLoader.PackageDefinition> => {
-  // SSRF Protection: Validate URL before fetching the proto file.
-  await validateUrlForSSRF(url);
+  // SSRF Protection: Validate URL before fetching the proto file (loopback stays reachable on self-hosted).
+  const ssrfConfig = getSSRFConfigAllowingSelfHostedLoopback();
+  await validateUrlForSSRF(url, ssrfConfig);
 
   try {
-    const response = await got(url, {
-      timeout: {
-        request: 30000,
-      },
-      responseType: 'text',
-    });
+    // Redirects and the address DNS returns at connect time get the same check as the URL above.
+    const response = await got(
+      url,
+      getSSRFProtectionOptionsForGot12(
+        {
+          timeout: {
+            request: 30000,
+          },
+          responseType: 'text',
+        },
+        ssrfConfig
+      )
+    );
 
     const tempDir = os.tmpdir();
     const tempFile = path.join(tempDir, `grpc-proto-${Date.now()}.proto`);
@@ -665,7 +688,9 @@ export const loadProtoFromRemoteUrl = async (url: string): Promise<protoLoader.P
     let errorMessage = `Failed to load proto file from URL: ${err.message}`;
 
     if (isRecord(err)) {
-      if (isRecord(err.response)) {
+      if (err.code === 'SSRF_BLOCKED') {
+        errorMessage = `Failed to load proto file from URL: ${err.message}`;
+      } else if (isRecord(err.response)) {
         const response = err.response;
         if (typeof response.statusCode === 'number' && typeof response.statusMessage === 'string') {
           errorMessage = `Failed to load proto file from URL (HTTP ${response.statusCode}): ${response.statusMessage}`;
@@ -1002,7 +1027,7 @@ const createReflectionClient = async (sourceOptions: SourceOptions): Promise<Grp
     }
 
     const credentials = buildChannelCredentials(sourceOptions);
-    const cleanUrl = sanitizeGrpcServerUrl(sourceOptions.url, sourceOptions.ssl_enabled);
+    const cleanUrl = await resolveGrpcTarget(sourceOptions);
     const reflectionClient = new GrpcReflection(cleanUrl, credentials);
 
     return reflectionClient;

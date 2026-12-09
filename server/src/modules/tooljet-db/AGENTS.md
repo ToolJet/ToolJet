@@ -155,9 +155,8 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   Tables that reference each other cannot be promoted in any order: `orderByDependencies` returns them as `cycles`, the dialog disables promote, and the EE gate says so when two tables reference each other directly (a longer loop still gets "promote X first" there). Promote replays a table's whole missing chain, so dropping one foreign key does not get out of a cycle.
 - **No per-environment access control.** TJDB has no environment permissions yet: admins and Builders reach every
   environment. `promote` / `promote/preview` gate on licence only - never on the app's granular `environmentAccess`.
-- HTTP `/proxy/*` serves only admins/builders (dashboard, App Builder editor). App queries reach
-  PostgREST in-process (`.perform()`), never through this route, so anyone else needs a data query of
-  their own workspace to pass `FEATURE_KEY.PROXY_POSTGREST`.
+- HTTP `/proxy/*` serves only admins/builders/`tjdbCRUD` (dashboard, App Builder editor). App queries
+  reach PostgREST in-process (`.perform()`), never through this route.
 - `internal_table_migrations.resulting_schema` and `internal_table_migration_applications.applied_at`
   are both NULL until `.confirm()` fills them together; `.discard()` deletes both rows.
   `.adjudicatePending()` is the crash-recovery sweep (ignores anything younger than 1 minute, so an

@@ -349,7 +349,7 @@ describe('ImportExportResourcesController', () => {
     async function createBuilderWithoutAppAccess(admin: Admin, email: string) {
       const orgId = admin.user.defaultOrganizationId;
       const builder = await createBuilder(app, email, { workspace: admin.workspace });
-      const builderGroup = await findEntityOrFail(GroupPermissions, { organizationId: orgId, name: 'builder' } as any);
+      const builderGroup = await findEntityOrFail(GroupPermissions, { organizationId: orgId, name: 'builder' });
       const appsGranular = await findEntityOrFail(GranularPermissions, {
         groupId: builderGroup.id,
         type: ResourceType.APP,
@@ -482,6 +482,89 @@ describe('ImportExportResourcesController', () => {
       await tjdb.query(`CREATE TABLE "workspace_${orgId}"."${table.id}" (id integer PRIMARY KEY)`);
 
       await exportAs(builder, { organization_id: orgId, tooljet_database: [{ table_id: table.id }] }).expect(403);
+    });
+  });
+
+  // A bundle can hold several apps, modules and workflows plus ToolJet Database tables; each needs the
+  // permission to create it.
+  describe('POST /api/v2/resources/import | every resource in the bundle is authorized', () => {
+    async function bundleAndBuilder(email: string, builderPermissions: Partial<GroupPermissions>) {
+      const admin = await createAdmin(app, `${email}-admin@tooljet.io`);
+      const orgId = admin.user.defaultOrganizationId;
+      const body = await exportApp(admin, (await seedApp(admin)).id);
+      const builder = await createBuilder(app, `${email}@tooljet.io`, { workspace: admin.workspace });
+      const builderGroup = await findEntityOrFail(GroupPermissions, { organizationId: orgId, name: 'builder' } as any);
+      await updateEntity(GroupPermissions, builderGroup.id, builderPermissions);
+      return { orgId, body, builder };
+    }
+
+    const entryOfType = (entry: any, type: string, appName: string) => {
+      const copy = JSON.parse(JSON.stringify(entry));
+      copy.appName = appName;
+      copy.definition.appV2.type = type;
+      return copy;
+    };
+
+    function importAs(user: Admin, orgId: string, body: Record<string, unknown>) {
+      return request(app.getHttpServer())
+        .post('/api/v2/resources/import')
+        .set('tj-workspace-id', orgId)
+        .set('Cookie', user.cookie)
+        .send({ organization_id: orgId, ...body });
+    }
+
+    it('should let a builder with app-create import an app (201)', async () => {
+      const { orgId, body, builder } = await bundleAndBuilder('import-app', { appCreate: true });
+
+      await importAs(builder, orgId, {
+        tooljet_version: body.tooljet_version,
+        app: [{ ...body.app[0], appName: 'imported app' }],
+      }).expect(201);
+    });
+
+    it('should refuse a bundle with a module for a builder without module-create (403)', async () => {
+      const { orgId, body, builder } = await bundleAndBuilder('import-module', {
+        appCreate: true,
+        moduleCreate: false,
+      });
+
+      await importAs(builder, orgId, {
+        tooljet_version: body.tooljet_version,
+        app: [{ ...body.app[0], appName: 'first app' }, entryOfType(body.app[0], 'module', 'bundled module')],
+      }).expect(403);
+      expect(await findEntities(App, { where: { organizationId: orgId, name: 'bundled module' } })).toHaveLength(0);
+    });
+
+    it('should refuse a workflow for a builder with app-create but without workflow-create (403)', async () => {
+      const { orgId, body, builder } = await bundleAndBuilder('import-workflow', {
+        appCreate: true,
+        workflowCreate: false,
+      });
+
+      await importAs(builder, orgId, {
+        tooljet_version: body.tooljet_version,
+        app: [entryOfType(body.app[0], 'workflow', 'bundled workflow')],
+      }).expect(403);
+    });
+
+    it('should refuse an entry of an unknown type (403)', async () => {
+      const { orgId, body, builder } = await bundleAndBuilder('import-unknown', { appCreate: true });
+
+      await importAs(builder, orgId, {
+        tooljet_version: body.tooljet_version,
+        app: [entryOfType(body.app[0], 'something-else', 'unknown type')],
+      }).expect(403);
+    });
+
+    it('should refuse ToolJet Database tables for a builder without table access (403)', async () => {
+      const { orgId, body, builder } = await bundleAndBuilder('import-tables', { appCreate: true, tjdbCRUD: false });
+
+      await importAs(builder, orgId, {
+        tooljet_version: body.tooljet_version,
+        app: [{ ...body.app[0], appName: 'app with tables' }],
+        tooljet_database: [{ id: uuidv4(), table_name: 'bundled_table', schema: { columns: [] } }],
+      }).expect(403);
+      expect(await findEntities(InternalTable, { where: { organizationId: orgId } })).toHaveLength(0);
     });
   });
 

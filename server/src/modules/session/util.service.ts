@@ -40,6 +40,13 @@ import { OnboardingStatus } from '@modules/onboarding/constants';
 import { RequestContext } from '@modules/request-context/service';
 import { SessionType } from '@modules/external-apis/constants';
 
+/** A signed-in user behind a WebSocket, as its live session vouches for. */
+export interface SocketPrincipal {
+  userId: string;
+  // The workspaces this session authenticated; a socket may only act inside one of them.
+  organizationIds: string[];
+}
+
 @Injectable()
 export class SessionUtilService {
   @Inject(McpOAuthService)
@@ -584,11 +591,43 @@ export class SessionUtilService {
     return this.userRepository.getUser({ email, status: USER_STATUS.ACTIVE });
   }
 
+  /**
+   * The WebSocket counterpart of JwtStrategy, for the auth cookie a socket sends in its handshake: the
+   * session behind the token must be live (not logged out or expired, user active, PAT valid). Null when
+   * it is not.
+   * readOnly: a socket re-checking its session must not keep an idle session alive.
+   */
+  async authenticateSocket(token: string, options?: { readOnly?: boolean }): Promise<SocketPrincipal | null> {
+    let payload: {
+      username?: string;
+      sessionId?: string;
+      sub?: string;
+      organizationIds?: string[];
+      fixedExpiry?: boolean;
+    };
+    try {
+      payload = this.verifyToken(token);
+    } catch {
+      return null;
+    }
+    if (!payload?.username || !payload?.sessionId) return null;
+
+    try {
+      await this.validateUserSession(payload.username, payload.sessionId, undefined, {
+        fixedExpiry: payload.fixedExpiry === true,
+        readOnly: options?.readOnly,
+      });
+    } catch {
+      return null;
+    }
+    return { userId: payload.username, organizationIds: payload.organizationIds ?? [] };
+  }
+
   async validateUserSession(
     userId: string,
     sessionId: string,
     organizationId?: string,
-    options?: { fixedExpiry?: boolean }
+    options?: { fixedExpiry?: boolean; readOnly?: boolean }
   ): Promise<void> {
     await dbTransactionWrap(async (manager: EntityManager) => {
       const session: UserSessions = await manager.findOne(UserSessions, {
@@ -641,6 +680,9 @@ export class SessionUtilService {
 
         session.expiry = this.getSessionExpiry(passwordExpiry ? new Date(passwordExpiry) : null);
       }
+
+      // A check only: leave expiry and last_logged_in as they were.
+      if (options?.readOnly) return;
 
       // Update last_logged_in
       session.lastLoggedIn = new Date();

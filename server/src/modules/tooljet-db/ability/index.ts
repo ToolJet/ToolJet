@@ -7,7 +7,6 @@ import { InternalTable } from '@entities/internal_table.entity';
 import { EntityManager } from 'typeorm';
 import { isEmpty } from 'lodash';
 import { AbilityService } from '@modules/ability/interfaces/IService';
-import { DataQuery } from '@entities/data_query.entity';
 
 type Subjects = InferSubjects<typeof InternalTable> | 'all';
 export type FeatureAbility = Ability<[FEATURE_KEY, Subjects]>;
@@ -34,22 +33,9 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
     const { superAdmin, isAdmin, userPermission, isBuilder } = UserAllPermissions;
 
     const requestContext = request;
-    const dataQueryId = requestContext.headers['data-query-id'];
     const organizationId =
       requestContext.headers['tj-workspace-id'] == 'null' ? null : requestContext.headers['tj-workspace-id'];
-
-    let dataQuery: DataQuery;
-    if (!isEmpty(dataQueryId)) {
-      dataQuery = await this.manager.findOne(DataQuery, {
-        where: { id: dataQueryId },
-        relations: ['apps', 'appVersion'],
-      });
-    }
-    // Every app type carries is_public on its own app_versions row.
-    const isQueryPublic = dataQuery?.appVersion?.isPublic;
-    const isPublicAppRequest = isEmpty(organizationId) && !isEmpty(dataQuery) && isQueryPublic;
     const isUserLoggedin = !isEmpty(requestContext.user) && !isEmpty(organizationId);
-    const orgMismatch = !isEmpty(dataQuery) && dataQuery?.app?.organizationId !== organizationId;
 
     // Instance-wide switch: only admins may change ToolJet Database schema, regardless of group permissions.
     // The flag deliberately leaves proxy access alone: app code (e.g. RunJS) calls the proxy directly.
@@ -81,17 +67,9 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
       can([FEATURE_KEY.BULK_UPLOAD, FEATURE_KEY.SQL_EXECUTION], InternalTable);
     }
 
-    // Non-builder access to the proxy requires a resolved in-workspace data query.
-    // `!orgMismatch` alone failed open (false when no data query is resolved).
-    const isValidDataQueryForOrg = !isEmpty(dataQuery) && !orgMismatch;
-
-    if (isPublicAppRequest) {
-      can([FEATURE_KEY.PROXY_POSTGREST], InternalTable);
-    }
-
-    // Admins/builders (dashboard, App Builder editor); anyone else only through a data query of
-    // their own workspace - without one, an end user would get raw access to every table.
-    if (isUserLoggedin && (isAdmin || isBuilder || userPermission.tjdbCRUD || isValidDataQueryForOrg)) {
+    // Raw proxy access serves the dashboard and the App Builder editor (admins, builders, table editors).
+    // App queries - released, public or not - reach PostgREST in-process (PostgrestProxyService.perform).
+    if (isUserLoggedin && (isAdmin || isBuilder || userPermission.tjdbCRUD)) {
       can([FEATURE_KEY.PROXY_POSTGREST], InternalTable);
     }
 
