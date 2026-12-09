@@ -3,9 +3,9 @@ import cx from 'classnames';
 import { capitalize } from 'lodash';
 import { toast } from 'react-hot-toast';
 import Drawer from '@/_ui/Drawer';
-import SolidIcon from '@/_ui/Icon/SolidIcons';
 import { ButtonSolid } from '@/_ui/AppButton/AppButton';
 import { ToolTip } from '@/_components/ToolTip';
+import { EnvironmentLockIcon } from '@/_components/EnvironmentLockIcon';
 import { tooljetDatabaseService } from '@/_services';
 import { ArrowLeft, Download, CodeXml, Plus } from 'lucide-react';
 import generateFile from '@/_lib/generate-file';
@@ -153,7 +153,7 @@ const MigrationHistoryDrawer = ({
                 onClick={() => available && setActiveTab(index)}
               >
                 {label}
-                {locked && <SolidIcon className="migration-history-drawer__tab-upgrade-icon" name="enterprisesmall" />}
+                {locked && <EnvironmentLockIcon className="migration-history-drawer__tab-upgrade-icon" />}
               </button>
             );
             if (available) return tab;

@@ -10,6 +10,8 @@ const ENVIRONMENT_CONFIG = [
   { key: 'canAccessReleased', label: 'Released app', dataCy: 'env-tag-released' },
 ];
 
+const labelFor = (env, resourceType) => (env.key === 'canAccessReleased' ? `Released ${resourceType}` : env.label);
+
 // An empty list means the environments have not loaded: at least one is always enabled.
 export const hasOnlyDisabledEnvironments = (appsPermissions, environmentOptions) => {
   if (!appsPermissions || !environmentOptions?.length) return false;
@@ -47,12 +49,12 @@ function EnvironmentTags({ permissions, isAll = false, resourceType = 'app', env
       {activeEnvironments.map((env) =>
         isOffered(env) ? (
           <div key={env.key} className="environment-tag" data-cy={env.dataCy}>
-            <span className="environment-tag-label">{env.label}</span>
+            <span className="environment-tag-label">{labelFor(env, resourceType)}</span>
           </div>
         ) : (
           <ToolTip key={env.key} message="This permission is not applicable since the environment is disabled">
             <div className="environment-tag environment-tag-disabled" data-cy={env.dataCy}>
-              <span className="environment-tag-label">{env.label}</span>
+              <span className="environment-tag-label">{labelFor(env, resourceType)}</span>
               <TriangleAlert size={12} className="tw-text-icon-warning" />
             </div>
           </ToolTip>

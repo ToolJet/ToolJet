@@ -966,7 +966,7 @@ export class DataSourceManagerComponent extends React.Component {
                   customMessage={
                     this.props?.featureAccess?.licenseStatus?.isExpired === true ||
                     this.props?.featureAccess?.licenseStatus?.isLicenseValid === false
-                      ? 'Multi-environments are available only in paid plans'
+                      ? 'Multi-environment is available in Enterprise plan'
                       : 'Multi-environments are not included in your current plan'
                   }
                 >

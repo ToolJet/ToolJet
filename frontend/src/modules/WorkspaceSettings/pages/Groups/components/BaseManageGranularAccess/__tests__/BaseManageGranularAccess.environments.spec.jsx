@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, screen, userEvent, configure, waitFor, within } from '@/test/test-utils';
-import { appEnvironmentService } from '@/_services';
+import { appEnvironmentService, groupPermissionV2Service } from '@/_services';
 import ManageGranularAccess from '../BaseManageGranularAccess';
 import { getEnvironmentOptions, getEnvironmentPermissions } from '@/_ui/Modal/EnvironmentSelect';
 
@@ -38,6 +38,12 @@ jest.mock('@/_services', () => ({
   },
   appEnvironmentService: { getAllEnvironments: jest.fn() },
   authenticationService: { currentSessionValue: { admin: true } },
+}));
+
+jest.mock('@/modules/common/helpers/utils', () => ({
+  ...jest.requireActual('@/modules/common/helpers/utils'),
+  fetchEdition: () => 'ee',
+  isWorkflowsFeatureEnabled: () => true,
 }));
 
 const LICENSED = { multiEnvironment: true, licenseStatus: { isExpired: false, isLicenseValid: true } };
@@ -85,6 +91,24 @@ describe('BaseManageGranularAccess environments', () => {
     expect(screen.getByTestId('environment-header')).toBeInTheDocument();
     expect(screen.getByTestId('env-tag-released')).toBeInTheDocument();
     expect(screen.queryByTestId('env-tag-dev')).not.toBeInTheDocument();
+  });
+
+  test.each([
+    ['free', 'workflow', FREE, ['Production', 'Released workflow']],
+    ['free', 'module', FREE, ['Production', 'Released module']],
+    ['expired', 'workflow', EXPIRED, ['Production', 'Released workflow']],
+    ['expired', 'module', EXPIRED, ['Production', 'Released module']],
+    ['licensed', 'workflow', LICENSED, ['All environments']],
+    ['licensed', 'module', LICENSED, ['All environments']],
+  ])('%s plan: %s row environment column', async (_, type, featureAccess, expected) => {
+    serveEnvironments({});
+    groupPermissionV2Service.fetchGranularPermissions.mockResolvedValueOnce([
+      { id: `permission-${type}`, name: type, type, isAll: true, appsGroupPermissions: { groupApps: [] } },
+    ]);
+    mount(featureAccess);
+    await screen.findByText(expected[0]);
+    const tags = screen.getAllByTestId(/^env-tag-/).map((el) => el.textContent);
+    expect(tags).toEqual(expected);
   });
 
   test('licensed: greys out a permission for a disabled environment, with a tooltip', async () => {

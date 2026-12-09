@@ -26,6 +26,6 @@ export function getMultiEnvLicenseLockMessage(featureAccess) {
   const status = featureAccess?.licenseStatus;
   const isExpiredOrInvalid = status?.isExpired === true || status?.isLicenseValid === false;
   return isExpiredOrInvalid
-    ? 'Multi-environments are available only in paid plans'
+    ? 'Multi-environment is available in Enterprise plan'
     : "Your plan doesn't support multiple environments";
 }

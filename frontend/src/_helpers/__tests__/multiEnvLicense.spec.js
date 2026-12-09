@@ -41,10 +41,10 @@ describe('isMultiEnvLicenseInvalid', () => {
 describe('getMultiEnvLicenseLockMessage', () => {
   it('tells an expired/invalid license that multi-environments need a paid plan', () => {
     expect(getMultiEnvLicenseLockMessage({ licenseStatus: { isExpired: true } })).toBe(
-      'Multi-environments are available only in paid plans'
+      'Multi-environment is available in Enterprise plan'
     );
     expect(getMultiEnvLicenseLockMessage({ licenseStatus: { isLicenseValid: false } })).toBe(
-      'Multi-environments are available only in paid plans'
+      'Multi-environment is available in Enterprise plan'
     );
   });
 

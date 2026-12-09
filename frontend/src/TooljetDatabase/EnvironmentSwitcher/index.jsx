@@ -14,6 +14,7 @@ import {
 } from '@/_helpers/multiEnvLicense';
 import SolidIcon from '@/_ui/Icon/SolidIcons';
 import { ToolTip } from '@/_components/ToolTip';
+import { EnvironmentLockIcon } from '@/_components/EnvironmentLockIcon';
 import './styles.scss';
 import { History } from 'lucide-react';
 import MigrationHistoryDrawer from '../Drawers/MigrationHistoryDrawer';
@@ -201,9 +202,7 @@ const EnvironmentSwitcher = () => {
                         <div className={cx('tjdb-environment-switcher__dot', status.dot)} />
                       </span>
                       <span className="tjdb-environment-switcher__row-name">{capitalize(environment.name)}</span>
-                      {locked && (
-                        <SolidIcon className="tjdb-environment-switcher__row-upgrade-icon" name="enterprisesmall" />
-                      )}
+                      {locked && <EnvironmentLockIcon className="tjdb-environment-switcher__row-upgrade-icon" />}
                     </span>
                     {status.lastMigrationName && (
                       <span className="tjdb-environment-switcher__row-badge" title={status.lastMigrationName}>
