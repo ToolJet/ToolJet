@@ -333,6 +333,12 @@ export default class Xero implements QueryService {
       url = url.replace(`{${param}}`, encodeURIComponent(pathParams[param]));
     }
 
+    // The path is joined to the API address as text, so a crafted path could send the request, and its
+    // credentials, to another host.
+    if (new URL(url).origin !== new URL(baseUrl).origin) {
+      throw new QueryError('Query could not be completed', 'The request path leads outside the API host', {});
+    }
+
     let requestOptions;
     if (sourceOptions['multiple_auth_enabled']) {
       const customHeaders = { 'tj-x-forwarded-for': '::1' };
