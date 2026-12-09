@@ -63,7 +63,15 @@ export default function DashboardCard({
             {folderName && <FolderTag folderName={folderName} />}
           </div>
 
-          <TruncatedText arrow className="tw-m-0 tw-font-body-default tw-text-text-placeholder" content={description}>
+          <TruncatedText
+            arrow
+            className={cn(
+              'tw-m-0 tw-font-body-default tw-text-text-placeholder',
+              startAction &&
+                'group-focus-within:tw-hidden group-hover:tw-hidden group-has-[[data-state=open]]:tw-hidden'
+            )}
+            content={description}
+          >
             {/* A non-breaking space keeps the line's height when there is no description, so the name stays put. */}
             {description || '\u00A0'}
           </TruncatedText>
