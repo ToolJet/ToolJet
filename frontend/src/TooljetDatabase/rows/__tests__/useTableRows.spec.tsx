@@ -68,6 +68,8 @@ describe('useTableRows', () => {
 
     act(() => {
       useTjdbStore.getState().actions.setQueryFilters({ 0: { column: 'tag', operator: 'eq', value: 'v1' } });
+      // What the page does once the table's columns are read: rows with filters wait for it.
+      useTjdbStore.getState().actions.dropViewRulesForMissingColumns('table-1', ['tag']);
     });
 
     await waitFor(() => expect(requests[requests.length - 1]?.searchParams.get('tag')).toBe('eq.v1'));
@@ -96,6 +98,24 @@ describe('useTableRows', () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(requests).toHaveLength(0);
     expect(result.current.rows.isLoading).toBe(false);
+  });
+
+  it('sends no request until the environment is known, then reads with its id', async () => {
+    serveRows([{ id: 1 }], 1);
+    act(() => {
+      useTjdbStore.setState({ selectedEnvironment: null });
+    });
+
+    const { result } = renderRows('table-1');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(requests).toHaveLength(0);
+
+    act(() => {
+      useTjdbStore.setState({ selectedEnvironment: { id: 'env-staging', priority: 2 } });
+    });
+    await waitFor(() => expect(result.current.rows.rows).toEqual([{ id: 1 }]));
+    expect(requests).toHaveLength(1);
+    expect(requests[0].searchParams.get('environment_id')).toBe('env-staging');
   });
 
   it('waits for the view to be reset before reading a newly opened table', async () => {

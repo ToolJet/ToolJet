@@ -1,6 +1,6 @@
 import React, { useRef } from 'react';
 import { EllipsisVertical, Trash } from 'lucide-react';
-import { Button } from '@/components/ui/Rocket';
+import { Button } from '@/components/ui/Rocket/Button/Button';
 import DropdownMenu from '@/components/ui/Rocket/DropdownMenu';
 import Tooltip from '@/components/ui/Rocket/Tooltip';
 import type { ConstantListItem } from '@/_services/types/organizationConstantsV2.types';

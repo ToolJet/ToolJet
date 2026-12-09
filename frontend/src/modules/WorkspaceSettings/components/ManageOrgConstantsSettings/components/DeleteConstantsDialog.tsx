@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Trash } from 'lucide-react';
-import { InlineInfo } from '@/components/ui/Rocket';
+import { InlineInfo } from '@/components/ui/Rocket/InlineInfo/InlineInfo';
 import ActionDialog from '@/components/ui/Rocket/Dialog/ActionDialog';
 import { DialogDescription, DialogTitle } from '@/components/ui/Rocket/Dialog/Dialog';
 import { getErrorMessage } from '../helpers/errors';

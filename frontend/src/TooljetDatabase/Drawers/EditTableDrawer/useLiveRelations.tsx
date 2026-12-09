@@ -4,7 +4,7 @@ import { tooljetDatabaseService } from '@/_services/tooljetDatabase.service';
 import useMigrationModal from '../../MigrationConfirmModal/useMigrationModal';
 import ChangesComponent from '../../ChangesComponent';
 import { useTooljetDatabaseContext, type TjdbTable } from '../../TooljetDatabaseContext';
-import { useTjdbActions } from '../../_stores/tjdbStore';
+import { useRefreshTableMetadata } from '../../metadata/useTableMetadata';
 import { buildEditRelations } from '../TableDrawer/editTableRules';
 import type { RelationActions } from '../TableDrawer/RelationList';
 import type { DraftRelation, RelationPayload } from '../TableDrawer/types';
@@ -55,7 +55,7 @@ export function useLiveRelations(
     setForeignKeys: (relations: unknown[]) => void;
     handleRefetchQuery: () => void;
   };
-  const { fetchTableMetadata } = useTjdbActions();
+  const fetchTableMetadata = useRefreshTableMetadata();
   const { runMigration, modal } = useMigrationModal() as unknown as {
     runMigration: RunMigration;
     modal: React.ReactNode;
@@ -64,7 +64,9 @@ export function useLiveRelations(
   const tableName = table.table_name;
 
   const refresh = async () => {
-    const metadata = (await fetchTableMetadata(organizationId, tableName)) as { foreignKeys: StoredRelation[] } | null;
+    const metadata = (await fetchTableMetadata(organizationId, tableName, table.id)) as {
+      foreignKeys: StoredRelation[];
+    } | null;
     if (!metadata) return;
     setForeignKeys([...metadata.foreignKeys]);
     draft.replaceRelations(buildEditRelations(metadata.foreignKeys).filter(keep));

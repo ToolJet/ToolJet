@@ -1,5 +1,6 @@
 import '@/test/setupMsw';
 import React from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -58,6 +59,12 @@ function mockApi(onList) {
 
 const LocationProbe = () => <output data-testid="url-search">{useLocation().search}</output>;
 
+// The app mounts one query client at the root; each render gets its own so no spec reads another's cache.
+const queryWrapper = () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 10000 } } });
+  return ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+};
+
 const renderPage = (route = '/?tab=Global') =>
   render(
     <MemoryRouter initialEntries={[route]}>
@@ -65,16 +72,16 @@ const renderPage = (route = '/?tab=Global') =>
       <HeaderEnvironmentSelect />
       <ManageOrgConstantsSettings />
       <LocationProbe />
-    </MemoryRouter>
+    </MemoryRouter>,
+    { wrapper: queryWrapper() }
   );
 
 beforeEach(() => {
   fetchEdition.mockReturnValue('ee');
-  useLicenseStore.setState({ featureAccess: {} });
+  useLicenseStore.setState({ featureAccess: {}, featuresLoaded: true });
   sessionStorage.clear();
   useConstantsListStore.setState({
     query: { page: 1, searchKey: '' },
-    root: { items: [], meta: null, status: 'idle' },
     rowSelection: {},
   });
   act(() => useSearchStore.getState().clearSearch());
@@ -401,14 +408,8 @@ describe('ManageOrgConstantsSettings header controls', () => {
     await waitFor(() => expect(requests.at(-1)).toMatchObject({ source: 'workspace' }));
   });
 
-  it.each([
-    ['in the community edition', () => fetchEdition.mockReturnValue('ce')],
-    [
-      'when the license has no multi-environment',
-      () => useLicenseStore.setState({ featureAccess: { multiEnvironment: false } }),
-    ],
-  ])('hides the environment select and ignores ?env= %s', async (_, restrict) => {
-    restrict();
+  it('hides the environment select and ignores ?env= in the community edition', async () => {
+    fetchEdition.mockReturnValue('ce');
     const requests = respond();
     renderPage('/?env=env-dev');
     await screen.findByText('API_URL');
@@ -416,6 +417,33 @@ describe('ManageOrgConstantsSettings header controls', () => {
     expect(screen.queryByRole('button', { name: /environment$/i })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Filter' })).toBeInTheDocument();
     expect(requests.every((request) => request.environment_id === 'env-prod')).toBe(true);
+  });
+
+  it('locks the environments the license does not cover and falls back to Development', async () => {
+    useLicenseStore.setState({ featureAccess: { multiEnvironment: false } });
+    const requests = respond();
+    renderPage('/?env=env-prod');
+    await screen.findByText('API_URL');
+
+    expect(requests.every((request) => request.environment_id === 'env-dev')).toBe(true);
+    await userEvent.click(screen.getByRole('button', { name: /environment$/i }));
+    expect(await screen.findByRole('menuitemcheckbox', { name: /Production/ })).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+  });
+
+  it('locks an environment the server flags as not enabled, with a valid license', async () => {
+    ENVIRONMENTS[1].enabled = false;
+    try {
+      const requests = respond();
+      renderPage('/');
+      await screen.findByText('API_URL');
+
+      expect(requests.every((request) => request.environment_id === 'env-dev')).toBe(true);
+    } finally {
+      ENVIRONMENTS[1].enabled = true;
+    }
   });
 
   it('removes an ?env= the workspace does not have from the URL', async () => {

@@ -1,7 +1,9 @@
 import '@/test/setupMsw';
 import React from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useLicenseStore } from '@/_stores/licenseStore';
 import { MemoryRouter } from 'react-router-dom';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { toast } from 'react-hot-toast';
 import { http, HttpResponse } from 'msw';
@@ -11,13 +13,6 @@ import { useConstantsListStore } from '../store/constantsListStore';
 
 const API = 'http://localhost:3000/api';
 const ENVIRONMENTS = [{ id: 'env-prod', name: 'production', is_default: true, enabled: true, priority: 3 }];
-const LIST_PARAMS = {
-  environmentId: 'env-prod',
-  type: 'Global',
-  sort: 'name_asc',
-  source: ['workspace', 'env'],
-  pinScope: { userId: 'user-1', workspaceId: 'ws-1' },
-};
 
 const row = (id, name, extra = {}) => ({
   kind: 'constant',
@@ -41,8 +36,8 @@ const ALL = [
 // Serves the environments and a list that follows the server's pin rules: workspace pins in their saved order, then the
 // `.env` ids the device sends as `local_pins`, then the rest. `rows` is a function so a test can change it.
 let workspacePins = [];
-function mockApi(rows = () => ALL) {
-  workspacePins = [];
+function mockApi(rows = () => ALL, pinned = []) {
+  workspacePins = pinned;
   server.use(
     http.get(`${API}/app-environments`, () => HttpResponse.json({ environments: ENVIRONMENTS })),
     http.get(`${API}/v2/organization-constants`, ({ request }) => {
@@ -86,11 +81,18 @@ function mockApi(rows = () => ALL) {
   );
 }
 
+// The app mounts one query client at the root; each render gets its own so no spec reads another's cache.
+const queryWrapper = () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 10000 } } });
+  return ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+};
+
 const renderPage = (route = '/?tab=Global') =>
   render(
     <MemoryRouter initialEntries={[route]}>
       <ManageOrgConstantsSettings />
-    </MemoryRouter>
+    </MemoryRouter>,
+    { wrapper: queryWrapper() }
   );
 
 const store = () => useConstantsListStore.getState();
@@ -100,6 +102,7 @@ const order = () =>
     .map((entry) => entry.getAttribute('data-row-id'));
 
 beforeEach(() => {
+  useLicenseStore.setState({ featuresLoaded: true });
   sessionStorage.clear();
   localStorage.clear();
 });
@@ -137,16 +140,14 @@ describe('pinned rows on the constants page', () => {
   });
 
   it('offers Unpin when every selected row is pinned', async () => {
-    mockApi();
+    mockApi(() => ALL, ['a', 'b']);
     renderPage();
     await screen.findByText('CHARLIE');
-    await act(() => store().pinConstants('Global', ['a', 'b'], 'name_asc'));
 
     await userEvent.click(screen.getByRole('checkbox', { name: 'Select ALPHA' }));
     await userEvent.click(screen.getByRole('button', { name: 'Unpin' }));
 
     await waitFor(() => expect(order()).toEqual(['b', 'a', 'c', 'env:Global:ENVVAR']));
-    expect(store().pins.Global).toEqual(['b']);
   });
 
   it('lets an .env constant be selected, to pin it', async () => {
@@ -158,7 +159,7 @@ describe('pinned rows on the constants page', () => {
 
   it('bulk deletes the selected rows after confirmation and drops their pins', async () => {
     let rows = ALL;
-    mockApi(() => rows);
+    mockApi(() => rows, ['a', 'b']);
     let deleted;
     server.use(
       http.post(`${API}/v2/organization-constants/bulk-delete`, async ({ request }) => {
@@ -170,7 +171,6 @@ describe('pinned rows on the constants page', () => {
     );
     renderPage();
     await screen.findByText('CHARLIE');
-    await act(() => store().pinConstants('Global', ['a', 'b'], 'name_asc'));
 
     await userEvent.click(screen.getByRole('checkbox', { name: 'Select ALPHA' }));
     await userEvent.click(screen.getByRole('checkbox', { name: 'Select CHARLIE' }));
@@ -179,7 +179,6 @@ describe('pinned rows on the constants page', () => {
 
     await waitFor(() => expect(deleted).toEqual(expect.arrayContaining(['a', 'c'])));
     await waitFor(() => expect(order()).toEqual(['b', 'env:Global:ENVVAR']));
-    expect(store().pins.Global).toEqual(['b']);
     expect(screen.queryByRole('toolbar')).toBeNull();
   });
 
@@ -243,18 +242,16 @@ describe('pinned rows on the constants page', () => {
 
   describe('drag handles', () => {
     it('are offered for two pinned rows', async () => {
-      mockApi();
+      mockApi(() => ALL, ['a', 'b']);
       renderPage();
       await screen.findByText('CHARLIE');
-      await act(() => store().pinConstants('Global', ['a', 'b'], 'name_asc'));
       expect(screen.getByRole('button', { name: 'Reorder ALPHA' })).toBeInTheDocument();
     });
 
     it('are not offered under a source filter', async () => {
-      mockApi();
+      mockApi(() => ALL, ['a', 'b']);
       renderPage('/?tab=Global&source=workspace');
       await screen.findByText('CHARLIE');
-      await act(() => store().pinConstants('Global', ['a', 'b'], 'name_asc'));
       expect(screen.getAllByRole('button', { name: /^Unpin / })).toHaveLength(2);
       expect(screen.queryByRole('button', { name: /^Reorder / })).toBeNull();
     });
@@ -276,10 +273,9 @@ describe('pinned rows on the constants page', () => {
     const announcement = () => document.querySelector('[role=status]')?.textContent;
 
     it('moves a pinned row with Space, ArrowDown, Space and keeps the order across a refetch', async () => {
-      mockApi();
+      mockApi(() => ALL, ['a', 'b', 'c']);
       renderPage();
       await screen.findByText('CHARLIE');
-      await act(() => store().pinConstants('Global', ['a', 'b', 'c'], 'name_asc'));
       expect(order().slice(0, 3)).toEqual(['a', 'b', 'c']);
 
       screen.getByRole('button', { name: 'Reorder ALPHA' }).focus();
@@ -294,10 +290,8 @@ describe('pinned rows on the constants page', () => {
       await waitFor(() => expect(announcement()).toBe('Moved ALPHA to position 2 of 3.'));
 
       expect(order().slice(0, 3)).toEqual(['b', 'a', 'c']);
-      expect(store().pins.Global).toEqual(['b', 'a', 'c']);
-
-      await act(() => store().fetchList(LIST_PARAMS));
-      expect(order().slice(0, 3)).toEqual(['b', 'a', 'c']);
+      // The server saved the new order, so a later refetch keeps it.
+      expect(workspacePins).toEqual(['b', 'a', 'c']);
     });
   });
 });

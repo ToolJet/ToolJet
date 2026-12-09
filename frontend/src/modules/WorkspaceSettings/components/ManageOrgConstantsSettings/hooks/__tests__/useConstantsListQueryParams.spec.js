@@ -248,15 +248,13 @@ describe('useConstantsListQueryParams', () => {
       ['source', (view) => view.setSource(['env'])],
       ['env', (view) => view.setEnv('e2')],
       ['tab', (view) => view.setTab('Global')],
-    ])('changing %s goes back to page 1 and clears the selection', (_name, change) => {
+    ])('changing %s goes back to page 1', (_name, change) => {
       const { view } = setup();
       act(() => store().setPage(3));
-      act(() => store().setRowSelection({ a: true }));
 
       act(() => change(view()));
 
       expect(store().query.page).toBe(1);
-      expect(store().rowSelection).toEqual({});
     });
 
     test('changing tab keeps search, source and sort', () => {

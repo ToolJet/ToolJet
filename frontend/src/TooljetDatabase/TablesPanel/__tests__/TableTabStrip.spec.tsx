@@ -97,6 +97,9 @@ beforeEach(() => {
   );
 });
 
+// The close button is aria-hidden (a tablist owns only tabs), so it has no accessible name to query by.
+const closeButton = (table: string) => document.querySelector<HTMLElement>(`[data-cy="${table}-tab-close"]`)!;
+
 describe('TableTabStrip | tabs', () => {
   it('shows the open tables as tabs, the active one selected', async () => {
     render(<Harness />);
@@ -118,7 +121,7 @@ describe('TableTabStrip | tabs', () => {
     render(<Harness />);
     await screen.findByRole('tab', { name: 'orders' });
 
-    await userEvent.click(screen.getByRole('button', { name: 'Close orders' }));
+    await userEvent.click(closeButton('orders'));
 
     expect(screen.queryByRole('tab', { name: 'orders' })).not.toBeInTheDocument();
     expect(activeTable()).toHaveTextContent('users');
@@ -133,7 +136,7 @@ describe('TableTabStrip | tabs', () => {
       setScrollTop(USERS.id, 80);
     });
 
-    await userEvent.click(screen.getByRole('button', { name: 'Close orders' }));
+    await userEvent.click(closeButton('orders'));
 
     expect(Object.keys(useTjdbStore.getState().views)).toEqual([USERS.id]);
     expect(useTjdbStore.getState().views[USERS.id].scrollTop).toBe(80);
@@ -318,13 +321,13 @@ describe('TableTabStrip | unsaved changes', () => {
     await screen.findByRole('tab', { name: 'orders' });
     markDirty();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Close orders' }));
+    await userEvent.click(closeButton('orders'));
     expect(dialog()).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
     expect(screen.getByRole('tab', { name: 'orders' })).toBeInTheDocument();
     expect(activeTable()).toHaveTextContent('orders');
 
-    await userEvent.click(screen.getByRole('button', { name: 'Close orders' }));
+    await userEvent.click(closeButton('orders'));
     await userEvent.click(screen.getByRole('button', { name: 'Discard' }));
 
     await waitFor(() => expect(screen.queryByRole('tab', { name: 'orders' })).not.toBeInTheDocument());
@@ -336,7 +339,7 @@ describe('TableTabStrip | unsaved changes', () => {
     await screen.findByRole('tab', { name: 'orders' });
     markDirty();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Close users' }));
+    await userEvent.click(closeButton('users'));
 
     expect(dialog()).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'users' })).not.toBeInTheDocument();

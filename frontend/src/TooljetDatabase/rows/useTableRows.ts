@@ -23,6 +23,7 @@ type TjdbViewState = {
   views: Record<string, TableView | undefined>;
   selectedEnvironment: { id: string } | null;
   viewTableId: string | null;
+  viewCheckedFor: string | null;
 };
 
 const selectRowsQuery = (state: TjdbViewState) => {
@@ -53,6 +54,14 @@ export const useTableRows = (tableId: string | undefined, { enabled = true }: { 
   // is still the previous table's, whose filters can name columns this table lacks.
   const viewIsForTable = useTjdbStore((state: TjdbViewState) => state.viewTableId === tableId);
 
+  // Saved filters and sort wait until the table's columns have been read in this environment and the rules naming a
+  // missing one are dropped. A view without rules has nothing to check.
+  const rulesChecked = useTjdbStore((state: TjdbViewState) => {
+    const view = state.views[tableId ?? ''];
+    const hasRules = !!view && (Object.keys(view.queryFilters).length > 0 || Object.keys(view.sortFilters).length > 0);
+    return !hasRules || state.viewCheckedFor === `${state.selectedEnvironment?.id ?? ''}|${tableId}`;
+  });
+
   const result = useQuery<RowsPage, Error>({
     queryKey: [...ROWS_KEY, environmentId, tableId, query],
     queryFn: async () => {
@@ -63,7 +72,8 @@ export const useTableRows = (tableId: string | undefined, { enabled = true }: { 
         total: Number(headers?.['content-range']?.split('/')[1] ?? 0),
       };
     },
-    enabled: enabled && !!tableId && viewIsForTable,
+    // No read before the environment is known: without environment_id the proxy reads development.
+    enabled: enabled && !!tableId && !!environmentId && viewIsForTable && rulesChecked,
     // Keep the last page on screen while the next one loads, but never another table's or environment's rows:
     // they would render against this table's columns.
     placeholderData: (previous, previousQuery) =>

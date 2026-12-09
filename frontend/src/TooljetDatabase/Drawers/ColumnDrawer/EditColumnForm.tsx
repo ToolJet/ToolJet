@@ -12,6 +12,7 @@ import { typeChangeDetail } from '../../MigrationConfirmModal';
 import useMigrationModal from '../../MigrationConfirmModal/useMigrationModal';
 import { useTooljetDatabaseContext, type TjdbTable } from '../../TooljetDatabaseContext';
 import { useTjdbActions, useTjdbStore } from '../../_stores/tjdbStore';
+import { useRefreshTableMetadata } from '../../metadata/useTableMetadata';
 import { useReportUnsaved } from '../../_stores/unsavedChanges';
 import { useLiveRelations } from '../EditTableDrawer/useLiveRelations';
 import { buildEditColumns, buildEditRelations } from '../TableDrawer/editTableRules';
@@ -73,7 +74,8 @@ export function EditColumnForm({ column, rows, onClose, onCancel }: EditColumnFo
   const selectedEnvironment = useTjdbStore(
     (state: { selectedEnvironment: { id: string } | null }) => state.selectedEnvironment
   );
-  const { fetchTableMetadata, setQueryFilters, resetView } = useTjdbActions();
+  const { setQueryFilters, resetView } = useTjdbActions();
+  const fetchTableMetadata = useRefreshTableMetadata();
   const { runMigration, modal } = useMigrationModal() as unknown as {
     runMigration: RunMigration;
     modal: React.ReactNode;
@@ -208,7 +210,7 @@ export function EditColumnForm({ column, rows, onClose, onCancel }: EditColumnFo
   };
 
   const refresh = async () => {
-    const metadata = (await fetchTableMetadata(organizationId, selectedTable.table_name)) as {
+    const metadata = (await fetchTableMetadata(organizationId, selectedTable.table_name, selectedTable.id)) as {
       configurations: Record<string, unknown>;
       columns: StoredColumn[];
       foreignKeys: unknown[];

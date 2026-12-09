@@ -1,13 +1,5 @@
 import React from 'react';
-import {
-  Pagination,
-  PaginationContent,
-  PaginationEllipsis,
-  PaginationItem,
-  PaginationLink,
-  PaginationNext,
-  PaginationPrevious,
-} from '@/components/ui/Rocket';
+import { Pagination, PaginationContent, PaginationEllipsis, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from '@/components/ui/Rocket/Pagination/Pagination';
 import type { ConstantsListMeta } from '@/_services/types/organizationConstantsV2.types';
 import type { ConstantsListStatus } from '@/_stores/types/constantsListStore';
 import { ELLIPSIS, pageWindow } from '../helpers/pageWindow';

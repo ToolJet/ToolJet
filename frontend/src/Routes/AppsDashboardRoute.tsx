@@ -1,7 +1,7 @@
 import React, { Suspense } from 'react';
 import { Outlet, useMatch } from 'react-router-dom';
 
-import { useIsMobileView } from '@/_hooks/useIsMobileView';
+import { useMobileRouteGuard } from '@/_hooks/useMobileRouteGuard';
 import { TJLoader } from '@/_ui/TJLoader';
 import Layout from '@/_ui/Layout';
 
@@ -18,7 +18,7 @@ interface IAppsDashboardRouteProps {
 const classes = { contentContainer: 'tw-h-dvh tw-flex tw-flex-col', contentBody: 'tw-pt-0' };
 
 export default function AppsDashboardRoute({ darkMode, switchDarkMode }: IAppsDashboardRouteProps) {
-  const isMobileView = useIsMobileView();
+  const { isMobile: isMobileView } = useMobileRouteGuard();
 
   const isAppsDashboard = useMatch('/:workspaceId');
 

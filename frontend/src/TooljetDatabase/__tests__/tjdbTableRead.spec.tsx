@@ -97,7 +97,7 @@ describe('TJDB | opening a table', () => {
     const requests = serveTable(() => HttpResponse.json([], { headers: EMPTY_PAGE }));
     renderPage();
 
-    await screen.findByText(/no data added yet/i);
+    await screen.findByText(/no records yet/i);
     expect(requests.filter((path) => path.includes('/proxy/'))).toHaveLength(1);
     expect(requests.filter((path) => path.includes('/table/orders'))).toHaveLength(1);
   });

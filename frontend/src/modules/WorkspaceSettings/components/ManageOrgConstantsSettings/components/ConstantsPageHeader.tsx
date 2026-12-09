@@ -1,6 +1,6 @@
 import React from 'react';
 import { Plus } from 'lucide-react';
-import { Button } from '@/components/ui/Rocket';
+import { Button } from '@/components/ui/Rocket/Button/Button';
 
 const DOCS_URL = 'https://docs.tooljet.com/docs/security/constants/';
 

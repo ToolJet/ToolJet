@@ -1,16 +1,10 @@
 import React, { useState, type ReactElement, type ReactNode } from 'react';
 import { Check, Info, Lock, Plus } from 'lucide-react';
-import {
-  Button,
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-  InlineInfo,
-  Input,
-  RadioGroup,
-  RadioGroupItem,
-} from '@/components/ui/Rocket';
+import { Button } from '@/components/ui/Rocket/Button/Button';
+import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/Rocket/Field/Field';
+import { InlineInfo } from '@/components/ui/Rocket/InlineInfo/InlineInfo';
+import { Input } from '@/components/ui/Rocket/Input/Input';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/Rocket/RadioGroup/RadioGroup';
 import DropdownMenu, { type DropdownMenuItem } from '@/components/ui/Rocket/DropdownMenu';
 import Tooltip from '@/components/ui/Rocket/Tooltip';
 import ActionDialog from '@/components/ui/Rocket/Dialog/ActionDialog';

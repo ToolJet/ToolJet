@@ -57,7 +57,17 @@ describe('Table | add row on an empty page', () => {
     act(() => useTjdbStore.setState({ environments: [DEVELOPMENT], selectedEnvironment: DEVELOPMENT }));
     server.use(
       http.get('*/tooljet-db/organizations/:organizationId/table/:tableName', () =>
-        HttpResponse.json({ result: { columns: [], foreign_keys: [], configurations: {} } })
+        HttpResponse.json({
+          result: {
+            // The table's own columns: a read that lands late must not drop a filter on one of them.
+            columns: [
+              { column_name: 'id', data_type: 'integer' },
+              { column_name: 'title', data_type: 'character varying' },
+            ],
+            foreign_keys: [],
+            configurations: {},
+          },
+        })
       ),
       http.get('*/tooljet-db/proxy/:tableId', () => HttpResponse.json([], { headers: { 'content-range': '*/0' } }))
     );
@@ -67,7 +77,7 @@ describe('Table | add row on an empty page', () => {
     act(() => useTjdbStore.setState({ environments: [], selectedEnvironment: null }));
   });
 
-  const ui = (rows: Record<string, unknown>[], totalRecords = rows.length) => (
+  const ui = (rows: Record<string, unknown>[], totalRecords = rows.length, canEditTjdb = true) => (
     <TooljetDatabaseContext.Provider
       value={
         {
@@ -85,7 +95,7 @@ describe('Table | add row on an empty page', () => {
           getConfigurationProperty: (_header: string, _property: string, fallback: unknown) => fallback,
           handleRefetchQuery: () => {},
           rowsLoading: false,
-          canEditTjdb: true,
+          canEditTjdb,
           canEditSchema: false,
         } as unknown as React.ContextType<typeof TooljetDatabaseContext>
       }
@@ -131,5 +141,17 @@ describe('Table | add row on an empty page', () => {
 
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Add row' })).not.toBeInTheDocument());
     expect(screen.queryByRole('textbox', { name: 'title' })).not.toBeInTheDocument();
+  });
+
+  it('turns Add data on for a user who can edit the database', async () => {
+    render(ui([{ id: 1, title: 'one' }]));
+
+    expect(await screen.findByRole('button', { name: 'Add data' })).toBeEnabled();
+  });
+
+  it('turns Add data off for a user who cannot edit the database', async () => {
+    render(ui([{ id: 1, title: 'one' }], 1, false));
+
+    expect(await screen.findByRole('button', { name: 'Add data' })).toBeDisabled();
   });
 });

@@ -5,9 +5,9 @@ import { CircleAlert, Folder, TriangleAlert } from 'lucide-react';
 import { useAppsStore } from '@/_stores/appsStore';
 import { useBulkDeleteApps } from '@/_services/hooks/appsServiceHooks';
 import { useBulkDeleteFolders } from '@/_services/hooks/foldersServiceHooks';
-import { appTypeToDisplayNameMapping, type TAppType } from '@/pages/AppsDashboard/helper';
+import type { TAppType } from '@/pages/AppsDashboard/helper';
 import { useBulkActionFlow } from '@/pages/AppsDashboard/hooks/useBulkActionFlow';
-import type { LoadedItemSummary } from '@/pages/AppsDashboard/items';
+import { getItemNoun, type LoadedItemSummary } from '@/pages/AppsDashboard/items';
 import type { TItemKind } from '@/pages/AppsDashboard/types';
 import ActionDialog from '@/pages/AppsDashboard/components/ActionDialog';
 import AppIcon from '@/pages/AppsDashboard/components/AppIcon';
@@ -31,7 +31,7 @@ export default function BulkDeleteDialog({ open, kind, appType, selectedRowIds, 
   const { mutate: bulkDeleteApps, isPending: isDeletingApps } = useBulkDeleteApps();
   const { mutate: bulkDeleteFolders, isPending: isDeletingFolders } = useBulkDeleteFolders();
 
-  const noun = kind === 'app' ? appTypeToDisplayNameMapping[appType] : 'folder';
+  const noun = getItemNoun(kind, appType);
   const isDeleting = isDeletingApps || isDeletingFolders;
 
   const { blockedItems, attemptedCount, remainingCount, submit } = useBulkActionFlow(

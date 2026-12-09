@@ -219,10 +219,8 @@ export { LinkButton, linkButtonVariants } from './LinkButton/LinkButton';
 export { ClosableTabs } from './ClosableTabs/ClosableTabs';
 export { SidePanel, SidePanelHeader, SidePanelSection, SidePanelBody } from './SidePanel/SidePanel';
 export { EmptyAndNoResultsState } from './EmptyAndNoResultsState/EmptyAndNoResultsState';
-export {
-  DateTimePicker,
-  DatePickerPanel,
-  DatePickerCalendar,
-  DatePickerTimeList,
-  DatePickerCell,
-} from './DateTimePicker';
+export { DateTimePicker } from './DateTimePicker/DateTimePicker';
+export { DatePickerPanel } from './DateTimePicker/DatePickerPanel';
+export { DatePickerCalendar } from './DateTimePicker/DatePickerCalendar';
+export { DatePickerTimeList } from './DateTimePicker/DatePickerTimeList';
+export { DatePickerCell } from './DateTimePicker/DatePickerCell';

@@ -2,13 +2,14 @@
 // the workspace constants page: the URL beats the saved value, development is the default and leaves the URL, and a
 // value the workspace cannot use is dropped.
 import '@/test/setupMsw';
-import React from 'react';
+import React, { useState } from 'react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/test/msw/server';
 import { renderHook, act } from '@testing-library/react';
 import { useTjdbStore } from '@/TooljetDatabase/_stores/tjdbStore';
 import { useEnvironmentUrl } from '@/TooljetDatabase/HeaderEnvironment/useEnvironmentUrl';
+import { useOpenTabs } from '@/TooljetDatabase/TablesPanel/useOpenTabs';
 
 const DEVELOPMENT = { id: 'env-development', name: 'development', priority: 1 };
 const STAGING = { id: 'env-staging', name: 'staging', priority: 2 };
@@ -116,5 +117,44 @@ describe('useEnvironmentUrl', () => {
     await act(() => useTjdbStore.getState().actions.loadEnvironments(result.current.urlEnvironmentId));
 
     expect(params(result.current.search)).toEqual({});
+  });
+});
+
+// Both hooks write the address bar. Changing the table and the environment in one render must leave both in the URL.
+describe('the table and environment params together', () => {
+  const TABLES = [
+    { id: 'table-a', table_name: 'a' },
+    { id: 'table-b', table_name: 'b' },
+  ] as never[];
+
+  function renderBothHooks(route: string) {
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <MemoryRouter initialEntries={[route]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        {children}
+      </MemoryRouter>
+    );
+    return renderHook(
+      () => {
+        const [selectedTable, setSelectedTable] = useState<{ id?: string; table_name?: string }>({});
+        useEnvironmentUrl();
+        const tabs = useOpenTabs({ organizationId: null, tables: TABLES, selectedTable, setSelectedTable });
+        return { tabs, setSelectedTable, search: useLocation().search };
+      },
+      { wrapper }
+    );
+  }
+
+  test('should point the URL at the new table when the environment falls back to development in the same render', () => {
+    const { result } = renderBothHooks('/database?table=table-a&env=env-staging');
+    act(() => useTjdbStore.setState({ selectedEnvironment: STAGING }));
+    act(() => result.current.tabs.applyTables(TABLES));
+    expect(params(result.current.search)).toEqual({ table: 'table-a', env: STAGING.id });
+
+    act(() => {
+      useTjdbStore.setState({ selectedEnvironment: DEVELOPMENT });
+      result.current.setSelectedTable({ id: 'table-b', table_name: 'b' });
+    });
+
+    expect(params(result.current.search)).toEqual({ table: 'table-b' });
   });
 });
