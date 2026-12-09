@@ -99,6 +99,8 @@ export default function WorkspaceSelectorV2({
         <ComboboxContent
           anchor={false}
           align="start"
+          // Only a keyboard open moves focus into the search box; a mouse open leaves it unfocused, so no focus ring.
+          initialFocus={(openType: string) => openType === 'keyboard'}
           className={cn('tw-w-64 tw-p-1 tw-border tw-border-solid tw-border-border-weak', {
             'dark-theme theme-dark': darkMode,
           })}
@@ -146,11 +148,7 @@ export default function WorkspaceSelectorV2({
 
             <ComboboxPrimitive.Input
               render={
-                <Input
-                  type="text"
-                  data-cy="search-workspace"
-                  className="tw-pl-7 tw-pr-2 focus-visible:tw-ring-0 focus-visible:tw-border-border-accent-strong"
-                />
+                <Input type="text" data-cy="search-workspace" className="tw-pl-7 tw-pr-2 focus-visible:tw-ring-inset" />
               }
               placeholder="Search workspace"
             />
