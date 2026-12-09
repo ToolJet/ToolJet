@@ -5,6 +5,9 @@ import {
   withLegacyColors,
   themeColorTokens,
   resolveThemeWrite,
+  themeListError,
+  FONT_FAMILIES,
+  MAX_THEME_LIST_ITEMS,
   DEFAULT_BORDER_RADII,
   DEFAULT_SHADOWS,
 } from '@tooljet/widget-definitions';
@@ -298,5 +301,117 @@ describe('border radius and box shadow lists', () => {
       expect(saved.borderRadius.map((r) => r.id)).toEqual(['none', 'small', 'medium', 'large', 'c-8']);
       saved.shadows.filter((s) => s.id !== 'c-s').forEach((s) => expect(s.locked).toBe(true));
     });
+  });
+});
+
+describe('themeListError', () => {
+  // "Custom" is the style dropdown's own choice: a theme item with that id or name could never be picked.
+  it.each([
+    ['borderRadius', { id: 'custom', name: 'Custom', value: 30 }],
+    ['borderRadius', { id: 'c-1', name: ' custom ', value: 30 }],
+    ['shadows', { id: 'custom', name: 'Glow', x: 0, y: 0, blur: 4, spread: 0, color: '#000000' }],
+  ])('refuses a %s item that clashes with Custom', (key, item) => {
+    const defaults = key === 'borderRadius' ? DEFAULT_BORDER_RADII : DEFAULT_SHADOWS;
+    expect(themeListError({ [key]: [...defaults, item] })).toMatch(/"Custom"/);
+  });
+
+  // TH-05: an id is what widgets and {{globals.theme.borderRadius.<id>}} point at, so two items cannot share one.
+  it.each([
+    [
+      'borderRadius',
+      [
+        { id: 'x', name: 'One', value: 1 },
+        { id: 'x', name: 'Two', value: 2 },
+      ],
+    ],
+    ['borderRadius', [{ id: 'large', name: 'Big', value: 9 }]],
+    [
+      'shadows',
+      [
+        { id: 's', name: 'Glow', x: 0, y: 0, blur: 4, spread: 0 },
+        { id: 's', name: 'Halo', x: 0, y: 0, blur: 8, spread: 0 },
+      ],
+    ],
+  ])('refuses two %s items with the same id, a built-in one included', (key, extra) => {
+    const defaults = key === 'borderRadius' ? DEFAULT_BORDER_RADII : DEFAULT_SHADOWS;
+    expect(themeListError({ [key]: [...defaults, ...extra] })).toMatch(/is used twice/);
+  });
+
+  // TH-09: the server puts missing built-ins back, so the limit counts the list as it will be saved.
+  describe('list size', () => {
+    const custom = (n) => Array.from({ length: n }, (_, i) => ({ id: `c${i}`, name: `Custom ${i}`, value: i }));
+    const withoutMediumAndLarge = DEFAULT_BORDER_RADII.filter((r) => !['medium', 'large'].includes(r.id));
+
+    it('refuses a list that leaves out built-ins and would pass the limit once they are put back', () => {
+      const list = [...withoutMediumAndLarge, ...custom(MAX_THEME_LIST_ITEMS - withoutMediumAndLarge.length)];
+      expect(list).toHaveLength(MAX_THEME_LIST_ITEMS);
+      expect(themeListError({ borderRadius: list })).toMatch(/at most 100 border radii/);
+    });
+
+    it('accepts a list of exactly the limit, built-ins included', () => {
+      const list = [...DEFAULT_BORDER_RADII, ...custom(MAX_THEME_LIST_ITEMS - DEFAULT_BORDER_RADII.length)];
+      expect(themeListError({ borderRadius: list })).toBeUndefined();
+    });
+
+    it('counts shadows the same way', () => {
+      const shadows = Array.from({ length: MAX_THEME_LIST_ITEMS }, (_, i) => ({
+        ...DEFAULT_SHADOWS[1],
+        id: `s${i}`,
+        name: `Shadow ${i}`,
+      }));
+      expect(themeListError({ shadows })).toMatch(/at most 100 box shadows/);
+    });
+  });
+
+  it('accepts other new names', () => {
+    expect(
+      themeListError({ borderRadius: [...DEFAULT_BORDER_RADII, { id: 'cardLarge', name: 'Card large', value: 16 }] })
+    ).toBeUndefined();
+  });
+});
+
+// Typography (the Typography tab is coming soon): a theme's font family, one of FONT_FAMILIES. Later it gains font
+// styles. The old `text.font` mirrors it for old bundles, tooljet-mcp and the component packs.
+describe('typography (font family)', () => {
+  const pair = (hex) => ({ light: hex, dark: hex });
+  const v2Only = {
+    version: 2,
+    colors: {
+      brand: { primary: pair('#111111') },
+      text: { primary: pair('#222222'), placeholder: pair('#333333') },
+      surface: { appBackground: pair('#444444') },
+      border: { strong: pair('#555555'), weak: pair('#666666') },
+      systemStatus: { success: pair('#00aa00') },
+    },
+  };
+
+  it('offers IBM Plex Sans only, for now', () => {
+    expect(FONT_FAMILIES).toEqual(['IBM Plex Sans']);
+  });
+
+  it('reads the font from typography, else the old text.font, else the default', () => {
+    expect(toV2({ typography: { fontFamily: 'IBM Plex Sans' } }).typography).toEqual({ fontFamily: 'IBM Plex Sans' });
+    expect(toV2({ text: { font: 'Legacy Font', colors: {} } }).typography.fontFamily).toBe('Legacy Font');
+    expect(toV2({}).typography.fontFamily).toBe('IBM Plex Sans');
+  });
+
+  // TH-04: a theme created with v2 colours only was stored with `text: { colors }` and no font, which the old DTO
+  // requires once `text` is present, so it could never be saved again.
+  it('saves a theme created with v2 colours only with the font in both places', () => {
+    const saved = resolveThemeWrite(v2Only);
+    expect(saved.typography).toEqual({ fontFamily: 'IBM Plex Sans' });
+    expect(saved.text.font).toBe('IBM Plex Sans');
+  });
+
+  it('keeps the stored font when a write sends none', () => {
+    const stored = resolveThemeWrite(v2Only);
+    const { typography: _t, ...sentWithoutTypography } = stored;
+    const { font: _f, ...textWithoutFont } = sentWithoutTypography.text;
+    const saved = resolveThemeWrite(
+      { ...sentWithoutTypography, text: textWithoutFont },
+      { ...stored, typography: { fontFamily: 'Stored Font' }, text: { ...stored.text, font: 'Stored Font' } }
+    );
+    expect(saved.typography.fontFamily).toBe('Stored Font');
+    expect(saved.text.font).toBe('Stored Font');
   });
 });

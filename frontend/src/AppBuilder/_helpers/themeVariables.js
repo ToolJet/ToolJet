@@ -41,7 +41,10 @@ export const themeVariables = (definition, mode) => {
   });
   vars['--cc-on-primary-brand'] = onBrandText(primary);
   vars['--cc-primary-brand-strong'] = primaryStrong(primary);
-  const font = typeof definition?.text?.font === 'string' ? definition.text.font.trim() : '';
+  // The theme's stored font (typography, else the old text.font). Not toV2's default: a theme that stores none (the
+  // shipped ones) leaves the component packs on their own font, as before.
+  const storedFont = definition?.typography?.fontFamily ?? definition?.text?.font;
+  const font = typeof storedFont === 'string' ? storedFont.trim() : '';
   vars['--cc-font-family'] = font ? `'${font.replace(/'/g, '')}', ui-sans-serif, system-ui, sans-serif` : null;
 
   const { borderRadius, shadows } = toV2(definition);

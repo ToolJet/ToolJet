@@ -1,7 +1,6 @@
 import { waitFor, fireEvent } from '@testing-library/react';
 import { calendarConfig } from '@tooljet/widget-definitions';
 import { buildComponentMetaDefinition } from '@/_helpers/appUtils';
-import { componentDefinition } from '@/test/app-builder';
 import {
   createWidgetHarness,
   binding,
@@ -9,6 +8,7 @@ import {
   MODULE_ID,
   setVariableOn,
 } from '@/AppBuilder/Widgets/__tests__/integration/widgetHarness';
+import { componentDefinition } from '@/test/app-builder';
 
 // Engineering scenarios for Calendar (react-big-calendar).
 // Contract: frontend/ee/test/app-builder/widgets/Calendar/TESTING.md.
@@ -39,10 +39,13 @@ const defaultProperties = {
   displayViewSwitcher: binding('{{true}}'),
   highlightToday: binding('{{true}}'),
   showPopOverOnEventClick: binding('{{false}}'),
+  // moved from styles to properties (Additional Actions, bug-fix batch 2026-10-27)
+  visibility: binding('{{true}}'),
+  tooltip: binding(''),
+  tooltipFormat: binding('plainText'),
 };
 
 const defaultStyles = {
-  visibility: binding('{{true}}'),
   cellSizeInViewsClassifiedByResource: binding('spacious'),
   weekDateFormat: binding('DD MMM'),
   borderColor: binding('var(--cc-weak-border)'),
@@ -51,6 +54,7 @@ const defaultStyles = {
   // theme's Large / None (Calendar-THEME-001).
   borderRadiusStyle: binding('custom'),
   boxShadowStyle: binding('custom'),
+  boxShadow: binding('0px 0px 0px 0px #00000040'),
 };
 
 const widget = createWidgetHarness({
@@ -187,6 +191,43 @@ describe('Calendar widget', () => {
     expect(widget.variables().evtCount).toBe(1);
   });
 
+  test('[Calendar-EVENT-002] ISO-8601 event dates render and clicking publishes selectedEvent', async () => {
+    // Break this catches: prepareEvent parsing event dates ONLY with the widget
+    // dateFormat (Calendar.jsx:11-15) — an ISO string like 2026-10-23T09:00:00Z
+    // under 'MM-DD-YYYY' becomes Invalid Date, react-big-calendar silently drops
+    // the event, and selectedEvent can never be populated (QA bugs 1 + 4,
+    // 2026-10-27: "manually added events not reflected" / "selectedEvent empty").
+    widget.render({
+      properties: {
+        defaultDate: binding('10-23-2026'),
+        events: binding("{{[{ title: 'Quick Standup', start: '2026-10-23T09:00:00Z', end: '2026-10-23T09:15:00Z' }]}}"),
+      },
+    });
+    await waitCal();
+
+    await waitFor(() => expect(document.querySelector('.rbc-event')).toBeTruthy());
+    expect(document.body.textContent).toContain('Quick Standup');
+
+    await clickBtn(document.querySelector('.rbc-event'));
+    await waitFor(() => expect(exposed().selectedEvent?.title).toBe('Quick Standup'));
+    expect(Number.isNaN(new Date(exposed().selectedEvent.start).getTime())).toBe(false);
+  });
+
+  test('[Calendar-EVENT-003] a single event object (not an array) still renders', async () => {
+    // Break this catches: the Array.isArray(events) guard (Calendar.jsx:44-46)
+    // silently discarding a bare event object — QA's repro configures Events with
+    // one object, which renders nothing (bug 4 example shape, 2026-10-27).
+    widget.render({
+      properties: {
+        events: binding("{{({ title: 'Solo standup', start: '06-15-2022', end: '06-15-2022', allDay: true })}}"),
+      },
+    });
+    await waitCal();
+
+    await waitFor(() => expect(document.querySelector('.rbc-event')).toBeTruthy());
+    expect(document.body.textContent).toContain('Solo standup');
+  });
+
   test('[Calendar-DATE-001] currentDate honors a custom dateFormat', async () => {
     // Break this catches: not formatting currentDate with the widget dateFormat
     // (Calendar.jsx:96-98).
@@ -208,12 +249,46 @@ describe('Calendar widget', () => {
   });
 
   test('[Calendar-STYLE-001] visibility=false hides the root with display:none', async () => {
-    // Break this catches: dropping the visibility -> display:none mapping
-    // (Calendar.jsx:126).
-    widget.render({ styles: { visibility: binding('{{false}}') } });
+    // Break this catches: dropping the visibility -> display:none mapping or the
+    // properties.visibility read (Calendar.jsx) after the styles->properties move
+    // (bug-fix batch 2026-10-27).
+    widget.render({ properties: { visibility: binding('{{false}}') } });
     await waitFor(() => expect(calRoot()).toBeTruthy(), { timeout: 8000 });
 
     expect(calRoot()).toHaveStyle({ display: 'none' });
+  });
+
+  test('[Calendar-MOVED-001] the moved keys are read from their new place; a stale old place is dropped on load', async () => {
+    // Break this catches: a reader that still uses an old place (styles.visibility, general.tooltip,
+    // generalStyles.boxShadow). Until the cleanup migration the database keeps both places in sync; the App Builder
+    // drops the old one when the app loads, so such a reader breaks now, not after the cleanup. The old places here
+    // disagree with the new ones, as a stale old place would.
+    const MOVED = 'calMoved';
+    const definition = componentDefinition(
+      MOVED,
+      'calmoved1',
+      'Calendar',
+      {
+        dateFormat: binding('MM-DD-YYYY'),
+        defaultDate: binding('06-15-2022'),
+        events: binding('{{[]}}'),
+        resources: binding('{{[]}}'),
+        visibility: binding('{{true}}'),
+      },
+      { styles: { visibility: binding('{{false}}') } }
+    );
+    definition.component.definition.general.tooltip = binding('Old tooltip');
+    definition.component.definition.generalStyles.boxShadow = binding('0px 0px 5px red');
+    widget.render({ extraComponents: { [MOVED]: definition }, also: [{ id: MOVED, componentType: 'Calendar' }] });
+
+    await waitFor(() => expect(document.querySelectorAll('.scrollbar-container')).toHaveLength(2), { timeout: 8000 });
+    const movedRoot = document.getElementById(MOVED);
+    expect(movedRoot).toBeTruthy();
+    expect(movedRoot).not.toHaveStyle({ display: 'none' });
+    const loaded = store().modules[MODULE_ID].pages[0].components[MOVED].component.definition;
+    expect(loaded.styles).not.toHaveProperty('visibility');
+    expect(loaded.general).not.toHaveProperty('tooltip');
+    expect(loaded.generalStyles).not.toHaveProperty('boxShadow');
   });
 
   test('[Calendar-STYLE-002] borderColor is applied to the root inline border', async () => {
@@ -263,6 +338,16 @@ describe('Calendar widget', () => {
     await waitFor(() => expect(rbc().className).toContain('resources-week-cls'));
   });
 
+  test('[Calendar-STYLE-007] boxShadow is applied to the root inline style', async () => {
+    // Break this catches: dropping the styles.boxShadow -> root inline box-shadow
+    // forwarding (Calendar.jsx) — registered in calendar.js since the 2026-10-27
+    // batch (required by the NewRevampedComponents import normalization).
+    widget.render({ styles: { boxShadow: binding('1px 2px 3px 0px #11223344') } });
+    await waitCal();
+
+    expect(calRoot().getAttribute('style')).toContain('box-shadow: 1px 2px 3px 0px #11223344');
+  });
+
   test('[Calendar-TOOLBAR-001] displayToolbar=false removes the toolbar', async () => {
     // Break this catches: not forwarding displayToolbar to react-big-calendar
     // (Calendar.jsx:206), so the toolbar always renders.
@@ -300,7 +385,7 @@ describe('Calendar widget', () => {
   });
 });
 
-// Theme border radius / box shadow (contract D-09; Button's D-03..D-06 transferred).
+// Theme border radius / box shadow (contract D-14; Button's D-03..D-06 transferred).
 describe('Calendar: theme border radius and box shadow', () => {
   beforeEach(widget.setup);
   afterEach(widget.teardown);
@@ -309,9 +394,9 @@ describe('Calendar: theme border radius and box shadow', () => {
   test('[Calendar-THEME-001] a newly dropped Calendar starts on the theme Large radius and no shadow, with the theme dropdowns', () => {
     // Break this catches: the config losing the new-drop defaults or the inspector's theme dropdowns.
     expect(calendarConfig.definition.styles.borderRadiusStyle).toEqual({ value: 'large' });
-    expect(calendarConfig.definition.generalStyles.boxShadowStyle).toEqual({ value: 'none' });
+    expect(calendarConfig.definition.styles.boxShadowStyle).toEqual({ value: 'none' });
     expect(calendarConfig.styles.borderRadius.themeTokens).toBe('borderRadius');
-    expect(calendarConfig.generalStyles.boxShadow.themeTokens).toBe('shadows');
+    expect(calendarConfig.styles.boxShadow.themeTokens).toBe('shadows');
   });
 
   test('[Calendar-THEME-002] a Calendar saved before theme styles keeps its own radius and shadow after load', async () => {
@@ -322,18 +407,17 @@ describe('Calendar: theme border radius and box shadow', () => {
       'Calendar',
       {},
       {
-        styles: { borderRadius: binding('{{10}}') },
+        // The saved shadow is where the D-12 migration puts it: styles.boxShadow.
+        styles: { borderRadius: binding('{{10}}'), boxShadow: binding('5px 5px 0px 0px #00000040') },
         seedFromRegisteredDefinition: false,
       }
     );
-    saved.component.definition.generalStyles = { boxShadow: binding('5px 5px 0px 0px #00000040') };
-    const { styles, generalStyles } = buildComponentMetaDefinition({ [ID]: saved })[ID].component.definition;
+    const { styles } = buildComponentMetaDefinition({ [ID]: saved })[ID].component.definition;
     expect(styles).not.toHaveProperty('borderRadiusStyle');
     expect(styles).not.toHaveProperty('boxShadowStyle');
-    expect(generalStyles).not.toHaveProperty('boxShadowStyle');
 
     widget.render({
-      styles: { ...generalStyles, ...styles, borderRadiusStyle: binding('custom'), boxShadowStyle: binding('custom') },
+      styles: { ...styles, borderRadiusStyle: binding('custom'), boxShadowStyle: binding('custom') },
     });
     await waitFor(() => expect(themedRoot()).toBeInTheDocument());
     expect(themedRoot().style.borderRadius).toBe('10px');

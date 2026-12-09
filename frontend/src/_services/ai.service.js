@@ -16,6 +16,7 @@ export const aiService = {
   updateBuilderLimit,
   fixWithAI,
   updateKey,
+  testKey,
   getKeySettings,
   updateMessageData,
   listConversations,
@@ -317,6 +318,11 @@ async function updateKey(body) {
   return fetch(`${config.apiUrl}/ai/update-key`, requestOptions).then(handleResponse);
 }
 
+async function testKey(body) {
+  const requestOptions = { method: 'POST', headers: authHeader(), credentials: 'include', body: JSON.stringify(body) };
+  return fetch(`${config.apiUrl}/ai/test-key`, requestOptions).then(handleResponse);
+}
+
 async function getKeySettings(licenseType) {
   const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
   return fetch(`${config.apiUrl}/ai/key-settings?licenseType=${licenseType}`, requestOptions).then(handleResponse);
@@ -397,7 +403,10 @@ async function getProviderModels(provider) {
 async function getLlmPreference(conversationId) {
   const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
   const query = conversationId ? `?conversationId=${encodeURIComponent(conversationId)}` : '';
-  return fetch(`${config.apiUrl}/ai/llm-preference${query}`, requestOptions).then(handleResponse);
+  // Access can change after the picker mounts. A background read should never prompt for an upgrade.
+  return fetch(`${config.apiUrl}/ai/llm-preference${query}`, requestOptions).then((response) =>
+    handleResponse(response, undefined, undefined, true)
+  );
 }
 
 async function updateLlmPreference(provider, model, modelContextWindow, conversationId) {

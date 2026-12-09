@@ -44,7 +44,7 @@
     },
     {
       "componentType": "ModalV2",
-      "status": "verified",
+      "status": "approved",
       "contract": "ee/test/app-builder/widgets/ModalV2/TESTING.md"
     },
     {
@@ -122,11 +122,12 @@
     },
     {
       "componentType": "RangeSliderV2",
-      "status": "not-started"
+      "status": "verified",
+      "contract": "ee/test/app-builder/widgets/RangeSliderV2/TESTING.md"
     },
     {
       "componentType": "StarRating",
-      "status": "partial",
+      "status": "verified",
       "contract": "ee/test/app-builder/widgets/StarRating/TESTING.md"
     },
     {
@@ -313,6 +314,10 @@
       "componentType": "LibraryComponent",
       "status": "approved",
       "contract": "ee/test/app-builder/widgets/LibraryComponent/TESTING.md"
+    },
+    {
+      "componentType": "PackComponent",
+      "status": "not-started"
     },
     {
       "componentType": "Html",

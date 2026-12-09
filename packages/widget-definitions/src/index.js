@@ -92,12 +92,15 @@ export {
   dropNewContainerDefaults,
   dropNewDropOnlyStyles,
 } from './utils.js';
+export { MOVED_COMPONENT_KEYS } from './movedComponentKeys.js';
 export {
   toV2,
   withLegacyColors,
   themeColorTokens,
   themeListError,
   resolveThemeWrite,
+  FONT_FAMILIES,
+  MAX_THEME_LIST_ITEMS,
   DEFAULT_BORDER_RADII,
   DEFAULT_SHADOWS,
 } from './theme.js';

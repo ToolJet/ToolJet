@@ -47,6 +47,16 @@ const listsOf = (def) =>
     Object.entries(LISTS).map(([key, builtIn]) => [key, Array.isArray(def[key]) ? def[key] : copy(builtIn)])
   );
 
+// Font families a theme can use. The Typography tab (coming soon) will offer more, then font styles (name, size,
+// weight, line height, letter spacing) beside the family.
+export const FONT_FAMILIES = ['IBM Plex Sans'];
+const DEFAULT_FONT_FAMILY = FONT_FAMILIES[0];
+// The theme's typography: its own font family, else the old `text.font`, else the default.
+const typographyOf = (def) => ({
+  ...def.typography,
+  fontFamily: def.typography?.fontFamily ?? def.text?.font ?? DEFAULT_FONT_FAMILY,
+});
+
 const v2Name = (group, token) => RENAMED[group]?.[token] ?? token;
 const oldName = (group, token) =>
   Object.keys(RENAMED[group] || {}).find((old) => RENAMED[group][old] === token) ?? token;
@@ -58,7 +68,7 @@ const oldName = (group, token) =>
  */
 export const toV2 = (definition) => {
   const def = definition || {};
-  if (def.colors) return { ...def, version: 2, ...listsOf(def) };
+  if (def.colors) return { ...def, version: 2, typography: typographyOf(def), ...listsOf(def) };
   const colors = {};
   GROUPS.forEach((group) => {
     const tokens = def[group]?.colors;
@@ -68,12 +78,13 @@ export const toV2 = (definition) => {
       if (!DROPPED.includes(token)) colors[group][v2Name(group, token)] = pair;
     });
   });
-  return { ...def, version: 2, colors, ...listsOf(def) };
+  return { ...def, version: 2, colors, typography: typographyOf(def), ...listsOf(def) };
 };
 
 /**
  * Rewrites the old groups' colours from `colors`, so both shapes agree when a v2 definition is saved. Keeps the old
- * groups' other keys (`text.font`, `border.radius`, which the component packs read).
+ * groups' other keys (`border.radius`, which the component packs read) and sets `text.font` to the typography's font
+ * family (the old Text schema requires it once `text` is present).
  */
 export const withLegacyColors = (definition) => {
   const def = toV2(definition);
@@ -85,6 +96,7 @@ export const withLegacyColors = (definition) => {
     });
     out[group] = { ...def[group], colors };
   });
+  if (out.text) out.text = { ...out.text, font: out.typography.fontFamily };
   return out;
 };
 
@@ -112,6 +124,9 @@ const withBuiltIns = (list, builtIns) => [
 ];
 
 const NOUNS = { borderRadius: 'border radius', shadows: 'box shadow' };
+const PLURALS = { borderRadius: 'border radii', shadows: 'box shadows' };
+// The most border radii (or shadows) a theme holds, its built-ins included.
+export const MAX_THEME_LIST_ITEMS = 100;
 const nameKey = (name) =>
   String(name ?? '')
     .trim()
@@ -119,8 +134,8 @@ const nameKey = (name) =>
 
 /**
  * Why a write's border radii or shadows cannot be saved, else undefined. A name is unique in its list (ignoring case and
- * outer spaces) and set once: an item the theme already has (or a built-in) keeps its name. An item's id is made from
- * its name, and apps read it in {{globals.theme...}}.
+ * outer spaces) and set once: an item the theme already has (or a built-in) keeps its name. An id is unique too: it is
+ * made from the name, and widgets and {{globals.theme...}} point at it.
  * @param {object} incoming  the definition the client sent
  * @param {object} [stored]  the row's current definition; absent when creating
  */
@@ -128,13 +143,23 @@ export const themeListError = (incoming, stored) => {
   for (const [key, builtIns] of Object.entries(LISTS)) {
     const list = incoming?.[key];
     if (!Array.isArray(list)) continue;
+    // Counted as saved: a write that leaves out built-ins gets them back.
+    if (withBuiltIns(list, builtIns).length > MAX_THEME_LIST_ITEMS)
+      return `A theme can have at most ${MAX_THEME_LIST_ITEMS} ${PLURALS[key]}, the built-in ones included`;
     const before = stored ? toV2(stored)[key] : builtIns;
     const seen = new Set();
+    const ids = new Set();
     for (const item of list) {
       const name = nameKey(item?.name);
       if (seen.has(name))
         return `Each ${NOUNS[key]} in a theme needs its own name: "${String(item.name).trim()}" is used twice`;
       seen.add(name);
+      // The id is what widgets and {{globals.theme...}} point at: one item per id.
+      if (ids.has(item?.id)) return `Each ${NOUNS[key]} in a theme needs its own id: "${item.id}" is used twice`;
+      ids.add(item?.id);
+      // "Custom" is the style dropdown's own choice (the widget's own value), so an item with that id is never used.
+      if (item?.id === 'custom' || name === 'custom')
+        return `"Custom" is already a choice in the ${NOUNS[key]} dropdown: give the ${NOUNS[key]} another name`;
       const existing = before.find((old) => old.id === item?.id);
       if (existing && existing.name !== item.name)
         return `The name of the ${NOUNS[key]} "${existing.name}" cannot be changed`;
@@ -158,6 +183,13 @@ export const resolveThemeWrite = (incoming, stored) => {
     const list = Array.isArray(incoming?.[key]) ? incoming[key] : toV2(stored)[key];
     out[key] = withBuiltIns(list, builtIns);
   });
+  // Font family: the one sent (typography, else an old bundle's text.font), else the stored one.
+  const fontFamily =
+    incoming?.typography?.fontFamily ??
+    incoming?.text?.font ??
+    (stored ? toV2(stored).typography.fontFamily : DEFAULT_FONT_FAMILY);
+  out.typography = { ...out.typography, fontFamily };
+  if (out.text) out.text = { ...out.text, font: fontFamily };
   return out;
 };
 
