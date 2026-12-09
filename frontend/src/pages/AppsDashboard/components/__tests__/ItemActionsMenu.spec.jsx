@@ -8,6 +8,15 @@ import { toast } from 'react-hot-toast';
 import ItemActionsMenu from '../ItemActionsMenu';
 
 const mockSetAppDialogState = jest.fn();
+const mockPin = jest.fn();
+const mockUnpin = jest.fn();
+let mockIsPinning = false;
+
+jest.mock('@/_services/hooks/appsServiceHooks', () => ({
+  usePinResources: () => ({ mutate: mockPin }),
+  useUnpinResource: () => ({ mutate: mockUnpin }),
+  useIsPinning: () => mockIsPinning,
+}));
 
 jest.mock('react-hot-toast', () => ({ toast: { error: jest.fn() } }));
 jest.mock('@/_services/authentication.service', () => ({
@@ -75,8 +84,75 @@ describe('ItemActionsMenu export', () => {
     await clickExport('workflow', { synced: true, version_synced: true, stub: true, push_version_id: null });
 
     expect(toast.error).toHaveBeenCalledWith(
-      'Workflow contents are still syncing from Git. Open the app to finish loading, then try again.',
+      'Workflow contents are still syncing from Git. Open the workflow to finish loading, then try again.',
       { position: 'top-center' }
     );
+  });
+});
+
+describe('ItemActionsMenu pin', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockIsPinning = false;
+  });
+
+  const openMenu = async (props) => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <ItemActionsMenu appType="front-end" {...props} />
+      </MemoryRouter>
+    );
+    await user.click(screen.getByRole('button', { name: /more actions for/i }));
+    return user;
+  };
+  const folder = (extra = {}) => ({
+    kind: 'folder',
+    id: 'f1',
+    name: 'Sales',
+    pinned: false,
+    actions: { rename: true, delete: true, pin: true },
+    ...extra,
+  });
+
+  test('pins an unpinned app', async () => {
+    const user = await openMenu({ itemKind: 'app', itemDetails: { ...app(), pinned: false } });
+    await user.click(await screen.findByRole('menuitem', { name: 'Pin app' }));
+
+    expect(mockPin).toHaveBeenCalledWith({ resourceType: 'app', resourceIds: ['a1'], appType: 'front-end' });
+  });
+
+  test('unpins a pinned app', async () => {
+    const user = await openMenu({ itemKind: 'app', itemDetails: { ...app(), pinned: true } });
+    await user.click(await screen.findByRole('menuitem', { name: 'Unpin app' }));
+
+    expect(mockUnpin).toHaveBeenCalledWith({ resourceType: 'app', resourceId: 'a1', appType: 'front-end' });
+  });
+
+  test('pins and unpins a folder', async () => {
+    const user = await openMenu({ itemKind: 'folder', itemDetails: folder() });
+    await user.click(await screen.findByRole('menuitem', { name: 'Pin folder' }));
+
+    expect(mockPin).toHaveBeenCalledWith({ resourceType: 'folder', resourceIds: ['f1'], appType: 'front-end' });
+  });
+
+  test('omits the item when the user cannot pin', async () => {
+    await openMenu({
+      itemKind: 'folder',
+      itemDetails: folder({ actions: { rename: true, delete: true, pin: false } }),
+    });
+
+    expect(await screen.findByRole('menuitem', { name: 'Rename folder' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: /pin/i })).not.toBeInTheDocument();
+  });
+
+  test('disables the item while a pin request for it is running', async () => {
+    mockIsPinning = true;
+    const user = await openMenu({ itemKind: 'app', itemDetails: { ...app(), pinned: false } });
+    const item = await screen.findByRole('menuitem', { name: 'Pin app' });
+
+    expect(item).toHaveAttribute('aria-disabled', 'true');
+    await user.click(item);
+    expect(mockPin).not.toHaveBeenCalled();
   });
 });

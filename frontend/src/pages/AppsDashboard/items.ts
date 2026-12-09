@@ -9,6 +9,9 @@ import type { TItemKind } from './types';
 import { appTypeToDisplayNameMapping, type TAppType } from './helper';
 
 // Selection holds a single kind at a time, so the first row id's prefix (`app:` / `folder:`) decides it.
+// Largest selection the bulk Pin action is offered for.
+export const MAX_BULK_PIN_COUNT = 50;
+
 export const getSelectedKind = (rowSelection: RowSelectionState): TItemKind | null =>
   (Object.keys(rowSelection)[0]?.split(':')[0] as TItemKind | undefined) ?? null;
 

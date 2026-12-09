@@ -4,7 +4,7 @@ import { FolderInput, FolderOutput, Pin, Trash } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { usePinResources } from '@/_services/hooks/appsServiceHooks';
 import { useAppsStore } from '@/_stores/appsStore';
-import { getIdFromRowId, getItemNoun } from '@/pages/AppsDashboard/items';
+import { getIdFromRowId, getItemNoun, MAX_BULK_PIN_COUNT } from '@/pages/AppsDashboard/items';
 import { Button } from '@/components/ui/Button/Button';
 import { Separator } from '@/components/ui/Rocket/Separator/Separator';
 import DropdownMenu from '@/components/ui/Rocket/DropdownMenu';
@@ -77,7 +77,7 @@ export default function SelectionBar({ kind, selectedRowIds, pageState, onClear,
       </Button>
 
       <Separator decorative orientation="vertical" className="tw-h-5 tw-bg-border-default" />
-      {pageState !== 'all' && (
+      {selectedRowCount <= MAX_BULK_PIN_COUNT && (
         <Button variant="outline" size="small" disabled={isPinning} onClick={handlePin}>
           <Pin size={12} className="tw-text-icon-strong" />
           Pin

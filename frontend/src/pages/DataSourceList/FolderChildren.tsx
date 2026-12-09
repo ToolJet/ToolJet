@@ -12,7 +12,7 @@ import { FOLDER_PAGE_SIZE } from '@/pages/AppsDashboard/helper';
 import { useDataSourceRowSelection } from './hooks/useDataSourceRowSelection';
 import { dataSourceColumns, getDataSourceRowId } from './columns';
 import DataSourceRow from './DataSourceRow';
-import FolderStatusRow from './FolderStatusRow';
+import FolderStatusRow, { FolderSkeletonRow } from './FolderStatusRow';
 
 const ROW_HEIGHT = 40;
 const STATUS_ROW_HEIGHT = 28;
@@ -82,9 +82,10 @@ export default function FolderChildren({ folder }: { folder: FolderEntry }) {
     const element = scrollContainerRef.current;
     if (element) setScrollbarWidth(element.offsetWidth - element.clientWidth);
   }, [totalSize]);
-  const lastRenderedIndex = virtualItems[virtualItems.length - 1]?.index ?? -1;
+  // The visible range excludes overscan: rendered rows alone would reach the threshold on load and fetch page 2 at once.
+  const lastVisibleIndex = virtualizer.range?.endIndex ?? -1;
 
-  const shouldLoadMore = status === 'success' && hasNextPage && lastRenderedIndex >= rows.length - LOAD_MORE_THRESHOLD;
+  const shouldLoadMore = status === 'success' && hasNextPage && lastVisibleIndex >= rows.length - LOAD_MORE_THRESHOLD;
   useEffect(() => {
     if (shouldLoadMore) fetchNextPage();
   }, [shouldLoadMore, fetchNextPage]);
@@ -92,10 +93,11 @@ export default function FolderChildren({ folder }: { folder: FolderEntry }) {
   const retry = () => (rows.length > 0 ? fetchNextPage() : refetch());
   const label = `Data sources in ${folder.name}`;
 
+  // The first page shows only the skeleton; the loader row is for pages after it.
   if (status === 'loading') {
     return (
       <div role="rowgroup" aria-label={label}>
-        <FolderStatusRow variant="loading" />
+        <FolderSkeletonRow />
       </div>
     );
   }

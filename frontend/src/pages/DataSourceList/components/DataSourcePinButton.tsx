@@ -2,7 +2,11 @@ import React from 'react';
 import { Pin } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
-import { usePinDataSourceResources, useUnpinDataSourceResource } from '@/_services/globalDatasource.mutations';
+import {
+  useIsPinningDataSource,
+  usePinDataSourceResources,
+  useUnpinDataSourceResource,
+} from '@/_services/globalDatasource.mutations';
 import Tooltip from '@/components/ui/Rocket/Tooltip';
 
 import type { DataSourceListItem } from '@/_services/types/globalDatasource.types';
@@ -14,8 +18,9 @@ interface DataSourcePinButtonProps {
 
 // Mirrors the apps dashboard's PinUnpinButton, against the data source pin endpoints.
 export default function DataSourcePinButton({ item, className }: DataSourcePinButtonProps) {
-  const { mutate: pinResources, isPending: isPinning } = usePinDataSourceResources();
-  const { mutate: unpinResource, isPending: isUnpinning } = useUnpinDataSourceResource();
+  const { mutate: pinResources } = usePinDataSourceResources();
+  const { mutate: unpinResource } = useUnpinDataSourceResource();
+  const isPinning = useIsPinningDataSource(item.id);
 
   const noun = item.kind === 'folder' ? 'folder' : 'datasource';
   const verb = item.pinned ? 'Unpin' : 'Pin';
@@ -35,7 +40,7 @@ export default function DataSourcePinButton({ item, className }: DataSourcePinBu
           className
         )}
         aria-label={`${verb} ${item.name} ${noun}`}
-        disabled={!item.actions.pin || isPinning || isUnpinning}
+        disabled={!item.actions.pin || isPinning}
         onClick={handleClick}
       >
         <Pin size={12} className={cn('tw-stroke-icon-default', { 'tw-fill-icon-default': item.pinned })} />

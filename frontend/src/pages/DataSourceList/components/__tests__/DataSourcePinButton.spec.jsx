@@ -6,10 +6,12 @@ import DataSourcePinButton from '../DataSourcePinButton';
 
 const mockPin = jest.fn();
 const mockUnpin = jest.fn();
+let mockIsPinning = false;
 
 jest.mock('@/_services/globalDatasource.mutations', () => ({
   usePinDataSourceResources: () => ({ mutate: mockPin, isPending: false }),
   useUnpinDataSourceResource: () => ({ mutate: mockUnpin, isPending: false }),
+  useIsPinningDataSource: () => mockIsPinning,
 }));
 jest.mock(
   '@/components/ui/Rocket/Tooltip',
@@ -30,6 +32,7 @@ const item = (overrides = {}) => ({
 beforeEach(() => {
   mockPin.mockClear();
   mockUnpin.mockClear();
+  mockIsPinning = false;
 });
 
 describe('DataSourcePinButton', () => {
@@ -47,6 +50,12 @@ describe('DataSourcePinButton', () => {
 
   test('is disabled when the server does not allow pinning', () => {
     render(<DataSourcePinButton item={item({ actions: { edit: true, delete: true, pin: false } })} />);
+    expect(screen.getByRole('button', { name: 'Pin orders_db datasource' })).toBeDisabled();
+  });
+
+  test('is disabled while a pin request for it is running, wherever it was started', () => {
+    mockIsPinning = true;
+    render(<DataSourcePinButton item={item()} />);
     expect(screen.getByRole('button', { name: 'Pin orders_db datasource' })).toBeDisabled();
   });
 });

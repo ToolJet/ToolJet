@@ -165,7 +165,7 @@ export function MobileRootView() {
               <ItemsCard label="Pinned">{renderRows(pinned)}</ItemsCard>
             ))}
           {folders.length > 0 && <ItemsCard label="Folders">{renderRows(folders)}</ItemsCard>}
-          {apps.length > 0 && <ItemsCard label="Apps (Stray)">{renderRows(apps)}</ItemsCard>}
+          {apps.length > 0 && <ItemsCard label="Apps">{renderRows(apps)}</ItemsCard>}
 
           <ListSentinel sentinelRef={sentinelRef} hasNextPage={hasNextPage} />
 

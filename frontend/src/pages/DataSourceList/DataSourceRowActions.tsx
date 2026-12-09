@@ -3,7 +3,11 @@ import { useNavigate } from 'react-router-dom';
 import { EllipsisVertical, FolderInput, FolderOutput, Pin, PinOff, SquarePen, Trash2 } from 'lucide-react';
 
 import { Button } from '@/components/ui/Button/Button';
-import { usePinDataSourceResources, useUnpinDataSourceResource } from '@/_services/globalDatasource.mutations';
+import {
+  useIsPinningDataSource,
+  usePinDataSourceResources,
+  useUnpinDataSourceResource,
+} from '@/_services/globalDatasource.mutations';
 import { useDataSourcesDashboardStore } from '@/_stores/dataSourcesDashboardStore';
 import { useLicenseStore } from '@/_stores/licenseStore';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
@@ -37,6 +41,7 @@ export default function DataSourceRowActions({ item }: DataSourceRowActionsProps
   const setDataSourceDeleteTarget = useDataSourcesDashboardStore((state) => state.setDataSourceDeleteTarget);
   const { mutate: pinResources } = usePinDataSourceResources();
   const { mutate: unpinResource } = useUnpinDataSourceResource();
+  const isPinning = useIsPinningDataSource(item.id);
   const setDataSourceRemoveTarget = useDataSourcesDashboardStore((state) => state.setDataSourceRemoveTarget);
   const setDataSourceMoveTarget = useDataSourcesDashboardStore((state) => state.setDataSourceMoveTarget);
   const { isBranchLocked } = useIsWorkspaceBranchLocked();
@@ -93,6 +98,20 @@ export default function DataSourceRowActions({ item }: DataSourceRowActionsProps
   const canDelete = item.kind === 'folder' ? item.actions.delete : item.type !== DATA_SOURCE_TYPE.SAMPLE;
 
   const menuItems = [
+    ...(item.actions.pin
+      ? [
+          {
+            id: 'pin',
+            label: `${item.pinned ? 'Unpin' : 'Pin'} ${noun}`,
+            icon: <PinIcon size={MENU_ICON_SIZE} />,
+            disabled: isPinning,
+            onSelect: () =>
+              item.pinned
+                ? unpinResource({ resourceType: item.kind, resourceId: item.id })
+                : pinResources({ resourceType: item.kind, resourceIds: [item.id] }),
+          },
+        ]
+      : []),
     ...(canRenameFolder
       ? [
           {
@@ -100,19 +119,6 @@ export default function DataSourceRowActions({ item }: DataSourceRowActionsProps
             label: 'Rename folder',
             icon: <SquarePen size={MENU_ICON_SIZE} />,
             onSelect: openFolderDialog('rename-folder'),
-          },
-        ]
-      : []),
-    ...(item.actions.pin
-      ? [
-          {
-            id: 'pin',
-            label: `${item.pinned ? 'Unpin' : 'Pin'} ${noun}`,
-            icon: <PinIcon size={MENU_ICON_SIZE} />,
-            onSelect: () =>
-              item.pinned
-                ? unpinResource({ resourceType: item.kind, resourceId: item.id })
-                : pinResources({ resourceType: item.kind, resourceIds: [item.id] }),
           },
         ]
       : []),

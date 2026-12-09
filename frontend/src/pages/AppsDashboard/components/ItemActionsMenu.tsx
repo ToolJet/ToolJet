@@ -8,6 +8,8 @@ import {
   FolderInput,
   FolderOutput,
   PencilRuler,
+  Pin,
+  PinOff,
   Trash2,
 } from 'lucide-react';
 import { capitalize } from 'lodash';
@@ -18,6 +20,7 @@ import { authenticationService } from '@/_services/authentication.service';
 import { getPrivateRoute } from '@/_helpers/routes';
 import { getFolderGroupPermissions } from '@/HomePage/helper';
 import { fetchEdition } from '@/modules/common/helpers/utils';
+import { useIsPinning, usePinResources, useUnpinResource } from '@/_services/hooks/appsServiceHooks';
 import { useAppsStore } from '@/_stores/appsStore';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { Button } from '@/components/ui/Button/Button';
@@ -26,6 +29,7 @@ import DropdownMenu from '@/components/ui/Rocket/DropdownMenu';
 import type { ItemKindWithDetails } from '../types';
 import { AppDialogType, FolderDialogType } from '@/_stores/types/appsStore';
 import { appTypeToDisplayNameMapping, hasCreatePermissionForAppType } from '../helper';
+import { getItemNoun } from '../items';
 
 import type { IWorkspaceBranchesStore } from '@/_stores/types/workspaceBranchesStore';
 
@@ -55,6 +59,10 @@ export default function ItemActionsMenu({ appType, itemKind, itemDetails }: Item
   const setAppDialogState = useAppsStore((state) => state.setAppDialogState);
   const setFolderDialogState = useAppsStore((state) => state.setFolderDialogState);
   const toggleSwitchBranchModal = useAppsStore((state) => state.toggleSwitchBranchModal);
+
+  const { mutate: pinResources } = usePinResources();
+  const { mutate: unpinResource } = useUnpinResource();
+  const isPinning = useIsPinning(itemDetails.id);
 
   const orgGitConfig = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => state.orgGitConfig);
   const isInitialized = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => state.isInitialized);
@@ -122,6 +130,21 @@ export default function ItemActionsMenu({ appType, itemKind, itemDetails }: Item
     handleAppActionClick('export')();
   };
 
+  // Same entry as the data source list's row menu; the pin button on the row only shows once pinned or on hover.
+  const canPin = !!itemDetails.actions?.pin;
+  const isPinned = !!itemDetails.pinned;
+  const pinNoun = getItemNoun(itemKind, appType);
+  const pinItem = canPin && {
+    id: 'pin',
+    label: `${isPinned ? 'Unpin' : 'Pin'} ${pinNoun}`,
+    disabled: isPinning,
+    icon: isPinned ? <PinOff size={MENU_ICON_SIZE} /> : <Pin size={MENU_ICON_SIZE} />,
+    onSelect: () =>
+      isPinned
+        ? unpinResource({ resourceType: itemKind, resourceId: itemDetails.id, appType })
+        : pinResources({ resourceType: itemKind, resourceIds: [itemDetails.id], appType }),
+  };
+
   const edition = fetchEdition();
   const canEditApp = itemKind === 'app' && itemDetails.actions.edit;
   const canDeleteApp = itemKind === 'app' && itemDetails.actions.delete;
@@ -161,6 +184,7 @@ export default function ItemActionsMenu({ appType, itemKind, itemDetails }: Item
 
   const MENU_ITEMS = {
     app: [
+      pinItem,
       canEditApp && {
         id: 'rename',
         label: `Rename ${appTypeToDisplayNameMapping[appType]}`,
@@ -215,6 +239,7 @@ export default function ItemActionsMenu({ appType, itemKind, itemDetails }: Item
       },
     ],
     folder: [
+      pinItem,
       canRenameFolder && {
         id: 'rename',
         label: 'Rename folder',
