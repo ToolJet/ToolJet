@@ -319,7 +319,7 @@ jobs:
             github_token=${{ secrets.CUSTOM_GITHUB_TOKEN }}
           build-args: |
             BRANCH_NAME=${{ github.event.inputs.branch_name }}
-            TOOLJET_MCP_REF=31257403deb88c457b5564b2e7f280edb739fea5
+            TOOLJET_MCP_REF=434891ecb85deea45b1cbd151d330ef37729b2bd
       
       - name: Show the full Docker tag
         run: echo "✅ Docker image built and pushed:${{ steps.taggen.outputs.tag }}"

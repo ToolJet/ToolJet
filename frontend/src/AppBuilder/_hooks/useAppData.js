@@ -656,6 +656,7 @@ const useAppData = (
               prompt: _prompt,
               taggedResources: _taggedResources,
               attachments: _attachments,
+              allowDesignModelUpgrade: _allowDesignModelUpgrade,
               kickoffAttempted: _kickoffAttempted,
               ...restUsrState
             } = window.history.state?.usr || {};
@@ -684,6 +685,7 @@ const useAppData = (
                 // The version store still holds the previously opened app's version at this point.
                 ...(appData.editing_version?.id ? { versionId: appData.editing_version.id } : {}),
                 attachments: state.attachments,
+                ...(state.allowDesignModelUpgrade === true && { allowDesignModelUpgrade: true }),
                 restoreDraftOnFailure: true,
                 onAccepted: clearKickoffDraft,
               },
