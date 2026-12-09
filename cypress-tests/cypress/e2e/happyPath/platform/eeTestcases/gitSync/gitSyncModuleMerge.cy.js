@@ -163,7 +163,8 @@ describe(
             cy
               .request({
                 method: "GET",
-                url: `${Cypress.env("server_host")}/api/apps/${module.id}`,
+                // Names are stored per branch: read it on the branch it was renamed on.
+                url: `${Cypress.env("server_host")}/api/apps/${module.id}?branch_id=${branchId}`,
                 headers,
               })
               .then((res) => {
