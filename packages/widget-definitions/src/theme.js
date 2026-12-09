@@ -135,6 +135,9 @@ export const themeListError = (incoming, stored) => {
       if (seen.has(name))
         return `Each ${NOUNS[key]} in a theme needs its own name: "${String(item.name).trim()}" is used twice`;
       seen.add(name);
+      // "Custom" is the style dropdown's own choice (the widget's own value), so an item with that id is never used.
+      if (item?.id === 'custom' || name === 'custom')
+        return `"Custom" is already a choice in the ${NOUNS[key]} dropdown: give the ${NOUNS[key]} another name`;
       const existing = before.find((old) => old.id === item?.id);
       if (existing && existing.name !== item.name)
         return `The name of the ${NOUNS[key]} "${existing.name}" cannot be changed`;

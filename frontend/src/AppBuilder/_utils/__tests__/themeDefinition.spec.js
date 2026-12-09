@@ -5,6 +5,7 @@ import {
   withLegacyColors,
   themeColorTokens,
   resolveThemeWrite,
+  themeListError,
   DEFAULT_BORDER_RADII,
   DEFAULT_SHADOWS,
 } from '@tooljet/widget-definitions';
@@ -298,5 +299,23 @@ describe('border radius and box shadow lists', () => {
       expect(saved.borderRadius.map((r) => r.id)).toEqual(['none', 'small', 'medium', 'large', 'c-8']);
       saved.shadows.filter((s) => s.id !== 'c-s').forEach((s) => expect(s.locked).toBe(true));
     });
+  });
+});
+
+describe('themeListError', () => {
+  // "Custom" is the style dropdown's own choice: a theme item with that id or name could never be picked.
+  it.each([
+    ['borderRadius', { id: 'custom', name: 'Custom', value: 30 }],
+    ['borderRadius', { id: 'c-1', name: ' custom ', value: 30 }],
+    ['shadows', { id: 'custom', name: 'Glow', x: 0, y: 0, blur: 4, spread: 0, color: '#000000' }],
+  ])('refuses a %s item that clashes with Custom', (key, item) => {
+    const defaults = key === 'borderRadius' ? DEFAULT_BORDER_RADII : DEFAULT_SHADOWS;
+    expect(themeListError({ [key]: [...defaults, item] })).toMatch(/"Custom"/);
+  });
+
+  it('accepts other new names', () => {
+    expect(
+      themeListError({ borderRadius: [...DEFAULT_BORDER_RADII, { id: 'cardLarge', name: 'Card large', value: 16 }] })
+    ).toBeUndefined();
   });
 });
