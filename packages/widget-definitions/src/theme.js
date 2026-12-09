@@ -124,6 +124,9 @@ const withBuiltIns = (list, builtIns) => [
 ];
 
 const NOUNS = { borderRadius: 'border radius', shadows: 'box shadow' };
+const PLURALS = { borderRadius: 'border radii', shadows: 'box shadows' };
+// The most border radii (or shadows) a theme holds, its built-ins included.
+export const MAX_THEME_LIST_ITEMS = 100;
 const nameKey = (name) =>
   String(name ?? '')
     .trim()
@@ -131,8 +134,8 @@ const nameKey = (name) =>
 
 /**
  * Why a write's border radii or shadows cannot be saved, else undefined. A name is unique in its list (ignoring case and
- * outer spaces) and set once: an item the theme already has (or a built-in) keeps its name. An item's id is made from
- * its name, and apps read it in {{globals.theme...}}.
+ * outer spaces) and set once: an item the theme already has (or a built-in) keeps its name. An id is unique too: it is
+ * made from the name, and widgets and {{globals.theme...}} point at it.
  * @param {object} incoming  the definition the client sent
  * @param {object} [stored]  the row's current definition; absent when creating
  */
@@ -140,13 +143,20 @@ export const themeListError = (incoming, stored) => {
   for (const [key, builtIns] of Object.entries(LISTS)) {
     const list = incoming?.[key];
     if (!Array.isArray(list)) continue;
+    // Counted as saved: a write that leaves out built-ins gets them back.
+    if (withBuiltIns(list, builtIns).length > MAX_THEME_LIST_ITEMS)
+      return `A theme can have at most ${MAX_THEME_LIST_ITEMS} ${PLURALS[key]}, the built-in ones included`;
     const before = stored ? toV2(stored)[key] : builtIns;
     const seen = new Set();
+    const ids = new Set();
     for (const item of list) {
       const name = nameKey(item?.name);
       if (seen.has(name))
         return `Each ${NOUNS[key]} in a theme needs its own name: "${String(item.name).trim()}" is used twice`;
       seen.add(name);
+      // The id is what widgets and {{globals.theme...}} point at: one item per id.
+      if (ids.has(item?.id)) return `Each ${NOUNS[key]} in a theme needs its own id: "${item.id}" is used twice`;
+      ids.add(item?.id);
       // "Custom" is the style dropdown's own choice (the widget's own value), so an item with that id is never used.
       if (item?.id === 'custom' || name === 'custom')
         return `"Custom" is already a choice in the ${NOUNS[key]} dropdown: give the ${NOUNS[key]} another name`;

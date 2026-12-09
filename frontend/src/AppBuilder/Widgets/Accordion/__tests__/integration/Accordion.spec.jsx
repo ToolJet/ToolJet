@@ -17,6 +17,8 @@ describe('Accordion: theme border radius and box shadow', () => {
   beforeEach(widget.setup);
   afterEach(widget.teardown);
   const themedRoot = () => document.getElementById(ID);
+  // The header's inner slot (TH-11): it took the raw number and appended px, so a CSS radius became "20pxpx".
+  const headerSlot = () => themedRoot().querySelector('.wj-container-header');
 
   test('[Accordion-THEME-001] a newly dropped Accordion starts on the theme Large radius and no shadow, with the theme dropdowns', () => {
     // Break this catches: the config losing the new-drop defaults or the inspector's theme dropdowns.
@@ -46,6 +48,8 @@ describe('Accordion: theme border radius and box shadow', () => {
     await waitFor(() => expect(themedRoot()).toBeInTheDocument());
     expect(themedRoot().style.borderRadius).toBe('10px');
     expect(themedRoot().style.boxShadow).toBe('5px 5px 0px 0px #00000040');
+    expect(headerSlot().style.borderTopLeftRadius).toBe('10px');
+    expect(headerSlot().style.borderTopRightRadius).toBe('10px');
   });
 
   test('[Accordion-THEME-003] a theme item renders its variable with the saved value as fallback; custom renders the saved value', async () => {
@@ -61,6 +65,7 @@ describe('Accordion: theme border radius and box shadow', () => {
     await waitFor(() => expect(themedRoot()).toBeInTheDocument());
     expect(themedRoot().style.borderRadius).toBe('var(--cc-border-radius-medium, 6px)');
     expect(themedRoot().style.boxShadow).toBe('var(--cc-box-shadow-300, 0px 0px 0px 0px #00000040)');
+    expect(headerSlot().style.borderTopLeftRadius).toBe('var(--cc-border-radius-medium, 6px)');
 
     widget.setComponentProperty(ID, 'borderRadiusStyle', 'custom', 'styles');
     widget.setComponentProperty(ID, 'borderRadius', '10', 'styles');

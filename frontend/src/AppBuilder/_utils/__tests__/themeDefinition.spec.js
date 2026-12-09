@@ -7,6 +7,7 @@ import {
   resolveThemeWrite,
   themeListError,
   FONT_FAMILIES,
+  MAX_THEME_LIST_ITEMS,
   DEFAULT_BORDER_RADII,
   DEFAULT_SHADOWS,
 } from '@tooljet/widget-definitions';
@@ -312,6 +313,54 @@ describe('themeListError', () => {
   ])('refuses a %s item that clashes with Custom', (key, item) => {
     const defaults = key === 'borderRadius' ? DEFAULT_BORDER_RADII : DEFAULT_SHADOWS;
     expect(themeListError({ [key]: [...defaults, item] })).toMatch(/"Custom"/);
+  });
+
+  // TH-05: an id is what widgets and {{globals.theme.borderRadius.<id>}} point at, so two items cannot share one.
+  it.each([
+    [
+      'borderRadius',
+      [
+        { id: 'x', name: 'One', value: 1 },
+        { id: 'x', name: 'Two', value: 2 },
+      ],
+    ],
+    ['borderRadius', [{ id: 'large', name: 'Big', value: 9 }]],
+    [
+      'shadows',
+      [
+        { id: 's', name: 'Glow', x: 0, y: 0, blur: 4, spread: 0 },
+        { id: 's', name: 'Halo', x: 0, y: 0, blur: 8, spread: 0 },
+      ],
+    ],
+  ])('refuses two %s items with the same id, a built-in one included', (key, extra) => {
+    const defaults = key === 'borderRadius' ? DEFAULT_BORDER_RADII : DEFAULT_SHADOWS;
+    expect(themeListError({ [key]: [...defaults, ...extra] })).toMatch(/is used twice/);
+  });
+
+  // TH-09: the server puts missing built-ins back, so the limit counts the list as it will be saved.
+  describe('list size', () => {
+    const custom = (n) => Array.from({ length: n }, (_, i) => ({ id: `c${i}`, name: `Custom ${i}`, value: i }));
+    const withoutMediumAndLarge = DEFAULT_BORDER_RADII.filter((r) => !['medium', 'large'].includes(r.id));
+
+    it('refuses a list that leaves out built-ins and would pass the limit once they are put back', () => {
+      const list = [...withoutMediumAndLarge, ...custom(MAX_THEME_LIST_ITEMS - withoutMediumAndLarge.length)];
+      expect(list).toHaveLength(MAX_THEME_LIST_ITEMS);
+      expect(themeListError({ borderRadius: list })).toMatch(/at most 100 border radii/);
+    });
+
+    it('accepts a list of exactly the limit, built-ins included', () => {
+      const list = [...DEFAULT_BORDER_RADII, ...custom(MAX_THEME_LIST_ITEMS - DEFAULT_BORDER_RADII.length)];
+      expect(themeListError({ borderRadius: list })).toBeUndefined();
+    });
+
+    it('counts shadows the same way', () => {
+      const shadows = Array.from({ length: MAX_THEME_LIST_ITEMS }, (_, i) => ({
+        ...DEFAULT_SHADOWS[1],
+        id: `s${i}`,
+        name: `Shadow ${i}`,
+      }));
+      expect(themeListError({ shadows })).toMatch(/at most 100 box shadows/);
+    });
   });
 
   it('accepts other new names', () => {

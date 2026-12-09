@@ -10,12 +10,16 @@ import {
   IsDefined,
   ValidateIf,
   IsArray,
+  Matches,
   ArrayMaxSize,
   Min,
   Max,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { FONT_FAMILIES } from '@tooljet/widget-definitions';
+import { FONT_FAMILIES, MAX_THEME_LIST_ITEMS } from '@tooljet/widget-definitions';
+
+// A name, id or font of spaces only is as blank as an empty one (the theme editor disables Add for a blank name).
+const NOT_BLANK = /\S/;
 
 class Color {
   @IsString()
@@ -61,6 +65,7 @@ class Text {
   // Mirrors typography.fontFamily. Optional: rows saved before typography have `text: { colors }` alone.
   @IsOptional()
   @IsString()
+  @Matches(NOT_BLANK, { message: '$property must not be blank' })
   font?: string;
 
   @ValidateNested()
@@ -166,7 +171,8 @@ class Brand {
 }
 
 // Theme definition v2 colours: `colors.<group>.<token>` (packages/widget-definitions/src/theme.js). Strong is the old
-// default border; On solid is new.
+// default border; On solid is new. Every group is required: `colors` is the whole palette, and a missing group would
+// leave apps on another theme's colours.
 class V2TextColors {
   @ValidateNested()
   @Type(() => Color)
@@ -195,22 +201,27 @@ class V2BorderColors {
 }
 
 class ThemeColors {
+  @IsDefined()
   @ValidateNested()
   @Type(() => Colors)
   brand: Colors;
 
+  @IsDefined()
   @ValidateNested()
   @Type(() => V2TextColors)
   text: V2TextColors;
 
+  @IsDefined()
   @ValidateNested()
   @Type(() => SurfaceColors)
   surface: SurfaceColors;
 
+  @IsDefined()
   @ValidateNested()
   @Type(() => V2BorderColors)
   border: V2BorderColors;
 
+  @IsDefined()
   @ValidateNested()
   @Type(() => SystemStatusColors)
   systemStatus: SystemStatusColors;
@@ -222,11 +233,13 @@ class ThemeListItem {
   @IsString()
   @MinLength(1)
   @MaxLength(64)
+  @Matches(NOT_BLANK, { message: '$property must not be blank' })
   id: string;
 
   @IsString()
   @MinLength(1)
   @MaxLength(50)
+  @Matches(NOT_BLANK, { message: '$property must not be blank' })
   name: string;
 
   @IsOptional()
@@ -239,6 +252,17 @@ class BorderRadiusItem extends ThemeListItem {
   @Min(0)
   @Max(999)
   value: number;
+}
+
+// A shadow's colour, per mode: hex only (#rgb, #rgba, #rrggbb, #rrggbbaa), as the theme editor's picker writes. It ends up
+// in box-shadow values, so free text would be dropped by the browser and the shadow would silently not apply.
+const HEX_COLOR = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+class ShadowColor {
+  @Matches(HEX_COLOR, { message: '$property must be a hex colour (#rrggbb or #rrggbbaa)' })
+  light: string;
+
+  @Matches(HEX_COLOR, { message: '$property must be a hex colour (#rrggbb or #rrggbbaa)' })
+  dark: string;
 }
 
 class ShadowItem extends ThemeListItem {
@@ -262,9 +286,10 @@ class ShadowItem extends ThemeListItem {
   @Max(999)
   spread: number;
 
+  @IsDefined()
   @ValidateNested()
-  @Type(() => Color)
-  color: Color;
+  @Type(() => ShadowColor)
+  color: ShadowColor;
 }
 
 // The theme's typography; for now its font family, one of FONT_FAMILIES. Font styles come with the Typography tab.
@@ -292,14 +317,14 @@ export class Definition {
 
   @IsOptional()
   @IsArray()
-  @ArrayMaxSize(100)
+  @ArrayMaxSize(MAX_THEME_LIST_ITEMS)
   @ValidateNested({ each: true })
   @Type(() => BorderRadiusItem)
   borderRadius?: BorderRadiusItem[];
 
   @IsOptional()
   @IsArray()
-  @ArrayMaxSize(100)
+  @ArrayMaxSize(MAX_THEME_LIST_ITEMS)
   @ValidateNested({ each: true })
   @Type(() => ShadowItem)
   shadows?: ShadowItem[];

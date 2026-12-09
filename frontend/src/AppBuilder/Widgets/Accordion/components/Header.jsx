@@ -50,9 +50,9 @@ const Header = (props) => {
       flexShrink: 0,
       height: '100%',
       padding: `${CONTAINER_FORM_CANVAS_PADDING}px ${CONTAINER_FORM_CANVAS_PADDING}px 3px ${CONTAINER_FORM_CANVAS_PADDING}px`,
-      borderTopLeftRadius: `${borderRadius}px`,
-      borderTopRightRadius: `${borderRadius}px`,
-      ...(!isExpanded && { borderBottomLeftRadius: `${borderRadius}px` }),
+      borderTopLeftRadius: borderRadius,
+      borderTopRightRadius: borderRadius,
+      ...(!isExpanded && { borderBottomLeftRadius: borderRadius }),
       overflow: 'hidden',
       ...headerBgColor,
     };
