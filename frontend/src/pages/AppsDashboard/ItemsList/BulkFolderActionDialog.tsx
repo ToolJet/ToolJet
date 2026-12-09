@@ -22,6 +22,7 @@ import {
   ComboboxContent,
   ComboboxList,
   ComboboxItem,
+  ComboboxEmpty,
 } from '@/components/ui/Rocket/Combobox/Combobox';
 import { Field, FieldLabel } from '@/components/ui/Rocket/Field/Field';
 
@@ -156,6 +157,7 @@ export default function BulkFolderActionDialog({
                       </ComboboxItem>
                     )}
                   </ComboboxList>
+                  <ComboboxEmpty>{folders.length ? 'No folders found' : 'No folders yet'}</ComboboxEmpty>
                 </ComboboxContent>
               </Combobox>
             </Field>
