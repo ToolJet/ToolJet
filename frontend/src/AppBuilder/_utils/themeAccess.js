@@ -11,3 +11,10 @@ export const canUseTheme = (theme, hasThemeAccess) => !!hasThemeAccess || isBasi
 // The definition an app's colours come from: its own theme when the plan can use it, else the basic colours.
 export const appliedThemeDefinition = (theme, hasThemeAccess) =>
   hasThemeAccess || isShipped(theme) ? theme?.definition || {} : baseTheme?.definition;
+
+// The basic theme's name (the server's defaultThemeName).
+const BASIC_THEME_NAME = 'ToolJet';
+
+// The name of the theme an app's colours come from (appliedThemeDefinition): its own, else the basic theme's.
+export const appliedThemeName = (theme, hasThemeAccess) =>
+  ((hasThemeAccess || isShipped(theme)) && theme?.name) || BASIC_THEME_NAME;

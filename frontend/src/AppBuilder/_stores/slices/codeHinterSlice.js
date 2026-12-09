@@ -167,7 +167,10 @@ function buildGlobalHints(storeState, moduleId) {
 
   if (Object.keys(globals).length > 0) {
     hints.push({ hint: 'globals', type: 'Object' });
-    hints.push(...traverseObjectToHints(globals, 'globals', 3));
+    // globals.theme goes deeper, down to globals.theme.colors.brand.primary.current.
+    Object.entries(globals).forEach(([key, value]) =>
+      hints.push(...traverseObjectToHints({ [key]: value }, 'globals', key === 'theme' ? 5 : 3))
+    );
   }
 
   return hints;

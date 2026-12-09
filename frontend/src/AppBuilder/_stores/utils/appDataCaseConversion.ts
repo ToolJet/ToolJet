@@ -32,8 +32,10 @@ type JsonObject = { [key: string]: JsonValue };
  *   - `pages` and `events` were already excluded for the same reason
  *   - they hold component definitions and event-handler option blobs.
  *   - Data queries are the same category of opaque, user-authored data and belong in this list too.
+ *   - So is the app theme (`global_settings.theme`): its definition is read as stored (`borderRadius`,
+ *     `appBackground`, `systemStatus`, `onSolid`…), so snake_casing it drops the colours and radii.
  */
-const OPAQUE_VALUE_KEYS: readonly string[] = ['pages', 'events', 'dataQueries', 'data_queries'];
+const OPAQUE_VALUE_KEYS: readonly string[] = ['pages', 'events', 'dataQueries', 'data_queries', 'theme'];
 
 /**
  * Declared app variables (`globalSettings.variables`) are keyed by the user's variable name, so the

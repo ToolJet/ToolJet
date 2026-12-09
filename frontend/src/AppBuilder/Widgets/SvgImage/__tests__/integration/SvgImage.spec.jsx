@@ -9,6 +9,7 @@ import { componentDefinition } from '@/test/app-builder';
 import { svgImageConfig as frontendConfig } from '@tooljet/widget-definitions';
 // eslint-disable-next-line import/no-relative-packages
 import serverWidgets from '../../../../../../../server/src/modules/apps/services/widget-config';
+import { buildComponentMetaDefinition } from '@/_helpers/appUtils';
 
 const serverConfig = serverWidgets.svgImageConfig;
 
@@ -195,7 +196,11 @@ describe('SvgImage widget', () => {
       const { container } = widget.render({
         currentMode,
         styles: { alignment: binding('center') },
-        afterSeed: () => widget.setComponentProperty(ID, 'boxShadow', SHADOW, 'styles'),
+        afterSeed: () => {
+          widget.setComponentProperty(ID, 'boxShadow', SHADOW, 'styles');
+          // Pinned to Custom: the registered definition now seeds new drops onto the theme (D-08).
+          widget.setComponentProperty(ID, 'boxShadowStyle', 'custom', 'styles');
+        },
       });
       const imageNode = await within(container).findByRole('img');
       expect(root(container).style.display).toBe('');
@@ -256,7 +261,11 @@ describe('SvgImage widget', () => {
     // Break this catches: ignoring loadingState, unmounting the data-cy root while loading (so box
     // shadow and the layout box vanish), or leaving the vector on screen behind the loader.
     const { container } = widget.render({
-      afterSeed: () => widget.setComponentProperty(ID, 'boxShadow', SHADOW, 'styles'),
+      afterSeed: () => {
+        widget.setComponentProperty(ID, 'boxShadow', SHADOW, 'styles');
+        // Pinned to Custom: the registered definition now seeds new drops onto the theme (D-08).
+        widget.setComponentProperty(ID, 'boxShadowStyle', 'custom', 'styles');
+      },
     });
     await within(container).findByRole('img');
     expect(loader(container)).toBeNull();
@@ -318,7 +327,11 @@ describe('SvgImage widget', () => {
     // Break this catches: rebuilding the container's inline style on a property change without the
     // widget's own styles.boxShadow (moved out of universal generalStyles with the revamp).
     const { container } = widget.render({
-      afterSeed: () => widget.setComponentProperty(ID, 'boxShadow', SHADOW, 'styles'),
+      afterSeed: () => {
+        widget.setComponentProperty(ID, 'boxShadow', SHADOW, 'styles');
+        // Pinned to Custom: the registered definition now seeds new drops onto the theme (D-08).
+        widget.setComponentProperty(ID, 'boxShadowStyle', 'custom', 'styles');
+      },
     });
     await within(container).findByRole('img');
     await waitFor(() => expect(root(container)).toHaveStyle({ boxShadow: SHADOW }));
@@ -598,5 +611,54 @@ describe('SvgImage widget: dynamic height', () => {
 
     expect(imageNode).not.toHaveClass('svg-image-widget--dynamic');
     expect(root(container)).toHaveStyle({ height: `${LAYOUT_HEIGHT - 4}px` });
+  });
+});
+
+// Theme box shadow (contract D-08; Button's D-03..D-06 transferred).
+describe('SvgImage: theme box shadow', () => {
+  beforeEach(() => widget.setup());
+  afterEach(() => widget.teardown());
+  const shadowBox = () => document.querySelector('[data-cy="svgimage1"]');
+
+  test('[SvgImage-THEME-001] a newly dropped SvgImage starts with no theme shadow, with the theme dropdown', () => {
+    // Break this catches: the config losing the new-drop defaults or the inspector's theme dropdowns.
+    expect(frontendConfig.definition.styles.boxShadowStyle).toEqual({ value: 'none' });
+    expect(frontendConfig.styles.boxShadow.themeTokens).toBe('shadows');
+  });
+
+  test('[SvgImage-THEME-002] a SvgImage saved before theme styles keeps its own shadow after load', async () => {
+    // Break this catches: the load merge stamping the new-drop defaults onto saved widgets.
+    const saved = componentDefinition(
+      'svg1',
+      'svg1',
+      'SvgImage',
+      {},
+      {
+        // The saved shadow is where the D-07 migration puts it: styles.boxShadow.
+        styles: { boxShadow: binding('5px 5px 0px 0px #00000040') },
+        seedFromRegisteredDefinition: false,
+      }
+    );
+    const { styles } = buildComponentMetaDefinition({ svg1: saved })['svg1'].component.definition;
+    expect(styles).not.toHaveProperty('boxShadowStyle');
+
+    widget.render({ styles: { ...styles, boxShadowStyle: binding('custom') } });
+    await waitFor(() => expect(shadowBox()).toBeTruthy());
+    expect(getComputedStyle(shadowBox()).boxShadow).toBe('5px 5px 0px 0px #00000040');
+  });
+
+  test('[SvgImage-THEME-003] a theme item renders its variable with the saved value as fallback; custom renders the saved value', async () => {
+    // Break this catches: the widget rendering its raw value whatever the theme style.
+    widget.render({
+      styles: {
+        boxShadow: binding('0px 0px 0px 0px #00000040'),
+        boxShadowStyle: binding('300'),
+      },
+    });
+    await waitFor(() => expect(shadowBox()).toBeTruthy());
+    expect(getComputedStyle(shadowBox()).boxShadow).toBe('var(--cc-box-shadow-300, 0px 0px 0px 0px #00000040)');
+
+    widget.setComponentProperty('svg1', 'boxShadowStyle', 'custom', 'styles');
+    await waitFor(() => expect(getComputedStyle(shadowBox()).boxShadow).toBe('0px 0px 0px 0px #00000040'));
   });
 });

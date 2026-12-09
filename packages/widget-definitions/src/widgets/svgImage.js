@@ -94,6 +94,8 @@ export const svgImageConfig = {
         schema: { type: 'union', schemas: [{ type: 'string' }, { type: 'number' }] },
         defaultValue: '0px 0px 0px 0px #00000040',
       },
+      // A dropdown of the app theme's shadows + Custom (this shadow); the choice is styles.boxShadowStyle.
+      themeTokens: 'shadows',
       accordian: 'Container',
     },
   },
@@ -137,6 +139,9 @@ export const svgImageConfig = {
     styles: {
       alignment: { value: 'left' },
       boxShadow: { value: '0px 0px 0px 0px #00000040' },
+      // New drops follow the theme's None shadow; a saved widget without this key keeps its own
+      // (NEW_DROP_ONLY_STYLES in ../utils.js).
+      boxShadowStyle: { value: 'none' },
     },
   },
 };

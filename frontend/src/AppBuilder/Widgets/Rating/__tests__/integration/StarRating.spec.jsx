@@ -20,6 +20,9 @@
  * Four scenarios are RED/GREEN against the production changes D-12 authorized — BIND-005 (D-01),
  * ACT-003 (D-02), STATE-005 (D-04), A11Y-003 (D-10). The rest are characterization, and the ones
  * pinning behaviour the contract records as sharp rather than desirable say so in a comment.
+ *
+ * THEME-001..003 (D-20) cover the theme box shadow. Every other scenario that draws the widget's own
+ * shadow pins `boxShadowStyle` to Custom, because a new drop now starts on the theme's None.
  */
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { componentDefinition } from '@/test/app-builder';
@@ -31,6 +34,8 @@ import {
   drain,
   store,
 } from '../../../__tests__/integration/widgetHarness';
+import { starratingConfig } from '@tooljet/widget-definitions';
+import { buildComponentMetaDefinition } from '@/_helpers/appUtils';
 
 const SR = 'sr1';
 const FORM = 'form1';
@@ -1268,7 +1273,7 @@ describe('StarRating', () => {
     test('[StarRating-STY-003] the box shadow reaches the container in both arms', async () => {
       const standard = widget.render({
         properties: { maxRating: binding('{{5}}') },
-        styles: { boxShadow: binding('0px 2px 4px 0px rgb(1, 1, 1)') },
+        styles: { boxShadow: binding('0px 2px 4px 0px rgb(1, 1, 1)'), boxShadowStyle: binding('custom') },
       });
       await waitFor(() => expect(widget.exposed().value).not.toBeUndefined());
       expect(standardRoot(standard.container)).toHaveStyle({ boxShadow: '0px 2px 4px 0px rgb(1, 1, 1)' });
@@ -1278,7 +1283,11 @@ describe('StarRating', () => {
 
       const legacy = widget.render({
         properties: { maxRating: binding('{{5}}') },
-        styles: { ...LEGACY_STYLES, boxShadow: binding('0px 2px 4px 0px rgb(1, 1, 1)') },
+        styles: {
+          ...LEGACY_STYLES,
+          boxShadow: binding('0px 2px 4px 0px rgb(1, 1, 1)'),
+          boxShadowStyle: binding('custom'),
+        },
       });
       await waitFor(() => expect(widget.exposed().value).not.toBeUndefined());
       expect(legacyRoot(legacy.container)).toHaveStyle({ boxShadow: '0px 2px 4px 0px rgb(1, 1, 1)' });
@@ -1470,5 +1479,57 @@ describe('StarRating', () => {
       expect(icons(container)).toHaveLength(5);
       expect(checkedCount(container)).toBe(3);
     });
+  });
+});
+
+// Theme box shadow (D-20; Button's D-03..D-06 transferred).
+describe('StarRating: theme box shadow', () => {
+  beforeEach(widget.setup);
+  afterEach(widget.teardown);
+  const themedBox = () => document.querySelector('[data-cy="starrating1"]');
+
+  test('[StarRating-THEME-001] a newly dropped StarRating starts with no theme shadow, with the theme dropdown', () => {
+    // Break this catches: the config losing the new-drop defaults or the inspector's theme dropdowns.
+    expect(starratingConfig.definition.styles.boxShadowStyle).toEqual({ value: 'none' });
+    expect(starratingConfig.styles.boxShadow.themeTokens).toBe('shadows');
+  });
+
+  test('[StarRating-THEME-002] a StarRating saved before theme styles keeps its own shadow after load', async () => {
+    // Break this catches: the load merge stamping the new-drop defaults onto saved widgets.
+    const saved = componentDefinition(
+      'sr1',
+      'sr1',
+      'StarRating',
+      {},
+      {
+        styles: { boxShadow: binding('5px 5px 0px 0px #00000040') },
+        seedFromRegisteredDefinition: false,
+      }
+    );
+    const { styles, generalStyles } = buildComponentMetaDefinition({ sr1: saved })['sr1'].component.definition;
+    expect(styles).not.toHaveProperty('borderRadiusStyle');
+    expect(styles).not.toHaveProperty('boxShadowStyle');
+    expect(generalStyles ?? {}).not.toHaveProperty('boxShadowStyle');
+
+    widget.render({
+      styles: { ...generalStyles, ...styles, borderRadiusStyle: binding('custom'), boxShadowStyle: binding('custom') },
+    });
+    await waitFor(() => expect(themedBox()).toBeTruthy());
+    expect(themedBox().style.boxShadow).toBe('5px 5px 0px 0px #00000040');
+  });
+
+  test('[StarRating-THEME-003] a theme item renders its variable with the saved value as fallback; custom renders the saved value', async () => {
+    // Break this catches: the widget rendering its raw shadow whatever the theme style.
+    widget.render({
+      styles: {
+        boxShadow: binding('0px 0px 0px 0px #00000040'),
+        boxShadowStyle: binding('300'),
+      },
+    });
+    await waitFor(() => expect(themedBox()).toBeTruthy());
+    expect(themedBox().style.boxShadow).toBe('var(--cc-box-shadow-300, 0px 0px 0px 0px #00000040)');
+
+    widget.setComponentProperty('sr1', 'boxShadowStyle', 'custom', 'styles');
+    await waitFor(() => expect(themedBox().style.boxShadow).toBe('0px 0px 0px 0px #00000040'));
   });
 });
