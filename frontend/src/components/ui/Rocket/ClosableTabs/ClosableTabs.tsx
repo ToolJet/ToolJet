@@ -170,7 +170,7 @@ const ClosableTabs = forwardRef<HTMLDivElement, ClosableTabsProps>(function Clos
               <div
                 className={cn(
                   'tw-group/tab tw-flex tw-h-8 tw-min-w-0 tw-flex-1 tw-items-center tw-gap-1.5 tw-rounded-default tw-px-1',
-                  'hover:tw-bg-interactive-hover',
+                  'hover:tw-bg-interactive-hover tw-transition-colors tw-duration-150 motion-reduce:tw-transition-none',
                   // Focus: a white base with the 2px ring, and the label at full strength.
                   'has-[button:focus-visible]:tw-bg-background-surface-layer-01 has-[button:focus-visible]:tw-ring-2',
                   'has-[button:focus-visible]:tw-ring-interactive-focus-active'

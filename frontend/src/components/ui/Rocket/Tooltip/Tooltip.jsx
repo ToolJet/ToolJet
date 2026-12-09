@@ -21,6 +21,7 @@ const tooltipContentClasses = [
   'tw-shadow-elevation-400',
   'tw-animate-in tw-fade-in-0 tw-zoom-in-95',
   'data-[state=closed]:tw-animate-out data-[state=closed]:tw-fade-out-0 data-[state=closed]:tw-zoom-out-95',
+  'data-[state=closed]:tw-duration-100 data-[state=closed]:tw-ease-out',
   'data-[side=bottom]:tw-slide-in-from-top-2',
   'data-[side=left]:tw-slide-in-from-right-2',
   'data-[side=right]:tw-slide-in-from-left-2',

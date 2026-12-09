@@ -6522,6 +6522,13 @@ a.step-item-disabled {
   }
 }
 
+// outer .notification-center owns the border/shadow; drop tabler's .card border so it isn't doubled
+.notification-center .notifications-card {
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
 // cap the bell list to ~4 rows; scroll the rest (bell sits low, panel grows upward)
 .notification-center .notifications-card .list-group {
   max-height: 320px;

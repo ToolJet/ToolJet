@@ -20,6 +20,7 @@ const fieldClass = (editing: boolean) =>
   [
     // The Rocket Input drops to 11px on wide screens; the design's fields are 12px.
     'tw-px-2 !tw-shadow-none md:tw-text-base',
+    'tw-transition-colors tw-duration-150 motion-reduce:tw-transition-none',
     editing
       ? 'tw-border-border-default tw-bg-background-surface-layer-01'
       : 'tw-border-transparent tw-bg-transparent group-hover:tw-border-border-default group-hover:tw-bg-background-surface-layer-01',

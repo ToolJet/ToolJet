@@ -183,7 +183,7 @@ export function InlineAddRows({ table, showTrailingCell }: InlineAddRowsProps) {
             type="button"
             onClick={() => dispatch({ type: 'start' })}
             data-cy="add-row-button"
-            className="tw-inline-flex tw-h-8 tw-cursor-pointer tw-items-center tw-gap-1.5 tw-rounded-md tw-border-0 tw-bg-transparent tw-px-2 tw-font-body-large tw-text-text-medium hover:tw-bg-interactive-hover focus-visible:tw-outline-none focus-visible:tw-ring-2 focus-visible:tw-ring-interactive-focus-outline"
+            className="tw-inline-flex tw-h-8 tw-cursor-pointer tw-items-center tw-gap-1.5 tw-rounded-md tw-border-0 tw-bg-transparent tw-px-2 tw-font-body-large tw-text-text-medium hover:tw-bg-interactive-hover tw-transition-colors tw-duration-150 motion-reduce:tw-transition-none focus-visible:tw-outline-none focus-visible:tw-ring-2 focus-visible:tw-ring-interactive-focus-outline"
           >
             <Plus aria-hidden className="tw-size-4 tw-shrink-0 tw-text-icon-default" />
             Add row

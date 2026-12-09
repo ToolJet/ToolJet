@@ -24,7 +24,7 @@ const STATES: Record<
   },
 };
 
-// The dot at the end of a table row (Figma list item, trailing dot), with the tooltip that says what it means: the
+// The dot right after a table name (Figma list item), with the tooltip that says what it means: the
 // colour alone never carries it. A fully migrated table (or one with a single environment) shows nothing.
 export function MigrationSyncDot({ sync }: { sync: MigrationSync | undefined }) {
   if (!sync) return null;

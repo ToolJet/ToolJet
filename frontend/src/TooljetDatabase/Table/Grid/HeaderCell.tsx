@@ -35,6 +35,7 @@ export function HeaderCell({ header, canEditSchema, onEditColumn, onDeleteColumn
       className={cn(
         'tw-group tw-relative tw-flex tw-shrink-0 tw-items-center tw-gap-1 tw-border-0 tw-border-solid tw-border-border-weak tw-bg-background-surface-layer-02 tw-pl-3 tw-pr-1',
         'hover:tw-bg-background-surface-layer-03 focus-within:tw-bg-background-surface-layer-03',
+        'tw-transition-colors tw-duration-150 motion-reduce:tw-transition-none',
         resizing && 'tw-bg-background-surface-layer-03',
         pinned && 'tw-sticky tw-z-30',
         column.getIsLastColumn('left') && 'tw-border-r'
@@ -150,7 +151,7 @@ export function HeaderCell({ header, canEditSchema, onEditColumn, onDeleteColumn
         >
           <div
             className={cn(
-              'tw-absolute tw-left-[3px] tw-top-2.5 tw-h-5 tw-w-0.5 tw-rounded-sm tw-bg-transparent group-hover:tw-bg-border-default',
+              'tw-absolute tw-left-[3px] tw-top-2.5 tw-h-5 tw-w-0.5 tw-rounded-sm tw-bg-transparent group-hover:tw-bg-border-default tw-transition-colors tw-duration-150 motion-reduce:tw-transition-none',
               resizing && 'tw-bg-border-accent-strong group-hover:tw-bg-border-accent-strong'
             )}
           />
