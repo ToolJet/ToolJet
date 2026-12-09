@@ -26,6 +26,7 @@ export default function ReleaseConfirmation(props) {
     );
   // A full-screen view opened from this dialog needs the focus and the Escape key.
   const overlayOpen = useStore((state) => state.isEditorOverlayOpen);
+  const versionId = props.versionId ?? selectedVersionId;
   const [releaseLocked, setReleaseLocked] = useState(false);
   const [scanLocked, setScanLocked] = useState(false);
   const releasedVersionName =
@@ -72,13 +73,13 @@ export default function ReleaseConfirmation(props) {
         <ReleaseConfirmationExtras
           show={show}
           appId={appId}
-          versionId={selectedVersionId}
+          versionId={versionId}
           releasedVersionId={releasedVersionId}
           releasedVersionName={releasedVersionName}
           onLockedChange={setReleaseLocked}
         />
-        <ReleaseCodeChanges show={show} appId={appId} versionId={selectedVersionId} />
-        {show && <ReleaseScanGate appId={appId} versionId={selectedVersionId} onLockedChange={setScanLocked} />}
+        <ReleaseCodeChanges show={show} appId={appId} versionId={versionId} />
+        {show && <ReleaseScanGate appId={appId} versionId={versionId} onLockedChange={setScanLocked} />}
       </Modal.Body>
       <Modal.Footer className="env-modal-footer">
         <ButtonSolid variant="tertiary" onClick={onClose} data-cy="cancel-button">
