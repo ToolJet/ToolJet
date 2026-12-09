@@ -67,6 +67,7 @@ function EditAppName() {
     try {
       await appsService.saveApp(appId, { name: sanitizedName, editingVersionId: selectedVersion?.id });
       setAppName(sanitizedName);
+      useStore.getState().refreshDraftGitStatus?.();
       toast.success(`${appType === 'module' ? 'Module' : 'App'} name has been updated!`);
       return true;
     } catch (errorResponse) {

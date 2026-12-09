@@ -1379,6 +1379,8 @@ class HomePageComponent extends React.Component {
           return app;
         });
         this.setState({ appOperations: {}, showChangeIconModal: false, apps: updatedApps });
+        // The icon travels through git: the header tag shows the change as uncommitted.
+        useWorkspaceBranchesStore.getState().actions.refreshUncommittedStatus();
       })
       .catch(({ error }) => {
         this.setState({ appOperations: { ...appOperations, isAdding: false } });
