@@ -4,7 +4,7 @@ import { User } from '@entities/user.entity';
 import { dbTransactionWrap, getConnectionInstance } from '@helpers/database.helper';
 import { skipAppEditingVersionHydration } from './subscribers/apps.subscriber';
 import { DataBaseConstraints } from '@helpers/db_constraints.constants';
-import { appVersionOnBranch, nullBranchLast, onBranch } from '@helpers/branch_scope.helper';
+import { appVersionOnBranch, nullBranchLast, onBranch, singleAppVersionOnBranch } from '@helpers/branch_scope.helper';
 import { catchDbException, cleanObject } from '@helpers/utils.helper';
 import {
   BadRequestException,
@@ -1000,12 +1000,7 @@ export class AppsUtilService implements IAppsUtilService {
     branchId: string | undefined,
     isGetAll: boolean
   ): void {
-    const branchPick = `appVersions.id = (
-      SELECT av_pick.id FROM app_versions av_pick
-      WHERE av_pick.app_id = apps.id AND ${onBranch('av_pick.branch_id', 'branchId')}
-      ORDER BY ${nullBranchLast('av_pick.branch_id')}, av_pick.is_stub ASC, av_pick.updated_at DESC
-      LIMIT 1
-    )`;
+    const branchPick = singleAppVersionOnBranch();
     if (type === APP_TYPES.MODULE) {
       if (branchId) {
         qb.innerJoinAndSelect('apps.appVersions', 'appVersions', branchPick, { branchId });
@@ -1968,8 +1963,8 @@ export class AppsUtilService implements IAppsUtilService {
       const versionRepo = manager.getRepository(AppVersion);
       const isWorkflow = app.type === APP_TYPES.WORKFLOW;
 
-      // App metadata is the default-branch canonical row (instance-level identity),
-      // regardless of which branch is being edited. is_synced=true sorts first (the
+      // Default-branch canonical row (used when no feature-branch row applies, below).
+      // is_synced=true sorts first (the
       // authoritative row when git is on); git-off falls back to the latest such row.
       // This mirrors the DB metadata trigger's own canonical-row selection.
       //
@@ -1989,24 +1984,25 @@ export class AppsUtilService implements IAppsUtilService {
       if (!isWorkflow) {
         qb.andWhere('av.status = :status', { status: AppVersionStatus.DRAFT });
       }
-      let source = await qb
-        .orderBy('av.is_synced', 'DESC')
-        .addOrderBy('av.updated_at', 'DESC')
-        .select(['av.id', 'av.appName', 'av.slug', 'av.icon', 'av.isPublic'])
-        .getOne();
-
-      // Fallback: a git-synced app pulled only onto a feature branch has no
-      // default-branch canonical row, so the primary lookup finds nothing and the
-      // response would carry null name/slug (seen on the first open after a branch is
-      // created, before its stub is hydrated). Overlay from the active branch's own
-      // non-stub row instead — mirrors AppsRepository.resolveMetadataVersion so the
-      // guard overlay and this response overlay agree.
-      if (!source && branchId && branchId !== defaultBranchId) {
+      // A feature branch's own non-stub row wins: a rename there is written to that row only,
+      // so reading the default branch first showed the old name. Mirrors
+      // AppsRepository.resolveMetadataVersion so the guard overlay and this response agree.
+      let source: AppVersion | null = null;
+      if (branchId && branchId !== defaultBranchId) {
         source = await versionRepo
           .createQueryBuilder('av')
           .where('av.app_id = :appId', { appId: app.id })
           .andWhere('av.branch_id = :branchId', { branchId })
           .andWhere('av.is_stub = false')
+          .orderBy('av.is_synced', 'DESC')
+          .addOrderBy('av.updated_at', 'DESC')
+          .select(['av.id', 'av.appName', 'av.slug', 'av.icon', 'av.isPublic'])
+          .getOne();
+      }
+
+      // Fallback: the default-branch canonical row (e.g. the branch row is still a stub).
+      if (!source) {
+        source = await qb
           .orderBy('av.is_synced', 'DESC')
           .addOrderBy('av.updated_at', 'DESC')
           .select(['av.id', 'av.appName', 'av.slug', 'av.icon', 'av.isPublic'])

@@ -2,6 +2,7 @@ import { create, zustandDevTools } from './utils';
 import { workspaceBranchesService } from '@/_services/workspace_branches.service';
 import { gitSyncService } from '@/_services/git_sync.service';
 import { getBranchNameFromUrl, getTabBranch, setActiveBranch } from '@/_helpers/active-branch';
+import { getActiveRepoUrl } from '@/_helpers/gitPrUrl';
 
 const initialState = {
   branches: [],
@@ -73,8 +74,13 @@ function resolveGitConfigState(gitStatus, gitConfigResp) {
     effectiveGitConfig = {
       id: og.id,
       git_type: og.git_type,
-      repo_url: og.git_https?.https_url || og.git_lab?.gitlab_url || '',
-      default_git_branch: og.git_https?.github_branch || og.git_lab?.gitlab_branch || 'main',
+      // Enabled GitLab wins over a stale (disabled) GitHub config.
+      repo_url: getActiveRepoUrl(og),
+      default_git_branch:
+        (og.git_lab?.is_enabled && og.git_lab.gitlab_branch) ||
+        og.git_https?.github_branch ||
+        og.git_lab?.gitlab_branch ||
+        'main',
       is_branching_enabled: og.is_branching_enabled,
       is_git_sync_configured: providerConnected,
     };
