@@ -195,6 +195,11 @@
             "confirmBeforeQueryRun": "Request confirmation before running query",
             "notificationOnSuccess": "Show notification on success",
             "runOnDependencyChange": "Run this query on dependency change",
+            "runQueryPeriodically": "Run this query periodically",
+            "timeInterval": "Time interval (ms)",
+            "pauseAfterFailures": "Pause after failures",
+            "pauseAfterFailuresHelp": "Leave 0 or empty to never pause",
+            "runInInactiveTabs": "Keep running when the browser tab is inactive",
             "successMessage": "Success Message",
             "queryRanSuccessfully": "Query ran successfully",
             "notificationDuration": "Notification duration (s)",
@@ -463,7 +468,29 @@
         },
         "templateLibraryModal": {
             "select": "Select template",
-            "createAppfromTemplate": "Create application from template"
+            "createAppfromTemplate": "Create application from template",
+            "allTemplates": "All templates",
+            "dataSources": "Data sources",
+            "features": "Features",
+            "category": "Category",
+            "dataSource": "Data source",
+            "searchCategories": "Search categories",
+            "searchDataSources": "Search data sources",
+            "searchTemplates": "Search templates",
+            "templateCount_one": "{{count}} template",
+            "templateCount_other": "{{count}} templates",
+            "noResults": "No templates match",
+            "noResultsHint": "Try another search or clear the filters.",
+            "clearFilters": "Clear filters",
+            "clearFiltersCount": "Clear filters ({{count}})",
+            "clearSearch": "Clear search",
+            "noTemplatesFound": "No templates found",
+            "noTemplatesMatching": "We couldn’t find any templates matching “{{query}}”. Try a different keyword or clear the search.",
+            "noCategoriesMatch": "No categories match “{{query}}”",
+            "noDataSourcesMatch": "No data sources match “{{query}}”",
+            "loadError": "Could not load templates",
+            "loadErrorHint": "Check your connection and try again.",
+            "retry": "Retry"
         }
     },
     "workflowsDashboard": {
@@ -586,7 +613,7 @@
             "validation": "Validation",
             "structure": "Structure",
             "data": "Data",
-            "additionalActions": "Additional Actions",
+            "additionalActions": "Additional actions",
             "documentation": "Read documentation for {{componentMeta}}",
             "widgetNameEmptyError": "Widget name cannot be empty",
             "componentNameExistsError": "Component name already exists",
@@ -987,7 +1014,7 @@
             "description": "Create React components"
         },
         "ButtonGroup": {
-            "displayName": "Button Group",
+            "displayName": "Button group",
             "description": "Group of buttons"
         },
         "PDF": {

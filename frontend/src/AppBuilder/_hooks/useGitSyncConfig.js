@@ -1,6 +1,7 @@
 import useStore from '@/AppBuilder/_stores/store';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { isGitSyncLicenseInvalid } from '@/_helpers/gitSyncLicense';
+import { getGitDefaultBranch } from '@/_helpers/gitProviderConfig';
 
 export const useGitSyncConfig = () => {
   const orgGit = useStore((state) => state.orgGit);
@@ -12,6 +13,7 @@ export const useGitSyncConfig = () => {
   const isGitSyncConfigured =
     orgGit?.git_https?.is_enabled ||
     orgGit?.git_lab?.is_enabled ||
+    orgGit?.git_bitbucket?.is_enabled ||
     !!(orgGitConfig?.is_git_sync_configured ?? orgGitConfig?.isGitSyncConfigured);
 
   const isGitSyncEnabled = isGitSyncConfigured || !!(orgGitConfig?.isEnabled ?? orgGitConfig?.is_enabled);
@@ -24,6 +26,8 @@ export const useGitSyncConfig = () => {
   // the user turns git off (from workspace settings → configure git).
   const isGitSyncLicenseLocked = isGitSyncConfigured && !isGitSyncLicensed;
 
-  const defaultBranch = orgGit?.git_https?.github_branch || 'main';
+  // Configured default branch for any provider (GitHub, GitLab, Bitbucket).
+  const defaultBranch =
+    orgGitConfig?.default_git_branch || orgGitConfig?.defaultGitBranch || getGitDefaultBranch(orgGit) || 'main';
   return { isGitSyncEnabled, isGitSyncConfigured, isGitSyncLicensed, isGitSyncLicenseLocked, defaultBranch };
 };

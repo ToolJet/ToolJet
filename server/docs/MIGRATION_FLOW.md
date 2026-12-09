@@ -195,7 +195,7 @@ Removals wait for the cleanup migration `CleanupLegacyBranchModel`, one upgrade 
 
 ### Serving during a run
 
-- **What passes.** Reads (including app export and workflow run states, both POSTs), sign-in, session, OAuth/SSO, query runs, and workflow runs and webhook triggers (`ASYNC_MODE_WRITE_ALLOWLIST`). An allowed write sees `res.locals.writesPaused`: an editor query run then skips saving its options, which would wait on the data phase's row locks. Other writes get 503, including changes to a workflow's webhook settings. Async workflow runs (`trigger-async`) are accepted but wait in Redis, because workers pause (below).
+- **What passes.** Reads (including app export and workflow run states, both POSTs), sign-in, session, OAuth/SSO, query runs, and workflow runs and webhook triggers (`ASYNC_MODE_WRITE_ALLOWLIST`). An allowed write sees `res.locals.writesPaused`: an editor query run then skips saving its options, which would wait on the data phase's row locks. The pause only skips the save: the run's options are still validated as usual, so options a save would reject (for example invalid response cache settings) still get 400, and valid ones run without being saved. Other writes get 503, including changes to a workflow's webhook settings. Async workflow runs (`trigger-async`) are accepted but wait in Redis, because workers pause (below).
 - **New pods wait for their own data phase.** From boot until its data phase takes the active lock, exits or fails to start, a pod reports `running`, without a start time or version until its run row exists. So new code never writes before its data migrations ran. On a plain restart this lasts as long as the child takes to start, on that pod only.
 - **Requests that pass can still wait, but not long.** A row a data migration changed stays locked until commit. In async mode the server's pool sets `lock_timeout` to 5s (`ASYNC_MODE_LOCK_TIMEOUT_MS`, `app/loader.ts`), so such a request fails after 5s instead of holding a pool connection. `/api/health` stays free, so the pod is not killed. The limit applies to every main-pool query while async mode is on, not only during a run.
 - **Other runners count too.** A held active lock reads as `running` even without a run row, for example a manual `db:migrate` or a blocking-mode server on the same database.
@@ -316,7 +316,7 @@ A row means a live connection is migrating. Once that connection ends, the lock 
 
 ## Tests
 
-Specs: `test/modules/migrations/{unit,e2e}/`, plus `test/modules/app/` (gate, runs, shutdown) and `test/modules/apps/e2e/viewer-cache-stamps.spec.ts`. Fixtures are in `test/modules/migrations/fixtures/`. The e2e specs run the real `run()` against a scratch database.
+Specs: `test/modules/migrations/{unit,e2e}/`, plus `test/modules/app/` (gate, runs, shutdown) and `test/modules/apps/e2e/viewer-cache-stamps.spec.ts`. Fixtures are in `test/modules/migrations/fixtures/`. The e2e specs run the real `run()` against a scratch database. App Builder key moves (copy, sync trigger, cleanup) are covered by `migrations/e2e/appbuilder-key-move.spec.ts`; see [`APP_DEFINITION_MIGRATIONS.md`](APP_DEFINITION_MIGRATIONS.md).
 
 - `harness.ts`, `pod.ts`: scratch databases and the pod process the specs spawn. `pod.ts` loads the sentinels and the migrations of `FIXTURE_SET`, and exits 75 when `run()` returns false.
 - `fake-runner.js`: a stand-in runner for `app/e2e/migration-runs.spec.ts`.
