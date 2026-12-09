@@ -32,6 +32,7 @@ import {
   appTypeToDisplayNameMapping,
   canUserPerformWorkflowAction,
   hasCreatePermissionForAppType,
+  isEndUser,
   searchPlaceholderByAppType,
   staticContentMappingByAppType,
   type TAppType,
@@ -139,14 +140,17 @@ export default function AppsDashboard({ appType }: IAppsDashboardProps) {
 
   if (showAIOnboardingLoadingScreen) return <TJLoader />;
 
+  const content = staticContentMappingByAppType[appType];
+  const endUserCopy = isEndUser(authenticationService.currentSessionValue?.role) ? content.endUser : undefined;
+
   return (
     <>
       <WorkspaceLockedBanner showNewBanner pageContext={`${appTypeToDisplayNameMapping[appType]}s`} />
 
       <main className="tw-flex tw-min-h-0 tw-flex-1 tw-flex-col tw-gap-4 tw-pt-10">
         <PageHeader
-          title={staticContentMappingByAppType[appType].title}
-          description={staticContentMappingByAppType[appType].description}
+          title={content.title}
+          description={endUserCopy?.description ?? content.description}
           actions={
             hasCreatePermission ? (
               <>
@@ -170,7 +174,7 @@ export default function AppsDashboard({ appType }: IAppsDashboardProps) {
           <>
             <Separator className="tw-mx-[4.375rem] tw-w-auto" />
 
-            <NoAppsExist {...staticContentMappingByAppType[appType].emptyState}>
+            <NoAppsExist {...content.emptyState} {...endUserCopy?.emptyState}>
               {hasCreatePermission && (
                 <>
                   <AddNewAppButton appType={appType} />
