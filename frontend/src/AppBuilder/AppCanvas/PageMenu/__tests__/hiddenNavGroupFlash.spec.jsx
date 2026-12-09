@@ -129,4 +129,27 @@ describe('side menu collapse and expand', () => {
     expect(document.querySelector('.navigation-area')).toHaveClass('icon-only');
     expect(document.querySelector('.navigation-area .app-name')).toBe(header);
   });
+
+  // The page list, its buttons and the footer were rebuilt on every render too, and the menu re-renders on every frame
+  // of the collapse animation: the collapse button under the pointer lost its hover state every frame and the page
+  // buttons flickered while the menu collapsed or expanded.
+  test('keeps the same page list, page buttons and footer while the menu collapses', async () => {
+    const session = new AppBuilderTestSession({ scenario });
+    await renderMenu(session);
+    await session.store.act((state) =>
+      state.setPageSettings({
+        definition: { properties: { position: 'side', style: 'texticon', collapsable: true }, styles: {} },
+      })
+    );
+    const list = document.querySelector('.navigation-area .pages-wrapper');
+    const footer = document.querySelector('.navigation-area .page-dark-mode-btn-wrapper');
+    const homeButton = document.querySelector('.navigation-area .tj-list-item[data-id="home"]');
+    expect(list).toBeInTheDocument();
+    expect(footer).toBeInTheDocument();
+
+    session.render(<PagesSidebarNavigation {...menuProps} isSidebarPinned={false} />);
+    expect(document.querySelector('.navigation-area .pages-wrapper')).toBe(list);
+    expect(document.querySelector('.navigation-area .page-dark-mode-btn-wrapper')).toBe(footer);
+    expect(document.querySelector('.navigation-area .tj-list-item[data-id="home"]')).toBe(homeButton);
+  });
 });

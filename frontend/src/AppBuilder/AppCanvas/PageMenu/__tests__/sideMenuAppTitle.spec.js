@@ -37,15 +37,30 @@ describe('the app title in the page menu', () => {
     expect(own(sideName)).not.toMatch(/(^|[^-])height: 80px;/);
   });
 
-  // Expanding the side menu animates its width from the icon rail (~54px). A title that shrank with it wrapped one
-  // letter per line and the header jumped (91px, 45px, 22px tall), pushing the page list. It now keeps the width it has
-  // in the expanded menu and the header clips it while the menu opens.
-  it('keeps its expanded width while the side menu opens, clipped by the header', () => {
-    const text = own(block(sideName, '.app-text'));
-    expect(text).toMatch(/flex-shrink: 0;/);
-    expect(text).toMatch(/max-width: calc\(var\(--sidebar-width, 256px\) - 76px\);/);
-    expect(own(block(sideName, '&:only-child'))).toMatch(/max-width: calc\(var\(--sidebar-width, 256px\) - 32px\);/);
-    expect(own(sideName)).toMatch(/overflow: hidden;/);
+  // Expanding the side menu animates its width from the icon rail (~54px). Laid out at that width, the title wrapped
+  // one letter per line and the header jumped (91px, 45px, 22px tall), pushing the page list. The header now keeps the
+  // open menu's width while it animates and the sidebar header clips it, so the title and logo lay out as in the open
+  // menu (wrapping beside the logo as before) and are revealed, not re-wrapped.
+  it('keeps the open width while the side menu animates, clipped by the sidebar header', () => {
+    expect(own(sideName)).toMatch(/min-width: var\(--sidebar-width, 256px\);/);
+    expect(own(block(side, '[data-sidebar="header"]'))).toMatch(/overflow: hidden;/);
+    // The title itself sizes as before.
+    expect(own(block(sideName, '.app-text'))).toMatch(/max-width: 260px;/);
+    // Collapsed, the header is the icon rail's width again (as before); it then holds only the logo, which fits.
+    expect(own(block(block(side, '&.icon-only'), '.app-name'))).toMatch(/min-width: 0;/);
+  });
+
+  // The icon rail puts the logo 5px further left (11px from the edge, centred in the 54px rail). Changing the padding
+  // for that also changed the title's width mid-animation, so a long title re-wrapped. The padding stays 16px; the
+  // logo moves with a transform, which changes no one's width.
+  it('moves the logo into the icon rail with a transform, not padding', () => {
+    const rail = block(block(side, '&.icon-only'), '.app-name');
+    expect(own(rail)).toMatch(/padding: 24px 16px;/);
+    const railLogo = own(block(rail, '> :first-child:not(.app-text)'));
+    expect(railLogo).toMatch(/transform: translateX\(-5px\);/);
+    expect(railLogo).toMatch(/width: 32px;/);
+    expect(own(block(sideName, '> :first-child:not(.app-text)'))).toMatch(/transition: transform 200ms linear;/);
+    expect(own(sideName)).not.toMatch(/transition: padding/);
   });
 
   it('keeps to one line in the top bar', () => {
@@ -53,7 +68,7 @@ describe('the app title in the page menu', () => {
     const text = own(block(block(top, '.app-name'), '.app-text'));
     expect(text).toMatch(/white-space: nowrap;/);
     expect(text).toMatch(/text-overflow: ellipsis;/);
-    expect(text).toMatch(/flex-shrink: 1;/);
-    expect(text).toMatch(/max-width: none;/);
+    // The side menu's open width doesn't apply to the top bar.
+    expect(own(block(top, '.app-name'))).toMatch(/min-width: 0;/);
   });
 });
