@@ -131,7 +131,10 @@ logic is in `server/ee/git-sync/`.
   single-app push from the builder) becomes X, and the branch's `last_synced_commit`, only when its
   commit's parent is X (`advanceWorkspacePullCommitAfterPush`, one conditional UPDATE): otherwise it
   includes commits this workspace never pulled, so both stay put and the next pull, not skipped by
-  the HEAD check, brings them in. A workspace push then stamps the pushed data sources' `git_tree_sha`. Re-applying data sources from git never overwrites one flagged
+  the HEAD check, brings them in. A workspace push then stamps the pushed data sources' `git_tree_sha`.
+  A workspace push onto another branch (data source Sync from the default branch) moves the target
+  branch's X, not the source's. A new branch is listed before its create job finishes and records X
+  last, so the Sync modal waits for X before pushing (`isCreatedBranchReady`). Re-applying data sources from git never overwrites one flagged
   `has_uncommitted_changes`.
   The builder header's git status tag shows that version's `synced_commit_*`; the dashboard's shows
   the branch's `workspace_pull_commit_*`, and its "Uncommitted changes" state comes from
