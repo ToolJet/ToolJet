@@ -21,6 +21,12 @@ export const tableEditChecker = (session, tables = []) => {
   return (tableId) => editableIds.has(tableId);
 };
 
+// The Database page hides tables without Edit; Delete still needs to see every table it may drop.
+export const visibleTables = (session, tables = []) =>
+  session?.admin || session?.user_permissions?.tjdb_delete
+    ? tables
+    : tables.filter((table) => canEditTooljetDbTable(session, table));
+
 // Edit and creator already folded into usable_tables_id.
 export const canUseTooljetDbTable = (session, tableId) => {
   if (session?.admin) return true;

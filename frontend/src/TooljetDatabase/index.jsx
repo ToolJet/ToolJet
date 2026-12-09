@@ -10,7 +10,7 @@ import { TooljetDatabaseProvider } from './TooljetDatabaseContext';
 import { HeaderSlotPortal } from './HeaderSlotPortal';
 import EnvironmentSwitcher from './EnvironmentSwitcher';
 import { useTjdbActions, useIsDevelopmentEnvironment } from './_stores/tjdbStore';
-import { tableActionState, tableEditChecker } from './tableActionState';
+import { tableActionState, tableEditChecker, visibleTables } from './tableActionState';
 import './styles/styles.scss';
 
 export { TooljetDatabaseContext };
@@ -140,7 +140,7 @@ const TooljetDatabase = () => {
         <HeaderSlotPortal>
           <EnvironmentSwitcher />
         </HeaderSlotPortal>
-        <TooljetDatabasePage totalTables={tables.length || 0} collapseSidebar={collapseSidebar} />
+        <TooljetDatabasePage totalTables={visibleTables(session, tables).length} collapseSidebar={collapseSidebar} />
       </TooljetDatabaseProvider>
     </div>
   );

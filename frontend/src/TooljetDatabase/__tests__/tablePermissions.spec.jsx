@@ -2,8 +2,12 @@ import '@/test/setupMsw';
 import React from 'react';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/test/msw/server';
-import { render, screen, waitFor, fireEvent, userEvent } from '@/test/test-utils';
-import { TooljetDatabaseContext } from '@/TooljetDatabase';
+import { Outlet, Route, Routes } from 'react-router-dom';
+import { render, screen, waitFor, fireEvent, userEvent, act } from '@/test/test-utils';
+import TooljetDatabase, { TooljetDatabaseContext } from '@/TooljetDatabase';
+import { BreadCrumbContext } from '@/App/BreadCrumbContext';
+import { useTjdbStore } from '@/TooljetDatabase/_stores/tjdbStore';
+import { authenticationService } from '@/_services/authentication.service';
 import Table from '@/TooljetDatabase/Table';
 import { ListItem } from '@/TooljetDatabase/TableListItem';
 import { ListItemPopover } from '@/TooljetDatabase/TableListItem/ActionsPopover';
@@ -13,6 +17,7 @@ import {
   canUseTooljetDbTable,
   canBuildWithTooljetDbQuery,
   linkableTables,
+  visibleTables,
   withCreatedTable,
   tableActionState,
   DISABLED_TABLE_ACTION,
@@ -107,6 +112,22 @@ describe('Permission helpers', () => {
         },
       ],
     },
+  });
+
+  describe('visibleTables', () => {
+    const TABLES = [TABLE_A, TABLE_B, { id: 'table-mine', created_by: 'me' }];
+
+    it('should show only the tables the user can edit or created', () => {
+      const session = editSession({
+        tooljet_db_group_permissions: { is_all_editable: false, editable_tables_id: ['table-b'] },
+      });
+      expect(visibleTables(session, TABLES).map(({ id }) => id)).toEqual(['table-b', 'table-mine']);
+    });
+
+    it('should show every table to an admin or to a group with Delete', () => {
+      expect(visibleTables(editSession({ admin: true }), TABLES)).toEqual(TABLES);
+      expect(visibleTables(editSession({ user_permissions: { tjdb_delete: true } }), TABLES)).toEqual(TABLES);
+    });
   });
 
   describe('canUseTooljetDbTable', () => {
@@ -431,5 +452,106 @@ describe('Table menu', () => {
       expect(onDelete).not.toHaveBeenCalled();
       expect(onEdit).toHaveBeenCalledTimes(1);
     });
+  });
+});
+
+describe('Database page | tables without Edit', () => {
+  const ORG_ID = 'org-1';
+  const DEVELOPMENT = { id: 'env-development', name: 'development', priority: 1, enabled: true };
+  const environments = [{ environment_id: DEVELOPMENT.id, has_relation: true }];
+  // The hidden table comes first, so the page must also skip it when it picks the open table.
+  const TABLES = [
+    { id: 'hidden-id', table_name: 'hidden_tbl', environments },
+    { id: 'editable-id', table_name: 'editable_tbl', environments },
+  ];
+
+  function servePage() {
+    const rowReads = [];
+    server.use(
+      http.get('*/license/organizations/limits', () => HttpResponse.json({})),
+      http.get('*/organizations', () => HttpResponse.json({ organizations: [] })),
+      http.get('*/white-labelling', () => HttpResponse.json({})),
+      http.get('*/app-environments', () => HttpResponse.json({ environments: [DEVELOPMENT] })),
+      http.get('*/tooljet-db/tables/limits/:org', () => HttpResponse.json({})),
+      http.get('*/tooljet-db/rows/limits/:org', () => HttpResponse.json({})),
+      http.get('*/tooljet-db/organizations/:org/tables', () => HttpResponse.json({ result: TABLES })),
+      http.get('*/tooljet-db/organizations/:org/table/:tableId/migrations', () =>
+        HttpResponse.json({ result: { migrations: [], environments: [] } })
+      ),
+      http.get('*/tooljet-db/organizations/:org/table/:tableName', () =>
+        HttpResponse.json({ result: { columns: [], foreign_keys: [], configurations: {} } })
+      ),
+      http.get('*/tooljet-db/proxy/:tableId', ({ params }) => {
+        rowReads.push(params.tableId);
+        return HttpResponse.json([], { headers: { 'content-range': '*/0' } });
+      })
+    );
+    return rowReads;
+  }
+
+  function renderPage(session) {
+    authenticationService.updateCurrentSession({
+      admin: false,
+      role: { name: 'builder' },
+      current_organization_id: ORG_ID,
+      current_user: { id: 'me' },
+      tooljet_db_group_permissions: { is_all_editable: false, editable_tables_id: ['editable-id'] },
+      ...session,
+    });
+    return render(
+      <Routes>
+        <Route
+          element={
+            <Outlet
+              context={{ collapseSidebar: false, setCollapseSidebar: () => {}, setEnableCollapsibleSidebar: () => {} }}
+            />
+          }
+        >
+          <Route
+            path="*"
+            element={
+              <BreadCrumbContext.Provider value={{ updateSidebarNAV: () => {} }}>
+                <TooljetDatabase />
+              </BreadCrumbContext.Provider>
+            }
+          />
+        </Route>
+      </Routes>
+    );
+  }
+
+  beforeEach(() => {
+    window.public_config = { TOOLJET_HOST: 'http://localhost:8082' };
+    window.sessionStorage.clear();
+    window.localStorage.clear();
+    act(() => useTjdbStore.getState().actions.resetStore());
+  });
+
+  it('should hide a table the builder cannot edit and open the first table it can', async () => {
+    const rowReads = servePage();
+    renderPage();
+
+    expect(await screen.findByText('All tables (1)')).toBeInTheDocument();
+    expect(document.querySelector('[data-cy="editable_tbl-table"]')).toBeInTheDocument();
+    expect(document.querySelector('[data-cy="hidden_tbl-table"]')).not.toBeInTheDocument();
+    await waitFor(() => expect(rowReads).toContain('editable-id'));
+    expect(rowReads).not.toContain('hidden-id');
+  });
+
+  it('should show every table to a builder whose group has Delete', async () => {
+    servePage();
+    renderPage({ user_permissions: { tjdb_delete: true } });
+
+    expect(await screen.findByText('All tables (2)')).toBeInTheDocument();
+    expect(document.querySelector('[data-cy="hidden_tbl-table"]')).toBeInTheDocument();
+  });
+
+  it('should show the empty page when the builder can edit no table', async () => {
+    servePage();
+    renderPage({ tooljet_db_group_permissions: { is_all_editable: false, editable_tables_id: [] } });
+
+    expect(await screen.findByText('All tables (0)')).toBeInTheDocument();
+    expect(document.querySelector('[data-cy="hidden_tbl-table"]')).not.toBeInTheDocument();
+    expect(await screen.findByText('Create a table to get started!')).toBeInTheDocument();
   });
 });
