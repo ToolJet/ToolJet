@@ -25,7 +25,7 @@ describe("Workflows - running from an app", () => {
   beforeEach(() => {
     cy.apiLogin();
     cy.visit("/");
-    data.workflowName = fake.lastName.toLowerCase().replaceAll("[^A-Za-z]", "");
+    data.workflowName = `${fake.lastName.toLowerCase()}-wfinapp`;
     data.appName = `${data.workflowName}-wf-app`;
     data.dataSourceName = fake.lastName
       .toLowerCase()
@@ -33,8 +33,8 @@ describe("Workflows - running from an app", () => {
   });
 
   afterEach(() => {
-    cleanupWorkflows([data.workflowName]);
     cleanupApps([data.appName]);
+    cleanupWorkflows([data.workflowName]);
     cleanupDataSources([`cypress-${data.dataSourceName}-manual-pgsql`]);
   });
 
