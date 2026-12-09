@@ -1,3 +1,4 @@
+// migration-lint: allow-destructive the unique index is on user_mcp_server_tokens, a table this migration creates
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
 export class CreateOrganizationMcpServers1791850000000 implements MigrationInterface {
