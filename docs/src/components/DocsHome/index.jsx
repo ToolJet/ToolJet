@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { useVersionedHref } from '@site/src/components/DocBlocks';
 import {
-    m, Reveal, Stagger, StaggerItem, useSpotlight, fadeUp, fadeIn, spring, ease,
+    m, Reveal, Stagger, StaggerItem, useSpotlight, useScrollTimelines, fadeUp, fadeIn, drawX, spring, ease,
 } from '@site/src/components/Motion';
 import './DocsHome.css';
 
@@ -117,15 +117,9 @@ const VLink = React.forwardRef(function VLink({ to, ...props }, ref) {
 // A versioned link that can take part in Motion variants and gestures.
 const MLink = m.create(VLink);
 
-// Spring lift on hover and a gentle press, shared by every card.
-const lift = {
-    whileHover: { y: -6, transition: spring.snappy },
-    whileTap: { scale: 0.985, transition: spring.snappy },
-};
-const nudge = {
-    whileHover: { y: -2, transition: spring.snappy },
-    whileTap: { scale: 0.98, transition: spring.snappy },
-};
+// Hover lift and press live in CSS (.tj-lift, .tj-nudge): they use the
+// `translate` and `scale` properties, so they run on the compositor and
+// never fight the reveal animation, which owns `transform`.
 
 function SectionHead({ eyebrow, title, lead, children }) {
     const head = (
@@ -146,11 +140,10 @@ function Feature({ href, icon: Icon, title, badge, accent, children }) {
     return (
         <MLink
             to={href}
-            className="tj-card tj-feature tj-feature--plain tj-spot"
+            className="tj-card tj-feature tj-feature--plain tj-spot tj-lift"
             style={accent ? { '--accent': accent } : undefined}
             variants={fadeUp}
             onPointerMove={spot}
-            {...lift}
         >
             <div className="tj-feature__body">
                 <div className="tj-feature__title">
@@ -170,9 +163,8 @@ function Row({ icon: Icon, title, text, href, boxed = true, highlight }) {
     return (
         <MLink
             to={href}
-            className={`tj-row ${boxed ? 'tj-card' : ''}`}
+            className={`tj-row ${boxed ? 'tj-card tj-nudge' : ''}`}
             variants={fadeUp}
-            {...(boxed ? nudge : {})}
             {...handlers}
         >
             {glide}
@@ -215,7 +207,7 @@ function Chips({ items, iconBoxed }) {
             {items.map(({ icon: Icon, title, href }) => {
                 const { children: glide, ...handlers } = bind(title);
                 return (
-                    <MLink key={title} to={href} title={title} className="tj-chip" variants={fadeUp} {...handlers} whileTap={{ scale: 0.97 }}>
+                    <MLink key={title} to={href} title={title} className="tj-chip tj-press" variants={fadeUp} {...handlers}>
                         {glide}
                         {iconBoxed
                             ? <span className="tj-chip__icon"><Icon size={13} strokeWidth={2.2} /></span>
@@ -231,10 +223,6 @@ function Chips({ items, iconBoxed }) {
 const popIn = {
     hidden: { opacity: 0 },
     show: { opacity: 1, transition: { duration: 0.4, ease: ease.out } },
-};
-const drawX = {
-    hidden: { scaleX: 0 },
-    show: { scaleX: 1, transition: { duration: 0.9, ease: ease.out } },
 };
 
 function NodeIcon({ src, abbr, color }) {
@@ -394,8 +382,8 @@ const termLines = [
     [<span key="o" className="tj-term__ok">✓ ToolJet is running at http://localhost:80</span>],
 ];
 const termLine = {
-    hidden: { opacity: 0, x: -6 },
-    show: { opacity: 1, x: 0, transition: { duration: 0.35, ease: ease.out } },
+    hidden: { opacity: 0, transform: 'translateX(-6px)' },
+    show: { opacity: 1, transform: 'translateX(0px)', transition: { duration: 0.35, ease: ease.out } },
 };
 const services = [
     { name: 'tooljet-server', host: 'localhost:80', state: 'Running' },
@@ -459,9 +447,9 @@ function Terminal() {
                             key={key}
                             layout
                             className="tj-term__req"
-                            initial={{ opacity: 0, y: 10 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            exit={{ opacity: 0, y: -10 }}
+                            initial={{ opacity: 0, transform: 'translateY(10px)' }}
+                            animate={{ opacity: 1, transform: 'translateY(0px)' }}
+                            exit={{ opacity: 0, transform: 'translateY(-10px)' }}
                             transition={{ duration: 0.35, ease: ease.out }}
                         >
                             <span className="tj-term__method">{method}</span>
@@ -515,10 +503,9 @@ function GlassCard({ icon: Icon, title, text, href, tone, badge, index }) {
     return (
         <MLink
             to={href}
-            className={`tj-glass tj-spot tj-glass--${tone} tj-enter`}
+            className={`tj-glass tj-spot tj-glass--${tone} tj-enter tj-lift`}
             style={{ '--i': 3 + index }}
             onPointerMove={spot}
-            {...lift}
         >
             <span className="tj-glass__icon"><Icon size={20} strokeWidth={2} /></span>
             <span className="tj-glass__text">
@@ -530,14 +517,33 @@ function GlassCard({ icon: Icon, title, text, href, tone, badge, index }) {
     );
 }
 
-function Hero() {
-    const product = useBaseUrl('/img/home/hero-product.jpg');
-    const windowRef = React.useRef(null);
+/**
+ * The product window starts tilted back and settles flat as it scrolls
+ * into place. Where the browser has scroll timelines this is a CSS
+ * animation on the compositor (see .tj-window), so it can't stall when
+ * the main thread is busy; elsewhere Motion drives it.
+ */
+function ProductWindow({ children }) {
+    const css = useScrollTimelines();
     const reduce = useReducedMotion();
-    // The product window starts tilted back and settles flat as it scrolls into place.
-    const { scrollYProgress } = useScroll({ target: windowRef, offset: ['start end', 'start 0.35'] });
+    if (css || reduce) return <div className="tj-window">{children}</div>;
+    return <TiltFallback>{children}</TiltFallback>;
+}
+
+function TiltFallback({ children }) {
+    const ref = React.useRef(null);
+    const { scrollYProgress } = useScroll({ target: ref, offset: ['start end', 'start 0.35'] });
     const rotateX = useTransform(scrollYProgress, [0, 1], [22, 0]);
     const lifted = useTransform(scrollYProgress, [0, 1], [40, 0]);
+    return (
+        <m.div ref={ref} className="tj-window" style={{ rotateX, y: lifted, transformPerspective: 1400 }}>
+            {children}
+        </m.div>
+    );
+}
+
+function Hero() {
+    const product = useBaseUrl('/img/home/hero-product.jpg');
 
     return (
         <section className="tj-hero">
@@ -570,11 +576,7 @@ function Hero() {
                 </div>
 
                 <div className="tj-window-wrap tj-enter" style={{ '--i': 6 }}>
-                    <m.div
-                        ref={windowRef}
-                        className="tj-window"
-                        style={reduce ? undefined : { rotateX, y: lifted, transformPerspective: 1400 }}
-                    >
+                    <ProductWindow>
                         <div className="tj-window__bar" aria-hidden="true">
                             <i /><i /><i />
                             <span>app.tooljet.com · Northwind Dispatch</span>
@@ -587,27 +589,47 @@ function Hero() {
                             fetchpriority="high"
                             decoding="async"
                         />
-                    </m.div>
+                    </ProductWindow>
                 </div>
             </div>
         </section>
     );
 }
 
+/**
+ * Pauses the looping decorations (aurora, hub pulses, logo marquee,
+ * console) while they are off screen, so the page does no animation work
+ * for things nobody can see.
+ */
+function usePauseOffscreen(rootRef) {
+    React.useEffect(() => {
+        const root = rootRef.current;
+        if (!root || typeof IntersectionObserver === 'undefined') return undefined;
+        const io = new IntersectionObserver(
+            (entries) => entries.forEach((e) => e.target.toggleAttribute('data-offscreen', !e.isIntersecting)),
+            { rootMargin: '120px 0px' },
+        );
+        root.querySelectorAll('.tj-stage, .tj-hub, .tj-marquee, .tj-term').forEach((el) => io.observe(el));
+        return () => io.disconnect();
+    }, [rootRef]);
+}
+
 export default function DocsHome() {
     const logo = useBaseUrl('/img/tooljet-ai-favicon.svg');
+    const rootRef = React.useRef(null);
+    usePauseOffscreen(rootRef);
     const [bindRelease, releaseContainer] = useGlide();
     const resSpot = useSpotlight();
 
     return (
-        <main className="tj-home home-page">
+        <main ref={rootRef} className="tj-home home-page">
             <Hero />
 
             <div className="tj-body">
                 {/* PLATFORM */}
                 <section className="tj-section">
                     <Stagger>
-                        <MLink to="/docs/build-with-ai/overview/" className="tj-card tj-start" variants={fadeUp} {...nudge}>
+                        <MLink to="/docs/build-with-ai/overview/" className="tj-card tj-start tj-nudge" variants={fadeUp}>
                             <span className="tj-start__text">
                                 <span className="tj-eyebrow">Getting Started</span>
                                 <strong>Create and publish an app within minutes</strong>
@@ -671,7 +693,7 @@ export default function DocsHome() {
                         <DataHub logo={logo} />
                         <Stagger className="tj-tiles" gap={0.08} delay={0.1}>
                             {dataLinks.map(({ icon: Icon, title, text, href }) => (
-                                <MLink key={title} to={href} className="tj-card tj-tile" variants={fadeUp} {...nudge}>
+                                <MLink key={title} to={href} className="tj-card tj-tile tj-nudge" variants={fadeUp}>
                                     <span className="tj-icon" style={{ width: 30, height: 30 }}><Icon size={16} /></span>
                                     <strong>{title}</strong>
                                     <span>{text}</span>
@@ -734,10 +756,9 @@ export default function DocsHome() {
                             <MLink
                                 key={title}
                                 to={href}
-                                className="tj-card tj-res__card tj-spot"
+                                className="tj-card tj-res__card tj-spot tj-nudge"
                                 variants={fadeUp}
                                 onPointerMove={resSpot}
-                                {...nudge}
                             >
                                 <span className="tj-icon"><Icon size={18} /></span>
                                 <span className="tj-res__text">

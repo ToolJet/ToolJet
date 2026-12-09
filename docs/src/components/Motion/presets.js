@@ -21,9 +21,17 @@ export const duration = { fast: 0.18, base: 0.32, slow: 0.6 };
 // How far content travels when it fades in.
 export const distance = { sm: 8, md: 20, lg: 36 };
 
+// Reveals animate `transform` and `opacity` only. Motion hands those to the
+// browser (Web Animations API), so they run on the compositor and keep
+// moving even while the main thread is busy. The shorthand x / y / scale
+// values would run in JavaScript on every frame instead.
+const reduce =
+    typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const shift = (t) => (reduce ? 'none' : t);
+
 export const fadeUp = {
-    hidden: { opacity: 0, y: distance.md },
-    show: { opacity: 1, y: 0, transition: spring.soft },
+    hidden: { opacity: 0, transform: shift(`translateY(${distance.md}px)`) },
+    show: { opacity: 1, transform: 'translateY(0px)', transition: spring.soft },
 };
 
 export const fadeIn = {
@@ -32,8 +40,14 @@ export const fadeIn = {
 };
 
 export const scaleIn = {
-    hidden: { opacity: 0, scale: 0.96, y: distance.sm },
-    show: { opacity: 1, scale: 1, y: 0, transition: spring.soft },
+    hidden: { opacity: 0, transform: shift(`translateY(${distance.sm}px) scale(0.96)`) },
+    show: { opacity: 1, transform: 'translateY(0px) scale(1)', transition: spring.soft },
+};
+
+// Draws a connector line from its left edge.
+export const drawX = {
+    hidden: { transform: shift('scaleX(0)') },
+    show: { transform: 'scaleX(1)', transition: { duration: 0.9, ease: ease.out } },
 };
 
 export const stagger = (gap = 0.08, delay = 0) => ({

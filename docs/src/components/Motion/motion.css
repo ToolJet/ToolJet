@@ -49,3 +49,18 @@ html.docs-doc-id-doc-home-page .tj-progress,
 html:not(.docs-wrapper) .tj-progress {
   display: none;
 }
+
+/* Scroll-timeline version of the progress line: runs on the compositor. */
+@supports (animation-timeline: scroll()) {
+  .tj-progress--css {
+    animation: tj-progress-grow linear both;
+    animation-timeline: scroll(root block);
+  }
+}
+@keyframes tj-progress-grow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+.tj-progress--css {
+  transform: scaleX(0);
+}

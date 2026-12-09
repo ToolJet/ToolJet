@@ -75,12 +75,32 @@ export function StaggerItem({ as = 'div', variants = fadeUp, className = '', chi
 /**
  * Pointer-tracking spotlight. Sets --mx / --my on the element so CSS
  * can paint a soft glow that follows the cursor (see .tj-spot).
+ * Updates at most once per frame, however fast the pointer events come.
  */
 export function useSpotlight() {
     return React.useCallback((event) => {
         const el = event.currentTarget;
-        const r = el.getBoundingClientRect();
-        el.style.setProperty('--mx', `${event.clientX - r.left}px`);
-        el.style.setProperty('--my', `${event.clientY - r.top}px`);
+        el.__tjPoint = [event.clientX, event.clientY];
+        if (el.__tjFrame) return;
+        el.__tjFrame = requestAnimationFrame(() => {
+            el.__tjFrame = 0;
+            const [x, y] = el.__tjPoint;
+            const r = el.getBoundingClientRect();
+            el.style.setProperty('--mx', `${x - r.left}px`);
+            el.style.setProperty('--my', `${y - r.top}px`);
+        });
     }, []);
+}
+
+/**
+ * Whether the browser can run scroll-linked CSS animations on the
+ * compositor (animation-timeline). Starts true so the server render and
+ * first client render match, then settles on the real answer.
+ */
+export function useScrollTimelines() {
+    const [supported, setSupported] = React.useState(true);
+    React.useEffect(() => {
+        setSupported(typeof CSS !== 'undefined' && CSS.supports('animation-timeline: view()'));
+    }, []);
+    return supported;
 }

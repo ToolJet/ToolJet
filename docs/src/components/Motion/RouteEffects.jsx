@@ -2,6 +2,7 @@ import React from 'react';
 import { useLocation } from '@docusaurus/router';
 import { m, useScroll, useSpring } from 'motion/react';
 import { ease } from './presets';
+import { useScrollTimelines } from './index';
 
 const reduceMotion = () =>
     typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -32,8 +33,17 @@ function usePageTransition() {
     }, [pathname]);
 }
 
-/** Thin reading-progress line under the navbar on long pages. */
+/**
+ * Thin reading-progress line under the navbar on long pages. Where the
+ * browser supports scroll timelines it is pure CSS and runs off the main
+ * thread (see .tj-progress); elsewhere Motion drives it.
+ */
 function ReadingProgress() {
+    const css = useScrollTimelines();
+    return css ? <div aria-hidden="true" className="tj-progress tj-progress--css" /> : <ProgressFallback />;
+}
+
+function ProgressFallback() {
     const { scrollYProgress } = useScroll();
     const scaleX = useSpring(scrollYProgress, { stiffness: 200, damping: 30, restDelta: 0.001 });
     return <m.div aria-hidden="true" className="tj-progress" style={{ scaleX }} />;

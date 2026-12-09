@@ -1950,3 +1950,139 @@
   border-color: rgba(17, 17, 23, 0.07);
   box-shadow: 0 30px 70px -40px rgba(30, 40, 90, 0.22);
 }
+
+/* ================================================================== */
+/* Performance: everything that moves runs on the compositor           */
+/* ================================================================== */
+
+/* Hover lift and press. `translate` and `scale` are separate from
+   `transform`, which the reveal and entrance animations own, so the two
+   never fight, and the browser animates them off the main thread. */
+.tj-lift,
+.tj-nudge,
+.tj-press {
+  transition: translate 0.5s var(--tj-ease-spring), scale 0.2s var(--tj-ease-out);
+}
+.tj-lift:hover { translate: 0 -6px; }
+.tj-nudge:hover { translate: 0 -2px; }
+.tj-lift:active { scale: 0.985; }
+.tj-nudge:active { scale: 0.98; }
+.tj-press:active { scale: 0.97; }
+
+/* Looping decorations pause while off screen (see usePauseOffscreen). */
+[data-offscreen],
+[data-offscreen] *,
+[data-offscreen] *::before,
+[data-offscreen] *::after {
+  animation-play-state: paused !important;
+}
+
+/* No more per-frame repaints: these used to animate background-position,
+   stroke-dashoffset and box-shadow, which the browser repaints every
+   frame on the main thread. */
+.tj-grad { animation: none; }
+.tj-hub__lines line { animation: none; }
+.tj-home .tj-term__live b,
+.tj-home .tj-term__state b {
+  position: relative;
+  animation: none;
+  box-shadow: none;
+}
+.tj-home .tj-term__live b::after,
+.tj-home .tj-term__state b::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: rgba(74, 222, 128, 0.55);
+  animation: tj-ping-ring 2s var(--tj-ease-out) infinite;
+}
+@keyframes tj-ping-ring {
+  0% { transform: scale(1); opacity: 0.7; }
+  70%, 100% { transform: scale(3); opacity: 0; }
+}
+
+/* Entrances fade and rise only. Animating filter: blur() re-rasterised
+   each element (the 2000px product shot included) on every frame. */
+@keyframes tj-rise {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes tj-rise-scale {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Aurora: soft radial gradients instead of filter: blur(110px). Same look,
+   but each blob is a cheap gradient texture rather than a huge blurred
+   one, which matters most on high-density screens. */
+.tj-home .tj-aurora i,
+[data-theme='light'] .tj-home .tj-aurora i {
+  filter: none;
+  box-sizing: content-box;
+  padding: 10%;
+  margin: -10%;
+  -webkit-mask-image: radial-gradient(closest-side, #000 0%, rgba(0, 0, 0, 0.55) 45%, transparent 100%);
+  mask-image: radial-gradient(closest-side, #000 0%, rgba(0, 0, 0, 0.55) 45%, transparent 100%);
+}
+
+/* Glass without backdrop-filter. The aurora behind it is already soft, so
+   the blur added little, but it had to be recomputed on every frame the
+   aurora moved. */
+.tj-home a.tj-glass,
+.tj-home a.tj-announce {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.tj-home a.tj-glass {
+  background: rgba(22, 24, 32, 0.55);
+}
+.tj-home a.tj-glass:hover {
+  background: rgba(30, 32, 42, 0.62);
+}
+[data-theme='light'] .tj-home .tj-stage a.tj-glass {
+  background: rgba(255, 255, 255, 0.82);
+}
+
+/* Product window tilt on a scroll timeline (compositor). Browsers without
+   scroll timelines get the Motion fallback in ProductWindow. */
+@supports (animation-timeline: view()) {
+  .tj-window-wrap {
+    view-timeline: --tj-window block;
+  }
+  .tj-home .tj-window {
+    animation: tj-tilt linear both;
+    animation-timeline: --tj-window;
+    animation-range: cover 0% cover 65vh;
+  }
+}
+@keyframes tj-tilt {
+  from { transform: perspective(1400px) translateY(40px) rotateX(22deg); }
+  to { transform: perspective(1400px) translateY(0) rotateX(0deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tj-lift:hover,
+  .tj-nudge:hover { translate: none; }
+  .tj-home .tj-window { animation: none !important; }
+  .tj-home .tj-term__live b::after,
+  .tj-home .tj-term__state b::after { animation: none; opacity: 0; }
+}
+
+/* The aurora drifts once as the page opens, then rests. A slow infinite
+   drift was barely visible but cost a style update on every frame for as
+   long as the hero was on screen. */
+.tj-home .tj-aurora__a { animation: tj-drift-a 4.5s var(--tj-ease-out) 1 both; }
+.tj-home .tj-aurora__b { animation: tj-drift-b 5s var(--tj-ease-out) 1 both; }
+.tj-home .tj-aurora__c { animation: tj-drift-c 5.5s var(--tj-ease-out) 1 both; }
+.tj-home .tj-aurora i { will-change: auto; }
+
+/* Lift and press transitions win over the cards' own transition lists. */
+.tj-home a.tj-lift,
+.tj-home a.tj-nudge,
+.tj-home a.tj-press {
+  transition: translate 0.5s var(--tj-ease-spring), scale 0.2s var(--tj-ease-out),
+    border-color var(--tj-dur-base) var(--tj-ease-out),
+    background-color var(--tj-dur-base) var(--tj-ease-out),
+    box-shadow var(--tj-dur-base) var(--tj-ease-out);
+}
