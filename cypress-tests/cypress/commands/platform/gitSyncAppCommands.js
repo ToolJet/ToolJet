@@ -489,8 +489,8 @@ Cypress.Commands.add("apiGetAppDefinition", (appId, branchName = null) => {
     };
 
     const resolveAndFetch = (branchId) => {
-      // The server reads the branch from the `branch_id` query param (the
-    // x-branch-id header is no longer read), same as the UI does.
+      // Send the branch as the `branch_id` query param, same as the UI does
+    // (the server checks it first; x-branch-id is only a fallback).
     const reqHeaders = headers;
     const branchQs = branchId ? { branch_id: branchId } : undefined;
 
@@ -808,8 +808,8 @@ Cypress.Commands.add(
  */
 Cypress.Commands.add("apiGetEditingVersionId", (appId, branchId = null) => {
   return cy.getAuthHeaders().then((headers) => {
-    // The server reads the branch from the `branch_id` query param (the
-    // x-branch-id header is no longer read), same as the UI does.
+    // Send the branch as the `branch_id` query param, same as the UI does
+    // (the server checks it first; x-branch-id is only a fallback).
     const reqHeaders = headers;
     const branchQs = branchId ? { branch_id: branchId } : undefined;
     return cy
@@ -894,8 +894,8 @@ Cypress.Commands.add(
  */
 Cypress.Commands.add("apiCreateAppVersion", (appId, versionName, versionFromId, branchId = null) => {
   return cy.getAuthHeaders().then((headers) => {
-    // The server reads the branch from the `branch_id` query param (the
-    // x-branch-id header is no longer read), same as the UI does.
+    // Send the branch as the `branch_id` query param, same as the UI does
+    // (the server checks it first; x-branch-id is only a fallback).
     const reqHeaders = headers;
     const branchQs = branchId ? { branch_id: branchId } : undefined;
     return cy
@@ -1389,8 +1389,8 @@ Cypress.Commands.add("gitHubAssertAppMetaPath", (branch, expectedPath) => {
  */
 Cypress.Commands.add("apiSaveAppVersion", (appId, versionId, versionName, branchId = null) => {
   return cy.getAuthHeaders().then((headers) => {
-    // The server reads the branch from the `branch_id` query param (the
-    // x-branch-id header is no longer read), same as the UI does.
+    // Send the branch as the `branch_id` query param, same as the UI does
+    // (the server checks it first; x-branch-id is only a fallback).
     const reqHeaders = headers;
     const branchQs = branchId ? { branch_id: branchId } : undefined;
     return cy
