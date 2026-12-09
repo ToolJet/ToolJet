@@ -213,11 +213,6 @@
             "build-with-ai/mcp/security"
           ]
         },
-        {
-          "type": "ref",
-          "id": "app-builder/react-builder/overview",
-          "label": "React Builder"
-        },
         "build-with-ai/privacy"
       ]
     },
