@@ -16,6 +16,7 @@ import { getActiveBranchId } from '@/_helpers/active-branch';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { appsService } from '@/_services/apps.service';
 import { authenticationService } from '@/_services/authentication.service';
+import { useDeleteAiCookies } from '@/_services/hooks/aiOnboardingServiceHooks';
 
 import posthogHelper from '@/modules/common/helpers/posthogHelper';
 import { appTypeToDisplayNameMapping } from '../../pages/AppsDashboard/helper';
@@ -151,9 +152,17 @@ export function useCreateApp() {
   const queryClient = useQueryClient();
 
   const setCurrentPage = useAppsStore((state) => state.setCurrentPage);
+  const setShowAIOnboardingLoadingScreen = useAppsStore((state) => state.setShowAIOnboardingLoadingScreen);
+
+  const { mutate: deleteAiCookies } = useDeleteAiCookies();
 
   return useMutation({
     mutationFn: ({ body }) => appsService.createApp(body),
+    // Any create, success or failure, consumes the website-onboarding cookies so they can't create a second app.
+    onSettled: () => {
+      deleteAiCookies();
+      setShowAIOnboardingLoadingScreen(false);
+    },
     onError: (error) => {
       handleError(error);
     },
@@ -224,8 +233,8 @@ export function useDeleteApp() {
 
   return useMutation({
     mutationFn: ({ appId, appType }) => appsService.deleteApp(appId, appType),
-    onError: () => {
-      toast.error('Could not delete the app.');
+    onError: (error) => {
+      toast.error(error?.error || error?.message || 'Could not delete the app.');
     },
     onSuccess: (response, variables) => {
       setCurrentPage(1);
@@ -237,7 +246,7 @@ export function useDeleteApp() {
       if (variables.appType === 'workflow') {
         queryClient.invalidateQueries({ queryKey: ['workflowLimit', 'instance'] });
         queryClient.invalidateQueries({ queryKey: ['workflowLimit', 'workspace'] });
-      } else {
+      } else if (variables.appType === 'front-end') {
         queryClient.invalidateQueries({ queryKey: ['appsLimit'] });
       }
     },

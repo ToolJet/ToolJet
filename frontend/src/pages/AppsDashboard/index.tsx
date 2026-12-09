@@ -60,13 +60,14 @@ export default function AppsDashboard({ appType }: IAppsDashboardProps) {
 
   const { isBranchLocked } = useIsWorkspaceBranchLocked();
 
-  const { isOnboarding, showPermissionDenied, closePermissionDenied } = useAiOnboarding(appType);
+  const { showPermissionDenied, closePermissionDenied } = useAiOnboarding(appType);
 
   const checkModuleAccess = useLicenseStore((state: ILicenseStore) => state.actions.checkModuleAccess);
 
   const searchQuery: string = useSearchStore((state) => state.debouncedSearchQuery);
   const setCurrentPage = useAppsStore((state) => state.setCurrentPage);
   const setAppDialogState = useAppsStore((state) => state.setAppDialogState);
+  const showAIOnboardingLoadingScreen = useAppsStore((state) => state.showAIOnboardingLoadingScreen);
 
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -136,7 +137,7 @@ export default function AppsDashboard({ appType }: IAppsDashboardProps) {
   // Loading keeps the tabs and skeleton up instead of flashing the empty state; an active search shows "No matches" instead.
   const hasItems = isWorkflowSubTab || isRootAppsLoading || searchQuery.trim() !== '' || (rootApps?.total ?? 0) > 0;
 
-  if (isOnboarding) return <TJLoader />;
+  if (showAIOnboardingLoadingScreen) return <TJLoader />;
 
   return (
     <>

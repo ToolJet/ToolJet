@@ -77,10 +77,13 @@ export interface IAppsStore {
   expanded: ExpandedState;
   /** List view selection, keyed by row id (`app:<id>` / `folder:<id>`); shared by the root and every folder table. */
   rowSelection: RowSelectionState;
+  /** True while the Cloud website-onboarding app is being created; the dashboard shows a loader meanwhile. */
+  showAIOnboardingLoadingScreen: boolean;
   setCurrentPage: (page: number) => void;
   setExpanded: (updater: Updater<ExpandedState>) => void;
   setRowSelection: (updater: Updater<RowSelectionState>) => void;
   clearSelection: () => void;
+  setShowAIOnboardingLoadingScreen: (show: boolean) => void;
   // skipBranchLockCheck opens the dialog even when the branch is locked, e.g. right after the user switched branches.
   setAppDialogState: (updatedState: Partial<IAppDialogState>, skipBranchLockCheck?: boolean) => void;
   resetAppDialogState: () => void;
@@ -91,7 +94,13 @@ export interface IAppsStore {
 
 export type IAppsStoreInitialState = Pick<
   IAppsStore,
-  'currentPage' | 'switchBranchModal' | 'appDialogState' | 'folderDialogState' | 'expanded' | 'rowSelection'
+  | 'currentPage'
+  | 'switchBranchModal'
+  | 'appDialogState'
+  | 'folderDialogState'
+  | 'expanded'
+  | 'rowSelection'
+  | 'showAIOnboardingLoadingScreen'
 >;
 
 // Mirrors createZustandStoreWithImmer, which wraps the creator as devtools(immer(...)).

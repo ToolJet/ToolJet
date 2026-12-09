@@ -63,6 +63,14 @@ export interface SessionWorkflowPermissions {
   is_all_executable: boolean;
 }
 
+// Absent in CE, where builders can do everything with modules.
+export interface SessionModulePermissions {
+  editable_apps_id?: string[];
+  is_all_editable?: boolean;
+  viewable_apps_id?: string[];
+  is_all_viewable?: boolean;
+}
+
 export interface SessionFolderPermissions {
   editable_folders_id: string[];
   is_all_editable: boolean;
@@ -105,6 +113,7 @@ export interface CurrentSession {
   app_group_permissions: SessionAppPermissions | null;
   data_source_group_permissions: SessionDataSourcePermissions | null;
   workflow_group_permissions: SessionWorkflowPermissions | null;
+  module_group_permissions?: SessionModulePermissions | null;
   folder_group_permissions: SessionFolderPermissions | null;
   workflow_folder_group_permissions: SessionFolderPermissions | null;
   module_folder_group_permissions: SessionFolderPermissions | null;
