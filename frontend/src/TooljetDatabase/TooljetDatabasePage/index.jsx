@@ -15,15 +15,17 @@ import { isEmpty } from 'lodash';
 
 // The page header (48px) and tab strip (48px) sit above; the state is centred in what is left.
 const CENTERED_BELOW_STRIP = 'tw-flex tw-h-[calc(100vh-96px)] tw-items-center tw-justify-center';
+// With no tables the strip is hidden, so only the page header sits above.
+const CENTERED_BELOW_HEADER = 'tw-flex tw-h-[calc(100vh-48px)] tw-items-center tw-justify-center';
 
 // No tables in the workspace yet.
-const NoTablesState = ({ canEditSchema }) => {
+const NoTablesState = ({ canEditSchema, isStripHidden }) => {
   const [isCreateTableDrawerOpen, setIsCreateTableDrawerOpen] = useState(false);
   return (
     <>
-      <div className={CENTERED_BELOW_STRIP}>
+      <div className={isStripHidden ? CENTERED_BELOW_HEADER : CENTERED_BELOW_STRIP}>
         <EmptyAndNoResultsState
-          variant="no-table-open"
+          variant="empty"
           title="No tables yet"
           description="Create your first table to start storing data."
           action={
@@ -49,6 +51,8 @@ const NoTablesState = ({ canEditSchema }) => {
 const TooljetDatabasePage = ({ totalTables }) => {
   const { selectedTable, loadingState, canEditSchema } = useTooljetDatabaseContext();
   const [isPanelCollapsed, setIsPanelCollapsed] = useState(false);
+  // No tables: hide the strip. Kept while loading (no flash) and while the panel is collapsed (its expand button lives in the strip).
+  const isStripHidden = totalTables === 0 && !loadingState && !isPanelCollapsed;
 
   return (
     <div className="tw-flex tw-h-[calc(100vh-48px)]">
@@ -77,8 +81,12 @@ const TooljetDatabasePage = ({ totalTables }) => {
         </div>
       </div>
       <div className="tw-min-w-0 tw-flex-1 database-page-content-wrap vh-100" style={{ '--tjdb-above-table': '48px' }}>
-        <TableTabStrip panelCollapsed={isPanelCollapsed} onExpandPanel={() => setIsPanelCollapsed(false)} />
-        {totalTables === 0 && !loadingState && <NoTablesState canEditSchema={canEditSchema} />}
+        {!isStripHidden && (
+          <TableTabStrip panelCollapsed={isPanelCollapsed} onExpandPanel={() => setIsPanelCollapsed(false)} />
+        )}
+        {totalTables === 0 && !loadingState && (
+          <NoTablesState canEditSchema={canEditSchema} isStripHidden={isStripHidden} />
+        )}
         {totalTables === 0 && loadingState && (
           <div className={CENTERED_BELOW_STRIP} data-cy="tables-loading">
             <Spinner size="large" />
