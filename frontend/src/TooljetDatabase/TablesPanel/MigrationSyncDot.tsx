@@ -12,19 +12,19 @@ const STATES: Record<
 > = {
   pending_in_development: {
     tone: 'warning',
-    title: 'Pending in dev',
+    title: 'Pending in staging',
     body: 'Changes in Development are not yet applied to Staging or Production.',
     dataCy: 'sync-dot-warning',
   },
   pending_in_staging: {
     tone: 'warning',
-    title: 'Pending in staging',
+    title: 'Pending in production',
     body: 'Changes in Development and Staging are not yet applied to Production.',
     dataCy: 'sync-dot-warning',
   },
 };
 
-// The dot right after a table name (Figma list item), with the tooltip that says what it means: the
+// The dot that takes the place of a table's icon (Figma list item), with the tooltip that says what it means: the
 // colour alone never carries it. A fully migrated table (or one with a single environment) shows nothing.
 export function MigrationSyncDot({ sync }: { sync: MigrationSync | undefined }) {
   if (!sync) return null;

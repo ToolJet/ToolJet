@@ -111,10 +111,14 @@ export function TableRow({ table, onSelect, onAction, canEditTjdb, canEditSchema
           'focus-visible:tw-outline-none focus-visible:tw-ring-2 focus-visible:tw-ring-interactive-focus-outline'
         )}
       >
-        <Table2 aria-hidden className="tw-size-4 tw-shrink-0 tw-text-icon-default" />
+        {/* A pending table shows its sync dot where the table icon would be, so the status sits next to the name and never moves. */}
+        {table.migration_sync ? (
+          <MigrationSyncDot sync={table.migration_sync} />
+        ) : (
+          <Table2 aria-hidden className="tw-size-4 tw-shrink-0 tw-text-icon-default" />
+        )}
         <TruncatingText text={table.table_name} data-cy={`${slug}-table-name`} />
       </button>
-      <MigrationSyncDot sync={table.migration_sync} />
       <DropdownMenu
         side="bottom"
         align="start"
