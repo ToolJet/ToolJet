@@ -656,6 +656,7 @@ const useAppData = (
               prompt: _prompt,
               taggedResources: _taggedResources,
               attachments: _attachments,
+              allowDesignModelUpgrade: _allowDesignModelUpgrade,
               kickoffAttempted: _kickoffAttempted,
               ...restUsrState
             } = window.history.state?.usr || {};
@@ -676,19 +677,36 @@ const useAppData = (
               '',
               window.location.href
             );
-            sendMessage(
-              state.prompt,
-              {},
-              {
-                ...(hasTaggedResources ? { taggedResources } : {}),
-                // The version store still holds the previously opened app's version at this point.
-                ...(appData.editing_version?.id ? { versionId: appData.editing_version.id } : {}),
-                attachments: state.attachments,
-                restoreDraftOnFailure: true,
-                onAccepted: clearKickoffDraft,
-              },
-              moduleId
-            );
+            const submitKickoff = (decision = {}) =>
+              sendMessage(
+                state.prompt,
+                {},
+                {
+                  ...(hasTaggedResources ? { taggedResources } : {}),
+                  // The version store still holds the previously opened app's version at this point.
+                  ...(appData.editing_version?.id ? { versionId: appData.editing_version.id } : {}),
+                  attachments: state.attachments,
+                  ...decision,
+                  restoreDraftOnFailure: true,
+                  onAccepted: clearKickoffDraft,
+                },
+                moduleId
+              );
+            if (state.attachments?.length) {
+              // Only the editor can ask for a model change, using this conversation's preference.
+              useStore.setState((draft) => {
+                draft.ai.currentConversation = 'generate';
+                draft.ai.attachmentKickoff = {
+                  conversationId: conversation.id,
+                  content: state.prompt,
+                  attachments: state.attachments,
+                  taggedResources,
+                  submit: submitKickoff,
+                };
+              });
+            } else {
+              submitKickoff();
+            }
           }
         }
 
