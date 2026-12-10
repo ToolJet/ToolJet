@@ -1,5 +1,6 @@
 import { decode, decodeFrames } from '@jimp/pngjs';
 import { normalizeAvatar } from '@modules/profile/avatar-normalizer';
+import { animatedPngWorker } from '@modules/profile/animated-png-worker';
 import { createRequire } from 'node:module';
 
 const sharp: typeof import('sharp').default = createRequire(__filename)('sharp');
@@ -7,6 +8,8 @@ const sharp: typeof import('sharp').default = createRequire(__filename)('sharp')
 const redImage = { create: { width: 2, height: 2, channels: 4 as const, background: '#ff000080' } };
 
 describe('normalizeAvatar', () => {
+  afterAll(() => animatedPngWorker.onModuleDestroy());
+
   it.each(['jpeg', 'png', 'gif', 'webp'] as const)('encodes %s under a generated name', async (format) => {
     const input = await sharp(redImage).toFormat(format).toBuffer();
     const result = await normalizeAvatar(input, `profile.photo.${format.toUpperCase()}`);
@@ -68,7 +71,12 @@ describe('normalizeAvatar', () => {
       'base64'
     );
     const marker = Buffer.from('inert APNG trailing marker');
-    const result = await normalizeAvatar(Buffer.concat([png, marker]), 'portrait.png');
+    const first = normalizeAvatar(Buffer.concat([png, marker]), 'portrait.png');
+    await expect(normalizeAvatar(png, 'portrait.png')).rejects.toMatchObject({
+      status: 503,
+      code: 'AVATAR_PROCESSING_UNAVAILABLE',
+    });
+    const result = await first;
 
     expect(decodeFrames(result.data)).toMatchObject({ plays: 3, frames: decodeFrames(png).frames });
     expect(result.data.includes(marker)).toBe(false);

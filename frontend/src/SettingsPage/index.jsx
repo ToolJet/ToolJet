@@ -11,6 +11,18 @@ import { authenticationService } from '@/_services/authentication.service';
 import { TwoFactorAuthCard } from './TwoFactorAuthCard';
 import ProfileNotificationsCard from '@/modules/AiBuilder/components/ProfileNotificationsCard';
 
+const avatarUploadMessages = new Map([
+  ['AVATAR_INVALID_IMAGE', 'Choose a valid JPEG, PNG, GIF, or WebP image'],
+  ['AVATAR_FORMAT_MISMATCH', 'Choose a file whose extension matches its image format'],
+  ['AVATAR_IMAGE_LIMITS', 'Use a smaller image or a shorter animation'],
+  ['AVATAR_PROCESSING_UNAVAILABLE', 'Avatar processing is busy. Try again shortly.'],
+]);
+
+function avatarUploadErrorMessage(error) {
+  if (error?.statusCode === 413) return 'Choose an avatar under 2 MB';
+  return avatarUploadMessages.get(error?.data?.code) ?? 'Could not update your avatar. Try again.';
+}
+
 function SettingsPage(props) {
   const currentSession = authenticationService.currentSessionValue;
   const email = currentSession?.current_user.email;
@@ -58,28 +70,38 @@ function SettingsPage(props) {
       const updatedUser = await userService.updateCurrentUser(firstName, lastName);
       setFullName(joinNames(updatedUser?.first_name, updatedUser?.last_name));
       let avatar;
+      let avatarErrorMessage;
       if (selectedFile) {
-        const formData = new FormData();
-        formData.append('file', selectedFile);
-        avatar = await userService.updateAvatar(formData);
+        try {
+          const formData = new FormData();
+          formData.append('file', selectedFile);
+          avatar = await userService.updateAvatar(formData);
+        } catch (error) {
+          avatarErrorMessage = avatarUploadErrorMessage(error);
+        }
       }
 
-      toast.success('Details updated!', {
-        duration: 3000,
-      });
-      setUpdateInProgress(false);
-      authenticationService.updateCurrentSession({
-        ...authenticationService.currentSessionValue,
-        current_user: {
-          ...authenticationService.currentSessionValue.current_user,
-          first_name: firstName,
-          last_name: lastName,
-          ...(avatar && { avatar_id: avatar.id }),
-        },
-        isUserUpdated: true,
-      });
-    } catch (error) {
+      const activeSession = authenticationService.currentSessionValue;
+      if (activeSession?.current_user && activeSession.current_user.id === currentSession.current_user.id) {
+        authenticationService.updateCurrentSession({
+          ...activeSession,
+          current_user: {
+            ...activeSession.current_user,
+            first_name: updatedUser.first_name,
+            last_name: updatedUser.last_name,
+            ...(avatar && { avatar_id: avatar.id }),
+          },
+          isUserUpdated: true,
+        });
+      }
+      if (avatarErrorMessage) {
+        toast.error(avatarErrorMessage);
+      } else {
+        toast.success('Details updated!', { duration: 3000 });
+      }
+    } catch {
       toast.error('Something went wrong');
+    } finally {
       setUpdateInProgress(false);
     }
   };

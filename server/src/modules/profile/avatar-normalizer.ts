@@ -1,4 +1,3 @@
-import { BadRequestException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { extname } from 'node:path';
@@ -10,7 +9,9 @@ import {
   MAX_AVATAR_TOTAL_PIXELS,
   MAX_NORMALIZED_AVATAR_SIZE,
 } from './constants';
-import { normalizeAnimatedPng } from './animated-png';
+import { animatedPngWorker } from './animated-png-worker';
+import { AvatarUploadError } from './avatar-upload-error';
+import { isAnimatedPng } from './png-chunks';
 
 // The server's CommonJS resolver loads Sharp's callable export, while TypeScript sees its ESM declarations.
 const sharp: typeof import('sharp').default = createRequire(__filename)('sharp');
@@ -18,7 +19,7 @@ const sharp: typeof import('sharp').default = createRequire(__filename)('sharp')
 export async function normalizeAvatar(data: Buffer, originalName: string): Promise<{ data: Buffer; filename: string }> {
   const imageType = detectAvatarImageType(data);
   if (!imageType || data.length > MAX_AVATAR_FILE_SIZE) {
-    throw new BadRequestException('Upload a JPEG, PNG, GIF, or WebP image up to 2 MB');
+    throw new AvatarUploadError('AVATAR_INVALID_IMAGE');
   }
 
   const extension = extname(originalName || '')
@@ -29,13 +30,13 @@ export async function normalizeAvatar(data: Buffer, originalName: string): Promi
     extension !== imageType.format &&
     !(extension === 'apng' && imageType.format === 'png')
   ) {
-    throw new BadRequestException('The filename extension must match the image format');
+    throw new AvatarUploadError('AVATAR_FORMAT_MISMATCH');
   }
 
   let normalized: Buffer;
   try {
     // Sharp only reads the default image from APNGs.
-    if (imageType.format === 'png') normalized = normalizeAnimatedPng(data);
+    if (imageType.format === 'png' && isAnimatedPng(data)) normalized = await animatedPngWorker.normalize(data);
 
     if (!normalized) {
       const image = sharp(data, { animated: true, failOn: 'warning', limitInputPixels: MAX_AVATAR_TOTAL_PIXELS });
@@ -50,20 +51,20 @@ export async function normalizeAvatar(data: Buffer, originalName: string): Promi
         frames > MAX_AVATAR_FRAMES ||
         pixelsPerFrame * frames > MAX_AVATAR_TOTAL_PIXELS
       ) {
-        throw new BadRequestException('Image exceeds the avatar dimensions or animation limits');
+        throw new AvatarUploadError('AVATAR_IMAGE_LIMITS');
       }
 
-      if (extension === 'apng') throw new BadRequestException('The filename extension must match the image format');
+      if (extension === 'apng') throw new AvatarUploadError('AVATAR_FORMAT_MISMATCH');
       if (frames === 1) image.autoOrient();
       normalized = await image.toFormat(imageType.format).toBuffer();
     }
   } catch (error) {
-    if (error instanceof BadRequestException) throw error;
-    throw new BadRequestException('The avatar could not be decoded as a supported image');
+    if (error instanceof AvatarUploadError) throw error;
+    throw new AvatarUploadError('AVATAR_INVALID_IMAGE');
   }
 
   if (normalized.length > MAX_NORMALIZED_AVATAR_SIZE) {
-    throw new BadRequestException('The processed avatar exceeds 8 MB');
+    throw new AvatarUploadError('AVATAR_IMAGE_LIMITS');
   }
 
   return { data: normalized, filename: `${randomUUID()}.${imageType.extension}` };

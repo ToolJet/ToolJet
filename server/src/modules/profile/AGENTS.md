@@ -9,6 +9,7 @@ The profile module manages the signed-in user's details, preferences, avatar, an
 | `controller.ts` | Authenticated profile and avatar endpoints |
 | `avatar-normalizer.ts` | Processes profile avatar images before storage |
 | `animated-png.ts` | Preserves APNG frames, delays and loop count when re-encoding |
+| `animated-png-worker.ts` | Owns the profile image worker and its lifecycle |
 | `service.ts` | Normalizes before the avatar replacement transaction and records the audit context |
 | `util.service.ts` | Updates the avatar reference and removes the old file in the same transaction |
 

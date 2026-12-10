@@ -1,5 +1,6 @@
 import {
   Body,
+  ClassSerializerInterceptor,
   Controller,
   Patch,
   UseGuards,
@@ -10,14 +11,16 @@ import {
   Get,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { plainToInstance } from 'class-transformer';
 import { JwtAuthGuard } from '@modules/session/guards/jwt-auth.guard';
 import { User, UserEntity } from '@modules/app/decorators/user.decorator';
 import { ChangePasswordDto } from '@modules/users/dto';
 import { ProfileService } from '@modules/profile/service';
-import { ProfilePreferencesDto, ProfileUpdateDto } from './dto';
+import { ProfileAvatarResponseDto, ProfilePreferencesDto, ProfileUpdateDto } from './dto';
 import { IProfileController } from './interfaces/IController';
 import { FEATURE_KEY, MAX_AVATAR_FILE_SIZE } from './constants';
 import { ImageMagicBytesValidator } from './image-magic-bytes.validator';
+import { AvatarUploadError } from './avatar-upload-error';
 import { PasswordRevalidateGuard } from './guards/password-revalidate.guard';
 import { InitModule } from '@modules/app/decorators/init-module';
 import { MODULES } from '@modules/app/constants/modules';
@@ -58,17 +61,19 @@ export class ProfileController implements IProfileController {
 
   @InitFeature(FEATURE_KEY.UPDATE_AVATAR)
   @Patch('avatar')
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_AVATAR_FILE_SIZE } }))
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_AVATAR_FILE_SIZE } }), ClassSerializerInterceptor)
   async addAvatar(
     @User() user: UserEntity,
     @UploadedFile(
       new ParseFilePipe({
         validators: [new MaxFileSizeValidator({ maxSize: MAX_AVATAR_FILE_SIZE }), new ImageMagicBytesValidator()],
+        exceptionFactory: () => new AvatarUploadError('AVATAR_INVALID_IMAGE'),
       })
     )
-    file: any
-  ) {
-    return this.profileService.addAvatar(user.id, file?.buffer, file?.originalname);
+    file: { buffer: Buffer; originalname: string }
+  ): Promise<ProfileAvatarResponseDto> {
+    const { id, filename } = await this.profileService.addAvatar(user.id, file.buffer, file.originalname);
+    return plainToInstance(ProfileAvatarResponseDto, { id, filename });
   }
 
   @InitFeature(FEATURE_KEY.UPDATE_PASSWORD)

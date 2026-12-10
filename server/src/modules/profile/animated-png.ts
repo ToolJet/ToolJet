@@ -1,4 +1,3 @@
-import { BadRequestException } from '@nestjs/common';
 import { ColorType, decode, decodeFrames, encode, readHeader } from '@jimp/pngjs';
 import { crc32 } from 'node:zlib';
 import {
@@ -8,27 +7,13 @@ import {
   MAX_NORMALIZED_AVATAR_SIZE,
 } from './constants';
 
-const PNG_SIGNATURE_SIZE = 8;
-const CHUNK_OVERHEAD = 12;
+import { AvatarUploadError } from './avatar-upload-error';
+import { pngChunks, PNG_CHUNK_OVERHEAD, PNG_SIGNATURE_SIZE } from './png-chunks';
+
 const PIXEL_CHUNKS = new Set(['IHDR', 'PLTE', 'tRNS', 'acTL', 'fcTL', 'IDAT', 'fdAT', 'IEND']);
 
-function* pngChunks(png: Buffer): Generator<{ type: string; data: Buffer; bytes: Buffer }> {
-  for (let offset = PNG_SIGNATURE_SIZE; offset + CHUNK_OVERHEAD <= png.length; ) {
-    const length = png.readUInt32BE(offset);
-    const end = offset + length + CHUNK_OVERHEAD;
-    if (end > png.length) break;
-
-    const type = png.toString('ascii', offset + 4, offset + 8);
-    yield { type, data: png.subarray(offset + 8, end - 4), bytes: png.subarray(offset, end) };
-    if (type === 'IEND') return;
-    offset = end;
-  }
-
-  throw new BadRequestException('The avatar contains an incomplete PNG');
-}
-
 function makeChunk(type: string, data: Buffer): Buffer {
-  const chunk = Buffer.alloc(data.length + CHUNK_OVERHEAD);
+  const chunk = Buffer.alloc(data.length + PNG_CHUNK_OVERHEAD);
   chunk.writeUInt32BE(data.length);
   chunk.write(type, 4, 'ascii');
   data.copy(chunk, 8);
@@ -46,7 +31,7 @@ export function normalizeAnimatedPng(png: Buffer): Buffer | undefined {
     if (chunk.type === 'acTL') animation = chunk.data;
     if (chunk.type === 'fcTL') {
       if (chunk.data.length !== 26 || frameTimings.length >= MAX_AVATAR_FRAMES) {
-        throw new BadRequestException('Invalid PNG animation frame or frame limit exceeded');
+        throw new AvatarUploadError('AVATAR_IMAGE_LIMITS');
       }
       frameTimings.push(chunk.data.subarray(20, 24));
     }
@@ -65,21 +50,21 @@ export function normalizeAnimatedPng(png: Buffer): Buffer | undefined {
     pixelsPerFrame > MAX_AVATAR_FRAME_PIXELS ||
     pixelsPerFrame * (frameCount + Number(hasSeparateDefaultImage)) > MAX_AVATAR_TOTAL_PIXELS
   ) {
-    throw new BadRequestException('Invalid PNG animation or avatar pixel limit exceeded');
+    throw new AvatarUploadError('AVATAR_IMAGE_LIMITS');
   }
 
   // Decode only the chunks needed for pixels and animation. The decoder need not inflate metadata.
   const pixelData = Buffer.concat(pixelChunks);
   const { frames, plays } = decodeFrames(pixelData, { maxFrames: frameCount });
   if (frames.length !== frameCount || plays === undefined) {
-    throw new BadRequestException('The avatar contains an incomplete PNG animation');
+    throw new AvatarUploadError('AVATAR_INVALID_IMAGE');
   }
 
   const output = [png.subarray(0, PNG_SIGNATURE_SIZE)];
   let size = PNG_SIGNATURE_SIZE;
   const append = (chunk: Buffer) => {
     size += chunk.length;
-    if (size > MAX_NORMALIZED_AVATAR_SIZE) throw new BadRequestException('The processed avatar exceeds 8 MB');
+    if (size > MAX_NORMALIZED_AVATAR_SIZE) throw new AvatarUploadError('AVATAR_IMAGE_LIMITS');
     output.push(chunk);
   };
 

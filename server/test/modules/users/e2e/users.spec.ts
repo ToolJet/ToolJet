@@ -115,14 +115,24 @@ describe('UsersController', () => {
       expect(response.statusCode).toBe(200);
       const stored = await findEntityOrFail(File, { id: response.body.id });
       expect(stored.filename).toMatch(/^[a-f0-9-]{36}\.png$/);
+      expect(response.body).toEqual({ id: stored.id, filename: stored.filename });
       expect((stored.data as Buffer).includes(marker)).toBe(false);
+
+      await request(app.getHttpServer())
+        .get(`/api/files/${stored.id}`)
+        .set('tj-workspace-id', user.defaultOrganizationId)
+        .set('Cookie', loggedUser.tokenCookie)
+        .expect('Content-Type', 'image/png')
+        .expect('X-Content-Type-Options', 'nosniff')
+        .expect(200);
 
       await request(app.getHttpServer())
         .patch('/api/profile/avatar')
         .set('tj-workspace-id', user.defaultOrganizationId)
         .set('Cookie', loggedUser.tokenCookie)
         .attach('file', upload, 'portrait.jpg')
-        .expect(400);
+        .expect(400)
+        .expect(({ body }) => expect(body).toMatchObject({ code: 'AVATAR_FORMAT_MISMATCH' }));
 
       const updatedUser = await findEntityOrFail(User, { id: user.id });
       expect(updatedUser.avatarId).toBe(stored.id);
