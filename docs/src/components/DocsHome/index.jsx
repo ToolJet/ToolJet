@@ -587,7 +587,7 @@ function Hero() {
                     <div className="tj-window">
                         <div className="tj-window__bar" aria-hidden="true">
                             <i /><i /><i />
-                            <span>app.tooljet.com · Northwind Dispatch</span>
+                            <span>app.tooljet.ai · Northwind Dispatch</span>
                         </div>
                         <img
                             src={product}

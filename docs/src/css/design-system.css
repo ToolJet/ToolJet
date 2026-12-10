@@ -142,8 +142,11 @@ input:focus-visible,
   border-bottom: 1px solid var(--tj-hairline);
   transition: background-color var(--tj-dur-base) var(--tj-ease-out);
 }
-/* The mobile menu panel needs a solid surface behind it. */
-.navbar-sidebar--show .navbar,
+/* A backdrop-filter turns the navbar into the containing block for its
+   fixed children, which would squeeze the mobile menu panel into the
+   navbar's 60px. Docusaurus puts navbar-sidebar--show on the navbar
+   itself while the menu is open, so drop the filter there. */
+.navbar.navbar-sidebar--show,
 .navbar-sidebar {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -261,6 +264,14 @@ input:focus-visible,
 [data-theme='dark'] .menu__link--active:not(.menu__link--sublist),
 [data-theme='dark'] .category-as-header .menu__link--active:not(.menu__link--sublist) {
   color: #b9c6ff;
+}
+/* Section headings link to the same page as their first item (Home,
+   Overview), so Docusaurus marks the heading row active too. Keep the
+   highlight on the item only. */
+.category-as-header > .menu__list-item-collapsible--active,
+.category-as-header > .menu__list-item-collapsible--active:hover,
+.category-as-header > .menu__list-item-collapsible > .menu__link--active {
+  background-color: transparent !important;
 }
 .menu__caret,
 .menu__link--sublist-caret {
