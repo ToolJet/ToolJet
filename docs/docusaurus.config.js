@@ -92,13 +92,6 @@ module.exports = {
           'aria-label': 'Visit ToolJet Website',
         },
         {
-          href: 'https://www.tooljet.com/login',
-          position: 'right',
-          label: 'Sign in',
-          className: 'navbar-signin',
-          'aria-label': 'Signin to ToolJet',
-        },
-        {
           href: 'https://www.tooljet.com/create-account',
           position: 'right',
           label: 'Try for free',
