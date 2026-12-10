@@ -170,6 +170,20 @@ export default function AppsDashboard({ appType }: IAppsDashboardProps) {
 
         {hasItems ? (
           <ViewTabs appType={appType} />
+        ) : appType === 'workflow' ? (
+          <ViewTabs
+            appType={appType}
+            emptyState={
+              <NoAppsExist {...content.emptyState} {...endUserCopy?.emptyState}>
+                {hasCreatePermission && (
+                  <>
+                    <AddNewAppButton appType={appType} />
+                    <BuildWithAIButton appType={appType} data-cy="no-apps-build-with-ai" />
+                  </>
+                )}
+              </NoAppsExist>
+            }
+          />
         ) : (
           <>
             <Separator className="tw-mx-[4.375rem] tw-w-auto" />

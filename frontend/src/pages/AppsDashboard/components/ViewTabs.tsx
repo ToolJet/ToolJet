@@ -81,7 +81,7 @@ const EditionWorkflowsTabs = pickEditionSpecificComponent({
   cloudSameAsEE: true,
 });
 
-export default function ViewTabs({ appType }: { appType: TAppType }) {
-  if (appType === 'workflow') return <EditionWorkflowsTabs />;
+export default function ViewTabs({ appType, emptyState }: { appType: TAppType; emptyState?: React.ReactNode }) {
+  if (appType === 'workflow') return <EditionWorkflowsTabs emptyState={emptyState} />;
   return <ListAndGridTabs appType={appType} />;
 }
