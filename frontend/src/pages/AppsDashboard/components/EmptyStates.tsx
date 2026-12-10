@@ -1,7 +1,16 @@
 import React from 'react';
 
 import EmptyState from '@/pages/components/EmptyState';
+import { authenticationService } from '@/_services/authentication.service';
 import NoResultFoundIllustration from '../illustrations/NoResultsFound';
+import {
+  hasCreatePermissionForAppType,
+  isEndUser,
+  staticContentMappingByAppType,
+  type TAppType,
+} from '../helper';
+import AddNewAppButton from './AddNewAppButton';
+import BuildWithAIButton from './BuildWithAIButton';
 
 interface NoAppsExistProps {
   icon: React.ReactNode;
@@ -22,6 +31,21 @@ export function NoAppsExist({ icon, title, description, children }: NoAppsExistP
     >
       {children}
     </EmptyState>
+  );
+}
+
+export function DashboardEmptyState({ appType }: { appType: TAppType }) {
+  const content = staticContentMappingByAppType[appType];
+  const endUserCopy = isEndUser(authenticationService.currentSessionValue?.role) ? content.endUser : undefined;
+  return (
+    <NoAppsExist {...content.emptyState} {...endUserCopy?.emptyState}>
+      {hasCreatePermissionForAppType(appType) && (
+        <>
+          <AddNewAppButton appType={appType} />
+          <BuildWithAIButton appType={appType} data-cy="no-apps-build-with-ai" />
+        </>
+      )}
+    </NoAppsExist>
   );
 }
 
