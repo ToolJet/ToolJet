@@ -43,6 +43,7 @@ jest.mock('@/components/ui/Rocket/Combobox/Combobox', () => ({
   ComboboxContent: () => null,
   ComboboxList: () => null,
   ComboboxItem: () => null,
+  ComboboxEmpty: () => null,
 }));
 
 const ROW_IDS = ['data_source:d-1', 'data_source:d-2'];

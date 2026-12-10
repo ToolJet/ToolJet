@@ -36,6 +36,8 @@ type TStaticContentMappingByAppType = {
       title: string;
       description: string;
     };
+    /** Copy for end users, who see only what is shared with them. */
+    endUser?: { description: string; emptyState: { title: string; description: string } };
   };
 };
 
@@ -47,6 +49,10 @@ export const staticContentMappingByAppType: TStaticContentMappingByAppType = {
       icon: <LayoutTemplate size={20} />,
       title: 'Build your first app',
       description: 'Start from a blank canvas or describe what you\nneed, and let ToolJet build it for you.',
+    },
+    endUser: {
+      description: 'Apps shared with you in this workspace',
+      emptyState: { title: 'No apps yet', description: 'Apps your team shares with you will show up here' },
     },
   },
   module: {
@@ -65,6 +71,13 @@ export const staticContentMappingByAppType: TStaticContentMappingByAppType = {
       icon: <Workflow size={20} />,
       title: 'Create your first workflow',
       description: 'Automate tasks and connect your tools.\nStart from scratch or build with AI.',
+    },
+    endUser: {
+      description: 'Workflows shared with you in this workspace',
+      emptyState: {
+        title: 'No workflows yet',
+        description: 'Workflows your team shares with you will show up here',
+      },
     },
   },
 } as const;

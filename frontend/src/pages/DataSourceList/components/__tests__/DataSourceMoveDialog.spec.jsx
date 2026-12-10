@@ -32,6 +32,7 @@ jest.mock('@/components/ui/Rocket/Combobox/Combobox', () => ({
   ComboboxContent: () => null,
   ComboboxList: () => null,
   ComboboxItem: () => null,
+  ComboboxEmpty: () => null,
 }));
 jest.mock('react-hot-toast', () => ({ toast: { success: jest.fn(), error: jest.fn() } }));
 
