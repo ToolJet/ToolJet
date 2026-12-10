@@ -32,6 +32,7 @@ Then check, before scanning:
 4. **The app in ToolJet:** creating it is an outward action, so ask once: "Create the app '<name>' in ToolJet now?" `check`, `dev` and the query steps need it.
    - If the app already exists, take its id and use `tooljet app clone <appId> <target>` in phase 3 instead of `init`.
 5. **Scanner:** if `tooljet app vet` says the security scanner isn't installed, carry on and mark dependencies "unvetted" in the report.
+6. **ToolJet MCP server:** check whether its tools are available (`list_datasources`, `add_query`, `create_tables`, `run_query`). The CLI creates the app and its code, but never data sources, queries or ToolJet Database tables. Say in the report who will create them: you through the MCP server, or the user in ToolJet's query editor and Database page from a list you give them.
 
 ## Phase 2: Scan (read-only) and report
 
@@ -73,7 +74,12 @@ Present the report in chat using [report-template.md](report-template.md), then 
 - **For each data call group:** keep the backend and call it through a REST API/GraphQL query (default), or move it to a ToolJet query against a database.
 - **For each external host the browser loads directly:** an admin allowlists it, or the feature is dropped. Hosts called only through queries aren't listed.
 - **Look:** keep the app's own styles (default), or adopt the ToolJet theme tokens.
-- **Identity**, when the backend is per-user: a data source sends one credential, so every ToolJet user acts as that one backend user. What the backend records about who did something becomes that user, and its role checks pass for everyone. List the queries that only some users should run (delete, user and role changes). The user decides: accept this and restrict those queries in ToolJet; pass the ToolJet user to the backend as a query parameter the backend trusts; or drop those features.
+- **Identity**, when the backend is per-user: a data source sends one credential, so every ToolJet user acts as that one backend user. What the backend records about who did something becomes that user, and its role checks pass for everyone. List three things for the user:
+  - **Writes** that only some users should run (delete, user and role changes);
+  - **Data** each role may see. A query's whole result reaches the browser of everyone who runs it, and hiding a screen doesn't hide data already loaded. Don't load every table for every user;
+  - **Rules** the server enforced, which become browser-only: allowed status changes, computed totals and prices, ownership checks.
+
+  The user decides: accept this and restrict those queries in ToolJet; pass the ToolJet user to the backend as a query parameter the backend trusts; or drop those features.
 - **Blockers:** downgrade, rewrite or drop each one.
 
 Stop here if anything is ⛔ and unresolved.
@@ -95,6 +101,7 @@ Stop here if anything is ⛔ and unresolved.
 4. **Routing:**
    - Change `react-router-dom` imports to `react-router` (v7, the same API). Rewrite other routers to react-router.
    - **Every `<Route path>` must be the absolute path listed in `app.json`** (`/recipes/:id`, not `:id`). Layout routes without a `path` are fine. Remove catch-all `path="*"` routes: ToolJet sends unknown routes to the first allowed one.
+   - Query strings work: ToolJet ignores `?…` when it matches a route, so keep `useSearchParams` and URL-synced filters as they are.
    - List every route in `app.json` `routes`: lowercase `id`, absolute `path`, `title`. Next.js-style `pages/` routes become explicit `<Route>`s.
 5. **Dependencies:**
    - Merge the app's runtime dependencies into `frontend/package.json`. Keep `react`/`react-dom` at `^18.2.0`.
@@ -122,7 +129,21 @@ Stop here if anything is ⛔ and unresolved.
     - **Data sources:** ask the user to create them with their credentials, or confirm existing ones. If the user asks you to create one: set its base URL and auth (for example a bearer token) **for every environment** (development, staging, production), not only the default. A token stored there must outlive a session: ask for a service credential, not a login token that expires.
     - **Queries:** create one query per approved call group, using the ToolJet MCP server when connected (`list_datasources`, `add_query`), otherwise by listing the exact queries for the user to create in the query editor. A REST API query needs its `operation` (the HTTP method) in its options.
     - Every query input uses `{{parameters.<name>}}` and is declared as a parameter on the query. `tooljet app pull` only types declared parameters.
-    - Run one read query with the MCP server (`run_query`) before rewriting code. That shows a missing credential or a wrong response shape early.
+    - **ToolJet Database**, when the approved plan moves the backend into ToolJet (server code, an ORM, a database the app owns):
+      - one table per model the app still needs, with the same columns and types;
+      - seed a small sample (a few rows per table) and ask before seeding more, since every row passes through the conversation;
+      - each query is `kind: tooljetdb` with `options.operation` and `options.table_id`, and the operation's own options under its name:
+
+        | `operation` | Options under its name |
+        |---|---|
+        | `list_rows` | `where_filters`, `order_filters`, `limit`, `offset` |
+        | `create_row` | one entry per column: `{ "<key>": { "column": "<name>", "value": "{{parameters.x}}" } }` |
+        | `update_rows` | `where_filters`, and `columns` in the same shape as `create_row` |
+        | `delete_rows` | `where_filters`, `limit` (it deletes **1 row** unless you set it) |
+
+        A `where_filters` entry is `{ "column", "operator" (`eq`, `neq`, `gt`, `lt`, `ilike`, …), "value" }`; an `order_filters` entry is `{ "column", "order": "asc" | "desc" }`. Both are maps keyed by any id.
+      - tables are per environment: they are created in development. Tell the user to **promote** them to staging and production from ToolJet's Database page before promoting the app.
+    - **Run one read query with the MCP server (`run_query`) before rewriting code.** If it fails, stop and fix the cause, or ask the user to; don't continue on an assumption. `Cannot read properties of undefined (reading 'rawBody')` on a ToolJet Database query means ToolJet can't reach its database service (PostgREST): ask the user to start it.
     - Run `tooljet app pull`, read `frontend/src/tooljet.gen.ts`, and rewrite the calls:
       - reads: `const orders = useAppQuery('orders')` → `{ data, loading, error, run }`;
       - writes: `await updateOrder.run({ id, status })`, then `await orders.run()`;
