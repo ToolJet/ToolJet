@@ -50,7 +50,7 @@ Folders: `server/migrations/schema/`, `server/migrations/data/`, `server/migrati
 | `data` | Async runs | Leftover schema migrations (normally none), then all data migrations | One for the leftover schema, one for all data |
 | `cleanup` | Async, after a successful data run | Pending cleanup migrations | One short transaction per step (`withShortLock`) |
 
-**Short-lock steps** (`with-short-lock.ts`). A step that changes an existing table outside the schema phase goes through `withShortLock`: one transaction per step, `lock_timeout` 2000 ms (`SHORT_LOCK_TIMEOUT_MS`, below the server pool's 5000 ms, so readers queued behind it give up after it does), `statement_timeout` 0, up to 10 tries on a lock timeout. Inside a transaction the caller opened (a single-transaction run) it runs inline. `setNotNull` sets NOT NULL without a long scan under an exclusive lock: a `NOT VALID` check, `VALIDATE`, `SET NOT NULL`, then it drops the check. It needs PostgreSQL 12 or later.
+**Short-lock steps** (`with-short-lock.ts`). A step that changes an existing table outside the schema phase goes through `withShortLock`: one transaction per step, `lock_timeout` 2000 ms (`SHORT_LOCK_TIMEOUT_MS`, below the server pool's 5000 ms, so readers queued behind it give up after it does), `statement_timeout` 0, up to 10 tries on a lock timeout. Inside a transaction the caller opened (a single-transaction run) it runs inline. `setNotNull` sets NOT NULL without a long scan under an exclusive lock: a `NOT VALID` check, `VALIDATE`, `SET NOT NULL`, then it drops the check. It needs PostgreSQL 12 or later. `createIndexConcurrently` builds an index with `CREATE INDEX CONCURRENTLY` outside any transaction, so writers never wait however big the table is; it first drops an invalid index a failed build left behind. In a single-transaction run it builds the index plainly.
 
 **Enum values.** PostgreSQL does not allow using an enum value in the transaction that added it (`55P04`). `planEnumAdditions` (`run-all-migrations.ts`, scanner in `enum-value-additions.ts`) scans pending schema migrations for `ALTER TYPE ... ADD VALUE`:
 
@@ -277,6 +277,7 @@ The Gate column is for async mode.
 | Schema phase cannot lock a busy table | Rolled back, retried, then exits non-zero | Lifted | Old pods keep serving |
 | Async data phase fails | Data rolled back, schema stays | `failed`: writes refused | Until a boot reruns it with success |
 | A cleanup step fails or keeps timing out | That step rolled back; finished steps stay | Open | The step reruns on the next boot |
+| A pod boots with schema migrations while a cleanup builds an index `CONCURRENTLY` or validates a key on the same table | The schema step waits on the build, retries, and can fail; the pod restarts | Open | It succeeds once the build finishes; the cleanup checks for a migration run only between migrations |
 | Async runner killed | Rolled back | Dead run after 30s, then rerun | Up to ~40s |
 | Serving pod cannot reach the database | — | Lets requests through | The API is down anyway |
 
