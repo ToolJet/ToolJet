@@ -5,6 +5,7 @@
 **Verdict:** <Ready | Ready with decisions | Blocked> · **Bundle estimate:** <x> MB / 10 MB
 **Dependencies:** <vetted, n failing | unvetted (scanner not installed)> · **App in ToolJet:** <created / existing appId / not yet>
 **Code page:** handle `home`, so the app opens at `/home`
+**Queries and tables created by:** <me, through the ToolJet MCP server | you, in ToolJet's query editor and Database page, from the list below>
 
 | | Count | Summary |
 |---|---|---|
@@ -40,7 +41,7 @@
 ## Decisions needed
 1. <Keep backend behind REST API queries (default) or move to database queries?>
 2. <Keep the app's look (default) or adopt the ToolJet theme?>
-3. <Per-user backend: every ToolJet user will act as one API user (attribution, role checks). Restrict <queries> in ToolJet, pass the user as a parameter, or drop them?>
+3. <Per-user backend: every ToolJet user will act as one API user. Writes only some users may run: <queries>. Data each role may see: <tables/queries>. Rules that become browser-only: <rules>. Restrict in ToolJet, pass the user as a parameter, or drop them?>
 4. <Each blocker: downgrade / rewrite / drop?>
 
 Reply "approve" (with your decisions) to migrate into <target>.
