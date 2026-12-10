@@ -12,12 +12,12 @@ const DROPPED = ['disabled'];
 const V2_ONLY = { text: ['onSolid'] };
 
 // Built-in border radii and box shadows (the theme design). Locked: editable, never removed; the stable id survives a
-// rename. Themes add their own after them. Shadow ids are numeric on purpose (the design's names, and the id is in
-// --cc-box-shadow-<id>, tj-shadow-<id> and saved widgets): bindings read them as globals.theme.shadows['300']. Shadow colour: the box shadow widgets already default to (black at 25%).
+// rename. Themes add their own after them. Every id is read after a dot ({{globals.theme.shadows.b300}}), and is in
+// --cc-box-shadow-<id>, tj-shadow-<id> and saved widgets, so the shadows are b100..b500 (the design's 100..500), named as their ids. Shadow colour: the box shadow widgets already default to (black at 25%).
 const SHADOW_COLOR = '#00000040';
 const shadow = (id, y, blur) => ({
   id,
-  name: id === 'none' ? 'None' : id,
+  name: id,
   x: 0,
   y,
   blur,
@@ -26,18 +26,18 @@ const shadow = (id, y, blur) => ({
   locked: true,
 });
 export const DEFAULT_BORDER_RADII = [
-  { id: 'none', name: 'None', value: 0, locked: true },
+  { id: 'none', name: 'none', value: 0, locked: true },
   { id: 'small', name: 'Small', value: 2, locked: true },
   { id: 'medium', name: 'Medium', value: 4, locked: true },
   { id: 'large', name: 'Large', value: 6, locked: true },
 ];
 export const DEFAULT_SHADOWS = [
   shadow('none', 0, 0),
-  shadow('100', 1, 1),
-  shadow('200', 2, 4),
-  shadow('300', 4, 8),
-  shadow('400', 8, 16),
-  shadow('500', 16, 24),
+  shadow('b100', 1, 1),
+  shadow('b200', 2, 4),
+  shadow('b300', 4, 8),
+  shadow('b400', 8, 16),
+  shadow('b500', 16, 24),
 ];
 const LISTS = { borderRadius: DEFAULT_BORDER_RADII, shadows: DEFAULT_SHADOWS };
 const copy = (value) => JSON.parse(JSON.stringify(value));
@@ -147,6 +147,8 @@ const NOUNS = { borderRadius: 'border radius', shadows: 'box shadow' };
 const PLURALS = { borderRadius: 'border radii', shadows: 'box shadows' };
 // The most border radii (or shadows) a theme holds, its built-ins included.
 export const MAX_THEME_LIST_ITEMS = 100;
+/** Whether `name` can name an added border radius or shadow: its id too, so it must follow a dot in a binding. */
+export const isValidListName = (name) => typeof name === 'string' && /^[A-Za-z][A-Za-z0-9_]*$/.test(name);
 const nameKey = (name) =>
   String(name ?? '')
     .trim()
@@ -180,6 +182,13 @@ export const themeListError = (incoming, stored) => {
       // "Custom" is the style dropdown's own choice (the widget's own value), so an item with that id is never used.
       if (item?.id === 'custom' || name === 'custom')
         return `"Custom" is already a choice in the ${NOUNS[key]} dropdown: give the ${NOUNS[key]} another name`;
+      // An added item's name is its id, read after a dot: {{globals.theme.borderRadius.cardLarge}}. Built-ins keep
+      // their labels (Small, Large) beside ids that read the same way.
+      if (!builtIns.some((builtIn) => builtIn.id === item?.id)) {
+        if (!isValidListName(item?.name))
+          return `"${item?.name ?? ''}" cannot be a ${NOUNS[key]} name: use letters, digits and _, starting with a letter`;
+        if (item.id !== item.name) return `A ${NOUNS[key]}'s id must be its name: "${item.name}", not "${item.id}"`;
+      }
       const existing = before.find((old) => old.id === item?.id);
       if (existing && existing.name !== item.name)
         return `The name of the ${NOUNS[key]} "${existing.name}" cannot be changed`;

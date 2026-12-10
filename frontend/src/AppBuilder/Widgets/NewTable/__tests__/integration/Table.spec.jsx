@@ -53,12 +53,12 @@ describe('Table: theme border radius and box shadow', () => {
         borderRadius: binding('6'),
         borderRadiusStyle: binding('medium'),
         boxShadow: binding('0px 0px 0px 0px #00000040'),
-        boxShadowStyle: binding('300'),
+        boxShadowStyle: binding('b300'),
       },
     });
     await waitFor(() => expect(table()).toBeInTheDocument());
     expect(table().style.borderRadius).toBe('var(--cc-border-radius-medium, 6px)');
-    expect(table().style.boxShadow).toBe('var(--cc-box-shadow-300, 0px 0px 0px 0px #00000040)');
+    expect(table().style.boxShadow).toBe('var(--cc-box-shadow-b300, 0px 0px 0px 0px #00000040)');
 
     widget.setComponentProperty(ID, 'borderRadiusStyle', 'custom', 'styles');
     widget.setComponentProperty(ID, 'borderRadius', '10', 'styles');

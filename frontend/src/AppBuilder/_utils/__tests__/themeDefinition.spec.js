@@ -237,18 +237,19 @@ describe('border radius and box shadow lists', () => {
 
   it('has the designed built-in radii and shadows, all locked', () => {
     expect(DEFAULT_BORDER_RADII.map(({ id, name, value }) => [id, name, value])).toEqual([
-      ['none', 'None', 0],
+      ['none', 'none', 0],
       ['small', 'Small', 2],
       ['medium', 'Medium', 4],
       ['large', 'Large', 6],
     ]);
     expect(DEFAULT_SHADOWS.map(({ id, name, x, y, blur, spread }) => [id, name, x, y, blur, spread])).toEqual([
-      ['none', 'None', 0, 0, 0, 0],
-      ['100', '100', 0, 1, 1, 0],
-      ['200', '200', 0, 2, 4, 0],
-      ['300', '300', 0, 4, 8, 0],
-      ['400', '400', 0, 8, 16, 0],
-      ['500', '500', 0, 16, 24, 0],
+      ['none', 'none', 0, 0, 0, 0],
+      // Named as their ids, read after a dot ({{globals.theme.shadows.b300}}): a bare number cannot be.
+      ['b100', 'b100', 0, 1, 1, 0],
+      ['b200', 'b200', 0, 2, 4, 0],
+      ['b300', 'b300', 0, 4, 8, 0],
+      ['b400', 'b400', 0, 8, 16, 0],
+      ['b500', 'b500', 0, 16, 24, 0],
     ]);
     // Each step is its own elevation (ToolJet's --elevation-100..500-box-shadow offsets and blurs).
     const looks = DEFAULT_SHADOWS.map(({ x, y, blur, spread }) => `${x} ${y} ${blur} ${spread}`);
@@ -321,16 +322,16 @@ describe('themeListError', () => {
     [
       'borderRadius',
       [
-        { id: 'x', name: 'One', value: 1 },
-        { id: 'x', name: 'Two', value: 2 },
+        { id: 'x', name: 'x', value: 1 },
+        { id: 'x', name: 'x', value: 2 },
       ],
     ],
     ['borderRadius', [{ id: 'large', name: 'Big', value: 9 }]],
     [
       'shadows',
       [
-        { id: 's', name: 'Glow', x: 0, y: 0, blur: 4, spread: 0 },
-        { id: 's', name: 'Halo', x: 0, y: 0, blur: 8, spread: 0 },
+        { id: 's', name: 's', x: 0, y: 0, blur: 4, spread: 0 },
+        { id: 's', name: 's', x: 0, y: 0, blur: 8, spread: 0 },
       ],
     ],
   ])('refuses two %s items with the same id, a built-in one included', (key, extra) => {
@@ -340,7 +341,7 @@ describe('themeListError', () => {
 
   // TH-09: the server puts missing built-ins back, so the limit counts the list as it will be saved.
   describe('list size', () => {
-    const custom = (n) => Array.from({ length: n }, (_, i) => ({ id: `c${i}`, name: `Custom ${i}`, value: i }));
+    const custom = (n) => Array.from({ length: n }, (_, i) => ({ id: `c${i}`, name: `c${i}`, value: i }));
     const withoutMediumAndLarge = DEFAULT_BORDER_RADII.filter((r) => !['medium', 'large'].includes(r.id));
 
     it('refuses a list that leaves out built-ins and would pass the limit once they are put back', () => {
@@ -358,16 +359,37 @@ describe('themeListError', () => {
       const shadows = Array.from({ length: MAX_THEME_LIST_ITEMS }, (_, i) => ({
         ...DEFAULT_SHADOWS[1],
         id: `s${i}`,
-        name: `Shadow ${i}`,
+        name: `s${i}`,
       }));
       expect(themeListError({ shadows })).toMatch(/at most 100 box shadows/);
     });
   });
 
-  it('accepts other new names', () => {
-    expect(
-      themeListError({ borderRadius: [...DEFAULT_BORDER_RADII, { id: 'cardLarge', name: 'Card large', value: 16 }] })
-    ).toBeUndefined();
+  // TH-13: an added item's name is its id, read after a dot: {{globals.theme.borderRadius.cardLarge}}. A name that
+  // is not a JavaScript name (shadows.100, shadows.b-100) makes the binding a syntax error.
+  it.each(['cardLarge', 'card_2', 'b600', 'Xl'])('accepts the name %s, with the same id', (name) => {
+    expect(themeListError({ borderRadius: [...DEFAULT_BORDER_RADII, { id: name, name, value: 16 }] })).toBeUndefined();
+  });
+
+  it.each(['Card large', '2xl', '100', 'b-100', '_card', 'card.large', 'карта', ''])(
+    'refuses the name %p, which cannot follow a dot',
+    (name) => {
+      expect(themeListError({ borderRadius: [...DEFAULT_BORDER_RADII, { id: name, name, value: 16 }] })).toMatch(
+        /letters, digits and _/
+      );
+    }
+  );
+
+  it.each([
+    ['borderRadius', { id: 'cardLarge', name: 'CardLarge', value: 16 }],
+    ['shadows', { ...DEFAULT_SHADOWS[1], id: 'glow', name: 'halo', locked: false }],
+  ])('refuses an added %s item whose id is not its name', (key, item) => {
+    const defaults = key === 'borderRadius' ? DEFAULT_BORDER_RADII : DEFAULT_SHADOWS;
+    expect(themeListError({ [key]: [...defaults, item] })).toMatch(/id must be its name/);
+  });
+
+  it('accepts the built-in items, whose names are labels (None, Small) and ids are not', () => {
+    expect(themeListError({ borderRadius: DEFAULT_BORDER_RADII, shadows: DEFAULT_SHADOWS })).toBeUndefined();
   });
 });
 

@@ -57,12 +57,12 @@ describe('Form: theme border radius and box shadow', () => {
         borderRadius: binding('6'),
         borderRadiusStyle: binding('medium'),
         boxShadow: binding('0px 0px 0px 0px #00000040'),
-        boxShadowStyle: binding('300'),
+        boxShadowStyle: binding('b300'),
       },
     });
     await waitFor(() => expect(themedRoot()).toBeInTheDocument());
     expect(themedRoot().style.borderRadius).toBe('var(--cc-border-radius-medium, 6px)');
-    expect(themedRoot().style.boxShadow).toBe('var(--cc-box-shadow-300, 0px 0px 0px 0px #00000040)');
+    expect(themedRoot().style.boxShadow).toBe('var(--cc-box-shadow-b300, 0px 0px 0px 0px #00000040)');
     // The rounded corners clip with overflow, not clip-path: a clip-path would cut the shadow off.
     expect(themedRoot().style.clipPath).toBe('');
     expect(themedRoot().style.overflow).toBe('hidden');

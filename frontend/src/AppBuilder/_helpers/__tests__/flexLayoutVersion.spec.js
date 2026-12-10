@@ -62,7 +62,7 @@ describe('FlexContainer layout version', () => {
       path.resolve(__dirname, '../../../../../server/src/modules/apps/util.service.ts'),
       'utf8'
     );
-    expect(server).toMatch(/import \{ dropNewContainerDefaults \} from '@tooljet\/widget-definitions'/);
+    expect(server).toMatch(/import \{[^}]*\bdropNewContainerDefaults\b[^}]*\} from '@tooljet\/widget-definitions'/);
     expect(server).toMatch(/properties: dropNewContainerDefaults\(/);
   });
 });

@@ -55,7 +55,7 @@ describe('Button inspector: theme border radius and box shadow', () => {
 
     await user.click(radius);
     expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
-      'None0px',
+      'none0px',
       'Small2px',
       'Medium4px',
       'Large6px',
@@ -75,9 +75,9 @@ describe('Button inspector: theme border radius and box shadow', () => {
   test('[Button-THEME-005] Box shadow lists the theme shadows', async () => {
     const { user } = field('boxShadow', { ...buttonMeta.definition.styles });
     const shadow = screen.getByRole('combobox', { name: 'Box shadow' });
-    expect(within(screen.getByRole('group', { name: 'Box shadow' })).getByText('None')).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Box shadow' })).getByText('none')).toBeInTheDocument();
     await user.click(shadow);
-    expect(screen.getByRole('option', { name: /^300/ })).toHaveTextContent('0 4px 8px 0');
+    expect(screen.getByRole('option', { name: /^b300/ })).toHaveTextContent('0 4px 8px 0');
   });
 
   test('[Button-THEME-005] the same dropdown on the ungrouped inspector path (renderElement)', () => {

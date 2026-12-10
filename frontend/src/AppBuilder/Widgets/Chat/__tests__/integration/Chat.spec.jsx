@@ -68,12 +68,12 @@ describe('Chat: theme border radius and box shadow', () => {
         borderRadius: binding('{{6}}'),
         borderRadiusStyle: binding('medium'),
         boxShadowContainer: binding('#ff0000'),
-        boxShadowContainerStyle: binding('300'),
+        boxShadowContainerStyle: binding('b300'),
       },
     });
     await waitFor(() => expect(box()).toBeTruthy());
     expect(css('borderRadius')).toBe('var(--cc-border-radius-medium, 6px)');
-    expect(css('boxShadow')).toBe(`var(--cc-box-shadow-300, ${colourShadow('#ff0000')})`);
+    expect(css('boxShadow')).toBe(`var(--cc-box-shadow-b300, ${colourShadow('#ff0000')})`);
 
     widget.setComponentProperty(ID, 'boxShadowContainerStyle', 'custom', 'styles');
     widget.setComponentProperty(ID, 'borderRadiusStyle', 'custom', 'styles');

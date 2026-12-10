@@ -102,6 +102,7 @@ export {
   resolveThemeWrite,
   FONT_FAMILIES,
   MAX_THEME_LIST_ITEMS,
+  isValidListName,
   DEFAULT_BORDER_RADII,
   DEFAULT_SHADOWS,
 } from './theme.js';

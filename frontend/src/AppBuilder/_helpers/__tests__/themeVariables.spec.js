@@ -164,7 +164,7 @@ describe('border radius and box shadow variables', () => {
     expect(light[shadowVar('custom-b2')]).toBe('0px 2px 10px 0px #00000040');
     expect(dark[shadowVar('custom-b2')]).toBe('0px 2px 10px 0px #ffffff26');
     expect(radiusVar('large')).toBe('--cc-border-radius-large');
-    expect(shadowVar('300')).toBe('--cc-box-shadow-300');
+    expect(shadowVar('b300')).toBe('--cc-box-shadow-b300');
   });
 
   it('keeps an item id that is not a valid CSS name from breaking the variable', () => {
@@ -270,7 +270,6 @@ describe('theme globals', () => {
   it('gives a theme without lists the built-in radii and shadows', () => {
     const globals = themeGlobals(baseTheme.definition, 'light');
     expect(Object.keys(globals.borderRadius)).toEqual(DEFAULT_BORDER_RADII.map((r) => r.id));
-    // A JS object lists numeric keys (100..500) first; which shadows are there is what matters.
-    expect(Object.keys(globals.shadows).sort()).toEqual(DEFAULT_SHADOWS.map((s) => s.id).sort());
+    expect(Object.keys(globals.shadows)).toEqual(DEFAULT_SHADOWS.map((s) => s.id));
   });
 });

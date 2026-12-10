@@ -30,7 +30,7 @@ describe('themedShadow', () => {
   });
 
   it('points at the theme item, falling back to the saved shadow', () => {
-    expect(themedShadow('300', saved)).toBe(`var(--cc-box-shadow-300, ${saved})`);
+    expect(themedShadow('b300', saved)).toBe(`var(--cc-box-shadow-b300, ${saved})`);
     expect(themedShadow('none', undefined)).toBe('var(--cc-box-shadow-none, none)');
   });
 });

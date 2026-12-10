@@ -372,12 +372,12 @@ describe('JSONExplorer: theme border radius and box shadow', () => {
         borderRadius: binding('{{6}}'),
         borderRadiusStyle: binding('medium'),
         boxShadow: binding('0px 0px 0px 0px #00000040'),
-        boxShadowStyle: binding('300'),
+        boxShadowStyle: binding('b300'),
       },
     });
     await waitFor(() => expect(radiusBox()).toBeTruthy());
     expect(getComputedStyle(radiusBox()).borderRadius).toBe('var(--cc-border-radius-medium, 6px)');
-    expect(getComputedStyle(shadowBox()).boxShadow).toBe('var(--cc-box-shadow-300, 0px 0px 0px 0px #00000040)');
+    expect(getComputedStyle(shadowBox()).boxShadow).toBe('var(--cc-box-shadow-b300, 0px 0px 0px 0px #00000040)');
 
     explorer.setComponentProperty('jsonexplorer1', 'borderRadiusStyle', 'custom', 'styles');
     explorer.setComponentProperty('jsonexplorer1', 'borderRadius', '{{10}}', 'styles');
