@@ -14,6 +14,7 @@ import { AppsModule } from '@modules/apps/module';
 import { WebhookSkipFlagModule } from '@modules/git-sync-webhooks/webhook-skip-flag.module';
 import { GitSyncConfigsModule } from '@modules/git-sync-configs/module';
 import { NotificationsModule } from '@modules/notifications/module';
+import { TooljetDbModule } from '@modules/tooljet-db/module';
 import { getTooljetEdition } from '@helpers/utils.helper';
 import { TOOLJET_EDITIONS } from '@modules/app/constants';
 
@@ -67,6 +68,8 @@ export class WorkspaceBranchesModule extends SubModule {
         await WebhookSkipFlagModule.register(configs),
         await GitSyncConfigsModule.register(configs),
         await NotificationsModule.register(configs),
+        // PlatformGitPullService replays pulled ToolJet Database chains through its table operations.
+        await TooljetDbModule.register(configs),
       ],
       controllers: isMainImport ? [WorkspaceBranchController] : [],
       providers: [

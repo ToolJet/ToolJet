@@ -66,6 +66,10 @@ export class PlatformGitPullService {
     return;
   }
 
+  async pullTooljetDatabase(..._args: any[]): Promise<void> {
+    return;
+  }
+
   async hydrateStubApp(..._args: any[]): Promise<any> {
     return null;
   }

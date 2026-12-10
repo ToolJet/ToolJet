@@ -10,7 +10,7 @@ import {
   EntityManager,
   In,
   IsNull,
-  LessThan,
+  LessThanOrEqual,
   Not,
   ObjectLiteral,
   QueryFailedError,
@@ -87,12 +87,32 @@ enum AggregateFunctions {
  * relation it resolves to depends on which relation this spec is being applied against. Used both
  * by the three foreign-key-mutation ops and by create_table/add_column's own embedded foreign_keys.
  */
-interface FkSpec {
+export interface FkSpec {
   column_names: string[];
   referenced_table: string;
   referenced_column_names: string[];
   on_delete?: string;
   on_update?: string;
+}
+
+/**
+ * Replay order: `(sequence, created_at, co_relation_id)`. The row `id` is minted per instance, so it
+ * can't break a tie that must come out the same everywhere. `sequence` is a numeric string, compared
+ * as BigInt so a 15-digit value loses nothing.
+ */
+function compareMigrationOrder(
+  a: Pick<InternalTableMigration, 'sequence' | 'createdAt' | 'coRelationId'>,
+  b: Pick<InternalTableMigration, 'sequence' | 'createdAt' | 'coRelationId'>
+): number {
+  const sequenceA = BigInt(a.sequence);
+  const sequenceB = BigInt(b.sequence);
+  if (sequenceA !== sequenceB) return sequenceA < sequenceB ? -1 : 1;
+  const createdDelta = new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+  if (createdDelta !== 0) return createdDelta;
+  const coRelationA = a.coRelationId ?? '';
+  const coRelationB = b.coRelationId ?? '';
+  if (coRelationA === coRelationB) return 0;
+  return coRelationA < coRelationB ? -1 : 1;
 }
 
 // Column order is part of a composite key's identity (conkey ordinality), not just its member set.
@@ -2585,6 +2605,32 @@ export class TooljetDbTableOperationsService {
     }
   }
 
+  /**
+   * Creates foreign keys on an existing relation without recording a migration: for a caller that
+   * swaps the relation's history itself and owns both transactions (the managers' query runners).
+   * Each parent resolves to its relation in `relation`'s environment and branch, failing closed.
+   */
+  async createForeignKeysOnRelation(
+    relation: InternalTableRelation,
+    foreignKeys: FkSpec[],
+    connectionManagers: Record<ConnectionManagerKey, EntityManager>
+  ): Promise<void> {
+    const internalTable = await this.targetInternalTable(relation, connectionManagers.appManager);
+    const organizationId = internalTable.organizationId;
+    await this.applyCreateForeignKey(
+      organizationId,
+      {
+        internalTable,
+        relation,
+        physicalName: concatSchemaAndTableName(findTenantSchema(organizationId), relation.id),
+        shouldDestroyDbConnection: true,
+        foreign_keys: foreignKeys,
+      },
+      connectionManagers,
+      null
+    );
+  }
+
   protected async updateForeignKey(
     organizationId: string,
     params,
@@ -3029,7 +3075,7 @@ export class TooljetDbTableOperationsService {
   // no environment resolution beyond the sibling lookup apply() already does. ---
 
   /**
-   * Replays `migrationIds` against `targetRelation` in (sequence, id) order, reproducing the
+   * Replays `migrationIds` against `targetRelation` in (sequence, created_at, co_relation_id) order, reproducing the
    * source's shape - including column identity - without minting anything new: every uuid a
    * migration minted the first time it ran is already sitting in that migration's own
    * `resulting_schema` (confirm() writes it there), so this reads it instead of calling uuidv4()
@@ -3093,7 +3139,11 @@ export class TooljetDbTableOperationsService {
     const remainingIds = new Set(migrationIds);
     // An incremental promote replays only what the target is missing, so the first migration's "before"
     // is the confirmed migration ahead of it in the chain, not nothing.
-    let priorSchema: TableSchemaSnapshot | null = await this.schemaBeforeFirstMigration(migrations[0], appManager);
+    let priorSchema: TableSchemaSnapshot | null = await this.schemaBeforeFirstMigration(
+      migrations[0],
+      targetRelation,
+      appManager
+    );
     let appliedAny = false;
 
     try {
@@ -3164,21 +3214,38 @@ export class TooljetDbTableOperationsService {
     }
   }
 
-  /** The recorded schema just before `first` in its table's chain, or null when `first` starts it. */
+  /**
+   * The recorded schema just before `first` in its table's chain, or null when `first` starts it.
+   * Only a predecessor with a confirmed application on `targetRelation` counts: `applyMigrations`
+   * has already recorded the whole batch as pending by now, and a fork sibling the target skipped
+   * must not stand in for the migration the target actually ran.
+   */
   private async schemaBeforeFirstMigration(
     first: InternalTableMigration | undefined,
+    targetRelation: InternalTableRelation,
     appManager: EntityManager
   ): Promise<TableSchemaSnapshot | null> {
     if (!first) return null;
-    const predecessor = await appManager.findOne(InternalTableMigration, {
+    const candidates = await appManager.find(InternalTableMigration, {
       where: {
         internalTableId: first.internalTableId,
-        sequence: LessThan(first.sequence),
+        sequence: LessThanOrEqual(first.sequence),
         resultingSchema: Not(IsNull()),
       },
-      order: { sequence: 'DESC', id: 'DESC' },
     });
-    return predecessor?.resultingSchema ?? null;
+    if (!candidates.length) return null;
+    const confirmed = await appManager.find(InternalTableMigrationApplication, {
+      where: {
+        relationId: targetRelation.id,
+        migrationId: In(candidates.map((candidate) => candidate.id)),
+        appliedAt: Not(IsNull()),
+      },
+    });
+    const confirmedIds = new Set(confirmed.map((application) => application.migrationId));
+    const predecessors = candidates
+      .filter((candidate) => confirmedIds.has(candidate.id) && compareMigrationOrder(candidate, first) < 0)
+      .sort(compareMigrationOrder);
+    return predecessors[predecessors.length - 1]?.resultingSchema ?? null;
   }
 
   /**
@@ -3198,7 +3265,7 @@ export class TooljetDbTableOperationsService {
     if (unconfirmed) {
       throw new BadRequestException(`Migration ${unconfirmed.id} has not been confirmed, cannot be replayed`);
     }
-    return migrations.sort((a, b) => Number(a.sequence) - Number(b.sequence) || a.id.localeCompare(b.id));
+    return migrations.sort(compareMigrationOrder);
   }
 
   /** Substitutes `refs`/`{{self}}` into the stored DDL and runs it, then copies the payload's
@@ -3224,7 +3291,12 @@ export class TooljetDbTableOperationsService {
       targetRelation,
       appManager
     );
-    const ddl = this.resolvePlaceholders(payload.ddl, resolvedIdByPlaceholder, sourceMigration.id);
+    // Temporary: baselines hardcode the authoring workspace's schema name, so one pulled from another
+    // workspace is retargeted here. Goes when baselines are stored schema-free.
+    const ddl = this.resolvePlaceholders(payload.ddl, resolvedIdByPlaceholder, sourceMigration.id).replace(
+      /"workspace_[0-9a-f-]{36}"/g,
+      `"${findTenantSchema(organizationId)}"`
+    );
     await tjdbQueryRunner.query(ddl);
 
     if (!isSQLModeDisabled()) {
