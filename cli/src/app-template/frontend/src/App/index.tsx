@@ -14,7 +14,7 @@ import '../styles/globals.css';
 const Home: React.FC = () => {
   const { currentUser, environment } = ToolJet.useGlobals();
   return (
-    <Card>
+    <Card className="tj-rounded-large tj-shadow-100">
       <CardHeader>
         <CardTitle>Welcome, {currentUser.name || 'there'}</CardTitle>
       </CardHeader>
@@ -27,7 +27,7 @@ const Home: React.FC = () => {
 };
 
 const About: React.FC = () => (
-  <Card>
+  <Card className="tj-rounded-large tj-shadow-100">
     <CardHeader>
       <CardTitle>About</CardTitle>
     </CardHeader>
