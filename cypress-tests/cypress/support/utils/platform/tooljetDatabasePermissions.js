@@ -209,14 +209,18 @@ const refusalText = (body) => {
 };
 
 /**
- * @tjOp    tooljet-db · poll the proxy until a column is in PostgREST's schema cache (it reloads after DDL)
- * @tjUsage waitForTjdbColumn(tableId, envId, "name")
+ * @tjOp    tooljet-db · first proxy write after a schema change: retry only while PostgREST answers its schema-cache 409
+ * @tjUsage tjdbProxyWriteWhenSchemaReady("POST", tableId, envId, { body: { name: "x" } }).its("status").should("eq", 201)
  */
-export const waitForTjdbColumn = (tableId, environmentId, column, attemptsLeft = 100) =>
-  tjdbProxy("GET", tableId, environmentId, { query: `select=${column}&limit=1` }).then((response) => {
-    if (response.status === 200) return;
-    expect(attemptsLeft, `column ${column} never became queryable (last status ${response.status})`).to.be.greaterThan(0);
-    return waitForTjdbColumn(tableId, environmentId, column, attemptsLeft - 1);
+export const tjdbProxyWriteWhenSchemaReady = (method, tableId, environmentId, options = {}, attemptsLeft = 150) =>
+  tjdbProxy(method, tableId, environmentId, options).then((response) => {
+    const schemaCacheMiss = response.status === 409 && /schema cache/i.test(JSON.stringify(response.body));
+    if (!schemaCacheMiss) return response;
+    expect(
+      attemptsLeft,
+      `PostgREST schema cache never picked up table ${tableId}: ${JSON.stringify(response.body).slice(0, 200)}`
+    ).to.be.greaterThan(0);
+    return tjdbProxyWriteWhenSchemaReady(method, tableId, environmentId, options, attemptsLeft - 1);
   });
 
 /**
