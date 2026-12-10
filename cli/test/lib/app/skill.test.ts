@@ -3,7 +3,15 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-import { BEGIN, END, installSkill, skillSource, withBlock } from '../../../src/lib/app/skill';
+import {
+  BEGIN,
+  END,
+  IMPORT_SKILL,
+  installImportSkill,
+  installSkill,
+  skillSource,
+  withBlock,
+} from '../../../src/lib/app/skill';
 
 describe('tooljet skill install', () => {
   let root: string;
@@ -52,5 +60,39 @@ describe('tooljet skill install', () => {
 
   it('withBlock appends to a file without a block', () => {
     expect(withBlock('a\n\n\n', 'b')).to.equal(`a\n\n${BEGIN}\nb\n${END}\n`);
+  });
+});
+
+describe('tooljet skill install --import', () => {
+  let skills: string;
+  beforeEach(() => (skills = fs.mkdtempSync(path.join(os.tmpdir(), 'tj-skills-'))));
+  afterEach(() => fs.rmSync(skills, { recursive: true, force: true }));
+
+  const shipped = path.join(__dirname, '..', '..', '..', 'src', 'skill', 'import-react-app');
+
+  it('copies the import skill, every file of it, into its own folder in the skills folder', () => {
+    const writes = installImportSkill(skills);
+    expect(writes).to.deep.equal([
+      { file: path.join(IMPORT_SKILL, 'SKILL.md'), status: 'created' },
+      { file: path.join(IMPORT_SKILL, 'report-template.md'), status: 'created' },
+    ]);
+    for (const f of ['SKILL.md', 'report-template.md']) {
+      expect(fs.readFileSync(path.join(skills, IMPORT_SKILL, f), 'utf8')).to.equal(
+        fs.readFileSync(path.join(shipped, f), 'utf8')
+      );
+    }
+    expect(fs.readFileSync(path.join(skills, IMPORT_SKILL, 'SKILL.md'), 'utf8')).to.match(
+      new RegExp(`^---\\nname: ${IMPORT_SKILL}\\n`)
+    );
+  });
+
+  it('changes nothing on a second run, and brings an edited copy back to the shipped one', () => {
+    installImportSkill(skills);
+    expect(installImportSkill(skills).map((w) => w.status)).to.deep.equal(['unchanged', 'unchanged']);
+    fs.writeFileSync(path.join(skills, IMPORT_SKILL, 'SKILL.md'), 'old copy\n');
+    expect(installImportSkill(skills).map((w) => w.status)).to.deep.equal(['updated', 'unchanged']);
+    expect(fs.readFileSync(path.join(skills, IMPORT_SKILL, 'SKILL.md'), 'utf8')).to.equal(
+      fs.readFileSync(path.join(shipped, 'SKILL.md'), 'utf8')
+    );
   });
 });
