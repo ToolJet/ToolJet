@@ -14,8 +14,8 @@ ToolJet provides sign-in, permissions, environments, data sources and queries; t
 <target>/frontend/src/**          any structure; the build follows imports
 ```
 
-Work in four phases. **Never edit the source folder. Never start phase 3 without explicit approval.**
-Edit files with your file-editing tool, not `sed -i` (it differs between macOS and Linux).
+Work in four phases. **Never edit the source folder. Never start phase 3 without explicit approval.** Follow the
+Rules at the end throughout.
 
 ## Phase 1: Set up
 
@@ -49,6 +49,7 @@ Search every file for each pattern below, never a sample, and record each match 
 | GraphQL | `@apollo/client`, `urql`, `graphql-request`, `gql\`` | 🤖 |
 | Platform SDKs | `firebase/firestore`, `@supabase/supabase-js`, other SDKs that open their own connections | 🤖 |
 | Auth | `firebase/auth`, `@supabase/auth`, `next-auth`, `@auth0/*`, `@clerk/*`, `msal`, login pages, tokens in storage, role checks (`role ===`, `isAdmin`) | ✋ |
+| Per-user backend | the backend reads who is calling (user id from a token, server-side role checks such as `requireAdmin`, `createdBy`/`author` set by the server) | ✋ (a data source holds one credential: see the identity question below) |
 | Real-time | `WebSocket`, `EventSource`, `socket.io`, `pusher`, `onSnapshot`, `.subscribe(` | ✋ |
 | Env vars | `import.meta.env.`, `process.env.` | 🤖 (sort into secret / config) |
 | Hard-coded secrets | API keys, tokens, connection strings in code | ✋ |
@@ -72,6 +73,7 @@ Present the report in chat using [report-template.md](report-template.md), then 
 - **For each data call group:** keep the backend and call it through a REST API/GraphQL query (default), or move it to a ToolJet query against a database.
 - **For each external host the browser loads directly:** an admin allowlists it, or the feature is dropped. Hosts called only through queries aren't listed.
 - **Look:** keep the app's own styles (default), or adopt the ToolJet theme tokens.
+- **Identity**, when the backend is per-user: a data source sends one credential, so every ToolJet user acts as that one backend user. What the backend records about who did something becomes that user, and its role checks pass for everyone. List the queries that only some users should run (delete, user and role changes). The user decides: accept this and restrict those queries in ToolJet; pass the ToolJet user to the backend as a query parameter the backend trusts; or drop those features.
 - **Blockers:** downgrade, rewrite or drop each one.
 
 Stop here if anything is ⛔ and unresolved.
@@ -113,15 +115,20 @@ Stop here if anything is ⛔ and unresolved.
    - Apply `html`/`body` styles to `.app-root` instead.
    - Toggle dark mode (and other root classes) on the `.app-root` element, not `document.documentElement`.
 9. **Env vars:** nothing reads `import.meta.env` or `process.env` at runtime.
-   - Non-secret config goes into a `src/config.ts` of literal values.
+   - Non-secret config that is the same everywhere goes into a `src/config.ts` of literal values.
+   - Hosts and URLs that differ between environments (API origin, file host) never go into code: keep them in the data source, or use URLs the API returns, so they follow ToolJet's environments.
    - Secrets move into the data source the query uses. Never write a secret into code.
 10. **Data:**
-    - Ask the user to create the data sources with their credentials (or confirm existing ones). Then create one query per approved call group, using the ToolJet MCP server when connected (`list_datasources`, `add_query`), otherwise by listing the exact queries for the user to create in the query editor.
-    - Query inputs use `{{parameters.<name>}}`.
+    - **Data sources:** ask the user to create them with their credentials, or confirm existing ones. If the user asks you to create one: set its base URL and auth (for example a bearer token) **for every environment** (development, staging, production), not only the default. A token stored there must outlive a session: ask for a service credential, not a login token that expires.
+    - **Queries:** create one query per approved call group, using the ToolJet MCP server when connected (`list_datasources`, `add_query`), otherwise by listing the exact queries for the user to create in the query editor. A REST API query needs its `operation` (the HTTP method) in its options.
+    - Every query input uses `{{parameters.<name>}}` and is declared as a parameter on the query. `tooljet app pull` only types declared parameters.
+    - Run one read query with the MCP server (`run_query`) before rewriting code. That shows a missing credential or a wrong response shape early.
     - Run `tooljet app pull`, read `frontend/src/tooljet.gen.ts`, and rewrite the calls:
       - reads: `const orders = useAppQuery('orders')` → `{ data, loading, error, run }`;
       - writes: `await updateOrder.run({ id, status })`, then `await orders.run()`;
       - React Query/SWR hooks over a fetcher become `useAppQuery`.
+    - **Before a query's first run, `data` is not `undefined`.** It is ToolJet's stored state for the query, which may be an empty value of the wrong shape. Render from `data` only once `loading` is false and there is no `error`, or keep the value `run()` resolves to. Guard nested fields (`data?.totals?.tickets`).
+    - Read a query once per screen and pass the result down. A hook that runs the query in every component that calls it sends one request per component.
     - Use only names and fields listed in `tooljet.gen.ts`.
 11. **Auth:**
     - Remove login pages, auth providers, token storage and auth guards.
@@ -129,7 +136,8 @@ Stop here if anything is ⛔ and unresolved.
     - Replace role checks with group checks, and record which groups and route permissions the user must set up.
 12. **Remove:**
     - service worker registration, unapproved third-party scripts, and code left unused by the steps above;
-    - template files the app doesn't use (`components/ui/*`, `styles/globals.css`, starter screens). Keep `lib/router.tsx`, `tooljet.gen.ts`, `global.d.ts` and `styles/theme.css`/`global.css`.
+    - template files the app doesn't use (`components/ui/*`, `styles/globals.css`, starter screens). Keep `lib/router.tsx`, `tooljet.gen.ts`, `global.d.ts` and `styles/theme.css`/`global.css`;
+    - every dependency in `frontend/package.json` that no file in `src/` imports, the template's included (search for `from '<package>`). Keep `@tooljet/custom-component-sdk`, `react`, `react-dom`, `tailwindcss-animate` and the build tooling. Then run `tooljet app install` again.
 13. **Agent rules:** run `tooljet skill install` in `<target>` so later sessions follow the Code mode rules.
 
 ## Phase 4: Verify and hand off
@@ -163,3 +171,6 @@ Run `tooljet app publish` only when the user asks.
 - No secrets in code. No `fetch` to hosts that weren't approved for the allowlist.
 - Never invent query, route or page names; they come from `tooljet.gen.ts` and `app.json`.
 - Ask before any decision the approved plan doesn't cover. Don't guess.
+- Never read `~/.tooljet/credentials.json` or other credential files; reach ToolJet through `tooljet` commands and the MCP server.
+- Never print a token, password or other secret in command output. Pass it through a file or an environment variable, and don't echo it.
+- Edit files with your file-editing tool, never `sed -i` (it differs between macOS and Linux).
