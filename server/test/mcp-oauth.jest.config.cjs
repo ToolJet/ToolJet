@@ -7,6 +7,7 @@ module.exports = {
     '^scripts/(.*)$': '<rootDir>/scripts/$1',
     '^src/(.*)$': '<rootDir>/src/$1',
     '^@modules/(.*)$': '<rootDir>/src/modules/$1',
+    '^@migrations/(.*)$': '<rootDir>/migrations/$1',
     '^@entities/(.*)$': '<rootDir>/src/entities/$1',
     '^@helpers/(.*)$': '<rootDir>/src/helpers/$1',
     '^@otel/(.*)$': '<rootDir>/src/otel/$1',
