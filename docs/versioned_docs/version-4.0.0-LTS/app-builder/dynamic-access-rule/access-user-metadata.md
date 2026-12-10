@@ -16,9 +16,9 @@ This guide builds a sales dashboard that changes its title, rows, and notices ba
 Only workspace admins can add or edit user metadata.
 
 1. From the dashboard, click the settings icon and go to **Workspace settings** > **Users**. Click the kebab menu (three dots) next to the user and select **Edit user details**.
-    <img className="screenshot-full img-m" style={{ marginTop: '15px' }} src="/img/user-management/profile-management/user-details.png" alt="Edit user details option in the Users list" />
+    <img className="screenshot-full img-m" style={{ display: 'block', marginTop: '15px' }} src="/img/user-management/profile-management/user-details.png" alt="Edit user details option in the Users list" />
 2. Under **User metadata**, click **+ Add more**, enter `region` as the key and `India` as the value, and click **Update**. The value is masked in the form and encrypted when stored.
-    <img className="screenshot-full img-m" style={{ marginTop: '15px' }} src="/img/user-management/profile-management/metadata.png" alt="Adding a key and value to user metadata" />
+    <img className="screenshot-full img-m" style={{ display: 'block', marginTop: '15px' }} src="/img/user-management/profile-management/metadata.png" alt="Adding a key and value to user metadata" />
 3. Repeat the steps for other users, for example `region` set to `USA`. The value must match the data you filter on later, including case.
 
 Metadata is workspace-specific. Refer to **[User Metadata](/docs/user-management/onboard-users/user-metadata)** for more information.
@@ -27,7 +27,7 @@ Metadata is workspace-specific. Refer to **[User Metadata](/docs/user-management
 
 The metadata of the logged-in user is available under `globals.currentUser.metadata`. To check the values, open an application, click **Inspector** at the bottom of the App Builder, and expand **Globals** > **currentUser** > **metadata**.
 
-<img className="screenshot-full img-full" style={{ marginTop: '15px' }} src="/img/app-builder/access-user-metadata/inspector-metadata.png" alt="Metadata of the current user in the Inspector" />
+<img className="screenshot-full img-full" style={{ display: 'block', marginTop: '15px' }} src="/img/app-builder/access-user-metadata/inspector-metadata.png" alt="Metadata of the current user in the Inspector" />
 
 Use it anywhere you can write an fx expression:
 
@@ -45,7 +45,7 @@ The `metadata` object exists only when the user has at least one metadata key. F
     ```js
     {{(globals.currentUser.metadata?.region ?? 'Your region') + ' Sales Dashboard'}}
     ```
-    <img className="screenshot-full img-full" style={{ marginTop: '15px' }} src="/img/app-builder/access-user-metadata/title-binding.png" alt="Text component title bound to the region metadata" />
+    <img className="screenshot-full img-full" style={{ display: 'block', marginTop: '15px' }} src="/img/app-builder/access-user-metadata/title-binding.png" alt="Text component title bound to the region metadata" />
 2. Open the **Query Panel**, click **+ Add**, and select **[Run JavaScript code](/docs/data-sources/run-js)**. Rename the query to `getRegionalSales` and enter the following code. The sample data stands in for your data source.
     ```js
     const sales = [
@@ -60,7 +60,7 @@ The `metadata` object exists only when the user has at least one metadata key. F
     return sales.filter((row) => row.region === region);
     ```
 3. In the query's **Settings** tab, enable **Run this query on application load**. Click **Preview** to check the result. For a user with `region` set to `India`, the query returns only the India rows.
-    <img className="screenshot-full img-s" style={{ marginTop: '15px' }} src="/img/app-builder/access-user-metadata/query-preview.png" alt="Query preview returning the India rows" />
+    <img className="screenshot-full img-s" style={{ display: 'block', marginTop: '15px' }} src="/img/app-builder/access-user-metadata/query-preview.png" alt="Query preview returning the India rows" />
 4. Add a **[Data Table](/docs/component-reference/rocket/data-table)** component named `salesTable` and set its **Data** property to:
     ```js
     {{queries.getRegionalSales.data}}
@@ -69,18 +69,18 @@ The `metadata` object exists only when the user has at least one metadata key. F
     ```js
     {{globals.currentUser.metadata?.region === 'India'}}
     ```
-    <img className="screenshot-full img-full" style={{ marginTop: '15px' }} src="/img/app-builder/access-user-metadata/notice-visibility.png" alt="Visibility of the notice bound to the region metadata" />
+    <img className="screenshot-full img-full" style={{ display: 'block', marginTop: '15px' }} src="/img/app-builder/access-user-metadata/notice-visibility.png" alt="Visibility of the notice bound to the region metadata" />
 6. Click **Preview**. A user with `region` set to `India` sees the India title, the two India rows, and the India notice.
-    <img className="screenshot-full img-l" style={{ marginTop: '15px' }} src="/img/app-builder/access-user-metadata/preview-india.png" alt="Dashboard previewed by a user in the India region" />
+    <img className="screenshot-full img-l" style={{ display: 'block', marginTop: '15px' }} src="/img/app-builder/access-user-metadata/preview-india.png" alt="Dashboard previewed by a user in the India region" />
 
 ## Testing with Different Users
 
 Metadata is loaded when the application opens. After you change a user's metadata, reload the application to see the change.
 
 - **User with `region` set to `USA`**: The title shows "USA Sales Dashboard", the table shows the two USA rows, and the India notice is hidden.
-    <img className="screenshot-full img-l" style={{ marginTop: '15px' }} src="/img/app-builder/access-user-metadata/preview-usa.png" alt="Dashboard previewed by a user in the USA region" />
+    <img className="screenshot-full img-l" style={{ display: 'block', marginTop: '15px' }} src="/img/app-builder/access-user-metadata/preview-usa.png" alt="Dashboard previewed by a user in the USA region" />
 - **User without a `region`**: The title shows "Your region Sales Dashboard", the table is empty, and the notice is hidden.
-    <img className="screenshot-full img-l" style={{ marginTop: '15px' }} src="/img/app-builder/access-user-metadata/preview-no-region.png" alt="Dashboard previewed by a user without region metadata" />
+    <img className="screenshot-full img-l" style={{ display: 'block', marginTop: '15px' }} src="/img/app-builder/access-user-metadata/preview-no-region.png" alt="Dashboard previewed by a user without region metadata" />
 
 ## Restricting Data by User
 
