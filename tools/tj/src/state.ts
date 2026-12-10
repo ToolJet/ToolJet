@@ -6,6 +6,7 @@ export type State = {
   branch?: string;
   dbs?: { dev?: string; tjdbDev?: string; test?: string; tjdbTest?: string };
   ports?: { server?: number; frontend?: number };
+  redisDb?: { dev?: number; test?: number }; // REDIS_DB index; the main checkout keeps 0
   deps?: Record<string, string>; // dir → package-lock hash at last install; plugins:build → plugins tree hash
 };
 

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { type Command, parse, resolve } from '../src/args.ts';
-import { installedFrom, nestedModules } from '../src/commands/setup.ts';
+import { installedFrom, nestedModules, nextRedisDb } from '../src/commands/setup.ts';
 import { unsavedWork } from '../src/commands/wt.ts';
 import { setKeys } from '../src/env.ts';
 import { freePort } from '../src/net.ts';
@@ -28,6 +28,12 @@ test('similar branches get different DB names, all under 63 chars with shard suf
 test('setKeys replaces in place, keeps other lines, appends missing keys after a newline', () => {
   const out = setKeys('A=1\n# keep\nexport PORT=3000\nB=2', { PORT: '3010', NEW: 'x' });
   assert.equal(out, 'A=1\n# keep\nPORT=3010\nB=2\nNEW=x\n');
+});
+
+test('nextRedisDb skips 0 and taken indexes, and fails when 1-15 are used', () => {
+  assert.equal(nextRedisDb(new Set([0])), 1);
+  assert.equal(nextRedisDb(new Set([0, 1, 2, 4])), 3);
+  assert.throws(() => nextRedisDb(new Set(Array.from({ length: 16 }, (_, i) => i))), /no free Redis DB/);
 });
 
 const cmd = (name: string, options = {}): Command => ({ name, summary: '', usage: '', options, run: async () => {} });

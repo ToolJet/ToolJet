@@ -173,6 +173,24 @@ async function takenPorts(main: string) {
   return taken;
 }
 
+// Every checkout shares one Redis. Without a REDIS_DB of its own, a worktree's BullMQ workers
+// (dev server or e2e run) take jobs queued by another checkout and run them against the wrong DB.
+export function nextRedisDb(taken: Set<number>) {
+  for (let db = 1; db < 16; db++) if (!taken.has(db)) return db;
+  throw new TjError('no free Redis DB index (1-15)', { hint: 'remove unused worktrees with tj wt rm' });
+}
+
+async function takenRedisDbs(main: string, self: string) {
+  const taken = new Set([0]);
+  for (const w of await worktrees(main)) {
+    if (w.path === self) continue;
+    const r = loadState(w.path).redisDb;
+    if (r?.dev !== undefined) taken.add(r.dev);
+    if (r?.test !== undefined) taken.add(r.test);
+  }
+  return taken;
+}
+
 export async function setup(repo: Repo, o: SetupOpts) {
   checkNode(repo.root);
   const state = loadState(repo.root);
@@ -182,10 +200,21 @@ export async function setup(repo: Repo, o: SetupOpts) {
   await syncSubmodules(repo);
 
   const envTest = join(repo.root, '.env.test');
+  const redisTaken = repo.isWorktree ? await takenRedisDbs(repo.main, repo.root) : new Set<number>();
+  const redisDb = (which: 'dev' | 'test') => {
+    const db = state.redisDb?.[which] ?? nextRedisDb(redisTaken);
+    redisTaken.add(db);
+    state.redisDb = { ...state.redisDb, [which]: db };
+    return String(db);
+  };
   if (repo.isWorktree && !existsSync(envTest)) {
-    writeEnv(envTest, envSource(repo, '.env.test'), { PG_DB: names.test, TOOLJET_DB: names.tjdbTest });
+    writeEnv(envTest, envSource(repo, '.env.test'), { PG_DB: names.test, TOOLJET_DB: names.tjdbTest, REDIS_DB: redisDb('test') });
     state.dbs = { ...state.dbs, test: names.test, tjdbTest: names.tjdbTest };
-    ui.ok(`.env.test → ${names.test}`);
+    ui.ok(`.env.test → ${names.test}, Redis DB ${state.redisDb?.test}`);
+  } else if (repo.isWorktree && state.redisDb?.test === undefined) {
+    // worktrees made before Redis isolation: give the existing .env.test its own index
+    writeEnv(envTest, readFileSync(envTest, 'utf8'), { REDIS_DB: redisDb('test') });
+    ui.ok(`.env.test → Redis DB ${state.redisDb?.test}`);
   }
 
   // root: husky, lint-staged and typescript, so pre-commit hooks work in the worktree
@@ -213,8 +242,9 @@ export async function setup(repo: Repo, o: SetupOpts) {
         PORT: String(server),
         TOOLJET_SERVER_PORT: String(server),
         TOOLJET_HOST: `http://localhost:${frontend}`,
+        REDIS_DB: redisDb('dev'),
       });
-      ui.ok(`.env → ${names.dev}, server :${server}, frontend :${frontend}`);
+      ui.ok(`.env → ${names.dev}, server :${server}, frontend :${frontend}, Redis DB ${state.redisDb?.dev}`);
     } else if (!existsSync(join(repo.root, '.env'))) throw new TjError('no .env in the main checkout', { hint: 'cp .env.example .env' });
     await dbSetup(repo, 'dev');
   }
