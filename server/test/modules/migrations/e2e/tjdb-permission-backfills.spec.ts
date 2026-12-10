@@ -228,5 +228,31 @@ describe('ToolJet Database permission backfills', () => {
         can_use: true,
       });
     });
+
+    it('should give a custom group that had the old CRUD permission Edit on all tables', async () => {
+      const workspaceId = await workspaceBeforeRow();
+      await getDefaultDataSource().query(
+        `UPDATE permission_groups SET tjdb_crud = true WHERE organization_id = $1 AND name = 'custom-team'`,
+        [workspaceId]
+      );
+
+      await runBackfill();
+
+      expect((await tooljetDbRowsOf(workspaceId))['custom-team']).toEqual(EDIT_ALL_TABLES);
+    });
+
+    it('should give no Edit row to a builder whose old CRUD permission was turned off', async () => {
+      const workspaceId = await workspaceBeforeRow();
+      await getDefaultDataSource().query(
+        `UPDATE permission_groups SET tjdb_crud = false WHERE organization_id = $1 AND name = 'builder'`,
+        [workspaceId]
+      );
+
+      await runBackfill();
+
+      const rows = await tooljetDbRowsOf(workspaceId);
+      expect(rows).not.toHaveProperty('builder');
+      expect(rows.admin).toEqual(EDIT_ALL_TABLES);
+    });
   });
 });

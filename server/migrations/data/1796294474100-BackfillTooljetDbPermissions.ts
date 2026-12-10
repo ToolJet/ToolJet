@@ -5,7 +5,6 @@ const MIGRATION_NAME = 'BackfillTooljetDbPermissions1796294474100';
 // Copied as literals: the group-permission constants can change after this ships.
 const RESOURCE_TYPE = 'tooljet_db_table';
 const PERMISSION_NAME = 'ToolJet Database';
-const ROLES = ['admin', 'builder'];
 // Keys from this release's new tables to existing tables, left out of the schema migration (see there).
 const FOREIGN_KEYS = [
   {
@@ -25,7 +24,7 @@ const FOREIGN_KEYS = [
 export class BackfillTooljetDbPermissions1796294474100 implements DataMigration {
   public async up(queryRunner: QueryRunner): Promise<void> {
     await this.copyLegacyFlag(queryRunner);
-    await this.seedDefaultGroups(queryRunner);
+    await this.seedGroupsWithLegacyCrud(queryRunner);
   }
 
   // NOT VALID then VALIDATE keeps the write lock short. A key that exists (a database that ran the inline version) is skipped.
@@ -55,7 +54,7 @@ export class BackfillTooljetDbPermissions1796294474100 implements DataMigration 
     console.log(`${MIGRATION_NAME}: [SUCCESS] ToolJet Database permission foreign keys finished.`);
   }
 
-  // Groups with tjdb_crud get create and delete; skipped if either is already on.
+  // The old tjdb_crud master granted create + delete; skipped once either is set so a re-run keeps admin edits.
   private async copyLegacyFlag(queryRunner: QueryRunner): Promise<void> {
     const [{ total }] = await queryRunner.query(
       `SELECT count(*)::int AS total FROM permission_groups
@@ -70,21 +69,25 @@ export class BackfillTooljetDbPermissions1796294474100 implements DataMigration 
     console.log(`${MIGRATION_NAME}: [SUCCESS] Copy ToolJet Database permission to create and delete finished.`);
   }
 
-  private async seedDefaultGroups(queryRunner: QueryRunner): Promise<void> {
+  // The old tjdb_crud master granted schema edit, so only groups that had it get Edit-all (no widening); admin always.
+  private async seedGroupsWithLegacyCrud(queryRunner: QueryRunner): Promise<void> {
+    const seedTargetWhere = `((pg.type = 'default' AND pg.name = 'admin') OR pg.tjdb_crud = true)`;
     const [{ total: seedTotal }] = await queryRunner.query(
       `SELECT count(*)::int AS total FROM permission_groups pg
-       WHERE pg.type = 'default' AND pg.name = ANY($1)
-         AND NOT EXISTS (SELECT 1 FROM granular_permissions gp WHERE gp.group_id = pg.id AND gp.type = $2)`,
-      [ROLES, RESOURCE_TYPE]
+       WHERE ${seedTargetWhere}
+         AND NOT EXISTS (SELECT 1 FROM granular_permissions gp WHERE gp.group_id = pg.id AND gp.type = $1)`,
+      [RESOURCE_TYPE]
     );
-    console.log(`${MIGRATION_NAME}: [START] Seeding ToolJet Database permissions on default groups: ${seedTotal}`);
+    console.log(
+      `${MIGRATION_NAME}: [START] Seeding ToolJet Database permissions on groups with legacy CRUD: ${seedTotal}`
+    );
 
     const [{ seeded }] = await queryRunner.query(
       `
         WITH targets AS (
           SELECT pg.id FROM permission_groups pg
-          WHERE pg.type = 'default' AND pg.name = ANY($1)
-            AND NOT EXISTS (SELECT 1 FROM granular_permissions gp WHERE gp.group_id = pg.id AND gp.type = $2)
+          WHERE ${seedTargetWhere}
+            AND NOT EXISTS (SELECT 1 FROM granular_permissions gp WHERE gp.group_id = pg.id AND gp.type = $1)
         ),
         new_granular AS (
           INSERT INTO granular_permissions (name, type, group_id, is_all)
@@ -93,9 +96,9 @@ export class BackfillTooljetDbPermissions1796294474100 implements DataMigration 
             (
               SELECT candidate.name
               FROM (
-                SELECT $3 AS name, 0 AS rank
-                UNION ALL SELECT $3 || ' (all tables)', 1
-                UNION ALL SELECT $3 || ' (all tables ' || n || ')', n FROM generate_series(2, 1000) n
+                SELECT $2 AS name, 0 AS rank
+                UNION ALL SELECT $2 || ' (all tables)', 1
+                UNION ALL SELECT $2 || ' (all tables ' || n || ')', n FROM generate_series(2, 1000) n
               ) candidate
               WHERE NOT EXISTS (
                 SELECT 1 FROM granular_permissions g WHERE g.group_id = targets.id AND g.name = candidate.name
@@ -103,7 +106,7 @@ export class BackfillTooljetDbPermissions1796294474100 implements DataMigration 
               ORDER BY candidate.rank
               LIMIT 1
             ),
-            $2::resource_type, id, true
+            $1::resource_type, id, true
           FROM targets
           RETURNING id
         ),
@@ -113,11 +116,11 @@ export class BackfillTooljetDbPermissions1796294474100 implements DataMigration 
         )
         SELECT count(*)::int AS seeded FROM targets
       `,
-      [ROLES, RESOURCE_TYPE, PERMISSION_NAME]
+      [RESOURCE_TYPE, PERMISSION_NAME]
     );
     console.log(`${MIGRATION_NAME}: [PROGRESS] ${seeded}/${seedTotal} (100%)`);
 
-    // CreateDefaultGroupInExistingWorkspace1720352990850 adds the Admin row without its access row.
+    // Fill a granular row left without its access row (old admin seed 1720352990850, or a half-done run).
     const [{ repaired }] = await queryRunner.query(
       `
         WITH inserted AS (
@@ -125,13 +128,13 @@ export class BackfillTooljetDbPermissions1796294474100 implements DataMigration 
           SELECT gp.id, true, false, true
           FROM granular_permissions gp
           JOIN permission_groups pg ON pg.id = gp.group_id
-          WHERE gp.type = $2::resource_type AND pg.type = 'default' AND pg.name = ANY($1)
+          WHERE gp.type = $1::resource_type AND ${seedTargetWhere}
             AND NOT EXISTS (SELECT 1 FROM tooljet_db_tables_group_permissions t WHERE t.granular_permission_id = gp.id)
           RETURNING 1
         )
         SELECT count(*)::int AS repaired FROM inserted
       `,
-      [ROLES, RESOURCE_TYPE]
+      [RESOURCE_TYPE]
     );
     console.log(
       `${MIGRATION_NAME}: [SUCCESS] Seeding ToolJet Database permissions finished. Seeded: ${seeded}, repaired: ${repaired}`
