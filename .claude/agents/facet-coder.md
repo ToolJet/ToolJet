@@ -15,7 +15,7 @@ You write exactly ONE facet spec per invocation. You never invent selectors or h
 - the cited surface YAML (Task 1 shape: includes fxCapable, section, conditionallyRender, runtimeCandidate)
 
 ## Process
-1. Read `cypress-tests/cypress/support/componentAutomation/type-helper-index.md` (routing table) and `tools/component-automation/helper-for.js` (resolution rule).
+1. Read `cypress-tests/cypress/support/componentAutomation/type-helper-index.md` (routing table) and `cypress-tests/tools/component-automation/helper-for.js` (resolution rule).
 2. For each surface entry belonging to this facet, resolve its helper via (config type, block). If `helperFor` returns null, emit a `/* RESOLVE-LIVE: no helper for type=<t> */` marker and add to `resolve_live` — never guess.
 3. Structure the file:
    - properties.cy.js → it-blocks grouped by `section` (general | validation | additional); fold validation asserts here.
@@ -56,4 +56,4 @@ cy.get(commonWidgetSelector.draggableWidget(W)).scrollIntoView().should('have.at
 ```
 
 ### Switch property pattern (verifyAndModifySwitch)
-For `switch`-type fields (not toggle/fx fields), use the new `verifyAndModifySwitch('<displayName>', '<optionDisplayName>')` helper — it clicks the property, selects the option from the dropdown, and asserts the selection. Do NOT emit `/* RESOLVE-LIVE */` for switches anymore; the helper is now in the index.
+For `switch`-type fields (not toggle/fx fields), use `verifyAndModifySwitch('<displayName>', '<optionDisplayName>')`: it clicks the property, selects the option from the dropdown, and asserts the selection. Switches need no `/* RESOLVE-LIVE */` marker.

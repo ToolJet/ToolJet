@@ -97,7 +97,7 @@ Other rules:
 - Prefer runtime interpretation of existing values to new sentinel columns and migrations. Reuse existing columns and tables. Do not add parallel structures.
 - **Released-app viewer cache:** a new table or column that changes what a released app shows, and can change without a new release (permissions, settings, themes), needs a trigger that moves the app's viewer-cache stamp. Checklist: the Released-app viewer cache section of `src/modules/apps/AGENTS.md`.
 
-### Widget config (CRITICAL)
+### Widget config
 
 Widget configs live in the shared `packages/widget-definitions` package and are imported by both server (`src/modules/apps/services/widget-config/index.js`) and frontend. If a config change moves, renames, or removes a key, write the data and cleanup migrations in `docs/APP_DEFINITION_MIGRATIONS.md`.
 
@@ -144,6 +144,6 @@ Full reference: `docs/testing.md` — part 1 is judgment (behavior matrix across
 
 ## Module context files
 
-Per-module context lives in `src/modules/<module>/AGENTS.md`. Existing: app, app-usage-analytics, apps, auth, custom-domains, data-queries, data-sources, folder-data-sources, git-sync, group-permissions, licensing, personal-access-tokens, ssrf, templates, tooljet-db, versions, workflows.
+Per-module context lives in `src/modules/<module>/AGENTS.md`; list the directory to see which modules have one.
 
 **Maintenance rule:** meaningfully changing a module (new service, changed invariant, renamed concept, discovered gotcha) means updating its `AGENTS.md` in the same PR. No file yet? Create one from `docs/agents-module-template.md`. Keep them ≤80 lines — pointers and invariants, not prose dumps.

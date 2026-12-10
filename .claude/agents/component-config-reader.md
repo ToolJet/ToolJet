@@ -54,7 +54,7 @@ Read the file. Find the exported `*Config` object (conventionally `{name}Config`
 - `definition.styles.<name>.value` — default value for the style `<name>`.
 - `definition.others.<name>.value` — default value for the `others` entry.
 
-**CRITICAL:** default values are in the `definition` block, NOT inline in property/style declarations. Read `definition` in a second pass after extracting the schema, and merge.
+Default values are in the `definition` block, not inline in property/style declarations. Read `definition` in a second pass after extracting the schema, and merge.
 
 For each schema entry, capture:
 - name (key)

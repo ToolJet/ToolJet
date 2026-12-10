@@ -40,7 +40,7 @@ On top of the above:
 - Functional components with hooks only — no class components
 - File structure: `ComponentName/index.js` + optional `ComponentName.jsx` + `style.scss`
 - Compose with Radix UI primitives for accessible interactive elements
-- New widgets MUST be lazy-loaded
+- Lazy-load new widgets
 - `useBatchedUpdateEffectArray` for batched state updates
 - Widget components must be registered in `AppBuilder/WidgetManager/componentTypes.js`
 - Editor panel chrome (left panel, right panel) comes from `AppBuilder/Shared/Panel`: `PanelHeader` (48px pinned title row), `PanelIconButton` (a tooltipped icon-only button: its required `label` is both the `aria-label` and the `ToolTip`), `PanelCloseButton` (the named X, one line over it), `PanelEmptyState` / `NoMatchesEmptyState`, `PanelSectionHeader` (collapsible section: 12/500 title, muted count, trailing caret). Do not hand-roll a panel header, close button, section header or no-match state. Every icon-only button needs an `aria-label` (`panelSourceAudit` `[UB-04]`) — the numbers live in `Shared/Panel/panel.scss`
@@ -81,7 +81,7 @@ On top of the above:
 
 ## App Builder architecture
 
-### Backward compatibility (CRITICAL)
+### Backward compatibility
 
 No change may break existing saved applications. Always ask: would an app saved before this PR still load and behave correctly after it?
 
@@ -230,7 +230,7 @@ Update the closest guide in the same PR when a feature gains a new invariant, co
 
 ## Decisions log
 
-Widget-level CSS class (shipped 2026-06):
+Widget-level CSS class:
 
 - Added **globally** via `universalProps`, not per-widget
 - Lives in the **Styles** tab under an **Advanced** accordion, not Properties
