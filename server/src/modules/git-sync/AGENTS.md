@@ -123,11 +123,30 @@ logic is in `server/ee/git-sync/`.
   hydrations ignore it, and pull inside an app never sets it (it pulls HEAD). A real draft is pulled
   at X only when `isDraftBehindWorkspacePull` says so: compared by `app_versions.synced_commit_sha`
   and mirror ancestry, never by time; drafts edited since the pull, or whose ancestry is unknown, are
-  kept. Push, pull and hydration write `synced_commit_sha`/`_message`/`synced_at`; the export
-  blacklist keeps them out of git. `last_synced_commit` is not X: a single-app push moves it too.
+  kept. So is a draft with a null `synced_commit_sha` (last synced before the upgrade that added it,
+  or copied from a saved version): its edits may be untracked, so it is never pulled on open until a
+  push or explicit pull records its commit. When a kept draft is known to be behind X, the open response carries `workspace_pull_skipped`
+  (the builder's AppBehindWorkspacePullModal). Push, pull and hydration write `synced_commit_sha`/`_message`/`synced_at`; the export
+  blacklist keeps them out of git. A push (workspace push of data sources or deletions, or a
+  single-app push from the builder) becomes X, and the branch's `last_synced_commit`, only when its
+  commit's parent is X (`advanceWorkspacePullCommitAfterPush`, one conditional UPDATE): otherwise it
+  includes commits this workspace never pulled, so both stay put and the next pull, not skipped by
+  the HEAD check, brings them in. A workspace push then stamps the pushed data sources' `git_tree_sha`.
+  A workspace push onto another branch (data source Sync from the default branch) moves the target
+  branch's X, not the source's. A new branch is listed before its create job finishes and records X
+  last, so the Sync modal waits for X before pushing (`isCreatedBranchReady`). Re-applying data sources from git never overwrites one flagged
+  `has_uncommitted_changes`. A workspace push with nothing to commit (an edit to an encrypted value
+  only, which git never stores) still clears the flag on the data sources it wrote. A workspace
+  pull or a pull inside an app is blocked (409 `UNCOMMITTED_CHANGES`) while what it would overwrite
+  has uncommitted changes. A saved version (tag) pull is not: it only adds the version, and skips
+  the HEAD update of any app, module or workflow draft that has them.
   The builder header's git status tag shows that version's `synced_commit_*`; the dashboard's shows
-  the branch's `workspace_pull_commit_*` (`frontend/src/_ui/GitCommitStatusTag`). A null SHA has
-  nothing to show, so the tag's dropdown does not open.
+  the branch's `workspace_pull_commit_*`, and its "Uncommitted changes" state comes from
+  `GET /workspace-branches/:id/uncommitted-status` (one answer per branch, same on every page) (`frontend/src/_ui/GitCommitStatusTag`).
+  That response also returns X (`workspacePullCommit`), so the tag follows a push or pull on the next
+  status refresh (every page change, and after a push) without a branch refetch. A null SHA has
+  nothing to show, so the tag's dropdown does not open. No tag at all while the status is unknown:
+  a synced version with no recorded commit (`isGitStatusUnknown`), or a branch with no pull commit.
 - Pull / create-branch clone the default `organization_git_sync_branches` row's `branch_name`, not the
   configured branch. Env config keeps it in sync via `reconcileDefaultBranchName` (`ee/git-sync/default-branch.util.ts`)
   on restart hydration and on toggle; renames must also invalidate `RemoteBranchCacheService`.

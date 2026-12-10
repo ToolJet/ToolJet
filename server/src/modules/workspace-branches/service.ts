@@ -5,6 +5,7 @@ import {
   WorkspaceBranchListResponse,
   CheckUpdatesResponse,
   PullWorkspaceResponse,
+  BranchUncommittedStatus,
 } from './interfaces/IService';
 import { CreateBranchDto, WorkspacePushDto, PullConflictResolutionDto } from './dto';
 
@@ -104,6 +105,10 @@ export class WorkspaceBranchService implements IWorkspaceBranchService {
   }
 
   async getEntityTags(organizationId: string, coRelationId: string): Promise<any[]> {
+    throw new NotFoundException();
+  }
+
+  async getUncommittedStatus(organizationId: string, branchId: string): Promise<BranchUncommittedStatus> {
     throw new NotFoundException();
   }
 }
