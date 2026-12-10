@@ -340,6 +340,44 @@ describe('DashboardBulkMoveController', () => {
     });
   });
 
+  describe('branch from another workspace', () => {
+    it('should 404 on every dashboard route that takes a branch_id in the body, and write nothing', async () => {
+      const admin = await createAdmin(nestApp, 'bulk-foreign-branch@tooljet.io');
+      const other = await createAdmin(nestApp, 'bulk-foreign-branch-other@tooljet.io');
+      const foreignBranch = await resolveOrSeedDefaultBranch(other.workspace.id);
+      const folder = await createFolder(nestApp, { name: 'Target', organizationId: admin.workspace.id });
+      const { app } = await seedDashboardApp(nestApp, { user: admin.user, name: 'A' });
+      const server = nestApp.getHttpServer();
+      const as = <T extends request.Test>(req: T) =>
+        req.set('Cookie', admin.cookie).set('tj-workspace-id', admin.workspace.id);
+      const branch_id = foreignBranch.id;
+      const type = APP_TYPES.FRONT_END;
+
+      await bulkMove(admin.cookie, admin.workspace.id, { app_ids: [app.id], folder_id: folder.id, branch_id }).expect(
+        404
+      );
+      await bulkRemove(admin.cookie, admin.workspace.id, { app_ids: [app.id], type, branch_id }).expect(404);
+      await as(
+        request(server)
+          .post('/api/v2/pins')
+          .send({ resource_type: 'folder', resource_ids: [folder.id], branch_id })
+      ).expect(404);
+      await as(request(server).put('/api/v2/pins/order').send({ type, items: [], branch_id })).expect(404);
+      await as(
+        request(server)
+          .post('/api/v2/apps/bulk-delete')
+          .send({ app_ids: [app.id], type, branch_id })
+      ).expect(404);
+      await as(
+        request(server)
+          .post('/api/v2/folders/bulk-delete')
+          .send({ folder_ids: [folder.id], mode: 'folder_only', type, branch_id })
+      ).expect(404);
+
+      expect(await getEntityRepository(FolderApp).count({ where: { branchId: branch_id } })).toBe(0);
+    });
+  });
+
   describe('git-sync folder write guard', () => {
     const multiBranchGit = (defaultBranch: WorkspaceBranch) =>
       jest.spyOn(GitSyncConfigsUtilService.prototype, 'getDetails').mockResolvedValue({

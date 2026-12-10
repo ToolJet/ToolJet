@@ -22,6 +22,7 @@ export class BulkFolderDeleteService {
   ) {}
 
   async delete(user: User, dto: BulkDeleteFoldersDto): Promise<BulkResultResponseDto> {
+    await this.dashboardService.assertBranchInWorkspace(user, dto.branch_id);
     const permissions = await this.dashboardService.permissions(user, dto.type);
     const withApps = dto.mode === 'folder_and_apps';
 

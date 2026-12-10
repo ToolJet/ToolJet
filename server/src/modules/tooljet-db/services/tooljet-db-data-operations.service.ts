@@ -887,10 +887,30 @@ export class TooljetDbDataOperationsService implements QueryService {
     assertCanSetDefault(column, where, columns, primaryKeys);
 
     const { sql, params } = buildSetDefaultQuery(schema, relation.id, column, where, primaryKeys);
-    // A pg UPDATE returns [rows, affectedCount]
-    const [rows]: [Array<{ value: unknown }>, number] = await this.tooljetDbManager.query(sql, params);
+    // The default expression runs as whoever executes the UPDATE, so run it as the workspace's own role.
+    const [rows] = await this.withTenantManager(organizationId, (manager) =>
+      manager.query<[Array<{ value: unknown }>, number]>(sql, params)
+    );
     if (rows.length === 0) throw new NotFoundException('Row not found');
     return { value: rows[0].value };
+  }
+
+  // Without SQL mode there is no workspace role and tables can't be given arbitrary defaults, so the admin manager is safe.
+  private async withTenantManager<T>(organizationId: string, run: (manager: EntityManager) => Promise<T>): Promise<T> {
+    if (isSQLModeDisabled()) return run(this.tooljetDbManager);
+    const config = await this.manager.findOne(OrganizationTjdbConfigurations, { where: { organizationId } });
+    if (!config) throw new NotFoundException(`Tooljet database schema configuration doesn't exists`);
+    const password = await decryptTooljetDatabasePassword(config.pgPassword);
+    const { tooljetDbTenantConnection, tooljetDbTenantManager } = await createTooljetDatabaseConnection(
+      password,
+      config.pgUser,
+      findTenantSchema(organizationId)
+    );
+    try {
+      return await run(tooljetDbTenantManager);
+    } finally {
+      await tooljetDbTenantConnection.destroy();
+    }
   }
 
   /**
