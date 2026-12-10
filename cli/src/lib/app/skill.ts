@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 
 /*
@@ -34,6 +35,35 @@ export const cursorRule = (body: string): string =>
 export interface SkillWrite {
   file: string;
   status: 'created' | 'updated' | 'unchanged';
+}
+
+/*
+  `tooljet skill install --import`: the skill that migrates an existing React app into a Code mode app. It is a task
+  the user starts before any app project exists, so it goes into the user's Claude Code skills folder as a whole skill
+  folder (SKILL.md and the files it links), not into a project's always-loaded instructions.
+*/
+export const IMPORT_SKILL = 'tooljet-import-react-app';
+const importSkillSource = (): string => path.join(__dirname, '..', '..', 'skill', 'import-react-app');
+export const claudeSkillsDir = (): string => path.join(os.homedir(), '.claude', 'skills');
+
+export function installImportSkill(
+  skillsDir: string = claudeSkillsDir(),
+  source: string = importSkillSource()
+): SkillWrite[] {
+  const target = path.join(skillsDir, IMPORT_SKILL);
+  fs.mkdirSync(target, { recursive: true });
+  return fs
+    .readdirSync(source)
+    .sort()
+    .map((name) => {
+      const next = fs.readFileSync(path.join(source, name), 'utf8');
+      const full = path.join(target, name);
+      const old = fs.existsSync(full) ? fs.readFileSync(full, 'utf8') : null;
+      const file = path.join(IMPORT_SKILL, name);
+      if (old === next) return { file, status: 'unchanged' as const };
+      fs.writeFileSync(full, next);
+      return { file, status: old === null ? ('created' as const) : ('updated' as const) };
+    });
 }
 
 export function installSkill(root: string, body: string = skillSource()): SkillWrite[] {
