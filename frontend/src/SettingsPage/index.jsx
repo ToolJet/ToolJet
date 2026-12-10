@@ -233,7 +233,7 @@ function SettingsPage(props) {
                         <input
                           onChange={(e) => {
                             const file = e.target.files[0];
-                            const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+                            const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/apng', 'image/gif', 'image/webp'];
                             if (!ALLOWED_TYPES.includes(file.type)) {
                               toast.error('Only JPEG, PNG, GIF, and WebP images are allowed');
                               e.target.value = null;
@@ -246,7 +246,7 @@ function SettingsPage(props) {
                               setSelectedFile(file);
                             }
                           }}
-                          accept="image/jpeg,image/png,image/gif,image/webp"
+                          accept="image/jpeg,image/png,image/apng,image/gif,image/webp"
                           type="file"
                           className="form-control"
                           data-cy="avatar-upload-field"

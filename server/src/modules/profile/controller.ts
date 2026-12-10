@@ -58,7 +58,7 @@ export class ProfileController implements IProfileController {
 
   @InitFeature(FEATURE_KEY.UPDATE_AVATAR)
   @Patch('avatar')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_AVATAR_FILE_SIZE } }))
   async addAvatar(
     @User() user: UserEntity,
     @UploadedFile(
