@@ -26,7 +26,7 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
 | `services/tooljet-db-environment-assignment.service.ts` | Rollout migration B: re-points a migration-A relation to the highest-priority environment and clones a development twin; migration B2 (`assignMissingEnvironmentTwins`) clones a twin into every other environment. Also owns the two org-scoped read routes. |
 | `services/tooljet-db-promote.service.ts` (CE stub, real logic in `server/ee/tooljet-db/services/`) | `POST .../table/:tableId/promote` — computes and replays the missing migration set into the next-priority environment. |
 | `helpers/table-schema-snapshot.ts` | Introspects a relation's current shape; shared byte-identical between the recorder and baseline synthesis. |
-| `helpers/row-default.ts` | Pure checks and SQL for `POST table/:tableId/rows/default` (`setCellToDefault`): `UPDATE … SET col = DEFAULT` for one row, because a PostgREST PATCH cannot say `DEFAULT`. The column must have a default and `where` must be exactly the primary key (never a partial key). Runs on `tooljetDbManager` against the physical table of the workspace's own relation (like bulk upload); ability `SET_ROW_DEFAULT` = who may use the proxy as a builder (never a data query). |
+| `helpers/row-default.ts` | Pure checks and SQL for `POST table/:tableId/rows/default` (`setCellToDefault`): `UPDATE … SET col = DEFAULT` for one row, because a PostgREST PATCH cannot say `DEFAULT`. The column must have a default and `where` must be exactly the primary key (never a partial key). Runs the UPDATE as the workspace's own database role (admin manager only without SQL mode), because a default expression runs with the executing role's rights; the physical table is the workspace's own relation (like bulk upload); ability `SET_ROW_DEFAULT` = who may use the proxy as a builder (never a data query). |
 | `helpers/foreign-key-parents.ts` | Pure: pairs a migration's request foreign keys with the same keys in its own `resulting_schema` and returns the relation each was bound to. Fails closed (no match, or two parents) - never falls back to the name. |
 | `helpers/foreign-key-parent-lookup.ts` | `findForeignKeyParents`: relation id -> table (`co_relation_id`, name, `deleted`), dropped tables included. One query for replay and for the promote listing. |
 | `helpers/reconcile-columns.ts` | Mints a uuid for a raw-SQL-introduced column after DDL runs. Kept out of both callers' files — an inter-file import between them previously broke NestJS DI non-deterministically. |
@@ -89,8 +89,17 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   (`view_table`) independently — both must receive the same `environmentId`, always change together.
 - `joinTable` falls back to the `TOOLJET_DB_USER` admin role when SQL mode is disabled (Cloud) — an
   over-privileged DB role, not an unvalidated identifier (from/join tables are still workspace-checked).
+  Because of that role, nothing from the query options is pasted into join SQL unchecked: JSON paths
+  must fit `formatJoinsJSONBPath`'s grammar, column names may not contain `"` (`joinColumn`),
+  operators and AND/OR come from allowlists, and left-hand values are bound like right-hand ones.
+  The join names tables unqualified, so it relies on the role's `search_path`.
 - Every table reference reaching a query builder must be workspace-validated first — same-shape leak
   as the proxy path if skipped.
+- Column defaults reach DDL on the admin connection as raw SQL (TypeORM `default`), so every string
+  default is a `pg` `escapeLiteral` literal: `addQuotesIfString` (text) and the DTO's
+  `formatTimestamp`/`formatJSONB`. `view_table` reverses it (outer quotes off, `''` → `'`) — change
+  the two together. SQL mode's privilege checks bind their values, and refuse any schema that isn't
+  the workspace's before querying (`validateSchemaAndTablePrivileges`).
 - DDL ops (`create_table`, `drop_table`, `edit_table`, `add_column`, `drop_column`, `edit_column`)
   split `normalize*`/`apply*`: `normalize` resolves names→ids and mints every column uuid (the only
   place `uuidv4()` happens outside raw SQL); `apply` only writes DDL/`configurations` for the one
@@ -167,7 +176,10 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   environment. `promote` / `promote/preview` gate on licence only - never on the app's granular `environmentAccess`.
 - HTTP `/proxy/*` serves only admins/builders (dashboard, App Builder editor). App queries reach
   PostgREST in-process (`.perform()`), never through this route, so anyone else needs a data query of
-  their own workspace to pass `FEATURE_KEY.PROXY_POSTGREST`.
+  their own workspace to pass `FEATURE_KEY.PROXY_POSTGREST`. That data query only opens its own
+  `table_id` (path, embeds and filter prefixes; no `${name}` placeholders) and its own operation's
+  method (`list_rows` GET/HEAD, `create_row` POST, `update_rows` PATCH, `delete_rows` DELETE);
+  any other operation never opens the proxy (`isProxyRequestWithinDataQuery` in `ability/index.ts`).
 - `internal_table_migrations.resulting_schema` and `internal_table_migration_applications.applied_at`
   are both NULL until `.confirm()` fills them together; `.discard()` deletes both rows.
   `.adjudicatePending()` is the crash-recovery sweep (ignores anything younger than 1 minute, so an

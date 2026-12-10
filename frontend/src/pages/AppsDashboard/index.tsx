@@ -1,6 +1,5 @@
 import React, { useEffect } from 'react';
 import { toast } from 'react-hot-toast';
-import { useQuery } from '@tanstack/react-query';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { getWorkspaceId } from '@/_helpers/utils';
@@ -10,10 +9,10 @@ import { authenticationService } from '@/_services/authentication.service';
 
 import { useAppsStore } from '@/_stores/appsStore';
 import { useSearchStore } from '@/_stores/searchStore';
-import { appsLimitQueryOptions } from '@/_services/hooks/appsServiceHooks';
 import { useIsWorkspaceBranchLocked } from '@/pages/AppsDashboard/hooks/useIsWorkspaceBranchLocked';
 import { useRootAppsQuery } from '@/pages/AppsDashboard/hooks/useRootAppsQuery';
 import { useAiOnboarding } from '@/pages/AppsDashboard/hooks/useAiOnboarding';
+import { useGitSyncNotifications } from '@/pages/AppsDashboard/hooks/useGitSyncNotifications';
 
 import { TJLoader } from '@/_ui/TJLoader/TJLoader';
 import { Separator } from '@/components/ui/Rocket/Separator/Separator';
@@ -53,15 +52,11 @@ export default function AppsDashboard({ appType }: IAppsDashboardProps) {
 
   useHeaderSearchConfig({ placeholder: searchPlaceholderByAppType[appType] });
 
-  const { data: appsLimit } = useQuery({
-    ...appsLimitQueryOptions(),
-    enabled: appType === 'front-end',
-    staleTime: Infinity,
-  });
-
   const { isBranchLocked } = useIsWorkspaceBranchLocked();
 
   const { showPermissionDenied, closePermissionDenied } = useAiOnboarding(appType);
+
+  useGitSyncNotifications();
 
   const checkModuleAccess = useLicenseStore((state: ILicenseStore) => state.actions.checkModuleAccess);
 
@@ -203,7 +198,6 @@ export default function AppsDashboard({ appType }: IAppsDashboardProps) {
       <Dialogs
         appType={appType}
         isBranchLocked={isBranchLocked}
-        limits={appsLimit ?? {}}
         hasCreatePermission={hasCreatePermission}
         showInsufficentPermissionModalstate={showPermissionDenied}
         handleClosePermissionDeniedModal={closePermissionDenied}

@@ -2,6 +2,7 @@ import React from 'react';
 
 import { useAppsStore } from '@/_stores/appsStore';
 import { WorkspaceSwitchBranchModal } from '@/_ui/WorkspaceBranchDropdown/SwitchBranchModal';
+import { useAppTypeLimit } from '../hooks/useAppTypeLimit';
 
 import PermissionDeniedDialog from './PermissionDeniedDialog';
 import ImportAppFromGit from './ImportAppFromGit';
@@ -13,12 +14,14 @@ import ExportAppDialog from '@/pages/components/ExportAppDialog';
 
 export default function Dialogs({
   appType,
-  limits,
   isBranchLocked,
   hasCreatePermission,
   showInsufficentPermissionModalstate,
   handleClosePermissionDeniedModal,
 }) {
+  // Read here, not in the dialog, so the limit is already loaded when the dialog opens.
+  const limit = useAppTypeLimit(appType);
+
   const appDialogState = useAppsStore((state) => state.appDialogState);
   const setAppDialogState = useAppsStore((state) => state.setAppDialogState);
   const resetAppDialogState = useAppsStore((state) => state.resetAppDialogState);
@@ -75,9 +78,7 @@ export default function Dialogs({
         />
       )}
 
-      {isAppCRUDDialogOpen && (
-        <AppCRUDActionDialog limits={limits} open={isAppCRUDDialogOpen} defaultAppType={appType} />
-      )}
+      {isAppCRUDDialogOpen && <AppCRUDActionDialog open={isAppCRUDDialogOpen} defaultAppType={appType} limit={limit} />}
 
       {isExportAppDialogOpen && (
         <ExportAppDialog

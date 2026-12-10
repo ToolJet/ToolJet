@@ -12,6 +12,7 @@ export default function ActionDialog({
   open,
   handleOpenChange,
   cancelBtnProps,
+  footerStart,
   submitActions,
   children,
   title = null,
@@ -71,11 +72,12 @@ export default function ActionDialog({
           <DialogFooter
             className={cn('tw-p-6 tw-border-0 sm:tw-justify-between sm:tw-items-center', classes?.dialogFooter)}
           >
-            {showCancelButton && (
-              <Button variant="outline" size="default" {...cancelBtnPropsRest}>
-                {cancelBtnLabel ?? 'Cancel'}
-              </Button>
-            )}
+            {footerStart ||
+              (showCancelButton && (
+                <Button variant="outline" size="default" {...cancelBtnPropsRest}>
+                  {cancelBtnLabel ?? 'Cancel'}
+                </Button>
+              ))}
 
             <SubmitActions actions={submitActions} />
           </DialogFooter>

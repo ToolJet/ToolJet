@@ -887,10 +887,30 @@ export class TooljetDbDataOperationsService implements QueryService {
     assertCanSetDefault(column, where, columns, primaryKeys);
 
     const { sql, params } = buildSetDefaultQuery(schema, relation.id, column, where, primaryKeys);
-    // A pg UPDATE returns [rows, affectedCount]
-    const [rows]: [Array<{ value: unknown }>, number] = await this.tooljetDbManager.query(sql, params);
+    // The default expression runs as whoever executes the UPDATE, so run it as the workspace's own role.
+    const [rows] = await this.withTenantManager(organizationId, (manager) =>
+      manager.query<[Array<{ value: unknown }>, number]>(sql, params)
+    );
     if (rows.length === 0) throw new NotFoundException('Row not found');
     return { value: rows[0].value };
+  }
+
+  // Without SQL mode there is no workspace role and tables can't be given arbitrary defaults, so the admin manager is safe.
+  private async withTenantManager<T>(organizationId: string, run: (manager: EntityManager) => Promise<T>): Promise<T> {
+    if (isSQLModeDisabled()) return run(this.tooljetDbManager);
+    const config = await this.manager.findOne(OrganizationTjdbConfigurations, { where: { organizationId } });
+    if (!config) throw new NotFoundException(`Tooljet database schema configuration doesn't exists`);
+    const password = await decryptTooljetDatabasePassword(config.pgPassword);
+    const { tooljetDbTenantConnection, tooljetDbTenantManager } = await createTooljetDatabaseConnection(
+      password,
+      config.pgUser,
+      findTenantSchema(organizationId)
+    );
+    try {
+      return await run(tooljetDbTenantManager);
+    } finally {
+      await tooljetDbTenantConnection.destroy();
+    }
   }
 
   /**
@@ -1063,6 +1083,9 @@ export class TooljetDbDataOperationsService implements QueryService {
     await this.validateSchemaPrivileges(tooljetDbManager, pgUser, tenantSchema);
     for (const tableAndSchema of tableAndSchemaList) {
       const { schema, table } = tableAndSchema;
+      // Refuse any schema but the workspace's before it reaches a query.
+      if (schema && schema !== tenantSchema)
+        throw new Error('You are not authorized to perform actions on some schemas.');
       if (schema) await this.validateSchemaPrivileges(tooljetDbManager, pgUser, schema);
       if (!isEmpty(internalTableNameToRelationIdMap[table]))
         await this.validateUserHasTablePrivileges(
@@ -1077,9 +1100,10 @@ export class TooljetDbDataOperationsService implements QueryService {
   }
 
   protected async validateSchemaPrivileges(tooljetDbManager: EntityManager, pgUser: string, schema: string) {
-    const [{ has_schema_privilege }] = await tooljetDbManager.query(
-      `SELECT has_schema_privilege('${pgUser}', '${schema}', 'USAGE')`
-    );
+    const [{ has_schema_privilege }] = await tooljetDbManager.query(`SELECT has_schema_privilege($1, $2, 'USAGE')`, [
+      pgUser,
+      schema,
+    ]);
     if (!has_schema_privilege) throw new Error('You are not authorized to perform actions on some schemas.');
   }
 
@@ -1091,10 +1115,10 @@ export class TooljetDbDataOperationsService implements QueryService {
     tableName: string,
     tenantSchema: string
   ) {
-    const queryToExecute = schema
-      ? `SELECT has_table_privilege('${pgUser}', '${schema}.${internalTableNameToRelationIdMap[tableName]}', 'SELECT')`
-      : `SELECT has_table_privilege('${pgUser}', '${tenantSchema}.${internalTableNameToRelationIdMap[tableName]}', 'SELECT')`;
-    const [{ has_table_privilege }] = await tooljetDbManager.query(queryToExecute);
+    const [{ has_table_privilege }] = await tooljetDbManager.query(
+      `SELECT has_table_privilege($1, format('%I.%I', $2::text, $3::text), 'SELECT')`,
+      [pgUser, schema || tenantSchema, internalTableNameToRelationIdMap[tableName]]
+    );
     if (!has_table_privilege) throw new Error('TJDB table permission denied');
   }
 

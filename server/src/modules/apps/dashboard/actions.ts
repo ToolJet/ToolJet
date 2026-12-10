@@ -158,6 +158,7 @@ export interface MoveFolder {
   ownerId: string | null;
 }
 export interface MoveApp {
+  id: string;
   type: APP_TYPES;
   ownerId: string;
 }
@@ -166,6 +167,8 @@ export interface MoveApp {
 export function canMoveApp(p: UserPermissions, userId: string, folder: MoveFolder, app: MoveApp): boolean {
   if (app.type !== folder.type) return false;
   if (isAdmin(p)) return true;
+  // Folder access makes the app editable once inside, so the mover must already own or edit it.
+  if (app.ownerId !== userId && !editableByGroup(p, app.type, app.id)) return false;
   const f = folderPermissionsFor(p, folder.type);
   if (f ? f.isAllEditable || f.editableFoldersId.includes(folder.id) : p.folderCreate) return true;
   return folder.ownerId === userId && app.ownerId === userId;
