@@ -1,0 +1,104 @@
+/*
+ * Scroll reveals (see Reveal / Stagger in index.jsx).
+ *
+ * An element with data-rv is a reveal trigger. Until it scrolls into view
+ * it lacks data-in, and its reveal-class content waits in the "from" state.
+ * Once data-in is set, a CSS animation plays. Only opacity and transform
+ * are animated, so the compositor runs it without the main thread.
+ *
+ * Content is only hidden once JavaScript has marked a trigger
+ * data-rv="wait", so readers without JavaScript, and crawlers, see everything.
+ */
+
+:root {
+  --rv-dur: 0.45s;
+  --rv-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Waiting: a trigger's own reveal class, or its direct children's. */
+[data-rv='wait']:not([data-in]).tj-rv-up,
+[data-rv='wait']:not([data-in]) > .tj-rv-up,
+[data-rv='wait']:not([data-in]).tj-rv-scale,
+[data-rv='wait']:not([data-in]) > .tj-rv-scale,
+[data-rv='wait']:not([data-in]).tj-rv-left,
+[data-rv='wait']:not([data-in]) > .tj-rv-left,
+[data-rv='wait']:not([data-in]).tj-rv-fade,
+[data-rv='wait']:not([data-in]) > .tj-rv-fade {
+  opacity: 0;
+}
+[data-rv='wait']:not([data-in]).tj-rv-draw,
+[data-rv='wait']:not([data-in]) > .tj-rv-draw {
+  transform: scaleX(0);
+}
+
+/* Playing. */
+[data-rv][data-in].tj-rv-up,
+[data-rv][data-in] > .tj-rv-up {
+  animation: tj-rv-up var(--rv-dur) var(--rv-ease) both;
+}
+[data-rv][data-in].tj-rv-scale,
+[data-rv][data-in] > .tj-rv-scale {
+  animation: tj-rv-scale var(--rv-dur) var(--rv-ease) both;
+}
+[data-rv][data-in].tj-rv-left,
+[data-rv][data-in] > .tj-rv-left {
+  animation: tj-rv-left 0.35s var(--rv-ease) both;
+}
+[data-rv][data-in].tj-rv-fade,
+[data-rv][data-in] > .tj-rv-fade {
+  animation: tj-rv-fade 0.35s var(--rv-ease) both;
+}
+[data-rv][data-in].tj-rv-draw,
+[data-rv][data-in] > .tj-rv-draw {
+  animation: tj-rv-draw 0.5s var(--rv-ease) both;
+}
+
+/* Timing: a trigger's own delay, plus a capped stagger for its children. */
+[data-rv][data-in][class*='tj-rv-'],
+[data-rv][data-in] > [class*='tj-rv-'] {
+  animation-delay: calc(var(--rv-delay, 0s) + var(--rv-i, 0) * var(--rv-gap, 0.04s));
+}
+[data-rv] > :nth-child(2) { --rv-i: 1; }
+[data-rv] > :nth-child(3) { --rv-i: 2; }
+[data-rv] > :nth-child(4) { --rv-i: 3; }
+[data-rv] > :nth-child(5) { --rv-i: 4; }
+[data-rv] > :nth-child(6) { --rv-i: 5; }
+[data-rv] > :nth-child(7) { --rv-i: 6; }
+[data-rv] > :nth-child(8) { --rv-i: 7; }
+[data-rv] > :nth-child(n + 9) { --rv-i: 8; }
+/* A trigger's own index never delays it: only its children stagger. */
+[data-rv][class*='tj-rv-'] { --rv-i: 0; }
+
+/* Keyframes give only the starting point: each animation ends on the
+   element's own resting style (its opacity and transform), whatever that is. */
+@keyframes tj-rv-up {
+  from { opacity: 0; transform: translateY(12px); }
+}
+@keyframes tj-rv-scale {
+  from { opacity: 0; transform: translateY(6px) scale(0.96); }
+}
+@keyframes tj-rv-left {
+  from { opacity: 0; transform: translateX(-6px); }
+}
+@keyframes tj-rv-fade {
+  from { opacity: 0; }
+}
+@keyframes tj-rv-draw {
+  from { transform: scaleX(0); }
+}
+
+/* Reduce motion: everything still fades in, nothing moves. */
+@media (prefers-reduced-motion: reduce) {
+  [data-rv][data-in].tj-rv-up,
+  [data-rv][data-in] > .tj-rv-up,
+  [data-rv][data-in].tj-rv-scale,
+  [data-rv][data-in] > .tj-rv-scale,
+  [data-rv][data-in].tj-rv-left,
+  [data-rv][data-in] > .tj-rv-left {
+    animation-name: tj-rv-fade;
+  }
+  [data-rv][data-in].tj-rv-draw,
+  [data-rv][data-in] > .tj-rv-draw {
+    animation: none;
+  }
+}

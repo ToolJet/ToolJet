@@ -1,0 +1,577 @@
+/*
+ * ToolJet docs design system.
+ * Loaded after custom.css. Tokens first, then site-wide component polish.
+ * Brand colour (#4d72fa) and fonts are unchanged; this layer refines
+ * spacing, radius, depth and motion.
+ */
+
+/* ------------------------------------------------------------------ */
+/* Tokens                                                              */
+/* ------------------------------------------------------------------ */
+
+:root {
+  /* Brand */
+  --tj-brand: #4d72fa;
+  --tj-brand-strong: #3a5ce6;
+  --tj-brand-soft: rgba(77, 114, 250, 0.1);
+  --tj-brand-softer: rgba(77, 114, 250, 0.06);
+  --tj-grad: linear-gradient(90deg, #3a5ce6 0%, #8b4fd8 55%, #d63384 100%);
+
+  /* Surfaces */
+  --tj-bg: #ffffff;
+  --tj-surface: #ffffff;
+  --tj-surface-2: #f7f7f9;
+  --tj-glass: rgba(255, 255, 255, 0.72);
+  --tj-hairline: rgba(17, 17, 23, 0.08);
+  --tj-hairline-strong: rgba(17, 17, 23, 0.14);
+  --tj-text: #111117;
+  --tj-text-2: #52525b;
+
+  /* Radius */
+  --tj-r-xs: 6px;
+  --tj-r-sm: 8px;
+  --tj-r-md: 12px;
+  --tj-r-lg: 18px;
+  --tj-r-xl: 24px;
+  --tj-r-pill: 999px;
+
+  /* Depth: layered, low-contrast shadows */
+  --tj-shadow-xs: 0 1px 2px rgba(17, 17, 23, 0.05);
+  --tj-shadow-sm: 0 1px 2px rgba(17, 17, 23, 0.04), 0 2px 8px rgba(17, 17, 23, 0.04);
+  --tj-shadow-md: 0 2px 4px rgba(17, 17, 23, 0.04), 0 8px 24px rgba(17, 17, 23, 0.06);
+  --tj-shadow-lg: 0 4px 8px rgba(17, 17, 23, 0.04), 0 18px 48px rgba(30, 40, 90, 0.1);
+  --tj-focus: 0 0 0 3px rgba(77, 114, 250, 0.35);
+  --tj-spot-color: rgba(77, 114, 250, 0.1);
+
+  /* Motion */
+  --tj-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --tj-ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --tj-dur-fast: 0.18s;
+  --tj-dur-base: 0.32s;
+  --tj-dur-slow: 0.6s;
+
+  /* Spacing scale (4px base) */
+  --tj-s-1: 4px;
+  --tj-s-2: 8px;
+  --tj-s-3: 12px;
+  --tj-s-4: 16px;
+  --tj-s-5: 24px;
+  --tj-s-6: 32px;
+  --tj-s-7: 48px;
+  --tj-s-8: 64px;
+
+  /* Infima hooks */
+  --ifm-background-color: var(--tj-bg);
+  --ifm-navbar-height: 64px;
+  --ifm-global-radius: var(--tj-r-sm);
+  --ifm-code-border-radius: var(--tj-r-xs);
+  --ifm-transition-fast: var(--tj-dur-fast);
+  --ifm-transition-timing-default: var(--tj-ease-out);
+  --ifm-menu-color-background-active: var(--tj-brand-soft);
+  --ifm-menu-color-background-hover: rgba(17, 17, 23, 0.045);
+  --ifm-link-menu-color-background-hover: rgba(17, 17, 23, 0.045);
+  --ifm-toc-border-color: var(--tj-hairline);
+  --ifm-hr-border-color: var(--tj-hairline);
+}
+
+[data-theme='dark'] {
+  --tj-brand-soft: rgba(110, 140, 255, 0.16);
+  --tj-brand-softer: rgba(110, 140, 255, 0.08);
+  --tj-grad: linear-gradient(90deg, #8fa4ff 0%, #b79cf0 50%, #f06aa8 100%);
+  --tj-bg: #0d0e12;
+  --tj-surface: #16171c;
+  --tj-surface-2: #1b1c22;
+  --tj-glass: rgba(13, 14, 18, 0.7);
+  --tj-hairline: rgba(255, 255, 255, 0.08);
+  --tj-hairline-strong: rgba(255, 255, 255, 0.16);
+  --tj-text: #f4f4f5;
+  --tj-text-2: #a1a1aa;
+  --tj-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --tj-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3), 0 2px 8px rgba(0, 0, 0, 0.25);
+  --tj-shadow-md: 0 2px 4px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.35);
+  --tj-shadow-lg: 0 4px 8px rgba(0, 0, 0, 0.3), 0 18px 48px rgba(0, 0, 0, 0.5);
+  --tj-spot-color: rgba(120, 140, 255, 0.14);
+  --ifm-menu-color-background-hover: rgba(255, 255, 255, 0.06);
+  --ifm-link-menu-color-background-hover: rgba(255, 255, 255, 0.06);
+}
+
+/* ------------------------------------------------------------------ */
+/* Base                                                                */
+/* ------------------------------------------------------------------ */
+
+/* An explicit page background, so the OS dark preference can't leak
+   through as a black page in light mode. */
+html,
+body {
+  background-color: var(--tj-bg);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: rgba(77, 114, 250, 0.2);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+/* One consistent focus ring for keyboard users. */
+a:focus-visible,
+button:focus-visible,
+[role='button']:focus-visible,
+input:focus-visible,
+.menu__link:focus-visible {
+  outline: none;
+  box-shadow: var(--tj-focus);
+  border-radius: var(--tj-r-xs);
+}
+
+/* ------------------------------------------------------------------ */
+/* Navbar: frosted glass with a hairline                               */
+/* ------------------------------------------------------------------ */
+
+.navbar {
+  background-color: var(--tj-glass);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  box-shadow: none;
+  border-bottom: 1px solid var(--tj-hairline);
+  transition: background-color var(--tj-dur-base) var(--tj-ease-out);
+}
+/* A backdrop-filter turns the navbar into the containing block for its
+   fixed children, which would squeeze the mobile menu panel into the
+   navbar's 60px. Docusaurus puts navbar-sidebar--show on the navbar
+   itself while the menu is open, so drop the filter there. */
+.navbar.navbar-sidebar--show,
+.navbar-sidebar {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.navbar-sidebar {
+  background-color: var(--tj-bg);
+}
+
+.navbar__link {
+  border-radius: var(--tj-r-sm);
+  transition: color var(--tj-dur-fast) var(--tj-ease-out),
+    background-color var(--tj-dur-fast) var(--tj-ease-out);
+}
+.navbar__link:hover {
+  text-decoration: none;
+}
+
+.navbar-website,
+.navbar-signin {
+  transition: background-color var(--tj-dur-fast) var(--tj-ease-out),
+    border-color var(--tj-dur-fast) var(--tj-ease-out),
+    transform var(--tj-dur-fast) var(--tj-ease-out);
+}
+.navbar-website {
+  border-radius: var(--tj-r-sm);
+  box-shadow: var(--tj-shadow-xs);
+  border-color: var(--tj-hairline-strong);
+}
+.navbar-website:active,
+.navbar-signin:active {
+  transform: scale(0.97);
+}
+
+/* Search button in the navbar */
+.DocSearch-Button {
+  border-radius: var(--tj-r-sm) !important;
+  border-color: var(--tj-hairline-strong) !important;
+  transition: border-color var(--tj-dur-fast) var(--tj-ease-out),
+    box-shadow var(--tj-dur-fast) var(--tj-ease-out) !important;
+}
+.DocSearch-Button:hover {
+  border-color: var(--tj-brand) !important;
+  box-shadow: 0 0 0 3px var(--tj-brand-softer) !important;
+}
+
+/* Search dialog */
+.DocSearch-Container {
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+.DocSearch-Modal {
+  border-radius: var(--tj-r-lg) !important;
+  box-shadow: var(--tj-shadow-lg) !important;
+  overflow: hidden;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .DocSearch-Modal {
+    animation: tj-pop 0.34s var(--tj-ease-out) both;
+  }
+  .DocSearch-Container {
+    animation: tj-fade 0.24s var(--tj-ease-out) both;
+  }
+}
+
+/* Dropdowns (versions, etc.) */
+.dropdown__menu {
+  border-radius: var(--tj-r-md);
+  border: 1px solid var(--tj-hairline);
+  box-shadow: var(--tj-shadow-lg);
+  padding: 6px;
+}
+.dropdown__link {
+  border-radius: var(--tj-r-xs);
+  transition: background-color var(--tj-dur-fast) var(--tj-ease-out);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dropdown__menu {
+    transition: opacity var(--tj-dur-fast) var(--tj-ease-out),
+      transform var(--tj-dur-base) var(--tj-ease-out),
+      visibility var(--tj-dur-fast);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Sidebar                                                             */
+/* ------------------------------------------------------------------ */
+
+.theme-doc-sidebar-container {
+  border-right-color: var(--tj-hairline) !important;
+}
+.menu {
+  padding: var(--tj-s-3) var(--tj-s-3) var(--tj-s-7) !important;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+.menu:hover {
+  scrollbar-color: var(--tj-hairline-strong) transparent;
+}
+.menu__link {
+  border-radius: var(--tj-r-sm);
+  padding-top: 6px;
+  padding-bottom: 6px;
+  transition: background-color var(--tj-dur-fast) var(--tj-ease-out),
+    color var(--tj-dur-fast) var(--tj-ease-out);
+}
+.menu__link:hover {
+  text-decoration: none;
+}
+.menu__link--active:not(.menu__link--sublist),
+.category-as-header .menu__link--active:not(.menu__link--sublist) {
+  background-color: var(--tj-brand-soft);
+  color: var(--tj-brand-strong);
+  font-weight: 600;
+}
+[data-theme='dark'] .menu__link--active:not(.menu__link--sublist),
+[data-theme='dark'] .category-as-header .menu__link--active:not(.menu__link--sublist) {
+  color: #b9c6ff;
+}
+/* Section headings link to the same page as their first item (Home,
+   Overview), so Docusaurus marks the heading row active too. Keep the
+   highlight on the item only. */
+.category-as-header > .menu__list-item-collapsible--active,
+.category-as-header > .menu__list-item-collapsible--active:hover,
+.category-as-header > .menu__list-item-collapsible > .menu__link--active {
+  background-color: transparent !important;
+}
+.menu__caret,
+.menu__link--sublist-caret {
+  border-radius: var(--tj-r-sm);
+}
+.menu__caret::before,
+.menu__link--sublist-caret::after {
+  transition: transform var(--tj-dur-base) var(--tj-ease-spring) !important;
+}
+.theme-doc-sidebar-item-category > .menu__list {
+  border-left: 1px solid var(--tj-hairline);
+  margin-left: 14px;
+  padding-left: 6px;
+}
+.category-as-header > .menu__list {
+  border-left: 0;
+  margin-left: 0;
+  padding-left: 0;
+}
+
+/* Category carets: a thin chevron drawn in the text color, instead of
+   Infima's heavy filled arrow. It points up, and Infima rotates it to
+   point down (open) or right (closed). */
+.menu__caret::before,
+.menu__link--sublist-caret::after {
+  width: 16px !important;
+  height: 16px !important;
+  min-width: 16px !important;
+  background: currentColor !important;
+  filter: none !important;
+  opacity: 0.45;
+  -webkit-mask: var(--tj-chevron) center / 16px 16px no-repeat;
+  mask: var(--tj-chevron) center / 16px 16px no-repeat;
+}
+.menu__caret:hover::before,
+.menu__link--sublist-caret:hover::after {
+  opacity: 0.8;
+}
+:root {
+  --tj-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m17 14.5-5-5-5 5'/%3E%3C/svg%3E");
+  --tj-chevrons-left: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m11 17-5-5 5-5M18 17l-5-5 5-5'/%3E%3C/svg%3E");
+}
+
+/* Collapse and expand buttons for the whole sidebar */
+.theme-doc-sidebar-container button[title='Collapse sidebar'],
+.theme-doc-sidebar-container [title='Expand sidebar'] {
+  border: 0;
+  border-top: 1px solid var(--tj-hairline);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ifm-color-emphasis-600);
+  transition: background-color var(--tj-dur-fast) var(--tj-ease-out),
+    color var(--tj-dur-fast) var(--tj-ease-out);
+}
+.theme-doc-sidebar-container button[title='Collapse sidebar']:hover,
+.theme-doc-sidebar-container [title='Expand sidebar']:hover {
+  background: var(--tj-brand-soft);
+  color: var(--tj-brand-strong);
+}
+.theme-doc-sidebar-container button[title='Collapse sidebar'] svg,
+.theme-doc-sidebar-container [title='Expand sidebar'] svg {
+  display: none;
+}
+.theme-doc-sidebar-container button[title='Collapse sidebar']::before,
+.theme-doc-sidebar-container [title='Expand sidebar']::before {
+  content: '';
+  display: block;
+  width: 18px;
+  height: 18px;
+  margin: auto;
+  background: currentColor;
+  -webkit-mask: var(--tj-chevrons-left) center / 18px 18px no-repeat;
+  mask: var(--tj-chevrons-left) center / 18px 18px no-repeat;
+}
+.theme-doc-sidebar-container [title='Expand sidebar']::before {
+  transform: scaleX(-1);
+}
+
+/* ------------------------------------------------------------------ */
+/* Doc content                                                         */
+/* ------------------------------------------------------------------ */
+
+.theme-doc-markdown {
+  line-height: 1.72;
+}
+.theme-doc-markdown h1,
+.theme-doc-markdown h2,
+.theme-doc-markdown h3 {
+  letter-spacing: -0.02em;
+}
+article h1 {
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+.theme-doc-markdown h2 {
+  margin-top: var(--tj-s-7);
+}
+.theme-doc-markdown a:not(.home-page a) {
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--tj-hairline-strong);
+  transition: text-decoration-color var(--tj-dur-fast) var(--tj-ease-out),
+    color var(--tj-dur-fast) var(--tj-ease-out);
+}
+.theme-doc-markdown a:not(.home-page a):hover {
+  text-decoration-color: var(--tj-brand);
+}
+
+/* Breadcrumbs as quiet pills */
+.breadcrumbs__link {
+  border-radius: var(--tj-r-pill);
+  transition: background-color var(--tj-dur-fast) var(--tj-ease-out);
+}
+
+/* Code blocks */
+.theme-code-block {
+  border-radius: var(--tj-r-md) !important;
+  border: 1px solid var(--tj-hairline);
+  box-shadow: var(--tj-shadow-xs) !important;
+  overflow: hidden;
+}
+.theme-code-block pre {
+  border-radius: 0 !important;
+}
+.theme-code-block button {
+  border-radius: var(--tj-r-sm);
+  transition: opacity var(--tj-dur-fast) var(--tj-ease-out),
+    transform var(--tj-dur-fast) var(--tj-ease-out);
+}
+.theme-code-block button:active {
+  transform: scale(0.94);
+}
+
+/* Inline code */
+:not(pre) > code {
+  border: 1px solid var(--tj-hairline);
+  background-color: var(--tj-surface-2);
+}
+
+/* Admonitions */
+.theme-admonition,
+.alert {
+  border-radius: var(--tj-r-md) !important;
+}
+
+/* Tables */
+.theme-doc-markdown table {
+  border-radius: var(--tj-r-md);
+  overflow: auto;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--tj-hairline);
+}
+.theme-doc-markdown table th,
+.theme-doc-markdown table td {
+  border-width: 0 0 1px 0;
+  border-color: var(--tj-hairline);
+}
+.theme-doc-markdown table tr:last-child td {
+  border-bottom: 0;
+}
+.theme-doc-markdown table thead tr {
+  background-color: var(--tj-surface-2);
+}
+
+/* Tabs */
+.tabs__item {
+  border-radius: var(--tj-r-sm) var(--tj-r-sm) 0 0;
+  transition: color var(--tj-dur-fast) var(--tj-ease-out),
+    background-color var(--tj-dur-fast) var(--tj-ease-out),
+    border-color var(--tj-dur-base) var(--tj-ease-out);
+}
+
+/* Details / collapsibles */
+.theme-doc-markdown details {
+  border-radius: var(--tj-r-md);
+  box-shadow: var(--tj-shadow-xs);
+}
+
+/* Images in docs */
+.screenshot-full {
+  border-radius: var(--tj-r-md);
+}
+
+/* ------------------------------------------------------------------ */
+/* Table of contents: a sliding indicator line                         */
+/* ------------------------------------------------------------------ */
+
+.table-of-contents {
+  border-left: 1px solid var(--tj-hairline);
+  padding-left: 0;
+}
+.table-of-contents__link {
+  display: block;
+  position: relative;
+  padding-left: 14px;
+  margin-left: -1px;
+  border-left: 2px solid transparent;
+  color: var(--tj-text-2);
+  transition: color var(--tj-dur-fast) var(--tj-ease-out),
+    border-color var(--tj-dur-base) var(--tj-ease-out);
+}
+.table-of-contents__link:hover {
+  text-decoration: none;
+}
+.table-of-contents__link--active {
+  border-left-color: var(--tj-brand);
+}
+.table-of-contents ul {
+  padding-left: 0;
+}
+.table-of-contents ul ul .table-of-contents__link {
+  padding-left: 26px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Cards, buttons, pagination                                          */
+/* ------------------------------------------------------------------ */
+
+.button {
+  border-radius: var(--tj-r-sm);
+  font-weight: 600;
+  transition: background-color var(--tj-dur-fast) var(--tj-ease-out),
+    border-color var(--tj-dur-fast) var(--tj-ease-out),
+    box-shadow var(--tj-dur-fast) var(--tj-ease-out),
+    transform var(--tj-dur-fast) var(--tj-ease-out);
+}
+.button:hover {
+  box-shadow: var(--tj-shadow-sm);
+}
+.button:active {
+  transform: scale(0.97);
+}
+
+.card {
+  border-radius: var(--tj-r-lg);
+  border: 1px solid var(--tj-hairline);
+  box-shadow: var(--tj-shadow-sm);
+  transition: transform var(--tj-dur-base) var(--tj-ease-out),
+    box-shadow var(--tj-dur-base) var(--tj-ease-out),
+    border-color var(--tj-dur-base) var(--tj-ease-out);
+}
+a.card:hover,
+.card--hover:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--tj-shadow-lg);
+  border-color: rgba(77, 114, 250, 0.35);
+}
+
+.pagination-nav {
+  gap: var(--tj-s-4);
+}
+.pagination-nav__link {
+  border-radius: var(--tj-r-md);
+  border-color: var(--tj-hairline-strong);
+  background-color: var(--tj-surface);
+  transition: transform var(--tj-dur-base) var(--tj-ease-out),
+    box-shadow var(--tj-dur-base) var(--tj-ease-out),
+    border-color var(--tj-dur-base) var(--tj-ease-out);
+}
+.pagination-nav__link:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--tj-shadow-md);
+  border-color: var(--tj-brand);
+}
+.pagination-nav__link:active {
+  transform: translateY(0) scale(0.99);
+}
+
+/* Back-to-top button */
+[class*='backToTopButton'] {
+  border-radius: var(--tj-r-pill);
+  box-shadow: var(--tj-shadow-md);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  transition: transform var(--tj-dur-base) var(--tj-ease-spring),
+    opacity var(--tj-dur-base) var(--tj-ease-out),
+    visibility var(--tj-dur-base) !important;
+}
+
+/* ------------------------------------------------------------------ */
+/* Keyframes and reduced motion                                        */
+/* ------------------------------------------------------------------ */
+
+@keyframes tj-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes tj-pop {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}

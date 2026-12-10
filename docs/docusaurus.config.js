@@ -92,13 +92,6 @@ module.exports = {
           'aria-label': 'Visit ToolJet Website',
         },
         {
-          href: 'https://www.tooljet.com/login',
-          position: 'right',
-          label: 'Sign in',
-          className: 'navbar-signin',
-          'aria-label': 'Signin to ToolJet',
-        },
-        {
           href: 'https://www.tooljet.com/create-account',
           position: 'right',
           label: 'Try for free',
@@ -368,7 +361,10 @@ module.exports = {
           }
         },
         theme: {
-          customCss: require.resolve('./src/css/custom.css'),
+          customCss: [
+            require.resolve('./src/css/custom.css'),
+            require.resolve('./src/css/design-system.css'),
+          ],
         },
         sitemap: {
           changefreq: 'weekly',
