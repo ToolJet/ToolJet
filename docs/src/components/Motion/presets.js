@@ -19,41 +19,15 @@ export const spring = {
 export const duration = { fast: 0.18, base: 0.32, slow: 0.6 };
 
 // How far content travels when it fades in.
-export const distance = { sm: 8, md: 20, lg: 36 };
+export const distance = { sm: 6, md: 12, lg: 24 };
 
-// Reveals animate `transform` and `opacity` only. Motion hands those to the
-// browser (Web Animations API), so they run on the compositor and keep
-// moving even while the main thread is busy. The shorthand x / y / scale
-// values would run in JavaScript on every frame instead.
-const reduce =
-    typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const shift = (t) => (reduce ? 'none' : t);
-
-export const fadeUp = {
-    hidden: { opacity: 0, transform: shift(`translateY(${distance.md}px)`) },
-    show: { opacity: 1, transform: 'translateY(0px)', transition: spring.soft },
-};
-
-export const fadeIn = {
-    hidden: { opacity: 0 },
-    show: { opacity: 1, transition: { duration: duration.slow, ease: ease.out } },
-};
-
-export const scaleIn = {
-    hidden: { opacity: 0, transform: shift(`translateY(${distance.sm}px) scale(0.96)`) },
-    show: { opacity: 1, transform: 'translateY(0px) scale(1)', transition: spring.soft },
-};
-
+// Reveal styles. Each is a CSS class (see reveal.css): the animation runs
+// in the browser's compositor, and JavaScript only flips one attribute
+// when the element scrolls into view. That keeps reveals smooth on slow
+// phones and laptops, where per-element JavaScript animation stutters.
+export const fadeUp = 'tj-rv-up';
+export const fadeIn = 'tj-rv-fade';
+export const scaleIn = 'tj-rv-scale';
+export const slideIn = 'tj-rv-left';
 // Draws a connector line from its left edge.
-export const drawX = {
-    hidden: { transform: shift('scaleX(0)') },
-    show: { transform: 'scaleX(1)', transition: { duration: 0.9, ease: ease.out } },
-};
-
-export const stagger = (gap = 0.08, delay = 0) => ({
-    hidden: {},
-    show: { transition: { staggerChildren: gap, delayChildren: delay } },
-});
-
-// Trigger reveals slightly before an element is fully on screen, once.
-export const viewport = { once: true, amount: 0.2, margin: '0px 0px -8% 0px' };
+export const drawX = 'tj-rv-draw';

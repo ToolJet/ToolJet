@@ -1,7 +1,8 @@
 import React from 'react';
-import { useScroll, useTransform, useReducedMotion, useInView, AnimatePresence } from 'motion/react';
-import Link from '@docusaurus/Link';
-import useBaseUrl from '@docusaurus/useBaseUrl';
+import { useReducedMotion, useInView } from 'motion/react';
+import { useHistory } from '@docusaurus/router';
+import useBrokenLinks from '@docusaurus/useBrokenLinks';
+import useBaseUrl, { useBaseUrlUtils } from '@docusaurus/useBaseUrl';
 import {
     LayoutGrid, Code2, Sparkles, Play, Cpu, Target, ArrowUp, ArrowRight, Cloud, Container, Server,
     Ship, Boxes, Hexagon, Layers, FileText, Folder, Wand2, KeyRound, Lock, Users, ScrollText,
@@ -10,7 +11,7 @@ import {
 } from 'lucide-react';
 import { useVersionedHref } from '@site/src/components/DocBlocks';
 import {
-    m, Reveal, Stagger, StaggerItem, useSpotlight, useScrollTimelines, fadeUp, fadeIn, drawX, spring, ease,
+    m, Reveal, Stagger, StaggerItem, useSpotlight, fadeUp, fadeIn, slideIn, drawX, spring,
 } from '@site/src/components/Motion';
 import './DocsHome.css';
 
@@ -109,13 +110,56 @@ const resourceLinks = [
 /* Building blocks                                                     */
 /* ------------------------------------------------------------------ */
 
-// Keeps readers inside the docs version they are on.
-const VLink = React.forwardRef(function VLink({ to, ...props }, ref) {
-    return <Link ref={ref} to={useVersionedHref(to)} {...props} />;
+/**
+ * A docs link that keeps readers inside the version they are on.
+ *
+ * Docusaurus's Link prefetches every linked page's code as soon as the
+ * link scrolls into view, with its own IntersectionObserver per link,
+ * re-created on every render. With 80-odd links on this page that is the
+ * main thing that made scrolling stutter on slow devices. This link
+ * navigates the same way (client-side, no reload) and still loads the
+ * target's code ahead of the click, but only on hover, focus or touch.
+ */
+const VLink = React.forwardRef(function VLink(
+    { to, onClick, onPointerEnter, onFocus, onTouchStart, ...props },
+    ref,
+) {
+    const { withBaseUrl } = useBaseUrlUtils();
+    const href = withBaseUrl(useVersionedHref(to));
+    const history = useHistory();
+    // Keeps these links in the build's broken-link check.
+    useBrokenLinks().collectLink(href);
+    const preloaded = React.useRef(false);
+    const preload = () => {
+        if (!preloaded.current && typeof window !== 'undefined' && window.docusaurus) {
+            window.docusaurus.preload(href);
+            preloaded.current = true;
+        }
+    };
+    const withPreload = (handler) => (event) => {
+        preload();
+        if (handler) handler(event);
+    };
+    const handleClick = (event) => {
+        if (onClick) onClick(event);
+        const modified = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+        if (event.defaultPrevented || event.button !== 0 || modified || props.target) return;
+        event.preventDefault();
+        history.push(href);
+    };
+    return (
+        <a
+            ref={ref}
+            href={href}
+            onClick={handleClick}
+            onPointerEnter={withPreload(onPointerEnter)}
+            onFocus={withPreload(onFocus)}
+            onTouchStart={withPreload(onTouchStart)}
+            {...props}
+        />
+    );
 });
 
-// A versioned link that can take part in Motion variants and gestures.
-const MLink = m.create(VLink);
 
 // Hover lift and press live in CSS (.tj-lift, .tj-nudge): they use the
 // `translate` and `scale` properties, so they run on the compositor and
@@ -138,11 +182,10 @@ function SectionHead({ eyebrow, title, lead, children }) {
 function Feature({ href, icon: Icon, title, badge, accent, children }) {
     const spot = useSpotlight();
     return (
-        <MLink
+        <VLink
             to={href}
-            className="tj-card tj-feature tj-feature--plain tj-spot tj-lift"
+            className={`tj-card tj-feature tj-feature--plain tj-spot tj-lift ${fadeUp}`}
             style={accent ? { '--accent': accent } : undefined}
-            variants={fadeUp}
             onPointerMove={spot}
         >
             <div className="tj-feature__body">
@@ -154,17 +197,16 @@ function Feature({ href, icon: Icon, title, badge, accent, children }) {
                 <p>{children}</p>
                 <span className="tj-feature__more" aria-hidden="true">Learn more <ArrowRight size={14} /></span>
             </div>
-        </MLink>
+        </VLink>
     );
 }
 
 function Row({ icon: Icon, title, text, href, boxed = true, highlight }) {
     const { children: glide, ...handlers } = highlight || {};
     return (
-        <MLink
+        <VLink
             to={href}
-            className={`tj-row ${boxed ? 'tj-card tj-nudge' : ''}`}
-            variants={fadeUp}
+            className={`tj-row ${boxed ? 'tj-card tj-nudge' : ''} ${fadeUp}`}
             {...handlers}
         >
             {glide}
@@ -176,7 +218,7 @@ function Row({ icon: Icon, title, text, href, boxed = true, highlight }) {
                 <span>{text}</span>
             </span>
             <ArrowRight size={16} className="tj-row__arrow" aria-hidden="true" />
-        </MLink>
+        </VLink>
     );
 }
 
@@ -207,23 +249,20 @@ function Chips({ items, iconBoxed }) {
             {items.map(({ icon: Icon, title, href }) => {
                 const { children: glide, ...handlers } = bind(title);
                 return (
-                    <MLink key={title} to={href} title={title} className="tj-chip tj-press" variants={fadeUp} {...handlers}>
+                    <VLink key={title} to={href} title={title} className={`tj-chip tj-press ${fadeUp}`} {...handlers}>
                         {glide}
                         {iconBoxed
                             ? <span className="tj-chip__icon"><Icon size={13} strokeWidth={2.2} /></span>
                             : <Icon size={16} aria-hidden="true" />}
                         <span>{title}</span>
-                    </MLink>
+                    </VLink>
                 );
             })}
         </Stagger>
     );
 }
 
-const popIn = {
-    hidden: { opacity: 0 },
-    show: { opacity: 1, transition: { duration: 0.4, ease: ease.out } },
-};
+const popIn = fadeIn;
 
 function NodeIcon({ src, abbr, color }) {
     const url = useBaseUrl(src || '/');
@@ -239,11 +278,11 @@ function DataHub({ logo }) {
                 <span className="tj-hub__add">+ Add data source</span>
             </div>
             <Stagger className="tj-hub__area" gap={0.03} delay={0.2}>
-                <m.svg className="tj-hub__lines" viewBox="0 0 100 100" preserveAspectRatio="none" variants={fadeIn}>
+                <svg className={`tj-hub__lines ${fadeIn}`} viewBox="0 0 100 100" preserveAspectRatio="none">
                     {innerNodes.map((n) => (
                         <line key={n.name} x1="50" y1="50" x2={n.x} y2={n.y} vectorEffect="non-scaling-stroke" />
                     ))}
-                </m.svg>
+                </svg>
                 {innerNodes.filter((_, i) => i % 2 === 0).map((n, i) => (
                     <span
                         key={n.name}
@@ -252,23 +291,22 @@ function DataHub({ logo }) {
                     />
                 ))}
                 {[...outerNodes, ...innerNodes].map((n) => (
-                    <m.span
+                    <span
                         key={n.name}
                         title={n.name}
-                        className={`tj-hub__node ${outerNodes.includes(n) ? 'tj-hub__node--outer' : ''}`}
-                        variants={popIn}
-                        style={{ left: `${n.x}%`, top: `${n.y}%`, x: '-50%', y: '-50%' }}
+                        className={`tj-hub__node ${outerNodes.includes(n) ? 'tj-hub__node--outer' : ''} ${popIn}`}
+                        style={{ left: `${n.x}%`, top: `${n.y}%` }}
                     >
                         <NodeIcon {...n} />
-                    </m.span>
+                    </span>
                 ))}
-                <m.div className="tj-hub__center" variants={popIn} style={{ x: '-50%', y: '-50%' }}>
+                <div className={`tj-hub__center ${popIn}`}>
                     <span className="tj-hub__brand">
                         <img src={logo} alt="" />
                         <span><strong>ToolJet</strong><em>Connected to 100+ data sources</em></span>
                     </span>
                     <span className="tj-hub__query"><i />getOrders · 128 rows · 42 ms</span>
-                </m.div>
+                </div>
             </Stagger>
             <div className="tj-hub__bar tj-hub__bar--bottom">
                 <span>Databases</span><span>APIs</span><span>SaaS</span><span>Storage</span>
@@ -381,10 +419,7 @@ const termLines = [
     ['    tooljet/try:ee-lts-latest'],
     [<span key="o" className="tj-term__ok">✓ ToolJet is running at http://localhost:80</span>],
 ];
-const termLine = {
-    hidden: { opacity: 0, transform: 'translateX(-6px)' },
-    show: { opacity: 1, transform: 'translateX(0px)', transition: { duration: 0.35, ease: ease.out } },
-};
+const termLine = slideIn;
 const services = [
     { name: 'tooljet-server', host: 'localhost:80', state: 'Running' },
     { name: 'postgresql', host: 'localhost:5432', state: 'Healthy' },
@@ -427,7 +462,7 @@ function Terminal() {
             </div>
             <Stagger as="pre" gap={0.18} delay={0.3}>
                 {termLines.map((parts, i) => (
-                    <m.span key={i} className="tj-term__line" variants={termLine}>{parts}</m.span>
+                    <span key={i} className={`tj-term__line ${termLine}`}>{parts}</span>
                 ))}
             </Stagger>
             <div ref={ref} className="tj-term__panel">
@@ -441,24 +476,18 @@ function Terminal() {
                 ))}
             </div>
             <div className="tj-term__log" aria-hidden="true">
-                <AnimatePresence initial={false} mode="popLayout">
+                {/* Each tick remounts the rows, and a CSS animation slides them up by
+                    one row: a single compositor transform, no layout measuring. */}
+                <div key={log[log.length - 1].key} className="tj-term__rows">
                     {log.map(({ key, line: [method, path, code, ms] }) => (
-                        <m.div
-                            key={key}
-                            layout
-                            className="tj-term__req"
-                            initial={{ opacity: 0, transform: 'translateY(10px)' }}
-                            animate={{ opacity: 1, transform: 'translateY(0px)' }}
-                            exit={{ opacity: 0, transform: 'translateY(-10px)' }}
-                            transition={{ duration: 0.35, ease: ease.out }}
-                        >
+                        <div key={key} className="tj-term__req">
                             <span className="tj-term__method">{method}</span>
                             <span className="tj-term__path">{path}</span>
                             <span className="tj-term__code">{code}</span>
                             <span className="tj-term__ms">{ms}</span>
-                        </m.div>
+                        </div>
                     ))}
-                </AnimatePresence>
+                </div>
             </div>
             <div className="tj-term__foot">
                 <ShieldCheck size={13} strokeWidth={2.2} aria-hidden="true" />
@@ -501,7 +530,7 @@ const buildOptions = [
 function GlassCard({ icon: Icon, title, text, href, tone, badge, index }) {
     const spot = useSpotlight();
     return (
-        <MLink
+        <VLink
             to={href}
             className={`tj-glass tj-spot tj-glass--${tone} tj-enter tj-lift`}
             style={{ '--i': 3 + index }}
@@ -513,37 +542,16 @@ function GlassCard({ icon: Icon, title, text, href, tone, badge, index }) {
                 <span>{text}</span>
             </span>
             <ArrowRight size={18} className="tj-glass__arrow" aria-hidden="true" />
-        </MLink>
-    );
-}
-
-/**
- * The product window starts tilted back and settles flat as it scrolls
- * into place. Where the browser has scroll timelines this is a CSS
- * animation on the compositor (see .tj-window), so it can't stall when
- * the main thread is busy; elsewhere Motion drives it.
- */
-function ProductWindow({ children }) {
-    const css = useScrollTimelines();
-    const reduce = useReducedMotion();
-    if (css || reduce) return <div className="tj-window">{children}</div>;
-    return <TiltFallback>{children}</TiltFallback>;
-}
-
-function TiltFallback({ children }) {
-    const ref = React.useRef(null);
-    const { scrollYProgress } = useScroll({ target: ref, offset: ['start end', 'start 0.35'] });
-    const rotateX = useTransform(scrollYProgress, [0, 1], [22, 0]);
-    const lifted = useTransform(scrollYProgress, [0, 1], [40, 0]);
-    return (
-        <m.div ref={ref} className="tj-window" style={{ rotateX, y: lifted, transformPerspective: 1400 }}>
-            {children}
-        </m.div>
+        </VLink>
     );
 }
 
 function Hero() {
-    const product = useBaseUrl('/img/home/hero-product.jpg');
+    const { withBaseUrl } = useBaseUrlUtils();
+    const product = withBaseUrl('/img/home/hero-product.jpg');
+    const productAt = (w) => `${withBaseUrl(`/img/home/hero-product-${w}.jpg`)} ${w}w`;
+    // Phones get an 800px image instead of decoding the full 2000px one.
+    const productSet = [productAt(800), productAt(1200), productAt(1600), `${product} 2000w`].join(', ');
 
     return (
         <section className="tj-hero">
@@ -576,20 +584,22 @@ function Hero() {
                 </div>
 
                 <div className="tj-window-wrap tj-enter" style={{ '--i': 6 }}>
-                    <ProductWindow>
+                    <div className="tj-window">
                         <div className="tj-window__bar" aria-hidden="true">
                             <i /><i /><i />
                             <span>app.tooljet.com · Northwind Dispatch</span>
                         </div>
                         <img
                             src={product}
+                            srcSet={productSet}
+                            sizes="(max-width: 996px) calc(100vw - 28px), min(1072px, calc(100vw - 348px))"
                             width="2000"
                             height="1072"
                             alt="A ToolJet app, Northwind Dispatch, built with React Builder, next to its source code"
                             fetchpriority="high"
                             decoding="async"
                         />
-                    </ProductWindow>
+                    </div>
                 </div>
             </div>
         </section>
@@ -629,20 +639,20 @@ export default function DocsHome() {
                 {/* PLATFORM */}
                 <section className="tj-section">
                     <Stagger>
-                        <MLink to="/docs/build-with-ai/overview/" className="tj-card tj-start tj-nudge" variants={fadeUp}>
+                        <VLink to="/docs/build-with-ai/overview/" className={`tj-card tj-start tj-nudge ${fadeUp}`}>
                             <span className="tj-start__text">
                                 <span className="tj-eyebrow">Getting Started</span>
                                 <strong>Create and publish an app within minutes</strong>
                             </span>
                             <Stagger as="span" aria-hidden="true" className="tj-steps" gap={0.18} delay={0.2}>
-                                <m.span variants={fadeUp}><span className="tj-steps__n" style={{ background: 'var(--btn)' }}>1</span>Connect data</m.span>
-                                <m.span className="tj-steps__line" variants={drawX} />
-                                <m.span variants={fadeUp}><span className="tj-steps__n" style={{ background: 'var(--violet)' }}>2</span>Build the UI</m.span>
-                                <m.span className="tj-steps__line" variants={drawX} />
-                                <m.span variants={fadeUp}><span className="tj-steps__n" style={{ background: 'var(--pink)' }}>3</span>Release</m.span>
+                                <span className={fadeUp}><span className="tj-steps__n" style={{ background: 'var(--btn)' }}>1</span>Connect data</span>
+                                <span className={`tj-steps__line ${drawX}`} />
+                                <span className={fadeUp}><span className="tj-steps__n" style={{ background: 'var(--violet)' }}>2</span>Build the UI</span>
+                                <span className={`tj-steps__line ${drawX}`} />
+                                <span className={fadeUp}><span className="tj-steps__n" style={{ background: 'var(--pink)' }}>3</span>Release</span>
                             </Stagger>
                             <span className="tj-cta">Start building <ArrowRight size={16} aria-hidden="true" /></span>
-                        </MLink>
+                        </VLink>
                     </Stagger>
                     <SectionHead
                         eyebrow="Platform"
@@ -693,11 +703,11 @@ export default function DocsHome() {
                         <DataHub logo={logo} />
                         <Stagger className="tj-tiles" gap={0.08} delay={0.1}>
                             {dataLinks.map(({ icon: Icon, title, text, href }) => (
-                                <MLink key={title} to={href} className="tj-card tj-tile tj-nudge" variants={fadeUp}>
+                                <VLink key={title} to={href} className={`tj-card tj-tile tj-nudge ${fadeUp}`}>
                                     <span className="tj-icon" style={{ width: 30, height: 30 }}><Icon size={16} /></span>
                                     <strong>{title}</strong>
                                     <span>{text}</span>
-                                </MLink>
+                                </VLink>
                             ))}
                         </Stagger>
                     </div>
@@ -715,12 +725,12 @@ export default function DocsHome() {
                             <div className="tj-perm__tr tj-perm__tr--head"><span>Role</span><span>View</span><span>Edit</span><span>Release</span></div>
                             <Stagger gap={0.1} delay={0.3}>
                                 {[['Admin', 3], ['Builder', 2], ['End user', 1]].map(([role, n]) => (
-                                    <m.div key={role} className="tj-perm__tr" variants={fadeUp}>
+                                    <div key={role} className={`tj-perm__tr ${fadeUp}`}>
                                         <span>{role}</span>
                                         {[0, 1, 2].map((i) => (i < n
-                                            ? <m.span key={i} className="tj-yes" variants={popIn}>✓</m.span>
+                                            ? <span key={i} className="tj-yes">✓</span>
                                             : <span key={i} className="tj-no">–</span>))}
-                                    </m.div>
+                                    </div>
                                 ))}
                             </Stagger>
                         </Reveal>
@@ -731,11 +741,11 @@ export default function DocsHome() {
                         <SectionHead eyebrow="Releases" title="Manage releases." lead="Control the release cycle of your apps." />
                         <Reveal aria-hidden="true" className="tj-rel tj-ring" variants={fadeUp}>
                             <Stagger className="tj-rel__envs" gap={0.18} delay={0.3}>
-                                <m.span className="tj-rel__env" variants={fadeUp}><b style={{ background: 'var(--soft)', color: 'var(--soft-text)' }}>Development</b><span>v2.4</span></m.span>
-                                <m.span className="tj-rel__line" variants={drawX} />
-                                <m.span className="tj-rel__env" variants={fadeUp}><b style={{ background: 'var(--amber-bg)', color: 'var(--amber-text)' }}>Staging</b><span>v2.3</span></m.span>
-                                <m.span className="tj-rel__line" variants={drawX} />
-                                <m.span className="tj-rel__env" variants={fadeUp}><b style={{ background: 'var(--green-bg)', color: 'var(--green-text)' }}>Production</b><span>v2.2 · live</span></m.span>
+                                <span className={`tj-rel__env ${fadeUp}`}><b style={{ background: 'var(--soft)', color: 'var(--soft-text)' }}>Development</b><span>v2.4</span></span>
+                                <span className={`tj-rel__line ${drawX}`} />
+                                <span className={`tj-rel__env ${fadeUp}`}><b style={{ background: 'var(--amber-bg)', color: 'var(--amber-text)' }}>Staging</b><span>v2.3</span></span>
+                                <span className={`tj-rel__line ${drawX}`} />
+                                <span className={`tj-rel__env ${fadeUp}`}><b style={{ background: 'var(--green-bg)', color: 'var(--green-text)' }}>Production</b><span>v2.2 · live</span></span>
                             </Stagger>
                             <div className="tj-rel__log">
                                 <span><span className="tj-rel__ring" /><span className="tj-rel__sha">a3f9e1c</span>Add approval flow<span className="tj-rel__branch">main</span></span>
@@ -753,11 +763,10 @@ export default function DocsHome() {
                     <SectionHead eyebrow="More" title="Additional resources" />
                     <Stagger className="tj-res" gap={0.08}>
                         {resourceLinks.map(({ icon: Icon, title, text, href }) => (
-                            <MLink
+                            <VLink
                                 key={title}
                                 to={href}
-                                className="tj-card tj-res__card tj-spot tj-nudge"
-                                variants={fadeUp}
+                                className={`tj-card tj-res__card tj-spot tj-nudge ${fadeUp}`}
                                 onPointerMove={resSpot}
                             >
                                 <span className="tj-icon"><Icon size={18} /></span>
@@ -766,7 +775,7 @@ export default function DocsHome() {
                                     <span>{text}</span>
                                 </span>
                                 <ArrowRight size={16} className="tj-row__arrow" aria-hidden="true" />
-                            </MLink>
+                            </VLink>
                         ))}
                     </Stagger>
                     <Reveal as="aside" aria-label="Get help" className="tj-help">

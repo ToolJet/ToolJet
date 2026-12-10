@@ -2044,27 +2044,9 @@
   background: rgba(255, 255, 255, 0.82);
 }
 
-/* Product window tilt on a scroll timeline (compositor). Browsers without
-   scroll timelines get the Motion fallback in ProductWindow. */
-@supports (animation-timeline: view()) {
-  .tj-window-wrap {
-    view-timeline: --tj-window block;
-  }
-  .tj-home .tj-window {
-    animation: tj-tilt linear both;
-    animation-timeline: --tj-window;
-    animation-range: cover 0% cover 65vh;
-  }
-}
-@keyframes tj-tilt {
-  from { transform: perspective(1400px) translateY(40px) rotateX(22deg); }
-  to { transform: perspective(1400px) translateY(0) rotateX(0deg); }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .tj-lift:hover,
   .tj-nudge:hover { translate: none; }
-  .tj-home .tj-window { animation: none !important; }
   .tj-home .tj-term__live b::after,
   .tj-home .tj-term__state b::after { animation: none; opacity: 0; }
 }
@@ -2085,4 +2067,75 @@
     border-color var(--tj-dur-base) var(--tj-ease-out),
     background-color var(--tj-dur-base) var(--tj-ease-out),
     box-shadow var(--tj-dur-base) var(--tj-ease-out);
+}
+
+/* Quicker hero entrance: everything is in place within about 0.8 s. */
+.tj-enter {
+  animation-duration: 0.6s;
+  animation-delay: calc(0.04s + var(--i, 0) * 0.05s);
+}
+
+/* ================================================================== */
+/* Low-end devices                                                     */
+/* ================================================================== */
+
+/* Console log: rows slide up one step per tick as a single transform. */
+.tj-term__rows {
+  animation: tj-log-tick 0.35s var(--tj-ease-out) both;
+}
+.tj-term__rows > :last-child {
+  animation: tj-rv-fade 0.35s var(--tj-ease-out) both;
+}
+@keyframes tj-log-tick {
+  from { transform: translateY(28px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tj-term__rows,
+  .tj-term__rows > :last-child { animation: none; }
+}
+
+/* Edge fades as overlays instead of masks. A mask over moving content
+   (the marquee, the product window) makes the GPU re-composite the whole
+   masked area on every frame; a static gradient on top costs nothing. */
+.tj-marquee {
+  position: relative;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.tj-marquee::before,
+.tj-marquee::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  width: 8%;
+  pointer-events: none;
+}
+.tj-marquee::before {
+  left: 0;
+  background: linear-gradient(90deg, var(--tj-bg), transparent);
+}
+.tj-marquee::after {
+  right: 0;
+  background: linear-gradient(270deg, var(--tj-bg), transparent);
+}
+.tj-window-wrap {
+  position: relative;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.tj-window-wrap::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(to bottom, transparent 62%, var(--tj-bg));
+}
+
+/* Sections below the hero skip rendering until they get close to the
+   viewport, so slow devices don't lay out and paint the whole page at load. */
+.tj-body > .tj-section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 720px;
 }
