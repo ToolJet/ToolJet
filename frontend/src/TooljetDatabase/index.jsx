@@ -12,6 +12,7 @@ import TjdbHeaderEnvironment from './HeaderEnvironment';
 import { UnsavedChangesGuard } from './_components/UnsavedChangesGuard';
 import { useOpenTabs } from './TablesPanel/useOpenTabs';
 import { useTablesLimit } from './TablesPanel/useTablesLimit';
+import { EMPTY_TABLES, useApplyTablesToTabs, useTablesGitSyncState, useTablesQuery } from './TablesPanel/tablesQuery';
 import { useEnvironmentUrl } from './HeaderEnvironment/useEnvironmentUrl';
 import { useHeaderSearchConfig } from '@/_hooks/useHeaderSearchConfig';
 import { useTjdbStore, useTjdbActions, useIsDevelopmentEnvironment } from './_stores/tjdbStore';
@@ -24,19 +25,23 @@ const TooljetDatabase = () => {
     authenticationService?.currentSessionValue?.current_organization_id
   );
   const [columns, setColumns] = useState([]);
-  const [tables, setTables] = useState([]);
-  // `tables` starts empty, so "no tables yet" and "workspace has none" look the same until the first list fetch succeeds.
-  const [tablesLoaded, setTablesLoaded] = useState(false);
+  // The workspace's tables, from the query cache: a return to the page paints the cached list and refreshes it behind.
+  // `tables` is empty until the first read, so `tablesLoaded` tells "not read yet" from "the workspace has none".
+  const tablesQuery = useTablesQuery(organizationId);
+  const tables = tablesQuery.data ?? EMPTY_TABLES;
+  const tablesLoaded = tablesQuery.isSuccess;
   const [selectedTable, setSelectedTable] = useState({});
-  const { reached: tablesLimitReached } = useTablesLimit(tables.length, tablesLoaded);
+  const { reached: tablesLimitReached } = useTablesLimit(organizationId, tablesLoaded);
   const { openTabIds, openTable, closeTab, closeOtherTabs, closeAllTabs, applyTables } = useOpenTabs({
     organizationId,
     tables,
     selectedTable,
     setSelectedTable,
   });
-  // The tables panel's list fetch. Rows have their own loading state (rowsLoading).
-  const [loadingState, setLoadingState] = useState(false);
+  useApplyTablesToTabs(tablesQuery.data, applyTables);
+  useTablesGitSyncState(organizationId, tables, selectedTable.id);
+  // The tables list is being read. Rows have their own loading state (rowsLoading).
+  const loadingState = tablesQuery.isFetching;
 
   const [configurations, setConfigurations] = useState({});
   const [foreignKeys, setForeignKeys] = useState([]);
@@ -86,9 +91,7 @@ const TooljetDatabase = () => {
     organizationId,
     setOrganizationId,
     tables,
-    setTables,
     tablesLoaded,
-    setTablesLoaded,
     tablesLimitReached,
     columns,
     setColumns,
@@ -106,7 +109,6 @@ const TooljetDatabase = () => {
     rowsRefetching,
     handleRefetchQuery,
     loadingState,
-    setLoadingState,
     foreignKeys,
     setForeignKeys,
     configurations,

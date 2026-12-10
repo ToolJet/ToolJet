@@ -44,7 +44,8 @@ export default function TooltipComp({
           showArrow={arrow}
           className={cn(
             darkMode && 'dark-theme',
-            'tw-bg-background-inverse tw-text-text-inverse tw-p-3 tw-rounded-lg tw-text-base tw-font-medium',
+            // Size, padding and radius come from TooltipContent, so every tooltip shares one look.
+            'tw-bg-background-inverse tw-text-text-inverse',
             classes?.content
           )}
         >

@@ -2,7 +2,7 @@ import React from 'react';
 import { Pin } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
-import { usePinResources, useUnpinResource } from '@/_services/hooks/appsServiceHooks';
+import { useIsPinning, usePinResources, useUnpinResource } from '@/_services/hooks/appsServiceHooks';
 import TooltipComp from '@/components/ui/Rocket/Tooltip';
 
 import type { ItemKindWithDetails } from '../types';
@@ -21,8 +21,9 @@ export default function PinUnpinButton({
   itemDetails,
   pinned = false,
 }: PinUnpinButtonProps) {
-  const { mutate: pinResources, isPending: isPinning } = usePinResources();
-  const { mutate: unpinResource, isPending: isUnpinning } = useUnpinResource();
+  const { mutate: pinResources } = usePinResources();
+  const { mutate: unpinResource } = useUnpinResource();
+  const isPinning = useIsPinning(itemDetails.id);
 
   const tooltipContent = `${pinned ? 'Unpin' : 'Pin'} ${itemKind}`;
 
@@ -43,7 +44,7 @@ export default function PinUnpinButton({
           className
         )}
         aria-label={`${pinned ? 'Unpin' : 'Pin'} ${itemDetails.name} ${itemKind}`}
-        disabled={!itemDetails.actions?.pin || isPinning || isUnpinning}
+        disabled={!itemDetails.actions?.pin || isPinning}
         onClick={handleClick}
       >
         <Pin size={12} className={cn('tw-stroke-icon-default', { 'tw-fill-icon-default': pinned })} />

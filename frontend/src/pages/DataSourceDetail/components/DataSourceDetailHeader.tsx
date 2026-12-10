@@ -59,15 +59,18 @@ export default function DataSourceDetailHeader({ context, onBack, onActionsSlotC
     <header className="tw-flex tw-h-[7.5rem] tw-shrink-0 tw-items-center tw-justify-between tw-gap-4 tw-border-0 tw-border-b tw-border-solid tw-border-border-weak tw-pl-11 tw-pr-20">
       <div className="tw-flex tw-min-w-0 tw-items-start tw-gap-4">
         {/* Bare 20px icon in the design; still a button for keyboard access. */}
-        <button
-          type="button"
-          aria-label="Back to data sources"
-          data-cy="button-back-ds-connection-modal"
-          onClick={onBack}
-          className="tw-mt-2 tw-flex tw-size-5 tw-shrink-0 tw-cursor-pointer tw-items-center tw-justify-center tw-border-0 tw-bg-transparent tw-p-0 tw-text-icon-default hover:tw-text-icon-strong"
-        >
-          <ArrowLeft size={20} aria-hidden />
-        </button>
+        <Tooltip arrow content="Back to data sources">
+          <button
+            type="button"
+            aria-label="Back to data sources"
+            data-cy="button-back-ds-connection-modal"
+            onClick={onBack}
+            className="tw-mt-2 tw-flex tw-size-5 tw-shrink-0 tw-cursor-pointer tw-items-center tw-justify-center tw-border-0 tw-bg-transparent tw-p-0 tw-text-icon-default hover:tw-text-icon-strong"
+          >
+            <ArrowLeft size={20} aria-hidden />
+          </button>
+        </Tooltip>
+
         <div className="tw-flex tw-min-w-0 tw-items-center tw-gap-2.5">
           <span className="tw-flex tw-size-[54px] tw-shrink-0 tw-items-center tw-justify-center tw-rounded-lg tw-border tw-border-solid tw-border-border-weak tw-bg-page-weak [&>*]:tw-size-9">
             {icon}

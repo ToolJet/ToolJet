@@ -1,5 +1,6 @@
 import React, { forwardRef, useCallback, useRef, type ComponentPropsWithoutRef } from 'react';
 import { Search, X } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { Button } from '../Button/Button';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '../InputGroup/InputGroup';
 
@@ -35,7 +36,11 @@ const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(function Sear
   };
 
   return (
-    <InputGroup size="small" className={className}>
+    <InputGroup
+      size="small"
+      // The focus ring eases in instead of snapping.
+      className={cn('tw-transition-shadow tw-duration-150 motion-reduce:tw-transition-none', className)}
+    >
       <InputGroupAddon>
         <Search aria-hidden className="tw-size-4" />
       </InputGroupAddon>

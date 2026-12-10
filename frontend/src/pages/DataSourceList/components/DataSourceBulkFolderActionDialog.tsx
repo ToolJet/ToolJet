@@ -15,6 +15,7 @@ import {
   ComboboxContent,
   ComboboxList,
   ComboboxItem,
+  ComboboxEmpty,
 } from '@/components/ui/Rocket/Combobox/Combobox';
 import { Field, FieldLabel } from '@/components/ui/Rocket/Field/Field';
 import ActionDialog from '@/pages/AppsDashboard/components/ActionDialog';
@@ -22,6 +23,7 @@ import ActionDialog from '@/pages/AppsDashboard/components/ActionDialog';
 import { useDataSourceBulkActionFlow } from '../hooks/useDataSourceBulkActionFlow';
 import { getIdFromRowId, getLoadedDataSourceItems, type LoadedDataSourceItem } from '../selection';
 import BulkBlockedItems from './BulkBlockedItems';
+import { Tag } from '@/components/ui/Rocket/Tag/Tag';
 
 export type DataSourceBulkFolderAction = 'move' | 'remove';
 
@@ -77,7 +79,7 @@ export default function DataSourceBulkFolderActionDialog({
 
   const isBlocked = blockedItems.length > 0;
   const visibleItems = items.filter((item) => rowIds.includes(`data_source:${item.id}`));
-  const isSubmitDisabled = isSubmitting || remainingCount === 0 || (isMove && !targetFolder);
+  const isSubmitDisabled = isSubmitting || (isBlocked && remainingCount === 0) || (isMove && !targetFolder);
 
   const verb = isMove ? 'move' : 'remove';
   const submitLabel = isBlocked
@@ -93,24 +95,20 @@ export default function DataSourceBulkFolderActionDialog({
       title={isBlocked ? null : `${isMove ? 'Move datasources to' : 'Remove datasources from'} folder`}
       classes={{ dialogContent: 'tw-max-w-[400px]' }}
       cancelBtnProps={{ 'data-cy': 'cancel-button', disabled: isSubmitting, onClick: onClose }}
-      submitActions={
-        isBlocked && remainingCount === 0
-          ? []
-          : [
-              {
-                label: (
-                  <>
-                    {!isBlocked && <SubmitIcon size={14} />}
-                    {submitLabel}
-                  </>
-                ),
-                isLoading: isSubmitting,
-                disabled: isSubmitDisabled,
-                onClick: submit,
-                'data-cy': isBlocked ? `${verb}-remaining-button` : `bulk-${verb}-button`,
-              },
-            ]
-      }
+      submitActions={[
+        {
+          label: (
+            <>
+              {!isBlocked && <SubmitIcon size={14} />}
+              {submitLabel}
+            </>
+          ),
+          isLoading: isSubmitting,
+          disabled: isSubmitDisabled,
+          onClick: submit,
+          'data-cy': isBlocked ? `${verb}-remaining-button` : `bulk-${verb}-button`,
+        },
+      ]}
     >
       {isBlocked ? (
         <BulkBlockedItems
@@ -147,6 +145,7 @@ export default function DataSourceBulkFolderActionDialog({
                       </ComboboxItem>
                     )}
                   </ComboboxList>
+                  <ComboboxEmpty>{folders.length ? 'No folders found' : 'No folders yet'}</ComboboxEmpty>
                 </ComboboxContent>
               </Combobox>
             </Field>
@@ -170,11 +169,11 @@ interface DataSourcesToActProps {
 function DataSourcesToAct({ label, items, onDrop }: DataSourcesToActProps) {
   return (
     <div data-cy="datasources-to-act">
-      <p className="tw-mb-1 tw-flex tw-items-center tw-gap-1 tw-font-title-default tw-text-text-default">
+      <p className="tw-mb-1 tw-flex tw-items-center tw-gap-1.5 tw-font-title-default tw-text-text-default">
         {label}
-        <span className="tw-rounded-full tw-bg-background-accent-strong tw-px-[7px] tw-text-[10px] tw-leading-3 tw-text-text-on-solid">
+        <Tag variant="background" className="tw-min-w-8 tw-justify-center tw-font-title-default">
           {items.length}
-        </span>
+        </Tag>
       </p>
 
       {items.length ? (

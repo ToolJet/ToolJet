@@ -67,11 +67,20 @@ describe('DataSourceSelectionBar', () => {
     );
   });
 
-  test('says when the whole page is selected and hides Pin and Folder', () => {
+  test('says when the whole page is selected and hides Folder but keeps Pin', () => {
     renderBar({ pageState: 'all' });
     expect(screen.getByText('All 2 datasources on this page selected')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Pin' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pin' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Move to folder' })).not.toBeInTheDocument();
+  });
+
+  test('hides Pin above 50 selected rows and keeps it at 50', () => {
+    const ids = (n) => Array.from({ length: n }, (_, i) => `data_source:ds-${i}`);
+    const { unmount } = renderBar({ selectedRowIds: ids(50) });
+    expect(screen.getByRole('button', { name: 'Pin' })).toBeInTheDocument();
+    unmount();
+    renderBar({ selectedRowIds: ids(51) });
+    expect(screen.queryByRole('button', { name: 'Pin' })).not.toBeInTheDocument();
   });
 
   test('offers folder moves only for data sources', () => {

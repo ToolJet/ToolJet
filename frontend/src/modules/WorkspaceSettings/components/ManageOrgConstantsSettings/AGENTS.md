@@ -16,7 +16,7 @@ The Workspace Constants page (route `/workspace-constants`): lists, creates, edi
 | `hooks/useConstantsListQueryParams.ts` | Environment, tab, sort and source in the URL, seeded from `sessionStorage` on mount. |
 | `hooks/useConstantsList.ts` | React Query list of the open view (key: environment, tab, sort, source, search, page). Derives `status`, clamps a page past the end, toasts a failed refetch. |
 | `hooks/useConstantsMutations.ts` | Create, update, bulk delete, pin, unpin and reorder as mutations that invalidate `['constants']`. |
-| `hooks/useWorkspaceEnvironments.ts` | The workspace's environments (`['environments', workspaceId]`). |
+| `@/_hooks/useWorkspaceEnvironments.ts` | The workspace environments (`["environments", workspaceId]`), shared with the Database page. |
 | `store/constantsListStore.ts` | Zustand store for UI state only: page, search, row selection. |
 | `components/` | Table, controls (filter, sort), footer, selection bar, row menu, delete dialog, empty state, pin reorder. |
 | `frontend/src/_ui/Header/HeaderEnvironmentSelect.tsx` | Binds the Rocket `EnvironmentSwitcher` to the header: a pill right of the search. The page fills it through `useHeaderEnvironmentSelect` (`_hooks/`, store `_stores/headerEnvironmentStore.ts`) and it is removed when the page unmounts. |

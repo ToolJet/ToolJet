@@ -127,7 +127,8 @@ export function TableRow({ table, onSelect, onAction, canEditTjdb, canEditSchema
       // The menu is portalled, but React still bubbles its clicks to this row. Only clicks inside the row open the table.
       onClick={(event) => event.currentTarget.contains(event.target as Node) && onSelect(table)}
       className={cn(
-        'tw-group tw-flex tw-h-8 tw-shrink-0 tw-cursor-pointer tw-items-center tw-gap-2 tw-rounded-md tw-py-[7px] tw-pl-2',
+        'tw-group tw-relative tw-flex tw-h-8 tw-shrink-0 tw-cursor-pointer tw-items-center tw-gap-2 tw-rounded-md tw-py-[7px] tw-pl-2',
+        'tw-transition-colors tw-duration-100 motion-reduce:tw-transition-none',
         // The "…" takes 2px from the row's edge while it shows, and the label gives up that room (Figma list item).
         'tw-pr-2 hover:tw-bg-interactive-hover hover:tw-pr-0.5 has-[:focus-visible]:tw-pr-0.5 has-[[data-state=open]]:tw-pr-0.5'
       )}
@@ -135,12 +136,17 @@ export function TableRow({ table, onSelect, onAction, canEditTjdb, canEditSchema
       <button
         type="button"
         className={cn(
-          'tw-flex tw-min-w-0 tw-flex-1 tw-cursor-pointer tw-items-center tw-gap-1.5 tw-rounded-sm tw-border-0',
+          'tw-flex tw-min-w-0 tw-cursor-pointer tw-items-center tw-gap-1.5 tw-rounded-sm tw-border-0',
           'tw-bg-transparent tw-p-0 tw-text-left tw-font-body-default tw-text-text-default',
           'focus-visible:tw-outline-none focus-visible:tw-ring-2 focus-visible:tw-ring-interactive-focus-outline'
         )}
       >
-        <Table2 aria-hidden className="tw-size-4 tw-shrink-0 tw-text-icon-default" />
+        {/* A pending table shows its sync dot where the table icon would be, so the status sits next to the name and never moves. */}
+        {table.migration_sync ? (
+          <MigrationSyncDot sync={table.migration_sync} />
+        ) : (
+          <Table2 aria-hidden className="tw-size-4 tw-shrink-0 tw-text-icon-default" />
+        )}
         <TruncatingText text={table.table_name} data-cy={`${slug}-table-name`} />
       </button>
       {isUnsynced && (
@@ -175,7 +181,6 @@ export function TableRow({ table, onSelect, onAction, canEditTjdb, canEditSchema
           </button>
         </Tooltip>
       )}
-      <MigrationSyncDot sync={table.migration_sync} />
       <DropdownMenu
         side="bottom"
         align="start"
@@ -192,9 +197,16 @@ export function TableRow({ table, onSelect, onAction, canEditTjdb, canEditSchema
             onClick={(event) => event.stopPropagation()}
             className={cn(
               'tw-shrink-0',
-              // Not rendered (so no room reserved) until the row is hovered, keyboard-focused or its menu is open. A click focuses the
-              // row's button but is not :focus-visible, so a clicked row does not keep the "…" (there is no selected state).
-              'tw-hidden group-hover:tw-inline-flex group-has-[:focus-visible]:tw-inline-flex data-[state=open]:tw-inline-flex'
+              // Out of the flow (so no room reserved) until the row is hovered, keyboard-focused or its menu is open. Not display:none:
+              // the menu stays mounted for its exit animation and anchors to this button, which must keep its box or the menu jumps
+              // to the page corner. A click focuses the row's button but is not :focus-visible, so a clicked row does not keep the "…".
+              // ml-auto pushes it to the row's right edge now that the name and sync dot sit together on the left.
+              'tw-ml-auto tw-pointer-events-none tw-absolute tw-right-0.5 tw-scale-90 tw-opacity-0',
+              // Compositor-only (opacity + transform): the "…" fades and scales in; a press scales it to 0.96.
+              'tw-transition-[opacity,transform,background-color] tw-duration-150 tw-ease-out active:tw-scale-[0.96] motion-reduce:tw-transition-none',
+              'group-hover:tw-pointer-events-auto group-hover:tw-static group-hover:tw-scale-100 group-hover:tw-opacity-100',
+              'group-has-[:focus-visible]:tw-pointer-events-auto group-has-[:focus-visible]:tw-static group-has-[:focus-visible]:tw-scale-100 group-has-[:focus-visible]:tw-opacity-100',
+              'data-[state=open]:tw-pointer-events-auto data-[state=open]:tw-static data-[state=open]:tw-scale-100 data-[state=open]:tw-opacity-100'
             )}
           >
             <EllipsisVertical />

@@ -74,20 +74,21 @@ export default function FolderChildren({ folder, appType }) {
     const element = scrollContainerRef.current;
     if (element) setScrollbarWidth(element.offsetWidth - element.clientWidth);
   }, [totalSize]);
-  const lastRenderedIndex = virtualItems[virtualItems.length - 1]?.index ?? -1;
+  // The visible range excludes overscan: rendered rows alone would reach the threshold on load and fetch page 2 at once.
+  const lastVisibleIndex = virtualizer.range?.endIndex ?? -1;
 
-  const shouldLoadMore = status === 'success' && hasNextPage && lastRenderedIndex >= rows.length - LOAD_MORE_THRESHOLD;
+  const shouldLoadMore = status === 'success' && hasNextPage && lastVisibleIndex >= rows.length - LOAD_MORE_THRESHOLD;
   useEffect(() => {
     if (shouldLoadMore) fetchNextPage();
   }, [shouldLoadMore, fetchNextPage]);
 
   const retry = () => (rows.length > 0 ? fetchNextPage() : refetch());
 
+  // The first page shows only the skeleton; the loader row is for pages after it.
   if (status === 'loading') {
     return (
       <div role="rowgroup" aria-label={`Apps in ${folder.name}`}>
         <FolderSkeletonRow />
-        <FolderStatusRow variant="loading" appType={appType} />
       </div>
     );
   }

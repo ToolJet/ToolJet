@@ -2,6 +2,9 @@ import React from 'react';
 import { LayoutTemplate, Workflow, ToyBrick } from 'lucide-react';
 
 import { authenticationService } from '@/_services/authentication.service';
+import { canEditModule } from '@/modules/Modules/helpers/modulePermissions';
+
+import type { AppItem } from './dummyData/types';
 
 export const appTypeToDisplayNameMapping = {
   'front-end': 'app',
@@ -33,6 +36,8 @@ type TStaticContentMappingByAppType = {
       title: string;
       description: string;
     };
+    /** Copy for end users, who see only what is shared with them. */
+    endUser?: { description: string; emptyState: { title: string; description: string } };
   };
 };
 
@@ -44,6 +49,10 @@ export const staticContentMappingByAppType: TStaticContentMappingByAppType = {
       icon: <LayoutTemplate size={20} />,
       title: 'Build your first app',
       description: 'Start from a blank canvas or describe what you\nneed, and let ToolJet build it for you.',
+    },
+    endUser: {
+      description: 'Apps shared with you in this workspace',
+      emptyState: { title: 'No apps yet', description: 'Apps your team shares with you will show up here' },
     },
   },
   module: {
@@ -62,6 +71,13 @@ export const staticContentMappingByAppType: TStaticContentMappingByAppType = {
       icon: <Workflow size={20} />,
       title: 'Create your first workflow',
       description: 'Automate tasks and connect your tools.\nStart from scratch or build with AI.',
+    },
+    endUser: {
+      description: 'Workflows shared with you in this workspace',
+      emptyState: {
+        title: 'No workflows yet',
+        description: 'Workflows your team shares with you will show up here',
+      },
     },
   },
 } as const;
@@ -109,6 +125,41 @@ export const hasCreatePermissionForAppType = (appType: TAppType): boolean => {
     default:
       return false;
   }
+};
+
+// Whether the current user may open this app or module. Mirrors the `read` branch of HomePage.canUserPerform.
+export const canReadApp = (app: Pick<AppItem, 'id' | 'owner'>, appType: TAppType): boolean => {
+  const session = authenticationService.currentSessionValue;
+  if (!session) return false;
+  if (session.super_admin) return true;
+
+  const isOwner = app.owner?.id != null && app.owner.id === session.current_user?.id;
+
+  if (appType === 'front-end') {
+    const perms = session.app_group_permissions;
+    return Boolean(
+      isOwner ||
+      perms?.is_all_editable ||
+      perms?.editable_apps_id?.includes(app.id) ||
+      perms?.is_all_viewable ||
+      perms?.viewable_apps_id?.includes(app.id)
+    );
+  }
+
+  if (appType === 'module') {
+    if (session.admin) return true;
+    const perms = session.module_group_permissions;
+    // Without module group permissions (CE) every builder has full module access.
+    if (!perms) return session.role?.name === 'builder';
+    return Boolean(
+      isOwner ||
+      canEditModule(session, app.id, app.owner?.id) ||
+      perms.is_all_viewable ||
+      perms.viewable_apps_id?.includes(app.id)
+    );
+  }
+
+  return false;
 };
 
 export function canUserPerformWorkflowAction(app = {} as { id?: string }) {

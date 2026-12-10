@@ -1,4 +1,6 @@
 import moment from 'moment';
+import { decodeEntities } from '@/_helpers/utils';
+
 import type { InfiniteData, QueryClient } from '@tanstack/react-query';
 import type { RowSelectionState } from '@tanstack/react-table';
 
@@ -7,6 +9,9 @@ import type { TItemKind } from './types';
 import { appTypeToDisplayNameMapping, type TAppType } from './helper';
 
 // Selection holds a single kind at a time, so the first row id's prefix (`app:` / `folder:`) decides it.
+// Largest selection the bulk Pin action is offered for.
+export const MAX_BULK_PIN_COUNT = 50;
+
 export const getSelectedKind = (rowSelection: RowSelectionState): TItemKind | null =>
   (Object.keys(rowSelection)[0]?.split(':')[0] as TItemKind | undefined) ?? null;
 
@@ -40,6 +45,10 @@ export function getLoadedItems(queryClient: QueryClient, ids: string[]): LoadedI
     return { id, name: item.name, icon: item.icon, folderName: item.folder?.name };
   });
 }
+
+// App names come back HTML-escaped (`&amp;`); cards and list rows show them decoded. Dialogs keep the stored value.
+export const getDisplayName = (item: Pick<ListItem, 'kind' | 'name'>): string =>
+  item.kind === 'app' ? (decodeEntities(item.name) ?? item.name) : item.name;
 
 export const isFolderItem = (item: ListItem): item is FolderItem => item.kind === 'folder';
 

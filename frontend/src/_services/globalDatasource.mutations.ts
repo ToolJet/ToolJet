@@ -1,5 +1,5 @@
 import { toast } from 'react-hot-toast';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { handleHttpErrorMessages } from '@/_helpers/utils';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
@@ -93,7 +93,11 @@ export function useMoveDataSourceToFolder() {
   return useMutation<unknown, ServiceRejection, { dataSourceId: string; folderId: string }>({
     mutationFn: ({ dataSourceId, folderId }) => dataSourceFolderService.addToFolder(dataSourceId, folderId),
     onError: (error) => {
-      toast.error(error?.error || 'Could not move the datasource to the folder.');
+      toast.error(
+        error?.statusCode === 409
+          ? 'Data source already exists in the folder'
+          : error?.error || 'Could not move data sources'
+      );
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: DATA_SOURCES_QUERY_KEY });
@@ -123,11 +127,32 @@ const showPinError = (error: ServiceRejection) => {
   toast.error(error?.error || 'Something went wrong. Please try again.');
 };
 
+const PIN_MUTATION_KEY = ['dataSourcePin'] as const;
+
+type PinVariables = { resourceType: DataSourcePinKind; resourceIds: string[] };
+type UnpinVariables = { resourceType: DataSourcePinKind; resourceId: string };
+
+// True while a pin or unpin request for this item is running, so its button and menu item (separate mutation instances) stay in step.
+export function useIsPinningDataSource(resourceId: string) {
+  const count = useIsMutating({
+    predicate: (mutation) => {
+      if (mutation.options.mutationKey?.[0] !== PIN_MUTATION_KEY[0]) return false;
+      // Typed from the two mutations' variables, so renaming a field there breaks this at compile time.
+      const { resourceId: unpinId, resourceIds } = (mutation.state.variables ?? {}) as Partial<
+        PinVariables & UnpinVariables
+      >;
+      return unpinId === resourceId || !!resourceIds?.includes(resourceId);
+    },
+  });
+  return count > 0;
+}
+
 export function usePinDataSourceResources() {
   const queryClient = useQueryClient();
   const branchId = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => state.activeBranchId);
 
-  return useMutation<unknown, ServiceRejection, { resourceType: DataSourcePinKind; resourceIds: string[] }>({
+  return useMutation<unknown, ServiceRejection, PinVariables>({
+    mutationKey: PIN_MUTATION_KEY,
     mutationFn: ({ resourceType, resourceIds }) =>
       globalDatasourceService.pinResources({ resourceType, resourceIds, branchId }),
     onError: showPinError,
@@ -144,7 +169,8 @@ export function useUnpinDataSourceResource() {
   const queryClient = useQueryClient();
   const branchId = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => state.activeBranchId);
 
-  return useMutation<unknown, ServiceRejection, { resourceType: DataSourcePinKind; resourceId: string }>({
+  return useMutation<unknown, ServiceRejection, UnpinVariables>({
+    mutationKey: PIN_MUTATION_KEY,
     mutationFn: ({ resourceType, resourceId }) =>
       globalDatasourceService.unpinResource({ resourceType, resourceId, branchId }),
     onError: showPinError,

@@ -5,6 +5,7 @@ import {
   infiniteQueryOptions,
   keepPreviousData,
   queryOptions,
+  useIsMutating,
   useMutation,
   useQuery,
   useQueryClient,
@@ -358,11 +359,26 @@ export function useExportApp() {
   });
 }
 
+const PIN_MUTATION_KEY = ['appsPin'];
+
+// True while a pin or unpin request for this item is running, so its button and menu item (separate mutation instances) stay in step.
+export function useIsPinning(resourceId) {
+  const count = useIsMutating({
+    predicate: (mutation) => {
+      if (mutation.options.mutationKey?.[0] !== PIN_MUTATION_KEY[0]) return false;
+      const { resourceId: unpinId, resourceIds } = mutation.state.variables ?? {};
+      return unpinId === resourceId || !!resourceIds?.includes(resourceId);
+    },
+  });
+  return count > 0;
+}
+
 // Pin calls answer 204 with no body, so the list is refetched to show the new pin state and order.
 export function usePinResources() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    mutationKey: PIN_MUTATION_KEY,
     /** @param {{ resourceType: 'app' | 'folder', resourceIds: string[], appType: TAppType }} variables */
     mutationFn: ({ resourceType, resourceIds }) => appsService.pinResources({ resourceType, resourceIds }),
     onError: handleError,
@@ -381,6 +397,7 @@ export function useUnpinResource() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    mutationKey: PIN_MUTATION_KEY,
     /** @param {{ resourceType: 'app' | 'folder', resourceId: string, appType: TAppType }} variables */
     mutationFn: ({ resourceType, resourceId }) => appsService.unpinResource({ resourceType, resourceId }),
     onError: handleError,

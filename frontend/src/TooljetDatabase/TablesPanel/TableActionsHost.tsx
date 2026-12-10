@@ -1,4 +1,5 @@
 import React, { useCallback, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'react-hot-toast';
 import { appsService } from '@/_services/apps.service';
 import { tooljetDatabaseService } from '@/_services/tooljetDatabase.service';
@@ -11,6 +12,7 @@ import { TableSchemaScope } from '../TableActions/TableSchemaScope';
 import { useTjdbActions, useTjdbStore } from '../_stores/tjdbStore';
 import { useTooljetDatabaseContext, type TjdbTable } from '../TooljetDatabaseContext';
 import type { TableRowAction } from './TableRow';
+import { patchCachedTables } from './tablesQuery';
 
 interface Dependents {
   count: number;
@@ -111,7 +113,8 @@ interface Active {
 // Row actions for the Tables panel. Every action takes the row's table, so none depends on which table is open.
 // `run` starts one; render `host` once for the drawers and modals they open.
 export function useTableActions({ refetchTables }: { refetchTables: () => void }) {
-  const { organizationId, tables, selectedTable, setSelectedTable, setTables } = useTooljetDatabaseContext();
+  const { organizationId, tables, selectedTable, setSelectedTable } = useTooljetDatabaseContext();
+  const queryClient = useQueryClient();
   const environments = useTjdbStore((state: { environments: unknown[] }) => state.environments);
   const darkMode = localStorage.getItem('darkMode') === 'true';
 
@@ -143,10 +146,8 @@ export function useTableActions({ refetchTables }: { refetchTables: () => void }
   // A renamed table updates the list. It becomes the open table only if it already was.
   const handleRenamed = (renamed: TjdbTable) => {
     if (selectedTable.id === renamed.id) setSelectedTable(renamed);
-    setTables((previous) =>
-      (previous as TjdbTable[]).map((table) =>
-        table.id === renamed.id ? { ...table, table_name: renamed.table_name } : table
-      )
+    patchCachedTables(queryClient, organizationId, (list) =>
+      list.map((table) => (table.id === renamed.id ? { ...table, table_name: renamed.table_name } : table))
     );
   };
 

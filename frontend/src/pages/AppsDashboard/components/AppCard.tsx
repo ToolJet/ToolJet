@@ -4,6 +4,7 @@ import RawAppIcon from '@/pages/AppsDashboard/components/AppIcon';
 import DashboardCard from './DashboardCard';
 import EditButton from './EditButton';
 import LaunchButton from './LaunchButton';
+import ViewButton from './ViewButton';
 
 import type { AppItem } from '../dummyData/types';
 import type { TAppType } from '../helper';
@@ -30,7 +31,12 @@ export default function AppCard({ appDetails, appType, showFolderTag = false }: 
       pinned={pinned}
       folderName={showFolderTag ? appDetails.folder?.name : undefined}
       startAction={<LaunchButton appDetails={appDetails} />}
-      endAction={<EditButton appDetails={appDetails} />}
+      endAction={
+        <>
+          <EditButton appDetails={appDetails} />
+          <ViewButton appDetails={appDetails} appType={appType} />
+        </>
+      }
       itemKind="app"
     />
   );

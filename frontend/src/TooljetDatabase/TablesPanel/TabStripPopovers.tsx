@@ -26,6 +26,7 @@ function PickerRow({ icon, selected = false, trailing, className, children, ...p
         'tw-flex tw-h-8 tw-w-full tw-shrink-0 tw-cursor-pointer tw-items-center tw-gap-1.5 tw-rounded-default tw-px-2',
         'tw-border-0 tw-text-left tw-font-body-default tw-text-text-default tw-outline-none',
         selected ? 'tw-bg-interactive-selected' : 'tw-bg-transparent hover:tw-bg-interactive-hover',
+        'tw-transition-colors tw-duration-150 motion-reduce:tw-transition-none',
         'focus-visible:tw-ring-2 focus-visible:tw-ring-interactive-focus-outline',
         'disabled:tw-cursor-not-allowed disabled:tw-opacity-50',
         className

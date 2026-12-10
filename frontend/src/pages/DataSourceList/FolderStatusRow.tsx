@@ -3,9 +3,34 @@ import type { CSSProperties } from 'react';
 
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/Button/Button';
+import { Skeleton } from '@/components/ui/Rocket/Skeleton/Skeleton';
 import { Spinner } from '@/components/ui/Rocket/Spinner/Spinner';
+import { INFO_SKELETON_WIDTHS, SKELETON_BAR_CLASS } from '@/pages/AppsDashboard/ItemsList/FolderStatusRow';
 import { useDataTableContext } from '@/pages/components/DataTable/DataTableContext';
 import DataTableStatusRow from '@/pages/components/DataTable/DataTableStatusRow';
+
+// The data source table has one info column fewer than the apps table, so it takes the first three bar widths.
+const INFO_COLUMN_SKELETON_WIDTHS = INFO_SKELETON_WIDTHS.slice(0, 3);
+
+// Placeholder for a folder's first page, in the layout of a data row.
+export function FolderSkeletonRow() {
+  return (
+    <DataTableStatusRow
+      aria-hidden
+      className="tw-h-10"
+      dockedCellClassName="tw-gap-2 tw-pl-[52px]"
+      dockedContent={
+        <>
+          <Skeleton className={cn(SKELETON_BAR_CLASS, 'tw-w-3.5')} />
+          <Skeleton className={cn(SKELETON_BAR_CLASS, 'tw-w-[280px]')} />
+        </>
+      }
+      cells={INFO_COLUMN_SKELETON_WIDTHS.map((widthClass) => (
+        <Skeleton key={widthClass} className={cn(SKELETON_BAR_CLASS, widthClass)} />
+      ))}
+    />
+  );
+}
 
 export type FolderStatusVariant = 'loading' | 'empty' | 'error';
 

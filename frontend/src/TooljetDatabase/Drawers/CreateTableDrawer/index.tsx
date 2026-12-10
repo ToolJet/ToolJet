@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'react-hot-toast';
 import { Plus } from 'lucide-react';
 import Drawer from '@/_ui/Drawer';
@@ -7,6 +8,7 @@ import { tooljetDatabaseService } from '@/_services/tooljetDatabase.service';
 import posthogHelper from '@/modules/common/helpers/posthogHelper';
 import { Button } from '@/components/ui/Rocket/Button/Button';
 import { useTooljetDatabaseContext, type TjdbTable } from '../../TooljetDatabaseContext';
+import { patchCachedTables, useRefreshTables } from '../../TablesPanel/tablesQuery';
 import { useGuardedClose, useReportUnsaved } from '../../_stores/unsavedChanges';
 import { DrawerShell } from '../TableDrawer/DrawerShell';
 import { RelationList } from '../TableDrawer/RelationList';
@@ -102,25 +104,23 @@ function CreateTableForm({ onCreated, onCancel }: CreateTableFormProps) {
 
 // Controlled: whoever has a "Create new table" button owns the open state. A created table becomes the open one.
 export default function CreateTableDrawer({ isOpen, onClose }: CreateTableDrawerProps) {
-  const { organizationId, openTable, setTables } = useTooljetDatabaseContext();
+  const { organizationId, openTable } = useTooljetDatabaseContext();
+  const queryClient = useQueryClient();
+  const refreshTables = useRefreshTables(organizationId);
   // Backdrop, Cancel and Escape ask about unsaved input; a created table closes through `handleCreated`, unasked.
   const requestClose = useGuardedClose('createTable', onClose);
   const [session, setSession] = useState({ open: false, count: 0 });
   if (isOpen !== session.open) setSession({ open: isOpen, count: session.count + (isOpen ? 1 : 0) });
 
   const handleCreated = (tableInfo: TjdbTable) => {
-    tooljetDatabaseService
-      .findAll(organizationId)
-      .then(({ data, error }: { data?: { result?: TjdbTable[] }; error?: Error }) => {
-        if (error) {
-          toast.error(error?.message ?? 'Failed to fetch tables');
-          return;
-        }
-        if (Array.isArray(data?.result) && data.result.length > 0) {
-          setTables(data.result);
-          openTable({ table_name: tableInfo.table_name, id: tableInfo.id });
-        }
-      });
+    // The new table joins the cached list at once, so it can open before the refetch lands; the refetch brings its
+    // status and the quota.
+    patchCachedTables(queryClient, organizationId, (list) => [
+      ...list.filter((table) => table.id !== tableInfo.id),
+      { id: tableInfo.id, table_name: tableInfo.table_name },
+    ]);
+    openTable({ table_name: tableInfo.table_name, id: tableInfo.id });
+    refreshTables({ limit: true });
     onClose();
   };
 

@@ -458,6 +458,7 @@ function MoveOrRemoveFromFolder({
                   </ComboboxItem>
                 )}
               </ComboboxList>
+              <ComboboxEmpty>{filteredFolder.length ? 'No folders found' : 'No folders yet'}</ComboboxEmpty>
             </ComboboxContent>
           </Combobox>
         </Field>

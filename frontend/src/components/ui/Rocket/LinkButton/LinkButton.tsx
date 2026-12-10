@@ -9,6 +9,7 @@ const linkButtonVariants = cva(
     'tw-rounded-default tw-border-0 tw-bg-transparent tw-px-1.5 tw-py-[3px] tw-outline-none',
     'tw-font-title-small tw-underline tw-whitespace-nowrap',
     'hover:tw-bg-interactive-hover active:tw-bg-interactive-selected',
+    'tw-transition-colors tw-duration-150 motion-reduce:tw-transition-none',
     'focus-visible:tw-ring-2 focus-visible:tw-ring-interactive-focus-outline',
     'disabled:tw-cursor-not-allowed disabled:tw-text-text-disabled disabled:hover:tw-bg-transparent',
   ],

@@ -194,7 +194,7 @@ function GridViewData({ appType }: { appType: TAppType }) {
           />
           <GridSection title="Folders" items={otherFolders} getKey={getId} renderItem={renderFolder(appType)} />
           <GridSection
-            title={`Stray ${displayName}s`}
+            title={`${capitalize(displayName)}s`}
             items={otherApps}
             getKey={getId}
             renderItem={renderApp(appType)}

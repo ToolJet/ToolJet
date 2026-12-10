@@ -1,4 +1,4 @@
-// One row of the tables panel. The sync dot sits at the end of the row, after the name and before the hover menu.
+// One row of the tables panel. The sync dot replaces the table icon at the start of the row.
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { TableRow } from '../TableRow';
@@ -42,13 +42,13 @@ describe('TableRow sync dot', () => {
   test('should show an orange dot for a table with changes pending from development', () => {
     renderRow({ migration_sync: 'pending_in_development' });
 
-    expect(screen.getByRole('img', { name: 'Pending in dev' })).toHaveAttribute('data-cy', 'sync-dot-warning');
+    expect(screen.getByRole('img', { name: 'Pending in staging' })).toHaveAttribute('data-cy', 'sync-dot-warning');
   });
 
   test('should show an orange dot for a table with changes pending from staging', () => {
     renderRow({ migration_sync: 'pending_in_staging' });
 
-    expect(screen.getByRole('img', { name: 'Pending in staging' })).toHaveAttribute('data-cy', 'sync-dot-warning');
+    expect(screen.getByRole('img', { name: 'Pending in production' })).toHaveAttribute('data-cy', 'sync-dot-warning');
   });
 
   test('should show no dot for a table that is fully migrated', () => {
@@ -63,14 +63,23 @@ describe('TableRow sync dot', () => {
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
   });
 
-  test('should put the dot after the table name and before the actions menu', () => {
-    renderRow({ migration_sync: 'pending_in_development' });
+  test('should show the dot in place of the table icon, inside the name button', () => {
+    const { container, rerender } = renderRow({ migration_sync: 'pending_in_development' });
 
-    const name = screen.getByRole('button', { name: 'orders' });
-    const dot = screen.getByRole('img', { name: 'Pending in dev' });
-    const actions = screen.getByRole('button', { name: 'orders actions' });
-    expect(name.compareDocumentPosition(dot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(dot.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const nameButton = container.querySelector('button') as HTMLElement;
+    expect(nameButton).toContainElement(screen.getByRole('img', { name: 'Pending in staging' }));
+    expect(nameButton.querySelector('svg')).toBeNull();
+
+    rerender(
+      <TableRow
+        table={{ id: 't1', table_name: 'orders', migration_sync: null }}
+        onSelect={() => {}}
+        onAction={() => {}}
+        canEditTjdb
+        canEditSchema
+      />
+    );
+    expect(nameButton.querySelector('svg')).not.toBeNull();
   });
 });
 
@@ -120,15 +129,15 @@ describe('TableRow git push icon', () => {
     expect(icon).toHaveStyle({ backgroundColor: 'transparent' });
   });
 
-  test('should keep the icon between the table name and the actions menu', () => {
+  test('should keep the push icon after the table name, which carries the sync dot', () => {
     configure();
     renderRow({ is_synced: false, migration_sync: 'pending_in_development' });
 
-    const name = screen.getByRole('button', { name: 'orders' });
+    const name = screen.getByRole('button', { name: 'Pending in staging orders' });
     const icon = screen.getByRole('button', { name: 'Push orders to git' });
-    const dot = screen.getByRole('img', { name: 'Pending in dev' });
+    const dot = screen.getByRole('img', { name: 'Pending in staging' });
+    expect(name).toContainElement(dot);
     expect(name.compareDocumentPosition(icon) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(icon.compareDocumentPosition(dot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   test('should open the table push modal on click without opening the table', () => {

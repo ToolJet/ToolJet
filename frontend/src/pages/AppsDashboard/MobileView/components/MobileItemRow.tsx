@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils';
 
 import AppIcon from '../../components/AppIcon';
 import type { AppItem, ListItem } from '../../dummyData/types';
-import { isAppItem } from '../../items';
+import { getDisplayName, isAppItem } from '../../items';
 import { Button } from '@/components/ui/Button/Button';
 
 const ROW_CLASS =
@@ -31,7 +31,9 @@ function RowLabel({ item }: { item: ListItem }) {
       ) : (
         <Folder aria-hidden className="tw-size-4 tw-shrink-0 tw-text-icon-strong" />
       )}
-      <span className="tw-min-w-0 tw-flex-1 tw-font-body-x-large tw-text-text-default tw-truncate">{item.name}</span>
+      <span className="tw-min-w-0 tw-flex-1 tw-font-body-x-large tw-text-text-default tw-truncate">
+        {getDisplayName(item)}
+      </span>
     </>
   );
 }

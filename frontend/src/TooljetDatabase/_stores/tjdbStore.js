@@ -3,7 +3,9 @@ import { immer } from 'zustand/middleware/immer';
 // Imported from the module file, not the '@/_services' barrel: the barrel re-exports
 // tooljetDatabase.service.js, which imports this store back - going through the barrel would
 // close an ESM import cycle and leave `currentEnvironmentId` in the TDZ at module-eval time.
-import { appEnvironmentService } from '@/_services/app_environment.service';
+import { queryClient } from '@/_helpers/queryClient';
+import { workspaceEnvironmentsQuery } from '@/_hooks/useWorkspaceEnvironments';
+import { getWorkspaceId } from '@/_helpers/utils';
 import { toast } from 'react-hot-toast';
 import { tooljetDatabaseService } from '@/_services/tooljetDatabase.service';
 import { getColumnDataType, isEnvironmentLocked } from '@/TooljetDatabase/constants';
@@ -69,15 +71,24 @@ export const useTjdbStore = create(
         // it is still licensed (after a lapse the list keeps the locked environments, flagged
         // `enabled: false`), else the lowest-priority entry (development).
         loadEnvironments: async (preferredEnvironmentId) => {
-          const { environments: fetchedEnvironments = [] } = await appEnvironmentService.getAllEnvironments();
-          const sorted = [...fetchedEnvironments].sort((a, b) => a.priority - b.priority);
-          const usable = (id) => id && sorted.find((env) => env.id === id && !isEnvironmentLocked(env));
-          set((state) => {
-            state.environments = sorted;
-            state.selectedEnvironment =
-              usable(preferredEnvironmentId) || usable(readSelectedEnvironmentId()) || sorted[0] || null;
-          });
-          return sorted;
+          const environmentsQuery = workspaceEnvironmentsQuery(getWorkspaceId());
+          const select = (fetched, { keepSelection }) => {
+            const sorted = [...fetched].sort((a, b) => a.priority - b.priority);
+            const usable = (id) => id && sorted.find((env) => env.id === id && !isEnvironmentLocked(env));
+            set((state) => {
+              state.environments = sorted;
+              const current = keepSelection ? usable(state.selectedEnvironment?.id) : null;
+              state.selectedEnvironment =
+                current || usable(preferredEnvironmentId) || usable(readSelectedEnvironmentId()) || sorted[0] || null;
+            });
+            return sorted;
+          };
+          // Shared with the Constants page: a list read within the last visit paints the page at once (rows and
+          // metadata are keyed by environment id, so nothing can load before this), and the read behind it refreshes.
+          const cached = queryClient.getQueryData(environmentsQuery.queryKey);
+          if (cached) select(cached, { keepSelection: false });
+          const fetched = await queryClient.fetchQuery(environmentsQuery);
+          return select(fetched, { keepSelection: !!cached });
         },
 
         // The single metadata read. Six copies of this body used to exist, and exactly one of them

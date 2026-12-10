@@ -21,7 +21,7 @@ describe('MigrationSyncDot', () => {
   test('should show an orange dot for changes pending from development', () => {
     render(<MigrationSyncDot sync="pending_in_development" />);
 
-    const dot = screen.getByRole('img', { name: 'Pending in dev' });
+    const dot = screen.getByRole('img', { name: 'Pending in staging' });
     expect(dot).toHaveAttribute('data-cy', 'sync-dot-warning');
     expect(dot.querySelector('.tw-bg-background-warning-strong')).toBeInTheDocument();
   });
@@ -29,7 +29,7 @@ describe('MigrationSyncDot', () => {
   test('should show an orange dot for changes pending from staging too', () => {
     render(<MigrationSyncDot sync="pending_in_staging" />);
 
-    const dot = screen.getByRole('img', { name: 'Pending in staging' });
+    const dot = screen.getByRole('img', { name: 'Pending in production' });
     expect(dot).toHaveAttribute('data-cy', 'sync-dot-warning');
     expect(dot.querySelector('.tw-bg-background-warning-strong')).toBeInTheDocument();
     expect(dot.querySelector('.tw-bg-background-success-strong')).not.toBeInTheDocument();
@@ -38,12 +38,12 @@ describe('MigrationSyncDot', () => {
   test.each([
     [
       'pending_in_development',
-      'Pending in dev',
+      'Pending in staging',
       'Changes in Development are not yet applied to Staging or Production.',
     ],
     [
       'pending_in_staging',
-      'Pending in staging',
+      'Pending in production',
       'Changes in Development and Staging are not yet applied to Production.',
     ],
   ] as const)('should explain a %s dot in a tooltip on hover', async (sync, title, body) => {
@@ -56,20 +56,22 @@ describe('MigrationSyncDot', () => {
     expect(tooltip).toHaveTextContent(body);
   });
 
-  test('should colour the tooltip icon with the accent blue', async () => {
+  test('should dim the tooltip icon instead of colouring it', async () => {
     render(<MigrationSyncDot sync="pending_in_staging" />);
 
-    await userEvent.hover(screen.getByRole('img', { name: 'Pending in staging' }));
+    await userEvent.hover(screen.getByRole('img', { name: 'Pending in production' }));
 
     const tooltip = await screen.findByRole('tooltip');
-    expect(tooltip.querySelector('svg.lucide-info')).toHaveClass('tw-text-icon-accent');
+    const icon = tooltip.querySelector('svg.lucide-info');
+    expect(icon).toHaveClass('tw-opacity-60');
+    expect(icon).not.toHaveClass('tw-text-icon-accent');
   });
 
   test('should give the tooltip a hover target much bigger than the 6px dot, the height of a row', () => {
     render(<MigrationSyncDot sync="pending_in_development" />);
 
     // The target grows with padding and cancels it with negative margins, so the dot does not move.
-    const target = screen.getByRole('img', { name: 'Pending in dev' });
+    const target = screen.getByRole('img', { name: 'Pending in staging' });
     expect(target).toHaveClass('tw-h-8', 'tw-w-6');
     expect(target).toHaveClass('-tw-mx-1', '-tw-my-[7px]');
   });

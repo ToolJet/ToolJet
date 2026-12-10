@@ -10,6 +10,7 @@ import ItemActionsMenu from '../components/ItemActionsMenu';
 import PinUnpinButton from '../components/PinUnpinButton';
 import UnsyncedAppButton from '../components/UnsyncedAppButton';
 import { AppQuickActions, REVEAL_ON_ROW_HOVER_CLASS } from './RowHoverActions';
+import { getDisplayName } from '../items';
 
 const ICON_SLOT_CLASS = 'tw-flex tw-size-5 tw-shrink-0 tw-items-center tw-justify-center';
 
@@ -19,6 +20,7 @@ export default function ItemNameCell({ row, depth, appType }) {
   const isSearching = useSearchStore((state) => state.debouncedSearchQuery.trim() !== '');
   // Inside an open folder (depth > 0) the folder is already the parent, so only top-level search hits are tagged.
   const folderName = isSearching && depth === 0 && item.kind === 'app' ? item.folder?.name : undefined;
+  const displayName = getDisplayName(item);
   const isExpanded = row.getIsExpanded();
   const FolderIcon = isExpanded ? FolderOpen : Folder;
   const ChevronIcon = isExpanded ? ChevronDown : ChevronRight;
@@ -49,8 +51,8 @@ export default function ItemNameCell({ row, depth, appType }) {
           <AppIcon icon={item.icon} color="blue" />
         )}
       </span>
-      <TruncatedText as="span" arrow content={item.name} className="tw-pl-2 tw-font-body-large tw-text-text-default">
-        {item.name}
+      <TruncatedText as="span" arrow content={displayName} className="tw-pl-2 tw-font-body-large tw-text-text-default">
+        {displayName}
       </TruncatedText>
       {folderName && (
         <span className="tw-flex tw-min-w-0 tw-pl-2">
@@ -73,7 +75,7 @@ export default function ItemNameCell({ row, depth, appType }) {
       </div>
       {/* Figma 3352-14623 docks the row menu at the end, so it stays reachable while columns scroll. */}
       <div className="tw-ml-auto tw-flex tw-shrink-0 tw-items-center tw-gap-[7px] tw-pl-2">
-        {item.kind === 'app' && <AppQuickActions appDetails={item} launch={item.actions.launch} />}
+        {item.kind === 'app' && <AppQuickActions appDetails={item} appType={appType} />}
         <ItemActionsMenu appType={appType} itemKind={item.kind} itemDetails={item} />
       </div>
     </div>

@@ -99,44 +99,40 @@ export default function WorkspaceSelectorV2({
         <ComboboxContent
           anchor={false}
           align="start"
-          className={cn('tw-w-60 tw-p-1 tw-border tw-border-solid tw-border-border-weak', {
+          // Only a keyboard open moves focus into the search box; a mouse open leaves it unfocused, so no focus ring.
+          initialFocus={(openType: string) => openType === 'keyboard'}
+          className={cn('tw-w-64 tw-p-1 tw-border tw-border-solid tw-border-border-weak', {
             'dark-theme theme-dark': darkMode,
           })}
         >
-          <header className="tw-px-2 py-1">
+          <header className="tw-px-2 tw-py-2">
             {currentWorkspaceDetails !== null && (
-              <div className="tw-space-y-1.5">
-                <div className="tw-flex tw-justify-between tw-items-center gap-1">
-                  <Avatar workspaceName={currentWorkspaceDetails.name} classes={{ avatarContainer: 'tw-size-8' }} />
-
-                  <div className="tw-flex tw-items-center has-[+*]:tw-self-end">
-                    {isAdmin && (
-                      <TooltipComp arrow content="Edit workspace details">
-                        <Button
-                          isLucid
-                          iconOnly
-                          size="medium"
-                          variant="ghost"
-                          leadingIcon="square-pen"
-                          data-cy="edit-workspace-button"
-                          onClick={handleEditWorkspaceDetails}
-                        />
-                      </TooltipComp>
-                    )}
-
-                    <ManageWorkspacesBtn handleClose={handleClose} />
-                  </div>
-                </div>
-
+              <div className="tw-flex tw-items-center tw-justify-between tw-gap-1">
                 <TruncatedText
                   arrow
                   content={decodeEntities(currentWorkspaceDetails.name ?? '')}
-                  className="tw-inline-block tw-text-text-default tw-font-title-large tw-truncate tw-w-full"
+                  className="tw-mb-0 tw-min-w-0 tw-flex-1 tw-truncate tw-text-text-default tw-font-title-large"
                 >
                   {decodeEntities(currentWorkspaceDetails.name ?? '')}
                 </TruncatedText>
 
-                <LicenseBadge workspaceDetails={currentWorkspaceDetails} />
+                <div className="tw-flex tw-shrink-0 tw-items-center">
+                  {isAdmin && (
+                    <TooltipComp arrow content="Edit workspace details">
+                      <Button
+                        isLucid
+                        iconOnly
+                        size="medium"
+                        variant="ghost"
+                        leadingIcon="square-pen"
+                        data-cy="edit-workspace-button"
+                        onClick={handleEditWorkspaceDetails}
+                      />
+                    </TooltipComp>
+                  )}
+
+                  <ManageWorkspacesBtn handleClose={handleClose} />
+                </div>
               </div>
             )}
           </header>

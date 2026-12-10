@@ -10,6 +10,7 @@ import type { DataSourcePinKind } from '@/_services/types/globalDatasource.types
 import { Button } from '@/components/ui/Button/Button';
 import { Separator } from '@/components/ui/Rocket/Separator/Separator';
 import DropdownMenu from '@/components/ui/Rocket/DropdownMenu';
+import { MAX_BULK_PIN_COUNT } from '@/pages/AppsDashboard/items';
 import { useIsWorkspaceBranchLocked } from '@/pages/AppsDashboard/hooks/useIsWorkspaceBranchLocked';
 
 import { getIdFromRowId } from '../selection';
@@ -100,8 +101,8 @@ export default function DataSourceSelectionBar({
       </Button>
 
       <Separator decorative orientation="vertical" className="tw-h-5 tw-bg-border-default" />
-      {/* Hidden when the whole page is selected, so the bar never pins a whole page (as in the apps list). */}
-      {pageState !== 'all' && (
+      {/* Hidden above the bulk pin limit. */}
+      {selectedRowCount <= MAX_BULK_PIN_COUNT && (
         <Button variant="outline" size="small" disabled={isPinning} onClick={handlePin}>
           <Pin size={12} className="tw-text-icon-strong" />
           Pin

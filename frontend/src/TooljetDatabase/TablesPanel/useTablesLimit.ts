@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { tooljetDatabaseService } from '@/_services/tooljetDatabase.service';
+import { tablesLimitKey } from './tablesQuery';
 
 export interface TablesLimit {
   current?: number;
@@ -7,26 +8,18 @@ export interface TablesLimit {
 }
 
 // The workspace's table quota. Call it once per page and share the result (context), not once per consumer.
-// It is read again only when the number of tables changes (a create or a delete): renames and tab switches also hand
-// out a new `tables` array, and must not cost a request. Waits for the first list load, `enabled`, so the empty list
-// before it does not cost one either.
-export function useTablesLimit(tableCount: number, enabled = true) {
-  const [limit, setLimit] = useState<TablesLimit>({});
-
-  useEffect(() => {
-    if (!enabled) return undefined;
-    let cancelled = false;
-    tooljetDatabaseService
-      .getTablesLimit()
-      .then((response: { data?: { tablesCount?: TablesLimit } }) => {
-        if (!cancelled) setLimit(response?.data?.tablesCount ?? {});
-      })
-      .catch((error: unknown) => console.error('Error fetching tables limit:', error));
-    return () => {
-      cancelled = true;
-    };
-  }, [tableCount, enabled]);
-
+// Read again only after a create or a delete (they invalidate its key): renames and tab switches must not cost a
+// request. Waits for the first list load, `enabled`, so it does not race the list.
+export function useTablesLimit(organizationId: string | null, enabled = true) {
+  const { data } = useQuery<TablesLimit>({
+    queryKey: tablesLimitKey(organizationId),
+    queryFn: async () => {
+      const response: { data?: { tablesCount?: TablesLimit } } = await tooljetDatabaseService.getTablesLimit();
+      return response?.data?.tablesCount ?? {};
+    },
+    enabled: enabled && !!organizationId,
+  });
+  const limit = data ?? {};
   const reached = limit.current !== undefined && limit.total !== undefined && limit.current >= limit.total;
   return { limit, reached };
 }

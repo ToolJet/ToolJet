@@ -182,7 +182,7 @@ export default function DropdownMenuComp({
           destructive={destructive}
           className={cn(
             ITEM_CLASS,
-            destructive ? '[&>svg]:tw-text-icon-danger' : '[&>svg]:tw-text-icon-weak',
+            destructive ? '[&>svg]:tw-text-icon-danger' : '[&>svg]:tw-text-icon-strong',
             classes?.item
           )}
           {...itemProps}

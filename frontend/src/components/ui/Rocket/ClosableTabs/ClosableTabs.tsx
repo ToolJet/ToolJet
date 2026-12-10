@@ -162,7 +162,7 @@ const ClosableTabs = forwardRef<HTMLDivElement, ClosableTabsProps>(function Clos
               className={cn(
                 'tw-box-border tw-flex tw-h-12 tw-min-w-32 tw-max-w-[200px] tw-flex-[0_1_200px] tw-items-center tw-px-1',
                 // Preflight is off: a solid border style alone gives the other sides 3px.
-                'tw-border-0 tw-border-solid',
+                'tw-border-0 tw-border-solid tw-transition-colors tw-duration-150 motion-reduce:tw-transition-none',
                 indicator === 'top' ? 'tw-border-t-2' : 'tw-border-b-2',
                 selected ? 'tw-border-border-accent-strong' : 'tw-border-transparent'
               )}
@@ -170,7 +170,7 @@ const ClosableTabs = forwardRef<HTMLDivElement, ClosableTabsProps>(function Clos
               <div
                 className={cn(
                   'tw-group/tab tw-flex tw-h-8 tw-min-w-0 tw-flex-1 tw-items-center tw-gap-1.5 tw-rounded-default tw-px-1',
-                  'hover:tw-bg-interactive-hover',
+                  'hover:tw-bg-interactive-hover tw-transition-colors tw-duration-150 motion-reduce:tw-transition-none',
                   // Focus: a white base with the 2px ring, and the label at full strength.
                   'has-[button:focus-visible]:tw-bg-background-surface-layer-01 has-[button:focus-visible]:tw-ring-2',
                   'has-[button:focus-visible]:tw-ring-interactive-focus-active'
@@ -192,6 +192,7 @@ const ClosableTabs = forwardRef<HTMLDivElement, ClosableTabsProps>(function Clos
                   className={cn(
                     'tw-flex tw-h-full tw-min-w-0 tw-flex-1 tw-cursor-pointer tw-items-center tw-gap-1.5',
                     'tw-border-0 tw-bg-transparent tw-p-0 tw-text-left tw-outline-none tw-font-title-default',
+                    'tw-transition-colors tw-duration-150 motion-reduce:tw-transition-none',
                     selected ? 'tw-text-text-default' : 'tw-text-text-placeholder',
                     'group-has-[button:focus-visible]/tab:tw-text-text-default'
                   )}
@@ -201,6 +202,7 @@ const ClosableTabs = forwardRef<HTMLDivElement, ClosableTabsProps>(function Clos
                       aria-hidden
                       className={cn(
                         'tw-flex tw-size-4 tw-shrink-0 tw-items-center tw-justify-center',
+                        'tw-transition-colors tw-duration-150 motion-reduce:tw-transition-none',
                         selected ? 'tw-text-icon-accent' : 'tw-text-icon-default'
                       )}
                     >
