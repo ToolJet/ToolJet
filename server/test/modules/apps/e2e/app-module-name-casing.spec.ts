@@ -71,7 +71,25 @@ describe('App/module name casing (case-sensitive coexistence)', () => {
     expect(first.statusCode).toBe(201);
 
     const dup = await createApp(workspaceId, loggedUser.tokenCookie, 'ExactApp', 'front-end');
-    expect(dup.statusCode).toBe(400);
+    // 409, like rename: the dashboard shows the inline name error only for 409.
+    expect(dup.statusCode).toBe(409);
+    expect(dup.body.message).toMatch(/already taken/i);
+  });
+
+  it('rejects an exact-case duplicate module name with 409', async () => {
+    const adminUserData = await createUser(nestApp, {
+      email: 'module-casing-dup-admin@tooljet.io',
+      groups: ['all_users', 'admin'],
+    });
+    await ensureAppEnvironments(nestApp, adminUserData.organization.id);
+    const loggedUser = await login(nestApp, adminUserData.user.email);
+    const workspaceId = adminUserData.user.defaultOrganizationId;
+
+    const first = await createApp(workspaceId, loggedUser.tokenCookie, 'ExactModule', 'module');
+    expect(first.statusCode).toBe(201);
+
+    const dup = await createApp(workspaceId, loggedUser.tokenCookie, 'ExactModule', 'module');
+    expect(dup.statusCode).toBe(409);
     expect(dup.body.message).toMatch(/already taken/i);
   });
 
@@ -137,8 +155,7 @@ describe('App/module name casing (case-sensitive coexistence)', () => {
       .send({ app: { name: 'DupTarget' } });
 
     // Rejected as a duplicate. The rename path surfaces the app_versions name
-    // unique violation from the UPDATE as 409 Conflict (create's app-layer
-    // pre-check returns 400; rename relies on the DB constraint).
+    // unique violation from the UPDATE as 409 Conflict, same as create.
     expect(rename.statusCode).toBe(409);
   });
 

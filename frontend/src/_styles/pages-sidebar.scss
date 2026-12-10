@@ -218,6 +218,11 @@
 
 #sidebar-page-navigation {
 
+    // Clips the header while the side menu animates (see .app-name min-width).
+    [data-sidebar="header"] {
+        overflow: hidden;
+    }
+
     .navigation-area {
         width: 100%;
         z-index: 1;
@@ -254,6 +259,19 @@
             padding: 24px 16px;
             align-items: center;
             width: 100% !important;
+            // Keeps the open menu's width while the menu animates (the sidebar header clips it, see the top of this
+            // block): laid out at the animating width, the title wrapped one letter per line and the logo jumped.
+            min-width: var(--sidebar-width, 256px);
+
+            // The logo slides into the icon rail with the menu's width (icon-only below). A transform, not padding:
+            // padding would change the title's width mid-animation and re-wrap a long title.
+            > :first-child:not(.app-text) {
+                transition: transform 200ms linear;
+
+                @media (prefers-reduced-motion: reduce) {
+                    transition: none;
+                }
+            }
 
             .app-text {
                 white-space: normal;
@@ -398,7 +416,18 @@
                 margin-bottom: 0px;
                 gap: 0px;
                 align-items: center;
-                padding: 24px 11px;
+                // Same padding as the open menu; the logo is moved 5px left instead (11px from the edge, centred in
+                // the 54px rail, as before).
+                padding: 24px 16px;
+                // The icon rail's width, as before: collapsed, the header holds only the logo, which fits.
+                min-width: 0;
+
+                > :first-child:not(.app-text) {
+                    transform: translateX(-5px);
+                    // The rail's 32px logo, as before (the 16px padding leaves it less room than that).
+                    flex-shrink: 0;
+                    width: 32px;
+                }
             }
 
             .page-dark-mode-btn-wrapper {
@@ -504,6 +533,8 @@
             .app-name {
                 height: 60px;
                 min-height: 0;
+                // The side menu's open width doesn't apply to the top bar.
+                min-width: 0;
                 width: auto !important;
                 max-width: 336px;
                 align-items: center;
