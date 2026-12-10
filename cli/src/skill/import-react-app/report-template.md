@@ -40,6 +40,7 @@
 ## Decisions needed
 1. <Keep backend behind REST API queries (default) or move to database queries?>
 2. <Keep the app's look (default) or adopt the ToolJet theme?>
-3. <Each blocker: downgrade / rewrite / drop?>
+3. <Per-user backend: every ToolJet user will act as one API user (attribution, role checks). Restrict <queries> in ToolJet, pass the user as a parameter, or drop them?>
+4. <Each blocker: downgrade / rewrite / drop?>
 
 Reply "approve" (with your decisions) to migrate into <target>.
