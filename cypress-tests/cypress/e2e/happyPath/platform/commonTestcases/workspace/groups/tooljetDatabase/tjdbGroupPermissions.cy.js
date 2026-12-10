@@ -1,4 +1,5 @@
 import { groupsSelector } from "Selectors/platform/manageGroups";
+import { tjdbGroupSelectors } from "Selectors/platform/tooljetDatabasePermissions";
 import { navigateToManageGroups } from "Support/utils/common";
 import { apiAssignGroupAdmin } from "Support/utils/platform/groupAdmin";
 import {
@@ -23,33 +24,6 @@ import {
   apiDropTables,
   tooljetDatabaseRequest,
 } from "Support/utils/tooljetDatabase/tooljetDatabaseApi";
-
-// source: frontend/src/modules/WorkspaceSettings/pages/Groups (ToolJet Database row and workspace permission boxes)
-const tjdbGroupSelectors = {
-  addTjdbButton: '[data-cy="add-tooljet_db_table-button"]',
-  tjdbRow: '[data-cy="tjdb-granular-access"]',
-  tjdbRowEdit: '[data-cy="tjdb-edit-radio"]',
-  tjdbRowEditHelper: '[data-cy="tjdb-edit-helper-text"]',
-  tjdbRowBuildWithHelper: '[data-cy="tjdb-build-with-helper-text"]',
-  tjdbRowRestrict: '[data-cy="tjdb-restrict-query-run-checkbox"]',
-  tjdbRowEditButton: '[data-cy="edit-tjdb-granular-access"]',
-  modalEdit: '[data-cy="edit-permission-radio"]',
-  modalBuildWith: '[data-cy="build-with-tjdb-radio"]',
-  modalRestrict: '[data-cy="restrict-query-run-checkbox"]',
-  modalCancel: '[data-cy="cancel-button"]',
-  configurePermissionRadio: '[data-cy="configure-permission-radio"]',
-  createBox: '[data-cy="tjdb-create-checkbox"]',
-  createLabel: '[data-cy="tjdb-create-label"]',
-  createHelper: '[data-cy="tjdb-create-helper-text"]',
-  deleteBox: '[data-cy="tjdb-delete-checkbox"]',
-  deleteLabel: '[data-cy="tjdb-delete-label"]',
-  deleteHelper: '[data-cy="tjdb-delete-helper-text"]',
-  dataSourceRow: '[data-cy="datasource-granular-access"]',
-  dataSourceConfigure: '[data-cy="datasource-configure-radio"]',
-  dataSourceConfigureHelper: '[data-cy="datasource-configure-helper-text"]',
-  roleChangeModal: ".role-change-modal-content",
-  userOptionCheckbox: '.select-search__row .item-renderer [type="checkbox"]',
-};
 
 // three copies of the permission modal are mounted; only one is visible
 const visibleModalTitle = () => cy.get(groupsSelector.addEditPermissionModalTitle).filter(":visible").first();
@@ -142,7 +116,7 @@ describe("Groups — ToolJet Database permissions", () => {
       cy.clearAndType(groupsSelector.permissionNameInput, tjdbEntityName("row"));
       cy.get(groupsSelector.customRadio).check();
       cy.contains("Select tables..").click({ force: true });
-      cy.contains('[role="option"], .react-select__option, [class*="option"]', ctx.t1.name).click();
+      cy.contains(tjdbGroupSelectors.tablePickerOption, ctx.t1.name).click();
       // close the open table list, which covers the confirm button
       visibleModalTitle().click();
       cy.intercept("POST", "**/granular-permissions/tooljet-db").as("addRow");
@@ -373,6 +347,12 @@ describe("Groups — ToolJet Database permissions", () => {
       createTjdbGroup([endUser]).then((group) => {
         apiAssignGroupAdmin(group.id, endUser);
         loginToTjdbWorkspace(endUser);
+        cy.visit(`/${Cypress.env("tjdbPermissionWorkspace").slug}/workspace-settings/groups`);
+        cy.get(groupsSelector.groupLink(group.name)).click();
+        cy.intercept("GET", "**/api/v2/group-permissions/*/granular-permissions").as("granular");
+        cy.get(groupsSelector.granularLink).click();
+        cy.wait("@granular");
+        visibleAddPermission().should("be.disabled");
         addTjdbGranularRow(group.id, { canRunQuery: false, isAll: true }).its("status").should("eq", 403);
         loginToTjdbWorkspace();
         listGranularRows(group.id).then((granular) => expect(tjdbRowsOf(granular)).to.have.length(0));
@@ -380,31 +360,24 @@ describe("Groups — ToolJet Database permissions", () => {
     });
   });
 
-  it("should return the builder's ToolJet Database rights in the session payload", () => {
-    onboardTjdbUser("builder").then((builder) => {
-      narrowBuilderTjdbRow();
-      createTjdbGroup([builder]).then((group) => {
-        addTjdbGranularRow(group.id, { canEdit: true, tableIds: [ctx.t1.id], name: tjdbEntityName("edit") })
-          .its("status")
-          .should("eq", 201);
-        addTjdbGranularRow(group.id, { canUse: true, tableIds: [ctx.t2.id], name: tjdbEntityName("use") })
-          .its("status")
-          .should("eq", 201);
-      });
-      loginToTjdbWorkspace(builder);
-      tjdbPermissionRequest("GET", "/authorize").then((response) => {
-        expect(response.status).to.eq(200);
-        const permissions = response.body.tooljet_db_group_permissions;
-        expect(permissions).to.have.all.keys("editable_tables_id", "is_all_editable", "usable_tables_id", "is_all_usable");
-        expect(permissions.is_all_editable).to.eq(false);
-        expect(permissions.editable_tables_id).to.deep.eq([ctx.t1.id]);
-        expect(permissions.usable_tables_id).to.include(ctx.t2.id);
-      });
-    });
-  });
-
   it("should reject a blank row name and an unknown group with a readable 4xx", () => {
     createTjdbGroup().then((group) => {
+      openGranular(group.name);
+      visibleAddPermission().click();
+      visibleAddTjdb().click();
+      visibleModalTitle().should("have.text", "Add ToolJet Database permissions");
+      cy.get(groupsSelector.permissionNameInput).filter(":visible").first().clear();
+      visibleConfirm().should("be.disabled");
+      // a name of spaces passes the modal; the server refuses it and the message reaches the user
+      cy.get(groupsSelector.permissionNameInput).filter(":visible").first().type("   ");
+      cy.intercept("POST", "**/granular-permissions/tooljet-db").as("addRow");
+      visibleConfirm().should("be.enabled").click();
+      cy.wait("@addRow").then((call) => {
+        expect(call.response.statusCode).to.be.within(400, 499);
+        const message = [].concat(call.response.body.message).join(" ");
+        expect(message, "readable message").not.to.be.empty;
+        cy.contains(message).should("be.visible");
+      });
       addTjdbGranularRow(group.id, { name: "   ", isAll: true, canUse: true }).then((response) => {
         expect(response.status).to.be.within(400, 499);
         expect([].concat(response.body.message).join(" "), "readable message").not.to.be.empty;

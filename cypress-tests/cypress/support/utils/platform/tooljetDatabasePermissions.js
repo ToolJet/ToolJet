@@ -1,3 +1,4 @@
+import { commonSelectors } from "Selectors/common";
 import { apiAddUserToGroup, apiCreateGroup } from "Support/utils/manageGroups";
 import {
   apiCreateTable,
@@ -75,6 +76,22 @@ export const archiveTjdbPermissionWorkspace = () =>
  */
 export const loginToTjdbWorkspace = (email) =>
   cy.then(() => cy.apiLogin(email, undefined, Cypress.env("tjdbPermissionWorkspace").id));
+
+/**
+ * @tjOp    ui · open the Database page of the permission workspace and wait for its table list; or prove the page is closed to the user
+ * @tjUsage openTjdbDatabasePage() · expectNoTjdbDatabasePage()
+ */
+export const openTjdbDatabasePage = () => {
+  cy.intercept("GET", "**/api/tooljet-db/organizations/*/tables*").as("tjdbTables");
+  cy.then(() => cy.visit(`/${Cypress.env("tjdbPermissionWorkspace").slug}/database`));
+  return cy.wait("@tjdbTables");
+};
+
+export const expectNoTjdbDatabasePage = () => {
+  cy.then(() => cy.visit(`/${Cypress.env("tjdbPermissionWorkspace").slug}/database`));
+  cy.location("pathname").should("not.include", "/database");
+  cy.get(commonSelectors.databaseIcon).should("not.exist");
+};
 
 /**
  * @tjOp    users · onboard a user with a role into the current workspace, then log the admin back in
