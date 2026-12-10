@@ -443,7 +443,11 @@ export class MigrationRunsService implements OnApplicationShutdown {
         if (!runId && run.hasPendingWork) runId = await this.insertRun(triggeredBy);
         // Nothing pending, yet the latest run failed: the database is current (a run that committed just
         // before its server died, or a db:migrate run by hand). Recorded, or writes stay refused.
-        if (!runId && succeeded && (await this.runs(1))[0]?.status === 'failed') {
+        // Or the latest run is for another version: this release's migrations ran before boot (db:setup:prod
+        // in a custom entrypoint) or it has none. Recorded, so the history shows the upgrade.
+        const [latest] = !runId && succeeded ? await this.runs(1) : [];
+        const otherVersion = latest && latest.toVersion !== currentVersion() && !isNewerRelease(latest.toVersion);
+        if (latest && (latest.status === 'failed' || otherVersion)) {
           runId = await this.insertRun(triggeredBy);
         }
         if (!runId) return;

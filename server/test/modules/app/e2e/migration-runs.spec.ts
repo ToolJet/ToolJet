@@ -663,6 +663,30 @@ describe('MigrationRunsService | async mode against real Postgres', () => {
       await expect(service.status()).resolves.toEqual({ state: 'idle' });
     });
 
+    it('should record the upgrade when this release has nothing pending but the latest run is for an older version', async () => {
+      await dataSource.query(
+        // Back-dated: the suite transaction freezes now(), and the new run must sort above it.
+        `INSERT INTO migration_runs (from_version, to_version, status, triggered_by, started_at, finished_at)
+         VALUES ('3.21.61', '3.21.86', 'succeeded', 'boot', now() - interval '2 minutes', now() - interval '1 minute')`
+      );
+
+      await runToExit('none');
+
+      const [run] = await service.runs();
+      expect(run).toMatchObject({ status: 'succeeded', fromVersion: '3.21.86', toVersion: version(), migrations: [] });
+    });
+
+    it('should record nothing when this release has nothing pending and its run is already recorded', async () => {
+      await dataSource.query(
+        `INSERT INTO migration_runs (to_version, status, triggered_by, finished_at) VALUES ($1, 'succeeded', 'boot', now())`,
+        [version()]
+      );
+
+      await runToExit('none');
+
+      await expect(service.runs()).resolves.toHaveLength(1);
+    });
+
     it('should record success when a stopped run had already committed, so writes are no longer refused', async () => {
       await seedDeadRun();
 
