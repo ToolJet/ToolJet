@@ -24,6 +24,7 @@ export class BulkDeleteService {
   ) {}
 
   async delete(user: User, dto: BulkDeleteAppsDto): Promise<BulkResultResponseDto> {
+    await this.dashboardService.assertBranchInWorkspace(user, dto.branch_id);
     const permissions = await this.dashboardService.permissions(user, dto.type);
     const allowed: App[] = [];
     const blockedIds: string[] = [];

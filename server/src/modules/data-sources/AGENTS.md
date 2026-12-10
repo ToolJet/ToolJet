@@ -74,7 +74,7 @@ Owns Data Source connections: creating/configuring connectors (Postgres, REST AP
 
 ## Dashboard v2 bulk
 
-- `POST /api/v2/data-sources/{bulk-delete,bulk-move,bulk-remove,folders/bulk-delete}` → 200 `{ blocked_ids }`, all-or-nothing (apps' bulk pattern). Factory-provided `DataSourcesBulkService` / `DataSourcesBulkFolderDeleteService` (edition-resolved `DataSourcesService`, `FolderDataSourcesUtilService`, `FoldersService`, `GitSyncConfigsUtilService`).
+- `POST /api/v2/data-sources/{bulk-delete,bulk-move,bulk-remove,folders/bulk-delete}` → 200 `{ blocked_ids }`, all-or-nothing (apps' bulk pattern). Bulk move also blocks data sources the caller can't configure (v1 `verifyCanConfigureDataSources` parity). Factory-provided `DataSourcesBulkService` / `DataSourcesBulkFolderDeleteService` (edition-resolved `DataSourcesService`, `FolderDataSourcesUtilService`, `FoldersService`, `GitSyncConfigsUtilService`).
 - Delete checks (`splitDeletable`): listed on the branch (`listedIds`: global, not sample, not static), `canDeleteDataSource`, no dependent queries, git edit rule on the requested branch. Writes via `DataSourcesService.delete` with the resolved `branch_id` (absent → whole data source), one `DATA_SOURCE_DELETE` audit entry each.
 - Move / remove: only listed ids (`listedIds`), `canManageFolderDataSources` (v1 folder-data-sources ability) on the target / source folder; `assertFolderWritable` guards git-locked default branches (403). Remove uses `FolderDataSourcesUtilService.bulkRemove`.
 - Folder delete: `FoldersService.assertFolderDeletable` per folder; `folder_and_data_sources` deletes only data sources on the branch that pass the delete checks, the rest fall to root.
