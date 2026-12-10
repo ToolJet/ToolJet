@@ -729,6 +729,7 @@
               },
               "items": [
                 "app-builder/dynamic-access-rule/overview",
+                "app-builder/dynamic-access-rule/access-user-metadata",
                 "app-builder/dynamic-access-rule/component-level",
                 "app-builder/dynamic-access-rule/page-level",
                 "app-builder/dynamic-access-rule/query-level",
