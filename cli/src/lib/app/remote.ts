@@ -13,6 +13,7 @@ export interface RemoteApp {
   versionId: string;
   versionStatus?: string;
   versionName?: string;
+  homePageId?: string;
   globalSettings: Record<string, any>;
   pages: any[];
   queries: any[];
@@ -50,6 +51,8 @@ export async function readApp(session: Session, appId: string, versionId?: strin
     versionId: version.id,
     versionStatus: version.status,
     versionName: version.name,
+    // `/apps/:id` sends it on the editing version; `/v2/apps/:id/versions/:id` at the top level.
+    homePageId: app.homePageId ?? version.home_page_id ?? version.homePageId,
     globalSettings: version.global_settings ?? version.globalSettings ?? {},
     pages: app.pages ?? [],
     queries: app.data_queries ?? [],
@@ -146,6 +149,10 @@ export interface SyncResult {
   codePageId: string;
   rootComponentId: string;
   createdPages: string[];
+  /** The code page was made the app's home page in this sync. */
+  madeHome: boolean;
+  /** The home page is another page someone built on, kept as it is: the app opens there, not on the code. */
+  otherHome?: { handle: string; name: string };
   pin: string;
   editorUrl: (base: string) => string;
 }
@@ -189,6 +196,20 @@ export async function syncApp(
     registry.push({ id: route.id, path: route.path, ...(route.title ? { title: route.title } : {}), pageId });
   }
   if (created.length) remote = await readApp(session, app.appId, app.version?.id);
+
+  // A new app opens on the empty page it was created with; the code page takes its place. A home page with
+  // components is someone's work, so it stays, and the caller says where the app opens.
+  let madeHome = false;
+  let otherHome: SyncResult['otherHome'];
+  if (remote.homePageId && remote.homePageId !== codePageId) {
+    const home = remote.pages.find((p) => p.id === remote.homePageId);
+    if (!home || Object.keys(home.components ?? {}).length === 0) {
+      await session.api(base, { method: 'PUT', body: { homePageId: codePageId } });
+      madeHome = true;
+    } else {
+      otherHome = { handle: home.handle, name: home.name };
+    }
+  }
 
   const codePage = remote.pages.find((p) => p.id === codePageId);
   const components = codePage?.components ?? {};
@@ -248,9 +269,23 @@ export async function syncApp(
     codePageId,
     rootComponentId: rootComponentId!,
     createdPages: created,
+    madeHome,
+    ...(otherHome ? { otherHome } : {}),
     pin,
     editorUrl: (appUrl: string) => `${appUrl}/${session.organizationSlug ?? session.organizationId}/apps/${remote.id}/${app.codePage.handle}`,
   };
+}
+
+/** What the sync did to the app's home page, for the user; undefined when there is nothing to say. */
+export function homePageLine(sync: Pick<SyncResult, 'madeHome' | 'otherHome'>, codeHandle: string): string | undefined {
+  if (sync.madeHome) return `Made the code page "${codeHandle}" the app's home page.`;
+  if (sync.otherHome) {
+    return (
+      `The app opens on the page "${sync.otherHome.handle}", not on the code page "${codeHandle}": that page has components, ` +
+      `so it was kept as the home page. To open on the code, mark "${codeHandle}" as the home page in ToolJet's page settings.`
+    );
+  }
+  return undefined;
 }
 
 export interface AppLibrary {

@@ -1,0 +1,165 @@
+---
+name: tooljet-import-react-app
+description: Migrates an existing React application into a ToolJet app (React Builder / Code mode). Scans the app read-only, reports what migrates automatically, what needs help, what the user must do and what blocks migration, then migrates into a new folder only after the user approves. Use when asked to import, migrate, convert, port or move a React app (Vite, CRA, Lovable, v0, Bolt, Replit, Next.js) into ToolJet.
+---
+
+# Import a React app into ToolJet
+
+The target is a ToolJet app in Code mode: a React 18 + TypeScript project that ToolJet runs in an isolated frame.
+ToolJet provides sign-in, permissions, environments, data sources and queries; the code calls queries by name.
+
+```
+<target>/app.json                 name, appId, code page (its handle is the page URL), routes
+<target>/frontend/src/index.ts    exports the root component as `App`
+<target>/frontend/src/**          any structure; the build follows imports
+```
+
+Work in four phases. **Never edit the source folder. Never start phase 3 without explicit approval.**
+Edit files with your file-editing tool, not `sed -i` (it differs between macOS and Linux).
+
+## Phase 1: Set up
+
+Ask for anything missing, in one message:
+- the source app folder;
+- the target folder (must not exist or be empty);
+- the app name in ToolJet;
+- the ToolJet API origin. Locally this is the server port (usually `http://localhost:3000`), not the UI port (8082).
+
+Then check, before scanning:
+1. **CLI:** `tooljet --version`. If it's missing: `npm install -g @tooljet/cli`.
+2. **Environment:** if `TOOLJET_PAT` or `TOOLJET_TOKEN` is set without `TOOLJET_URL`, or `TOOLJET_URL` names another instance than the one the user gave, run every `tooljet` command with `env -u TOOLJET_URL -u TOOLJET_PAT -u TOOLJET_TOKEN`. Older CLIs also refuse `TOOLJET_URL` without a token, so if a command says "Give both a URL and a token", do the same.
+3. **Login:** your shell shares the user's stored login (`~/.tooljet/credentials.json`). If a command says the CLI isn't signed in, ask the user to run `tooljet auth login --url <API origin>` in their terminal, then retry. Don't continue without a login.
+4. **The app in ToolJet:** creating it is an outward action, so ask once: "Create the app '<name>' in ToolJet now?" `check`, `dev` and the query steps need it.
+   - If the app already exists, take its id and use `tooljet app clone <appId> <target>` in phase 3 instead of `init`.
+5. **Scanner:** if `tooljet app vet` says the security scanner isn't installed, carry on and mark dependencies "unvetted" in the report.
+
+## Phase 2: Scan (read-only) and report
+
+Read `package.json`, the lockfile, bundler and TypeScript config, the entry file, router setup, `index.html`, and every source and data file (JSON included).
+Search every file for each pattern below, never a sample, and record each match with `file:line`.
+
+| Look for | Patterns | Bucket |
+|---|---|---|
+| Stack | `vite`, `react-scripts`, `next`, `@remix-run/*`, `gatsby`; `react` version | info / ⛔ for SSR |
+| Entry point | `createRoot(`, `ReactDOM.render(`, `hydrateRoot(` | ✅ |
+| Routes | `<Route`, `createBrowserRouter`, `useRoutes`, `pages/` or `app/` dirs, `wouter`, `@tanstack/react-router`; relative paths, `path="*"` | ✅ / 🤖 for non-react-router |
+| Path aliases | `paths` in tsconfig, `resolve.alias` in the bundler config | ✅ |
+| Assets | asset imports; `/…` string paths into `public/`, **including paths stored in data files**; `%PUBLIC_URL%`; `?react` / `ReactComponent` SVG imports; formats other than png/jpg/jpeg/gif/webp/svg/woff/woff2/ttf/otf/eot | ✅ / 🤖 |
+| Network data | `fetch(`, `axios`, `ky`, `XMLHttpRequest`, API client modules, React Query/SWR fetchers | 🤖 |
+| GraphQL | `@apollo/client`, `urql`, `graphql-request`, `gql\`` | 🤖 |
+| Platform SDKs | `firebase/firestore`, `@supabase/supabase-js`, other SDKs that open their own connections | 🤖 |
+| Auth | `firebase/auth`, `@supabase/auth`, `next-auth`, `@auth0/*`, `@clerk/*`, `msal`, login pages, tokens in storage, role checks (`role ===`, `isAdmin`) | ✋ |
+| Real-time | `WebSocket`, `EventSource`, `socket.io`, `pusher`, `onSnapshot`, `.subscribe(` | ✋ |
+| Env vars | `import.meta.env.`, `process.env.` | 🤖 (sort into secret / config) |
+| Hard-coded secrets | API keys, tokens, connection strings in code | ✋ |
+| External hosts | remote image/font/script URLs (`index.html` too), analytics, maps, chat widgets | ✋ (admin allowlist) |
+| Document-level code | `document.documentElement`, `document.body`, `html`/`body` CSS rules, dark mode toggled on `<html>` | 🤖 (moves to the app root) |
+| Browser features | `window.location` (reload, href), `window.confirm`/`alert`/`print`, `window.open`, Blob downloads, file inputs, `localStorage`/`sessionStorage` | 🤖 (check in the builder) |
+| CommonJS React deps | packages that `require('react')` from CommonJS: `zustand@<5`, anything depending on `use-sync-external-store` (check the lockfile) | 🤖 (upgrade or replace) |
+| Server code | `getServerSideProps`, `getStaticProps`, `"use server"`, server components, `app/api`, `pages/api`, loaders/actions | ⛔ |
+| React 19 APIs | `use(`, `useActionState`, `useOptimistic`, `useFormStatus`, form `action={fn}`; deps whose peer is `react@^19` | ⛔ (or downgrade) |
+| Runtime code | `eval(`, `new Function(` | ⛔ |
+| Offline | service worker registration, PWA plugins | ⛔ (drop) |
+| Outside imports | imports that leave the app folder (monorepo packages) | ✋ |
+
+Then run the checks the agent must not guess:
+- `tooljet app vet <every runtime dependency>`: dependencies that fail are ⛔ until upgraded or replaced.
+- Estimate the bundle: the source app's production build size, or the sum of its JS, CSS and imported assets. The limit is 10 MB of JS and 5 MB of CSS. Images are base64-inlined, which adds about a third.
+
+**Bucket rule:** an item is ✅ only when this skill's mechanical steps fully cover it. Anything that needs judgement is 🤖; anything the user or an admin must do is ✋. When unsure, choose the lower bucket.
+
+Present the report in chat using [report-template.md](report-template.md), then ask for approval along with the decisions the plan needs:
+- **For each data call group:** keep the backend and call it through a REST API/GraphQL query (default), or move it to a ToolJet query against a database.
+- **For each external host:** an admin allowlists it, or the feature is dropped.
+- **Look:** keep the app's own styles (default), or adopt the ToolJet theme tokens.
+- **Blockers:** downgrade, rewrite or drop each one.
+
+Stop here if anything is ⛔ and unresolved.
+
+## Phase 3: Migrate (after approval)
+
+1. **Scaffold:**
+   - new app: `tooljet app init <target> --name "<name>" --create --no-install`;
+   - existing app: `tooljet app clone <appId> <target>`.
+
+   **Keep `codePage.handle` as `home`.** It is the page's URL, and the app's default home page has that handle. If the user wants another handle, change it before the first `tooljet app dev`; renaming it later leaves the old page behind in ToolJet.
+2. **Copy source:** copy the app's `src/` into `<target>/frontend/src/`, keeping its structure. On name clashes, keep the app's file. Never overwrite `tooljet.gen.ts`, `lib/router.tsx` or `global.d.ts`. Copy the `public/` assets the app uses into `frontend/src/assets/`.
+3. **Entry point:** delete the template's `App/` folder. Write `src/App/index.tsx` exporting `App`. It must:
+   - render the app's providers (state, query client, theme), imported global CSS and root layout inside one wrapper element with the class `app-root`;
+   - wrap them in `AppRouter` from `../lib/router` in place of `BrowserRouter`/`HashRouter`;
+   - drop `createRoot`/`render` and `basename`.
+
+   Keep `src/index.ts` as `export { App } from './App';`.
+4. **Routing:**
+   - Change `react-router-dom` imports to `react-router` (v7, the same API). Rewrite other routers to react-router.
+   - **Every `<Route path>` must be the absolute path listed in `app.json`** (`/recipes/:id`, not `:id`). Layout routes without a `path` are fine. Remove catch-all `path="*"` routes: ToolJet sends unknown routes to the first allowed one.
+   - List every route in `app.json` `routes`: lowercase `id`, absolute `path`, `title`. Next.js-style `pages/` routes become explicit `<Route>`s.
+5. **Dependencies:**
+   - Merge the app's runtime dependencies into `frontend/package.json`. Keep `react`/`react-dom` at `^18.2.0`.
+   - Upgrade or replace CommonJS React packages found in the scan (`zustand` → `^5`).
+   - Drop the bundler, framework, router-dom, auth SDKs and anything the approved plan removes.
+   - Run `tooljet app vet` on what you add, then `tooljet app install`. Never run plain `npm install`; add packages with `npm install --ignore-scripts`.
+6. **Config:**
+   - Copy path aliases into `frontend/tsconfig.json` (`baseUrl`, `paths`).
+   - For `.js`/`.jsx` sources, set `"allowJs": true` and add `src/**/*.js` and `src/**/*.jsx` to `include`.
+   - Tailwind: keep the template config and add `js,jsx` to `content` if needed. If the user chose to keep the app's look, merge the app's `theme.extend` and CSS variables, and leave `styles/theme.css` untouched.
+7. **Assets:**
+   - Add `declare module '*.png'` (and `.jpg`, `.jpeg`, `.gif`, `.webp`, `.svg`) to `src/global.d.ts`, each exporting a `string`.
+   - Replace `public/` path strings in code with imports.
+   - For paths stored in data files, keep the data and resolve it through a map module (`'/images/pasta.png'` → the imported asset).
+   - Turn SVG-as-component imports into `<img src={…}>` or inline JSX components.
+   - Leave remote URLs only for hosts the user agreed to allowlist. Move font `<link>`s from `index.html` to a CSS `@import`, or drop them.
+8. **Document-level code:**
+   - Apply `html`/`body` styles to `.app-root` instead.
+   - Toggle dark mode (and other root classes) on the `.app-root` element, not `document.documentElement`.
+9. **Env vars:** nothing reads `import.meta.env` or `process.env` at runtime.
+   - Non-secret config goes into a `src/config.ts` of literal values.
+   - Secrets move into the data source the query uses. Never write a secret into code.
+10. **Data:**
+    - Ask the user to create the data sources with their credentials (or confirm existing ones). Then create one query per approved call group, using the ToolJet MCP server when connected (`list_datasources`, `add_query`), otherwise by listing the exact queries for the user to create in the query editor.
+    - Query inputs use `{{parameters.<name>}}`.
+    - Run `tooljet app pull`, read `frontend/src/tooljet.gen.ts`, and rewrite the calls:
+      - reads: `const orders = useAppQuery('orders')` → `{ data, loading, error, run }`;
+      - writes: `await updateOrder.run({ id, status })`, then `await orders.run()`;
+      - React Query/SWR hooks over a fetcher become `useAppQuery`.
+    - Use only names and fields listed in `tooljet.gen.ts`.
+11. **Auth:**
+    - Remove login pages, auth providers, token storage and auth guards.
+    - Read the user from `ToolJet.useGlobals().currentUser` (`name`, `groups`).
+    - Replace role checks with group checks, and record which groups and route permissions the user must set up.
+12. **Remove:**
+    - service worker registration, unapproved third-party scripts, and code left unused by the steps above;
+    - template files the app doesn't use (`components/ui/*`, `styles/globals.css`, starter screens). Keep `lib/router.tsx`, `tooljet.gen.ts`, `global.d.ts` and `styles/theme.css`/`global.css`.
+13. **Agent rules:** run `tooljet skill install` in `<target>` so later sessions follow the Code mode rules.
+
+## Phase 4: Verify and hand off
+
+Loop until both pass, fixing the code, never the checks:
+- `tooljet app check` (missing queries, routes or pages; accessibility warnings; the security scan);
+- `tooljet app dev --once` (a real build plus upload).
+
+Read what `dev --once` prints:
+- If it says the app opens on another page, tell the user to mark the code page as the home page in ToolJet's page settings.
+- Its "Open:" link uses the API origin. Locally, give the user the builder URL instead (the UI port, e.g. `http://localhost:8082/...`).
+
+**A passing build is not a working app.** Ask the user to open the app in the builder and confirm:
+- it renders, with no runtime errors (for example "Dynamic require of react": upgrade that dependency);
+- each route works;
+- the 🤖 browser features from the scan behave.
+
+Fix what they report and run the loop again.
+
+Then write `<target>/MIGRATION_REPORT.md`: the approved report, what was done, what was verified, and a checklist of what remains for the user, including:
+- data sources to create;
+- hosts for an admin to allowlist;
+- groups and route permissions to set;
+- features dropped or still to rebuild.
+
+Run `tooljet app publish` only when the user asks.
+
+## Rules
+
+- The source folder is read-only. All writes go to the target folder.
+- No secrets in code. No `fetch` to hosts that weren't approved for the allowlist.
+- Never invent query, route or page names; they come from `tooljet.gen.ts` and `app.json`.
+- Ask before any decision the approved plan doesn't cover. Don't guess.
