@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { capitalize, cloneDeep, isEmpty, sample } from 'lodash';
 import { toast } from 'react-hot-toast';
 import { useNavigate } from 'react-router-dom';
-import { CircleAlert, Trash } from 'lucide-react';
+import { CircleAlert, Trash, TriangleAlert } from 'lucide-react';
 import config from 'config';
 import { cn } from '@/lib/utils';
 import { validateName, getWorkspaceId } from '@/_helpers/utils';
@@ -11,6 +11,9 @@ import { Input } from '@/components/ui/Rocket/Input/Input';
 import { Field, FieldLabel, FieldError, FieldDescription } from '@/components/ui/Rocket/Field/Field';
 import { generateCypressDataCy } from '@/modules/common/helpers/cypressHelpers';
 import { authenticationService } from '@/_services/authentication.service';
+import { fetchEdition } from '@/modules/common/helpers/utils';
+import { openUpgradePlanModal } from '@/_stores/upgradePlanModalStore';
+import { LimitReachingIndicator } from '@/_components/LimitReachingIndicator';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 
 import {
@@ -32,7 +35,8 @@ import ActionDialog from './ActionDialog';
 import { appTypeToDisplayNameMapping, MAX_APP_NAME_LENGTH } from '../helper';
 
 // `defaultAppType` is the page's app type, used when the dialog's app doesn't carry its own.
-export default function AppCRUDActionDialog({ open, defaultAppType, limits }) {
+// `limit` is the `ResourceLimitState` of the page's app type (see `useAppTypeLimit`).
+export default function AppCRUDActionDialog({ open, defaultAppType, limit }) {
   const navigate = useNavigate();
 
   const setAppDialogState = useAppsStore((state) => state.setAppDialogState);
@@ -136,10 +140,9 @@ export default function AppCRUDActionDialog({ open, defaultAppType, limits }) {
         deleteApp({ appId: appDetails?.id, appType }, { onSuccess: handleResetState });
         break;
       case 'duplicate': {
-        // Previously, the limit check was applied to all app types which seemed like a bug.
-        // As workflow does not have duplicate action and module does not have a limit API, so the check should be only applicable to front-end apps.
+        // Defensive: the dialog swaps to the limit-reached state first. Workflows can't be duplicated and modules have no limit API.
         // TODO: Check with Shah, appType !== 'workflow' might need to be removed now as branching is applicable to all app types
-        if (appType === 'front-end' && !limits?.canAddUnlimited && (limits?.current ?? 0) >= (limits?.total ?? 0)) {
+        if (limit.isLimitReached) {
           toast.error('You have reached your maximum limit for apps. Upgrade your plan for more.');
           return;
         }
@@ -311,7 +314,18 @@ export default function AppCRUDActionDialog({ open, defaultAppType, limits }) {
   const isDeleteActionType = actionType === 'delete';
   const isImportAnywayActionType = actionType === 'import-anyway';
   const isCreateAction = ['create', 'import', 'duplicate', 'create-from-template'].includes(actionType);
-  const isAlertDialog = isDeleteActionType || isImportAnywayActionType;
+  const isCreateLimitReached = isCreateAction && limit.isLimitReached;
+  const isCreateLimitReaching = isCreateAction && limit.isLimitReaching;
+  const isAlertDialog = isDeleteActionType || isImportAnywayActionType || isCreateLimitReached;
+
+  // Who can lift the limit differs by edition: the super admin on EE, any admin elsewhere.
+  const edition = fetchEdition();
+  const currentUser = authenticationService.currentSessionValue;
+  const canUpgrade = edition === 'ee' ? currentUser?.super_admin : currentUser?.admin;
+  const handleUpgradeClick = () => {
+    handleResetState();
+    openUpgradePlanModal();
+  };
   const { title, submitBtnLabel } = getDialogConfig({ actionType, appTypeDisplayName, isAlertDialog });
   const isNameInvalid = name.trim().length === 0 || name?.length > MAX_APP_NAME_LENGTH || Boolean(errorText);
   const isNameChangeRequired = ['rename'].includes(actionType);
@@ -333,34 +347,72 @@ export default function AppCRUDActionDialog({ open, defaultAppType, limits }) {
       open={open}
       title={title}
       classes={isImportAnywayActionType ? { dialogContent: 'tw-max-w-[440px]', dialogBody: 'tw-p-0' } : undefined}
-      cancelBtnProps={{ 'data-cy': 'cancel-button', disabled: isCancelBtnDisabled, onClick: handleResetState }}
-      submitActions={[
-        {
-          label: submitBtnLabel,
-          disabled: isSubmitBtnDisabled,
-          isLoading: isFormBeingSubmitted,
-          form: `${actionType}-${appType}-form`,
-          'data-cy': generateCypressDataCy(`${actionType}-${appType}-button`),
-          ...(isDeleteActionType && { variant: 'dangerPrimary' }),
-          ...(isAlertDialog && { onClick: handleSubmitForm }),
-        },
-      ]}
+      cancelBtnProps={{
+        'data-cy': isCreateLimitReached ? 'not-now-button' : 'cancel-button',
+        disabled: isCancelBtnDisabled,
+        onClick: handleResetState,
+        ...(isCreateLimitReached && { label: 'Not now' }),
+      }}
+      submitActions={
+        isCreateLimitReached
+          ? // Nothing may be created, so the primary action is Upgrade, and only for those who can lift the limit.
+            canUpgrade
+            ? [
+                {
+                  label: 'Upgrade',
+                  isLucid: true,
+                  leadingIcon: 'lock-keyhole',
+                  variant: 'dangerPrimary',
+                  'data-cy': 'upgrade-button',
+                  onClick: handleUpgradeClick,
+                },
+              ]
+            : []
+          : [
+              {
+                label: submitBtnLabel,
+                disabled: isSubmitBtnDisabled,
+                isLoading: isFormBeingSubmitted,
+                form: `${actionType}-${appType}-form`,
+                'data-cy': generateCypressDataCy(`${actionType}-${appType}-button`),
+                ...(isDeleteActionType && { variant: 'dangerPrimary' }),
+                ...(isAlertDialog && { onClick: handleSubmitForm }),
+              },
+            ]
+      }
+      {...(isCreateLimitReaching && {
+        // The usage indicator takes the Cancel slot, so the header X closes the dialog.
+        showCloseButton: true,
+        showCancelButton: false,
+        footerStart: (
+          <LimitReachingIndicator
+            current={limit.current ?? 0}
+            total={limit.total ?? 0}
+            tooltip={`You’ve used ${limit.current ?? 0} of your ${limit.total ?? 0} ${appTypeDisplayName} limit on this plan`}
+            {...(canUpgrade && { onUpgrade: handleUpgradeClick })}
+          />
+        ),
+      })}
     >
       {isCreateAction ? (
-        <CreateRenameCloneImportBody
-          appType={appType}
-          appName={name}
-          errorText={errorText}
-          actionType={actionType}
-          appBuildMode={appBuildMode}
-          setAppBuildMode={setAppBuildMode}
-          showBuildModeToggle={showBuildModeToggle}
-          isNameInputDisabled={isFormBeingSubmitted}
-          onSubmit={handleSubmitForm}
-          onNameChange={handleNameChange}
-          dependentPlugins={templateDependentPlugins?.plugins_to_be_installed ?? []}
-          dependentPluginsDetail={{ ...templateDependentPlugins?.plugins_detail_by_id }}
-        />
+        limit?.isLimitReached ? (
+          <LimitReachedBody appType={appType} limits={limit} canUpgrade={canUpgrade} edition={edition} />
+        ) : (
+          <CreateRenameCloneImportBody
+            appType={appType}
+            appName={name}
+            errorText={errorText}
+            actionType={actionType}
+            appBuildMode={appBuildMode}
+            setAppBuildMode={setAppBuildMode}
+            showBuildModeToggle={showBuildModeToggle}
+            isNameInputDisabled={isFormBeingSubmitted}
+            onSubmit={handleSubmitForm}
+            onNameChange={handleNameChange}
+            dependentPlugins={templateDependentPlugins?.plugins_to_be_installed ?? []}
+            dependentPluginsDetail={{ ...templateDependentPlugins?.plugins_detail_by_id }}
+          />
+        )
       ) : actionType === 'rename' ? (
         <CreateRenameCloneImportBody
           appType={appType}
@@ -485,6 +537,29 @@ function DeleteAppBody({ appType, appName }) {
     <div className="tw-px-6 tw-py-4">
       <Trash size={40} color="var(--icon-danger)" className="tw-mb-2" />
       <h6 className="tw-font-title-x-large tw-text-text-default tw-mb-0.5">{heading}</h6>
+      <p data-cy="modal-message" className="tw-font-body-default tw-text-text-default tw-mb-0">
+        {message}
+      </p>
+    </div>
+  );
+}
+
+function LimitReachedBody({ appType, limits, canUpgrade, edition }) {
+  const appTypeDisplayName = appTypeToDisplayNameMapping[appType];
+  const heading = `${capitalize(appTypeDisplayName)} limit reached`;
+  const helpText = canUpgrade
+    ? 'Upgrade your plan to continue building.'
+    : edition === 'ee'
+      ? 'Contact super admin to know more.'
+      : 'Contact admin to know more.';
+  const message = `You’ve reached your limit for ${appTypeDisplayName}s (${limits.current}/${limits.total}). ${helpText}`;
+
+  return (
+    <div className="tw-px-6 tw-py-4">
+      <TriangleAlert size={40} color="var(--icon-warning)" className="tw-mb-2" />
+
+      <h6 className="tw-font-title-x-large tw-text-text-default tw-mb-0.5">{heading}</h6>
+
       <p data-cy="modal-message" className="tw-font-body-default tw-text-text-default tw-mb-0">
         {message}
       </p>
