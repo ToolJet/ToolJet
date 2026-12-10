@@ -1,4 +1,5 @@
 import { withholdsUpstreamSso } from '@modules/session/sso-exposure';
+import { supportsMcpOAuth } from '@modules/mcp-oauth/http-security';
 import { invalidateUserCredentials } from '@modules/mcp-oauth/revocation';
 import { McpOAuthService } from '@modules/mcp-oauth/service';
 import { BadRequestException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
@@ -11,6 +12,7 @@ import { User } from '@entities/user.entity';
 import { GroupPermissions } from '@entities/group_permissions.entity';
 import { Organization } from '@entities/organization.entity';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
+import { isUUID } from 'class-validator';
 import { WORKSPACE_STATUS, USER_STATUS, WORKSPACE_USER_STATUS, USER_TYPE } from '@modules/users/constants/lifecycle';
 import { applyCustomDomainCookieOptions, isHttpsEnabled, isSuperAdmin } from '@helpers/utils.helper';
 import { CookieOptions } from 'express';
@@ -59,9 +61,9 @@ export class SessionUtilService {
 
   async terminateAllSessions(userId: string, exceptSessionId?: string, manager?: EntityManager): Promise<void> {
     await dbTransactionWrap(async (manager: EntityManager) => {
-      // Administrative termination also invalidates external credentials on the Cloud OAuth rollout.
+      // Administrative termination also invalidates external credentials for supported editions.
       // Ordinary logout uses its separate session-only path.
-      if (this.configService.get<string>('TOOLJET_EDITION')?.toLowerCase() === 'cloud') {
+      if (supportsMcpOAuth(this.configService.get<string>('TOOLJET_EDITION'))) {
         await invalidateUserCredentials(manager, userId);
       }
       await manager.delete(UserSessions, { userId, ...(exceptSessionId ? { id: Not(exceptSessionId) } : {}) });
@@ -123,6 +125,7 @@ export class SessionUtilService {
         oauthAuthenticationMethod,
         oauthAuthenticationProviderId,
         oauthAuthenticationMcpVerified,
+        oauthAuthenticationMfaVerified,
         oauthAuthenticationReset: explicitReset,
         ...publicExtraData
       } = extraData || {};
@@ -140,6 +143,9 @@ export class SessionUtilService {
             oauthAuthenticationMethod,
             oauthAuthenticationProviderId
           );
+          if (workspaceAuthentication && oauthAuthenticationMfaVerified === true) {
+            workspaceAuthentication = { ...workspaceAuthentication, mfaVerified: true };
+          }
         } catch {
           // Ordinary login remains available; OAuth fails closed without its signed evidence.
           workspaceAuthentication = undefined;
@@ -334,6 +340,14 @@ export class SessionUtilService {
       });
       return branch?.id ?? null;
     }, manager);
+  }
+
+  async isForeignBranch(branchId: string, organizationId: string): Promise<boolean> {
+    if (!isUUID(branchId)) return true;
+    return dbTransactionWrap(
+      async (manager: EntityManager) =>
+        (await manager.count(WorkspaceBranch, { where: { id: branchId, organizationId: Not(organizationId) } })) > 0
+    );
   }
 
   async checkUserWorkspaceStatus(userId: string, manager?: EntityManager): Promise<boolean> {
