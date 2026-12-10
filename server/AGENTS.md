@@ -84,13 +84,27 @@ A removal spans releases, so the image you would roll back to still runs:
 | Rename or type change | schema adds the new column; code writes both, reads old; data copies | code reads and writes new only | cleanup drops the old |
 | NOT NULL or a new rule | code always writes it; data fills old rows | cleanup: `setNotNull` | |
 
+Locks while writes are paused. The data phase length is the write outage: measure it on the snapshot (CI `Migration timing` job) and put the number in the PR. Allowlisted flows must not wait on a lock; they fail after 5 s (`ASYNC_MODE_LOCK_TIMEOUT_MS`):
+
+| Flow | Writes |
+|---|---|
+| Sign-in, session | `users`, `user_sessions`, `organization_users` |
+| SSO, OAuth | `users`, `user_sessions`, `sso_*`, data source OAuth tokens |
+| Query run | `audit_logs`, data source OAuth tokens on refresh |
+| Workflow run, webhook | `workflow_executions`, `workflow_execution_nodes`, `workflow_execution_edges` |
+
+- `ADD CONSTRAINT ... REFERENCES users|organizations|apps` locks the referenced table (SHARE ROW EXCLUSIVE) until commit. Add the key `NOT VALID` in `beforeCommit()`; `VALIDATE` it in cleanup.
+- An index build without `CONCURRENTLY`, or a trigger create or replace, blocks writes to its table. Small table: `beforeCommit()`. Big table index: cleanup, `createIndexConcurrently`.
+- Tables that grow with the customer: `audit_logs`, `app_history`, `workflow_executions*`, `user_sessions`, `components`, `layouts`, `event_handlers`, `data_queries`. Narrow by an indexed column, work in bounded batches, skip rows already done.
+- Released apps read `apps`, `app_versions`, `pages`, `components`, `layouts`, `event_handlers`, `data_queries`, `data_sources`, `data_source_options`: no ACCESS EXCLUSIVE on them outside a cleanup `withShortLock` step.
+
 Other rules:
 
 - **`down()`** is never empty. A comment that says why it cannot be reversed is enough. It is for development and support-led recovery and never runs automatically. Rollback is: deploy the previous image; last resort, restore the pre-upgrade backup.
 - **App definition shape.** Component JSON and other app definitions gain keys in data and lose them only in cleanup, one upgrade later; a key's format never changes in place. A key move declares its moves once and uses `src/migration-helpers/component-key-moves.ts`: the copy, a trigger that keeps both places equal until the cleanup, and the cleanup itself. Recipe and templates: `docs/APP_DEFINITION_MIGRATIONS.md`. The lint rejects a data migration that removes JSON keys (`- 'key'`, `#-`, `delete`, `unset()`, `omit()`).
 - **Old migrations.** Migrations at or before `MIGRATION_AUTHORING_RULES_CUTOFF` (`migration-mode.ts`) skip the lint and are frozen in `test/modules/migrations/unit/pre-cutoff-migrations.json`: the spec fails when one is added, removed or renamed, because a back-dated migration skips the checks. Never edit an old migration in a way that changes what a 3.21.58 database sees after the schema phase.
 - **Log progress in data migrations:** `{MIGRATION_NAME}: [START] {action}: {total}`, `[PROGRESS] {i}/{total} ({%}%)`, `[SUCCESS] {action} finished.` The migrations page reads the `[PROGRESS] i/total` lines. No silent bulk updates. Example: `migrations/data/1783372800000-MoveNavigationLayoutStylesToStyles.ts`; for an App Builder key move, `copyMovedKeys()` logs them (`docs/APP_DEFINITION_MIGRATIONS.md`).
-- **Component JSON:** `json` columns (`components.properties`, `data_queries.options`, `app_versions.global_settings`) can hold escaped NULs (`\u0000`) and half an emoji (a lone surrogate like `\ud83d`). PostgreSQL JSON operators and `::jsonb` fail on them even when reading an unrelated key. In a migration, narrow candidates by ordinary columns, read `properties::text` in bounded batches, and parse in JavaScript without altering stored content (see `1792470000000-BackfillCodeModeBuildMode.ts`). Outside migrations, `readableJson()` (`src/helpers/readable-json.helper.ts`) reads them in SQL safely.
+- **One bad row fails the run.** The data phase is all or nothing; a throw leaves the instance read-only until a new image ships. `json` columns (`components.properties`, `data_queries.options`, `app_versions.global_settings`) can hold escaped NULs (`\u0000`) and half an emoji (a lone surrogate like `\ud83d`). PostgreSQL JSON operators and `::jsonb` fail on them even when reading an unrelated key. In a migration, narrow candidates by ordinary columns, read `properties::text` in bounded batches, and parse in JavaScript without altering stored content (see `1792470000000-BackfillCodeModeBuildMode.ts`). Outside migrations, `readableJson()` (`src/helpers/readable-json.helper.ts`) reads them in SQL safely.
 - **Enum `ADD VALUE`.** Write each as literal `ALTER TYPE ... ADD VALUE IF NOT EXISTS '<value>'` SQL, so the runner's scanner finds it and commits it before the value is used (`55P04`; MIGRATION_FLOW.md, Phases and transactions).
 - **`SET LOCAL` lasts for the whole transaction**, and many migrations share one. So `SET LOCAL lock_timeout` (or `statement_timeout`) applies to every later migration. Read the old value with `SHOW lock_timeout` and restore it at the end with `SELECT set_config('lock_timeout', $1, true)`. Do not copy `1781868342325-AddModuleToAppTypeEnum.ts`, `1781869753341-AddModuleToResourceTypeEnum.ts` or `1782196835449-AddModuleCreateDeleteToGroupPermissions.ts`: they do not restore it.
 - **Single-transaction runs** (blocking mode, local `db:migrate`) hold schema locks until the whole run commits. Keep data migrations short.
