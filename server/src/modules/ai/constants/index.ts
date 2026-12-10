@@ -23,4 +23,6 @@ export enum FEATURE_KEY {
   GET_CREDITS_USAGE = 'getCreditsUsage',
   GET_MY_CREDITS = 'getMyCredits',
   UPDATE_CREDIT_LIMITS = 'updateCreditLimits',
+  MANAGE_MCP_SERVERS = 'manageMcpServers',
+  CONNECT_MCP_SERVER = 'connectMcpServer',
 }

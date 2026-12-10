@@ -48,6 +48,7 @@ export default function WorkspaceSettingsPage({ extraLinks }) {
       isGroupAdmin,
       wsLoginEnabled: window.public_config?.ENABLE_WORKSPACE_LOGIN_CONFIGURATION === 'true',
       canAccessThemes: isEEorCloud && (isAdmin || isBuilder),
+      canAccessMcpServers: isEEorCloud && (isAdmin || isBuilder),
       canAccessPat: isEEorCloud && canAccessPatPage(current),
       canManageGroups: isAdmin || (isGroupAdmin && hasCustomGroupsLicense),
     };
@@ -80,6 +81,7 @@ export default function WorkspaceSettingsPage({ extraLinks }) {
         isGroupAdmin,
         wsLoginEnabled: window.public_config?.ENABLE_WORKSPACE_LOGIN_CONFIGURATION === 'true',
         canAccessThemes: isEEorCloudNow && (isAdmin || isBuilder),
+        canAccessMcpServers: isEEorCloudNow && (isAdmin || isBuilder),
         canAccessPat: isEEorCloudNow && canAccessPatPage(newOrd),
         canManageGroups: isAdmin || (isGroupAdmin && hasCustomGroupsLicense),
       });

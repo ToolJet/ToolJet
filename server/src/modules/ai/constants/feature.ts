@@ -85,5 +85,11 @@ export const FEATURES: FeaturesConfig = {
       skipAuditLogs: true,
       auditLogsKeys: [...AI_CREDIT_AUDIT_EVENTS],
     },
+    [FEATURE_KEY.MANAGE_MCP_SERVERS]: {
+      license: LICENSE_FIELD.AI_FEATURE,
+    },
+    [FEATURE_KEY.CONNECT_MCP_SERVER]: {
+      license: LICENSE_FIELD.AI_FEATURE,
+    },
   },
 };

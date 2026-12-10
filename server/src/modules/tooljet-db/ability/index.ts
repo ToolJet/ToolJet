@@ -120,11 +120,19 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
       can([FEATURE_KEY.PROXY_POSTGREST], InternalTable);
     }
 
+    // RunJS compatibility opt-in. Signed-in workspace members can read and write tables through
+    // the proxy without a workspace data query.
+    const isLegacyProxyCompat = process.env.TOOLJET_DB_PROXY_LEGACY_COMPAT === 'true';
+
     // Admins/builders (dashboard, App Builder editor); anyone else only through a data query of
     // their own workspace - without one, an end user would get raw access to every table.
     if (
       isUserLoggedin &&
-      (isAdmin || isBuilder || userPermission.tjdbCRUD || (isValidDataQueryForOrg && isWithinDataQuery))
+      (isAdmin ||
+        isBuilder ||
+        userPermission.tjdbCRUD ||
+        isLegacyProxyCompat ||
+        (isValidDataQueryForOrg && isWithinDataQuery))
     ) {
       can([FEATURE_KEY.PROXY_POSTGREST], InternalTable);
     }

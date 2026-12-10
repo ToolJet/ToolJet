@@ -1,5 +1,5 @@
 import { DataSource } from '@entities/data_source.entity';
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Brackets, DataSource as typeOrmDS, EntityManager, EntityNotFoundError, Repository } from 'typeorm';
 import { UserPermissions } from '@modules/ability/types';
 import { MODULES } from '@modules/app/constants/modules';
@@ -8,11 +8,13 @@ import { DataSourceScopes, DataSourceTypes } from './constants';
 import { DefaultDataSourceKind, GetQueryVariables } from './types';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { DataSourceVersion } from '@entities/data_source_version.entity';
-import { decode } from 'js-base64';
+import { parseStoredPluginJsonFile } from '@helpers/plugin-files.helper';
 import { appVersionOnBranch, nullBranchLast, onBranch } from '@helpers/branch_scope.helper';
 
 @Injectable()
 export class DataSourcesRepository extends Repository<DataSource> {
+  private readonly logger = new Logger(DataSourcesRepository.name);
+
   constructor(private dataSource: typeOrmDS) {
     super(DataSource, dataSource.createEntityManager());
   }
@@ -236,15 +238,15 @@ export class DataSourcesRepository extends Repository<DataSource> {
         if (dataSource.plugin.iconFile) {
           dataSource.plugin.iconFile.data = dataSource.plugin.iconFile.data.toString('utf8');
         }
-        if (dataSource.plugin.manifestFile) {
-          dataSource.plugin.manifestFile.data = JSON.parse(
-            decode(dataSource.plugin.manifestFile.data.toString('utf8'))
-          );
-        }
-        if (dataSource.plugin.operationsFile) {
-          dataSource.plugin.operationsFile.data = JSON.parse(
-            decode(dataSource.plugin.operationsFile.data.toString('utf8'))
-          );
+        for (const file of [dataSource.plugin.manifestFile, dataSource.plugin.operationsFile]) {
+          if (!file) continue;
+          const parsed = parseStoredPluginJsonFile(file.data);
+          if (!parsed) {
+            this.logger.warn(
+              `Plugin '${dataSource.plugin.pluginId}' (${dataSource.plugin.id}) has an unreadable ${file.filename} file ${file.id}; reload the plugin to restore it`
+            );
+          }
+          file.data = parsed as unknown as string;
         }
       }
     });

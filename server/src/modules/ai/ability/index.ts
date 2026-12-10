@@ -44,6 +44,8 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
           // the whole point of the preference is that it needs no admin involvement.
           FEATURE_KEY.GET_LLM_PREFERENCE,
           FEATURE_KEY.UPDATE_LLM_PREFERENCE,
+          // Each builder connects their own account to an OAuth MCP server an admin enabled.
+          FEATURE_KEY.CONNECT_MCP_SERVER,
         ],
         AiConversation
       );
@@ -58,6 +60,11 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
     // Cloud pool is per workspace; self-hosted pool is per instance, so only super admins see it.
     if (superAdmin || (isCloud && isAdmin)) {
       can([FEATURE_KEY.GET_CREDITS_USAGE, FEATURE_KEY.UPDATE_CREDIT_LIMITS], AiConversation);
+    }
+
+    // MCP servers are configured per workspace, so any workspace admin manages them.
+    if (isAdmin || superAdmin) {
+      can([FEATURE_KEY.MANAGE_MCP_SERVERS], AiConversation);
     }
   }
 }

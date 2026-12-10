@@ -27,6 +27,8 @@ interface Features {
   [FEATURE_KEY.GET_CREDITS_USAGE]: FeatureConfig;
   [FEATURE_KEY.GET_MY_CREDITS]: FeatureConfig;
   [FEATURE_KEY.UPDATE_CREDIT_LIMITS]: FeatureConfig;
+  [FEATURE_KEY.MANAGE_MCP_SERVERS]: FeatureConfig;
+  [FEATURE_KEY.CONNECT_MCP_SERVER]: FeatureConfig;
 }
 
 export interface FeaturesConfig {

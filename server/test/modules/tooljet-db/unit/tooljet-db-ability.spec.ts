@@ -10,7 +10,7 @@
  *  - VIEW_TABLE / VIEW_TABLES were granted unconditionally, letting end-users enumerate
  *    the workspace's internal tables. Now builder/admin/tjdbCRUD only.
  *
- * @group database
+ * @group working
  */
 import { FeatureAbilityFactory } from 'src/modules/tooljet-db/ability';
 import { FEATURE_KEY } from 'src/modules/tooljet-db/constants';
@@ -40,6 +40,7 @@ async function buildAbility(opts: {
   /** The org the resolved data query's app belongs to (undefined => manager returns null). */
   dataQueryAppOrg?: string;
   dataQueryIsPublic?: boolean;
+  hasSession?: boolean;
   /** The data query's own operation and table; defaults to a read of TABLE_X. */
   dataQueryOptions?: Record<string, unknown>;
   /** The proxy request; defaults to a read of TABLE_X, matching the default data query. */
@@ -52,6 +53,7 @@ async function buildAbility(opts: {
     dataQueryId,
     dataQueryAppOrg,
     dataQueryIsPublic,
+    hasSession = organizationId !== null,
     dataQueryOptions = { operation: 'list_rows', table_id: TABLE_X },
     method = 'GET',
     url = `/api/tooljet-db/proxy/${TABLE_X}`,
@@ -81,7 +83,7 @@ async function buildAbility(opts: {
     url,
     originalUrl: url,
     headers,
-    user: organizationId === null ? undefined : user,
+    user: hasSession ? user : undefined,
     tj_user_permissions: {
       isSuperAdmin: !!role.isSuperAdmin,
       isAdmin: !!role.isAdmin,
@@ -96,6 +98,36 @@ async function buildAbility(opts: {
 
 describe('ToolJet-DB FeatureAbilityFactory', () => {
   describe('PROXY_POSTGREST — data access', () => {
+    const originalFlag = process.env.TOOLJET_DB_PROXY_LEGACY_COMPAT;
+
+    beforeEach(() => {
+      delete process.env.TOOLJET_DB_PROXY_LEGACY_COMPAT;
+    });
+
+    afterEach(() => {
+      if (originalFlag === undefined) {
+        delete process.env.TOOLJET_DB_PROXY_LEGACY_COMPAT;
+      } else {
+        process.env.TOOLJET_DB_PROXY_LEGACY_COMPAT = originalFlag;
+      }
+    });
+
+    it.each([
+      { flag: 'true', hasSession: true, allowed: true },
+      { flag: 'true', hasSession: false, allowed: false },
+      { flag: '1', hasSession: true, allowed: false },
+      { flag: 'TRUE', hasSession: true, allowed: false },
+      { flag: 'true ', hasSession: true, allowed: false },
+    ])(
+      'sets proxy access to $allowed with flag "$flag" and session $hasSession',
+      async ({ flag, hasSession, allowed }) => {
+        process.env.TOOLJET_DB_PROXY_LEGACY_COMPAT = flag;
+        const ability = await buildAbility({ role: { isEndUser: true }, hasSession });
+
+        expect(ability.can(FEATURE_KEY.PROXY_POSTGREST, InternalTable)).toBe(allowed);
+      }
+    );
+
     it('denies a logged-in end-user with NO data query (the bypass)', async () => {
       const ability = await buildAbility({ role: { isEndUser: true }, organizationId: ORG_A });
       expect(ability.can(FEATURE_KEY.PROXY_POSTGREST, InternalTable)).toBe(false);

@@ -3,6 +3,7 @@ import { McpOAuthScopeInterceptor } from '@modules/mcp-oauth/scope.interceptor';
 import { McpOAuthModule } from '@modules/mcp-oauth/module';
 import { APP_GUARD, APP_INTERCEPTOR, DiscoveryModule } from '@nestjs/core';
 import { PatScopeInterceptor } from '@modules/personal-access-tokens/interceptors/pat-scope.interceptor';
+import { GitSyncAuditModule } from '@modules/git-sync-audit/module';
 import { OnModuleInit, DynamicModule, NestModule, MiddlewareConsumer } from '@nestjs/common';
 import { GetConnection } from './database/getConnection';
 import { ShutdownHook } from './schedulers/shut-down.hook';
@@ -82,7 +83,11 @@ import { ModulesModule } from '@modules/modules/module';
 import { EmailListenerModule } from '@modules/email-listener/module';
 import { InMemoryCacheModule } from '@modules/inMemoryCache/module';
 import { OrganizationEnvModule } from '@modules/organization-env/module';
-import { reconfigurePostgrest, reconfigurePostgrestWithoutSchemaSync } from '@modules/tooljet-db/helper';
+import {
+  reconfigurePostgrest,
+  reconfigurePostgrestWithoutSchemaSync,
+  resolveStatementTimeoutMs,
+} from '@modules/tooljet-db/helper';
 import { isSQLModeDisabled } from '@helpers/tooljet_db.helper';
 import { EntityManager } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
@@ -132,6 +137,7 @@ export class AppModule implements OnModuleInit, NestModule {
       await McpOAuthModule.register(configs),
       await AbilityModule.forRoot(configs),
       await LicenseModule.forRoot(configs),
+      await GitSyncAuditModule.forRoot(configs),
       await FilesModule.register(configs, true),
       await EncryptionModule.register(configs),
       await InstanceSettingsModule.register(configs, true),
@@ -294,20 +300,19 @@ export class AppModule implements OnModuleInit, NestModule {
     console.log(`Initializing server modules 📡 `);
 
     const tooljtDbUser = this.configService.get('TOOLJET_DB_USER');
-    const statementTimeout = this.configService.get('TOOLJET_DB_STATEMENT_TIMEOUT') || 60000;
-    const statementTimeoutInSecs = Number.isNaN(Number(statementTimeout)) ? 60 : Number(statementTimeout) / 1000;
+    const statementTimeoutMs = resolveStatementTimeoutMs(this.configService.get('TOOLJET_DB_STATEMENT_TIMEOUT'));
 
     if (isSQLModeDisabled()) {
       await reconfigurePostgrestWithoutSchemaSync(this.tooljetDbManager, {
         user: tooljtDbUser,
         enableAggregates: true,
-        statementTimeoutInSecs: statementTimeoutInSecs,
+        statementTimeoutMs,
       });
     } else {
       await reconfigurePostgrest(this.tooljetDbManager, {
         user: tooljtDbUser,
         enableAggregates: true,
-        statementTimeoutInSecs: statementTimeoutInSecs,
+        statementTimeoutMs,
       });
     }
 
