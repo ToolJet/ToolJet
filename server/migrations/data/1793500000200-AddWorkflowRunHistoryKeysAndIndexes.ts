@@ -4,47 +4,38 @@ const MIGRATION_NAME = 'AddWorkflowRunHistoryKeysAndIndexes1793500000200';
 
 type ForeignKey = { table: string; column: string; references: string; onDelete: 'CASCADE' | 'SET NULL' };
 
-// Columns of CreateWorkflowApprovalRequests1793500000000 and AddWorkflowRunHistoryColumns1793500000100.
-const FOREIGN_KEYS: ForeignKey[] = [
-  { table: 'workflow_approval_requests', column: 'workflow_execution_id', references: 'workflow_executions', onDelete: 'CASCADE' },
-  { table: 'workflow_approval_requests', column: 'execution_node_id', references: 'workflow_execution_nodes', onDelete: 'CASCADE' },
-  { table: 'workflow_approval_requests', column: 'resolved_by_user_id', references: 'users', onDelete: 'SET NULL' },
-  { table: 'workflow_approval_requests', column: 'organization_id', references: 'organizations', onDelete: 'CASCADE' },
-  { table: 'workflow_approval_requests', column: 'app_id', references: 'apps', onDelete: 'CASCADE' },
-  { table: 'workflow_executions', column: 'parent_execution_id', references: 'workflow_executions', onDelete: 'CASCADE' },
-  { table: 'workflow_executions', column: 'parent_node_id', references: 'workflow_execution_nodes', onDelete: 'SET NULL' },
-  { table: 'workflow_executions', column: 'schedule_id', references: 'workflow_schedules', onDelete: 'SET NULL' },
-  { table: 'workflow_executions', column: 'organization_id', references: 'organizations', onDelete: 'CASCADE' },
-  { table: 'workflow_executions', column: 'app_id', references: 'apps', onDelete: 'CASCADE' },
-  { table: 'workflow_executions', column: 'trigger_source_app_id', references: 'apps', onDelete: 'SET NULL' },
-  { table: 'workflow_schedules', column: 'app_id', references: 'apps', onDelete: 'CASCADE' },
-];
-
-// Postgres does not index the referencing side of a foreign key; without these, each cascaded delete of a run,
-// workflow or app scans run history once per deleted row.
-const INDEXES = [
-  'idx_workflow_executions_parent_execution_id ON workflow_executions (parent_execution_id)',
-  'idx_workflow_executions_parent_node_id ON workflow_executions (parent_node_id)',
-  'idx_workflow_executions_schedule_id ON workflow_executions (schedule_id)',
-  'idx_workflow_executions_trigger_source_app_id ON workflow_executions (trigger_source_app_id)',
-  // WHERE organization_id = $1 [AND app_id = $2] ORDER BY created_at DESC LIMIT n
-  'idx_workflow_executions_org_created ON workflow_executions (organization_id, created_at DESC)',
-  'idx_workflow_executions_org_app_created ON workflow_executions (organization_id, app_id, created_at DESC)',
-];
-
 /**
- * Finishes CreateWorkflowApprovalRequests1793500000000 and AddWorkflowRunHistoryColumns1793500000100: fills schedules' app_id, then adds the foreign keys
- * and indexes. All of it runs in beforeCommit(): the index builds and keys lock workflow_executions, and old
- * pods keep writing runs and schedules during the data phase, so the locks are taken last and held briefly.
- * Safe to run again: keys are skipped when the column already has one, indexes use IF NOT EXISTS.
+ * Finishes CreateWorkflowApprovalRequests1793500000000 and AddWorkflowRunHistoryColumns1793500000100: fills schedules'
+ * app_id, then adds the foreign keys NOT VALID and the schedule name index. Runs in beforeCommit(): adding a key
+ * locks both tables against writes (sign-in writes users, old pods write runs) until commit, so it goes last and does
+ * no work that grows with workflow_executions. The cleanup ValidateWorkflowRunHistoryKeys1796897824386 validates the
+ * keys and builds the run-history indexes after writes reopen, without blocking them.
+ * Safe to run again: keys are skipped when the column already has one, the index uses IF NOT EXISTS.
  */
 export class AddWorkflowRunHistoryKeysAndIndexes1793500000200 implements MigrationInterface {
+  /** Static, not exported: a migration file exports only its class. The cleanup validates these. */
+  static readonly FOREIGN_KEYS: readonly ForeignKey[] = [
+    { table: 'workflow_approval_requests', column: 'workflow_execution_id', references: 'workflow_executions', onDelete: 'CASCADE' },
+    { table: 'workflow_approval_requests', column: 'execution_node_id', references: 'workflow_execution_nodes', onDelete: 'CASCADE' },
+    { table: 'workflow_approval_requests', column: 'resolved_by_user_id', references: 'users', onDelete: 'SET NULL' },
+    { table: 'workflow_approval_requests', column: 'organization_id', references: 'organizations', onDelete: 'CASCADE' },
+    { table: 'workflow_approval_requests', column: 'app_id', references: 'apps', onDelete: 'CASCADE' },
+    { table: 'workflow_executions', column: 'parent_execution_id', references: 'workflow_executions', onDelete: 'CASCADE' },
+    { table: 'workflow_executions', column: 'parent_node_id', references: 'workflow_execution_nodes', onDelete: 'SET NULL' },
+    { table: 'workflow_executions', column: 'schedule_id', references: 'workflow_schedules', onDelete: 'SET NULL' },
+    { table: 'workflow_executions', column: 'organization_id', references: 'organizations', onDelete: 'CASCADE' },
+    { table: 'workflow_executions', column: 'app_id', references: 'apps', onDelete: 'CASCADE' },
+    { table: 'workflow_executions', column: 'trigger_source_app_id', references: 'apps', onDelete: 'SET NULL' },
+    { table: 'workflow_schedules', column: 'app_id', references: 'apps', onDelete: 'CASCADE' },
+  ];
+
   public async up(): Promise<void> {
-    console.log(`${MIGRATION_NAME}: [START] Workflow run history keys and indexes: deferred to before commit`);
+    console.log(`${MIGRATION_NAME}: [START] Workflow run history keys: deferred to before commit`);
   }
 
   public async beforeCommit(queryRunner: QueryRunner): Promise<void> {
-    const total = FOREIGN_KEYS.length + INDEXES.length + 2;
+    const foreignKeys = AddWorkflowRunHistoryKeysAndIndexes1793500000200.FOREIGN_KEYS;
+    const total = foreignKeys.length + 2;
     let done = 0;
     const progress = () => {
       done += 1;
@@ -59,7 +50,7 @@ export class AddWorkflowRunHistoryKeysAndIndexes1793500000200 implements Migrati
     `);
     progress();
 
-    for (const { table, column, references, onDelete } of FOREIGN_KEYS) {
+    for (const { table, column, references, onDelete } of foreignKeys) {
       const [{ exists }] = await queryRunner.query(
         `SELECT EXISTS (
            SELECT 1 FROM pg_constraint c
@@ -69,36 +60,27 @@ export class AddWorkflowRunHistoryKeysAndIndexes1793500000200 implements Migrati
         [table, column]
       );
       if (!exists) {
-        const name = `fk_${table}_${column}`;
+        // NOT VALID: checks new rows only, so existing rows are not scanned while writes are locked.
         await queryRunner.query(
-          `ALTER TABLE ${table} ADD CONSTRAINT ${name} FOREIGN KEY (${column}) REFERENCES ${references} (id) ON DELETE ${onDelete} NOT VALID`
+          `ALTER TABLE ${table} ADD CONSTRAINT fk_${table}_${column} FOREIGN KEY (${column}) REFERENCES ${references} (id) ON DELETE ${onDelete} NOT VALID`
         );
-        // SHARE UPDATE EXCLUSIVE: blocks neither reads nor writes.
-        await queryRunner.query(`ALTER TABLE ${table} VALIDATE CONSTRAINT ${name}`);
       }
       progress();
     }
 
-    for (const index of INDEXES) {
-      await queryRunner.query(`CREATE INDEX IF NOT EXISTS ${index}`);
-      progress();
-    }
-    // Schedule names are unique per workflow, case and outer spaces ignored.
+    // Schedule names are unique per workflow, case and outer spaces ignored. workflow_schedules stays small.
     await queryRunner.query(`
       CREATE UNIQUE INDEX IF NOT EXISTS uq_workflow_schedules_app_name
       ON workflow_schedules (app_id, LOWER(BTRIM(name)))
       WHERE name IS NOT NULL
     `);
     progress();
-    console.log(`${MIGRATION_NAME}: [SUCCESS] Workflow run history keys and indexes finished.`);
+    console.log(`${MIGRATION_NAME}: [SUCCESS] Workflow run history keys finished.`);
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`DROP INDEX IF EXISTS uq_workflow_schedules_app_name`);
-    for (const index of [...INDEXES].reverse()) {
-      await queryRunner.query(`DROP INDEX IF EXISTS ${index.split(' ')[0]}`);
-    }
-    for (const { table, column } of [...FOREIGN_KEYS].reverse()) {
+    for (const { table, column } of [...AddWorkflowRunHistoryKeysAndIndexes1793500000200.FOREIGN_KEYS].reverse()) {
       await queryRunner.query(`ALTER TABLE ${table} DROP CONSTRAINT IF EXISTS fk_${table}_${column}`);
     }
   }
