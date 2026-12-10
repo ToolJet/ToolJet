@@ -19,7 +19,7 @@ import { Separator } from '@/components/ui/Rocket/Separator/Separator';
 import PageHeader from '@/pages/components/PageHeader';
 import WorkspaceLockedBanner from '@/_ui/WorkspaceLockedBanner';
 
-import { NoAppsExist } from './components/EmptyStates';
+import { DashboardEmptyState } from './components/EmptyStates';
 import AddFolderButton from './components/AddFolderButton';
 import AddNewAppButton from './components/AddNewAppButton';
 import BuildWithAIButton from './components/BuildWithAIButton';
@@ -163,34 +163,13 @@ export default function AppsDashboard({ appType }: IAppsDashboardProps) {
           }
         />
 
-        {hasItems ? (
-          <ViewTabs appType={appType} />
-        ) : appType === 'workflow' ? (
-          <ViewTabs
-            appType={appType}
-            emptyState={
-              <NoAppsExist {...content.emptyState} {...endUserCopy?.emptyState}>
-                {hasCreatePermission && (
-                  <>
-                    <AddNewAppButton appType={appType} />
-                    <BuildWithAIButton appType={appType} data-cy="no-apps-build-with-ai" />
-                  </>
-                )}
-              </NoAppsExist>
-            }
-          />
+        {hasItems || appType === 'workflow' ? (
+          <ViewTabs appType={appType} isEmpty={!hasItems} />
         ) : (
           <>
             <Separator className="tw-mx-[4.375rem] tw-w-auto" />
 
-            <NoAppsExist {...content.emptyState} {...endUserCopy?.emptyState}>
-              {hasCreatePermission && (
-                <>
-                  <AddNewAppButton appType={appType} />
-                  <BuildWithAIButton appType={appType} data-cy="no-apps-build-with-ai" />
-                </>
-              )}
-            </NoAppsExist>
+            <DashboardEmptyState appType={appType} />
           </>
         )}
       </main>
