@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { sanitizeUrl } from '@/_helpers/sanitizeUrl';
 
 /**
  * LinkRenderer - Pure link/URL value renderer
@@ -45,7 +46,7 @@ export const LinkRenderer = ({
       <div className="w-100">
         <a
           className={getUnderlineClass()}
-          href={value}
+          href={sanitizeUrl(value) || undefined}
           target={linkTarget === '_self' || linkTarget === false ? '_self' : '_blank'}
           onClick={(e) => e.stopPropagation()}
           style={{
