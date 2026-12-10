@@ -109,6 +109,23 @@ describe("Cloud Licensing — Trial Banners", { retries: 0 }, () => {
     cy.get(groupsSelector.createNewGroupButton).should("be.visible").and("be.disabled");
   });
 
+  it("should show no trial or upgrade action on Team and offer a trial and a consultation on Free [ATC-44]", () => {
+    cy.apiSetCloudPlan("team", { workspaceId: signup.workspaceId });
+    cy.visit(`/${signup.workspaceSlug}`);
+    cy.get(cloudLicenseSelectors.navBarActions)
+      .should("be.visible")
+      .and("not.contain.text", "days left")
+      .and("not.contain.text", cloudLicenseText.navBar.startTrial)
+      .and("not.contain.text", cloudLicenseText.navBar.trialEndsToday);
+    cy.get(cloudLicenseSelectors.navBarActions).contains("button", cloudLicenseText.navBar.upgrade).should("not.exist");
+
+    resetToUnclaimedBasic();
+    cy.visit(`/${signup.workspaceSlug}`);
+    navBarLicenseButton(cloudLicenseText.navBar.startTrial).should("be.visible");
+    navBarLicenseButton(cloudLicenseText.navBar.consultation).should("be.visible");
+    cy.get(cloudLicenseSelectors.navBarActions).should("not.contain.text", "days left");
+  });
+
     // Skipped: starting a cloud trial from the app needs the payment flow; covered with the Stripe integration.
   it.skip("should let a free-plan admin start a 14-day trial from the custom groups banner", () => {
     resetToUnclaimedBasic();

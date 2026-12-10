@@ -1,8 +1,14 @@
 import { fake } from "Fixtures/fake";
+import { commonSelectors } from "Selectors/common";
 import { licenseSelectors } from "Selectors/platform/license";
 import { cloudSubscriptionSelectors } from "Selectors/platform/cloudSubscription";
 import { cloudSubscriptionText } from "Texts/platform/cloudSubscription";
-import { openSubscriptionPage, stubCurrentSubscription, verifyLimit } from "Support/utils/platform/cloudSubscription";
+import {
+  openSubscriptionPage,
+  stubCurrentSubscription,
+  verifyLimit,
+  verifyPlanTag,
+} from "Support/utils/platform/cloudSubscription";
 
 describe("Cloud Subscription — Subscription Limits", { retries: 0 }, () => {
   const { limitLabels } = cloudSubscriptionText;
@@ -16,8 +22,18 @@ describe("Cloud Subscription — Subscription Limits", { retries: 0 }, () => {
     });
   });
 
-  it("should show the trial limits with the workspace's current usage", () => {
-    cy.apiCreateApp(`cloud-sub-app-${Date.now()}`);
+  it("should show the trial limits with the workspace's current usage [ATC-56]", () => {
+    const appName = `cloud-sub-app-${Date.now()}`;
+    cy.apiCreateApp(appName);
+
+    // The counts shown below must agree with what the Users and Apps pages list.
+    cy.apiGetUserDetails().then((res) => {
+      const users = (res?.body ?? res).users || [];
+      expect(users.map((user) => user.email), "users listed").to.deep.equal([email]);
+    });
+    cy.visit(`/${workspaceId}`);
+    cy.get(commonSelectors.appCard(appName)).should("be.visible");
+
     stubCurrentSubscription();
     openSubscriptionPage(workspaceId);
 
@@ -31,18 +47,22 @@ describe("Cloud Subscription — Subscription Limits", { retries: 0 }, () => {
     cy.get(cloudSubscriptionSelectors.exceedingLimitError).should("not.exist");
   });
 
-  it("should flag a limit the workspace is already over with Exceeding Limit", () => {
-    cy.apiFullUserOnboarding(fake.firstName, `builder-${email}`, "builder", "password");
-    // Onboarding the invitee swaps the session cookie; log the admin back in.
-    cy.apiLogin(email, "password", workspaceId);
-    cy.apiSetCloudPlan("pro", {
-      workspaceId,
-      terms: { users: { total: 52, editor: 1, viewer: 50, superadmin: 1 } },
+  // Free allows 2 builders on lts-3.21; three builders added on Team are over that once Team lapses.
+  it("should flag a limit the workspace is already over with Exceeding Limit [ATC-57]", () => {
+    cy.apiSetCloudPlan("team", { workspaceId });
+    ["one", "two"].forEach((suffix) => {
+      cy.apiFullUserOnboarding(fake.firstName, `builder-${suffix}-${email}`, "builder", "password");
+      // Onboarding the invitee swaps the session cookie; log the admin back in.
+      cy.clearCookies();
+      cy.apiLogin(email, "password", workspaceId);
     });
-    stubCurrentSubscription({ plan: "pro", quantity: 1, subscriptionType: "yearly" });
-    openSubscriptionPage(workspaceId);
+    cy.apiSetCloudPlan("team", { workspaceId, expiryDays: -10, graceDays: 5, wait: false });
+    cy.waitForCloudPlan("basic", workspaceId);
 
-    verifyLimit(limitLabels.builders, "2/1");
+    stubCurrentSubscription();
+    openSubscriptionPage(workspaceId);
+    verifyPlanTag(cloudSubscriptionText.planTags.basic);
+    verifyLimit(limitLabels.builders, "3/2");
     cy.get(licenseSelectors.inputField(limitLabels.builders))
       .should("have.class", cloudSubscriptionSelectors.limitErrorBorderClass)
       .next(cloudSubscriptionSelectors.exceedingLimitError)

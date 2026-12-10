@@ -11,10 +11,15 @@ describe("Cloud Custom Domain — Workspace Settings", { retries: 0 }, () => {
 
   const uniqueDomain = (prefix) => `${prefix}-${Date.now()}.tooljet-cypress.com`;
 
+  let adminEmail;
+  let workspaceSlug;
+
   const signupWithPlan = (plan) => {
     const email = `cloud-cd-${Date.now()}@tooljet.test`;
+    adminEmail = email;
     cy.apiCloudSignup({ email, name: fake.firstName }).then((signup) => {
       workspaceId = signup.workspaceId;
+      workspaceSlug = signup.workspaceSlug;
       if (plan !== "trial") cy.apiSetCloudPlan(plan, { workspaceId });
     });
   };
@@ -253,23 +258,76 @@ describe("Cloud Custom Domain — Workspace Settings", { retries: 0 }, () => {
       resolveDomain(domain).its("status").should("equal", 404);
     });
 
-    it("should keep a workspace domain out of other workspaces", () => {
+    it("should keep a workspace domain out of other workspaces in both directions [ATC-110]", () => {
       const domain = uniqueDomain("isolated");
-      const otherWorkspace = `cloud-cd-b-${Date.now()}`;
+      const otherDomain = uniqueDomain("isolated-b");
+      const otherEmail = `cloud-cd-b-${Date.now()}@tooljet.test`;
+      cy.apiSeedCustomDomain({ workspaceId, domain, status: "active" });
 
-      cy.apiCreateWorkspace(otherWorkspace, otherWorkspace).then(({ body }) => {
-        const otherWorkspaceId = body.organization_id || body.id;
+      cy.clearCookies();
+      cy.apiCloudSignup({ email: otherEmail, name: fake.firstName }).then(({ workspaceId: otherWorkspaceId }) => {
         cy.apiSetCloudPlan("team", { workspaceId: otherWorkspaceId });
-        cy.apiSeedCustomDomain({ workspaceId, domain, status: "active" });
+        cy.apiSeedCustomDomain({ workspaceId: otherWorkspaceId, domain: otherDomain, status: "active" });
 
-        customDomainRequest("GET", "", { headers: { "Tj-Workspace-Id": otherWorkspaceId } }).then(
-          expectNoDomain
-        );
-        resolveDomain(domain).its("body.organizationId").should("equal", workspaceId);
+        // The other admin sees nothing of this workspace's domain and cannot act on it.
+        customDomainRequest("GET").its("body").should("include", { domain: otherDomain });
         listWorkspaces().then((organizations) => {
-          const other = organizations.find((org) => org.id === otherWorkspaceId);
-          expect(other.custom_domain ?? null).to.equal(null);
+          expect(JSON.stringify(organizations), "other admin's workspace list").to.not.contain(domain);
         });
+        const asWorkspace = { headers: { "Tj-Workspace-Id": workspaceId } };
+        customDomainRequest("POST", "/verify", asWorkspace).its("status").should("be.oneOf", [401, 403]);
+        customDomainRequest("DELETE", "", asWorkspace).its("status").should("be.oneOf", [401, 403]);
+        resolveDomain(domain).its("body.organizationId").should("equal", workspaceId);
+
+        // And the reverse.
+        cy.clearCookies();
+        cy.apiLogin(adminEmail, "password", workspaceId);
+        customDomainRequest("GET").its("body").should("include", { domain });
+        listWorkspaces().then((organizations) => {
+          expect(JSON.stringify(organizations), "this admin's workspace list").to.not.contain(otherDomain);
+        });
+        const asOther = { headers: { "Tj-Workspace-Id": otherWorkspaceId } };
+        customDomainRequest("POST", "/verify", asOther).its("status").should("be.oneOf", [401, 403]);
+        customDomainRequest("DELETE", "", asOther).its("status").should("be.oneOf", [401, 403]);
+        resolveDomain(otherDomain).its("body.organizationId").should("equal", otherWorkspaceId);
+      });
+    });
+
+    it("should keep the custom domain and white-labelled login page after the workspace slug changes [ATC-133]", () => {
+      const domain = uniqueDomain("slug");
+      const newSlug = `cloud-cd-renamed-${Date.now()}`;
+      const pageTitle = `Cloud CD WL ${Date.now()}`;
+      cy.apiSeedCustomDomain({ workspaceId, domain, status: "active" });
+      cy.apiUpdateWhiteLabeling({ white_label_text: pageTitle }, workspaceId);
+
+      cy.getAuthHeaders().then((headers) =>
+        cy
+          .request({
+            method: "PATCH",
+            url: `${Cypress.env("server_host")}/api/organizations`,
+            headers,
+            body: { slug: newSlug },
+          })
+          .its("status")
+          .should("be.oneOf", [200, 204])
+      );
+      listWorkspaces().then((organizations) => {
+        expect(organizations.find((org) => org.id === workspaceId).slug).to.equal(newSlug);
+      });
+
+      resolveDomain(domain).then((response) => {
+        expect(response.status).to.equal(200);
+        expect(response.body.organizationId).to.equal(workspaceId);
+      });
+
+      cy.clearCookies();
+      cy.visit(`/login/${newSlug}`);
+      cy.title().should("contain", pageTitle);
+
+      cy.then(() => {
+        cy.visit(`/login/${workspaceSlug}`, { failOnStatusCode: false });
+        cy.location("pathname").then((pathname) => cy.log(`old slug lands on ${pathname}`));
+        cy.title().then((title) => cy.log(`old slug page title: ${title}`));
       });
     });
   });
