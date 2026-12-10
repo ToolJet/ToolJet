@@ -24,7 +24,7 @@
   "overrides": {
     "tar": "^7.5.22",
     "axios": "^1.20.0",
-    "websocket-driver": "^0.7.5",
+    "websocket-driver": "^0.8.3",
     "handlebars": "^4.7.10",
     "follow-redirects": "^1.16.2",
     "zod": "^4.6.6",
