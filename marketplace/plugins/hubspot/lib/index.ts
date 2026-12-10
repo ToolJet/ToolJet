@@ -4,10 +4,24 @@ import {
   QueryService,
   User,
   App,
+  OAuthUnauthorizedClientError,
+  getCurrentToken,
   validateAndSetRequestOptionsBasedOnAuthType,
 } from '@tooljet-marketplace/common';
 import { SourceOptions, ConvertedFormat, AuthSourceDetails } from './types';
 import got, { Headers, OptionsOfTextResponseBody } from 'got';
+
+const HUBSPOT_TOKEN_URL = 'https://api.hubapi.com/oauth/v1/token';
+
+// HubSpot error bodies are JSON, but gateways can answer with plain text
+const parseBody = (body: unknown): unknown => {
+  if (typeof body !== 'string') return body;
+  try {
+    return JSON.parse(body);
+  } catch {
+    return body;
+  }
+};
 
 export default class Hubspot implements QueryService {
   async run(
@@ -56,6 +70,14 @@ export default class Hubspot implements QueryService {
       if (_requestOptions.status === 'needs_oauth') return _requestOptions;
       requestOptions = _requestOptions.data as OptionsOfTextResponseBody;
     } else {
+      // No token means the connection never completed; the server answers this error with a reconnect prompt
+      if (!accessToken) {
+        throw new OAuthUnauthorizedClientError(
+          'Query could not be completed',
+          'HubSpot is not connected. Connect to HubSpot again.',
+          {}
+        );
+      }
       requestOptions =
         operation === 'get' || operation === 'delete'
           ? {
@@ -82,18 +104,74 @@ export default class Hubspot implements QueryService {
         result = 'Query Success';
       }
     } catch (error) {
-      const errorMessage = error.response.statusMessage ?? 'Query could not be completed';
+      const errorMessage = error.response?.statusMessage ?? error.message ?? 'Query could not be completed';
       const errorResponse = {
-        statusCode: error.response.statusCode,
-        statusMessage: error.response.statusMessage,
-        body: JSON.parse(error.response.body),
+        statusCode: error.response?.statusCode,
+        statusMessage: error.response?.statusMessage,
+        body: parseBody(error.response?.body),
       };
-      throw new QueryError('Query could not be completed', errorMessage, errorResponse || {});
+      // 401 = expired or revoked token; this error type makes the server refresh it or ask to reconnect
+      if (error.response?.statusCode === 401) {
+        throw new OAuthUnauthorizedClientError('Query could not be completed', errorMessage, errorResponse);
+      }
+      throw new QueryError('Query could not be completed', errorMessage, errorResponse);
     }
     return {
       status: 'ok',
       data: result,
     };
+  }
+
+  // Called by the server after run() throws OAuthUnauthorizedClientError; it saves the new tokens and retries
+  async refreshToken(
+    sourceOptions: any,
+    dataSourceId?: string,
+    userId?: string,
+    isAppPublic?: boolean
+  ): Promise<{ access_token: string; refresh_token: string }> {
+    const refreshToken: string | undefined = sourceOptions['multiple_auth_enabled']
+      ? getCurrentToken(true, sourceOptions['tokenData'], userId, isAppPublic)?.refresh_token
+      : sourceOptions['refresh_token'] ?? sourceOptions['tokenData']?.refresh_token;
+
+    if (!refreshToken) {
+      throw new OAuthUnauthorizedClientError(
+        'Query could not be completed',
+        'HubSpot refresh token not found. Connect to HubSpot again.',
+        {}
+      );
+    }
+
+    // Fixed token URL: client credentials must never go to the editable access_token_url option
+    const { clientId, clientSecret } = this.getOAuthCredentials(sourceOptions);
+    const form = new URLSearchParams({
+      grant_type: 'refresh_token',
+      client_id: clientId,
+      client_secret: clientSecret,
+      refresh_token: refreshToken,
+    });
+
+    let result: { access_token?: string; refresh_token?: string };
+    try {
+      const response = await got(HUBSPOT_TOKEN_URL, {
+        method: 'post',
+        body: form.toString(),
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+      });
+      result = parseBody(response.body) as typeof result;
+    } catch (error) {
+      const statusCode = error.response?.statusCode;
+      const errorDetails = { statusCode, body: parseBody(error.response?.body) };
+      // 4xx = refresh token revoked or invalid; the server turns this into a reconnect prompt
+      if (statusCode >= 400 && statusCode < 500) {
+        throw new OAuthUnauthorizedClientError('Could not refresh HubSpot access token', error.message, errorDetails);
+      }
+      throw new QueryError('Could not refresh HubSpot access token', error.message, errorDetails);
+    }
+
+    if (!result?.access_token) {
+      throw new QueryError('Could not refresh HubSpot access token', 'HubSpot did not return an access token', {});
+    }
+    return { access_token: result.access_token, refresh_token: result.refresh_token ?? refreshToken };
   }
   authHeader(token: string): Headers {
     return {
