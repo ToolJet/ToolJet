@@ -77,7 +77,7 @@ export default function DataSourceBulkFolderActionDialog({
 
   const isBlocked = blockedItems.length > 0;
   const visibleItems = items.filter((item) => rowIds.includes(`data_source:${item.id}`));
-  const isSubmitDisabled = isSubmitting || remainingCount === 0 || (isMove && !targetFolder);
+  const isSubmitDisabled = isSubmitting || (isBlocked && remainingCount === 0) || (isMove && !targetFolder);
 
   const verb = isMove ? 'move' : 'remove';
   const submitLabel = isBlocked
@@ -93,24 +93,20 @@ export default function DataSourceBulkFolderActionDialog({
       title={isBlocked ? null : `${isMove ? 'Move datasources to' : 'Remove datasources from'} folder`}
       classes={{ dialogContent: 'tw-max-w-[400px]' }}
       cancelBtnProps={{ 'data-cy': 'cancel-button', disabled: isSubmitting, onClick: onClose }}
-      submitActions={
-        isBlocked && remainingCount === 0
-          ? []
-          : [
-              {
-                label: (
-                  <>
-                    {!isBlocked && <SubmitIcon size={14} />}
-                    {submitLabel}
-                  </>
-                ),
-                isLoading: isSubmitting,
-                disabled: isSubmitDisabled,
-                onClick: submit,
-                'data-cy': isBlocked ? `${verb}-remaining-button` : `bulk-${verb}-button`,
-              },
-            ]
-      }
+      submitActions={[
+        {
+          label: (
+            <>
+              {!isBlocked && <SubmitIcon size={14} />}
+              {submitLabel}
+            </>
+          ),
+          isLoading: isSubmitting,
+          disabled: isSubmitDisabled,
+          onClick: submit,
+          'data-cy': isBlocked ? `${verb}-remaining-button` : `bulk-${verb}-button`,
+        },
+      ]}
     >
       {isBlocked ? (
         <BulkBlockedItems

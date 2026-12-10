@@ -37,22 +37,24 @@ interface DataSourceRowActionsProps {
 }
 
 export default function DataSourceRowActions({ item }: DataSourceRowActionsProps) {
+  const navigate = useNavigate();
+
   const setFolderDialogState = useDataSourcesDashboardStore((state) => state.setFolderDialogState);
   const setDataSourceDeleteTarget = useDataSourcesDashboardStore((state) => state.setDataSourceDeleteTarget);
+  const setDataSourceRemoveTarget = useDataSourcesDashboardStore((state) => state.setDataSourceRemoveTarget);
+  const setDataSourceMoveTarget = useDataSourcesDashboardStore((state) => state.setDataSourceMoveTarget);
+
+  const featureAccess = useLicenseStore((state: ILicenseStore) => state.featureAccess);
+  const isGitSyncConfigured = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => state.isGitSyncConfigured);
+
+  const { isBranchLocked } = useIsWorkspaceBranchLocked();
+
   const { mutate: pinResources } = usePinDataSourceResources();
   const { mutate: unpinResource } = useUnpinDataSourceResource();
   const isPinning = useIsPinningDataSource(item.id);
-  const setDataSourceRemoveTarget = useDataSourcesDashboardStore((state) => state.setDataSourceRemoveTarget);
-  const setDataSourceMoveTarget = useDataSourcesDashboardStore((state) => state.setDataSourceMoveTarget);
-  const { isBranchLocked } = useIsWorkspaceBranchLocked();
-  const navigate = useNavigate();
-  const isGitSyncConfigured = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => state.isGitSyncConfigured);
-  const featureAccess = useLicenseStore((state: ILicenseStore) => state.featureAccess);
+
   // Git configured but the license expired/invalid: data sources are read-only, so they can't be opened.
   const isGitLicenseLocked = isGitSyncConfigured && isGitSyncLicenseInvalid(featureAccess);
-  const isFolder = item.kind === 'folder';
-  const noun = isFolder ? 'folder' : 'datasource';
-  const PinIcon = item.pinned ? PinOff : Pin;
 
   const openDataSource = () => {
     if (isGitLicenseLocked) return;
@@ -74,6 +76,7 @@ export default function DataSourceRowActions({ item }: DataSourceRowActionsProps
 
   const openMoveDialog = () => {
     if (item.kind !== 'data_source') return;
+
     setDataSourceMoveTarget({
       id: item.id,
       name: item.name,
@@ -84,6 +87,7 @@ export default function DataSourceRowActions({ item }: DataSourceRowActionsProps
 
   const openRemoveFromFolderDialog = () => {
     if (!folderOfDataSource) return;
+
     setDataSourceRemoveTarget({
       id: item.id,
       name: item.name,
@@ -92,103 +96,98 @@ export default function DataSourceRowActions({ item }: DataSourceRowActionsProps
     });
   };
 
-  // Figma 5084-89845 (folder) and 5083-89137 (datasource); only folders can be renamed. The server's
-  // `actions` flags decide what a folder offers, so the menu never shows a rename or delete it would refuse.
-  const canRenameFolder = item.kind === 'folder' && item.actions.rename;
-  const canDelete = item.kind === 'folder' ? item.actions.delete : item.type !== DATA_SOURCE_TYPE.SAMPLE;
+  const handleTogglePin = () => {
+    if (item.pinned) unpinResource({ resourceType: item.kind, resourceId: item.id });
+    else pinResources({ resourceType: item.kind, resourceIds: [item.id] });
+  };
 
-  const menuItems = [
-    ...(item.actions.pin
-      ? [
-          {
-            id: 'pin',
-            label: `${item.pinned ? 'Unpin' : 'Pin'} ${noun}`,
-            icon: <PinIcon size={MENU_ICON_SIZE} />,
-            disabled: isPinning,
-            onSelect: () =>
-              item.pinned
-                ? unpinResource({ resourceType: item.kind, resourceId: item.id })
-                : pinResources({ resourceType: item.kind, resourceIds: [item.id] }),
-          },
-        ]
-      : []),
-    ...(canRenameFolder
-      ? [
-          {
-            id: 'rename',
-            label: 'Rename folder',
-            icon: <SquarePen size={MENU_ICON_SIZE} />,
-            onSelect: openFolderDialog('rename-folder'),
-          },
-        ]
-      : []),
-    ...(!isFolder
-      ? [
-          {
-            id: 'move-to-folder',
-            label: 'Move to folder',
-            icon: <FolderInput size={MENU_ICON_SIZE} />,
-            disabled: isFolderActionDisabled,
-            onSelect: openMoveDialog,
-          },
-        ]
-      : []),
-    ...(folderOfDataSource
-      ? [
-          {
-            id: 'remove-from-folder',
-            label: 'Remove from folder',
-            icon: <FolderOutput size={MENU_ICON_SIZE} />,
-            disabled: isFolderActionDisabled,
-            onSelect: openRemoveFromFolderDialog,
-          },
-        ]
-      : []),
-    ...(canDelete
-      ? [
-          {
-            id: 'delete',
-            label: `Delete ${noun}`,
-            icon: <Trash2 size={MENU_ICON_SIZE} />,
-            destructive: true,
-            onSelect: isFolder ? openFolderDialog('delete-folder') : openDataSourceDeleteFlow,
-          },
-        ]
-      : []),
+  const canRenameFolder = item.kind === 'folder' && item.actions.rename;
+
+  const canEditDataSource = item.kind === 'data_source' && item.actions.edit;
+
+  const canPinItem = item.actions.pin;
+  const canDeleteItem = item.actions.delete;
+
+  const isFolder = item.kind === 'folder';
+  const noun = isFolder ? 'folder' : 'data source';
+  const PinIcon = item.pinned ? PinOff : Pin;
+
+  const allMenuItems = [
+    canPinItem && {
+      id: 'pin',
+      label: `${item.pinned ? 'Unpin' : 'Pin'} ${noun}`,
+      icon: <PinIcon size={MENU_ICON_SIZE} />,
+      disabled: isPinning,
+      onSelect: handleTogglePin,
+    },
+    canRenameFolder && {
+      id: 'rename',
+      label: 'Rename folder',
+      icon: <SquarePen size={MENU_ICON_SIZE} />,
+      onSelect: openFolderDialog('rename-folder'),
+    },
+    !isFolder && {
+      id: 'move-to-folder',
+      label: 'Move to folder',
+      icon: <FolderInput size={MENU_ICON_SIZE} />,
+      disabled: isFolderActionDisabled,
+      onSelect: openMoveDialog,
+    },
+    !!folderOfDataSource && {
+      id: 'remove-from-folder',
+      label: 'Remove from folder',
+      icon: <FolderOutput size={MENU_ICON_SIZE} />,
+      disabled: isFolderActionDisabled,
+      onSelect: openRemoveFromFolderDialog,
+    },
+    canDeleteItem && {
+      id: 'delete',
+      label: `Delete ${noun}`,
+      icon: <Trash2 size={MENU_ICON_SIZE} />,
+      destructive: true,
+      onSelect: isFolder ? openFolderDialog('delete-folder') : openDataSourceDeleteFlow,
+    },
   ];
 
+  // Drop hidden entries; the type guard narrows the array to real items only.
+  const isVisibleMenuItem = (menuItem: (typeof allMenuItems)[number]): menuItem is Exclude<typeof menuItem, false> =>
+    Boolean(menuItem);
+  const menuItems = allMenuItems.filter(isVisibleMenuItem);
+
   return (
-    <div className="tw-ml-auto tw-flex tw-shrink-0 tw-items-center tw-gap-[7px] tw-pl-2">
+    <div className="tw-ml-auto tw-flex tw-shrink-0 tw-items-center tw-gap-2 tw-pl-2">
       {!isFolder && (
         <Button
-          isLucid
           variant="secondary"
           size="medium"
-          leadingIcon="square-pen"
           aria-label={`Edit ${item.name}`}
           className={`tw-hidden ${REVEAL_ON_ROW_HOVER_CLASS}`}
           disabled={isGitLicenseLocked}
           onClick={openDataSource}
+          {...(canEditDataSource && { isLucid: true, leadingIcon: 'square-pen' })}
         >
-          Edit
+          {canEditDataSource ? 'Edit' : 'View'}
         </Button>
       )}
-      <DropdownMenu
-        align="end"
-        classes={ROW_MENU_CLASSES}
-        sections={[{ id: 'actions', items: menuItems }]}
-        trigger={
-          <Button
-            iconOnly
-            size="medium"
-            variant="outline"
-            aria-label={`More actions for ${item.name}`}
-            className={`tw-hidden ${REVEAL_ON_ROW_HOVER_CLASS}`}
-          >
-            <EllipsisVertical size={14} className="tw-text-icon-strong" />
-          </Button>
-        }
-      />
+
+      {menuItems.length > 0 && (
+        <DropdownMenu
+          align="end"
+          classes={ROW_MENU_CLASSES}
+          sections={[{ id: 'actions', items: menuItems }]}
+          trigger={
+            <Button
+              iconOnly
+              size="medium"
+              variant="outline"
+              aria-label={`More actions for ${item.name}`}
+              className={`tw-hidden ${REVEAL_ON_ROW_HOVER_CLASS}`}
+            >
+              <EllipsisVertical size={14} className="tw-text-icon-strong" />
+            </Button>
+          }
+        />
+      )}
     </div>
   );
 }

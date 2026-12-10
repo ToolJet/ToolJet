@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Search } from 'lucide-react';
+import { X, Search } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/Button/Button';
@@ -182,22 +182,22 @@ function SelectDataSourceContent({ onClose, onCreated, onRequestDataSource }: Se
 
       <div className="tw-flex tw-min-h-0 tw-flex-1 tw-flex-col tw-gap-6 tw-px-8 tw-pt-6">
         <header className="tw-flex tw-flex-col tw-items-start tw-gap-0.5">
-          <div className="tw-flex tw-items-center tw-gap-3">
+          <div className="tw-flex tw-items-center tw-justify-between tw-gap-3 tw-w-full">
+            <DialogTitle className="tw-font-inter tw-font-medium tw-text-[22px]">Select datasource</DialogTitle>
+
             <Button
-              variant="ghost"
               iconOnly
+              variant="ghost"
               size="medium"
               aria-label="Back"
               className="tw-p-0 tw-size-auto"
               onClick={onClose}
             >
-              <ArrowLeft className="tw-size-5 tw-text-icon-default" />
+              <X className="tw-size-5 tw-text-icon-default" />
             </Button>
-
-            <DialogTitle className="tw-font-inter tw-font-medium tw-text-[22px]">Select datasource</DialogTitle>
           </div>
 
-          <DialogDescription className="tw-pl-8 tw-mb-0">
+          <DialogDescription className="tw-mb-0">
             Connect external tools to build apps, access data, and automate workflows.
           </DialogDescription>
         </header>

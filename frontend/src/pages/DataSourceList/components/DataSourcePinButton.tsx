@@ -22,7 +22,7 @@ export default function DataSourcePinButton({ item, className }: DataSourcePinBu
   const { mutate: unpinResource } = useUnpinDataSourceResource();
   const isPinning = useIsPinningDataSource(item.id);
 
-  const noun = item.kind === 'folder' ? 'folder' : 'datasource';
+  const noun = item.kind === 'folder' ? 'folder' : 'data source';
   const verb = item.pinned ? 'Unpin' : 'Pin';
 
   const handleClick = () => {

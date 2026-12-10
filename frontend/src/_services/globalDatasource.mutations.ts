@@ -93,7 +93,11 @@ export function useMoveDataSourceToFolder() {
   return useMutation<unknown, ServiceRejection, { dataSourceId: string; folderId: string }>({
     mutationFn: ({ dataSourceId, folderId }) => dataSourceFolderService.addToFolder(dataSourceId, folderId),
     onError: (error) => {
-      toast.error(error?.error || 'Could not move the datasource to the folder.');
+      toast.error(
+        error?.statusCode === 409
+          ? 'Data source already exists in the folder'
+          : error?.error || 'Could not move data sources'
+      );
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: DATA_SOURCES_QUERY_KEY });
