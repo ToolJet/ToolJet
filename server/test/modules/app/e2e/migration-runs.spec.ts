@@ -286,22 +286,24 @@ describe('MigrationRunsService | async mode against real Postgres', () => {
       return server;
     };
 
-    it('should answer running before its data run takes the lock, and follow the lock once it has', async () => {
+    const ownRun = () => ({ state: 'running', startedAt: expect.any(String), toVersion: version() });
+
+    it('should answer running with its own version before its data run takes the lock, and follow the lock once it has', async () => {
       const server = booting();
 
-      await expect(server.status()).resolves.toEqual({ state: 'running' });
+      await expect(server.status()).resolves.toEqual(ownRun());
       await holding(MIGRATION_ACTIVE_LOCK_KEY, async () => {
-        await expect(fresh(server).status()).resolves.toEqual({ state: 'running' });
+        await expect(fresh(server).status()).resolves.toEqual(ownRun());
       });
       await expect(fresh(server).status()).resolves.toEqual({ state: 'idle' });
     });
 
-    it("should not show the previous finished run's details before its own run starts", async () => {
+    it("should show its own version, not the previous finished run's, before its own run's row exists", async () => {
       await dataSource.query(
         `INSERT INTO migration_runs (to_version, status, triggered_by, finished_at) VALUES ('3.21.86', 'succeeded', 'boot', now())`
       );
 
-      await expect(booting().status()).resolves.toEqual({ state: 'running' });
+      await expect(booting().status()).resolves.toEqual(ownRun());
     });
 
     it('should retry on boot a failed run of this version, so a restart or new image is the fix', async () => {
