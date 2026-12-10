@@ -1,115 +1,89 @@
-﻿---
+---
 id: access-user-metadata
 title: Build Dynamic Applications Using User Metadata
 ---
 
-User metadata lets you associate custom attributes with workspace users and use them to configure queries and personalize applications. This guide covers two examples: authenticating API requests with a user's API key and displaying sales data for the user's assigned region.
+<br/>
 
-## Prerequisites
+User metadata lets you store custom key-value attributes on each workspace user, such as `region`, `department`, or `branch`. Applications can read the metadata of the logged-in user and change what they display, so one application can serve users in different regions or teams.
 
-- A ToolJet workspace, an admin who can update user details, and access to the Visual Builder.
-- Two test users with access to the application.
-- An Enterprise plan for server-side variables. See [Server-Side Variables](/docs/app-builder/dynamic-access-rule/server-side-variables) for availability and limitations.
-- A test API that supports per-user credentials for the API example, and a PostgreSQL data source for the sales example.
+This guide builds a sales dashboard that changes its title, rows, and notices based on the `region` metadata of the logged-in user.
 
-## Adding User Metadata
+<!-- TODO screenshot: recapture the images in /img/app-builder/access-user-metadata/ at 2× device scale, light theme. Current captures are 1×. -->
 
-1. From the dashboard, click the settings icon and navigate to **Workspace settings > Users**.
-2. Open the three-dot menu next to the user and select **Edit user details**.
-    <img className="screenshot-full img-m" style={{ marginTop: '15px' }} src="/img/user-management/profile-management/user-details.png" alt="Edit a workspace user's details" />
-3. Under **User metadata**, click **+ Add more** and enter the key and value.
-    <img className="screenshot-full img-m" style={{ marginTop: '15px' }} src="/img/user-management/profile-management/metadata.png" alt="Add a user metadata key and value" />
-4. Click **Update**. Repeat for the second user.
+## Adding Metadata to a User
 
-Metadata is workspace-specific. Values are encrypted in the database and masked in the user management interface. See [User Metadata](/docs/user-management/onboard-users/user-metadata) for more information.
+Only workspace admins can add or edit user metadata.
+
+1. From the dashboard, click the settings icon and go to **Workspace settings** > **Users**. Click the kebab menu (three dots) next to the user and select **Edit user details**.
+    <img className="screenshot-full img-m" style={{ marginTop: '15px' }} src="/img/user-management/profile-management/user-details.png" alt="Edit user details option in the Users list" />
+2. Under **User metadata**, click **+ Add more**, enter `region` as the key and `India` as the value, and click **Update**. The value is masked in the form and encrypted when stored.
+    <img className="screenshot-full img-m" style={{ marginTop: '15px' }} src="/img/user-management/profile-management/metadata.png" alt="Adding a key and value to user metadata" />
+3. Repeat the steps for other users, for example `region` set to `USA`. The value must match the data you filter on later, including case.
+
+Metadata is workspace-specific. Refer to **[User Metadata](/docs/user-management/onboard-users/user-metadata)** for more information.
 
 ## Accessing Metadata in an Application
 
-For non-sensitive component properties and UI logic, access the current user's metadata with:
+The metadata of the logged-in user is available under `globals.currentUser.metadata`. To check the values, open an application, click **Inspector** at the bottom of the App Builder, and expand **Globals** > **currentUser** > **metadata**.
+
+<img className="screenshot-full img-full" style={{ marginTop: '15px' }} src="/img/app-builder/access-user-metadata/inspector-metadata.png" alt="Metadata of the current user in the Inspector" />
+
+Use it anywhere you can write an fx expression:
 
 ```js
-{{globals.currentUser.metadata.region}}
+{{globals.currentUser.metadata?.region}}
 ```
-
-To access the full metadata object, use `{{globals.currentUser.metadata}}`. Replace `region` with the key you want to access.
-
-For credentials or protected data filters, use the server-side variant in the **Query Manager**:
-
-```js
-{{globals.server.currentUser.metadata.region}}
-```
-
-:::info
-Client-side metadata is accessible in the browser and is not an authorization boundary. Server-side variables resolve using the authenticated user on the backend. See [Server-Side Variables](/docs/app-builder/dynamic-access-rule/server-side-variables) for supported uses and limitations.
-:::
-
-## Authenticating API Requests with a User-Specific API Key
-
-In this example, each employee has a separate API key for an external service. The same application sends a request using the key of the employee running the query.
-
-1. Add the metadata key `api_key` for each test user. Assign a different valid test credential to each user. Do not use real credentials in screenshots or examples.
-2. Open an application and connect a **REST API** data source to your test service. In the **Query Manager**, create a query named `getMyProfile`.
-3. Select **GET** and enter the service's authenticated profile endpoint. For example, `https://api.example.com/me` is illustrative; replace it with the actual endpoint.
-4. If the API uses bearer authentication, add the following header under **Headers**:
-
-    | Key | Value |
-    |:----|:------|
-    | `Authorization` | `Bearer {{globals.server.currentUser.metadata.api_key}}` |
-
-    If the service expects an API key header instead, use its required header name, such as `X-API-Key`, and the expression without the `Bearer` prefix. Avoid adding a shared authorization header as well.
-5. Run `getMyProfile` and bind the non-sensitive response to a Text or Table component as needed. Release the application for the test users.
-6. Sign in as each employee in separate browser sessions and run the same query. The service should identify each employee using their own key and return the data permitted for that user. Test a missing, revoked, or invalid key and confirm the service rejects the request.
 
 :::caution
-Handle errors without exposing credentials. Do not display or log API keys, place them in URLs, or return them in query results. Masking in the management interface does not prevent client exposure. Verify that request headers and query responses do not reveal credentials.
+The `metadata` object exists only when the user has at least one metadata key. For a user without metadata, `globals.currentUser.metadata.region` makes a Run JavaScript query fail with `Cannot read properties of undefined (reading 'region')`. Always use optional chaining (`?.`) and handle the missing value.
 :::
 
-## Displaying Region-Specific Sales Data
+## Building a Region-Specific Dashboard
 
-In this example, a sales dashboard displays records for the current user's assigned region. User A is assigned `India` and User B is assigned `USA`.
-
-1. Add the `region` metadata key to both users, using `India` for User A and `USA` for User B. Values must match the region values in the sales records.
-2. In a test PostgreSQL database, create and populate a sample table. Revenue values are illustrative and use a common reporting currency.
-
-    ```sql
-    CREATE TABLE sales (
-      id integer PRIMARY KEY,
-      region text NOT NULL,
-      product text NOT NULL,
-      revenue numeric NOT NULL
-    );
-
-    INSERT INTO sales VALUES
-      (1, 'India', 'Laptop', 1200),
-      (2, 'India', 'Monitor', 400),
-      (3, 'USA', 'Laptop', 1800),
-      (4, 'USA', 'Monitor', 600);
-    ```
-3. In the application, create a PostgreSQL query named `getRegionalSales` and enter the following SQL:
-
-    ```sql
-    SELECT id, region, product, revenue
-    FROM sales
-    WHERE region = '{{globals.server.currentUser.metadata.region}}';
-    ```
-
-    Use controlled, administrator-assigned region values. For production, use supported parameterization where applicable and enforce authorization at the query or database layer. Missing or unrecognized regions must not fall back to unrestricted access. See [Row Level Security](/docs/app-builder/dynamic-access-rule/row-level-security).
-4. Add a **Table** component and set its **Data** property to:
-
-    ```js
-    {{queries.getRegionalSales.data}}
-    ```
-
-    In the query settings, enable **Run this query on application load** if the table should load automatically.
-5. Add a **Text** component and set its text to a title using non-sensitive client-side metadata:
-
+1. Create an application, add a **[Text](/docs/component-reference/rocket/text)** component named `salesTitle`, and set its **Text** property to the following. Users without a `region` see "Your region Sales Dashboard".
     ```js
     {{(globals.currentUser.metadata?.region ?? 'Your region') + ' Sales Dashboard'}}
     ```
+    <img className="screenshot-full img-full" style={{ marginTop: '15px' }} src="/img/app-builder/access-user-metadata/title-binding.png" alt="Text component title bound to the region metadata" />
+2. Open the **Query Panel**, click **+ Add**, and select **[Run JavaScript code](/docs/data-sources/run-js)**. Rename the query to `getRegionalSales` and enter the following code. The sample data stands in for your data source.
+    ```js
+    const sales = [
+      { id: 1, region: 'India', product: 'Laptop', revenue: 1200 },
+      { id: 2, region: 'India', product: 'Monitor', revenue: 400 },
+      { id: 3, region: 'USA', product: 'Laptop', revenue: 1800 },
+      { id: 4, region: 'USA', product: 'Monitor', revenue: 600 },
+    ];
 
-    Optionally, set an India-specific notice's **Visibility** expression to `{{globals.currentUser.metadata?.region === 'India'}}`. An equivalent notice can check for `USA`. Visibility controls presentation; it does not restrict access to the underlying data.
-6. Release the application and sign in as each test user. User A should see the India rows, Laptop (1200) and Monitor (400); User B should see the USA rows, Laptop (1800) and Monitor (600). Test a user without a region and verify that no sales records are returned.
+    const region = globals.currentUser.metadata?.region;
 
-## Next Steps
+    return sales.filter((row) => row.region === region);
+    ```
+3. In the query's **Settings** tab, enable **Run this query on application load**. Click **Preview** to check the result. For a user with `region` set to `India`, the query returns only the India rows.
+    <img className="screenshot-full img-s" style={{ marginTop: '15px' }} src="/img/app-builder/access-user-metadata/query-preview.png" alt="Query preview returning the India rows" />
+4. Add a **[Data Table](/docs/component-reference/rocket/data-table)** component named `salesTable` and set its **Data** property to:
+    ```js
+    {{queries.getRegionalSales.data}}
+    ```
+5. Add another **Text** component named `indiaNotice` for an India-only message. Under **Additional actions**, click **fx** next to **Visibility** and enter:
+    ```js
+    {{globals.currentUser.metadata?.region === 'India'}}
+    ```
+    <img className="screenshot-full img-full" style={{ marginTop: '15px' }} src="/img/app-builder/access-user-metadata/notice-visibility.png" alt="Visibility of the notice bound to the region metadata" />
+6. Click **Preview**. A user with `region` set to `India` sees the India title, the two India rows, and the India notice.
+    <img className="screenshot-full img-l" style={{ marginTop: '15px' }} src="/img/app-builder/access-user-metadata/preview-india.png" alt="Dashboard previewed by a user in the India region" />
 
-Use metadata for attributes such as department, branch, tenant, or language. Combine presentation logic with query-level permissions and server-side row filtering when access must be enforced.
+## Testing with Different Users
+
+Metadata is loaded when the application opens. After you change a user's metadata, reload the application to see the change.
+
+- **User with `region` set to `USA`**: The title shows "USA Sales Dashboard", the table shows the two USA rows, and the India notice is hidden.
+    <img className="screenshot-full img-l" style={{ marginTop: '15px' }} src="/img/app-builder/access-user-metadata/preview-usa.png" alt="Dashboard previewed by a user in the USA region" />
+- **User without a `region`**: The title shows "Your region Sales Dashboard", the table is empty, and the notice is hidden.
+    <img className="screenshot-full img-l" style={{ marginTop: '15px' }} src="/img/app-builder/access-user-metadata/preview-no-region.png" alt="Dashboard previewed by a user without region metadata" />
+
+## Restricting Data by User
+
+`globals.currentUser.metadata` is resolved in the browser. Users can see their own metadata in the browser, and a Run JavaScript query sends all of its data to the browser before filtering it. Use client-side metadata to personalize the interface, not to restrict access to data.
+
+To restrict the data a user can access, use **[Server-Side Variables](/docs/app-builder/dynamic-access-rule/server-side-variables)** in your data source queries, such as `{{globals.server.currentUser.metadata.region}}`. Server-side variables are resolved on the server and are available on Enterprise plans. Refer to **[Row Level Security](/docs/app-builder/dynamic-access-rule/row-level-security)** for an example.
