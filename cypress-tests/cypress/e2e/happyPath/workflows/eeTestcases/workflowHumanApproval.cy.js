@@ -277,8 +277,8 @@ describe("Workflows - Human step reached through a webhook or an app", SLOW_API,
   });
 
   afterEach(() => {
-    cleanupWorkflows([data.workflowName]);
     cleanupApps([data.appName]);
+    cleanupWorkflows([data.workflowName]);
   });
 
   it("A sync webhook call gets a waiting answer, not an error, and the request is raised for approval", () => {
