@@ -80,3 +80,7 @@ Owns the AppVersion lifecycle: named development snapshots of an App. Create/clo
 - `licensing` — gates multi-environment, JS libraries, page/query/component permissions
 
 - CE and EE version-copy paths batch-lock all source library-query parents in sorted ID order before copying consumers. Pins are carried unchanged (not validated) and parents that exist are locked with the same manager used for the cloned rows, so a concurrent library delete waits for the copy; a pin whose query is already gone is copied as-is and reports the missing query when run.
+
+## Gotchas
+
+- **Limits do not depend on the client's `mode`.** EE `getVersion`, the query list, the run check and the events endpoint hold anyone who cannot edit the app to its page, component and query limits whatever `mode` is sent (`appLimitsApply`, `ee/app-permissions/code-app-limits.ts`); `mode=view` applies them to everyone. Modules read edit access from the modules bucket. Events of a limited query, page or component are left out of `getVersion`, and `GET .../events` returns the same filtered set for a limited caller (`VersionService.getEventsForCaller`). Only `mode=view` responses of the released version are cached by ETag. New routes decide limits with `appLimitsApply`, never from `mode` alone.

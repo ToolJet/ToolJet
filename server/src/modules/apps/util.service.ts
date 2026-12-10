@@ -106,7 +106,7 @@ export class AppsUtilService implements IAppsUtilService {
       //
       // Git-sync OFF → the new non-workflow row lands on the org's default branch
       //                (branch_id is NOT NULL now). Pre-flight against other apps'
-      //                default-branch rows so a clash returns a clean BadRequest
+      //                default-branch rows so a clash returns a clean 409
       //                before the app_name uniqueness trigger fires. Type-scoped so
       //                a front-end app "Foo" doesn't collide with a module "Foo" —
       //                apps and modules share the table but live in separate
@@ -124,12 +124,12 @@ export class AppsUtilService implements IAppsUtilService {
             .andWhere('app.type = :type', { type })
             .getOne();
           if (conflictingNameVersion) {
-            throw new BadRequestException('This app name is already taken.');
+            throw new ConflictException('This app name is already taken.');
           }
         } else if (branchId) {
           // Git-sync ON + targeting a specific branch — mirror the
           // enforce_app_versions_app_name_branch_unique trigger BEFORE the
-          // INSERT so a name clash returns a clean BadRequest instead of a
+          // INSERT so a name clash returns a clean 409 instead of a
           // mid-INSERT trigger abort (which poisons the surrounding TX).
           const conflictingBranchVersion = await manager
             .createQueryBuilder(AppVersion, 'av')
@@ -141,7 +141,7 @@ export class AppsUtilService implements IAppsUtilService {
             .andWhere('app.type = :type', { type })
             .getOne();
           if (conflictingBranchVersion) {
-            throw new BadRequestException('This app name is already taken.');
+            throw new ConflictException('This app name is already taken.');
           }
         }
       }

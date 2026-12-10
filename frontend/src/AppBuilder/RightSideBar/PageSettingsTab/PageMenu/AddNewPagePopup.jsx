@@ -673,7 +673,8 @@ export const AddEditPagePopup = forwardRef(
               </div>
             )}
             <HidePageOnNavigation
-              // The right panel keeps this editor mounted from item to item; start each item's field afresh.
+              // One instance per page: its fx state and code editor are read once, so a reused instance carried one
+              // page's setting into the next page the panel edits.
               key={page?.id}
               hidden={page?.hidden}
               disabled={['default', 'custom'].includes(type) ? page?.disabled : false}

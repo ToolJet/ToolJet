@@ -56,9 +56,12 @@ the right plugin, per-Environment credentials, and `{{ }}` templates before invo
 - `server/ee/data-queries/` — `service.ts`, `util.service.ts`, `controller.ts` all extend CE bases and `super()`.
 - EE service: implements `before/afterQuery*` hooks (App History via `AppHistoryUtilService`), query
   folder mappings (`DataQueryFolderMappingRepository`), permission-aware `getAll` (`getAllWithPermissions` in edit mode).
-- EE util `runQuery` override: query-level access check (`AppPermissionsUtilService.checkQueryAccess`)
-  in `view` mode, gated by `LICENSE_FIELD.APP_PERMISSIONS_QUERY`; public app + any query permission = denied.
-  Some apps check it whatever the mode and let their editors through: `ee/app-permissions/code-app-limits.ts`.
+- EE util `runQuery` override: query-level access check (`AppPermissionsUtilService.checkQueryAccess`),
+  gated by `LICENSE_FIELD.APP_PERMISSIONS_QUERY`; public app + any query permission = denied. The request's `mode` is
+  the caller's claim and can only tighten the check: `view` always checks; any other mode (or none) skips it only for
+  someone who can edit the app (admin, direct edit, or edit on a folder holding it). Code mode apps check whatever the
+  mode. One rule for every route: `appLimitsApply` in `ee/app-permissions/code-app-limits.ts`. `getAll` hands out
+  `permissions` (`getAllWithPermissions`) only to callers the limits do not apply to.
 - A refused query is HTTP 201 with `status: 'failed'` and `data.type: 'tj-401'`, on purpose: the frontend's
   `handleResponse` treats any HTTP 401 as an expired session (reload or log out), and the query panel reads `tj-401`
   from the body to show the refusal.
@@ -144,9 +147,23 @@ the right plugin, per-Environment credentials, and `{{ }}` templates before invo
 - `runQueryOnBuilder` saves the sent `options` back (editor convenience) but skips the write when the
   git-sync edit rule forbids it (e.g. synced draft on the default branch under branching) — the run itself
   still executes. Update/create/delete enforce the same rule as a 403 via `GitSyncQueryEditGuard`.
+- Raw SQL: user `{{}}` values are bound as `tj_param_N` query params for plugins in
+  `SQL_PARAMETERIZED_PLUGINS` (sql-param-binding.ts); the only values written into SQL text are plain
+  numbers in a bare `{{}}`. A `{{}}` inside a longer string literal becomes a concatenation of the
+  literal's text and the bound value. A new SQL plugin needs an entry there (SQL field, mode check,
+  placeholder style, string-literal dialect) and must pass `query_params` to its driver as real bindings.
+- `runQuery` request details: `metadata` and error `data` are scrubbed of resolved secrets, and of data source
+  header/parameter values inside the request parts only (`redactRequestCredentials`). Not on the viewer route
+  (`POST /:id/run`): `mode` is read from the query string on the builder route alone, so only an editor session
+  gets `mode=edit`. Any other mode masks header and parameter values to `[REDACTED]` and drops the URL query
+  (`maskMetadataForViewer`). Scrub before `setFailure`: the audit log reads the same error object.
+- Draft query of a public app: needs membership of the app's workspace (`QueryAuthGuard`). A module query runs
+  anonymously only from the module's released version.
 - Delete removes query events first (`deleteDataQueryEvents`) inside the same transaction.
 - `after*` history hooks are fire-and-forget — never await them in request flow.
 - **Stale-save guard**: `update`, `bulkUpdateQueryOptions` and the builder-run write-back (`runQueryOnBuilder`) call `assertLibraryConsumerOptions`, refusing (400) options that drop the `libraryQueryId` the stored row already has (a fresh library query saves freely), so a stale editor (or another builder's) can't overwrite a converted query with its old options. Standalone library editor runs belong to `query-library`: supplied options preview an existing draft without write-back; saved-version runs use the immutable snapshot and reject options overrides.
+- Ids in a body never decide scope. `POST /workflow-node` has no `:versionId`: `ValidateQueryAppGuard` hands `body.app_version_id` to `findById`, so the version must belong to the authorised `app_id`, and EE `create` checks `folder_id` is in that version before writing anything. Pinned by `ee/test/modules/data-queries/e2e/workflow-node-scope.spec.ts`.
+- `list-tables` has a data source but no app, so `tj_app` is unset. EE `ValidateEnvironmentAccessGuard` then uses group-level environment access only (a builder always keeps development). Run and preview always have `tj_app`. Pinned by `list-tables-environment.spec.ts` and the guard's unit spec.
 - Never abbreviate `data_source` as `ds`.
 - **Builder run saves options only for app editors.** The app guard and the data source guard both write `request.tj_ability`, and the data source guard runs last, so the app guard also keeps its ability in `request.tj_app_ability`. `runQueryOnBuilder` saves options only with app `UPDATE_ONE` and data source `UPDATE_ONE`; `mode=view` can skip the save but never enables it.
 
@@ -156,7 +173,7 @@ the right plugin, per-Environment credentials, and `{{ }}` templates before invo
 - `app-environments` — per-Environment data source option resolution (`getOptions`)
 - `versions` / `apps` — version scoping, promoted-version checks, app type (workflow vs app)
 - `app-permissions` + `app-history` (EE) — query-level permissions; change history hooks
-- `data-query-folders` (EE) — folder mappings created/removed with queries
+- `data-query-folders` (EE) — folder mappings created/removed with queries; folder permissions reuse `defineAppQueryAbility` (`ability/app/index.ts`)
 - `tooljet-db`, `plugins` — ToolJet Database operations service; marketplace plugin loading
 
 - **Add to library** keeps its app-scoped route and stored-options conflict check, but creates a workspace `LibraryQuery`, state and Development v1 through `QueryLibraryService`/`LibraryLifecycleService` using the same transaction as consumer conversion. It creates no backing app. Export reads workspace drafts/folders and `library_query_id` versions; deleted-source drafts still travel.
