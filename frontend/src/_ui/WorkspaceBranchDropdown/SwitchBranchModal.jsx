@@ -13,6 +13,7 @@ import { Tooltip } from 'react-tooltip';
 import { authenticationService } from '@/_services';
 import TablerIcon from '@/_ui/Icon/TablerIcon';
 import { onJobSwitch } from '@/_helpers/backgroundJobs';
+import { toWebBase } from '@/_helpers/gitPrUrl';
 
 export function WorkspaceSwitchBranchModal({ show, onClose, onBranchSwitch }) {
   const [searchTerm, setSearchTerm] = useState('');
@@ -220,10 +221,8 @@ export function WorkspaceSwitchBranchModal({ show, onClose, onBranchSwitch }) {
       const [, owner, repo] = bitbucketMatch;
       webUrl = `https://bitbucket.org/${owner}/${repo}`;
     } else {
-      webUrl = repoUrl
-        .replace(/\.git$/, '')
-        .replace(/^git@/, 'https://')
-        .replace(/:([^/])/, '/$1');
+      // Self-hosted URLs keep their port.
+      webUrl = toWebBase(repoUrl);
     }
 
     if (webUrl) {

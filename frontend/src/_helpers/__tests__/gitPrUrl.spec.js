@@ -1,4 +1,4 @@
-import { buildGitPrUrl, getActiveRepoUrl } from '../gitPrUrl';
+import { buildGitPrUrl, getActiveRepoUrl, toWebBase } from '../gitPrUrl';
 
 describe('buildGitPrUrl', () => {
   describe('GitHub', () => {
@@ -165,6 +165,26 @@ describe('buildGitPrUrl', () => {
           '?merge_request[source_branch]=branch-1&merge_request[target_branch]=main'
       );
     });
+  });
+});
+
+describe('toWebBase', () => {
+  // Regression: "View in git repo" rewrote the first ':' after the scheme to '/', so a self-hosted
+  // repo with a port opened http://host/8929/... instead of http://host:8929/...
+  it('keeps the port of a self-hosted repo URL', () => {
+    expect(toWebBase('http://130.131.160.149:8929/tooljet-test/ajith.git')).toBe(
+      'http://130.131.160.149:8929/tooljet-test/ajith'
+    );
+  });
+
+  it('converts an scp-style remote to an https base', () => {
+    expect(toWebBase('git@gitlab.example.com:group/repo.git')).toBe('https://gitlab.example.com/group/repo');
+  });
+
+  it('leaves a self-hosted URL without a port unchanged apart from .git', () => {
+    expect(toWebBase('https://git.internal.example.com/team/app.git')).toBe(
+      'https://git.internal.example.com/team/app'
+    );
   });
 });
 

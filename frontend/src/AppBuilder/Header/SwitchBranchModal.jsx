@@ -13,7 +13,7 @@ import { DeleteBranchConfirmModal } from '@/_ui/WorkspaceBranchDropdown/DeleteBr
 import { PullConflictModal } from '@/_ui/WorkspaceBranchDropdown/WorkspacePullConflictModal';
 import { Tooltip } from 'react-tooltip';
 import TablerIcon from '@/_ui/Icon/TablerIcon';
-import { getActiveRepoUrl } from '@/_helpers/gitPrUrl';
+import { getActiveRepoUrl, toWebBase } from '@/_helpers/gitPrUrl';
 
 export function SwitchBranchModal({ show, onClose, appId, organizationId }) {
   const [searchTerm, setSearchTerm] = useState('');
@@ -318,11 +318,8 @@ export function SwitchBranchModal({ show, onClose, appId, organizationId }) {
       const [, owner, repo] = bitbucketMatch;
       webUrl = `https://bitbucket.org/${owner}/${repo}`;
     } else {
-      // Fallback: try to clean up the URL
-      webUrl = repoUrl
-        .replace(/\.git$/, '')
-        .replace(/^git@/, 'https://')
-        .replace(/:([^/])/, '/$1');
+      // Self-hosted URLs keep their port.
+      webUrl = toWebBase(repoUrl);
     }
 
     if (webUrl) {

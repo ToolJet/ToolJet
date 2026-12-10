@@ -9,7 +9,7 @@
 // Turn a clone URL into an https web base (no trailing .git). Handles scp-style ssh remotes:
 //   git@host:owner/repo.git      → https://host/owner/repo
 //   https://host/owner/repo.git  → https://host/owner/repo
-function toWebBase(url) {
+export function toWebBase(url) {
   const base = String(url)
     .trim()
     .replace(/\.git$/, '');
