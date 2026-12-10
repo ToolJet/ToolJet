@@ -49,14 +49,16 @@ export function versionHasUncommittedChanges(version) {
 }
 
 /**
- * Whether a version's git status is unknown: synced to git, but with no commit recorded. It was
- * last synced before the upgrade that started recording commits, and edits made since were not
- * tracked, so the header claims neither "uncommitted" nor "up to date" and shows no tag. The
- * server keeps such a draft on open instead of pulling it; a push or a pull records its commit.
- * A never-pushed feature-branch draft has no commit either, but it is unsynced and known to be
- * uncommitted, so it is not unknown.
+ * Whether a version's git status is unknown: synced to git, but with no commit recorded and no
+ * uncommitted flag. It was last synced before the upgrade that started recording commits, and
+ * edits made since were not tracked, so the header claims neither "uncommitted" nor "up to date"
+ * and shows no tag. The server keeps such a draft on open instead of pulling it; a push or a pull
+ * records its commit. A flagged version is known to be uncommitted (a draft replaced from a saved
+ * version has no commit until it is pushed, and the server blocks a pull on it), and so is a
+ * never-pushed feature-branch draft: neither is unknown.
  */
 export function isGitStatusUnknown(version) {
   if (!version) return false;
+  if (pick(version, 'hasUncommittedChanges', 'has_uncommitted_changes') === true) return false;
   return pick(version, 'isSynced', 'is_synced') === true && !commitFromVersion(version);
 }

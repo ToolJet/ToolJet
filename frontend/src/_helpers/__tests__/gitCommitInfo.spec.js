@@ -97,9 +97,16 @@ describe('versionHasUncommittedChanges', () => {
 
 describe('isGitStatusUnknown', () => {
   // Synced before the upgrade that started recording commits: its edits since were not tracked.
-  it('should be true for a synced version with no recorded commit, edited or not', () => {
+  it('should be true for a synced version with no recorded commit and no uncommitted flag', () => {
     expect(isGitStatusUnknown({ versionType: 'version', isSynced: true, syncedCommitSha: null })).toBe(true);
-    expect(isGitStatusUnknown({ version_type: 'branch', is_synced: true, has_uncommitted_changes: true })).toBe(true);
+    expect(isGitStatusUnknown({ version_type: 'branch', is_synced: true, has_uncommitted_changes: false })).toBe(true);
+  });
+
+  // A draft replaced from a saved version has no commit yet but is flagged, and the server blocks
+  // a pull on it, so the header must say it is uncommitted rather than show nothing.
+  it('should be false for a synced version flagged uncommitted, even with no recorded commit', () => {
+    expect(isGitStatusUnknown({ versionType: 'version', isSynced: true, hasUncommittedChanges: true })).toBe(false);
+    expect(isGitStatusUnknown({ version_type: 'branch', is_synced: true, has_uncommitted_changes: true })).toBe(false);
   });
 
   it('should be false once a push or pull has recorded a commit', () => {
