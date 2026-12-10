@@ -5,6 +5,18 @@ import { convertToKebabCase } from '@/_helpers/utils';
 import { LabeledDivider } from './Components/Form/_components';
 import { getPrivateRoute, getSubpath } from '@/_helpers/routes';
 import useStore from '@/AppBuilder/_stores/store';
+import { usesFlexLayoutV2 } from '@/AppBuilder/_helpers/flexLayoutVersion';
+
+// A hidden child of a UI 2.0 FlexContainer always gives up its space (flexContainerHeight.js), so its "Collapse when
+// hidden" toggle does nothing there. A FlexContainer saved before UI 2.0 still honours it.
+export function isSettingInertForComponent(component, param, paramType, components = {}) {
+  if (param !== 'collapseWhenHidden' || paramType !== 'properties') return false;
+  const parentId = component?.component?.parent;
+  if (!parentId) return false;
+  // Some inspectors (Table, Key Value) don't pass the component map: read the parent from the store.
+  const parent = (components?.[parentId] ?? useStore.getState().getComponentDefinition?.(parentId))?.component;
+  return parent?.component === 'FlexContainer' && usesFlexLayoutV2(parent?.definition?.properties);
+}
 
 // Resolves against the live zustand store instead of the (stale/unsynced)
 // legacy `currentState`, so a conditionallyRender driver bound to another
@@ -215,6 +227,8 @@ export function renderElement(
   const definition = paramTypeDefinition[param] || {};
   const meta = componentMeta[paramType][param];
   const isHidden = component.component.properties[param]?.isHidden ?? false;
+  // Skipped rows are undefined, as below: the inspector's Accordion reads every row it gets as an object.
+  if (isSettingInertForComponent(component, param, paramType, components)) return;
 
   if (
     componentConfig.component == 'DropDown' ||
