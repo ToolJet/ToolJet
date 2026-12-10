@@ -52,9 +52,9 @@ Search every file for each pattern below, never a sample, and record each match 
 | Real-time | `WebSocket`, `EventSource`, `socket.io`, `pusher`, `onSnapshot`, `.subscribe(` | ✋ |
 | Env vars | `import.meta.env.`, `process.env.` | 🤖 (sort into secret / config) |
 | Hard-coded secrets | API keys, tokens, connection strings in code | ✋ |
-| External hosts | remote image/font/script URLs (`index.html` too), analytics, maps, chat widgets | ✋ (admin allowlist) |
-| Document-level code | `document.documentElement`, `document.body`, `html`/`body` CSS rules, dark mode toggled on `<html>` | 🤖 (moves to the app root) |
-| Browser features | `window.location` (reload, href), `window.confirm`/`alert`/`print`, `window.open`, Blob downloads, file inputs, `localStorage`/`sessionStorage` | 🤖 (check in the builder) |
+| External hosts | remote image/font/script URLs (`index.html` too), analytics, maps, chat widgets | ✋ (admin allowlist). Hosts reached only through ToolJet queries need none: queries run on the server |
+| Document-level code | `document.documentElement`, `document.body`, `document.title`, `html`/`body` CSS rules, dark mode toggled on `<html>` | 🤖 (moves to the app root, or dropped and reported) |
+| Browser features | `window.location` (reload, href), `window.confirm`/`alert`/`print`, `window.open`, Blob downloads, file inputs, `localStorage`/`sessionStorage`, `navigate(-1)`/`history.back()` (history lives inside the app, so going back from a deep link does nothing) | 🤖 (check in the builder) |
 | CommonJS React deps | packages that `require('react')` from CommonJS: `zustand@<5`, anything depending on `use-sync-external-store` (check the lockfile) | 🤖 (upgrade or replace) |
 | Server code | `getServerSideProps`, `getStaticProps`, `"use server"`, server components, `app/api`, `pages/api`, loaders/actions | ⛔ |
 | React 19 APIs | `use(`, `useActionState`, `useOptimistic`, `useFormStatus`, form `action={fn}`; deps whose peer is `react@^19` | ⛔ (or downgrade) |
@@ -70,7 +70,7 @@ Then run the checks the agent must not guess:
 
 Present the report in chat using [report-template.md](report-template.md), then ask for approval along with the decisions the plan needs:
 - **For each data call group:** keep the backend and call it through a REST API/GraphQL query (default), or move it to a ToolJet query against a database.
-- **For each external host:** an admin allowlists it, or the feature is dropped.
+- **For each external host the browser loads directly:** an admin allowlists it, or the feature is dropped. Hosts called only through queries aren't listed.
 - **Look:** keep the app's own styles (default), or adopt the ToolJet theme tokens.
 - **Blockers:** downgrade, rewrite or drop each one.
 
@@ -83,7 +83,7 @@ Stop here if anything is ⛔ and unresolved.
    - existing app: `tooljet app clone <appId> <target>`.
 
    **Keep `codePage.handle` as `home`.** It is the page's URL, and the app's default home page has that handle. If the user wants another handle, change it before the first `tooljet app dev`; renaming it later leaves the old page behind in ToolJet.
-2. **Copy source:** copy the app's `src/` into `<target>/frontend/src/`, keeping its structure. On name clashes, keep the app's file. Never overwrite `tooljet.gen.ts`, `lib/router.tsx` or `global.d.ts`. Copy the `public/` assets the app uses into `frontend/src/assets/`.
+2. **Copy source:** copy the app's `src/` into `<target>/frontend/src/`, keeping its structure. On name clashes, keep the app's file. Never overwrite `tooljet.gen.ts`, `lib/router.tsx` or `global.d.ts`. Copy the `public/` assets the app's code or data uses into `frontend/src/assets/`; skip files only `index.html` referenced (favicon, manifest), since ToolJet serves the page.
 3. **Entry point:** delete the template's `App/` folder. Write `src/App/index.tsx` exporting `App`. It must:
    - render the app's providers (state, query client, theme), imported global CSS and root layout inside one wrapper element with the class `app-root`;
    - wrap them in `AppRouter` from `../lib/router` in place of `BrowserRouter`/`HashRouter`;
@@ -149,9 +149,9 @@ Read what `dev --once` prints:
 
 Fix what they report and run the loop again.
 
-Then write `<target>/MIGRATION_REPORT.md`: the approved report, what was done, what was verified, and a checklist of what remains for the user, including:
+Then write `<target>/MIGRATION_REPORT.md`: the approved report, what was done, what was verified, everything removed or dropped (each with `file:line` from the source and why, e.g. `document.title`, a catch-all route), and a checklist of what remains for the user, including:
 - data sources to create;
-- hosts for an admin to allowlist;
+- hosts for an admin to allowlist (only those the browser loads directly);
 - groups and route permissions to set;
 - features dropped or still to rebuild.
 
