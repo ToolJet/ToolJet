@@ -1,4 +1,4 @@
-import { QueryResult } from '@tooljet-marketplace/common';
+import { QueryResult, validateUrlForSSRF, getSSRFProtectionOptions } from '@tooljet-marketplace/common';
 import { SourceOptions, QueryOptions } from './types';
 import got, { OptionsOfTextResponseBody } from 'got';
 
@@ -72,6 +72,7 @@ async function makeGetRequest(sourceOptions: SourceOptions, endpoint: string, pa
   });
   requestOptions.searchParams = searchParams;
 
+  await validateUrlForSSRF(endpoint);
   const response = await got(endpoint, requestOptions);
   const data = JSON.parse(response.body);
 
@@ -94,6 +95,7 @@ async function makePostRequest(sourceOptions: SourceOptions, endpoint: string, p
   requestOptions.headers['Content-Type'] = 'application/x-www-form-urlencoded';
   requestOptions.form = formData;
 
+  await validateUrlForSSRF(endpoint);
   const response = await got(endpoint, requestOptions);
   const data = JSON.parse(response.body);
 
@@ -117,7 +119,8 @@ export function buildRequestOptions(sourceOptions: SourceOptions, method: string
     ...getHttpsOptions(sourceOptions),
   };
 
-  return requestOptions;
+  // Every request from this plugin is built here, so redirects and the connected address are re-checked for all of them.
+  return getSSRFProtectionOptions(undefined, requestOptions);
 }
 
 function getHttpsOptions(sourceOptions: SourceOptions) {

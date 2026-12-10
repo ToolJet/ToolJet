@@ -212,6 +212,28 @@ describe('DataSourcesUtilService.validateSourceOptionsForSSRF', () => {
       await expect(validate('qdrant', { url: 'http://127.0.0.1:6333' })).rejects.toThrow();
     });
 
+    it.each([
+      ['prometheus', 'server_url'],
+      ['confluence', 'site_url'],
+      ['couchbase', 'data_api_url'],
+      ['openrouter', 'baseUrl'],
+      ['portkey', 'gatewayUrl'],
+      ['servicenow', 'instance_url'],
+      ['servicenow', 'mcp_endpoint'],
+      ['supabase', 'project_url'],
+      ['weaviate', 'instanceUrl'],
+    ])('checks the %s option %s', async (kind, key) => {
+      await expect(validate(kind, { [key]: 'http://169.254.169.254' }, 'a-marketplace-plugin-id')).rejects.toThrow(
+        '169.254.169.254'
+      );
+    });
+
+    it('checks the gRPC proto file URL only when proto files are loaded from a URL', async () => {
+      const options = { proto_file_url: 'http://169.254.169.254/service.proto' };
+      await expect(validate('grpcv2', { ...options, proto_files: 'import_proto_file' })).rejects.toThrow();
+      await expect(validate('grpcv2', { ...options, proto_files: 'server_reflection' })).resolves.toBeUndefined();
+    });
+
     it('treats a non-http protocol value as no scheme and validates the host as https', async () => {
       jest.spyOn(dns, 'resolve4').mockResolvedValue(['93.184.215.14']);
       jest.spyOn(dns, 'resolve6').mockResolvedValue([]);

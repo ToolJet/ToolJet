@@ -1484,6 +1484,15 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
     'endpoint',
     'node',
     'workspaceHost',
+    'server_url',
+    'site_url',
+    'data_api_url',
+    'baseUrl',
+    'gatewayUrl',
+    'instance_url',
+    'mcp_endpoint',
+    'project_url',
+    'instanceUrl',
   ];
 
   // Built-in database drivers: `host` is a socket hostname, not an HTTP endpoint, so on EE (runtime
@@ -1550,6 +1559,7 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
       if (key === 'endpoint' && sourceOptions?.endpoint_enabled === false) continue;
       await checkHost(sourceOptions?.[key]);
     }
+    if (sourceOptions?.proto_files === 'import_proto_file') await checkHost(sourceOptions?.proto_file_url);
 
     // The database-kind skip is EE-only (runtime config present); CE and Cloud check the host for every kind.
     const isUncheckedDatabaseKind =
