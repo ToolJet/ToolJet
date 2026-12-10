@@ -41,7 +41,8 @@ export function needsConfirmation(user: (User & { oauthGrantId?: string }) | und
  * window. The first request gets 428 and a confirmation id. Once the user approves it, the same request sent again
  * with the id in the `tj-action-confirmation` header goes through, once. That request may ask for a grant
  * (`tj-action-confirmation-want-grant`): a secret, returned in the `tj-action-confirmation-grant` response header,
- * that lets later held-back actions of the same session and workspace through for GRANT_TTL_MINUTES.
+ * that lets later held-back actions of the same session and workspace through while they keep coming (GRANT_TTL_MINUTES
+ * apart, GRANT_MAX_MINUTES at most).
  *
  * An interceptor, like PatScopeInterceptor: global interceptors run after the route guards, so the user is known.
  */
@@ -77,7 +78,7 @@ export class ActionConfirmationInterceptor implements NestInterceptor {
     const grant = firstHeader(request, GRANT_HEADER);
     if (
       grant &&
-      (await this.confirmations.hasGrant({
+      (await this.confirmations.useGrant({
         secret: grant,
         userId: user.id,
         sessionId: user.sessionId,

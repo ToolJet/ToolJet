@@ -9,7 +9,8 @@
  * The confirm window shuts out the page that opened it, so this page learns the result by asking the server.
  *
  * Confirmed window: on settings pages, the confirmed request also asks for a grant, which lets this tab skip the
- * password for the next 15 minutes. The grant lives only in this module's memory, never in storage, and is dropped as
+ * password while the user keeps working: each action through it keeps it open 15 minutes longer, up to 2 hours after
+ * the password. The grant lives only in this module's memory, never in storage, and is dropped as
  * soon as the tab leaves the settings pages (an app, the editor, anything else), because app code runs there. A reload
  * drops it too.
  */
@@ -18,8 +19,9 @@ import config from 'config';
 export const CONFIRMATION_HEADER = 'tj-action-confirmation';
 export const GRANT_HEADER = 'tj-action-confirmation-grant';
 const WANT_GRANT_HEADER = 'tj-action-confirmation-want-grant';
-/** As the server's GRANT_TTL_MINUTES; the server decides, this only stops sending a grant it has ended. */
+/** As the server's GRANT_TTL_MINUTES and GRANT_MAX_MINUTES; the server decides, this only stops sending a grant it has ended. */
 const GRANT_TTL_MS = 15 * 60 * 1000;
+const GRANT_MAX_MS = 120 * 60 * 1000;
 const CONFIRMATION_REQUIRED = 'action_confirmation_required';
 const POLL_INTERVAL_MS = 1000;
 const GIVE_UP_AFTER_MS = 5 * 60 * 1000;
@@ -28,7 +30,7 @@ type ConfirmationStatus = 'pending' | 'approved' | 'used' | 'expired';
 
 let realFetch: typeof window.fetch | undefined;
 
-let grant: { secret: string; expiresAt: number } | undefined;
+let grant: { secret: string; expiresAt: number; endsAt: number } | undefined;
 
 /** Pages where no app code runs: instance, workspace and profile settings, data sources, constants. */
 const TOP_LEVEL_SETTINGS = new Set(['settings', 'profile-settings', 'workspace-settings', 'cli']);
@@ -261,7 +263,11 @@ export function installActionConfirmation(): void {
     if (secret) {
       const viaGrant = await send({ [GRANT_HEADER]: secret });
       const heldAgain = await readConfirmationId(viaGrant);
-      if (!heldAgain) return viaGrant;
+      if (!heldAgain) {
+        // Used: the server kept it open 15 minutes longer, within its limit.
+        if (grant?.secret === secret) grant.expiresAt = Math.min(Date.now() + GRANT_TTL_MS, grant.endsAt);
+        return viaGrant;
+      }
       grant = undefined;
       response = viaGrant;
       id = heldAgain;
@@ -282,7 +288,10 @@ export function installActionConfirmation(): void {
       ...(onSettings ? { [WANT_GRANT_HEADER]: '1' } : {}),
     });
     const newGrant = confirmed.headers.get(GRANT_HEADER);
-    if (newGrant && onSettings && isSettingsPage()) grant = { secret: newGrant, expiresAt: Date.now() + GRANT_TTL_MS };
+    if (newGrant && onSettings && isSettingsPage()) {
+      const now = Date.now();
+      grant = { secret: newGrant, expiresAt: now + GRANT_TTL_MS, endsAt: now + GRANT_MAX_MS };
+    }
     return confirmed;
   };
 }

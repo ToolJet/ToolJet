@@ -17,8 +17,9 @@ changes as the user. A plain NestJS module, the same in every edition (no `SubMo
 5. The frontend polls `GET /api/action-confirmations/:id` and sends the request again with the
    `tj-action-confirmation` header. `consume` lets it through once.
 6. Confirmed window: on settings pages the frontend adds `tj-action-confirmation-want-grant: 1` to that request, and
-   the response carries a grant (`tj-action-confirmation-grant`). For 15 minutes (`GRANT_TTL_MINUTES`), held-back
-   actions sent again with the grant go through without asking, for the same user, session and workspace. The
+   the response carries a grant (`tj-action-confirmation-grant`). Held-back actions sent again with the grant go
+   through without asking, for the same user, session and workspace. Each use keeps it open 15 more minutes
+   (`GRANT_TTL_MINUTES`), up to 2 hours after the password (`GRANT_MAX_MINUTES`, counted from `used_at`). The
    frontend keeps it in memory only and drops it when the tab leaves the settings pages, where app code may run.
 
 ## Key files

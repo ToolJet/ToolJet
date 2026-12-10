@@ -241,6 +241,38 @@ describe('action confirmations', () => {
       expect(await userExists('after-window@tooljet.io')).toBe(false);
     });
 
+    it('should keep the window open while it is used', async () => {
+      const grant = await openWindow15('window-renews@tooljet.io');
+      await dataSource.query(
+        `UPDATE action_confirmations SET grant_expires_at = now() + interval '1 minute' WHERE grant_hash IS NOT NULL`
+      );
+      await invite('window-renewed@tooljet.io', undefined, cookie, withGrant(grant)).expect(201);
+      const [{ minutesLeft }] = await dataSource.query(
+        `SELECT extract(epoch FROM grant_expires_at - now()) / 60 AS "minutesLeft"
+          FROM action_confirmations WHERE grant_hash IS NOT NULL`
+      );
+      expect(Number(minutesLeft)).toBeGreaterThan(14);
+    });
+
+    it('should end the window two hours after the password, even while it is used', async () => {
+      const grant = await openWindow15('window-limit@tooljet.io');
+      await dataSource.query(
+        `UPDATE action_confirmations SET used_at = now() - interval '119 minutes' WHERE grant_hash IS NOT NULL`
+      );
+      await invite('window-near-limit@tooljet.io', undefined, cookie, withGrant(grant)).expect(201);
+      const [{ minutesLeft }] = await dataSource.query(
+        `SELECT extract(epoch FROM grant_expires_at - now()) / 60 AS "minutesLeft"
+          FROM action_confirmations WHERE grant_hash IS NOT NULL`
+      );
+      expect(Number(minutesLeft)).toBeLessThanOrEqual(1);
+
+      await dataSource.query(
+        `UPDATE action_confirmations SET used_at = now() - interval '121 minutes' WHERE grant_hash IS NOT NULL`
+      );
+      await invite('window-past-limit@tooljet.io', undefined, cookie, withGrant(grant)).expect(428);
+      expect(await userExists('window-past-limit@tooljet.io')).toBe(false);
+    });
+
     it('should not work for another session, another workspace, or a made-up grant', async () => {
       const grant = await openWindow15('window-own@tooljet.io');
       const otherSession = await sessionToken({ isPasswordLogin: true });

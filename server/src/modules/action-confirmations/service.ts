@@ -4,7 +4,7 @@ import { randomBytes } from 'crypto';
 import * as bcrypt from 'bcrypt';
 import { DataSource } from 'typeorm';
 import { ActionDetail, sha256 } from './request-binding';
-import { CONFIRMATION_TTL_MINUTES, GRANT_TTL_MINUTES, MAX_FAILED_ATTEMPTS } from './constants';
+import { CONFIRMATION_TTL_MINUTES, GRANT_MAX_MINUTES, GRANT_TTL_MINUTES, MAX_FAILED_ATTEMPTS } from './constants';
 
 export type ActionSummary = { action: string; method: string; path: string; details: ActionDetail[] };
 
@@ -74,7 +74,8 @@ export class ActionConfirmationsService {
 
   /**
    * Opens the confirmed window for a confirmation just used: returns a secret that skips the password for
-   * GRANT_TTL_MINUTES, for the same user, session and workspace. Only the hash is stored.
+   * GRANT_TTL_MINUTES, for the same user, session and workspace. Only the hash is stored. `used_at`, set when the
+   * confirmed request went through, marks when the password was given.
    */
   async openGrant(id: string): Promise<string | undefined> {
     const secret = randomBytes(32).toString('base64url');
@@ -87,16 +88,28 @@ export class ActionConfirmationsService {
     return rowCount(rows) === 1 ? secret : undefined;
   }
 
-  /** Whether this secret is a live grant of this user, session and workspace. */
-  async hasGrant(input: { secret: string; userId: string; sessionId: string; organizationId?: string }) {
+  /**
+   * Uses the window: true if this secret is a live grant of this user, session and workspace. Each use keeps it open
+   * GRANT_TTL_MINUTES longer, up to GRANT_MAX_MINUTES after the password was given.
+   */
+  async useGrant(input: { secret: string; userId: string; sessionId: string; organizationId?: string }) {
     const rows = await this.dataSource.query(
-      `SELECT 1 FROM action_confirmations
+      `UPDATE action_confirmations
+          SET grant_expires_at = LEAST(now() + make_interval(mins => $5), used_at + make_interval(mins => $6))
         WHERE grant_hash = $1 AND user_id = $2 AND session_id = $3
           AND organization_id IS NOT DISTINCT FROM $4 AND grant_expires_at > now()
-        LIMIT 1`,
-      [sha256(input.secret), input.userId, input.sessionId, input.organizationId ?? null]
+          AND used_at + make_interval(mins => $6) > now()
+        RETURNING id`,
+      [
+        sha256(input.secret),
+        input.userId,
+        input.sessionId,
+        input.organizationId ?? null,
+        GRANT_TTL_MINUTES,
+        GRANT_MAX_MINUTES,
+      ]
     );
-    return rows.length === 1;
+    return rowCount(rows) === 1;
   }
 
   /**

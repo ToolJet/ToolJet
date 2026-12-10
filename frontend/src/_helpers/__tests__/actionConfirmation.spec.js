@@ -204,12 +204,36 @@ describe('installActionConfirmation', () => {
       expect(network.sent.filter((h) => h.get('tj-action-confirmation-grant'))).toHaveLength(1);
     });
 
-    it('[ACTCONF-011] stops using the window after 15 minutes', async () => {
+    it('[ACTCONF-011] stops using the window 15 minutes after the last action', async () => {
       window.history.pushState({}, '', '/acme/workspace-constants');
       await confirmOnce('http://tj.test/api/organization-constants');
       await jest.advanceTimersByTimeAsync(15 * 60 * 1000);
       expect((await sendWithoutDialog('http://tj.test/api/organization-constants')).dialog).toBe(true);
       expect(network.sent.filter((h) => h.get('tj-action-confirmation-grant'))).toHaveLength(0);
+    });
+
+    it('[ACTCONF-014] keeps the window open while the user keeps working', async () => {
+      window.history.pushState({}, '', '/acme/workspace-constants');
+      await confirmOnce('http://tj.test/api/organization-constants');
+      await jest.advanceTimersByTimeAsync(10 * 60 * 1000);
+      expect((await sendWithoutDialog('http://tj.test/api/organization-constants')).dialog).toBe(false);
+      // 20 minutes after the password, 10 after the last action.
+      await jest.advanceTimersByTimeAsync(10 * 60 * 1000);
+      expect((await sendWithoutDialog('http://tj.test/api/organization-constants')).dialog).toBe(false);
+    });
+
+    it('[ACTCONF-015] asks again two hours after the password, even while the user keeps working', async () => {
+      window.history.pushState({}, '', '/acme/workspace-constants');
+      await confirmOnce('http://tj.test/api/organization-constants');
+      for (let minutes = 10; minutes < 120; minutes += 10) {
+        await jest.advanceTimersByTimeAsync(10 * 60 * 1000);
+        expect([minutes, (await sendWithoutDialog('http://tj.test/api/organization-constants')).dialog]).toEqual([
+          minutes,
+          false,
+        ]);
+      }
+      await jest.advanceTimersByTimeAsync(10 * 60 * 1000);
+      expect((await sendWithoutDialog('http://tj.test/api/organization-constants')).dialog).toBe(true);
     });
   });
 });
