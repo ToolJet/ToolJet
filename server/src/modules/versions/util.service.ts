@@ -342,6 +342,13 @@ export class VersionUtilService implements IVersionUtilService {
         // Inherit sync state — the just-published row was synced, so the continuity
         // draft seeded from it should stay marked synced too.
         isSynced: sourceVersion?.isSynced ?? appVersion.isSynced ?? false,
+        // Same content as the saved version, so the same git commit. Without it the draft has no
+        // commit recorded, and opening the app after a pull keeps it at the old content.
+        hasUncommittedChanges: sourceVersion?.hasUncommittedChanges ?? false,
+        syncedCommitSha: sourceVersion?.syncedCommitSha ?? null,
+        syncedCommitMessage: sourceVersion?.syncedCommitMessage ?? null,
+        syncedAt: sourceVersion?.syncedAt ?? null,
+        gitTreeSha: sourceVersion?.gitTreeSha ?? null,
         isStub: false,
         workflowEnabled: (sourceVersion as any)?.workflowEnabled ?? (appVersion as any)?.workflowEnabled ?? false,
         appName: (sourceVersion as any)?.appName ?? (appVersion as any)?.appName ?? null,

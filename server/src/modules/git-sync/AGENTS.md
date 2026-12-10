@@ -139,7 +139,9 @@ logic is in `server/ee/git-sync/`.
   only, which git never stores) still clears the flag on the data sources it wrote. A workspace
   pull or a pull inside an app is blocked (409 `UNCOMMITTED_CHANGES`) while what it would overwrite
   has uncommitted changes. A saved version (tag) pull is not: it only adds the version, and skips
-  the HEAD update of any app, module or workflow draft that has them.
+  the HEAD update of any app, module or workflow draft that has them. The draft "Save version"
+  creates (`handleDefaultBranchPublish`) copies the saved version's commit, tree SHA and flag, so an
+  open after a later pull compares it like any other draft.
   The builder header's git status tag shows that version's `synced_commit_*`; the dashboard's shows
   the branch's `workspace_pull_commit_*`, and its "Uncommitted changes" state comes from
   `GET /workspace-branches/:id/uncommitted-status` (one answer per branch, same on every page) (`frontend/src/_ui/GitCommitStatusTag`).
