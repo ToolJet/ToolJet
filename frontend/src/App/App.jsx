@@ -503,7 +503,7 @@ class AppComponent extends React.Component {
                     <>
                       <Route
                         exact
-                        path="/:workspaceId/workflows"
+                        path="/:workspaceId/workflows/*"
                         element={<AppsDashboard key="workflow" appType="workflow" />}
                       />
                       {/* Dashboard tabs; the approval email links to /approvals. */}
