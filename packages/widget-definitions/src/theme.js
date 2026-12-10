@@ -101,6 +101,26 @@ export const withLegacyColors = (definition) => {
 };
 
 /**
+ * The definition with every colour of `defaults` it lacks, or has one side of, filled from them, in both shapes. Its own
+ * colours are kept, and so are colours only it has (On solid). So a theme stores no half or missing colour, and the
+ * editor never shows one.
+ * @param {object} definition  a theme definition in either shape
+ * @param {object} defaults  the default theme's definition
+ */
+export const withDefaultColors = (definition, defaults) => {
+  const def = toV2(definition);
+  const base = toV2(defaults).colors;
+  const colors = {};
+  new Set([...Object.keys(base), ...Object.keys(def.colors)]).forEach((group) => {
+    colors[group] = { ...def.colors[group] };
+    Object.entries(base[group] || {}).forEach(([token, pair]) => {
+      colors[group][token] = { ...pair, ...def.colors[group]?.[token] };
+    });
+  });
+  return withLegacyColors({ ...def, colors });
+};
+
+/**
  * Every colour as `{ group, token, cssVar, light, dark }`. The variable names are the ones saved widgets already
  * point at: `--cc-<old token>-<group>` (Strong stays `--cc-default-border`).
  */

@@ -96,6 +96,7 @@ export { MOVED_COMPONENT_KEYS } from './movedComponentKeys.js';
 export {
   toV2,
   withLegacyColors,
+  withDefaultColors,
   themeColorTokens,
   themeListError,
   resolveThemeWrite,

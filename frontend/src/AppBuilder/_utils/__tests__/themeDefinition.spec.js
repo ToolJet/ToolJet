@@ -7,6 +7,7 @@ import {
   resolveThemeWrite,
   themeListError,
   FONT_FAMILIES,
+  withDefaultColors,
   MAX_THEME_LIST_ITEMS,
   DEFAULT_BORDER_RADII,
   DEFAULT_SHADOWS,
@@ -413,5 +414,35 @@ describe('typography (font family)', () => {
     );
     expect(saved.typography.fontFamily).toBe('Stored Font');
     expect(saved.text.font).toBe('Stored Font');
+  });
+});
+
+// TH-15: a theme stores every colour; one it does not define (Secondary on an API-made theme) takes the default theme's.
+describe('withDefaultColors', () => {
+  const pair = (light, dark = light) => ({ light, dark });
+  const partial = { version: 2, colors: { brand: { primary: pair('#111111') }, text: { primary: pair('#222222') } } };
+
+  it('fills the colours a theme lacks from the defaults, in both shapes, keeping its own', () => {
+    const out = withDefaultColors(partial, baseTheme.definition);
+    const defaults = toV2(baseTheme.definition).colors;
+    expect(out.colors.brand.primary).toEqual(pair('#111111'));
+    expect(out.colors.brand.secondary).toEqual(defaults.brand.secondary);
+    expect(out.colors.surface).toEqual(defaults.surface);
+    expect(out.brand.colors.secondary).toEqual(defaults.brand.secondary);
+    expect(out.border.colors.default).toEqual(defaults.border.strong);
+  });
+
+  it('fills a missing side of a colour the theme half defines', () => {
+    const half = { version: 2, colors: { brand: { primary: pair('#111111'), secondary: { light: '#ff0000' } } } };
+    const out = withDefaultColors(half, baseTheme.definition);
+    expect(out.colors.brand.secondary).toEqual({
+      light: '#ff0000',
+      dark: toV2(baseTheme.definition).colors.brand.secondary.dark,
+    });
+  });
+
+  it('adds no colour the defaults do not have (On solid stays computed)', () => {
+    const out = withDefaultColors(partial, baseTheme.definition);
+    expect(out.colors.text.onSolid).toBeUndefined();
   });
 });
