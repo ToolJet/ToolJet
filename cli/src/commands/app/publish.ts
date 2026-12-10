@@ -4,7 +4,14 @@ import * as path from 'path';
 import { Project } from '../../lib/app/project';
 import { directIdentity, openSession } from '../../lib/app/session';
 import { resolveAppTarget } from '../../lib/app/instance';
-import { appLibrary, appLibraryLine, devBundleOwnerId, pullSnapshot, syncApp } from '../../lib/app/remote';
+import {
+  appLibrary,
+  appLibraryLine,
+  devBundleOwnerId,
+  homePageLine,
+  pullSnapshot,
+  syncApp,
+} from '../../lib/app/remote';
 import { checkSources } from '../../lib/app/check';
 import { targetFlags } from '../../lib/app/flags';
 import { codeSavedLine, sourceFlags } from '../../lib/app/source-flags';
@@ -85,12 +92,14 @@ export default class AppPublish extends Command {
       const { correlationId, name: libraryName } = library;
       if (changed) this.log(formatSuccess(appLibraryLine(library)));
       await new ApiClient(target.url, target.token, directIdentity(target)).uploadDev(correlationId, result.distDir);
-      await syncApp(
+      const sync = await syncApp(
         session,
         { ...app, version },
         { id: library.id, correlationId, name: libraryName, componentName: project.rootComponentName() },
         `dev:${await devBundleOwnerId(session, library.id)}`
       );
+      const home = homePageLine(sync, app.codePage.handle);
+      if (home) this.log(sync.madeHome ? formatSuccess(home) : formatWarning(home));
       // 2. ...and stores these files as its code, saying the build was made from them.
       const where = { appId: app.appId, versionId: snapshot.versionId };
       const owner = (flags.source as SourceOwner | undefined) ?? (await fetchStoredSource(session, where)).owner ?? 'platform';
