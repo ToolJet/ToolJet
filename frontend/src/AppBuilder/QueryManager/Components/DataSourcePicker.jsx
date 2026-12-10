@@ -48,6 +48,7 @@ function DataSourcePicker({ darkMode }) {
   const [resolvedLibrarySource, setResolvedLibrarySource] = useState(null);
   const [librarySourceError, setLibrarySourceError] = useState(null);
   const [creatingLibraryQuery, setCreatingLibraryQuery] = useState(false);
+  const [libraryCatalogEmpty, setLibraryCatalogEmpty] = useState(false);
   const [searchTerm, setSearchTerm] = useState();
   // Data-source folders start collapsed; a folder is shown expanded while searching so matches surface.
   const [expandedFolders, setExpandedFolders] = useState(new Set());
@@ -81,6 +82,7 @@ function DataSourcePicker({ darkMode }) {
       setLibraryOptions({});
       setResolvedLibrarySource(null);
       setLibrarySourceError(null);
+      setLibraryCatalogEmpty(false);
       setLibrarySource(source);
       return;
     }
@@ -200,38 +202,46 @@ function DataSourcePicker({ darkMode }) {
     return (
       <div className="library-consumer-picker tw-flex tw-flex-col tw-gap-3" data-cy="library-consumer-picker">
         {isGitSyncConfigured && <LibraryGitSyncWarning />}
-        <Library options={libraryOptions} optionsChanged={setLibraryOptions} darkMode={darkMode} />
+        <Library
+          options={libraryOptions}
+          optionsChanged={setLibraryOptions}
+          darkMode={darkMode}
+          onCatalogLoad={(queries) => setLibraryCatalogEmpty(queries.length === 0)}
+        />
         {librarySourceError && <div role="alert">{librarySourceError}</div>}
-        <div className="tw-flex tw-justify-end tw-gap-2">
-          <ButtonSolid variant="tertiary" disabled={creatingLibraryQuery} onClick={() => setLibrarySource(null)}>
-            Cancel
-          </ButtonSolid>
-          <ButtonSolid
-            disabled={
-              !resolvedLibrarySource ||
-              !libraryOptions.libraryQueryId ||
-              !libraryOptions.libraryQueryVersionId ||
-              creatingLibraryQuery
-            }
-            onClick={async () => {
-              setCreatingLibraryQuery(true);
-              try {
-                const source = await resolveLibrarySource();
-                await createDataQuery(source, false, libraryOptions);
-                setPreviewData(null);
-                setLibrarySource(null);
-              } catch (error) {
-                setResolvedLibrarySource(null);
-                setLibrarySourceError(error.message || 'Unable to create the Query Library query.');
-              } finally {
-                setCreatingLibraryQuery(false);
+        {/* An empty library has nothing to pick, so no actions under its empty state. */}
+        {!libraryCatalogEmpty && (
+          <div className="tw-flex tw-justify-end tw-gap-2">
+            <ButtonSolid variant="tertiary" disabled={creatingLibraryQuery} onClick={() => setLibrarySource(null)}>
+              Cancel
+            </ButtonSolid>
+            <ButtonSolid
+              disabled={
+                !resolvedLibrarySource ||
+                !libraryOptions.libraryQueryId ||
+                !libraryOptions.libraryQueryVersionId ||
+                creatingLibraryQuery
               }
-            }}
-            data-cy="create-library-consumer"
-          >
-            Create query
-          </ButtonSolid>
-        </div>
+              onClick={async () => {
+                setCreatingLibraryQuery(true);
+                try {
+                  const source = await resolveLibrarySource();
+                  await createDataQuery(source, false, libraryOptions);
+                  setPreviewData(null);
+                  setLibrarySource(null);
+                } catch (error) {
+                  setResolvedLibrarySource(null);
+                  setLibrarySourceError(error.message || 'Unable to create the Query Library query.');
+                } finally {
+                  setCreatingLibraryQuery(false);
+                }
+              }}
+              data-cy="create-library-consumer"
+            >
+              Create query
+            </ButtonSolid>
+          </div>
+        )}
       </div>
     );
   }
