@@ -638,6 +638,9 @@ export const AddEditPagePopup = forwardRef(
               </div>
             )}
             <HidePageOnNavigation
+              // One instance per page: its fx state and code editor are read once, so a reused instance carried one
+              // page's setting into the next page the panel edits.
+              key={page?.id}
               hidden={page?.hidden}
               disabled={['default', 'custom'].includes(type) ? page?.disabled : false}
               page={page}
