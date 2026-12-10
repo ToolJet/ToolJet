@@ -24,7 +24,7 @@ Don't add `tools/tj/bin` itself to `PATH`. That pins one checkout's copy, and in
 
 ```bash
 tj doctor                            # prerequisites, with a fix hint for each failure
-tj wt add feat/x --app               # worktree + submodules + deps + test & dev DBs + free ports
+tj wt add feat/x --app               # worktree + submodules + deps + test & dev DBs + free ports + own Redis DB
 cd "$(tj wt path feat/x)"
 tj start                             # server + frontend in the background, waits for health
 tj status && tj logs server -f
@@ -46,7 +46,7 @@ tj db migrate --test                 # migrate the test DB (NODE_ENV=test alone 
 
 ## State
 
-Per checkout, in `.tj/` (gitignored): `state.json` (ports, DB names, dependency hashes), `run/<svc>.json` (pid, port), `logs/`.
+Per checkout, in `.tj/` (gitignored): `state.json` (ports, DB names, Redis DB indexes, dependency hashes), `run/<svc>.json` (pid, port), `logs/`.
 
 - **Worktree layout:**
   - Worktrees live in `.worktrees/<slug>_<hash>`.
