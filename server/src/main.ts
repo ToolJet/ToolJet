@@ -133,17 +133,6 @@ async function bootstrap() {
     appLogger.log('Setting up security headers...');
     setSecurityHeaders(app, configService, appLogger);
     appLogger.log('✅ Security headers configured');
-    app.use((req, res, next) => {
-      if (req.path === `${urlPrefix.replace(/\/$/, '')}/mcp/consent`) {
-        res.setHeader('X-Frame-Options', 'DENY');
-        const csp = String(res.getHeader('Content-Security-Policy') || '');
-        res.setHeader(
-          'Content-Security-Policy',
-          `${csp.replace(/frame-ancestors[^;]*(;|$)/, '')}; frame-ancestors 'none'`
-        );
-      }
-      next();
-    });
 
     // Setup static assets
     appLogger.log('Setting up static assets...');

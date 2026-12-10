@@ -20,6 +20,7 @@ import { OpenTelemetryModule } from 'nestjs-otel';
 import { SentryModule } from '@sentry/nestjs/setup';
 import { RedisModule } from '@modules/redis/module';
 import { getMigrationMode } from '../../migration-helpers/migration-mode';
+import { parseAppEmbedOrigins, setComponentAssetFrameHeaders } from '@helpers/frame-protection';
 
 /**
  * Async mode serves while a data run can hold an ACCESS EXCLUSIVE table lock until it commits. A read on that
@@ -189,11 +190,16 @@ export class AppModuleLoader {
     }
 
     if (process.env.SERVE_CLIENT !== 'false' && process.env.NODE_ENV === 'production') {
+      const clientRoot = join(__dirname, '../../../../../', 'frontend/build');
+      const componentAssets = join(clientRoot, 'assets', 'custom-components');
+      const env = getEnvVars();
+      const origins = env.DISABLE_APP_EMBED === 'true' ? '' : env.APP_EMBED_ALLOWED_ORIGINS;
+      const trustedOrigins = [...new Set([...parseAppEmbedOrigins(origins).values()].flat())];
       staticModules.unshift(
         ServeStaticModule.forRoot({
           // Have to remove trailing slash of SUB_PATH.
           serveRoot: process.env.SUB_PATH === undefined ? '' : process.env.SUB_PATH.replace(/\/$/, ''),
-          rootPath: join(__dirname, '../../../../../', 'frontend/build'),
+          rootPath: clientRoot,
           serveStaticOptions: {
             setHeaders: (res, filePath) => {
               // Sandboxed shell iframe sends `Origin: null` — see
@@ -201,6 +207,7 @@ export class AppModuleLoader {
               if (filePath.includes(`${sep}custom-components${sep}`)) {
                 res.setHeader('Access-Control-Allow-Origin', 'null');
               }
+              setComponentAssetFrameHeaders(res, filePath, componentAssets, trustedOrigins);
             },
           },
         })
