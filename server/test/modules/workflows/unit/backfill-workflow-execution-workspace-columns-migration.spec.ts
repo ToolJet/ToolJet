@@ -1,8 +1,8 @@
 /**
  * @group workflows
  *
- * The backfill of workflow_executions' workspace columns is a cleanup migration: batches of ids, each its own short
- * transaction, after writes reopen. Inside a caller's transaction (here, and in a single-transaction run) it runs inline.
+ * The workspace-column backfill is a cleanup migration. Each batch of ids is one short transaction.
+ * Inside the transaction of a caller (this test, or a single-transaction run), it runs inline.
  */
 import {
   initTestApp,

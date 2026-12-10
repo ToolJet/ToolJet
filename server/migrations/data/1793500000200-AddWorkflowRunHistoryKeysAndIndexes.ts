@@ -5,15 +5,14 @@ const MIGRATION_NAME = 'AddWorkflowRunHistoryKeysAndIndexes1793500000200';
 type ForeignKey = { table: string; column: string; references: string; onDelete: 'CASCADE' | 'SET NULL' };
 
 /**
- * Finishes CreateWorkflowApprovalRequests1793500000000 and AddWorkflowRunHistoryColumns1793500000100: fills schedules'
- * app_id, then adds the foreign keys NOT VALID and the schedule name index. Runs in beforeCommit(): adding a key
- * locks both tables against writes (sign-in writes users, old pods write runs) until commit, so it goes last and does
- * no work that grows with workflow_executions. The cleanup ValidateWorkflowRunHistoryKeys1796897824386 validates the
- * keys and builds the run-history indexes after writes reopen, without blocking them.
- * Safe to run again: keys are skipped when the column already has one, the index uses IF NOT EXISTS.
+ * Completes CreateWorkflowApprovalRequests1793500000000 and AddWorkflowRunHistoryColumns1793500000100.
+ * Fills app_id on schedules, adds the foreign keys NOT VALID, and adds the schedule name index.
+ * Runs in beforeCommit(): a new key locks both tables against writes until commit, so this step is last and short.
+ * ValidateWorkflowRunHistoryKeys1796897824386 validates the keys and builds the indexes after writes open again.
+ * Safe to run again: it skips a column that has a key, and the index uses IF NOT EXISTS.
  */
 export class AddWorkflowRunHistoryKeysAndIndexes1793500000200 implements MigrationInterface {
-  /** Static, not exported: a migration file exports only its class. The cleanup validates these. */
+  /** Static: a migration file exports only its class. The cleanup validates these keys. */
   static readonly FOREIGN_KEYS: readonly ForeignKey[] = [
     { table: 'workflow_approval_requests', column: 'workflow_execution_id', references: 'workflow_executions', onDelete: 'CASCADE' },
     { table: 'workflow_approval_requests', column: 'execution_node_id', references: 'workflow_execution_nodes', onDelete: 'CASCADE' },
@@ -60,7 +59,7 @@ export class AddWorkflowRunHistoryKeysAndIndexes1793500000200 implements Migrati
         [table, column]
       );
       if (!exists) {
-        // NOT VALID: checks new rows only, so existing rows are not scanned while writes are locked.
+        // NOT VALID: Postgres checks only new rows, so it does not scan the table while writes are locked.
         await queryRunner.query(
           `ALTER TABLE ${table} ADD CONSTRAINT fk_${table}_${column} FOREIGN KEY (${column}) REFERENCES ${references} (id) ON DELETE ${onDelete} NOT VALID`
         );
@@ -68,7 +67,7 @@ export class AddWorkflowRunHistoryKeysAndIndexes1793500000200 implements Migrati
       progress();
     }
 
-    // Schedule names are unique per workflow, case and outer spaces ignored. workflow_schedules stays small.
+    // Schedule names are unique per workflow; case and outer spaces do not count. workflow_schedules is small.
     await queryRunner.query(`
       CREATE UNIQUE INDEX IF NOT EXISTS uq_workflow_schedules_app_name
       ON workflow_schedules (app_id, LOWER(BTRIM(name)))

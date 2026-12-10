@@ -10,7 +10,7 @@ async function countLeft(queryRunner: QueryRunner): Promise<number> {
   return parseInt(count, 10);
 }
 
-/** Next ids still to fill, in id order: one pass over the primary key in total, however many rows are left. */
+/** Returns the next ids to fill, in id order. The full run reads the primary key one time. */
 async function nextBatch(queryRunner: QueryRunner, afterId: string): Promise<string[]> {
   const rows: { id: string }[] = await queryRunner.query(
     `SELECT id FROM workflow_executions WHERE organization_id IS NULL AND id > $1 ORDER BY id LIMIT $2`,
@@ -20,16 +20,15 @@ async function nextBatch(queryRunner: QueryRunner, afterId: string): Promise<str
 }
 
 /**
- * Fills the columns AddWorkflowRunHistoryColumns1793500000100 adds, for runs created before them. A cleanup, not a
- * data migration: the run history reads a row with no organization_id through its app version
- * (workflow-execution.repository.ts), so nothing waits on it, and each batch is its own short transaction, so old
- * pods updating a running run never wait on a row lock held to the end of the data phase. Rows whose app version is
- * gone stay empty. Only rows with no organization_id are touched, so a rerun resumes where it stopped.
- * Earlier releases ran this as a data migration; where it ran, this does not run again.
+ * Fills the columns that AddWorkflowRunHistoryColumns1793500000100 adds, for runs created before them.
+ * This is a cleanup: the run history reads a run without organization_id through its app version.
+ * Each batch is one short transaction, so old pods do not wait on row locks.
+ * A run whose app version is deleted stays empty. A rerun continues with the rows that are still empty.
+ * Earlier releases ran this as a data migration. Where it ran, it does not run again.
  */
 export class BackfillWorkspaceColumnsOnWorkflowExecutions1793450000000 implements MigrationInterface {
   transaction = false;
-  // Adds only, so nothing waits: the first migration, which every database being upgraded has recorded.
+  // The first migration. Every database has it, so this cleanup is never held back.
   requires = 'MaybeCreateExtension1625814801415';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
@@ -40,7 +39,7 @@ export class BackfillWorkspaceColumnsOnWorkflowExecutions1793450000000 implement
     let done = 0;
     for (let ids = await nextBatch(queryRunner, lastId); ids.length; ids = await nextBatch(queryRunner, lastId)) {
       lastId = ids[ids.length - 1];
-      // Never SET updated_at: historical durations derive from it. Ids come from the table, so inlining them is safe.
+      // Never SET updated_at: run durations use it. The ids come from the table, so inline SQL is safe.
       await withShortLock(queryRunner, [
         `UPDATE workflow_executions e
          SET organization_id = a.organization_id,
@@ -63,6 +62,6 @@ export class BackfillWorkspaceColumnsOnWorkflowExecutions1793450000000 implement
   }
 
   public async down(): Promise<void> {
-    // Nothing to undo: the schema migration's down() drops the backfilled columns.
+    // Nothing to undo. The down() of the schema migration drops these columns.
   }
 }

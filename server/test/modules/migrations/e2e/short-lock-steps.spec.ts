@@ -167,7 +167,7 @@ describe('migration-helpers/with-short-lock', () => {
       await writer.startTransaction();
       await writer.query(`INSERT INTO widgets VALUES (1, 'open')`);
       try {
-        // CONCURRENTLY waits for the open write transaction to end before it finishes.
+        // CONCURRENTLY waits for the open write transaction to end.
         const build = createIndexConcurrently(runner, 'idx_widgets_name', 'ON widgets (name)');
         await waitFor(
           'the build to wait on the open transaction',
@@ -192,7 +192,7 @@ describe('migration-helpers/with-short-lock', () => {
 
     it('should rebuild an index a failed build left invalid', async () => {
       await db.query('CREATE INDEX idx_widgets_name ON widgets (name)');
-      // What an interrupted CONCURRENTLY build leaves behind.
+      // An interrupted CONCURRENTLY build leaves this state.
       await db.query(`UPDATE pg_index SET indisvalid = false WHERE indexrelid = 'idx_widgets_name'::regclass`);
 
       await createIndexConcurrently(runner, 'idx_widgets_name', 'ON widgets (name)');
