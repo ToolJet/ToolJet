@@ -432,6 +432,7 @@ export class EmailService implements IEmailService {
   async sendVersionReviewEmail(payload: SendVersionReviewEmailPayload) {
     const { to, name, actorName, reason, note, appName, appSlug, workspaceSlug, organizationId } = payload;
     const { reviewId, reviewTitle, versionName, branchName } = payload;
+    const requestNoun = payload.requestNoun ?? 'pull request';
     await this.init(organizationId);
     const host = await getHostForOrganization(organizationId, this.customDomainCacheService);
     const basePath = this.SUB_PATH ? this.SUB_PATH : '/';
@@ -463,7 +464,7 @@ export class EmailService implements IEmailService {
       ],
       // The merge happened in git, so no ToolJet user is named.
       merged_unapproved: [
-        `The pull request for ${versionName} of ${appName} was merged in git before it was approved`,
+        `The ${requestNoun} for ${versionName} of ${appName} was merged in git before it was approved`,
         'Open the review',
       ],
     }[reason];

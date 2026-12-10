@@ -98,6 +98,8 @@ export interface SendVersionReviewEmailPayload {
   versionName: string;
   /** The git branch the reviewed version is on; the link opens the app there. Absent off git. */
   branchName?: string | null;
+  /** What the git provider calls a pull request; GitLab says merge request. Absent means pull request. */
+  requestNoun?: 'pull request' | 'merge request';
 }
 
 export interface SendUserBannedEmailPayload {
