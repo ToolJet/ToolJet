@@ -206,8 +206,9 @@ function literalEnd(sql: string, start: number, quote: string, backslashEscapes:
 
 // Index just past the */ that closes the comment opening at `start`, or -1. Nested comments count.
 function blockCommentEnd(sql: string, start: number, nested: boolean): number {
-  let depth = 0;
-  for (let i = start; i < sql.length - 1; i++) {
+  // From past the opening /*, so the * of /*/ is not read as the start of its own closing */.
+  let depth = 1;
+  for (let i = start + 2; i < sql.length - 1; i++) {
     if (nested && sql.startsWith('/*', i)) {
       depth++;
       i++;
@@ -227,19 +228,9 @@ const DOUBLES_QUOTES =
   /\.replace(All)?\(\s*(["'`]'["'`]|\/'\/g)\s*,\s*["'`]''["'`]\s*\)|\.split\(\s*["`]'["`]\s*\)\s*\.join\(\s*["`]''["`]\s*\)/;
 // The same done with a backslash, for databases that read \' : x.replaceAll("'", "\\'").
 const BACKSLASHES_QUOTES = /\.replace(All)?\(\s*(["'`]'["'`]|\/'\/g)\s*,\s*["'`]\\\\'["'`]\s*\)/;
-// The expression builds SQL quotes in JavaScript: a string holding only quotes and commas, as in
-// "'" + x + "'" or ids.join("','"). replace() calls don't count: they change one string.
-const QUOTE_ONLY_JS_STRING = /(["`])[\s,]*'[\s,']*\1/;
-const buildsQuotes = (template: string) =>
-  QUOTE_ONLY_JS_STRING.test(
-    template
-      .replace(DOUBLES_QUOTES, '')
-      .replace(BACKSLASHES_QUOTES, '')
-      .replace(/\.replace(All)?\([^)]*\)/g, '')
-  );
-// Only quoted strings separated by commas, without backslashes.
+// Two or more quoted strings separated by commas, without backslashes: 'a','b'.
 const QUOTED = String.raw`\s*'(?:[^'\\]|'')*'\s*`;
-const QUOTED_LIST = new RegExp(`^${QUOTED}(?:,${QUOTED})*$`);
+const QUOTED_LIST = new RegExp(`^${QUOTED}(?:,${QUOTED})+$`);
 // The expression falls back to null: x || null, x ?? null, cond ? null : x, cond ? x : null.
 const NULL_FALLBACK = /(\|\||\?\?|\?|:)\s*null\b/;
 // Oracle q'[…]': the closing delimiter of each opening one; any other character closes itself.
@@ -288,6 +279,13 @@ export function bindSqlParams(
     return config.placeholder(index, options, value);
   };
 
+  // A driver that takes named parameters swaps :name, @name or $name for the parameter's text
+  // wherever it finds one, even inside a string. A value holding such a marker is bound instead.
+  const paramNames = existingParams.map(([name]) => name).filter(Boolean);
+  const holdsParamMarker = (text: string) =>
+    /[:@$]tj_param_\d/.test(text) ||
+    paramNames.some((name) => [':', '@', '$'].some((mark) => text.includes(mark + name)));
+
   const paste = (text: string) => {
     changed = true;
     return text;
@@ -313,7 +311,10 @@ export function bindSqlParams(
     if (value === null || value === undefined) return paste('NULL');
     // {{x || null}}, {{x === "" ? null : x}}: the expression falls back to NULL, so it holds a value,
     // never a piece of SQL.
-    if (typeof value === 'string') return paste(NULL_FALLBACK.test(template) ? valueLiteral(value) : value);
+    if (typeof value === 'string') {
+      if (!NULL_FALLBACK.test(template)) return paste(value);
+      return holdsParamMarker(value) ? bind(template) : paste(valueLiteral(value));
+    }
     if (typeof value === 'boolean' && !config.noBooleanLiteral) return paste(String(value));
     // JSON text is only a safe literal where "…" is a string.
     if (typeof value === 'object' && doubleQuotedStrings) return paste(JSON.stringify(value));
@@ -355,9 +356,13 @@ export function bindSqlParams(
     if (!pieces.some(isValue)) return out + quote + body + quote;
 
     if (pieces.length === 3 && pieces[0] === '' && pieces[2] === '') {
-      // '{{ids.join("','")}}': the expression closes and reopens the quotes to make a list.
+      // '{{list}}' holding a','b: the value closes and reopens the quotes to make a list, as apps
+      // built before values were escaped do (ids.join("','")). Only a clean list of quoted strings
+      // is written that way, so it can add items but never other SQL. Not when the expression
+      // escapes quotes itself: its value is one string.
       const value = valueOf(pieces[1]);
-      const list = quote === "'" && buildsQuotes(pieces[1]) && typeof value === 'string' && `'${value}'`;
+      const escapesItself = DOUBLES_QUOTES.test(pieces[1]) || BACKSLASHES_QUOTES.test(pieces[1]);
+      const list = quote === "'" && !escapesItself && typeof value === 'string' && `'${value}'`;
       if (list && QUOTED_LIST.test(list)) return out + paste(list);
       if (quotedText(pieces[1]) === undefined) return out + paste('NULL');
     }
@@ -366,9 +371,10 @@ export function bindSqlParams(
     // first character, and r'…' or b'…' strings have rules of their own.
     const endsInBackslash = pieces.some((piece, i) => i % 2 === 0 && /(^|[^\\])(\\\\)*\\$/.test(piece));
     const rawString = backslashQuote && /(^|[^\w$])(r|b|rb|br)$/i.test(out);
-    if (endsInBackslash || rawString) return out + quote + bound(body) + quote;
-
     const texts = pieces.map((piece, i) => (isValue(piece, i) ? (quotedText(piece) ?? 'null') : undefined));
+    const holdsMarker = texts.some((text) => text !== undefined && holdsParamMarker(text));
+    if (endsInBackslash || rawString || holdsMarker) return out + quote + bound(body) + quote;
+
     const write = (value: (text: string) => string, fixed: (text: string) => string = (text) => text) =>
       paste(
         quote + pieces.map((piece, i) => (texts[i] === undefined ? fixed(piece) : value(texts[i]))).join('') + quote

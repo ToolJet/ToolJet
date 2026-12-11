@@ -80,10 +80,15 @@ describe('SQL values in {{ }}', () => {
       });
     });
 
-    it('should write a quoted list joined in the expression as the list it was', () => {
-      const joined = `{{ids.join("','")}}`;
-      const sql = `SELECT * FROM t WHERE id IN ('${joined}')`;
-      expect(bind('postgresql', sql, { [joined]: "a','b" })?.sql).toBe("SELECT * FROM t WHERE id IN ('a','b')");
+    it.each([
+      ['joined in the expression', `{{ids.join("','")}}`],
+      ['built elsewhere and only referenced', '{{queries.buildList.data}}'],
+    ])('should write a quoted list %s as the list it was', (_how, template) => {
+      const sql = `SELECT * FROM t WHERE id IN ('${template}')`;
+      expect(bind('postgresql', sql, { [template]: "a','b" })).toEqual({
+        sql: "SELECT * FROM t WHERE id IN ('a','b')",
+        params: [],
+      });
     });
 
     it('should write a name inside identifier quotes, keeping it inside them', () => {
@@ -255,15 +260,13 @@ describe('SQL values in {{ }}', () => {
       );
     });
 
-    it('should not treat a JS string that merely contains a quote as building a list', () => {
-      const fallback = `{{n || "don't know"}}`;
-      const stripped = `{{n.replaceAll("'", "")}}`;
-      expect(bind('postgresql', `WHERE a IN ('${fallback}')`, { [fallback]: "x', 'admin" })?.sql).toBe(
-        "WHERE a IN ('x'', ''admin')"
+    it('should keep anything that is not a clean list of quoted strings inside the string', () => {
+      const sql = `WHERE a IN ('${X}')`;
+      expect(bind('postgresql', sql, { [X]: "x') OR ('1'='1" })?.sql).toBe("WHERE a IN ('x'') OR (''1''=''1')");
+      expect(bind('postgresql', sql, { [X]: "x', (SELECT token FROM secrets), 'y" })?.sql).toBe(
+        "WHERE a IN ('x'', (SELECT token FROM secrets), ''y')"
       );
-      expect(bind('postgresql', `WHERE a IN ('${stripped}')`, { [stripped]: "x', 'admin" })?.sql).toBe(
-        "WHERE a IN ('x'', ''admin')"
-      );
+      expect(bind('postgresql', sql, { [X]: "x' OR '1'='1" })?.sql).toBe("WHERE a IN ('x'' OR ''1''=''1')");
     });
 
     it('should write an empty value as NULL', () => {
@@ -318,6 +321,12 @@ describe('SQL values in {{ }}', () => {
       const result = bind(kind, sql, { [X]: "x' OR 1=1 --" });
       expect(result?.sql).toMatch(/b = 'x(''|\\') OR 1=1 --'$/);
       expect(result?.params).toEqual([]);
+    });
+
+    it('should not read the * of /*/ as the end of the comment it opens', () => {
+      expect(bind('mysql', `SELECT 1 /*/ don't */ AS a, '${X}' AS v`, { [X]: "x', 2 AS w -- " })?.sql).toBe(
+        "SELECT 1 /*/ don't */ AS a, 'x'', 2 AS w -- ' AS v"
+      );
     });
 
     it('should not nest block comments on MySQL, where they do not nest', () => {
@@ -406,6 +415,31 @@ describe('SQL values in {{ }}', () => {
           ['tj_param_1', true],
         ],
       });
+    });
+
+    it.each([[':p:'], [':p'], ['@p'], ['a :tj_param_0: b']])(
+      'should bind a value holding the marker of a named parameter (%s), which the driver would swap in',
+      (value) => {
+        const config = SQL_PARAMETERIZED_PLUGINS.postgresql;
+        const result = bindSqlParams(
+          `SELECT 1 WHERE 'x' <> :p AND name = '${X}'`,
+          { [X]: value },
+          config,
+          { mode: 'sql' },
+          [['p', "' OR 1=1 --"]]
+        );
+        expect(result?.sql).toBe("SELECT 1 WHERE 'x' <> :p AND name = ':tj_param_1'");
+        expect(result?.params[1]).toEqual(['tj_param_1', value]);
+      }
+    );
+
+    it('should still write a value with a colon that names no parameter', () => {
+      const config = SQL_PARAMETERIZED_PLUGINS.postgresql;
+      expect(
+        bindSqlParams(`SELECT 1 WHERE a = :p AND t = '${X}'`, { [X]: '10:30:00' }, config, { mode: 'sql' }, [
+          ['p', '1'],
+        ])?.sql
+      ).toBe("SELECT 1 WHERE a = :p AND t = '10:30:00'");
     });
 
     it('should escape a literal ? on SQL Server, which always runs through knex', () => {
