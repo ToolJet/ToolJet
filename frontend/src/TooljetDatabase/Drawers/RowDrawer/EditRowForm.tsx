@@ -29,7 +29,9 @@ export function EditRowForm({ row, onEdit, onClose }: EditRowFormProps) {
   };
   const draft = useRowDraft(tableColumns, 'edit', row);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  useReportUnsaved('editRow', draft.dirty);
+  // Once saved the draft is the row; the drawer stays mounted while it slides out.
+  const [isSaved, setIsSaved] = useState(false);
+  useReportUnsaved('editRow', draft.dirty && !isSaved);
 
   const submit = async () => {
     if (isSubmitting || draft.blocked || !draft.dirty) return;
@@ -50,6 +52,7 @@ export function EditRowForm({ row, onEdit, onClose }: EditRowFormProps) {
       toast.error(rowError ?? error?.message ?? 'Failed to edit the row');
       return;
     }
+    setIsSaved(true);
     toast.success('Row edited successfully');
     onEdit();
   };

@@ -2,6 +2,7 @@ import React from 'react';
 import { render, screen, userEvent, waitFor } from '@/test/test-utils';
 import { TooljetDatabaseProvider, type TooljetDatabaseContextValue } from '@/TooljetDatabase/TooljetDatabaseContext';
 import { tooljetDatabaseService } from '@/_services/tooljetDatabase.service';
+import { hasUnsavedChanges } from '@/TooljetDatabase/_stores/unsavedChanges';
 import { CreateRowForm } from '../CreateRowForm';
 import { EditRowForm } from '../EditRowForm';
 
@@ -85,6 +86,16 @@ describe('CreateRowForm', () => {
     expect(createRow).toHaveBeenCalledTimes(2);
   });
 
+  it('is no longer unsaved once the row is created, while the drawer slides out', async () => {
+    const onCreate = setup();
+    await userEvent.type(field('title'), 'Hello');
+    expect(hasUnsavedChanges('createRow')).toBe(true);
+    await userEvent.type(field('title'), '{Enter}');
+
+    await waitFor(() => expect(onCreate).toHaveBeenCalledWith(false));
+    await waitFor(() => expect(hasUnsavedChanges('createRow')).toBe(false));
+  });
+
   it('sends an explicit null for a column switched to Null', async () => {
     const onCreate = setup();
     await userEvent.click(document.querySelector('[data-cy="title-null-tab"]') as HTMLElement);
@@ -108,6 +119,17 @@ describe('CreateRowForm', () => {
 });
 
 describe('EditRowForm', () => {
+  it('is no longer unsaved once the edit is saved, while the drawer slides out', async () => {
+    const onEdit = jest.fn();
+    render(withPage(<EditRowForm row={{ id: 10, title: 'Hello', tag: 'a' }} onEdit={onEdit} onClose={jest.fn()} />));
+    await userEvent.type(field('title'), '!');
+    expect(hasUnsavedChanges('editRow')).toBe(true);
+    await userEvent.type(field('title'), '{Enter}');
+
+    await waitFor(() => expect(onEdit).toHaveBeenCalled());
+    await waitFor(() => expect(hasUnsavedChanges('editRow')).toBe(false));
+  });
+
   const row = { id: 10, title: 'Hello', tag: 'a' };
   const setup = () => {
     const onEdit = jest.fn();

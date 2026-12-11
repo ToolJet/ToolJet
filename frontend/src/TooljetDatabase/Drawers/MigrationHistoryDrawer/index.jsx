@@ -12,6 +12,7 @@ import { ROCKET_SCROLLBAR } from '@/components/ui/Rocket/scrollbar';
 import generateFile from '@/_lib/generate-file';
 import useMigrationModal from '../../MigrationConfirmModal/useMigrationModal';
 import { useTjdbStore, useTjdbActions } from '../../_stores/tjdbStore';
+import { runUnlessDirty } from '../../_stores/unsavedChanges';
 import { METADATA_KEY } from '../../metadata/useTableMetadata';
 import { useLicenseStore } from '@/_stores/licenseStore';
 import { isMultiEnvLicenseInvalid, getMultiEnvLicenseLockMessage } from '@/_helpers/multiEnvLicense';
@@ -260,7 +261,7 @@ const MigrationHistoryDrawer = ({
                   onSuccess: () => {
                     refetchMigrations();
                     queryClient.invalidateQueries({ queryKey: METADATA_KEY });
-                    switchEnvironment(allEnvironments[activeTab]);
+                    runUnlessDirty(() => switchEnvironment(allEnvironments[activeTab]));
                   },
                 })
               }
@@ -334,7 +335,8 @@ const PromotePreviewView = ({
       refetchMigrations();
       refetchTables?.();
       queryClient.invalidateQueries({ queryKey: METADATA_KEY });
-      switchEnvironment(environment);
+      // The switch drops the grid's add row and any open editor, so unsaved input is asked about first.
+      runUnlessDirty(() => switchEnvironment(environment));
       onBack();
     });
   };

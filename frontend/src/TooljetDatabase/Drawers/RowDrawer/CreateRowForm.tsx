@@ -27,8 +27,10 @@ export function CreateRowForm({ onCreate, onClose }: CreateRowFormProps) {
   const draft = useRowDraft(tableColumns, 'create');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [added, setAdded] = useState(0);
+  // Once the row is created and the drawer closes, the draft is saved; the drawer stays mounted while it slides out.
+  const [isCreated, setIsCreated] = useState(false);
   // "Any field changed", not "differs from the defaults": cleared when a fresh row starts.
-  useReportUnsaved('createRow', draft.dirty);
+  useReportUnsaved('createRow', draft.dirty && !isCreated);
 
   const submit = async (keepOpen: boolean) => {
     if (isSubmitting || draft.blocked) return;
@@ -47,6 +49,8 @@ export function CreateRowForm({ onCreate, onClose }: CreateRowFormProps) {
     if (keepOpen) {
       setAdded((count) => count + 1);
       draft.reset();
+    } else {
+      setIsCreated(true);
     }
     onCreate(keepOpen);
   };
