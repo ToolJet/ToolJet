@@ -10,18 +10,6 @@ describe(
 
     // --- helpers -------------------------------------------------------------
 
-    // Commit → push via the UI, then open + merge a GitHub PR via the REST API.
-    // Combines existing gitSyncCommands so each test reads as a short recipe.
-    const commitPushAndMerge = (branchName, message) => {
-      cy.gitSyncGoToDashboard();
-      cy.gitSyncSwitchBranch(branchName);
-      cy.gitSyncDashboardPush(message);
-      cy.gitHubWaitForCommitsAhead(branchName, "master");
-      cy.gitHubCreatePR(branchName, message, "master").then(() =>
-        cy.gitHubMergePR(Cypress.env("prNumber")),
-      );
-    };
-
     // Switch to master and pull — used after a PR merge so the local workspace
     // reflects the latest master state.
     const pullMaster = () => {
@@ -120,16 +108,27 @@ describe(
       const branchName = `test-mod-merge-${testId}`;
       const moduleName = `mod-merge-${testId}`;
 
+      const message = `test: add module ${moduleName}`;
+
       // 1) Create branch + module via API
       cy.gitSyncCreateBranchViaApi(branchName);
       cy.gitSyncGetBranchId(branchName).then((branchId) => {
-        cy.apiCreateModule(moduleName, branchId);
+        cy.apiCreateModule(moduleName, branchId).then((module) => {
+          // 2) A new module is pushed from its own editor (the workspace push on
+          //    the Data sources page only commits data sources).
+          cy.apiGetEditingVersionId(module.id, branchId).then((versionId) => {
+            cy.apiEditorPush(module.id, versionId, message, branchName, moduleName);
+          });
+        });
       });
 
-      // 2) Commit + push via UI, then merge via GitHub API
-      commitPushAndMerge(branchName, `test: add module ${moduleName}`);
+      // 3) Open + merge the PR on GitHub
+      cy.gitHubWaitForCommitsAhead(branchName, "master");
+      cy.gitHubCreatePR(branchName, message, "master").then(() =>
+        cy.gitHubMergePR(Cypress.env("prNumber")),
+      );
 
-      // 3) Pull master so the workspace sees the merged change
+      // 4) Pull master so the workspace sees the merged change
       pullMaster();
 
       // Sanity: master's branch in GitHub now has our commit at its tip.
@@ -159,12 +158,13 @@ describe(
       cy.gitSyncCreateBranchViaApi(branchName);
       cy.gitSyncGetBranchId(branchName).then((branchId) => {
         cy.apiCreateModule(originalName, branchId).then((module) => {
-          cy.apiRenameModule(module.id, renamedName);
+          cy.apiRenameModule(module.id, renamedName, branchId);
           cy.getAuthHeaders().then((headers) =>
             cy
               .request({
                 method: "GET",
-                url: `${Cypress.env("server_host")}/api/apps/${module.id}`,
+                // Names are stored per branch: read it on the branch it was renamed on.
+                url: `${Cypress.env("server_host")}/api/apps/${module.id}?branch_id=${branchId}`,
                 headers,
               })
               .then((res) => {
