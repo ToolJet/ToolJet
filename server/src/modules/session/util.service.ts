@@ -46,16 +46,21 @@ const MAX_MINUTES = 2 * 365 * 24 * 60; // longer than the cookie's 2-year ceilin
 const warnedEnvVars = new Set<string>();
 const uaChangeReportedSessions = new Set<string>();
 
-// Positive number of minutes, or undefined (with one warning per process) when unset/invalid.
+// Positive number of minutes, capped at two years. Undefined (with one warning per process) when unset/invalid.
 function parseMinutes(name: string, raw: unknown): number | undefined {
   if (raw === undefined || raw === null || raw === '') return undefined;
   const value = Number(raw);
   if (Number.isFinite(value) && value > 0 && value <= MAX_MINUTES) return value;
+  const tooLarge = value > MAX_MINUTES;
   if (!warnedEnvVars.has(name)) {
     warnedEnvVars.add(name);
-    console.warn(`${name} is not a positive number of minutes (at most 2 years); ignoring it and using the default.`);
+    console.warn(
+      tooLarge
+        ? `${name} is above the 2 year maximum; using 2 years.`
+        : `${name} is not a positive number of minutes; ignoring it and using the default.`
+    );
   }
-  return undefined;
+  return tooLarge ? MAX_MINUTES : undefined;
 }
 
 function uaFromDevice(device?: string): string | undefined {
