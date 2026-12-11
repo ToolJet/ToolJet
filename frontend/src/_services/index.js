@@ -14,6 +14,7 @@ export * from './dataSourceFolder.service';
 export * from './tooljet.service';
 export * from './comments.service';
 export * from './library-app.service';
+export * from './custom-template.service';
 export * from './instance_settings.service';
 export * from './white-labelling.service';
 export * from './plugins.service';
