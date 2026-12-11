@@ -5,6 +5,9 @@ import {
   enterJsonInputInStartNode,
   verifyPreviewOutputText,
   verifyTextInResponseOutputLimited,
+  createPostgresDataSource,
+  runWorkflowFromEditor,
+  cleanupDataSources,
 } from "Support/utils/workflows/workFlows";
 import { workflowsText } from "Texts/platform/workflows";
 
@@ -90,18 +93,22 @@ describe("Workflows - payloads and node preview", () => {
   });
 
 
-  it("A workflow can embed another workflow as a node and the graph builds", () => {
+  it("should run a child workflow with a data source query from a Run Workflow node and return its rows [ATC-01]", () => {
+    const dataSourceName = `cypress-${data.childWorkflowName}-manual-pgsql`;
+    createPostgresDataSource(dataSourceName);
+
     cy.apiCreateWorkflow(data.childWorkflowName);
     cy.openWorkflow();
 
     buildLinearWorkflow({
-      blockLabel: workflowsText.runjsNodeLabel,
-      nodeName: workflowsText.runjs,
-      inputField: workflowsText.runjsInputField,
-      query: workflowsText.runjsNodeCode,
-      responseReturn: workflowsText.responseNodeQuery,
+      blockLabel: dataSourceName,
+      nodeName: workflowsText.postgresqlNodeName,
+      inputField: workflowsText.pgsqlQueryInputField,
+      query: workflowsText.postgresNodeQuery,
+      responseReturn: workflowsText.postgresResponseNodeQuery,
+      clearBeforeTyping: true,
     });
-    cy.verifyTextInResponseOutput(workflowsText.responseNodeExpectedValueText);
+    verifyTextInResponseOutputLimited(workflowsText.postgresExpectedValue);
 
     cy.apiCreateWorkflow(data.parentWorkflowName);
     cy.openWorkflow();
@@ -127,8 +134,14 @@ describe("Workflows - payloads and node preview", () => {
       workflowsText.workflowResponseNodeQuery
     );
 
+    runWorkflowFromEditor().then((result) => {
+      expect(result.executionStatus).to.equal("completed");
+      expect(JSON.stringify(result.data)).to.include(workflowsText.postgresExpectedValue);
+    });
+
     // The parent references the child, so it has to go first.
     cy.apiDeleteWorkflow(data.parentWorkflowName);
     cy.apiDeleteWorkflow(data.childWorkflowName);
+    cleanupDataSources([dataSourceName]);
   });
 });

@@ -232,6 +232,59 @@ describe("Workflows - webhook endpoint (API)", () => {
     });
   });
 
+  it("should stop a queued webhook run and refuse a wrong token on the stop route [ATC-01]", () => {
+    buildPongWorkflow();
+    cy.apiSetWorkflowWebhookEnabled(true);
+    releaseWorkflow(data.workflowName);
+
+    cy.then(() =>
+      cy
+        .apiTriggerWorkflowWebhook({ token: data.token, async: true })
+        .then((res) => {
+          expect(res.status).to.be.oneOf([200, 201]);
+          data.executionId = res.body.workflow_execution_id;
+        })
+    );
+
+    cy.then(() =>
+      cy
+        .apiTerminateWorkflowWebhookExecution({
+          token: "not-the-token",
+          executionId: data.executionId,
+        })
+        .then((res) => {
+          expect(res.status).to.equal(401);
+          expect(res.body.message).to.equal(workflowsText.invalidTokenError);
+        })
+    );
+    cy.then(() =>
+      cy
+        .apiGetWorkflowExecution(data.executionId)
+        .its("status")
+        .should("not.equal", "terminated")
+    );
+
+    cy.then(() =>
+      cy
+        .apiTerminateWorkflowWebhookExecution({
+          token: data.token,
+          executionId: data.executionId,
+        })
+        .then((res) => {
+          expect(res.status).to.equal(200);
+          expect(res.body.success).to.equal(true);
+          // Without a worker the job is still queued; with one it may be running.
+          expect(res.body.previousState).to.be.oneOf(["waiting", "delayed", "active"]);
+        })
+    );
+    cy.then(() =>
+      cy
+        .apiGetWorkflowExecution(data.executionId)
+        .its("status")
+        .should("equal", "terminated")
+    );
+  });
+
   // BUG: triggering by workflow name always answers 404.
   it.skip("The webhook can be triggered by workflow name", () => {
     buildPongWorkflow();

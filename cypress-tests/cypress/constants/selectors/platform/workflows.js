@@ -50,6 +50,17 @@ export const workflowSelector = {
   canvasEdge: ".react-flow__edge",
   // Rows of the selected run in the logs panel; failed rows carry .log-red.
   workflowLogErrorRow: '[data-cy="options-column"] .log-red',
+  logsPanel: '[data-cy="logs-panel"]',
+  runLogRow: '[data-cy="Logs"]',
+  leftSidebarIcon: (option) => `[data-cy="icon-${option}"]`,
+  librarySearchInput: '.library-search-modal input[placeholder="Search libraries"]',
+  libraryResult: ".library-search-modal .library-content",
+  installedLibraryName: ".libraries-container .library-name",
+  jsDependencySection: ".libraries-container .language-section:contains('Javascript') .dependency-header",
+  libraryModalEditor: ".library-search-modal .codehinter-section",
+  // A step in the nodes column of the selected run, e.g. runjs1-node-name.
+  runNodeName: (nodeName) => `[data-cy="${nodeName}-node-name"]`,
+  runNodeTab: (tab) => `[data-cy="tab-${tab}"]`,
 
   // The shared card-menu popover body. Needed to assert an option is ABSENT —
   // appCardOptions(text) builds a per-option selector, which cannot express

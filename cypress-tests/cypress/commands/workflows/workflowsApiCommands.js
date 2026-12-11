@@ -624,6 +624,23 @@ Cypress.Commands.add(
   }
 );
 
+/**
+ * @tjType   workflowWebhookExecution.terminate
+ * @tjBlock  workflows
+ * @tjUsage  cy.apiTerminateWorkflowWebhookExecution({ token: data.token, executionId })
+ */
+Cypress.Commands.add(
+  "apiTerminateWorkflowWebhookExecution",
+  ({ idOrName = Cypress.env("workflowId"), token, executionId }) => {
+    return cy.request({
+      method: "DELETE",
+      url: `${Cypress.env("server_host")}/api/v2/webhooks/workflows/${encodeURIComponent(idOrName)}/execution/${executionId}/terminate`,
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      failOnStatusCode: false,
+    });
+  }
+);
+
 // `workflowId` in the schedule body is the APP VERSION id.
 /**
  * @tjType   workflowSchedule.create

@@ -1,6 +1,19 @@
 import { fake } from "Fixtures/fake";
 import { workflowsText } from "Texts/platform/workflows";
-import { cleanupWorkflows } from "Support/utils/workflows/workFlows";
+import {
+  cleanupWorkflows,
+  createRunjsQueries,
+  workflowDefinition,
+  wfStartNode,
+  wfQueryNode,
+  wfEdge,
+  releaseWorkflow,
+  findExecutionNode,
+} from "Support/utils/workflows/workFlows";
+import {
+  findConstantByName,
+  deleteConstantFromAllEnvironmentsByName,
+} from "Support/utils/platform/apiUtils/apiWSConstants";
 
 const data = {};
 
@@ -12,7 +25,24 @@ const invalidCron = {
   dayOfWeek: "*",
 };
 
-// Schedule CRUD only; CI has no worker, so firing is not asserted.
+const listExecutions = () =>
+  cy.getAuthHeaders().then((headers) =>
+    cy
+      .request({
+        url: `${Cypress.env("server_host")}/api/workflow_executions?appVersionId=${Cypress.env("editingVersionId")}&page=1&per_page=10`,
+        headers,
+      })
+      .its("body")
+  );
+
+const waitForScheduledRun = (attempts = 30) =>
+  listExecutions().then((body) => {
+    const runs = body.data;
+    if (runs.length > 0 || attempts <= 0) return runs;
+    cy.wait(5000);
+    return waitForScheduledRun(attempts - 1);
+  });
+
 describe("Workflows - schedules (API)", () => {
   beforeEach(() => {
     cy.apiLogin();
@@ -90,5 +120,53 @@ describe("Workflows - schedules (API)", () => {
     cy.apiCreateWorkflowSchedule({ type: "cron", details: invalidCron })
       .its("status")
       .should("be.within", 400, 499);
+  });
+
+  // Needs WORKER=true on the server and a licence with multiple environments.
+  it("should run a scheduled workflow in the schedule's environment [ATC-01]", () => {
+    const constantName = `wfsched${Date.now()}`;
+    cy.apiCreateWorkspaceConstant(constantName, "dev-value", ["Global"], [
+      "development",
+      "staging",
+      "production",
+    ]);
+    findConstantByName(constantName).then((constant) =>
+      cy.apiUpdateWsConstant(constant.id, "production-value", "production")
+    );
+
+    createRunjsQueries({ tick: `return constants.${constantName}` }).then((ids) => {
+      cy.apiSaveWorkflowDefinition(
+        workflowDefinition({
+          nodes: [wfStartNode(), wfQueryNode("tick-node", ids.tick)],
+          edges: [wfEdge("start", "tick-node")],
+          queryIds: [ids.tick],
+        })
+      );
+    });
+    releaseWorkflow(data.workflowName);
+
+    cy.apiGetEnvironments().then((environments) => {
+      data.productionEnvId = environments.find((env) => env.name === "production").id;
+      cy.apiCreateWorkflowSchedule({
+        type: "cron",
+        details: { minute: "*", hours: "*", dayOfMonth: "*", month: "*", dayOfWeek: "*" },
+        environmentId: data.productionEnvId,
+      }).then((res) => {
+        expect(res.status).to.equal(201);
+        expect(res.body.environmentId).to.equal(data.productionEnvId);
+        data.scheduleId = res.body.id;
+        cy.apiActivateWorkflowSchedule(data.scheduleId, true);
+      });
+    });
+
+    waitForScheduledRun().then((runs) => {
+      expect(runs, "scheduled runs").to.have.length.greaterThan(0);
+      cy.apiGetWorkflowExecutionNodes(runs[0].id).then((nodes) => {
+        const step = findExecutionNode(nodes, "tick") || findExecutionNode(nodes, "tick-node");
+        expect(step.result.data).to.equal("production-value");
+      });
+    });
+    cy.then(() => cy.apiDeleteWorkflowSchedule(data.scheduleId));
+    deleteConstantFromAllEnvironmentsByName(constantName);
   });
 });
