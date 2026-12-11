@@ -16,7 +16,7 @@ shared import pipeline (`import-export-resources`), then has its tables seeded f
 | File | Role |
 |---|---|
 | `controller.ts` | `GET /library_apps` (manifests + category titles), `POST /library_apps` (create from template), `:identifier/default-name` (next free app name), sample and onboarding apps, `:identifier/plugins` |
-| `service.ts` | `perform` → `importTemplate` → `processCsvFile`; theme and table-id preparation before import |
+| `service.ts` | `perform` loads a built-in definition and calls `performFromDefinition` (git-sync lock, theme, plugins) → `importTemplate` → `processCsvFile`; theme and table-id preparation before import |
 | `server/templates/index.ts` | Reads every `manifest.json` at startup, sorted by name |
 | `server/templates/<id>/` | `manifest.json` (`id` = folder name), `definition.json`, `data/<table>/data.csv` |
 | `server/scripts/compress-templates.js` | Docker builds minify and Brotli-compress definitions to `.json.br`; `readTemplateJson` prefers them |
@@ -53,8 +53,12 @@ shared import pipeline (`import-export-resources`), then has its tables seeded f
   `sources`, and on invalid manifests (missing fields, unknown category, name over 90 characters, no preview).
 - Manifest `sources` is generated from the data sources the queries use; do not edit it by hand.
 
+- `performFromDefinition` takes any loaded definition; `custom-templates` calls it with one from the database and no `identifier`,
+  so no sample rows are seeded (CSV seeding needs an `identifier`). `nextFreeAppName` and `findDependentPluginsInDefinition` are shared the same way.
+
 ## Related modules
 
+- `custom-templates` — database-backed templates saved from apps; reuses `performFromDefinition`.
 - `import-export-resources`, `apps` (`AppImportExportService`) — the import pipeline templates go through.
 - `tooljet-db` — table creation (`TooljetDbImportExportService`) and CSV loading (`TooljetDbUtilService.bulkUploadCsv`).
 - `licensing` — `CUSTOM_THEMES` decides how template themes are applied.
