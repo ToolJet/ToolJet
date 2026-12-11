@@ -5,7 +5,7 @@ import { BaseInput } from './BaseComponents/BaseInput';
 import { useInput } from './BaseComponents/hooks/useInput';
 
 export const PasswordInput = (props) => {
-  const inputLogic = useInput(props);
+  const inputLogic = useInput({ ...props, supportsReadOnly: true });
   // Owned here, not by useInput: no other input widget reveals its value, and the
   // hook never read this. Distinct from `styles.iconVisibility`, the left-icon gate.
   const [isRevealed, setIsRevealed] = useState(false);
