@@ -36,6 +36,15 @@ jest.mock('@/_services/workspace_branches.service', () => ({
 
 // eslint-disable-next-line import/first
 import VersionDropdownItem from '@/AppBuilder/Header/VersionManager/VersionDropdownItem';
+// eslint-disable-next-line import/first
+import { VersionLifecycleProvider } from '@/AppBuilder/Header/VersionManager/VersionLifecycleContext';
+
+const lifecycle = {
+  releasedVersionId: null,
+  versions: [],
+  resourceType: 'front-end',
+  capabilities: { readOnly: false, multiEnvironment: true, git: { enabled: false, defaultBranch: 'main' } },
+};
 
 // Where the workspace needs reviewers, a draft is saved as a version only once its review is approved. The row's Save
 // version button asks the server's save gate when the menu opens, instead of refusing after the modal is filled in.
@@ -43,15 +52,17 @@ describe('the version menu Save version button', () => {
   const env = { id: 'env-dev', priority: 1, name: 'development' };
   const renderDraft = (onCreateVersion = jest.fn()) => {
     render(
-      <VersionDropdownItem
-        version={{ id: 'v-1', name: 'v1', status: 'DRAFT', currentEnvironmentId: 'env-dev' }}
-        isSelected
-        currentEnvironment={env}
-        environments={[env]}
-        onSelect={jest.fn()}
-        onCreateVersion={onCreateVersion}
-        appId="app-1"
-      />
+      <VersionLifecycleProvider value={lifecycle}>
+        <VersionDropdownItem
+          version={{ id: 'v-1', name: 'v1', status: 'DRAFT', currentEnvironmentId: 'env-dev' }}
+          isSelected
+          currentEnvironment={env}
+          environments={[env]}
+          onSelect={jest.fn()}
+          onCreateVersion={onCreateVersion}
+          appId="app-1"
+        />
+      </VersionLifecycleProvider>
     );
     return onCreateVersion;
   };
