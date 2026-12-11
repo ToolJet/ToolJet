@@ -3,7 +3,6 @@ import { toast } from 'react-hot-toast';
 import { authenticationService, aiOnboardingService, libraryAppService } from '@/_services';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { websitePromptApp } from '../websitePrompt';
-import { setActiveBranch } from '@/_helpers/active-branch';
 
 // handleAiOnboarding is what turns the website cookies into a deploy, a create, or the denied modal.
 // The instance is built directly: its collaborators are stubbed so each test sees one decision.
@@ -18,17 +17,20 @@ const build = ({ aiCookies, canCreate = true, appType = 'front-end', realDeploy 
   return page;
 };
 
+// Layout loads the branches store after HomePage mounts, so onboarding loads it itself and waits.
+const stubBranchesInitialize = (initialize) => {
+  const { actions } = useWorkspaceBranchesStore.getState();
+  useWorkspaceBranchesStore.setState({ actions: { ...actions, initialize } });
+};
+
 describe('HomePage.handleAiOnboarding', () => {
   beforeEach(() => {
+    stubBranchesInitialize(jest.fn().mockResolvedValue(undefined));
     jest.spyOn(libraryAppService, 'defaultAppName').mockResolvedValue({ name: 'Expense reimbursement' });
     jest.spyOn(aiOnboardingService, 'deleteAiCookies').mockResolvedValue({});
   });
 
-  afterEach(() => {
-    jest.restoreAllMocks();
-    setActiveBranch(null);
-    window.history.replaceState(null, '', '/');
-  });
+  afterEach(() => jest.restoreAllMocks());
 
   it('deploys the template under the default name when the user can create apps', async () => {
     const page = build({ aiCookies: { tj_template_id: 'expense-reimbursement' } });
@@ -77,8 +79,9 @@ describe('HomePage.handleAiOnboarding', () => {
     expect(page.deployApp).not.toHaveBeenCalled();
   });
 
-  it('waits for the Git Sync branch to resolve before it deploys the template', async () => {
-    window.history.replaceState(null, '', '/ws-1?branch=b1');
+  it('loads the branches before it deploys the template, so the deploy carries the branch', async () => {
+    let finishLoading;
+    stubBranchesInitialize(jest.fn(() => new Promise((resolve) => (finishLoading = resolve))));
     const page = build({ aiCookies: { tj_template_id: 'expense-reimbursement' } });
     page.handleAiOnboarding();
     await new Promise(process.nextTick);
@@ -86,25 +89,24 @@ describe('HomePage.handleAiOnboarding', () => {
     expect(libraryAppService.defaultAppName).not.toHaveBeenCalled();
     expect(page.deployApp).not.toHaveBeenCalled();
 
-    // the branches store resolves the URL branch: it caches the id, then sets the store
-    const branch = { id: 'b1-id', name: 'b1' };
-    setActiveBranch(branch);
-    useWorkspaceBranchesStore.setState({ activeBranchId: branch.id, currentBranch: branch });
+    useWorkspaceBranchesStore.setState({ activeBranchId: 'b1-id', currentBranch: { id: 'b1-id', name: 'b1' } });
+    finishLoading();
     await new Promise(process.nextTick);
 
     expect(libraryAppService.defaultAppName).toHaveBeenCalledWith('expense-reimbursement', 'b1-id');
     expect(page.deployApp).toHaveBeenCalledTimes(1);
   });
 
-  it('waits for the Git Sync branch to resolve before it creates the app from the prompt', async () => {
-    window.history.replaceState(null, '', '/ws-1?branch=b1');
+  it('loads the branches before it creates the app from the prompt', async () => {
+    let finishLoading;
+    stubBranchesInitialize(jest.fn(() => new Promise((resolve) => (finishLoading = resolve))));
     const page = build({ aiCookies: { tj_ai_prompt: 'a%20crm' } });
     page.handleAiOnboarding();
     await new Promise((resolve) => setTimeout(resolve, 50));
 
     expect(page.createApp).not.toHaveBeenCalled();
 
-    setActiveBranch({ id: 'b1-id', name: 'b1' });
+    finishLoading();
     await new Promise((resolve) => setTimeout(resolve, 50));
 
     expect(page.createApp).toHaveBeenCalledTimes(1);
