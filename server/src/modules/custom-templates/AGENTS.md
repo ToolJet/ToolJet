@@ -1,0 +1,49 @@
+# custom-templates module
+
+Lets users save an app version as a **Custom template**: a stored copy of its export bundle that shows in the template
+gallery next to the built-in templates and creates apps from the copy (`/api/custom_templates`). Built-in templates
+stay in `templates/` (see `../templates/AGENTS.md`); this module owns only the database-backed ones.
+
+## Domain terms
+
+- **Custom template** — a row in `custom_templates` (metadata) plus one in `custom_template_definitions` (the bundle).
+- **Scope** (`visibility`) — `workspace` (one workspace) or `instance` (every workspace; super admin only, off on Cloud).
+- **Build mode** — `metadata.buildMode`, `visual` or `code`, copied from the source app; drives the gallery tag.
+
+## Key files
+
+| File | Role |
+|---|---|
+| `controller.ts` | list, save, update, delete, `:id/apps` (create app), `:id/default-name`, `:id/plugins` |
+| `service.ts` | permissions, export, save/update in one transaction, definition loading, Cloud gate |
+| `template-metadata.ts` | pure: gallery metadata from a bundle, secret-looking-value warnings, handle slug |
+| `ability/` | coarse gate only (builders and up); per-template rules live in the service |
+| `module.ts` | binds the edition's `ImportExportResourcesService` / `TemplatesService` to the CE classes (see below) |
+
+## Edition split
+
+- All logic is CE; there is no `server/ee/custom-templates/`. `module.ts` does not use `getProviders` for its own
+  files, because an EE run would look for a file that does not exist.
+- The service injects the CE `ImportExportResourcesService` and `TemplatesService`. In EE those are different classes,
+  so `bindEditionClass` aliases the CE token to the edition class (and does nothing in CE, where they are the same).
+
+## Invariants & gotchas
+
+- The template is a copy. Updating it replaces the bundle and metadata (no history); apps already created are untouched.
+  `id`, `handle` and `visibility` never change on update.
+- Rows are never edited in place otherwise. `tooljet_version` is stored with the bundle and put back before import, so
+  the importer upgrades old bundles like built-in ones; a bundle from a newer version is refused on save and on create.
+- Only table structure is stored (`include_tjdb_schema`), never rows. Credentials are never exported.
+- Manage rules: creator for workspace templates, workspace admin for any in their workspace, super admin for instance
+  templates (`canManage`). Saving needs edit access to the source app; `created_by` null means admins only.
+- Cloud (`getTooljetEdition() === 'cloud'`): instance templates cannot be saved, listed or used.
+- Export runs with `'file'` so a Code mode app's source travels with the template.
+- Create-app goes through `TemplatesService.performFromDefinition` (git-sync lock, theme, plugins, import). It seeds
+  sample rows only for built-in templates (it needs an `identifier`).
+- Tests: the harness rolls back every test, so each test must create its own rows.
+
+## Related modules
+
+- `templates` — the shared create flow and the built-in templates.
+- `import-export-resources`, `apps` — the export/import pipeline.
+- `tooljet-db` — `InternalTableRepository.findTables` for the tables an app uses.
