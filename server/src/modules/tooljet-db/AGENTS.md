@@ -72,7 +72,7 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   in the URL path (doesn't exist here), 400 in an embedded querystring reference (malformed request).
 - **Five independent resolution seams**, each wireable to `environmentId` — a miss silently resolves
   to development in the standard path. When `TOOLJET_DB_PROXY_LEGACY_COMPAT=true`, the HTTP proxy
-  admits signed-in workspace members and uses the workspace default for omitted `environment_id`
+  admits signed-in workspace members (and the table list, limits and single-table schema reads) and uses the workspace default for omitted `environment_id`
   when multi-environment is licensed. Unlicensed workspaces resolve to development.
 
   | Seam | Where | Reached by |

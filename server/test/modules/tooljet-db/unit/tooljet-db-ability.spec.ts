@@ -111,6 +111,23 @@ describe('ToolJet-DB FeatureAbilityFactory', () => {
       }
     );
 
+    it.each([
+      { flag: 'true', hasSession: true, allowed: true },
+      { flag: 'true', hasSession: false, allowed: false },
+      { flag: undefined, hasSession: true, allowed: false },
+    ])(
+      'sets VIEW_TABLES and VIEW_TABLE to $allowed for an end-user with flag "$flag" and session $hasSession',
+      async ({ flag, hasSession, allowed }) => {
+        if (flag) process.env.TOOLJET_DB_PROXY_LEGACY_COMPAT = flag;
+        const ability = await buildAbility({ role: { isEndUser: true }, hasSession });
+
+        expect(ability.can(FEATURE_KEY.VIEW_TABLES, InternalTable)).toBe(allowed);
+        expect(ability.can(FEATURE_KEY.VIEW_TABLE, InternalTable)).toBe(allowed);
+        expect(ability.can(FEATURE_KEY.TABLE_MIGRATIONS, InternalTable)).toBe(false);
+        expect(ability.can(FEATURE_KEY.TABLE_DEPENDENTS, InternalTable)).toBe(false);
+      }
+    );
+
     it('denies a logged-in end-user with NO data query (the bypass)', async () => {
       const ability = await buildAbility({ role: { isEndUser: true }, organizationId: ORG_A });
       expect(ability.can(FEATURE_KEY.PROXY_POSTGREST, InternalTable)).toBe(false);
