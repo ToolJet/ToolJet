@@ -17,6 +17,7 @@ import generateFile from '@/_lib/generate-file';
 import { useCallback } from 'react';
 import moment from 'moment';
 import { normalizeEventAction } from '@/AppBuilder/RightSideBar/Inspector/ActionTypes';
+import { sanitizeUrl } from '@/_helpers/sanitizeUrl';
 
 // To unsubscribe from the changes when no longer needed
 // unsubscribe();
@@ -726,7 +727,10 @@ export const createEventsSlice = (set, get) => ({
               const resolvedValue = getResolvedValue(event.url, customVariables, moduleId);
               // const url = resolveReferences(event.url, undefined, customVariables);
               if (strictMode.strictUrlAllowed && !strictMode.strictUrlAllowed(resolvedValue)) return Promise.resolve();
-              window.open(resolvedValue, event?.windowTarget === 'currentTab' ? '_self' : '_blank');
+              // Block javascript:/data: — the strictUrlAllowed guard above only runs for Code-mode apps.
+              const safeUrl = sanitizeUrl(resolvedValue);
+              if (!safeUrl) return Promise.resolve();
+              window.open(safeUrl, event?.windowTarget === 'currentTab' ? '_self' : '_blank');
               return Promise.resolve();
             }
             case 'go-to-app': {
