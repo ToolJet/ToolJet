@@ -6,7 +6,7 @@ import { AppVersion } from '@entities/app_version.entity';
 import { CustomTemplate, CUSTOM_TEMPLATE_VISIBILITY } from '@entities/custom_template.entity';
 import { CustomTemplateDefinition } from '@entities/custom_template_definition.entity';
 import { dbTransactionWrap } from '@helpers/database.helper';
-import { isSuperAdmin, isVersionGreaterThan } from '@helpers/utils.helper';
+import { getTooljetEdition, isSuperAdmin, isVersionGreaterThan } from '@helpers/utils.helper';
 import { MODULES } from '@modules/app/constants/modules';
 import { AbilityService } from '@modules/ability/interfaces/IService';
 import { ImportExportResourcesService } from '@modules/import-export-resources/service';
@@ -44,7 +44,8 @@ export class CustomTemplatesService {
         .where(
           '(template.visibility = :instance OR (template.visibility = :workspace AND template.organizationId = :organizationId))',
           {
-            instance: CUSTOM_TEMPLATE_VISIBILITY.INSTANCE,
+            // Cloud hosts many customers on one instance, so nothing is shared across workspaces there
+            instance: this.isInstanceScopeEnabled() ? CUSTOM_TEMPLATE_VISIBILITY.INSTANCE : null,
             workspace: CUSTOM_TEMPLATE_VISIBILITY.WORKSPACE,
             organizationId: user.organizationId,
           }
@@ -58,8 +59,9 @@ export class CustomTemplatesService {
 
   async create(user: User, dto: CreateCustomTemplateDto): Promise<{ template: CustomTemplateRow; warnings: string[] }> {
     const roles = await this.getRoles(user);
-    if (dto.visibility === CUSTOM_TEMPLATE_VISIBILITY.INSTANCE && !roles.superAdmin) {
-      throw new ForbiddenException('Only a super admin can create an instance template');
+    if (dto.visibility === CUSTOM_TEMPLATE_VISIBILITY.INSTANCE) {
+      if (!this.isInstanceScopeEnabled()) throw new ForbiddenException('Instance templates are not available on Cloud');
+      if (!roles.superAdmin) throw new ForbiddenException('Only a super admin can create an instance template');
     }
 
     const { bundle, tooljetVersion, buildMode } = await this.exportBundle(
@@ -171,19 +173,29 @@ export class CustomTemplatesService {
     );
     const visible =
       template &&
-      (template.visibility === CUSTOM_TEMPLATE_VISIBILITY.INSTANCE || template.organizationId === user.organizationId);
+      (template.visibility === CUSTOM_TEMPLATE_VISIBILITY.INSTANCE
+        ? this.isInstanceScopeEnabled()
+        : template.organizationId === user.organizationId);
     if (!visible) throw new NotFoundException('Template not found');
     return template;
   }
 
   private async loadDefinition(user: User, id: string): Promise<Record<string, unknown>> {
     const template = await this.getVisible(user, id);
+    // Same rule as file import: this server cannot read a bundle saved on a newer version
+    if (isVersionGreaterThan(template.tooljetVersion, globalThis.TOOLJET_VERSION)) {
+      throw new BadRequestException('Template was saved on a newer ToolJet version');
+    }
     const row = await dbTransactionWrap((manager: EntityManager) =>
       manager.findOne(CustomTemplateDefinition, { where: { templateId: template.id } })
     );
     if (!row) throw new NotFoundException('Template not found');
     // Stored bundles keep the version they were saved at; the importer upgrades them as it does for built-in templates
     return { ...row.definition, tooljet_version: template.tooljetVersion };
+  }
+
+  private isInstanceScopeEnabled(): boolean {
+    return getTooljetEdition() !== 'cloud';
   }
 
   private async getRoles(user: User): Promise<Roles> {
