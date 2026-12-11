@@ -2,6 +2,7 @@ import { fake } from "Fixtures/fake";
 import { licenseSelectors } from "Selectors/platform/license";
 import { cloudSubscriptionSelectors } from "Selectors/platform/cloudSubscription";
 import { cloudSubscriptionText } from "Texts/platform/cloudSubscription";
+import { createUserViaAPI } from "Support/utils/license";
 import { openSubscriptionPage, stubCurrentSubscription, verifyLimit } from "Support/utils/platform/cloudSubscription";
 
 describe("Cloud Subscription — Subscription Limits", { retries: 0 }, () => {
@@ -59,5 +60,10 @@ describe("Cloud Subscription — Subscription Limits", { retries: 0 }, () => {
     [limitLabels.totalUsers, limitLabels.builders, limitLabels.endUsers, limitLabels.apps, limitLabels.tables].forEach(
       (label) => verifyLimit(label, cloudSubscriptionText.unlimited)
     );
+
+    // Free caps builders at 2 (the admin plus one); Team must accept more.
+    ["one", "two"].forEach((suffix) => {
+      createUserViaAPI(`team-builder-${suffix}-${Date.now()}@tooljet.test`, "builder").its("status").should("equal", 201);
+    });
   });
 });

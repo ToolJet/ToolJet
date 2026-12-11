@@ -86,6 +86,18 @@ describe("Cloud Licensing — Trial Banners", { retries: 0 }, () => {
     navBarLicenseButton(cloudLicenseText.navBar.trialEndsToday).should("be.visible");
   });
 
+  it("should show no trial countdown or Start trial on a Team workspace", () => {
+    cy.apiSetCloudPlan("team", { workspaceId: signup.workspaceId });
+    cy.apiGetLicenseAccess(signup.workspaceId).then((access) => {
+      expect(JSON.stringify(access)).to.include("team");
+    });
+    cy.visit(`/${signup.workspaceSlug}`);
+
+    cy.get(cloudLicenseSelectors.navBarActions)
+      .should("not.contain.text", "days left")
+      .and("not.contain.text", cloudLicenseText.navBar.startTrial);
+  });
+
   it("should show Upgrade and mark Free as current once the trial has ended", () => {
     cy.apiSetCloudPlan("trial", {
       workspaceId: signup.workspaceId,

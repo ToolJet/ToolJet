@@ -1,3 +1,4 @@
+import { fake } from "Fixtures/fake";
 import { loginToWorkspace } from "Support/utils/platform/ai";
 import {
   appNamesOf,
@@ -68,6 +69,23 @@ describe("Cloud workspace licence scoping: app export, clone, import and folders
       it(`WSL-13 reads the app list in this workspace only (${plan})`, () => {
         listApps(workspaceId).then((body) => {
           expect(appNamesOf(body)).to.include(app.name);
+        });
+      });
+
+      it(`WSL-15 runs export, clone, folder and app list as a builder (${plan})`, () => {
+        const builderEmail = `wsl-builder-${Date.now()}@tooljet.test`;
+        cy.apiFullUserOnboarding(fake.firstName, builderEmail, "builder", "password");
+        cy.clearCookies();
+        cy.apiLogin(builderEmail, "password", workspaceId);
+
+        exportApp(workspaceId, app.id).then((res) => expectStatus(res, "builder export", [201]));
+        const cloneName = uniqueName("wsl-builder-clone");
+        cloneApp(workspaceId, app.id, cloneName).then((res) => expectStatus(res, "builder clone", [201]));
+        wsRequest(workspaceId, "POST", "/folders", { body: { name: uniqueName("wsl-builder-folder"), type: "front-end" } }).then(
+          (res) => expectStatus(res, "builder folder", [201])
+        );
+        listApps(workspaceId).then((body) => {
+          expect(appNamesOf(body)).to.include.members([app.name, cloneName]);
         });
       });
     });

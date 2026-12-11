@@ -177,6 +177,21 @@ describe("Cloud White Labelling — Workspace Settings", { retries: 0 }, () => {
       );
       formInputs.forEach((input) => cy.get(input).should("be.disabled"));
       cy.get(whiteLabelSelectors.saveButton).should("be.disabled");
+
+      cy.getAuthHeaders().then((headers) => {
+        cy.request({
+          method: "PUT",
+          url: `${Cypress.env("server_host")}/api/white-labelling/${workspaceId}`,
+          headers,
+          body: whiteLabelConfig,
+          failOnStatusCode: false,
+        })
+          .its("status")
+          .should("equal", 451);
+      });
+      getWhiteLabelling(workspaceId).then((settings) => {
+        expect(settings.white_label_text).to.not.equal(pageTitle);
+      });
     });
   });
 

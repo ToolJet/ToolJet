@@ -84,6 +84,11 @@ describe("Cloud Licensing — Upgrade Paywall", { retries: 0 }, () => {
       "have.text",
       cloudLicenseText.upgradeModal.scheduleCall
     );
+    cy.get("body").type("{esc}");
+    cy.get(cloudLicenseSelectors.upgradePlanModal).should("not.exist");
+
+    navBarLicenseButton(cloudLicenseText.navBar.daysLeft(5)).click();
+    verifyUpgradePlanModal({ currentPlan: "pro" });
     closeUpgradePlanModal();
   });
 
