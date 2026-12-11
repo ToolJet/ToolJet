@@ -25,7 +25,7 @@ describe(
 
   // source: fileButton.js:287-295 (exposedVariables)
   const exposedValues = [
-    { key: "files", type: "Array", value: "[0]" }, // source: fileButton.js:288
+    { key: "files", type: "Array", value: "[]" }, // source: fileButton.js:288; empty arrays render as [] (ArrayNode.jsx:8)
     { key: "isParsing", type: "Boolean", value: "false" }, // source: fileButton.js:289
     // NOTE — asserted value deliberately DIFFERS from the config. The config declares
     // isValid:false (fileButton.js:290), but the runtime seeds it from !isMandatory
