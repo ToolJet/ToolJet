@@ -196,4 +196,79 @@ describe('CustomTemplatesController', () => {
       expect(res.statusCode).toBe(401);
     });
   });
+
+  describe('creating an app from a template', () => {
+    const saveTemplate = async (who = admin, extra: Record<string, unknown> = {}) => {
+      const res = await as(who, http().post('/api/custom_templates')).send(body(who, extra));
+      expect(res.statusCode).toBe(201);
+      return res.body.id as string;
+    };
+    const createApp = (who: { orgId: string; cookie: string[] }, id: string, appName: string) =>
+      as(who, http().post(`/api/custom_templates/${id}/apps`)).send({ appName });
+
+    it('should create an app in the caller workspace from a workspace template', async () => {
+      const id = await saveTemplate();
+
+      const res = await createApp(admin, id, 'From template');
+
+      expect(res.statusCode).toBe(201);
+      expect(res.body.app[0]).toMatchObject({ id: expect.any(String) });
+      expect(res.body.app[0].id).not.toBe(admin.appId);
+    });
+
+    it('should create a second app from the same template', async () => {
+      const id = await saveTemplate();
+
+      const first = await createApp(admin, id, 'Copy one');
+      const second = await createApp(admin, id, 'Copy two');
+
+      expect([first.statusCode, second.statusCode]).toEqual([201, 201]);
+      expect(second.body.app[0].id).not.toBe(first.body.app[0].id);
+    });
+
+    it('should create an app in another workspace from an instance template', async () => {
+      const id = await saveTemplate(superAdmin, { name: 'Shared Starter', visibility: 'instance' });
+
+      const res = await createApp(otherOrg, id, 'Instance based');
+
+      expect(res.statusCode).toBe(201);
+    });
+
+    it('should return 404 for a workspace template of another workspace', async () => {
+      const id = await saveTemplate();
+
+      const res = await createApp(otherOrg, id, 'Sneaky');
+
+      expect(res.statusCode).toBe(404);
+    });
+
+    it('should suggest the template name as the default app name', async () => {
+      const id = await saveTemplate(admin, { name: 'Ops Console' });
+
+      const res = await as(admin, http().get(`/api/custom_templates/${id}/default-name`));
+
+      expect(res.statusCode).toBe(200);
+      expect(res.body).toEqual({ name: 'Ops Console' });
+    });
+
+    it('should list the plugins the template needs', async () => {
+      const id = await saveTemplate();
+
+      const res = await as(admin, http().get(`/api/custom_templates/${id}/plugins`));
+
+      expect(res.statusCode).toBe(200);
+      expect(res.body).toMatchObject({
+        plugins_to_be_installed: expect.anything(),
+        plugins_detail_by_id: expect.anything(),
+      });
+    });
+
+    it('should reject an empty app name', async () => {
+      const id = await saveTemplate();
+
+      const res = await createApp(admin, id, '');
+
+      expect(res.statusCode).toBe(400);
+    });
+  });
 });
