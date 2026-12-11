@@ -62,7 +62,7 @@ export class CustomTemplatesService {
       throw new ForbiddenException('Only a super admin can create an instance template');
     }
 
-    const { bundle, tooljetVersion } = await this.exportBundle(
+    const { bundle, tooljetVersion, buildMode } = await this.exportBundle(
       user,
       roles,
       dto.app_id,
@@ -84,7 +84,7 @@ export class CustomTemplatesService {
           sourceAppId: dto.app_id,
           sourceVersionId: dto.version_id,
           tooljetVersion,
-          metadata: { ...buildMetadata(bundle) },
+          metadata: { ...buildMetadata(bundle), buildMode },
         })
       );
       await manager.save(
@@ -107,7 +107,7 @@ export class CustomTemplatesService {
   ): Promise<{ template: CustomTemplateRow; warnings: string[] }> {
     const roles = await this.getRoles(user);
     const existing = await this.getManageable(user, id, roles);
-    const { bundle, tooljetVersion } = await this.exportBundle(
+    const { bundle, tooljetVersion, buildMode } = await this.exportBundle(
       user,
       roles,
       dto.app_id,
@@ -123,7 +123,7 @@ export class CustomTemplatesService {
         sourceAppId: dto.app_id,
         sourceVersionId: dto.version_id,
         tooljetVersion,
-        metadata: { ...buildMetadata(bundle) },
+        metadata: { ...buildMetadata(bundle), buildMode },
         updatedBy: user.id,
         updatedAt: new Date(),
       });
@@ -215,32 +215,38 @@ export class CustomTemplatesService {
   }
 
   private async exportBundle(user: User, roles: Roles, appId: string, versionId: string, includeTjdbSchema: boolean) {
-    await this.assertCanEditApp(user, roles, appId, versionId);
+    const sourceApp = await this.assertCanEditApp(user, roles, appId, versionId);
 
     const tables = includeTjdbSchema ? await this.internalTableRepository.findTables(appId) : [];
-    const result = await this.importExportResourcesService.export(user, {
-      organization_id: user.organizationId,
-      app: [{ id: appId, search_params: { version_id: versionId } }],
-      tooljet_database: tables,
-    });
+    // 'file' also carries a Code-mode app's source, so an app created from the template is not an empty shell
+    const result = await this.importExportResourcesService.export(
+      user,
+      {
+        organization_id: user.organizationId,
+        app: [{ id: appId, search_params: { version_id: versionId } }],
+        tooljet_database: tables,
+      },
+      user.branchId,
+      'file'
+    );
 
     const bundle: CustomTemplateBundle = { ...result, tooljet_version: globalThis.TOOLJET_VERSION };
     // Same rule as file import: a bundle from a newer server cannot be read by this one
     if (isVersionGreaterThan(bundle.tooljet_version, globalThis.TOOLJET_VERSION)) {
       throw new BadRequestException('Template was saved on a newer ToolJet version');
     }
-    return { bundle, tooljetVersion: bundle.tooljet_version as string };
+    return { bundle, tooljetVersion: bundle.tooljet_version as string, buildMode: sourceApp.buildMode ?? 'visual' };
   }
 
-  private async assertCanEditApp(user: User, roles: Roles, appId: string, versionId: string): Promise<void> {
-    const found = await dbTransactionWrap(async (manager: EntityManager) => {
+  private async assertCanEditApp(user: User, roles: Roles, appId: string, versionId: string): Promise<App> {
+    const sourceApp = await dbTransactionWrap(async (manager: EntityManager) => {
       const app = await manager.findOne(App, { where: { id: appId, organizationId: user.organizationId } });
       const version = app && (await manager.findOne(AppVersion, { where: { id: versionId, appId } }));
-      return !!version;
+      return version ? app : null;
     });
-    if (!found) throw new NotFoundException('App version not found');
+    if (!sourceApp) throw new NotFoundException('App version not found');
 
-    if (roles.isWorkspaceAdmin || roles.superAdmin) return;
+    if (roles.isWorkspaceAdmin || roles.superAdmin) return sourceApp;
     const permissions = await this.abilityService.resourceActionsPermission(user, {
       resources: [{ resource: MODULES.APP }],
       organizationId: user.organizationId,
@@ -249,6 +255,7 @@ export class CustomTemplatesService {
     if (!appPermissions?.isAllEditable && !appPermissions?.editableAppsId?.includes(appId)) {
       throw new ForbiddenException('You need edit access to the app to save it as a template');
     }
+    return sourceApp;
   }
 
   private async uniqueHandle(
