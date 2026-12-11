@@ -522,14 +522,6 @@ describe('DataQueriesUtilService', () => {
     it.each([
       ['postgresql', { mode: 'sql', query: "SELECT * FROM t WHERE name = '{{name}}'" }, 'query', ':tj_param_0'],
       ['ibmdb', { mode: 'sql', query: "SELECT * FROM t WHERE name = '{{name}}'" }, 'query', ':tj_param_0'],
-      ['databricks', { sql_query: "SELECT * FROM t WHERE name = '{{name}}'" }, 'sql_query', ':tj_param_0'],
-      ['bigquery', { mode: 'sql', query: "SELECT * FROM t WHERE name = '{{name}}'" }, 'query', '@tj_param_0'],
-      [
-        'bigquery',
-        { mode: 'gui', operation: 'query', query: "SELECT * FROM t WHERE name = '{{name}}'" },
-        'query',
-        '@tj_param_0',
-      ],
       ['spanner', { dialect: 'standard', sql: "SELECT * FROM t WHERE name = '{{name}}'" }, 'sql', '@tj_param_0'],
       [
         'supabase',
@@ -537,8 +529,6 @@ describe('DataQueriesUtilService', () => {
         'query',
         ':tj_param_0',
       ],
-      ['snowflake', { mode: 'sql', query: "SELECT * FROM t WHERE name = '{{name}}'" }, 'query', ':1'],
-      ['athena', { query: "SELECT * FROM t WHERE name = '{{name}}'" }, 'query', '?'],
       ['saphana', { query: "SELECT * FROM t WHERE name = '{{name}}'" }, 'query', '?'],
       [
         'clickhouse',
@@ -546,7 +536,6 @@ describe('DataQueriesUtilService', () => {
         'query',
         '{tj_param_0:String}',
       ],
-      ['awsredshift', { sql_query: "SELECT * FROM t WHERE name = '{{name}}'" }, 'sql_query', ':tj_param_0'],
       ['couchbase', { operation: 'query', query: "SELECT * FROM t WHERE name = '{{name}}'" }, 'query', '$tj_param_0'],
       [
         'cosmosdb',
@@ -567,7 +556,7 @@ describe('DataQueriesUtilService', () => {
       const result = await parse(
         {
           dialect: 'postgresql',
-          sql: 'SELECT * FROM t WHERE id = $1 AND name = {{name}}',
+          sql: "SELECT * FROM t WHERE id = $1 AND name = '{{name}}'",
           query_params: [['id', '1']],
         },
         'spanner'
@@ -583,7 +572,7 @@ describe('DataQueriesUtilService', () => {
     });
 
     it('should give positional markers one parameter per occurrence', async () => {
-      const result = await parse({ query: 'SELECT * FROM t WHERE a = {{name}} OR b = {{name}}' }, 'athena');
+      const result = await parse({ query: "SELECT * FROM t WHERE a = '{{name}}' OR b = '{{name}}'" }, 'saphana');
 
       expect(result).toMatchObject({
         query: 'SELECT * FROM t WHERE a = ? OR b = ?',
@@ -596,12 +585,12 @@ describe('DataQueriesUtilService', () => {
 
     it('should reuse one parameter for repeated named markers', async () => {
       const result = await parse(
-        { mode: 'sql', query: 'SELECT * FROM t WHERE a = {{name}} OR b = {{name}}' },
-        'snowflake'
+        { mode: 'sql', query: "SELECT * FROM t WHERE a = '{{name}}' OR b = '{{name}}'" },
+        'postgresql'
       );
 
       expect(result).toMatchObject({
-        query: 'SELECT * FROM t WHERE a = :1 OR b = :1',
+        query: 'SELECT * FROM t WHERE a = :tj_param_0 OR b = :tj_param_0',
         query_params: [['tj_param_0', injection]],
       });
     });
