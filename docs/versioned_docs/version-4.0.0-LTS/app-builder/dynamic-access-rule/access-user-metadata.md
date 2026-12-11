@@ -3,29 +3,42 @@ id: access-user-metadata
 title: Show Region-Specific Data Using User Metadata
 ---
 
-This guide shows how to use [user metadata](/docs/user-management/onboard-users/user-metadata) to change what an application shows to each user. You build a sales dashboard where users in the `US` region see US sales and users in the `EU` region see EU sales, from the same application.
+This guide shows how to use [user metadata](/docs/user-management/onboard-users/user-metadata) to change what an application shows to each user. You build a sales dashboard from one application. Users in the `US` region see US sales, and users in the `EU` region see EU sales.
 
-## 1. Add Metadata to Users
+## Prerequisites
 
-- Go to **Workspace settings** > **Users**. Click the kebab menu (three dots) next to a user and select **Edit user details**.
+- A workspace admin role, to edit user metadata.
+- Two or more users in the workspace to test with.
+
+## Steps
+
+### 1. Add Metadata to Users
+
+- Go to **Workspace settings** > **Users**.
+
+- Click the kebab menu (three dots) next to a user and select **Edit user details**.
 
     <img className="screenshot-full img-s" style={{ display: 'block', marginTop: '15px', marginBottom: '15px' }} src="/img/app-builder/access-user-metadata/edit-user-details.png" alt="Edit user details option in the Users list" />
 
-- Under **User metadata**, click **+ Add more**, enter `region` as the key and `US` as the value, and click **Update**.
+- Under **User metadata**, click **+ Add more**.
+
+- Enter `region` as the key and `US` as the value.
 
     <img className="screenshot-full img-m" style={{ display: 'block', marginTop: '15px', marginBottom: '15px' }} src="/img/user-management/profile-management/metadata.png" alt="Adding region metadata to a user" />
 
-- Repeat the steps for other users with a different value, such as `EU`.
+- Click **Update**.
 
-Only workspace admins can edit user metadata.
+- Repeat the steps for another user, with `EU` as the value.
 
-## 2. Create a Query That Filters by Region
+### 2. Create a Query That Filters by Region
 
-- Create a new application and name it **Regional Sales Dashboard**.
+- Create a new application named **Regional Sales Dashboard**.
 
-- Click **+ Add** in the query panel, select **[Run JavaScript code](/docs/data-sources/run-js)**, and name the query **getRegionalSales**.
+- In the query panel, click **+ Add** and select **[Run JavaScript code](/docs/data-sources/run-js)**.
 
-- Enter the following code. The sample data stands in for your own data source.
+- Rename the RunJS query to **getRegionalSales**.
+
+- Enter the following code. The sample data stands in for your own datasource.
 
 ```js
 const sales = [
@@ -48,9 +61,11 @@ return sales.filter((row) => row.region === region);
 
 <img className="screenshot-full img-l" style={{ display: 'block', marginTop: '15px', marginBottom: '15px' }} src="/img/app-builder/access-user-metadata/query.png" alt="Query returning the US rows" />
 
-## 3. Display the Data
+### 3. Display the Data
 
-- Add a **[Text](/docs/component-reference/rocket/text)** component to the canvas, rename it to **salesTitle**, and set its **Text** property to:
+- Add a **[Text](/docs/component-reference/rocket/text)** component to the canvas and rename it to **salesTitle**.
+
+- Set its **Text** property to:
 
 ```js
 {{(globals.currentUser.metadata?.region ?? 'Your region') + ' Sales Dashboard'}}
@@ -58,15 +73,19 @@ return sales.filter((row) => row.region === region);
 
 <img className="screenshot-full img-s" style={{ display: 'block', marginTop: '15px', marginBottom: '15px' }} src="/img/app-builder/access-user-metadata/title-binding.png" alt="Text component showing the region in the title" />
 
-- Add a **[Data Table](/docs/component-reference/rocket/data-table)** component, rename it to **salesTable**, and set its **Data** property to:
+- Add a **[Data Table](/docs/component-reference/rocket/data-table)** component and rename it to **salesTable**.
+
+- Set its **Data** property to:
 
 ```js
 {{queries.getRegionalSales.data}}
 ```
 
-## 4. Show Content for One Region
+### 4. Show Content for One Region
 
-- Add another **Text** component, rename it to **usNotice**, and enter a message for US users, such as `US team: contact the Americas sales desk.`
+- Add another **Text** component and rename it to **usNotice**.
+
+- Set its **Text** property to `US team: contact the Americas sales desk.`
 
 - Under **Additional actions**, click **fx** next to **Visibility** and enter:
 
@@ -76,7 +95,7 @@ return sales.filter((row) => row.region === region);
 
 <img className="screenshot-full img-s" style={{ display: 'block', marginTop: '15px', marginBottom: '15px' }} src="/img/app-builder/access-user-metadata/notice-visibility.png" alt="Visibility of the notice set by region" />
 
-## 5. Preview the Application
+## Verification
 
 Click **Preview**. A user in the `US` region sees the US title, the US rows, and the US notice.
 
@@ -88,6 +107,17 @@ A user in the `EU` region sees the EU title and rows, without the US notice.
 
 Metadata is loaded when the application opens. After you change a user's metadata, reload the application to see the change.
 
-:::info
-This approach personalizes what users see, but the filtering runs in the browser. To restrict which data a user can access, use **[Server-Side Variables](/docs/app-builder/dynamic-access-rule/server-side-variables)** in your queries.
-:::
+## Next Steps
+
+- To restrict the data a user can access, use **[Server-Side Variables](/docs/app-builder/dynamic-access-rule/server-side-variables)** in your queries. A RunJS query filters data in the browser, so it only changes what users see.
+- To filter rows in the database for each user, see **[Row Level Security](/docs/app-builder/dynamic-access-rule/row-level-security)**.
+- To learn more about metadata, see **[User Metadata](/docs/user-management/onboard-users/user-metadata)**.
+
+<br/>
+---
+
+## Need Help?
+
+- Reach out via our [Slack Community](https://join.slack.com/t/tooljet/shared_invite/zt-2rk4w42t0-ZV_KJcWU9VL1BBEjnSHLCA)
+- Or email us at [support@tooljet.com](mailto:support@tooljet.com)
+- Found a bug? Please report it via [GitHub Issues](https://github.com/ToolJet/ToolJet/issues)
