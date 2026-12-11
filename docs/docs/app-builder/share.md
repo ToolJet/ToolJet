@@ -39,6 +39,8 @@ By default, ToolJet will generate a unique URL for your application. However, yo
 
 ToolJet apps can be directly shared with end users and embedded into web apps using `iframes`. If you want to make your application public, you can use the Share modal to obtain the embeddable link.
 
+Ask your ToolJet administrator to [configure the trusted origins](/docs/setup/env-vars#configuring-trusted-origins-for-app-embeds) for your app before embedding it.
+
 :::info
 For embedding private ToolJet apps, you'll need to set an environment variable in the `.env` file.
 
