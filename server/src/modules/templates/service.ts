@@ -49,6 +49,28 @@ export class TemplatesService {
     dependentPlugins: Array<string>,
     shouldAutoImportPlugin: boolean
   ) {
+    return this.performFromDefinition(
+      currentUser,
+      this.findTemplateDefinition(identifier),
+      appName,
+      dependentPlugins,
+      shouldAutoImportPlugin,
+      identifier
+    );
+  }
+
+  /**
+   * Creates an app from an already-loaded definition. Built-in templates load it from disk and pass their `identifier`
+   * (needed to seed sample rows); custom templates load it from the database and pass none.
+   */
+  async performFromDefinition(
+    currentUser: User,
+    definition: any,
+    appName: string,
+    dependentPlugins: Array<string>,
+    shouldAutoImportPlugin: boolean,
+    identifier?: string
+  ) {
     // user.branchId is resolved server-side (explicit branch_id param, else the default branch) and checked against
     // the workspace, so a request that arrives before the client knows its branch still lands on the default branch
     // and is rejected here rather than creating an app on it.
@@ -58,10 +80,10 @@ export class TemplatesService {
       currentUser.branchId,
       'template app'
     );
-    let templateDefinition = this.findTemplateDefinition(identifier);
+    let templateDefinition = definition;
     if (!(await this.licenseTermsService.getLicenseTerms(LICENSE_FIELD.CUSTOM_THEMES, currentUser.organizationId)))
       templateDefinition = this.withThemeColours(templateDefinition);
-    if (dependentPlugins.length)
+    if (dependentPlugins?.length)
       await this.pluginsService.autoInstallPluginsForTemplates(dependentPlugins, shouldAutoImportPlugin);
     return this.importTemplate(currentUser, templateDefinition, appName, identifier, currentUser.branchId);
   }
@@ -165,7 +187,8 @@ export class TemplatesService {
           (table: Record<string, any>) => table.id === tableIdFromDefinition
         );
 
-        if (tableDetails) {
+        // Only built-in templates ship sample rows; custom templates carry table structure only
+        if (tableDetails && identifier) {
           const tableNameAsPerDefinition = tableDetails.table_name;
           // Seed one table at a time, in definition order: foreign keys already exist at this point,
           // so a referencing table must wait until the table it points to has its rows.
@@ -208,7 +231,10 @@ export class TemplatesService {
   // Names are unique per (branch, app type), so look on the branch the app will be created on. The workspace filter
   // also keeps a branchId from another workspace from revealing that workspace's app names.
   async getDefaultAppName(user: User, identifier: string, branchId?: string): Promise<string> {
-    const { name } = this.findManifest(identifier);
+    return this.nextFreeAppName(user, this.findManifest(identifier).name, branchId);
+  }
+
+  async nextFreeAppName(user: User, name: string, branchId?: string): Promise<string> {
     const manager = this.appsRepository.manager;
     const targetBranchId =
       branchId ??
@@ -264,7 +290,10 @@ export class TemplatesService {
   }
 
   async findDepedentPluginsFromTemplateDefinition(identifier: string) {
-    const templateDefinition = this.findTemplateDefinition(identifier);
+    return this.findDependentPluginsInDefinition(this.findTemplateDefinition(identifier));
+  }
+
+  async findDependentPluginsInDefinition(templateDefinition: any) {
     const importDto = new ImportResourcesDto();
     importDto.app = templateDefinition.app || templateDefinition.appV2;
 

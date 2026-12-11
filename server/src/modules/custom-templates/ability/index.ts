@@ -30,9 +30,15 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
           FEATURE_KEY.CREATE_CUSTOM_TEMPLATE,
           FEATURE_KEY.UPDATE_CUSTOM_TEMPLATE,
           FEATURE_KEY.DELETE_CUSTOM_TEMPLATE,
+          FEATURE_KEY.LIST_CUSTOM_TEMPLATE_PLUGINS,
         ],
         App
       );
+    }
+
+    // Same rule as creating an app from a built-in template
+    if (isAdmin || superAdmin || userPermission?.appCreate) {
+      can([FEATURE_KEY.CREATE_APP_FROM_CUSTOM_TEMPLATE, FEATURE_KEY.GET_CUSTOM_TEMPLATE_DEFAULT_NAME], App);
     }
   }
 }

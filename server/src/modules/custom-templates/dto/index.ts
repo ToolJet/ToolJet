@@ -1,5 +1,5 @@
 import { Exclude, Expose } from 'class-transformer';
-import { IsBoolean, IsEnum, IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
+import { IsArray, IsBoolean, IsEnum, IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
 import { CUSTOM_TEMPLATE_VISIBILITY } from '@entities/custom_template.entity';
 import { MAX_CUSTOM_TEMPLATE_NAME_LENGTH } from '../constants';
 
@@ -86,4 +86,37 @@ export class CustomTemplateListResponseDto {
 export class CustomTemplateWarningsResponseDto extends CustomTemplateResponseDto {
   /** Values in query options or JS that look like hard-coded secrets; the save still succeeded. */
   @Expose() warnings: string[];
+}
+
+export class CreateAppFromCustomTemplateDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100)
+  appName: string;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  dependentPlugins?: string[];
+
+  @IsOptional()
+  @IsBoolean()
+  shouldAutoImportPlugin?: boolean;
+}
+
+export class CustomTemplateDefaultNameQueryDto {
+  @IsOptional()
+  @IsUUID()
+  branchId?: string;
+}
+
+@Exclude()
+export class CustomTemplateDefaultNameResponseDto {
+  @Expose() name: string;
+}
+
+@Exclude()
+export class CustomTemplatePluginsResponseDto {
+  @Expose() plugins_to_be_installed: unknown;
+  @Expose() plugins_detail_by_id: unknown;
 }
