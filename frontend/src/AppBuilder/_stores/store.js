@@ -38,6 +38,7 @@ import { createModuleSlice } from './slices/moduleSlice';
 import { createLibrarySlice } from './slices/librarySlice';
 import { createDataQueryFolderSlice } from './slices/dataQueryFolderSlice';
 import { createEditorOverlaySlice } from './slices/editorOverlaySlice';
+import { createCommentsSlice } from './slices/commentsSlice';
 import { listViewComponentSlice } from './slices/componentSlices/listViewComponentSlice';
 import { tableComponentSlice } from './slices/componentSlices/tableComponentSlice';
 import { createBranchSlice } from './slices/branchSlice';
@@ -85,6 +86,7 @@ const useStore = create(
       ...createLibrarySlice(...state),
       ...createDataQueryFolderSlice(...state),
       ...createEditorOverlaySlice(...state),
+      ...createCommentsSlice(...state),
       // component slices
       ...createFormComponentSlice(...state),
       ...listViewComponentSlice(...state),

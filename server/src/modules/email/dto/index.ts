@@ -48,14 +48,15 @@ export interface SendEmailOtpPayload {
 
 export interface SendCommentMentionEmailPayload {
   to: string;
-  from: string;
+  name: string;
+  actorName: string;
+  /** The comment as plain text, mention tokens turned into names. */
+  note: string;
   appName: string;
-  appLink: string;
-  commentLink: string;
-  timestamp: string;
-  comment: string;
-  fromAvatar: string;
+  appSlug: string;
+  workspaceSlug: string;
   organizationId: string;
+  threadId: string;
 }
 
 export interface SendAppBuildCompletedEmailPayload {
