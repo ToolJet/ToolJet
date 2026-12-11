@@ -12,6 +12,7 @@ import { File } from '@entities/file.entity';
 import { RequestContext } from '@modules/request-context/service';
 import { AUDIT_LOGS_REQUEST_CONTEXT_KEY } from '@modules/app/constants';
 import { validatePasswordServer } from 'src/helpers/utils.helper';
+import { normalizeAvatar } from './avatar-normalizer';
 
 @Injectable()
 export class ProfileService implements IProfileService {
@@ -34,6 +35,7 @@ export class ProfileService implements IProfileService {
   }
 
   async addAvatar(userId: string, imageBuffer: Buffer, filename: string): Promise<File> {
+    const image = await normalizeAvatar(imageBuffer, filename);
     return dbTransactionWrap(async (manager: EntityManager) => {
       const user = await this.userRepository.getUser({ id: userId }, undefined, undefined, {
         id: true,
@@ -41,7 +43,7 @@ export class ProfileService implements IProfileService {
         email: true,
         avatarId: true,
       });
-      const avatar = await this.serviceUtils.addAvatar(userId, imageBuffer, filename, manager);
+      const avatar = await this.serviceUtils.addAvatar(userId, image.data, image.filename, manager);
       const auditLogData = {
         userId: user.id,
         organizationId: user.defaultOrganizationId,
