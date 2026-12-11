@@ -27,9 +27,9 @@ const shadow = (id, y, blur) => ({
 });
 export const DEFAULT_BORDER_RADII = [
   { id: 'none', name: 'none', value: 0, locked: true },
-  { id: 'small', name: 'Small', value: 2, locked: true },
-  { id: 'medium', name: 'Medium', value: 4, locked: true },
-  { id: 'large', name: 'Large', value: 6, locked: true },
+  { id: 'small', name: 'small', value: 2, locked: true },
+  { id: 'medium', name: 'medium', value: 4, locked: true },
+  { id: 'large', name: 'large', value: 6, locked: true },
 ];
 export const DEFAULT_SHADOWS = [
   shadow('none', 0, 0),
@@ -182,13 +182,10 @@ export const themeListError = (incoming, stored) => {
       // "Custom" is the style dropdown's own choice (the widget's own value), so an item with that id is never used.
       if (item?.id === 'custom' || name === 'custom')
         return `"Custom" is already a choice in the ${NOUNS[key]} dropdown: give the ${NOUNS[key]} another name`;
-      // An added item's name is its id, read after a dot: {{globals.theme.borderRadius.cardLarge}}. Built-ins keep
-      // their labels (Small, Large) beside ids that read the same way.
-      if (!builtIns.some((builtIn) => builtIn.id === item?.id)) {
-        if (!isValidListName(item?.name))
-          return `"${item?.name ?? ''}" cannot be a ${NOUNS[key]} name: use letters, digits and _, starting with a letter`;
-        if (item.id !== item.name) return `A ${NOUNS[key]}'s id must be its name: "${item.name}", not "${item.id}"`;
-      }
+      // An item's name is its id, read after a dot: {{globals.theme.borderRadius.cardLarge}}. Built-ins too (small, b300).
+      if (!isValidListName(item?.name))
+        return `"${item?.name ?? ''}" cannot be a ${NOUNS[key]} name: use letters, digits and _, starting with a letter`;
+      if (item.id !== item.name) return `A ${NOUNS[key]}'s id must be its name: "${item.name}", not "${item.id}"`;
       const existing = before.find((old) => old.id === item?.id);
       if (existing && existing.name !== item.name)
         return `The name of the ${NOUNS[key]} "${existing.name}" cannot be changed`;

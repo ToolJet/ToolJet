@@ -50,18 +50,18 @@ describe('Button inspector: theme border radius and box shadow', () => {
     // or the dropdown not saving the item id under borderRadiusStyle.
     const { paramUpdated, user } = field('borderRadius', { ...buttonMeta.definition.styles });
     const radius = screen.getByRole('combobox', { name: 'Border radius' });
-    expect(within(screen.getByRole('group', { name: 'Border radius' })).getByText('Large')).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Border radius' })).getByText('large')).toBeInTheDocument();
     expect(screen.queryByTestId('inspector-element-borderRadius')).toBeNull();
 
     await user.click(radius);
     expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
       'none0px',
-      'Small2px',
-      'Medium4px',
-      'Large6px',
+      'small2px',
+      'medium4px',
+      'large6px',
       'Custom',
     ]);
-    await user.click(screen.getByRole('option', { name: /Medium/ }));
+    await user.click(screen.getByRole('option', { name: /medium/ }));
     expect(paramUpdated).toHaveBeenCalledWith({ name: 'borderRadiusStyle' }, 'value', 'medium', 'styles');
   });
 
@@ -82,6 +82,6 @@ describe('Button inspector: theme border radius and box shadow', () => {
 
   test('[Button-THEME-005] the same dropdown on the ungrouped inspector path (renderElement)', () => {
     field('borderRadius', { ...buttonMeta.definition.styles }, { path: 'flat' });
-    expect(within(screen.getByRole('group', { name: 'Border radius' })).getByText('Large')).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Border radius' })).getByText('large')).toBeInTheDocument();
   });
 });

@@ -45,9 +45,9 @@ const shadow = (id: string, y: number, blur: number) => ({
 });
 const builtInRadii = () => [
   { id: 'none', name: 'none', value: 0, locked: true },
-  { id: 'small', name: 'Small', value: 2, locked: true },
-  { id: 'medium', name: 'Medium', value: 4, locked: true },
-  { id: 'large', name: 'Large', value: 6, locked: true },
+  { id: 'small', name: 'small', value: 2, locked: true },
+  { id: 'medium', name: 'medium', value: 4, locked: true },
+  { id: 'large', name: 'large', value: 6, locked: true },
 ];
 const builtInShadows = () => [
   shadow('none', 0, 0),

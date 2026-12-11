@@ -238,9 +238,9 @@ describe('border radius and box shadow lists', () => {
   it('has the designed built-in radii and shadows, all locked', () => {
     expect(DEFAULT_BORDER_RADII.map(({ id, name, value }) => [id, name, value])).toEqual([
       ['none', 'none', 0],
-      ['small', 'Small', 2],
-      ['medium', 'Medium', 4],
-      ['large', 'Large', 6],
+      ['small', 'small', 2],
+      ['medium', 'medium', 4],
+      ['large', 'large', 6],
     ]);
     expect(DEFAULT_SHADOWS.map(({ id, name, x, y, blur, spread }) => [id, name, x, y, blur, spread])).toEqual([
       ['none', 'none', 0, 0, 0, 0],
@@ -388,7 +388,7 @@ describe('themeListError', () => {
     expect(themeListError({ [key]: [...defaults, item] })).toMatch(/id must be its name/);
   });
 
-  it('accepts the built-in items, whose names are labels (None, Small) and ids are not', () => {
+  it('accepts the built-in items, each named as its id', () => {
     expect(themeListError({ borderRadius: DEFAULT_BORDER_RADII, shadows: DEFAULT_SHADOWS })).toBeUndefined();
   });
 });

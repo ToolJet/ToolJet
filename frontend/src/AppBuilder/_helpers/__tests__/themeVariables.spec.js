@@ -248,7 +248,7 @@ describe('theme globals', () => {
 
   it('keys border radii by id, the value a number', () => {
     const { borderRadius } = themeGlobals(definition, 'light');
-    expect(borderRadius.large).toEqual({ name: 'Large', value: 6 });
+    expect(borderRadius.large).toEqual({ name: 'large', value: 6 });
     expect(borderRadius.cardLarge).toEqual({ name: 'Card large', value: 12 });
     expect(Object.keys(borderRadius)).toEqual(['none', 'small', 'medium', 'large', 'cardLarge']);
   });
