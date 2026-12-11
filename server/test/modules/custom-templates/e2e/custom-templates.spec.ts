@@ -1,10 +1,16 @@
 import * as request from 'supertest';
 import { INestApplication } from '@nestjs/common';
+import * as utilsHelper from '@helpers/utils.helper';
+import { readFileSync } from 'fs';
+import { join } from 'path';
+import { dbTransactionWrap } from '@helpers/database.helper';
 import {
   buildTestSession,
   closeTestApp,
   createApplication,
   createApplicationVersion,
+  createBuilder,
+  createEndUser,
   createUser,
   initTestApp,
 } from 'test-helper';
@@ -270,6 +276,165 @@ describe('CustomTemplatesController', () => {
       const res = await createApp(admin, id, '');
 
       expect(res.statusCode).toBe(400);
+    });
+  });
+
+  describe('on the cloud edition', () => {
+    afterEach(() => jest.restoreAllMocks());
+    const asCloud = () => jest.spyOn(utilsHelper, 'getTooljetEdition').mockReturnValue('cloud');
+
+    it('should refuse to save an instance template, even for a super admin', async () => {
+      asCloud();
+
+      const res = await as(superAdmin, http().post('/api/custom_templates')).send(
+        body(superAdmin, { name: 'Cloud Starter', visibility: 'instance' })
+      );
+
+      expect(res.statusCode).toBe(403);
+    });
+
+    it('should hide existing instance templates from the list and from creating apps', async () => {
+      const saved = await as(superAdmin, http().post('/api/custom_templates')).send(
+        body(superAdmin, { name: 'Shared Starter', visibility: 'instance' })
+      );
+      asCloud();
+
+      const list = await as(otherOrg, http().get('/api/custom_templates'));
+      const create = await as(otherOrg, http().post(`/api/custom_templates/${saved.body.id}/apps`)).send({
+        appName: 'Nope',
+      });
+
+      expect(list.body.custom_templates.map((t: { id: string }) => t.id)).not.toContain(saved.body.id);
+      expect(create.statusCode).toBe(404);
+    });
+
+    it('should still allow workspace templates', async () => {
+      asCloud();
+
+      const res = await as(admin, http().post('/api/custom_templates')).send(body(admin, { name: 'Cloud Workspace' }));
+
+      expect(res.statusCode).toBe(201);
+    });
+  });
+
+  describe('stored bundles saved on another ToolJet version', () => {
+    const storeBundle = async (id: string, version: string, definition?: Record<string, unknown>) =>
+      dbTransactionWrap(async (manager) => {
+        await manager.query('UPDATE custom_templates SET tooljet_version = $1 WHERE id = $2', [version, id]);
+        if (definition) {
+          await manager.query('UPDATE custom_template_definitions SET definition = $1 WHERE template_id = $2', [
+            JSON.stringify(definition),
+            id,
+          ]);
+        }
+      });
+    const saveTemplate = async () => {
+      const res = await as(admin, http().post('/api/custom_templates')).send(body(admin));
+      return res.body.id as string;
+    };
+
+    it('should create an app from a bundle saved on an older version, like a built-in template', async () => {
+      const id = await saveTemplate();
+      // A real bundle from an older release: the built-in templates are stored at 3.20.x
+      const older = JSON.parse(
+        readFileSync(join(__dirname, '../../../../templates/access-operations/definition.json'), 'utf-8')
+      );
+      // The test workspace has no ToolJet Database schema or default data sources, and this test is about the
+      // version-based upgrade of components, pages and settings, so those are left out
+      older.tooljet_database = [];
+      const definition = older.app[0].definition.appV2;
+      definition.dataSources = [];
+      definition.dataQueries = [];
+      definition.dataSourceOptions = [];
+      await storeBundle(id, older.tooljet_version, older);
+
+      const res = await as(admin, http().post(`/api/custom_templates/${id}/apps`)).send({ appName: 'From old bundle' });
+
+      expect(res.statusCode).toBe(201);
+      expect(res.body.app[0]).toMatchObject({ id: expect.any(String) });
+    });
+
+    it('should refuse to create an app from a bundle saved on a newer version', async () => {
+      const id = await saveTemplate();
+      await storeBundle(id, '99.0.0');
+
+      const res = await as(admin, http().post(`/api/custom_templates/${id}/apps`)).send({ appName: 'From the future' });
+
+      expect(res.statusCode).toBe(400);
+    });
+  });
+
+  describe('builders in one workspace', () => {
+    type Member = { orgId: string; cookie: string[]; appId: string; versionId: string };
+    let workspaceAdmin: Member;
+    let creator: Member;
+    let colleague: Member;
+
+    const seedBuilder = async (email: string, workspace: Parameters<typeof createBuilder>[2]['workspace']) => {
+      const { user, workspace: org, cookie } = await createBuilder(app, email, { workspace });
+      const appEntity = await createApplication(app, { name: `${email} app`, user });
+      const version = await createApplicationVersion(app, appEntity);
+      return { orgId: org.id, cookie, appId: appEntity.id, versionId: version.id };
+    };
+
+    beforeAll(async () => {
+      const { user, organization } = await createUser(app, { email: 'ct-ws-admin@tooljet.io' });
+      const appEntity = await createApplication(app, { name: 'ws admin app', user });
+      const version = await createApplicationVersion(app, appEntity);
+      const { tokenCookie } = await buildTestSession(user, organization.id);
+      workspaceAdmin = { orgId: organization.id, cookie: tokenCookie, appId: appEntity.id, versionId: version.id };
+      creator = await seedBuilder('ct-builder-1@tooljet.io', organization);
+      colleague = await seedBuilder('ct-builder-2@tooljet.io', organization);
+    });
+
+    const saveAs = async (who: Member) => {
+      const res = await as(who, http().post('/api/custom_templates')).send(body(who, { name: 'Builder Template' }));
+      expect(res.statusCode).toBe(201);
+      return res.body.id as string;
+    };
+    const updateAs = (who: Member, id: string) =>
+      as(who, http().put(`/api/custom_templates/${id}`)).send({
+        app_id: who.appId,
+        version_id: who.versionId,
+        description: 'edited',
+        include_tjdb_schema: false,
+      });
+
+    it('should let a builder save a template and update or delete their own', async () => {
+      const id = await saveAs(creator);
+
+      const update = await updateAs(creator, id);
+      const del = await as(creator, http().delete(`/api/custom_templates/${id}`));
+
+      expect([update.statusCode, del.statusCode]).toEqual([200, 204]);
+    });
+
+    it('should forbid another builder from updating or deleting it, though they can see it', async () => {
+      const id = await saveAs(creator);
+
+      const list = await as(colleague, http().get('/api/custom_templates'));
+      const update = await updateAs(colleague, id);
+      const del = await as(colleague, http().delete(`/api/custom_templates/${id}`));
+
+      expect(list.body.custom_templates).toContainEqual(expect.objectContaining({ id, can_manage: false }));
+      expect([update.statusCode, del.statusCode]).toEqual([403, 403]);
+    });
+
+    it('should let the workspace admin update and delete a builder’s template', async () => {
+      const id = await saveAs(creator);
+
+      const update = await updateAs(workspaceAdmin, id);
+      const del = await as(workspaceAdmin, http().delete(`/api/custom_templates/${id}`));
+
+      expect([update.statusCode, del.statusCode]).toEqual([200, 204]);
+    });
+
+    it('should refuse an end user who cannot build apps', async () => {
+      const { workspace, cookie } = await createEndUser(app, 'ct-end-user@tooljet.io', { workspace: undefined });
+
+      const res = await as({ orgId: workspace.id, cookie }, http().get('/api/custom_templates'));
+
+      expect(res.statusCode).toBe(403);
     });
   });
 });

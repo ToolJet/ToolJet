@@ -2,6 +2,7 @@ import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import SaveAsTemplateModal from '..';
+import { trackTemplateEvent } from '../../TemplateLibraryModal/analytics';
 import { appsService, authenticationService, customTemplateService } from '@/_services';
 
 jest.mock('@/_services', () => ({
@@ -10,6 +11,7 @@ jest.mock('@/_services', () => ({
   authenticationService: { currentSessionValue: {} },
 }));
 jest.mock('@/modules/common/helpers/utils', () => ({ fetchEdition: () => 'ee' }));
+jest.mock('../../TemplateLibraryModal/analytics', () => ({ trackTemplateEvent: jest.fn() }));
 jest.mock('react-hot-toast', () => ({ toast: { success: jest.fn(), error: jest.fn() } }));
 
 // jsdom has no ResizeObserver, which the Dialog's scroll area needs
@@ -57,6 +59,21 @@ describe('SaveAsTemplateModal saving a new template', () => {
       })
     );
     expect(closeModal).toHaveBeenCalled();
+  });
+
+  it('records a save_custom_template event without the template name or description', async () => {
+    customTemplateService.create.mockResolvedValue({ id: 't1', visibility: 'workspace', warnings: ['w'] });
+    await open();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save template' }));
+
+    await waitFor(() =>
+      expect(trackTemplateEvent).toHaveBeenCalledWith('save_custom_template', {
+        scope: 'workspace',
+        include_tjdb_schema: true,
+        has_secret_warnings: true,
+      })
+    );
   });
 
   it('sends the description and honours the tables checkbox', async () => {
