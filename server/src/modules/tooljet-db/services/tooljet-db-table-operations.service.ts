@@ -158,8 +158,8 @@ export class TooljetDbTableOperationsService {
 
   /**
    * environmentId is required, not optional: a caller with no environment to name must write
-   * `undefined` deliberately, so a new call site can't silently read development by omission. Most
-   * no-environment callers are DDL actions (schema edits are development-only); view_tables and
+   * `undefined` deliberately, so a new call site can't silently land in the editable environment by omission. Most
+   * no-environment callers are DDL actions (schema edits only in the editable environment); view_tables and
    * view_table are the exception - they're editor reads whose environment selector lands in H8, not
    * DDL. join_tables and view_table are the two actions that resolve a table reference internally -
    * environmentId rides in on params for them to read, rather than as an extra positional argument
@@ -734,6 +734,7 @@ export class TooljetDbTableOperationsService {
       await tjdbQueryRunner.rollbackTransaction();
       await queryRunner.release();
       await tjdbQueryRunner.release();
+      if (err instanceof BadRequestException) throw err;
       const referencedColumnInfoForError = Object.entries(referenced_tables_info).map(
         ([tableName, tableId]): { id: string; tableName: string } => {
           return {
