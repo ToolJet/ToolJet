@@ -38,6 +38,7 @@ export enum MODULES {
   TOOLJET_DATABASE = 'ToolJetDatabase',
   IMPORT_EXPORT_RESOURCES = 'ImportExportResources',
   TEMPLATES = 'Templates',
+  CUSTOM_TEMPLATES = 'CustomTemplates',
   AI = 'ai',
   APP_PERMISSIONS = 'AppPermissions',
   AUDIT_LOGS = 'auditLogs',

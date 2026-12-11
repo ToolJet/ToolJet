@@ -37,6 +37,7 @@ import { FEATURES as PLUGINS_FEATURES } from '@modules/plugins/constants/feature
 import { FEATURES as TOOLJET_DATABASE_FEATURES } from '@modules/tooljet-db/constants/features';
 import { FEATURES as IMPORT_EXPORT_RESOURCES_FEATURES } from '@modules/import-export-resources/constants/feature';
 import { FEATURES as TEMPLATES_FEATURES } from '@modules/templates/constants/features';
+import { FEATURES as CUSTOM_TEMPLATES_FEATURES } from '@modules/custom-templates/constants/features';
 import { FEATURES as AI_FEATURES } from '@modules/ai/constants/feature';
 import { FEATURES as AUDIT_LOGS_FEATURES } from '@modules/audit-logs/constants/features';
 import { getTooljetEdition } from '@helpers/utils.helper';
@@ -104,6 +105,7 @@ export const MODULE_INFO: { [key: string]: any } = {
   ...TOOLJET_DATABASE_FEATURES,
   ...IMPORT_EXPORT_RESOURCES_FEATURES,
   ...TEMPLATES_FEATURES,
+  ...CUSTOM_TEMPLATES_FEATURES,
   ...ORGANIZATION_CONSTANT,
   ...ORGANIZATION_PAYMENTS,
   ...AI_FEATURES,
