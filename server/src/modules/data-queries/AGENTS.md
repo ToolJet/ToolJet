@@ -134,13 +134,13 @@ the right plugin, per-Environment credentials, and `{{ }}` templates before invo
 - `runQueryOnBuilder` saves the sent `options` back (editor convenience) but skips the write when the
   git-sync edit rule forbids it (e.g. synced draft on the default branch under branching) — the run itself
   still executes. Update/create/delete enforce the same rule as a 403 via `GitSyncQueryEditGuard`.
-- Raw SQL: for plugins in `SQL_PARAMETERIZED_PLUGINS` (sql-param-binding.ts), a user `{{}}` value inside
-  quotes never becomes SQL: it is bound as a `tj_param_N` query param, or written as an escaped literal
-  where bind parameters cannot go (Snowflake, BigQuery, Databricks, Athena, Redshift; PostgreSQL queries
-  with several statements). A `{{}}` outside quotes is written into the SQL as it was before binding
-  existed, because existing apps put table names, conditions and whole queries there: that position is
-  open to injection by design, and text that is a value belongs in quotes.
-  A new SQL plugin needs an entry there and must pass `query_params` to its driver as real bindings.
+- Raw SQL: for plugins in `SQL_PARAMETERIZED_PLUGINS` (sql-param-binding.ts), user `{{}}` values are
+  written into the SQL text as they were before values were bound, so queries built then keep running.
+  Inside quotes the value's quotes (and backslashes, per database) are escaped, so it cannot leave the
+  string. Outside quotes it is written as is, because existing apps put table names, conditions and whole
+  queries there: that position is open to injection by design, and text that is a value belongs in
+  quotes. A value is bound (`tj_param_N`) only where it cannot be written safely. A new SQL plugin needs
+  an entry there with its string rules, and must pass `query_params` to its driver as real bindings.
 - `runQuery` request details: `metadata` and error `data` are scrubbed of resolved secrets, and of data source
   header/parameter values inside the request parts only (`redactRequestCredentials`). Not on the viewer route
   (`POST /:id/run`): `mode` is read from the query string on the builder route alone, so only an editor session
