@@ -15,6 +15,7 @@ import { getSvgIcon } from '@/_helpers/appUtils';
 import { trackTemplateEvent } from './analytics';
 import { toDataCy } from './filterTemplates';
 import CustomTemplatePreview from './CustomTemplatePreview';
+import TemplateTag from './TemplateTag';
 
 const formatDate = (value) => (value ? new Date(value).toLocaleDateString() : '');
 
@@ -99,9 +100,12 @@ export default function TemplateDetailsView({ template, categoryTitle, darkMode,
         </div>
       )}
       <aside className="tw-flex tw-w-[360px] tw-shrink-0 tw-flex-col tw-gap-6 tw-overflow-y-auto tw-border-0 tw-border-l tw-border-solid tw-border-border-weak tw-p-6">
-        <span className="tw-self-start tw-rounded tw-bg-interactive-hover tw-px-2 tw-py-1 tw-font-body-small tw-text-text-default">
-          {categoryTitle}
-        </span>
+        <div className="tw-flex tw-flex-wrap tw-gap-2">
+          <span className="tw-self-start tw-rounded tw-bg-interactive-hover tw-px-2 tw-py-1 tw-font-body-small tw-text-text-default">
+            {categoryTitle}
+          </span>
+          <TemplateTag template={template} />
+        </div>
         <div className="tw-flex tw-flex-col tw-gap-2">
           <h3 className="tw-m-0 tw-font-title-x-large tw-text-text-default" data-cy={toDataCy(template.name)}>
             {template.name}
