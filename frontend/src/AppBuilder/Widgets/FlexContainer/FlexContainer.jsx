@@ -23,7 +23,6 @@ export const FlexContainer = ({
   width,
   setExposedVariables,
   setExposedVariable,
-  adjustComponentPositions,
   currentLayout,
   componentCount = 0,
   currentMode,
@@ -89,7 +88,6 @@ export const FlexContainer = ({
     isDynamicHeightEnabled,
     id,
     height,
-    adjustComponentPositions,
     currentLayout,
     isContainer: true,
     componentCount,
@@ -109,6 +107,9 @@ export const FlexContainer = ({
       // eslint-disable-next-line react-hooks/exhaustive-deps
       [effectiveDirection, flexWrap, gap, padding, justifyContent, alignItems, stackBelow, shouldStack, childIds.length]
     ),
+    // A wrapping row's lines depend on its width: placed again when it changes (the canvas settling its width after
+    // load, a switch from mobile back to desktop).
+    width: isRow && flexWrap ? width : null,
     visibility: isVisible,
     subContainerIndex,
   });

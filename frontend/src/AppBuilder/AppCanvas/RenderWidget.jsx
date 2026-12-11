@@ -14,7 +14,7 @@ import WidgetTooltip from './WidgetTooltip';
 // UI 2.0's built-in widgets are not on this branch (components come from packs); the policies below that name them
 // stay for the core, with no types listed.
 const SHADCN_COMPONENTS = [];
-import { normalizeLayoutContext } from '@/AppBuilder/_stores/utils/dynamicHeightReflow';
+import { normalizeLayoutContext } from '@/AppBuilder/_stores/dynamicHeight/layoutKeys';
 import { isSdkComponentType } from '@/AppBuilder/_helpers/sdkComponentTypes';
 
 const SHOULD_ADD_BOX_SHADOW_AND_VISIBILITY = [
@@ -367,14 +367,13 @@ const RenderWidget = ({
     if (exposed !== undefined) return exposed;
     return resolved?.properties?.visibility ?? resolved?.styles?.visibility ?? true;
   }, shallow);
+  // In the viewer, a widget that collapses when hidden asks for a dynamic height pass as soon as it is shown or hidden.
+  // The scheduler runs it in the next frame, together with whatever else changed.
   useEffect(() => {
     if (currentMode !== 'view') return;
     if (!collapseWhenHidden) return;
     const contextIndices = normalizeLayoutContext(resolveIndex);
-    const handle = requestAnimationFrame(() => {
-      useStore.getState().scheduleReflow(id, currentLayout, false, contextIndices, moduleId);
-    });
-    return () => cancelAnimationFrame(handle);
+    useStore.getState().getDynamicHeightScheduler().scheduleDynamicHeight({ id, contextIndices, moduleId });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resolvedWidgetVisibility, collapseWhenHidden, currentMode]);
 
