@@ -28,6 +28,7 @@ import {
   countInvocationsOn,
   drain,
 } from '@/AppBuilder/Widgets/__tests__/integration/widgetHarness';
+import { readOnlyScenarios } from '@/AppBuilder/Widgets/BaseComponents/__tests__/integration/readOnlyScenarios';
 import { componentDefinition } from '@/test/app-builder';
 import useStore from '@/AppBuilder/_stores/store';
 import {
@@ -422,7 +423,7 @@ describe('remaining actions', () => {
   // Characterization of a known gap (D-02): textarea.js declares NINE actions, including
   // the deprecated disable and visibility, which useInput registers only for TextInput.
   // The inspector therefore offers two Component Specific Actions that never run.
-  test('[TextArea-CSA-009] TextArea publishes seven actions, and the two extra registered ones are dead', async () => {
+  test('[TextArea-CSA-009] TextArea publishes eight actions, and the two extra registered ones are dead', async () => {
     harness.render();
     await waitFor(() => expect(field()).toBeTruthy());
 
@@ -432,7 +433,7 @@ describe('remaining actions', () => {
       .sort();
 
     expect(handles).toEqual(
-      ['clear', 'setBlur', 'setDisable', 'setFocus', 'setLoading', 'setText', 'setVisibility'].sort()
+      ['clear', 'setBlur', 'setDisable', 'setFocus', 'setLoading', 'setReadOnly', 'setText', 'setVisibility'].sort()
     );
     // Registered in textarea.js, never published here.
     expect(handles).not.toContain('disable');
@@ -982,4 +983,25 @@ describe('accessibility and async', () => {
       disconnectSpy.mockRestore();
     }
   });
+});
+
+// Read-only, as decided in this widget's contract. The bodies are shared by every BaseInput widget (readOnlyScenarios.js).
+describe('read-only', () => {
+  const ro = readOnlyScenarios({
+    harness: harness,
+    id: 'ta1',
+    handle: 'textarea1',
+    initial: 'Ada',
+    typed: 'xyz',
+    written: 'from a query',
+  });
+
+  test('[TextArea-RO-001] a read-only field is not editable, not disabled, and publishes isReadOnly', ro.notEditable);
+  test('[TextArea-RO-002] the Read-only property follows its binding both ways', ro.followsBinding);
+  test('[TextArea-RO-003] setReadOnly locks and unlocks the field and republishes isReadOnly', ro.setReadOnlyAction);
+  test('[TextArea-RO-004] the app can still write the value of a read-only field', ro.appCanWrite);
+  test('[TextArea-RO-005] validation is skipped while read-only and returns when it is turned off', ro.skipsValidation);
+  test('[TextArea-RO-006] focus and blur still fire; Enter does not fire onEnterPressed', ro.focusBlurButNoEnter);
+  test('[TextArea-RO-007] focusing a read-only field does not paint the accent border', ro.noFocusAccent);
+  test('[TextArea-RO-008] Disable wins over Read-only', ro.disableWins);
 });

@@ -67,6 +67,7 @@ import {
   setVariableOn,
   store,
   MODULE_ID,
+  drain,
 } from '../../../__tests__/integration/widgetHarness';
 import { isolateInteractiveEvents } from '@/AppBuilder/Widgets/LibraryComponent/InlineLibraryComponent';
 
@@ -1463,6 +1464,7 @@ describe('DropdownV2 search, state and validation', () => {
           'isDisabled',
           'isLoading',
           'isMandatory',
+          'isReadOnly',
           'isValid',
           'isVisible',
           'label',
@@ -1472,6 +1474,7 @@ describe('DropdownV2 search, state and validation', () => {
           'selectedOption',
           'setDisable',
           'setLoading',
+          'setReadOnly',
           'setVisibility',
           'value',
         ].sort()
@@ -1855,5 +1858,137 @@ describe('DropdownV2 styles, CSS class and Form lifecycle', () => {
       expect(widget.exposed().isValid).toBe(false);
       expect(errorNode()).not.toBeInTheDocument();
     }, 30000);
+  });
+});
+
+/**
+ * Read-only: the user cannot change the selection, but the field keeps its normal look, stays focusable and its
+ * selected text stays selectable. The app can still write the value. Disable and Loading win over it.
+ */
+describe('DropdownV2 read-only', () => {
+  beforeEach(() => widget.setup());
+  afterEach(() => widget.teardown());
+
+  const SELECTED = { value: [option('Alpha', 'a', { isDefault: true }), option('Beta', 'b'), option('Gamma', 'c')] };
+  const control = () => document.querySelector('.dropdownV2-widget');
+  const canvasComponent = () => document.querySelector('.canvas-component');
+
+  // Break this catches: rendering read-only through react-select's isDisabled (greyed, unfocusable), or letting a
+  // click open the menu so the user can pick another option.
+  test('[DropdownV2-RO-001] a read-only Dropdown does not open, is not disabled, and publishes isReadOnly', async () => {
+    widget.render({
+      properties: { options: SELECTED, readOnlyState: binding('{{true}}') },
+      events: countingEventOn(ID, 'onSelect', 'selects'),
+    });
+    const combobox = await openMenu();
+    await drain();
+
+    expect(screen.queryAllByRole('option')).toHaveLength(0);
+    expect(combobox).not.toBeDisabled();
+    expect(canvasComponent().className).not.toMatch(/\bdisabled\b/);
+    expect(widget.exposed().isReadOnly).toBe(true);
+    expect(widget.exposed().isDisabled).toBe(false);
+    expect(widget.exposed().value).toBe('a');
+    expect(displayedText()).toContain('Alpha');
+
+    // Keyboard paths: Enter would open the menu, Backspace would clear the selection.
+    combobox.focus();
+    fireEvent.keyDown(combobox, { key: 'Enter' });
+    fireEvent.keyDown(combobox, { key: 'Backspace' });
+    await waitFor(() => expect(widget.exposed().value).toBe('a'));
+    expect(screen.queryAllByRole('option')).toHaveLength(0);
+    expect(countOf('selects')).toBe(0);
+  });
+
+  // Break this catches: the widget ignoring a later change of the bound property.
+  test('[DropdownV2-RO-002] the Read-only property follows its binding both ways', async () => {
+    widget.render({ properties: { options: SELECTED, readOnlyState: binding('{{false}}') } });
+    await screen.findByRole('combobox');
+    expect(widget.exposed().isReadOnly).toBe(false);
+
+    widget.setComponentProperty(ID, 'readOnlyState', '{{true}}', 'properties');
+    await waitFor(() => expect(widget.exposed().isReadOnly).toBe(true));
+    await openMenu();
+    expect(screen.queryAllByRole('option')).toHaveLength(0);
+
+    widget.setComponentProperty(ID, 'readOnlyState', '{{false}}', 'properties');
+    await waitFor(() => expect(widget.exposed().isReadOnly).toBe(false));
+    await openMenu();
+    await waitFor(() => expect(optionLabels()).toEqual(['Alpha', 'Beta', 'Gamma']));
+  });
+
+  // Break this catches: dropping the setReadOnly CSA or its isReadOnly republish, or locking an open menu without
+  // closing it (the user could still pick) or without onBlur (an app tracking open/close stays "open").
+  test('[DropdownV2-RO-003] setReadOnly locks and unlocks the Dropdown and republishes isReadOnly', async () => {
+    widget.render({ properties: { options: SELECTED }, events: countingEventOn(ID, 'onBlur', 'blurs') });
+    await openMenu();
+    await waitFor(() => expect(optionLabels()).toEqual(['Alpha', 'Beta', 'Gamma']));
+
+    await widget.act('setReadOnly', true);
+    await waitFor(() => expect(widget.exposed().isReadOnly).toBe(true));
+    await waitFor(() => expect(screen.queryAllByRole('option')).toHaveLength(0));
+    await waitFor(() => expect(countOf('blurs')).toBe(1));
+    await openMenu();
+    expect(screen.queryAllByRole('option')).toHaveLength(0);
+
+    await widget.act('setReadOnly', false);
+    await waitFor(() => expect(widget.exposed().isReadOnly).toBe(false));
+    await openMenu();
+    await waitFor(() => expect(optionLabels()).toEqual(['Alpha', 'Beta', 'Gamma']));
+  });
+
+  // Break this catches: blocking app writes while read-only.
+  test('[DropdownV2-RO-004] the app can still select an option on a read-only Dropdown', async () => {
+    widget.render({ properties: { options: SELECTED, readOnlyState: binding('{{true}}') } });
+    await screen.findByRole('combobox');
+
+    await widget.act('selectOption', 'c');
+    await waitFor(() => expect(widget.exposed().value).toBe('c'));
+    expect(displayedText()).toContain('Gamma');
+
+    await widget.act('clear');
+    await waitFor(() => expect(widget.exposed().value).toBe(null));
+  });
+
+  // Break this catches: judging a read-only Dropdown, so an empty mandatory one blocks a Form forever.
+  test('[DropdownV2-RO-005] validation is skipped while read-only and returns when it is turned off', async () => {
+    widget.render({
+      properties: { options: OPTIONS, readOnlyState: binding('{{true}}') },
+      validation: { mandatory: binding('{{true}}') },
+    });
+    await screen.findByRole('combobox');
+
+    expect(widget.exposed().isValid).toBe(true);
+    expect(screen.getByRole('combobox')).toHaveAttribute('aria-invalid', 'false');
+
+    await widget.act('setReadOnly', false);
+    await waitFor(() => expect(widget.exposed().isValid).toBe(false));
+  });
+
+  // Break this catches: showing the chevron or the clear button, which invite an edit that will not happen.
+  test('[DropdownV2-RO-006] the chevron and the clear button are hidden while read-only', async () => {
+    widget.render({ properties: { options: SELECTED, readOnlyState: binding('{{true}}') } });
+    await screen.findByRole('combobox');
+
+    expect(screen.queryByRole('button', { name: 'Clear selection' })).not.toBeInTheDocument();
+    expect(control().querySelector('svg')).toBeNull();
+
+    await widget.act('setReadOnly', false);
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Clear selection' })).toBeInTheDocument());
+    expect(control().querySelector('svg')).not.toBeNull();
+  });
+
+  // Break this catches: Read-only overriding Disable on a Dropdown bound to both.
+  test('[DropdownV2-RO-007] Disable wins over Read-only', async () => {
+    widget.render({
+      properties: { options: SELECTED, readOnlyState: binding('{{true}}'), disabledState: binding('{{true}}') },
+    });
+    const combobox = await screen.findByRole('combobox');
+
+    expect(combobox).toBeDisabled();
+    expect(canvasComponent().className).toMatch(/\bdisabled\b/);
+    expect(control().className).not.toMatch(/tj-dropdown-readonly/);
+    expect(widget.exposed().isReadOnly).toBe(true);
+    expect(widget.exposed().isDisabled).toBe(true);
   });
 });
