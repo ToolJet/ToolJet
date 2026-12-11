@@ -17,8 +17,15 @@ const build = ({ aiCookies, canCreate = true, appType = 'front-end', realDeploy 
   return page;
 };
 
+// Layout loads the branches store after HomePage mounts, so onboarding loads it itself and waits.
+const stubBranchesInitialize = (initialize) => {
+  const { actions } = useWorkspaceBranchesStore.getState();
+  useWorkspaceBranchesStore.setState({ actions: { ...actions, initialize } });
+};
+
 describe('HomePage.handleAiOnboarding', () => {
   beforeEach(() => {
+    stubBranchesInitialize(jest.fn().mockResolvedValue(undefined));
     jest.spyOn(libraryAppService, 'defaultAppName').mockResolvedValue({ name: 'Expense reimbursement' });
     jest.spyOn(aiOnboardingService, 'deleteAiCookies').mockResolvedValue({});
   });
@@ -70,6 +77,39 @@ describe('HomePage.handleAiOnboarding', () => {
       buildMode
     );
     expect(page.deployApp).not.toHaveBeenCalled();
+  });
+
+  it('loads the branches before it deploys the template, so the deploy carries the branch', async () => {
+    let finishLoading;
+    stubBranchesInitialize(jest.fn(() => new Promise((resolve) => (finishLoading = resolve))));
+    const page = build({ aiCookies: { tj_template_id: 'expense-reimbursement' } });
+    page.handleAiOnboarding();
+    await new Promise(process.nextTick);
+
+    expect(libraryAppService.defaultAppName).not.toHaveBeenCalled();
+    expect(page.deployApp).not.toHaveBeenCalled();
+
+    useWorkspaceBranchesStore.setState({ activeBranchId: 'b1-id', currentBranch: { id: 'b1-id', name: 'b1' } });
+    finishLoading();
+    await new Promise(process.nextTick);
+
+    expect(libraryAppService.defaultAppName).toHaveBeenCalledWith('expense-reimbursement', 'b1-id');
+    expect(page.deployApp).toHaveBeenCalledTimes(1);
+  });
+
+  it('loads the branches before it creates the app from the prompt', async () => {
+    let finishLoading;
+    stubBranchesInitialize(jest.fn(() => new Promise((resolve) => (finishLoading = resolve))));
+    const page = build({ aiCookies: { tj_ai_prompt: 'a%20crm' } });
+    page.handleAiOnboarding();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(page.createApp).not.toHaveBeenCalled();
+
+    finishLoading();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(page.createApp).toHaveBeenCalledTimes(1);
   });
 
   it('does nothing on the workflow home page', () => {

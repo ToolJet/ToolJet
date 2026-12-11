@@ -174,6 +174,12 @@ export class HomePageComponent extends React.Component {
     });
   };
 
+  // initialize() is a no-op once the store is loaded and never rejects, so this is safe to race with Layout.
+  loadBranches = () =>
+    useWorkspaceBranchesStore
+      .getState()
+      .actions.initialize(authenticationService.currentSessionValue?.current_organization_id);
+
   /* For cloud ai onboarding */
   handleAiOnboarding = async () => {
     const aiCookies = authenticationService.currentSessionValue?.ai_cookies;
@@ -191,6 +197,7 @@ export class HomePageComponent extends React.Component {
         break;
       case 'prompt': {
         this.setState({ showAIOnboardingLoadingScreen: true });
+        await this.loadBranches();
         const { name, prompt, buildMode } = await websitePromptApp(aiCookies.tj_ai_prompt);
         this.createApp(name, undefined, prompt, undefined, buildMode);
         break;
@@ -198,6 +205,8 @@ export class HomePageComponent extends React.Component {
       case 'template': {
         const templateId = aiCookies.tj_template_id;
         this.setState({ showAIOnboardingLoadingScreen: true });
+        // Layout loads the branches store after this mounts. Load it here and wait, so the deploy carries branch_id.
+        await this.loadBranches();
         const { activeBranchId } = useWorkspaceBranchesStore.getState();
         libraryAppService
           .defaultAppName(templateId, activeBranchId)
