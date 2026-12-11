@@ -269,6 +269,17 @@ describe("Git Sync — E2E Flow", () => {
       // Set up git state via API — branch, fixture import, editor push, dashboard push
       cy.gitSyncCreateBranchViaApi(branchName);
       cy.gitSyncGetBranchId(branchName).then((branchId) => {
+        cy.getAuthHeaders().then((headers) =>
+          cy
+            .request({
+              method: "POST",
+              url: `${Cypress.env("server_host")}/api/apps`,
+              headers,
+              body: { icon: "sentfast", name: `${appName}-workflow`, type: "workflow", branchId },
+            })
+            .its("status")
+            .should("eq", 201)
+        );
         cy.gitSyncImportAppFromFixture(FIXTURE, appName, branchName).then((appId) => {
           cy.apiGetEditingVersionId(appId, branchId).then((versionId) => {
             // Editor push — commits app definition (components, pages, queries)
@@ -302,6 +313,20 @@ describe("Git Sync — E2E Flow", () => {
         .contains(appName)
         .should("be.visible");
       verifyAppDataIsWorking();
+
+      cy.getAuthHeaders().then((headers) =>
+        cy
+          .request({
+            method: "GET",
+            url: `${Cypress.env("server_host")}/api/apps?page=1&folder=&searchKey=${appName}-workflow&type=workflow`,
+            headers,
+          })
+          .then((res) => {
+            expect((res.body?.apps || []).map((wf) => wf.name)).to.include(`${appName}-workflow`);
+          })
+      );
+      cy.visit(`/${secondWsSlug}/workflows`);
+      cy.contains('[data-cy$="-card"]', `${appName}-workflow`, { timeout: 30000 }).should("be.visible");
     });
   });
 });

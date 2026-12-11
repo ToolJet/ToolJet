@@ -148,6 +148,18 @@ describe("License Page", () => {
       )
     ).click();
     cy.get(licenseSelectors.paidFeatureButton).should("be.visible");
+    cy.getAuthHeaders().then((headers) =>
+      cy
+        .request({
+          method: "POST",
+          url: `${Cypress.env("server_host")}/api/git-sync/configs`,
+          headers,
+          body: { gitUrl: "https://github.com/example/repo.git", branchName: "main", gitType: "github_https" },
+          failOnStatusCode: false,
+        })
+        .its("status")
+        .should("eq", 451)
+    );
 
     cy.get(
       licenseSelectors.listOfItems(workspaceSettingsText.themesListItem)
