@@ -18,6 +18,7 @@ import {
   countInvocationsOn,
   drain,
 } from '@/AppBuilder/Widgets/__tests__/integration/widgetHarness';
+import { readOnlyScenarios } from '@/AppBuilder/Widgets/BaseComponents/__tests__/integration/readOnlyScenarios';
 import { componentDefinition } from '@/test/app-builder';
 import {
   getLabelFontSize,
@@ -591,9 +592,9 @@ describe('remaining actions', () => {
 
   // Break this catches: widening useInput's `inputType === 'TextInput'` branch so
   // PasswordInput also receives the deprecated handles. Documentation, registration
-  // and runtime all agree on exactly seven actions, and none of them reveals the
+  // and runtime all agree on exactly eight actions, and none of them reveals the
   // password — see [PasswordInput-REVEAL-008].
-  test('[PasswordInput-CSA-009] PasswordInput publishes exactly the seven documented actions', async () => {
+  test('[PasswordInput-CSA-009] PasswordInput publishes exactly the eight documented actions', async () => {
     harness.render();
     await waitFor(() => expect(input()).toBeTruthy());
 
@@ -603,7 +604,7 @@ describe('remaining actions', () => {
       .sort();
 
     expect(handles).toEqual(
-      ['clear', 'setBlur', 'setDisable', 'setFocus', 'setLoading', 'setText', 'setVisibility'].sort()
+      ['clear', 'setBlur', 'setDisable', 'setFocus', 'setLoading', 'setReadOnly', 'setText', 'setVisibility'].sort()
     );
     expect(handles).not.toContain('disable');
     expect(handles).not.toContain('visibility');
@@ -1021,4 +1022,34 @@ describe('accessibility', () => {
     await waitFor(() => expect(input()).toBeTruthy());
     expect(input()).not.toHaveAttribute('aria-label');
   });
+});
+
+// Read-only, as decided in this widget's contract. The bodies are shared by every BaseInput widget (readOnlyScenarios.js).
+describe('read-only', () => {
+  const ro = readOnlyScenarios({
+    harness: harness,
+    id: 'pi1',
+    handle: 'passwordinput1',
+    initial: 'secret',
+    typed: 'xyz',
+    written: 'other',
+  });
+
+  test(
+    '[PasswordInput-RO-001] a read-only field is not editable, not disabled, and publishes isReadOnly',
+    ro.notEditable
+  );
+  test('[PasswordInput-RO-002] the Read-only property follows its binding both ways', ro.followsBinding);
+  test(
+    '[PasswordInput-RO-003] setReadOnly locks and unlocks the field and republishes isReadOnly',
+    ro.setReadOnlyAction
+  );
+  test('[PasswordInput-RO-004] the app can still write the value of a read-only field', ro.appCanWrite);
+  test(
+    '[PasswordInput-RO-005] validation is skipped while read-only and returns when it is turned off',
+    ro.skipsValidation
+  );
+  test('[PasswordInput-RO-006] focus and blur still fire; Enter does not fire onEnterPressed', ro.focusBlurButNoEnter);
+  test('[PasswordInput-RO-007] focusing a read-only field does not paint the accent border', ro.noFocusAccent);
+  test('[PasswordInput-RO-008] Disable wins over Read-only', ro.disableWins);
 });
