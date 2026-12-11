@@ -11,7 +11,8 @@ import { MODULES } from '@modules/app/constants/modules';
 import { AbilityService } from '@modules/ability/interfaces/IService';
 import { ImportExportResourcesService } from '@modules/import-export-resources/service';
 import { InternalTableRepository } from '@modules/tooljet-db/repository';
-import { CreateCustomTemplateDto, UpdateCustomTemplateDto } from './dto';
+import { TemplatesService } from '@modules/templates/service';
+import { CreateAppFromCustomTemplateDto, CreateCustomTemplateDto, UpdateCustomTemplateDto } from './dto';
 import { buildMetadata, CustomTemplateBundle, findSecretWarnings, toHandle } from './template-metadata';
 
 export interface CustomTemplateRow extends CustomTemplate {
@@ -29,7 +30,8 @@ export class CustomTemplatesService {
   constructor(
     protected readonly abilityService: AbilityService,
     protected readonly importExportResourcesService: ImportExportResourcesService,
-    protected readonly internalTableRepository: InternalTableRepository
+    protected readonly internalTableRepository: InternalTableRepository,
+    protected readonly templatesService: TemplatesService
   ) {}
 
   /** Workspace templates of the caller's workspace plus every instance template. Never loads definitions. */
@@ -142,6 +144,48 @@ export class CustomTemplatesService {
     await dbTransactionWrap((manager: EntityManager) => manager.delete(CustomTemplate, { id: existing.id }));
   }
 
+  /** Creates an app in the caller's workspace from a copy of the stored definition. */
+  async createApp(user: User, id: string, dto: CreateAppFromCustomTemplateDto) {
+    const definition = await this.loadDefinition(user, id);
+    return this.templatesService.performFromDefinition(
+      user,
+      definition,
+      dto.appName,
+      dto.dependentPlugins ?? [],
+      !!dto.shouldAutoImportPlugin
+    );
+  }
+
+  async getDefaultAppName(user: User, id: string, branchId?: string): Promise<string> {
+    const template = await this.getVisible(user, id);
+    return this.templatesService.nextFreeAppName(user, template.name, branchId);
+  }
+
+  async findDependentPlugins(user: User, id: string) {
+    return this.templatesService.findDependentPluginsInDefinition(await this.loadDefinition(user, id));
+  }
+
+  private async getVisible(user: User, id: string): Promise<CustomTemplate> {
+    const template = await dbTransactionWrap((manager: EntityManager) =>
+      manager.findOne(CustomTemplate, { where: { id } })
+    );
+    const visible =
+      template &&
+      (template.visibility === CUSTOM_TEMPLATE_VISIBILITY.INSTANCE || template.organizationId === user.organizationId);
+    if (!visible) throw new NotFoundException('Template not found');
+    return template;
+  }
+
+  private async loadDefinition(user: User, id: string): Promise<Record<string, unknown>> {
+    const template = await this.getVisible(user, id);
+    const row = await dbTransactionWrap((manager: EntityManager) =>
+      manager.findOne(CustomTemplateDefinition, { where: { templateId: template.id } })
+    );
+    if (!row) throw new NotFoundException('Template not found');
+    // Stored bundles keep the version they were saved at; the importer upgrades them as it does for built-in templates
+    return { ...row.definition, tooljet_version: template.tooljetVersion };
+  }
+
   private async getRoles(user: User): Promise<Roles> {
     const permissions = await this.abilityService.resourceActionsPermission(user, {
       organizationId: user.organizationId,
@@ -157,13 +201,7 @@ export class CustomTemplatesService {
   }
 
   private async getManageable(user: User, id: string, roles: Roles): Promise<CustomTemplate> {
-    const template = await dbTransactionWrap((manager: EntityManager) =>
-      manager.findOne(CustomTemplate, { where: { id } })
-    );
-    const visible =
-      template &&
-      (template.visibility === CUSTOM_TEMPLATE_VISIBILITY.INSTANCE || template.organizationId === user.organizationId);
-    if (!visible) throw new NotFoundException('Template not found');
+    const template = await this.getVisible(user, id);
     if (!this.canManage(template, user, roles)) throw new ForbiddenException('You cannot change this template');
     return template;
   }
