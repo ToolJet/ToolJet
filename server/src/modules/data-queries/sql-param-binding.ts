@@ -1,20 +1,23 @@
-// Binds user-supplied {{ }} values in raw SQL as driver parameters instead of pasting them into
-// the SQL text. Pure: no I/O, so every rule here is covered by unit tests.
+// Writes user-supplied {{ }} values into raw SQL the way they were written before values were
+// bound, so queries built then keep running, while a value inside quotes can no longer leave them.
+// Pure: no I/O, so every rule here is covered by unit tests.
 //
-// Queries written before values were bound must keep working, so where a {{ }} sits decides how it
-// is handled:
-// - inside a string literal, '{{x}}' or '%{{x}}%': bound (a longer literal becomes a concatenation).
-//   A prefix keeps its meaning: N'{{x}}' and E'{{x}}' lose the prefix, DATE/TIME/TIMESTAMP '{{x}}'
-//   become a cast. Quote doubling done in the expression (replaceAll("'", "''")) is undone first.
-// - bare, outside quotes: written into the SQL as it was before binding existed. A number stays a
-//   number, an empty value becomes NULL, and text is written as it is (FROM {{table}}, WHERE
-//   {{filter}}, IN ({{quotedList}}), a whole query). The server cannot tell a value from a piece of
-//   SQL there, and existing apps rely on both, so this position is as open to injection as it was.
-//   Text that is a value belongs in quotes, where it is always protected.
+// Where a {{ }} sits decides how it is handled:
+// - inside a string literal, '{{x}}' or '%{{x}}%': the value's text is written in with its quotes
+//   (and backslashes, where they escape) escaped for the database. For a value that worked before
+//   this is the same SQL as before; a value with a quote now stays inside the literal. Quote doubling
+//   done in the expression (replaceAll("'", "''")) is undone first, so both styles give one result.
+// - bare, outside quotes: written as it was before. A number stays a number, an empty value becomes
+//   NULL, and text is written as it is (FROM {{table}}, WHERE {{filter}}, IN ({{quotedList}}), a
+//   whole query). The server cannot tell a value from a piece of SQL there and existing apps rely on
+//   both, so this position is as open to injection as it always was. Text that is a value belongs in
+//   quotes; {{x || null}} is the one bare form treated as a value.
 // - inside a comment: left as written.
+// Nothing is bound unless the text cannot be written safely (a boolean where the database has no
+// boolean literal, an object, a literal the scanner cannot escape).
 
 type Options = Record<string, unknown>;
-type TypedLiteral = 'DATE' | 'TIME' | 'TIMESTAMP';
+type Flag = (options: Options) => boolean;
 
 type SqlParamConfig = {
   // Option keys holding the SQL text.
@@ -25,49 +28,38 @@ type SqlParamConfig = {
   placeholder: (index: number, options: Options, value: unknown) => string;
   // The driver binds by order of appearance, so every occurrence gets its own parameter.
   positional?: boolean;
-  // MySQL-style strings: "..." is a string (not an identifier) and \ escapes the next character.
-  mysqlStrings?: (options: Options) => boolean;
-  // Joins string literals and bound values into one string expression.
-  concat?: (parts: string[]) => string;
-  // Wraps a bound value used inside a concatenation, where the driver cannot infer its type.
-  asText?: (placeholder: string) => string;
+  // "…" is a string, not a name.
+  doubleQuotedStrings?: Flag;
+  // \ is an escape character inside strings.
+  backslashEscapes?: Flag;
+  // \ only escapes inside E'…' strings (PostgreSQL). A value with a backslash is written as E'…',
+  // which reads the same whatever standard_conforming_strings says.
+  eStrings?: boolean;
+  // A quote inside a string is written \' : the database does not accept '' (BigQuery, Databricks).
+  backslashQuote?: Flag;
+  // true and false are not literals (SQL Server, Oracle): a boolean is bound.
+  noBooleanLiteral?: boolean;
   // The plugin runs the SQL through knex, which turns every ? into a bind marker; \? keeps a literal
   // ? (jsonb ?, 'why?'). 'whenBound': knex only runs when a named parameter is sent, else the SQL goes
   // to the driver as is and \? would stay in it.
   escapeQuestionMarks?: 'always' | 'whenBound';
-  // Turns DATE/TIME/TIMESTAMP '{{x}}' into an expression over the bound value.
-  typed?: (type: TypedLiteral, expression: string) => string;
-  // A value inside quotes is bound as text (numbers and booleans as strings, objects as JSON), as it
-  // was when pasted. Only for drivers that convert text to the column's type.
-  quotedAsText?: boolean;
-  // Writes values inside quotes into the SQL as escaped literal text instead of binding them.
-  // 'always': the SQL the database sees stays what it was before binding, so queries that worked
-  // then keep working (Snowflake rejects expressions over bind variables in VALUES). Used for the
-  // cloud warehouses, which cannot be run locally to prove that binding breaks nothing.
-  // 'multiStatement' (PostgreSQL): a query with several statements cannot take bind parameters at
-  // all, so there every value is written as it was before binding, with quoted ones escaped.
-  inlineQuoted?: 'always' | 'multiStatement';
-  // \ is an escape character inside '…' (Snowflake). PostgreSQL only treats it so in E'…' strings.
-  backslashEscapes?: boolean;
-  // How a quote inside an inlined literal is written: doubled ('') by default, or \' where the
-  // database does not accept doubling (BigQuery, Databricks).
-  quoteEscape?: 'backslash';
   // [name] quotes a name (SQL Server). Elsewhere [ ] is array syntax.
   bracketNames?: boolean;
-  // # starts a comment (MySQL, BigQuery, ClickHouse, Spanner GoogleSQL).
-  hashComments?: (options: Options) => boolean;
+  // # starts a comment.
+  hashComments?: Flag;
   // // starts a comment (Snowflake).
   slashComments?: boolean;
   // /* /* */ */ nests (PostgreSQL, SQL Server).
   nestedComments?: boolean;
-  // '''…''' and """…""" strings (BigQuery, Spanner GoogleSQL).
-  tripleQuotes?: (options: Options) => boolean;
+  // Triple-quoted strings (BigQuery, Spanner GoogleSQL).
+  tripleQuotes?: Flag;
 };
 
 const namedColon = (index: number) => `:tj_param_${index}`;
 const namedAt = (index: number) => `@tj_param_${index}`;
 const positionalMark: SqlParamConfig['placeholder'] = () => '?';
 const always = () => true;
+const googleSql = (o: Options) => o?.dialect !== 'postgresql';
 
 // ClickHouse placeholders carry a type; the value's JS type picks it.
 const clickHouseType = (value: unknown) => {
@@ -76,65 +68,49 @@ const clickHouseType = (value: unknown) => {
   return value === null || value === undefined ? 'Nullable(String)' : 'String';
 };
 
-const concatFunction = (parts: string[]) => `CONCAT(${parts.join(', ')})`;
-const castAs = (type: string) => (placeholder: string) => `CAST(${placeholder} AS ${type})`;
-const oracleTyped = (type: TypedLiteral, expression: string) =>
-  type === 'DATE' ? `TO_DATE(${expression}, 'YYYY-MM-DD')` : `TO_TIMESTAMP(${expression}, 'YYYY-MM-DD HH24:MI:SS.FF')`;
-
-const googleSql = (o: Options) => o?.dialect !== 'postgresql';
-
-const knexSqlMode = {
-  fields: ['query'],
-  isSql: (o: Options) => o?.mode === 'sql',
-  placeholder: namedColon,
-  quotedAsText: true,
-};
+const knexSqlMode = { fields: ['query'], isSql: (o: Options) => o?.mode === 'sql', placeholder: namedColon };
 const postgresSqlMode: SqlParamConfig = {
   ...knexSqlMode,
-  asText: castAs('text'),
+  eStrings: true,
   escapeQuestionMarks: 'whenBound',
-  inlineQuoted: 'multiStatement',
   nestedComments: true,
 };
+// Doubling both \ and ' is read correctly with or without NO_BACKSLASH_ESCAPES.
 const mysqlSqlMode: SqlParamConfig = {
   ...knexSqlMode,
-  mysqlStrings: always,
+  doubleQuotedStrings: always,
+  backslashEscapes: always,
   hashComments: always,
-  concat: concatFunction,
 };
+// GoogleSQL and Spark strings: backslash escapes, and a quote is written \'.
+const backslashStrings = { doubleQuotedStrings: always, backslashEscapes: always, backslashQuote: always };
 
 export const SQL_PARAMETERIZED_PLUGINS: Record<string, SqlParamConfig> = {
   postgresql: postgresSqlMode,
-  oracledb: { ...knexSqlMode, typed: oracleTyped },
+  oracledb: { ...knexSqlMode, noBooleanLiteral: true },
   mysql: mysqlSqlMode,
   mariadb: mysqlSqlMode,
   mssql: {
     ...knexSqlMode,
-    concat: concatFunction,
     escapeQuestionMarks: 'always',
     bracketNames: true,
     nestedComments: true,
+    noBooleanLiteral: true,
   },
-  ibmdb: { ...knexSqlMode, asText: castAs('VARCHAR(32672)') },
+  ibmdb: knexSqlMode,
   // Old Databricks queries have no `mode`; anything that isn't GUI runs as SQL.
   databricks: {
     fields: ['sql_query', 'query'],
     isSql: (o) => o?.mode !== 'gui',
     placeholder: namedColon,
-    mysqlStrings: always,
-    inlineQuoted: 'always',
-    backslashEscapes: true,
-    quoteEscape: 'backslash',
+    ...backslashStrings,
   },
   // GUI mode's `query` operation also runs raw SQL with query_params.
   bigquery: {
     fields: ['query'],
     isSql: (o) => o?.mode === 'sql' || (o?.mode === 'gui' && o?.operation === 'query'),
     placeholder: namedAt,
-    mysqlStrings: always,
-    inlineQuoted: 'always',
-    backslashEscapes: true,
-    quoteEscape: 'backslash',
+    ...backslashStrings,
     hashComments: always,
     tripleQuotes: always,
   },
@@ -143,7 +119,9 @@ export const SQL_PARAMETERIZED_PLUGINS: Record<string, SqlParamConfig> = {
     fields: ['sql'],
     isSql: always,
     placeholder: (index, o) => (o?.dialect === 'postgresql' ? `$${index + 1}` : namedAt(index)),
-    mysqlStrings: googleSql,
+    doubleQuotedStrings: googleSql,
+    backslashEscapes: googleSql,
+    backslashQuote: googleSql,
     hashComments: googleSql,
     tripleQuotes: googleSql,
   },
@@ -151,52 +129,38 @@ export const SQL_PARAMETERIZED_PLUGINS: Record<string, SqlParamConfig> = {
     ...postgresSqlMode,
     isSql: (o) => !o?.operation || o.operation === 'sql_query',
   },
-  // Snowflake :1, :2 … bind by 1-based position in query_params and can repeat. It rejects functions
-  // over a bind variable inside INSERT … VALUES (NULLIF(:1, '')), so quoted values are written as
-  // escaped literals: in a Snowflake '…' string only \ and ' are special.
+  // Snowflake :1, :2 … bind by 1-based position in query_params and can repeat.
   snowflake: {
     fields: ['query'],
     isSql: (o) => o?.mode !== 'gui',
     placeholder: (index) => `:${index + 1}`,
-    inlineQuoted: 'always',
-    backslashEscapes: true,
+    backslashEscapes: always,
     slashComments: true,
   },
-  // Athena strings have no escape character: only the quote is doubled.
-  athena: {
-    fields: ['query'],
-    isSql: always,
-    placeholder: positionalMark,
-    positional: true,
-    inlineQuoted: 'always',
-  },
+  // Athena and SAP HANA strings have no escape character: only the quote is doubled.
+  athena: { fields: ['query'], isSql: always, placeholder: positionalMark, positional: true },
   saphana: { fields: ['query'], isSql: always, placeholder: positionalMark, positional: true },
   clickhouse: {
     fields: ['query'],
     isSql: (o) => o?.operation === 'sql',
     placeholder: (index, _o, value) => `{tj_param_${index}:${clickHouseType(value)}}`,
-    backslashEscapes: true,
+    backslashEscapes: always,
     hashComments: always,
   },
-  awsredshift: {
-    fields: ['sql_query'],
-    isSql: always,
-    placeholder: namedColon,
-    asText: castAs('VARCHAR'),
-    inlineQuoted: 'always',
-    backslashEscapes: true,
-  },
+  awsredshift: { fields: ['sql_query'], isSql: always, placeholder: namedColon, backslashEscapes: always },
+  // Doubling both \ and ' keeps the value inside the string whether or not \ escapes in N1QL.
   couchbase: {
     fields: ['query'],
     isSql: (o) => o?.operation === 'query',
     placeholder: (index) => `$tj_param_${index}`,
-    mysqlStrings: always,
+    doubleQuotedStrings: always,
+    backslashEscapes: always,
   },
   cosmosdb: {
     fields: ['query'],
     isSql: (o) => o?.operation === 'query_database',
     placeholder: namedAt,
-    mysqlStrings: always,
+    ...backslashStrings,
   },
 };
 
@@ -256,18 +220,23 @@ function blockCommentEnd(sql: string, start: number, nested: boolean): number {
 }
 
 const TEMPLATE = /\{\{.*?\}\}/gs;
-const PREFIX = /(^|[^\w$])([NE])$/i;
-const TYPED_PREFIX = /(^|[^\w$])(DATE|TIME|TIMESTAMP)\s*$/i;
 
 // The expression doubles single quotes itself: x.replaceAll("'", "''"), x.replace(/'/g, "''") or
-// x.split("'").join("''"). Needed when values were pasted; on a bound value it would store O''Brien.
+// x.split("'").join("''"). Needed when values were pasted; left alone it would store O''Brien.
 const DOUBLES_QUOTES =
   /\.replace(All)?\(\s*(["'`]'["'`]|\/'\/g)\s*,\s*["'`]''["'`]\s*\)|\.split\(\s*["`]'["`]\s*\)\s*\.join\(\s*["`]''["`]\s*\)/;
+// The same done with a backslash, for databases that read \' : x.replaceAll("'", "\\'").
+const BACKSLASHES_QUOTES = /\.replace(All)?\(\s*(["'`]'["'`]|\/'\/g)\s*,\s*["'`]\\\\'["'`]\s*\)/;
 // The expression builds SQL quotes in JavaScript: a string holding only quotes and commas, as in
 // "'" + x + "'" or ids.join("','"). replace() calls don't count: they change one string.
 const QUOTE_ONLY_JS_STRING = /(["`])[\s,]*'[\s,']*\1/;
 const buildsQuotes = (template: string) =>
-  QUOTE_ONLY_JS_STRING.test(template.replace(DOUBLES_QUOTES, '').replace(/\.replace(All)?\([^)]*\)/g, ''));
+  QUOTE_ONLY_JS_STRING.test(
+    template
+      .replace(DOUBLES_QUOTES, '')
+      .replace(BACKSLASHES_QUOTES, '')
+      .replace(/\.replace(All)?\([^)]*\)/g, '')
+  );
 // Only quoted strings separated by commas, without backslashes.
 const QUOTED = String.raw`\s*'(?:[^'\\]|'')*'\s*`;
 const QUOTED_LIST = new RegExp(`^${QUOTED}(?:,${QUOTED})*$`);
@@ -283,9 +252,9 @@ const asPastedText = (value: unknown) =>
 type SqlBinding = { sql: string; params: [string, unknown][] };
 
 /**
- * Rewrites `sql` so every {{ }} whose value is in `values` is bound, written as a number, or (where
- * only SQL text can go) written as text, and returns the SQL with the full query_params. Returns
- * undefined when nothing changed.
+ * Rewrites `sql` so every {{ }} whose value is in `values` is written in (escaped when it sits inside
+ * quotes) or, where that cannot be done safely, bound. Returns the SQL with the full query_params,
+ * or undefined when nothing changed.
  */
 export function bindSqlParams(
   sql: string,
@@ -294,43 +263,26 @@ export function bindSqlParams(
   options: Options,
   existingParams: [string, unknown][] = []
 ): SqlBinding | undefined {
-  const bound = scanSql(sql, values, config, options, existingParams, config.inlineQuoted === 'always');
-  const cannotBind =
-    config.inlineQuoted === 'multiStatement' && bound?.multiStatement && bound.params.length > existingParams.length;
-  const result = cannotBind ? scanSql(sql, values, config, options, existingParams, true) : bound;
-  return result && { sql: result.sql, params: result.params };
-}
-
-function scanSql(
-  sql: string,
-  values: Options,
-  config: SqlParamConfig,
-  options: Options,
-  existingParams: [string, unknown][],
-  inline: boolean
-): (SqlBinding & { multiStatement: boolean }) | undefined {
   const params: [string, unknown][] = [...existingParams];
-  const indexByUse = new Map<string, number>();
-  const mysqlStrings = config.mysqlStrings?.(options) ?? false;
+  const indexByTemplate = new Map<string, number>();
+  const doubleQuotedStrings = config.doubleQuotedStrings?.(options) ?? false;
+  const backslashEscapes = config.backslashEscapes?.(options) ?? false;
+  const backslashQuote = config.backslashQuote?.(options) ?? false;
   const hashComments = config.hashComments?.(options) ?? false;
   const tripleQuotes = config.tripleQuotes?.(options) ?? false;
-  const concat = config.concat ?? ((parts: string[]) => `(${parts.join(' || ')})`);
-  const typed = config.typed ?? ((type: TypedLiteral, expression: string) => `CAST(${expression} AS ${type})`);
   let changed = false;
-  let afterSemicolon = false;
-  let multiStatement = false;
 
   const lookupKey = (template: string) => template.replace(/\n/g, ' ');
   const known = (template: string) => Object.prototype.hasOwnProperty.call(values, lookupKey(template));
   const valueOf = (template: string) => values[lookupKey(template)];
 
-  const bind = (template: string, value: unknown, use = 'bare') => {
-    const key = `${use}:${template}`;
-    let index = config.positional ? undefined : indexByUse.get(key);
+  const bind = (template: string) => {
+    const value = valueOf(template);
+    let index = config.positional ? undefined : indexByTemplate.get(template);
     if (index === undefined) {
       index = params.length;
       params.push([`tj_param_${index}`, value]);
-      indexByUse.set(key, index);
+      indexByTemplate.set(template, index);
     }
     changed = true;
     return config.placeholder(index, options, value);
@@ -341,35 +293,31 @@ function scanSql(
     return text;
   };
 
-  // A string literal for the value, escaped the way this database reads '…' strings.
+  const doubleBackslashes = (text: string) => text.replace(/\\/g, '\\\\');
+  // `mark` is the quote character; in a triple-quoted string every single quote is escaped too.
+  const escapeQuotes = (text: string, mark: string) =>
+    text.split(mark).join(backslashQuote ? `\\${mark}` : mark + mark);
+
+  // A '…' literal holding the text, for a value that stands on its own.
   const valueLiteral = (text: string) => {
-    const quoted = (body: string) => `'${body.split("'").join(config.quoteEscape === 'backslash' ? "\\'" : "''")}'`;
-    const backslashesDoubled = text.replace(/\\/g, '\\\\');
-    if (config.backslashEscapes) return quoted(backslashesDoubled);
-    if (config.inlineQuoted === 'always' || !text.includes('\\')) return quoted(text);
-    // PostgreSQL: a backslash is only safe in an E'…' string, whatever standard_conforming_strings says.
-    return `E${quoted(backslashesDoubled)}`;
+    if (backslashEscapes) return `'${escapeQuotes(doubleBackslashes(text), "'")}'`;
+    if (!config.eStrings || !text.includes('\\')) return `'${escapeQuotes(text, "'")}'`;
+    return `E'${escapeQuotes(doubleBackslashes(text), "'")}'`;
   };
 
-  const bindBare = (template: string) => {
+  const writeBare = (template: string) => {
     if (!known(template)) return template;
     const value = valueOf(template);
     const number = numberLiteral(value);
     if (number !== undefined) return paste(number);
-    if (typeof value === 'string') {
-      // {{x || null}}, {{x === "" ? null : x}}: the expression falls back to NULL, so it holds a
-      // value, never a piece of SQL. Its text is bound, or written as an escaped literal.
-      if (!NULL_FALLBACK.test(template)) return paste(value);
-      return inline ? paste(valueLiteral(value)) : bind(template, value);
-    }
-    // Where values are written as text, NULL and booleans are too: a bind variable inside a function
-    // is what such a database rejects. JSON text is only a safe literal where "…" is a string.
-    if (inline) {
-      if (value === null || value === undefined) return paste('NULL');
-      if (typeof value === 'boolean') return paste(String(value).toUpperCase());
-      if (mysqlStrings) return paste(JSON.stringify(value));
-    }
-    return bind(template, value);
+    if (value === null || value === undefined) return paste('NULL');
+    // {{x || null}}, {{x === "" ? null : x}}: the expression falls back to NULL, so it holds a value,
+    // never a piece of SQL.
+    if (typeof value === 'string') return paste(NULL_FALLBACK.test(template) ? valueLiteral(value) : value);
+    if (typeof value === 'boolean' && !config.noBooleanLiteral) return paste(String(value));
+    // JSON text is only a safe literal where "…" is a string.
+    if (typeof value === 'object' && doubleQuotedStrings) return paste(JSON.stringify(value));
+    return bind(template);
   };
 
   // A {{ }} inside a quoted name: the name is written in, with the closing quote doubled so it
@@ -383,83 +331,57 @@ function scanSql(
         )
       : template;
 
-  // Text the scanner does not look inside ($$…$$, q'[…]'): a {{ }} in it is bound, never written in.
-  const opaque = (text: string) =>
-    text.replace(TEMPLATE, (template) => (known(template) ? bind(template, valueOf(template)) : template));
+  // Text whose quoting the scanner cannot follow: a {{ }} in it is bound, never written in.
+  const bound = (text: string) => text.replace(TEMPLATE, (template) => (known(template) ? bind(template) : template));
 
-  // The value of a {{ }} inside quotes, as the pasted query meant it.
-  const quotedValue = (template: string) => {
-    let value = valueOf(template);
-    if (typeof value === 'string' && DOUBLES_QUOTES.test(template)) value = value.replace(/''/g, "'");
-    if (value === null || value === undefined || !config.quotedAsText) return value;
-    return asPastedText(value);
+  // Text written as before binding ($$…$$ bodies, q'[…]'): the scanner does not look inside.
+  const pasted = (text: string) =>
+    text.replace(TEMPLATE, (template) => (known(template) ? paste(asPastedText(valueOf(template))) : template));
+
+  // The text of a {{ }} inside quotes, as the pasted query meant it; undefined for an empty value.
+  const quotedText = (template: string) => {
+    const value = valueOf(template);
+    if (value === null || value === undefined) return undefined;
+    const text = asPastedText(value);
+    if (typeof value !== 'string') return text;
+    if (DOUBLES_QUOTES.test(template)) return text.replace(/''/g, "'");
+    return BACKSLASHES_QUOTES.test(template) ? text.replace(/\\'/g, "'") : text;
   };
 
-  // A string literal holding {{ }}: `out` is the SQL written so far, so a prefix can be taken back.
-  const bindLiteral = (out: string, quote: string, body: string): string => {
+  // A string literal holding {{ }}; `out` is the SQL written so far, which tells its prefix.
+  const writeLiteral = (out: string, quote: string, body: string): string => {
     const pieces = body.split(/(\{\{.*?\}\})/s);
-    const isTemplate = (piece: string, i: number) => i % 2 === 1 && known(piece);
-    if (!pieces.some(isTemplate)) return out + quote + body + quote;
-    const exact = pieces.length === 3 && pieces[0] === '' && pieces[2] === '';
+    const isValue = (piece: string, i: number) => i % 2 === 1 && known(piece);
+    if (!pieces.some(isValue)) return out + quote + body + quote;
 
-    // '{{ids.join("','")}}': the expression closes and reopens the quotes to make a list.
-    if (exact && buildsQuotes(pieces[1]) && quote === "'") {
+    if (pieces.length === 3 && pieces[0] === '' && pieces[2] === '') {
+      // '{{ids.join("','")}}': the expression closes and reopens the quotes to make a list.
       const value = valueOf(pieces[1]);
-      if (typeof value === 'string' && QUOTED_LIST.test(`'${value}'`)) return out + paste(`'${value}'`);
+      const list = quote === "'" && buildsQuotes(pieces[1]) && typeof value === 'string' && `'${value}'`;
+      if (list && QUOTED_LIST.test(list)) return out + paste(list);
+      if (quotedText(pieces[1]) === undefined) return out + paste('NULL');
     }
 
-    // A fixed part ending in a backslash would escape the value's first character.
+    // Cases the escaping cannot cover: a fixed part ending in a backslash would escape the value's
+    // first character, and r'…' or b'…' strings have rules of their own.
     const endsInBackslash = pieces.some((piece, i) => i % 2 === 0 && /(^|[^\\])(\\\\)*\\$/.test(piece));
-    // r'…', b'…' and other prefixed strings have their own rules: the value is bound there.
-    const hasPrefix = config.inlineQuoted === 'always' && /[\w$]$/.test(out);
-    if (inline && !endsInBackslash && !hasPrefix) {
-      if (exact && (quotedValue(pieces[1]) ?? null) === null) return out + paste('NULL');
-      const texts = pieces.map((piece, i) => (isTemplate(piece, i) ? asPastedText(quotedValue(piece)) : null));
-      // quote[0]: inside a '''…''' string every single quote of the value is escaped too.
-      const mark = quote[0];
-      const doubled = (text: string) =>
-        text.split(mark).join(config.quoteEscape === 'backslash' ? `\\${mark}` : mark + mark);
-      const escaped = (text: string) => doubled(text.replace(/\\/g, '\\\\'));
-      const join = (value: (text: string) => string, fixed: (text: string) => string) =>
-        quote + pieces.map((piece, i) => (texts[i] === null ? fixed(piece) : value(texts[i]))).join('') + quote;
-      const same = (text: string) => text;
-      if (config.backslashEscapes || /(^|[^\w$])E$/i.test(out)) return out + paste(join(escaped, same));
-      const backslashIsPlain = config.inlineQuoted === 'always';
-      if (backslashIsPlain || !texts.some((text) => text?.includes('\\'))) return out + paste(join(doubled, same));
-      // A backslash is only safe in an E'…' string, whatever standard_conforming_strings says. With
-      // another prefix in the way (N'…', DATE '…') the value is bound instead.
-      if (!/[\w$]\s*$/.test(out)) return out + paste('E' + join(escaped, (text) => text.replace(/\\/g, '\\\\')));
-    }
+    const rawString = backslashQuote && /(^|[^\w$])(r|b|rb|br)$/i.test(out);
+    if (endsInBackslash || rawString) return out + quote + bound(body) + quote;
 
-    const prefix = out.match(PREFIX);
-    const typedPrefix = prefix ? null : out.match(TYPED_PREFIX);
-    const head = prefix
-      ? out.slice(0, out.length - prefix[2].length)
-      : typedPrefix
-        ? out.slice(0, typedPrefix.index + typedPrefix[1].length)
-        : out;
-    const textPrefix = prefix ? prefix[2] : '';
-
-    let expression: string;
-    if (exact) {
-      expression = bind(pieces[1], quotedValue(pieces[1]), 'quoted');
-    } else {
-      const parts = pieces
-        .map((piece, i) => {
-          if (i % 2 === 0) return piece === '' ? '' : `${textPrefix}${quote}${piece}${quote}`;
-          if (!known(piece)) return `${textPrefix}${quote}${piece}${quote}`;
-          const placeholder = bind(piece, quotedValue(piece), 'quoted');
-          return config.asText ? config.asText(placeholder) : placeholder;
-        })
-        .filter(Boolean);
-      expression = concat(parts);
-    }
-    return head + (typedPrefix ? typed(typedPrefix[2].toUpperCase() as TypedLiteral, expression) : expression);
-  };
-
-  // Anything after a semicolon is a second statement.
-  const sawToken = () => {
-    if (afterSemicolon) multiStatement = true;
+    const texts = pieces.map((piece, i) => (isValue(piece, i) ? (quotedText(piece) ?? 'null') : undefined));
+    const write = (value: (text: string) => string, fixed: (text: string) => string = (text) => text) =>
+      paste(
+        quote + pieces.map((piece, i) => (texts[i] === undefined ? fixed(piece) : value(texts[i]))).join('') + quote
+      );
+    const mark = quote[0];
+    const eString = quote === "'" && /(^|[^\w$])E$/i.test(out);
+    if (backslashEscapes || eString) return out + write((text) => escapeQuotes(doubleBackslashes(text), mark));
+    if (!config.eStrings || !texts.some((text) => text?.includes('\\')))
+      return out + write((text) => escapeQuotes(text, mark));
+    // PostgreSQL, a value with a backslash: only an E'…' string reads it the same under either
+    // standard_conforming_strings setting. With another prefix in the way (N'…') it is bound.
+    if (/[\w$&]$/.test(out)) return out + quote + bound(body) + quote;
+    return out + 'E' + write((text) => escapeQuotes(doubleBackslashes(text), mark), doubleBackslashes);
   };
 
   let out = '';
@@ -468,8 +390,7 @@ function scanSql(
     if (sql.startsWith('{{', i)) {
       const close = sql.indexOf('}}', i + 2);
       if (close >= 0) {
-        out += bindBare(sql.slice(i, close + 2));
-        sawToken();
+        out += writeBare(sql.slice(i, close + 2));
         i = close + 2;
         continue;
       }
@@ -491,8 +412,7 @@ function scanSql(
         close = template >= 0 ? template + 2 : sql[close] === '\\' ? close + 2 : close + 1;
       }
       const body = sql.slice(i + 3, close);
-      out = close < sql.length ? bindLiteral(out, triple, body) : out + triple + opaque(body);
-      sawToken();
+      out = close < sql.length ? writeLiteral(out, triple, body) : out + triple + bound(body);
       i = Math.min(close + 3, sql.length);
       continue;
     }
@@ -502,8 +422,7 @@ function scanSql(
       const closing = dollarTag || `${CLOSING_DELIMITER[oracleQuote] ?? oracleQuote}'`;
       const close = sql.indexOf(closing, i + (dollarTag ? dollarTag.length : 2));
       const end = close < 0 ? sql.length : close + closing.length;
-      out += opaque(sql.slice(i, end));
-      sawToken();
+      out += pasted(sql.slice(i, end));
       i = end;
       continue;
     }
@@ -512,31 +431,22 @@ function scanSql(
     if (nameCloser) {
       const end = literalEnd(sql, i, nameCloser, false);
       out += sql.slice(i, end).replace(TEMPLATE, asName(nameCloser));
-      sawToken();
       i = end;
       continue;
     }
     const quote = sql[i];
     if (quote === "'" || quote === '"') {
-      const backslashEscapes =
-        mysqlStrings || !!config.backslashEscapes || (quote === "'" && /(^|[^\w$])E$/i.test(out));
-      const end = literalEnd(sql, i, quote, backslashEscapes);
+      const escapes = backslashEscapes || (quote === "'" && /(^|[^\w$])E$/i.test(out));
+      const end = literalEnd(sql, i, quote, escapes);
       const closed = sql[end - 1] === quote && end - 1 > i;
       const body = sql.slice(i + 1, closed ? end - 1 : end);
-      if (!closed) {
-        out += quote + opaque(body);
-      } else if (quote === "'" || mysqlStrings) {
-        out = bindLiteral(out, quote, body);
-      } else {
-        // "{{col}}" where double quotes name an identifier.
-        out += quote + body.replace(TEMPLATE, asName(quote)) + quote;
-      }
-      sawToken();
+      if (!closed) out += quote + bound(body);
+      else if (quote === "'" || doubleQuotedStrings) out = writeLiteral(out, quote, body);
+      // "{{col}}" where double quotes name an identifier.
+      else out += quote + body.replace(TEMPLATE, asName(quote)) + quote;
       i = end;
       continue;
     }
-    if (sql[i] === ';') afterSemicolon = true;
-    else if (!/\s/.test(sql[i])) sawToken();
     out += sql[i];
     i++;
   }
@@ -547,5 +457,5 @@ function scanSql(
   const viaKnex =
     config.escapeQuestionMarks === 'always' ||
     (config.escapeQuestionMarks === 'whenBound' && params.some(([key]) => !!key));
-  return { sql: viaKnex ? out.replace(/\?/g, '\\?') : out, params, multiStatement };
+  return { sql: viaKnex ? out.replace(/\?/g, '\\?') : out, params };
 }

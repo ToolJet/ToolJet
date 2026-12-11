@@ -64,13 +64,13 @@ the right plugin, per-Environment credentials, and `{{ }}` templates before invo
   queries: a saved version is read-only (400, any git state), a synced default-branch draft is locked (403).
   `resolveQueryFolderVersionIds` maps a folder write to its app version(s), shared with `GitDirtyFlagInterceptor`.
   EE builds bind the `@ee/...` guard subclass, which injects the EE `GitSyncConfigsUtilService` token.
-- Raw SQL: for plugins in `SQL_PARAMETERIZED_PLUGINS` (sql-param-binding.ts), a user `{{}}` value inside
-  quotes never becomes SQL: it is bound as a `tj_param_N` query param, or written as an escaped literal
-  where bind parameters cannot go (Snowflake, BigQuery, Databricks, Athena, Redshift; PostgreSQL queries
-  with several statements). A `{{}}` outside quotes is written into the SQL as it was before binding
-  existed, because existing apps put table names, conditions and whole queries there: that position is
-  open to injection by design, and text that is a value belongs in quotes.
-  A new SQL plugin needs an entry there and must pass `query_params` to its driver as real bindings.
+- Raw SQL: for plugins in `SQL_PARAMETERIZED_PLUGINS` (sql-param-binding.ts), user `{{}}` values are
+  written into the SQL text as they were before values were bound, so queries built then keep running.
+  Inside quotes the value's quotes (and backslashes, per database) are escaped, so it cannot leave the
+  string. Outside quotes it is written as is, because existing apps put table names, conditions and whole
+  queries there: that position is open to injection by design, and text that is a value belongs in
+  quotes. A value is bound (`tj_param_N`) only where it cannot be written safely. A new SQL plugin needs
+  an entry there with its string rules, and must pass `query_params` to its driver as real bindings.
 - Delete removes query events first (`deleteDataQueryEvents`) inside the same transaction.
 - `after*` history hooks are fire-and-forget — never await them in request flow.
 - Never abbreviate `data_source` as `ds`.
