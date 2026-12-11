@@ -191,6 +191,8 @@ export class HomePageComponent extends React.Component {
         break;
       case 'prompt': {
         this.setState({ showAIOnboardingLoadingScreen: true });
+        // The branches store loads after mount; creating before it resolves drops the branch the URL names
+        await whenBranchResolved();
         const { name, prompt, buildMode } = await websitePromptApp(aiCookies.tj_ai_prompt);
         this.createApp(name, undefined, prompt, undefined, buildMode);
         break;
@@ -198,6 +200,8 @@ export class HomePageComponent extends React.Component {
       case 'template': {
         const templateId = aiCookies.tj_template_id;
         this.setState({ showAIOnboardingLoadingScreen: true });
+        // The branches store loads after mount; deploying before it resolves drops the branch the URL names
+        await whenBranchResolved();
         const { activeBranchId } = useWorkspaceBranchesStore.getState();
         libraryAppService
           .defaultAppName(templateId, activeBranchId)
