@@ -3,9 +3,8 @@ import { FEATURE_KEY } from '@modules/apps/constants';
 import { MODULES } from '@modules/app/constants/modules';
 import { makeExecutionContext } from 'test-helper';
 
-// FeatureAbilityGuard is a singleton: it reads the app back from an instance field after
-// awaiting the ban-list lookup. A request that interleaves in that window must not change
-// which resource type the first request builds its permissions for.
+// The guard is a singleton that awaits before it reads the app. A request that interleaves in that
+// window must not change which resource type the first request builds its permissions for.
 describe('FeatureAbilityGuard concurrent requests', () => {
   const deferred = <T>() => {
     let resolve!: (value: T) => void;
