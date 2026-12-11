@@ -60,6 +60,7 @@ describe('CustomTemplatesController', () => {
         visibility: 'workspace',
         tooljet_version: expect.any(String),
         can_manage: true,
+        metadata: expect.objectContaining({ buildMode: 'visual' }),
         warnings: [],
       });
     });

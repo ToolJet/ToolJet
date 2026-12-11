@@ -1,4 +1,4 @@
-import { CUSTOM_CATEGORY, CUSTOM_CATEGORY_TITLES, mergeTemplates, toGalleryTemplate } from '../customTemplates';
+import { mergeTemplates, scopeLabel, toGalleryTemplate } from '../customTemplates';
 
 const row = (overrides = {}) => ({
   id: 'c1',
@@ -14,12 +14,14 @@ const row = (overrides = {}) => ({
 });
 
 describe('toGalleryTemplate', () => {
-  it('files a workspace template under the workspace group and keeps what the gallery needs', () => {
+  it('keeps what the gallery needs and files the template by scope, not category', () => {
     expect(toGalleryTemplate(row())).toMatchObject({
       id: 'c1',
       name: 'Sales Dashboard',
       description: 'Weekly numbers',
-      category: CUSTOM_CATEGORY.workspace,
+      category: null,
+      scope: 'workspace',
+      buildMode: 'visual',
       isCustom: true,
       canManage: true,
       createdByName: 'Dana Lee',
@@ -28,8 +30,16 @@ describe('toGalleryTemplate', () => {
     });
   });
 
-  it('files an instance template under the instance group', () => {
-    expect(toGalleryTemplate(row({ visibility: 'instance' })).category).toBe(CUSTOM_CATEGORY.instance);
+  it('maps an instance template to the instance scope', () => {
+    expect(toGalleryTemplate(row({ visibility: 'instance' })).scope).toBe('instance');
+  });
+
+  it('tags a Code mode template as code, and anything else as visual', () => {
+    const withMode = (buildMode) => toGalleryTemplate(row({ metadata: { buildMode } })).buildMode;
+
+    expect(withMode('code')).toBe('code');
+    expect(withMode('visual')).toBe('visual');
+    expect(withMode(undefined)).toBe('visual');
   });
 
   it('tolerates missing metadata and description', () => {
@@ -42,21 +52,22 @@ describe('toGalleryTemplate', () => {
 });
 
 describe('mergeTemplates', () => {
-  it('puts custom templates first and adds titles for their groups', () => {
+  it('puts custom templates first', () => {
     const builtIn = [{ id: 'b1', name: 'Built-in', category: 'cat-a' }];
 
-    const merged = mergeTemplates(builtIn, { 'cat-a': 'Cat A' }, [row()]);
-
-    expect(merged.templates.map((t) => t.id)).toEqual(['c1', 'b1']);
-    expect(merged.categoryTitles).toEqual({ 'cat-a': 'Cat A', ...CUSTOM_CATEGORY_TITLES });
+    expect(mergeTemplates(builtIn, [row()]).map((t) => t.id)).toEqual(['c1', 'b1']);
   });
 
   it('leaves built-in templates untouched when there are no custom ones', () => {
     const builtIn = [{ id: 'b1', name: 'Built-in', category: 'cat-a' }];
 
-    const merged = mergeTemplates(builtIn, { 'cat-a': 'Cat A' }, []);
+    expect(mergeTemplates(builtIn, [])).toEqual(builtIn);
+  });
+});
 
-    expect(merged.templates).toEqual(builtIn);
-    expect(merged.categoryTitles).toEqual({ 'cat-a': 'Cat A' });
+describe('scopeLabel', () => {
+  it('names the two scopes', () => {
+    expect(scopeLabel('workspace')).toBe('This workspace');
+    expect(scopeLabel('instance')).toBe('Instance');
   });
 });
