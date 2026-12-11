@@ -1,12 +1,16 @@
 // Custom templates (saved from apps) are shown in the same gallery as built-in ones. Each is mapped to the built-in
-// manifest shape, filed under one of two extra categories, so search and filters work on both without a second code path.
+// manifest shape so search, the data-source filter and the grid work on both without a second code path. They have no
+// category: the "Custom template" filter group (workspace / instance) takes its place.
 
-export const CUSTOM_CATEGORY = { workspace: 'custom-workspace', instance: 'custom-instance' };
+export const CUSTOM_SCOPES = [
+  { id: 'workspace', label: 'This workspace' },
+  { id: 'instance', label: 'Instance' },
+];
 
-export const CUSTOM_CATEGORY_TITLES = {
-  [CUSTOM_CATEGORY.workspace]: 'This workspace',
-  [CUSTOM_CATEGORY.instance]: 'Instance templates',
-};
+export const scopeLabel = (scope) => CUSTOM_SCOPES.find((option) => option.id === scope)?.label ?? scope;
+
+// Apps saved before the server recorded the build mode were all visual
+export const BUILD_MODE_LABELS = { visual: 'Visual mode', code: 'Code mode (React)' };
 
 const EMPTY_METADATA = { dataSources: [], widgets: [], pages: [], tables: [] };
 
@@ -16,7 +20,9 @@ export const toGalleryTemplate = (row) => {
     id: row.id,
     name: row.name,
     description: row.description ?? '',
-    category: row.visibility === 'instance' ? CUSTOM_CATEGORY.instance : CUSTOM_CATEGORY.workspace,
+    category: null,
+    scope: row.visibility === 'instance' ? 'instance' : 'workspace',
+    buildMode: metadata.buildMode === 'code' ? 'code' : 'visual',
     // Data source kinds are all the server stores; the kind doubles as the label
     sources: metadata.dataSources.map((kind) => ({ id: kind, name: kind })),
     isCustom: true,
@@ -27,10 +33,4 @@ export const toGalleryTemplate = (row) => {
   };
 };
 
-export const mergeTemplates = (builtIn, categoryTitles, customRows) => {
-  if (!customRows.length) return { templates: builtIn, categoryTitles };
-  return {
-    templates: [...customRows.map(toGalleryTemplate), ...builtIn],
-    categoryTitles: { ...categoryTitles, ...CUSTOM_CATEGORY_TITLES },
-  };
-};
+export const mergeTemplates = (builtIn, customRows) => [...customRows.map(toGalleryTemplate), ...builtIn];
