@@ -1,4 +1,5 @@
 /* eslint-disable import/no-unresolved */
+import { isContentSized } from '@/AppBuilder/_helpers/dynamicHeightPolicy';
 import React, { useState, useEffect } from 'react';
 import { useFormClear } from '@/AppBuilder/Widgets/Form/FormSignalContext';
 import CodeMirror from '@uiw/react-codemirror';
@@ -30,12 +31,11 @@ const CodeEditor = ({
   dataCy,
   currentLayout,
   width,
-  currentMode,
   subContainerIndex,
   componentType,
 }) => {
   const { enableLineNumber, mode, placeholder } = properties;
-  const isDynamicHeightEnabled = properties.dynamicHeight && currentMode === 'view';
+  const isDynamicHeightEnabled = isContentSized(properties.dynamicHeight);
   const { visibility, disabledState } = styles;
   const [forceDynamicHeightUpdate, setForceDynamicHeightUpdate] = useState(false);
   const [value, setValue] = useState('');

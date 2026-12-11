@@ -6,32 +6,23 @@ import { NO_OF_GRIDS } from '@/AppBuilder/AppCanvas/appCanvasConstants';
 // It answers one question for one container: given each widget's saved layout
 // and the height it renders at right now, where is each widget drawn?
 //
-// A box is one widget's SAVED layout in that container:
-//   { id, top, left, width, height, collapsible?, updatedAt? }
-// `left`/`width` are grid columns, `top`/`height` are px. `height` is the
-// height the builder drew. `collapsible` marks a widget with "Collapse when
-// hidden" on.
+// A box is one widget's SAVED layout in that container: { id, top, left, width, height, collapsible?, updatedAt? }
+// `left`/`width` are grid columns, `top`/`height` are px. `height` is the height the builder drew.
+// `collapsible` marks a widget with "Collapse when hidden" on.
 // ─────────────────────────────────────────────────────────────────────────────
 
-// ── Saved order ─────────────────────────────────────────────────────────────
-// Widgets are solved top to bottom in the order the builder laid them out, so
-// every widget's blockers are solved before it.
+// A saved date as a timestamp, or null when there is none.
+const getTimestamp = (value) => (value ? new Date(value).getTime() : null);
 
-const toTime = (value) => (value ? new Date(value).getTime() : null);
-
-// Top, then left. Two widgets dropped on the same spot (stacked "Collapse when
-// hidden" widgets, for example) keep the order they were positioned in: the most
-// recent one is last, so it is drawn below the others. The id settles the rest.
-//
-// Ids compare by code point, not `localeCompare`: the order must not depend on
-// the viewer's locale, and this runs inside every sort.
+// Arrange widgets in order: top to bottom, then left to right.
+// Widgets on the same spot keep the order they were positioned in (the latest is drawn below the others), then the id.
+// Ids compare by code point so the order never depends on the viewer's locale.
 export const compareBoxes = (a, b) => {
   if (a.top !== b.top) return a.top - b.top;
   if (a.left !== b.left) return a.left - b.left;
 
-  // Only reached on an exact tie, so parsing the dates here costs nothing in practice.
-  const aTime = toTime(a.updatedAt);
-  const bTime = toTime(b.updatedAt);
+  const aTime = getTimestamp(a.updatedAt);
+  const bTime = getTimestamp(b.updatedAt);
   if (aTime !== null && bTime !== null && aTime !== bTime) return aTime - bTime;
 
   const aId = String(a.id);
@@ -44,18 +35,15 @@ export const compareBoxes = (a, b) => {
 export const sortBoxes = (boxes) => [...boxes].sort(compareBoxes);
 
 // ── Blockers ────────────────────────────────────────────────────────────────
-// A widget's blockers are the widgets that can push it down: in each column it
-// covers, the nearest widget above it, plus any widget higher up that the
-// nearest one overlaps (that widget can still grow past the nearest one's
-// bottom).
+// A widget's blockers are the widgets that can push it down: in each column it covers, the nearest widget above it,
+// plus any widget higher up that the nearest one overlaps (that widget can still grow past the nearest one's bottom).
 //
-// Found with one sweep down the container. Each of the grid's columns keeps
-// its "open" widgets: the ones a widget arriving in that column sits under.
+// They are found in one sweep down the container. Each grid column keeps its last components:
+// the lowest ones so far, which the next widget in that column sits under (more than one when they overlap).
 // That makes the sweep O(widgets × columns) instead of comparing every pair.
 
-// The whole grid columns a box covers, as [first, end). A saved left or width
-// can be fractional (older apps stored them), so the span is widened to whole
-// columns and clamped to the grid.
+// The grid columns a box covers, as [first, end). A saved left or width can be fractional (older apps stored them),
+// so the span is widened to whole columns and clamped to the grid.
 const columnSpan = (box) => {
   const left = box.left ?? 0;
   const first = Math.max(0, Math.floor(left));
@@ -63,46 +51,60 @@ const columnSpan = (box) => {
   return [first, Math.max(first, end)];
 };
 
-// Whether two boxes really share horizontal space. Needed on top of
-// `columnSpan`: two boxes that only touch at a fractional edge (one ends at
-// 10.5, the other starts there) land in the same whole column without
-// overlapping.
+// Whether two boxes really share horizontal space. Two boxes meeting at a fractional edge share a whole column without overlapping.
 const overlapsHorizontally = (a, b) => a.left < b.left + b.width && b.left < a.left + a.width;
 
-// Moves one column's open widgets past `box`, in place. A widget that `box`
-// sits fully below is closed: from here down, `box` stands in front of it.
-// It stays open when `box` overlaps it (it can still grow past `box`) or only
-// touches it at a fractional edge (`box` is not in front of it at all).
-const advanceSlot = (slot, box) => {
-  let kept = 0;
-  for (const open of slot) {
-    const coveredByBox = box.top >= open.top + open.height && overlapsHorizontally(open, box);
-    if (!coveredByBox) slot[kept++] = open;
+// Looks in the widget's columns and collects the last component in each column it sits under. Those are its blockers.
+const getBlockersForComponent = (lastComponents, box) => {
+  const above = new Set(); // a wide widget is last in many columns, so each one is counted once.
+  const [first, end] = columnSpan(box);
+
+  for (let column = first; column < end; column++) {
+    for (const last of lastComponents[column]) {
+      if (overlapsHorizontally(last, box)) above.add(last);
+    }
   }
-  slot.length = kept;
-  slot.push(box);
+  return [...above];
 };
 
-// Blockers of every box, as a Map of id → boxes. `sortedBoxes` must be in
-// `compareBoxes` order. Depends only on saved layouts, so a caller can keep it
-// until a layout is edited and reuse it for every height change.
+// Whether a widget sits completely under another one.
+const isFullyBelow = (box, other) => box.top >= other.top + other.height && overlapsHorizontally(other, box);
+
+// Makes a widget's `box` a last component in columns it spans through, replacing the ones it sits fully below.
+// From there down, `box` is in front of them.
+const addAsLastComponent = (lastComponents, box) => {
+  const [first, end] = columnSpan(box);
+  for (let column = first; column < end; column++) {
+    lastComponents[column] = [...lastComponents[column].filter((other) => !isFullyBelow(box, other)), box];
+  }
+};
+
+// Blockers of every box (Map of box id → blocker boxes). Depends only on saved layouts, so it can be kept until a layout is edited.
 export const buildBlockers = (sortedBoxes) => {
-  const slots = Array.from({ length: NO_OF_GRIDS }, () => []);
+  // initialize last components for each grid column
+  const lastComponents = Array.from({ length: NO_OF_GRIDS }, () => []);
   const blockers = new Map();
 
   for (const box of sortedBoxes) {
-    const above = new Set(); // a wide blocker shows up in many columns; count it once
-    const [first, end] = columnSpan(box);
-    for (let column = first; column < end; column++) {
-      for (const open of slots[column]) {
-        if (overlapsHorizontally(open, box)) above.add(open);
-      }
-      advanceSlot(slots[column], box);
-    }
-    blockers.set(box.id, [...above]);
+    blockers.set(box.id, getBlockersForComponent(lastComponents, box));
+    addAsLastComponent(lastComponents, box);
+  }
+  return blockers;
+};
+
+// The blockers a widget not in `sortedBoxes` would have if saved where it says: for a widget being dropped or dragged.
+export const buildBlockersForComponent = (sortedBoxes, box) => {
+  // initialize last components for each grid column
+  const lastComponents = Array.from({ length: NO_OF_GRIDS }, () => []);
+
+  // Walk the saved widgets top to bottom as buildBlockers does, and stop where `box` would sort: widgets below it
+  // can't push it. The last components left are what `box` would sit under if it were saved there.
+  for (const other of sortedBoxes) {
+    if (compareBoxes(other, box) >= 0) break;
+    addAsLastComponent(lastComponents, other);
   }
 
-  return blockers;
+  return getBlockersForComponent(lastComponents, box);
 };
 
 // ── Rendered tops ───────────────────────────────────────────────────────────
@@ -139,7 +141,10 @@ const gapBottom = (blocker, boxTop) => {
 const collapsedAbove = (blocker, box, flow) =>
   blocker.collapsible && flow === 0 && box.top >= blocker.top + blocker.height;
 
-const topFromBlockers = (box, blockersOfBox, tops, flowOf) => {
+// top = the lowest of (blocker's drawn top + its height now + the gap between both).
+// The lowest, not the sum, so two side-by-side widgets that both grew push once.
+// A box overlapping a blocker keeps the overlap but never rises above the blocker's top (D5).
+export const topFromBlockers = (box, blockersOfBox, tops, flowOf) => {
   if (blockersOfBox.length === 0) return box.top;
 
   const bottomsAbove = blockersOfBox
@@ -149,17 +154,18 @@ const topFromBlockers = (box, blockersOfBox, tops, flowOf) => {
   let top = -Infinity;
   for (const blocker of blockersOfBox) {
     const flow = flowOf(blocker.id);
+    const blockerTop = tops.get(blocker.id);
     const bottom = gapBottom(blocker, box.top);
-    let pushedTo = tops.get(blocker.id) + flow + (bottom > box.top ? box.top - bottom : gap);
-    if (collapsedAbove(blocker, box, flow)) pushedTo = tops.get(blocker.id);
-    if (pushedTo > top) top = pushedTo;
+    let pushedTo = blockerTop + flow + (bottom > box.top ? box.top - bottom : gap);
+    if (collapsedAbove(blocker, box, flow)) pushedTo = blockerTop;
+    top = Math.max(top, blockerTop, pushedTo);
   }
   return top;
 };
 
-// Rendered top of every box, as a Map of id → px. `sortedBoxes` in
-// `compareBoxes` order, `blockers` from `buildBlockers`, `flowOf(id)` the
-// current height. Saved order guarantees each blocker is solved first.
+// Rendered top of every box (Map of box id → top in px).
+// `sortedBoxes` in `compareBoxes` order, `blockers` from `buildBlockers`, `flowOf(id)` the current rendered height.
+// Saved order guarantees each blocker is solved first.
 export const solveTops = (sortedBoxes, blockers, flowOf) => {
   const tops = new Map();
   for (const box of sortedBoxes) {
@@ -168,10 +174,7 @@ export const solveTops = (sortedBoxes, blockers, flowOf) => {
   return tops;
 };
 
-// ── One container ───────────────────────────────────────────────────────────
-
-// The lowest rendered bottom of the boxes, which is how tall the container's
-// content is. A collapsed widget (flow 0) takes no room, so it never sets it.
+// The lowest rendered bottom, which is how tall the container's content is. A collapsed widget (flow 0) takes no room.
 export const contentBottom = (boxes, tops, flowOf) => {
   let bottom = 0;
   for (const box of boxes) {
@@ -179,16 +182,4 @@ export const contentBottom = (boxes, tops, flowOf) => {
     if (flow > 0) bottom = Math.max(bottom, tops.get(box.id) + flow);
   }
   return bottom;
-};
-
-// Solves one container: sort, sweep, solve. Returns the rendered tops (Map of
-// id → px) and the content's `bottom`.
-//
-// A caller solving the same container again for new heights only (no layout
-// edit) can keep `sortBoxes` + `buildBlockers` and call `solveTops` alone
-// (the engine does, through arrangement.js).
-export const solveContainer = (boxes, flowOf) => {
-  const sorted = sortBoxes(boxes);
-  const tops = solveTops(sorted, buildBlockers(sorted), flowOf);
-  return { tops, bottom: contentBottom(sorted, tops, flowOf) };
 };

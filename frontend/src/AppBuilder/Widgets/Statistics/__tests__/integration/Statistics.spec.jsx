@@ -876,12 +876,23 @@ describe('Statistics: bug fixes', () => {
       await waitFor(() => expect(screen.getByText('Last month').closest('div')).not.toHaveClass('tw-flex-wrap'));
     });
 
-    test('[Statistics-BUG-008] in the editor, where the card cannot grow, dynamic height on keeps the ellipsis', async () => {
-      // Break this catches: wrapping keyed on the toggle alone, clipping extra lines in the fixed-height editor card.
-      widget.render({ properties: dynamicHeightOn, currentMode: 'edit' });
-      await waitFor(() => expect(primaryValueEl()).toBeInTheDocument());
+    test('[Statistics-BUG-008] with Dynamic height on, text wraps instead of being cut with an ellipsis, in the editor as in the viewer', async () => {
+      // Break this catches: restoring the `currentMode === 'view'` gate on Statistics' Dynamic height.
+      for (const currentMode of ['edit', 'view']) {
+        widget.render({ properties: dynamicHeightOn, currentMode });
+        await waitFor(() => expect(primaryValueEl()).toBeInTheDocument());
 
-      expect(primaryValueEl()).toHaveStyle({ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' });
+        for (const el of [
+          screen.getByText('This months earnings'),
+          primaryValueEl(),
+          secondaryValueEl(),
+          screen.getByText('Last month'),
+        ]) {
+          expect(el).not.toHaveStyle({ whiteSpace: 'nowrap' });
+          expect(el).not.toHaveStyle({ textOverflow: 'ellipsis' });
+          expect(el).toHaveStyle({ wordBreak: 'break-all' });
+        }
+      }
     });
   });
 });

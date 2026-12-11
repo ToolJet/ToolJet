@@ -3,7 +3,7 @@
  * component built with the SDK that has rows (a pack list). Each row is the list's canvas drawn at that row, as for
  * the native List view, but the list measures its own height (it is drawn by its code, not by the canvas):
  *
- *   - a UI 2.0 List view row fits its components plus 8px, never below its Row height (ui2Rows.js);
+ *   - a UI 2.0 List view row fits its components plus 8px, never below its Row height (containerHeight.js);
  *   - a UI 2.0 Kanban card does too, and leaves out a component hidden on it;
  *   - a pack list's rows are sized by its host (usePackHost.fittedRowHeight) from the components the engine placed.
  *
@@ -38,8 +38,8 @@ describe('dynamic height engine: UI 2.0 List view rows', () => {
     expect(patch).toEqual({
       'grows-1': { top: 10, height: 100 },
       'under-1': { top: 120, height: 40 },
-      // The row: its components' bottom plus 8, only its height.
-      [`${LIST}-1`]: { height: 168 },
+      // The row: its components' bottom plus 8 (168), in whole grid rows (D9); only its height.
+      [`${LIST}-1`]: { height: 170 },
     });
   });
 
@@ -64,8 +64,8 @@ describe('dynamic height engine: UI 2.0 List view rows', () => {
       under: widget('under', 'Text', { parent: LIST, top: 60, properties: HIDDEN }),
     });
     pass({ changes: [{ id: 'grows', contextIndices: [0], height: 50 }] });
-    // 10 + 50, 10 under it, the hidden 40, plus 8.
-    expect(temps()[`${LIST}-0`]).toEqual({ height: 118 });
+    // 10 + 50, 10 under it, the hidden 40, plus 8: 118, in whole grid rows (D9).
+    expect(temps()[`${LIST}-0`]).toEqual({ height: 120 });
   });
 
   it('[DynamicHeight-ENGINE-047] moves what is below the list when the list reports its new height', () => {
@@ -77,8 +77,8 @@ describe('dynamic height engine: UI 2.0 List view rows', () => {
   it('[DynamicHeight-ENGINE-048] sizes a row that asks for it', () => {
     seedApp(rowsPage('ShadListView'));
     pass({ changes: [{ id: LIST, contextIndices: [0] }] });
-    // 10 + 40, 10 under it, 40, plus 8.
-    expect(temps()).toEqual({ [`${LIST}-0`]: { height: 108 } });
+    // 10 + 40, 10 under it, 40, plus 8: 108, in whole grid rows (D9).
+    expect(temps()).toEqual({ [`${LIST}-0`]: { height: 110 } });
   });
 
   it('[DynamicHeight-ENGINE-049] places every row it drew when the whole module is solved', () => {
@@ -87,9 +87,9 @@ describe('dynamic height engine: UI 2.0 List view rows', () => {
     s().initExposedValueArrayForChildren(LIST, 2, 'canvas', []);
     s().setTemporaryLayouts({ 'grows-1': { top: 10, height: 100 } });
     pass({ fullModules: ['canvas'] });
-    expect(temps()[`${LIST}-0`]).toEqual({ height: 108 });
+    expect(temps()[`${LIST}-0`]).toEqual({ height: 110 });
     expect(temps()['under-1']).toEqual({ top: 120, height: 40 });
-    expect(temps()[`${LIST}-1`]).toEqual({ height: 168 });
+    expect(temps()[`${LIST}-1`]).toEqual({ height: 170 });
     expect(temps()[`${LIST}-2`]).toBeUndefined();
   });
 });
@@ -98,19 +98,20 @@ describe('dynamic height engine: UI 2.0 Kanban cards', () => {
   it('[DynamicHeight-ENGINE-050] fits a card to its components, never below the card height', () => {
     seedApp(rowsPage('ShadKanban'));
     pass({ changes: [{ id: 'grows', contextIndices: [0], height: 100 }] });
-    expect(temps()[`${LIST}-0`]).toEqual({ height: 168 });
+    expect(temps()[`${LIST}-0`]).toEqual({ height: 170 });
     pass({ changes: [{ id: 'grows', contextIndices: [0], height: 10 }] });
     expect(temps()[`${LIST}-0`]).toEqual({ height: 96 });
   });
 
   it('[DynamicHeight-ENGINE-051] leaves out a component hidden on the card, and may go below the card height', () => {
-    // The widget under the one that grows is hidden: the card ends at the one that grows. 10 + 50 + 8.
+    // The widget under the one that grows is hidden: the card ends at the one that grows. 10 + 50 + 8 = 68, in whole
+    // grid rows (D9).
     seedApp({
       ...rowsPage('ShadKanban'),
       under: widget('under', 'Text', { parent: LIST, top: 60, properties: HIDDEN }),
     });
     pass({ changes: [{ id: 'grows', contextIndices: [0], height: 50 }] });
-    expect(temps()[`${LIST}-0`]).toEqual({ height: 68 });
+    expect(temps()[`${LIST}-0`]).toEqual({ height: 70 });
   });
 
   it('[DynamicHeight-ENGINE-056] decides card by card whether a component is hidden on it', () => {
@@ -130,9 +131,9 @@ describe('dynamic height engine: UI 2.0 Kanban cards', () => {
         { id: 'grows', contextIndices: [1], height: 50 },
       ],
     });
-    // Card 0: 10 + 50, 10 under it, 40, plus 8. Card 1: 10 + 50 plus 8.
-    expect(temps()[`${LIST}-0`]).toEqual({ height: 118 });
-    expect(temps()[`${LIST}-1`]).toEqual({ height: 68 });
+    // Card 0: 10 + 50, 10 under it, 40, plus 8 (118). Card 1: 10 + 50 plus 8 (68). Both in whole grid rows (D9).
+    expect(temps()[`${LIST}-0`]).toEqual({ height: 120 });
+    expect(temps()[`${LIST}-1`]).toEqual({ height: 70 });
   });
 });
 

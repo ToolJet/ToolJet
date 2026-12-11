@@ -28,7 +28,7 @@ const ROOT = uuid(51);
 
 describe('dynamic height engine: Tabs', () => {
   // A Tabs drawn 200 high showing t1, with a widget on t1 and on t2, and a widget 20px under the Tabs.
-  // Tabs chrome is 82px (tab strip and pane padding, containerChrome.js).
+  // Tabs chrome is 82px (tab strip and pane padding, containerHeight.js).
   const tabsPage = () => ({
     [TABS]: widget(TABS, 'Tabs', { top: 0, height: 200, properties: { ...DH, defaultTab: binding('t1') } }),
     onFirst: widget('onFirst', 'Text', { parent: `${TABS}-t1`, top: 0, properties: DH }),
@@ -39,8 +39,9 @@ describe('dynamic height engine: Tabs', () => {
   it('[DynamicHeight-ENGINE-016] sizes a Tabs from the tab it shows', () => {
     seedApp(tabsPage());
     pass({ changes: [{ id: 'onFirst', height: 300 }] });
-    expect(temps()[TABS]).toEqual({ top: 0, height: 382 });
-    expect(temps().after).toEqual({ top: 402, height: 40 });
+    // 382 of content and chrome, in whole grid rows (D9).
+    expect(temps()[TABS]).toEqual({ top: 0, height: 390 });
+    expect(temps().after).toEqual({ top: 410, height: 40 });
   });
 
   it('[DynamicHeight-ENGINE-017] places a hidden tab’s content without resizing the Tabs', () => {
@@ -57,8 +58,9 @@ describe('dynamic height engine: Tabs', () => {
       after: widget('after', 'Text', { top: 220 }),
     });
     pass({ changes: [{ id: 'onFirst', height: 300 }] });
-    expect(temps()[TABS]).toEqual({ top: 0, height: 382 });
-    expect(temps().after).toEqual({ top: 402, height: 40 });
+    // 382 of content and chrome, in whole grid rows (D9).
+    expect(temps()[TABS]).toEqual({ top: 0, height: 390 });
+    expect(temps().after).toEqual({ top: 410, height: 40 });
   });
 
   it('[DynamicHeight-ENGINE-018] resizes a Tabs when another tab is shown', () => {
@@ -66,7 +68,7 @@ describe('dynamic height engine: Tabs', () => {
     s().setTemporaryLayouts({ onSecond: { top: 0, height: 300 } });
     s().setExposedValue(TABS, 'currentTab', 't2');
     pass({ changes: [{ id: TABS }] });
-    expect(temps()[TABS]).toEqual({ top: 0, height: 382 });
+    expect(temps()[TABS]).toEqual({ top: 0, height: 390 });
   });
 });
 
@@ -82,8 +84,8 @@ describe('dynamic height engine: Accordion', () => {
     });
     s().setExposedValue(ACCORDION, 'isExpanded', false);
     pass({ changes: [{ id: ACCORDION }] });
-    // header 40 + 12
-    expect(temps()).toEqual({ [ACCORDION]: { top: 0, height: 52 }, after: { top: 72, height: 40 } });
+    // header 40 + 12 = 52, in whole grid rows (D9)
+    expect(temps()).toEqual({ [ACCORDION]: { top: 0, height: 60 }, after: { top: 80, height: 40 } });
   });
 
   it('[DynamicHeight-ENGINE-059] moves a widget wider than a closed Accordion up under it, past the title above', () => {
@@ -101,7 +103,8 @@ describe('dynamic height engine: Accordion', () => {
     });
     s().setExposedValue(ACCORDION, 'isExpanded', false);
     pass({ changes: [{ id: ACCORDION }] });
-    expect(temps().after).toEqual({ top: 132, height: 40 });
+    // The header (52) in whole grid rows (D9) is 60: the Text keeps its 20px under it.
+    expect(temps().after).toEqual({ top: 140, height: 40 });
   });
 });
 
@@ -175,13 +178,14 @@ describe('dynamic height engine: a module root', () => {
     bootModule(INSTANCE);
     seedApp(modulePage(), { moduleId: INSTANCE });
     pass({ changes: [{ id: 'inModule', moduleId: INSTANCE, height: 300 }] });
-    expect(temps()[`${INSTANCE}::${ROOT}`]).toEqual({ top: 0, height: 306 });
+    // 300 + 6 of module chrome, in whole grid rows (D9).
+    expect(temps()[`${INSTANCE}::${ROOT}`]).toEqual({ top: 0, height: 310 });
   });
 
   it('[DynamicHeight-ENGINE-023] keeps the module root where it is drawn in the module editor', () => {
     seedApp(modulePage());
     pass({ changes: [{ id: 'inModule', height: 300 }] });
-    expect(temps()[ROOT]).toEqual({ top: 30, height: 306 });
+    expect(temps()[ROOT]).toEqual({ top: 30, height: 310 });
   });
 });
 
@@ -208,11 +212,12 @@ describe('dynamic height engine: FlexContainer', () => {
       )
     );
     pass({ changes: [{ id: 'first', height: 100 }] });
-    // Stacked: 100 + 8 + 40, plus 30 of chrome. The children's saved tops mean nothing in a flex container.
+    // Stacked: 100 + 8 + 40, plus 30 of chrome, is 178: 180 in whole grid rows (D9). The children's saved tops mean
+    // nothing in a flex container.
     expect(temps()).toEqual({
       first: { height: 100 },
-      [FLEX]: { top: 0, height: 178 },
-      after: { top: 198, height: 40 },
+      [FLEX]: { top: 0, height: 180 },
+      after: { top: 200, height: 40 },
     });
   });
 
@@ -226,7 +231,8 @@ describe('dynamic height engine: FlexContainer', () => {
     seedApp(flexPage({ direction: binding('row'), flexWrap: binding('{{true}}') }, cards));
     // 1288 wide, 1264 inside the padding: two 600px cards fit on a line, the third wraps.
     pass({ changes: [{ id: FLEX }], measureWidth: (id) => (id === FLEX ? 1288 : null) });
-    expect(temps()[FLEX]).toEqual({ top: 0, height: 50 + 8 + 50 + 30 });
+    // 50 + 8 + 50 + 30 = 138, in whole grid rows (D9).
+    expect(temps()[FLEX]).toEqual({ top: 0, height: 140 });
 
     // Not measured yet: one line.
     useStore.setState({ temporaryLayouts: {} });
@@ -249,8 +255,8 @@ describe('dynamic height engine: a whole module solved again', () => {
     expect(temps()[BOX]).toEqual({ top: 0, height: 380 });
 
     seedApp(page(100));
-    const { solvedSlots } = pass({ fullModules: ['canvas'] });
-    expect(solvedSlots).toEqual([BOX, ROOT_CANVAS]);
+    const { solvedCanvases } = pass({ fullModules: ['canvas'] });
+    expect(solvedCanvases).toEqual([BOX, ROOT_CANVAS]);
     expect(temps().under).toEqual({ top: 360, height: 40 });
     expect(temps()[BOX]).toEqual({ top: 0, height: 420 });
     expect(temps().after).toEqual({ top: 440, height: 40 });
@@ -261,7 +267,7 @@ describe('dynamic height engine: a whole module solved again', () => {
       a: widget('a', 'Text', { top: 0 }),
       orphan: widget('orphan', 'Text', { parent: uuid(99), top: 0 }),
     });
-    const { solvedSlots } = pass({ fullModules: ['canvas'] });
-    expect(solvedSlots).toEqual([ROOT_CANVAS]);
+    const { solvedCanvases } = pass({ fullModules: ['canvas'] });
+    expect(solvedCanvases).toEqual([ROOT_CANVAS]);
   });
 });

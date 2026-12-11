@@ -1,18 +1,17 @@
 import { buildBlockers, sortBoxes } from './solver';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// A canvas's arrangement, kept between passes.
+// A canvas's arrangement, kept between passes to save work.
 //
-// Placing a canvas has two parts (solver.js): the arrangement (the boxes in
-// saved order, and which box can push which) and the tops (where each box is
-// drawn for the heights of this pass). The arrangement depends only on saved
-// layouts, so it is the same from pass to pass while nobody edits the canvas,
-// yet it is most of the work: sorting, then a sweep over every column.
+// Placing a canvas has two steps (solver.js):
+//   1. the arrangement: the widgets in saved order, and which one can push
+//      which. Slow (a sort, then a sweep over every column), and it depends
+//      only on saved layouts.
+//   2. the tops: where each widget is drawn for this pass's heights. Fast.
 //
-// So it is kept per page and per canvas, and reused while every box still has
-// the same saved inputs. Nothing is trusted blindly: the boxes are compared
-// field by field (cheap next to building it again), and an edited page is a
-// new components object, which never finds the old page's arrangements.
+// Step 1 is kept per page and canvas, and reused while every widget has the
+// same saved inputs (compared field by field, which is cheap). An edited page
+// is a new components object, so it starts with nothing kept.
 // ─────────────────────────────────────────────────────────────────────────────
 
 // Every input the arrangement is built from (solver.js reads these and nothing else).
@@ -28,8 +27,9 @@ const sameBox = (a, b) =>
 const sameBoxes = (a, b) => a.length === b.length && a.every((box, index) => sameBox(box, b[index]));
 
 export const createArrangementCache = () => {
-  // page (its components object) → canvas key → { boxes, sorted, blockers }
-  const byPage = new WeakMap();
+  // A page's components object → its arrangements (canvas key → { boxes, sorted, blockers }).
+  // A WeakMap, so a page's arrangements are dropped once the page object is no longer used.
+  const arrangementsByPage = new WeakMap();
 
   /**
    * The canvas's boxes in saved order and their blockers (solver.js), built again only when a box changed.
@@ -39,17 +39,17 @@ export const createArrangementCache = () => {
    * @param {Array<object>} boxes  the canvas's boxes, in a stable order (the page's)
    */
   const arrange = (page, canvasKey, boxes) => {
-    let byCanvas = byPage.get(page);
-    if (!byCanvas) {
-      byCanvas = new Map();
-      byPage.set(page, byCanvas);
+    let arrangementsByCanvas = arrangementsByPage.get(page);
+    if (!arrangementsByCanvas) {
+      arrangementsByCanvas = new Map();
+      arrangementsByPage.set(page, arrangementsByCanvas);
     }
-    const kept = byCanvas.get(canvasKey);
-    if (kept && sameBoxes(kept.boxes, boxes)) return kept;
+    const cached = arrangementsByCanvas.get(canvasKey);
+    if (cached && sameBoxes(cached.boxes, boxes)) return cached;
 
     const sorted = sortBoxes(boxes);
     const arrangement = { boxes, sorted, blockers: buildBlockers(sorted) };
-    byCanvas.set(canvasKey, arrangement);
+    arrangementsByCanvas.set(canvasKey, arrangement);
     return arrangement;
   };
 

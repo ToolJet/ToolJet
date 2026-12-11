@@ -787,21 +787,22 @@ describe('FilePicker: dynamic height', () => {
     expect(rootEl(container)).toHaveStyle({ height: '36px' });
   });
 
-  test('[FilePicker-HEIGHT-002] dynamicHeight only takes effect in Viewer mode, never live in the Editor canvas', async () => {
-    const { container: editContainer } = widget.render({
-      properties: { dynamicHeight: binding('{{true}}') },
-      currentMode: 'edit',
-    });
-    await screen.findByText('Label', { exact: false });
-    expect(rootEl(editContainer)).toHaveStyle({ height: '36px' });
-    expect(rootEl(editContainer).style.minHeight).toBe('');
+  test('[FilePicker-HEIGHT-002] with Dynamic height on, FilePicker sizes to its content (auto height, its drawn height as the minimum) in the editor as in the viewer; with it off, it keeps its drawn height in both', async () => {
+    // Break this catches: restoring the `currentMode === 'view'` gate on FilePicker's Dynamic height
+    // pins the editor-canvas copy to its drawn height while the viewer grows to fit the file list.
+    for (const currentMode of ['edit', 'view']) {
+      widget.teardown();
+      widget.setup();
+      const { container } = widget.render({ properties: { dynamicHeight: binding('{{true}}') }, currentMode });
+      // teardown does not unmount the previous iteration's DOM, so wait inside this container, not on screen.
+      await waitFor(() => expect(rootEl(container)).toHaveTextContent('Label'));
+      expect(rootEl(container)).toHaveStyle({ height: 'auto', minHeight: '36px' });
 
-    const { container: viewContainer } = widget.render({
-      properties: { dynamicHeight: binding('{{true}}') },
-      currentMode: 'view',
-    });
-    await screen.findByText('Label', { exact: false });
-    expect(rootEl(viewContainer)).toHaveStyle({ height: 'auto', minHeight: '36px' });
+      await widget.session.store.act(() => widget.setComponentProperty(ID, 'dynamicHeight', '{{false}}', 'properties'));
+
+      await waitFor(() => expect(rootEl(container)).toHaveStyle({ height: '36px' }));
+      expect(rootEl(container).style.minHeight).toBe('');
+    }
   });
 
   test('[FilePicker-HEIGHT-003] padding affects the dynamic-height floor the same way it affects the fixed-height dropzone', async () => {

@@ -263,20 +263,20 @@ describe('JSONExplorer widget', () => {
     expect(container$(container)).toHaveStyle({ backgroundColor: '#102030', border: '1px solid #ff0000' });
   });
 
-  test('[JSONExplorer-DYN-001] dynamic height is inert on the canvas and active in the viewer', async () => {
-    // Break this catches: dropping the currentMode gate resizes components under a builder while they
-    // are laying the page out; ignoring view mode clips the tree it is meant to reveal.
-    const editor = await mounted(
-      explorer.render({ properties: { dynamicHeight: binding('{{true}}') }, currentMode: 'edit' }).container
-    );
-    expect(container$(editor)).toHaveStyle({ height: `${WIDGET_HEIGHT - 4}px` });
+  test('[JSONExplorer-DYN-001] with Dynamic height on, the JSONExplorer sizes to its content in the editor as in the viewer; with it off, it keeps its authored pixel height in both', async () => {
+    // Break this catches: restoring the `currentMode === 'view'` gate on JSONExplorer's Dynamic height
+    // pins the editor-canvas copy to its authored box while the viewer grows to fit its tree.
+    for (const currentMode of ['edit', 'view']) {
+      explorer.teardown();
+      explorer.setup();
+      const rendered = await mounted(
+        explorer.render({ properties: { dynamicHeight: binding('{{true}}') }, currentMode }).container
+      );
+      expect(container$(rendered)).toHaveStyle({ height: '100%', minHeight: `${WIDGET_HEIGHT - 4}px` });
 
-    explorer.teardown();
-    explorer.setup();
-    const viewer = await mounted(
-      explorer.render({ properties: { dynamicHeight: binding('{{true}}') }, currentMode: 'view' }).container
-    );
-    expect(container$(viewer)).toHaveStyle({ height: '100%', minHeight: `${WIDGET_HEIGHT - 4}px` });
+      await setProperty('dynamicHeight', '{{false}}');
+      await waitFor(() => expect(container$(rendered)).toHaveStyle({ height: `${WIDGET_HEIGHT - 4}px` }));
+    }
   });
 
   test('[JSONExplorer-FORM-001] inside a Form the explorer contributes data but ignores clearForm', async () => {

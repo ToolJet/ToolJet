@@ -959,35 +959,39 @@ describe('ModalV2: modalHeight and header/footer height math', () => {
     expect(getModalBodyHeight(400, false, false, 80, 80)).toBe('400px');
   });
 
-  test('[ModalV2-HEIGHT-004] dynamicHeight only takes effect in Viewer mode; the editor canvas keeps the static height', async () => {
-    // Break this catches: ModalV2.jsx's `isDynamicHeightEnabled = dynamicHeight
-    // && currentMode === 'view'` losing the `currentMode` check.
-    const definition = componentDefinition(ID, NAME, 'ModalV2', {
-      ...DEFAULT_PROPERTIES,
-      dynamicHeight: binding('{{true}}'),
-    });
-    definition.component.definition.styles = DEFAULT_STYLES;
-    seedApp({ [ID]: definition }, { moduleId: MODULE_ID });
-    store().setEditorLoading(false, MODULE_ID);
-    store().setCurrentMode('edit', MODULE_ID);
-    widget.session.render(
-      <PageWrapper>
-        <RenderWidget {...widgetProps(ID, 'ModalV2', { currentMode: 'edit' })} />
-      </PageWrapper>
-    );
-    await openModal();
-    expect(document.querySelector(`.dynamic-${ID}`)).not.toBeInTheDocument();
+  test("[ModalV2-HEIGHT-004] with Dynamic height on, the modal's body follows its content in the editor as in the viewer; with it off, it keeps its static height in both", async () => {
+    // Break this catches: restoring the `currentMode === 'view'` gate on ModalV2's Dynamic height.
+    const renderIn = async (currentMode, dynamicHeight) => {
+      const definition = componentDefinition(ID, NAME, 'ModalV2', {
+        ...DEFAULT_PROPERTIES,
+        dynamicHeight: binding(`{{${dynamicHeight}}}`),
+      });
+      definition.component.definition.styles = DEFAULT_STYLES;
+      seedApp({ [ID]: definition }, { moduleId: MODULE_ID });
+      store().setEditorLoading(false, MODULE_ID);
+      store().setCurrentMode(currentMode, MODULE_ID);
+      // A fresh mount per case, so no inline style from the previous case carries over.
+      widget.session.render(
+        <PageWrapper key={`${currentMode}-${dynamicHeight}`}>
+          <RenderWidget {...widgetProps(ID, 'ModalV2', { currentMode })} />
+        </PageWrapper>
+      );
+      await openModal();
+    };
+    const content = () => document.querySelector(`.tj-modal-content-${ID}`);
 
-    store().setCurrentMode('view', MODULE_ID);
-    widget.session.render(
-      <PageWrapper>
-        <RenderWidget {...widgetProps(ID, 'ModalV2', { currentMode: 'view' })} />
-      </PageWrapper>
-    );
-    await waitFor(() => expect(triggerButton()).toBeInTheDocument());
-    await widget.session.user.click(triggerButton());
+    for (const currentMode of ['edit', 'view']) {
+      await renderIn(currentMode, true);
+      // Content-sized: the body grows with its content, never below the authored 400px.
+      await waitFor(() => expect(document.querySelector(`.dynamic-${ID}`)).toBeInTheDocument());
+      await waitFor(() => expect(content().style.getPropertyValue('min-height')).toBe('400px'));
 
-    await waitFor(() => expect(document.querySelector(`.dynamic-${ID}`)).toBeInTheDocument());
+      await renderIn(currentMode, false);
+      // Static: the content is pinned to the authored 400px.
+      await waitFor(() => expect(content().style.getPropertyValue('height')).toBe('400px'));
+      expect(document.querySelector(`.dynamic-${ID}`)).not.toBeInTheDocument();
+      expect(content().style.getPropertyValue('min-height')).toBe('');
+    }
   });
 
   test('[ModalV2-HEIGHT-005] resizing the header slot writes headerHeight back to the store via setComponentProperty', async () => {

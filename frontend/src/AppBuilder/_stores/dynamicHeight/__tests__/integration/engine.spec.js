@@ -17,7 +17,7 @@ const temps = () => s().temporaryLayouts;
 
 const DH = { dynamicHeight: binding('{{true}}') };
 const NO_DH = { dynamicHeight: binding('{{false}}') };
-// Containers here have no header, so their chrome is a flat 20px (containerChrome.js).
+// Containers here have no header, so their chrome is a flat 20px (containerHeight.js).
 const NO_HEADER = { showHeader: binding('{{false}}') };
 
 const BOX = uuid(1);
@@ -122,11 +122,11 @@ describe('dynamic height engine: containers', () => {
       right: widget('right', 'Text', { parent: MIDDLE, top: 0, left: 20, properties: DH }),
       after: widget('after', 'Text', { top: 120 }),
     });
-    const { solvedSlots } = pass([
+    const { solvedCanvases } = pass([
       { id: 'left', height: 100 },
       { id: 'right', height: 150 },
     ]);
-    expect(solvedSlots).toEqual([MIDDLE, OUTER, ROOT_CANVAS]);
+    expect(solvedCanvases).toEqual([MIDDLE, OUTER, ROOT_CANVAS]);
     // Side by side, the taller one sizes MIDDLE: 150 + 20 = 170; OUTER: 170 + 20 = 190.
     expect(temps()[MIDDLE]).toEqual({ top: 0, height: 170 });
     expect(temps()[OUTER]).toEqual({ top: 0, height: 190 });
@@ -137,9 +137,9 @@ describe('dynamic height engine: containers', () => {
     // inner grows to 100, still inside the Container's drawn 200: nothing outside it is solved again.
     seedApp(boxPage());
     const { writes, unsubscribe } = recordWrites();
-    const { solvedSlots } = pass([{ id: 'inner', height: 100 }]);
+    const { solvedCanvases } = pass([{ id: 'inner', height: 100 }]);
     unsubscribe();
-    expect(solvedSlots).toEqual([BOX]);
+    expect(solvedCanvases).toEqual([BOX]);
     expect(writes).toEqual(['layouts']);
     expect(temps()).toEqual({ inner: { top: 0, height: 100 }, under: { top: 120, height: 40 } });
   });

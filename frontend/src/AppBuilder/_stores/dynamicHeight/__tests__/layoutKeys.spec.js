@@ -1,14 +1,10 @@
 import {
-  ROOT_LAYOUT_CONTEXT,
   getDynamicElementSelector,
   getDynamicLayoutKey,
   getEffectiveLayout,
   normalizeLayoutContext,
   serializeLayoutContext,
 } from '../layoutKeys';
-
-// Where a widget's rendered layout is stored and found. Every reader and writer
-// of `temporaryLayouts` and every DOM lookup of a widget's box goes through these.
 
 describe('layout context of a widget', () => {
   it('[DynamicHeight-KEY-001] is the root canvas when there is no row or the row list is empty', () => {
@@ -25,7 +21,6 @@ describe('layout context of a widget', () => {
   });
 
   it('[DynamicHeight-KEY-003] serializes to "root" at the canvas and to the joined rows inside a list', () => {
-    expect(ROOT_LAYOUT_CONTEXT).toBe('root');
     expect(serializeLayoutContext(null)).toBe('root');
     expect(serializeLayoutContext([1, 2])).toBe('1.2');
   });
@@ -34,8 +29,8 @@ describe('layout context of a widget', () => {
 describe('rendered layout key of a widget', () => {
   it('[DynamicHeight-KEY-004] is the bare id on the main canvas', () => {
     expect(getDynamicLayoutKey('text1')).toBe('text1');
-    expect(getDynamicLayoutKey('text1', null, '', 'canvas')).toBe('text1');
-    expect(getDynamicLayoutKey('text1', null, '', null)).toBe('text1');
+    expect(getDynamicLayoutKey('text1', null, 'canvas')).toBe('text1');
+    expect(getDynamicLayoutKey('text1', null, null)).toBe('text1');
   });
 
   it('[DynamicHeight-KEY-005] carries the row path inside a list', () => {
@@ -44,13 +39,8 @@ describe('rendered layout key of a widget', () => {
   });
 
   it('[DynamicHeight-KEY-006] is scoped by the module instance, so two instances of one module never share a key', () => {
-    expect(getDynamicLayoutKey('text1', null, '', 'module-a')).toBe('module-a::text1');
-    expect(getDynamicLayoutKey('text1', [1], '', 'module-b')).toBe('module-b::text1-1');
-  });
-
-  it('[DynamicHeight-KEY-007] appends a suffix after the scope (the modal body)', () => {
-    expect(getDynamicLayoutKey('modal1', null, '-body')).toBe('modal1-body');
-    expect(getDynamicLayoutKey('modal1', null, '-body', 'module-a')).toBe('module-a::modal1-body');
+    expect(getDynamicLayoutKey('text1', null, 'module-a')).toBe('module-a::text1');
+    expect(getDynamicLayoutKey('text1', [1], 'module-b')).toBe('module-b::text1-1');
   });
 });
 

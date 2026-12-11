@@ -217,15 +217,19 @@ describe('RadioButtonV2', () => {
       expect(optionsContainer.style.flexWrap).toBe('wrap');
     });
 
-    test('[RadioButtonV2-LAY-003] `dynamicHeight` only activates in view mode', async () => {
-      // Break this catches: `isDynamicHeightEnabled` no longer requires `currentMode === 'view'` (RadioButtonV2.jsx:73).
-      harness.render({ properties: { options: twoOptions, dynamicHeight: binding('{{true}}') }, currentMode: 'edit' });
-      let group = screen.getByRole('radiogroup');
-      expect(group.style.height).toBe('100%');
+    test('[RadioButtonV2-LAY-003] with Dynamic height on, RadioButton sizes to its content (height observer and dynamic sizing on) in the editor as in the viewer; with it off, it keeps its drawn height in both', async () => {
+      // Break this catches: restoring the `currentMode === 'view'` gate on RadioButtonV2's Dynamic height.
+      for (const currentMode of ['edit', 'view']) {
+        harness.render({ properties: { options: twoOptions, dynamicHeight: binding('{{true}}') }, currentMode });
+        let group = screen.getByRole('radiogroup');
+        expect(group.style.height).toBe('auto');
+        expect(group.style.minHeight).toBe('36px'); // never shorter than its drawn height
 
-      harness.render({ properties: { options: twoOptions, dynamicHeight: binding('{{true}}') }, currentMode: 'view' });
-      group = screen.getByRole('radiogroup');
-      expect(group.style.height).toBe('auto');
+        harness.render({ properties: { options: twoOptions, dynamicHeight: binding('{{false}}') }, currentMode });
+        group = screen.getByRole('radiogroup');
+        expect(group.style.height).toBe('100%');
+        expect(group.style.minHeight).toBe('');
+      }
     });
   });
 

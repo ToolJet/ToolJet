@@ -1,3 +1,10 @@
+/* The editor's colour for a widget that grows with its content: its outline, and the minimum height it shows (D11). */
+:root {
+  --dynamic-height-accent: #9747ff;
+  --dynamic-height-accent-stripe: rgba(151, 71, 255, 0.2);
+  --dynamic-height-accent-tint: rgba(151, 71, 255, 0.1);
+}
+
 .target,
 .nested-target {
   position: absolute;
@@ -12,7 +19,7 @@
 .moveable-control-box.moveable-dynamic-height .moveable-line[data-line-key="render-line-1"],
 .moveable-control-box.moveable-dynamic-height .moveable-line[data-line-key="render-line-2"],
 .moveable-control-box.moveable-dynamic-height .moveable-line[data-line-key="render-line-3"]{
-  background-color: #9747FF !important;
+  background-color: var(--dynamic-height-accent) !important;
 }
 
 /* 
@@ -260,4 +267,91 @@
   outline: 1px dotted var(--border-accent-strong);
   background-image: linear-gradient(to right, var(--border-weak) 1px, transparent 1px),
     linear-gradient(to bottom, var(--border-weak) 1px, transparent 1px);
+}
+
+/* Widgets a drop moves slide into place instead of jumping (helpers/settleAfterDrop.js, decision D10). */
+.dynamic-height-settling .moveable-box {
+  transition: transform 150ms ease-out;
+}
+
+/* The minimum being set while a grown widget's bottom edge is dragged below its content (helpers/minimumGuide.js, D11):
+   the line is the top border, the stripes run down to the content, 1px inside the box's outline. */
+.dynamic-height-minimum-guide {
+  position: absolute;
+  left: 1px;
+  right: 1px;
+  margin-top: -1px;
+  border-top: 2px solid var(--dynamic-height-accent);
+  background: repeating-linear-gradient(-45deg, transparent 0 6px, var(--dynamic-height-accent-stripe) 6px 8px);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.dynamic-height-minimum-guide > [data-part='knob'] {
+  position: absolute;
+  left: 50%;
+  top: -5px;
+  width: 26px;
+  height: 8px;
+  margin-left: -13px;
+  border: 1.5px solid var(--dynamic-height-accent);
+  border-radius: 4px;
+  background: #fff;
+}
+
+.dynamic-height-minimum-guide > [data-part='label'] {
+  position: absolute;
+  right: 6px;
+  top: -32px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--dynamic-height-accent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* By the top edge: the line is the bottom border, the stripes above it up to the top of the content, the label under
+   the line. */
+.dynamic-height-minimum-guide[data-edge='top'] {
+  margin-top: 0;
+  margin-bottom: -1px;
+  border-top: none;
+  border-bottom: 2px solid var(--dynamic-height-accent);
+}
+
+.dynamic-height-minimum-guide[data-edge='top'] > [data-part='knob'] {
+  top: auto;
+  bottom: -5px;
+}
+
+.dynamic-height-minimum-guide[data-edge='top'] > [data-part='label'] {
+  top: calc(100% + 10px);
+}
+
+/* The minimum height of a selected widget that grows with its content, on its right edge (WidgetWrapper, D11). */
+.dynamic-height-minimum-marker {
+  position: absolute;
+  right: -15px;
+  width: 12px;
+  border-top: 1.5px dashed var(--dynamic-height-accent);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.dynamic-height-minimum-marker > span {
+  position: absolute;
+  left: 16px;
+  top: -10px;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: var(--dynamic-height-accent-tint);
+  color: var(--dynamic-height-accent);
+  font:
+    500 10px ui-monospace,
+    Menlo,
+    monospace;
+  white-space: nowrap;
 }

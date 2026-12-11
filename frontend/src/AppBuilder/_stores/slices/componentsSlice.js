@@ -49,6 +49,7 @@ import { VARIABLE_DEFINITION_NODE_SUFFIX } from './variablesSlice';
 import { isCompareFrame, withoutCompareNavigation } from '@/AppBuilder/_utils/compareFrame';
 import { utilityFuncForNameSeed } from '@/_helpers/utils';
 import * as pageRoots from '@ee/modules/CodeMode/AppBuilder/_hooks/codePageRoot';
+import { keepInPlaceOnDelete } from '@/AppBuilder/_stores/dynamicHeight/dropPlan';
 
 const withoutCodePageRoots = pageRoots.withoutCodePageRoots ?? ((ids) => ids || []);
 import { dropMovedComponentKeys } from '@/AppBuilder/_stores/utils/dropMovedComponentKeys';
@@ -2050,6 +2051,14 @@ export const createComponentsSlice = (set, get) => ({
       findAllChildComponents(componentId);
     });
 
+    // The widgets a deleted grown widget was pushing stay where they are drawn (dynamicHeight/dropPlan.js, D4): only
+    // their saved top changes, in this same undo step, as a move does.
+    const layoutKey = get().currentLayout;
+    const keepInPlace = keepInPlaceOnDelete(get(), { moduleId, ids: toDeleteComponents });
+    const keepInPlaceDiff = Object.fromEntries(
+      Object.entries(keepInPlace).map(([id, top]) => [id, { layouts: { [layoutKey]: { top } } }])
+    );
+
     set(
       withUndoRedo((state) => {
         const page = state.modules?.[moduleId]?.pages.find((page) => page.id === currentPageId);
@@ -2102,6 +2111,14 @@ export const createComponentsSlice = (set, get) => ({
 
         const filteredEvents = appEvents.filter((event) => !toDeleteEvents.includes(event.id));
         state.eventsSlice.module[moduleId].events = filteredEvents;
+
+        // The whole layout is replaced: undo replays a layout patch as a whole layout.
+        const positionedAt = new Date().toISOString();
+        Object.entries(keepInPlace).forEach(([componentId, top]) => {
+          const component = page.components[componentId];
+          const layout = component?.layouts?.[layoutKey];
+          if (layout) component.layouts[layoutKey] = { ...layout, top, updatedAt: positionedAt };
+        });
       }, skipUndoRedo),
       false,
       'deleteComponents'
@@ -2159,11 +2176,33 @@ export const createComponentsSlice = (set, get) => ({
           {
             updated: Object.keys(formUpdateDiff).length > 0 ? formUpdateDiff : undefined,
             deleted: toDeleteComponents,
+            layout: keepInPlaceDiff,
           },
           moduleId
         )
           .then(() => {
             get().multiplayer.broadcastUpdates({ selectedComponents: _selectedComponents }, 'components', 'delete');
+            showToast();
+          })
+          .catch((error) => {
+            toast.error('App could not be saved.');
+            console.error('Error saving component changes:', error);
+          });
+      } else if (Object.keys(keepInPlaceDiff).length > 0) {
+        // Widgets kept in place: the delete and their layouts in one request, as the batch operation sends them.
+        saveComponentChanges(
+          {
+            create: { diff: {}, pageId: currentPageId },
+            update: { diff: {} },
+            delete: { diff: toDeleteComponents },
+            layout: { diff: keepInPlaceDiff },
+          },
+          'components/batch',
+          'update'
+        )
+          .then(() => {
+            get().multiplayer.broadcastUpdates({ selectedComponents: _selectedComponents }, 'components', 'delete');
+            get().multiplayer.broadcastUpdates(keepInPlaceDiff, 'components/layout', 'update');
             showToast();
           })
           .catch((error) => {
@@ -2264,7 +2303,7 @@ export const createComponentsSlice = (set, get) => ({
     componentLayouts,
     newParentId,
     moduleId = 'canvas',
-    { skipUndoRedo = false, updateParent = false, saveAfterAction = true, targetLayout } = {}
+    { skipUndoRedo = false, updateParent = false, saveAfterAction = true, targetLayout, keepInPlace } = {}
   ) => {
     const {
       saveComponentChanges,
@@ -2443,6 +2482,23 @@ export const createComponentsSlice = (set, get) => ({
 
             // ============ Parent update logic ends ============
           });
+
+          // Every layout written here was just positioned. The server stamps its own updatedAt when it saves; until
+          // then this one orders widgets saved at the same spot (dynamicHeight/solver.js compareBoxes).
+          const positionedAt = new Date().toISOString();
+          Object.keys(componentLayouts).forEach((componentId) => {
+            const layout = page.components[componentId]?.layouts?.[layoutKey];
+            if (layout) layout.updatedAt = positionedAt;
+          });
+
+          // Widgets a dynamic height drop keeps where they are drawn (dropPlan.js): only their saved top changes, in
+          // this same undo step. Never re-parented: they stay in their own canvas. The whole layout is replaced, as
+          // above: undo replays a layout patch as a whole layout.
+          Object.entries(keepInPlace ?? {}).forEach(([componentId, top]) => {
+            const component = page.components[componentId];
+            const layout = component?.layouts?.[layoutKey];
+            if (layout) component.layouts[layoutKey] = { ...layout, top, updatedAt: positionedAt };
+          });
         }
       }, skipUndoRedo),
       false,
@@ -2533,6 +2589,9 @@ export const createComponentsSlice = (set, get) => ({
       };
       return acc;
     }, {});
+    Object.entries(keepInPlace ?? {}).forEach(([componentId, top]) => {
+      diff[componentId] = { layouts: { [layoutKey]: { top } } };
+    });
     if (saveAfterAction) {
       // Check if we need to batch multiple operations together
       if (updateParent) {

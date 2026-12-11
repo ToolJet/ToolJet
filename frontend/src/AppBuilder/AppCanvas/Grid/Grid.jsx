@@ -49,6 +49,23 @@ import useStore from '@/AppBuilder/_stores/store';
 import useTransientStore from '@/AppBuilder/_stores/transientStore';
 import './Grid.css';
 import { useGroupedTargetsScrollHandler } from './hooks/useGroupedTargetsScrollHandler';
+import { measureVisibleOutlines, useOutlinesFollowPlacement } from './hooks/useOutlinesFollowPlacement';
+import {
+  landingTopFor,
+  planGridResize,
+  planGroupDrop,
+  planGroupResize,
+} from '@/AppBuilder/_stores/dynamicHeight/dropPlan';
+import { getDynamicLayoutKey } from '@/AppBuilder/_stores/dynamicHeight/layoutKeys';
+import { releaseResizedBox } from './helpers/releaseResizedBox';
+import {
+  boxHeightWhileResizing,
+  boxTopWhileResizing,
+  draggedHeight,
+  hideMinimumGuide,
+  showMinimumGuide,
+} from './helpers/minimumGuide';
+import { cancelSettle, settleAfterDrop } from './helpers/settleAfterDrop';
 import { useCanvasAutoScroll } from './hooks/useCanvasAutoScroll';
 import {
   NO_OF_GRIDS,
@@ -125,6 +142,8 @@ export default function Grid({ gridWidth, currentLayout, mainCanvasWidth }) {
   const isPageMenuHidden = useStore((state) => state?.getPagesSidebarVisibility(moduleId), shallow);
   const groupedTargets = [...findHighestLevelofSelection().map((component) => '.ele-' + component.id)];
   const isGroupResizingRef = useRef(false);
+  // Where a resize started: the box's height and the pointer, so the dragged height follows the pointer (minimumGuide).
+  const resizeStartRef = useRef(null);
   const isGroupDraggingRef = useRef(false);
   const { scheduleFlexContainerDropTargetUpdate, cancelFlexContainerDropTargetUpdate, clearFlexContainerDropTarget } =
     useFlexContainerDropTarget({ moduleId });
@@ -141,6 +160,19 @@ export default function Grid({ gridWidth, currentLayout, mainCanvasWidth }) {
     }
     return groupedTargets?.length > 1 ? groupedTargets : '.target';
   }, [virtualTarget, groupedTargets]);
+
+  // Where a widget is drawn now: its saved layout, or where dynamic height placed it. A resize starts from there, so a
+  // widget that grew or was pushed down does not jump to its saved place when its edge is grabbed.
+  const drawnLayoutOf = (widget) => {
+    const drawn = useStore.getState().temporaryLayouts?.[getDynamicLayoutKey(widget.id, null, moduleId)];
+    return { top: drawn?.top ?? widget.top, height: drawn?.height ?? widget.height };
+  };
+
+  const setDynamicHeightFrozen = (id, frozen) =>
+    useStore
+      .getState()
+      .getDynamicHeightScheduler()
+      .setFrozen(getDynamicLayoutKey(id, null, moduleId), frozen);
 
   // Set moveable reference in grid store for access by other components
   useEffect(() => {
@@ -219,7 +251,7 @@ export default function Grid({ gridWidth, currentLayout, mainCanvasWidth }) {
   const isAutoMobileLayout = useStore((state) => state.getIsAutoMobileLayout(moduleId));
 
   const handleResizeStop = useCallback(
-    (boxList) => {
+    (boxList, { keepInPlace } = {}) => {
       // Batch all layout updates into a single object
       const batchedLayouts = {};
 
@@ -261,7 +293,7 @@ export default function Grid({ gridWidth, currentLayout, mainCanvasWidth }) {
 
       // Call setComponentLayout once with all updates
       if (Object.keys(batchedLayouts).length > 0) {
-        setComponentLayout(batchedLayouts);
+        setComponentLayout(batchedLayouts, undefined, undefined, { keepInPlace });
       }
     },
     [canvasWidth, gridWidth, setComponentLayout]
@@ -443,6 +475,7 @@ export default function Grid({ gridWidth, currentLayout, mainCanvasWidth }) {
     (boxPositions) => {
       let newParent = null;
       let oldParent = null;
+      const gridDrops = [];
       const updatedLayouts = boxPositions.reduce((layouts, { id, x, y, parent }) => {
         const currentWidget = boxList.find((box) => box.id === id);
         const containerWidth = parent ? useGridStore.getState().subContainerWidths[parent] : gridWidth;
@@ -494,20 +527,27 @@ export default function Grid({ gridWidth, currentLayout, mainCanvasWidth }) {
             height: _height,
           });
         } else {
-          layouts[id] = {
-            width: _width,
-            height: _height,
-            top: y,
-            left: _left,
-          };
+          layouts[id] = { width: _width, height: _height, top: y, left: _left };
+          gridDrops.push({ id, left: _left, width: _width, visibleTop: y });
         }
 
         return layouts;
       }, {});
+
+      // Widgets dropped on a grid are saved at the tops that draw them where they were let go, at the heights they are
+      // drawn at, with every other widget kept where it is drawn; a group as one, keeping its gaps
+      // (dynamicHeight/dropPlan.js).
+      const plan = gridDrops.length
+        ? planGroupDrop(useStore.getState(), { moduleId, parent: newParent, widgets: gridDrops })
+        : null;
+      Object.entries(plan?.layouts ?? {}).forEach(([id, { top, height }]) => {
+        updatedLayouts[id] = { ...updatedLayouts[id], top, height };
+      });
+      const keepInPlace = plan?.keepInPlace;
       // Only set updateParent to true when the parent actually changed
       // This avoids unnecessary batch updates for simple drag operations within the same parent
       const hasParentChanged = newParent !== oldParent;
-      setComponentLayout(updatedLayouts, newParent, undefined, { updateParent: hasParentChanged });
+      setComponentLayout(updatedLayouts, newParent, undefined, { updateParent: hasParentChanged, keepInPlace });
 
       incrementCanvasUpdater();
     },
@@ -667,6 +707,8 @@ export default function Grid({ gridWidth, currentLayout, mainCanvasWidth }) {
   };
 
   useGroupedTargetsScrollHandler(groupedTargets, boxList, moveableRef);
+  // The selection outline follows a widget that dynamic height moves or grows.
+  useOutlinesFollowPlacement(moveableRef);
   if (mode !== 'edit') return null;
   return (
     <>
@@ -722,9 +764,10 @@ export default function Grid({ gridWidth, currentLayout, mainCanvasWidth }) {
           showGridLines();
 
           handleActivateTargets(currentWidget.component?.parent);
+          const drawn = drawnLayoutOf(currentWidget);
           const currentWidth = currentWidget.width * _gridWidth;
           const diffWidth = e.width - currentWidth;
-          const diffHeight = e.height - currentWidget.height;
+          const diffHeight = e.height - drawn.height;
 
           const isLeftChanged = e.direction[0] === -1;
           const isTopChanged = e.direction[1] === -1;
@@ -734,7 +777,7 @@ export default function Grid({ gridWidth, currentLayout, mainCanvasWidth }) {
 
           // Calculate positions with scroll delta adjustment
           let transformX = currentWidget.left * _gridWidth;
-          let transformY = currentWidget.top;
+          let transformY = drawn.top;
 
           if (isLeftChanged) {
             // Left resize
@@ -768,6 +811,27 @@ export default function Grid({ gridWidth, currentLayout, mainCanvasWidth }) {
           if (e.width > 0) e.target.style.width = `${e.width}px`;
           if (e.height > 0) e.target.style.height = `${e.height}px`;
 
+          // The bottom or top edge of a widget that grew with its content, dragged past that content, sets its minimum
+          // (D3): the box stays at its content's height, the other edge where it is drawn, and a line with stripes
+          // shows the minimum (D11), so nothing jumps on release.
+          if (e.direction[1] !== 0 && e.height > 0) {
+            const grownTo = drawn.height > currentWidget.height ? drawn.height : null;
+            if (grownTo != null && resizeStartRef.current) {
+              const edge = e.direction[1] === -1 ? 'top' : 'bottom';
+              const dragged = draggedHeight({ ...resizeStartRef.current, clientY: e.clientY, edge });
+              resizeStartRef.current.dragged = dragged;
+              const boxHeight = boxHeightWhileResizing({ dragged, grownTo });
+              e.target.style.height = `${boxHeight}px`;
+              if (edge === 'top') {
+                const boxTop = boxTopWhileResizing({ edge, top: drawn.top, startHeight: drawn.height, boxHeight });
+                e.target.style.transform = `translate(${transformX + scrollDelta.x}px, ${Math.max(0, boxTop) + scrollDelta.y}px)`;
+              }
+              // Drawn in the ghost: the box itself is hidden while it is resized (WidgetWrapper), the ghost shows it.
+              const guideHost = document.getElementById('moveable-ghost-widget') ?? e.target;
+              showMinimumGuide(guideHost, { minimum: dragged, content: grownTo, edge });
+            }
+          }
+
           positionGhostElement(e.target, 'moveable-ghost-widget');
         }}
         onResizeStart={(e) => {
@@ -789,9 +853,20 @@ export default function Grid({ gridWidth, currentLayout, mainCanvasWidth }) {
           }
           handleActivateNonDraggingComponents();
           updateDashedBordersOnDragResize(e.target.id, e?.moveable?.controlBox?.classList);
+          cancelSettle(document.getElementById('real-canvas'));
+          // While its edge is dragged the box is held at the dragged height: dynamic height ignores what it measures
+          // (and draws no fill there) until the resize is saved and the box follows its content again.
+          setDynamicHeightFrozen(e.target.id, true);
+          resizeStartRef.current = { startHeight: e.target.offsetHeight, startY: e.clientY, dragged: null };
           e.setMin([gridWidth, GRID_HEIGHT]);
         }}
         onResizeEnd={(e) => {
+          hideMinimumGuide(e.target);
+          hideMinimumGuide(document.getElementById('moveable-ghost-widget'));
+          const resizeStart = resizeStartRef.current;
+          resizeStartRef.current = null;
+          // Measured again from the next frame on, once the box is back at its content's height (releaseResizedBox).
+          setDynamicHeightFrozen(e.target.id, false);
           try {
             handleDeactivateTargets();
             clearActiveTargetClassNamesAfterSnapping(selectedComponents);
@@ -827,24 +902,31 @@ export default function Grid({ gridWidth, currentLayout, mainCanvasWidth }) {
 
             const height = gridResizeEndHeight({
               direction: directions,
-              lastHeight: e?.lastEvent?.height,
+              // Where the pointer took the edge, when the box was held at its content (minimumGuide).
+              lastHeight: resizeStart?.dragged ?? e?.lastEvent?.height,
               currentHeight: currentWidget?.height,
               topAlignmentAddedHeight,
               gridHeight: GRID_HEIGHT,
             });
+            // From where it is drawn: a width-only resize keeps the height (its saved one, its minimum: D3).
+            const drawn = drawnLayoutOf(currentWidget);
             const currentWidth = currentWidget.width * _gridWidth;
-            const diffHeight = height - currentWidget?.height;
+            const diffHeight = directions[1] ? height - drawn.height : 0;
             const diffWidth = e.lastEvent?.width - currentWidth;
             const isLeftChanged = e.lastEvent?.direction?.[0] === -1;
             const isTopChanged = e.lastEvent?.direction?.[1] === -1;
 
             let transformX = currentWidget.left * _gridWidth;
-            let transformY = currentWidget.top;
+            let transformY = drawn.top;
             if (isLeftChanged) {
               transformX = currentWidget.left * _gridWidth - diffWidth;
             }
             if (isTopChanged) {
-              transformY = currentWidget.top - diffHeight;
+              // The bottom edge stays where it is drawn, and the box is drawn at least as tall as the content it has
+              // grown to (minimumGuide): dragged below that content, the top stays where the content needs it (D11).
+              const grownTo = drawn.height > currentWidget.height ? drawn.height : null;
+              const boxHeight = boxHeightWhileResizing({ dragged: height, grownTo });
+              transformY = boxTopWhileResizing({ edge: 'top', top: drawn.top, startHeight: drawn.height, boxHeight });
             }
 
             width = adjustWidth(width, transformX, _gridWidth);
@@ -869,17 +951,28 @@ export default function Grid({ gridWidth, currentLayout, mainCanvasWidth }) {
             if ((!maxHeightHit || e.height < e.target.clientHeight) && diffHeight !== 0) {
               e.target.style.height = `${height}px`;
             }
+            // On a grid, saved at the top that draws where its top edge is, with its dragged height as its minimum
+            // and every other widget kept where it is drawn (dynamicHeight/dropPlan.js, D3 and D4).
+            const plan = planGridResize(useStore.getState(), {
+              moduleId,
+              id: e.target.id,
+              left: Math.round(transformX / _gridWidth),
+              width: Math.round(width / _gridWidth),
+              visibleTop: Math.round(transformY / GRID_HEIGHT) * GRID_HEIGHT,
+              height,
+            });
             const resizeData = {
               id: e.target.id,
               height,
               width: width,
               x: transformX || 0,
-              y: transformY || 0,
+              y: plan?.top ?? (transformY || 0),
             };
             if (currentWidget.component?.parent) {
               resizeData.gw = _gridWidth;
             }
-            handleResizeStop([resizeData]);
+            handleResizeStop([resizeData], { keepInPlace: plan?.keepInPlace });
+            releaseResizedBox(e.target, { followsContent: e.target.dataset.followsContent === 'true' });
             setReorderContainerChildren(currentWidget?.parent ?? 'canvas');
           } catch (error) {
             console.error('ResizeEnd error ->', error);
@@ -922,6 +1015,7 @@ export default function Grid({ gridWidth, currentLayout, mainCanvasWidth }) {
           try {
             const { events } = e;
             const newBoxs = [];
+            const resized = [];
 
             hideGridLines();
             if (isGroupResizingRef.current) {
@@ -966,10 +1060,27 @@ export default function Grid({ gridWidth, currentLayout, mainCanvasWidth }) {
                 y: posY,
                 gw: _gridWidth,
               });
+              resized.push({
+                id: ev.target.id,
+                left: Math.round(posX / _gridWidth),
+                width: Math.round(width / _gridWidth),
+                visibleTop: posY,
+                // A width-only resize keeps the height: its saved one, its minimum (D3).
+                height: ev.direction?.[1] ? height : undefined,
+              });
             });
 
             if (groupResizeDataRef.current.length) {
-              handleResizeStop(newBoxs);
+              // On a grid, each is saved at the top that draws where its top edge is, with its dragged height as its
+              // minimum, and every other widget is kept where it is drawn (dynamicHeight/dropPlan.js, D3 and D4).
+              const plan = planGroupResize(useStore.getState(), { moduleId, widgets: resized });
+              handleResizeStop(
+                newBoxs.map((box) => {
+                  const planned = plan?.layouts[box.id];
+                  return planned ? { ...box, y: planned.top, height: planned.height } : box;
+                }),
+                { keepInPlace: plan?.keepInPlace }
+              );
             } else {
               events.forEach((ev) => {
                 const currentWidget = boxList.find(({ id }) => {
@@ -1188,6 +1299,8 @@ export default function Grid({ gridWidth, currentLayout, mainCanvasWidth }) {
             console.error('Error in onDragEnd:', error);
           }
 
+          // A container with Dynamic height may grow or shrink with the drop: what moves slides into place (D10).
+          settleAfterDrop(document.getElementById('real-canvas'), () => measureVisibleOutlines(moveableRef.current));
           incrementCanvasUpdater();
         }}
         onDrag={(e) => {
@@ -1235,6 +1348,7 @@ export default function Grid({ gridWidth, currentLayout, mainCanvasWidth }) {
           }
           // Since onDrag is called multiple times when dragging, hence we are using isDraggingRef to prevent setting state again and again
           if (!isDraggingRef.current) {
+            cancelSettle(document.getElementById('real-canvas'));
             // Start autoscroll monitoring
             startAutoScroll(e.clientX, e.clientY, e.target);
             useStore.getState().setDraggingComponentId(e.target.id);
@@ -1320,6 +1434,20 @@ export default function Grid({ gridWidth, currentLayout, mainCanvasWidth }) {
             if (canvasBottomBound !== Infinity) {
               top = Math.min(top, canvasBottomBound - e.target.clientHeight);
             }
+          }
+
+          // Over a grown widget's top band no drop can stay where it is dragged: show where it will land instead
+          // (dynamicHeight/dropPlan.js). Within its own canvas only, where `top` is in that canvas.
+          if (_dragParentId === currentParentId) {
+            const landingTop = landingTopFor(useStore.getState(), {
+              moduleId,
+              id: e.target.id,
+              parent: currentParentId === 'canvas' ? null : currentParentId,
+              left: Math.round(left / _gridWidth),
+              width: currentWidget?.width ?? 1,
+              visibleTop: top,
+            });
+            if (landingTop != null) top = landingTop;
           }
 
           e.target.style.transform = `translate(${left}px, ${top}px)`;

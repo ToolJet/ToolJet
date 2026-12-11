@@ -1,3 +1,4 @@
+import { isContentSized } from '@/AppBuilder/_helpers/dynamicHeightPolicy';
 import React, { useMemo, useState, useEffect, useRef } from 'react';
 import PropTypes from 'prop-types';
 import clsx from 'clsx';
@@ -29,7 +30,6 @@ const FilePicker = (props) => {
     setExposedVariables,
     dataCy,
     currentLayout,
-    currentMode,
     subContainerIndex,
     componentType,
   } = props;
@@ -71,7 +71,7 @@ const FilePicker = (props) => {
 
   const rootRef = useRef(null);
 
-  const isDynamicHeightEnabled = properties.dynamicHeight && currentMode === 'view';
+  const isDynamicHeightEnabled = isContentSized(properties.dynamicHeight);
   // Base (authored) pixel height — used as the dropzone's floor so it keeps its size
   // while the widget grows downward to reveal the selected-file list.
   const dropzoneBaseHeight = numericWidgetHeight + (containerPadding === 'default' ? 0 : 4);

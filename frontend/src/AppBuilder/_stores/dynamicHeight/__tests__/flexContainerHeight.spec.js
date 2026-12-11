@@ -1,8 +1,6 @@
 import { BOX_PADDING, SUBCONTAINER_CANVAS_BORDER_WIDTH } from '@/AppBuilder/AppCanvas/appCanvasConstants';
 import { resolveFlexContainerHeight } from '../flexContainerHeight';
 
-// Ported case for case from _stores/utils/__tests__/dynamicHeightReflowFlexContainer.spec.js (main), same values.
-//
 // A FlexContainer 'flex' drawn `height` tall and `wrapperWidth` wide, with `children` in that order. Layouts are the
 // saved ones; `temps` are heights the children were measured at. The container is a new one (layoutVersion 2) unless
 // `legacy`: saved before UI 2.0, it keeps the lts-3.16 layout.
@@ -13,7 +11,7 @@ const resolve = ({
   height = 40,
   wrapperWidth = 1264,
   temps = {},
-  bump,
+  bump = () => undefined, // no drawn height: only the children's own heights count
   hidden = [],
   styles = {},
   childOrder = children.map((c) => c.id),

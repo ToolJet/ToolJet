@@ -8,6 +8,15 @@ const CARD_SURFACES = ['shadcnCard'];
 const isPackWidget = (componentType) => /^Shad[A-Z]/.test(componentType ?? '');
 
 /**
+ * Whether a widget's Dynamic height property turns it on: the same in the editor and the viewer, so the editor shows
+ * the layout the released app will show. Each widget keeps its own extra conditions (a ButtonGroup in a row, a pack
+ * that is not inline).
+ * @param {unknown} dynamicHeight  the widget's resolved Dynamic height property
+ * @returns {boolean}
+ */
+export const isContentSized = (dynamicHeight) => !!dynamicHeight;
+
+/**
  * - A native widget follows its Dynamic height property.
  * - A FlexContainer drawn as a card, or laid out as a row, always fits its content: a card never scrolls inside or
  *   leaves an empty band, and a row is never a scroll area. A plain column follows the property (it may scroll). A row
@@ -28,16 +37,15 @@ export const fitsContentInView = (componentType, properties = {}) => {
 };
 
 /**
- * Whether the canvas box (WidgetWrapper) of a widget that sizes to its content (fitsContentInView) follows that
- * content in the viewer: drawn at height: auto, so the browser sizes it from what the widget draws, and the height
- * registry measures it there.
+ * Whether a widget that sizes to its content (fitsContentInView) has its canvas box (WidgetWrapper) drawn at
+ * height: auto, so the browser sizes the box from what the widget draws and the height registry measures it there.
  *
- * - A widget the engine measures in the browser does: one with no height contract (a native leaf, a UI 2.0 or pack
- *   widget), or a `measured` one (a UI 2.0 or pack list, an SDK component). A pack's host draws fitted content at
- *   auto and anything else at an explicit height (SdkComponentHost), so an auto box always holds what it draws.
- * - A native List view does: its rows are drawn one under another, so the box is their height.
- * - A container sized from its children does not: they are placed absolutely, so an auto box would collapse. Its
- *   height comes from the engine. A Form generated from a JSON schema does: it draws its fields one under another.
+ * - Yes for a widget measured in the browser: one with no height contract (a leaf), or a `measured` list. A pack's
+ *   host draws fitted content at auto and anything else at an explicit height (SdkComponentHost).
+ * - Yes for a native List view: its rows are drawn one under another, so the box is their height.
+ * - No for a container sized from its children: they are placed absolutely, so an auto box would collapse. The
+ *   engine gives it its height.
+ * - Yes for a Form generated from a JSON schema: it draws its fields one under another.
  * @param {string | undefined} componentType
  * @param {{ jsonSchemaForm?: boolean }} [options]
  * @returns {boolean}
@@ -89,7 +97,7 @@ const PACK_BOX_SIZED = [
 export const marksDynamicHeight = (componentType, properties = {}) =>
   fitsContentInView(componentType, properties) && !PACK_BOX_SIZED.includes(componentType);
 
-/** The reflow's gate: a height the author turned off dynamic height for stays as drawn. A FlexContainer card or row
+/** Whether a widget is held at its drawn height: the author turned dynamic height off. A FlexContainer card or row
  *  is never held (it always fits its content); every other widget keeps ToolJet's rule, dynamicHeight === false. */
 export const heightHeldInView = (componentType, properties = {}) => {
   if (componentType === 'FlexContainer' && fitsContentInView(componentType, { ...properties, dynamicHeight: false })) {
@@ -105,19 +113,17 @@ export const heightHeldInView = (componentType, properties = {}) => {
  * heights line up. Every other child keeps its own height and the row's Align, so a heading beside a button still
  * centres. A stretched leaf is measured as drawn, at its line's height; its slot's floor is its drawn height, never a
  * measured one (FlexContainer followContentInSlot), so the row can still shrink.
- * Leaves stretch in the viewer only, where their height is their content's; in the editor they keep their drawn height.
+ * A leaf stretches in the editor as in the viewer: its height is its content's in both.
  * @param {{ alignItems?: string, equalHeights?: boolean }} [rowProperties]  the row's resolved properties
  * @param {string | undefined} childType
  * @param {Record<string, unknown>} [childProperties]  the child's resolved properties
- * @param {string} [mode]  'view' or 'edit'
  * @param {string} [packRole]  a component pack widget's manifest role: a pack Stat stretches like ShadStat
  * @returns {boolean}
  */
-export const stretchesInRow = (rowProperties = {}, childType, childProperties = {}, mode, packRole) => {
+export const stretchesInRow = (rowProperties = {}, childType, childProperties = {}, packRole) => {
   if (childType === 'FlexContainer') return rowProperties.alignItems === 'stretch' || !!rowProperties.equalHeights;
   return (
     !!rowProperties.equalHeights &&
-    mode === 'view' &&
     (childType === 'ShadStat' || (isSdkComponentType(childType) && packRole === 'stat')) &&
     childProperties.card !== false &&
     fitsContentInView(childType, childProperties)

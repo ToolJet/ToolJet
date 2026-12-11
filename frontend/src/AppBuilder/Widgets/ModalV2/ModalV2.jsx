@@ -1,3 +1,4 @@
+import { isContentSized } from '@/AppBuilder/_helpers/dynamicHeightPolicy';
 import React, { useRef, useState, useEffect, useMemo } from 'react';
 import useStore from '@/AppBuilder/_stores/store';
 import { shallow } from 'zustand/shallow';
@@ -35,7 +36,6 @@ export const ModalV2 = function Modal({
   fireEvent,
   dataCy,
   height,
-  currentMode,
   currentLayout,
   componentCount,
   subContainerIndex,
@@ -107,7 +107,7 @@ export const ModalV2 = function Modal({
   const setSelectedComponentAsModal = useStore((state) => state.setSelectedComponentAsModal, shallow);
   const clearSelectedComponents = useStore((state) => state.clearSelectedComponents, shallow);
   const mode = useStore((state) => state.modeStore.modules[moduleId].currentMode, shallow);
-  const isDynamicHeightEnabled = dynamicHeight && currentMode === 'view';
+  const isDynamicHeightEnabled = isContentSized(dynamicHeight);
   const iconName = styles.icon;
 
   const computedModalBodyHeight = getModalBodyHeight(modalHeight, showHeader, showFooter, headerHeight, footerHeight);

@@ -4,6 +4,7 @@ import { componentTypes } from '../WidgetManager';
 import useStore from '@/AppBuilder/_stores/store';
 import _ from 'lodash';
 import { useGridStore } from '@/_stores/gridStore';
+import { savedTopForNewWidget } from '@/AppBuilder/_stores/dynamicHeight/dropPlan';
 import { getMouseDistanceFromParentDiv } from './Grid/gridUtils';
 import {
   CANVAS_WIDTHS,
@@ -42,6 +43,7 @@ export const addNewWidgetToTheEditor = (
   // A palette preset's styles (ComponentsManagerTab PRESETS), e.g. the shadcn/ui Table's { tableLook: 'shadcn' }.
   stylePreset = undefined
 ) => {
+  const newId = uuidv4();
   const canvasBoundingRect = realCanvasRef?.getBoundingClientRect();
   const componentMeta = componentTypes.find((component) => component.component === componentType);
   // Custom-tab drops are named after the ACTUAL library component (currencyinput1),
@@ -190,8 +192,17 @@ export const addNewWidgetToTheEditor = (
     activeLayoutData = flexLayout;
     nonActiveLayoutData = { ...flexLayout };
   } else {
+    // Saved at the top that draws it where it was dropped: under a grown widget that is not the drawn top itself
+    // (dynamic height, dynamicHeight/dropPlan.js).
+    const saved = savedTopForNewWidget(useStore.getState(), {
+      id: newId,
+      parent: parentId === 'canvas' ? null : parentId,
+      left,
+      width: customLayouts ? customLayouts[currentLayout].width : width,
+      visibleTop: top,
+    });
     activeLayoutData = {
-      top: top,
+      top: saved?.savedTop ?? top,
       left: left,
       width: customLayouts ? customLayouts[currentLayout].width : width,
       height: customLayouts ? customLayouts[currentLayout].height : defaultHeight,
@@ -205,7 +216,7 @@ export const addNewWidgetToTheEditor = (
   }
 
   const newComponent = {
-    id: uuidv4(),
+    id: newId,
     name: componentName,
     component: {
       ...componentData,

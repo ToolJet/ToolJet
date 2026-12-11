@@ -25,7 +25,6 @@ export const FlexContainer = ({
   setExposedVariable,
   currentLayout,
   componentCount = 0,
-  currentMode,
   subContainerIndex,
 }) => {
   const { isDisabled, isVisible, isLoading } = useExposeState(
@@ -65,11 +64,10 @@ export const FlexContainer = ({
   const effectiveDirection = shouldStack ? 'column' : direction;
 
   const isRow = effectiveDirection === 'row';
-  // A card (component packs) always fits its content in the viewer: it never scrolls inside or leaves a band. A row
+  // A card (component packs) always fits its content, in the editor as in the viewer: it never scrolls inside or leaves a band. A row
   // is never a scroll area either: it grows to its tallest child (a fixed-height column may still scroll).
   const isCardSurface = cardStyle === 'shadcnCard';
-  const isDynamicHeightEnabled =
-    fitsContentInView('FlexContainer', { ...properties, direction: effectiveDirection }) && currentMode === 'view';
+  const isDynamicHeightEnabled = fitsContentInView('FlexContainer', { ...properties, direction: effectiveDirection });
 
   const childIds = useStore((state) => state.containerChildrenMapping?.[id] ?? [], shallow);
 

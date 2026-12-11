@@ -1,3 +1,4 @@
+import { isContentSized } from '@/AppBuilder/_helpers/dynamicHeightPolicy';
 import React, { useRef, useState, useEffect, useMemo, useContext } from 'react';
 import { useExposedValueBatch } from '@/AppBuilder/_hooks/useExposedValueBatch';
 import { Container as SubContainer } from '@/AppBuilder/AppCanvas/Container';
@@ -46,7 +47,6 @@ const FormComponent = (props) => {
     componentCount,
     onComponentClick,
     subContainerIndex,
-    currentMode,
     componentType,
   } = props;
 
@@ -78,7 +78,7 @@ const FormComponent = (props) => {
     newJsonSchema,
   } = properties;
 
-  const isDynamicHeightEnabled = properties.dynamicHeight && currentMode === 'view';
+  const isDynamicHeightEnabled = isContentSized(properties.dynamicHeight);
   const advanced = _deprecatedAdvanced || isJSONSchema;
   const JSONSchema = _deprecatedAdvanced ? _deprecatedJSONSchema : newJsonSchema;
 

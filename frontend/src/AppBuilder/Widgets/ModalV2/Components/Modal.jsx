@@ -44,7 +44,7 @@ export const ModalWidget = ({ ...restProps }) => {
   const setComponentProperty = useStore((state) => state.setComponentProperty);
   const activeSlot = useActiveSlot(id); // Track the active slot for this widget
   const temporaryLayouts = useStore((state) => {
-    return state.temporaryLayouts?.[getDynamicLayoutKey(id, subContainerIndex, '-body', moduleId)];
+    return state.temporaryLayouts?.[`${getDynamicLayoutKey(id, subContainerIndex, moduleId)}-body`];
   }, shallow);
   const [needsBodyScroll, setNeedsBodyScroll] = useState(false);
   // react-bootstrap calls onHide right after onEscapeKeyDown unless the event was default-prevented

@@ -37,7 +37,7 @@ export const ListviewSubcontainer = ({
   );
 
   const temporaryLayout = useStore(
-    (state) => state.temporaryLayouts?.[getDynamicLayoutKey(id, contextIndices, '', moduleId)],
+    (state) => state.temporaryLayouts?.[getDynamicLayoutKey(id, contextIndices, moduleId)],
     shallow
   );
   const transformedRowHeight = isDynamicHeightEnabled ? (temporaryLayout?.height ?? rowHeight) : rowHeight;

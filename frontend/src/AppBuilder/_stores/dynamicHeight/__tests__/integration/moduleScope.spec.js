@@ -7,7 +7,7 @@
  */
 import useStore from '@/AppBuilder/_stores/store';
 import { seedApp, binding } from '@/test/app-builder';
-import { bindModuleAwareGetResolvedComponent, createModuleScope } from '../../moduleScope';
+import { createModuleScope } from '../../moduleScope';
 import { bootModule, uuid, widget } from './dynamicHeightPage';
 
 const s = () => useStore.getState();
@@ -142,6 +142,12 @@ describe('dynamic height: module scope', () => {
     expect(scope.isCollapsible('fixed', null)).toBe(false);
   });
 
+  it('[DynamicHeight-SCOPE-027] collapses nothing in the editor, where Collapse when hidden is not built yet', () => {
+    seedApp({ ...PAGE, title: widget('title', 'Text', { properties: { collapseWhenHidden: binding('{{true}}') } }) });
+    s().setCurrentMode('edit', 'canvas');
+    expect(scopeOf().isCollapsible('title', null)).toBe(false);
+  });
+
   it('[DynamicHeight-SCOPE-010] knows a Form generated from a JSON schema', () => {
     expect(scopeOf().isJsonSchemaForm(FORM)).toBe(true);
     // Generated from a binding that resolves to the schema option, or not generated at all.
@@ -178,7 +184,18 @@ describe('dynamic height: module scope', () => {
     });
 
     it('[DynamicHeight-SCOPE-015] follows an Accordion opening and closing, Dynamic height on or off', () => {
-      expect(scopeOf().knownHeight(ACCORDION, null, { height: 52 })).toBe(52);
+      // Drawn at 52 when closed: 60 in whole grid rows (D9).
+      expect(scopeOf().knownHeight(ACCORDION, null, { height: 52 })).toBe(60);
+    });
+
+    it('[DynamicHeight-SCOPE-026] is its drawn height while it is hidden in the editor, whatever it rendered', () => {
+      // The editor draws a hidden widget as a thin strip, and the widgets below keep the room it was drawn with.
+      s().setExposedValue('grows', 'isVisible', false);
+      s().setCurrentMode('edit', 'canvas');
+      expect(scopeOf().knownHeight('grows', null, { height: 120 })).toBe(40);
+      // The viewer does not draw it, and keeps the room it last took.
+      s().setCurrentMode('view', 'canvas');
+      expect(scopeOf().knownHeight('grows', null, { height: 120 })).toBe(120);
     });
 
     it('[DynamicHeight-SCOPE-021] sizes to its content by the rule the canvas draws it with', () => {
@@ -228,8 +245,7 @@ describe('dynamic height: a module root takes Dynamic height from the module it 
   };
 
   const resolvedDynamicHeight = (moduleId, id) =>
-    bindModuleAwareGetResolvedComponent(s().getResolvedComponent, s().getComponentTypeFromId, moduleId)(id, null)
-      ?.properties?.dynamicHeight;
+    scopeOf(moduleId).getResolvedComponent(id, null)?.properties?.dynamicHeight;
 
   it('[DynamicHeight-SCOPE-016] takes it from the instance, both ways', () => {
     seedModule({ instanceDynamicHeight: '{{true}}', rootDynamicHeight: '{{false}}' });

@@ -1,8 +1,7 @@
 /**
- * The dynamic height engine and widgets that grow side by side. Ported from the old engine's
- * dynamicHeightReflowSideBySide.spec.js (same IDs, same drawn layouts), where these were bugs: each text's growth ran
- * its own pass on top of the layout the earlier passes left, so the widget below was pushed by the sum of both. Here
- * each growth is its own pass too, in the order the browser reported it.
+ * The dynamic height engine and widgets that grow side by side. A widget under two texts that both grow sits its drawn
+ * gap under the lower one, whichever grows first, never pushed by both growths added up. Each growth runs as its own
+ * pass, in the order the browser reported it.
  *
  * Runs on the real composed store, seeded through `seedApp`, as engine.spec.js does.
  */
@@ -64,7 +63,8 @@ describe('dynamic height engine: a widget under two side-by-side texts that grow
       below: widget('below', 'Button', { top: 120, left: 0, width: 43, height: 40 }),
     });
 
-  // A pack text fitted to 32 when it is first drawn, then grown to 60 and 116: under the lower one, 60 + 116 + 20.
+  // A pack text fitted to 32 when it is first drawn, then grown to 60 and 116, which takes 120 in whole grid rows (D9):
+  // under the lower one, 60 + 120 + 20.
   const FIT_THEN_GROW = [
     ['left', 32],
     ['right', 32],
@@ -76,7 +76,7 @@ describe('dynamic height engine: a widget under two side-by-side texts that grow
     '[DynamicHeight-SIDE-004] %s: sits its drawn gap under the lower text',
     (textType) => {
       seed(textType);
-      expect(growInTurn(FIT_THEN_GROW)).toBe(196);
+      expect(growInTurn(FIT_THEN_GROW)).toBe(200);
     }
   );
 
@@ -89,21 +89,21 @@ describe('dynamic height engine: a widget under two side-by-side texts that grow
         ['right', 116],
         ['left', 60],
       ])
-    ).toBe(196);
+    ).toBe(200);
   });
 
   it('[DynamicHeight-SIDE-007] PackComponent: sits its drawn gap under the lower text below a full-width widget', () => {
     seed('PackComponent', { switchWidth: 43 });
-    expect(growInTurn(FIT_THEN_GROW)).toBe(196);
+    expect(growInTurn(FIT_THEN_GROW)).toBe(200);
   });
 
-  it('[DynamicHeight-SIDE-006] native Text keeps its place, as before', () => {
+  it('[DynamicHeight-SIDE-006] native Text sits its drawn gap under the lower text too', () => {
     seed('Text');
     expect(
       growInTurn([
         ['left', 60],
         ['right', 116],
       ])
-    ).toBe(196);
+    ).toBe(200);
   });
 });
