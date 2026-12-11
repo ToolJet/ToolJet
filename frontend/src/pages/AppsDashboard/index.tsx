@@ -152,7 +152,7 @@ export default function AppsDashboard({ appType }: IAppsDashboardProps) {
                 {hasItems && (
                   <>
                     <AddNewAppButton appType={appType} />
-                    <BuildWithAIButton appType={appType} data-cy="page-header-build-with-ai" />
+                    <BuildWithAIButton appType={appType} />
                   </>
                 )}
 

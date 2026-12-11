@@ -22,6 +22,7 @@ export default function ActionDialog({
   hasFooter = true,
   showCloseButton = false,
   showCancelButton = true,
+  dialogContentProps,
   ...dialogBodyProps
 }: ActionDialogProps) {
   const darkMode = localStorage.getItem('darkMode') === 'true';
@@ -40,6 +41,7 @@ export default function ActionDialog({
           { 'dark-theme theme-dark': darkMode },
           classes?.dialogContent
         )}
+        {...dialogContentProps}
       >
         {title && (
           <DialogHeader className="tw-border-b tw-border-border-weak tw-px-6 tw-py-4 tw-justify-between">

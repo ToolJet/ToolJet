@@ -1,6 +1,7 @@
 import type { HTMLAttributes, ReactNode } from 'react';
 
 import type { ButtonProps } from '@/components/ui/Button/Button';
+import type { DialogContentProps } from '@/components/ui/Rocket/Dialog/Dialog';
 
 import type { TAppType } from '../helper';
 import type { ItemKindWithDetails } from '../types';
@@ -51,18 +52,23 @@ interface ActionDialogBaseProps extends Omit<HTMLAttributes<HTMLElement>, 'title
   modality?: boolean;
   showCloseButton?: boolean;
   showCancelButton?: boolean;
+  /** Forwarded to the dialog content, e.g. `onOpenAutoFocus`; use `classes.dialogContent` for styling. */
+  dialogContentProps?: Omit<DialogContentProps, 'children' | 'className'>;
 }
 
 interface ActionDialogWithFooterProps extends ActionDialogBaseProps {
   hasFooter?: boolean;
   /** `label` replaces the default "Cancel" text; the rest goes to the button. */
   cancelBtnProps?: ActionDialogButtonProps;
+  /** Replaces the Cancel button on the left of the footer, e.g. a usage indicator. */
+  footerStart?: ReactNode;
   submitActions: ActionDialogSubmitAction[];
 }
 
 interface ActionDialogWithoutFooterProps extends ActionDialogBaseProps {
   hasFooter: boolean;
   cancelBtnProps?: never;
+  footerStart?: never;
   submitActions?: never;
 }
 

@@ -3,12 +3,7 @@ import React from 'react';
 import EmptyState from '@/pages/components/EmptyState';
 import { authenticationService } from '@/_services/authentication.service';
 import NoResultFoundIllustration from '../illustrations/NoResultsFound';
-import {
-  hasCreatePermissionForAppType,
-  isEndUser,
-  staticContentMappingByAppType,
-  type TAppType,
-} from '../helper';
+import { hasCreatePermissionForAppType, isEndUser, staticContentMappingByAppType, type TAppType } from '../helper';
 import AddNewAppButton from './AddNewAppButton';
 import BuildWithAIButton from './BuildWithAIButton';
 
@@ -42,7 +37,7 @@ export function DashboardEmptyState({ appType }: { appType: TAppType }) {
       {hasCreatePermissionForAppType(appType) && (
         <>
           <AddNewAppButton appType={appType} />
-          <BuildWithAIButton appType={appType} data-cy="no-apps-build-with-ai" />
+          <BuildWithAIButton appType={appType} />
         </>
       )}
     </NoAppsExist>

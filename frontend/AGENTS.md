@@ -91,6 +91,13 @@ On top of the above:
 
 No change may break existing saved applications. Always ask: would an app saved before this PR still load and behave correctly after it?
 
+- Edition-specific components: use `pickEditionSpecificComponent({ ce, ee, cloud, cloudSameAsEE })` (`modules/common/helpers/pickEditionSpecificComponent.tsx`) and import the EE component directly (`import EEFoo from '@ee/...'`). Webpack swaps `@ee/` for an empty module in CE, and an omitted slot renders nothing, so a CE stub is only needed when CE shows something. Do not use `withEditionSpecificComponent` in new code: it looks the component up in the registry by `BaseComponent.name`, which pulls every registered EE module into the bundle and defeats lazy loading. Leave existing usages, and the `ee/modules/<Module>` registry exports they depend on, alone
+  - Where the EE file goes (components wired with `pickEditionSpecificComponent` only; registry-based ones stay under `ee/modules/<Module>/components/`):
+    - Mirror the CE path: the EE counterpart of `src/<path>/Foo.tsx` is `ee/<path>/Foo/index.tsx`, so the CE file shows where the EE one lives and vice versa
+    - Code only that EE component uses (subcomponents, helpers, assets) sits flat beside it in the same folder; no sub-folders per helper
+    - A piece rendered from its own CE file gets its own mirrored path, even if it is related to another EE component
+    - Logic shared by several EE entry points (hooks, shared components) lives with its feature in `ee/modules/<Feature>/`, not under any one entry point
+    - Don't move existing files to fit this
 ### Resolution system (`{{}}`)
 
 - Flow: unresolved value → `extractAndReplaceReferencesFromString` → `resolveDynamicValues` → `resolveCode` (via `new Function()`) → resolved value stored in `resolvedSlice`

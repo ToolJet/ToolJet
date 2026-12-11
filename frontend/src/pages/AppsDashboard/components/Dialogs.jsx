@@ -10,6 +10,7 @@ import AppCRUDActionDialog from './AppCRUDActionDialog';
 import FolderActionsDialog from './FolderActionsDialog';
 import TemplateLibraryModal from '@/HomePage/TemplateLibraryModal';
 import ChangeIconDialog from './ChangeIconDialog';
+import BuildWithAIDialog from './BuildWithAIDialog';
 import ExportAppDialog from '@/pages/components/ExportAppDialog';
 
 export default function Dialogs({
@@ -58,11 +59,18 @@ export default function Dialogs({
   const isChangeIconDialogOpen = appDialogState.type === 'change-icon';
   const isImportFromGitDialogOpen = appDialogState.type === 'import-from-git';
   const isChooseFromTemplateDialogOpen = appDialogState.type === 'choose-from-template';
-  const isAppCRUDDialogOpen =
-    Boolean(appDialogState.type) &&
-    !isChangeIconDialogOpen &&
-    !isExportAppDialogOpen &&
-    !isChooseFromTemplateDialogOpen;
+
+  const isBuildWithAIDialogOpen = appDialogState.type === 'build-with-ai';
+  // Listed explicitly so a new dialog type never opens this one by default.
+  const isAppCRUDDialogOpen = [
+    'create',
+    'create-from-template',
+    'rename',
+    'duplicate',
+    'delete',
+    'import',
+    'import-anyway',
+  ].includes(appDialogState.type);
 
   const isFolderActionDialogOpen = Boolean(folderDialogState.type);
   const darkMode = localStorage.getItem('darkMode') === 'true';
@@ -76,6 +84,10 @@ export default function Dialogs({
           onClose={resetAppDialogState}
           appDetails={appDialogState.appDetails}
         />
+      )}
+
+      {isBuildWithAIDialogOpen && (
+        <BuildWithAIDialog appType={appType} open={isBuildWithAIDialogOpen} onClose={resetAppDialogState} />
       )}
 
       {isAppCRUDDialogOpen && <AppCRUDActionDialog open={isAppCRUDDialogOpen} defaultAppType={appType} limit={limit} />}

@@ -8,9 +8,9 @@ import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { useFetchGitAppUpdatesByName, useFetchRepoApps, useImportGitApp } from '@/_services/hooks/gitSyncServiceHooks';
 
 import Select from '@/_ui/Select';
-import ModalBase from '@/_ui/Modal';
 import SolidIcon from '@/_ui/Icon/SolidIcons';
 import { PullConflictModal } from '@/_ui/WorkspaceBranchDropdown/WorkspacePullConflictModal';
+import ActionDialog from './ActionDialog';
 
 const renderVersionOption = (option) => (
   <div className="version-option-item" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -19,7 +19,6 @@ const renderVersionOption = (option) => (
 );
 
 export default function ImportAppFromGit({ open, handleClose }) {
-  const darkMode = localStorage.getItem('darkMode') === 'true';
   const navigate = useNavigate();
 
   const currentBranch = useWorkspaceBranchesStore((state) => state.currentBranch);
@@ -34,7 +33,7 @@ export default function ImportAppFromGit({ open, handleClose }) {
   // Conflicts returned by a 409 hand the user over to the conflict modal instead of the inline error.
   const [conflicts, setConflicts] = useState(null);
 
-  const { mutate: importGitApp, isLoading: isImportingApp } = useImportGitApp();
+  const { mutate: importGitApp, isPending: isImportingApp } = useImportGitApp();
 
   const {
     data: appsFromRepos,
@@ -155,22 +154,27 @@ export default function ImportAppFromGit({ open, handleClose }) {
     handleClose();
   };
 
+  const isFormBeingSubmitted = isImportingApp;
+  const isCancelBtnDisabled = isFormBeingSubmitted;
+  const isSubmitBtnDisabled = isFormBeingSubmitted || !selectedAppRepo || !!importError;
+
   return (
     <>
-      <ModalBase
+      <ActionDialog
         title="Import app from git repository"
-        show={open && !conflicts}
-        handleClose={handleClose}
-        handleConfirm={handleImportGitApp}
-        confirmBtnProps={{
-          title: 'Import app',
-          tooltipMessage: '',
-          isLoading: isImportingApp,
-          disabled: isImportingApp || !selectedAppRepo || !!importError,
-        }}
-        darkMode={darkMode}
+        open={open && !conflicts}
+        cancelBtnProps={{ 'data-cy': 'cancel-button', disabled: isCancelBtnDisabled, onClick: handleClose }}
+        submitActions={[
+          {
+            label: 'Import app',
+            disabled: isSubmitBtnDisabled,
+            isLoading: isFormBeingSubmitted,
+            'data-cy': 'import-app-button',
+            onClick: handleImportGitApp,
+          },
+        ]}
       >
-        <>
+        <div>
           {/* IMPORT IN */}
           <div className="import-in-row">
             <span className="tj-text-xsm font-weight-500 tj-text">Import in </span>
@@ -271,8 +275,8 @@ export default function ImportAppFromGit({ open, handleClose }) {
               )}
             </>
           )}
-        </>
-      </ModalBase>
+        </div>
+      </ActionDialog>
 
       <PullConflictModal
         show={!!conflicts}

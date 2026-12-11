@@ -20,6 +20,8 @@ export function useFetchRepoApps(data) {
     queryFn: () => gitSyncService.gitPull(branch, branchId),
     select: formatRepoApps,
     enabled: !!(branch || branchId),
+    // Every open of the dialog pulls from git, so a just-pushed app shows up despite the global staleTime.
+    refetchOnMount: 'always',
   });
 }
 
