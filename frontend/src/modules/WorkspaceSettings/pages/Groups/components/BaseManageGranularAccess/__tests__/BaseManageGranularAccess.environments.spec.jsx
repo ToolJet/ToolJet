@@ -100,6 +100,8 @@ describe('BaseManageGranularAccess environments', () => {
     ['expired', 'module', EXPIRED, ['Production', 'Released module']],
     ['licensed', 'workflow', LICENSED, ['All environments']],
     ['licensed', 'module', LICENSED, ['All environments']],
+    ['expired', 'data_source', EXPIRED, ['Production']],
+    ['licensed', 'data_source', LICENSED, ['All environments']],
   ])('%s plan: %s row environment column', async (_, type, featureAccess, expected) => {
     serveEnvironments({});
     groupPermissionV2Service.fetchGranularPermissions.mockResolvedValueOnce([
