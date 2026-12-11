@@ -24,6 +24,7 @@ import {
 import { cn } from '@/lib/utils';
 import { appsService, authenticationService, customTemplateService } from '@/_services';
 import { fetchEdition } from '@/modules/common/helpers/utils';
+import { trackTemplateEvent } from '../TemplateLibraryModal/analytics';
 import { buildSavePayload, manageableTemplates, pickDefaultVersionId, versionLabel } from './saveAsTemplate';
 
 const MAX_NAME_LENGTH = 90;
@@ -121,6 +122,11 @@ export default function SaveAsTemplateModal({ show, app, closeModal, darkMode, d
           ? await customTemplateService.create(payload)
           : await customTemplateService.update(templateId, payload);
       toast.success(mode === 'new' ? 'Template saved' : 'Template updated', { position: 'top-center' });
+      trackTemplateEvent(mode === 'new' ? 'save_custom_template' : 'update_custom_template', {
+        scope: result?.visibility ?? visibility,
+        include_tjdb_schema: includeTjdb,
+        has_secret_warnings: !!result?.warnings?.length,
+      });
       if (result?.warnings?.length) setWarnings(result.warnings);
       else closeModal();
     } catch (error) {
