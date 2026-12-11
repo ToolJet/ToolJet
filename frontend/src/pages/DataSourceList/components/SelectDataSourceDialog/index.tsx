@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/Rocket/Input/Input';
 import Tooltip from '@/components/ui/Rocket/Tooltip';
 import DataSourceIcon from '@/pages/components/DataSourceIcon';
 import EmptyState from '@/pages/components/EmptyState';
+import { Tag } from '@/components/ui/Rocket/Tag/Tag';
 import HoverActionCard from '@/_ui/HoverActionCard/HoverActionCard';
 import { WorkspaceSwitchBranchModal } from '@/_ui/WorkspaceBranchDropdown/SwitchBranchModal';
 
@@ -307,6 +308,13 @@ function SelectDataSourceContent({ onClose, onCreated, onRequestDataSource }: Se
                           icon={<DataSourceIcon kind={item.kind} iconData={item.iconData} size={16} />}
                           title={item.name}
                           description={item.description}
+                          titleEnd={
+                            item.isLegacy ? (
+                              <Tag variant="warning" className="tw-rounded-sm tw-font-title-default">
+                                Legacy
+                              </Tag>
+                            ) : undefined
+                          }
                           hoverContent={renderConnectButton(item)}
                         />
                       ))}

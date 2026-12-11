@@ -26,6 +26,8 @@ export interface HoverActionCardProps {
   description?: string;
   /** Sits at the end of the header row, opposite `icon`, e.g. a status pill. Hidden with the icon on hover. */
   headerEnd?: ReactNode;
+  /** Sits right after the title on the same line, e.g. a "Legacy" tag. The title truncates first. */
+  titleEnd?: ReactNode;
   /** Revealed bottom-right on hover or keyboard focus, in place of the icon. Omit for a static card. */
   hoverContent?: ReactNode;
   classes?: HoverActionCardClasses;
@@ -39,6 +41,7 @@ export default function HoverActionCard({
   title,
   description,
   headerEnd,
+  titleEnd,
   hoverContent,
   classes,
   as: Root = 'li',
@@ -70,7 +73,16 @@ export default function HoverActionCard({
       )}
 
       <div className={cn('tw-flex tw-min-w-0 tw-flex-col tw-gap-0.5', classes?.text)}>
-        <h3 className={cn('tw-m-0 tw-truncate tw-font-title-large tw-text-text-default', classes?.title)}>{title}</h3>
+        {titleEnd ? (
+          <div className="tw-flex tw-min-w-0 tw-items-center tw-gap-2">
+            <h3 className={cn('tw-m-0 tw-truncate tw-font-title-large tw-text-text-default', classes?.title)}>
+              {title}
+            </h3>
+            {titleEnd}
+          </div>
+        ) : (
+          <h3 className={cn('tw-m-0 tw-truncate tw-font-title-large tw-text-text-default', classes?.title)}>{title}</h3>
+        )}
 
         {description && (
           <p
