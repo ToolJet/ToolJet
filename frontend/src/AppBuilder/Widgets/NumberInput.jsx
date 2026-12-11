@@ -17,11 +17,15 @@ export const NumberInput = (props) => {
       value: beforeSetInputValue(props.properties.value),
     },
     beforeSetInputValue,
+    supportsReadOnly: true,
   });
 
   const { showClearBtn, disableStepControls } = props.properties;
+  // Disable and Loading win over Read-only, so the arrows only go away when read-only is what the user sees.
+  const isReadOnly = inputLogic.readOnly && !inputLogic.disable && !inputLogic.loading;
 
   const handleChange = (e) => {
+    if (inputLogic.readOnly) return;
     if (e.target.value === '') {
       inputLogic.setInputValue(null);
       props.fireEvent('onChange');
@@ -79,7 +83,7 @@ export const NumberInput = (props) => {
     }
   };
 
-  const numberControls = !disableStepControls && !inputLogic.isResizing && (
+  const numberControls = !disableStepControls && !isReadOnly && !inputLogic.isResizing && (
     <div className="tw-w-5 tw-z-[2] tw-shrink-0 tw-self-stretch tw-flex tw-flex-col tw-border-0 tw-border-l tw-border-solid tw-border-[var(--cc-default-border)]">
       <div
         onClick={handleIncrement}

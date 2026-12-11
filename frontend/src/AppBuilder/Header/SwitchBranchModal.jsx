@@ -13,6 +13,7 @@ import { DeleteBranchConfirmModal } from '@/_ui/WorkspaceBranchDropdown/DeleteBr
 import { PullConflictModal } from '@/_ui/WorkspaceBranchDropdown/WorkspacePullConflictModal';
 import { Tooltip } from 'react-tooltip';
 import TablerIcon from '@/_ui/Icon/TablerIcon';
+import { getGitRepoUrl, getGitDefaultBranch } from '@/_helpers/gitProviderConfig';
 
 export function SwitchBranchModal({ show, onClose, appId, organizationId }) {
   const [searchTerm, setSearchTerm] = useState('');
@@ -49,7 +50,7 @@ export function SwitchBranchModal({ show, onClose, appId, organizationId }) {
     branchingEnabled: state.branchingEnabled,
   }));
 
-  const defaultBranchName = orgGit?.git_https?.github_branch || 'main';
+  const defaultBranchName = getGitDefaultBranch(orgGit) || 'main';
   const { workspaceActiveBranch, wsBranches, wsActions, wsRemoteBranches, wsVisibleCount, wsActiveBranchId } =
     useWorkspaceBranchesStore((state) => ({
       workspaceActiveBranch: state.currentBranch,
@@ -289,8 +290,7 @@ export function SwitchBranchModal({ show, onClose, appId, organizationId }) {
   };
 
   const handleViewInGitRepo = () => {
-    // Get repository URL from orgGit (check https_url, ssh_url, or repository fields)
-    const repoUrl = orgGit?.git_https?.https_url || orgGit?.git_https?.repository;
+    const repoUrl = getGitRepoUrl(orgGit);
 
     if (!repoUrl) {
       console.error('No repository URL found in orgGit:', orgGit);

@@ -45,10 +45,13 @@ export const fitsContentInView = (componentType, properties = {}) => {
  * - Yes for a native List view: its rows are drawn one under another, so the box is their height.
  * - No for a container sized from its children: they are placed absolutely, so an auto box would collapse. The
  *   engine gives it its height.
+ * - Yes for a Form generated from a JSON schema: it draws its fields one under another.
  * @param {string | undefined} componentType
+ * @param {{ jsonSchemaForm?: boolean }} [options]
  * @returns {boolean}
  */
-export const boxFollowsContent = (componentType) => {
+export const boxFollowsContent = (componentType, { jsonSchemaForm = false } = {}) => {
+  if (componentType === 'Form' && jsonSchemaForm) return true;
   const contract = heightContractOf(componentType);
   return contract === null || contract.measured === true || componentType === 'Listview';
 };

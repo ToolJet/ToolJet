@@ -126,9 +126,9 @@ describe(
         .click();
       cy.get(moduleSelectors.moduleNameInput).type(moduleName);
       cy.get(moduleSelectors.createModuleSubmitButton).click();
-      cy.verifyToastMessage(
-        commonSelectors.toastMessage,
-        "This app name is already taken.",
+      cy.get(moduleSelectors.moduleNameErrorLabel).verifyVisibleElement(
+        "have.text",
+        "Module name already exists",
       );
       cy.get(commonSelectors.cancelButton).click();
     });

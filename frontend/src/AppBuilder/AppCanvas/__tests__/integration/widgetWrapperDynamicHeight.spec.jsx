@@ -101,19 +101,19 @@ describe('the canvas box of a widget that sizes to its content', () => {
     renderIn('view', 'text1', { layoutMode: 'flex', flexDirection: 'column', containerWidth: 600 });
     await waitFor(() => expect(box('text1')).toHaveStyle({ flex: '0 0 auto', height: 'auto', minHeight: '120px' }));
   });
-  it('[DynamicHeight-BOX-007] stays a thin strip in the editor while hidden, whatever its content', async () => {
+  it('[DynamicHeight-BOX-011] stays a thin strip in the editor while hidden, whatever its content', async () => {
     seedOne('text1', 'Text', { ...DH, text: binding('Hello'), visibility: binding('{{false}}') });
     renderIn('edit', 'text1');
     await waitFor(() => expect(box('text1')).toHaveStyle({ height: '0px' }));
   });
 
-  it('[DynamicHeight-BOX-008] lets the slot of a FlexContainer child follow its content in the editor', async () => {
+  it('[DynamicHeight-BOX-012] lets the slot of a FlexContainer child follow its content in the editor', async () => {
     seedOne('text1', 'Text', { ...DH, text: binding('Hello') });
     renderIn('edit', 'text1', { layoutMode: 'flex', flexDirection: 'column', containerWidth: 600 });
     await waitFor(() => expect(box('text1')).toHaveStyle({ flex: '0 0 auto', height: 'auto', minHeight: '120px' }));
   });
 
-  it('[DynamicHeight-BOX-009] keeps a hidden FlexContainer child a thin strip in the editor', async () => {
+  it('[DynamicHeight-BOX-013] keeps a hidden FlexContainer child a thin strip in the editor', async () => {
     seedOne('text1', 'Text', { ...DH, text: binding('Hello'), visibility: binding('{{false}}') });
     renderIn('edit', 'text1', { layoutMode: 'flex', flexDirection: 'column', containerWidth: 600 });
     // The strip is the slot's 0px basis; following its content would size the slot from the widget instead.
@@ -122,14 +122,14 @@ describe('the canvas box of a widget that sizes to its content', () => {
     expect(box('text1').style.minHeight).not.toBe('120px');
   });
 
-  it('[DynamicHeight-BOX-010] is drawn in the editor at the top the engine placed it at', async () => {
+  it('[DynamicHeight-BOX-014] is drawn in the editor at the top the engine placed it at', async () => {
     seedOne('html1', 'Html', { ...DH, rawHtml: binding('<p>Hello</p>') });
     useStore.getState().setTemporaryLayouts({ html1: { top: 200, height: 300 } });
     renderIn('edit', 'html1');
     await waitFor(() => expect(box('html1')).toHaveStyle({ transform: 'translate(0px, 200px)' }));
   });
 
-  it('[DynamicHeight-BOX-011] says whether it follows its content, for Grid to hand a resized box back to React', async () => {
+  it('[DynamicHeight-BOX-015] says whether it follows its content, for Grid to hand a resized box back to React', async () => {
     // Grid clears the height Moveable left on a box that follows its content after a resize (releaseResizedBox).
     seedOne('html1', 'Html', { ...DH, rawHtml: binding('<p>Hello</p>') });
     renderIn('edit', 'html1');
@@ -167,5 +167,32 @@ describe('the canvas box of a widget that sizes to its content', () => {
     renderIn('edit', 'text2');
     await waitFor(() => expect(box('text2')).not.toBeNull());
     expect(marker('text2')).toBeNull();
+  });
+
+  it('[DynamicHeight-BOX-007] draws a container in a List view row at the height worked out for that row', async () => {
+    // Its children are placed absolutely, so at height: auto the box would collapse to nothing.
+    seedOne('accordion1', 'Accordion', DH);
+    useStore.getState().setTemporaryLayouts({ 'accordion1-0': { top: 0, height: 293 } });
+    renderIn('view', 'accordion1', { subContainerIndex: 0 });
+    await waitFor(() => expect(box('accordion1')).toHaveStyle({ height: '293px' }));
+  });
+
+  it('[DynamicHeight-BOX-009] lets a Form generated from a JSON schema follow its content in the viewer', async () => {
+    // Its fields are drawn one under another, not placed: unlike a Form holding widgets, its box can follow them.
+    seedOne('form1', 'Form', { ...DH, generateFormFrom: binding('jsonSchema') });
+    renderIn('view', 'form1');
+    await waitFor(() => expect(box('form1')).toHaveStyle({ height: 'auto' }));
+  });
+
+  it('[DynamicHeight-BOX-010] keeps a Form holding widgets at the height worked out from them', async () => {
+    seedOne('form1', 'Form', DH);
+    renderIn('view', 'form1');
+    await waitFor(() => expect(box('form1')).toHaveStyle({ height: '120px' }));
+  });
+
+  it('[DynamicHeight-BOX-008] lets a widget in a List view row follow its content', async () => {
+    seedOne('text1', 'Text', { ...DH, text: binding('Hello') });
+    renderIn('view', 'text1', { subContainerIndex: 0 });
+    await waitFor(() => expect(box('text1')).toHaveStyle({ height: 'auto' }));
   });
 });

@@ -39,6 +39,8 @@ export const createHeightRegistry = (options) => {
 
   const widgets = new Map(); // element → widget
   const frozenKeys = new Set(); // widget keys whose reports are ignored for now
+  const floors = new Map(); // held widget key → the height it may not shrink below
+  const heldReports = new Map(); // held widget key → its latest report below its floor, dropped for now
   const awaited = new Set(); // elements observed but not reported on yet
 
   // The browser reports only changes, so this is where a widget's height is still known after the rendered layouts were cleared.
@@ -63,7 +65,7 @@ export const createHeightRegistry = (options) => {
       // The widget box includes the padding the fill added. Take that off to get the content's own height.
       const height = Math.round(borderBoxHeight(entry)) - fill.drawnFill(entry.target);
 
-      // A frozen widget is held at its placed height (useDynamicHeight), so its padding is left alone.
+      // A frozen widget (being dragged or resized) keeps its padding as it is.
       if (frozenKeys.has(widget.key)) continue;
 
       // Pads the box up to the next grid row, on the next frame.
@@ -71,9 +73,16 @@ export const createHeightRegistry = (options) => {
       fill.fillTo(entry.target, height);
 
       if (height <= NOT_DRAWN_MAX_HEIGHT) continue;
+      const change = { ...widget, height };
+      if (floors.has(widget.key)) {
+        if (height < floors.get(widget.key)) {
+          heldReports.set(widget.key, change);
+          continue;
+        }
+        heldReports.delete(widget.key);
+      }
       if (lastReports.get(widget.key)?.height === height) continue;
 
-      const change = { ...widget, height };
       lastReports.set(widget.key, change);
       changes.push(change);
     }
@@ -98,6 +107,7 @@ export const createHeightRegistry = (options) => {
     if (!widget) return;
 
     lastReports.delete(widget.key); // so a remount reports its first height even if it matches
+    heldReports.delete(widget.key);
     awaited.delete(element);
     widgets.delete(element);
     fill.release(element); // takes off the padding the fill added
@@ -109,11 +119,26 @@ export const createHeightRegistry = (options) => {
     }
   };
 
-  // A frozen widget (one showing a loading state, say) keeps its last height:
-  // its reports are ignored until it is unfrozen.
+  // A frozen widget (one being dragged or resized in the editor) keeps its last
+  // height: its reports are ignored until it is unfrozen.
   const setFrozen = (key, frozen) => {
     if (frozen) frozenKeys.add(key);
     else frozenKeys.delete(key);
+  };
+
+  // A held widget (one showing a loading state, say) does not shrink below
+  // `floorHeight`, where it is placed: smaller reports are dropped until it is
+  // released, when the latest one is reported if it is still news (the browser
+  // reports only changes, so it would not come again). It may still grow.
+  const hold = (key, floorHeight) => floors.set(key, floorHeight);
+
+  const release = (key) => {
+    floors.delete(key);
+    const change = heldReports.get(key);
+    heldReports.delete(key);
+    if (!change || lastReports.get(key)?.height === change.height) return;
+    lastReports.set(key, change);
+    report([change]);
   };
 
   // Whether a watched widget has not reported its first size yet.
@@ -137,6 +162,8 @@ export const createHeightRegistry = (options) => {
     observe,
     unobserve,
     setFrozen,
+    hold,
+    release,
     isAwaitingMeasurement,
     forgetAwaitedMeasurements,
     measuredHeights,

@@ -4,6 +4,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { authorizeWorkspace, updateCurrentSession } from '@/_helpers/authorizeWorkspace';
 import { authenticationService, tooljetService, licenseService } from '@/_services';
 import { withRouter } from '@/_hoc/withRouter';
+import { editorOrViewerFromPath } from './editorOrViewerFromPath';
 import { PrivateRoute, AppsRoute, SwitchWorkspaceRoute, MarketplaceRoute, SuperAdminRoute } from '@/Routes';
 import { DesktopOnlyPrivateRoute, DesktopOnlyAdminRoute } from '@/Routes/ComposedGuards';
 import { HomePage } from '@/HomePage';
@@ -60,6 +61,7 @@ import {
   Workflows,
   getDataSourcesRoutes,
   getAuditLogsRoutes,
+  getUsageAnalyticsRoutes,
 } from '@/modules';
 import './workspaceSettingsStyles';
 import { isWorkflowsFeatureEnabled, fetchEdition } from '@/modules/common/helpers/utils';
@@ -213,16 +215,7 @@ class AppComponent extends React.Component {
     localStorage.setItem('darkMode', newMode);
   };
 
-  isEditorOrViewerFromPath = () => {
-    const pathname = this.props.location.pathname;
-    if (pathname.includes('/apps/')) {
-      return 'editor';
-    }
-    if (pathname.includes('/applications/') || pathname.includes('/embed-apps/')) {
-      return 'viewer';
-    }
-    return '';
-  };
+  isEditorOrViewerFromPath = () => editorOrViewerFromPath(this.props.location.pathname);
   setMigrationBannerVisible = (visible) => {
     if (this.state.showMigrationBanner !== visible) this.setState({ showMigrationBanner: visible });
   };
@@ -375,6 +368,7 @@ class AppComponent extends React.Component {
                   }
                 >
                   {getAuditLogsRoutes({ ...mergedProps, darkMode })}
+                  {getUsageAnalyticsRoutes({ ...mergedProps, darkMode })}
                 </Route>
 
                 {this.state.tooljetVersion && !checkIfToolJetCloud(this.state.tooljetVersion) && (

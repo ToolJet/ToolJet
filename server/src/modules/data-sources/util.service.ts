@@ -1165,7 +1165,8 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
 
     let result = str;
     for (let i = 0; i < matches.length; i++) {
-      result = result.replace(matches[i][0], replacements[i]);
+      // Replacer function: a plain string would read `$&` and `$'` as patterns.
+      result = result.replace(matches[i][0], () => replacements[i]);
     }
 
     return result;
@@ -1488,6 +1489,7 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
   // does any request carrying a marketplace `plugin_id` (which picks the plugin whatever `kind` says).
   private static readonly SSRF_UNCHECKED_DATABASE_KINDS = new Set([
     'postgresql',
+    'fujitsupostgres',
     'mysql',
     'mariadb',
     'mssql',

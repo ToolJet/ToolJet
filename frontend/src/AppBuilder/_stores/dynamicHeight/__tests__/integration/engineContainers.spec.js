@@ -50,6 +50,19 @@ describe('dynamic height engine: Tabs', () => {
     expect(temps()).toEqual({ onSecond: { top: 0, height: 300 } });
   });
 
+  it('[DynamicHeight-ENGINE-058] sizes a new Tabs from its first tab before it reports one', () => {
+    // A Tabs as dropped: tabs t0, t1, t2 and a default tab of '0', which is not one of them; the Tabs shows t0.
+    seedApp({
+      [TABS]: widget(TABS, 'Tabs', { top: 0, height: 200, properties: DH }),
+      onFirst: widget('onFirst', 'Text', { parent: `${TABS}-t0`, top: 0, properties: DH }),
+      after: widget('after', 'Text', { top: 220 }),
+    });
+    pass({ changes: [{ id: 'onFirst', height: 300 }] });
+    // 382 of content and chrome, in whole grid rows (D9).
+    expect(temps()[TABS]).toEqual({ top: 0, height: 390 });
+    expect(temps().after).toEqual({ top: 410, height: 40 });
+  });
+
   it('[DynamicHeight-ENGINE-018] resizes a Tabs when another tab is shown', () => {
     seedApp(tabsPage());
     s().setTemporaryLayouts({ onSecond: { top: 0, height: 300 } });
@@ -73,6 +86,25 @@ describe('dynamic height engine: Accordion', () => {
     pass({ changes: [{ id: ACCORDION }] });
     // header 40 + 12 = 52, in whole grid rows (D9)
     expect(temps()).toEqual({ [ACCORDION]: { top: 0, height: 60 }, after: { top: 80, height: 40 } });
+  });
+
+  it('[DynamicHeight-ENGINE-059] moves a widget wider than a closed Accordion up under it, past the title above', () => {
+    // A page title across the canvas, the Accordion on the left half under it, and a Text under the Accordion that
+    // runs to the right edge: right of the Accordion, the title is what sits above the Text.
+    seedApp({
+      title: widget('title', 'Text', { top: 0, width: 43 }),
+      [ACCORDION]: widget(ACCORDION, 'Accordion', {
+        top: 60,
+        width: 20,
+        height: 250,
+        properties: { ...DH, showHeader: binding('{{true}}'), headerHeight: binding('{{40}}') },
+      }),
+      after: widget('after', 'Text', { top: 330, width: 43 }),
+    });
+    s().setExposedValue(ACCORDION, 'isExpanded', false);
+    pass({ changes: [{ id: ACCORDION }] });
+    // The header (52) in whole grid rows (D9) is 60: the Text keeps its 20px under it.
+    expect(temps().after).toEqual({ top: 140, height: 40 });
   });
 });
 
@@ -104,6 +136,33 @@ describe('dynamic height engine: Form generated from a JSON schema', () => {
     });
     pass({ changes: [{ id: FORM, height: 450 }] });
     expect(temps()).toEqual({ [FORM]: { top: 0, height: 450 }, after: { top: 470, height: 40 } });
+  });
+});
+
+describe('dynamic height engine: a container whose properties are not resolved yet', () => {
+  it('[DynamicHeight-ENGINE-057] keeps a Form at its drawn height in a pass that runs before it is resolved', () => {
+    // The app's pages are set, but its components are not resolved yet (seedApp without initDependencyGraph), as
+    // in the first pass while the editor loads. The Form's Dynamic height is off; its child overflows it.
+    const s0 = s();
+    s0.initializeDependencySlice('canvas');
+    s0.setPages(
+      [
+        {
+          id: 'page-1',
+          handle: 'home',
+          name: 'Home',
+          components: {
+            [FORM]: widget(FORM, 'Form', { top: 0, height: 250, properties: { dynamicHeight: binding('{{false}}') } }),
+            inner: widget('inner', 'Table', { parent: FORM, top: 20, height: 460 }),
+            after: widget('after', 'Button', { top: 260 }),
+          },
+        },
+      ],
+      'canvas'
+    );
+    s0.setCurrentPageId('page-1', 'canvas');
+    pass({ fullModules: ['canvas'] });
+    expect(temps()).toEqual({});
   });
 });
 

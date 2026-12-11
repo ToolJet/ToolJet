@@ -121,16 +121,39 @@ describe('dynamic height: height registry', () => {
     expect(reports.map((batch) => batch.map(({ height }) => height))).toEqual([[80]]);
   });
 
-  it('[DynamicHeight-REG-008] ignores a frozen widget until it is unfrozen', () => {
-    // A widget showing a loading state is frozen so it keeps its last height.
+  it('[DynamicHeight-REG-008] keeps a held widget from shrinking below where it is placed, and lets it grow', () => {
+    // A widget showing a loading state is held, so it doesn't shrink to its spinner.
     const element = document.createElement('div');
     registry.observe(element, widget('a'));
     reportSizes([element, 300]);
-    registry.setFrozen('a', true);
+    registry.hold('a', 300);
     reportSizes([element, 40]);
-    registry.setFrozen('a', false);
     reportSizes([element, 320]);
     expect(reports.map((batch) => batch.map(({ height }) => height))).toEqual([[300], [320]]);
+  });
+
+  it('[DynamicHeight-REG-019] takes the first real height of a widget held before it was measured', () => {
+    // An empty Table is held from its second render, at the height it was drawn at, before the browser sizes it. Its
+    // box is first sized while the Table's code loads (its padding alone), then with its "No data" message and toolbar.
+    const element = document.createElement('div');
+    registry.observe(element, widget('a'));
+    registry.hold('a', 170);
+    reportSizes([element, 4]);
+    reportSizes([element, 255]);
+    expect(reports.map((batch) => batch.map(({ height }) => height))).toEqual([[255]]);
+  });
+
+  it('[DynamicHeight-REG-020] reports on release the height a widget took while held', () => {
+    // The browser reports only changes: a widget that settled while held would otherwise never be reported.
+    const element = document.createElement('div');
+    registry.observe(element, widget('a'));
+    reportSizes([element, 300]);
+    registry.hold('a', 300);
+    reportSizes([element, 40]);
+    registry.release('a');
+    registry.hold('a', 40);
+    registry.release('a'); // nothing new to report
+    expect(reports.map((batch) => batch.map(({ height }) => height))).toEqual([[300], [40]]);
   });
 
   it('[DynamicHeight-REG-009] stops reporting a widget once it is no longer watched, and forgets its height', () => {
@@ -197,10 +220,10 @@ describe('dynamic height: height registry', () => {
     registry.observe(b, widget('b'));
     reportSizes([a, 100], [b, 50]);
     reportSizes([a, 120]);
-    // Not drawn, and frozen: the last real height is kept.
+    // Not drawn, and held: the last real height is kept.
     reportSizes([b, 0]);
-    registry.setFrozen('a', true);
-    reportSizes([a, 300]);
+    registry.hold('a', 120);
+    reportSizes([a, 90]);
     expect([...registry.measuredHeights()]).toEqual([
       { ...widget('a', { contextIndices: [1] }), height: 120 },
       { ...widget('b'), height: 50 },
@@ -261,7 +284,7 @@ describe('dynamic height: height registry', () => {
     };
     const heights = () => reports.map((batch) => batch.map(({ height }) => height));
 
-    it('[DynamicHeight-REG-019] fills a widget’s box to the next grid row, and reports its content height', () => {
+    it('[DynamicHeight-REG-024] fills a widget’s box to the next grid row, and reports its content height', () => {
       const { box, root } = canvasBox();
       registry.observe(box, widget('a'));
       reportSizes([box, 137]);
@@ -274,7 +297,7 @@ describe('dynamic height: height registry', () => {
       expect(heights()).toEqual([[137], [147]]);
     });
 
-    it('[DynamicHeight-REG-020] still sees a widget shrink inside its filled box', () => {
+    it('[DynamicHeight-REG-025] still sees a widget shrink inside its filled box', () => {
       const { box } = canvasBox();
       registry.observe(box, widget('a'));
       reportSizes([box, 147]);

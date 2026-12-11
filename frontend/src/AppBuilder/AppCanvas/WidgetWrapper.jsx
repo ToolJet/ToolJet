@@ -14,7 +14,6 @@ import { ConfigHandle } from './ConfigHandle/ConfigHandle';
 import cx from 'classnames';
 import RenderWidget from './RenderWidget';
 import { NO_OF_GRIDS, HIDDEN_COMPONENT_HEIGHT, SUBCONTAINER_WIDGETS, isModalType } from './appCanvasConstants';
-import { isTruthyOrZero } from '@/_helpers/appUtils';
 import { useSubcontainerContext } from '@/AppBuilder/_contexts/SubcontainerContext';
 import { getDynamicLayoutKey, serializeLayoutContext } from '@/AppBuilder/_stores/dynamicHeight/layoutKeys';
 import { useFlexWidgetLayout } from '@/AppBuilder/Widgets/FlexContainer/useFlexWidgetLayout';
@@ -112,6 +111,10 @@ const WidgetWrapper = memo(
       (state) => fitsContentInView(componentType, state.getResolvedComponent(id, resolveIndex, moduleId)?.properties),
       shallow
     );
+    const jsonSchemaForm = useStore(
+      (state) => componentType === 'Form' && state.isJsonSchemaInGenerateFormFrom(id, moduleId),
+      shallow
+    );
     // The editor's dynamic-height marker (purple outline and handle): only for widgets whose box follows their content.
     const showsDynamicHeight = useStore(
       (state) => marksDynamicHeight(componentType, state.getResolvedComponent(id, resolveIndex, moduleId)?.properties),
@@ -181,7 +184,7 @@ const WidgetWrapper = memo(
       measureWidth: isFlexSubcontainer,
       dynamicHeight: isDynamicHeightEnabled,
       temporaryHeight: temporaryLayouts?.height,
-      followsContent: boxFollowsContent(componentType),
+      followsContent: boxFollowsContent(componentType, { jsonSchemaForm }),
       // A stretched leaf (a Stat card) is measured as it is drawn, at its line's height: its slot's floor is its drawn
       // height, never a measured one (followContentInSlot), so the line still shrinks when its tallest child does. A
       // FlexContainer takes its height from its children's layout, never from a DOM measurement.
@@ -233,11 +236,11 @@ const WidgetWrapper = memo(
     const serializedLayoutContext = serializeLayoutContext(layoutContext);
 
     // A widget that sizes to its content is drawn at height: auto where its box follows that content
-    // (dynamicHeightPolicy.boxFollowsContent), and so is every one inside a List view row: in the editor as in the
-    // viewer. Not while hidden: the editor draws it as the strip above, and the room it keeps below is its drawn
-    // height (moduleScope.knownHeight).
+    // (dynamicHeightPolicy.boxFollowsContent), in the editor as in the viewer. A container, in a List view row too, is
+    // drawn at the engine's height. Not while hidden: the editor draws it as the strip above, and the room it keeps
+    // below is its drawn height (moduleScope.knownHeight).
     const boxFollowsItsContent =
-      isDynamicHeightEnabled && visibility && (isTruthyOrZero(subContainerIndex) || boxFollowsContent(componentType));
+      isDynamicHeightEnabled && visibility && boxFollowsContent(componentType, { jsonSchemaForm });
     const gridOuterStyle = {
       width: gridWidthPx + 'px',
       height: boxFollowsItsContent ? 'auto' : gridFinalHeight + 'px',

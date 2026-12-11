@@ -111,31 +111,35 @@ export const buildBlockersForComponent = (sortedBoxes, box) => {
 // The rule, applied in saved order:
 //
 //   top(W) = W.top                                     when W has no blockers
-//   top(W) = max over blockers B of
-//              top(B) + flow(B) + (W.top − B's saved bottom)
+//   top(W) = max over blockers B of (top(B) + flow(B)) + gap(W)
+//   gap(W) = W.top − the lowest saved bottom of the blockers W sits below
 //
-// In words: W keeps the gap the builder drew under each blocker, measured from
-// where that blocker is drawn now and how tall it is now, and the blocker that
-// reaches lowest wins. Taking the max (not adding the pushes up) is what keeps
-// two side-by-side widgets that both grew from pushing W twice.
+// In words: W keeps one gap, the smallest the builder drew under its blockers,
+// under whichever blocker now reaches lowest. Two widgets side by side ending
+// at 100 and 80 with W at 110: W stays 10px under the one at 100, and when that
+// one shrinks above 80, 10px under the other, not the 30px drawn under it.
+// Taking the max (not adding the pushes up) keeps two side-by-side widgets that
+// both grew from pushing W twice. A blocker W was drawn over (its saved bottom
+// below W's top) keeps its own overlap with W: that overlap is no gap to keep
+// under the others.
 //
 // flow(B) is B's current height: what it renders at, its saved height when it
 // does not size to content, 0 when it is hidden and collapses. Nothing is
 // remembered between passes, so the same heights always give the same layout.
 
-// How far below a widget's box is drawn from its blocker's drawn bottom: the gap the builder left between them.
-const gapFromBlocker = (blocker, box, blockerFlow) => {
+// The bottom W's gap is measured from. Normally B's saved bottom. A widget the
+// builder dropped onto a collapsible widget (above its saved bottom) was placed
+// while that widget was drawn as a thin strip, so it keeps its offset from the
+// widget's top instead and is pushed fully below it when the widget shows.
+const gapBottom = (blocker, boxTop) => {
   const savedBottom = blocker.top + blocker.height;
-
-  if (!blocker.collapsible || box.top >= savedBottom) {
-    // A collapsed widget gives up the gap under it too, as if it had never been placed.
-    return blocker.collapsible && blockerFlow === 0 ? 0 : box.top - savedBottom;
-  }
-
-  // Dropped onto a collapsible widget: placed while it was drawn as a thin strip, so the box keeps its offset from
-  // the widget's top, and is pushed fully below it once it shows.
-  return box.top - blocker.top;
+  return blocker.collapsible && boxTop < savedBottom ? blocker.top : savedBottom;
 };
+
+// A collapsed widget gives up the gap under it as well as its height: what was
+// below it moves up to where its top was, as if it had never been placed.
+const collapsedAbove = (blocker, box, flow) =>
+  blocker.collapsible && flow === 0 && box.top >= blocker.top + blocker.height;
 
 // top = the lowest of (blocker's drawn top + its height now + the gap between both).
 // The lowest, not the sum, so two side-by-side widgets that both grew push once.
@@ -143,11 +147,18 @@ const gapFromBlocker = (blocker, box, blockerFlow) => {
 export const topFromBlockers = (box, blockersOfBox, tops, flowOf) => {
   if (blockersOfBox.length === 0) return box.top;
 
+  const bottomsAbove = blockersOfBox
+    .map((blocker) => gapBottom(blocker, box.top))
+    .filter((bottom) => bottom <= box.top);
+  const gap = box.top - Math.max(...bottomsAbove);
   let top = -Infinity;
   for (const blocker of blockersOfBox) {
-    const blockerFlow = flowOf(blocker.id);
+    const flow = flowOf(blocker.id);
     const blockerTop = tops.get(blocker.id);
-    top = Math.max(top, blockerTop, blockerTop + blockerFlow + gapFromBlocker(blocker, box, blockerFlow));
+    const bottom = gapBottom(blocker, box.top);
+    let pushedTo = blockerTop + flow + (bottom > box.top ? box.top - bottom : gap);
+    if (collapsedAbove(blocker, box, flow)) pushedTo = blockerTop;
+    top = Math.max(top, blockerTop, pushedTo);
   }
   return top;
 };

@@ -21,6 +21,7 @@ import {
   isClickInsidePortaledOverlay,
   shouldClearLegacyInvalidDates,
   getInvalidFormatError,
+  isSettingInertForComponent,
 } from '../Utils';
 
 describe('validateStaticId', () => {
@@ -243,5 +244,35 @@ describe('getInvalidFormatError', () => {
     expect(getInvalidFormatError('', 'date')).toBeNull();
     expect(getInvalidFormatError(undefined, 'date')).toBeNull();
     expect(getInvalidFormatError(null, 'time')).toBeNull();
+  });
+});
+
+// A hidden child of a UI 2.0 FlexContainer always gives up its space (flexContainerHeight.js), so its "Collapse when
+// hidden" toggle does nothing there and the inspector leaves it out. A FlexContainer saved before UI 2.0 still honours
+// it, and so does every other parent.
+describe('isSettingInertForComponent', () => {
+  const flex = (properties) => ({ component: { component: 'FlexContainer', definition: { properties } } });
+  const childOf = (parent) => ({ component: { component: 'Text', parent } });
+  const components = {
+    newFlex: flex({ layoutVersion: { value: '2' } }),
+    oldFlex: flex({}),
+    box: { component: { component: 'Container', definition: { properties: {} } } },
+  };
+
+  test('hides Collapse when hidden for a child of a UI 2.0 FlexContainer', () => {
+    expect(isSettingInertForComponent(childOf('newFlex'), 'collapseWhenHidden', 'properties', components)).toBe(true);
+  });
+
+  test('keeps it for a child of a FlexContainer saved before UI 2.0', () => {
+    expect(isSettingInertForComponent(childOf('oldFlex'), 'collapseWhenHidden', 'properties', components)).toBe(false);
+  });
+
+  test('keeps it outside a FlexContainer', () => {
+    expect(isSettingInertForComponent(childOf('box'), 'collapseWhenHidden', 'properties', components)).toBe(false);
+    expect(isSettingInertForComponent(childOf(undefined), 'collapseWhenHidden', 'properties', components)).toBe(false);
+  });
+
+  test('keeps the other settings of a UI 2.0 FlexContainer child', () => {
+    expect(isSettingInertForComponent(childOf('newFlex'), 'visibility', 'properties', components)).toBe(false);
   });
 });

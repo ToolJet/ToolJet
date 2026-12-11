@@ -360,7 +360,9 @@ const createPass = (state, { measureWidth }) => {
   const runWidget = ({ scope, id, context, asked }) => {
     if (!isPlaced(scope, id, context)) return;
     const key = layoutKeyOf(scope, id, context);
-    const contract = scope.contractOf(id);
+    // A container not resolved yet (a pass while the editor loads) can't tell if it sizes to its content, so it keeps
+    // its drawn height, like a leaf, until it is.
+    const contract = scope.getResolvedComponent(id, context) ? scope.contractOf(id) : null;
 
     // A modal's body is drawn over the page and sized from its content. Its box on the canvas is its trigger.
     if (contract?.portal) writeBody(scope, id, context, containerHeight(scope, id, context, key));

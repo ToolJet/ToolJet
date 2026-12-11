@@ -7,7 +7,7 @@ import { useHeightObserver } from '@/_hooks/useHeightObserver';
 import { roundUpToGridRow } from '@/AppBuilder/_stores/dynamicHeight/gridRowFill';
 
 export const TextArea = (props) => {
-  const inputLogic = useInput(props);
+  const inputLogic = useInput({ ...props, supportsReadOnly: true });
   const { properties, height, width, id, currentLayout, subContainerIndex, componentType } = props;
   const { inputRef, value } = inputLogic;
   const isDynamicHeightEnabled = isContentSized(properties.dynamicHeight);
