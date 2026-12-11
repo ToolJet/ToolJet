@@ -58,6 +58,8 @@ const knexSqlMode = { fields: ['query'], isSql: (o: Options) => o?.mode === 'sql
 const postgresSqlMode: SqlParamConfig = { ...knexSqlMode, asText: castAs('text'), escapeQuestionMarks: 'whenBound' };
 const mysqlSqlMode: SqlParamConfig = { ...knexSqlMode, mysqlStrings: always, concat: concatFunction };
 
+// Snowflake is left out on purpose: it rejects functions around a bound value inside INSERT … VALUES
+// (e.g. NULLIF(:1, '')), which existing apps rely on, so its {{ }} values are still pasted as text.
 export const SQL_PARAMETERIZED_PLUGINS: Record<string, SqlParamConfig> = {
   postgresql: postgresSqlMode,
   oracledb: { ...knexSqlMode, typed: oracleTyped },
@@ -90,8 +92,6 @@ export const SQL_PARAMETERIZED_PLUGINS: Record<string, SqlParamConfig> = {
     ...postgresSqlMode,
     isSql: (o) => !o?.operation || o.operation === 'sql_query',
   },
-  // Snowflake :1, :2 … bind by 1-based position in query_params and can repeat.
-  snowflake: { fields: ['query'], isSql: (o) => o?.mode !== 'gui', placeholder: (index) => `:${index + 1}` },
   athena: { fields: ['query'], isSql: always, placeholder: positionalMark, positional: true },
   saphana: { fields: ['query'], isSql: always, placeholder: positionalMark, positional: true },
   clickhouse: {

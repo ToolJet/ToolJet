@@ -537,7 +537,6 @@ describe('DataQueriesUtilService', () => {
         'query',
         ':tj_param_0',
       ],
-      ['snowflake', { mode: 'sql', query: "SELECT * FROM t WHERE name = '{{name}}'" }, 'query', ':1'],
       ['athena', { query: "SELECT * FROM t WHERE name = '{{name}}'" }, 'query', '?'],
       ['saphana', { query: "SELECT * FROM t WHERE name = '{{name}}'" }, 'query', '?'],
       [
@@ -597,11 +596,11 @@ describe('DataQueriesUtilService', () => {
     it('should reuse one parameter for repeated named markers', async () => {
       const result = await parse(
         { mode: 'sql', query: 'SELECT * FROM t WHERE a = {{name}} OR b = {{name}}' },
-        'snowflake'
+        'postgresql'
       );
 
       expect(result).toMatchObject({
-        query: 'SELECT * FROM t WHERE a = :1 OR b = :1',
+        query: 'SELECT * FROM t WHERE a = :tj_param_0 OR b = :tj_param_0',
         query_params: [['tj_param_0', injection]],
       });
     });
@@ -628,6 +627,7 @@ describe('DataQueriesUtilService', () => {
       ['bigquery', { mode: 'gui', operation: 'insert_record', query: 'name = {{name}}' }, 'query'],
       ['supabase', { operation: 'get_rows', query: 'name = {{name}}' }, 'query'],
       ['snowflake', { mode: 'gui', query: 'name = {{name}}' }, 'query'],
+      ['snowflake', { mode: 'sql', query: 'name = {{name}}' }, 'query'],
       ['clickhouse', { operation: 'insert', query: 'name = {{name}}' }, 'query'],
       ['couchbase', { operation: 'get_document', query: 'name = {{name}}' }, 'query'],
       ['cosmosdb', { operation: 'read_item', query: 'name = {{name}}' }, 'query'],
