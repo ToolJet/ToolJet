@@ -1,3 +1,4 @@
+import { useRemoteBranch } from '@/_hooks/use-remote-branch';
 import React, { useState, useRef, useEffect } from 'react';
 import cx from 'classnames';
 import moment from 'moment';
@@ -44,6 +45,7 @@ export function WorkspaceBranchDropdown() {
   const defaultGitBranch = orgGitConfig?.default_git_branch || orgGitConfig?.defaultGitBranch || 'main';
   const isOnDefaultBranch =
     currentBranch?.is_default || currentBranch?.isDefault || currentBranch?.name === defaultGitBranch;
+  const canCreatePR = useRemoteBranch(showDropdown && !isOnDefaultBranch, currentBranch?.name);
   const displayBranchName = currentBranch?.name || defaultGitBranch;
 
   // Helper function to get relative time
@@ -110,6 +112,7 @@ export function WorkspaceBranchDropdown() {
 
   // Handle Create PR action
   const handleCreatePR = () => {
+    if (!canCreatePR) return;
     const prUrl = buildPRCreationURL();
     if (prUrl) {
       window.open(prUrl, '_blank', 'noopener,noreferrer');
@@ -548,10 +551,12 @@ export function WorkspaceBranchDropdown() {
                 ) : (
                   <>
                     {/* Feature branch footer: Create PR + Switch branch */}
-                    <button className="create-pr-btn" onClick={handleCreatePR} data-cy="workspace-create-pr-btn">
-                      <SolidIcon name="gitmerge" width="14" fill="var(--indigo9)" />
-                      <span>Create pull request</span>
-                    </button>
+                    {canCreatePR && (
+                      <button className="create-pr-btn" onClick={handleCreatePR} data-cy="workspace-create-pr-btn">
+                        <SolidIcon name="gitmerge" width="14" fill="var(--indigo9)" />
+                        <span>Create pull request</span>
+                      </button>
+                    )}
                     <button
                       className="switch-branch-btn"
                       onClick={() => {

@@ -151,3 +151,9 @@ logic is in `server/ee/git-sync/`.
   `ImportExportResourcesService` (`ee/import-export-resources/service.ts`).
 - `apps` / `versions`: imported by `module.ts`; version entities are what get pushed/pulled.
 - `tooljet-db`, `plugins`: workspace serialization covers internal tables and marketplace plugin installs.
+
+### Provider activation and branch visibility
+
+- Provider config saves and stored-provider activation reconcile the configured base through `reconcileDefaultBranchName` to keep the workspace default ID. If reconciliation would overwrite unsynced work, the stored-provider transaction fails.
+- The workspace Switch branch lists and PR actions use the active remote branch inventory. Database-only rows can retain workspace work across connection changes and stay out of the remote picker.
+- Remote branch cache entries are scoped by provider, repository, and workspace default branch identity. Provider status and config writes invalidate the workspace cache.
