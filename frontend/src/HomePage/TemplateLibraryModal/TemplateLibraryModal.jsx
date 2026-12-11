@@ -8,7 +8,7 @@ import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import GalleryView from './GalleryView';
 import TemplateDetailsView, { TemplateBreadcrumb } from './TemplateDetailsView';
 import { trackTemplateEvent } from './analytics';
-import { mergeTemplates } from './customTemplates';
+import { mergeTemplates, scopeLabel } from './customTemplates';
 
 export default function TemplateLibraryModal(props) {
   const { t } = useTranslation();
@@ -40,13 +40,8 @@ export default function TemplateLibraryModal(props) {
       }),
     ])
       .then(([builtIn, custom]) => {
-        const merged = mergeTemplates(
-          builtIn?.template_app_manifests ?? [],
-          builtIn?.categories ?? {},
-          custom?.custom_templates ?? []
-        );
-        setTemplates(merged.templates);
-        setCategoryTitles(merged.categoryTitles);
+        setTemplates(mergeTemplates(builtIn?.template_app_manifests ?? [], custom?.custom_templates ?? []));
+        setCategoryTitles(builtIn?.categories ?? {});
         setLoadStatus('loaded');
       })
       .catch(() => setLoadStatus('error'));
@@ -70,13 +65,14 @@ export default function TemplateLibraryModal(props) {
     if (!selectedTemplate && galleryScrollRef.current) galleryScrollRef.current.scrollTop = galleryScrollTop.current;
   }, [selectedTemplate]);
 
-  const categoryTitle = (categoryId) => categoryTitles[categoryId] || categoryId;
+  const categoryTitle = (template) =>
+    template.isCustom ? scopeLabel(template.scope) : categoryTitles[template.category] || template.category;
 
   const openDetails = (template) => {
     galleryScrollTop.current = galleryScrollRef.current?.scrollTop ?? 0;
     detailsOpenedAt.current = Date.now();
     trackTemplateEvent('click_template_name', {
-      template_category_id: template.category,
+      template_category_id: template.category ?? `custom-${template.scope}`,
       template_name: template.name,
     });
     setSelectedTemplate(template);
@@ -115,7 +111,7 @@ export default function TemplateLibraryModal(props) {
     }
     const template = selectedTemplate;
     trackTemplateEvent('create_application_from_template', {
-      template_category_id: template.category,
+      template_category_id: template.category ?? `custom-${template.scope}`,
       template_name: template.name,
       is_custom_template: !!template.isCustom,
       button_name: 'create_application_from_template',
@@ -157,7 +153,7 @@ export default function TemplateLibraryModal(props) {
           {selectedTemplate && (
             <TemplateDetailsView
               template={selectedTemplate}
-              categoryTitle={categoryTitle(selectedTemplate.category)}
+              categoryTitle={categoryTitle(selectedTemplate)}
               darkMode={props.darkMode}
               onCreate={createFromTemplate}
               createDisabled={props.appCreationDisabled}
