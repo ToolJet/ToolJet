@@ -31,7 +31,7 @@ describe("Workspace constants", () => {
         cy.viewport(2000, 2400);
     });
 
-    it("Verify env global and secrets in all areas", () => {
+    it("should resolve env constants and secrets in apps, data sources and a workflow [ATC-01]", () => {
         // Set workspace and app data
         data.workspaceName = `${sanitize(fake.firstName)}-env-constants`;
         data.workspaceSlug = `${sanitize(fake.firstName)}-env-constants`;
@@ -91,49 +91,47 @@ describe("Workspace constants", () => {
         
         cy.get('[data-cy="query-manager-toggle-button"]').click();
 
-        //******Workflow bug*************************//
+        // A secret is used by the workflow the app's workflow page runs.
 
-        // cy.backToApps();
+        cy.backToApps();
 
-        // cy.get(commonSelectors.globalWorkFlowsIcon).click();
-        // importConstantsApp(
-        //     "cypress/fixtures/templates/env-constants-workflow-export.json",
-        //     false
-        // );
-        // cy.go("back");
-        // cy.wait(2000);
+        cy.get(commonSelectors.globalWorkFlowsIcon).click();
+        importConstantsApp(
+            "cypress/fixtures/templates/env-constants-workflow-export.json",
+            false
+        );
+        cy.go("back");
+        cy.wait(2000);
 
-        // cy.get(commonSelectors.dashboardIcon).click();
-        // cy.get(commonSelectors.appCard("env_constants-export"))
-        //     .trigger("mousehover")
-        //     .trigger("mouseenter")
-        //     .find(commonSelectors.editButton)
-        //     .click({ force: true });
-        // cy.wait(2000);
+        cy.get(commonSelectors.dashboardIcon).click();
+        cy.get(commonSelectors.appCard("env_constants-export"))
+            .trigger("mousehover")
+            .trigger("mouseenter")
+            .find(commonSelectors.editButton)
+            .click({ force: true });
+        cy.wait(2000);
 
-        // cy.get('[data-cy="list-query-workflows1"]').click();
-        // cy.get(".workflow-select").eq(0).click();
-        // cy.get('[role="option"]').contains("env-constants-workflow-export").click();
+        cy.get('[data-cy="list-query-workflows1"]').click();
+        cy.get(".workflow-select").eq(0).click();
+        cy.get('[role="option"]').contains("env-constants-workflow-export").click();
 
         verifyInputValues(3, 6, "Development environment testing");
         verifySecretConstantNotResolved("textinput2");
 
         // cy.get(".collapse-icon").click({ force: true });
         cy.get('[data-cy="pages-icon-workflow"]').click();
-        cy.get('[data-cy="draggable-widget-textinput1"]').should('be.visible')
-        // cy.get('[data-cy="draggable-widget-textinput1"]').verifyVisibleElement(
-        //     "have.value",
-        //     "Development environment testing"
-        // );
+        cy.get('[data-cy="draggable-widget-textinput1"]').verifyVisibleElement(
+            "have.value",
+            "Development environment testing"
+        );
 
         cy.get('[data-cy="pages-icon-home"]').click();
         previewAppAndVerify(3, 6, "Development environment testing");
         cy.get('[data-cy="pages-icon-workflow"]').click();
-        cy.get('[data-cy="draggable-widget-textinput1"]').should('be.visible')
-        // cy.get('[data-cy="draggable-widget-textinput1"]').verifyVisibleElement(
-        //     "have.value",
-        //     "Development environment testing"
-        // );
+        cy.get('[data-cy="draggable-widget-textinput1"]').verifyVisibleElement(
+            "have.value",
+            "Development environment testing"
+        );
         cy.go("back");
         cy.wait(1000);
 
@@ -178,10 +176,9 @@ describe("Workspace constants", () => {
 
         verifyInputValues(3, 6, "Production environment testing");
         cy.get('[data-cy="pages-icon-workflow"]').click();
-        cy.get('[data-cy="draggable-widget-textinput1"]').should('be.visible')
-        // cy.get('[data-cy="draggable-widget-textinput1"]').verifyVisibleElement(
-        //     "have.value",
-        //     "Production environment testing"
-        // );
+        cy.get('[data-cy="draggable-widget-textinput1"]').verifyVisibleElement(
+            "have.value",
+            "Production environment testing"
+        );
     });
 });

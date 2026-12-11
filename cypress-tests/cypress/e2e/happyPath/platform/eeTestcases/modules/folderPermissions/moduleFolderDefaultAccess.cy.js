@@ -52,7 +52,7 @@ describe('Modules — Folder Permissions: Default Role Access', { retries: 0 }, 
     uiDeleteFolder(`${folderName} Renamed`);
   };
 
-  it('should give each role its default module folder access, and never delete a module with its folder', () => {
+  it('should give each role its default module folder access, refuse folder changes by an end user, and never delete a module with its folder [ATC-01]', () => {
     const adminEmail = `module-folder-admin-${testId}@example.com`;
     const builderEmail = `module-folder-builder-${testId}@example.com`;
     const endUserEmail = `module-folder-enduser-${testId}@example.com`;
@@ -72,13 +72,26 @@ describe('Modules — Folder Permissions: Default Role Access', { retries: 0 }, 
     loginAs(builderEmail);
     verifyFolderCreateRenameDelete(`Builder Module Folder ${testId}`);
 
-    phase('end user: no folder-create affordance');
+    phase('end user: no folder-create affordance, and the folder API refuses them');
     loginAsAdmin();
     cy.apiFullUserOnboarding('QA', endUserEmail, 'end-user', 'password', wsName);
+    apiCreateFolder(R, `Admin Owned Module Folder ${testId}`).then((folder) => {
+      ids.adminFolder = folder.id;
+    });
     loginAs(endUserEmail);
     openList(R);
     cy.get(dashboardSelector.folderLabel).should('be.visible');
     cy.get(commonSelectors.createNewFolderButton).should('not.exist');
+    cy.getAuthHeaders().then((headers) => {
+      const folderRequest = (method, path, body) =>
+        cy
+          .request({ method, url: `${Cypress.env('server_host')}${path}`, headers, body, failOnStatusCode: false })
+          .its('status')
+          .should('eq', 403);
+      folderRequest('POST', '/api/folders', { name: `End User Folder ${testId}`, type: 'module' });
+      folderRequest('PUT', `/api/folders/${ids.adminFolder}`, { name: `Renamed ${testId}`, type: 'module' });
+      folderRequest('DELETE', `/api/folders/${ids.adminFolder}`);
+    });
 
     phase('removing a module from a folder, or deleting the folder, keeps the module');
     loginAsAdmin();
@@ -104,7 +117,7 @@ describe('Modules — Folder Permissions: Default Role Access', { retries: 0 }, 
     });
   });
 
-  it('should let a custom group give back module folder create and delete once the builder role loses them, while an owner can always delete their own folder', () => {
+  it('should let a custom group give back module folder create and delete once the builder role loses them, while an owner can always delete their own folder [ATC-02]', () => {
     const groupName = `QA Module Folder Coarse Group ${testId}`;
     const userEmail = `module-folder-coarse-${testId}@example.com`;
     const adminFolderName = `Admin Owned Module Folder ${testId}`;

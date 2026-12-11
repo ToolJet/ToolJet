@@ -54,17 +54,33 @@ describe('Modules — Moving Modules Between Folders', { retries: 0 }, () => {
     cy.apiDeleteGranularPermission('builder', [R.itemGrantType, R.granularType]);
   });
 
-  it('should offer only folders the user can edit in the move picker, and move a module the user can edit into one', () => {
+  it('should offer only folders the user can edit in the move picker, refuse a move into another folder, and move a module the user can edit into one [ATC-01]', () => {
     const attemptId = Date.now();
     const editableName = `Editable Module Folder ${attemptId}`;
     const inaccessibleName = `Inaccessible Module Folder ${attemptId}`;
     const moduleName = `Move Source Module ${attemptId}`;
 
-    apiCreateFolder(R, inaccessibleName);
+    let inaccessibleId;
+    apiCreateFolder(R, inaccessibleName).then((folder) => {
+      inaccessibleId = folder.id;
+    });
     apiCreateFolder(R, editableName).then((folder) => {
       setupEditor('Move', [folder.id]).then((userEmail) => {
         loginAs(userEmail);
-        apiCreateItem(R, moduleName);
+        apiCreateItem(R, moduleName).then((moduleId) => {
+          cy.getAuthHeaders().then((headers) =>
+            cy
+              .request({
+                method: 'POST',
+                url: `${Cypress.env('server_host')}/api/folder-apps`,
+                headers,
+                body: { app_id: moduleId, folder_id: inaccessibleId },
+                failOnStatusCode: false,
+              })
+              .its('status')
+              .should('eq', 403)
+          );
+        });
 
         openList(R);
         uiOpenAddToFolder(moduleName);
@@ -80,7 +96,7 @@ describe('Modules — Moving Modules Between Folders', { retries: 0 }, () => {
     });
   });
 
-  it('should bulk move several modules into an authorized folder in one submit', () => {
+  it('should bulk move several modules into an authorized folder in one submit [ATC-02]', () => {
     const attemptId = Date.now();
     const folderName = `Bulk Module Folder ${attemptId}`;
     const names = [`Bulk Module A ${attemptId}`, `Bulk Module B ${attemptId}`, `Bulk Module C ${attemptId}`];
@@ -107,7 +123,7 @@ describe('Modules — Moving Modules Between Folders', { retries: 0 }, () => {
     });
   });
 
-  it('should keep a module in one folder only — a single or bulk move relocates it out of its previous folder', () => {
+  it('should keep a module in one folder only — a single or bulk move relocates it out of its previous folder [ATC-03]', () => {
     const attemptId = Date.now();
     const sourceName = `Module Source Folder ${attemptId}`;
     const destName = `Module Dest Folder ${attemptId}`;

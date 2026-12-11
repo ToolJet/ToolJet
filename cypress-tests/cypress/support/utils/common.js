@@ -156,9 +156,17 @@ export const viewAppCardOptions = (appName) => {
     cy.get('[data-cy="app-card-menu-icon"]')
       .should("be.visible")
       .should("not.be.disabled");
-    // .click({ timeout: 10000 });
-    cy.get(cardSelector).click().realHover();
-    cy.get('[data-cy="app-card-menu-icon"]').click();
+  });
+  // On the Modules list a click on the card opens the module, so only hover there.
+  cy.location("pathname").then((pathname) => {
+    cy.contains(".homepage-app-card", appName).within(() => {
+      if (pathname.includes("/modules")) {
+        cy.get(cardSelector).parent().realHover();
+      } else {
+        cy.get(cardSelector).click().realHover();
+      }
+      cy.get('[data-cy="app-card-menu-icon"]').click();
+    });
   });
 };
 

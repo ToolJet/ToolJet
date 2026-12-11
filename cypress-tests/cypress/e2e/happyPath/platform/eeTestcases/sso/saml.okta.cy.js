@@ -96,7 +96,30 @@ describe("SAML SSO", () => {
     deleteOrganisationSSO(data.workspaceName, ["saml"]);
   });
 
-  it("Should verify SAML sso signup and group sync", () => {
+  it("should create the user on first SAML sign-in to the workspace [ATC-01]", () => {
+    const orgId = Cypress.env("workspaceId");
+    const ssoConfigId = Cypress.env("saml_config_id");
+
+    cy.apiUpdateSSOConfig({ ...config, configs: { ...config.configs, groupSyncEnabled: false } });
+    updateSsoId(ssoConfigId, "saml", orgId);
+
+    cy.apiLogout();
+    cy.visit(`/login/${data.workspaceSlug}`);
+    loginViaSamlSSO(Cypress.env("saml_signup"), Cypress.env("okta_password"));
+    cy.wait("@samlResponse").then((interception) => {
+      expect(interception.response.statusCode).to.eq(200);
+    });
+    cy.get(commonSelectors.homePageLogo, { timeout: 30000 }).should("be.visible");
+
+    cy.runSqlQueryOnDB(
+      `SELECT ou.status FROM organization_users ou JOIN users u ON u.id = ou.user_id WHERE u.email='${Cypress.env("saml_signup")}' AND ou.organization_id='${orgId}';`
+    ).then(({ rows }) => {
+      expect(rows, "membership").to.have.length(1);
+      expect(rows[0].status).to.eq("active");
+    });
+  });
+
+  it("should add a SAML user to the workspace group sent by the provider [ATC-02]", () => {
     const orgId = Cypress.env("workspaceId");
     const ssoConfigId = Cypress.env("saml_config_id");
     deleteGroup(orgId);
@@ -122,7 +145,7 @@ describe("SAML SSO", () => {
     apiDeleteGroup("SAML");
   });
 
-  it("Should verify the invited user onboarding using SAML SSO", () => {
+  it("should onboard an invited user through SAML sign-in [ATC-03]", () => {
     const orgId = Cypress.env("workspaceId");
     const ssoConfigId = Cypress.env("saml_config_id");
     const invitedUserEmail = Cypress.env("saml_invite");

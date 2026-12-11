@@ -52,7 +52,7 @@ describe("License - Workspace Limits", () => {
     cy.apiUpdateLicense("valid");
   });
 
-  it("should verify workspace limit progression with nearing and reached states", () => {
+  it("should verify workspace limit progression with nearing and reached states and refuse a create over the API [ATC-01]", () => {
     cy.apiCreateWorkspace(workspace1Name, workspace1Slug).then((res) => {
       console.log(res);
       workspace1Id = res.body.organization_id;
@@ -83,5 +83,20 @@ describe("License - Workspace Limits", () => {
 
     cy.get(commonSelectors.addWorkspaceButton).click();
     cy.get('[data-cy="create-workspace-title"]').should("not.exist");
+
+    cy.getAuthHeaders().then((headers) =>
+      cy
+        .request({
+          method: "POST",
+          url: `${Cypress.env("server_host")}/api/organizations`,
+          headers,
+          body: { name: `${workspace2Name}-over`, slug: `${workspace2Slug}-over` },
+          failOnStatusCode: false,
+        })
+        .then((res) => {
+          expect(res.status).to.eq(451);
+          expect(res.body.message).to.eq("You have reached your limit for number of workspaces.");
+        })
+    );
   });
 });

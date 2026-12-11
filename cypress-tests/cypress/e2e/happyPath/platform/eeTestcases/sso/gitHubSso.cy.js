@@ -50,7 +50,7 @@ describe("GitHub SSO Tests", () => {
       });
   });
 
-  it("should verify sso without configuration on instance", () => {
+  it("should verify sso without configuration on instance [ATC-01]", () => {
     toggleSsoViaUI("GitHub");
     cy.apiLogout();
     cy.visit("/");
@@ -58,7 +58,7 @@ describe("GitHub SSO Tests", () => {
     gitHubSignInWithAssertion({ type: "failure" });
   });
 
-  it("should verify sso without configuration on workspace", () => {
+  it("should verify sso without configuration on workspace [ATC-02]", () => {
     toggleSsoViaUI("GitHub", WORKSPACE_SETTINGS_URL);
     cy.apiLogout();
 
@@ -67,7 +67,7 @@ describe("GitHub SSO Tests", () => {
     gitHubSignInWithAssertion({ type: "failure" });
   });
 
-  it("should verify signup via sso to instance", () => {
+  it("should verify signup via sso to instance [ATC-03]", () => {
     toggleSsoViaUI("GitHub");
     fillInputField(instanceGitHubConfig);
     cy.get(commonSelectors.saveButton).eq(1).click();
@@ -97,7 +97,7 @@ describe("GitHub SSO Tests", () => {
     });
   });
 
-  it("should verify signup via sso to workspace", () => {
+  it("should verify signup via sso to workspace [ATC-04]", () => {
     const orgId = Cypress.env("workspaceId");
 
     updateSsoId(TEST_SSO_ID, "git", `'${orgId}'`);
@@ -130,7 +130,7 @@ describe("GitHub SSO Tests", () => {
       );
     });
   });
-  it("should verify invite and login via sso to workspace", () => {
+  it("should verify invite and login via sso to workspace [ATC-05]", () => {
     cy.apiUserInvite(TEST_USER_NAME, TEST_USER_EMAIL);
 
     toggleSsoViaUI("GitHub", WORKSPACE_SETTINGS_URL);

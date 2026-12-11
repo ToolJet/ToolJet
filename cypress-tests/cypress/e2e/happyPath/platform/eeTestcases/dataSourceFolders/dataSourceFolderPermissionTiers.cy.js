@@ -147,7 +147,7 @@ describe('Data Source Folders — Permission Tiers', () => {
   });
 
   describe('what each tier grants', () => {
-    it('Configure edits, Build with only uses, and Edit folder implies Configure', () => {
+    it('Configure edits, Build with only uses and cannot delete, and Edit folder implies Configure [ATC-01]', () => {
       setupTier('Tiers', TIERS.configure).then(({ folderName, insideName, outsideName, folderId, groupName, userEmail }) => {
         cy.apiLogin(userEmail, 'password');
 
@@ -155,10 +155,30 @@ describe('Data Source Folders — Permission Tiers', () => {
         expectConnectionEditable(folderName, insideName);
         expectNotListed(outsideName);
 
-        phase('Build with: usable, never configurable');
+        phase('Build with: usable, never configurable or deletable');
         adminChangesTierTo(groupName, folderId, TIERS.buildWith);
         expectConnectionReadOnly(folderName, insideName);
         expectNotListed(outsideName);
+        cy.get(dsFolder.dataSourceRow(insideName)).realHover();
+        cy.get('body').then(($body) => {
+          if ($body.find(dsFolder.dataSourceMenuButton(insideName)).length) {
+            cy.get(dsFolder.dataSourceMenuButton(insideName)).click({ force: true });
+          }
+        });
+        cy.get(dsFolder.dataSourceMenuItem(insideName, 'Delete')).should('not.exist');
+        cy.apiGetDatasourceIds([insideName]).then(([dataSourceId]) =>
+          cy.getAuthHeaders().then((headers) =>
+            cy
+              .request({
+                method: 'DELETE',
+                url: `${Cypress.env('server_host')}/api/data-sources/${dataSourceId}`,
+                headers,
+                failOnStatusCode: false,
+              })
+              .its('status')
+              .should('eq', 403)
+          )
+        );
 
         phase('Edit folder: cascades Configure without Configure being set');
         adminChangesTierTo(groupName, folderId, TIERS.editFolder);
@@ -169,7 +189,7 @@ describe('Data Source Folders — Permission Tiers', () => {
 
   describe('where a tier is enforced', () => {
     // Isolated on purpose: the only case that opens an App Builder app, the path that fails intermittently on getAppData.
-    it('the app query picker is filtered the same way the sidebar is', () => {
+    it('the app query picker is filtered the same way the sidebar is [ATC-02]', () => {
       setupTier('Picker', TIERS.buildWith).then(({ folderName, insideName, outsideName, userEmail }) => {
         cy.apiLogin(userEmail, 'password');
         cy.apiCreateApp(`ds-tier-app-${Date.now()}`);
@@ -189,7 +209,7 @@ describe('Data Source Folders — Permission Tiers', () => {
   });
 
   describe('when access changes', () => {
-    it('it recalculates on the very next request, however the change was made', () => {
+    it('it recalculates on the very next request, however the change was made [ATC-03]', () => {
       setupTier('Recalc', TIERS.configure).then(({ folderName, insideName, outsideName, folderId, groupName, userEmail }) => {
         cy.apiLogin(userEmail, 'password');
         expectNotListed(outsideName);

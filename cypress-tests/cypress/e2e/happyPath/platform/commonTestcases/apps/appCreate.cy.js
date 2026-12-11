@@ -256,7 +256,7 @@ describe("App creation", () => {
             .and("have.text", importText.appImportedToastMessage);
         cy.backToApps();
     });
-    it("should verify the templates app creation", () => {
+    it("should verify the templates app creation and the ToolJet DB tables it brings [ATC-01]", () => {
         data.appName = `${fake.companyName}-App`;
 
         cy.get(importSelectors.dropDownMenu).click();
@@ -316,7 +316,19 @@ describe("App creation", () => {
             commonText.enterAppName
         );
         cy.clearAndType(commonSelectors.appNameInput, data.appName);
+        const tableCount = () =>
+            cy.task("dbConnection", {
+                dbconfig: Cypress.env("app_db"),
+                sql: `SELECT count(*)::int AS n FROM internal_tables WHERE organization_id='${Cypress.env("workspaceId")}';`,
+            }).then((resp) => resp.rows[0].n);
+        tableCount().then((count) => {
+            data.tablesBefore = count;
+        });
+        cy.intercept("POST", "**/api/library_apps").as("createFromTemplate");
         cy.get(commonSelectors.createAppButton).should("be.enabled").click();
+        cy.wait("@createFromTemplate").its("response.statusCode").should("eq", 201);
+        // Every template on this line ships ToolJet DB tables.
+        cy.then(() => tableCount().should("be.greaterThan", data.tablesBefore));
     });
 });
 

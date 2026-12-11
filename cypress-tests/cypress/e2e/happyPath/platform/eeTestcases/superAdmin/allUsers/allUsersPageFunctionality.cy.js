@@ -26,9 +26,24 @@ describe("Instance Settings - All Users UI", () => {
     visitAllUsersPage();
   });
 
-  it("verifies archive from instance and workspace functionality", () => {
+  it("should archive and unarchive a user across all workspaces from the instance [ATC-01]", () => {
+    const statuses = () =>
+      cy
+        .task("dbConnection", {
+          dbconfig: Cypress.env("app_db"),
+          sql: `SELECT u.status AS user_status, array_agg(DISTINCT ou.status) AS workspace_statuses FROM users u JOIN organization_users ou ON ou.user_id = u.id WHERE u.email='${data.userEmail}' GROUP BY u.status;`,
+        })
+        .then((resp) => resp.rows[0]);
+    cy.intercept("POST", "**/api/organization-users/*/archive-all").as("archiveAll");
+    cy.intercept("POST", "**/api/organization-users/*/unarchive-all").as("unarchiveAll");
+
     //Instance level archive and login verification
     verifyArchiveUserModalUI(data.userName, data.userEmail);
+    cy.wait("@archiveAll").its("response.statusCode").should("be.oneOf", [200, 201]);
+    statuses().then((row) => {
+      expect(row.user_status).to.eq("archived");
+      expect(row.workspace_statuses).to.deep.eq(["archived"]);
+    });
     cy.apiLogout();
 
     cy.wait(2000);
@@ -40,6 +55,8 @@ describe("Instance Settings - All Users UI", () => {
     //Workspace level unarchive and login verification
     visitAllUsersPage();
     verifyUnarchiveUserModal(data.userName, data.userEmail);
+    cy.wait("@unarchiveAll").its("response.statusCode").should("be.oneOf", [200, 201]);
+    statuses().its("user_status").should("eq", "active");
     cy.apiLogout();
 
     cy.wait(2000);

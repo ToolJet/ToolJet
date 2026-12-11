@@ -10,9 +10,30 @@ const XLSX = require("node-xlsx");
 const pg = require("pg");
 const path = require("path");
 const pdf = require("pdf-parse");
+const crypto = require("crypto");
+
+// RFC 6238 code (SHA-1, 6 digits, 30 s) from a base32 secret.
+const totpCode = (secret, offsetSteps = 0) => {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  let bits = "";
+  for (const char of secret.replace(/=+$/, "").replace(/\s/g, "").toUpperCase()) {
+    bits += alphabet.indexOf(char).toString(2).padStart(5, "0");
+  }
+  const key = Buffer.from(bits.match(/.{8}/g).map((byte) => parseInt(byte, 2)));
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000) + offsetSteps));
+  const hmac = crypto.createHmac("sha1", key).update(counter).digest();
+  const offset = hmac[hmac.length - 1] & 0xf;
+  const code = (hmac.readUInt32BE(offset) & 0x7fffffff) % 1000000;
+  return String(code).padStart(6, "0");
+};
 
 module.exports = (on) => {
   on("task", {
+    totp({ secret, offsetSteps = 0 }) {
+      return totpCode(secret, offsetSteps);
+    },
+
     // Read PDF file and extract text
     readPdf(pathToPdf) {
       return new Promise((resolve) => {

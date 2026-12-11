@@ -6,6 +6,22 @@ import {
   verifyResourceLimit,
 } from "Support/utils/license";
 
+const expectLimitRefusal = (method, path, body, message) =>
+  cy.getAuthHeaders().then((headers) =>
+    cy
+      .request({
+        method,
+        url: `${Cypress.env("server_host")}${path}`,
+        headers,
+        body,
+        failOnStatusCode: false,
+      })
+      .then((res) => {
+        expect(res.status).to.eq(451);
+        expect(res.body.message).to.eq(message);
+      })
+  );
+
 describe("License - App & Workflow Limits", () => {
   const data = {};
 
@@ -15,7 +31,7 @@ describe("License - App & Workflow Limits", () => {
     cy.apiDeleteAllApps();
   });
 
-  it("should verify app limit progression, disable create/import/clone at limit", () => {
+  it("should verify app limit progression, disable create/import/clone at limit and refuse a create over the API [ATC-01]", () => {
     const app1Name = `${fake.companyName}-Limit-1`;
     const app2Name = `${fake.companyName}-Limit-2`;
 
@@ -42,6 +58,12 @@ describe("License - App & Workflow Limits", () => {
       .and("contain.text", "App limit reached");
 
     cy.get(commonSelectors.appCreateButton).should("be.disabled");
+    expectLimitRefusal(
+      "POST",
+      "/api/apps",
+      { name: `${app2Name}-over`, type: "front-end" },
+      "You have reached your maximum limit for apps."
+    );
 
     // Step 5: Verify clone button disabled at limit (Bug)
     // cy.contains(`${app1Name}-0`).parents('[data-cy="app-card"]').within(() => {
@@ -66,7 +88,7 @@ describe("License - App & Workflow Limits", () => {
     cy.apiDeleteAllApps();
   });
 
-  it("should verify workflow limit progression, enforce API limit, validate deletion", () => {
+  it("should verify workflow limit progression, enforce API limit, validate deletion [ATC-02]", () => {
     const workflow1Name = `${fake.companyName}-Workflow-1`;
     const workflow2Name = `${fake.companyName}-Workflow-2`;
 
@@ -93,6 +115,12 @@ describe("License - App & Workflow Limits", () => {
       .should("be.visible")
       .and("contain.text", "Workflow limit reached");
     cy.get(workflowSelector.workflowsCreateButton).should("be.disabled");
+    expectLimitRefusal(
+      "POST",
+      "/api/workflows",
+      { icon: "menuhome", name: `${workflow2Name}-over`, type: "workflow" },
+      "Maximum workflow limit reached for the current workspace"
+    );
 
     cy.apiDeleteWorkflow(workflow1Name);
 

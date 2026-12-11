@@ -49,6 +49,20 @@ describe("Group Admin - functionality (Builder & End-user)", () => {
     cy.visit(`${data.workspaceSlug}/workspace-settings/groups`);
   };
 
+  const groupRequest = (method, path, body) =>
+    cy.getAuthHeaders().then((headers) =>
+      cy.request({
+        method,
+        url: `${Cypress.env("server_host")}/api/v2/group-permissions${path}`,
+        headers,
+        body,
+        failOnStatusCode: false,
+      })
+    );
+
+  const userIdOf = (email) =>
+    cy.apiGetUserDetails().then((res) => res.body.users.find((u) => u.email === email).user_id);
+
   beforeEach(() => {
     data.builder = { name: fake.firstName, email: fake.email.toLowerCase() };
     data.endUser1 = { name: fake.firstName, email: fake.email.toLowerCase() };
@@ -316,7 +330,9 @@ describe("Group Admin - functionality (Builder & End-user)", () => {
     cy.apiGetGroupId(data.g1).then((g1Id) => {
       apiAssignGroupAdmin(g1Id, data.endUser1.email);
       apiAddUserToGroup(g1Id, data.endUser2.email);
+      cy.wrap(g1Id).as("g1Id");
     });
+    userIdOf(data.endUser2.email).as("endUser2Id");
 
     loginAs(data.endUser1.email);
     visitGroupsPage();
@@ -330,6 +346,23 @@ describe("Group Admin - functionality (Builder & End-user)", () => {
 
     // The Users tab offers add / remove only — no role change.
     verifyGroupAdminUsersTabHasNoRoleControls(data.g1, data.endUser2.email);
+
+    groupRequest("POST", "", { name: `ga${sanitize(fake.firstName)}` }).its("status").should("eq", 403);
+    cy.get("@g1Id").then((g1Id) => {
+      groupRequest("DELETE", `/${g1Id}`).its("status").should("eq", 403);
+    });
+    cy.get("@endUser2Id").then((userId) => {
+      groupRequest("PUT", "/role/user", { newRole: "builder", userId }).its("status").should("eq", 403);
+    });
+    loginAsAdmin();
+    cy.apiGetGroupId(data.g1).should("exist");
+    cy.get("@orgId").then((orgId) =>
+      cy.runSqlQueryOnDB(
+        `SELECT pg.name FROM permission_groups pg JOIN group_users gu ON gu.group_id=pg.id JOIN users u ON u.id=gu.user_id WHERE u.email='${data.endUser2.email}' AND pg.organization_id='${orgId}' AND pg.type='default';`
+      )
+    ).then((res) => {
+      expect(res.rows.map((r) => r.name)).to.include("end-user");
+    });
   });
 
   // ---- 10. Managing multiple administered groups independently ------------
@@ -386,9 +419,21 @@ describe("Group Admin - functionality (Builder & End-user)", () => {
     verifyAdminInGroupAdminsList(data.endUser1.email);
 
     // A group admin has no duplicate control (covered by the no-CRUD-controls check).
+    cy.apiGetGroupId(data.g1).as("g1Id");
     loginAs(data.endUser1.email);
     visitGroupsPage();
     verifyGroupAdminHasNoGroupCrudControls(data.g1);
+    cy.get("@g1Id").then((g1Id) => {
+      groupRequest("POST", `/${g1Id}/duplicate`, {
+        addPermission: true,
+        addApps: true,
+        addUsers: true,
+        addDataSource: true,
+        addGroupAdmins: true,
+      })
+        .its("status")
+        .should("eq", 403);
+    });
   });
 
   // ---- 13. Builder group-admin persona -----------------------------------
@@ -408,5 +453,35 @@ describe("Group Admin - functionality (Builder & End-user)", () => {
 
     // Cannot assign or revoke other group admins.
     verifyGroupAdminCannotManageAdmins(data.g1);
+  });
+
+  it("A builder group admin cannot change a user's role by request", () => {
+    cy.apiGetGroupId(data.g1).then((g1Id) => apiAssignGroupAdmin(g1Id, data.builder.email));
+    userIdOf(data.endUser1.email).as("endUser1Id");
+
+    loginAs(data.builder.email);
+    cy.get("@endUser1Id").then((userId) => {
+      groupRequest("PUT", "/role/user", { newRole: "builder", userId }).its("status").should("eq", 403);
+    });
+    groupRequest("POST", "", { name: `ga${sanitize(fake.firstName)}` }).its("status").should("eq", 403);
+  });
+
+  it("A builder who is not a group admin cannot open Groups and every group change is refused", () => {
+    cy.apiGetGroupId(data.g1).as("g1Id");
+
+    loginAs(data.builder.email);
+    visitGroupsPage();
+    cy.wait(1000);
+    cy.url().should("not.include", "/workspace-settings/groups");
+    cy.get(groupsSelector.groupLink(data.g1)).should("not.exist");
+
+    groupRequest("POST", "", { name: `nga${sanitize(fake.firstName)}` }).its("status").should("eq", 403);
+    cy.get("@g1Id").then((g1Id) => {
+      groupRequest("PUT", `/${g1Id}`, { name: `${data.g1}renamed` }).its("status").should("eq", 403);
+      groupRequest("DELETE", `/${g1Id}`).its("status").should("eq", 403);
+    });
+
+    loginAsAdmin();
+    cy.apiGetGroupId(data.g1).should("exist");
   });
 });

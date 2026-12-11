@@ -178,8 +178,9 @@ describe("Private and Public apps", () => {
     verifyPreviewIsDisabled();
   });
 
-  it("should redirect to workspace login and handle signup flow of existing and non-existing user", () => {
+  it("should redirect to workspace login and handle signup flow of existing and non-existing user [ATC-01]", () => {
     cy.intercept("POST", "/api/onboarding/signup").as("signup");
+    cy.intercept("GET", "**/api/apps/validate-released-app-access/*").as("releasedAppAccess");
     cy.intercept("GET", "**/api/white-labelling").as("whiteLabelling");
 
     cy.apiUserInvite(`${data.firstName}_invited`, `invited_${data.email}`);
@@ -200,6 +201,7 @@ describe("Private and Public apps", () => {
     verifyWidget("public");
 
     cy.visitSlug({ actualUrl: getAppUrl(data.appPrivateSlug) });
+    cy.wait("@releasedAppAccess").its("response.statusCode").should("eq", 401);
     cy.wait("@whiteLabelling");
 
     cy.get(commonSelectors.createAnAccountLink, { timeout: 20000 }).click();
@@ -215,7 +217,7 @@ describe("Private and Public apps", () => {
     verifyWidget("private");
   });
 
-  it("should verify restricted app access", () => {
+  it("should verify restricted app access and refuse the access check and a query run [ATC-02]", () => {
     data.workspaceName = fake.firstName;
     data.workspaceSlug = fake.firstName.toLowerCase().replace(/\s+/g, "-");
 
@@ -229,10 +231,28 @@ describe("Private and Public apps", () => {
     setSignupStatus(true, data.workspaceName);
 
     setupAppWithSlug(data.appName, data.slug);
+    cy.apiAddQueryToApp({
+      queryName: "restrictedQuery",
+      options: { code: "return 1", hasParamSupport: true, parameters: [] },
+      dataSourceName: "runjsdefault",
+      dsKind: "runjs",
+    });
 
     inviteUserToWorkspace(data.firstName, data.email);
+    cy.intercept("GET", "**/api/apps/validate-released-app-access/*").as("releasedAppAccess");
     cy.visitSlug({ actualUrl: getAppUrl(data.slug) });
+    cy.wait("@releasedAppAccess").its("response.statusCode").should("eq", 403);
     verifyRestrictedAccess(data.appName);
+    cy.then(() =>
+      cy.request({
+        method: "POST",
+        url: `${Cypress.env("server_host")}/api/data-queries/${Cypress.env("query-id")}/run`,
+        body: {},
+        failOnStatusCode: false,
+      })
+    )
+      .its("status")
+      .should("eq", 403);
     cy.get(commonSelectors.backToHomeButton).click();
     cy.get(commonSelectors.homePageLogo).should("be.visible");
 

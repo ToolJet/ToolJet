@@ -53,7 +53,7 @@ describe(
       cy.apiLogin();
     });
 
-    it("verifies the empty state of the Modules list page", () => {
+    it("verifies the empty state of the Modules list page [ATC-01]", () => {
       cy.visit(`/${Cypress.env("workspaceSlug")}/modules`);
 
       cy.get(commonSelectors.pageSectionHeader).should(
@@ -93,7 +93,7 @@ describe(
       );
     });
 
-    it("creates a module via UI, drags a component onto the canvas, and shows version/environment/sidebar details", () => {
+    it("creates a module via UI, drags a component onto the canvas, and shows version/environment/sidebar details [ATC-02]", () => {
       createModuleViaUI(moduleName);
       dropModuleComponent();
 
@@ -138,7 +138,7 @@ describe(
     // (change-icon, add-to-folder, rename, clone, export, delete) can't find its
     // *-card-option element. Re-enable once viewAppCardOptions opens the module
     // card menu reliably.
-    it.skip("runs the full card-menu lifecycle on a fresh module — change icon, add to folder, rename, clone, export, delete", () => {
+    it("runs the full card-menu lifecycle on a fresh module — change icon, add to folder, rename, clone, export, delete [ATC-03]", () => {
       createModuleViaUI(lifecycleModuleName);
       openModulesList();
 

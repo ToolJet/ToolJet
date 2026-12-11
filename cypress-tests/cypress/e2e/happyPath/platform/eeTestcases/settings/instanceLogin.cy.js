@@ -2,7 +2,7 @@ import { fake } from "Fixtures/fake";
 import { commonSelectors } from "Selectors/common";
 import { dashboardSelector } from "Selectors/platform/dashboard";
 import { logout, apiUpdateInstanceSettings } from "Support/utils/common";
-import { allowPersonalWorkspace, passwordToggle, updateInstanceSettings } from "Support/utils/platform/eeCommon";
+import { allowPersonalWorkspace, passwordToggle, updateInstanceSettings, trunOffAllowPersonalWorkspace } from "Support/utils/platform/eeCommon";
 
 
 describe('Instance Login', () => {
@@ -23,7 +23,7 @@ describe('Instance Login', () => {
         apiUpdateInstanceSettings({customLogoutUrl: ''});
     });
 
-    it('Should verify personal workspace creation functionality', () => {
+    it('should let users create a workspace only while the personal workspace setting is on [ATC-01]', () => {
         // Enable personal workspace
         cy.apiUpdateLicense("valid");
         allowPersonalWorkspace(true);
@@ -40,9 +40,11 @@ describe('Instance Login', () => {
             .clear()
             .type(data.workspaceSlug);
         cy.wait(1000);
+        cy.intercept("POST", "/api/organizations").as("createWorkspace");
         cy.get(dashboardSelector.createWorkspaceButton)
             .should("be.enabled")
             .click();
+        cy.wait("@createWorkspace").its("response.statusCode").should("eq", 201);
         cy.visit(`/${data.workspaceSlug}`);
         cy.get(commonSelectors.workspaceName).verifyVisibleElement(
             "have.text",
@@ -51,13 +53,28 @@ describe('Instance Login', () => {
         cy.url().should("eq", `${Cypress.config("baseUrl")}/${data.workspaceSlug}`);
         cy.apiLogout();
 
-        // Disable personal workspace
-        allowPersonalWorkspace(false);
+        // Disable personal workspace from the instance settings page
+        cy.apiLogin();
+        cy.visit('/');
+        cy.intercept("PATCH", "/api/instance-settings").as("saveInstanceSettings");
+        trunOffAllowPersonalWorkspace();
+        cy.wait("@saveInstanceSettings").its("response.statusCode").should("eq", 200);
+        cy.task("dbConnection", {
+            dbconfig: Cypress.env("app_db"),
+            sql: "SELECT value FROM instance_settings WHERE key='ALLOW_PERSONAL_WORKSPACE';",
+        }).then((resp) => expect(resp.rows[0].value).to.eq("false"));
+        cy.apiLogout();
 
         cy.apiLogin(data.email);
         cy.visit('/');
         cy.get(commonSelectors.workspaceName).click();
         cy.get(commonSelectors.addWorkspaceButton).should('not.exist');
+        cy.request({
+            method: "POST",
+            url: `${Cypress.env("server_host")}/api/organizations`,
+            body: { name: `${data.workspaceName}x`, slug: `${data.workspaceSlug}x` },
+            failOnStatusCode: false,
+        }).its("status").should("eq", 403);
         cy.apiLogout();
 
         allowPersonalWorkspace(true);
