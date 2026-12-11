@@ -44,16 +44,42 @@ beforeEach(() => {
 });
 
 describe('TemplateLibraryModal with custom templates', () => {
-  it('shows custom templates next to built-in ones, with their own filter groups', async () => {
+  it('shows custom templates next to built-in ones, under their own Custom template filter group', async () => {
     customTemplateService.list.mockResolvedValue({ custom_templates: [customRow] });
     open();
 
     expect(await screen.findByText('Sales Dashboard')).toBeInTheDocument();
     expect(screen.getByText('Inventory tracker')).toBeInTheDocument();
+    expect(screen.getByText('Custom template')).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'This workspace' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Instance' })).toBeInTheDocument();
+    // They have no category, so they add nothing to the Category group
+    expect(screen.queryByRole('checkbox', { name: 'Instance templates' })).not.toBeInTheDocument();
   });
 
-  it('filters down to custom templates through the This workspace group', async () => {
+  it('lists Category first, then Custom template, then Data source', async () => {
+    customTemplateService.list.mockResolvedValue({ custom_templates: [customRow] });
+    open();
+    await screen.findByText('Sales Dashboard');
+
+    const order = ['Category', 'Custom template', 'Data source'].map((title) =>
+      screen.getByRole('heading', { name: title })
+    );
+
+    order.slice(1).forEach((heading, i) => {
+      expect(order[i].compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+  });
+
+  it('hides the Custom template group when there are no custom templates', async () => {
+    customTemplateService.list.mockResolvedValue({ custom_templates: [] });
+    open();
+    await screen.findByText('Inventory tracker');
+
+    expect(screen.queryByText('Custom template')).not.toBeInTheDocument();
+  });
+
+  it('filters down to custom templates through the This workspace option', async () => {
     customTemplateService.list.mockResolvedValue({ custom_templates: [customRow] });
     open();
     await screen.findByText('Sales Dashboard');

@@ -109,3 +109,29 @@ describe('AppMenu — View usage analytics', () => {
     expect(screen.queryByText(ITEM)).not.toBeInTheDocument();
   });
 });
+
+describe('AppMenu — Save as template', () => {
+  const ITEM = 'Save as template';
+  const props = { canCreateApp: true, canUpdateApp: true, saveAsTemplate: jest.fn() };
+
+  beforeEach(() => setSession({ admin: true }));
+
+  it('calls the handler for an app the user can edit and create', async () => {
+    const saveAsTemplate = jest.fn();
+    await renderMenu({ ...props, saveAsTemplate });
+
+    await userEvent.click(screen.getByText(ITEM));
+
+    expect(saveAsTemplate).toHaveBeenCalledTimes(1);
+  });
+
+  it('is hidden without edit access', async () => {
+    await renderMenu({ ...props, canUpdateApp: false });
+    expect(screen.queryByText(ITEM)).not.toBeInTheDocument();
+  });
+
+  it.each(['workflow', 'module'])('is hidden for %s apps', async (appType) => {
+    await renderMenu({ ...props, appType });
+    expect(screen.queryByText(ITEM)).not.toBeInTheDocument();
+  });
+});

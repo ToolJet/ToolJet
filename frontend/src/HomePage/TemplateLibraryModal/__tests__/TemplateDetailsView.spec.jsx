@@ -30,6 +30,11 @@ describe('TemplateDetailsView for a custom template', () => {
     expect(screen.getByText('orders')).toBeInTheDocument();
   });
 
+  it('tags the template with its build mode', () => {
+    renderDetails(custom);
+    expect(screen.getByText('Visual mode')).toBeInTheDocument();
+  });
+
   it('shows who saved it', () => {
     renderDetails(custom);
 
