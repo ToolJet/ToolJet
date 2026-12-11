@@ -71,7 +71,9 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
 - Fail-closed: a uuid this workspace doesn't own is always 404. An owned-but-unpromoted uuid is 404
   in the URL path (doesn't exist here), 400 in an embedded querystring reference (malformed request).
 - **Five independent resolution seams**, each wireable to `environmentId` — a miss silently resolves
-  to development:
+  to development in the standard path. When `TOOLJET_DB_PROXY_LEGACY_COMPAT=true`, the HTTP proxy
+  admits signed-in workspace members and uses the workspace default for omitted `environment_id`
+  when multi-environment is licensed. Unlicensed workspaces resolve to development.
 
   | Seam | Where | Reached by |
   |---|---|---|
@@ -227,6 +229,11 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
 - CSV upload has one implementation, `TooljetDbUtilService.bulkUploadCsv`; `TooljetDbBulkUploadService`
   delegates to it with the environment and remaining row capacity. Don't fork it again — the two
   copies drifted once (missing CSV fixes on one side).
+
+- `reconfigurePostgrest*` (`helper.ts`) rewrites the tjdb role's `statement_timeout` on every boot from
+  `TOOLJET_DB_STATEMENT_TIMEOUT`. It is written as a bare integer of milliseconds (`TO 60000`), never
+  `'60s'`: Postgres stores the text verbatim, and tools that manage the role (e.g. Terraform) parse ms only.
+  The value is overwritten each boot, so externally managed roles must set the env var to match.
 
 ## Related modules
 

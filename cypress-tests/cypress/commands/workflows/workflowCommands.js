@@ -12,6 +12,11 @@ Cypress.Commands.add("createWorkflowApp", (workflowName) => {
   cy.get(workflowSelector.createWorkFlowsButton).click();
 });
 
+/**
+ * @tjType   dataSourceNode.connect
+ * @tjBlock  workflows
+ * @tjUsage  cy.connectDataSourceNode(dataSourceName)
+ */
 Cypress.Commands.add("connectDataSourceNode", (nodeType) => {
   cy.get(workflowSelector.startNodeHandleRight).trigger("mousedown", {
     button: 0,
@@ -28,6 +33,11 @@ Cypress.Commands.add("connectDataSourceNode", (nodeType) => {
     .click({ force: true });
 });
 
+/**
+ * @tjType   text.verify
+ * @tjBlock  workflows
+ * @tjUsage  cy.verifyTextInResponseOutput(workflowsText.responseNodeExpectedValueText)
+ */
 Cypress.Commands.add("verifyTextInResponseOutput", (expectedText) => {
   cy.get(workflowSelector.workflowRunButton).should("not.be.disabled");
   cy.get(workflowSelector.workflowRunButton).click();
@@ -38,6 +48,11 @@ Cypress.Commands.add("verifyTextInResponseOutput", (expectedText) => {
   cy.verifyResponseNodeOutput(expectedText);
 });
 
+/**
+ * @tjType   responseNodeOutput.verify
+ * @tjBlock  workflows
+ * @tjUsage  cy.verifyResponseNodeOutput("122")
+ */
 Cypress.Commands.add("verifyResponseNodeOutput", (expectedText) => {
   cy.get('[data-cy="response1-node-name"]').click();
   cy.wait(500);
@@ -80,6 +95,11 @@ Cypress.Commands.add("verifyResponseNodeOutput", (expectedText) => {
   });
 });
 
+/**
+ * @tjType   nodeToResponseNode.connect
+ * @tjBlock  workflows
+ * @tjUsage  cy.connectNodeToResponseNode(workflowsText.runjs, workflowsText.responseNodeQuery)
+ */
 Cypress.Commands.add(
   "connectNodeToResponseNode",
   (nodeTitle, returnStatement) => {
@@ -95,6 +115,9 @@ Cypress.Commands.add(
 
     cy.get(".react-flow__pane")
       .trigger("mousemove", { clientX: 800, clientY: 400, force: true })
+      // Same pause as connectDataSourceNode: releasing straight after the move
+      // drops the line before the canvas has started drawing it, so no node menu opens.
+      .wait(500)
       .trigger("mouseup", { force: true });
 
     cy.wait(500);
@@ -143,6 +166,11 @@ Cypress.Commands.add("deleteWorkflowfromDashboard", (workflowName) => {
   cy.wait("@appDeleted");
 });
 
+/**
+ * @tjType   workflowApp.export
+ * @tjBlock  workflows
+ * @tjUsage  cy.exportWorkflowApp(workflowName)
+ */
 Cypress.Commands.add(
   "exportWorkflowApp",
   (workflowName, fixtureFile = "cypress/fixtures/exportedApp.json") => {
@@ -169,6 +197,11 @@ Cypress.Commands.add(
   }
 );
 
+/**
+ * @tjType   workflow.add
+ * @tjBlock  workflows
+ * @tjUsage  cy.addWorkflowInApp(data.workflowName)
+ */
 Cypress.Commands.add("addWorkflowInApp", (workflowName) => {
   cy.get(workflowSelector.showDSPopoverButton).click();
   cy.get(workflowSelector.workflowDataSourceOption).click();
@@ -177,5 +210,11 @@ Cypress.Commands.add("addWorkflowInApp", (workflowName) => {
   .find('.react-select__control')
   .click();
   cy.get(workflowSelector.workflowSelectInput).realType(workflowName);
+  // The trigger is authorized against the saved query, so callers must not run it
+  // until the selected workflow has been saved.
+  cy.intercept("PATCH", "/api/data-queries/**", (req) => {
+    if (req.body?.options?.workflowId) req.alias = "workflowQuerySaved";
+  });
   cy.get(workflowSelector.workflowSelectOption).contains(workflowName).click();
+  cy.wait("@workflowQuerySaved").its("response.statusCode").should("eq", 200);
 });

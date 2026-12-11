@@ -209,6 +209,14 @@ export const createEnvironmentsAndVersionsSlice = (set, get) => ({
     }
   },
 
+  // Re-reads the versions after a write that changes git-tracked content without going through the
+  // editor's save cycle (query folders, app name and slug), so the header's "Uncommitted changes"
+  // tag picks up the flag the server just set. Editor saves refresh on their own (EditorHeader).
+  refreshDraftGitStatus: () => {
+    const appId = get().appStore?.modules?.canvas?.app?.appId;
+    if (appId) return get().fetchDevelopmentVersions(appId);
+  },
+
   lazyLoadAppVersions: async (appId) => {
     try {
       const response = await appEnvironmentService.getVersionsByEnvironment(appId, get().selectedEnvironment.id);
@@ -414,7 +422,14 @@ export const createEnvironmentsAndVersionsSlice = (set, get) => ({
       return null;
     }
   },
-  changeEditorVersionAction: async (appId, versionId, onSuccess, onFailure, moduleId) => {
+  changeEditorVersionAction: async (
+    appId,
+    versionId,
+    onSuccess,
+    onFailure,
+    moduleId,
+    { keepSelectedEnvironment = false } = {}
+  ) => {
     // moduleId is a late addition — an older, now-unused 5th arg (env override) still gets
     // passed as `null` by one caller, so default via `||` rather than an ES6 default (which
     // only kicks in for `undefined`).
@@ -446,16 +461,17 @@ export const createEnvironmentsAndVersionsSlice = (set, get) => ({
         branchId,
         branchName,
       };
-      // A version's own current_environment_id is how far it's been promoted (e.g. production),
-      // not necessarily the environment the user is currently viewing it under (e.g. browsing
-      // that same production-promoted version from the staging tab). Keep the user's selected
-      // environment when the version is actually available there; only fall back to the
-      // version's own environment otherwise (plain same-environment version switches, etc).
+      // A version's own current_environment_id is how far it's been promoted (e.g. production).
+      // After an explicit environment switch (keepSelectedEnvironment) the user is browsing that
+      // version under the environment they just chose, so keep it when the version is available
+      // there. Every other switch (picker click, create, delete fallback) follows the version's
+      // own environment so the header matches the version on screen.
       const versionOwnEnvironment = get().environments.find(
         (environment) => environment.id === selectedVersion.current_environment_id
       );
       const currentSelectedEnvironment = get().selectedEnvironment;
       const isSelectedEnvironmentValid =
+        keepSelectedEnvironment &&
         currentSelectedEnvironment &&
         currentSelectedEnvironment.priority <= (versionOwnEnvironment?.priority ?? -Infinity);
       const appVersionEnvironment = isSelectedEnvironmentValid ? currentSelectedEnvironment : versionOwnEnvironment;
