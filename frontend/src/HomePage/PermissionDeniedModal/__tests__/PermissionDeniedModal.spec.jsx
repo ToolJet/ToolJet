@@ -17,6 +17,16 @@ describe('PermissionDeniedModal', () => {
     expect(screen.queryByText(/new workspace/i)).not.toBeInTheDocument();
   });
 
+  it('uses the dark theme when dark mode is on', () => {
+    render(<PermissionDeniedModal show onHide={jest.fn()} darkMode />);
+    expect(document.querySelector('.organization-switch-modal')).toHaveClass('dark-mode');
+  });
+
+  it('uses the light theme when dark mode is off', () => {
+    render(<PermissionDeniedModal show onHide={jest.fn()} darkMode={false} />);
+    expect(document.querySelector('.organization-switch-modal')).not.toHaveClass('dark-mode');
+  });
+
   it('closes through the OK button', async () => {
     const onHide = jest.fn();
     render(<PermissionDeniedModal show onHide={onHide} />);
