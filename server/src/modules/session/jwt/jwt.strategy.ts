@@ -135,9 +135,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         organizationId = payload.organizationIds[0];
       }
 
-      if (isUserMandatory || isGetUserSession || isInviteSession) {
-        await this.sessionUtilService.validateUserSession(payload.username, payload.sessionId, organizationId);
-      }
+      // A present token always proves a live session, even on optional-auth routes.
+      await this.sessionUtilService.validateUserSession(payload.username, payload.sessionId, organizationId);
 
       if (isGetUserSession) {
         const user: User = await this.userRepository.findByEmail(payload.sub);

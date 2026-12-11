@@ -3,7 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { UserRepository } from '@modules/users/repositories/repository';
 import { ProfilePreferencesDto, ProfileUpdateDto } from '@modules/profile/dto';
 import { dbTransactionWrap } from '@helpers/database.helper';
-import { EntityManager, Not } from 'typeorm';
+import { EntityManager } from 'typeorm';
 import { UserSessions } from '@entities/user_sessions.entity';
 import { ProfileUtilService } from '@modules/profile/util.service';
 import { User } from '@entities/user.entity';
@@ -61,7 +61,7 @@ export class ProfileService implements IProfileService {
     });
   }
 
-  async updateUserPassword(userId: string, password: string, currentSessionId?: string): Promise<void> {
+  async updateUserPassword(userId: string, password: string): Promise<void> {
     validatePasswordServer(password);
     return dbTransactionWrap(async (manager: EntityManager) => {
       const user = await manager.findOneOrFail(User, {
@@ -81,11 +81,8 @@ export class ProfileService implements IProfileService {
         manager
       );
       await invalidateUserCredentials(manager, userId);
-      // Sign the user out everywhere else, keeping the session that made this change
-      await manager.delete(UserSessions, {
-        userId,
-        ...(currentSessionId ? { id: Not(currentSessionId) } : {}),
-      });
+      // A new password ends every session, including the one that made this change
+      await manager.delete(UserSessions, { userId });
       const auditLogEntry = {
         userId: user.id,
         organizationId: user.defaultOrganizationId,

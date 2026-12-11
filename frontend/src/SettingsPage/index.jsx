@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { ButtonSolid } from '@/_ui/AppButton/AppButton';
 import { decodeEntities } from '@/_helpers/utils';
 import { userService } from '@/_services/user.service';
+import { sessionService } from '@/_services/session.service';
 import { authenticationService } from '@/_services/authentication.service';
 
 import { TwoFactorAuthCard } from './TwoFactorAuthCard';
@@ -135,12 +136,14 @@ function SettingsPage(props) {
     setPasswordChangeInProgress(true);
     try {
       await userService.changePassword(trimmedCurrentPassword, trimmedNewPassword);
-      toast.success('Password updated successfully', {
+      toast.success('Password updated. Please sign in again.', {
         duration: 3000,
       });
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
+      // The server ends every session, including this one
+      Promise.resolve(sessionService.logout()).catch(() => {});
     } catch (error) {
       const backendMessage = error?.data?.message;
       const specificRequirementMessage =
