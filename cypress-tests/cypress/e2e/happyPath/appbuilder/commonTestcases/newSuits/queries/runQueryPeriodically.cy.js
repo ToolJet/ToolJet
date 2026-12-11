@@ -1,12 +1,12 @@
 import { fake } from "Fixtures/fake";
 import { commonWidgetSelector } from "Selectors/common";
+import { dataSourceSelector } from "Selectors/marketplace/dataSource";
 import {
   addInputOnQueryField,
   changeQueryToggles,
+  openQueriesPanel,
   query,
-  selectQueryFromLandingPage,
 } from "Support/utils/appBuilder/querymanager/queries";
-import { resizeQueryPanel } from "Support/utils/appBuilder/querymanager/queryPanel";
 import { openNode, openSubNode } from "Support/utils/appBuilder/inspectorTree";
 
 // Selectors for the "Run this query periodically" query setting.
@@ -24,8 +24,20 @@ const sel = {
 };
 
 const createRunjs = (code) => {
-  selectQueryFromLandingPage("runjs", "JavaScript");
+  // The Queries panel's add-query popover lists the default sources (DataSourceSelect.jsx
+  // `ds-<source name>`); the old landing-page cards are gone.
+  cy.get(dataSourceSelector.editorDSPopover).click();
+  cy.get(dataSourceSelector.runjsQuery).click();
+  cy.waitForAutoSave();
   addInputOnQueryField("runjs", code);
+};
+
+// The interval CodeHinter saves on blur and clearAndTypeOnCodeMirror leaves it focused, so
+// the typed value never reached query.options (the run kept the 60000 ms default). A real
+// click on the field label moves focus off the editor and commits it.
+const commitInterval = () => {
+  cy.get(sel.intervalLabel).realClick();
+  cy.waitForAutoSave();
 };
 
 describe("Query - Run this query periodically", () => {
@@ -35,7 +47,9 @@ describe("Query - Run this query periodically", () => {
     cy.openApp();
     cy.viewport(1800, 1800);
     cy.dragAndDropWidget("Button");
-    resizeQueryPanel("80");
+    // Queries live in the left Queries panel; the old bottom `.query-pane` is now the
+    // Inspector/Debugger runtime drawer.
+    openQueriesPanel();
   });
 
   it("reveals the time interval only when enabled, and persists across reload", () => {
@@ -56,11 +70,12 @@ describe("Query - Run this query periodically", () => {
       .should("be.visible")
       .find(".cm-content")
       .clearAndTypeOnCodeMirror("2000");
-    cy.waitForAutoSave();
+    commitInterval();
 
     // Round-trip: the options are stored on query.options (opaque JSON blob), so they
     // survive a reload with no server change.
     cy.reload();
+    openQueriesPanel();
     cy.get('[data-cy="list-query-runjs1"]').click();
     cy.get(sel.settingsTab).click();
     cy.get(sel.toggleSwitch).should("be.checked");
@@ -91,7 +106,7 @@ describe("Query - Run this query periodically", () => {
     cy.get(sel.settingsTab).click();
     changeQueryToggles("run-query-periodically");
     cy.get(sel.intervalField).find(".cm-content").clearAndTypeOnCodeMirror("2000");
-    cy.waitForAutoSave();
+    commitInterval();
 
     // The first manual run is what starts the periodic timer.
     query("run");

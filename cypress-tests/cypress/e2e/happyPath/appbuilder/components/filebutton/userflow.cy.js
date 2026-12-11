@@ -92,7 +92,7 @@ describe(
     // 3. Clearing returns the field to its empty, invalid, requirement-unmet state.
     clearSelectedFile();
     cy.get(fileButtonSelector.label(widget)).should("have.text", mandatoryLabel("Upload CSV"));
-    verifyExposedValue("files", "Array", "[0]", widget);
+    verifyExposedValue("files", "Array", "[]", widget);
     verifyExposedValue("isValid", "Boolean", "false", widget);
   });
 
