@@ -222,9 +222,9 @@ describe('PatScopeInterceptor', () => {
     expect(interceptorFor(MODULES.APP).intercept(contextFor(undefined), nextHandler)).toBe('HANDLED');
   });
 
-  it('exempts the app-scoped embed flow', () => {
+  it('exempts the app-scoped embed flow from the workspace ceiling on its own app', () => {
     // Keyed on patScope, NOT on patAppId: a workspace token can pin a session to an app too.
-    const embedSession = { isPATLogin: true, patScope: PersonalAccessTokenScope.APP, patAppId: 'some-app-id' };
+    const embedSession = { isPATLogin: true, patScope: PersonalAccessTokenScope.APP, patAppId: APP_ID };
     expect(interceptorFor(MODULES.ORGANIZATIONS).intercept(contextFor(embedSession), nextHandler)).toBe('HANDLED');
   });
 

@@ -9,6 +9,7 @@ import { LicenseInitService } from '@modules/licensing/interfaces/IService';
 import { TOOLJET_EDITIONS, getImportPath } from '@modules/app/constants';
 import { ILicenseUtilService } from '@modules/licensing/interfaces/IUtilService';
 import { getTooljetEdition } from '@helpers/utils.helper';
+import { WsAdapter } from '@nestjs/platform-ws';
 import * as Sentry from '@sentry/nestjs';
 import { DataSource } from 'typeorm';
 import { LoggerService } from '@nestjs/common';
@@ -317,6 +318,72 @@ async function fetchCustomDomainOrigins(
     logger.error('Failed to fetch custom domains for CORS — all custom domain origins will be rejected:', error);
     return new Set<string>();
   }
+}
+
+export interface WsOriginPolicy {
+  /** TOOLJET_HOST with no trailing slash, when configured */
+  tooljetHost?: string;
+  getCustomDomainOrigins: () => Promise<Set<string>>;
+}
+
+/**
+ * Websockets are not covered by CORS, so a foreign page can open one and ride the visitor's cookie (a SameSite
+ * cookie still travels to sibling subdomains). A missing Origin is a non-browser client and is allowed.
+ * Browsers cannot forge Origin, so it is trusted when it is this server's own host, TOOLJET_HOST, or an
+ * active custom domain. ENABLE_CORS does not widen this.
+ */
+export async function isTrustedWsOrigin(
+  origin: string | undefined,
+  requestHost: string | undefined,
+  policy: WsOriginPolicy
+): Promise<boolean> {
+  if (!origin) return true;
+  if (origin === 'null') return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(origin);
+  } catch {
+    return false;
+  }
+  if (requestHost && parsed.host === requestHost) return true;
+  if (policy.tooljetHost && origin === new URL(policy.tooljetHost).origin) return true;
+  return (await policy.getCustomDomainOrigins()).has(origin);
+}
+
+/** WsAdapter that refuses websocket upgrades from origins ToolJet does not trust. */
+export function createWsAdapter(app: NestExpressApplication): WsAdapter {
+  const configService = app.get(ConfigService);
+  const logger = createLogger('WsOriginCheck');
+  let cacheService: CorsOriginsCache | null = null;
+  const policy: WsOriginPolicy = {
+    tooljetHost: configService.get<string>('TOOLJET_HOST')?.replace(/\/+$/, ''),
+    getCustomDomainOrigins: () => {
+      if (!cacheService) cacheService = tryGetCacheService(app);
+      return fetchCustomDomainOrigins(app.get<DataSource>(DataSource), logger, cacheService ?? undefined);
+    },
+  };
+
+  const verifyClient = (
+    info: { origin: string; req: { headers: { host?: string } } },
+    done: (verified: boolean, code?: number, message?: string) => void
+  ) => {
+    isTrustedWsOrigin(info.origin, info.req?.headers?.host, policy)
+      .catch((error) => {
+        logger.error('Websocket origin check failed, denying:', error);
+        return false;
+      })
+      .then((trusted) => {
+        if (!trusted) logger.warn(`Websocket: rejected origin ${info.origin}`);
+        done(trusted, 403, 'Origin not allowed');
+      });
+  };
+
+  class OriginCheckedWsAdapter extends WsAdapter {
+    create(port: number, options: Record<string, unknown>) {
+      return super.create(port, { ...options, verifyClient });
+    }
+  }
+  return new OriginCheckedWsAdapter(app);
 }
 
 /**

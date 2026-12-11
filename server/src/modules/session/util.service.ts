@@ -9,6 +9,8 @@ import * as requestIp from 'request-ip';
 import { User } from '@entities/user.entity';
 import { GroupPermissions } from '@entities/group_permissions.entity';
 import { Organization } from '@entities/organization.entity';
+import { App } from '@entities/app.entity';
+import { OrganizationUser } from '@entities/organization_user.entity';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { WORKSPACE_STATUS, USER_STATUS, WORKSPACE_USER_STATUS, USER_TYPE } from '@modules/users/constants/lifecycle';
 import { applyCustomDomainCookieOptions, isHttpsEnabled, isSuperAdmin } from '@helpers/utils.helper';
@@ -81,6 +83,16 @@ export class SessionUtilService {
     protected readonly jwtService: JwtService
   ) {}
 
+  /** The live (unexpired) session row of this user, or null. */
+  async getLiveSession(sessionId: string, userId: string): Promise<UserSessions | null> {
+    const session = await dbTransactionWrap((manager: EntityManager) =>
+      manager.findOne(UserSessions, { where: { id: sessionId, userId, expiry: MoreThanOrEqual(new Date()) } })
+    );
+    const absoluteMinutes = this.getAbsoluteMinutes();
+    if (session && absoluteMinutes && session.createdAt.getTime() + absoluteMinutes * 60000 <= Date.now()) return null;
+    return session;
+  }
+
   async terminateAllSessions(userId: string, exceptSessionId?: string, manager?: EntityManager): Promise<void> {
     await dbTransactionWrap(async (manager: EntityManager) => {
       // Administrative termination also invalidates external credentials on the Cloud OAuth rollout.
@@ -137,7 +149,8 @@ export class SessionUtilService {
             request?.headers['user-agent'] || 'unknown'
           }`,
           manager,
-          user.passwordExpiry
+          user.passwordExpiry,
+          extraData?.sessionCreatedAt
         );
         sessionId = session.id;
       }
@@ -148,6 +161,8 @@ export class SessionUtilService {
         oauthAuthenticationProviderId,
         oauthAuthenticationMcpVerified,
         oauthAuthenticationReset: explicitReset,
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars -- stripped so it is never echoed to the client
+        sessionCreatedAt,
         ...publicExtraData
       } = extraData || {};
       // Legacy OIDC may use a configured verifier; its browser login cannot authorize MCP consent.
@@ -364,15 +379,16 @@ export class SessionUtilService {
     userId: string,
     device: string,
     manager?: EntityManager,
-    passwordExpiry?: Date | null
+    passwordExpiry?: Date | null,
+    signedInAt: Date = new Date()
   ): Promise<UserSessions> {
     return await dbTransactionWrap(async (manager: EntityManager) => {
       const session = await manager.save(
         manager.create(UserSessions, {
           userId,
           device,
-          createdAt: new Date(),
-          expiry: this.getSessionExpiry(passwordExpiry),
+          createdAt: signedInAt,
+          expiry: this.getSessionExpiry(passwordExpiry, signedInAt),
           lastLoggedIn: new Date(),
         })
       );
@@ -583,6 +599,37 @@ export class SessionUtilService {
 
   verifyToken(payload: string): any {
     return this.jwtService.verify(payload);
+  }
+
+  /**
+   * Authenticates a websocket upgrade from its Cookie header. Returns the token payload only when the
+   * signature is valid and the session row is still live. With an appId, the caller must also be an
+   * active member of that app's workspace (and, for an app-scoped token, hold that app's token).
+   */
+  async authenticateSocket(cookieHeader: string | undefined, appId?: string): Promise<JWTPayload | null> {
+    const token = `; ${cookieHeader ?? ''}`.match(/;\s*tj_auth_token=([^;]+)/)?.[1];
+    if (!token) return null;
+
+    try {
+      const payload: JWTPayload & { appId?: string; isPATLogin?: boolean } = this.verifyToken(token);
+      if (!payload?.sessionId || !payload?.username) return null;
+      await this.validateUserSession(payload.username, payload.sessionId);
+
+      if (appId === undefined) return payload;
+      // Multiplayer rooms are for builders in the browser; PAT and embed sessions never join them.
+      if (!appId || payload.isPATLogin || payload.isPatLogin || payload.appId) return null;
+
+      const isMember = await dbTransactionWrap(async (manager: EntityManager) => {
+        const app = await manager.findOne(App, { where: { id: appId }, select: { id: true, organizationId: true } });
+        if (!app || !payload.organizationIds?.includes(app.organizationId)) return false;
+        return manager.exists(OrganizationUser, {
+          where: { userId: payload.username, organizationId: app.organizationId, status: WORKSPACE_USER_STATUS.ACTIVE },
+        });
+      });
+      return isMember ? payload : null;
+    } catch {
+      return null;
+    }
   }
 
   findActiveUser(email: string): Promise<User> {
