@@ -247,6 +247,7 @@ describe('MigrationGateMiddleware', () => {
       ['POST', '/api/v2/webhooks/workflows/w1/trigger-async'],
       ['POST', '/api/v2/resources/export'],
       ['PUT', '/api/workspace-branches/b1/activate'],
+      ['POST', '/api/app-environments/post-action/environment_changed'],
     ];
 
     it.each([['GET', '/api/apps'], ['GET', '/api/session'], ...ALLOWED_WRITES])(
@@ -300,6 +301,7 @@ describe('MigrationGateMiddleware', () => {
       ['POST', '/api/v2/resources/import'],
       ['POST', '/api/workspace-branches/pull'],
       ['PUT', '/api/workspace-branches/b1/activate/extra'],
+      ['POST', '/api/app-environments/post-action/version_deleted'],
     ])('should answer %s %s with 503', async (method, path) => {
       const { middleware } = buildMiddleware('running');
       const res = buildResponse();

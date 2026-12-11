@@ -41,6 +41,8 @@ export const ASYNC_MODE_WRITE_ALLOWLIST = [
   /^\/v2\/resources\/export$/,
   // Branch switch: reads plus the user's last_branch_id; the in-editor switch needs its answer.
   /^\/workspace-branches\/[^/]+\/activate$/,
+  // App environment switch: read-only; POST only for the body.
+  /^\/app-environments\/post-action\/environment_changed$/,
 ];
 
 /** How often to repeat the "requests are being rejected" line. */
