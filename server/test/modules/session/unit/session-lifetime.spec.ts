@@ -100,11 +100,17 @@ describe('SessionUtilService session lifetime', () => {
       expect(warnSpy).toHaveBeenCalledTimes(1);
     });
 
-    it('should ignore an absurdly large limit instead of producing an invalid date', () => {
-      const service = buildService({ USER_SESSION_ABSOLUTE_EXPIRY: '1e13' });
+    it('should clamp an absurdly large limit to two years instead of producing an invalid date', () => {
+      const service = buildService({ USER_SESSION_ABSOLUTE_EXPIRY: '1e13', USER_SESSION_EXPIRY: '1e13' });
       const expiry = service.getSessionExpiry(null, new Date());
       expect(Number.isNaN(expiry.getTime())).toBe(false);
-      expect(warnSpy).toHaveBeenCalledTimes(1);
+      expect(expiry.getTime()).toBeCloseTo(Date.now() + 2 * 365 * 24 * 60 * MINUTE, -3);
+      expect(warnSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('should keep a long idle window up to two years rather than falling back to the default', () => {
+      const service = buildService({ USER_SESSION_EXPIRY: String(10 * 365 * 24 * 60) });
+      expect(service.getSessionExpiry().getTime()).toBeCloseTo(Date.now() + 2 * 365 * 24 * 60 * MINUTE, -3);
     });
 
     it('should not include user data in warnings', () => {

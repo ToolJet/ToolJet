@@ -84,7 +84,7 @@ Use this environment variable to enable/disable the developement mode that allow
 | variable         | description                                     |
 | ---------------- | ----------------------------------------------- |
 | USER_SESSION_EXPIRY | This variable controls the user session expiry time. By default, the session expires after **10** days. The variable expects the value in minutes. ex: USER_SESSION_EXPIRY = 120 which is 2 hours |
-| USER_SESSION_ABSOLUTE_EXPIRY | Optional hard limit on how long a session can last in total, in minutes, counted from sign-in. Unlike `USER_SESSION_EXPIRY`, activity does not extend it. Unset by default, so sessions only expire when idle. ex: USER_SESSION_ABSOLUTE_EXPIRY = 480 which is 8 hours. Invalid values are ignored with a warning in the server log. |
+| USER_SESSION_ABSOLUTE_EXPIRY | Optional hard limit on how long a session can last in total, in minutes, counted from sign-in. Unlike `USER_SESSION_EXPIRY`, activity does not extend it. Unset by default, so sessions only expire when idle. ex: USER_SESSION_ABSOLUTE_EXPIRY = 480 which is 8 hours. Values above 2 years are lowered to 2 years. Other invalid values are ignored. Both log a warning in the server log. |
 
 ### Enable ToolJet Database (required)
 
