@@ -1,7 +1,6 @@
 import './otel/tracing'; // CRITICAL: This MUST be the first import to ensure OTEL patches modules before they load
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
-import { WsAdapter } from '@nestjs/platform-ws';
 import * as cookieParser from 'cookie-parser';
 import * as compression from 'compression';
 import { Logger } from 'nestjs-pino';
@@ -41,6 +40,7 @@ import {
   initSentry,
   initializeOtel,
   initializeEnvConfigRegistry,
+  createWsAdapter,
 } from '@helpers/bootstrap.helper';
 
 async function bootstrap() {
@@ -218,7 +218,7 @@ async function setupApplicationMiddleware(app: NestExpressApplication, appLogger
   );
   app.useGlobalFilters(new AllExceptionsFilter(appLogger));
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
-  app.useWebSocketAdapter(new WsAdapter(app));
+  app.useWebSocketAdapter(createWsAdapter(app));
 }
 
 function configureUrlPrefix() {

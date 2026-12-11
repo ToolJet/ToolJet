@@ -3,6 +3,9 @@ import { createHash } from 'crypto';
 import { EntityManager } from 'typeorm';
 import { dbTransactionWrap } from '@helpers/database.helper';
 import { UserPersonalAccessToken } from '@entities/user_personal_access_tokens.entity';
+import { OrganizationUser } from '@entities/organization_user.entity';
+import { Organization } from '@entities/organization.entity';
+import { USER_STATUS, WORKSPACE_STATUS, WORKSPACE_USER_STATUS } from '@modules/users/constants/lifecycle';
 import { PersonalAccessTokenScope } from '@modules/external-apis/constants';
 import { PAT_TOKEN_PREFIX } from '../constants';
 
@@ -33,6 +36,21 @@ export class PatAuthGuard implements CanActivate {
     if (pat.expiresAt < new Date()) {
       throw new UnauthorizedException('Personal access token expired');
     }
+
+    // A token outlives the access of its owner: an archived user or removed member must lose it at once.
+    const hasActiveAccess = await dbTransactionWrap(
+      async (manager: EntityManager) =>
+        pat.user?.status === USER_STATUS.ACTIVE &&
+        (await manager.exists(OrganizationUser, {
+          where: {
+            userId: pat.userId,
+            organizationId: pat.organizationId,
+            status: WORKSPACE_USER_STATUS.ACTIVE,
+          },
+        })) &&
+        (await manager.exists(Organization, { where: { id: pat.organizationId, status: WORKSPACE_STATUS.ACTIVE } }))
+    );
+    if (!hasActiveAccess) throw new UnauthorizedException('Invalid personal access token');
 
     await dbTransactionWrap(async (manager: EntityManager) => {
       await manager.update(UserPersonalAccessToken, { id: pat.id }, { lastUsedAt: new Date() });

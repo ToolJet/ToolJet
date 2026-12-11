@@ -23,7 +23,8 @@ Owns personal access tokens (PATs) and their exchange for workspace sessions.
 - Revoker = `isAdmin || isSuperAdmin || patRevoke` (from `@UserPermissionsDecorator()`, filled by `FeatureAbilityGuard`); the controller passes it as `canRevokeAny` to delete. A revoker deletes any non-service token of the request workspace; everyone else only their own.
 - Viewer = revoker or `patCreate`; the controller passes it as `canViewAll` to list, which then returns every non-service token of the request workspace. Users with neither list only their own. Deleting anything else is a 404, including another workspace's token and a service token that is not the caller's.
 - PAT page access = non-end-user and (admin, `patCreate`, `patRevoke` or owns a non-service workspace token). The ownership leg is `hasOwnPats` in `getPermissionDataToAuthorize` (`has_own_pats` on the session); it is only queried for users with neither flag who are not end-users, and is `false` otherwise.
-- Browser sessions and embed sessions (`patScope='app'`) are exempt from this workspace ceiling.
+- Browser sessions and embed sessions (`patScope='app'`) are exempt from this workspace ceiling. Embed sessions still cannot touch another app.
+- `PatAuthGuard` requires the token owner to be an active user and an active member of the token's workspace on every request.
 
 ## Session kinds
 
@@ -32,7 +33,7 @@ token can pin a session to an app, "has an appId" stops meaning "is an embed ses
 
 | `patScope` | `appId` | Session | Ceiling |
 |---|---|---|---|
-| `app` | set | embed viewer | unrestricted; the token is bound to the app row, so the binding is the scope |
+| `app` | set | embed viewer | no module ceiling, but pinned to its own app: a request that names another app is denied |
 | `workspace` | set | app-pinned render check | `PAT_APP_VIEWER_MODULES`, pinned to that one app, read-only |
 | `workspace` | none | automation | `PAT_ALLOWED_BUNDLES` |
 

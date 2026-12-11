@@ -3,7 +3,6 @@ import { OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { WebSocketGateway, WebSocketServer, OnGatewayConnection } from '@nestjs/websockets';
 import { Server, WebSocket } from 'ws';
 import type { Redis } from 'ioredis';
-import { isEmpty } from 'lodash';
 import { maybeSetSubPath } from '../../helpers/utils.helper';
 import { SessionUtilService } from '@modules/session/util.service';
 import { RedisService } from '@modules/redis/service';
@@ -27,20 +26,19 @@ export class NotificationsGateway implements OnGatewayConnection, OnModuleInit, 
   // error code 4000 tells the client not to reconnect after an auth failure
   private static readonly AUTH_FAILED = 4000;
 
-  private getCookie(cookie: string, name: string): string {
-    const a = `; ${cookie}`.match(`;\\s*${name}=([^;]+)`);
-    return a ? a[1] : '';
-  }
-
-  handleConnection(client: any, request: http.IncomingMessage): void {
-    const token = this.getCookie(request?.headers?.cookie, 'tj_auth_token');
-    const signedJwt = isEmpty(token) ? null : this.sessionUtilService.verifyToken(token);
-    if (isEmpty(signedJwt)) {
+  async handleConnection(client: any, request: http.IncomingMessage): Promise<void> {
+    let payload = null;
+    try {
+      payload = await this.sessionUtilService.authenticateSocket(request?.headers?.cookie);
+    } catch {
+      // treated as unauthenticated
+    }
+    if (!payload) {
       client.close(NotificationsGateway.AUTH_FAILED);
       return;
     }
     // JWT payload: username holds the user id (see session util generateLoginResultPayload)
-    client.userId = signedJwt.username;
+    client.userId = payload.username;
   }
 
   onModuleInit(): void {
