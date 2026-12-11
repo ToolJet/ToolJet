@@ -52,6 +52,13 @@ describe('SessionUtilService.authenticateSocket', () => {
     await expect(build({ validate }).authenticateSocket(cookie)).resolves.toBeNull();
   });
 
+  it('should reject PAT and app-pinned sessions even without an app id', async () => {
+    const pat = build({ verifyToken: jest.fn().mockReturnValue({ ...payload, isPATLogin: true }) });
+    const pinned = build({ verifyToken: jest.fn().mockReturnValue({ ...payload, appId: 'app1' }) });
+    await expect(pat.authenticateSocket(cookie)).resolves.toBeNull();
+    await expect(pinned.authenticateSocket(cookie)).resolves.toBeNull();
+  });
+
   describe('with an app id', () => {
     it('should accept an active member of the app workspace', async () => {
       await expect(build().authenticateSocket(cookie, 'app1')).resolves.toEqual(payload);

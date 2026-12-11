@@ -603,8 +603,9 @@ export class SessionUtilService {
 
   /**
    * Authenticates a websocket upgrade from its Cookie header. Returns the token payload only when the
-   * signature is valid and the session row is still live. With an appId, the caller must also be an
-   * active member of that app's workspace (and, for an app-scoped token, hold that app's token).
+   * signature is valid and the session row is still live. Personal access token and app-pinned (embed)
+   * sessions are refused: sockets are for signed-in browser users. With an appId, the caller must also
+   * be an active member of that app's workspace.
    */
   async authenticateSocket(cookieHeader: string | undefined, appId?: string): Promise<JWTPayload | null> {
     const token = `; ${cookieHeader ?? ''}`.match(/;\s*tj_auth_token=([^;]+)/)?.[1];
@@ -613,11 +614,11 @@ export class SessionUtilService {
     try {
       const payload: JWTPayload & { appId?: string; isPATLogin?: boolean } = this.verifyToken(token);
       if (!payload?.sessionId || !payload?.username) return null;
+      if (payload.isPATLogin || payload.isPatLogin || payload.appId) return null;
       await this.validateUserSession(payload.username, payload.sessionId);
 
       if (appId === undefined) return payload;
-      // Multiplayer rooms are for builders in the browser; PAT and embed sessions never join them.
-      if (!appId || payload.isPATLogin || payload.isPatLogin || payload.appId) return null;
+      if (!appId) return null;
 
       const isMember = await dbTransactionWrap(async (manager: EntityManager) => {
         const app = await manager.findOne(App, { where: { id: appId }, select: { id: true, organizationId: true } });
@@ -627,7 +628,11 @@ export class SessionUtilService {
         });
       });
       return isMember ? payload : null;
-    } catch {
+    } catch (error) {
+      // A bad or dead session is an expected refusal; anything else (database, config) must not look like one.
+      if (!(error instanceof UnauthorizedException) && (error as { name?: string })?.name !== 'JsonWebTokenError') {
+        console.error('authenticateSocket failed unexpectedly', error);
+      }
       return null;
     }
   }
