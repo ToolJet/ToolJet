@@ -54,6 +54,7 @@ import { QueryLibraryModule } from '@modules/query-library/module';
 import { DataQueriesModule } from '@modules/data-queries/module';
 import { PluginsModule } from '@modules/plugins/module';
 import { TemplatesModule } from '@modules/templates/module';
+import { CustomTemplatesModule } from '@modules/custom-templates/module';
 import { ImportExportResourcesModule } from '@modules/import-export-resources/module';
 import { TooljetDbModule } from '@modules/tooljet-db/module';
 import { WorkflowsModule } from '@modules/workflows/module';
@@ -175,6 +176,7 @@ export class AppModule implements OnModuleInit, NestModule {
       await PluginsModule.register(configs, true),
       await ImportExportResourcesModule.register(configs, true),
       await TemplatesModule.register(configs, true),
+      await CustomTemplatesModule.register(configs, true),
       await TooljetDbModule.register(configs, true),
       await ModulesModule.register(configs, true),
       await AiModule.register(configs, true),
