@@ -9,6 +9,7 @@ import {
   ParseUUIDPipe,
   Post,
   Put,
+  Query,
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
@@ -17,11 +18,16 @@ import { User } from '@modules/app/decorators/user.decorator';
 import { InitModule } from '@modules/app/decorators/init-module';
 import { InitFeature } from '@modules/app/decorators/init-feature.decorator';
 import { MODULES } from '@modules/app/constants/modules';
+import { AppCountGuard } from '@modules/licensing/guards/app.guard';
 import { JwtAuthGuard } from '@modules/session/guards/jwt-auth.guard';
 import { FeatureAbilityGuard } from './ability/guard';
 import { FEATURE_KEY } from './constants';
 import {
+  CreateAppFromCustomTemplateDto,
   CreateCustomTemplateDto,
+  CustomTemplateDefaultNameQueryDto,
+  CustomTemplateDefaultNameResponseDto,
+  CustomTemplatePluginsResponseDto,
   CustomTemplateListResponseDto,
   CustomTemplateResponseDto,
   CustomTemplateWarningsResponseDto,
@@ -88,5 +94,36 @@ export class CustomTemplatesController {
   @HttpCode(204)
   async delete(@User() user, @Param('id', ParseUUIDPipe) id: string): Promise<void> {
     await this.customTemplatesService.delete(user, id);
+  }
+
+  @InitFeature(FEATURE_KEY.CREATE_APP_FROM_CUSTOM_TEMPLATE)
+  @Post(':id/apps')
+  @UseGuards(AppCountGuard)
+  async createApp(@User() user, @Param('id', ParseUUIDPipe) id: string, @Body() dto: CreateAppFromCustomTemplateDto) {
+    return this.customTemplatesService.createApp(user, id, dto);
+  }
+
+  @InitFeature(FEATURE_KEY.GET_CUSTOM_TEMPLATE_DEFAULT_NAME)
+  @Get(':id/default-name')
+  async getDefaultName(
+    @User() user,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: CustomTemplateDefaultNameQueryDto
+  ): Promise<CustomTemplateDefaultNameResponseDto> {
+    const name = await this.customTemplatesService.getDefaultAppName(user, id, query.branchId);
+    return plainToInstance(CustomTemplateDefaultNameResponseDto, { name });
+  }
+
+  @InitFeature(FEATURE_KEY.LIST_CUSTOM_TEMPLATE_PLUGINS)
+  @Get(':id/plugins')
+  async getPlugins(@User() user, @Param('id', ParseUUIDPipe) id: string): Promise<CustomTemplatePluginsResponseDto> {
+    const { pluginsToBeInstalled, pluginsListIdToDetailsMap } = await this.customTemplatesService.findDependentPlugins(
+      user,
+      id
+    );
+    return plainToInstance(CustomTemplatePluginsResponseDto, {
+      plugins_to_be_installed: pluginsToBeInstalled,
+      plugins_detail_by_id: pluginsListIdToDetailsMap,
+    });
   }
 }
