@@ -348,8 +348,8 @@ describe("Groups — ToolJet Database permissions", () => {
         apiAssignGroupAdmin(group.id, endUser);
         loginToTjdbWorkspace(endUser);
         cy.visit(`/${Cypress.env("tjdbPermissionWorkspace").slug}/workspace-settings/groups`);
-        cy.get(groupsSelector.groupLink(group.name)).click();
         cy.intercept("GET", "**/api/v2/group-permissions/*/granular-permissions").as("granular");
+        cy.get(groupsSelector.groupLink(group.name)).click();
         cy.get(groupsSelector.granularLink).click();
         cy.wait("@granular");
         visibleAddPermission().should("be.disabled");
