@@ -46,6 +46,7 @@ const AppList = (props) => {
                       canViewApp={props.canViewApp}
                       deleteApp={props.deleteApp}
                       exportApp={props.exportApp}
+                      saveAsTemplate={props.saveAsTemplate}
                       appActionModal={props.appActionModal}
                       refreshApps={props.refreshApps}
                       appType={props.appType}

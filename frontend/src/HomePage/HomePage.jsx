@@ -30,6 +30,7 @@ import Modal from './Modal';
 import configs from './Configs/AppIcon.json';
 import { withTranslation } from 'react-i18next';
 import ExportAppModal from './ExportAppModal';
+import SaveAsTemplateModal from './SaveAsTemplateModal';
 import Footer from './Footer';
 import { ButtonSolid } from '@/_ui/AppButton/AppButton';
 import BulkIcon from '@/_ui/Icon/bulkIcons/index';
@@ -154,6 +155,7 @@ class HomePageComponent extends React.Component {
       fileContent: '',
       fileName: '',
       selectedTemplate: null,
+      templateSourceApp: null,
       deploying: false,
       workflowWorkspaceLevelLimit: {},
       workflowInstanceLevelLimit: {},
@@ -573,6 +575,10 @@ class HomePageComponent extends React.Component {
 
   exportApp = async (app) => {
     this.setState({ isExportingApp: true, app: app });
+  };
+
+  saveAsTemplate = (app) => {
+    this.setState({ templateSourceApp: app });
   };
 
   exportAppDirectly = async (app) => {
@@ -2456,6 +2462,14 @@ class HomePageComponent extends React.Component {
               </div>
             </div>
           </Modal>
+          {this.state.templateSourceApp && (
+            <SaveAsTemplateModal
+              show
+              app={this.state.templateSourceApp}
+              closeModal={() => this.setState({ templateSourceApp: null })}
+              darkMode={this.props.darkMode}
+            />
+          )}
           {isExportingApp && app.hasOwnProperty('id') && (
             <ExportAppModal
               show={isExportingApp}
@@ -2779,6 +2793,7 @@ class HomePageComponent extends React.Component {
                         deleteApp={this.deleteApp}
                         cloneApp={this.cloneApp}
                         exportApp={this.exportApp}
+                        saveAsTemplate={this.saveAsTemplate}
                         meta={meta}
                         currentFolder={currentFolder}
                         isLoading={isLoading || !featuresLoaded}
