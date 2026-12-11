@@ -63,4 +63,19 @@ export const tooljetDatabaseSelectors = {
   drawerStatus: '.migration-history-drawer__status',
   drawerRow: '.migration-history-drawer__row',
   drawerTab: '.migration-history-drawer__tab',
+
+  // query editor (app query and workflow step)
+  queryCard: '[data-cy="tooljetdb-add-query-card"]',
+  queryTableLabel: '[data-cy="tooljetdb-table-name-label"]',
+  queryOperationLabel: '[data-cy="tooljetdb-operations-label"]',
+  // the table and operation dropdowns share this toggle, so scope it by the field label
+  queryDropdownToggle: '[data-cy="show-ds-popover-button"]',
+  queryDropdownPopover: '.tjdb-workflow-query-editor-popover-index', // no data-cy on the popover
+  querySqlModeTab: '[data-cy="tooljetdb-sql-mode-tab"]',
+  queryGuiModeTab: '[data-cy="tooljetdb-gui-mode-tab"]',
+  querySqlInput: '[data-cy="tooljetdb-sql-query-input-input-field"] .cm-content[contenteditable="true"]',
+  createRowColumnsLabel: '[data-cy="tooljetdb-create-row-columns-label"]',
+  createRowAddColumnButton: '[data-cy="tooljetdb-create-row-add-column-button"]',
+  updateRowsAddColumnButton: '[data-cy="tooljetdb-update-rows-add-column-button"]',
+  columnValueInput: '[data-cy="column-value-input-field"] .cm-content[contenteditable="true"]',
 };

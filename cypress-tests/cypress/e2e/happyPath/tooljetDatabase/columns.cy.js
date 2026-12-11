@@ -82,6 +82,39 @@ describe('ToolJet Database - columns', () => {
     apiMigrations(table.id).its('body.result.migrations').should('have.length', 2);
   });
 
+  const constraintSwitch = (label) =>
+    cy.contains('p.tj-switch-text', new RegExp(`^${label}$`)).closest('.row').find('input.form-check-input');
+
+  [
+    { atc: 'ATC-01', label: 'UNIQUE', flag: 'is_unique' },
+    { atc: 'ATC-02', label: 'NOT NULL', flag: 'is_not_null' },
+  ].forEach(({ atc, label, flag }) => {
+    it(`should add a varchar column with ${label} from the drawer and store the constraint [${atc}]`, () => {
+      const columnName = `col_${flag}`;
+      openTable(table.name);
+      cy.intercept('POST', '**/api/tooljet-db/organizations/*/table/*/column').as('addColumn');
+
+      cy.get(tooljetDatabaseSelectors.addColumnPlus).click();
+      cy.get(tooljetDatabaseSelectors.columnNameInput).type(columnName);
+      chooseDataType('varchar');
+      constraintSwitch(label).check({ force: true }).should('be.checked');
+      cy.get(tooljetDatabaseSelectors.createButton).click();
+      confirmMigration();
+
+      cy.wait('@addColumn').then(({ request, response }) => {
+        expect(response.statusCode).to.eq(201);
+        expect(request.body.column.constraints_type[flag]).to.eq(true);
+      });
+      apiViewTable(table.name, envs.development)
+        .its('body.result.columns')
+        .then((columns) => {
+          const column = columns.find((c) => c.column_name === columnName);
+          expect(column, columnName).to.exist;
+          expect(column.constraints_type[flag]).to.eq(true);
+        });
+    });
+  });
+
   // BUG-03: type change nulls the stored values, re-enable once fixed
   it('changes a column to a wider type and records the change', () => {
     openTable(table.name);
