@@ -1,3 +1,4 @@
+import { useRemoteBranch } from '@/_hooks/use-remote-branch';
 import React, { useState, useRef, useEffect } from 'react';
 import cx from 'classnames';
 import moment from 'moment';
@@ -95,6 +96,7 @@ export function BranchDropdown({ appId, organizationId }) {
 
   // Handle Create PR action
   const _handleCreatePR = () => {
+    if (!canCreatePR) return;
     const prUrl = buildPRCreationURL();
     if (prUrl) {
       window.open(prUrl, '_blank', 'noopener,noreferrer');
@@ -421,6 +423,14 @@ export function BranchDropdown({ appId, organizationId }) {
       workspaceActiveBranch.isDefault ||
       workspaceActiveBranch.name === defaultBranchName
     : selectedVersion?.versionType === 'version' || selectedVersion?.versionType !== 'branch';
+
+  const canCreateWorkspacePR = useRemoteBranch(
+    showDropdown && branchingEnabled && !isOnDefaultBranch,
+    currentBranchName
+  );
+  const canCreatePR = branchingEnabled
+    ? canCreateWorkspacePR
+    : allBranches.some((branch) => branch.name === currentBranchName);
 
   // Display name: use workspace branch name if available, otherwise derive from version/branch state
   const displayBranchName = workspaceActiveBranch?.name || (isOnDefaultBranch ? defaultBranchName : currentBranchName);
@@ -790,10 +800,12 @@ export function BranchDropdown({ appId, organizationId }) {
                   <>
                     {/* Feature branch footer: Create PR + Switch branch */}
                     {/* Always show Create PR button when on sub-branch */}
-                    <button className="create-pr-btn" onClick={_handleCreatePR} data-cy="create-pr-btn">
-                      <SolidIcon name="gitmerge" width="14" fill="var(--indigo9)" />
-                      <span>Create pull request</span>
-                    </button>
+                    {canCreatePR && (
+                      <button className="create-pr-btn" onClick={_handleCreatePR} data-cy="create-pr-btn">
+                        <SolidIcon name="gitmerge" width="14" fill="var(--indigo9)" />
+                        <span>Create pull request</span>
+                      </button>
+                    )}
                     <div className="branch-dropdown-split-row">
                       <button
                         className="save-version-btn"

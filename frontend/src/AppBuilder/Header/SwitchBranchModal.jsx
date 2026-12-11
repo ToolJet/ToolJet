@@ -51,10 +51,9 @@ export function SwitchBranchModal({ show, onClose, appId, organizationId }) {
   }));
 
   const defaultBranchName = orgGit?.git_https?.github_branch || 'main';
-  const { workspaceActiveBranch, wsBranches, wsActions, wsRemoteBranches, wsVisibleCount, wsActiveBranchId } =
+  const { workspaceActiveBranch, wsActions, wsRemoteBranches, wsVisibleCount, wsActiveBranchId } =
     useWorkspaceBranchesStore((state) => ({
       workspaceActiveBranch: state.currentBranch,
-      wsBranches: state.branches,
       wsActions: state.actions,
       wsRemoteBranches: state.remoteBranches,
       wsVisibleCount: state.visibleCount,
@@ -111,31 +110,19 @@ export function SwitchBranchModal({ show, onClose, appId, organizationId }) {
     [wsActiveBranchId]
   );
 
-  // Fuse instance over all DB branches — rebuilt only when wsBranches changes
   const fuse = useMemo(
     () =>
-      new Fuse(wsBranches || [], {
+      new Fuse(wsRemoteBranches, {
         keys: ['name'],
         threshold: 0.4,
         includeScore: true,
         ignoreLocation: true,
       }),
-    [wsBranches]
+    [wsRemoteBranches]
   );
 
-  // Combined idle list: all ToolJet DB branches, enriched with git-remote metadata (commit
-  // dates) where the branch also exists on the remote. Ensures branches still show when the
-  // remote list is empty/unavailable (e.g. a git simulator). Dedup by name, DB fields
-  // authoritative (id / isDefault / createdAt), remote-only fields like lastCommitAt survive.
-  const wsIdleBranches = useMemo(() => {
-    if (!branchingEnabled) return [];
-    const byName = new Map();
-    (wsRemoteBranches || []).forEach((b) => byName.set(b.name, b));
-    (wsBranches || []).forEach((b) => byName.set(b.name, { ...byName.get(b.name), ...b }));
-    return Array.from(byName.values()).sort(branchSorter);
-  }, [branchingEnabled, wsRemoteBranches, wsBranches, branchSorter]);
+  const wsIdleBranches = useMemo(() => [...wsRemoteBranches].sort(branchSorter), [wsRemoteBranches, branchSorter]);
 
-  // Platform git sync: search reads the DB list; idle view shows the combined list.
   const wsDisplayBranches = useMemo(() => {
     if (!branchingEnabled) return [];
     if (searchTerm) {
@@ -178,7 +165,7 @@ export function SwitchBranchModal({ show, onClose, appId, organizationId }) {
     try {
       // Platform git sync: verify branch exists on remote before switching
       if (branchingEnabled) {
-        const existsOnRemote = await wsActions.checkBranchExistsOnRemote(branch.name);
+        const existsOnRemote = wsRemoteBranches.some((remote) => remote.name === branch.name);
         if (!existsOnRemote) {
           toast.error(
             'Branch does not exist in git. Delete this branch and create a new one to continue to make changes.'
@@ -191,7 +178,7 @@ export function SwitchBranchModal({ show, onClose, appId, organizationId }) {
       // Platform git sync: use workspace-level switching (navigates to resolved app)
       const wsBranches = useWorkspaceBranchesStore.getState().branches;
       if (wsBranches?.length > 0) {
-        const targetWsBranch = wsBranches.find((b) => b.name === branch.name);
+        const targetWsBranch = wsBranches.find((b) => b.name === branch.name) || (branchingEnabled ? branch : null);
         if (targetWsBranch) {
           // Seeded branches (no createdBy, non-default) were created at git sync config time without
           // workspace data. Pull FIRST before switching — if pull fails the user stays on the modal
