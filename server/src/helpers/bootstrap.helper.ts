@@ -413,6 +413,7 @@ export function setSecurityHeaders(app: NestExpressApplication, configService: C
   try {
     const tooljetHost = configService.get<string>('TOOLJET_HOST')?.replace(/\/+$/, '');
     const host = new URL(tooljetHost);
+    const hostOrigin = host.origin;
     const domain = host.hostname;
     const corsWildcard = configService.get<string>('ENABLE_CORS') === 'true';
 
@@ -447,44 +448,34 @@ export function setSecurityHeaders(app: NestExpressApplication, configService: C
       next();
     });
 
-    // Enable CORS with a dynamic origin function
-    app.enableCors({
-      origin: (requestOrigin: string | undefined, callback: (err: Error | null, allow?: boolean | string) => void) => {
-        // Allow requests with no origin (same-origin, server-to-server, curl, etc.)
-        if (!requestOrigin) {
-          return callback(null, true);
-        }
+    // Enable CORS per request. Cookies (credentials) are only ever allowed for trusted origins: with
+    // ENABLE_CORS=true any other origin may call the API, but never with the visitor's cookies.
+    app.enableCors((req: Request, callback: (err: Error | null, options?: Record<string, unknown>) => void) => {
+      const requestOrigin = req.headers.origin as string | undefined;
+      const options = (origin: boolean, credentials: boolean) =>
+        callback(null, { origin, credentials, maxAge: 86400, exposedHeaders: ['X-SSO-Info-Updated'] });
 
-        // If ENABLE_CORS is true, allow all origins
-        if (corsWildcard) {
-          return callback(null, true);
-        }
+      // Allow requests with no origin (same-origin, server-to-server, curl, etc.)
+      if (!requestOrigin) return options(true, true);
 
-        // Always allow the default TOOLJET_HOST origin
-        if (requestOrigin === tooljetHost) {
-          return callback(null, true);
-        }
+      // Always allow the default TOOLJET_HOST origin
+      if (requestOrigin === hostOrigin) return options(true, true);
 
-        // Check custom domains (Redis/DB)
-        if (!cacheService) cacheService = tryGetCacheService(app);
+      // Check custom domains (Redis/DB)
+      if (!cacheService) cacheService = tryGetCacheService(app);
 
-        fetchCustomDomainOrigins(getDataSource(), logger, cacheService ?? undefined)
-          .then((allowedOrigins) => {
-            if (allowedOrigins.has(requestOrigin)) {
-              return callback(null, true);
-            }
+      fetchCustomDomainOrigins(getDataSource(), logger, cacheService ?? undefined)
+        .then((allowedOrigins) => {
+          if (allowedOrigins.has(requestOrigin)) return options(true, true);
+          if (corsWildcard) return options(true, false);
 
-            logger.warn(`CORS: Rejected origin ${requestOrigin}`);
-            return callback(null, false);
-          })
-          .catch((error) => {
-            logger.error('CORS origin check failed, falling back to deny:', error);
-            return callback(null, false);
-          });
-      },
-      credentials: true,
-      maxAge: 86400,
-      exposedHeaders: ['X-SSO-Info-Updated'],
+          logger.warn(`CORS: Rejected origin ${requestOrigin}`);
+          return options(false, false);
+        })
+        .catch((error) => {
+          logger.error('CORS origin check failed, falling back to deny:', error);
+          return options(corsWildcard, false);
+        });
     });
 
     // Get CSP whitelisted domains
