@@ -6,6 +6,7 @@ import {
   folderService,
   authenticationService,
   libraryAppService,
+  customTemplateService,
   gitSyncService,
   licenseService,
   pluginsService,
@@ -782,7 +783,8 @@ class HomePageComponent extends React.Component {
     const id = selectedApp.id;
     this.setState({ deploying: true });
     try {
-      const data = await libraryAppService.deploy(
+      const deploy = selectedApp.isCustom ? customTemplateService.deploy : libraryAppService.deploy;
+      const data = await deploy(
         id,
         appName,
         this.state.dependentPlugins,
@@ -1500,10 +1502,17 @@ class HomePageComponent extends React.Component {
       return;
     }
     const { activeBranchId } = useWorkspaceBranchesStore.getState();
-    const [pluginsResult, nameResult] = await Promise.allSettled([
-      libraryAppService.findDependentPluginsInTemplate(template.id),
-      libraryAppService.defaultAppName(template.id, activeBranchId),
-    ]);
+    // Custom templates are served by their own routes; built-in ones by the library routes
+    const templateApi = template.isCustom
+      ? {
+          plugins: () => customTemplateService.findDependentPlugins(template.id),
+          name: () => customTemplateService.defaultAppName(template.id, activeBranchId),
+        }
+      : {
+          plugins: () => libraryAppService.findDependentPluginsInTemplate(template.id),
+          name: () => libraryAppService.defaultAppName(template.id, activeBranchId),
+        };
+    const [pluginsResult, nameResult] = await Promise.allSettled([templateApi.plugins(), templateApi.name()]);
     if (pluginsResult.status === 'rejected') console.error('Error checking template plugins:', pluginsResult.reason);
 
     const { plugins_to_be_installed = [], plugins_detail_by_id = {} } =
