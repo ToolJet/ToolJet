@@ -3,6 +3,7 @@ import cx from 'classnames';
 import SlugInput from './SlugInput';
 import CanvasSettings from './CanvasSettings';
 import AppExport from './AppExport';
+import AppSaveAsTemplate from './AppSaveAsTemplate';
 import useStore from '@/AppBuilder/_stores/store';
 import AppModeToggle from './AppModeToggle';
 import ThemeSelect from '@/modules/Appbuilder/components/ThemeSelect';
@@ -52,6 +53,7 @@ const GlobalSettings = ({ darkMode, onClose, onBackToSearch, isModuleEditor = fa
               </>
             )}
             <AppExport darkMode={darkMode} isModuleEditor={isModuleEditor} />
+            {!isModuleEditor && <AppSaveAsTemplate darkMode={darkMode} />}
             <QueryCacheClear darkMode={darkMode} />
           </div>
 
