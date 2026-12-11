@@ -33,6 +33,7 @@ export default function AppCard({
   canDeleteApp,
   deleteApp,
   exportApp,
+  saveAsTemplate,
   appActionModal,
   canUpdateApp,
   canViewApp,
@@ -441,6 +442,16 @@ export default function AppCard({
                               return;
                             }
                             exportApp(app);
+                          }}
+                          saveAsTemplate={() => {
+                            if (isStub) {
+                              toast.error(
+                                'App contents are still syncing from Git. Open the app to finish loading, then try again.',
+                                { position: 'top-center' }
+                              );
+                              return;
+                            }
+                            saveAsTemplate(app);
                           }}
                           isMenuOpen={setMenuOpen}
                           popoverVisible={popoverVisible}
