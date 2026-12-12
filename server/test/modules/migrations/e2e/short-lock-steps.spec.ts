@@ -3,7 +3,13 @@
  * @group database
  */
 import { DataSource, QueryRunner } from 'typeorm';
-import { notNullSteps, setNotNull, SHORT_LOCK_TIMEOUT_MS, withShortLock } from 'src/migration-helpers/with-short-lock';
+import {
+  createIndexConcurrently,
+  notNullSteps,
+  setNotNull,
+  SHORT_LOCK_TIMEOUT_MS,
+  withShortLock,
+} from 'src/migration-helpers/with-short-lock';
 import { createScratchDatabase, dropScratchDatabase, postgres, waitFor } from '../fixtures/harness';
 
 describe('migration-helpers/with-short-lock', () => {
@@ -148,6 +154,58 @@ describe('migration-helpers/with-short-lock', () => {
         )
       ).toEqual([{ is_nullable: 'YES' }]);
       await expect(db.query('INSERT INTO widgets VALUES (2, NULL)')).resolves.toBeDefined();
+    });
+  });
+
+  describe('createIndexConcurrently(): an index on a big table without pausing its writers', () => {
+    const indexState = () =>
+      db.query(`SELECT i.indisvalid AS valid FROM pg_index i WHERE i.indexrelid = to_regclass('idx_widgets_name')`);
+
+    it('should let other sessions write while the build waits, and end with a valid index', async () => {
+      const writer = db.createQueryRunner();
+      await writer.connect();
+      await writer.startTransaction();
+      await writer.query(`INSERT INTO widgets VALUES (1, 'open')`);
+      try {
+        // CONCURRENTLY waits for the open write transaction to end.
+        const build = createIndexConcurrently(runner, 'idx_widgets_name', 'ON widgets (name)');
+        await waitFor(
+          'the build to wait on the open transaction',
+          () =>
+            db.query(
+              `SELECT 1 FROM pg_stat_activity WHERE query LIKE 'CREATE INDEX CONCURRENTLY%' AND wait_event_type = 'Lock'`
+            ),
+          (rows) => rows.length > 0
+        );
+        const startedAt = Date.now();
+        await db.query(`INSERT INTO widgets VALUES (2, 'during build')`);
+        expect(Date.now() - startedAt).toBeLessThan(1000);
+
+        await writer.commitTransaction();
+        await build;
+      } finally {
+        if (writer.isTransactionActive) await writer.rollbackTransaction();
+        await writer.release();
+      }
+      expect(await indexState()).toEqual([{ valid: true }]);
+    }, 30_000);
+
+    it('should rebuild an index a failed build left invalid', async () => {
+      await db.query('CREATE INDEX idx_widgets_name ON widgets (name)');
+      // An interrupted CONCURRENTLY build leaves this state.
+      await db.query(`UPDATE pg_index SET indisvalid = false WHERE indexrelid = 'idx_widgets_name'::regclass`);
+
+      await createIndexConcurrently(runner, 'idx_widgets_name', 'ON widgets (name)');
+
+      expect(await indexState()).toEqual([{ valid: true }]);
+    });
+
+    it('should build plainly inside a single-transaction run, where CONCURRENTLY is refused', async () => {
+      await runner.startTransaction();
+      await createIndexConcurrently(runner, 'idx_widgets_name', 'ON widgets (name)');
+      await runner.commitTransaction();
+
+      expect(await indexState()).toEqual([{ valid: true }]);
     });
   });
 });

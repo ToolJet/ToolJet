@@ -7,6 +7,8 @@ const baseRow: any = {
   status: 'success',
   executed: true,
   triggerType: 'schedule',
+  organizationId: 'org-1',
+  scheduleId: 'sch-1',
   createdAt: new Date('2026-01-01T10:00:00.000Z'),
   startedAt: new Date('2026-01-01T10:00:01.000Z'),
   finishedAt: new Date('2026-01-01T10:00:31.000Z'),
@@ -39,6 +41,36 @@ describe('toExecutionListItem', () => {
 
   it('leaves an unfinished run without a finish time', () => {
     expect(toExecutionListItem({ ...baseRow, finishedAt: null }).finishedAt).toBeNull();
+  });
+
+  // Mirrors BackfillWorkspaceColumnsOnWorkflowExecutions, which fills these after the upgrade reopens writes.
+  describe('for a run the run history backfill has not reached yet', () => {
+    const legacyRow = {
+      ...baseRow,
+      organizationId: null,
+      triggerType: null,
+      startedAt: null,
+      finishedAt: null,
+      updatedAt: new Date('2026-01-01T10:00:45.000Z'),
+    };
+
+    it('starts it at its creation and finishes it at its last update once executed', () => {
+      expect(toExecutionListItem(legacyRow)).toMatchObject({
+        startedAt: '2026-01-01T10:00:00.000Z',
+        finishedAt: '2026-01-01T10:00:45.000Z',
+      });
+    });
+
+    it('leaves a run that has not executed without a finish time', () => {
+      expect(toExecutionListItem({ ...legacyRow, executed: false }).finishedAt).toBeNull();
+    });
+
+    it.each([
+      ['sch-1', 'schedule'],
+      [null, 'unknown'],
+    ])('reports schedule_id %s as a %s run', (scheduleId, triggerType) => {
+      expect(toExecutionListItem({ ...legacyRow, scheduleId }).triggerType).toBe(triggerType);
+    });
   });
 
   // leftJoinAndMapOne yields null, not undefined, for an unmatched join.

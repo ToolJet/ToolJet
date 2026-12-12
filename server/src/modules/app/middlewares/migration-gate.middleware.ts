@@ -25,7 +25,7 @@ import {
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 /** Async mode keeps serving: reads and these end-user writes pass, every other write gets 503. */
-const ASYNC_MODE_WRITE_ALLOWLIST = [
+export const ASYNC_MODE_WRITE_ALLOWLIST = [
   /^\/authenticate(\/|$)/,
   /^\/session(\/|$)/,
   /^\/oauth\//,
@@ -39,6 +39,8 @@ const ASYNC_MODE_WRITE_ALLOWLIST = [
   /^\/v2\/webhooks\/workflows\/[^/]+\/trigger(-async)?$/,
   // Read-only; POST only for the body size.
   /^\/v2\/resources\/export$/,
+  // Branch switch: reads plus the user's last_branch_id; the in-editor switch needs its answer.
+  /^\/workspace-branches\/[^/]+\/activate$/,
 ];
 
 /** How often to repeat the "requests are being rejected" line. */

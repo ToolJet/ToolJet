@@ -8,7 +8,7 @@ How ToolJet runs database migrations: at boot, across many pods, and in async mo
 
 There are two modes.
 
-- **Blocking mode** (the default). Each pod runs every pending migration before it starts serving, in one transaction. A failure leaves the database as it was. A long migration can outlast the liveness probe.
+- **Blocking mode** (the default). Each pod runs every pending migration before it starts serving, in one transaction. A failure leaves the database as it was. A long migration can outlast the liveness probe. Stop the old servers first: a request they serve waits on the migration's locks, and can fail with a deadlock (`40P01`) when the two take the same tables in a different order. Use async mode to upgrade while the old servers serve.
 - **Async mode** (`MIGRATION_MODE=async`). A pod applies schema migrations before it starts, then serves. Data migrations run in the background. While they run, or after they fail, the upgrade gate refuses writes. Cleanup migrations run after writes reopen. Rollback: deploy the previous image.
 
 In both modes only one pod migrates at a time. The others wait.
@@ -50,7 +50,7 @@ Folders: `server/migrations/schema/`, `server/migrations/data/`, `server/migrati
 | `data` | Async runs | Leftover schema migrations (normally none), then all data migrations | One for the leftover schema, one for all data |
 | `cleanup` | Async, after a successful data run | Pending cleanup migrations | One short transaction per step (`withShortLock`) |
 
-**Short-lock steps** (`with-short-lock.ts`). A step that changes an existing table outside the schema phase goes through `withShortLock`: one transaction per step, `lock_timeout` 2000 ms (`SHORT_LOCK_TIMEOUT_MS`, below the server pool's 5000 ms, so readers queued behind it give up after it does), `statement_timeout` 0, up to 10 tries on a lock timeout. Inside a transaction the caller opened (a single-transaction run) it runs inline. `setNotNull` sets NOT NULL without a long scan under an exclusive lock: a `NOT VALID` check, `VALIDATE`, `SET NOT NULL`, then it drops the check. It needs PostgreSQL 12 or later.
+**Short-lock steps** (`with-short-lock.ts`). A step that changes an existing table outside the schema phase goes through `withShortLock`: one transaction per step, `lock_timeout` 2000 ms (`SHORT_LOCK_TIMEOUT_MS`, below the server pool's 5000 ms, so readers queued behind it give up after it does), `statement_timeout` 0, up to 10 tries on a lock timeout. Inside a transaction the caller opened (a single-transaction run) it runs inline. `setNotNull` sets NOT NULL without a long scan under an exclusive lock: a `NOT VALID` check, `VALIDATE`, `SET NOT NULL`, then it drops the check. It needs PostgreSQL 12 or later. `createIndexConcurrently` builds an index with `CREATE INDEX CONCURRENTLY` outside any transaction, so writers never wait however big the table is; it first drops an invalid index a failed build left behind. In a single-transaction run it builds the index plainly.
 
 **Enum values.** PostgreSQL does not allow using an enum value in the transaction that added it (`55P04`). `planEnumAdditions` (`run-all-migrations.ts`, scanner in `enum-value-additions.ts`) scans pending schema migrations for `ALTER TYPE ... ADD VALUE`:
 
@@ -198,6 +198,7 @@ Removals wait for the cleanup migration `CleanupLegacyBranchModel`, one upgrade 
 - **What passes.** Reads (including app export and workflow run states, both POSTs), sign-in, session, OAuth/SSO, query runs, and workflow runs and webhook triggers (`ASYNC_MODE_WRITE_ALLOWLIST`). An allowed write sees `res.locals.writesPaused`: an editor query run then skips saving its options, which would wait on the data phase's row locks. The pause only skips the save: the run's options are still validated as usual, so options a save would reject (for example invalid response cache settings) still get 400, and valid ones run without being saved. Other writes get 503, including changes to a workflow's webhook settings. Async workflow runs (`trigger-async`) are accepted but wait in Redis, because workers pause (below).
 - **New pods wait for their own data phase.** From boot until its data phase takes the active lock, exits or fails to start, a pod reports `running`, without a start time or version until its run row exists. So new code never writes before its data migrations ran. On a plain restart this lasts as long as the child takes to start, on that pod only.
 - **Requests that pass can still wait, but not long.** A row a data migration changed stays locked until commit. In async mode the server's pool sets `lock_timeout` to 5s (`ASYNC_MODE_LOCK_TIMEOUT_MS`, `app/loader.ts`), so such a request fails after 5s instead of holding a pool connection. `/api/health` stays free, so the pod is not killed. The limit applies to every main-pool query while async mode is on, not only during a run.
+- **Before this server's row exists.** While a booting server holds writes, or its runner has not recorded the run yet, `status()` answers `running` with this server's version and the time its runner started.
 - **Other runners count too.** A held active lock reads as `running` even without a run row, for example a manual `db:migrate` or a blocking-mode server on the same database.
 - **Workers.** A `WORKER=true` server pauses its BullMQ workers while the status is `running` or `failed`. It checks every 5s and resumes after. Jobs wait in Redis.
 
@@ -206,7 +207,7 @@ Removals wait for the cleanup migration `CleanupLegacyBranchModel`, one upgrade 
 **Starting a run.**
 
 - **One at a time.** A unique index (`migration_runs_one_active`) allows one `running` row in the cluster.
-- **Every boot tries.** Each async boot starts a data phase with `MIGRATION_SKIP_IF_LOCKED=true`, also after a failed run of the same version. It records a row only when it finds pending work. If another server holds the migration lock, the child exits `75` and records nothing.
+- **Every boot tries.** Each async boot starts a data phase with `MIGRATION_SKIP_IF_LOCKED=true`, also after a failed run of the same version. It records a row when it finds pending work. With nothing pending, it records a `succeeded` row only when the latest row is for an older version: the upgrade ran before boot (an entrypoint that always runs `db:setup:prod`) or the release has no data migrations. If another server holds the migration lock, the child exits `75` and records nothing.
 - **No manual retry.** There is no Retry button and no `POST /migration-runs/run`. To rerun a failed migration, ship a fixed image, or fix the cause and restart.
 - **Boot could not reach the database.** The dead-run check calls `start()` again until it succeeds.
 - **Nothing pending after a failure.** The runner records a `succeeded` run, which reopens writes.
@@ -252,7 +253,7 @@ All optional. The ROLLING UPGRADE block of `.env.example` lists them too.
 
 | Variable | Default | Effect |
 |---|---|---|
-| `MIGRATION_MODE` | `blocking` | `async`: see [Async mode](#async-mode). Any other value means `blocking`. |
+| `MIGRATION_MODE` | `blocking` | `async`: see [Async mode](#async-mode). Case, surrounding spaces and a CRLF line end are ignored; any other value means `blocking`. The entrypoint reads it with the server's own parser (`getMigrationMode()`, after the same dotenv load), so both always agree. |
 | `DISABLE_MIGRATION_TRAFFIC_GATE` | `false` | Async mode: `true` turns off the 503. Locks and waits still apply. Each serving pod logs this at boot. |
 | `MIGRATION_LOCK_RETRY_INTERVAL_SECONDS` | `60` (schema phase: `5`) | How often a waiting pod tries the migration lock again. |
 | `MIGRATION_LOCK_MAX_WAIT_MINUTES` | `30` | How long a pod waits before it fails its boot. `0` waits with no limit; a blank value uses the default. |
@@ -277,6 +278,7 @@ The Gate column is for async mode.
 | Schema phase cannot lock a busy table | Rolled back, retried, then exits non-zero | Lifted | Old pods keep serving |
 | Async data phase fails | Data rolled back, schema stays | `failed`: writes refused | Until a boot reruns it with success |
 | A cleanup step fails or keeps timing out | That step rolled back; finished steps stay | Open | The step reruns on the next boot |
+| A pod boots with schema migrations while a cleanup builds an index `CONCURRENTLY` or validates a key on the same table | The schema step waits on the build, retries, and can fail; the pod restarts | Open | It succeeds once the build finishes; the cleanup checks for a migration run only between migrations |
 | Async runner killed | Rolled back | Dead run after 30s, then rerun | Up to ~40s |
 | Serving pod cannot reach the database | — | Lets requests through | The API is down anyway |
 

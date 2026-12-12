@@ -98,3 +98,33 @@ export async function setNotNull(queryRunner: QueryRunner, table: string, column
     throw error;
   }
 }
+
+/**
+ * Builds an index in a cleanup up() without stopping writes (`CONCURRENTLY`).
+ * The build takes longer on a big table, but writers do not wait.
+ * A failed build leaves an invalid index. The next run drops it and builds it again.
+ * In a single-transaction run, Postgres refuses CONCURRENTLY, so this builds the index plainly.
+ * `definition` is the text after the name, for example `ON runs (organization_id, created_at DESC)`.
+ */
+export async function createIndexConcurrently(
+  queryRunner: QueryRunner,
+  name: string,
+  definition: string
+): Promise<void> {
+  if (queryRunner.isTransactionActive) {
+    await queryRunner.query(`CREATE INDEX IF NOT EXISTS ${quote(name)} ${definition}`);
+    return;
+  }
+  const [invalid] = await queryRunner.query(
+    `SELECT 1 FROM pg_index WHERE indexrelid = to_regclass($1) AND NOT indisvalid`,
+    [name]
+  );
+  if (invalid) await queryRunner.query(`DROP INDEX CONCURRENTLY IF EXISTS ${quote(name)}`);
+  // The build scans the table. A role statement_timeout must not stop it.
+  await queryRunner.query('SET statement_timeout = 0');
+  try {
+    await queryRunner.query(`CREATE INDEX CONCURRENTLY IF NOT EXISTS ${quote(name)} ${definition}`);
+  } finally {
+    await queryRunner.query('RESET statement_timeout');
+  }
+}

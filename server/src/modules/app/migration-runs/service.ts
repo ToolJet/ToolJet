@@ -210,6 +210,8 @@ export class MigrationRunsService implements OnApplicationShutdown {
   private started = false;
   /** Async boot: this pod's own writes wait until its data run takes the active lock or ends. */
   private bootHold = this.enabled;
+  /** Boot time, then each runner's start: shown while this server's run has no row yet. */
+  private ownRunStartedAt = new Date().toISOString();
 
   constructor(@Optional() private readonly discovery?: DiscoveryService) {}
 
@@ -296,8 +298,14 @@ export class MigrationRunsService implements OnApplicationShutdown {
         }
       }
       // Forced running before this run's row exists: a finished row's details belong to an older run.
+      // This server's own run has no row yet, but its version and start are known.
+      const ownRun = this.bootHold || !!this.child;
       const running: MigrationStatus =
-        latest?.status === 'running' ? { ...value, state: 'running' } : { state: 'running' };
+        latest?.status === 'running'
+          ? { ...value, state: 'running' }
+          : ownRun
+            ? { state: 'running', startedAt: this.ownRunStartedAt, toVersion: currentVersion() }
+            : { state: 'running' };
       if (migrating) value = running;
       if (this.bootHold && migrating) this.bootHold = false;
       else if (this.bootHold) value = running;
@@ -348,6 +356,7 @@ export class MigrationRunsService implements OnApplicationShutdown {
     this.child = child;
     this.childExit = exit;
     this.cachedStatus = null;
+    this.ownRunStartedAt = new Date().toISOString();
     const keepQueries = !!process.env.ORM_LOGGING && process.env.ORM_LOGGING !== 'false';
     let run = emptyRunProgress();
     let runId: string | null = claimedRunId ?? null;
@@ -434,7 +443,11 @@ export class MigrationRunsService implements OnApplicationShutdown {
         if (!runId && run.hasPendingWork) runId = await this.insertRun(triggeredBy);
         // Nothing pending, yet the latest run failed: the database is current (a run that committed just
         // before its server died, or a db:migrate run by hand). Recorded, or writes stay refused.
-        if (!runId && succeeded && (await this.runs(1))[0]?.status === 'failed') {
+        // Or the latest run is for another version: this release's migrations ran before boot (db:setup:prod
+        // in a custom entrypoint) or it has none. Recorded, so the history shows the upgrade.
+        const [latest] = !runId && succeeded ? await this.runs(1) : [];
+        const otherVersion = latest && latest.toVersion !== currentVersion() && !isNewerRelease(latest.toVersion);
+        if (latest && (latest.status === 'failed' || otherVersion)) {
           runId = await this.insertRun(triggeredBy);
         }
         if (!runId) return;
