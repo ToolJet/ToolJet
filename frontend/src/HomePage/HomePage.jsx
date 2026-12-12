@@ -2782,7 +2782,7 @@ class HomePageComponent extends React.Component {
               <div className="footer-container">
                 {!contentOverride && this.pageCount() > MAX_APPS_PER_PAGE && (
                   <Footer
-                    currentPage={meta.current_page}
+                    currentPage={this.state.currentPage}
                     count={this.pageCount()}
                     itemsPerPage={MAX_APPS_PER_PAGE}
                     pageChanged={this.pageChanged}
