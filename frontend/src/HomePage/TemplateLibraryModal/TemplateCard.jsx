@@ -1,6 +1,7 @@
 import React from 'react';
 import { categoryIcon, iconColor } from './templateIcons';
 import { toDataCy } from './filterTemplates';
+import TemplateTag from './TemplateTag';
 
 export default function TemplateCard({ template, colorIndex, onOpen }) {
   const Icon = categoryIcon(template.category);
@@ -16,6 +17,7 @@ export default function TemplateCard({ template, colorIndex, onOpen }) {
         <span className="tw-font-title-x-large tw-text-text-default">{template.name}</span>
         <span className="tw-line-clamp-2 tw-font-body-large tw-text-text-placeholder">{template.description}</span>
       </div>
+      <TemplateTag template={template} />
     </button>
   );
 }

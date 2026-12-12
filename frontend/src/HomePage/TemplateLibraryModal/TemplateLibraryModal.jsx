@@ -3,11 +3,12 @@ import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/Rocket';
 import { cn } from '@/lib/utils';
-import { libraryAppService } from '@/_services';
+import { customTemplateService, libraryAppService } from '@/_services';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import GalleryView from './GalleryView';
 import TemplateDetailsView, { TemplateBreadcrumb } from './TemplateDetailsView';
 import { trackTemplateEvent } from './analytics';
+import { mergeTemplates, scopeLabel } from './customTemplates';
 
 export default function TemplateLibraryModal(props) {
   const { t } = useTranslation();
@@ -30,11 +31,17 @@ export default function TemplateLibraryModal(props) {
 
   const loadTemplates = useCallback(() => {
     setLoadStatus('loading');
-    libraryAppService
-      .templateManifests()
-      .then((data) => {
-        setTemplates(data?.template_app_manifests ?? []);
-        setCategoryTitles(data?.categories ?? {});
+    // Custom templates are optional: if they fail to load the built-in gallery still works
+    Promise.all([
+      libraryAppService.templateManifests(),
+      customTemplateService.list().catch((error) => {
+        console.error('Error loading custom templates:', error);
+        return { custom_templates: [] };
+      }),
+    ])
+      .then(([builtIn, custom]) => {
+        setTemplates(mergeTemplates(builtIn?.template_app_manifests ?? [], custom?.custom_templates ?? []));
+        setCategoryTitles(builtIn?.categories ?? {});
         setLoadStatus('loaded');
       })
       .catch(() => setLoadStatus('error'));
@@ -58,13 +65,14 @@ export default function TemplateLibraryModal(props) {
     if (!selectedTemplate && galleryScrollRef.current) galleryScrollRef.current.scrollTop = galleryScrollTop.current;
   }, [selectedTemplate]);
 
-  const categoryTitle = (categoryId) => categoryTitles[categoryId] || categoryId;
+  const categoryTitle = (template) =>
+    template.isCustom ? scopeLabel(template.scope) : categoryTitles[template.category] || template.category;
 
   const openDetails = (template) => {
     galleryScrollTop.current = galleryScrollRef.current?.scrollTop ?? 0;
     detailsOpenedAt.current = Date.now();
     trackTemplateEvent('click_template_name', {
-      template_category_id: template.category,
+      template_category_id: template.category ?? `custom-${template.scope}`,
       template_name: template.name,
     });
     setSelectedTemplate(template);
@@ -83,6 +91,19 @@ export default function TemplateLibraryModal(props) {
     props.onCloseButtonClick();
   };
 
+  const deleteCustomTemplate = async () => {
+    const template = selectedTemplate;
+    try {
+      await customTemplateService.remove(template.id);
+      toast.success(`Deleted template “${template.name}”`, { position: 'top-center' });
+      trackTemplateEvent('delete_custom_template', { template_name: template.name });
+      setSelectedTemplate(null);
+      loadTemplates();
+    } catch (error) {
+      toast.error(error?.error || error?.message || 'Could not delete the template', { position: 'top-center' });
+    }
+  };
+
   const createFromTemplate = () => {
     if (isOnDefaultBranch) {
       toast.error('Master is locked. Create a branch to create an app from template.', { position: 'top-center' });
@@ -90,8 +111,9 @@ export default function TemplateLibraryModal(props) {
     }
     const template = selectedTemplate;
     trackTemplateEvent('create_application_from_template', {
-      template_category_id: template.category,
+      template_category_id: template.category ?? `custom-${template.scope}`,
       template_name: template.name,
+      is_custom_template: !!template.isCustom,
       button_name: 'create_application_from_template',
       previous_action_button_name: props.fromButton,
     });
@@ -131,10 +153,11 @@ export default function TemplateLibraryModal(props) {
           {selectedTemplate && (
             <TemplateDetailsView
               template={selectedTemplate}
-              categoryTitle={categoryTitle(selectedTemplate.category)}
+              categoryTitle={categoryTitle(selectedTemplate)}
               darkMode={props.darkMode}
               onCreate={createFromTemplate}
               createDisabled={props.appCreationDisabled}
+              onDelete={selectedTemplate.isCustom && selectedTemplate.canManage ? deleteCustomTemplate : undefined}
             />
           )}
         </DialogBody>

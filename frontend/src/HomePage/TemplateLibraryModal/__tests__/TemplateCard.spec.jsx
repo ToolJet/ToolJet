@@ -34,3 +34,22 @@ describe('TemplateCard', () => {
     expect(screen.getByRole('button')).toHaveAttribute('data-cy', 'hvac-service-management-list-item');
   });
 });
+
+describe('TemplateCard build mode tag', () => {
+  const custom = { id: 'c1', name: 'Sales', description: '', category: null, isCustom: true, scope: 'workspace' };
+
+  it('tags a visual custom template', () => {
+    render(<TemplateCard template={{ ...custom, buildMode: 'visual' }} colorIndex={0} onOpen={jest.fn()} />);
+    expect(screen.getByText('Visual mode')).toBeInTheDocument();
+  });
+
+  it('tags a Code mode custom template', () => {
+    render(<TemplateCard template={{ ...custom, buildMode: 'code' }} colorIndex={0} onOpen={jest.fn()} />);
+    expect(screen.getByText('Code mode (React)')).toBeInTheDocument();
+  });
+
+  it('puts no tag on a built-in template', () => {
+    render(<TemplateCard template={template} colorIndex={0} onOpen={jest.fn()} />);
+    expect(screen.queryByText(/mode/)).not.toBeInTheDocument();
+  });
+});

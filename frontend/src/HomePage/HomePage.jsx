@@ -6,6 +6,7 @@ import {
   folderService,
   authenticationService,
   libraryAppService,
+  customTemplateService,
   gitSyncService,
   licenseService,
   pluginsService,
@@ -27,6 +28,7 @@ import Modal from './Modal';
 import configs from './Configs/AppIcon.json';
 import { withTranslation } from 'react-i18next';
 import ExportAppModal from './ExportAppModal';
+import SaveAsTemplateModal from './SaveAsTemplateModal';
 import Footer from './Footer';
 import { ButtonSolid } from '@/_ui/AppButton/AppButton';
 import BulkIcon from '@/_ui/Icon/bulkIcons/index';
@@ -148,6 +150,7 @@ class HomePageComponent extends React.Component {
       fileContent: '',
       fileName: '',
       selectedTemplate: null,
+      templateSourceApp: null,
       deploying: false,
       workflowWorkspaceLevelLimit: {},
       workflowInstanceLevelLimit: {},
@@ -562,6 +565,10 @@ class HomePageComponent extends React.Component {
     this.setState({ isExportingApp: true, app: app });
   };
 
+  saveAsTemplate = (app) => {
+    this.setState({ templateSourceApp: app });
+  };
+
   exportAppDirectly = async (app) => {
     try {
       const fetchVersions = await appsService.getVersions(app.id);
@@ -782,7 +789,8 @@ class HomePageComponent extends React.Component {
     const id = selectedApp.id;
     this.setState({ deploying: true });
     try {
-      const data = await libraryAppService.deploy(
+      const deploy = selectedApp.isCustom ? customTemplateService.deploy : libraryAppService.deploy;
+      const data = await deploy(
         id,
         appName,
         this.state.dependentPlugins,
@@ -1500,10 +1508,17 @@ class HomePageComponent extends React.Component {
       return;
     }
     const { activeBranchId } = useWorkspaceBranchesStore.getState();
-    const [pluginsResult, nameResult] = await Promise.allSettled([
-      libraryAppService.findDependentPluginsInTemplate(template.id),
-      libraryAppService.defaultAppName(template.id, activeBranchId),
-    ]);
+    // Custom templates are served by their own routes; built-in ones by the library routes
+    const templateApi = template.isCustom
+      ? {
+          plugins: () => customTemplateService.findDependentPlugins(template.id),
+          name: () => customTemplateService.defaultAppName(template.id, activeBranchId),
+        }
+      : {
+          plugins: () => libraryAppService.findDependentPluginsInTemplate(template.id),
+          name: () => libraryAppService.defaultAppName(template.id, activeBranchId),
+        };
+    const [pluginsResult, nameResult] = await Promise.allSettled([templateApi.plugins(), templateApi.name()]);
     if (pluginsResult.status === 'rejected') console.error('Error checking template plugins:', pluginsResult.reason);
 
     const { plugins_to_be_installed = [], plugins_detail_by_id = {} } =
@@ -2440,6 +2455,14 @@ class HomePageComponent extends React.Component {
               </div>
             </div>
           </Modal>
+          {this.state.templateSourceApp && (
+            <SaveAsTemplateModal
+              show
+              app={this.state.templateSourceApp}
+              closeModal={() => this.setState({ templateSourceApp: null })}
+              darkMode={this.props.darkMode}
+            />
+          )}
           {isExportingApp && app.hasOwnProperty('id') && (
             <ExportAppModal
               show={isExportingApp}
@@ -2759,6 +2782,7 @@ class HomePageComponent extends React.Component {
                         deleteApp={this.deleteApp}
                         cloneApp={this.cloneApp}
                         exportApp={this.exportApp}
+                        saveAsTemplate={this.saveAsTemplate}
                         meta={meta}
                         currentFolder={currentFolder}
                         isLoading={isLoading || !featuresLoaded}
