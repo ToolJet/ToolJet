@@ -13,6 +13,7 @@ on:
         type: choice
         options:
           - ./docker/LTS/ee/ee-production.Dockerfile
+          - ./docker/LTS/ee/ee-production-alpine.Dockerfile
           - ./docker/pre-release/ee/ee-production.Dockerfile
           - ./docker/LTS/cloud/cloud-server.Dockerfile
           - ./docker/LTS/cloud/cloud-production.Dockerfile
