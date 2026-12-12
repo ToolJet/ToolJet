@@ -1,9 +1,8 @@
-import React from 'react';
 import { tooltips } from '@codemirror/view';
 
-// The document a code editor renders into. The app's own document unless the editor is portalled into
-// another browser tab (QueryManager/CodeEditorTab), whose autocomplete must open in that tab.
-export const CodeEditorDocumentContext = React.createContext(null);
+// A code editor renders into the document of the window it is shown in (`usePanelWindow()` from
+// `AppBuilder/PopOut/PanelWindowContext`): the app's own, a pop-out panel's, or a code-editor tab's
+// (QueryManager/CodeEditorTab). Its autocomplete must open in that document.
 
 // One tooltip extension per document: anything fed into CodeMirror's `extensions` must keep a stable
 // identity (see MultiLineCodeEditor), and tooltips go to <body> to escape the editor's overflow.
