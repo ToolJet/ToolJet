@@ -1,4 +1,10 @@
-import { QueryError, QueryResult, QueryService, ConnectionTestResult } from '@tooljet-marketplace/common';
+import {
+  QueryError,
+  QueryResult,
+  QueryService,
+  ConnectionTestResult,
+  validateUrlForSSRF,
+} from '@tooljet-marketplace/common';
 import { SourceOptions, QueryOptions } from './types';
 import { instantQuery, rangeQuery, buildRequestOptions } from './query_operations';
 import got from 'got';
@@ -38,12 +44,12 @@ export default class Prometheus implements QueryService {
       }
 
       const errorDetails = {
-        httpStatus: error.response.statusCode || null,
-        prometheusStatus: prometheusErrorData.status || null,
-        prometheusErrorType: prometheusErrorData.errorType || null,
-        prometheusError: prometheusErrorData.error || null,
-        warnings: prometheusErrorData.warnings || null,
-        infos: prometheusErrorData.infos || null,
+        httpStatus: error.response?.statusCode || null,
+        prometheusStatus: prometheusErrorData?.status || null,
+        prometheusErrorType: prometheusErrorData?.errorType || null,
+        prometheusError: prometheusErrorData?.error || null,
+        warnings: prometheusErrorData?.warnings || null,
+        infos: prometheusErrorData?.infos || null,
       };
 
       throw new QueryError('Query could not be completed', error.message, errorDetails);
@@ -57,6 +63,7 @@ export default class Prometheus implements QueryService {
       }
       const requestOptions = buildRequestOptions(sourceOptions, 'GET');
 
+      await validateUrlForSSRF(`${sourceOptions.server_url}/api/v1/query`);
       await got(`${sourceOptions.server_url}/api/v1/query`, {
         ...requestOptions,
         searchParams: {

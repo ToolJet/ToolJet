@@ -1,4 +1,4 @@
-import { validateUrlForSSRF } from '@tooljet-plugins/common';
+import { validateUrlForSSRF, getSSRFProtectionOptions } from '@tooljet-plugins/common';
 import {
   SourceOptions,
   QueryOptions,
@@ -631,12 +631,16 @@ export const loadProtoFromRemoteUrl = async (url: string): Promise<protoLoader.P
   await validateUrlForSSRF(url);
 
   try {
-    const response = await got(url, {
-      timeout: {
-        request: 30000,
-      },
-      responseType: 'text',
-    });
+    // The shared options re-check every redirect and the address the connection is made to.
+    const response = await got(
+      url,
+      getSSRFProtectionOptions(undefined, {
+        timeout: {
+          request: 30000,
+        },
+        responseType: 'text',
+      })
+    );
 
     const tempDir = os.tmpdir();
     const tempFile = path.join(tempDir, `grpc-proto-${Date.now()}.proto`);
@@ -664,7 +668,8 @@ export const loadProtoFromRemoteUrl = async (url: string): Promise<protoLoader.P
     const err = toError(error);
     let errorMessage = `Failed to load proto file from URL: ${err.message}`;
 
-    if (isRecord(err)) {
+    // A blocked redirect carries the 302 response; its own message says why it was blocked, so keep that.
+    if (isRecord(err) && err.code !== 'SSRF_BLOCKED') {
       if (isRecord(err.response)) {
         const response = err.response;
         if (typeof response.statusCode === 'number' && typeof response.statusMessage === 'string') {

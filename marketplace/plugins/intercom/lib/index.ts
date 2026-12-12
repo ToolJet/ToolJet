@@ -43,6 +43,17 @@ export default class Intercom implements QueryService {
       url = url.replace(`{${param}}`, encodeURIComponent(String(value)));
     }
 
+    // A crafted path could move the request, and its credentials, to another host.
+    let sameHost = false;
+    try {
+      sameHost = new URL(url).origin === new URL(this.BASE_URL).origin;
+    } catch {
+      // unparseable URL: refused below
+    }
+    if (!sameHost) {
+      throw new QueryError('Query could not be completed', 'The request path leads outside the API host', {});
+    }
+
     const requestOptions: Record<string, unknown> = {
       method: operation,
       headers: this.buildHeaders(accessToken),

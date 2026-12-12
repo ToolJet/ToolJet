@@ -524,6 +524,8 @@ export class DataSourcesService implements IDataSourcesService {
       : args;
 
     try {
+      await this.dataSourcesUtilService.validateQueryHostsForSSRF(dataSource, sourceOptions, resolvedArgs?.host);
+
       const result = await service.invokeMethod(
         methodName,
         {

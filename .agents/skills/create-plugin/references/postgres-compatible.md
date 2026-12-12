@@ -205,9 +205,9 @@ FROM pg_stat_ssl s WHERE s.pid = pg_backend_pid()
 With Database override `<db>2`, SSH on and SSL with the CA, expect
 `db = <db>2`, `client =` the SSH container's IP, `ssl = true`.
 
-**SSRF.** Test connection is the only server-side SSRF check for database kinds
-(`validateTestConnectionOptionsForSSRF`):
-- CE and Cloud check `host`/`port` for every kind.
+**SSRF.** The server checks database kinds on test connection and on every query run
+(`validateSourceOptionsForSSRF`):
+- CE and Cloud check `host`/`port`, the SSH host and the connection string host for every kind.
 - EE with the runtime config skips kinds in `SSRF_UNCHECKED_DATABASE_KINDS`.
 - A request with a marketplace `plugin_id` is always checked.
 

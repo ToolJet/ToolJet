@@ -212,6 +212,17 @@ export default class QuickBooks implements QueryService {
       url = url.split(`{${param}}`).join(encodeURIComponent(pathParams[param]));
     }
 
+    // A crafted path could move the request, and its credentials, to another host.
+    let sameHost = false;
+    try {
+      sameHost = new URL(url).origin === new URL(SANDBOX_URL).origin;
+    } catch {
+      // unparseable URL: refused below
+    }
+    if (!sameHost) {
+      throw new QueryError('Query could not be completed', 'The request path leads outside the API host', {});
+    }
+
     console.log('[QuickBooks] Request:', operation?.toUpperCase(), url);
 
     const requestOptions: any = {
