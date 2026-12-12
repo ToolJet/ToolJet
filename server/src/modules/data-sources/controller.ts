@@ -64,10 +64,11 @@ export class DataSourcesController implements IDataSourcesController {
     @Query('branch_id') branchId?: string
   ) {
     const shouldIncludeWorkflows = getTooljetEdition() === TOOLJET_EDITIONS.EE;
+    const shouldIncludeLibrary = getTooljetEdition() !== TOOLJET_EDITIONS.CE;
     // appVersionId kept in route URL for backwards compatibility; no longer forwarded to service
     // (released versions now use is_default DSV instead of version-specific DSV).
     return this.dataSourcesService.getForApp(
-      { environmentId, shouldIncludeWorkflows, branchId },
+      { environmentId, shouldIncludeWorkflows, shouldIncludeLibrary, branchId },
       user,
       userPermissions
     );

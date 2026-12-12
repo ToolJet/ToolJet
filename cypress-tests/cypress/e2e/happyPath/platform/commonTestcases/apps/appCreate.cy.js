@@ -298,7 +298,9 @@ describe("App creation", () => {
 
         cy.get(importSelectors.dropDownMenu).click();
         cy.get(commonSelectors.chooseFromTemplateButton).click();
-        cy.get(".d-flex > .tj-primary-btn").click();
+        cy.clearAndType('[data-cy="search-input-field"]', "Major incident");
+        cy.get('[data-cy="major-incident-management-list-item"]').click();
+        cy.get('[data-cy="create-application-from-template-button"]').click();
         cy.get(commonSelectors.appNameInput).verifyVisibleElement(
             "have.attr",
             "placeholder",
@@ -309,7 +311,9 @@ describe("App creation", () => {
 
         cy.get(importSelectors.dropDownMenu).click();
         cy.get(commonSelectors.chooseFromTemplateButton).click();
-        cy.get(".d-flex > .tj-primary-btn").click();
+        cy.clearAndType('[data-cy="search-input-field"]', "Major incident");
+        cy.get('[data-cy="major-incident-management-list-item"]').click();
+        cy.get('[data-cy="create-application-from-template-button"]').click();
         cy.get(commonSelectors.appNameInput).verifyVisibleElement(
             "have.attr",
             "placeholder",

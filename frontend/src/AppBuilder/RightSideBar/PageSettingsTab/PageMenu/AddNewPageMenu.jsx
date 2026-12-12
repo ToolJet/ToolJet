@@ -17,7 +17,7 @@ const PAGE_LIMIT_TOOLTIP = "You've reached your page limit. Upgrade your plan to
 
 const NAV_ITEM_OPTIONS = [
   { type: 'url', icon: 'link-2', label: 'Add nav item with URL' },
-  { type: 'app', icon: 'app-window', label: 'Add nav item ToolJet app' },
+  { type: 'app', icon: 'app-window', label: 'Add ToolJet app' },
   { type: 'custom', icon: 'mouse-pointer-click', label: 'Add custom nav item' },
 ];
 

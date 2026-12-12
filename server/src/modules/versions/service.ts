@@ -1,6 +1,13 @@
 import { App } from '@entities/app.entity';
-import { BadRequestException, Injectable, NotAcceptableException, NotFoundException } from '@nestjs/common';
-import { APP_TYPES } from '@modules/apps/constants';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  NotAcceptableException,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
+import { isUUID } from 'class-validator';
 import { VersionRepository } from './repository';
 import { AppVersion, AppVersionStatus, AppVersionType } from '@entities/app_version.entity';
 import { DraftVersionDto, PromoteVersionDto, VersionCreateDto } from './dto';
@@ -12,6 +19,7 @@ import { assertVariableDefinitionMap } from '@helpers/variable-definition-map.he
 import { WorkflowSchedule } from '@entities/workflow_schedule.entity';
 import { VersionsCreateService } from './services/create.service';
 import { serializeDataQueries } from '@modules/data-queries/serialization.helper';
+import { APP_TYPES } from '@modules/apps/constants';
 import { PageService } from '@modules/apps/services/page.service';
 import { EventsService } from '@modules/apps/services/event.service';
 import { AppsUtilService } from '@modules/apps/util.service';
@@ -37,7 +45,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AppHistoryUtilService } from '@modules/app-history/util.service';
 import { OrganizationGitSyncRepository } from '@modules/git-sync/repository';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
-import { Inject, Optional } from '@nestjs/common';
+import { LibraryPin, versionHasLibraryQueries } from '@modules/data-queries/library/library-query.util';
 import { CodeModeSourceService } from '@modules/code-mode-source/service';
 import { draftVersionName } from './helpers/draft-version-name.helper';
 import { camelizeEditingVersion } from './helpers/camelize-editing-version.helper';
@@ -139,10 +147,26 @@ export class VersionService implements IVersionService {
   /** Enterprise editions also check review and security policy before the first release write. */
   async checkReleasePolicies(_app: App, _version: AppVersion, _promotionCount: number): Promise<void> {}
 
+  // Every branch's rows, the current branch's first, for a read-only comparison between branches. A branch pulled but
+  // not opened yet has only a placeholder (`isStub`); it is listed last, for the compare view to fill from git when
+  // picked (POST /workspace-branches/ensure-draft).
+  private async getVersionsOfEveryBranch(appId: string, currentBranchId?: string): Promise<AppVersion[]> {
+    const rows = [
+      ...(await this.versionRepository.getVersionsInApp(appId)),
+      ...(await this.versionRepository.getStubsInApp(appId)),
+    ];
+    if (!currentBranchId) return rows;
+    return [
+      ...rows.filter((v) => v.branchId === currentBranchId),
+      ...rows.filter((v) => v.branchId !== currentBranchId),
+    ];
+  }
+
   async getAllVersions(
     app: App,
     branchId?: string,
-    includeDefaultBranchVersions = false
+    includeDefaultBranchVersions = false,
+    includeAllBranchVersions = false
   ): Promise<{ versions: Array<AppVersion> }> {
     const effectiveBranchId = branchId;
     const details = await this.gitSyncConfigsUtilService.getDetails(app.organizationId);
@@ -151,7 +175,9 @@ export class VersionService implements IVersionService {
     let result =
       app.type === APP_TYPES.MODULE
         ? await listModuleVersions(this.versionRepository.manager, app, branchId, defaultBranchId)
-        : await this.versionRepository.getVersionsInApp(app.id, effectiveBranchId);
+        : includeAllBranchVersions
+          ? await this.getVersionsOfEveryBranch(app.id, effectiveBranchId)
+          : await this.versionRepository.getVersionsInApp(app.id, effectiveBranchId);
 
     // The fetch above is already branch-scoped, so skipping the filter below is not enough to
     // surface default-branch rows — fetch them explicitly. Appended, so `result[0]` stays the
@@ -173,7 +199,12 @@ export class VersionService implements IVersionService {
     // NOT for modules: listModuleVersions intentionally returns saved versions on
     // all branches so the ModuleViewer inspector can detect pinned states and avoid
     // showing "Current branch" when the pin is valid.
-    if (effectiveBranchId && app.type !== APP_TYPES.MODULE && !includeDefaultBranchVersions) {
+    if (
+      effectiveBranchId &&
+      app.type !== APP_TYPES.MODULE &&
+      !includeDefaultBranchVersions &&
+      !includeAllBranchVersions
+    ) {
       const branch = await this.versionRepository.manager.findOne(WorkspaceBranch, {
         where: { id: effectiveBranchId },
         select: ['id', 'isDefault'],
@@ -202,7 +233,7 @@ export class VersionService implements IVersionService {
       }
     }
 
-    if (result?.length) {
+    if (result?.length && !includeAllBranchVersions) {
       result[0].isCurrentEditingVersion = true;
     }
     return { versions: result };
@@ -262,6 +293,23 @@ export class VersionService implements IVersionService {
   // License terms the released-app cache key depends on (see getAppDataRevision).
   getViewerLicenseTerms(organizationId: string): Promise<unknown> {
     return this.licenseTermsService.getLicenseTerms(VIEWER_LICENSE_FIELDS, organizationId);
+  }
+
+  // ValidAppGuard ignores versionId when the URL names the app by slug, so tie the version to this workspace's app
+  // here: another workspace's version must not leak its query names.
+  async getLibraryPins(app: App, versionId: string, user: User): Promise<{ pins: LibraryPin[] }> {
+    const owned =
+      app.organizationId === user.organizationId &&
+      isUUID(versionId) &&
+      (await this.versionRepository.exists({ where: { id: versionId, appId: app.id } }));
+    if (!owned) throw new NotFoundException('App version not found');
+    if (!(await versionHasLibraryQueries(this.versionRepository.manager, versionId))) return { pins: [] };
+    const pins = await this.appUtilService.getLibraryPinsForAppVersion(
+      versionId,
+      user.organizationId,
+      this.versionRepository.manager
+    );
+    return { pins };
   }
 
   async getVersion(app: App, user: User, mode?: string): Promise<any> {
