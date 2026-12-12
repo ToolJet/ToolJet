@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { pruneBindingWarningIgnores } from '@/AppBuilder/CodeEditor/extensions/warningActions';
 import {
   setCurrentAppName,
   setCurrentAppMeta,
@@ -845,6 +846,14 @@ const useAppData = (
 
         const dataQueries = (queryData.data_queries || []).map((query) => normalizeQueryTransformationOptions(query));
         setQueries(dataQueries, moduleId);
+        if (mode === 'edit' && effectiveAppId) {
+          pruneBindingWarningIgnores(
+            effectiveAppId,
+            pages,
+            dataQueries,
+            appData.editing_version?.id || appData.current_version_id
+          );
+        }
 
         if (dataQueries?.length > 0) {
           !moduleMode && setSelectedQuery(dataQueries[0]?.id, 'canvas', { reveal: false });
@@ -1270,6 +1279,9 @@ const useAppData = (
         const queryData = await dataqueryService.getAll(currentVersionId, mode);
         const dataQueries = (queryData.data_queries || []).map((query) => normalizeQueryTransformationOptions(query));
         setQueries(dataQueries, moduleId);
+        if (mode === 'edit' && appData.id) {
+          pruneBindingWarningIgnores(appData.id, pages, dataQueries, currentVersionId);
+        }
 
         if (dataQueries?.length > 0) {
           setSelectedQuery(dataQueries[0]?.id, 'canvas', { reveal: false });

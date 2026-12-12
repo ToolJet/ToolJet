@@ -27,7 +27,9 @@ export const filepickerConfig = {
     {
       handle: 'setVisibility',
       displayName: 'Set Visibility',
-      params: [{ handle: 'disable', displayName: 'Value', defaultValue: '{{false}}', type: 'toggle' }],
+      params: [
+        { handle: 'disable', argName: 'visible', displayName: 'Value', defaultValue: '{{false}}', type: 'toggle' },
+      ],
     },
     {
       handle: 'setLoading',

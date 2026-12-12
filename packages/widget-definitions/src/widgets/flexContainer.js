@@ -252,7 +252,9 @@ export const flexContainerConfig = {
     {
       handle: 'setVisibility',
       displayName: 'Set visibility',
-      params: [{ handle: 'disable', displayName: 'Value', defaultValue: '{{false}}', type: 'toggle' }],
+      params: [
+        { handle: 'disable', argName: 'visible', displayName: 'Value', defaultValue: '{{false}}', type: 'toggle' },
+      ],
     },
     {
       handle: 'setDisable',
