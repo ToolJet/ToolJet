@@ -261,8 +261,8 @@ describe("App creation", () => {
 
         cy.get(importSelectors.dropDownMenu).click();
         cy.get(commonSelectors.chooseFromTemplateButton).click();
-        cy.clearAndType('[data-cy="search-input-field"]', "Major incident");
-        cy.get('[data-cy="major-incident-management-list-item"]').click();
+        cy.clearAndType(commonSelectors.templateSearchInput, "Major incident");
+        cy.get(commonSelectors.templateCard("major-incident-management")).click();
         cy.get(commonSelectors.createApplicationFromTemplateButton).click()
 
         cy.wait(1000);
@@ -298,6 +298,8 @@ describe("App creation", () => {
 
         cy.get(importSelectors.dropDownMenu).click();
         cy.get(commonSelectors.chooseFromTemplateButton).click();
+        cy.clearAndType(commonSelectors.templateSearchInput, "Major incident");
+        cy.get(commonSelectors.templateCard("major-incident-management")).click();
         cy.get(commonSelectors.createApplicationFromTemplateButton).click();
         cy.get(commonSelectors.appNameInput).verifyVisibleElement(
             "have.attr",
@@ -309,6 +311,8 @@ describe("App creation", () => {
 
         cy.get(importSelectors.dropDownMenu).click();
         cy.get(commonSelectors.chooseFromTemplateButton).click();
+        cy.clearAndType(commonSelectors.templateSearchInput, "Major incident");
+        cy.get(commonSelectors.templateCard("major-incident-management")).click();
         cy.get(commonSelectors.createApplicationFromTemplateButton).click();
         cy.get(commonSelectors.appNameInput).verifyVisibleElement(
             "have.attr",
