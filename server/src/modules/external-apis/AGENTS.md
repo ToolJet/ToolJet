@@ -11,7 +11,7 @@ authenticated by a static bearer token rather than a user session.
   management, curated app import/export. v2 (`*ControllerV2`) is a newer, cleaner-contract surface
   under `/api/v2/ext/...`. Here: only the two app-access reads (`GET /workspaces/:w/users/:u/apps`,
   `GET /workspaces/:w/apps/:a/users`, `controllers/app-access.controller.v2.ts`). Workspaces v2,
-  Users v2, Workspace Users v2 and Apps v2 live in their domain modules, see "Where v2 routes live". Mounted
+  Users v2, Workspace Users v2, Apps v2 and Modules v2 live in their domain modules, see "Where v2 routes live". Mounted
   side by side with v1.
 - **Identifier resolution** — `:userIdentifier` accepts an id, then falls back to email
   (`UserRepository.findByIdentifier`); `:workspaceIdentifier` accepts an id, then slug, then name
@@ -45,7 +45,7 @@ CE only defines v2 interfaces/DTOs/stub controllers — no route decorators, so 
 `ExternalApiSecurityGuard` + `InitFeature`. Gating is two-layered: `FeatureAbilityGuard`
 (license on the plan — CE 404s, starter 451s) then `ExternalApiSecurityGuard` (bearer token).
 
-**PAT-enabled v2 routes** (Workspaces, Users, Workspace Users, Apps and app import/export) use class-level `ExternalApiAuthGuard`, which accepts a
+**PAT-enabled v2 routes** (Workspaces, Users, Workspace Users, Apps, app import/export and Modules) use class-level `ExternalApiAuthGuard`, which accepts a
 workspace PAT (`Bearer tj_pat_…`) or the shared secret (`Basic …`) and runs before the permission
 guard. Shared-secret callers get only the instance-licence check (`AbilityGuard`, `tj_auth === 'api_key'`);
 PAT callers go through the domain module's CASL rules. These routes write audit events (`audit-logs/AGENTS.md`).
@@ -84,7 +84,7 @@ reference: create in `setup-organization`, the rest in `organizations`.
 | Users (instance), **built** | `USER` (reads) + `ORGANIZATION_USER` (PATCH, archive, unarchive) | `GET_ALL_USERS`, `USER_ARCHIVE_ALL`/`USER_UNARCHIVE_ALL` |
 | Apps, **built** | `APP` (`apps.controller.v2.ts`, `V2AppGuard`) | `CREATE`, `UPDATE`, `DELETE`, `GET_ONE`, `GET`; release → `RELEASE` |
 | App import / export, **built** | `IMPORT_EXPORT_RESOURCES` (`resources.controller.v2.ts`, hosts every app type) | `APP_RESOURCE_IMPORT`, `APP_RESOURCE_EXPORT` |
-| Modules | `MODULES` | `CREATE_MODULE`, `IMPORT_MODULE`, `UPDATE_MODULE`, `DELETE_MODULE`, `EXPORT_MODULE` |
+| Modules, **built** | `MODULES` (`modules.controller.v2.ts`, all seven routes incl. import/export, `V2AppGuard`, modules licence via `FeatureGuard`) | `CREATE_MODULE`, `IMPORT_MODULE`, `UPDATE_MODULE`, `DELETE_MODULE`, `EXPORT_MODULE` |
 | Folders | `FOLDER` | `CREATE_FOLDER`, `UPDATE_FOLDER`, `DELETE_FOLDER` |
 | Groups | `GROUP_PERMISSIONS` | group CRUD and member features |
 | Constants | `ORGANIZATION_CONSTANT` | `CREATE`, `UPDATE`, `DELETE`, `GET_SECRETS` |

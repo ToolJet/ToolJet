@@ -29,6 +29,7 @@ export class ModulesModule extends SubModule {
 
     const importPath = await getImportPath(configs.IS_GET_CONTEXT);
     const { ModulesController } = await import(`${importPath}/modules/modules.controller`);
+    const { ModulesControllerV2 } = await import(`${importPath}/modules/modules.controller.v2`);
     const { AppsService } = await import(`${importPath}/apps/service`);
     const { AppsUtilService } = await import(`${importPath}/apps/util.service`);
     const { PageService } = await import(`${importPath}/apps/services/page.service`);
@@ -52,7 +53,7 @@ export class ModulesModule extends SubModule {
         await AppHistoryModule.register(configs),
         await GitSyncConfigsModule.register(configs),
       ],
-      controllers: isMainImport ? [ModulesController] : [],
+      controllers: isMainImport ? [ModulesController, ModulesControllerV2] : [],
       providers: [
         AppsService,
         VersionRepository,

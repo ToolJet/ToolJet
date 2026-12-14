@@ -36,26 +36,38 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
 
     // CREATE / IMPORT / CLONE all produce a NEW module → gate on module_create OR admin/superAdmin.
     if (superAdmin || isAdmin || userPermission?.moduleCreate) {
-      can([FEATURE_KEY.CREATE_MODULE, FEATURE_KEY.IMPORT_MODULE, FEATURE_KEY.CLONE_MODULE], App);
+      can(
+        [
+          FEATURE_KEY.CREATE_MODULE,
+          FEATURE_KEY.CREATE_MODULE_V2,
+          FEATURE_KEY.IMPORT_MODULE,
+          FEATURE_KEY.IMPORT_MODULE_V2,
+          FEATURE_KEY.CLONE_MODULE,
+        ],
+        App
+      );
     }
+
+    // v2 reads: V2AppGuard answers 404 for a module the caller can't view, and the list shows only viewable ones.
+    can([FEATURE_KEY.LIST_MODULES_V2, FEATURE_KEY.GET_MODULE_V2], App);
 
     // DELETE: module_delete permission OR admin/superAdmin → unconditional grant
     // ELSE: owner check resolved here against tjApp (never emit a condition object)
     if (superAdmin || isAdmin || userPermission?.moduleDelete) {
-      can(FEATURE_KEY.DELETE_MODULE, App);
+      can([FEATURE_KEY.DELETE_MODULE, FEATURE_KEY.DELETE_MODULE_V2], App);
     } else if (tjApp && tjApp.userId === userAllPermissions.user.id) {
-      can(FEATURE_KEY.DELETE_MODULE, App);
+      can([FEATURE_KEY.DELETE_MODULE, FEATURE_KEY.DELETE_MODULE_V2], App);
     }
     // No tjApp → no fallback (class-level CREATE-style calls without an app stay denied)
 
     // UPDATE: all-editable OR per-ID/owner check resolved against tjApp
     if (superAdmin || isAdmin || isAllEditable) {
-      can(FEATURE_KEY.UPDATE_MODULE, App);
+      can([FEATURE_KEY.UPDATE_MODULE, FEATURE_KEY.UPDATE_MODULE_V2], App);
     } else if (tjApp) {
       if (editableAppsId.includes(tjApp.id)) {
-        can(FEATURE_KEY.UPDATE_MODULE, App);
+        can([FEATURE_KEY.UPDATE_MODULE, FEATURE_KEY.UPDATE_MODULE_V2], App);
       } else if (tjApp.userId === userAllPermissions.user.id) {
-        can(FEATURE_KEY.UPDATE_MODULE, App);
+        can([FEATURE_KEY.UPDATE_MODULE, FEATURE_KEY.UPDATE_MODULE_V2], App);
       }
     }
 
@@ -69,6 +81,11 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
     const canExportTables = !request?.body?.tooljet_database?.length || !!userPermission?.tjdbCRUD;
     if (superAdmin || isAdmin || (userPermission?.moduleCreate && canExportModules && canExportTables)) {
       can(FEATURE_KEY.EXPORT_MODULE, App);
+    }
+    // A v2 export names its one module in the path (tj_app) and never carries ToolJet Database tables.
+    const canEditPathModule = !!tjApp && (isAllEditable || editableAppsId.includes(tjApp.id));
+    if (superAdmin || isAdmin || (userPermission?.moduleCreate && canEditPathModule)) {
+      can(FEATURE_KEY.EXPORT_MODULE_V2, App);
     }
   }
 }

@@ -30,7 +30,7 @@ External API v2 app import/export.
 
 - **v2 import** builds the dashboard's `ImportResourcesDto` and calls `import(...)` in one transaction. v2-only
   rules live in `importResourceV2`: the definition must describe one resource of the route's type with a
-  name (400 `INVALID_APP_DEFINITION`), at most one version (422 `MULTIPLE_VERSIONS_NOT_SUPPORTED`), and pass
+  name (400 `INVALID_APP_DEFINITION` / `INVALID_MODULE_DEFINITION` / `INVALID_WORKFLOW_DEFINITION`), at most one version (422 `MULTIPLE_VERSIONS_NOT_SUPPORTED`), and pass
   the version gate (422 `INCOMPATIBLE_EXPORT_VERSION`). Only `definition.appV2` is passed on: the wrapper's
   `existingAppId` would import into an existing app. Name collisions are the dashboard's, remapped to 409.
 - **v2 export** exports one version (`version_id`, else `VersionRepository.findExportVersion`'s latest;
@@ -38,7 +38,8 @@ External API v2 app import/export.
   values and credential ids stripped (nested modules too), `tooljet_version` stamped. No ToolJet Database tables.
 - One v2 controller hosts every app type: each route names its type with `@V2AppType`, and
   `V2AppGuard` (class level, before the permission guard) resolves `:appIdentifier` /
-  `:moduleIdentifier` / `:workflowIdentifier` into `tj_app`. Modules and workflows add routes and keys here.
+  `:moduleIdentifier` / `:workflowIdentifier` into `tj_app`. Workflows add routes and keys here; module import/export
+  live in the `modules` v2 controller (the dashboard's are `ModulesController`), calling the same v2 methods with `type`.
 - `ResourceCountGuard` picks the licence limit from the definition's type; a v2 definition without one counts as an app.
 - Feature keys `IMPORT_APP_V2` (audited `app.imported`) and `EXPORT_APP_V2` (read) set `skipAuditLogs`.
 

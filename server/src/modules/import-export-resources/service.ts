@@ -127,6 +127,12 @@ export function legacyTableRefsToEntryIds(
   return entryIdBySourceId;
 }
 
+const INVALID_DEFINITION_CODE: Record<APP_TYPES, string> = {
+  [APP_TYPES.FRONT_END]: 'INVALID_APP_DEFINITION',
+  [APP_TYPES.MODULE]: 'INVALID_MODULE_DEFINITION',
+  [APP_TYPES.WORKFLOW]: 'INVALID_WORKFLOW_DEFINITION',
+};
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value);
 
@@ -435,7 +441,7 @@ export class ImportExportResourcesService {
     const resource = isRecord(definition.appV2) ? definition.appV2 : definition;
     if (typeof resource.name !== 'string' || !resource.name.trim() || (resource.type ?? APP_TYPES.FRONT_END) !== type) {
       throw new BadRequestException({
-        code: 'INVALID_APP_DEFINITION',
+        code: INVALID_DEFINITION_CODE[type],
         message: `The definition must describe one ${type} resource with a name`,
       });
     }

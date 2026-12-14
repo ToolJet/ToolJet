@@ -533,10 +533,12 @@ export class AppsRepository extends Repository<App> {
 
     const defaultBranchId = await this.getDefaultBranchId(m, organizationId);
     if (defaultBranchId) {
-      for (const [column, versionType] of [
-        ['slug', undefined],
-        ['app_name', AppVersionType.VERSION],
-      ] as const) {
+      // Only apps are addressed by slug; a module or workflow slug is an internal placeholder.
+      const lookups = [
+        ...(type === APP_TYPES.FRONT_END ? [['slug', undefined] as const] : []),
+        ['app_name', AppVersionType.VERSION] as const,
+      ];
+      for (const [column, versionType] of lookups) {
         const query = m
           .getRepository(AppVersion)
           .createQueryBuilder('av')
@@ -593,7 +595,11 @@ export class AppsRepository extends Repository<App> {
 
     if (query.appIds) qb.andWhere('app.id IN (:...appIds)', { appIds: query.appIds });
     if (query.search) {
-      qb.andWhere(`(${name} ILIKE :search OR ${slug} ILIKE :search)`, { search: `%${query.search}%` });
+      const searched =
+        query.type === APP_TYPES.FRONT_END
+          ? `(${name} ILIKE :search OR ${slug} ILIKE :search)`
+          : `${name} ILIKE :search`;
+      qb.andWhere(searched, { search: `%${query.search}%` });
     }
     if (query.folderId === null) {
       qb.andWhere(

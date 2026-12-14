@@ -37,7 +37,7 @@ Cloud plan presets: `STARTER/BASIC/PRO/TEAM_PLAN_TERMS_CLOUD` in `ee/licensing/c
 | `services/init.service.ts` | CE no-op init (`License.Reload('')` → invalid → basic) |
 | `services/user.service.ts` + `services/count.service.ts` | Seat-limit payloads (editor/viewer/superadmin counts) |
 | `repository.ts` | Reads `instance_settings` row `key='LICENSE_KEY'`; per-request memo via `RequestContext` |
-| `guards/feature.guard.ts` | Throws HTTP **451** if term falsy; feature id via `@RequireFeature()` (`src/modules/app/decorators/require-feature.decorator.ts`) or `setFeatureId()` |
+| `guards/feature.guard.ts` | Throws HTTP **451** if term falsy; feature id via `@RequireFeature()` on the handler or class (`src/modules/app/decorators/require-feature.decorator.ts`) or `setFeatureId()`; workspace = `tj_workspace` (v2 path) else the session's |
 | `guards/sso.guard.ts` etc. | Wrap `FeatureGuard` with a fixed `LICENSE_FIELD` per resource |
 | `ee/licensing/services/decrypt.service.ts` | RSA `publicDecrypt` with `ee/keys/public.pem` + zlib inflate; license format v2/v3 |
 | `ee/licensing/services/init.service.ts` | Singleton reload from DB or `TJ_LICENSE` env; `initForMigration()` |

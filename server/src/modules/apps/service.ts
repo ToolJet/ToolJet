@@ -1214,6 +1214,11 @@ export class AppsService implements IAppsService {
     });
   }
 
+  // The dashboard's module delete; Enterprise first refuses a module other apps still embed.
+  async deleteModule(module: App, user: User, branchId?: string, manager?: EntityManager): Promise<void> {
+    return this.delete(module, user, branchId, manager);
+  }
+
   // Enterprise queues the app's initial history snapshot; it reads on its own connection, so only after commit.
   protected captureInitialHistory(appId: string, userId: string): void {
     return;
@@ -1308,7 +1313,11 @@ export class AppsService implements IAppsService {
       const actor = await actingUser(requestUser, workspace.id, this.groupPermissionsRepository, manager);
       // The dashboard deletes on the branch in the session, which is the default branch unless one is picked.
       const branchId = await this.appRepository.findDefaultBranchId(workspace.id, manager);
-      await asV2AppConflict(() => this.delete(app, actor, branchId ?? undefined, manager));
+      await asV2AppConflict(() =>
+        app.type === APP_TYPES.MODULE
+          ? this.deleteModule(app, actor, branchId ?? undefined, manager)
+          : this.delete(app, actor, branchId ?? undefined, manager)
+      );
     });
   }
 
