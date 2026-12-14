@@ -557,7 +557,11 @@ module.exports = {
           },
           {
             from: '/docs/how-to/run-query-at-specified-intervals',
-            to: '/docs/app-builder/connecting-with-data-sources/run-query-at-specified-intervals/',
+            to: '/docs/app-builder/connecting-with-data-sources/query-settings/#run-this-query-periodically',
+          },
+          {
+            from: '/docs/app-builder/connecting-with-data-sources/run-query-at-specified-intervals',
+            to: '/docs/app-builder/connecting-with-data-sources/query-settings/#run-this-query-periodically',
           },
           {
             from: '/docs/how-to/use-custom-parameters',
