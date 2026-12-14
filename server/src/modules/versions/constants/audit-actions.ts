@@ -1,0 +1,21 @@
+// Audit actions for app, module and workflow versions, merged into AUDIT_CATALOG (audit-logs/events/catalog.ts).
+export const VERSION_AUDIT_ACTIONS = {
+  'app_version.created': { target: 'app_version' },
+  'app_version.saved': { target: 'app_version' },
+  'app_version.promoted': { target: 'app_version' },
+  'app_version.released': { target: 'app_version' },
+  'app_version.updated': { target: 'app_version' },
+  'app_version.deleted': { target: 'app_version' },
+  'module_version.created': { target: 'module_version' },
+  'module_version.saved': { target: 'module_version' },
+  'module_version.promoted': { target: 'module_version' },
+  'module_version.released': { target: 'module_version' },
+  'module_version.updated': { target: 'module_version' },
+  'module_version.deleted': { target: 'module_version' },
+  'workflow_version.created': { target: 'workflow_version' },
+  'workflow_version.saved': { target: 'workflow_version' },
+  'workflow_version.promoted': { target: 'workflow_version' },
+  'workflow_version.released': { target: 'workflow_version' },
+  'workflow_version.updated': { target: 'workflow_version' },
+  'workflow_version.deleted': { target: 'workflow_version' },
+} as const;

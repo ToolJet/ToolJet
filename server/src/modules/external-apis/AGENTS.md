@@ -11,7 +11,7 @@ authenticated by a static bearer token rather than a user session.
   management, curated app import/export. v2 (`*ControllerV2`) is a newer, cleaner-contract surface
   under `/api/v2/ext/...`. Here: only the two app-access reads (`GET /workspaces/:w/users/:u/apps`,
   `GET /workspaces/:w/apps/:a/users`, `controllers/app-access.controller.v2.ts`). Workspaces v2,
-  Users v2, Workspace Users v2, Apps v2, Modules v2, Workflows v2 and Folders v2 live in their domain modules, see "Where v2 routes live". Mounted
+  Users v2, Workspace Users v2, Apps v2, Modules v2, Workflows v2, Folders v2 and Versions v2 live in their domain modules, see "Where v2 routes live". Mounted
   side by side with v1.
 - **Identifier resolution** — `:userIdentifier` accepts an id, then falls back to email
   (`UserRepository.findByIdentifier`); `:workspaceIdentifier` accepts an id, then slug, then name
@@ -45,7 +45,7 @@ CE only defines v2 interfaces/DTOs/stub controllers — no route decorators, so 
 `ExternalApiSecurityGuard` + `InitFeature`. Gating is two-layered: `FeatureAbilityGuard`
 (license on the plan — CE 404s, starter 451s) then `ExternalApiSecurityGuard` (bearer token).
 
-**PAT-enabled v2 routes** (Workspaces, Users, Workspace Users, Apps, app import/export, Modules, Workflows and Folders) use class-level `ExternalApiAuthGuard`, which accepts a
+**PAT-enabled v2 routes** (Workspaces, Users, Workspace Users, Apps, app import/export, Modules, Workflows, Folders and Versions) use class-level `ExternalApiAuthGuard`, which accepts a
 workspace PAT (`Bearer tj_pat_…`) or the shared secret (`Basic …`) and runs before the permission
 guard. Shared-secret callers get only the instance-licence check (`AbilityGuard`, `tj_auth === 'api_key'`);
 PAT callers go through the domain module's CASL rules. These routes write audit events (`audit-logs/AGENTS.md`).
@@ -76,7 +76,8 @@ reference: create in `setup-organization`, the rest in `organizations`.
   `ExternalApiAuthGuard` does with `tj_workspace`, or non-admins are always denied. Apps, modules and
   workflows use `ee/apps/guards/v2-app.guard.ts` at class level (between the workspace and permission
   guards; a no-op on routes without an identifier), with the type from `@V2AppType(...)`. Folders use
-  `ee/folders/guards/v2-folder.guard.ts` the same way, with `@V2FolderType(...)`.
+  `ee/folders/guards/v2-folder.guard.ts` the same way, with `@V2FolderType(...)`. Versions add
+  `ee/versions/guards/v2-version.guard.ts` after `V2AppGuard` (`:versionIdentifier` → `tj_app_version`).
 
 | v2 resource | Domain module | Dashboard keys it shares rules with |
 |---|---|---|
@@ -90,7 +91,7 @@ reference: create in `setup-organization`, the rest in `organizations`.
 | App / module / workflow folders, **built** | `FOLDER` (`folders.controller.v2.ts`: one controller per folder type, `V2FolderGuard`) | `CREATE_FOLDER`, `UPDATE_FOLDER`, `DELETE_FOLDER` |
 | Groups | `GROUP_PERMISSIONS` | group CRUD and member features |
 | Constants | `ORGANIZATION_CONSTANT` | `CREATE`, `UPDATE`, `DELETE`, `GET_SECRETS` |
-| Versions | `VERSION` | `APP_VERSION_CREATE`/`UPDATE`/`DELETE`, `PROMOTE` |
+| App / module / workflow versions, **built** | `VERSION` (`versions.controller.v2.ts`: one controller per type, `V2AppGuard` + `V2VersionGuard`); release → `APP` (`apps/releases.controller.v2.ts`) | `GET`, `GET_ONE`, `APP_VERSION_CREATE`, `APP_VERSION_UPDATE` (PATCH and save), `APP_VERSION_DELETE`, `PROMOTE`; `RELEASE` |
 | Data sources | `GLOBAL_DATA_SOURCE` | `GET`, `TEST_CONNECTION`, `QUERIES_LINKED_TO_DATASOURCE` |
 
 ## Invariants & gotchas

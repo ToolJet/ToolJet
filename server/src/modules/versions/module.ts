@@ -17,6 +17,7 @@ import { AppHistoryModule } from '@modules/app-history/module';
 import { TooljetDbModule } from '@modules/tooljet-db/module';
 import { ValidModuleByCorrelationGuard } from './guards/valid-module-by-correlation.guard';
 import { EncryptionModule } from '@modules/encryption/module';
+import { OrganizationRepository } from '@modules/organizations/repository';
 
 export class VersionModule extends SubModule {
   static async register(configs?: { IS_GET_CONTEXT: boolean }, isMainImport: boolean = false): Promise<DynamicModule> {
@@ -27,6 +28,9 @@ export class VersionModule extends SubModule {
     const {
       VersionController,
       VersionControllerV2,
+      AppVersionsControllerV2,
+      ModuleVersionsControllerV2,
+      WorkflowVersionsControllerV2,
       ComponentsController,
       EventsController,
       PagesController,
@@ -37,6 +41,7 @@ export class VersionModule extends SubModule {
     } = await this.getProviders(configs, 'versions', [
       'controller',
       'controller.v2',
+      'versions.controller.v2',
       'controllers/components.controller',
       'controllers/events.controller',
       'controllers/pages.controller',
@@ -67,7 +72,16 @@ export class VersionModule extends SubModule {
         await TooljetDbModule.register(configs),
       ],
       controllers: isMainImport
-        ? [ComponentsController, EventsController, PagesController, VersionController, VersionControllerV2]
+        ? [
+            ComponentsController,
+            EventsController,
+            PagesController,
+            VersionController,
+            VersionControllerV2,
+            AppVersionsControllerV2,
+            ModuleVersionsControllerV2,
+            WorkflowVersionsControllerV2,
+          ]
         : [],
       providers: [
         ComponentsService,
@@ -86,6 +100,7 @@ export class VersionModule extends SubModule {
         VersionUtilService,
         FeatureAbilityFactory,
         GroupPermissionsRepository,
+        OrganizationRepository,
         ValidModuleByCorrelationGuard,
         GitSyncEditGuard,
       ],

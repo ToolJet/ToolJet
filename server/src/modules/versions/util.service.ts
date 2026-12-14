@@ -125,6 +125,7 @@ export class VersionUtilService implements IVersionUtilService {
 
     if (appVersionUpdateDto?.status && appVersion.status !== appVersionUpdateDto.status) {
       editableParams['status'] = appVersionUpdateDto.status;
+      if (appVersionUpdateDto.status === AppVersionStatus.PUBLISHED) editableParams['publishedAt'] = new Date();
       // branch_id is NOT NULL now and the old chk_app_versions_branched_implies_draft CHECK
       // was dropped — PUBLISHED version rows live on the default branch, so the status flip
       // no longer detaches branch_id (the row keeps its default-branch id).
@@ -233,6 +234,7 @@ export class VersionUtilService implements IVersionUtilService {
     const editableParams: Partial<AppVersion> = {
       status: AppVersionStatus.PUBLISHED,
       currentEnvironmentId,
+      ...(appVersion.status !== AppVersionStatus.PUBLISHED && { publishedAt: new Date() }),
       ...extraParams,
     };
 
@@ -628,6 +630,7 @@ export class VersionUtilService implements IVersionUtilService {
           createdAt: new Date(),
           updatedAt: new Date(),
           status: AppVersionStatus.PUBLISHED,
+          publishedAt: new Date(),
           parentVersionId: versionFromId,
           description: versionDescription ? versionDescription : null,
           versionType: AppVersionType.VERSION,

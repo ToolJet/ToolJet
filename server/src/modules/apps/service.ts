@@ -2,6 +2,7 @@ import { User } from '@entities/user.entity';
 import { dbTransactionWrap } from '@helpers/database.helper';
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   HttpException,
   HttpStatus,
@@ -90,6 +91,7 @@ import {
 } from './dto/v2';
 import { PERMISSION_RESOURCE_BY_APP_TYPE, viewableAppIdsV2 } from './ability/v2-visibility';
 import { asV2AppConflict } from './helpers/v2-conflict';
+import { asV2VersionError } from '@modules/versions/helpers/v2-errors';
 
 // App type → the UserPermissions bucket holding its folder's resolved access.
 // Add an entry here (not another ternary arm) when a new folder-owning app type is introduced.
@@ -1078,7 +1080,7 @@ export class AppsService implements IAppsService {
     return response;
   }
 
-  async release(app: App, user: User, versionReleaseDto: VersionReleaseDto) {
+  async release(app: App, user: User, versionReleaseDto: VersionReleaseDto, outerManager?: EntityManager) {
     await dbTransactionWrap(async (manager: EntityManager) => {
       const { versionToBeReleased } = versionReleaseDto;
       const { id: appId } = app;
@@ -1150,6 +1152,7 @@ export class AppsService implements IAppsService {
       }
 
       await manager.update(App, appId, { currentVersionId: versionToBeReleased });
+      await this.versionRepository.updateVersion(versionToBeReleased, { releasedAt: new Date() }, manager);
 
       //APP_RELEASE audit
       RequestContext.setLocals(AUDIT_LOGS_REQUEST_CONTEXT_KEY, {
@@ -1169,6 +1172,17 @@ export class AppsService implements IAppsService {
         metadata: { data: { name: 'App Released', versionToBeReleased: versionReleaseDto.versionToBeReleased } },
       });
       return;
+    }, outerManager);
+  }
+
+  async releaseVersionV2(workspace: Organization, app: App, version: AppVersion, requestUser?: User): Promise<void> {
+    if (app.currentVersionId === version.id) throw new ConflictException('The version is already released');
+    if (version.status === AppVersionStatus.DRAFT) {
+      throw new UnprocessableEntityException('You cannot release a draft version. Save the version first.');
+    }
+    await dbTransactionWrap(async (manager: EntityManager) => {
+      const actor = await actingUser(requestUser, workspace.id, this.groupPermissionsRepository, manager);
+      await asV2VersionError(() => this.release(app, actor, { versionToBeReleased: version.id }, manager));
     });
   }
 

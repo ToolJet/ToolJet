@@ -86,5 +86,35 @@ export const FEATURES: FeaturesConfig = {
         after: 'none',
       },
     },
+    [FEATURE_KEY.RELEASE_APP_VERSION_V2]: {
+      license: LICENSE_FIELD.EXTERNAL_API,
+      skipAuditLogs: true,
+      shouldNotSkipPublicApp: true,
+      audit: {
+        action: 'app_version.released',
+        target: { type: 'app_version', id: 'params.versionIdentifier' },
+        after: 'reload',
+      },
+    },
+    [FEATURE_KEY.RELEASE_MODULE_VERSION_V2]: {
+      license: LICENSE_FIELD.EXTERNAL_API,
+      skipAuditLogs: true,
+      shouldNotSkipPublicApp: true,
+      audit: {
+        action: 'module_version.released',
+        target: { type: 'module_version', id: 'params.versionIdentifier' },
+        after: 'reload',
+      },
+    },
+    [FEATURE_KEY.RELEASE_WORKFLOW_VERSION_V2]: {
+      license: LICENSE_FIELD.EXTERNAL_API,
+      skipAuditLogs: true,
+      shouldNotSkipPublicApp: true,
+      audit: {
+        action: 'workflow_version.released',
+        target: { type: 'workflow_version', id: 'params.versionIdentifier' },
+        after: 'reload',
+      },
+    },
   },
 };

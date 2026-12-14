@@ -1,6 +1,6 @@
 import { AbilityBuilder } from '@casl/ability';
 import { UserAllPermissions } from '@modules/app/types';
-import { FEATURE_KEY } from '../constants';
+import { FEATURE_KEY, RELEASE_KEYS } from '../constants';
 import { App } from '@entities/app.entity';
 import { MODULES } from '@modules/app/constants/modules';
 import { FeatureAbility } from './index';
@@ -32,7 +32,7 @@ export function defineWorkflowAbility(
         FEATURE_KEY.GET_ONE,
         FEATURE_KEY.GET_WORKFLOW_V2,
         FEATURE_KEY.GET_BY_SLUG,
-        FEATURE_KEY.RELEASE,
+        ...RELEASE_KEYS,
         FEATURE_KEY.VALIDATE_PRIVATE_APP_ACCESS,
         FEATURE_KEY.VALIDATE_RELEASED_APP_ACCESS,
         FEATURE_KEY.UPDATE_ICON,
@@ -59,7 +59,7 @@ export function defineWorkflowAbility(
         FEATURE_KEY.GET_ONE,
         FEATURE_KEY.GET_WORKFLOW_V2,
         FEATURE_KEY.GET_BY_SLUG,
-        FEATURE_KEY.RELEASE,
+        ...RELEASE_KEYS,
         FEATURE_KEY.VALIDATE_PRIVATE_APP_ACCESS,
         FEATURE_KEY.VALIDATE_RELEASED_APP_ACCESS,
         FEATURE_KEY.UPDATE_ICON,

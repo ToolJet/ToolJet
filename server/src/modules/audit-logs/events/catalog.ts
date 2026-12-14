@@ -5,6 +5,7 @@ import { APP_AUDIT_ACTIONS } from '@modules/apps/constants/audit-actions';
 import { MODULE_AUDIT_ACTIONS } from '@modules/modules/constants/audit-actions';
 import { WORKFLOW_AUDIT_ACTIONS } from '@modules/workflows/constants/audit-actions';
 import { FOLDER_AUDIT_ACTIONS } from '@modules/folders/constants/audit-actions';
+import { VERSION_AUDIT_ACTIONS } from '@modules/versions/constants/audit-actions';
 
 // Every audit action, keyed by its spec name (`<resource>.<verb>`). Each module owns its actions in
 // `constants/audit-actions.ts`; this file only merges them. A route spec may only name an action listed here.
@@ -16,6 +17,7 @@ export const AUDIT_CATALOG = {
   ...MODULE_AUDIT_ACTIONS,
   ...WORKFLOW_AUDIT_ACTIONS,
   ...FOLDER_AUDIT_ACTIONS,
+  ...VERSION_AUDIT_ACTIONS,
 } as const satisfies Record<string, { target: string }>;
 
 export type AuditAction = keyof typeof AUDIT_CATALOG;

@@ -5,7 +5,8 @@ import { dbTransactionWrap } from '@helpers/database.helper';
 import { DataBaseConstraints } from '@helpers/db_constraints.constants';
 import { catchDbException } from '@helpers/utils.helper';
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { DataSource, EntityManager, IsNull, Repository } from 'typeorm';
+import { DataSource, EntityManager, IsNull, Repository, SelectQueryBuilder } from 'typeorm';
+import { isUUID } from 'class-validator';
 import { decode } from 'js-base64';
 import { App } from '@entities/app.entity';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
@@ -14,6 +15,15 @@ import { APP_TYPES } from '@modules/apps/constants';
 import { RequestContext } from '@modules/request-context/service';
 
 const FIND_VERSION_MEMO_KEY = 'tj_find_version_memo';
+
+export interface AppVersionsQuery {
+  appId: string;
+  releasedVersionId: string | null;
+  status?: 'draft' | 'published' | 'released';
+  environmentId?: string;
+  page: number;
+  perPage: number;
+}
 
 @Injectable()
 export class VersionRepository extends Repository<AppVersion> {
@@ -437,5 +447,64 @@ export class VersionRepository extends Repository<AppVersion> {
         order,
       })) ?? (await m.findOne(AppVersion, { select, where: { appId, isStub: false }, order }))
     );
+  }
+
+  /** A named version of the app by id, then by name; branch heads and stubs are internal and never match. */
+  async findByIdentifier(identifier: string, appId: string, manager?: EntityManager): Promise<AppVersion | null> {
+    const lookups: ['id' | 'name', string][] = isUUID(identifier) ? [['id', identifier]] : [];
+    lookups.push(['name', identifier]);
+    for (const [column, value] of lookups) {
+      const version = await this.namedVersions(appId, manager)
+        .andWhere(`version.${column} = :value`, { value })
+        .getOne();
+      if (version) return version;
+    }
+    return null;
+  }
+
+  async queryAppVersions(
+    query: AppVersionsQuery,
+    manager?: EntityManager
+  ): Promise<{ rows: AppVersion[]; totalCount: number }> {
+    const qb = this.namedVersions(query.appId, manager);
+    const released = query.releasedVersionId;
+    if (query.status === 'released') {
+      if (!released) return { rows: [], totalCount: 0 };
+      qb.andWhere('version.id = :released', { released });
+    } else if (query.status) {
+      const isDraft = query.status === 'draft';
+      qb.andWhere(isDraft ? 'version.status = :draft' : '(version.status IS NULL OR version.status != :draft)', {
+        draft: AppVersionStatus.DRAFT,
+      });
+      if (released) qb.andWhere('version.id != :released', { released });
+    }
+    if (query.environmentId) {
+      qb.andWhere('version.currentEnvironmentId = :environmentId', { environmentId: query.environmentId });
+    }
+    const [rows, totalCount] = await qb
+      .orderBy('version.createdAt', 'DESC')
+      .addOrderBy('version.id', 'ASC')
+      .skip((query.page - 1) * query.perPage)
+      .take(query.perPage)
+      .getManyAndCount();
+    return { rows, totalCount };
+  }
+
+  /** The app's released version id, read without loading the app (App entities trigger editor-state subscribers). */
+  async findReleasedVersionId(appId: string, manager?: EntityManager): Promise<string | null> {
+    const row = await (manager ?? this.manager)
+      .createQueryBuilder(App, 'app')
+      .select('app.currentVersionId', 'currentVersionId')
+      .where('app.id = :appId', { appId })
+      .getRawOne<{ currentVersionId: string | null }>();
+    return row?.currentVersionId ?? null;
+  }
+
+  private namedVersions(appId: string, manager?: EntityManager): SelectQueryBuilder<AppVersion> {
+    return (manager ?? this.manager)
+      .createQueryBuilder(AppVersion, 'version')
+      .where('version.appId = :appId', { appId })
+      .andWhere('version.versionType = :versionType', { versionType: AppVersionType.VERSION })
+      .andWhere('version.isStub = false');
   }
 }

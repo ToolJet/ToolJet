@@ -25,6 +25,9 @@ interface Features {
   [FEATURE_KEY.GET_WORKFLOW_V2]: FeatureConfig;
   [FEATURE_KEY.UPDATE_WORKFLOW_V2]: FeatureConfig;
   [FEATURE_KEY.DELETE_WORKFLOW_V2]: FeatureConfig;
+  [FEATURE_KEY.RELEASE_APP_VERSION_V2]: FeatureConfig;
+  [FEATURE_KEY.RELEASE_MODULE_VERSION_V2]: FeatureConfig;
+  [FEATURE_KEY.RELEASE_WORKFLOW_VERSION_V2]: FeatureConfig;
 }
 
 export interface FeaturesConfig {

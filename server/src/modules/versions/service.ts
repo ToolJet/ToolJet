@@ -1,5 +1,12 @@
 import { App } from '@entities/app.entity';
-import { BadRequestException, Injectable, NotAcceptableException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotAcceptableException,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { APP_TYPES } from '@modules/apps/constants';
 import { VersionRepository } from './repository';
 import { AppVersion, AppVersionStatus, AppVersionType } from '@entities/app_version.entity';
@@ -36,6 +43,43 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AppHistoryUtilService } from '@modules/app-history/util.service';
 import { OrganizationGitSyncRepository } from '@modules/git-sync/repository';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
+import { Organization } from '@entities/organization.entity';
+import { GroupPermissionsRepository } from '@modules/group-permissions/repository';
+import { actingUser } from '@modules/external-apis/helpers/acting-user';
+import {
+  CreateVersionV2Dto,
+  ListVersionsV2QueryDto,
+  ListVersionsV2ResponseDto,
+  PromoteVersionV2Dto,
+  UpdateVersionV2Dto,
+  VersionV2ResponseDto,
+  toListVersionsV2Response,
+  toVersionV2Response,
+} from './dto/v2';
+import { asV2VersionError } from './helpers/v2-errors';
+
+export interface PromoteVersionOptions {
+  // An environment above the current one; the dashboard always promotes to the next one.
+  targetEnvironmentId?: string;
+  manager?: EntityManager;
+}
+
+export async function promotionTarget(
+  targetEnvironmentId: string,
+  currentEnvironment: AppEnvironment,
+  organizationId: string,
+  manager: EntityManager
+): Promise<AppEnvironment> {
+  const target = await manager.findOne(AppEnvironment, { where: { id: targetEnvironmentId, organizationId } });
+  if (!target || target.priority <= currentEnvironment.priority) {
+    throw new BadRequestException('Promotion target must be an environment above the current one.');
+  }
+  return target;
+}
+
+// Dashboard functions read the version they act on from `app.appVersions[0]`, as `ValidAppGuard` sets it.
+const withVersion = (app: App, version: AppVersion): App =>
+  Object.assign(Object.create(Object.getPrototypeOf(app)), app, { appVersions: [version] });
 
 @Injectable()
 export class VersionService implements IVersionService {
@@ -52,7 +96,8 @@ export class VersionService implements IVersionService {
     protected readonly eventEmitter: EventEmitter2,
     protected readonly appHistoryUtilService: AppHistoryUtilService,
     protected readonly organizationGitRepository: OrganizationGitSyncRepository,
-    protected readonly gitSyncConfigsUtilService: GitSyncConfigsUtilService
+    protected readonly gitSyncConfigsUtilService: GitSyncConfigsUtilService,
+    protected readonly groupPermissionsRepository: GroupPermissionsRepository
   ) {}
 
   /**
@@ -196,7 +241,7 @@ export class VersionService implements IVersionService {
     return { versions: result };
   }
 
-  async createVersion(app: App, user: User, versionCreateDto: VersionCreateDto) {
+  async createVersion(app: App, user: User, versionCreateDto: VersionCreateDto, manager?: EntityManager) {
     const context = await this.beforeVersionCreate(app, user, versionCreateDto);
     let result;
     // Git single-branch keeps exactly one draft on the default branch. When the caller opts to
@@ -210,7 +255,7 @@ export class VersionService implements IVersionService {
       }
     }
     if (!result) {
-      result = await this.versionsUtilService.createVersion(app, user, versionCreateDto);
+      result = await this.versionsUtilService.createVersion(app, user, versionCreateDto, manager);
     }
     await this.afterVersionCreate(context, result, app, user);
     return result;
@@ -397,7 +442,7 @@ export class VersionService implements IVersionService {
     return this.getVersion(moduleApp, user, mode);
   }
 
-  async update(app: App, user: User, appVersionUpdateDto: AppVersionUpdateDto) {
+  async update(app: App, user: User, appVersionUpdateDto: AppVersionUpdateDto, outerManager?: EntityManager) {
     const context = await this.beforeVersionUpdate(app, user, appVersionUpdateDto);
 
     const appVersion = await dbTransactionWrap(async (manager: EntityManager) => {
@@ -445,10 +490,10 @@ export class VersionService implements IVersionService {
       await this.versionsUtilService.updateVersion(appVersion, appVersionUpdateDto, manager);
 
       return appVersion;
-    });
+    }, outerManager);
 
     if (app.type === 'workflow') {
-      await this.appUtilService.updateWorflowVersion(appVersion, appVersionUpdateDto, app);
+      await this.appUtilService.updateWorflowVersion(appVersion, appVersionUpdateDto, app, outerManager);
     } else if (
       appVersion.name !== appVersionUpdateDto.name &&
       appVersionUpdateDto.status !== AppVersionStatus.PUBLISHED
@@ -501,7 +546,7 @@ export class VersionService implements IVersionService {
     return;
   }
 
-  promoteVersion(app: App, user: User, promoteVersionDto: PromoteVersionDto) {
+  promoteVersion(app: App, user: User, promoteVersionDto: PromoteVersionDto, options: PromoteVersionOptions = {}) {
     return dbTransactionWrap(async (manager: EntityManager) => {
       const { currentEnvironmentId } = promoteVersionDto;
       const editableParams = {};
@@ -529,13 +574,15 @@ export class VersionService implements IVersionService {
           throw new NotAcceptableException();
         }
 
-        const nextEnvironment = await AppEnvironment.findOneOrFail({
-          where: {
-            priority: MoreThan(currentEnvironment.priority),
-            organizationId: user.organizationId,
-          },
-          order: { priority: 'ASC' },
-        });
+        const nextEnvironment = options.targetEnvironmentId
+          ? await promotionTarget(options.targetEnvironmentId, currentEnvironment, user.organizationId, manager)
+          : await AppEnvironment.findOneOrFail({
+              where: {
+                priority: MoreThan(currentEnvironment.priority),
+                organizationId: user.organizationId,
+              },
+              order: { priority: 'ASC' },
+            });
         editableParams['currentEnvironmentId'] = nextEnvironment.id;
 
         if (version.promotedFrom) {
@@ -548,7 +595,7 @@ export class VersionService implements IVersionService {
         }
 
         editableParams['updatedAt'] = new Date();
-        await this.versionRepository.update(version.id, editableParams);
+        await manager.update(AppVersion, version.id, editableParams);
         const environments = await this.appEnvironmentUtilService.getAll(user.organizationId, app.id, manager);
 
         //APP_PROMOTE audit
@@ -568,7 +615,7 @@ export class VersionService implements IVersionService {
         });
         return { editorEnvironment: nextEnvironment, environments };
       }
-    });
+    }, options.manager);
   }
   async createDraftVersion(
     app: App,
@@ -604,5 +651,147 @@ export class VersionService implements IVersionService {
 
     const draftVersion = await this.createVersion(app, user, createVersionDto);
     return draftVersion;
+  }
+
+  async listVersionsV2(app: App, query: ListVersionsV2QueryDto): Promise<ListVersionsV2ResponseDto> {
+    const page = query.page ?? 1;
+    const perPage = query.per_page ?? 20;
+    const { rows, totalCount } = await this.versionRepository.queryAppVersions({
+      appId: app.id,
+      releasedVersionId: app.currentVersionId ?? null,
+      status: query.status,
+      environmentId: query.environment_id,
+      page,
+      perPage,
+    });
+    return toListVersionsV2Response(rows, app.currentVersionId, { page, perPage, totalCount });
+  }
+
+  getVersionV2(app: App, version: AppVersion): VersionV2ResponseDto {
+    return toVersionV2Response(version, app.currentVersionId);
+  }
+
+  async createVersionV2(
+    workspace: Organization,
+    app: App,
+    dto: CreateVersionV2Dto,
+    requestUser?: User
+  ): Promise<VersionV2ResponseDto> {
+    const createdId = await dbTransactionWrap(async (manager: EntityManager) => {
+      const actor = await actingUser(requestUser, workspace.id, this.groupPermissionsRepository, manager);
+      const source = await manager.findOne(AppVersion, {
+        where: { id: dto.version_from_id, appId: app.id, isStub: false },
+        select: ['id'],
+      });
+      if (!source) throw new UnprocessableEntityException('version_from_id is not a version of this resource');
+      await this.assertVersionNameFreeV2(app.id, dto.name, null, manager);
+      const versionCreateDto = Object.assign(new VersionCreateDto(), {
+        versionName: dto.name,
+        versionFromId: dto.version_from_id,
+        versionDescription: dto.description,
+      });
+      const created = await asV2VersionError(() => this.createVersion(app, actor, versionCreateDto, manager));
+      return (created as { id: string }).id;
+    });
+    return this.reloadVersionV2(app, createdId);
+  }
+
+  async saveVersionV2(workspace: Organization, app: App, version: AppVersion, requestUser?: User): Promise<void> {
+    if (version.status !== AppVersionStatus.DRAFT || app.currentVersionId === version.id) {
+      throw new ConflictException('Only a draft version can be saved');
+    }
+    const dto = Object.assign(new AppVersionUpdateDto(), { status: AppVersionStatus.PUBLISHED });
+    await dbTransactionWrap(async (manager: EntityManager) => {
+      const actor = await actingUser(requestUser, workspace.id, this.groupPermissionsRepository, manager);
+      await asV2VersionError(() => this.update(withVersion(app, version), actor, dto, manager));
+    });
+  }
+
+  async updateVersionV2(
+    workspace: Organization,
+    app: App,
+    version: AppVersion,
+    dto: UpdateVersionV2Dto,
+    requestUser?: User
+  ): Promise<VersionV2ResponseDto> {
+    if (dto.name === undefined && dto.description === undefined) {
+      throw new BadRequestException('Provide name or description');
+    }
+    const name = dto.name !== undefined && dto.name !== version.name ? dto.name : undefined;
+    const description =
+      dto.description != null && dto.description !== version.description ? dto.description : undefined;
+    if (name === undefined && description === undefined) return this.getVersionV2(app, version);
+
+    const updateDto = Object.assign(new AppVersionUpdateDto(), { name, description });
+    await dbTransactionWrap(async (manager: EntityManager) => {
+      const actor = await actingUser(requestUser, workspace.id, this.groupPermissionsRepository, manager);
+      if (name !== undefined) await this.assertVersionNameFreeV2(app.id, name, version.id, manager);
+      await asV2VersionError(() => this.update(withVersion(app, version), actor, updateDto, manager));
+    });
+    return this.reloadVersionV2(app, version.id);
+  }
+
+  async deleteVersionV2(workspace: Organization, app: App, version: AppVersion, requestUser?: User): Promise<void> {
+    await dbTransactionWrap(async (manager: EntityManager) => {
+      const actor = await actingUser(requestUser, workspace.id, this.groupPermissionsRepository, manager);
+      await asV2VersionError(() => this.deleteVersion(withVersion(app, version), actor, manager));
+    });
+  }
+
+  async promoteVersionV2(
+    workspace: Organization,
+    app: App,
+    version: AppVersion,
+    dto: PromoteVersionV2Dto,
+    requestUser?: User
+  ): Promise<void> {
+    await dbTransactionWrap(async (manager: EntityManager) => {
+      const actor = await actingUser(requestUser, workspace.id, this.groupPermissionsRepository, manager);
+      // A draft gets the dashboard's own "save first" error instead.
+      if (version.status !== AppVersionStatus.DRAFT) {
+        await this.assertBelowHighestEnvironmentV2(version, workspace.id, manager);
+      }
+      await asV2VersionError(() =>
+        this.promoteVersion(
+          withVersion(app, version),
+          actor,
+          { currentEnvironmentId: version.currentEnvironmentId },
+          { targetEnvironmentId: dto.target_environment_id, manager }
+        )
+      );
+    });
+  }
+
+  private async assertBelowHighestEnvironmentV2(
+    version: AppVersion,
+    workspaceId: string,
+    manager: EntityManager
+  ): Promise<void> {
+    const current = await manager.findOne(AppEnvironment, {
+      where: { id: version.currentEnvironmentId, organizationId: workspaceId },
+    });
+    const higher = current
+      ? await manager.count(AppEnvironment, {
+          where: { organizationId: workspaceId, priority: MoreThan(current.priority) },
+        })
+      : 0;
+    if (!higher) throw new UnprocessableEntityException('The version is already in the highest environment');
+  }
+
+  // Checked before the write: a unique-constraint violation would abort the surrounding transaction.
+  private async assertVersionNameFreeV2(
+    appId: string,
+    name: string,
+    exceptVersionId: string | null,
+    manager: EntityManager
+  ): Promise<void> {
+    const taken = await manager.findOne(AppVersion, { where: { appId, name }, select: ['id'] });
+    if (taken && taken.id !== exceptVersionId) throw new ConflictException('Version name already exists.');
+  }
+
+  private async reloadVersionV2(app: App, versionId: string): Promise<VersionV2ResponseDto> {
+    const version = await this.versionRepository.findByIdentifier(versionId, app.id);
+    if (!version) throw new NotFoundException('Version not found');
+    return toVersionV2Response(version, await this.versionRepository.findReleasedVersionId(app.id));
   }
 }

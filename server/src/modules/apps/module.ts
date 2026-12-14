@@ -38,6 +38,9 @@ export class AppsModule extends SubModule {
       AppsController,
       AppsControllerV2,
       WorkflowsControllerV2,
+      AppReleasesControllerV2,
+      ModuleReleasesControllerV2,
+      WorkflowReleasesControllerV2,
       WorkflowController,
       AppsService,
       AppsUtilService,
@@ -52,6 +55,7 @@ export class AppsModule extends SubModule {
       'controller',
       'apps.controller.v2',
       'workflows.controller.v2',
+      'releases.controller.v2',
       'controllers/workflow.controller',
       'service',
       'util.service',
@@ -80,7 +84,17 @@ export class AppsModule extends SubModule {
         await UsersModule.register(configs),
         await GitSyncConfigsModule.register(configs),
       ],
-      controllers: isMainImport ? [AppsController, AppsControllerV2, WorkflowsControllerV2, WorkflowController] : [],
+      controllers: isMainImport
+        ? [
+            AppsController,
+            AppsControllerV2,
+            WorkflowsControllerV2,
+            AppReleasesControllerV2,
+            ModuleReleasesControllerV2,
+            WorkflowReleasesControllerV2,
+            WorkflowController,
+          ]
+        : [],
       providers: [
         AppsService,
         WorkflowService,

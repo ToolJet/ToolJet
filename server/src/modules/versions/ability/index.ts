@@ -3,7 +3,7 @@ import { Ability, AbilityBuilder, InferSubjects } from '@casl/ability';
 import { AbilityFactory } from '@modules/app/ability-factory';
 import { AbilityService } from '@modules/ability/interfaces/IService';
 import { UserAllPermissions } from '@modules/app/types';
-import { FEATURE_KEY } from '../constants';
+import { FEATURE_KEY, VERSION_V2_KEYS_BY_DASHBOARD_KEY } from '../constants';
 import { App } from '@entities/app.entity';
 import { createVersionAbility } from './utility';
 import { AppsRepository } from '@modules/apps/repository';
@@ -51,6 +51,15 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
       }
     }
 
-    createVersionAbility(can, UserAllPermissions, resourceId, isEmbeddedInEditableParentApp);
+    // Every dashboard grant also grants its External API v2 keys, so both surfaces share one predicate.
+    const canWithV2 = ((keys: FEATURE_KEY | FEATURE_KEY[], subject: Parameters<typeof can>[1]) => {
+      const dashboardKeys = Array.isArray(keys) ? keys : [keys];
+      return can(
+        dashboardKeys.flatMap((key) => [key, ...(VERSION_V2_KEYS_BY_DASHBOARD_KEY[key] ?? [])]),
+        subject
+      );
+    }) as AbilityBuilder<FeatureAbility>['can'];
+
+    createVersionAbility(canWithV2, UserAllPermissions, resourceId, isEmbeddedInEditableParentApp);
   }
 }

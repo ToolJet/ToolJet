@@ -788,7 +788,7 @@ export class AppsUtilService implements IAppsUtilService {
     }, manager);
   }
 
-  async updateWorflowVersion(version: AppVersion, body: AppVersionUpdateDto, app: App) {
+  async updateWorflowVersion(version: AppVersion, body: AppVersionUpdateDto, app: App, manager?: EntityManager) {
     const { currentEnvironmentId, definition } = body;
     const { currentVersionId, organizationId } = app;
     let currentEnvironment: AppEnvironment;
@@ -841,7 +841,9 @@ export class AppsUtilService implements IAppsUtilService {
 
     editableParams['updatedAt'] = new Date();
 
-    return await this.versionRepository.update(version.id, editableParams);
+    return manager
+      ? await manager.update(AppVersion, version.id, editableParams)
+      : await this.versionRepository.update(version.id, editableParams);
   }
 
   protected async getEnvironmentOfVersion(versionId: string, manager: EntityManager): Promise<AppEnvironment> {

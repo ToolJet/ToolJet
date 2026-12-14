@@ -25,9 +25,22 @@ Owns the AppVersion lifecycle: named development snapshots of an App. Create/clo
 | `helpers/version-copy-parent.helper.ts` | Parent-id remapping during clone (composite ids, ghost parents) |
 | `controller.ts` | `/apps/:id/versions` GET/POST/DELETE, `/apps/:id/draft-versions` POST |
 | `controller.v2.ts` | v2: get one, PUT update, PUT global/page settings, PUT promote, GET `module/by-correlation/:coRelationId/version` |
+| `versions.controller.v2.ts` | External API v2 CE stubs; EE `ee/versions/versions.controller.v2.ts` builds one controller per type (apps, modules, workflows) |
+| `dto/v2.ts`, `helpers/v2-errors.ts` | v2 request/response DTOs (`toVersionV2Response`, `versionV2Status`); `asV2VersionError` status remaps |
 | `controllers/{components,events,pages}.controller.ts` | Version-scoped component/event/page CRUD (delegates to apps-module services) |
 | `guards/`, `ability/` | `validate-app-version.guard`, `valid-module-by-correlation.guard`; CASL abilities for app + workflow versions |
 | `dto/index.ts` | `VersionCreateDto` (name ≤25 chars, git-unsafe chars rejected), `PromoteVersionDto`, `DraftVersionDto` |
+
+## External API v2 (Versions)
+
+- Routes: `/api/v2/ext/workspaces/:workspaceIdentifier/{apps|modules|workflows}/:<type>Identifier/versions[/:versionIdentifier[/save|/promote]]`, `@InitModule(MODULES.VERSION)`; release (`…/release`) is in `apps/releases.controller.v2.ts`.
+- Guards: `ExternalApiAuthGuard`, `ExternalApiWorkspaceGuard`, `V2AppGuard` (parent → `tj_app`, 404 if not viewable), `ee/versions/guards/v2-version.guard.ts` (`VersionRepository.findByIdentifier`: id, then name; VERSION-type, non-stub rows only → `tj_app_version`, else 404), then `FeatureAbilityGuard`.
+- CASL: `FeatureAbilityFactory` wraps `can` so each dashboard key also grants its v2 keys (`VERSION_V2_KEYS_BY_DASHBOARD_KEY`).
+- Writes run as `actingUser` in one transaction through the dashboard functions: create → `createVersion`, save → `update({ status: PUBLISHED })`, PATCH → `update`, DELETE → `deleteVersion`, promote → `promoteVersion` (optional `targetEnvironmentId`), release → `AppsService.release`. `asV2VersionError` remaps codes (git single-draft, released/last-version delete, module in use, slug → 409; draft promote, not in production, `… blocked`, dev-pinned libraries, bad target → 422; multi-env licence → 403).
+- v2-only rules: duplicate name → 409 (checked before writing); `version_from_id` of another resource → 422; save of a non-draft → 409; release of a draft → 422, of the released version → 409; PATCH with neither field → 400, unchanged → no-op 200; no higher environment → 422.
+- `status`: `released` = `apps.current_version_id`, else `draft`/`published` from the row (legacy NULL reads as `published`). `published_at` is stamped by every publish path in `util.service.ts`, `released_at` by `release()`; a later release elsewhere keeps the old `released_at`.
+- **Open questions, resolved as dashboard behaviour**: release requires the version to already sit in the default (`isDefault`) environment (no implicit promotion, 422 otherwise); module saves skip the nested draft-module check; modules and workflows reuse the app promote/release permissions; workflows promote through `promoteVersion` (table/workflow promotability checks run for all three types); legacy NULL statuses are not backfilled. Promote to any higher environment is supported (`target_environment_id`), with no approval gate. Branch heads are not exposed.
+- Known gap: in git-enabled workspaces the dashboard saves/deletes through `app-git` (`AppGitVersionService`), which also creates/deletes the git tag; v2 save/delete do the DB work only (versions cannot import `app-git`).
 
 ## Edition split
 

@@ -1,6 +1,6 @@
 import { AbilityBuilder } from '@casl/ability';
 import { UserAllPermissions } from '@modules/app/types';
-import { APP_TYPES, FEATURE_KEY } from '../constants';
+import { APP_TYPES, FEATURE_KEY, RELEASE_KEYS } from '../constants';
 import { App } from '@entities/app.entity';
 import { MODULES } from '@modules/app/constants/modules';
 import { FeatureAbility } from './index';
@@ -90,7 +90,7 @@ export function defineAppAbility(
           FEATURE_KEY.GET_BY_SLUG,
           FEATURE_KEY.VALIDATE_PRIVATE_APP_ACCESS,
           FEATURE_KEY.UPDATE_ICON,
-          FEATURE_KEY.RELEASE,
+          ...RELEASE_KEYS,
         ],
         App
       );
@@ -125,7 +125,7 @@ export function defineAppAbility(
         FEATURE_KEY.GET_ONE,
         FEATURE_KEY.GET_APP_V2,
         FEATURE_KEY.GET_BY_SLUG,
-        FEATURE_KEY.RELEASE,
+        ...RELEASE_KEYS,
         FEATURE_KEY.VALIDATE_PRIVATE_APP_ACCESS,
         FEATURE_KEY.UPDATE_ICON,
         FEATURE_KEY.VALIDATE_RELEASED_APP_ACCESS,
@@ -140,7 +140,7 @@ export function defineAppAbility(
     can([FEATURE_KEY.CREATE, FEATURE_KEY.CREATE_APP_V2], App);
   }
   if (userPermission.appRelease) {
-    can([FEATURE_KEY.RELEASE], App);
+    can(RELEASE_KEYS, App);
   }
   if (
     isAllAppsEditable ||
