@@ -396,9 +396,18 @@ export const createAppSlice = (set, get) => ({
       const subpath = getSubpath();
 
       if (!isBackOrForward) {
+        // The editor URL carries ?version= and ?branch= (the version/branch on screen); a page
+        // switch rebuilds the URL, so carry them over or a reload/shared link loses them.
+        const currentSearch = new URLSearchParams(window.location.search);
+        const editorContextParams = isPreview
+          ? ''
+          : ['version', 'branch']
+              .filter((key) => currentSearch.get(key))
+              .map((key) => `${key}=${encodeURIComponent(currentSearch.get(key))}`)
+              .join('&');
         const toNavigate = `${subpath ? `${subpath}` : ''}/${
           isPreview ? 'applications' : `${getWorkspaceId() + '/apps'}`
-        }/${slug ?? appId}/${handle}?${queryParamsString}`;
+        }/${slug ?? appId}/${handle}?${[queryParamsString, editorContextParams].filter(Boolean).join('&')}`;
         navigate(toNavigate, {
           state: {
             isSwitchingPage: true,
