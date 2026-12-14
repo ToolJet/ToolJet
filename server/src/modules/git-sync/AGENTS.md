@@ -51,6 +51,7 @@ logic is in `server/ee/git-sync/`.
 
 ## Invariants & gotchas
 
+- Hydration swaps are serialised per app and resolved branch by `pg_advisory_xact_lock` using `HYDRATION_LOCK_NAMESPACE` in `hydration-lock.ts`. Force reimports and tag pulls skip the post-lock tree SHA recheck. The advisory lock wait uses a 45s `lock_timeout` and returns HTTP 409 on timeout.
 - `co_relation_id` is the cross-branch/cross-instance identity for app entities; adapter
   auto-generates missing git-ids on push and rewrites *all* UUID references (including UUIDs embedded
   inside strings) via `replaceEmbeddedUUIDsInAllStrings`. Breaking this mapping orphans entities on pull.
