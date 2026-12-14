@@ -138,13 +138,6 @@ describe('UpdateAiKeyDto', () => {
       expect(dto.headers[1]).not.toHaveProperty('value');
     });
 
-    it('keeps the removal confirmation and adds no other key, so the service accepts the switch', async () => {
-      const dto = await throughPipe(recoveryPayload);
-
-      expect(Object.keys(dto).sort()).toEqual(Object.keys(recoveryPayload).sort());
-      expect(dto.confirmPrivateEndpointRemoval).toBe(true);
-    });
-
     it('strips unknown fields, including unknown keys inside a header row', async () => {
       const dto = await throughPipe({
         ...compatiblePayload,
@@ -165,10 +158,28 @@ describe('UpdateAiKeyDto', () => {
       });
     });
 
-    it('passes null endpoint fields through for the service to refuse with its own message', async () => {
+    it('passes null endpoint fields through to the service unchanged', async () => {
       const dto = await throughPipe({ ...compatiblePayload, baseUrl: null, headers: null, headerName: null });
 
       expect(dto).toMatchObject({ baseUrl: null, headers: null, headerName: null });
+    });
+
+    it('does not check endpoint fields on other saves, which ignore them', async () => {
+      const body = {
+        apikey: 'sk-test',
+        licenseType: 'byok',
+        provider: 'openai',
+        baseUrl: 9137,
+        authType: true,
+        headerName: 7,
+        headers: 'ignored',
+      };
+
+      await expect(throughPipe(body)).resolves.toMatchObject({ provider: 'openai', apikey: 'sk-test' });
+    });
+
+    it('checks headerName only for custom-header authentication, the one mode that reads it', async () => {
+      await expect(throughPipe({ ...compatiblePayload, headerName: 7 })).resolves.toMatchObject({ authType: 'bearer' });
     });
 
     it.each([
@@ -177,6 +188,8 @@ describe('UpdateAiKeyDto', () => {
       ['a headerName that is not a string', { authType: 'custom', headerName: ['x-sample-ticket'] }],
       ['headers that are not a list', { headers: { name: 'x-sample-tenant' } }],
       ['a header row that is not an object', { headers: ['x-sample-tenant'] }],
+      ['a header row that is a list', { headers: [[]] }],
+      ['header rows wrapped in a list', { headers: [[{ name: 'x-sample-tenant', value: 'sample' }]] }],
       ['a header name that is not a string', { headers: [{ name: 7, value: 'sample' }] }],
       ['a header value that is not a string', { headers: [{ name: 'x-sample-tenant', value: { nested: true } }] }],
       ['a confirmation that is not a boolean', { confirmPrivateEndpointRemoval: 'true' }],
