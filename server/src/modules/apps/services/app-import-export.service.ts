@@ -3899,8 +3899,7 @@ export class AppImportExportService {
     }
 
     const assignedSlugsThisImport = new Set<string>();
-    const currentEnvironmentId = (await this.appEnvironmentUtilService.getEditableEnv(user.organizationId, manager))
-      ?.id;
+    const currentEnvironmentId = (await this.#importEnv(user.organizationId, manager))?.id;
 
     for (const appVersion of appVersions) {
       const appEnvIds: string[] = [...organization.appEnvironments.map((env) => env.id)];
@@ -4249,6 +4248,15 @@ export class AppImportExportService {
     return definition;
   }
 
+  /** With editing off there is no editable environment, so imports and git pulls land in the first enabled one, view only. */
+  async #importEnv(organizationId: string, manager: EntityManager) {
+    const envUtil = this.appEnvironmentUtilService;
+    return (
+      (await envUtil.getEditableEnv(organizationId, manager)) ??
+      (await envUtil.getFirstEnabledEnv(organizationId, manager))
+    );
+  }
+
   async performLegacyAppImport(
     manager: EntityManager,
     importedApp: App,
@@ -4309,7 +4317,7 @@ export class AppImportExportService {
         })
       );
     } else {
-      currentEnvironmentId = (await this.appEnvironmentUtilService.getEditableEnv(user.organizationId, manager))?.id;
+      currentEnvironmentId = (await this.#importEnv(user.organizationId, manager))?.id;
     }
 
     for (const source of dataSources) {
