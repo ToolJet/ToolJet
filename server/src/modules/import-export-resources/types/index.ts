@@ -8,6 +8,8 @@ interface Features {
   [FEATURE_KEY.APP_RESOURCE_CLONE]: FeatureConfig;
   [FEATURE_KEY.IMPORT_APP_V2]: FeatureConfig;
   [FEATURE_KEY.EXPORT_APP_V2]: FeatureConfig;
+  [FEATURE_KEY.IMPORT_WORKFLOW_V2]: FeatureConfig;
+  [FEATURE_KEY.EXPORT_WORKFLOW_V2]: FeatureConfig;
 }
 
 export interface FeaturesConfig {

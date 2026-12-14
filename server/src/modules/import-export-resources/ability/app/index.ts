@@ -69,7 +69,7 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
     }
     const v2ExportAppId: string | undefined = requestContext?.tj_app?.id;
     if (v2ExportAppId && (isAdmin || superAdmin || canExportResource(v2ExportAppId))) {
-      can([FEATURE_KEY.EXPORT_APP_V2], App);
+      can([FEATURE_KEY.EXPORT_APP_V2, FEATURE_KEY.EXPORT_WORKFLOW_V2], App);
     }
 
     // A module import must be gated on module-create, not app-create — a builder with app-create
@@ -80,7 +80,7 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
     const canCreateForImport = isModuleImport ? !!userPermission?.moduleCreate : isAllAppsCreatable;
 
     if (canCreateForImport || isAdmin || superAdmin) {
-      can([FEATURE_KEY.APP_RESOURCE_IMPORT, FEATURE_KEY.IMPORT_APP_V2], App);
+      can([FEATURE_KEY.APP_RESOURCE_IMPORT, FEATURE_KEY.IMPORT_APP_V2, FEATURE_KEY.IMPORT_WORKFLOW_V2], App);
       if (appUpdateAllowed) {
         can([FEATURE_KEY.APP_RESOURCE_CLONE], App);
       }

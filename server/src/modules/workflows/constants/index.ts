@@ -19,6 +19,7 @@ export enum FEATURE_KEY {
   UPDATE_WORKFLOW_WEBHOOK_DETAILS = 'update_workflow_webhook_details',
 
   CREATE_WORKFLOW = 'create_workflow',
+  CREATE_WORKFLOW_V2 = 'CREATE_WORKFLOW_V2',
   WORKFLOW_PACKAGES = 'workflow_packages',
   TERMINATE_WORKFLOW_EXECUTION = 'terminate_workflow_execution',
   WORKFLOW_EXECUTION_STATE = 'workflow_execution_state',

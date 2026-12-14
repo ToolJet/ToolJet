@@ -1,6 +1,7 @@
 import { FEATURE_KEY } from './index';
 import { MODULES } from '@modules/app/constants/modules';
 import { FeaturesConfig } from '../types';
+import { LICENSE_FIELD } from '@modules/licensing/constants';
 
 export const FEATURES: FeaturesConfig = {
   [MODULES.WORKFLOWS]: {
@@ -38,6 +39,12 @@ export const FEATURES: FeaturesConfig = {
 
     [FEATURE_KEY.CREATE_WORKFLOW]: {
       auditLogsKey: 'CREATE_WORKFLOW',
+    },
+    [FEATURE_KEY.CREATE_WORKFLOW_V2]: {
+      license: LICENSE_FIELD.EXTERNAL_API,
+      skipAuditLogs: true,
+      shouldNotSkipPublicApp: true,
+      audit: { action: 'workflow.created', target: { type: 'workflow', id: 'response.id' } },
     },
 
     [FEATURE_KEY.WORKFLOW_PACKAGES]: {

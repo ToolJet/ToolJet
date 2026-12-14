@@ -38,7 +38,8 @@ External API v2 app import/export.
   values and credential ids stripped (nested modules too), `tooljet_version` stamped. No ToolJet Database tables.
 - One v2 controller hosts every app type: each route names its type with `@V2AppType`, and
   `V2AppGuard` (class level, before the permission guard) resolves `:appIdentifier` /
-  `:moduleIdentifier` / `:workflowIdentifier` into `tj_app`. Workflows add routes and keys here; module import/export
+  `:moduleIdentifier` / `:workflowIdentifier` into `tj_app`. Workflows have routes and keys here (`IMPORT_WORKFLOW_V2`
+  audited `workflow.imported`, `EXPORT_WORKFLOW_V2`), sharing the app predicates; module import/export
   live in the `modules` v2 controller (the dashboard's are `ModulesController`), calling the same v2 methods with `type`.
 - `ResourceCountGuard` picks the licence limit from the definition's type; a v2 definition without one counts as an app.
 - Feature keys `IMPORT_APP_V2` (audited `app.imported`) and `EXPORT_APP_V2` (read) set `skipAuditLogs`.

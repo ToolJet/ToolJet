@@ -19,7 +19,6 @@ dashboard go through the `apps` module (`GET /apps?type=module`).
 | `modules.controller.v2.ts` | CE stub; EE `ee/modules/modules.controller.v2.ts` serves `/api/v2/ext/workspaces/:workspaceIdentifier/modules[/import \| /:moduleIdentifier[/export]]` |
 | `ability/` | CASL: create/import/clone need `moduleCreate`; delete `moduleDelete` or ownership; update edit or ownership; export `moduleCreate` + edit |
 | `constants/` | `FEATURE_KEY` (dashboard + `*_MODULE(S)_V2`), `FEATURES`, `audit-actions.ts` (`module.created\|imported\|updated\|deleted`) |
-| `dto/v2.ts` | v2 request DTOs (name validated by the apps `AppNameField`), `ModuleV2ResponseDto` (no slug), mappers from the apps v2 shape |
 
 ## Edition split
 
@@ -41,6 +40,7 @@ dashboard go through the `apps` module (`GET /apps?type=module`).
   `ImportExportResourcesService.importResourceV2/exportResourceV2`. Delete calls `AppsService.deleteModule`,
   the dashboard's module delete (EE refuses a module still referenced by a ModuleViewer, then deletes).
 - Identifiers: id, then name (`AppsRepository.findByIdentifier` skips slugs for non-app types); `search` matches the name only.
+- DTOs: the apps `CreateSluglessAppV2Dto`/`UpdateSluglessAppV2Dto`/`SluglessAppV2ResponseDto` (`apps/dto/v2.ts`, the app shape without a slug), shared with Workflows v2.
 - No licence-count guard: the dashboard counts neither created nor imported modules.
 - Audit: target `module`, adapter `MODULE_AUDIT_ADAPTER` (`AppAuditAdapter`, fields `name`, `folder_id`; display name = name).
 - **Open questions, resolved as dashboard behaviour**: name collisions 409 (create, PATCH, import); an

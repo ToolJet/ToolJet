@@ -58,5 +58,33 @@ export const FEATURES: FeaturesConfig = {
       shouldNotSkipPublicApp: true,
       audit: { action: 'app.deleted', target: { type: 'app', id: 'params.appIdentifier' }, after: 'none' },
     },
+    [FEATURE_KEY.LIST_WORKFLOWS_V2]: {
+      license: LICENSE_FIELD.EXTERNAL_API,
+      skipAuditLogs: true,
+      shouldNotSkipPublicApp: true,
+      audit: { skip: 'read' },
+    },
+    [FEATURE_KEY.GET_WORKFLOW_V2]: {
+      license: LICENSE_FIELD.EXTERNAL_API,
+      skipAuditLogs: true,
+      shouldNotSkipPublicApp: true,
+      audit: { skip: 'read' },
+    },
+    [FEATURE_KEY.UPDATE_WORKFLOW_V2]: {
+      license: LICENSE_FIELD.EXTERNAL_API,
+      skipAuditLogs: true,
+      shouldNotSkipPublicApp: true,
+      audit: { action: 'workflow.updated', target: { type: 'workflow', id: 'params.workflowIdentifier' } },
+    },
+    [FEATURE_KEY.DELETE_WORKFLOW_V2]: {
+      license: LICENSE_FIELD.EXTERNAL_API,
+      skipAuditLogs: true,
+      shouldNotSkipPublicApp: true,
+      audit: {
+        action: 'workflow.deleted',
+        target: { type: 'workflow', id: 'params.workflowIdentifier' },
+        after: 'none',
+      },
+    },
   },
 };

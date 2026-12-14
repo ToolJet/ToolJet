@@ -18,7 +18,7 @@ export function defineWorkflowAbility(
   const isAllWorkflowsExecutable = !!userWorkflowPermissions?.isAllExecutable;
 
   // Workflow listing is available to all
-  can(FEATURE_KEY.GET, App);
+  can([FEATURE_KEY.GET, FEATURE_KEY.LIST_WORKFLOWS_V2], App);
 
   if (isAdmin || superAdmin) {
     // Admin or super admin can do all operations
@@ -26,8 +26,11 @@ export function defineWorkflowAbility(
       [
         FEATURE_KEY.CREATE,
         FEATURE_KEY.UPDATE,
+        FEATURE_KEY.UPDATE_WORKFLOW_V2,
         FEATURE_KEY.DELETE,
+        FEATURE_KEY.DELETE_WORKFLOW_V2,
         FEATURE_KEY.GET_ONE,
+        FEATURE_KEY.GET_WORKFLOW_V2,
         FEATURE_KEY.GET_BY_SLUG,
         FEATURE_KEY.RELEASE,
         FEATURE_KEY.VALIDATE_PRIVATE_APP_ACCESS,
@@ -52,7 +55,9 @@ export function defineWorkflowAbility(
     can(
       [
         FEATURE_KEY.UPDATE,
+        FEATURE_KEY.UPDATE_WORKFLOW_V2,
         FEATURE_KEY.GET_ONE,
+        FEATURE_KEY.GET_WORKFLOW_V2,
         FEATURE_KEY.GET_BY_SLUG,
         FEATURE_KEY.RELEASE,
         FEATURE_KEY.VALIDATE_PRIVATE_APP_ACCESS,
@@ -63,7 +68,7 @@ export function defineWorkflowAbility(
     );
     if (isAllWorkflowsDeletable) {
       // Gives delete permission only for editable workflows
-      can(FEATURE_KEY.DELETE, App);
+      can([FEATURE_KEY.DELETE, FEATURE_KEY.DELETE_WORKFLOW_V2], App);
     }
     return;
   }
@@ -75,6 +80,14 @@ export function defineWorkflowAbility(
       userWorkflowPermissions.executableWorkflowsId.includes(workflowId))
   ) {
     // add view permissions for all workflows or specific workflow
-    can([FEATURE_KEY.GET_ONE, FEATURE_KEY.GET_BY_SLUG, FEATURE_KEY.VALIDATE_RELEASED_APP_ACCESS], App);
+    can(
+      [
+        FEATURE_KEY.GET_ONE,
+        FEATURE_KEY.GET_WORKFLOW_V2,
+        FEATURE_KEY.GET_BY_SLUG,
+        FEATURE_KEY.VALIDATE_RELEASED_APP_ACCESS,
+      ],
+      App
+    );
   }
 }

@@ -37,6 +37,7 @@ export class AppsModule extends SubModule {
     const {
       AppsController,
       AppsControllerV2,
+      WorkflowsControllerV2,
       WorkflowController,
       AppsService,
       AppsUtilService,
@@ -50,6 +51,7 @@ export class AppsModule extends SubModule {
     } = await this.getProviders(configs, 'apps', [
       'controller',
       'apps.controller.v2',
+      'workflows.controller.v2',
       'controllers/workflow.controller',
       'service',
       'util.service',
@@ -78,7 +80,7 @@ export class AppsModule extends SubModule {
         await UsersModule.register(configs),
         await GitSyncConfigsModule.register(configs),
       ],
-      controllers: isMainImport ? [AppsController, AppsControllerV2, WorkflowController] : [],
+      controllers: isMainImport ? [AppsController, AppsControllerV2, WorkflowsControllerV2, WorkflowController] : [],
       providers: [
         AppsService,
         WorkflowService,

@@ -125,3 +125,64 @@ export const toListAppsV2Response = (
     data: rows.map(toPlain),
     pagination: { page: pagination.page, per_page: pagination.perPage, total_count: pagination.totalCount },
   });
+
+// Modules and workflows: the app shape without a slug, addressed by id or name.
+export class CreateSluglessAppV2Dto {
+  @AppNameField()
+  name: string;
+
+  @IsOptional()
+  @IsUUID()
+  folder_id?: string | null;
+}
+
+export class UpdateSluglessAppV2Dto {
+  @IsOptional()
+  @AppNameField()
+  name?: string;
+
+  // null takes the resource out of its folder; absent leaves it where it is.
+  @IsOptional()
+  @IsUUID()
+  folder_id?: string | null;
+}
+
+@Exclude()
+export class SluglessAppV2ResponseDto {
+  @Expose()
+  id: string;
+
+  @Expose()
+  name: string;
+
+  @Expose({ name: 'folder_id' })
+  folderId: string | null;
+
+  @Expose({ name: 'correlation_id' })
+  correlationId: string;
+}
+
+@Exclude()
+export class ListSluglessAppsV2ResponseDto {
+  @Expose()
+  @Type(() => SluglessAppV2ResponseDto)
+  data: SluglessAppV2ResponseDto[];
+
+  @Expose()
+  @Type(() => PaginationV2ResponseDto)
+  pagination: PaginationV2ResponseDto;
+}
+
+export const toSluglessAppV2Response = ({
+  id,
+  name,
+  folderId,
+  correlationId,
+}: AppV2ResponseDto): SluglessAppV2ResponseDto =>
+  Object.assign(new SluglessAppV2ResponseDto(), { id, name, folderId, correlationId });
+
+export const toListSluglessAppsV2Response = ({
+  data,
+  pagination,
+}: ListAppsV2ResponseDto): ListSluglessAppsV2ResponseDto =>
+  Object.assign(new ListSluglessAppsV2ResponseDto(), { data: data.map(toSluglessAppV2Response), pagination });

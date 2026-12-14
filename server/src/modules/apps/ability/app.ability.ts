@@ -57,8 +57,8 @@ export function defineAppAbility(
     return appSpecificReleased || defaultReleased;
   };
 
-  // App listing is available to all
-  can([FEATURE_KEY.GET, FEATURE_KEY.LIST_APPS_V2], App);
+  // App listing is available to all. A v2 workflow list names no workflow, so it resolves here like the dashboard's.
+  can([FEATURE_KEY.GET, FEATURE_KEY.LIST_APPS_V2, FEATURE_KEY.LIST_WORKFLOWS_V2], App);
 
   if ((resourceType === MODULES.MODULES || isModuleApp) && !isAdmin && !superAdmin) {
     // Per-module edit/view grants for non-admin builders (Edit vs Build-with)

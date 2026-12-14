@@ -19,7 +19,15 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
     const canCreateDataSource = isAdmin || superAdmin || userPermission.dataSourceCreate;
 
     if (canCreateDataSource) {
-      can([FEATURE_KEY.APP_RESOURCE_IMPORT, FEATURE_KEY.APP_RESOURCE_CLONE, FEATURE_KEY.IMPORT_APP_V2], DataSource);
+      can(
+        [
+          FEATURE_KEY.APP_RESOURCE_IMPORT,
+          FEATURE_KEY.APP_RESOURCE_CLONE,
+          FEATURE_KEY.IMPORT_APP_V2,
+          FEATURE_KEY.IMPORT_WORKFLOW_V2,
+        ],
+        DataSource
+      );
     }
   }
 }

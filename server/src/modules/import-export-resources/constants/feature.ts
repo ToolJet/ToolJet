@@ -26,5 +26,17 @@ export const FEATURES: FeaturesConfig = {
       shouldNotSkipPublicApp: true,
       audit: { skip: 'read' },
     },
+    [FEATURE_KEY.IMPORT_WORKFLOW_V2]: {
+      license: LICENSE_FIELD.EXTERNAL_API,
+      skipAuditLogs: true,
+      shouldNotSkipPublicApp: true,
+      audit: { action: 'workflow.imported', target: { type: 'workflow', id: 'response.id' }, captureBefore: false },
+    },
+    [FEATURE_KEY.EXPORT_WORKFLOW_V2]: {
+      license: LICENSE_FIELD.EXTERNAL_API,
+      skipAuditLogs: true,
+      shouldNotSkipPublicApp: true,
+      audit: { skip: 'read' },
+    },
   },
 };

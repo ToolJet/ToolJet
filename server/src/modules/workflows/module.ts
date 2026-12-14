@@ -60,6 +60,7 @@ export class WorkflowsModule extends SubModule {
       WorkflowWebhooksController,
       WorkflowWebhooksService,
       WorkflowsController,
+      WorkflowsControllerV2,
       WorkflowSchedulesService,
       WorkflowSchedulerService,
       WorkflowScheduleProcessor,
@@ -87,6 +88,7 @@ export class WorkflowsModule extends SubModule {
       'controllers/workflow-webhooks.controller',
       'services/workflow-webhooks.service',
       'controllers/workflows.controller',
+      'controllers/workflows.controller.v2',
       'services/workflow-schedules.service',
       'services/workflow-scheduler.service',
       'processors/workflow-schedule.processor',
@@ -235,6 +237,7 @@ export class WorkflowsModule extends SubModule {
       ],
       controllers: [
         WorkflowsController,
+        WorkflowsControllerV2,
         WorkflowExecutionsController,
         WorkflowWebhooksController,
         WorkflowSchedulesController,
