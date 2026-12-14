@@ -32,7 +32,7 @@ VALUES ({{components.amount.value === "" ? null : components.amount.value}})
 
 ## Update Queries That Write SQL in Dynamic Values
 
-A dynamic value should hold only data, such as a name or a number. It shouldn't hold SQL, such as SQL keywords (`WHERE`, `ORDER BY` or `LIMIT`), table names, column names or conditions. If your query uses a dynamic value for any of these, update it as shown in this section.
+A dynamic value should hold only data, such as a name or a number. It shouldn't hold SQL, such as SQL keywords (`WHERE`, `ORDER BY` or `LIMIT`), table names, column names or conditions. Check the SQL queries in your applications and workflows, and update each query that uses a dynamic value for any of these. Queries that use dynamic values only for data, or that use SQL parameters, don't need any change.
 
 :::danger
 To improve security, writing SQL in a dynamic value is deprecated and will stop working soon. After that, these queries either fail or return wrong results.
@@ -74,7 +74,7 @@ ORDER BY created_at
 
 ### Conditions and Other SQL
 
-Write the SQL in your query, and use a dynamic value only for the data.
+Write the SQL in your query, and use a dynamic value only for the data. If a component holds a whole condition, such as `status = 'open'`, change the component so that it holds only the value, such as `open`.
 
 ```sql title="Before"
 SELECT * FROM orders
@@ -97,7 +97,7 @@ LIMIT {{components.pageSize.value}}
 When you use a list, pass it as a SQL parameter, not as SQL text in a dynamic value.
 
 :::info
-This example uses PostgreSQL syntax. If you use another datasource, see the parameterized queries section in your datasource's documentation.
+This example uses PostgreSQL syntax. On MySQL, use `WHERE status IN (:statuses)`. If you use another datasource, see the parameterized queries section in your datasource's documentation.
 :::
 
 ```sql title="Before"
@@ -109,14 +109,14 @@ WHERE status IN (
 
 ```sql title="After"
 SELECT * FROM orders
-WHERE status = ANY(:statuses)x
+WHERE status = ANY(:statuses)
 ```
 
 Under **SQL Parameters**, add a parameter with the key `statuses` and the value `{{components.statuses.values}}`.
 
 ### Empty Values in Functions
 
-If your query turns an empty field into `NULL` with a function such as `NULLIF`, move the empty check into the dynamic value.
+If your query turns an empty field into `NULL` with a function such as `NULLIF`, the query works on PostgreSQL and MySQL, but it can fail on other datasources. To make sure it works on every datasource, move the empty check into the dynamic value.
 
 ```sql title="Before"
 INSERT INTO orders (amount)
