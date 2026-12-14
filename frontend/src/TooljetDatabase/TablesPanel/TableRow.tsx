@@ -12,6 +12,7 @@ import type { IWorkspaceBranchesStore } from '@/_stores/types/workspaceBranchesS
 import { SCHEMA_ENV_TOOLTIP } from '../constants';
 import type { TjdbTable } from '../TooljetDatabaseContext';
 import { MigrationSyncDot } from './MigrationSyncDot';
+import { useTjdbGitLock } from './useTjdbGitLock';
 
 export type TableRowAction = 'edit' | 'addColumn' | 'exportSchema' | 'exportCsv' | 'delete';
 
@@ -57,14 +58,18 @@ export function TableRow({ table, onSelect, onAction, canEditTjdb, canEditSchema
   // A schema action is blocked either for lack of the TJDB permission (no tooltip) or because the user is not on
   // Development (tooltip). Only the environment block explains itself.
   const blockedByEnvironment = canEditTjdb && !canEditSchema;
+  // Git sync can lock this table's schema even in Development; it explains itself the same way.
+  const { editLockReason } = useTjdbGitLock();
+  const gitLockReason = editLockReason(table);
+  const lockTooltip = blockedByEnvironment ? SCHEMA_ENV_TOOLTIP : canEditTjdb ? gitLockReason : null;
 
   const schemaItem = (item: Omit<DropdownMenuItem, 'disabled' | 'wrapper'>): DropdownMenuItem => ({
     ...item,
-    disabled: !canEditSchema,
+    disabled: !canEditSchema || !!gitLockReason,
     // A disabled row swallows pointer events, so the tooltip sits on a wrapper.
-    wrapper: blockedByEnvironment
+    wrapper: lockTooltip
       ? (element) => (
-          <Tooltip content={SCHEMA_ENV_TOOLTIP}>
+          <Tooltip content={lockTooltip}>
             <div>{element}</div>
           </Tooltip>
         )

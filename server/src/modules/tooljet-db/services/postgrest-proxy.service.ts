@@ -71,7 +71,8 @@ export class PostgrestProxyService {
     // has no other channel for it) and must never reach PostgREST itself, or it's forwarded as a
     // column filter. Strip it before replaceUrlForPostgrest/resolveAndRewrite see the url.
     const { url: strippedUrl, environmentId } = extractAndStripEnvironmentId(req.url);
-    req.url = strippedUrl;
+    // branch_id feeds the schema-edit guard through the auth layer only; PostgREST would read it as a filter.
+    req.url = stripBranchId(strippedUrl);
 
     // replaceUrlForPostgrest strips the /api/tooljet-db/proxy prefix — resolveAndRewrite is
     // written against the bare `/<uuid>?...` form (see its own doc comment).
@@ -165,7 +166,10 @@ export class PostgrestProxyService {
 
       return response.body;
     } catch (error) {
-      if (!isEmpty(error.response.rawBody) && (error.response.statusCode < 200 || error.response.statusCode >= 300)) {
+      const unavailable = toPostgrestUnavailable(error);
+      if (unavailable) throw unavailable;
+
+      if (!isEmpty(error.response?.rawBody) && (error.response.statusCode < 200 || error.response.statusCode >= 300)) {
         const postgrestResponse = JSON.parse(error.response.rawBody.toString().toString('utf8'));
         const errorMessage = postgrestResponse.message;
         const errorContext: {
@@ -252,6 +256,7 @@ export class PostgrestProxyService {
   }
 
   protected httpProxy: RequestHandler = proxy(this.configService.get<string>('PGRST_HOST') || 'http://localhost:3001', {
+    proxyErrorHandler: (err, _res, next) => next(toPostgrestUnavailable(err) ?? err),
     proxyReqPathResolver: function (req) {
       return replaceUrlForPostgrest(req.url);
     },
@@ -393,6 +398,26 @@ export class PostgrestProxyService {
   }
 }
 
+const PGRST_UNREACHABLE_CODES = new Set([
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ETIMEDOUT',
+  'EHOSTUNREACH',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+]);
+
+// Node reports a refused connection as an AggregateError with an empty `message`, so without this
+// the client gets a 500 and a blank error. Returns undefined for errors that are not a connection failure.
+export function toPostgrestUnavailable(error: unknown): HttpException | undefined {
+  const code = (error as { code?: string })?.code;
+  if (!code || !PGRST_UNREACHABLE_CODES.has(code)) return undefined;
+  return new HttpException(
+    `ToolJet Database service (PostgREST) is unreachable (${code}). Contact your super admin.`,
+    503
+  );
+}
+
 // Nothing reserves this name for TJDB table columns, so a table can legitimately have a column
 // called `environment_id` too. PostgREST's own filter syntax always prefixes a value with an
 // operator (`eq.`, `gt.`, `in.(...)`, `is.null`, ...) - there is no bare `column=value` shorthand -
@@ -431,4 +456,15 @@ function replaceUrlForPostgrest(url: string) {
   const updatedUrl = parts[0].replace(pathRegex, '');
 
   return updatedUrl + (queryString ? '?' + queryString : '');
+}
+
+// Same rule as environment_id: only a bare uuid is the branch scope, an operator value is a user column filter.
+export function stripBranchId(url: string): string {
+  const [path, queryString] = url.split('?');
+  if (!queryString) return url;
+  const remaining = queryString.split('&').filter((pair) => {
+    const [key, value] = pair.split('=');
+    return !(decodeURIComponent(key) === 'branch_id' && value && UUID_PATTERN.test(decodeURIComponent(value)));
+  });
+  return path + (remaining.length ? '?' + remaining.join('&') : '');
 }

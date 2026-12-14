@@ -4,13 +4,23 @@ import { deepClone } from '@/_helpers/utilities/utils.helpers';
 import { authHeader } from '@/_helpers';
 import _ from 'lodash';
 import { currentEnvironmentId } from '@/TooljetDatabase/_stores/tjdbStore';
+import { appendBranchParam } from '@/_helpers/active-branch';
 
 // Constructed on first use, not at module load. These service modules are reachable from
 // http-client's own import chain (http-client -> authentication.service -> '@/_helpers' -> ...
 // -> the '@/_services' barrel), so a module-scope `new HttpClient()` can run while http-client
 // is still initialising and has not exported the class yet.
 let httpClient;
-const getTooljetAdapter = () => (httpClient ??= new HttpClient());
+// Every TJDB request carries the active git branch as `?branch_id=`, the way apps and data sources do. The server
+// resolves it (else the default branch) and git sync's schema guards read it.
+const withBranch = (client) => ({
+  get: (url, headers) => client.get(appendBranchParam(url), headers),
+  post: (url, data, headers) => client.post(appendBranchParam(url), data, headers),
+  put: (url, data, headers) => client.put(appendBranchParam(url), data, headers),
+  patch: (url, data, headers) => client.patch(appendBranchParam(url), data, headers),
+  delete: (url, data, headers) => client.delete(appendBranchParam(url), data, headers),
+});
+const getTooljetAdapter = () => (httpClient ??= withBranch(new HttpClient()));
 
 // The ONLY way to address /tooljet-db/proxy/*. environment_id defaults to the ambient store
 // selection - the same ambient-scope treatment HttpClient.request already gives tj-workspace-id

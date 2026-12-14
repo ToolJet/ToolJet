@@ -6,6 +6,7 @@ import { isSqlModeDisabled, isTableMissingFromEnvironment } from '../constants';
 import TjdbTableHeader from './Header';
 import { AddDataMenu } from './AddDataMenu';
 import { TableGrid } from './Grid/TableGrid';
+import { useTjdbGitLock } from '../TablesPanel/useTjdbGitLock';
 import { LinkButton } from '@/components/ui/Rocket/LinkButton/LinkButton';
 import { EmptyAndNoResultsState } from '@/components/ui/Rocket/EmptyAndNoResultsState/EmptyAndNoResultsState';
 import {
@@ -36,6 +37,9 @@ const Table = () => {
     canEditSchema,
     totalRecords,
   } = useTooljetDatabaseContext();
+  const { editLockReason } = useTjdbGitLock();
+  // Read the open table from the list, which a pull or push keeps fresh; the selection is a copy from when it opened.
+  const isSchemaLockedByGit = !!editLockReason(tables.find((table) => table.id === selectedTable.id));
   const selectedEnvironment = useTjdbStore((state) => state.selectedEnvironment);
   const developmentEnvironment = useTjdbStore((state) => state.environments.find((env) => env.priority === 1));
   const hasQueryFilters = useTjdbStore((state) => Object.keys(selectView(state).queryFilters).length > 0);
@@ -181,7 +185,7 @@ const Table = () => {
               rows={gridRows}
               isLoading={gridLoading}
               isRefetching={rowsRefetching}
-              canEditSchema={canEditSchema}
+              canEditSchema={canEditSchema && !isSchemaLockedByGit}
               canSelectRows={canEditTjdb}
               canEditCells={canEditTjdb}
               canAddRows={canEditTjdb && !hasNoRowsAtAll}

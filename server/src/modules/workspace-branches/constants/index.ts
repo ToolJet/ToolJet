@@ -24,4 +24,5 @@ export const GIT_SYNC_JOBS = {
   PULL_BRANCH: 'git-pull-branch',
   DELETE_BRANCH: 'git-delete-branch',
   PUSH_APP_DELETION: 'git-push-app-deletion',
+  PUSH_TJDB_DELETION: 'git-push-tjdb-deletion',
 } as const;

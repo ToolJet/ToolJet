@@ -9,7 +9,8 @@ import {
   type TjdbTable,
   type TooljetDatabaseContextValue,
 } from '@/TooljetDatabase/TooljetDatabaseContext';
-import { SCHEMA_ENV_TOOLTIP } from '@/TooljetDatabase/constants';
+import { GIT_LOCK_CREATE_REASON, GIT_LOCK_EDIT_REASON, SCHEMA_ENV_TOOLTIP } from '@/TooljetDatabase/constants';
+import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { DEFAULT_VIEW, useTjdbStore } from '@/TooljetDatabase/_stores/tjdbStore';
 import { useOpenTabs } from '../useOpenTabs';
 import { useTablesLimit } from '../useTablesLimit';
@@ -47,8 +48,11 @@ type Requests = {
   metadata: string[];
 };
 
-function serve({ tablesLimit = { current: 1, total: 10 } } = {}) {
-  const tables = [ORDERS, USERS, INVOICES];
+function serve({
+  tablesLimit = { current: 1, total: 10 },
+  list = [ORDERS, USERS, INVOICES],
+}: { tablesLimit?: { current: number; total: number }; list?: TjdbTable[] } = {}) {
+  const tables = [...list];
   const requests: Requests = { deleted: [], exported: [], metadata: [] };
   server.use(
     http.get('*/tooljet-db/organizations/:organizationId/tables', () => HttpResponse.json({ result: [...tables] })),
@@ -446,5 +450,69 @@ describe('TablesPanel | delete table', () => {
 
     await waitFor(() => expect(screen.queryByRole('button', { name: 'orders' })).not.toBeInTheDocument());
     await waitFor(() => expect(openTable()).toHaveTextContent('users'));
+  });
+});
+
+describe('TablesPanel | git sync lock', () => {
+  const SYNCED_USERS: TjdbTable = { ...USERS, is_synced: true };
+  const UNSYNCED_ORDERS: TjdbTable = { ...ORDERS, is_synced: false };
+  const initialBranchState = useWorkspaceBranchesStore.getState();
+
+  const lockWorkspace = (overrides: Record<string, unknown> = {}) =>
+    useWorkspaceBranchesStore.setState({
+      isGitSyncConfigured: true,
+      isGitSyncLicensed: true,
+      isMultiBranchingEnabled: true,
+      currentBranch: { id: 'main', name: 'main', is_default: true },
+      ...overrides,
+    } as never);
+
+  afterEach(() => useWorkspaceBranchesStore.setState(initialBranchState, true));
+
+  it('disables create table on the default branch in multi-branch mode and says why', async () => {
+    serve();
+    lockWorkspace();
+    render(<Harness />);
+    const create = await screen.findByRole('button', { name: 'Create new table' });
+
+    expect(create).toBeDisabled();
+    await userEvent.hover(create.parentElement as HTMLElement);
+    expect(await screen.findAllByText(GIT_LOCK_CREATE_REASON)).not.toHaveLength(0);
+  });
+
+  it('keeps create table enabled on a feature branch', async () => {
+    serve();
+    lockWorkspace({ currentBranch: { id: 'feat', name: 'feat', is_default: false } });
+    render(<Harness />);
+
+    expect(await screen.findByRole('button', { name: 'Create new table' })).toBeEnabled();
+  });
+
+  it('locks the schema actions of a synced table, explains why, and keeps its exports', async () => {
+    serve({ list: [UNSYNCED_ORDERS, SYNCED_USERS] });
+    lockWorkspace();
+    render(<Harness />);
+    await screen.findByRole('button', { name: 'users' });
+
+    const menu = await openMenuOf('users');
+
+    for (const name of ['Edit table', 'Add new column', 'Delete table']) {
+      expect(within(menu).getByRole('menuitem', { name })).toHaveAttribute('aria-disabled', 'true');
+    }
+    expect(within(menu).getByRole('menuitem', { name: 'Export schema' })).not.toHaveAttribute('aria-disabled');
+    await userEvent.hover(within(menu).getByRole('menuitem', { name: 'Edit table' }));
+    expect(await screen.findAllByText(GIT_LOCK_EDIT_REASON)).not.toHaveLength(0);
+  });
+
+  it('leaves the schema actions of an unsynced table enabled', async () => {
+    serve({ list: [UNSYNCED_ORDERS, SYNCED_USERS] });
+    lockWorkspace();
+    render(<Harness />);
+    await screen.findByRole('button', { name: 'orders' });
+
+    const menu = await openMenuOf('orders');
+
+    expect(within(menu).getByRole('menuitem', { name: 'Edit table' })).not.toHaveAttribute('aria-disabled');
+    expect(within(menu).getByRole('menuitem', { name: 'Delete table' })).not.toHaveAttribute('aria-disabled');
   });
 });

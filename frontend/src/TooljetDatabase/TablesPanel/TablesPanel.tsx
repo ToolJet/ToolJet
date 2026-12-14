@@ -13,6 +13,7 @@ import Tooltip from '@/components/ui/Rocket/Tooltip';
 import { authenticationService } from '@/_services/authentication.service';
 import posthogHelper from '@/modules/common/helpers/posthogHelper';
 import { SCHEMA_ENV_TOOLTIP } from '../constants';
+import { useTjdbGitLock } from './useTjdbGitLock';
 import CreateTableDrawer from '../Drawers/CreateTableDrawer';
 import { useTooljetDatabaseContext } from '../TooljetDatabaseContext';
 import { TableRow } from './TableRow';
@@ -42,7 +43,12 @@ export function TablesPanel({ onCollapse }: TablesPanelProps) {
   const visible = needle ? tables.filter((table) => table.table_name.toLowerCase().includes(needle)) : tables;
   // Only an environment block explains itself (it replaces the button's name as the tooltip); a missing permission is a
   // different reason.
-  const createTooltip = canEditTjdb && !canEditSchema ? SCHEMA_ENV_TOOLTIP : undefined;
+  const { createLockReason } = useTjdbGitLock();
+  const createTooltip = canEditTjdb
+    ? !canEditSchema
+      ? SCHEMA_ENV_TOOLTIP
+      : (createLockReason ?? undefined)
+    : undefined;
 
   const handleCreate = () => {
     // `currentUserValue` is a getter the service's inferred type does not list.
@@ -68,7 +74,7 @@ export function TablesPanel({ onCollapse }: TablesPanelProps) {
                 iconOnly
                 aria-label="Create new table"
                 data-cy="add-table-button"
-                disabled={!canEditSchema || tablesLimitReached}
+                disabled={!canEditSchema || !!createLockReason || tablesLimitReached}
                 onClick={handleCreate}
               >
                 <Plus />

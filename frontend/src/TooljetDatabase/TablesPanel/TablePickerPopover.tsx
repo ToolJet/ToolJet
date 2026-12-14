@@ -1,6 +1,7 @@
 import React, { useState, type ReactElement } from 'react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/Rocket/Popover/Popover';
 import { SCHEMA_ENV_TOOLTIP } from '../constants';
+import { useTjdbGitLock } from './useTjdbGitLock';
 import CreateTableDrawer from '../Drawers/CreateTableDrawer';
 import { useTooljetDatabaseContext, type TjdbTable } from '../TooljetDatabaseContext';
 import { TAB_STRIP_POPOVER_CLASS, TablePicker } from './TabStripPopovers';
@@ -15,6 +16,7 @@ export interface TablePickerPopoverProps {
 export function TablePickerPopover({ trigger }: TablePickerPopoverProps) {
   const { tables, selectedTable, openTable, canEditTjdb, canEditSchema, tablesLimitReached } =
     useTooljetDatabaseContext();
+  const { createLockReason } = useTjdbGitLock();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
 
@@ -30,8 +32,10 @@ export function TablePickerPopover({ trigger }: TablePickerPopoverProps) {
               openTable(table);
               setPickerOpen(false);
             }}
-            createDisabled={!canEditSchema || tablesLimitReached}
-            createTooltip={canEditTjdb && !canEditSchema ? SCHEMA_ENV_TOOLTIP : undefined}
+            createDisabled={!canEditSchema || !!createLockReason || tablesLimitReached}
+            createTooltip={
+              canEditTjdb ? (!canEditSchema ? SCHEMA_ENV_TOOLTIP : (createLockReason ?? undefined)) : undefined
+            }
             onCreate={() => {
               setPickerOpen(false);
               setCreateOpen(true);

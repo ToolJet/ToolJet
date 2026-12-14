@@ -238,3 +238,10 @@ export const isSqlModeDisabled = () => {
 
   return false;
 };
+
+// Git sync locks schema authoring the way it locks apps. The server answers the same rules with a 403.
+export const GIT_LOCK_CREATE_REASON =
+  'A table cannot be created on the default branch. Switch to a feature branch to make changes.';
+export const GIT_LOCK_EDIT_REASON =
+  'This table is synced with git on the default branch. Create a feature branch to make changes.';
+export const GIT_LOCK_LICENSE_REASON = 'Your plan has expired. Turn off git sync to continue.';

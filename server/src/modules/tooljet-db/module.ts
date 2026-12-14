@@ -16,6 +16,9 @@ import { FeatureAbilityFactory } from './ability';
 import { SubModule } from '@modules/app/sub-module';
 import { AppEnvironmentsModule } from '@modules/app-environments/module';
 import { InternalTableRepository } from './repository';
+import { GitSyncConfigsModule } from '@modules/git-sync-configs/module';
+import { GitSyncConfigsUtilService as BaseGitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
+import { TjdbSchemaCreateGuard, TjdbSchemaEditGuard } from './guards/tjdb-schema-edit.guard';
 
 export class TooljetDbModule extends SubModule {
   constructor(
@@ -62,6 +65,14 @@ export class TooljetDbModule extends SubModule {
       'services/tooljet-db-raw-sql-migration.service',
     ]);
 
+    // The schema guards inject the base class. EE modules provide the EE subclass under its own token, so
+    // alias the base token to whichever class this edition resolved.
+    const { GitSyncConfigsUtilService } = await this.getProviders(configs, 'git-sync-configs', ['util.service']);
+    const gitSyncConfigsUtilServiceAlias =
+      GitSyncConfigsUtilService === BaseGitSyncConfigsUtilService
+        ? []
+        : [{ provide: BaseGitSyncConfigsUtilService, useExisting: GitSyncConfigsUtilService }];
+
     return this.cacheModule(cacheKey, {
       module: TooljetDbModule,
       imports: [
@@ -74,6 +85,7 @@ export class TooljetDbModule extends SubModule {
           InternalTableMigrationApplication,
         ]),
         AppEnvironmentsModule.register(configs),
+        await GitSyncConfigsModule.register(configs),
       ],
       controllers: isMainImport ? [TooljetDbController] : [],
       providers: [
@@ -93,6 +105,9 @@ export class TooljetDbModule extends SubModule {
         TooljetDbPromoteService,
         TooljetDbRawSqlMigrationService,
         TableCountGuard,
+        TjdbSchemaCreateGuard,
+        TjdbSchemaEditGuard,
+        ...gitSyncConfigsUtilServiceAlias,
         FeatureAbilityFactory,
       ],
       exports: [

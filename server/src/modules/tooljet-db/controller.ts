@@ -59,6 +59,7 @@ import { MODULES } from '@modules/app/constants/modules';
 import { InitFeature } from '@modules/app/decorators/init-feature.decorator';
 import { FEATURE_KEY } from './constants';
 import { FeatureAbilityGuard } from './ability/guard';
+import { TjdbSchemaCreateGuard, TjdbSchemaEditGuard } from './guards/tjdb-schema-edit.guard';
 
 @Controller('tooljet-db')
 @UseFilters(TooljetDbExceptionFilter)
@@ -137,7 +138,7 @@ export class TooljetDbController {
 
   @InitFeature(FEATURE_KEY.CREATE_TABLE)
   @Post('/organizations/:organizationId/table')
-  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, TableCountGuard, FeatureAbilityGuard)
+  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, TableCountGuard, FeatureAbilityGuard, TjdbSchemaCreateGuard)
   async createTable(@Body() createTableDto: CreatePostgrestTableDto, @Param('organizationId') organizationId) {
     const result = await this.tableOperationsService.perform(organizationId, 'create_table', createTableDto, undefined);
     return decamelizeKeys({ result });
@@ -145,7 +146,7 @@ export class TooljetDbController {
 
   @InitFeature(FEATURE_KEY.RENAME_TABLE)
   @Patch('/organizations/:organizationId/table/:tableName')
-  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard)
+  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard, TjdbSchemaEditGuard)
   async editTable(@Body() editTableBody: EditTableDto, @Param('organizationId') organizationId) {
     const result = await this.tableOperationsService.perform(organizationId, 'edit_table', editTableBody, undefined);
     return decamelizeKeys({ result });
@@ -153,8 +154,9 @@ export class TooljetDbController {
 
   @InitFeature(FEATURE_KEY.DROP_TABLE)
   @Delete('/organizations/:organizationId/table/:tableName')
-  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard)
+  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard, TjdbSchemaEditGuard)
   async dropTable(
+    @User() user: UserEntity,
     @Param('organizationId') organizationId,
     @Param('tableName') tableName,
     @Query() query: MigrationNameQueryDto
@@ -165,12 +167,16 @@ export class TooljetDbController {
       { table_name: tableName, migration_name: query.migration_name },
       undefined
     );
+    await this.afterTableDropped(user, tableName);
     return decamelizeKeys({ result });
   }
 
+  // Edition seam: EE auto-commits the drop to git when git sync is on. CE does nothing.
+  protected async afterTableDropped(_user: UserEntity, _tableName: string): Promise<void> {}
+
   @InitFeature(FEATURE_KEY.ADD_COLUMN)
   @Post('/organizations/:organizationId/table/:tableName/column')
-  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard)
+  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard, TjdbSchemaEditGuard)
   async addColumn(
     @Param('organizationId') organizationId,
     @Param('tableName') tableName,
@@ -188,7 +194,7 @@ export class TooljetDbController {
 
   @InitFeature(FEATURE_KEY.DROP_COLUMN)
   @Delete('/organizations/:organizationId/table/:tableName/column/:columnName')
-  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard)
+  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard, TjdbSchemaEditGuard)
   async dropColumn(
     @Param('organizationId') organizationId,
     @Param('tableName') tableName,
@@ -225,7 +231,7 @@ export class TooljetDbController {
 
   @InitFeature(FEATURE_KEY.EDIT_COLUMN)
   @Patch('/organizations/:organizationId/table/:tableName/column')
-  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard)
+  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard, TjdbSchemaEditGuard)
   async editColumn(
     @Body() body: EditColumnRequestDto,
     @Param('organizationId') organizationId,
@@ -243,7 +249,7 @@ export class TooljetDbController {
 
   @InitFeature(FEATURE_KEY.ADD_FOREIGN_KEY)
   @Post('/organizations/:organizationId/table/:tableName/foreignkey')
-  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard)
+  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard, TjdbSchemaEditGuard)
   async createForeignKey(
     @Param('organizationId') organizationId,
     @Param('tableName') tableName,
@@ -261,7 +267,7 @@ export class TooljetDbController {
 
   @InitFeature(FEATURE_KEY.UPDATE_FOREIGN_KEY)
   @Put('/organizations/:organizationId/table/:tableName/foreignkey')
-  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard)
+  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard, TjdbSchemaEditGuard)
   async updateForeignKey(
     @Param('organizationId') organizationId,
     @Param('tableName') tableName,
@@ -279,7 +285,7 @@ export class TooljetDbController {
 
   @InitFeature(FEATURE_KEY.DELETE_FOREIGN_KEY)
   @Delete('/organizations/:organizationId/table/:tableName/foreignkey/:foreignKeyId')
-  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard)
+  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard, TjdbSchemaEditGuard)
   async deleteForeignKey(
     @Param('organizationId') organizationId,
     @Param('tableName') tableName,
@@ -372,7 +378,7 @@ export class TooljetDbController {
   // identity operation, not a display-name one.
   @InitFeature(FEATURE_KEY.ADD_RAW_SQL_MIGRATION)
   @Post('/organizations/:organizationId/table/:tableId/migrations/sql')
-  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard)
+  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard, TjdbSchemaEditGuard)
   async recordRawSqlMigration(
     @Param('organizationId') organizationId: string,
     @Param('tableId') tableId: string,
@@ -384,7 +390,7 @@ export class TooljetDbController {
 
   @InitFeature(FEATURE_KEY.REVERT_MIGRATION)
   @Post('/organizations/:organizationId/table/:tableId/migrations/:migrationId/revert')
-  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard)
+  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard, TjdbSchemaEditGuard)
   async revertMigration(
     @Param('organizationId') organizationId: string,
     @Param('tableId') tableId: string,

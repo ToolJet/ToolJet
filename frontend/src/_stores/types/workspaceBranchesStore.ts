@@ -76,6 +76,8 @@ export interface IWorkspaceBranchesStore {
   activeBranchId: string | null;
   isInitialized: boolean;
   isGitSyncConfigured: boolean;
+  // False only when git is configured and its licence lapsed; true until the status loads.
+  isGitSyncLicensed: boolean;
   isMultiBranchingEnabled: boolean;
   isActiveTableUnsynced: boolean;
   lastPullAt: number | null;

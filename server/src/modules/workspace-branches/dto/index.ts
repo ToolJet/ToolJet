@@ -59,6 +59,13 @@ export class WorkspacePushDto {
   @IsString({ each: true })
   deletionCoRelIds?: string[];
 
+  // Internal only (set by the table-deletion worker): limits a tooljetdb push to these tables'
+  // co_relation_ids, so a deletion commit never carries other tables' unpushed work.
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  tableCoRelIds?: string[];
+
   @IsOptional()
   @IsString()
   scope?: 'app' | 'module' | 'workflow' | 'datasource' | 'tooljetdb' | 'all';
