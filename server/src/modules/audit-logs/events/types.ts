@@ -1,6 +1,11 @@
 import { Request } from 'express';
 import { User } from '@entities/user.entity';
 import { Organization } from '@entities/organization.entity';
+import { OrganizationUser } from '@entities/organization_user.entity';
+import { App } from '@entities/app.entity';
+import { AppVersion } from '@entities/app_version.entity';
+import { Folder } from '@entities/folder.entity';
+import { DataSource } from '@entities/data_source.entity';
 import { UserPersonalAccessToken } from '@entities/user_personal_access_tokens.entity';
 import { AuditAction, AuditTargetType } from './catalog';
 
@@ -48,11 +53,21 @@ export type FieldSpec = Record<string, FieldKind>;
 
 export type IdSource = `params.${string}` | `response.${string}`;
 
+// One event per item of a bulk route. `items` lists the changed resources in the response; `before`
+// names the request array whose `id` fields identify them before the handler runs (not needed for creates).
+export interface AuditBulkSpec {
+  items: `response.${string}`;
+  before?: `body.${string}`;
+}
+
 export type AuditRouteSpec =
   | { skip: string }
   | {
       action: AuditAction;
       target: { type: AuditTargetType; id: IdSource };
+      // Adapter key when one target type is described by more than one adapter. Defaults to `target.type`.
+      subject?: string;
+      bulk?: AuditBulkSpec;
       // Defaults to true for every action except `*.created`.
       captureBefore?: boolean;
       // Where the after state comes from. Defaults to the handler's response. 'reload' reads the target
@@ -69,6 +84,13 @@ export type AuditableRequest = Request & {
   tj_auth?: AuditAuthKind;
   // Workspace named by the route's :workspaceIdentifier, resolved once by the auth guard.
   tj_workspace?: Organization | null;
+  // Resources named by the route's path, resolved once by the route's guard before the permission check.
+  tj_app?: App;
+  tj_app_version?: AppVersion;
+  tj_folder?: Folder;
+  tj_data_source?: DataSource;
+  tj_target_user?: User;
+  tj_organization_user?: OrganizationUser;
 };
 
 export type ActiveAuditRouteSpec = Exclude<AuditRouteSpec, { skip: string }>;

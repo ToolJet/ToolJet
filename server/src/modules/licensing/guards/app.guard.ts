@@ -37,7 +37,8 @@ export class AppCountGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest();
-    const organizationId = request?.user?.organizationId;
+    // A v2 route names its workspace in the path; the dashboard's is the session's.
+    const organizationId = request?.tj_workspace?.id ?? request?.user?.organizationId;
     return await dbTransactionWrap(async (manager: EntityManager) => {
       const appCount = await this.licenseTermsService.getLicenseTerms(LICENSE_FIELD.APP_COUNT, organizationId);
 

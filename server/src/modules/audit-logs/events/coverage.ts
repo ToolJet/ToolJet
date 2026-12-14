@@ -9,7 +9,8 @@ import { capturesBefore } from './request-utils';
 export function findAuditSpecProblems(
   features: Record<string, FeatureConfig>,
   auditedFeatureKeys: string[],
-  adapterTargetTypes: string[]
+  // Registered adapter keys (an adapter's `key`, else its target type).
+  adapterKeys: string[]
 ): string[] {
   const problems: string[] = [];
   for (const key of auditedFeatureKeys) {
@@ -31,8 +32,12 @@ export function findAuditSpecProblems(
     if (entry.target !== spec.target.type) {
       problems.push(`${key}: target "${spec.target.type}" does not match catalogue target "${entry.target}"`);
     }
-    if (!adapterTargetTypes.includes(spec.target.type)) {
-      problems.push(`${key}: no audit subject adapter for "${spec.target.type}"`);
+    const adapterKey = spec.subject ?? spec.target.type;
+    if (!adapterKeys.includes(adapterKey)) {
+      problems.push(`${key}: no audit subject adapter for "${adapterKey}"`);
+    }
+    if (spec.bulk && !spec.action.endsWith('.created') && !spec.bulk.before) {
+      problems.push(`${key}: a bulk change needs bulk.before to snapshot each item`);
     }
     if (spec.after === 'reload' && !capturesBefore(spec)) {
       problems.push(`${key}: after "reload" needs a before snapshot to know which target to read again`);

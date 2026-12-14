@@ -22,8 +22,8 @@ export class ResourceCountGuard implements CanActivate {
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest();
 
-    //App Type
-    const appType = request.body?.app?.[0]?.definition?.appV2?.type;
+    // The dashboard sends `app: [...]`; a v2 import sends one `definition`.
+    const appType = request.body?.app?.[0]?.definition?.appV2?.type ?? request.body?.definition?.appV2?.type;
 
     if (appType === APP_TYPES.WORKFLOW) {
       return this.checkWorkflowLimit(request);
@@ -35,14 +35,12 @@ export class ResourceCountGuard implements CanActivate {
   }
 
   private async checkWorkflowLimit(request: any): Promise<boolean> {
-    if (!request?.headers['tj-workspace-id']) {
+    const workspaceId = request?.tj_workspace?.id ?? request?.headers['tj-workspace-id'];
+    if (!workspaceId) {
       return false;
     }
 
-    const workflowsLimit = await this.licenseTermsService.getLicenseTerms(
-      LICENSE_FIELD.WORKFLOWS,
-      request?.headers['tj-workspace-id']
-    );
+    const workflowsLimit = await this.licenseTermsService.getLicenseTerms(LICENSE_FIELD.WORKFLOWS, workspaceId);
 
     if (!workflowsLimit?.workspace && !workflowsLimit?.instance) {
       throw new HttpException('Workflow is not enabled in the license, contact admin', 404);
@@ -52,7 +50,7 @@ export class ResourceCountGuard implements CanActivate {
     if (workflowsLimit?.workspace && workflowsLimit.workspace.total !== LICENSE_LIMIT.UNLIMITED) {
       const count = await this.appsRepository.count({
         where: {
-          organizationId: request?.headers['tj-workspace-id'] ?? '',
+          organizationId: workspaceId,
           type: APP_TYPES.WORKFLOW,
         },
       });
@@ -77,7 +75,7 @@ export class ResourceCountGuard implements CanActivate {
   }
 
   private async checkAppLimit(request: any): Promise<boolean> {
-    const organizationId = request?.user?.organizationId;
+    const organizationId = request?.tj_workspace?.id ?? request?.user?.organizationId;
 
     return await dbTransactionWrap(async (manager: EntityManager) => {
       const appCount = await this.licenseTermsService.getLicenseTerms(LICENSE_FIELD.APP_COUNT, organizationId);

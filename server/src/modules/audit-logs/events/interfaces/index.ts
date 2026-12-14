@@ -1,16 +1,28 @@
 import { ExecutionContext } from '@nestjs/common';
-import { ActiveAuditRouteSpec, AuditableRequest, AuditEventRecord, FieldSpec, Snapshot } from '../types';
-import { AuditTargetType } from '../catalog';
+import {
+  ActiveAuditRouteSpec,
+  AuditableRequest,
+  AuditEventRecord,
+  AuditTargetRef,
+  FieldSpec,
+  Snapshot,
+} from '../types';
+import { AuditAction, AuditTargetType } from '../catalog';
 
 export interface LoadedSubject {
   id: string;
   snapshot: Snapshot;
+  // The workspace the resource lives in; the event's workspace_id for anything that isn't a workspace.
+  workspaceId?: string | null;
+  parent?: AuditTargetRef['parent'];
 }
 
 /** Work captured before the handler, finished after it. */
 export interface PendingAudit {
   spec: ActiveAuditRouteSpec;
   before: LoadedSubject | null;
+  // Bulk routes: the before state of each item, by resolved id.
+  beforeItems?: Map<string, LoadedSubject>;
 }
 
 /** Community edition binds a no-op; Enterprise binds the real engine. */
@@ -31,14 +43,25 @@ export abstract class IAuditEngine {
 /** Knows how to load and describe one kind of audited resource. */
 export interface IAuditSubjectAdapter {
   readonly targetType: AuditTargetType;
+  // Registry key when several adapters share a target type; a spec picks it with `subject`.
+  readonly key?: string;
   readonly fields: FieldSpec;
   loadBefore(identifier: string, request: AuditableRequest): Promise<LoadedSubject | null>;
-  fromResponse(body: unknown): LoadedSubject | null;
+  fromResponse(body: unknown, request?: AuditableRequest): LoadedSubject | null;
   /** Current state by resolved id, for specs with `after: 'reload'`. */
-  loadCurrent(id: string): Promise<LoadedSubject | null>;
+  loadCurrent(id: string, request?: AuditableRequest): Promise<LoadedSubject | null>;
   displayName(snapshot: Snapshot): string;
   /** Target of a denied request, from what the request names (no DB read). */
-  describeRequest(request: AuditableRequest): { id: string | null; displayName: string };
+  describeRequest(
+    request: AuditableRequest
+  ): { id: string | null; displayName: string } & Pick<LoadedSubject, 'workspaceId' | 'parent'>;
+  /** Extra context for one event, e.g. the release a version replaced. */
+  metadata?(
+    action: AuditAction,
+    before: LoadedSubject | null,
+    after: LoadedSubject | null,
+    request: AuditableRequest
+  ): Record<string, unknown> | null;
 }
 
 export const AUDIT_SUBJECT_ADAPTERS = Symbol('AUDIT_SUBJECT_ADAPTERS');

@@ -13,14 +13,13 @@ export class WorkflowCountGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest();
+    // A v2 route names its workspace in the path; the dashboard sends it as a header.
+    const workspaceId = request?.tj_workspace?.id ?? request?.headers['tj-workspace-id'];
 
-    if (!request?.headers['tj-workspace-id']) {
+    if (!workspaceId) {
       return false;
     }
-    const workflowsLimit = await this.licenseTermsService.getLicenseTerms(
-      LICENSE_FIELD.WORKFLOWS,
-      request?.headers['tj-workspace-id']
-    );
+    const workflowsLimit = await this.licenseTermsService.getLicenseTerms(LICENSE_FIELD.WORKFLOWS, workspaceId);
     if (!workflowsLimit?.workspace && !workflowsLimit?.instance)
       throw new HttpException('Workflow is not enabled in the license, contact admin', 404);
 
@@ -30,7 +29,7 @@ export class WorkflowCountGuard implements CanActivate {
       workflowsLimit.workspace.total !== LICENSE_LIMIT.UNLIMITED &&
       (await this.appsRepository.count({
         where: {
-          organizationId: request?.headers['tj-workspace-id'] ?? '',
+          organizationId: workspaceId,
           type: APP_TYPES.WORKFLOW,
         },
       })) >= workflowsLimit.workspace.total
