@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { FolderInput, FolderOutput, Pin, Trash } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 import { usePinResources } from '@/_services/hooks/appsServiceHooks';
 import { useAppsStore } from '@/_stores/appsStore';
-import { getIdFromRowId, getItemNoun, MAX_BULK_PIN_COUNT } from '@/pages/AppsDashboard/items';
+import { getIdFromRowId, getItemNoun, getLoadedItems, MAX_BULK_PIN_COUNT } from '@/pages/AppsDashboard/items';
 import { Button } from '@/components/ui/Button/Button';
 import { Separator } from '@/components/ui/Rocket/Separator/Separator';
 import DropdownMenu from '@/components/ui/Rocket/DropdownMenu';
@@ -46,6 +47,8 @@ export default function SelectionBar({ kind, selectedRowIds, pageState, onClear,
   const { mutate: pinResources, isPending: isPinning } = usePinResources();
   // TODO: pending product confirmation on how bulk delete, move and remove behave on a locked branch; disabled for now.
   const { isBranchLocked } = useIsWorkspaceBranchLocked();
+  const queryClient = useQueryClient();
+  const canDelete = getLoadedItems(queryClient, selectedRowIds.map(getIdFromRowId)).some((item) => item.canDelete);
 
   const selectedRowCount = selectedRowIds.length;
   const noun = getItemNoun(kind, appType);
@@ -104,15 +107,17 @@ export default function SelectionBar({ kind, selectedRowIds, pageState, onClear,
         />
       )}
 
-      <Button
-        variant="dangerSecondary"
-        size="small"
-        disabled={isBranchLocked}
-        onClick={() => setIsDeleteDialogOpen(true)}
-      >
-        <Trash size={12} className="tw-text-icon-danger" />
-        Delete
-      </Button>
+      {canDelete && (
+        <Button
+          variant="dangerSecondary"
+          size="small"
+          disabled={isBranchLocked}
+          onClick={() => setIsDeleteDialogOpen(true)}
+        >
+          <Trash size={12} className="tw-text-icon-danger" />
+          Delete
+        </Button>
+      )}
 
       {folderAction && (
         <BulkFolderActionDialog

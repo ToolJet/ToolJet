@@ -25,6 +25,7 @@ export interface LoadedItemSummary {
   icon?: string;
   /** Name of the folder an app sits in; absent for stray apps, folders and items not loaded. */
   folderName?: string;
+  canDelete?: boolean;
 }
 
 // Rows for ids, from the `/v2/apps` pages already loaded (root, folder views, expanded folders).
@@ -41,8 +42,8 @@ export function getLoadedItems(queryClient: QueryClient, ids: string[]): LoadedI
   return ids.map((id) => {
     const item = itemsById.get(id);
     if (!item) return { id, name: id };
-    if (!isAppItem(item)) return { id, name: item.name };
-    return { id, name: item.name, icon: item.icon, folderName: item.folder?.name };
+    if (!isAppItem(item)) return { id, name: item.name, canDelete: item.actions.delete };
+    return { id, name: item.name, icon: item.icon, folderName: item.folder?.name, canDelete: item.actions.delete };
   });
 }
 
