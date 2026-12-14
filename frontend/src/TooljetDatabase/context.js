@@ -26,6 +26,7 @@ export const TooljetDatabaseContext = createContext({
   totalRecords: 0,
   rowsLoading: false,
   rowsRefetching: false,
+  rowsError: null,
   loadingState: false,
   selectRows: [],
   setSelectRows: () => {},

@@ -77,7 +77,12 @@ describe('Table | add row on an empty page', () => {
     act(() => useTjdbStore.setState({ environments: [], selectedEnvironment: null }));
   });
 
-  const ui = (rows: Record<string, unknown>[], totalRecords = rows.length, canEditTjdb = true) => (
+  const ui = (
+    rows: Record<string, unknown>[],
+    totalRecords = rows.length,
+    canEditTjdb = true,
+    rowsError: { message: string; retry: () => void } | null = null
+  ) => (
     <TooljetDatabaseContext.Provider
       value={
         {
@@ -95,6 +100,7 @@ describe('Table | add row on an empty page', () => {
           getConfigurationProperty: (_header: string, _property: string, fallback: unknown) => fallback,
           handleRefetchQuery: () => {},
           rowsLoading: false,
+          rowsError,
           canEditTjdb,
           canEditSchema: false,
         } as unknown as React.ContextType<typeof TooljetDatabaseContext>
@@ -153,5 +159,17 @@ describe('Table | add row on an empty page', () => {
     render(ui([{ id: 1, title: 'one' }], 1, false));
 
     expect(await screen.findByRole('button', { name: 'Add data' })).toBeDisabled();
+  });
+
+  it('shows why the rows could not be read, with a retry, instead of an empty table', async () => {
+    const retry = jest.fn();
+    render(ui([], 0, true, { message: 'ToolJet Database service (PostgREST) is unreachable (ECONNREFUSED).', retry }));
+
+    expect(await screen.findByText('Could not load this table')).toBeInTheDocument();
+    expect(screen.getByText(/unreachable \(ECONNREFUSED\)/)).toBeInTheDocument();
+    expect(screen.queryByText('No records yet')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(retry).toHaveBeenCalledTimes(1);
   });
 });

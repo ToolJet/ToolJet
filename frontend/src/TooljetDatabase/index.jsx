@@ -68,6 +68,7 @@ const TooljetDatabase = () => {
     total: totalRecords,
     isLoading: rowsLoading,
     isFetching: rowsFetching,
+    error: rowsError,
   } = useTableRows(selectedTable.id, {
     enabled: !isTableMissingFromEnvironment(tables, selectedTable.id, selectedEnvironment),
   });
@@ -107,6 +108,7 @@ const TooljetDatabase = () => {
     totalRecords,
     rowsLoading,
     rowsRefetching,
+    rowsError,
     handleRefetchQuery,
     loadingState,
     foreignKeys,

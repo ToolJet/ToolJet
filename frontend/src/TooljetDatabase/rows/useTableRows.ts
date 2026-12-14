@@ -66,7 +66,7 @@ export const useTableRows = (tableId: string | undefined, { enabled = true }: { 
     queryKey: [...ROWS_KEY, environmentId, tableId, query],
     queryFn: async () => {
       const { headers, data, error } = await tooljetDatabaseService.findOne(tableId, query, environmentId ?? undefined);
-      if (error) throw new Error(error?.message ?? 'Something went wrong');
+      if (error) throw new Error(error?.message || 'Something went wrong');
       return {
         rows: Array.isArray(data) ? data : [],
         total: Number(headers?.['content-range']?.split('/')[1] ?? 0),
@@ -90,6 +90,8 @@ export const useTableRows = (tableId: string | undefined, { enabled = true }: { 
     // True only while there is nothing to show yet; a refetch behind kept rows is isFetching.
     isLoading: result.isLoading,
     isFetching: result.isFetching,
+    // Set only when the read failed and there is no page to keep showing; the grid shows it in place of an empty table.
+    error: result.isError && !result.data ? { message: result.error.message, retry: () => result.refetch() } : null,
   };
 };
 

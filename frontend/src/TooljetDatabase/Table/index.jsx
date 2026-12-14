@@ -29,6 +29,7 @@ const Table = () => {
     setColumns,
     rowsLoading,
     rowsRefetching,
+    rowsError,
     setForeignKeys,
     configurations,
     setConfigurations,
@@ -141,8 +142,10 @@ const Table = () => {
 
   // Until this table's columns are read, the rows are not shown: they would sit under another table's columns.
   const metadataFailed = metadata.isError && !metadata.data;
+  // A failed read of the rows is not an empty table: it says why, and offers to read again.
+  const rowsFailed = !!rowsError && !metadataFailed;
   const gridLoading = rowsLoading || columnsFor !== metadataFor;
-  const isEmptyTable = gridRows.length === 0 && !gridLoading;
+  const isEmptyTable = gridRows.length === 0 && !gridLoading && !rowsFailed;
   // Only a table with no rows at all loses the add row. A filter with no match, or a page emptied by a delete while the
   // table has more, keeps it mounted: unmounting would drop an inline draft.
   const hasNoRowsAtAll = isEmptyTable && !hasQueryFilters && !totalRecords;
@@ -166,13 +169,18 @@ const Table = () => {
         style={{ height: 'calc(100vh - 144px - var(--tjdb-above-table, 0px))' }}
         data-cy="tjdb-table-area"
       >
-        {metadataFailed ? (
+        {metadataFailed || rowsFailed ? (
           <div className="tw-flex tw-flex-1 tw-items-center tw-justify-center">
+            {/* The design has no error state; its text-and-link layout is the no-results one. */}
             <EmptyAndNoResultsState
-              variant="empty"
+              variant="no-results"
               title="Could not load this table"
-              description="Its columns could not be read."
-              action={<LinkButton onClick={() => metadata.refetch()}>Try again</LinkButton>}
+              description={metadataFailed ? 'Its columns could not be read.' : rowsError.message}
+              action={
+                <LinkButton onClick={() => (metadataFailed ? metadata.refetch() : rowsError.retry())}>
+                  Try again
+                </LinkButton>
+              }
             />
           </div>
         ) : (

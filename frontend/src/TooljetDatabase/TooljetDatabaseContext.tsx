@@ -41,6 +41,8 @@ export type TooljetDatabaseContextValue = {
   rowsLoading: boolean;
   /** A refetch behind rows already on screen: the opposite of rowsLoading, never both. */
   rowsRefetching: boolean;
+  /** The rows read failed and there is no page to keep showing. */
+  rowsError: { message: string; retry: () => void } | null;
   /** The tables list is being read (first read or a refresh). */
   loadingState: boolean;
   selectRows: unknown[];
