@@ -44,6 +44,10 @@ For more details on clickhouse visit [Clickhouse Docs](https://clickhouse.com/do
 
 Use this to operation to enter **[ClickHouse SQL Statements](https://clickhouse.com/docs/en/sql-reference/statements/)**. These statements represent various kinds of action you can perform using SQL queries.
 
+:::info
+To pass dynamic values in a SQL query, see [Dynamic Values in SQL Queries](/docs/app-builder/connecting-with-data-sources/sql-query-values).
+:::
+
 #### Example SQL queries
 
 #### SELECT:

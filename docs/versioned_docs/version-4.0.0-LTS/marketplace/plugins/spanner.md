@@ -17,6 +17,10 @@ You will need the **Private key** and **Instance id** to connect with the Google
 
 ## Supported SQL Dialects 
 
+:::info
+To pass dynamic values in a SQL query, see [Dynamic Values in SQL Queries](/docs/app-builder/connecting-with-data-sources/sql-query-values).
+:::
+
 ### Google Standard SQL
 
 Use this to access Spanner’s native features and leverage its full scalability and consistency capabilities.

@@ -35,6 +35,10 @@ Please make sure the **Host/IP** of the database is accessible from your VPC if 
 SELECT * FROM SYSIBM.SYSTABLES
 ```
 
+:::info
+To pass dynamic values in a SQL query, see [Dynamic Values in SQL Queries](/docs/app-builder/connecting-with-data-sources/sql-query-values).
+:::
+
 ### Parameterized Queries
 
 ToolJet supports parameterized SQL queries for IBM DB2:

@@ -36,6 +36,10 @@ Refer [Amazon Athena documentation](https://docs.aws.amazon.com/athena/latest/ug
 
 <img style={{ marginBottom:'15px' }} className="screenshot-full img-full" src="/img/datasource-reference/athena/athena-query-v3.png" alt="Athena Query" />
 
+:::info
+To pass dynamic values in a SQL query, see [Dynamic Values in SQL Queries](/docs/app-builder/connecting-with-data-sources/sql-query-values).
+:::
+
 ### Pagination
 
 Use these optional fields below the query editor to page through large results:

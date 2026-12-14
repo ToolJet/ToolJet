@@ -95,6 +95,10 @@ WHERE department_id = 15
 ORDER BY last_name;
 ```
 
+:::info
+To pass dynamic values in a SQL query, see [Dynamic Values in SQL Queries](/docs/app-builder/connecting-with-data-sources/sql-query-values).
+:::
+
 #### Parameterized Queries
 
 Parameterized queries pass values to the database separately from the SQL text, which prevents SQL injection. To use them:
