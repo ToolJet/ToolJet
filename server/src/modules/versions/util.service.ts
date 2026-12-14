@@ -340,9 +340,11 @@ export class VersionUtilService implements IVersionUtilService {
     });
 
     // Like `createVersion`, the new DRAFT starts in the editable environment,
-    // whatever env the source was on. Falls back to the source's env so the
-    // column is never NULL on the inserted row.
-    const firstPriorityEnv = await this.appEnvironmentUtilService.get(parentApp.organizationId, null, true, manager);
+    // whatever env the source was on. With editing off it lands view-only in the
+    // first enabled env. Falls back to the source's env so the column is never NULL.
+    const firstPriorityEnv =
+      (await this.appEnvironmentUtilService.getEditableEnv(parentApp.organizationId, manager)) ??
+      (await this.appEnvironmentUtilService.getFirstEnabledEnv(parentApp.organizationId, manager));
 
     // Step 1: random UUID name for the new draft. Mirrors branch-version
     // naming (apps/util.service.ts) — drafts are internal records that the
