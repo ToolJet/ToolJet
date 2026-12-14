@@ -75,7 +75,7 @@ How to get a Private key?
 5. Click on the **Preview** button to preview the output or Click on the **Run** button to trigger the query.
 
 :::info
-To pass dynamic values in a SQL query, see [Dynamic Values in SQL Queries](/docs/app-builder/connecting-with-data-sources/sql-query-values).
+Learn how to [pass dynamic values in SQL queries](/docs/app-builder/connecting-with-data-sources/sql-query-values).
 :::
 
 ### SQL Parameter Syntax

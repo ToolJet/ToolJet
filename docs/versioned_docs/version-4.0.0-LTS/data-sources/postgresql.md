@@ -96,7 +96,7 @@ Once configured, ToolJet establishes a secure SSH connection. All PostgreSQL que
 <img style={{ marginBottom:'15px' }} className="screenshot-full img-full" src="/img/datasource-reference/postgresql/pgs-query-v3.png" alt="PG SQL querying"/>
 
 :::info
-To pass dynamic values in a SQL query, see [Dynamic Values in SQL Queries](/docs/app-builder/connecting-with-data-sources/sql-query-values).
+Learn how to [pass dynamic values in SQL queries](/docs/app-builder/connecting-with-data-sources/sql-query-values).
 :::
 
 ### Parameterized Queries

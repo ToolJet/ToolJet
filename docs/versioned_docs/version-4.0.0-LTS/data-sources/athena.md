@@ -37,7 +37,7 @@ Refer [Amazon Athena documentation](https://docs.aws.amazon.com/athena/latest/ug
 <img style={{ marginBottom:'15px' }} className="screenshot-full img-full" src="/img/datasource-reference/athena/athena-query-v3.png" alt="Athena Query" />
 
 :::info
-To pass dynamic values in a SQL query, see [Dynamic Values in SQL Queries](/docs/app-builder/connecting-with-data-sources/sql-query-values).
+Learn how to [pass dynamic values in SQL queries](/docs/app-builder/connecting-with-data-sources/sql-query-values).
 :::
 
 ### Pagination

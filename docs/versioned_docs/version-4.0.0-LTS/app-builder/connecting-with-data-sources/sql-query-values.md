@@ -7,36 +7,23 @@ A dynamic value is a JavaScript expression inside double curly braces, `{{ }}`. 
 
 ## Add Values to a Query
 
-How you write a dynamic value depends on the type of value you add.
-
-### Text
-
-When you add text, put it in single quotes. You don't need to escape quotes in the text, so a name such as `O'Brien` works as it is.
+Write a dynamic value in the same place, and with the same quotes, as a static value. Put text in single quotes, and write a number without quotes:
 
 ```sql
+-- Static values
+SELECT * FROM orders
+WHERE status = 'open'
+LIMIT 10
+
+-- Dynamic values
 SELECT * FROM orders
 WHERE status = '{{components.status.value}}'
-```
-
-When you search with `LIKE`, put the `%` wildcards inside the quotes:
-
-```sql
-SELECT * FROM orders
-WHERE customer_name LIKE '%{{components.search.value}}%'
-```
-
-### Numbers
-
-You can write a number without quotes:
-
-```sql
-SELECT * FROM orders
 LIMIT {{components.pageSize.value}}
 ```
 
-### Empty Values
+You don't need to escape quotes in text, so a name such as `O'Brien` works as it is.
 
-If a field can be empty and you want to save `NULL` in its place, return `null` from the dynamic value when the field is empty. Write it without quotes:
+To save `NULL` when a field is empty, return `null` from the dynamic value, and don't put quotes around it:
 
 ```sql
 INSERT INTO orders (amount)
@@ -45,11 +32,13 @@ VALUES ({{components.amount.value === "" ? null : components.amount.value}})
 
 ## Update Queries That Write SQL in Dynamic Values
 
-A dynamic value holds data, not SQL. If you use a dynamic value for a table name, a column name, a condition or other SQL, update your query as shown in this section.
+A dynamic value should hold only data, such as a name or a number. It shouldn't hold SQL, such as SQL keywords (`WHERE`, `ORDER BY` or `LIMIT`), table names, column names or conditions. If your query uses a dynamic value for any of these, update it as shown in this section.
 
 :::danger
-SQL that you write in a dynamic value is deprecated and will stop working soon. An `ORDER BY` column or an `IN` list in a dynamic value will return wrong results. Update your queries as shown below.
+To improve security, writing SQL in a dynamic value is deprecated and will stop working soon. After that, these queries either fail or return wrong results.
 :::
+
+The following examples show how to update each type of query. In each example, the **Before** query writes SQL in a dynamic value, and the **After** query is the same query updated so it keeps working.
 
 ### Escaped Quotes
 

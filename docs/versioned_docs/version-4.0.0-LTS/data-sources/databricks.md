@@ -80,7 +80,7 @@ ToolJet requests the `sql` and `offline_access` scopes.
 4. Click on the **Preview** button to preview the output or Click on the **Run** button to create and trigger the query.
 
 :::info
-To pass dynamic values in a SQL query, see [Dynamic Values in SQL Queries](/docs/app-builder/connecting-with-data-sources/sql-query-values).
+Learn how to [pass dynamic values in SQL queries](/docs/app-builder/connecting-with-data-sources/sql-query-values).
 :::
 
 ### SQL Parameters
