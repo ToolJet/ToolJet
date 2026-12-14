@@ -17,6 +17,7 @@ const initialState = {
   lastDatasourcePushAt: null,
   pullingModuleComponentId: null,
   remoteBranches: [],
+  remoteBranchFetchFailed: false,
   visibleCount: 10,
   hasMoreRemote: false,
   isDeletingBranch: false,
@@ -351,12 +352,16 @@ export const useWorkspaceBranchesStore = create(
             const branches = result?.branches || [];
             set({
               remoteBranches: branches,
+              remoteBranchFetchFailed: false,
               visibleCount: 10,
               hasMoreRemote: branches.length > 10,
             });
             return branches;
           } catch (error) {
-            console.error('Failed to fetch remote branches:', error);
+            if (config === get().orgGitConfig) {
+              set({ remoteBranches: [], remoteBranchFetchFailed: true, visibleCount: 10, hasMoreRemote: false });
+              console.error('Failed to fetch remote branches:', error);
+            }
             return [];
           }
         },
@@ -378,7 +383,7 @@ export const useWorkspaceBranchesStore = create(
         },
 
         resetRemoteBranches() {
-          set({ remoteBranches: [], visibleCount: 10, hasMoreRemote: false });
+          set({ remoteBranches: [], remoteBranchFetchFailed: false, visibleCount: 10, hasMoreRemote: false });
         },
 
         resetDeleteState() {

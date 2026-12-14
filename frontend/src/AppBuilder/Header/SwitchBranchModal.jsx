@@ -51,14 +51,21 @@ export function SwitchBranchModal({ show, onClose, appId, organizationId }) {
   }));
 
   const defaultBranchName = orgGit?.git_https?.github_branch || 'main';
-  const { workspaceActiveBranch, wsActions, wsRemoteBranches, wsVisibleCount, wsActiveBranchId } =
-    useWorkspaceBranchesStore((state) => ({
-      workspaceActiveBranch: state.currentBranch,
-      wsActions: state.actions,
-      wsRemoteBranches: state.remoteBranches,
-      wsVisibleCount: state.visibleCount,
-      wsActiveBranchId: state.activeBranchId,
-    }));
+  const {
+    workspaceActiveBranch,
+    wsActions,
+    wsRemoteBranches,
+    remoteBranchFetchFailed,
+    wsVisibleCount,
+    wsActiveBranchId,
+  } = useWorkspaceBranchesStore((state) => ({
+    workspaceActiveBranch: state.currentBranch,
+    wsActions: state.actions,
+    wsRemoteBranches: state.remoteBranches,
+    remoteBranchFetchFailed: state.remoteBranchFetchFailed,
+    wsVisibleCount: state.visibleCount,
+    wsActiveBranchId: state.activeBranchId,
+  }));
 
   // Determine current branch name:
   // For platform git sync: use workspace active branch name
@@ -69,15 +76,22 @@ export function SwitchBranchModal({ show, onClose, appId, organizationId }) {
       ? selectedVersion?.name
       : currentBranch?.name || defaultBranchName;
 
+  const loadWorkspaceBranches = useCallback(async () => {
+    setIsLoading(true);
+    wsActions.resetRemoteBranches();
+    try {
+      await Promise.all([wsActions.fetchBranches(), wsActions.fetchRemoteBranches()]);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [wsActions]);
+
   useEffect(() => {
     if (show && appId && organizationId) {
-      setIsLoading(true);
       if (branchingEnabled) {
-        wsActions.resetRemoteBranches();
-        Promise.all([wsActions.fetchBranches(), wsActions.fetchRemoteBranches().catch(() => {})]).finally(() =>
-          setIsLoading(false)
-        );
+        loadWorkspaceBranches();
       } else {
+        setIsLoading(true);
         // Per-app branching: fetch from remote git
         Promise.all([
           fetchBranches(appId, organizationId),
@@ -87,7 +101,7 @@ export function SwitchBranchModal({ show, onClose, appId, organizationId }) {
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [show, appId, organizationId, branchingEnabled]);
+  }, [show, appId, organizationId, branchingEnabled, loadWorkspaceBranches]);
 
   // Stable sort function — only recreated when active branch changes.
   const branchSorter = useCallback(
@@ -348,6 +362,13 @@ export function SwitchBranchModal({ show, onClose, appId, organizationId }) {
               <div className="loading-state">
                 <div className="spinner"></div>
                 <span>{switchingBranchName ? `Switching to ${switchingBranchName}...` : 'Loading branches...'}</span>
+              </div>
+            ) : branchingEnabled && remoteBranchFetchFailed ? (
+              <div className="empty-state" role="alert">
+                <p>Could not load branches from the Git repository.</p>
+                <button type="button" className="load-more-btn" onClick={loadWorkspaceBranches}>
+                  Retry
+                </button>
               </div>
             ) : displayBranches.length === 0 ? (
               <div className="empty-state">

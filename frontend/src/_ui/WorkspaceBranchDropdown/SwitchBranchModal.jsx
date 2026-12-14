@@ -24,15 +24,15 @@ export function WorkspaceSwitchBranchModal({ show, onClose, onBranchSwitch }) {
   // Branch named in the Copy error report.
   const [conflictBranchName, setConflictBranchName] = useState(null);
 
-  const { activeBranchId, orgGitConfig, currentBranch, remoteBranches, visibleCount } = useWorkspaceBranchesStore(
-    (state) => ({
+  const { activeBranchId, orgGitConfig, currentBranch, remoteBranches, remoteBranchFetchFailed, visibleCount } =
+    useWorkspaceBranchesStore((state) => ({
       activeBranchId: state.activeBranchId,
       orgGitConfig: state.orgGitConfig,
       currentBranch: state.currentBranch,
       remoteBranches: state.remoteBranches,
+      remoteBranchFetchFailed: state.remoteBranchFetchFailed,
       visibleCount: state.visibleCount,
-    })
-  );
+    }));
   const actions = useWorkspaceBranchesStore((state) => state.actions);
   const organizationId = authenticationService.currentSessionValue?.current_organization_id;
 
@@ -43,16 +43,19 @@ export function WorkspaceSwitchBranchModal({ show, onClose, onBranchSwitch }) {
   // the "Switch branch" toast switched for the user — this picker is stale
   useEffect(() => (show ? onJobSwitch(onClose) : undefined), [show, onClose]);
 
-  useEffect(() => {
-    if (show) {
-      actions.resetRemoteBranches();
-      setIsLoading(true);
-      Promise.all([actions.fetchBranches(), actions.fetchRemoteBranches().catch(() => {})]).finally(() =>
-        setIsLoading(false)
-      );
+  const loadBranches = useCallback(async () => {
+    setIsLoading(true);
+    actions.resetRemoteBranches();
+    try {
+      await Promise.all([actions.fetchBranches(), actions.fetchRemoteBranches()]);
+    } finally {
+      setIsLoading(false);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [show]);
+  }, [actions]);
+
+  useEffect(() => {
+    if (show) loadBranches();
+  }, [show, loadBranches]);
 
   const branchSorter = useCallback(
     (a, b) => {
@@ -258,6 +261,13 @@ export function WorkspaceSwitchBranchModal({ show, onClose, onBranchSwitch }) {
               <div className="loading-state">
                 <div className="spinner"></div>
                 <span>Loading branches...</span>
+              </div>
+            ) : remoteBranchFetchFailed ? (
+              <div className="empty-state" role="alert">
+                <p>Could not load branches from the Git repository.</p>
+                <button type="button" className="load-more-btn" onClick={loadBranches}>
+                  Retry
+                </button>
               </div>
             ) : displayBranches.length === 0 ? (
               <div className="empty-state">
