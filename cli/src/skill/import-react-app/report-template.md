@@ -41,7 +41,7 @@
 ## Decisions needed
 1. <Keep backend behind REST API queries (default) or move to database queries?>
 2. <Keep the app's look (default) or adopt the ToolJet theme?>
-3. <Per-user backend: every ToolJet user will act as one API user. Writes only some users may run: <queries>. Data each role may see: <tables/queries>. Rules that become browser-only: <rules>. Restrict in ToolJet, pass the user as a parameter, or drop them?>
+3. <Per-user backend: every ToolJet user will act as one API user. Writes only some users may run: <queries>. Data each role may see: <tables/queries>. Rules that become browser-only: <rules>. Restrict in ToolJet, keep the backend's own authorization (it verifies the caller), or drop them? A user ID passed as a parameter is not an option: it can't be trusted.>
 4. <Each blocker: downgrade / rewrite / drop?>
 
 Reply "approve" (with your decisions) to migrate into <target>.
