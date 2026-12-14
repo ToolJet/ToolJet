@@ -3,7 +3,7 @@ import { EntityManager } from 'typeorm';
 import { Organization } from '@entities/organization.entity';
 import { InviteNewUserDto } from '@modules/organization-users/dto/invite-new-user.dto';
 import { OrganizationUser } from '@entities/organization_user.entity';
-import { RoleUpdate, FetchUserResponse, UserFilterOptions, InvitedUserType } from '../types';
+import { RoleUpdate, FetchUserResponse, UserFilterOptions, InvitedUserType, DirectActivation } from '../types';
 
 export interface IOrganizationUsersUtilService {
   updateUserMetadata(manager: EntityManager, userId: string, organizationId: string, userMetadata: any): Promise<void>;
@@ -30,7 +30,8 @@ export interface IOrganizationUsersUtilService {
     userParams: Partial<User>,
     existingUser: User,
     defaultOrganizationId: string,
-    manager: EntityManager
+    manager: EntityManager,
+    activate?: boolean
   ): Promise<User>;
   sendWelcomeEmail(
     user: User,
@@ -55,7 +56,8 @@ export interface IOrganizationUsersUtilService {
   inviteNewUser(
     currentUser: User,
     inviteNewUserDto: InviteNewUserDto,
-    manager?: EntityManager
+    manager?: EntityManager,
+    activation?: DirectActivation
   ): Promise<OrganizationUser>;
   createGroupsList(groups: string): string[];
   convertUserRolesCasing(role: string): string;

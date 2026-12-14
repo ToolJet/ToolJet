@@ -8,7 +8,9 @@ import {
   WORKSPACE_USER_STATUS,
 } from '@modules/users/constants/lifecycle';
 import { Injectable } from '@nestjs/common';
-import { UserFilterOptions } from './types';
+import { UserFilterOptions, WorkspaceMemberQuery } from './types';
+import { GroupUsers } from '@entities/group_users.entity';
+import { GROUP_PERMISSIONS_TYPE } from '@modules/group-permissions/constants';
 import { Organization } from '@entities/organization.entity';
 import { User } from '@entities/user.entity';
 import { dbTransactionWrap } from '@helpers/database.helper';
@@ -176,6 +178,47 @@ export class OrganizationUsersRepository extends Repository<OrganizationUser> {
       .where('organizationUser.userId = :userId', { userId })
       .orderBy('organization.createdAt', 'DESC')
       .addOrderBy('organization.id', 'ASC')
+      .skip((page - 1) * perPage)
+      .take(perPage)
+      .getManyAndCount();
+    return { organizationUsers, totalCount };
+  }
+
+  async findWorkspaceMember(
+    userId: string,
+    organizationId: string,
+    manager?: EntityManager
+  ): Promise<OrganizationUser | null> {
+    return (manager ?? this.manager).findOne(OrganizationUser, { where: { userId, organizationId } });
+  }
+
+  async queryWorkspaceMembers(
+    { organizationId, search, status, role, page, perPage }: WorkspaceMemberQuery,
+    manager?: EntityManager
+  ): Promise<{ organizationUsers: OrganizationUser[]; totalCount: number }> {
+    const qb = (manager ?? this.manager)
+      .createQueryBuilder(OrganizationUser, 'organizationUser')
+      .innerJoinAndSelect('organizationUser.user', 'user')
+      .where('organizationUser.organizationId = :organizationId', { organizationId });
+    if (search) {
+      qb.andWhere('(user.firstName ILIKE :search OR user.lastName ILIKE :search OR user.email ILIKE :search)', {
+        search: `%${search}%`,
+      });
+    }
+    if (status) {
+      qb.andWhere('organizationUser.status = :status', { status });
+    }
+    if (role) {
+      qb.innerJoin(GroupUsers, 'roleGroupUser', 'roleGroupUser.userId = organizationUser.userId').innerJoin(
+        'roleGroupUser.group',
+        'roleGroup',
+        'roleGroup.organizationId = :organizationId AND roleGroup.type = :defaultGroupType AND roleGroup.name = :role',
+        { defaultGroupType: GROUP_PERMISSIONS_TYPE.DEFAULT, role }
+      );
+    }
+    const [organizationUsers, totalCount] = await qb
+      .orderBy('organizationUser.createdAt', 'DESC')
+      .addOrderBy('organizationUser.id', 'ASC')
       .skip((page - 1) * perPage)
       .take(perPage)
       .getManyAndCount();

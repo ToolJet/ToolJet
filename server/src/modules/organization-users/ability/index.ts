@@ -8,6 +8,13 @@ import { FEATURE_KEY } from '../constants';
 type Subjects = InferSubjects<typeof OrganizationUser> | 'all';
 export type FeatureAbility = Ability<[FEATURE_KEY, Subjects]>;
 
+const WORKSPACE_USER_READ_KEYS = [
+  FEATURE_KEY.VIEW_ALL_USERS,
+  FEATURE_KEY.LIST_WORKSPACE_USERS_V2,
+  FEATURE_KEY.GET_WORKSPACE_USER_V2,
+  FEATURE_KEY.LIST_WORKSPACE_USER_GROUPS_V2,
+];
+
 @Injectable()
 export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects> {
   // Specifies the type of resource this factory is concerned with
@@ -22,26 +29,32 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
     if (superAdmin) {
       // Super admins can perform all actions on organization users
       can(FEATURE_KEY.SUGGEST_USERS, OrganizationUser);
-      can(FEATURE_KEY.USER_INVITE, OrganizationUser);
-      can(FEATURE_KEY.USER_BULK_UPLOAD, OrganizationUser);
-      can(FEATURE_KEY.USER_ARCHIVE, OrganizationUser);
+      can([FEATURE_KEY.USER_INVITE, FEATURE_KEY.CREATE_WORKSPACE_USER_V2], OrganizationUser);
+      can([FEATURE_KEY.USER_BULK_UPLOAD, FEATURE_KEY.BULK_CREATE_WORKSPACE_USERS_V2], OrganizationUser);
+      can([FEATURE_KEY.USER_ARCHIVE, FEATURE_KEY.ARCHIVE_WORKSPACE_USER_V2], OrganizationUser);
       can([FEATURE_KEY.USER_ARCHIVE_ALL, FEATURE_KEY.ARCHIVE_USER_V2], OrganizationUser);
       can([FEATURE_KEY.USER_UNARCHIVE_ALL, FEATURE_KEY.UNARCHIVE_USER_V2], OrganizationUser);
       can(FEATURE_KEY.UPDATE_USER_V2, OrganizationUser);
-      can(FEATURE_KEY.USER_UPDATE, OrganizationUser);
-      can(FEATURE_KEY.USER_UNARCHIVE, OrganizationUser);
-      can(FEATURE_KEY.VIEW_ALL_USERS, OrganizationUser);
+      can(
+        [FEATURE_KEY.USER_UPDATE, FEATURE_KEY.UPDATE_WORKSPACE_USER_V2, FEATURE_KEY.BULK_UPDATE_WORKSPACE_USERS_V2],
+        OrganizationUser
+      );
+      can([FEATURE_KEY.USER_UNARCHIVE, FEATURE_KEY.UNARCHIVE_WORKSPACE_USER_V2], OrganizationUser);
+      can(WORKSPACE_USER_READ_KEYS, OrganizationUser);
     }
 
     if (isAdmin) {
       // Admins can perform these actions on users within their organization
       can(FEATURE_KEY.SUGGEST_USERS, OrganizationUser);
-      can(FEATURE_KEY.USER_INVITE, OrganizationUser);
-      can(FEATURE_KEY.USER_BULK_UPLOAD, OrganizationUser);
-      can(FEATURE_KEY.USER_ARCHIVE, OrganizationUser);
-      can(FEATURE_KEY.USER_UPDATE, OrganizationUser);
-      can(FEATURE_KEY.USER_UNARCHIVE, OrganizationUser);
-      can(FEATURE_KEY.VIEW_ALL_USERS, OrganizationUser);
+      can([FEATURE_KEY.USER_INVITE, FEATURE_KEY.CREATE_WORKSPACE_USER_V2], OrganizationUser);
+      can([FEATURE_KEY.USER_BULK_UPLOAD, FEATURE_KEY.BULK_CREATE_WORKSPACE_USERS_V2], OrganizationUser);
+      can([FEATURE_KEY.USER_ARCHIVE, FEATURE_KEY.ARCHIVE_WORKSPACE_USER_V2], OrganizationUser);
+      can(
+        [FEATURE_KEY.USER_UPDATE, FEATURE_KEY.UPDATE_WORKSPACE_USER_V2, FEATURE_KEY.BULK_UPDATE_WORKSPACE_USERS_V2],
+        OrganizationUser
+      );
+      can([FEATURE_KEY.USER_UNARCHIVE, FEATURE_KEY.UNARCHIVE_WORKSPACE_USER_V2], OrganizationUser);
+      can(WORKSPACE_USER_READ_KEYS, OrganizationUser);
     }
 
     // Regular users can only view other users in the same organization

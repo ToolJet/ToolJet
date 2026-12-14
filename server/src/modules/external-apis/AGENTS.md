@@ -9,9 +9,10 @@ authenticated by a static bearer token rather than a user session.
 - **v1** vs **v2** — v1 (`ExternalApisController`, `...AppsController`, `...GroupsController`,
   `...ModulesController`) is the original surface: git-sync, workspace-scoped user/group
   management, curated app import/export. v2 (`*ControllerV2`) is a newer, cleaner-contract surface
-  under `/api/v2/ext/...`. Here: Workspace Users (`/workspaces/:id/users`, nested — see below) and
-  the two app-access reads. Workspaces v2 (`/workspaces`) and Users v2 (`/users`) live in their domain
-  modules, see "Where v2 routes live". Mounted side by side with v1.
+  under `/api/v2/ext/...`. Here: only the two app-access reads (`GET /workspaces/:w/users/:u/apps`,
+  `GET /workspaces/:w/apps/:a/users`, `controllers/app-access.controller.v2.ts`). Workspaces v2,
+  Users v2 and Workspace Users v2 live in their domain modules, see "Where v2 routes live". Mounted
+  side by side with v1.
 - **Identifier resolution** — `:userIdentifier` accepts an id, then falls back to email
   (`UserRepository.findByIdentifier`); `:workspaceIdentifier` accepts an id, then slug, then name
   (`OrganizationRepository.findByIdentifier`) — no status filter, so an archived workspace still resolves.
@@ -33,6 +34,8 @@ authenticated by a static bearer token rather than a user session.
 | `controllers/*.v2.ts` (CE) | Stub controllers, no HTTP decorators — CE never registers these routes |
 | `ee/external-apis/controllers/*.v2.ts`, `service.ts`, `util.service.ts` | Real v2 implementation |
 | `ee/external-apis/guards/external-api-auth.guard.ts` | PAT or shared secret; sets `tj_auth`, `tj_workspace`. Injects only `ConfigService` + `OrganizationRepository`, so any module can use it |
+| `ee/external-apis/guards/external-api-workspace.guard.ts` | Routes under `/workspaces/:workspaceIdentifier`: 404 for a missing, archived or (non-super-admin PAT) foreign workspace; a super-admin PAT acts in the path workspace |
+| `helpers/acting-user.ts` | The user a v2 write runs as: the PAT owner, or the workspace admin for the shared secret |
 | `helpers/pagination-headers.ts` | `X-Total-Count` and `Link` headers for v2 lists |
 
 ## Edition split
@@ -42,7 +45,7 @@ CE only defines v2 interfaces/DTOs/stub controllers — no route decorators, so 
 `ExternalApiSecurityGuard` + `InitFeature`. Gating is two-layered: `FeatureAbilityGuard`
 (license on the plan — CE 404s, starter 451s) then `ExternalApiSecurityGuard` (bearer token).
 
-**PAT-enabled v2 routes** (Workspaces and Users today) use class-level `ExternalApiAuthGuard`, which accepts a
+**PAT-enabled v2 routes** (Workspaces, Users and Workspace Users) use class-level `ExternalApiAuthGuard`, which accepts a
 workspace PAT (`Bearer tj_pat_…`) or the shared secret (`Basic …`) and runs before the permission
 guard. Shared-secret callers get only the instance-licence check (`AbilityGuard`, `tj_auth === 'api_key'`);
 PAT callers go through the domain module's CASL rules. These routes write audit events (`audit-logs/AGENTS.md`).
@@ -65,6 +68,9 @@ reference: create in `setup-organization`, the rest in `organizations`.
   services also set legacy audit locals for the dashboard.
 - **One controller class has one URL prefix and one module id.** A resource whose dashboard routes
   span modules gets one v2 controller per module; Users v2 spans `USER` and `ORGANIZATION_USER`.
+- **Workspace-nested routes** (`/workspaces/:workspaceIdentifier/...`) put `ExternalApiWorkspaceGuard`
+  right after the auth guard, and write through `actingUser(...)` so dashboard functions get an actor
+  whose `organizationId` is the path workspace.
 - **Per-resource rules** (apps, modules, folders, groups, versions, data sources) read `tj_app` /
   `tj_resource_id`. Resolve the path identifier before the permission guard, as
   `ExternalApiAuthGuard` does with `tj_workspace`, or non-admins are always denied.
@@ -72,7 +78,7 @@ reference: create in `setup-organization`, the rest in `organizations`.
 | v2 resource | Domain module | Dashboard keys it shares rules with |
 |---|---|---|
 | Workspaces | `ORGANIZATIONS` | `CREATE`, `UPDATE`, `GET`, `WORKSPACE_ARCHIVE`/`UNARCHIVE`, `SET_DEFAULT` |
-| Workspace Users | `ORGANIZATION_USER` | `USER_INVITE`, `USER_BULK_UPLOAD`, `USER_UPDATE`, `USER_ARCHIVE`/`UNARCHIVE`, `VIEW_ALL_USERS` |
+| Workspace Users, **built** | `ORGANIZATION_USER` (`workspace-users.controller.v2.ts`) | `USER_INVITE`, `USER_BULK_UPLOAD`, `USER_UPDATE`, `USER_ARCHIVE`/`UNARCHIVE`, `VIEW_ALL_USERS` |
 | Users (instance), **built** | `USER` (reads) + `ORGANIZATION_USER` (PATCH, archive, unarchive) | `GET_ALL_USERS`, `USER_ARCHIVE_ALL`/`USER_UNARCHIVE_ALL` |
 | Apps | `APP` | `CREATE`, `UPDATE`, `DELETE`, `GET_ONE`, `GET`; release → `RELEASE` |
 | App import / export | `IMPORT_EXPORT_RESOURCES` | `APP_RESOURCE_IMPORT`, `APP_RESOURCE_EXPORT` |
@@ -85,37 +91,17 @@ reference: create in `setup-organization`, the rest in `organizations`.
 
 ## Invariants & gotchas
 
-- Users v2 rules (status values, 409s, unarchive keeping memberships archived) live in
-  `organization-users/AGENTS.md`; its routes return 200 with an empty body for archive/unarchive.
-- **Workspace Users v2 create is direct-active**: `CreateWorkspaceUserV2Dto` requires a `password`,
-  membership is `active` immediately, no invite flow. If the email already belongs to a platform
-  `User`, that row is reused and `password` is ignored — but a **platform-archived** user cannot
-  be reused this way (`#createWorkspaceUserEntryV2` rejects it, mirroring
-  `replaceUserWorkspaceRelations`'s "unarchive the user from the Instance" guard); re-granting
-  workspace access to an archived account must go through Users v2 unarchive first.
-- **Bulk create/update** (`POST`/`PATCH .../users/bulk`) accept JSON or CSV on the same route
-  (`@Body() body: any` — the global `ValidationPipe` would otherwise reject an empty CSV body);
-  CSV columns must be exactly `name,email,password,role`. Both converge on
-  `#createWorkspaceUserEntryV2`/`#updateWorkspaceUserEntryV2`, sequential (not parallel), each
-  entry pre-checked before writing since a mid-batch constraint violation would abort the shared
-  transaction. Both return **207** with a `created`/`updated` + `errors` breakdown; a non-domain
-  error is logged server-side and replaced with a generic message, never forwarded raw.
-- **License limits** (seat/workspace count, 451) are checked post-mutation, same transaction, at
-  every Workspace Users v2 write site (Users v2 gets them from the dashboard functions it calls).
-  Bulk create/update alone must **compensate** (revert
-  exactly what the failing entry wrote) before reporting a per-entry `LICENSE_LIMIT_REACHED`
-  error, since elsewhere the 451 just propagates and the outer transaction rolls back. Bulk
-  create short-circuits the rest of the batch on a limit hit; bulk update does not (only
-  role-changing entries hit the check).
+- Users v2 and Workspace Users v2 rules (status values, 409s, create, bulk, unarchive) live in
+  `organization-users/AGENTS.md`; archive/unarchive return 200 with an empty body.
 - **Guard metadata is inherited.** Never put class-level `@UseGuards` on a CE stub controller
   whose EE subclass needs its own guard order: `@UseGuards` appends to the parent's list, so the
   stub's guards run first.
-- **Workspace Users v2 group listing is custom groups only** — excludes the default role groups
-  (admin/builder/end-user), surfaced instead via the `role` field on the Workspace User itself.
+- App-access reads still use `ExternalApiSecurityGuard` (shared secret only) and `#resolveWorkspace`
+  (active workspaces by id or slug); they are not audited.
 
 ## Related modules
 
 - `organizations`, `setup-organization` — own the Workspaces v2 routes, rules and service methods.
 - `audit-logs` — the `denied` hook and the `audit_events` table.
 - `personal-access-tokens` — `authenticatePatRequest` is shared with `PatAuthGuard`.
-- `users`, `organization-users` — own the Users v2 routes, rules and service methods.
+- `users`, `organization-users` — own the Users v2 and Workspace Users v2 routes, rules and service methods.

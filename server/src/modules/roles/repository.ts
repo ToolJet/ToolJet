@@ -80,6 +80,22 @@ export class RolesRepository extends Repository<GroupPermissions> {
     }, manager || this.manager);
   }
 
+  async getUserRoles(userIds: string[], organizationId: string, manager?: EntityManager): Promise<Map<string, string>> {
+    if (!userIds.length) return new Map();
+    const groups = await (manager ?? this.manager).find(GroupPermissions, {
+      where: { type: GROUP_PERMISSIONS_TYPE.DEFAULT, organizationId, groupUsers: { userId: In(userIds) } },
+      relations: { groupUsers: true },
+    });
+    const wanted = new Set(userIds);
+    const rolesByUser = new Map<string, GroupPermissions[]>();
+    for (const group of groups) {
+      for (const { userId } of group.groupUsers) {
+        if (wanted.has(userId)) rolesByUser.set(userId, [...(rolesByUser.get(userId) ?? []), group]);
+      }
+    }
+    return new Map([...rolesByUser].map(([userId, roles]) => [userId, highestRole(roles)?.name]));
+  }
+
   getAdminRoleOfOrganization(organizationId: string, manager?: EntityManager): Promise<GroupPermissions> {
     return dbTransactionWrap(async (manager: EntityManager) => {
       return manager.findOne(GroupPermissions, {

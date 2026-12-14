@@ -2,7 +2,8 @@
 
 Owns **workspace memberships** (code entity `OrganizationUser`): invite, bulk upload, role and name
 changes, archive and unarchive, per workspace and across all of a user's workspaces. It also hosts
-the writes of External API v2 Users (`PATCH /users/:id`, `.../archive`, `.../unarchive`).
+the writes of External API v2 Users (`PATCH /users/:id`, `.../archive`, `.../unarchive`) and all of
+External API v2 Workspace Users (`/workspaces/:workspaceIdentifier/users...`).
 EE bulk upload: `server/ee/organization-users/AGENTS.md`.
 
 ## Key files
@@ -11,34 +12,69 @@ EE bulk upload: `server/ee/organization-users/AGENTS.md`.
 |---|---|
 | `controller.ts` | Dashboard routes under `/api/organization-users` |
 | `users.controller.v2.ts` | External API v2 Users writes (CE stub, EE routes) |
-| `service.ts` | Shared writes (`archiveFromAll`, `unarchiveUser`, `archive`, `unarchive`, `updateOrgUser`) and the `*UserV2` methods |
-| `util.service.ts` | `updateUserDetails` (name), `updateUserStatus`, invite helpers |
-| `repository.ts` | `queryUserWorkspaces` (Users v2 workspaces list) and dashboard queries |
+| `workspace-users.controller.v2.ts` | External API v2 Workspace Users (CE stub, EE routes) |
+| `service.ts` | Shared writes (`archiveFromAll`, `unarchiveUser`, `archive`, `unarchive`, `updateOrgUser`, `inviteNewUser`) and the `*V2` methods |
+| `util.service.ts` | `inviteNewUser`, `handleGroupsAndRoleChanges`, `updateUserDetails`, `updateUserStatus`, v2 response loading |
+| `repository.ts` | `queryUserWorkspaces`, `queryWorkspaceMembers`, `findWorkspaceMember` and dashboard queries |
+| `dto/v2.ts` | Workspace Users v2 request/response DTOs and mappers |
 | `constants/feature.ts`, `ability/index.ts` | Dashboard and v2 feature config and CASL rules, side by side |
+| `constants/audit-actions.ts` | `workspace_user.created`, `.updated`, `.archived`, `.unarchived` |
 
 ## Edition split
 
-- EE (`ee/organization-users/`) overrides `archive` and `onArchiveFromAll` (revokes group-admin roles)
-  and registers the v2 routes. v2 service methods live in the CE base class.
+- EE (`ee/organization-users/`) overrides `archive`, `onArchiveFromAll` (revokes group-admin roles) and
+  `inviteNewUser` (password-domain check), and registers the v2 routes. v2 service methods live in the CE base class.
+- `ee/organization-users/guards/external-api-workspace-user.guard.ts` resolves `:userIdentifier` into
+  `tj_target_user` and `tj_organization_user` (404 when not a member of `tj_workspace`). It is route-level,
+  so it runs after the permission guard and a caller who isn't allowed can't probe which emails exist.
 
 ## Invariants & gotchas
 
 - **One write path per change.** Users v2 archive calls `archiveFromAll`, unarchive calls
   `unarchiveUser`, a name calls `updateUserDetails`, a password calls `UsersService.updatePassword`.
-  Each takes an optional actor and `manager`; v2 runs the whole PATCH in one transaction.
+  Workspace Users v2 create calls `inviteNewUser`, PATCH calls `updateOrgUser`, archive calls `archive`,
+  unarchive calls `unarchive`. Each takes an optional actor and `manager`; every v2 write is one transaction.
+- The actor comes from `actingUser(...)` (PAT owner, or the workspace admin for the shared secret); its
+  `organizationId` is the path workspace, which is how the dashboard functions pick the workspace.
 - `archiveFromAll` refuses a self-archive (406). v2 answers 409 (`asV2Conflict`), and 409 when the
   user is already archived (archive) or not archived (unarchive).
 - **Unarchive restores the user only**: memberships stay archived and are restored one workspace at
   a time, as on the dashboard. A user archived while invited comes back `invited`.
 - Legacy audit locals are set only when an actor is passed; v2 features set `skipAuditLogs` and are
-  audited through `audit_events` (`user.*`, `after: 'reload'`).
+  audited through `audit_events` (`user.*`, `workspace_user.*`).
 - Users v2 PATCH: `status` takes `active` or `archived` only (400 otherwise); `active` unarchives an
   archived user and is a no-op otherwise; email and id are immutable; a PATCH that changes nothing is
   a 200 with no event. Archive and unarchive return 200 with an empty body.
 - Users v2 writes are super-admin only and share `USER_ARCHIVE_ALL` / `USER_UNARCHIVE_ALL`.
 
+### Workspace Users v2
+
+- CASL shares the dashboard keys: `USER_INVITE`, `USER_BULK_UPLOAD`, `USER_UPDATE` (single and bulk PATCH),
+  `USER_ARCHIVE`, `USER_UNARCHIVE`, `VIEW_ALL_USERS` (list, get, groups). Admins and super admins only.
+- **Create is direct-active.** `password` is required; `inviteNewUser` runs with `{ password, activate: true }`:
+  the user and membership are active, no invitation token, no welcome email. An email that already belongs to
+  an active user reuses that account and ignores `password`. Already a member → 409; archived instance user →
+  422 (unarchive through Users v2 first). Both are dashboard 400s remapped in `asV2CreateError`.
+- **Bulk create** (`POST /users/bulk`): JSON `{ users: [...] }` or a multipart CSV in `file`
+  (`name,email,password,role,userDetails.<key>`). Each entry is validated and created in its own transaction,
+  so the batch is not atomic; 207 `{ created, errors }`. A licence limit (451) stops the batch and answers 451;
+  entries created before it stay. Non-HTTP errors are logged and reported as a generic message.
+- **PATCH** takes `role` and/or `userDetails` (400 when neither). An unchanged role is not re-applied (it would
+  re-run `editDefaultGroupUserRole`'s side effects). `userDetails` replaces the whole metadata object. Custom
+  groups are untouched: `handleGroupsAndRoleChanges` only replaces them when `addGroups` is given (the dashboard
+  drawer always sends it). Bulk PATCH: 207 `{ updated, errors }`, one transaction per entry, `id` = user id or email.
+- **Archive** keeps the dashboard's last-active-admin rule (400). 409 when already archived.
+- **Unarchive** sets the membership `active` with no invitation or email (`unarchive(..., { activate: true })`;
+  the dashboard sets `invited` and emails). 409 when the membership isn't archived. Archive and unarchive return
+  200 with an empty body.
+- Responses carry the user id as `id`, the role from the default group, and the **membership** status.
+  The groups list is custom groups only.
+- Audit: subject adapter `workspace_user` (target type `user`, `userDetails` sensitive). Bulk routes write one
+  event per item (`bulk: { items: 'response.created' }`, `bulk: { items: 'response.updated', before: 'body.users' }`).
+
 ## Related modules
 
 - `users` — identifier lookup, the v2 user guard, Users v2 DTOs and reads, `updatePassword`.
-- `external-apis` — `ExternalApiAuthGuard`, the v2 placement rule.
-- `audit-logs` — `UserAuditAdapter`.
+- `external-apis` — `ExternalApiAuthGuard`, `ExternalApiWorkspaceGuard`, `actingUser`, the v2 placement rule.
+- `roles` — `editDefaultGroupUserRole` (role changes), `getUserRoles` (v2 list).
+- `audit-logs` — `UserAuditAdapter`, `WorkspaceUserAuditAdapter`.

@@ -24,12 +24,14 @@ export class OrganizationUsersModule extends SubModule {
     const {
       OrganizationUsersController,
       OrganizationUsersUsersControllerV2,
+      OrganizationUsersWorkspaceUsersControllerV2,
       OrganizationUsersService,
       OrganizationUsersUtilService,
       UserDetailsService,
     } = await this.getProviders(configs, 'organization-users', [
       'controller',
       'users.controller.v2',
+      'workspace-users.controller.v2',
       'service',
       'util.service',
       'services/user-details.service',
@@ -45,7 +47,9 @@ export class OrganizationUsersModule extends SubModule {
         await SetupOrganizationsModule.register(configs),
         await UsersModule.register(configs),
       ],
-      controllers: isMainImport ? [OrganizationUsersController, OrganizationUsersUsersControllerV2] : [],
+      controllers: isMainImport
+        ? [OrganizationUsersController, OrganizationUsersUsersControllerV2, OrganizationUsersWorkspaceUsersControllerV2]
+        : [],
       providers: [
         OrganizationUsersService,
         OrganizationUsersUtilService,

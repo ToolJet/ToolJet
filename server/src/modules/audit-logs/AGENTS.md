@@ -14,7 +14,8 @@ Records who did what to which resource. Two systems live here while routes migra
 - **Audit event**: one immutable record: `action` (`<resource>.<verb>`), `outcome` (`success` | `denied`), `actor`, `target`, `workspace_id`, `changes`, `request_id`.
 - **Actor**: who called. `pat` (token owner plus token), `user` (session), or `api_key` (External API shared secret, no user).
 - **Route spec**: `FeatureConfig.audit` on a feature: `{ action, target: { type, id } }` or `{ skip: reason }`.
-- **Subject adapter**: one class per `target.type` that loads a before snapshot and reads the after state from the response, or reloads it by id (`after: 'reload'`) for routes that answer with an empty body.
+- **Subject adapter**: one class per subject that loads a before snapshot and reads the after state from the response, or reloads it by id (`after: 'reload'`) for routes that answer with an empty body. Registered under its `key`, else its `targetType`; a spec picks it with `subject` (Workspace Users v2 uses `subject: 'workspace_user'` with target type `user`).
+- **Bulk spec**: `bulk: { items: 'response.x', before?: 'body.x' }` writes one event per response item (`bulk: true`), matched to the before snapshot of the request item with the same `id`. Creates need no `before`. Workspace Users v2 bulk create and bulk PATCH use it.
 
 ## Key files
 
@@ -28,7 +29,7 @@ Records who did what to which resource. Two systems live here while routes migra
 | `events/request-utils.ts` | Reads the route spec, builds the actor |
 | `events/coverage.ts` | `findAuditSpecProblems`, used by the unit test that guards Workspaces v2 coverage |
 | `ee/audit-logs/events/engine.service.ts` | Real engine, adapters list, DB sink binding |
-| `ee/audit-logs/events/adapters/*.adapter.ts` | One per target type: `workspace`, `user` (password as a fingerprint of the stored hash, `sensitive`) |
+| `ee/audit-logs/events/adapters/*.adapter.ts` | One per subject: `workspace`, `user` (password as a fingerprint of the stored hash, `sensitive`), `workspace_user` (target type `user`: a membership in `tj_workspace`; `userDetails` as a fingerprint of the decrypted metadata, `sensitive`) |
 | `ee/audit-logs/events/sinks/db.sink.ts` | One multi-row `INSERT … ON CONFLICT DO NOTHING` |
 | `migrations/1793098882000-CreateAuditEvents.ts` | Table, indexes, append-only trigger |
 
@@ -44,12 +45,12 @@ Records who did what to which resource. Two systems live here while routes migra
 - `audit_events` is append-only: a trigger blocks UPDATE, and blocks DELETE unless `SET LOCAL tooljet.audit_retention = 'on'`. TRUNCATE is allowed because test resets truncate every table.
 - Denied events come only from `AbilityGuard.recordDenied` at the two permission-failure sites. Plan (451), ban and business-rule 403s are not denials.
 - Snapshots must be audit-safe: mask secrets in the adapter (`sensitive` fields become `{ changed: true }`).
-- Adding a resource means: the module's own `constants/audit-actions.ts` (spread into `AUDIT_CATALOG`), an adapter, specs on its features, and the feature keys added to a coverage test. Adapters are one list in `AUDIT_ENGINE_PROVIDERS` today; with a second resource they move to per-module registration, as the catalog did.
+- Adding a resource means: the module's own `constants/audit-actions.ts` (spread into `AUDIT_CATALOG`), an adapter, specs on its features, and the feature keys added to a coverage test. Adapters are one list in `AUDIT_ENGINE_PROVIDERS` today (with the repositories they read through); moving them to per-module registration, as the catalog did, is still open.
 
 ## Related modules
 
 - `organizations`, `setup-organization`: own the Workspaces v2 routes; audit specs live in `organizations/constants/feature.ts`.
-- `users`, `organization-users`: own the Users v2 routes and their specs. User events carry no workspace of their own, so `workspace_id` is the caller's PAT workspace, or null for the shared secret.
+- `users`, `organization-users`: own the Users v2 and Workspace Users v2 routes and their specs. `user.*` events carry no workspace of their own, so `workspace_id` is the caller's PAT workspace, or null for the shared secret. `workspace_user.*` events take the path workspace from the adapter (`LoadedSubject.workspaceId`), for PAT and shared secret alike.
 - `external-apis`: `ExternalApiAuthGuard` sets `tj_auth` and `tj_workspace`, which the engine reads.
 - `request-context`: sets `tj_request_id` and the `X-Request-Id` response header.
 - `app` (`guards/ability.guard.ts`): calls the engine for denied events.

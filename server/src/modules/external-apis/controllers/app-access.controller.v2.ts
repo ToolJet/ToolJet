@@ -8,7 +8,7 @@ import { ListWorkspaceAppUsersV2QueryDto, ListWorkspaceUserAppsV2QueryDto } from
 @InitModule(MODULES.EXTERNAL_APIS)
 @UseGuards(FeatureAbilityGuard)
 @UseInterceptors(ClassSerializerInterceptor)
-export class ExternalApisUsersControllerV2 {
+export class ExternalApisAppAccessControllerV2 {
   listWorkspaceUserApps(
     workspaceIdentifier: string,
     userIdentifier: string,

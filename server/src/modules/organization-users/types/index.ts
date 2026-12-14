@@ -17,6 +17,15 @@ interface Features {
   [FEATURE_KEY.UPDATE_USER_V2]: FeatureConfig;
   [FEATURE_KEY.ARCHIVE_USER_V2]: FeatureConfig;
   [FEATURE_KEY.UNARCHIVE_USER_V2]: FeatureConfig;
+  [FEATURE_KEY.CREATE_WORKSPACE_USER_V2]: FeatureConfig;
+  [FEATURE_KEY.BULK_CREATE_WORKSPACE_USERS_V2]: FeatureConfig;
+  [FEATURE_KEY.LIST_WORKSPACE_USERS_V2]: FeatureConfig;
+  [FEATURE_KEY.GET_WORKSPACE_USER_V2]: FeatureConfig;
+  [FEATURE_KEY.LIST_WORKSPACE_USER_GROUPS_V2]: FeatureConfig;
+  [FEATURE_KEY.UPDATE_WORKSPACE_USER_V2]: FeatureConfig;
+  [FEATURE_KEY.BULK_UPDATE_WORKSPACE_USERS_V2]: FeatureConfig;
+  [FEATURE_KEY.ARCHIVE_WORKSPACE_USER_V2]: FeatureConfig;
+  [FEATURE_KEY.UNARCHIVE_WORKSPACE_USER_V2]: FeatureConfig;
 }
 
 export interface FeaturesConfig {
@@ -43,6 +52,15 @@ export type FetchUserResponse = {
 
 export type UserFilterOptions = { searchText?: string; status?: string };
 
+export type WorkspaceMemberQuery = {
+  organizationId: string;
+  search?: string;
+  status?: string;
+  role?: USER_ROLE;
+  page: number;
+  perPage: number;
+};
+
 export type InvitedUserType = Partial<User> & {
   invitedOrganizationId?: string;
   organizationStatus?: string;
@@ -50,8 +68,12 @@ export type InvitedUserType = Partial<User> & {
   orgUserInvitationTokenExpiry?: Date | null;
 };
 
+// External API v2 create: the user joins active with this password, without an invitation or email.
+export type DirectActivation = { password: string; activate: true };
+
 export type RoleUpdate = {
   role: USER_ROLE;
-  addGroups: string[];
+  // Undefined leaves custom groups as they are; an array replaces them.
+  addGroups?: string[];
   adminId: string;
 };

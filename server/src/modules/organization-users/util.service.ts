@@ -29,7 +29,8 @@ import { WORKSPACE_STATUS } from '@modules/users/constants/lifecycle';
 import { InstanceSettingsUtilService } from '@modules/instance-settings/util.service';
 import { UserRepository } from '@modules/users/repositories/repository';
 import { UserDetailsService } from './services/user-details.service';
-import { FetchUserResponse, InvitedUserType, RoleUpdate, UserFilterOptions } from './types';
+import { DirectActivation, FetchUserResponse, InvitedUserType, RoleUpdate, UserFilterOptions } from './types';
+import { USER_ARCHIVED_IN_INSTANCE_MESSAGE } from './constants';
 import { GroupPermissionsRepository } from '@modules/group-permissions/repository';
 import { ERROR_HANDLER, ERROR_HANDLER_TITLE } from '@modules/organizations/constants';
 import { INSTANCE_USER_SETTINGS } from '@modules/instance-settings/constants';
@@ -44,6 +45,8 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AUDIT_LOGS_REQUEST_CONTEXT_KEY, TOOLJET_EDITIONS } from '@modules/app/constants';
 import { RequestContext } from '@modules/request-context/service';
 import { MODULES } from '@modules/app/constants/modules';
+import { UserDetails } from '@entities/user_details.entity';
+import { WorkspaceUserV2ResponseDto, toWorkspaceUserV2Response } from './dto/v2';
 import * as requestIp from 'request-ip';
 @Injectable()
 export class OrganizationUsersUtilService implements IOrganizationUsersUtilService {
@@ -92,7 +95,9 @@ export class OrganizationUsersUtilService implements IOrganizationUsersUtilServi
     await dbTransactionWrap(async (manager: EntityManager) => {
       const { addGroups, role, adminId } = roleUpdateObj;
       // Step 1 - Remove all custom groups
-      await this.groupPermissionsRepository.removeUserFromAllCustomGroupUser(user.id, organizationId, manager);
+      if (addGroups !== undefined) {
+        await this.groupPermissionsRepository.removeUserFromAllCustomGroupUser(user.id, organizationId, manager);
+      }
 
       // Step 2 - Change the role if required
       if (role) {
@@ -201,7 +206,7 @@ export class OrganizationUsersUtilService implements IOrganizationUsersUtilServi
   async validateInvitingUser(email: string, organizationId: string, manager: EntityManager): Promise<User> {
     const user = await this.findInvitingUserByEmail(email, manager);
     if (user?.status === USER_STATUS.ARCHIVED) {
-      throw new BadRequestException('User is archived in the instance. Contact super admin to activate them.');
+      throw new BadRequestException(USER_ARCHIVED_IN_INSTANCE_MESSAGE);
     }
     if (user?.organizationUsers?.some((ou) => ou.organizationId === organizationId)) {
       throw new BadRequestException({
@@ -227,7 +232,8 @@ export class OrganizationUsersUtilService implements IOrganizationUsersUtilServi
     userParams: Partial<User>,
     existingUser: User,
     defaultOrganizationId: string,
-    manager: EntityManager
+    manager: EntityManager,
+    activate = false
   ): Promise<User> {
     if (existingUser) {
       return existingUser;
@@ -236,10 +242,10 @@ export class OrganizationUsersUtilService implements IOrganizationUsersUtilServi
 
     return await dbTransactionWrap(async (manager: EntityManager) => {
       const userType = (await manager.count(User)) === 0 ? USER_TYPE.INSTANCE : USER_TYPE.WORKSPACE;
-      const isCloud = getTooljetEdition() === 'cloud';
+      const expiresInvitation = getTooljetEdition() === 'cloud' && !activate;
       const linkExpiryMinutes = parseInt(process.env.LINK_EXPIRY_MINUTES || '0', 10);
       const invitationTokenExpiry =
-        isCloud && !isNaN(linkExpiryMinutes) && linkExpiryMinutes > 0
+        expiresInvitation && !isNaN(linkExpiryMinutes) && linkExpiryMinutes > 0
           ? new Date(Date.now() + linkExpiryMinutes * 60 * 1000)
           : null;
 
@@ -253,8 +259,8 @@ export class OrganizationUsersUtilService implements IOrganizationUsersUtilServi
           source,
           status,
           userType,
-          invitationToken: uuid.v4(),
-          ...(isCloud && { invitationTokenExpiry }),
+          invitationToken: activate ? null : uuid.v4(),
+          ...(expiresInvitation && { invitationTokenExpiry }),
           defaultOrganizationId: defaultOrganizationId || null,
           createdAt: new Date(),
           updatedAt: new Date(),
@@ -474,13 +480,18 @@ export class OrganizationUsersUtilService implements IOrganizationUsersUtilServi
     delete context.res.locals[AUDIT_LOGS_REQUEST_CONTEXT_KEY];
   }
 
+  // `currentUser` is the actor; its organizationId names the workspace the user joins.
   async inviteNewUser(
     currentUser: User,
     inviteNewUserDto: InviteNewUserDto,
-    manager?: EntityManager
+    manager?: EntityManager,
+    activation?: DirectActivation
   ): Promise<OrganizationUser> {
     return await dbTransactionWrap(async (manager: EntityManager) => {
-      const userParams = this.prepareUserParams(inviteNewUserDto);
+      const userParams = {
+        ...this.prepareUserParams(inviteNewUserDto),
+        ...(activation && { password: activation.password, status: USER_STATUS.ACTIVE }),
+      };
 
       const bannedUser = await this.userBanListRepository.findByEmail(userParams.email);
       if (bannedUser) {
@@ -496,7 +507,13 @@ export class OrganizationUsersUtilService implements IOrganizationUsersUtilServi
           manager
         );
       }
-      const updatedUser = await this.createOrUpdateUser(userParams, user, currentUser.organizationId, manager);
+      const updatedUser = await this.createOrUpdateUser(
+        userParams,
+        user,
+        currentUser.organizationId,
+        manager,
+        !!activation
+      );
       if (inviteNewUserDto.userMetadata) {
         await this.updateUserMetadata(
           manager,
@@ -514,7 +531,7 @@ export class OrganizationUsersUtilService implements IOrganizationUsersUtilServi
       const organizationUser = await this.organizationUsersRepository.createOne(
         updatedUser,
         currentOrganization,
-        true,
+        !activation,
         manager
       );
 
@@ -535,15 +552,16 @@ export class OrganizationUsersUtilService implements IOrganizationUsersUtilServi
       await this.licenseUserService.validateUser(manager, currentOrganization.id);
       await this.licenseOrganizationService.validateOrganization(manager, currentOrganization.id);
 
-      /* Send welcome email */
-      const inviterName = fullName(currentUser.firstName, currentUser.lastName);
-      await this.sendWelcomeEmail(
-        updatedUser,
-        organizationUser,
-        currentOrganization,
-        inviterName,
-        !user || !!user.invitationToken
-      );
+      if (!activation) {
+        const inviterName = fullName(currentUser.firstName, currentUser.lastName);
+        await this.sendWelcomeEmail(
+          updatedUser,
+          organizationUser,
+          currentOrganization,
+          inviterName,
+          !user || !!user.invitationToken
+        );
+      }
       this.eventEmitter.emit('CRM.Push', {
         email: updatedUser.email,
         firstName: updatedUser.firstName,
@@ -583,6 +601,48 @@ export class OrganizationUsersUtilService implements IOrganizationUsersUtilServi
 
       return organizationUser;
     }, manager);
+  }
+
+  async getWorkspaceUsersV2(
+    organizationUsers: OrganizationUser[],
+    organizationId: string,
+    manager?: EntityManager
+  ): Promise<WorkspaceUserV2ResponseDto[]> {
+    const m = manager ?? this.organizationUsersRepository.manager;
+    const userIds = organizationUsers.map(({ userId }) => userId);
+    const roles = await this.rolesRepository.getUserRoles(userIds, organizationId, m);
+    const userDetails = userIds.length
+      ? await m.find(UserDetails, { where: { userId: In(userIds), organizationId } })
+      : [];
+    const encryptedMetadata = new Map(userDetails.map((detail) => [detail.userId, detail.userMetadata]));
+    const responses: WorkspaceUserV2ResponseDto[] = [];
+    for (const organizationUser of organizationUsers) {
+      const metadata = await this.sessionUtilsService.decryptUserMetadata(
+        encryptedMetadata.get(organizationUser.userId)
+      );
+      responses.push(
+        toWorkspaceUserV2Response(
+          organizationUser.user,
+          organizationUser,
+          roles.get(organizationUser.userId) ?? null,
+          metadata
+        )
+      );
+    }
+    return responses;
+  }
+
+  async getWorkspaceUserV2(
+    userId: string,
+    organizationId: string,
+    manager?: EntityManager
+  ): Promise<WorkspaceUserV2ResponseDto> {
+    const organizationUser = await (manager ?? this.organizationUsersRepository.manager).findOneOrFail(
+      OrganizationUser,
+      { where: { userId, organizationId }, relations: { user: true } }
+    );
+    const [response] = await this.getWorkspaceUsersV2([organizationUser], organizationId, manager);
+    return response;
   }
 
   createGroupsList(groups: string) {

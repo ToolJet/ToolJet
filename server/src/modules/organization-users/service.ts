@@ -3,7 +3,15 @@ import { Injectable } from '@nestjs/common';
 import { User } from '../../entities/user.entity';
 import { EntityManager } from 'typeorm';
 import { OrganizationUser } from 'src/entities/organization_user.entity';
-import { BadRequestException, ConflictException, NotAcceptableException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  HttpException,
+  Logger,
+  NotAcceptableException,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { USER_STATUS, WORKSPACE_USER_SOURCE, WORKSPACE_USER_STATUS } from '@modules/users/constants/lifecycle';
 import { dbTransactionWrap } from '@helpers/database.helper';
 import { USER_ROLE } from '@modules/group-permissions/constants';
@@ -19,7 +27,7 @@ import { LicenseUserService } from '@modules/licensing/services/user.service';
 import { LicenseOrganizationService } from '@modules/licensing/services/organization.service';
 import { OrganizationUsersUtilService } from './util.service';
 import { UserRepository } from '@modules/users/repositories/repository';
-import { MAX_ROW_COUNT } from './constants';
+import { MAX_ROW_COUNT, MAX_WORKSPACE_USERS_BULK_ENTRIES, USER_ARCHIVED_IN_INSTANCE_MESSAGE } from './constants';
 import { isPlural } from '@helpers/utils.helper';
 import { Response } from 'express';
 import { UserCsvRow } from './interfaces';
@@ -31,6 +39,28 @@ import { Organization } from '@entities/organization.entity';
 import { decamelizeKeys } from 'humps';
 import { UsersService } from '@modules/users/service';
 import { UpdateUserV2Dto, UserV2ResponseDto, toUserV2Response } from '@modules/users/dto/v2';
+import { plainToInstance } from 'class-transformer';
+import { validate, ValidationError } from 'class-validator';
+import { GroupPermissionsRepository } from '@modules/group-permissions/repository';
+import { actingUser } from '@modules/external-apis/helpers/acting-user';
+import { ERROR_HANDLER } from '@modules/organizations/constants';
+import { DirectActivation } from './types';
+import {
+  BulkCreateErrorV2ResponseDto,
+  BulkCreateWorkspaceUsersV2ResponseDto,
+  BulkUpdateErrorV2ResponseDto,
+  BulkUpdateWorkspaceUsersV2Dto,
+  BulkUpdateWorkspaceUsersV2ResponseDto,
+  CreateWorkspaceUserV2Dto,
+  ListWorkspaceUserGroupsV2QueryDto,
+  ListWorkspaceUserGroupsV2ResponseDto,
+  ListWorkspaceUsersV2QueryDto,
+  ListWorkspaceUsersV2ResponseDto,
+  UpdateWorkspaceUserV2Dto,
+  WorkspaceUserV2ResponseDto,
+  toInviteNewUserDto,
+  toUserMetadata,
+} from './dto/v2';
 
 // The dashboard answers 406 for a refused archive (archiving yourself); the v2 contract answers 409.
 const asV2Conflict = async <T>(work: () => Promise<T>): Promise<T> => {
@@ -40,6 +70,71 @@ const asV2Conflict = async <T>(work: () => Promise<T>): Promise<T> => {
     if (error instanceof NotAcceptableException) throw new ConflictException(error.message);
     throw error;
   }
+};
+
+const logger = new Logger('WorkspaceUsersV2');
+
+// The dashboard answers 400 for both; the v2 contract separates them.
+const asV2CreateError = async <T>(work: () => Promise<T>): Promise<T> => {
+  try {
+    return await work();
+  } catch (error) {
+    if (error instanceof BadRequestException) {
+      const message = (error.getResponse() as { message?: unknown }).message;
+      if (message === USER_ARCHIVED_IN_INSTANCE_MESSAGE) throw new UnprocessableEntityException(message);
+      if ((message as { error?: unknown })?.error === ERROR_HANDLER.DUPLICATE_EMAIL_PRESENT) {
+        throw new ConflictException('User is already a member of this workspace');
+      }
+    }
+    throw error;
+  }
+};
+
+const isLicenceLimit = (error: unknown): boolean => error instanceof HttpException && error.getStatus() === 451;
+
+const validationMessages = (errors: ValidationError[]): string[] =>
+  errors.flatMap((error) => [...Object.values(error.constraints ?? {}), ...validationMessages(error.children ?? [])]);
+
+const BULK_ERROR_CODES: Record<number, string> = {
+  400: 'BAD_REQUEST',
+  403: 'FORBIDDEN',
+  404: 'NOT_FOUND',
+  409: 'CONFLICT',
+  422: 'UNPROCESSABLE_ENTITY',
+  451: 'LICENSE_LIMIT_REACHED',
+};
+
+const httpErrorMessage = (error: HttpException): string => {
+  const response = error.getResponse();
+  if (typeof response === 'string') return response;
+  const message = (response as { message?: unknown }).message;
+  if (typeof message === 'string') return message;
+  if (Array.isArray(message)) return message.join(', ');
+  const nested = (message as { error?: unknown } | undefined)?.error;
+  return typeof nested === 'string' ? nested : error.message;
+};
+
+// Only domain errors reach the caller; anything else is logged and replaced, so driver text never leaks.
+const bulkEntryError = (error: unknown, fallback: string): { code: string; message: string } => {
+  const code = error instanceof HttpException ? BULK_ERROR_CODES[error.getStatus()] : undefined;
+  if (code) return { code, message: httpErrorMessage(error as HttpException) };
+  logger.error(`Bulk workspace user entry failed: ${(error as Error)?.message}`, (error as Error)?.stack);
+  return { code: 'ERROR', message: fallback };
+};
+
+const USER_DETAILS_COLUMN_PREFIX = 'userDetails.';
+
+const toCreateEntry = (row: Record<string, string>): Record<string, unknown> => {
+  const userDetails = Object.entries(row)
+    .filter(([column, value]) => column.startsWith(USER_DETAILS_COLUMN_PREFIX) && value !== '')
+    .map(([column, value]) => ({ key: column.slice(USER_DETAILS_COLUMN_PREFIX.length), value }));
+  return {
+    name: row.name,
+    email: row.email,
+    password: row.password,
+    role: row.role,
+    ...(userDetails.length && { userDetails }),
+  };
 };
 
 @Injectable()
@@ -52,18 +147,25 @@ export class OrganizationUsersService implements IOrganizationUsersService {
     protected groupPermissionsUtilService: GroupPermissionsUtilService,
     protected eventEmitter: EventEmitter2,
     protected organizationUsersUtilService: OrganizationUsersUtilService,
-    protected usersService: UsersService
+    protected usersService: UsersService,
+    protected groupPermissionsRepository: GroupPermissionsRepository
   ) {}
 
-  async updateOrgUser(organizationUserId: string, user: User, updateOrgUserDto: UpdateOrgUserDto) {
+  // `user` is the actor; its organizationId names the workspace of the membership.
+  async updateOrgUser(
+    organizationUserId: string,
+    user: User,
+    updateOrgUserDto: UpdateOrgUserDto,
+    manager?: EntityManager
+  ): Promise<void> {
     const { firstName, lastName, addGroups, role, userMetadata } = updateOrgUserDto;
-    const organizationUser = await this.organizationUsersRepository.findOne({
-      where: { id: organizationUserId, organizationId: user.organizationId },
-      relations: ['user'],
-    });
     return dbTransactionWrap(async (manager: EntityManager) => {
+      const organizationUser = await manager.findOne(OrganizationUser, {
+        where: { id: organizationUserId, organizationId: user.organizationId },
+        relations: ['user'],
+      });
       // Step 1 - Update user details - Only super admin can
-      if (isSuperAdmin(user)) {
+      if (isSuperAdmin(user) && (firstName !== undefined || lastName !== undefined)) {
         await this.organizationUsersUtilService.updateUserDetails(
           organizationUser.userId,
           { firstName, lastName },
@@ -118,7 +220,7 @@ export class OrganizationUsersService implements IOrganizationUsersService {
       RequestContext.setLocals(AUDIT_LOGS_REQUEST_CONTEXT_KEY, auditLogEntry);
 
       return;
-    });
+    }, manager);
   }
 
   // Also reused by ee/organization-users/service.ts's archive() override.
@@ -148,7 +250,7 @@ export class OrganizationUsersService implements IOrganizationUsersService {
     };
   }
 
-  async archive(id: string, organizationId: string, user?: User): Promise<void> {
+  async archive(id: string, organizationId: string, user?: User, manager?: EntityManager): Promise<void> {
     await dbTransactionWrap(async (manager: EntityManager) => {
       const organizationUser = await manager.findOneOrFail(OrganizationUser, {
         where: { id, organizationId },
@@ -160,6 +262,7 @@ export class OrganizationUsersService implements IOrganizationUsersService {
         status: WORKSPACE_USER_STATUS.ARCHIVED,
         invitationToken: null,
       });
+      if (!user) return;
       const organization = await manager.findOne(Organization, {
         where: { id: organizationUser.organizationId },
       });
@@ -168,7 +271,7 @@ export class OrganizationUsersService implements IOrganizationUsersService {
         AUDIT_LOGS_REQUEST_CONTEXT_KEY,
         this.buildMembershipAuditLogEntry(user, organizationUser, organization, 'archived')
       );
-    });
+    }, manager);
   }
 
   // `user` is the actor: it can't archive itself and is recorded in the legacy audit log.
@@ -291,8 +394,226 @@ export class OrganizationUsersService implements IOrganizationUsersService {
     await dbTransactionWrap((manager: EntityManager) => this.unarchiveUser(target.id, actor, manager));
   }
 
-  async unarchive(user: User, id: string, organizationId: string): Promise<void> {
-    const organizationUser = await this.organizationUsersRepository.findOne({
+  async findWorkspaceMemberV2(identifier: string, organizationId: string): Promise<OrganizationUser> {
+    const user = await this.userRepository.findByIdentifier(identifier);
+    const organizationUser = await this.organizationUsersRepository.findWorkspaceMember(user.id, organizationId);
+    if (!organizationUser) throw new NotFoundException('User is not a member of this workspace');
+    organizationUser.user = user;
+    return organizationUser;
+  }
+
+  async listWorkspaceUsersV2(
+    workspace: Organization,
+    query: ListWorkspaceUsersV2QueryDto
+  ): Promise<ListWorkspaceUsersV2ResponseDto> {
+    const page = query.page ?? 1;
+    const perPage = query.per_page ?? 20;
+    const { organizationUsers, totalCount } = await this.organizationUsersRepository.queryWorkspaceMembers({
+      organizationId: workspace.id,
+      search: query.search,
+      status: query.status,
+      role: query.role,
+      page,
+      perPage,
+    });
+    return plainToInstance(ListWorkspaceUsersV2ResponseDto, {
+      data: await this.organizationUsersUtilService.getWorkspaceUsersV2(organizationUsers, workspace.id),
+      pagination: { page, per_page: perPage, total_count: totalCount },
+    });
+  }
+
+  getWorkspaceUserV2(organizationUser: OrganizationUser): Promise<WorkspaceUserV2ResponseDto> {
+    return this.organizationUsersUtilService.getWorkspaceUserV2(
+      organizationUser.userId,
+      organizationUser.organizationId
+    );
+  }
+
+  async listWorkspaceUserGroupsV2(
+    organizationUser: OrganizationUser,
+    query: ListWorkspaceUserGroupsV2QueryDto
+  ): Promise<ListWorkspaceUserGroupsV2ResponseDto> {
+    const page = query.page ?? 1;
+    const perPage = query.per_page ?? 20;
+    const groups = await this.groupPermissionsRepository.getAllUserGroups(
+      organizationUser.userId,
+      organizationUser.organizationId
+    );
+    return plainToInstance(ListWorkspaceUserGroupsV2ResponseDto, {
+      data: groups.slice((page - 1) * perPage, page * perPage).map(({ id, name }) => ({ id, name })),
+      pagination: { page, per_page: perPage, total_count: groups.length },
+    });
+  }
+
+  async createWorkspaceUserV2(
+    workspace: Organization,
+    dto: CreateWorkspaceUserV2Dto,
+    requestUser?: User
+  ): Promise<WorkspaceUserV2ResponseDto> {
+    const inviteNewUserDto = toInviteNewUserDto(dto);
+    const invalid = validationMessages(await validate(inviteNewUserDto));
+    if (invalid.length) throw new BadRequestException(invalid);
+
+    return dbTransactionWrap(async (manager: EntityManager) => {
+      const actor = await actingUser(requestUser, workspace.id, this.groupPermissionsRepository, manager);
+      const organizationUser = await asV2CreateError(() =>
+        this.inviteNewUser(actor, inviteNewUserDto, manager, { password: dto.password, activate: true })
+      );
+      return this.organizationUsersUtilService.getWorkspaceUserV2(organizationUser.userId, workspace.id, manager);
+    });
+  }
+
+  async parseWorkspaceUsersCsvV2(file: Buffer): Promise<Record<string, unknown>[]> {
+    const rows: Record<string, string>[] = [];
+    await new Promise<void>((resolve, reject) => {
+      csv
+        .parseString(file.toString('utf-8'), { headers: true, ignoreEmpty: true, trim: true })
+        .on('data', (row: Record<string, string>) => rows.push(row))
+        .on('end', () => resolve())
+        .on('error', (error: Error) => reject(new BadRequestException(`Invalid CSV file: ${error.message}`)));
+    });
+    return rows.map(toCreateEntry);
+  }
+
+  // Not atomic: each entry commits on its own. A licence limit stops the batch.
+  async bulkCreateWorkspaceUsersV2(
+    workspace: Organization,
+    entries: unknown,
+    requestUser?: User
+  ): Promise<BulkCreateWorkspaceUsersV2ResponseDto> {
+    if (!Array.isArray(entries) || entries.length === 0) {
+      throw new BadRequestException('Provide a non-empty "users" array or a CSV file');
+    }
+    if (entries.length > MAX_WORKSPACE_USERS_BULK_ENTRIES) {
+      throw new BadRequestException(
+        `A maximum of ${MAX_WORKSPACE_USERS_BULK_ENTRIES} users can be created per request`
+      );
+    }
+
+    const created: WorkspaceUserV2ResponseDto[] = [];
+    const errors: BulkCreateErrorV2ResponseDto[] = [];
+    for (const [index, entry] of entries.entries()) {
+      const dto = plainToInstance(CreateWorkspaceUserV2Dto, typeof entry === 'object' && entry !== null ? entry : {});
+      const email = typeof dto.email === 'string' ? dto.email : null;
+      const invalid = validationMessages(await validate(dto, { whitelist: true }));
+      if (invalid.length) {
+        errors.push(
+          plainToInstance(BulkCreateErrorV2ResponseDto, {
+            index,
+            email,
+            code: 'VALIDATION_ERROR',
+            message: invalid.join('; '),
+          })
+        );
+        continue;
+      }
+      try {
+        created.push(await this.createWorkspaceUserV2(workspace, dto, requestUser));
+      } catch (error) {
+        if (isLicenceLimit(error)) throw error;
+        errors.push(
+          plainToInstance(BulkCreateErrorV2ResponseDto, {
+            index,
+            email,
+            ...bulkEntryError(error, 'Failed to create user'),
+          })
+        );
+      }
+    }
+    return plainToInstance(BulkCreateWorkspaceUsersV2ResponseDto, { created, errors });
+  }
+
+  async updateWorkspaceUserV2(
+    workspace: Organization,
+    organizationUser: OrganizationUser,
+    dto: UpdateWorkspaceUserV2Dto,
+    requestUser?: User
+  ): Promise<WorkspaceUserV2ResponseDto> {
+    if (dto.role === undefined && dto.userDetails === undefined) {
+      throw new BadRequestException('Provide role or userDetails');
+    }
+    return dbTransactionWrap(async (manager: EntityManager) => {
+      const current = await this.organizationUsersUtilService.getWorkspaceUserV2(
+        organizationUser.userId,
+        workspace.id,
+        manager
+      );
+      // Re-applying the same role would still run the dashboard's role-change side effects.
+      const role = dto.role !== current.role ? dto.role : undefined;
+      if (role !== undefined || dto.userDetails !== undefined) {
+        const actor = await actingUser(requestUser, workspace.id, this.groupPermissionsRepository, manager);
+        await this.updateOrgUser(
+          organizationUser.id,
+          actor,
+          { role, ...(dto.userDetails && { userMetadata: toUserMetadata(dto.userDetails) }) },
+          manager
+        );
+      }
+      return this.organizationUsersUtilService.getWorkspaceUserV2(organizationUser.userId, workspace.id, manager);
+    });
+  }
+
+  // Not atomic: each entry commits on its own.
+  async bulkUpdateWorkspaceUsersV2(
+    workspace: Organization,
+    dto: BulkUpdateWorkspaceUsersV2Dto,
+    requestUser?: User
+  ): Promise<BulkUpdateWorkspaceUsersV2ResponseDto> {
+    const updated: WorkspaceUserV2ResponseDto[] = [];
+    const errors: BulkUpdateErrorV2ResponseDto[] = [];
+    for (const [index, { id, ...changes }] of dto.users.entries()) {
+      try {
+        const organizationUser = await this.findWorkspaceMemberV2(id, workspace.id);
+        updated.push(await this.updateWorkspaceUserV2(workspace, organizationUser, changes, requestUser));
+      } catch (error) {
+        errors.push(
+          plainToInstance(BulkUpdateErrorV2ResponseDto, {
+            index,
+            id,
+            ...bulkEntryError(error, 'Failed to update user'),
+          })
+        );
+      }
+    }
+    return plainToInstance(BulkUpdateWorkspaceUsersV2ResponseDto, { updated, errors });
+  }
+
+  async archiveWorkspaceUserV2(
+    workspace: Organization,
+    organizationUser: OrganizationUser,
+    requestUser?: User
+  ): Promise<void> {
+    if (organizationUser.status === WORKSPACE_USER_STATUS.ARCHIVED) {
+      throw new ConflictException('Workspace user is already archived');
+    }
+    await dbTransactionWrap(async (manager: EntityManager) => {
+      const actor = await actingUser(requestUser, workspace.id, this.groupPermissionsRepository, manager);
+      await this.archive(organizationUser.id, workspace.id, actor, manager);
+    });
+  }
+
+  async unarchiveWorkspaceUserV2(
+    workspace: Organization,
+    organizationUser: OrganizationUser,
+    requestUser?: User
+  ): Promise<void> {
+    if (organizationUser.status !== WORKSPACE_USER_STATUS.ARCHIVED) {
+      throw new ConflictException(`Workspace user is already ${organizationUser.status}`);
+    }
+    await dbTransactionWrap(async (manager: EntityManager) => {
+      const actor = await actingUser(requestUser, workspace.id, this.groupPermissionsRepository, manager);
+      await this.unarchive(actor, organizationUser.id, workspace.id, { manager, activate: true });
+    });
+  }
+
+  // `activate` (External API v2) makes the membership active at once: no invitation and no email.
+  async unarchive(
+    user: User | undefined,
+    id: string,
+    organizationId: string,
+    { manager, activate = false }: { manager?: EntityManager; activate?: boolean } = {}
+  ): Promise<void> {
+    const organizationUser = await (manager ?? this.organizationUsersRepository.manager).findOne(OrganizationUser, {
       where: { id, organizationId },
       relations: ['user', 'organization'],
     });
@@ -310,15 +631,23 @@ export class OrganizationUsersService implements IOrganizationUsersService {
       !isNaN(linkExpiryMinutes) && linkExpiryMinutes > 0 ? new Date(Date.now() + linkExpiryMinutes * 60 * 1000) : null;
 
     await dbTransactionWrap(async (manager: EntityManager) => {
-      await updateSecurityEntity(manager, OrganizationUser, id, {
-        status: WORKSPACE_USER_STATUS.INVITED,
-        source: WORKSPACE_USER_SOURCE.INVITE,
-        invitationToken,
-        invitationTokenExpiry,
-      });
+      await updateSecurityEntity(
+        manager,
+        OrganizationUser,
+        id,
+        activate
+          ? { status: WORKSPACE_USER_STATUS.ACTIVE, invitationToken: null, invitationTokenExpiry: null }
+          : {
+              status: WORKSPACE_USER_STATUS.INVITED,
+              source: WORKSPACE_USER_SOURCE.INVITE,
+              invitationToken,
+              invitationTokenExpiry,
+            }
+      );
 
       await this.licenseUserService.validateUser(manager, organizationUser.organizationId);
       await this.licenseOrganizationService.validateOrganization(manager, organizationUser.organizationId);
+      if (!user) return;
       const organization = await manager.findOne(Organization, {
         where: { id: organizationUser.organizationId },
       });
@@ -327,7 +656,9 @@ export class OrganizationUsersService implements IOrganizationUsersService {
         AUDIT_LOGS_REQUEST_CONTEXT_KEY,
         this.buildMembershipAuditLogEntry(user, organizationUser, organization, 'unarchived')
       );
-    });
+    }, manager);
+
+    if (activate) return;
 
     if (organizationUser.user.invitationToken) {
       /* User is not activated in instance level. Send setup/welcome email */
@@ -340,7 +671,7 @@ export class OrganizationUsersService implements IOrganizationUsersService {
           organizationInvitationToken: invitationToken,
           organizationId: organizationUser.organizationId,
           organizationName: organizationUser.organization.name,
-          sender: user.firstName,
+          sender: user?.firstName,
           invitationTokenExpiry: invitationTokenExpiry,
         },
       });
@@ -353,7 +684,7 @@ export class OrganizationUsersService implements IOrganizationUsersService {
       payload: {
         to: organizationUser.user.email,
         name: organizationUser.user.firstName,
-        sender: user.firstName,
+        sender: user?.firstName,
         invitationtoken: invitationToken,
         organizationName: organizationUser.organization.name,
         organizationId: organizationUser.organizationId,
@@ -364,10 +695,15 @@ export class OrganizationUsersService implements IOrganizationUsersService {
     return;
   }
 
-  async inviteNewUser(currentUser: User, inviteNewUserDto: InviteNewUserDto) {
+  async inviteNewUser(
+    currentUser: User,
+    inviteNewUserDto: InviteNewUserDto,
+    manager?: EntityManager,
+    activation?: DirectActivation
+  ): Promise<OrganizationUser> {
     return await dbTransactionWrap(async (manager: EntityManager) => {
-      return await this.organizationUsersUtilService.inviteNewUser(currentUser, inviteNewUserDto, manager);
-    });
+      return await this.organizationUsersUtilService.inviteNewUser(currentUser, inviteNewUserDto, manager, activation);
+    }, manager);
   }
 
   async bulkUploadUsers(currentUser: User, fileStream, res: Response) {

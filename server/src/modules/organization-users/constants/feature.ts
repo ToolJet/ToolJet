@@ -42,5 +42,78 @@ export const FEATURES: FeaturesConfig = {
       skipAuditLogs: true,
       audit: { action: 'user.unarchived', target: { type: 'user', id: 'params.userIdentifier' }, after: 'reload' },
     },
+    [FEATURE_KEY.CREATE_WORKSPACE_USER_V2]: {
+      license: LICENSE_FIELD.EXTERNAL_API,
+      skipAuditLogs: true,
+      audit: {
+        action: 'workspace_user.created',
+        subject: 'workspace_user',
+        target: { type: 'user', id: 'response.id' },
+      },
+    },
+    [FEATURE_KEY.BULK_CREATE_WORKSPACE_USERS_V2]: {
+      license: LICENSE_FIELD.EXTERNAL_API,
+      skipAuditLogs: true,
+      audit: {
+        action: 'workspace_user.created',
+        subject: 'workspace_user',
+        target: { type: 'user', id: 'response.id' },
+        bulk: { items: 'response.created' },
+      },
+    },
+    [FEATURE_KEY.LIST_WORKSPACE_USERS_V2]: {
+      license: LICENSE_FIELD.EXTERNAL_API,
+      skipAuditLogs: true,
+      audit: { skip: 'read' },
+    },
+    [FEATURE_KEY.GET_WORKSPACE_USER_V2]: {
+      license: LICENSE_FIELD.EXTERNAL_API,
+      skipAuditLogs: true,
+      audit: { skip: 'read' },
+    },
+    [FEATURE_KEY.LIST_WORKSPACE_USER_GROUPS_V2]: {
+      license: LICENSE_FIELD.EXTERNAL_API,
+      skipAuditLogs: true,
+      audit: { skip: 'read' },
+    },
+    [FEATURE_KEY.UPDATE_WORKSPACE_USER_V2]: {
+      license: LICENSE_FIELD.EXTERNAL_API,
+      skipAuditLogs: true,
+      audit: {
+        action: 'workspace_user.updated',
+        subject: 'workspace_user',
+        target: { type: 'user', id: 'params.userIdentifier' },
+      },
+    },
+    [FEATURE_KEY.BULK_UPDATE_WORKSPACE_USERS_V2]: {
+      license: LICENSE_FIELD.EXTERNAL_API,
+      skipAuditLogs: true,
+      audit: {
+        action: 'workspace_user.updated',
+        subject: 'workspace_user',
+        target: { type: 'user', id: 'params.userIdentifier' },
+        bulk: { items: 'response.updated', before: 'body.users' },
+      },
+    },
+    [FEATURE_KEY.ARCHIVE_WORKSPACE_USER_V2]: {
+      license: LICENSE_FIELD.EXTERNAL_API,
+      skipAuditLogs: true,
+      audit: {
+        action: 'workspace_user.archived',
+        subject: 'workspace_user',
+        target: { type: 'user', id: 'params.userIdentifier' },
+        after: 'reload',
+      },
+    },
+    [FEATURE_KEY.UNARCHIVE_WORKSPACE_USER_V2]: {
+      license: LICENSE_FIELD.EXTERNAL_API,
+      skipAuditLogs: true,
+      audit: {
+        action: 'workspace_user.unarchived',
+        subject: 'workspace_user',
+        target: { type: 'user', id: 'params.userIdentifier' },
+        after: 'reload',
+      },
+    },
   },
 };

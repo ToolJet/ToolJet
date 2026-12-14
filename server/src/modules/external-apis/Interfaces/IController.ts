@@ -8,11 +8,6 @@ import {
   AppImportRequestDto,
   AutoDeployBodyDto,
   SaveVersionBodyDto,
-  CreateWorkspaceUserV2Dto,
-  UpdateWorkspaceUserV2Dto,
-  BulkUpdateWorkspaceUsersV2Dto,
-  ListWorkspaceUsersV2QueryDto,
-  ListWorkspaceUserGroupsV2QueryDto,
 } from '../dto';
 import { EditUserRoleDto } from '@modules/roles/dto';
 
@@ -63,31 +58,5 @@ export interface IExternalApisAppsController {
     exportTjdb: boolean,
     appVersion: string,
     exportAllVersions: boolean
-  ): Promise<any>;
-}
-
-export interface IExternalApisWorkspaceUsersControllerV2 {
-  createWorkspaceUser(workspaceIdentifier: string, dto: CreateWorkspaceUserV2Dto): Promise<any>;
-
-  // body is untyped: this route accepts EITHER a JSON { users: [...] } payload OR a multipart CSV file,
-  // so it can't go through the global ValidationPipe — entries are validated individually in the service layer.
-  bulkCreateWorkspaceUsers(workspaceIdentifier: string, body: any, file?: any): Promise<any>;
-
-  listWorkspaceUsers(workspaceIdentifier: string, query: ListWorkspaceUsersV2QueryDto): Promise<any>;
-
-  getWorkspaceUser(workspaceIdentifier: string, userIdentifier: string): Promise<any>;
-
-  updateWorkspaceUser(workspaceIdentifier: string, userIdentifier: string, dto: UpdateWorkspaceUserV2Dto): Promise<any>;
-
-  bulkUpdateWorkspaceUsers(workspaceIdentifier: string, dto: BulkUpdateWorkspaceUsersV2Dto): Promise<any>;
-
-  archiveWorkspaceUser(workspaceIdentifier: string, userIdentifier: string): Promise<any>;
-
-  unarchiveWorkspaceUser(workspaceIdentifier: string, userIdentifier: string): Promise<any>;
-
-  listWorkspaceUserGroups(
-    workspaceIdentifier: string,
-    userIdentifier: string,
-    query: ListWorkspaceUserGroupsV2QueryDto
   ): Promise<any>;
 }
