@@ -13,7 +13,7 @@ data.workspaceSlug = `${data.workspaceName.toLowerCase()}-slug`;
 describe("Workspace", () => {
     before(() => {
         cy.defaultWorkspaceLogin();
-        cy.intercept('GET', '**/api/library_apps').as('libraryApps');
+        cy.intercept('GET', '**/api/apps?page=*').as('appsList');
     });
 
     it("Should verify create and edit workspace modal and flow", () => {
@@ -181,7 +181,7 @@ describe("Workspace", () => {
         cy.get(dashboardSelector.createWorkspaceButton)
             .should("be.enabled")
             .click();
-        cy.wait('@libraryApps');
+        cy.wait('@appsList');
         cy.wait(2000);
         cy.get(commonSelectors.workspaceName).verifyVisibleElement(
             "have.text",

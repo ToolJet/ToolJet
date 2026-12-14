@@ -129,10 +129,6 @@ Cypress.Commands.add("visitSlug", ({ actualUrl }) => {
 });
 
 Cypress.Commands.add("backToApps", () => {
-  // The apps dashboard loads its app list via GET /api/apps?page=... (getAll).
-  // It no longer fetches /api/library_apps on load (templates are lazy-loaded when the
-  // template modal opens), so wait on the apps-list request instead. Register it before
-  // the navigation that triggers it, or the wait times out with "No request ever occurred".
   cy.intercept("GET", "**/api/apps?page=*").as("appsList");
   cy.get(commonSelectors.editorPageLogo).click();
   cy.get(commonSelectors.backToAppOption).click();

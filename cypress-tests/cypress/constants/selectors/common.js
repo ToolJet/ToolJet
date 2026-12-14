@@ -287,6 +287,7 @@ export const commonSelectors = {
   importAppButton: '[data-cy="import-app"]',
   chooseFromTemplateButton: '[data-cy="choose-from-template-button"]',
   CreateAppFromTemplateButton: '[data-cy="create-new-app-from-template-title"]',
+  createApplicationFromTemplateButton: '[data-cy="create-application-from-template-button"]',
   settingsIcon: '[data-cy="settings-icon"]',
   previewSettings: '[data-cy="preview-settings"]',
   previewText: '[data-cy="preview-chip"]',

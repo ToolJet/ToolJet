@@ -3,14 +3,9 @@ import { moduleSelectors } from 'Selectors/platform/modules';
 import { versionModalSelector } from 'Selectors/platform/eeCommon';
 
 export const openModulesList = () => {
-  cy.intercept('GET', '/api/library_apps').as('libraryApps');
+  cy.intercept('GET', '**/api/folder-apps?*type=module').as('modulesList');
   cy.visit(`/${Cypress.env('workspaceSlug')}/modules`);
-  cy.wait(2000);
-
-  if (!Cypress.env('libraryAppsRequestSeen')) {
-    cy.wait('@libraryApps');
-    Cypress.env('libraryAppsRequestSeen', true);
-  }
+  cy.wait('@modulesList');
   cy.get(commonSelectors.pageSectionHeader, { timeout: 50000 }).should('contain.text', 'Modules');
 };
 
