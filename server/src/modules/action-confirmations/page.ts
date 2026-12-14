@@ -1,5 +1,15 @@
 import { randomBytes } from 'crypto';
+import { NextFunction, Request, Response } from 'express';
 import { Confirmation } from './service';
+
+/**
+ * Cuts the confirm window off from the page that opened it. `same-origin` would not: every ToolJet page sends it
+ * (helmet), and two same-origin pages with that same policy stay connected. App code on ToolJet's own address (the
+ * editor, a member's app) that opened the window could then read the password as it is typed or change the action
+ * shown. `noopener-allow-popups` cuts even a same-origin opener off. A browser that doesn't know it treats it as no
+ * policy, which still cuts off any ToolJet page, since those send `same-origin`.
+ */
+export const CONFIRM_WINDOW_OPENER_POLICY = 'noopener-allow-popups';
 
 function escapeHtml(text: string): string {
   return String(text)
@@ -29,8 +39,8 @@ function scriptJson(value: unknown): string {
 }
 
 /**
- * Headers for the confirm window. The opening page can't reach into it (COOP), nothing can frame it, and it runs only
- * its own script.
+ * Headers for the confirm window. The opening page can't reach into it (CONFIRM_WINDOW_OPENER_POLICY), nothing can
+ * frame it, and it runs only its own script.
  */
 export function confirmPageHeaders(nonce: string): Record<string, string> {
   return {
@@ -38,7 +48,7 @@ export function confirmPageHeaders(nonce: string): Record<string, string> {
     'Cache-Control': 'no-store',
     Pragma: 'no-cache',
     'Referrer-Policy': 'no-referrer',
-    'Cross-Origin-Opener-Policy': 'same-origin',
+    'Cross-Origin-Opener-Policy': CONFIRM_WINDOW_OPENER_POLICY,
     'Cross-Origin-Resource-Policy': 'same-origin',
     'X-Frame-Options': 'DENY',
     'X-Content-Type-Options': 'nosniff',
@@ -56,6 +66,31 @@ export function confirmPageHeaders(nonce: string): Record<string, string> {
 
 export function newNonce(): string {
   return randomBytes(16).toString('base64');
+}
+
+function decodedPath(path: string): string {
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
+  }
+}
+
+/**
+ * Express middleware: the confirm window's opener policy on every response under its path, error pages included.
+ * Otherwise app code could open one of those, keep its handle and draw a fake password form under a link that looks
+ * like the confirm window's. `apiPrefix` is the API's path, e.g. `/api`. Register after helmet, whose policy it
+ * replaces there.
+ */
+export function confirmWindowOpenerPolicy(apiPrefix: string) {
+  const prefix = `${apiPrefix.replace(/\/+$/, '')}/action-confirmations/`.toLowerCase();
+  return (req: Request, res: Response, next: NextFunction) => {
+    const path = decodedPath(req.path)
+      .replace(/\/{2,}/g, '/')
+      .toLowerCase();
+    if (path.startsWith(prefix)) res.setHeader('Cross-Origin-Opener-Policy', CONFIRM_WINDOW_OPENER_POLICY);
+    next();
+  };
 }
 
 const STYLE = `

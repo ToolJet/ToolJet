@@ -6,6 +6,7 @@ import * as compression from 'compression';
 import { Logger } from 'nestjs-pino';
 import { urlencoded, json } from 'express';
 import { AllExceptionsFilter } from '@modules/app/filters/all-exceptions-filter';
+import { confirmWindowOpenerPolicy } from '@modules/action-confirmations/page';
 import { RequestMethod, ValidationPipe, VersioningType, VERSION_NEUTRAL } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { custom } from 'openid-client';
@@ -141,6 +142,8 @@ async function bootstrap() {
     setSecurityHeaders(app, configService, appLogger);
     appLogger.log('✅ Security headers configured');
     setupViewerIsolation(app, configService);
+    // The password confirm window and every page under its path: the page that opened it can't reach into it
+    app.use(confirmWindowOpenerPolicy(`${urlPrefix.replace(/\/$/, '')}/api`));
     app.use((req, res, next) => {
       if (req.path === `${urlPrefix.replace(/\/$/, '')}/mcp/consent`) {
         res.setHeader('X-Frame-Options', 'DENY');

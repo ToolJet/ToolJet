@@ -8,6 +8,7 @@ import { Request, Response } from 'express';
 import {
   VIEWER_SANDBOX_CSP,
   mustIsolateViewer,
+  publicFilesForSandboxedPages,
   viewerAppSlug,
   viewerIsolationMiddleware,
   ViewerIsolationDeps,
@@ -24,8 +25,20 @@ describe('viewerAppSlug', () => {
     expect(viewerAppSlug(path, subPath)).toBe(slug);
   });
 
+  // The frontend router ignores case and decodes the link before matching it, so these still open the app.
+  it.each([
+    ['/Applications/my-app', '', 'my-app'],
+    ['/APPLICATIONS/my-app/page-1', '', 'my-app'],
+    ['/%61pplications/my-app', '', 'my-app'],
+    ['/TOOLJET/applications/my-app', '/tooljet/', 'my-app'],
+    ['/Applications/100%', '', '100%'],
+  ])('should find the app in %s, as the router reads it', (path, subPath, slug) => {
+    expect(viewerAppSlug(path, subPath)).toBe(slug);
+  });
+
   it.each([
     ['/applications/my-app/login'],
+    ['/applications/my-app/LOGIN'],
     ['/applications/my-app/signup'],
     ['/applications/my-app/forgot-password'],
     ['/applications/my-app/reset-password/token'],
@@ -80,7 +93,14 @@ describe('mustIsolateViewer', () => {
 });
 
 describe('viewerIsolationMiddleware', () => {
-  const page = async (path: string, isolate: boolean, extraHeaders: Record<string, string> = {}) => {
+  const page = async (
+    path: string,
+    isolate: boolean,
+    {
+      method = 'GET',
+      headers: requestHeaders = { 'sec-fetch-dest': 'document' },
+    }: { method?: string; headers?: Record<string, string> } = {}
+  ) => {
     const headers: Record<string, string | string[]> = {
       'Content-Security-Policy': "default-src 'self'",
     };
@@ -90,9 +110,9 @@ describe('viewerIsolationMiddleware', () => {
       vary: (name: string) => (headers.Vary = name),
     } as unknown as Response;
     const req = {
-      method: 'GET',
+      method,
       path,
-      headers: { 'sec-fetch-dest': 'document', ...extraHeaders },
+      headers: requestHeaders,
       cookies: {},
     } as unknown as Request;
     const deps = {
@@ -115,8 +135,54 @@ describe('viewerIsolationMiddleware', () => {
     expect((await page('/applications/app', false))['Content-Security-Policy']).toBe("default-src 'self'");
   });
 
-  it('should leave requests other than page loads alone', async () => {
-    const headers = await page('/applications/app', true, { 'sec-fetch-dest': 'script' });
+  // Another site can load the page in an <object> or <embed> as well as a frame. The app's link serves only the page,
+  // so every read of it gets the decision, whatever the browser loads it as.
+  it.each([['object'], ['embed'], ['iframe'], ['empty']])(
+    'should sandbox the page when the browser loads it as %s',
+    async (dest) => {
+      const headers = await page('/applications/app', true, { headers: { 'sec-fetch-dest': dest } });
+      expect(headers['Content-Security-Policy']).toContain(VIEWER_SANDBOX_CSP);
+    }
+  );
+
+  it('should sandbox the page for a browser that sends no fetch metadata', async () => {
+    const headers = await page('/applications/app', true, { headers: {} });
+    expect(headers['Content-Security-Policy']).toContain(VIEWER_SANDBOX_CSP);
+  });
+
+  it('should sandbox a link written with other letter case', async () => {
+    const headers = await page('/Applications/app', true);
+    expect(headers['Content-Security-Policy']).toContain(VIEWER_SANDBOX_CSP);
+  });
+
+  it('should leave requests that are not reads alone', async () => {
+    const headers = await page('/applications/app', true, { method: 'POST' });
     expect(headers).toEqual({ 'Content-Security-Policy': "default-src 'self'" });
   });
+});
+
+describe('publicFilesForSandboxedPages', () => {
+  const resourcePolicyFor = (path: string) => {
+    const headers: Record<string, string> = { 'Cross-Origin-Resource-Policy': 'same-origin' };
+    const res = { setHeader: (name: string, value: string) => (headers[name] = value) } as unknown as Response;
+    const next = jest.fn();
+    publicFilesForSandboxedPages('/tooljet/api/')({ path } as Request, res, next);
+    expect(next).toHaveBeenCalled();
+    return headers['Cross-Origin-Resource-Policy'];
+  };
+
+  it.each([['/tooljet/assets/main.js'], ['/tooljet/applications/my-app'], ['/tooljet/apis.js']])(
+    'should let the sandboxed page load %s',
+    (path) => {
+      expect(resourcePolicyFor(path)).toBe('cross-origin');
+    }
+  );
+
+  // The API's routes match in any letter case, so `/API/...` reaches the same handlers as `/api/...`
+  it.each([['/tooljet/api/organization-users'], ['/tooljet/API/organization-users'], ['/TOOLJET/Api/session']])(
+    "should keep helmet's policy on the API response %s",
+    (path) => {
+      expect(resourcePolicyFor(path)).toBe('same-origin');
+    }
+  );
 });

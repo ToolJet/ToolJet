@@ -12,7 +12,10 @@ changes as the user. A plain NestJS module, the same in every edition (no `SubMo
 2. The frontend (`frontend/src/_helpers/actionConfirmation.ts`, a `window.fetch` wrapper) shows a dialog; its button
    opens `GET /api/action-confirmations/:id/page` in a popup.
 3. The page is served only to a window load (`isOwnWindowLoad`: navigate + document) and carries a new one-time key.
-   COOP `same-origin` cuts the opener off; CSP allows only its own nonce script and no framing.
+   `Cross-Origin-Opener-Policy: noopener-allow-popups` cuts the opener off, set on every response under the path,
+   errors included (`confirmWindowOpenerPolicy`, registered after helmet in `main.ts`). Not `same-origin`: every
+   ToolJet page sends that, and two same-origin pages with that same policy stay connected, so a ToolJet page that
+   opened the window could read the password. CSP allows only its own nonce script and no framing.
 4. `POST /api/action-confirmations/:id/approve` with the password and the key approves it. No login cookie is used.
 5. The frontend polls `GET /api/action-confirmations/:id` and sends the request again with the
    `tj-action-confirmation` header. `consume` lets it through once.

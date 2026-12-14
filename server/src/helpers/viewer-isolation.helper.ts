@@ -20,17 +20,28 @@ export const VIEWER_SANDBOX_CSP =
 /** Pages under an app's URL that are ToolJet's own sign-in screens, not the app. They need the cookie. */
 const AUTH_PAGES = new Set(['login', 'signup', 'forgot-password', 'reset-password']);
 
-/** The app slug when `path` is an app's viewer page, e.g. `/applications/my-app/page-1`. */
-export function viewerAppSlug(path: string, subPath = ''): string | undefined {
-  const base = `/${subPath.replace(/^\/+|\/+$/g, '')}`.replace(/^\/$/, '');
-  if (!path.startsWith(`${base}/applications/`)) return undefined;
-  const [slug, next] = path.slice(`${base}/applications/`.length).split('/');
-  if (!slug || AUTH_PAGES.has(next)) return undefined;
+/** The parts of a path, decoded the way the frontend router decodes them: all of them, or none if one can't be. */
+function routerSegments(path: string): string[] {
+  const parts = path.split('/').filter(Boolean);
   try {
-    return decodeURIComponent(slug);
+    return parts.map((part) => decodeURIComponent(part));
   } catch {
-    return undefined;
+    return parts;
   }
+}
+
+/**
+ * The app slug when `path` is an app's viewer page, e.g. `/applications/my-app/page-1`. Reads the path as the frontend
+ * router does, which ignores letter case and decodes the link: `/Applications/my-app` and `/%61pplications/my-app` open
+ * the app too, so they must get the same decision.
+ */
+export function viewerAppSlug(path: string, subPath = ''): string | undefined {
+  const base = subPath.split('/').filter(Boolean);
+  const parts = routerSegments(path);
+  if (base.some((part, index) => parts[index]?.toLowerCase() !== part.toLowerCase())) return undefined;
+  const [root, slug, next] = parts.slice(base.length);
+  if (root?.toLowerCase() !== 'applications' || !slug || AUTH_PAGES.has(next?.toLowerCase() ?? '')) return undefined;
+  return slug;
 }
 
 export type ViewerApp = { isPublic: boolean; organizationId: string };
@@ -86,13 +97,6 @@ export function membershipCheck(dataSource: DataSource, secret: string): ViewerI
   };
 }
 
-function isPageLoad(req: Request): boolean {
-  if (req.method !== 'GET' && req.method !== 'HEAD') return false;
-  const dest = req.headers['sec-fetch-dest'];
-  if (dest) return dest === 'document' || dest === 'iframe' || dest === 'frame';
-  return String(req.headers.accept ?? '').includes('text/html');
-}
-
 /** Adds `sandbox` to the page's CSP. Runs after helmet so its policy is kept. */
 function sandboxPage(res: Response): void {
   const csp = String(res.getHeader('Content-Security-Policy') ?? '');
@@ -100,9 +104,11 @@ function sandboxPage(res: Response): void {
 }
 
 /**
- * Express middleware for the viewer page's HTML. The answer depends on the cookie, so the page is never shared from a
- * cache. With `devEndpoint`, also answers `GET <devEndpoint>?path=...` with `{ isolate }` for the frontend dev server,
- * which serves the HTML itself in development.
+ * Express middleware for the viewer page's HTML. Every read of an app's link gets the decision, whatever the browser
+ * loads it as: a tab, a frame, or another site's `<object>` or `<embed>`. The link serves nothing but the page.
+ * The answer depends on the cookie, so the page is never shared from a cache. With `devEndpoint`, also answers
+ * `GET <devEndpoint>?path=...` with `{ isolate }` for the frontend dev server, which serves the HTML itself in
+ * development.
  */
 export function viewerIsolationMiddleware(
   deps: ViewerIsolationDeps,
@@ -116,7 +122,8 @@ export function viewerIsolationMiddleware(
       mustIsolateViewer(deps, slug, loginToken).then((isolate) => res.json({ isolate }));
       return;
     }
-    const slug = isPageLoad(req) ? viewerAppSlug(req.path, options.subPath) : undefined;
+    const isRead = req.method === 'GET' || req.method === 'HEAD';
+    const slug = isRead ? viewerAppSlug(req.path, options.subPath) : undefined;
     if (!slug) return next();
     res.setHeader('Cache-Control', 'private, no-cache');
     res.vary('Cookie');
@@ -124,5 +131,19 @@ export function viewerIsolationMiddleware(
       if (isolate) sandboxPage(res);
       next();
     });
+  };
+}
+
+/**
+ * Express middleware: lets the sandboxed page load ToolJet's own scripts, styles and fonts. The page has a null origin,
+ * and helmet's `Cross-Origin-Resource-Policy: same-origin` would stop those loads. These files are public (anyone can
+ * download them), so any origin may load them. Responses under `apiPrefix` keep helmet's policy, in any letter case,
+ * since the API's routes match in any case.
+ */
+export function publicFilesForSandboxedPages(apiPrefix: string) {
+  const prefix = apiPrefix.toLowerCase();
+  return (req: Request, res: Response, next: NextFunction) => {
+    if (!req.path.toLowerCase().startsWith(prefix)) res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    next();
   };
 }

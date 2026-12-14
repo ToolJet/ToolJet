@@ -13,10 +13,15 @@ import { resolveCodeModeIsolation } from '@helpers/code-mode-isolation.helper';
 import * as Sentry from '@sentry/nestjs';
 import { isLlmKeyRequest } from '@otel/sanitize';
 import { DataSource } from 'typeorm';
-import { LoggerService } from '@nestjs/common';
+import { INestApplication, LoggerService } from '@nestjs/common';
 import { Request, Response, NextFunction } from 'express';
 import { LoginCookieWsAdapter, loginCookieOriginMiddleware } from '@helpers/login-cookie-origin.helper';
-import { membershipCheck, viewerIsolationMiddleware } from '@helpers/viewer-isolation.helper';
+import {
+  ViewerIsolationDeps,
+  membershipCheck,
+  publicFilesForSandboxedPages,
+  viewerIsolationMiddleware,
+} from '@helpers/viewer-isolation.helper';
 import { AppsRepository } from '@modules/apps/repository';
 
 /**
@@ -429,20 +434,23 @@ export function setupLoginCookieOriginCheck(app: NestExpressApplication, configS
  */
 export function setupViewerIsolation(app: NestExpressApplication, configService: ConfigService) {
   const subPath = configService.get<string>('SUB_PATH') || '';
-  const isMember = membershipCheck(app.get(DataSource), configService.get<string>('SECRET_KEY_BASE'));
-  const findApp = (slug: string) => app.get(AppsRepository, { strict: false }).findAppBySlug(slug);
+  const deps = viewerIsolationDeps(app, configService.get<string>('SECRET_KEY_BASE'));
   const prefix = subPath.replace(/^\/+|\/+$/g, '');
   const devEndpoint =
     process.env.NODE_ENV === 'production' ? undefined : `${prefix ? `/${prefix}` : ''}/api/viewer-isolation`;
-  app.use(viewerIsolationMiddleware({ findApp, isMember }, { subPath, devEndpoint }));
-  // The sandboxed page has a null origin, and helmet's `Cross-Origin-Resource-Policy: same-origin` would stop it loading
-  // ToolJet's own scripts, styles and fonts. These files are public (anyone can download them), so any origin may load
-  // them. API responses keep helmet's policy.
-  const apiPrefix = `${prefix ? `/${prefix}` : ''}/api/`;
-  app.use((req: Request, res: Response, next: NextFunction) => {
-    if (!req.path.startsWith(apiPrefix)) res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
-    next();
-  });
+  app.use(viewerIsolationMiddleware(deps, { subPath, devEndpoint }));
+  app.use(publicFilesForSandboxedPages(`${prefix ? `/${prefix}` : ''}/api/`));
+}
+
+/**
+ * What the decision reads from the database: the app's workspace and public flag, with the lookup the session check
+ * uses (not the whole app, which every page load would otherwise load), and whether the login is a live member's.
+ */
+export function viewerIsolationDeps(app: INestApplication, secret: string): ViewerIsolationDeps {
+  return {
+    findApp: (slug) => app.get(AppsRepository, { strict: false }).retrieveAppDataUsingSlug(slug),
+    isMember: membershipCheck(app.get(DataSource), secret),
+  };
 }
 
 /**

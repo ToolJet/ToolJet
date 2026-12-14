@@ -24,15 +24,30 @@ function allowSandboxedPages(req, res) {
     setHeader(name, String(name).toLowerCase() === 'cross-origin-resource-policy' ? 'cross-origin' : value);
 }
 
+/**
+ * Whether the API server should decide for this path: it might be an app's page, in any letter case or encoding, as
+ * the router reads it. The API server makes the exact call (viewerAppSlug), so this only skips the dev bundle's files.
+ */
+function mayBeAppPage(path) {
+  let decoded = path;
+  try {
+    decoded = decodeURIComponent(path);
+  } catch {
+    // The router leaves a path it can't decode as it is
+  }
+  return /\/applications\//i.test(decoded);
+}
+
 function viewerIsolationDevMiddleware(apiBase) {
   return {
     name: 'viewer-isolation',
     middleware: (req, res, next) => {
       if (process.env.TOOLJET_DEV_SANDBOXED_VIEWER !== 'true') return next();
       allowSandboxedPages(req, res);
-      const isPageLoad = req.method === 'GET' && (req.headers['sec-fetch-dest'] || 'document') === 'document';
-      if (!isPageLoad || !req.url.includes('/applications/')) return next();
+      // Every read of an app's link, whatever the browser loads it as: a tab, a frame, an <object> or an <embed>
+      if (req.method !== 'GET' && req.method !== 'HEAD') return next();
       const path = new URL(req.url, 'http://dev-server').pathname;
+      if (!mayBeAppPage(path)) return next();
       fetch(`${apiBase}/api/viewer-isolation?path=${encodeURIComponent(path)}`, {
         headers: { cookie: req.headers.cookie || '' },
       })

@@ -10,7 +10,13 @@ import { actionName, isConfirmedAction } from '@modules/action-confirmations/con
 import { needsConfirmation } from '@modules/action-confirmations/interceptor';
 import { actionDetails, requestHash } from '@modules/action-confirmations/request-binding';
 import { isOwnWindowLoad } from '@modules/action-confirmations/controller';
-import { confirmPageHeaders, fieldLabel, renderConfirmPage } from '@modules/action-confirmations/page';
+import { Request, Response } from 'express';
+import {
+  confirmPageHeaders,
+  confirmWindowOpenerPolicy,
+  fieldLabel,
+  renderConfirmPage,
+} from '@modules/action-confirmations/page';
 
 describe('isConfirmedAction', () => {
   it('should hold back every write to a module listed as all-writes, and no read', () => {
@@ -154,9 +160,12 @@ describe('confirm page', () => {
     },
   };
 
+  // Every ToolJet page sends `same-origin` (helmet). Two same-origin pages with that same policy stay connected, so a
+  // page on ToolJet's own address (app code in the editor or a member's app) that opened the window could read the
+  // password as it's typed. `noopener-allow-popups` cuts even a same-origin opener off.
   it('should keep the opening page out, allow no frames and run only its own script', () => {
     const headers = confirmPageHeaders('n0nce');
-    expect(headers['Cross-Origin-Opener-Policy']).toBe('same-origin');
+    expect(headers['Cross-Origin-Opener-Policy']).toBe('noopener-allow-popups');
     expect(headers['X-Frame-Options']).toBe('DENY');
     expect(headers['Cache-Control']).toBe('no-store');
     expect(headers['Content-Security-Policy']).toContain("frame-ancestors 'none'");
@@ -180,4 +189,35 @@ describe('confirm page', () => {
     expect(fieldLabel('group_id')).toBe('Group ID');
     expect(fieldLabel('id')).toBe('ID');
   });
+});
+
+describe('confirmWindowOpenerPolicy', () => {
+  const openerPolicyFor = (path: string) => {
+    const headers: Record<string, string> = { 'Cross-Origin-Opener-Policy': 'same-origin' };
+    const res = { setHeader: (name: string, value: string) => (headers[name] = value) } as unknown as Response;
+    const next = jest.fn();
+    confirmWindowOpenerPolicy('/tooljet/api')({ path } as Request, res, next);
+    expect(next).toHaveBeenCalled();
+    return headers['Cross-Origin-Opener-Policy'];
+  };
+
+  // Any page there, error pages included: app code could otherwise open one, keep its handle and draw a fake password
+  // form under a link that looks like the confirm window's.
+  it.each([
+    ['/tooljet/api/action-confirmations/6f1c9a5e-0d6c-4c55-9d43-1f6f8f6f0c11/page'],
+    ['/tooljet/api/action-confirmations/not-an-id/page'],
+    ['/tooljet/api/action-confirmations/6f1c9a5e-0d6c-4c55-9d43-1f6f8f6f0c11/pag'],
+    ['/tooljet/API/Action-Confirmations/x/page'],
+    ['/tooljet/api/%61ction-confirmations/x/page'],
+    ['/tooljet/api//action-confirmations/x/page'],
+  ])('should cut the opening page off from %s', (path) => {
+    expect(openerPolicyFor(path)).toBe('noopener-allow-popups');
+  });
+
+  it.each([['/tooljet/api/organization-users'], ['/tooljet/applications/action-confirmations/x']])(
+    "should leave helmet's policy on %s",
+    (path) => {
+      expect(openerPolicyFor(path)).toBe('same-origin');
+    }
+  );
 });
