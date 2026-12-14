@@ -849,12 +849,25 @@
           "type": "category",
           "label": "Connecting Data Sources",
           "items": [
-            "app-builder/connecting-with-data-sources/creating-managing-queries",
+            {
+              "type": "category",
+              "label": "Creating and Managing Queries",
+              "link": {
+                "type": "doc",
+                "id": "app-builder/connecting-with-data-sources/creating-managing-queries"
+              },
+              "items": [
+                "app-builder/connecting-with-data-sources/creating-managing-queries",
+                "app-builder/connecting-with-data-sources/preview-and-run",
+                "app-builder/connecting-with-data-sources/query-folders",
+                "app-builder/connecting-with-data-sources/query-settings",
+                "app-builder/connecting-with-data-sources/query-permissions",
+                "app-builder/connecting-with-data-sources/use-custom-parameters"
+              ]
+            },
             "app-builder/connecting-with-data-sources/accessing-query-results",
             "app-builder/connecting-with-data-sources/transforming-data",
-            "app-builder/connecting-with-data-sources/binding-data-to-components",
-            "app-builder/connecting-with-data-sources/run-query-at-specified-intervals",
-            "app-builder/connecting-with-data-sources/use-custom-parameters"
+            "app-builder/connecting-with-data-sources/binding-data-to-components"
           ]
         },
         {

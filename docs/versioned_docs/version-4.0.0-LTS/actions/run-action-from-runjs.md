@@ -96,7 +96,7 @@ return actions.getPageVariable('number');
 
 ## Running multiple actions from a RunJS query
 
-Use `async`/`await` to sequence several actions together. The example below runs two queries and shows an alert at a fixed interval — see the full guide on [running queries at specified intervals](/docs/app-builder/connecting-with-data-sources/run-query-at-specified-intervals).
+Use `async`/`await` to sequence several actions together. The example below runs two queries and shows an alert at a fixed interval — to run a query at a fixed interval without code, see [Run This Query Periodically](/docs/app-builder/connecting-with-data-sources/query-settings#run-this-query-periodically).
 
 ```js
 actions.setVariable('interval', setInterval(countdown, 5000));
