@@ -40,4 +40,12 @@ export const REVIEW_AUDIT_KEYS = {
   OVERRIDE: 'REVIEW_OVERRIDE',
   CLOSED: 'REVIEW_CLOSED',
   REOPENED: 'REVIEW_REOPENED',
+  // Written by git sync, not a review step: a branch's pull request merged before its review approved it.
+  MERGED_WITHOUT_APPROVAL: 'REVIEW_MERGED_WITHOUT_APPROVAL',
+  // Written by git sync: a new commit or a pull changed a git branch draft after it was approved.
+  APPROVALS_RESET: 'REVIEW_APPROVALS_RESET',
+  // Reviewers added to or removed from an open review.
+  REVIEWERS_CHANGED: 'REVIEW_REVIEWERS_CHANGED',
+  // Written by git sync: the branch of a review's draft was deleted, so the review is invalid.
+  INVALIDATED: 'REVIEW_INVALIDATED',
 } as const;

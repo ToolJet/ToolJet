@@ -251,42 +251,45 @@ export class PostgrestProxyService {
     return { url: rewriteTableRefs(url, resolved), tableInfo, dataAboveDevelopment };
   }
 
+  protected decorateProxyResponse(proxyRes, proxyResData, userReq, _userRes) {
+    if (proxyRes.statusCode < 200 || proxyRes.statusCode >= 300) {
+      const postgrestResponse = Buffer.isBuffer(proxyResData)
+        ? JSON.parse(proxyResData.toString('utf8'))
+        : proxyResData;
+
+      // PostgREST can return an empty object while its schema cache reloads after CREATE TABLE.
+      // Keep the explicit rejection visible to clients; an undefined message crashes the error
+      // formatter and leaves the insert hanging with an ambiguous outcome.
+      const errorMessage =
+        postgrestResponse.message ||
+        (proxyRes.statusCode === 404
+          ? 'Could not find the table in the PostgREST schema cache. Please retry.'
+          : `PostgREST rejected this request (HTTP ${proxyRes.statusCode}).`);
+      postgrestResponse.message = errorMessage;
+      const errorContext: {
+        origin: TooljetDbActions;
+        internalTables: { id: string; tableName: string }[];
+      } = {
+        origin: 'proxy_postgrest',
+        internalTables: Object.entries(userReq.headers.tableInfo).map(([key, value]) => ({
+          id: key,
+          tableName: value as string,
+        })),
+      };
+      const errorObj = new QueryFailedError(postgrestResponse, [], new PostgrestError(postgrestResponse));
+
+      throw new TooljetDatabaseError(errorMessage, errorContext, errorObj);
+    }
+
+    return proxyResData;
+  }
+
   protected httpProxy: RequestHandler = proxy(this.configService.get<string>('PGRST_HOST') || 'http://localhost:3001', {
     proxyReqPathResolver: function (req) {
       return replaceUrlForPostgrest(req.url);
     },
-    userResDecorator: function (proxyRes, proxyResData, userReq, _userRes) {
-      if (proxyRes.statusCode < 200 || proxyRes.statusCode >= 300) {
-        const postgrestResponse = Buffer.isBuffer(proxyResData)
-          ? JSON.parse(proxyResData.toString('utf8'))
-          : proxyResData;
-
-        // PostgREST can return an empty object while its schema cache reloads after CREATE TABLE.
-        // Keep the explicit rejection visible to clients; an undefined message crashes the error
-        // formatter and leaves the insert hanging with an ambiguous outcome.
-        const errorMessage =
-          postgrestResponse.message ||
-          (proxyRes.statusCode === 404
-            ? 'Could not find the table in the PostgREST schema cache. Please retry.'
-            : `PostgREST rejected this request (HTTP ${proxyRes.statusCode}).`);
-        postgrestResponse.message = errorMessage;
-        const errorContext: {
-          origin: TooljetDbActions;
-          internalTables: { id: string; tableName: string }[];
-        } = {
-          origin: 'proxy_postgrest',
-          internalTables: Object.entries(userReq.headers.tableInfo).map(([key, value]) => ({
-            id: key,
-            tableName: value as string,
-          })),
-        };
-        const errorObj = new QueryFailedError(postgrestResponse, [], new PostgrestError(postgrestResponse));
-
-        throw new TooljetDatabaseError(errorMessage, errorContext, errorObj);
-      }
-
-      return proxyResData;
-    },
+    userResDecorator: (proxyRes, proxyResData, userReq, userRes) =>
+      this.decorateProxyResponse(proxyRes, proxyResData, userReq, userRes),
   });
 
   protected signJwtPayload(role: string) {
