@@ -33,9 +33,9 @@ For actions that modify or delete data, enable this to prompt users for confirma
 
 **Static toggle**: Switch the toggle on to always prompt for confirmation.
 
-**fx (dynamic expression)**: Click the **fx** button next to the toggle to switch to expression mode. When fx is active, the toggle is visually disabled and a code input appears where you can enter any expression that resolves to a boolean — for example, `{{components.userRole.value === 'admin'}}` would only prompt admin users. Toggling fx off evaluates the current expression to a boolean so no state is lost.
+**fx (dynamic expression)**: Click the **fx** button next to the toggle to switch to expression mode. When fx is active, the toggle is visually disabled and a code input appears where you can enter any expression that resolves to a boolean. For example, `{{globals.currentUser.groups.includes('admin')}}` would only prompt users in the `admin` group. Toggling fx off evaluates the current expression to a boolean so no state is lost.
 
-**Confirmation message**: When confirmation is enabled (either via the static toggle or fx), a **Confirmation message** field appears below. Enter any text here to replace the default prompt. The field supports `{{}}` expressions, so messages can be dynamic — for example, `Delete {{components.table1.selectedRow.name}}?`. If left empty, the default message is shown: *Do you want to run this query — queryName?*
+**Confirmation message**: When confirmation is enabled (either via the static toggle or fx), a **Confirmation message** field appears below. Enter any text here to replace the default prompt. The field supports `{{}}` expressions, so messages can be dynamic, for example `Delete {{components.table1.selectedRow.name}}?`. If left empty, the default message is shown: *Do you want to run this query - queryName?*
 
 <img className="screenshot-full img-m" style={{ marginBottom:'15px'}} src="/img/app-builder/connecting-with-datasouces/confirm-v2.png" alt="App Builder: confirmation dialog"/>
 
@@ -50,7 +50,7 @@ This setting is only available for REST API queries. Here, you get an option to 
 
 ## Disable Query
 
-Use this to conditionally prevent a query from running. Enter a code expression in the **Disable query** field — when the expression resolves to `true`, the query is blocked from executing.
+Use this to conditionally prevent a query from running. Enter a code expression in the **Disable query** field. When the expression resolves to `true`, the query is blocked from executing.
 
 ```js
 // Example: disable during an active edit session
@@ -61,7 +61,7 @@ When a disable expression is set, the optional **Disable message** field becomes
 
 ```js
 // Example: dynamic disable message
-Editing is in progress — save your changes before running this query.
+Editing is in progress. Save your changes before running this query.
 ```
 
 :::tip

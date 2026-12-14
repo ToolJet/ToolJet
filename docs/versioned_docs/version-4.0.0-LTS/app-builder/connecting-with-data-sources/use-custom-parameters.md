@@ -72,7 +72,7 @@ In this example, we will demonstrate how to use custom parameters in a query by 
 
 ## Running Queries with Callbacks
 
-When running a query programmatically using `queries.<queryName>.run()`, you can pass an optional second argument with `onSuccess` and `onFailure` callbacks to handle the result inline — without wiring up separate event handlers.
+When running a query programmatically using `queries.<queryName>.run()`, you can pass an optional second argument with `onSuccess` and `onFailure` callbacks to handle the result inline, without wiring up separate event handlers.
 
 **Syntax:**
 
@@ -92,7 +92,7 @@ queries.<queryName>.run(
 )
 ```
 
-Both `onSuccess` and `onFailure` are optional — include only the ones you need.
+Both `onSuccess` and `onFailure` are optional. Include only the ones you need.
 
 **Example:**
 
@@ -105,7 +105,7 @@ queries.submitOrder.run(
       queries.refreshOrders.run();
     },
     onFailure: (error) => {
-      actions.showAlert('error', 'Submission failed — please try again');
+      actions.showAlert('error', 'Submission failed. Please try again.');
     }
   }
 );

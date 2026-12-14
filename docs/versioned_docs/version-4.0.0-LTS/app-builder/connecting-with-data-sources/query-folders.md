@@ -28,10 +28,13 @@ You can also use ToolJet AI's [Auto-sort Queries](/docs/build-with-ai/generate-q
 :::
 
 - **Create directly inside a folder**: Click the three-dot menu on a folder and select **Add new query**. The new query will be created inside that folder.
+
   <img className="screenshot-full img-m" src="/img/app-builder/connecting-with-datasouces/query-folder-add-query-v2.png" alt="App Builder: Add query to folder"/>
-- **Move an existing query**: Click the three-dot menu on a query and select **Move to a folder**. In the **Move query to folder** dialog, select the destination folder, then click **Move queries**. <br/>
+
+- **Move an existing query**: Click the three-dot menu on a query and select **Move to a folder**. In the **Move query to folder** dialog, select the destination folder, then click **Move queries**.
+
   <img className="screenshot-full img-m" src="/img/app-builder/connecting-with-datasouces/query-add-folder-v2.png" alt="App Builder: Move a query to a folder"/>
-  <img className="screenshot-full img-s" src="/img/app-builder/connecting-with-datasouces/query-move-folder.png" alt="App Builder: Move query to folder dialog"/>
+
 - **Drag and drop**: Drag an existing query from the list and drop it into the target folder.
 
 ## Renaming a Folder

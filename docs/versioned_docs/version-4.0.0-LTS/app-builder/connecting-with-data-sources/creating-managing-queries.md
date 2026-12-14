@@ -43,7 +43,7 @@ You write the query in the **Setup** tab. The fields in this tab depend on the d
 - An Amazon S3 query asks you to select an operation, such as **Upload object**, and then fill in its fields, such as the bucket and the key.
 - A RunJS query has an editor where you write JavaScript.
 
-To see the fields for a datasource, open its page in **[Datasources](/docs/data-sources/overview)**.
+To see the fields for a datasource, open its page in **[Data Sources](/docs/data-sources/overview)**.
 
 You can pass values from components and other queries into the fields with `{{ }}`. You can also add parameters to a query. See **[Use Query Parameters](/docs/app-builder/connecting-with-data-sources/use-custom-parameters)**.
 
