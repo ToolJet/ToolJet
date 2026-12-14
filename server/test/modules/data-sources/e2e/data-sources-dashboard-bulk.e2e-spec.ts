@@ -30,7 +30,7 @@ import {
 
 // CE resolves no granular data-source grants, so a per-data-source use grant is layered onto the
 // real permission resolve for one user (mirrors data-sources-dashboard-pins.e2e-spec.ts).
-function grantDataSources(user: User, grant: { use?: string[] }) {
+function grantDataSources(user: User, grant: { use?: string[]; configure?: string[] }) {
   const original = AbilityService.prototype.resourceActionsPermission;
   return jest.spyOn(AbilityService.prototype, 'resourceActionsPermission').mockImplementation(async function (
     this: AbilityService,
@@ -41,7 +41,11 @@ function grantDataSources(user: User, grant: { use?: string[] }) {
     if (args[0].id !== user.id || !dataSourcePermissions) return permissions;
     return {
       ...permissions,
-      [MODULES.GLOBAL_DATA_SOURCE]: { ...dataSourcePermissions, usableDataSourcesId: grant.use ?? [] },
+      [MODULES.GLOBAL_DATA_SOURCE]: {
+        ...dataSourcePermissions,
+        usableDataSourcesId: grant.use ?? [],
+        configurableDataSourceId: grant.configure ?? [],
+      },
     };
   });
 }
@@ -251,7 +255,7 @@ describe('DataSourcesDashboardController bulk routes', () => {
       const theirs = await dataSourceFolder(org, 'Theirs', admin.user.id);
       const dataSource = await seed(org, 'Movable');
       const inTheirs = await seed(org, 'In theirs', theirs);
-      grantDataSources(endUser.user, { use: [dataSource.id, inTheirs.id] });
+      grantDataSources(endUser.user, { use: [dataSource.id, inTheirs.id], configure: [dataSource.id] });
 
       const blocked = await post('bulk-move', endUser.cookie, org, {
         data_source_ids: [dataSource.id],
@@ -266,6 +270,24 @@ describe('DataSourcesDashboardController bulk routes', () => {
       }).expect(200);
       expect(moved.body).toEqual({ blocked_ids: [] });
       expect(await folderOf(dataSource.id)).toBe(mine.id);
+    });
+
+    it('should block data sources the user can only use, not configure, even into their own folder', async () => {
+      const admin = await createAdmin(nestApp, 'ds-bulk-move-use-only-admin@tooljet.io');
+      const org = admin.workspace.id;
+      const endUser = await createEndUser(nestApp, 'ds-bulk-move-use-only@tooljet.io', { workspace: admin.workspace });
+      const mine = await dataSourceFolder(org, 'Mine', endUser.user.id);
+      const usable = await seed(org, 'Usable');
+      const hidden = await seed(org, 'Hidden');
+      grantDataSources(endUser.user, { use: [usable.id] });
+
+      const res = await post('bulk-move', endUser.cookie, org, {
+        data_source_ids: [usable.id, hidden.id],
+        folder_id: mine.id,
+      }).expect(200);
+      expect(res.body).toEqual({ blocked_ids: [usable.id, hidden.id] });
+      expect(await folderOf(usable.id)).toBeNull();
+      expect(await folderOf(hidden.id)).toBeNull();
     });
 
     it('should block data source ids from another workspace and write nothing', async () => {

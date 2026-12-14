@@ -1,6 +1,5 @@
 import React, { useEffect } from 'react';
 import { toast } from 'react-hot-toast';
-import { useQuery } from '@tanstack/react-query';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { getWorkspaceId } from '@/_helpers/utils';
@@ -10,17 +9,17 @@ import { authenticationService } from '@/_services/authentication.service';
 
 import { useAppsStore } from '@/_stores/appsStore';
 import { useSearchStore } from '@/_stores/searchStore';
-import { appsLimitQueryOptions } from '@/_services/hooks/appsServiceHooks';
 import { useIsWorkspaceBranchLocked } from '@/pages/AppsDashboard/hooks/useIsWorkspaceBranchLocked';
 import { useRootAppsQuery } from '@/pages/AppsDashboard/hooks/useRootAppsQuery';
 import { useAiOnboarding } from '@/pages/AppsDashboard/hooks/useAiOnboarding';
+import { useGitSyncNotifications } from '@/pages/AppsDashboard/hooks/useGitSyncNotifications';
 
 import { TJLoader } from '@/_ui/TJLoader/TJLoader';
 import { Separator } from '@/components/ui/Rocket/Separator/Separator';
 import PageHeader from '@/pages/components/PageHeader';
 import WorkspaceLockedBanner from '@/_ui/WorkspaceLockedBanner';
 
-import { NoAppsExist } from './components/EmptyStates';
+import { DashboardEmptyState } from './components/EmptyStates';
 import AddFolderButton from './components/AddFolderButton';
 import AddNewAppButton from './components/AddNewAppButton';
 import BuildWithAIButton from './components/BuildWithAIButton';
@@ -53,15 +52,11 @@ export default function AppsDashboard({ appType }: IAppsDashboardProps) {
 
   useHeaderSearchConfig({ placeholder: searchPlaceholderByAppType[appType] });
 
-  const { data: appsLimit } = useQuery({
-    ...appsLimitQueryOptions(),
-    enabled: appType === 'front-end',
-    staleTime: Infinity,
-  });
-
   const { isBranchLocked } = useIsWorkspaceBranchLocked();
 
   const { showPermissionDenied, closePermissionDenied } = useAiOnboarding(appType);
+
+  useGitSyncNotifications();
 
   const checkModuleAccess = useLicenseStore((state: ILicenseStore) => state.actions.checkModuleAccess);
 
@@ -157,7 +152,7 @@ export default function AppsDashboard({ appType }: IAppsDashboardProps) {
                 {hasItems && (
                   <>
                     <AddNewAppButton appType={appType} />
-                    <BuildWithAIButton appType={appType} data-cy="page-header-build-with-ai" />
+                    <BuildWithAIButton appType={appType} />
                   </>
                 )}
 
@@ -168,20 +163,13 @@ export default function AppsDashboard({ appType }: IAppsDashboardProps) {
           }
         />
 
-        {hasItems ? (
-          <ViewTabs appType={appType} />
+        {hasItems || appType === 'workflow' ? (
+          <ViewTabs appType={appType} isEmpty={!hasItems} />
         ) : (
           <>
             <Separator className="tw-mx-[4.375rem] tw-w-auto" />
 
-            <NoAppsExist {...content.emptyState} {...endUserCopy?.emptyState}>
-              {hasCreatePermission && (
-                <>
-                  <AddNewAppButton appType={appType} />
-                  <BuildWithAIButton appType={appType} data-cy="no-apps-build-with-ai" />
-                </>
-              )}
-            </NoAppsExist>
+            <DashboardEmptyState appType={appType} />
           </>
         )}
       </main>
@@ -189,7 +177,6 @@ export default function AppsDashboard({ appType }: IAppsDashboardProps) {
       <Dialogs
         appType={appType}
         isBranchLocked={isBranchLocked}
-        limits={appsLimit ?? {}}
         hasCreatePermission={hasCreatePermission}
         showInsufficentPermissionModalstate={showPermissionDenied}
         handleClosePermissionDeniedModal={closePermissionDenied}

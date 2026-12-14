@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { capitalize, cloneDeep, isEmpty, sample } from 'lodash';
 import { toast } from 'react-hot-toast';
 import { useNavigate } from 'react-router-dom';
-import { CircleAlert, Trash } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { useQuery } from '@tanstack/react-query';
+import { Trash, TriangleAlert } from 'lucide-react';
 import config from 'config';
 import { cn } from '@/lib/utils';
 import { validateName, getWorkspaceId } from '@/_helpers/utils';
@@ -11,6 +13,9 @@ import { Input } from '@/components/ui/Rocket/Input/Input';
 import { Field, FieldLabel, FieldError, FieldDescription } from '@/components/ui/Rocket/Field/Field';
 import { generateCypressDataCy } from '@/modules/common/helpers/cypressHelpers';
 import { authenticationService } from '@/_services/authentication.service';
+import { fetchEdition } from '@/modules/common/helpers/utils';
+import { openUpgradePlanModal } from '@/_stores/upgradePlanModalStore';
+import { LimitReachingIndicator } from '@/_components/LimitReachingIndicator';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 
 import {
@@ -24,15 +29,22 @@ import {
 import { useAppsStore } from '@/_stores/appsStore';
 import { useLicenseStore } from '@/_stores/licenseStore';
 import { useInstallDependentPlugins, useUninstallPlugins } from '@/_services/hooks/pluginsServiceHooks';
-import { useDeployTemplateApp, useFetchTemplateDependentPlugins } from '@/_services/hooks/libraryAppServiceHooks';
+import {
+  templateDefaultAppNameQueryOptions,
+  useDeployTemplateApp,
+  useFetchTemplateDependentPlugins,
+} from '@/_services/hooks/libraryAppServiceHooks';
 import CreateAppModeChoice from '@ee/modules/CodeMode/modules/AiBuilder/components/BuildModeChooser/CreateAppModeChoice';
 
-import Collapsible from './Collapsible';
+import { Button } from '@/components/ui/Button/Button';
+import { DialogDescription, DialogTitle } from '@/components/ui/Rocket/Dialog/Dialog';
+
 import ActionDialog from './ActionDialog';
 import { appTypeToDisplayNameMapping, MAX_APP_NAME_LENGTH } from '../helper';
 
 // `defaultAppType` is the page's app type, used when the dialog's app doesn't carry its own.
-export default function AppCRUDActionDialog({ open, defaultAppType, limits }) {
+// `limit` is the `ResourceLimitState` of the page's app type (see `useAppTypeLimit`).
+export default function AppCRUDActionDialog({ open, defaultAppType, limit }) {
   const navigate = useNavigate();
 
   const setAppDialogState = useAppsStore((state) => state.setAppDialogState);
@@ -41,6 +53,7 @@ export default function AppCRUDActionDialog({ open, defaultAppType, limits }) {
 
   const branchActions = useWorkspaceBranchesStore((state) => state.actions);
   const currentBranch = useWorkspaceBranchesStore((state) => state.currentBranch);
+  const activeBranchId = useWorkspaceBranchesStore((state) => state.activeBranchId);
 
   const hasCodeModeAccess = useLicenseStore((state) => state.featureAccess?.codeModeApps === true);
 
@@ -48,9 +61,16 @@ export default function AppCRUDActionDialog({ open, defaultAppType, limits }) {
   const appTypeDisplayName = appTypeToDisplayNameMapping[appType];
   const showBuildModeToggle = appType === 'front-end' && actionType === 'create' && hasCodeModeAccess;
 
-  const { data: templateDependentPlugins } = useFetchTemplateDependentPlugins(
+  const { data: templateDependentPlugins, isLoading: isLoadingTemplatePlugins } = useFetchTemplateDependentPlugins(
     actionType === 'create-from-template' && appDetails?.id
   );
+
+  const { data: templateDefaultAppName, isLoading: isLoadingTemplateDefaultName } = useQuery({
+    ...templateDefaultAppNameQueryOptions({ templateId: appDetails?.id, branchId: activeBranchId }),
+    enabled: actionType === 'create-from-template' && Boolean(appDetails?.id),
+    // A cached name may have been taken by an app created since.
+    refetchOnMount: 'always',
+  });
 
   const { mutate: createNewApp, isPending: isCreatingApp } = useCreateApp();
   const { mutate: renameApp, isPending: isRenamingApp } = useRenameApp();
@@ -64,6 +84,13 @@ export default function AppCRUDActionDialog({ open, defaultAppType, limits }) {
 
   // const inputRef = useRef();
   const [name, setName] = useState(appDetails?.name ?? '');
+  const hasUserEditedNameRef = useRef(false);
+
+  // The branch-unique default name replaces the template's own name, unless the user already typed one.
+  useEffect(() => {
+    if (templateDefaultAppName && !hasUserEditedNameRef.current) setName(templateDefaultAppName);
+  }, [templateDefaultAppName]);
+
   const [errorText, setErrorText] = useState('');
   const [appBuildMode, setAppBuildMode] = useState('code');
 
@@ -78,6 +105,7 @@ export default function AppCRUDActionDialog({ open, defaultAppType, limits }) {
 
   const handleNameChange = (e) => {
     const inputValue = e.target.value;
+    hasUserEditedNameRef.current = true;
     const trimmedName = inputValue?.trim();
     setName(inputValue);
     if (inputValue.length < MAX_APP_NAME_LENGTH) {
@@ -93,7 +121,6 @@ export default function AppCRUDActionDialog({ open, defaultAppType, limits }) {
     switch (actionType) {
       case 'create': {
         if (currentBranch && appType !== 'workflow') {
-          // TODO: Check with Shah, appType !== 'workflow' might need to be removed now as branching is applicable to all app types
           try {
             const existsOnRemote = branchActions.checkBranchExistsOnRemote(currentBranch.name);
             if (!existsOnRemote) {
@@ -136,10 +163,8 @@ export default function AppCRUDActionDialog({ open, defaultAppType, limits }) {
         deleteApp({ appId: appDetails?.id, appType }, { onSuccess: handleResetState });
         break;
       case 'duplicate': {
-        // Previously, the limit check was applied to all app types which seemed like a bug.
-        // As workflow does not have duplicate action and module does not have a limit API, so the check should be only applicable to front-end apps.
-        // TODO: Check with Shah, appType !== 'workflow' might need to be removed now as branching is applicable to all app types
-        if (appType === 'front-end' && !limits?.canAddUnlimited && (limits?.current ?? 0) >= (limits?.total ?? 0)) {
+        // Defensive: the dialog swaps to the limit-reached state first. Workflows can't be duplicated and modules have no limit API.
+        if (limit.isLimitReached) {
           toast.error('You have reached your maximum limit for apps. Upgrade your plan for more.');
           return;
         }
@@ -162,7 +187,6 @@ export default function AppCRUDActionDialog({ open, defaultAppType, limits }) {
       case 'import-anyway': {
         const { fileContent, fileName, dependentPlugins, dependentPluginsDetail } = appDetails;
 
-        // TODO: Check with Shah, appType !== 'workflow' might need to be removed now as branching is applicable to all app types
         if (currentBranch && appType !== 'workflow' && !branchActions.checkBranchExistsOnRemote(currentBranch.name)) {
           toast.error(
             'Branch does not exist in git. Delete this branch and create a new one to continue to make changes.'
@@ -269,7 +293,6 @@ export default function AppCRUDActionDialog({ open, defaultAppType, limits }) {
       case 'create-from-template': {
         const { id } = appDetails;
 
-        // TODO: Check with Shah, appType !== 'workflow' might need to be removed now as branching is applicable to all app types
         if (currentBranch && appType !== 'workflow' && !branchActions.checkBranchExistsOnRemote(currentBranch.name)) {
           toast.error(
             'Branch does not exist in git. Delete this branch and create a new one to continue to make changes.'
@@ -311,8 +334,28 @@ export default function AppCRUDActionDialog({ open, defaultAppType, limits }) {
   const isDeleteActionType = actionType === 'delete';
   const isImportAnywayActionType = actionType === 'import-anyway';
   const isCreateAction = ['create', 'import', 'duplicate', 'create-from-template'].includes(actionType);
-  const isAlertDialog = isDeleteActionType || isImportAnywayActionType;
-  const { title, submitBtnLabel } = getDialogConfig({ actionType, appTypeDisplayName, isAlertDialog });
+  const isCreateLimitReached = isCreateAction && limit.isLimitReached;
+  const isCreateLimitReaching = isCreateAction && limit.isLimitReaching;
+  const isAlertDialog = isDeleteActionType || isImportAnywayActionType || isCreateLimitReached;
+
+  // Who can lift the limit differs by edition: the super admin on EE, any admin elsewhere.
+  const edition = fetchEdition();
+  const currentUser = authenticationService.currentSessionValue;
+  const canUpgrade = edition === 'ee' ? currentUser?.super_admin : currentUser?.admin;
+
+  const handleUpgradeClick = () => {
+    handleResetState();
+    openUpgradePlanModal();
+  };
+
+  const deleteVariant = isDeleteActionType ? getDeleteVariant() : 'default';
+  const { title, submitBtnLabel: baseSubmitBtnLabel } = getDialogConfig({
+    actionType,
+    appTypeDisplayName,
+    isAlertDialog,
+  });
+
+  const submitBtnLabel = deleteVariant === 'default' ? baseSubmitBtnLabel : 'Delete and commit';
   const isNameInvalid = name.trim().length === 0 || name?.length > MAX_APP_NAME_LENGTH || Boolean(errorText);
   const isNameChangeRequired = ['rename'].includes(actionType);
   const isNameChanged = name?.trim() !== appDetails?.name;
@@ -325,42 +368,97 @@ export default function AppCRUDActionDialog({ open, defaultAppType, limits }) {
     isImportingResource ||
     isUninstallingPlugins ||
     isDeployingTemplateApp;
+  // `isLoading` (not `isPending`) is false for disabled and failed queries, so the form never sticks.
+  const isTemplateDataLoading = isLoadingTemplatePlugins || isLoadingTemplateDefaultName;
+  // An imported file carries its own plugin list; a template's comes from the query.
+  const isImportActionType = actionType === 'import';
+  const displayedDependentPlugins = isImportActionType
+    ? (appDetails?.dependentPlugins ?? [])
+    : (templateDependentPlugins?.plugins_to_be_installed ?? []);
+  const displayedDependentPluginsDetail = isImportActionType
+    ? { ...appDetails?.dependentPluginsDetail }
+    : { ...templateDependentPlugins?.plugins_detail_by_id };
   const isCancelBtnDisabled = isFormBeingSubmitted;
-  const isSubmitBtnDisabled = isNameInvalid || isFormBeingSubmitted || (isNameChangeRequired && !isNameChanged);
+  const isSubmitBtnDisabled =
+    isNameInvalid || isFormBeingSubmitted || isTemplateDataLoading || (isNameChangeRequired && !isNameChanged);
 
   return (
     <ActionDialog
       open={open}
       title={title}
-      classes={isImportAnywayActionType ? { dialogContent: 'tw-max-w-[440px]', dialogBody: 'tw-p-0' } : undefined}
-      cancelBtnProps={{ 'data-cy': 'cancel-button', disabled: isCancelBtnDisabled, onClick: handleResetState }}
-      submitActions={[
-        {
-          label: submitBtnLabel,
-          disabled: isSubmitBtnDisabled,
-          isLoading: isFormBeingSubmitted,
-          form: `${actionType}-${appType}-form`,
-          'data-cy': generateCypressDataCy(`${actionType}-${appType}-button`),
-          ...(isDeleteActionType && { variant: 'dangerPrimary' }),
-          ...(isAlertDialog && { onClick: handleSubmitForm }),
-        },
-      ]}
+      classes={
+        isImportAnywayActionType
+          ? { dialogContent: 'tw-max-w-[460px]', dialogBody: 'tw-p-0', dialogFooter: 'tw-pt-0' }
+          : undefined
+      }
+      cancelBtnProps={{
+        'data-cy': isCreateLimitReached ? 'not-now-button' : 'cancel-button',
+        disabled: isCancelBtnDisabled,
+        onClick: handleResetState,
+        ...(isCreateLimitReached && { label: 'Not now' }),
+        ...(isImportAnywayActionType && { label: 'Cancel import' }),
+      }}
+      submitActions={
+        isCreateLimitReached
+          ? // Nothing may be created, so the primary action is Upgrade, and only for those who can lift the limit.
+            canUpgrade
+            ? [
+                {
+                  label: 'Upgrade',
+                  isLucid: true,
+                  leadingIcon: 'lock-keyhole',
+                  variant: 'warningPrimary',
+                  'data-cy': 'upgrade-button',
+                  onClick: handleUpgradeClick,
+                },
+              ]
+            : []
+          : [
+              {
+                label: submitBtnLabel,
+                disabled: isSubmitBtnDisabled,
+                isLoading: isFormBeingSubmitted,
+                form: `${actionType}-${appType}-form`,
+                'data-cy': generateCypressDataCy(`${actionType}-${appType}-button`),
+                ...(isDeleteActionType && { variant: 'dangerPrimary' }),
+                ...(isImportAnywayActionType && { variant: 'warningPrimary' }),
+                ...(isAlertDialog && { onClick: handleSubmitForm }),
+              },
+            ]
+      }
+      {...(isCreateLimitReaching && {
+        // The usage indicator takes the Cancel slot, so the header X closes the dialog.
+        showCloseButton: true,
+        showCancelButton: false,
+        footerStart: (
+          <LimitReachingIndicator
+            current={limit.current ?? 0}
+            total={limit.total ?? 0}
+            tooltip={`You’ve used ${limit.current ?? 0} of your ${limit.total ?? 0} ${appTypeDisplayName} limit on this plan`}
+            {...(canUpgrade && { onUpgrade: handleUpgradeClick })}
+          />
+        ),
+      })}
     >
       {isCreateAction ? (
-        <CreateRenameCloneImportBody
-          appType={appType}
-          appName={name}
-          errorText={errorText}
-          actionType={actionType}
-          appBuildMode={appBuildMode}
-          setAppBuildMode={setAppBuildMode}
-          showBuildModeToggle={showBuildModeToggle}
-          isNameInputDisabled={isFormBeingSubmitted}
-          onSubmit={handleSubmitForm}
-          onNameChange={handleNameChange}
-          dependentPlugins={templateDependentPlugins?.plugins_to_be_installed ?? []}
-          dependentPluginsDetail={{ ...templateDependentPlugins?.plugins_detail_by_id }}
-        />
+        limit?.isLimitReached ? (
+          <LimitReachedBody appType={appType} limits={limit} canUpgrade={canUpgrade} edition={edition} />
+        ) : (
+          <CreateRenameCloneImportBody
+            appType={appType}
+            appName={name}
+            errorText={errorText}
+            actionType={actionType}
+            appBuildMode={appBuildMode}
+            setAppBuildMode={setAppBuildMode}
+            showBuildModeToggle={showBuildModeToggle}
+            isNameInputDisabled={isFormBeingSubmitted || isTemplateDataLoading}
+            onSubmit={handleSubmitForm}
+            onNameChange={handleNameChange}
+            dependentPlugins={displayedDependentPlugins}
+            dependentPluginsDetail={displayedDependentPluginsDetail}
+          />
+        )
       ) : actionType === 'rename' ? (
         <CreateRenameCloneImportBody
           appType={appType}
@@ -371,10 +469,10 @@ export default function AppCRUDActionDialog({ open, defaultAppType, limits }) {
           onSubmit={handleSubmitForm}
           onNameChange={handleNameChange}
         />
-      ) : actionType === 'delete' ? (
-        <DeleteAppBody appType={appType} appName={name} />
-      ) : actionType === 'import-anyway' ? (
-        <MissingGroupsDialogBody missingGroups={appDetails?.missingGroups} />
+      ) : isDeleteActionType ? (
+        <DeleteAppBody appType={appType} appName={name} variant={deleteVariant} />
+      ) : isImportAnywayActionType ? (
+        <MissingGroupsDialogBody missingGroups={appDetails?.missingGroup ?? []} />
       ) : (
         <></>
       )}
@@ -450,36 +548,116 @@ function CreateRenameCloneImportBody({
 }
 
 function MissingGroupsDialogBody({ missingGroups }) {
-  const groupNames = missingGroups.join(', ');
+  const groupNamesRef = useRef(null);
+  const [isExpanded, setIsExpanded] = useState(false);
+  const [isTruncated, setIsTruncated] = useState(false);
+
+  // Only a list that overflows its single collapsed line needs the toggle.
+  useLayoutEffect(() => {
+    const element = groupNamesRef.current;
+    if (element && !isExpanded) setIsTruncated(element.scrollWidth > element.clientWidth);
+  }, [missingGroups, isExpanded]);
 
   return (
-    <div className="tw-space-y-2 tw-px-6 tw-py-4">
-      <CircleAlert size={40} color="var(--icon-brand)" />
-      <div className="tw-space-y-4">
-        <div className="tw-flex tw-flex-col tw-gap-0.5">
-          <h6 className="tw-font-title-x-large tw-text-text-default">
-            Some user groups don&apos;t exist in this workspace
-          </h6>
-          <p className="tw-font-body-default tw-text-text-default tw-mb-0">
-            The following groups are missing, so their permissions won&apos;t carry over after import.
+    <div className="tw-flex tw-flex-col tw-gap-4 tw-px-6 tw-pb-4 tw-pt-6">
+      <TriangleAlert size={40} className="tw-text-icon-warning" />
+
+      <div className="tw-flex tw-flex-col tw-gap-0.5">
+        <DialogTitle className="tw-font-title-large tw-text-text-default">
+          Warning: Missing user groups for permissions
+        </DialogTitle>
+        <DialogDescription className="tw-mb-0 tw-font-body-default tw-text-text-medium">
+          Permissions for the following user group(s) won’t be applied since they do not exist in this workspace.
+        </DialogDescription>
+      </div>
+
+      <div className="tw-flex tw-flex-col tw-items-start tw-gap-1">
+        <div
+          className={cn('tw-w-full tw-rounded-md tw-border tw-border-solid tw-border-border-weak tw-p-3', {
+            'tw-max-h-48 tw-overflow-y-auto': isExpanded,
+          })}
+        >
+          <p className="tw-mb-1 tw-font-title-default tw-text-text-placeholder">User groups</p>
+          <p
+            ref={groupNamesRef}
+            className={cn('tw-mb-0 tw-font-title-default tw-text-text-default', { 'tw-truncate': !isExpanded })}
+          >
+            {missingGroups.join(', ')}
           </p>
         </div>
-        <Collapsible title={`Missing user groups (${missingGroups.length})`}>
-          <p className="tw-font-body-default tw-text-text-default tw-mb-0">{groupNames}</p>
-        </Collapsible>
-        <p className="tw-font-body-default tw-text-text-default tw-mb-0">
-          Without these groups, restricted pages, queries, and components may become accessible to unintended users. To
-          prevent this, create the missing groups before importing or review permissions after.
-        </p>
+
+        {(isTruncated || isExpanded) && (
+          <Button
+            isLucid
+            variant="ghostBrand"
+            size="small"
+            leadingIcon={isExpanded ? 'chevron-up' : 'chevron-down'}
+            aria-expanded={isExpanded}
+            onClick={() => setIsExpanded((prev) => !prev)}
+          >
+            {isExpanded ? 'See less' : 'See more'}
+          </Button>
+        )}
       </div>
+
+      <p className="tw-mb-0 tw-font-body-default tw-text-text-medium">
+        Restricted pages, queries, or components will become accessible to all users or to existing groups with
+        permissions. To avoid this, create the missing groups before importing, or reconfigure permissions after import.
+      </p>
     </div>
   );
 }
 
-function DeleteAppBody({ appType, appName }) {
+const DELETE_MODULE_TEXT =
+  'This action will permanently delete the module from all connected applications. This cannot be reversed, do you want to continue?';
+
+// Git-sync deletes are committed to git and cannot be retrieved, so they need a stronger warning.
+function getDeleteVariant() {
+  const state = useWorkspaceBranchesStore.getState();
+  if (!state.isInitialized || !state.orgGitConfig) return 'default';
+
+  const isBranchingEnabled = state.orgGitConfig?.is_branching_enabled || state.orgGitConfig?.isBranchingEnabled;
+  if (!isBranchingEnabled) return 'git-single-branch';
+
+  const isDefault = state.currentBranch?.is_default || state.currentBranch?.isDefault;
+  return isDefault ? 'default' : 'git-feature-branch';
+}
+
+function DeleteAppBody({ appType, appName, variant }) {
+  const { t } = useTranslation();
   const appTypeDisplayName = appTypeToDisplayNameMapping[appType];
-  const heading = `Delete "${appName}"`;
-  const message = `The ${appTypeDisplayName} ${appName} and the associated data will be permanently deleted, do you want to continue?`;
+  const typeLabel = appTypeDisplayName?.toLowerCase() ?? 'app';
+  const heading = `Delete ${typeLabel}`;
+
+  const gitEmphasis = <strong>{typeLabel} and all its associated versions</strong>;
+
+  let message;
+  if (variant === 'git-feature-branch') {
+    const defaultBranchName =
+      useWorkspaceBranchesStore.getState().branches?.find((b) => b.is_default || b.isDefault)?.name ??
+      'the default branch';
+    message = (
+      <>
+        {`The ${typeLabel} ${appName} and the associated data will be deleted from this branch. On merge to ${defaultBranchName}, `}
+        {gitEmphasis}
+        {' will be deleted from git and cannot be retrieved.'}
+        {' Are you sure you want to continue?'}
+      </>
+    );
+  } else if (variant === 'git-single-branch') {
+    message = (
+      <>
+        {`The ${typeLabel} ${appName} and the associated data will be deleted and `}
+        {gitEmphasis}
+        {' will be deleted from git and cannot be retrieved.'}
+        {' Are you sure you want to continue?'}
+      </>
+    );
+  } else if (appType === 'module') {
+    message = DELETE_MODULE_TEXT;
+  } else {
+    message = t(appType === 'workflow' ? 'homePage.deleteWorkflowAndData' : 'homePage.deleteAppAndData', { appName });
+  }
 
   return (
     <div className="tw-px-6 tw-py-4">
@@ -492,26 +670,80 @@ function DeleteAppBody({ appType, appName }) {
   );
 }
 
-function PluginsToBeInstalled({ dependentPlugins, dependentPluginsDetail }) {
+function LimitReachedBody({ appType, limits, canUpgrade, edition }) {
+  const appTypeDisplayName = appTypeToDisplayNameMapping[appType];
+  const heading = `${capitalize(appTypeDisplayName)} limit reached`;
+  const helpText = canUpgrade
+    ? 'Upgrade your plan to continue building.'
+    : edition === 'ee'
+      ? 'Contact super admin to know more.'
+      : 'Contact admin to know more.';
+  const message = `You’ve reached your limit for ${appTypeDisplayName}s (${limits.current}/${limits.total}). ${helpText}`;
+
   return (
-    <Collapsible
-      subTitle="These plugins are needed to run queries in this app."
-      title={`Marketplace plugins required (${dependentPlugins.length})`}
-      classes={{ collapsibleContainer: 'tw-mt-5' }}
-    >
-      <ul className="tw-list-none tw-mb-0 tw-pl-0 tw-max-h-32 tw-overflow-y-auto tw-hide-scrollbar">
-        {dependentPlugins.map((plugin, index) => {
-          const pluginsName = dependentPluginsDetail[plugin].name || plugin;
-          const iconSrc = `${config.TOOLJET_MARKETPLACE_URL}/marketplace-assets/${plugin}/lib/icon.svg`;
-          return (
-            <li key={`${pluginsName}-${index}`} className="tw-flex tw-items-center tw-gap-2 tw-p-1">
-              <img className="tw-size-4" src={iconSrc} alt={pluginsName} />
-              <span className="tw-font-body-default tw-text-text-default">{pluginsName}</span>
-            </li>
-          );
-        })}
-      </ul>
-    </Collapsible>
+    <div className="tw-px-6 tw-py-4">
+      <TriangleAlert size={40} color="var(--icon-warning)" className="tw-mb-2" />
+
+      <h6 className="tw-font-title-x-large tw-text-text-default tw-mb-0.5">{heading}</h6>
+
+      <p data-cy="modal-message" className="tw-font-body-default tw-text-text-default tw-mb-0">
+        {message}
+      </p>
+    </div>
+  );
+}
+
+function PluginsToBeInstalled({ dependentPlugins, dependentPluginsDetail }) {
+  const [isExpanded, setIsExpanded] = useState(false);
+  const pluginListId = useId();
+
+  return (
+    <div className="tw-mt-4 tw-flex tw-flex-col tw-gap-1">
+      <div className="tw-flex tw-flex-col tw-items-start tw-gap-2.5">
+        <div className="tw-flex tw-flex-col tw-gap-0.5">
+          <h6 className="tw-mb-0 tw-font-title-default tw-text-text-default">Marketplace plugins to be installed</h6>
+          <p className="tw-mb-0 tw-font-body-default tw-text-text-medium">
+            Following plugins will be installed in your workspace to create their respective queries in this app
+          </p>
+        </div>
+
+        <Button
+          type="button"
+          variant="ghost"
+          isLucid
+          trailingIcon={isExpanded ? 'chevron-up' : 'chevron-down'}
+          aria-expanded={isExpanded}
+          aria-controls={pluginListId}
+          onClick={() => setIsExpanded((prev) => !prev)}
+        >
+          View all plugins
+        </Button>
+      </div>
+
+      {isExpanded && (
+        <ul
+          id={pluginListId}
+          className={cn(
+            'tw-my-1 tw-ml-2 tw-flex tw-max-h-36 tw-list-none tw-flex-col tw-gap-0.5 tw-overflow-y-auto tw-pl-0 tw-mb-0 tw-hide-scrollbar',
+            'tw-border-0 tw-border-l tw-border-solid tw-border-border-weak'
+          )}
+        >
+          {dependentPlugins.map((plugin, index) => {
+            const pluginsName = dependentPluginsDetail[plugin]?.name || plugin;
+            const iconSrc = `${config.TOOLJET_MARKETPLACE_URL}/marketplace-assets/${plugin}/lib/icon.svg`;
+            return (
+              <li
+                key={`${pluginsName}-${index}`}
+                className="tw-flex tw-h-8 tw-shrink-0 tw-items-center tw-gap-1.5 tw-px-2"
+              >
+                <img className="tw-size-4" src={iconSrc} alt={pluginsName} />
+                <span className="tw-truncate tw-font-body-default tw-text-text-default">{pluginsName}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -525,7 +757,7 @@ function getDialogConfig({ actionType, appTypeDisplayName, isAlertDialog }) {
     case 'import-anyway':
       return {
         title: '',
-        submitBtnLabel: 'Import anyway',
+        submitBtnLabel: 'Import with limited permissions',
       };
     default: {
       const submitBtnLabel = `${capitalize(actionType)} ${appTypeDisplayName}`;

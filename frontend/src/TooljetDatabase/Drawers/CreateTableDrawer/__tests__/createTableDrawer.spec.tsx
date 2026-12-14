@@ -124,6 +124,18 @@ describe('CreateTableDrawer', () => {
     expect(screen.queryByText('Discard unsaved changes?')).not.toBeInTheDocument();
   });
 
+  it('is already clean when it hands the new table to openTable, which asks synchronously', async () => {
+    const dirtyWhenOpened: boolean[] = [];
+    page.openTable.mockImplementation(() => {
+      dirtyWhenOpened.push(hasUnsavedChanges('createTable'));
+    });
+    await userEvent.type(nameField(), 'orders');
+    await userEvent.click(createButton());
+
+    await waitFor(() => expect(page.openTable).toHaveBeenCalled());
+    expect(dirtyWhenOpened).toEqual([false]);
+  });
+
   it('stays open and keeps the draft when the server refuses', async () => {
     createTable.mockResolvedValueOnce({ error: { message: 'boom' } });
     await userEvent.type(nameField(), 'orders');

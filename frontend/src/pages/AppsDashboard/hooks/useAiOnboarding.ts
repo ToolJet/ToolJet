@@ -1,19 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { sample } from 'lodash';
-import { v4 as uuidv4 } from 'uuid';
 
 import { authenticationService } from '@/_services/authentication.service';
 import { useCreateApp } from '@/_services/hooks/appsServiceHooks';
 import { useDeleteAiCookies } from '@/_services/hooks/aiOnboardingServiceHooks';
 import { useDeployTemplateApp } from '@/_services/hooks/libraryAppServiceHooks';
+import { libraryAppService } from '@/_services/library-app.service';
+import { useAppsStore } from '@/_stores/appsStore';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import appIconConfig from '@/HomePage/Configs/AppIcon.json';
+import { websitePromptApp } from '@/HomePage/websitePrompt';
 
 import { appTypeToDisplayNameMapping, type TAppType } from '../helper';
 
 interface IUseAiOnboardingResult {
-  isOnboarding: boolean;
   showPermissionDenied: boolean;
   closePermissionDenied: () => void;
 }
@@ -30,11 +31,11 @@ const hasBuilderAccess = () => {
 export function useAiOnboarding(appType: TAppType): IUseAiOnboardingResult {
   const hasRunRef = useRef(false);
 
-  const [isOnboarding, setIsOnboarding] = useState(false);
   const [showPermissionDenied, setShowPermissionDenied] = useState(false);
 
   const { mutateAsync: createApp } = useCreateApp() as unknown as { mutateAsync: TMutateAsync };
   const { mutateAsync: deployTemplateApp } = useDeployTemplateApp() as unknown as { mutateAsync: TMutateAsync };
+  const setShowAIOnboardingLoadingScreen = useAppsStore((state) => state.setShowAIOnboardingLoadingScreen);
   const { mutate: deleteAiCookies } = useDeleteAiCookies();
 
   useEffect(() => {
@@ -54,33 +55,48 @@ export function useAiOnboarding(appType: TAppType): IUseAiOnboardingResult {
     }
 
     const run = async () => {
-      setIsOnboarding(true);
+      setShowAIOnboardingLoadingScreen(true);
+      // Once a mutation starts, its onSettled erases the cookies and hides the loader.
+      let hasMutationStarted = false;
 
       try {
         const { currentBranch, actions } = useWorkspaceBranchesStore.getState();
 
-        if (currentBranch && appType !== 'workflow' && !actions.checkBranchExistsOnRemote(currentBranch.name)) {
-          toast.error(
-            'Branch does not exist in git. Delete this branch and create a new one to continue to make changes.'
-          );
-          return;
+        if (currentBranch && appType !== 'workflow') {
+          if (!actions.checkBranchExistsOnRemote(currentBranch.name)) {
+            toast.error(
+              'Branch does not exist in git. Delete this branch and create a new one to continue to make changes.'
+            );
+            return;
+          }
         }
 
         // Errors are toasted by the mutation hooks; this only has to clean up.
         if (latestPrompt) {
+          const { name, prompt, buildMode } = await websitePromptApp(latestPrompt);
+          hasMutationStarted = true;
           await createApp({
             body: {
-              name: `Untitled App: ${uuidv4()}`,
+              name,
               type: appType,
               icon: sample(appIconConfig.iconList),
-              prompt: decodeURIComponent(latestPrompt),
+              prompt,
+              ...(buildMode && { buildMode }),
             },
             isCommitEnabled: false,
           });
         } else if (templateId) {
+          const fallbackName = templateId.replace(/-/g, ' ');
+          const { activeBranchId } = useWorkspaceBranchesStore.getState();
+          const appName: string = await libraryAppService
+            .defaultAppName(templateId, activeBranchId)
+            .then(({ name }: { name?: string } = {}) => name || fallbackName)
+            .catch(() => fallbackName);
+
+          hasMutationStarted = true;
           await deployTemplateApp({
             identifier: templateId,
-            appName: templateId.replace(/-/g, ' '),
+            appName,
             appTypeDisplayName: appTypeToDisplayNameMapping[appType],
             isCommitEnabled: false,
           });
@@ -88,8 +104,11 @@ export function useAiOnboarding(appType: TAppType): IUseAiOnboardingResult {
       } catch {
         // Already surfaced by the mutation's onError.
       } finally {
-        deleteAiCookies();
-        setIsOnboarding(false);
+        // Exits before any mutation ran (branch missing, lookup threw) must still clean up.
+        if (!hasMutationStarted) {
+          deleteAiCookies();
+          setShowAIOnboardingLoadingScreen(false);
+        }
       }
     };
 
@@ -101,5 +120,5 @@ export function useAiOnboarding(appType: TAppType): IUseAiOnboardingResult {
     deleteAiCookies();
   };
 
-  return { isOnboarding, showPermissionDenied, closePermissionDenied };
+  return { showPermissionDenied, closePermissionDenied };
 }

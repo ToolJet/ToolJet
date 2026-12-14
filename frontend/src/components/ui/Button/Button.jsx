@@ -50,6 +50,11 @@ const buttonVariants = cva(
           tw-text-text-on-solid tw-bg-button-danger-primary hover:tw-bg-button-danger-primary-hover
           active:tw-bg-button-danger-primary-pressed disabled:tw-bg-button-danger-primary-disabled
           tw-border-none focus-visible:tw-ring-2 focus-visible:tw-ring-[var(--interactive-focus-outline)] focus-visible:tw-ring-offset-2 focus-visible:tw-ring-offset-background tw-shadow-[0px_1px_0px_0px_rgba(0,0,0,0.10)]`,
+        warningPrimary: `
+          tw-text-text-on-solid tw-bg-background-warning-strong hover:tw-bg-button-warning-primary-hover
+          active:tw-bg-button-warning-primary-pressed disabled:tw-bg-button-warning-primary-disabled
+          disabled:tw-text-text-disabled-on-solid tw-border-none
+          focus-visible:tw-ring-2 focus-visible:tw-ring-[var(--interactive-focus-outline)] focus-visible:tw-ring-offset-2 focus-visible:tw-ring-offset-background tw-shadow-[0px_1px_0px_0px_rgba(0,0,0,0.10)]`,
         dangerSecondary: `
           tw-text-text-default tw-border tw-border-solid tw-border-border-danger-weak
           tw-bg-button-secondary hover:tw-border-border-danger-strong
@@ -212,6 +217,7 @@ Button.propTypes = {
     'ghost',
     'ghostBrand',
     'dangerPrimary',
+    'warningPrimary',
     'dangerSecondary',
   ]),
   size: PropTypes.oneOf(['large', 'default', 'medium', 'small']),

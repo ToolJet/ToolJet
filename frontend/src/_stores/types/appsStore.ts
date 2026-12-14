@@ -13,7 +13,8 @@ export type AppDialogType =
   | 'change-icon'
   | 'import'
   | 'import-anyway'
-  | 'import-from-git';
+  | 'import-from-git'
+  | 'build-with-ai';
 
 export type FolderDialogType =
   | ''

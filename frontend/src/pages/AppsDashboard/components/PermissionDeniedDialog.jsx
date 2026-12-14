@@ -1,9 +1,10 @@
 import React from 'react';
 import { toast } from 'react-hot-toast';
-import { CircleAlert } from 'lucide-react';
+import { Info } from 'lucide-react';
 
 import { appendWorkspaceId } from '@/_helpers/routes';
 import { handleHttpErrorMessages } from '@/_helpers/utils';
+import { DialogDescription, DialogTitle } from '@/components/ui/Rocket/Dialog/Dialog';
 import { useCreateOrganization } from '@/_services/hooks/organizationServiceHooks';
 import posthogHelper from '@/modules/common/helpers/posthogHelper';
 
@@ -54,10 +55,11 @@ export default function PermissionDeniedDialog({ open, onClose }) {
   return (
     <ActionDialog
       open={open}
+      classes={{ dialogContent: 'tw-max-w-[460px]', dialogBody: 'tw-p-0' }}
       cancelBtnProps={{ 'data-cy': 'cancel-button', disabled: isCancelBtnDisabled, onClick: onClose }}
       submitActions={[
         {
-          label: 'Create app in a new workspace',
+          label: 'Create app in new workspace',
           disabled: isSubmitBtnDisabled,
           isLoading: isFormBeingSubmitted,
           'data-cy': 'sumbit-button',
@@ -65,18 +67,18 @@ export default function PermissionDeniedDialog({ open, onClose }) {
         },
       ]}
     >
-      <div>
-        <CircleAlert size={40} color="var(--icon-brand)" />
+      <div className="tw-flex tw-flex-col tw-gap-4 tw-px-6 tw-pb-4 tw-pt-6">
+        <Info size={40} className="tw-text-icon-accent" />
 
         <div className="tw-flex tw-flex-col tw-gap-0.5">
-          <h6 data-cy="modal-header" className="tw-font-title-x-large tw-text-text-default">
-            No permission in this workspace
-          </h6>
+          <DialogTitle data-cy="modal-header" className="tw-font-title-large tw-text-text-default">
+            Permission denied
+          </DialogTitle>
 
-          <p data-cy="modal-description" className="tw-font-body-default tw-text-text-default">
-            You don&apos;t have permission to create apps in this workspace. Switch to a different workspace to get
-            started.
-          </p>
+          <DialogDescription data-cy="modal-description" className="tw-mb-0 tw-font-body-default tw-text-text-medium">
+            You don’t have permission to create apps in this workspace. Would you like to create the app in a new
+            workspace?
+          </DialogDescription>
         </div>
       </div>
     </ActionDialog>

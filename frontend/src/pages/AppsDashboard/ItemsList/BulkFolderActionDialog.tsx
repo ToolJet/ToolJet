@@ -89,7 +89,7 @@ export default function BulkFolderActionDialog({
 
   const isBlocked = blockedItems.length > 0;
   const visibleItems = items.filter((item) => rowIds.includes(`app:${item.id}`));
-  const isSubmitDisabled = isSubmitting || remainingCount === 0 || (isMove && !targetFolder);
+  const isSubmitDisabled = isSubmitting || (isBlocked && remainingCount === 0) || (isMove && !targetFolder);
 
   const verb = isMove ? 'move' : 'remove';
   const submitLabel = isBlocked
@@ -105,24 +105,20 @@ export default function BulkFolderActionDialog({
       title={isBlocked ? null : `${isMove ? 'Move' : 'Remove'} ${noun}s ${isMove ? 'to' : 'from'} folder`}
       classes={{ dialogContent: 'tw-max-w-[400px]' }}
       cancelBtnProps={{ 'data-cy': 'cancel-button', disabled: isSubmitting, onClick: onClose }}
-      submitActions={
-        isBlocked && remainingCount === 0
-          ? []
-          : [
-              {
-                label: (
-                  <>
-                    {!isBlocked && <SubmitIcon size={14} />}
-                    {submitLabel}
-                  </>
-                ),
-                isLoading: isSubmitting,
-                disabled: isSubmitDisabled,
-                onClick: submit,
-                'data-cy': isBlocked ? `${verb}-remaining-button` : `bulk-${verb}-button`,
-              },
-            ]
-      }
+      submitActions={[
+        {
+          label: (
+            <>
+              {!isBlocked && <SubmitIcon size={14} />}
+              {submitLabel}
+            </>
+          ),
+          isLoading: isSubmitting,
+          disabled: isSubmitDisabled,
+          onClick: submit,
+          'data-cy': isBlocked ? `${verb}-remaining-button` : `bulk-${verb}-button`,
+        },
+      ]}
     >
       {isBlocked ? (
         <BlockedBody
@@ -191,7 +187,7 @@ function AppsToAct({ label, items, onDrop }: AppsToActProps) {
       </p>
 
       {items?.length ? (
-        <ul className="tw-m-0 tw-max-h-[190px] tw-list-none tw-overflow-y-auto tw-hide-scrollbar tw-rounded-md tw-border tw-border-solid tw-border-border-weak tw-p-0">
+        <ul className="tw-m-0 tw-max-h-[190px] tw-list-none tw-overflow-y-auto tw-hide-scrollbar tw-rounded-md tw-border tw-border-solid tw-border-border-weak tw-p-0 tw-hide-scrollbar">
           {items.map(({ id, name, folderName }) => (
             <li
               key={id}
@@ -233,9 +229,9 @@ interface BlockedBodyProps {
   hasRemaining: boolean;
 }
 
-function BlockedBody({ verb, noun, blockedItems, attemptedCount, hasRemaining }: BlockedBodyProps) {
+function BlockedBody({ verb, noun, blockedItems, attemptedCount, hasRemaining, ...restProps }: BlockedBodyProps) {
   return (
-    <div>
+    <div {...restProps}>
       <CircleAlert size={40} className="tw-mb-2 tw-text-icon-accent" />
       <h6 className="tw-mb-0.5 tw-font-title-x-large tw-text-text-default">
         {blockedItems.length} of {attemptedCount} {pluralize(attemptedCount, noun)} can&apos;t be {verb}d

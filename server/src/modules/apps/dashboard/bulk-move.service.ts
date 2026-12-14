@@ -30,7 +30,9 @@ export class BulkMoveService {
     const target = { id: folder.id, type: folder.type, ownerId: folder.owner_id };
     const allowed = new Set(
       apps
-        .filter((app) => canMoveApp(permissions, user.id, target, { type: app.type, ownerId: app.owner_id }))
+        .filter((app) =>
+          canMoveApp(permissions, user.id, target, { id: app.id, type: app.type, ownerId: app.owner_id })
+        )
         .map((app) => app.id)
     );
     const allowedIds = dto.app_ids.filter((id) => allowed.has(id));

@@ -6,6 +6,7 @@ import { act, render, screen, userEvent, waitFor } from '@/test/test-utils';
 import { tooljetDatabaseService } from '@/_services/tooljetDatabase.service';
 import { TooljetDatabaseProvider, type TooljetDatabaseContextValue } from '@/TooljetDatabase/TooljetDatabaseContext';
 import { DEFAULT_VIEW, selectView, useTjdbStore } from '@/TooljetDatabase/_stores/tjdbStore';
+import { UnsavedChangesGuard } from '@/TooljetDatabase/_components/UnsavedChangesGuard';
 import { hasUnsavedChanges } from '@/TooljetDatabase/_stores/unsavedChanges';
 import { EditColumnForm, type EditColumnFormProps } from '../EditColumnForm';
 
@@ -97,6 +98,7 @@ const renderForm = (
   render(
     <TooljetDatabaseProvider value={value as unknown as TooljetDatabaseContextValue}>
       <EditColumnForm column={selectedColumn} rows={[]} onClose={jest.fn()} onCancel={jest.fn()} {...formProps} />
+      <UnsavedChangesGuard />
     </TooljetDatabaseProvider>
   );
   return value;
@@ -280,7 +282,7 @@ describe('Edit column | changing the type', () => {
     expect(screen.getByText(/Not seeing the type you need/)).toBeInTheDocument();
   });
 
-  test('should count the values that will not convert, and narrow the table to them on request', async () => {
+  test('should count the values that will not convert, and narrow the table to them once the edit is discarded', async () => {
     jest
       .spyOn(tooljetDatabaseService, 'sqlExecution')
       .mockResolvedValue({ data: { result: { data: [{ count: '4' }] } } });
@@ -294,10 +296,35 @@ describe('Edit column | changing the type', () => {
     expect(await screen.findByText(/4 value\(s\) in this column can’t be converted/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Show rows' }));
 
+    // Leaving drops the type change, so it asks first and touches nothing until answered.
+    expect(await screen.findByText('Discard unsaved changes?')).toBeInTheDocument();
+    expect(selectView(useTjdbStore.getState()).queryFilters).toEqual({});
+    expect(onClose).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Discard' }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     expect(selectView(useTjdbStore.getState()).queryFilters).toEqual({
       0: { column: 'owner', operator: expect.any(String), value: expect.any(String) },
     });
-    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  test('should keep the edit and the filters when Keep editing is chosen over Show rows', async () => {
+    jest
+      .spyOn(tooljetDatabaseService, 'sqlExecution')
+      .mockResolvedValue({ data: { result: { data: [{ count: '4' }] } } });
+    const onClose = jest.fn();
+    renderForm(column(), { onClose });
+    act(() => useTjdbStore.setState({ viewTableId: 'table-1' }));
+
+    await pick(/^int\b/);
+    await userEvent.click(await screen.findByRole('button', { name: 'Show rows' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Keep editing' }));
+
+    await waitFor(() => expect(screen.queryByText('Discard unsaved changes?')).not.toBeInTheDocument());
+    expect(onClose).not.toHaveBeenCalled();
+    expect(selectView(useTjdbStore.getState()).queryFilters).toEqual({});
+    expect(hasUnsavedChanges('editColumn')).toBe(true);
   });
 
   test('should say so when every value converts', async () => {

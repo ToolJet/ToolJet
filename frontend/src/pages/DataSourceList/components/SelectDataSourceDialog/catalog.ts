@@ -17,7 +17,9 @@ export interface CatalogSource {
   iconFile?: { data?: string };
   description?: string;
   /** Present on installed plugins: the manifest stored when the plugin was installed. */
-  manifestFile?: { data?: Record<string, { description?: string } | undefined> };
+  manifestFile?: { data?: Record<string, { description?: string; tags?: string[] } | undefined> };
+  /** Built-in manifests list `legacy` here. */
+  tags?: string[];
   [key: string]: unknown;
 }
 
@@ -28,6 +30,7 @@ export interface CatalogItem {
   /** Base64 SVG of an installed plugin's logo; built-ins resolve their icon from `kind`. */
   iconData?: string;
   description?: string;
+  isLegacy: boolean;
   source: CatalogSource;
 }
 
@@ -54,6 +57,13 @@ const getCardDescription = (source: CatalogSource): string | undefined => {
   return manifest?.['tj:source']?.description ?? manifest?.source?.description;
 };
 
+// The old cards read `tags` from the built-in manifest or, for installed plugins, from the stored manifest.
+const isLegacySource = (source: CatalogSource): boolean => {
+  const manifest = source.manifestFile?.data;
+  const tags = [...(source.tags ?? []), ...(manifest?.['tj:source']?.tags ?? []), ...(manifest?.source?.tags ?? [])];
+  return tags.includes('legacy');
+};
+
 const sortByName = (sources: CatalogSource[]) =>
   [...sources].sort((a, b) => (a.name || '').localeCompare(b.name || ''));
 
@@ -63,6 +73,7 @@ const toItem = (source: CatalogSource, sectionId: SectionId): CatalogItem => ({
   kind: source.kind,
   iconData: source.iconFile?.data,
   description: getCardDescription(source),
+  isLegacy: isLegacySource(source),
   source,
 });
 

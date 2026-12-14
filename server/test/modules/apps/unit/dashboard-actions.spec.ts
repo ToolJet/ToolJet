@@ -240,8 +240,9 @@ describe('dashboard actions', () => {
 
   describe('canMoveApp', () => {
     const folder = { id: 'f1', type: APP_TYPES.FRONT_END, ownerId: 'u' };
-    const mine = { type: APP_TYPES.FRONT_END, ownerId: 'u' };
-    const theirs = { type: APP_TYPES.FRONT_END, ownerId: 'other' };
+    const mine = { id: 'a1', type: APP_TYPES.FRONT_END, ownerId: 'u' };
+    const theirs = { id: 'a2', type: APP_TYPES.FRONT_END, ownerId: 'other' };
+    const editsTheirs = { [MODULES.APP]: appPerms({ editableAppsId: ['a2'] }) };
     it('should block a type mismatch for everyone, admins included', () => {
       expect(canMoveApp(perms({ isAdmin: true }), 'u', folder, { ...mine, type: APP_TYPES.MODULE })).toBe(false);
     });
@@ -250,23 +251,45 @@ describe('dashboard actions', () => {
       expect(canMoveApp(perms({ isAdmin: true }), 'u', folder, theirs)).toBe(true);
     });
 
-    it('should allow any app into a folder the user can edit, through the folder bucket', () => {
-      expect(canMoveApp(perms({ [MODULES.FOLDER]: folderBucket({ isAllEditable: true }) }), 'u', folder, theirs)).toBe(
-        true
-      );
+    it('should allow an app the user can edit into a folder they can edit, through the folder bucket', () => {
       expect(
-        canMoveApp(perms({ [MODULES.FOLDER]: folderBucket({ editableFoldersId: ['f1'] }) }), 'u', folder, theirs)
+        canMoveApp(
+          perms({ ...editsTheirs, [MODULES.FOLDER]: folderBucket({ isAllEditable: true }) }),
+          'u',
+          folder,
+          theirs
+        )
       ).toBe(true);
       expect(
-        canMoveApp(perms({ [MODULES.FOLDER]: folderBucket({ editableFoldersId: ['f2'] }) }), 'u', folder, theirs)
+        canMoveApp(
+          perms({ ...editsTheirs, [MODULES.FOLDER]: folderBucket({ editableFoldersId: ['f1'] }) }),
+          'u',
+          folder,
+          theirs
+        )
+      ).toBe(true);
+      expect(
+        canMoveApp(
+          perms({ ...editsTheirs, [MODULES.FOLDER]: folderBucket({ editableFoldersId: ['f2'] }) }),
+          'u',
+          folder,
+          theirs
+        )
       ).toBe(false);
     });
 
+    it('should block an app the user cannot edit, even into a folder they can edit', () => {
+      expect(canMoveApp(perms({ [MODULES.FOLDER]: folderBucket({ isAllEditable: true }) }), 'u', folder, theirs)).toBe(
+        false
+      );
+      expect(canMoveApp(perms({ folderCreate: true }), 'u', folder, theirs)).toBe(false);
+    });
+
     it('should fall back to folderCreate only when there is no folder bucket', () => {
-      expect(canMoveApp(perms({ folderCreate: true }), 'u', folder, theirs)).toBe(true);
+      expect(canMoveApp(perms({ ...editsTheirs, folderCreate: true }), 'u', folder, theirs)).toBe(true);
       expect(
         canMoveApp(
-          perms({ folderCreate: true, [MODULES.FOLDER]: folderBucket() }),
+          perms({ ...editsTheirs, folderCreate: true, [MODULES.FOLDER]: folderBucket() }),
           'u',
           { ...folder, ownerId: 'x' },
           theirs

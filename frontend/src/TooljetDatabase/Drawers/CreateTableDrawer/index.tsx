@@ -9,7 +9,7 @@ import posthogHelper from '@/modules/common/helpers/posthogHelper';
 import { Button } from '@/components/ui/Rocket/Button/Button';
 import { useTooljetDatabaseContext, type TjdbTable } from '../../TooljetDatabaseContext';
 import { patchCachedTables, useRefreshTables } from '../../TablesPanel/tablesQuery';
-import { useGuardedClose, useReportUnsaved } from '../../_stores/unsavedChanges';
+import { setUnsaved, useGuardedClose, useReportUnsaved } from '../../_stores/unsavedChanges';
 import { DrawerShell } from '../TableDrawer/DrawerShell';
 import { RelationList } from '../TableDrawer/RelationList';
 import { SchemaTable } from '../TableDrawer/SchemaTable';
@@ -56,6 +56,8 @@ function CreateTableForm({ onCreated, onCancel }: CreateTableFormProps) {
       return;
     }
     setIsCreated(true);
+    // `openTable` below asks about unsaved input synchronously; the state above only clears the flag after a render.
+    setUnsaved('createTable', false);
     toast.success(`${tableName} created successfully`);
     onCreated({ id: data.result.id, table_name: tableName });
     posthogHelper?.captureEvent('click_create_tooljet_table', {

@@ -13,7 +13,7 @@ import useMigrationModal from '../../MigrationConfirmModal/useMigrationModal';
 import { useTooljetDatabaseContext, type TjdbTable } from '../../TooljetDatabaseContext';
 import { useTjdbActions, useTjdbStore } from '../../_stores/tjdbStore';
 import { useRefreshTableMetadata } from '../../metadata/useTableMetadata';
-import { useReportUnsaved } from '../../_stores/unsavedChanges';
+import { confirmDiscard, useReportUnsaved } from '../../_stores/unsavedChanges';
 import { useLiveRelations } from '../EditTableDrawer/useLiveRelations';
 import { buildEditColumns, buildEditRelations } from '../TableDrawer/editTableRules';
 import { DrawerShell } from '../TableDrawer/DrawerShell';
@@ -204,9 +204,13 @@ export function EditColumnForm({ column, rows, onClose, onCancel }: EditColumnFo
     if (castReport?.status !== 'done') return;
     const filter = inconsistentRowsFilter(castReport.probe);
     if (!filter) return;
-    // A fresh view of exactly the rows the count counted, replacing whatever filters were active.
-    setQueryFilters({ 0: { column: castReport.columnName, operator: filter.operator, value: filter.value } });
-    onClose();
+    // Closing drops the type change being checked, so it asks first. Filters apply only if the edit is discarded.
+    void confirmDiscard('editColumn').then((discard) => {
+      if (!discard) return;
+      // A fresh view of exactly the rows the count counted, replacing whatever filters were active.
+      setQueryFilters({ 0: { column: castReport.columnName, operator: filter.operator, value: filter.value } });
+      onClose();
+    });
   };
 
   const refresh = async () => {

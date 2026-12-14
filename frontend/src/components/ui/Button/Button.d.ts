@@ -1,7 +1,15 @@
 import type { ButtonHTMLAttributes, ForwardRefExoticComponent, RefAttributes } from 'react';
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'primary' | 'secondary' | 'outline' | 'ghost' | 'ghostBrand' | 'dangerPrimary' | 'dangerSecondary';
+  variant?:
+    | 'primary'
+    | 'secondary'
+    | 'outline'
+    | 'ghost'
+    | 'ghostBrand'
+    | 'dangerPrimary'
+    | 'warningPrimary'
+    | 'dangerSecondary';
   size?: 'large' | 'default' | 'medium' | 'small';
   /** Name of the icon shown before the label: a SolidIcon name, or a Lucide name with `isLucid`. */
   leadingIcon?: string;

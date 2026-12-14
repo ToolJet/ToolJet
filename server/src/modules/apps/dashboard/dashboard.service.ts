@@ -1,6 +1,7 @@
 import { NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { User } from '@entities/user.entity';
+import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import type { AbilityService } from '@modules/ability/interfaces/IService';
 import { UserPermissions } from '@modules/ability/types';
 import { MODULES } from '@modules/app/constants/modules';
@@ -56,6 +57,7 @@ export class DashboardService {
     type: APP_TYPES,
     branchId?: string
   ): Promise<{ scope: DashboardScope; permissions: UserPermissions }> {
+    await this.assertBranchInWorkspace(user, branchId);
     const permissions = await this.permissions(user, type);
     const git = await this.gitSyncConfigsUtilService.getDetails(user.organizationId);
     const resolvedBranchId = branchId ?? git.options.defaultBranch.id;
@@ -112,7 +114,17 @@ export class DashboardService {
   }
 
   async resolveBranchId(user: User, branchId?: string): Promise<string> {
+    await this.assertBranchInWorkspace(user, branchId);
     return branchId ?? (await this.gitSyncConfigsUtilService.getDetails(user.organizationId)).options.defaultBranch.id;
+  }
+
+  async assertBranchInWorkspace(user: User, branchId?: string): Promise<void> {
+    if (!branchId) return;
+    const branch = await this.dataSource.manager.findOne(WorkspaceBranch, {
+      where: { id: branchId, organizationId: user.organizationId },
+      select: ['id'],
+    });
+    if (!branch) throw new NotFoundException('Branch not found');
   }
 
   async list(user: User, query: ListAppsV2QueryDto): Promise<ListAppsV2ResponseDto> {

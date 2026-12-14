@@ -6,7 +6,10 @@ import { http, HttpResponse } from 'msw';
 import { server } from '@/test/msw/server';
 import { render, screen, act, waitFor, userEvent } from '@/test/test-utils';
 import MigrationHistoryDrawer from '@/TooljetDatabase/Drawers/MigrationHistoryDrawer';
+import { tooljetDatabaseService } from '@/_services/tooljetDatabase.service';
+import { UnsavedChangesGuard } from '@/TooljetDatabase/_components/UnsavedChangesGuard';
 import { useTjdbStore } from '@/TooljetDatabase/_stores/tjdbStore';
+import { setUnsaved } from '@/TooljetDatabase/_stores/unsavedChanges';
 import { useLicenseStore } from '@/_stores/licenseStore';
 
 // jsdom has no layout, so focus-trap finds no tabbable node and throws. External adapter, not product logic.
@@ -41,20 +44,23 @@ function renderDrawer({ preview = MIGRATIONS, relations = [DEVELOPMENT, STAGING,
     useLicenseStore.setState({ featureAccess: {}, featuresLoaded: false });
   });
   return render(
-    <MigrationHistoryDrawer
-      isOpen
-      onClose={() => {}}
-      migrations={MIGRATIONS}
-      environments={[
-        { environment_id: DEVELOPMENT.id, applied_migration_ids: ['m1', 'm2'] },
-        { environment_id: STAGING.id, applied_migration_ids: [] },
-      ]}
-      allEnvironments={[DEVELOPMENT, STAGING, PRODUCTION]}
-      relationsByEnvironment={relations.map((env) => ({ environment_id: env.id, has_relation: true }))}
-      organizationId="org-1"
-      selectedTable={{ id: 'table-1', table_name: 'orders' }}
-      refetchMigrations={() => {}}
-    />
+    <>
+      <UnsavedChangesGuard />
+      <MigrationHistoryDrawer
+        isOpen
+        onClose={() => {}}
+        migrations={MIGRATIONS}
+        environments={[
+          { environment_id: DEVELOPMENT.id, applied_migration_ids: ['m1', 'm2'] },
+          { environment_id: STAGING.id, applied_migration_ids: [] },
+        ]}
+        allEnvironments={[DEVELOPMENT, STAGING, PRODUCTION]}
+        relationsByEnvironment={relations.map((env) => ({ environment_id: env.id, has_relation: true }))}
+        organizationId="org-1"
+        selectedTable={{ id: 'table-1', table_name: 'orders' }}
+        refetchMigrations={() => {}}
+      />
+    </>
   );
 }
 
@@ -119,5 +125,34 @@ describe('Promote preview', () => {
     await openPreview();
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Run in staging' })).toBeDisabled());
+  });
+});
+
+describe('Switching environment after a promote', () => {
+  afterEach(() => {
+    act(() => setUnsaved('inlineAddRow', false));
+  });
+
+  test('should switch at once when nothing is unsaved', async () => {
+    jest.spyOn(tooljetDatabaseService, 'promoteTable').mockResolvedValue({});
+    renderDrawer();
+    await openPreview();
+    await userEvent.click(await screen.findByRole('button', { name: 'Run in staging' }));
+
+    await waitFor(() => expect(useTjdbStore.getState().selectedEnvironment).toEqual(STAGING));
+  });
+
+  test('should ask before the switch drops an unsaved row, and stay put on Keep editing', async () => {
+    jest.spyOn(tooljetDatabaseService, 'promoteTable').mockResolvedValue({});
+    renderDrawer();
+    await openPreview();
+    act(() => setUnsaved('inlineAddRow', true));
+    await userEvent.click(await screen.findByRole('button', { name: 'Run in staging' }));
+
+    expect(await screen.findByText('Discard unsaved changes?')).toBeInTheDocument();
+    expect(useTjdbStore.getState().selectedEnvironment).toEqual(DEVELOPMENT);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(useTjdbStore.getState().selectedEnvironment).toEqual(DEVELOPMENT);
   });
 });

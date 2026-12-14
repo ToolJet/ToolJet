@@ -12,6 +12,7 @@ export default function ActionDialog({
   open,
   handleOpenChange,
   cancelBtnProps,
+  footerStart,
   submitActions,
   children,
   title = null,
@@ -21,6 +22,7 @@ export default function ActionDialog({
   hasFooter = true,
   showCloseButton = false,
   showCancelButton = true,
+  dialogContentProps,
   ...dialogBodyProps
 }: ActionDialogProps) {
   const darkMode = localStorage.getItem('darkMode') === 'true';
@@ -39,6 +41,7 @@ export default function ActionDialog({
           { 'dark-theme theme-dark': darkMode },
           classes?.dialogContent
         )}
+        {...dialogContentProps}
       >
         {title && (
           <DialogHeader className="tw-border-b tw-border-border-weak tw-px-6 tw-py-4 tw-justify-between">
@@ -71,11 +74,12 @@ export default function ActionDialog({
           <DialogFooter
             className={cn('tw-p-6 tw-border-0 sm:tw-justify-between sm:tw-items-center', classes?.dialogFooter)}
           >
-            {showCancelButton && (
-              <Button variant="outline" size="default" {...cancelBtnPropsRest}>
-                {cancelBtnLabel ?? 'Cancel'}
-              </Button>
-            )}
+            {footerStart ||
+              (showCancelButton && (
+                <Button variant="outline" size="default" {...cancelBtnPropsRest}>
+                  {cancelBtnLabel ?? 'Cancel'}
+                </Button>
+              ))}
 
             <SubmitActions actions={submitActions} />
           </DialogFooter>

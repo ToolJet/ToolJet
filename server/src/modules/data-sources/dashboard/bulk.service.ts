@@ -13,7 +13,7 @@ import { RequestContext } from '@modules/request-context/service';
 import { DataSourcesService } from '../service';
 import { DataSourceTypes, FEATURE_KEY } from '../constants';
 import { FEATURES } from '../constants/feature';
-import { canDeleteDataSource, canManageFolderDataSources } from './actions';
+import { canDeleteDataSource, canEditDataSource, canManageFolderDataSources } from './actions';
 import { DataSourceDashboardScope, visibleIdsQuery } from './queries';
 import { DataSourcesDashboardService } from './dashboard.service';
 import { emitRequestAuditLogEntry } from './audit-log';
@@ -104,7 +104,10 @@ export class DataSourcesBulkService {
     if (!visible.length) throw new NotFoundException('Folder not found');
     const found = await this.listedIds(scope, dto.data_source_ids);
     const permitted = canManageFolderDataSources(permissions, user.id, { id: folder.id, ownerId: folder.owner_id });
-    const blockedIds = dto.data_source_ids.filter((id) => !found.has(id) || !permitted);
+    // v1 parity (folder-data-sources/service.ts verifyCanConfigureDataSources): moving needs configure access too.
+    const blockedIds = dto.data_source_ids.filter(
+      (id) => !found.has(id) || !permitted || !canEditDataSource(permissions, id)
+    );
     if (blockedIds.length) return bulkResult(blockedIds);
     await this.folderDataSourcesUtilService.bulkCreate(folder.id, dto.data_source_ids, scope.branchId);
     return bulkResult([]);
