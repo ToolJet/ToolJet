@@ -25,8 +25,9 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
       can(FEATURE_KEY.USER_INVITE, OrganizationUser);
       can(FEATURE_KEY.USER_BULK_UPLOAD, OrganizationUser);
       can(FEATURE_KEY.USER_ARCHIVE, OrganizationUser);
-      can(FEATURE_KEY.USER_ARCHIVE_ALL, OrganizationUser);
-      can(FEATURE_KEY.USER_UNARCHIVE_ALL, OrganizationUser);
+      can([FEATURE_KEY.USER_ARCHIVE_ALL, FEATURE_KEY.ARCHIVE_USER_V2], OrganizationUser);
+      can([FEATURE_KEY.USER_UNARCHIVE_ALL, FEATURE_KEY.UNARCHIVE_USER_V2], OrganizationUser);
+      can(FEATURE_KEY.UPDATE_USER_V2, OrganizationUser);
       can(FEATURE_KEY.USER_UPDATE, OrganizationUser);
       can(FEATURE_KEY.USER_UNARCHIVE, OrganizationUser);
       can(FEATURE_KEY.VIEW_ALL_USERS, OrganizationUser);

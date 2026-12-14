@@ -1,3 +1,4 @@
+import { EntityManager } from 'typeorm';
 import { User } from '@entities/user.entity';
 import { AllUserResponse, UpdateUserTypeDto } from '@modules/onboarding/dto/user.dto';
 
@@ -9,7 +10,7 @@ export interface IUsersService {
 
   updateUserType(updateUserTypeDto: UpdateUserTypeDto, user: User): Promise<void>;
 
-  updatePassword(userId: string, user: User, password: string): Promise<void>;
+  updatePassword(userId: string, user: User | undefined, password: string, manager?: EntityManager): Promise<void>;
 
   autoUpdateUserPassword(userId: string, user: User): Promise<string>;
 }

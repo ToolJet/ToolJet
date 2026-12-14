@@ -28,7 +28,7 @@ Records who did what to which resource. Two systems live here while routes migra
 | `events/request-utils.ts` | Reads the route spec, builds the actor |
 | `events/coverage.ts` | `findAuditSpecProblems`, used by the unit test that guards Workspaces v2 coverage |
 | `ee/audit-logs/events/engine.service.ts` | Real engine, adapters list, DB sink binding |
-| `ee/audit-logs/events/adapters/*.adapter.ts` | One per target type (`workspace` today) |
+| `ee/audit-logs/events/adapters/*.adapter.ts` | One per target type: `workspace`, `user` (password as a fingerprint of the stored hash, `sensitive`) |
 | `ee/audit-logs/events/sinks/db.sink.ts` | One multi-row `INSERT … ON CONFLICT DO NOTHING` |
 | `migrations/1793098882000-CreateAuditEvents.ts` | Table, indexes, append-only trigger |
 
@@ -49,6 +49,7 @@ Records who did what to which resource. Two systems live here while routes migra
 ## Related modules
 
 - `organizations`, `setup-organization`: own the Workspaces v2 routes; audit specs live in `organizations/constants/feature.ts`.
+- `users`, `organization-users`: own the Users v2 routes and their specs. User events carry no workspace of their own, so `workspace_id` is the caller's PAT workspace, or null for the shared secret.
 - `external-apis`: `ExternalApiAuthGuard` sets `tj_auth` and `tj_workspace`, which the engine reads.
 - `request-context`: sets `tj_request_id` and the `X-Request-Id` response header.
 - `app` (`guards/ability.guard.ts`): calls the engine for denied events.

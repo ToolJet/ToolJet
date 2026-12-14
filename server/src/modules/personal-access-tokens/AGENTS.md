@@ -12,6 +12,7 @@ Owns personal access tokens (PATs) and their exchange for workspace sessions.
 ## Invariants
 
 - Workspace PATs can reach Apps, Data, Workflows, and the explicitly allowed Workspace Users features.
+- External API v2 routes that accept a PAT (`ExternalApiAuthGuard`: Workspaces, Users) bypass `PAT_ALLOWED_BUNDLES` by design; the module's CASL rules are the only check (Users v2 is super-admin only).
 - Workflow creation, execution, status, and node routes use the existing module metadata; do not add controller-specific PAT checks.
 - Scope access never overrides owner permissions or edition/license gates.
 - OAuth delegated and viewer requests share these scope bundles and ceilings through `../mcp-oauth/scope.interceptor.ts`; changing `constants/scopes.ts` changes PAT and OAuth access together.

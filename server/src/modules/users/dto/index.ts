@@ -1,3 +1,4 @@
+import { applyDecorators } from '@nestjs/common';
 import { IsBoolean, IsString, IsNotEmpty, MaxLength, MinLength, IsOptional } from 'class-validator';
 import { Exclude, Expose, Transform } from 'class-transformer';
 import { sanitizeInput } from 'src/helpers/utils.helper';
@@ -81,11 +82,17 @@ export class AllUserResponse {
   mfaEnabled: boolean;
 }
 
+// A password a super admin sets for another user (dashboard and External API v2).
+export const NewPasswordField = () =>
+  applyDecorators(
+    IsString(),
+    Transform(({ value }) => value?.trim()),
+    IsNotEmpty(),
+    MinLength(5, { message: 'Password should contain more than 5 characters' }),
+    MaxLength(100, { message: 'Password should be Max 100 characters' })
+  );
+
 export class ChangePasswordDto {
-  @IsString()
-  @Transform(({ value }) => value?.trim())
-  @IsNotEmpty()
-  @MinLength(5, { message: 'Password should contain more than 5 characters' })
-  @MaxLength(100, { message: 'Password should be Max 100 characters' })
+  @NewPasswordField()
   newPassword: string;
 }

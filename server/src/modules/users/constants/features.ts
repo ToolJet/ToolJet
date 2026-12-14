@@ -1,6 +1,7 @@
 import { FEATURE_KEY } from './index';
 import { MODULES } from '@modules/app/constants/modules';
 import { FeaturesConfig } from '../types';
+import { LICENSE_FIELD } from '@modules/licensing/constants';
 
 export const FEATURES: FeaturesConfig = {
   [MODULES.USER]: {
@@ -26,6 +27,21 @@ export const FEATURES: FeaturesConfig = {
     [FEATURE_KEY.TOGGLE_USER_MFA]: {
       isSuperAdminFeature: true,
       auditLogsKey: 'USER_MFA_TOGGLE',
+    },
+    [FEATURE_KEY.LIST_USERS_V2]: {
+      license: LICENSE_FIELD.EXTERNAL_API,
+      skipAuditLogs: true,
+      audit: { skip: 'read' },
+    },
+    [FEATURE_KEY.GET_USER_V2]: {
+      license: LICENSE_FIELD.EXTERNAL_API,
+      skipAuditLogs: true,
+      audit: { skip: 'read' },
+    },
+    [FEATURE_KEY.LIST_USER_WORKSPACES_V2]: {
+      license: LICENSE_FIELD.EXTERNAL_API,
+      skipAuditLogs: true,
+      audit: { skip: 'read' },
     },
   },
 };

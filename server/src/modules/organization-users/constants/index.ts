@@ -8,6 +8,10 @@ export enum FEATURE_KEY {
   USER_UPDATE = 'user_update',
   USER_UNARCHIVE = 'user_unarchive',
   VIEW_ALL_USERS = 'view_all_users',
+
+  UPDATE_USER_V2 = 'UPDATE_USER_V2',
+  ARCHIVE_USER_V2 = 'ARCHIVE_USER_V2',
+  UNARCHIVE_USER_V2 = 'UNARCHIVE_USER_V2',
 }
 
 export const MAX_ROW_COUNT = 500;

@@ -14,6 +14,9 @@ interface Features {
   [FEATURE_KEY.USER_UNARCHIVE_ALL]: FeatureConfig;
   [FEATURE_KEY.USER_UPDATE]: FeatureConfig;
   [FEATURE_KEY.USER_BULK_UPLOAD]: FeatureConfig;
+  [FEATURE_KEY.UPDATE_USER_V2]: FeatureConfig;
+  [FEATURE_KEY.ARCHIVE_USER_V2]: FeatureConfig;
+  [FEATURE_KEY.UNARCHIVE_USER_V2]: FeatureConfig;
 }
 
 export interface FeaturesConfig {

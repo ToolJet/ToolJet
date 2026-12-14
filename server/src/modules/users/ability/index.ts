@@ -19,9 +19,17 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
     if (superAdmin) {
       can(
         [
+          FEATURE_KEY.GET_ALL_USERS,
+          FEATURE_KEY.LIST_USERS_V2,
+          FEATURE_KEY.GET_USER_V2,
+          FEATURE_KEY.LIST_USER_WORKSPACES_V2,
+        ],
+        User
+      );
+      can(
+        [
           FEATURE_KEY.AUTO_UPDATE_USER_PASSWORD,
           FEATURE_KEY.CHANGE_USER_PASSWORD,
-          FEATURE_KEY.GET_ALL_USERS,
           FEATURE_KEY.UPDATE_USER_TYPE,
           FEATURE_KEY.UPDATE_USER_TYPE_INSTANCE,
           FEATURE_KEY.TOGGLE_USER_MFA,

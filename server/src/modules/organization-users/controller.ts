@@ -8,7 +8,6 @@ import {
   UploadedFile,
   Res,
   BadRequestException,
-  NotAcceptableException,
   Put,
   Get,
   Query,
@@ -93,9 +92,6 @@ export class OrganizationUsersController implements IOrganizationUsersController
   @InitFeature(FEATURE_KEY.USER_ARCHIVE_ALL)
   @Post(':userId/archive-all')
   async archiveAll(@User() user: UserEntity, @Param('userId') userId: string) {
-    if (user.id === userId) {
-      throw new NotAcceptableException('Self archive not allowed');
-    }
     await this.organizationUsersService.archiveFromAll(userId, user);
     return;
   }

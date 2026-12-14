@@ -13,6 +13,7 @@ import { SetupOrganizationsModule } from '@modules/setup-organization/module';
 import { FeatureAbilityFactory } from './ability';
 import { OrganizationRepository } from '@modules/organizations/repository';
 import { SubModule } from '@modules/app/sub-module';
+import { UsersModule } from '@modules/users/module';
 
 export class OrganizationUsersModule extends SubModule {
   static async register(configs: { IS_GET_CONTEXT: boolean }, isMainImport?: boolean): Promise<DynamicModule> {
@@ -20,13 +21,19 @@ export class OrganizationUsersModule extends SubModule {
     const cached = this.getCachedModule(cacheKey);
     if (cached) return cached;
 
-    const { OrganizationUsersController, OrganizationUsersService, OrganizationUsersUtilService, UserDetailsService } =
-      await this.getProviders(configs, 'organization-users', [
-        'controller',
-        'service',
-        'util.service',
-        'services/user-details.service',
-      ]);
+    const {
+      OrganizationUsersController,
+      OrganizationUsersUsersControllerV2,
+      OrganizationUsersService,
+      OrganizationUsersUtilService,
+      UserDetailsService,
+    } = await this.getProviders(configs, 'organization-users', [
+      'controller',
+      'users.controller.v2',
+      'service',
+      'util.service',
+      'services/user-details.service',
+    ]);
     return this.cacheModule(cacheKey, {
       module: OrganizationUsersModule,
       imports: [
@@ -36,8 +43,9 @@ export class OrganizationUsersModule extends SubModule {
         await RolesModule.register(configs),
         await GroupPermissionsModule.register(configs),
         await SetupOrganizationsModule.register(configs),
+        await UsersModule.register(configs),
       ],
-      controllers: isMainImport ? [OrganizationUsersController] : [],
+      controllers: isMainImport ? [OrganizationUsersController, OrganizationUsersUsersControllerV2] : [],
       providers: [
         OrganizationUsersService,
         OrganizationUsersUtilService,

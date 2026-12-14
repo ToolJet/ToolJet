@@ -1,5 +1,5 @@
 import { updateSecurityEntity } from '@modules/mcp-oauth/revocation';
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import {
   DataSource,
   EntityManager,
@@ -8,6 +8,7 @@ import {
   FindOptionsWhere,
   ILike,
   In,
+  Raw,
   Repository,
 } from 'typeorm';
 import { User } from '@entities/user.entity';
@@ -24,10 +25,51 @@ import { USER_STATUS } from '@modules/users/constants/lifecycle';
 
 type UserFilterOptions = { searchText?: string; status?: string; page?: number };
 
+export interface InstanceUserQuery {
+  search?: string;
+  status?: string;
+  page: number;
+  perPage: number;
+}
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 @Injectable()
 export class UserRepository extends Repository<User> {
   constructor(private dataSource: DataSource) {
     super(User, dataSource.createEntityManager());
+  }
+
+  // External API v2 path identifier: a user id, else an email (case-insensitive).
+  async findByIdentifier(identifier: string, manager?: EntityManager): Promise<User> {
+    const where: FindOptionsWhere<User> = UUID_PATTERN.test(identifier)
+      ? { id: identifier }
+      : { email: Raw((alias) => `LOWER(${alias}) = :email`, { email: identifier.toLowerCase() }) };
+    const user = await (manager ?? this.manager).findOne(User, { where });
+    if (!user) throw new NotFoundException('User not found');
+    return user;
+  }
+
+  async queryInstanceUsers(
+    query: InstanceUserQuery,
+    manager?: EntityManager
+  ): Promise<{ users: User[]; totalCount: number }> {
+    const qb = (manager ?? this.manager).createQueryBuilder(User, 'user');
+    if (query.search) {
+      qb.andWhere('(user.firstName ILIKE :search OR user.lastName ILIKE :search OR user.email ILIKE :search)', {
+        search: `%${query.search}%`,
+      });
+    }
+    if (query.status) {
+      qb.andWhere('user.status = :status', { status: query.status });
+    }
+    const [users, totalCount] = await qb
+      .orderBy('user.createdAt', 'DESC')
+      .addOrderBy('user.id', 'ASC')
+      .skip((query.page - 1) * query.perPage)
+      .take(query.perPage)
+      .getManyAndCount();
+    return { users, totalCount };
   }
 
   async getPaginatedData(options: UserFilterOptions): Promise<{ items: Array<User>; total: number }> {

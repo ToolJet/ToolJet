@@ -165,6 +165,23 @@ export class OrganizationUsersRepository extends Repository<OrganizationUser> {
       .getManyAndCount();
   }
 
+  async queryUserWorkspaces(
+    userId: string,
+    { page, perPage }: { page: number; perPage: number },
+    manager?: EntityManager
+  ): Promise<{ organizationUsers: OrganizationUser[]; totalCount: number }> {
+    const [organizationUsers, totalCount] = await (manager ?? this.manager)
+      .createQueryBuilder(OrganizationUser, 'organizationUser')
+      .innerJoinAndSelect('organizationUser.organization', 'organization')
+      .where('organizationUser.userId = :userId', { userId })
+      .orderBy('organization.createdAt', 'DESC')
+      .addOrderBy('organization.id', 'ASC')
+      .skip((page - 1) * perPage)
+      .take(perPage)
+      .getManyAndCount();
+    return { organizationUsers, totalCount };
+  }
+
   async getActiveWorkspacesCount(userId: string): Promise<number> {
     return await this.count({
       where: {

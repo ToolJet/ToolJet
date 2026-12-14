@@ -1,6 +1,7 @@
 import { FEATURE_KEY } from '.';
 import { MODULES } from '@modules/app/constants/modules';
 import { FeaturesConfig } from '../types';
+import { LICENSE_FIELD } from '@modules/licensing/constants';
 
 export const FEATURES: FeaturesConfig = {
   [MODULES.ORGANIZATION_USER]: {
@@ -25,5 +26,21 @@ export const FEATURES: FeaturesConfig = {
       auditLogsKey: 'USER_UNARCHIVE',
     },
     [FEATURE_KEY.USER_UPDATE]: {},
+    [FEATURE_KEY.UPDATE_USER_V2]: {
+      license: LICENSE_FIELD.EXTERNAL_API,
+      skipAuditLogs: true,
+      // Reload: the response leaves out the write-only password, so only a reload sees it change.
+      audit: { action: 'user.updated', target: { type: 'user', id: 'params.userIdentifier' }, after: 'reload' },
+    },
+    [FEATURE_KEY.ARCHIVE_USER_V2]: {
+      license: LICENSE_FIELD.EXTERNAL_API,
+      skipAuditLogs: true,
+      audit: { action: 'user.archived', target: { type: 'user', id: 'params.userIdentifier' }, after: 'reload' },
+    },
+    [FEATURE_KEY.UNARCHIVE_USER_V2]: {
+      license: LICENSE_FIELD.EXTERNAL_API,
+      skipAuditLogs: true,
+      audit: { action: 'user.unarchived', target: { type: 'user', id: 'params.userIdentifier' }, after: 'reload' },
+    },
   },
 };

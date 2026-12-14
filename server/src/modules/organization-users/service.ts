@@ -3,7 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { User } from '../../entities/user.entity';
 import { EntityManager } from 'typeorm';
 import { OrganizationUser } from 'src/entities/organization_user.entity';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotAcceptableException } from '@nestjs/common';
 import { USER_STATUS, WORKSPACE_USER_SOURCE, WORKSPACE_USER_STATUS } from '@modules/users/constants/lifecycle';
 import { dbTransactionWrap } from '@helpers/database.helper';
 import { USER_ROLE } from '@modules/group-permissions/constants';
@@ -29,6 +29,19 @@ import { RequestContext } from '@modules/request-context/service';
 import { AUDIT_LOGS_REQUEST_CONTEXT_KEY } from '@modules/app/constants';
 import { Organization } from '@entities/organization.entity';
 import { decamelizeKeys } from 'humps';
+import { UsersService } from '@modules/users/service';
+import { UpdateUserV2Dto, UserV2ResponseDto, toUserV2Response } from '@modules/users/dto/v2';
+
+// The dashboard answers 406 for a refused archive (archiving yourself); the v2 contract answers 409.
+const asV2Conflict = async <T>(work: () => Promise<T>): Promise<T> => {
+  try {
+    return await work();
+  } catch (error) {
+    if (error instanceof NotAcceptableException) throw new ConflictException(error.message);
+    throw error;
+  }
+};
+
 @Injectable()
 export class OrganizationUsersService implements IOrganizationUsersService {
   constructor(
@@ -38,7 +51,8 @@ export class OrganizationUsersService implements IOrganizationUsersService {
     protected licenseOrganizationService: LicenseOrganizationService,
     protected groupPermissionsUtilService: GroupPermissionsUtilService,
     protected eventEmitter: EventEmitter2,
-    protected organizationUsersUtilService: OrganizationUsersUtilService
+    protected organizationUsersUtilService: OrganizationUsersUtilService,
+    protected usersService: UsersService
   ) {}
 
   async updateOrgUser(organizationUserId: string, user: User, updateOrgUserDto: UpdateOrgUserDto) {
@@ -157,7 +171,11 @@ export class OrganizationUsersService implements IOrganizationUsersService {
     });
   }
 
-  async archiveFromAll(userId: string, user: User): Promise<void> {
+  // `user` is the actor: it can't archive itself and is recorded in the legacy audit log.
+  async archiveFromAll(userId: string, user?: User, manager?: EntityManager): Promise<void> {
+    if (user?.id === userId) {
+      throw new NotAcceptableException('Self archive not allowed');
+    }
     await dbTransactionWrap(async (manager: EntityManager) => {
       const archivedUserWorkspaces = await manager.find(OrganizationUser, {
         where: { userId },
@@ -172,6 +190,7 @@ export class OrganizationUsersService implements IOrganizationUsersService {
       await this.organizationUsersUtilService.updateUserStatus(userId, USER_STATUS.ARCHIVED, manager);
       const organizationIds = archivedUserWorkspaces.map((user) => user.organizationId);
       await this.onArchiveFromAll(userId, organizationIds, manager);
+      if (!user) return;
       const auditLogEntry = {
         userId: user.id,
         organizationIds: organizationIds,
@@ -187,12 +206,13 @@ export class OrganizationUsersService implements IOrganizationUsersService {
         },
       };
       RequestContext.setLocals(AUDIT_LOGS_REQUEST_CONTEXT_KEY, auditLogEntry);
-    });
+    }, manager);
   }
 
   protected async onArchiveFromAll(userId: string, organizationIds: string[], manager: EntityManager): Promise<void> {}
 
-  async unarchiveUser(userId: string, user: User): Promise<void> {
+  // Restores the user only; their workspace memberships stay archived.
+  async unarchiveUser(userId: string, user?: User, manager?: EntityManager): Promise<void> {
     await dbTransactionWrap(async (manager: EntityManager) => {
       const targetUser = await manager.findOneOrFail(User, {
         where: { id: userId },
@@ -208,7 +228,11 @@ export class OrganizationUsersService implements IOrganizationUsersService {
         !!invitationToken && status === USER_STATUS.ARCHIVED ? USER_STATUS.INVITED : USER_STATUS.ACTIVE;
       await this.organizationUsersUtilService.updateUserStatus(userId, updatedStatus, manager);
       await this.licenseUserService.validateUser(manager, unarchivedUserWorkspaces[0].organizationId);
-      await this.licenseOrganizationService.validateOrganization(manager, user?.organizationId);
+      await this.licenseOrganizationService.validateOrganization(
+        manager,
+        user?.organizationId ?? unarchivedUserWorkspaces[0].organizationId
+      );
+      if (!user) return;
       const organizationIds = unarchivedUserWorkspaces.map((user) => user.organizationId);
       const auditLogEntry = {
         userId: user.id,
@@ -225,7 +249,46 @@ export class OrganizationUsersService implements IOrganizationUsersService {
         },
       };
       RequestContext.setLocals(AUDIT_LOGS_REQUEST_CONTEXT_KEY, auditLogEntry);
+    }, manager);
+  }
+
+  async updateUserV2(target: User, dto: UpdateUserV2Dto, actor?: User): Promise<UserV2ResponseDto> {
+    return dbTransactionWrap(async (manager: EntityManager) => {
+      if (dto.name !== undefined && dto.name !== [target.firstName, target.lastName].filter(Boolean).join(' ')) {
+        const [firstName, ...rest] = dto.name.split(/\s+/);
+        await this.organizationUsersUtilService.updateUserDetails(
+          target.id,
+          { firstName, lastName: rest.join(' ') },
+          manager
+        );
+      }
+      if (dto.password !== undefined) {
+        await this.usersService.updatePassword(target.id, actor, dto.password, manager);
+      }
+      if (dto.status === USER_STATUS.ARCHIVED && target.status !== USER_STATUS.ARCHIVED) {
+        await asV2Conflict(() => this.archiveFromAll(target.id, actor, manager));
+      }
+      if (dto.status === USER_STATUS.ACTIVE && target.status === USER_STATUS.ARCHIVED) {
+        await this.unarchiveUser(target.id, actor, manager);
+      }
+      return toUserV2Response(await manager.findOneOrFail(User, { where: { id: target.id } }));
     });
+  }
+
+  async archiveUserV2(target: User, actor?: User): Promise<void> {
+    if (target.status === USER_STATUS.ARCHIVED) {
+      throw new ConflictException('User is already archived');
+    }
+    await dbTransactionWrap((manager: EntityManager) =>
+      asV2Conflict(() => this.archiveFromAll(target.id, actor, manager))
+    );
+  }
+
+  async unarchiveUserV2(target: User, actor?: User): Promise<void> {
+    if (target.status !== USER_STATUS.ARCHIVED) {
+      throw new ConflictException('User is not archived');
+    }
+    await dbTransactionWrap((manager: EntityManager) => this.unarchiveUser(target.id, actor, manager));
   }
 
   async unarchive(user: User, id: string, organizationId: string): Promise<void> {

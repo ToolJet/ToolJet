@@ -6,6 +6,7 @@ import { FeatureAbilityFactory } from './ability';
 import { OrganizationUsersRepository } from '@modules/organization-users/repository';
 import { SubModule } from '@modules/app/sub-module';
 import { UserMfaRepository } from '@modules/auth/mfa/repository';
+import { OrganizationRepository } from '@modules/organizations/repository';
 
 export class UsersModule extends SubModule {
   static async register(configs?: { IS_GET_CONTEXT: boolean }, isMainImport?: boolean): Promise<DynamicModule> {
@@ -13,16 +14,16 @@ export class UsersModule extends SubModule {
     const cached = this.getCachedModule(cacheKey);
     if (cached) return cached;
 
-    const { UsersService, UsersController, UsersUtilService } = await this.getProviders(configs, 'users', [
-      'service',
-      'util.service',
-      'controller',
-    ]);
+    const { UsersService, UsersController, UsersControllerV2, UsersUtilService } = await this.getProviders(
+      configs,
+      'users',
+      ['service', 'util.service', 'controller', 'users.controller.v2']
+    );
 
     return this.cacheModule(cacheKey, {
       module: UsersModule,
       imports: [await SessionModule.register(configs)],
-      controllers: isMainImport ? [UsersController] : [],
+      controllers: isMainImport ? [UsersController, UsersControllerV2] : [],
       providers: [
         UsersService,
         UserRepository,
@@ -31,8 +32,9 @@ export class UsersModule extends SubModule {
         FeatureAbilityFactory,
         OrganizationUsersRepository,
         UserMfaRepository,
+        OrganizationRepository,
       ],
-      exports: [UsersUtilService, UserBanListRepository],
+      exports: [UsersService, UsersUtilService, UserBanListRepository],
     });
   }
 }

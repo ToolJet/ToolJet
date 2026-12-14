@@ -9,15 +9,16 @@ authenticated by a static bearer token rather than a user session.
 - **v1** vs **v2** — v1 (`ExternalApisController`, `...AppsController`, `...GroupsController`,
   `...ModulesController`) is the original surface: git-sync, workspace-scoped user/group
   management, curated app import/export. v2 (`*ControllerV2`) is a newer, cleaner-contract surface
-  under `/api/v2/ext/...`: Users (`/users`, platform-wide), Workspace Users
-  (`/workspaces/:id/users`, nested — see below). Workspaces v2 (`/workspaces`) lives in its domain
+  under `/api/v2/ext/...`. Here: Workspace Users (`/workspaces/:id/users`, nested — see below) and
+  the two app-access reads. Workspaces v2 (`/workspaces`) and Users v2 (`/users`) live in their domain
   modules, see "Where v2 routes live". Mounted side by side with v1.
 - **Identifier resolution** — `:userIdentifier` accepts an id, then falls back to email
-  (`resolveUserByIdentifier`); `:workspaceIdentifier` accepts an id, then slug, then name
+  (`UserRepository.findByIdentifier`); `:workspaceIdentifier` accepts an id, then slug, then name
   (`OrganizationRepository.findByIdentifier`) — no status filter, so an archived workspace still resolves.
 - **Users v2 vs Workspace Users v2** — both wrap a `User`/`OrganizationUser` pair but serve
-  different callers. Users v2 is platform-wide account management (archiving cascades to every
-  membership). Workspace Users v2 is membership management scoped to one workspace (`role`,
+  different callers. Users v2 is platform-wide account management (archiving archives every
+  membership; unarchiving restores the user only, as the dashboard does). Workspace Users v2 is
+  membership management scoped to one workspace (`role`,
   workspace-scoped `status`, custom groups) — archiving a Workspace User only touches that one
   `OrganizationUser` row. Don't conflate the two archive semantics.
 
@@ -41,7 +42,7 @@ CE only defines v2 interfaces/DTOs/stub controllers — no route decorators, so 
 `ExternalApiSecurityGuard` + `InitFeature`. Gating is two-layered: `FeatureAbilityGuard`
 (license on the plan — CE 404s, starter 451s) then `ExternalApiSecurityGuard` (bearer token).
 
-**PAT-enabled v2 routes** (Workspaces today) use class-level `ExternalApiAuthGuard`, which accepts a
+**PAT-enabled v2 routes** (Workspaces and Users today) use class-level `ExternalApiAuthGuard`, which accepts a
 workspace PAT (`Bearer tj_pat_…`) or the shared secret (`Basic …`) and runs before the permission
 guard. Shared-secret callers get only the instance-licence check (`AbilityGuard`, `tj_auth === 'api_key'`);
 PAT callers go through the domain module's CASL rules. These routes write audit events (`audit-logs/AGENTS.md`).
@@ -72,7 +73,7 @@ reference: create in `setup-organization`, the rest in `organizations`.
 |---|---|---|
 | Workspaces | `ORGANIZATIONS` | `CREATE`, `UPDATE`, `GET`, `WORKSPACE_ARCHIVE`/`UNARCHIVE`, `SET_DEFAULT` |
 | Workspace Users | `ORGANIZATION_USER` | `USER_INVITE`, `USER_BULK_UPLOAD`, `USER_UPDATE`, `USER_ARCHIVE`/`UNARCHIVE`, `VIEW_ALL_USERS` |
-| Users (instance) | `USER` + `ORGANIZATION_USER` | `GET_ALL_USERS`, `UPDATE_USER_TYPE_INSTANCE`, `USER_ARCHIVE_ALL`/`UNARCHIVE_ALL` |
+| Users (instance), **built** | `USER` (reads) + `ORGANIZATION_USER` (PATCH, archive, unarchive) | `GET_ALL_USERS`, `USER_ARCHIVE_ALL`/`USER_UNARCHIVE_ALL` |
 | Apps | `APP` | `CREATE`, `UPDATE`, `DELETE`, `GET_ONE`, `GET`; release → `RELEASE` |
 | App import / export | `IMPORT_EXPORT_RESOURCES` | `APP_RESOURCE_IMPORT`, `APP_RESOURCE_EXPORT` |
 | Modules | `MODULES` | `CREATE_MODULE`, `IMPORT_MODULE`, `UPDATE_MODULE`, `DELETE_MODULE`, `EXPORT_MODULE` |
@@ -84,16 +85,8 @@ reference: create in `setup-organization`, the rest in `organizations`.
 
 ## Invariants & gotchas
 
-- **Archive/unarchive are symmetric by design** for Users v2: both the dedicated
-  `.../archive`/`.../unarchive` endpoints and `PATCH .../users/:id { status }` cascade to *every*
-  `OrganizationUser` row, not just the default workspace — a deliberate divergence from v1's
-  `updateUser`, whose status-patch archives all memberships but only *unarchives* the default-org
-  one. Don't "fix" v2 to match that asymmetry. `setUserArchivedV2` is the shared implementation.
-  `PATCH { status }` only accepts `active`/`archived` — `invited`/`verified` are rejected (400),
-  since folding a third state into a binary archived/active toggle silently mis-maps it.
-  Archive/unarchive 409 if the user is already in the target state.
-- `POST .../archive` and `.../unarchive` return NestJS's default **201**, not 200 — kept as the
-  framework default rather than overridden, documented as deliberate in `users-v2.e2e-spec.ts`.
+- Users v2 rules (status values, 409s, unarchive keeping memberships archived) live in
+  `organization-users/AGENTS.md`; its routes return 200 with an empty body for archive/unarchive.
 - **Workspace Users v2 create is direct-active**: `CreateWorkspaceUserV2Dto` requires a `password`,
   membership is `active` immediately, no invite flow. If the email already belongs to a platform
   `User`, that row is reused and `password` is ignored — but a **platform-archived** user cannot
@@ -108,8 +101,8 @@ reference: create in `setup-organization`, the rest in `organizations`.
   transaction. Both return **207** with a `created`/`updated` + `errors` breakdown; a non-domain
   error is logged server-side and replaced with a generic message, never forwarded raw.
 - **License limits** (seat/workspace count, 451) are checked post-mutation, same transaction, at
-  every v2 write site except `unarchiveUserV2` (deliberate gap — its cross-workspace cascade
-  needs its own partial-success design). Bulk create/update alone must **compensate** (revert
+  every Workspace Users v2 write site (Users v2 gets them from the dashboard functions it calls).
+  Bulk create/update alone must **compensate** (revert
   exactly what the failing entry wrote) before reporting a per-entry `LICENSE_LIMIT_REACHED`
   error, since elsewhere the 451 just propagates and the outer transaction rolls back. Bulk
   create short-circuits the rest of the batch on a limit hit; bulk update does not (only
@@ -125,5 +118,4 @@ reference: create in `setup-organization`, the rest in `organizations`.
 - `organizations`, `setup-organization` — own the Workspaces v2 routes, rules and service methods.
 - `audit-logs` — the `denied` hook and the `audit_events` table.
 - `personal-access-tokens` — `authenticatePatRequest` is shared with `PatAuthGuard`.
-- `users`, `organizations` (Organization = Workspace) — v2 Users delegates directly to `User`/
-  `OrganizationUser` entity operations rather than a `UsersService`/`OrganizationsService` layer.
+- `users`, `organization-users` — own the Users v2 routes, rules and service methods.
