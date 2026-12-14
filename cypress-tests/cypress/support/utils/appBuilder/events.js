@@ -35,19 +35,30 @@
 // Also tracks in-flight saves (by request id) so waitForEventSavesToSettle can hold
 // typing until a late autosave has landed and re-rendered the popover.
 const inFlightEventSaves = new Set();
-// Sets keyed by req.id: interceptEvents is registered by several helpers, so one
-// request runs every stacked handler and a plain counter would over-count.
 const completedEventSaves = new Set();
-const interceptEvents = () =>
-  cy
-    .intercept(/\/events(\/|\?|$)/, (req) => {
+const EVENTS_URL = /\/events(\/|\?|$)/;
+// The tracking handler is registered once per test. A route with a handler holds every
+// matching request until the runner has run that handler, and these helpers are called
+// once per handler a spec builds: re-registering it stacked one handler per call (18 by
+// the 9th button of a CSA spec), so on a slow runner a late events save stayed pending
+// past the assertion that waits for it. Intercepts reset between tests, hence the key.
+let trackedEventsTest = null;
+const interceptEvents = () => {
+  const testKey = `${Cypress.currentTest?.titlePath?.join(" > ")}#${Cypress.currentRetry}`;
+  if (trackedEventsTest !== testKey) {
+    trackedEventsTest = testKey;
+    cy.intercept(EVENTS_URL, (req) => {
       inFlightEventSaves.add(req.id);
       req.on("after:response", () => {
         inFlightEventSaves.delete(req.id);
         completedEventSaves.add(req.id);
       });
-    })
-    .as("events");
+    });
+  }
+  // A handler-less route doesn't hold requests; re-aliasing keeps `cy.wait("@events")`
+  // waiting for a save made after this call, as before.
+  return cy.intercept(EVENTS_URL).as("events");
+};
 
 // Run `change`, then soft-wait (up to ~10s) until a save that started after it has
 // completed. The editor queues event saves with requestIdleCallback and only shows
