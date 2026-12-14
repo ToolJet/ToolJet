@@ -47,6 +47,15 @@ function fakeApp(pages: Page[], homePageId: string): Session & { writes: string[
       writes.push(`${method} ${p}${p === BASE && init.body?.homePageId ? ' homePageId' : ''}`);
       if (method === 'POST' && p === `${BASE}/pages`)
         state.pages.push({ id: init.body.id, handle: init.body.handle, name: init.body.name });
+      if (method === 'POST' && p === `${BASE}/components`) {
+        const page = state.pages.find((pg) => pg.id === init.body.pageId)!;
+        page.components = page.components ?? {};
+        for (const [id, c] of Object.entries<any>(init.body.diff)) {
+          page.components[id] = {
+            component: { component: 'LibraryComponent', definition: { properties: c.properties } },
+          };
+        }
+      }
       if (method === 'PUT' && p === BASE && init.body?.homePageId) state.homePageId = init.body.homePageId;
       return {};
     },
@@ -90,7 +99,45 @@ describe('syncApp and the home page', () => {
     const sync = await syncApp(session, appJson('index'), library, 'dev:user-1');
     expect(session.homePageId()).to.equal('p-built');
     expect(sync.madeHome).to.equal(false);
-    expect(sync.otherHome).to.deep.equal({ handle: 'overview', name: 'Overview' });
+    expect(sync.otherHome).to.deep.equal({ handle: 'overview', name: 'Overview', empty: false });
     expect(session.writes.some((w) => w.endsWith('homePageId'))).to.equal(false);
+  });
+
+  it('switches the home page only after the code component exists', async () => {
+    const session = fakeApp([{ id: 'p-default', handle: 'home', name: 'Home', components: {} }], 'p-default');
+    await syncApp(session, appJson('index'), library, 'dev:user-1');
+    const component = session.writes.indexOf(`POST ${BASE}/components`);
+    const home = session.writes.indexOf(`PUT ${BASE} homePageId`);
+    expect(component).to.be.greaterThan(-1);
+    expect(home).to.be.greaterThan(component);
+  });
+
+  it('leaves the home page alone when the component cannot be created', async () => {
+    const session = fakeApp([{ id: 'p-default', handle: 'home', name: 'Home', components: {} }], 'p-default');
+    const api = session.api;
+    session.api = async (p: string, init: { method?: string; body?: any } = {}) => {
+      if (init.method === 'POST' && p === `${BASE}/components`) throw new Error('boom');
+      return api(p, init);
+    };
+    let failed = false;
+    try {
+      await syncApp(session, appJson('index'), library, 'dev:user-1');
+    } catch {
+      failed = true;
+    }
+    expect(failed).to.equal(true);
+    expect(session.homePageId()).to.equal('p-default');
+  });
+
+  it('does not switch an empty home page again on later syncs, once the code is linked', async () => {
+    const session = fakeApp([{ id: 'p-default', handle: 'home', name: 'Home', components: {} }], 'p-default');
+    const first = await syncApp(session, appJson('index'), library, 'dev:user-1');
+    expect(first.madeHome).to.equal(true);
+    // Someone deliberately makes the empty default page the home page again.
+    await session.api(BASE, { method: 'PUT', body: { homePageId: 'p-default' } });
+    const second = await syncApp(session, appJson('index'), library, 'dev:user-1');
+    expect(second.madeHome).to.equal(false);
+    expect(second.otherHome).to.deep.equal({ handle: 'home', name: 'Home', empty: true });
+    expect(session.homePageId()).to.equal('p-default');
   });
 });
