@@ -41,9 +41,11 @@ authenticated by a static bearer token rather than a user session.
 ## Edition split
 
 CE only defines v2 interfaces/DTOs/stub controllers — no route decorators, so CE 404s, not 501.
-`ee/external-apis/controllers/*.v2.ts` extend the CE stubs and add the real decorators +
-`ExternalApiSecurityGuard` + `InitFeature`. Gating is two-layered: `FeatureAbilityGuard`
-(license on the plan — CE 404s, starter 451s) then `ExternalApiSecurityGuard` (bearer token).
+Resource v2 controllers live in their domain modules (see the resource table) and use
+`ExternalApiAuthGuard` (shared secret or PAT). The only v2 controller left here is
+`controllers/app-access.controller.v2.ts` (`/users/:u/apps`, `/apps/:a/users`), which still uses the
+older shape: the EE subclass adds the decorators, `ExternalApiSecurityGuard` and `InitFeature`, gated by
+`FeatureAbilityGuard` (licence — CE 404s, starter 451s) then `ExternalApiSecurityGuard` (bearer token).
 
 **PAT-enabled v2 routes** (Workspaces, Users, Workspace Users, Apps, app import/export, Modules, Workflows, Folders, Versions, Environments and Data Sources) use class-level `ExternalApiAuthGuard`, which accepts a
 workspace PAT (`Bearer tj_pat_…`) or the shared secret (`Basic …`) and runs before the permission
