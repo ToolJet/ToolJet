@@ -11,7 +11,7 @@ describe("Widget - CSS class field (Styles > Advanced)", () => {
 
   beforeEach(() => {
     cy.apiLogin();
-    cy.apiCreateApp(`${fake.companyName}-cssClass-App`);
+    cy.apiCreateApp(`${fake.companyName}-cssClass-App-${Cypress._.uniqueId()}`);
     cy.openApp();
     cy.dragAndDropWidget("Button", 500, 100);
     openEditorSidebar(widgetName);
