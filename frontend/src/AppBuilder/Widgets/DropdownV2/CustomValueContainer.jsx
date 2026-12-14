@@ -37,7 +37,14 @@ const CustomValueContainer = ({ children, ...props }) => {
             />
           </div>
         )}
-        <span className="d-flex" {...props}>
+        <span
+          className="d-flex"
+          {...props}
+          // react-select cancels mousedown on its control, which blocks selecting the value's text. A read-only
+          // Dropdown in the Viewer keeps the press here so the text can be selected and copied. The editor keeps
+          // the press propagating, so a click still selects the widget on the canvas.
+          onMouseDown={selectProps?.allowValueTextSelection ? (event) => event.stopPropagation() : undefined}
+        >
           {React.Children.map(children, (child) => {
             return child ? (
               child

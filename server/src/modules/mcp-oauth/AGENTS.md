@@ -5,7 +5,7 @@ Deployment and protocol configuration lives in `ToolJet/tooljet-mcp`, `docs/oaut
 
 ## Boundaries
 
-- This release is Cloud-only: both `TOOLJET_EDITION=cloud` and `MCP_OAUTH_ENABLED=true` are required. `isMcpOAuthEnabled` is shared by backend settings, login evidence/cleanup, protocol middleware and public config. CE and self-hosted EE keep their normal login/PAT behavior.
+- Cloud OAuth requires `MCP_OAUTH_ENABLED=true`. Self-hosted Enterprise can enroll in hosted MCP in instance settings. Its private issuer validates grants for its own team resource. `isMcpOAuthEnabled` is shared by backend settings, login evidence/cleanup, protocol middleware and public config. CE retains its existing login and PAT behavior.
 
 - Pending DCR clients form a rolling cache (1,000 entries, one hour); registration prunes synchronously under the cross-replica registration lock. Only approved/legacy clients spend the 10,000 hard cap, checked on first consent. Cleanup and consent take the registration lock before row locks.
 - `throttle.guard.ts` trusts only configured proxy CIDRs. Verified token possession/client authentication and signed delegation select per-grant buckets; unverified traffic uses separate bounded address buckets. Normalize IPv6 callers to /64, evict oldest rate windows at capacity, and require a live grant. Never key token limits by an unverified client ID or JWT claim.

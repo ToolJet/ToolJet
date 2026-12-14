@@ -33,6 +33,10 @@ const RenderPage = ({
 
   if (isPageHidden || page.disabled || (page?.restricted && currentMode !== 'edit')) return null;
 
+  // The helpers in this file (IconElement, Page, TriggerBody, RenderLinks) are called as functions, not rendered as
+  // <Page />: defined inside a component, each render made them a new component type and React rebuilt their DOM. The
+  // menu re-renders on every frame of the collapse animation, and a rebuilt TablerIcon paints an empty placeholder and
+  // fades back in, so the page icons blinked. They hold no hooks.
   const IconElement = (props) => {
     if (!isSidebarPinned || labelStyle?.label?.hidden) {
       return (
@@ -60,15 +64,15 @@ const RenderPage = ({
       >
         {!labelStyle?.icon?.hidden && (
           <div className="custom-icon" data-cy={`pages-icon-${generateCypressDataCy(page?.name)}`}>
-            <IconElement
-              color={iconColor}
-              style={{
+            {IconElement({
+              color: iconColor,
+              style: {
                 width: '16px',
                 height: '16px',
                 color: iconColor,
                 stroke: iconColor,
-              }}
-            />
+              },
+            })}
           </div>
         )}
         {!labelStyle?.label?.hidden && (
@@ -82,11 +86,9 @@ const RenderPage = ({
 
   // Wrap page as navigation-menu item incase page menu is top aligned and part of visible links otherwise fall back to older flow
   return position === 'top' && !isPageInsidePopup ? (
-    <NavigationMenuItem key={page.name}>
-      <Page />
-    </NavigationMenuItem>
+    <NavigationMenuItem key={page.name}>{Page()}</NavigationMenuItem>
   ) : (
-    <Page />
+    Page()
   );
 };
 
@@ -152,11 +154,11 @@ const RenderPageGroup = ({
       <div className="group-info">
         {!labelStyle?.icon?.hidden && (
           <div className="custom-icon">
-            <IconElement
-              className={`tw-h-[16px] tw-w-[16px] tw-text-[var(--nav-item-icon-color)] ${
+            {IconElement({
+              className: `tw-h-[16px] tw-w-[16px] tw-text-[var(--nav-item-icon-color)] ${
                 isActive && 'group-data-[state=closed]:!tw-text-[var(--selected-nav-item-icon-color)]'
-              }`}
-            />
+              }`,
+            })}
           </div>
         )}
         {!labelStyle?.label?.hidden && (
@@ -185,7 +187,7 @@ const RenderPageGroup = ({
         className={`page-group-wrapper ${isActive && 'page-group-selected'}`}
         aria-label={pageGroup.name}
       >
-        <TriggerBody />
+        {TriggerBody()}
         <TablerIcon
           iconName="IconChevronUp"
           size={16}
@@ -228,7 +230,7 @@ const RenderPageGroup = ({
         aria-label={pageGroup.name}
         aria-expanded={isExpanded}
       >
-        <TriggerBody />
+        {TriggerBody()}
         <TablerIcon
           iconName="IconChevronUp"
           size={16}
@@ -395,12 +397,12 @@ export const RenderPageAndPageGroup = ({
   return position === 'top' ? (
     <NavigationMenu viewport={false} className="pages-wrapper">
       <NavigationMenuList className="page-handler-list" style={computedStyles}>
-        <RenderLinks />
+        {RenderLinks()}
       </NavigationMenuList>
     </NavigationMenu>
   ) : (
     <div className={cx('pages-wrapper viewer', { 'dark-theme': darkMode })} style={computedStyles}>
-      <RenderLinks />
+      {RenderLinks()}
     </div>
   );
 };

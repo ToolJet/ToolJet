@@ -56,6 +56,10 @@ const LifecycleCTAButton = () => {
 
   const [showPushModal, setShowPushModal] = useState(false);
   const [pushValidationError, setPushValidationError] = useState(null);
+  const workspaceActiveBranch = useWorkspaceBranchesStore((state) => state.currentBranch);
+  const wsActions = useWorkspaceBranchesStore((state) => state.actions);
+  const isMultiBranchingEnabled = useWorkspaceBranchesStore((state) => state.isMultiBranchingEnabled);
+  const orgGit = useStore((state) => state.orgGit);
 
   const isGitSyncEnabled = featureAccess?.gitSync;
   const isDevelopmentEnvironment = selectedEnvironment?.name === 'development';
@@ -67,14 +71,6 @@ const LifecycleCTAButton = () => {
   // Determine if we're on default branch or feature branch
   // For platform git sync: use workspace branch context
   // For per-app branching: fall back to versionType check
-  // eslint-disable-next-line react-hooks/rules-of-hooks
-  const workspaceActiveBranch = useWorkspaceBranchesStore((state) => state.currentBranch);
-  // eslint-disable-next-line react-hooks/rules-of-hooks
-  const wsActions = useWorkspaceBranchesStore((state) => state.actions);
-  // eslint-disable-next-line react-hooks/rules-of-hooks
-  const isMultiBranchingEnabled = useWorkspaceBranchesStore((state) => state.isMultiBranchingEnabled);
-  // eslint-disable-next-line react-hooks/rules-of-hooks
-  const orgGit = useStore((state) => state.orgGit);
   const defaultBranchName = getGitDefaultBranch(orgGit) || 'main';
   const isOnDefaultBranch = workspaceActiveBranch
     ? workspaceActiveBranch.is_default ||

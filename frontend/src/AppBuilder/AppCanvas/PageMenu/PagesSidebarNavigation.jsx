@@ -24,6 +24,13 @@ import {
 } from '@/components/ui/sidebar';
 import PageMenuConfigHandle from '@/AppBuilder/AppCanvas/ConfigHandle/PageMenuConfigHandle';
 
+// Hands the sidebar's toggle to the footer. useSidebar() needs the SidebarProvider, so it runs in this stable component
+// rather than in the menu itself.
+const SidebarToggle = ({ children }) => {
+  const { toggleSidebar } = useSidebar();
+  return children(toggleSidebar);
+};
+
 export const PagesSidebarNavigation = ({
   isMobileDevice,
   currentPageId,
@@ -66,10 +73,6 @@ export const PagesSidebarNavigation = ({
 
   const measurementContainerRef = useRef(null);
 
-  const [links, setLinks] = useState({
-    visible: pages,
-    overflow: [],
-  });
   const [measuredHeaderWidth, setMeasuredHeaderWidth] = useState(0);
   const [measuredDarkModeToggleWidth, setMeasuredDarkModeToggleWidth] = useState(0);
 
@@ -92,10 +95,13 @@ export const PagesSidebarNavigation = ({
     [style, isSidebarPinned, position]
   );
 
-  const pagesTree = useMemo(
-    () => (hasAppPagesAddNavGroupEnabled ? buildTree(pages, PAGE_PROPERTY_NAMES) : pages),
-    [hasAppPagesAddNavGroupEnabled, pages]
-  );
+  // Nav groups are licensed, so until the licence is known a group's pages look like plain pages: on a full load a
+  // hidden group's pages showed for a few frames. Show no pages until then (featureAccess also covers a later refetch).
+  const isLicenceKnown = useStore((state) => state.isLicenseFetched || state.license?.featureAccess !== undefined);
+  const pagesTree = useMemo(() => {
+    if (!isLicenceKnown) return [];
+    return hasAppPagesAddNavGroupEnabled ? buildTree(pages, PAGE_PROPERTY_NAMES) : pages;
+  }, [isLicenceKnown, hasAppPagesAddNavGroupEnabled, pages]);
 
   const mainNavBarPages = useMemo(() => {
     return pagesTree.filter((page) => {
@@ -114,6 +120,13 @@ export const PagesSidebarNavigation = ({
       );
     });
   }, [pagesTree, pagesVisibilityState, currentMode]);
+
+  // Start from the filtered, grouped pages: the overflow pass below runs a frame later, and starting from the raw list
+  // painted hidden pages (and the pages of a hidden group, ungrouped) for that frame on every mount.
+  const [links, setLinks] = useState(() => ({
+    visible: mainNavBarPages,
+    overflow: [],
+  }));
 
   const measureStaticElements = useCallback(() => {
     if (headerRef.current) {
@@ -377,6 +390,11 @@ export const PagesSidebarNavigation = ({
     return null;
   }
 
+  // Header, Body, Footer and Sidebar are called as functions ({Header()}), not rendered as <Header />: defined in this
+  // component, each render made them a new component type, so React rebuilt their DOM. The menu re-renders on every
+  // frame of the collapse animation, so the header could not animate (the logo jumped) and the page and footer icons
+  // blinked (a new TablerIcon paints an empty placeholder first). They hold no hooks; the footer's useSidebar() lives in
+  // SidebarToggle, outside this component.
   const Header = () => {
     if (headerHidden && logoHidden) {
       return null;
@@ -471,13 +489,6 @@ export const PagesSidebarNavigation = ({
     );
   };
 
-  const FooterWithToggle = () => {
-    // The useSidebar hook must be used within a SidebarProvider
-    const { toggleSidebar } = useSidebar();
-
-    return <Footer toggleSidebar={toggleSidebar} />;
-  };
-
   const Sidebar = () => {
     const searchParams = new URLSearchParams(location.search);
     const isPreviewMode = searchParams.has('env') || searchParams.has('version');
@@ -528,21 +539,17 @@ export const PagesSidebarNavigation = ({
         {position === 'side' && !isPagesSidebarHidden ? (
           // Using shadcn sidebar component when the page menu is side aligned
           <>
-            <SidebarHeader>
-              <Header />
-            </SidebarHeader>
-            <SidebarContent className="page-menu-scroll">
-              <Body />
-            </SidebarContent>
+            <SidebarHeader>{Header()}</SidebarHeader>
+            <SidebarContent className="page-menu-scroll">{Body()}</SidebarContent>
             <SidebarFooter>
-              <FooterWithToggle />
+              <SidebarToggle>{(toggleSidebar) => Footer({ toggleSidebar })}</SidebarToggle>
             </SidebarFooter>
           </>
         ) : (
           <>
-            <Header />
-            <Body />
-            <Footer />
+            {Header()}
+            {Body()}
+            {Footer({})}
           </>
         )}
       </div>
@@ -610,11 +617,11 @@ export const PagesSidebarNavigation = ({
               className="group-data-[side=left]:!tw-border-r-0 tw-flex"
               wrapperClassName="tw-block"
             >
-              <Sidebar />
+              {Sidebar()}
             </SidebarWrapper>
           </SidebarProvider>
         ) : (
-          <Sidebar />
+          Sidebar()
         )}
 
         {/* Show tooltip on hover or when tab is active (only in edit mode, controlled by CSS) */}
