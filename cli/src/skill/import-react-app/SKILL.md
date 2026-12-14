@@ -32,7 +32,7 @@ Then check, before scanning:
 4. **The app in ToolJet:** creating it is an outward action, so ask once: "Create the app '<name>' in ToolJet now?" `check`, `dev` and the query steps need it.
    - If the app already exists, take its id and use `tooljet app clone <appId> <target>` in phase 3 instead of `init`.
 5. **Scanner:** if `tooljet app vet` says the security scanner isn't installed, carry on and mark dependencies "unvetted" in the report.
-6. **ToolJet MCP server:** check whether its tools are available (`list_datasources`, `add_query`, `create_tables`, `run_query`). The CLI creates the app and its code, but never data sources, queries or ToolJet Database tables. Say in the report who will create them: you through the MCP server, or the user in ToolJet's query editor and Database page from a list you give them.
+6. **ToolJet MCP server:** check whether its tools are available (`list_datasources`, `add_query`, `create_tables`, `run_query`). The CLI creates the app and its code, but never data sources, queries or ToolJet Database tables. Before it writes anything, confirm it points at the approved instance: `list_workspaces` must show the workspace that holds the app, and `use_workspace` selects it. If the MCP server targets another instance or workspace, stop and tell the user. Say in the report who will create them: you through the MCP server, or the user in ToolJet's query editor and Database page from a list you give them.
 
 ## Phase 2: Scan (read-only) and report
 
@@ -79,7 +79,7 @@ Present the report in chat using [report-template.md](report-template.md), then 
   - **Data** each role may see. A query's whole result reaches the browser of everyone who runs it, and hiding a screen doesn't hide data already loaded. Don't load every table for every user;
   - **Rules** the server enforced, which become browser-only: allowed status changes, computed totals and prices, ownership checks.
 
-  The user decides: accept this and restrict those queries in ToolJet; pass the ToolJet user to the backend as a query parameter the backend trusts; or drop those features.
+  A user ID sent as a query parameter proves nothing, since the credential is shared and anyone can change the parameter. The user decides: accept this and restrict those queries in ToolJet; keep the backend's own authorization flow so it verifies the caller (for example by forwarding a per-user token it can validate, if the backend supports one); or drop those features.
 - **Blockers:** downgrade, rewrite or drop each one.
 
 Stop here if anything is ⛔ and unresolved.
@@ -87,17 +87,19 @@ Stop here if anything is ⛔ and unresolved.
 ## Phase 3: Migrate (after approval)
 
 1. **Scaffold:**
-   - new app: `tooljet app init <target> --name "<name>" --create --no-install`;
-   - existing app: `tooljet app clone <appId> <target>`.
+   - new app: `tooljet app init <target> --name "<name>" --create --no-install --url <API origin>`;
+   - existing app: `tooljet app clone <appId> <target> --url <API origin>`.
+
+   Always pass `--url` with the API origin the user approved: without it the CLI may use another instance's stored login. Commands run inside the project afterwards use the instance the project recorded.
 
    **Keep `codePage.handle` as `home`.** It is the page's URL, and the app's default home page has that handle. If the user wants another handle, change it before the first `tooljet app dev`; renaming it later leaves the old page behind in ToolJet.
-2. **Copy source:** copy the app's `src/` into `<target>/frontend/src/`, keeping its structure. On name clashes, keep the app's file. Never overwrite `tooljet.gen.ts`, `lib/router.tsx` or `global.d.ts`. Copy the `public/` assets the app's code or data uses into `frontend/src/assets/`; skip files only `index.html` referenced (favicon, manifest), since ToolJet serves the page.
-3. **Entry point:** delete the template's `App/` folder. Write `src/App/index.tsx` exporting `App`. It must:
+2. **Copy source:** first delete the template's starter `<target>/frontend/src/App/` folder, so the app's own `src/App/` (if it has one) is copied in and kept. Then copy the app's `src/` into `<target>/frontend/src/`, keeping its structure. On name clashes, keep the app's file. Never overwrite `tooljet.gen.ts`, `lib/router.tsx` or `global.d.ts`. Copy the `public/` assets the app's code or data uses into `frontend/src/assets/`; skip files only `index.html` referenced (favicon, manifest), since ToolJet serves the page.
+3. **Entry point:** write the wrapper at `src/tooljet-app/index.tsx`, exporting `App` (a path the source doesn't use; pick another name if the source has `src/tooljet-app/`). It must:
    - render the app's providers (state, query client, theme), imported global CSS and root layout inside one wrapper element with the class `app-root`;
    - wrap them in `AppRouter` from `../lib/router` in place of `BrowserRouter`/`HashRouter`;
    - drop `createRoot`/`render` and `basename`.
 
-   Keep `src/index.ts` as `export { App } from './App';`.
+   Change `src/index.ts` to `export { App } from './tooljet-app';`. Don't edit or delete the source's own `App` files.
 4. **Routing:**
    - Change `react-router-dom` imports to `react-router` (v7, the same API). Rewrite other routers to react-router.
    - **Every `<Route path>` must be the absolute path listed in `app.json`** (`/recipes/:id`, not `:id`). Layout routes without a `path` are fine. Remove catch-all `path="*"` routes: ToolJet sends unknown routes to the first allowed one.
@@ -127,7 +129,7 @@ Stop here if anything is ⛔ and unresolved.
    - Secrets move into the data source the query uses. Never write a secret into code.
 10. **Data:**
     - **Data sources:** ask the user to create them with their credentials, or confirm existing ones. If the user asks you to create one: set its base URL and auth (for example a bearer token) **for every environment** (development, staging, production), not only the default. A token stored there must outlive a session: ask for a service credential, not a login token that expires.
-    - **Queries:** create one query per approved call group, using the ToolJet MCP server when connected (`list_datasources`, `add_query`), otherwise by listing the exact queries for the user to create in the query editor. A REST API query needs its `operation` (the HTTP method) in its options.
+    - **Queries:** create one query per approved call group, using the ToolJet MCP server when connected (`list_datasources`, `add_query`), otherwise by listing the exact queries for the user to create in the query editor. A REST API query needs its HTTP method in `options.operation` and in `options.method`; `add_query` may warn that `operation` is an unknown key, which you can ignore.
     - Every query input uses `{{parameters.<name>}}` and is declared as a parameter on the query. `tooljet app pull` only types declared parameters.
     - **ToolJet Database**, when the approved plan moves the backend into ToolJet (server code, an ORM, a database the app owns):
       - one table per model the app still needs, with the same columns and types;
@@ -143,7 +145,7 @@ Stop here if anything is ⛔ and unresolved.
 
         A `where_filters` entry is `{ "column", "operator" (`eq`, `neq`, `gt`, `lt`, `ilike`, …), "value" }`; an `order_filters` entry is `{ "column", "order": "asc" | "desc" }`. Both are maps keyed by any id.
       - tables are per environment: they are created in development. Tell the user to **promote** them to staging and production from ToolJet's Database page before promoting the app.
-    - **Run one read query with the MCP server (`run_query`) before rewriting code.** If it fails, stop and fix the cause, or ask the user to; don't continue on an assumption. `Cannot read properties of undefined (reading 'rawBody')` on a ToolJet Database query means ToolJet can't reach its database service (PostgREST): ask the user to start it.
+    - **Run one read query with the MCP server (`run_query`) before rewriting code.** Pick one that takes no parameters: `run_query` sends none, so a parameterised read gets `undefined` values and can return no rows without being broken. If it fails, stop and fix the cause, or ask the user to; don't continue on an assumption. `Cannot read properties of undefined (reading 'rawBody')` on a ToolJet Database query means ToolJet can't reach its database service (PostgREST): ask the user to start it.
     - Run `tooljet app pull`, read `frontend/src/tooljet.gen.ts`, and rewrite the calls:
       - reads: `const orders = useAppQuery('orders')` → `{ data, loading, error, run }`;
       - writes: `await updateOrder.run({ id, status })`, then `await orders.run()`;
@@ -169,7 +171,7 @@ Loop until both pass, fixing the code, never the checks:
 
 Read what `dev --once` prints:
 - If it says the app opens on another page, tell the user to mark the code page as the home page in ToolJet's page settings.
-- Its "Open:" link uses the API origin. Locally, give the user the builder URL instead (the UI port, e.g. `http://localhost:8082/...`).
+- Its "Open:" link uses the API origin unless `TOOLJET_APP_URL` is set. Locally, if the link shows the API port, give the user the builder URL instead (the UI port, e.g. `http://localhost:8082/...`).
 
 **A passing build is not a working app.** Ask the user to open the app in the builder and confirm:
 - it renders, with no runtime errors (for example "Dynamic require of react": upgrade that dependency);

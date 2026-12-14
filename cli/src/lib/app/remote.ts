@@ -151,8 +151,8 @@ export interface SyncResult {
   createdPages: string[];
   /** The code page was made the app's home page in this sync. */
   madeHome: boolean;
-  /** The home page is another page someone built on, kept as it is: the app opens there, not on the code. */
-  otherHome?: { handle: string; name: string };
+  /** The home page is another page, kept as it is: the app opens there, not on the code. `empty` when it has no components. */
+  otherHome?: { handle: string; name: string; empty: boolean };
   pin: string;
   editorUrl: (base: string) => string;
 }
@@ -197,20 +197,6 @@ export async function syncApp(
   }
   if (created.length) remote = await readApp(session, app.appId, app.version?.id);
 
-  // A new app opens on the empty page it was created with; the code page takes its place. A home page with
-  // components is someone's work, so it stays, and the caller says where the app opens.
-  let madeHome = false;
-  let otherHome: SyncResult['otherHome'];
-  if (remote.homePageId && remote.homePageId !== codePageId) {
-    const home = remote.pages.find((p) => p.id === remote.homePageId);
-    if (!home || Object.keys(home.components ?? {}).length === 0) {
-      await session.api(base, { method: 'PUT', body: { homePageId: codePageId } });
-      madeHome = true;
-    } else {
-      otherHome = { handle: home.handle, name: home.name };
-    }
-  }
-
   const codePage = remote.pages.find((p) => p.id === codePageId);
   const components = codePage?.components ?? {};
   const rootId = Object.keys(components).find((id) => {
@@ -227,6 +213,7 @@ export async function syncApp(
     routes: { value: routesValue },
   };
   let rootComponentId = rootId;
+  const firstLink = !rootId;
   if (!rootId) {
     rootComponentId = randomUUID();
     const layout = { top: 0, left: 0, width: 43, height: 100 };
@@ -263,6 +250,22 @@ export async function syncApp(
   const pins = { ...existingPins, [library.correlationId.replace(/-/g, '')]: pin };
   await session.api(base, { method: 'PUT', body: { globalSettings: { customComponentLibraries: pins } } });
 
+  // A new app opens on the empty page it was created with. The code page takes its place only on the sync that first
+  // puts the code on it, and only after the code page is ready, so a failure above never leaves the app opening on an
+  // empty page. Later syncs leave the home page alone, so a page chosen on purpose stays.
+  let madeHome = false;
+  let otherHome: SyncResult['otherHome'];
+  if (remote.homePageId && remote.homePageId !== codePageId) {
+    const home = remote.pages.find((p) => p.id === remote.homePageId);
+    const empty = !home || Object.keys(home.components ?? {}).length === 0;
+    if (firstLink && empty) {
+      await session.api(base, { method: 'PUT', body: { homePageId: codePageId } });
+      madeHome = true;
+    } else if (home) {
+      otherHome = { handle: home.handle, name: home.name, empty };
+    }
+  }
+
   return {
     appId: remote.id,
     versionId: remote.versionId,
@@ -281,8 +284,8 @@ export function homePageLine(sync: Pick<SyncResult, 'madeHome' | 'otherHome'>, c
   if (sync.madeHome) return `Made the code page "${codeHandle}" the app's home page.`;
   if (sync.otherHome) {
     return (
-      `The app opens on the page "${sync.otherHome.handle}", not on the code page "${codeHandle}": that page has components, ` +
-      `so it was kept as the home page. To open on the code, mark "${codeHandle}" as the home page in ToolJet's page settings.`
+      `The app opens on the page "${sync.otherHome.handle}", not on the code page "${codeHandle}": ` +
+      `${sync.otherHome.empty ? 'the code was already linked, so' : 'that page has components, so'} it was kept as the home page. To open on the code, mark "${codeHandle}" as the home page in ToolJet's page settings.`
     );
   }
   return undefined;
