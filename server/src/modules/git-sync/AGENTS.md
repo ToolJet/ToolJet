@@ -157,3 +157,11 @@ logic is in `server/ee/git-sync/`.
 - Provider config saves and stored-provider activation reconcile the configured base through `reconcileDefaultBranchName` to keep the workspace default ID. If reconciliation would overwrite unsynced work, the stored-provider transaction fails.
 - The workspace Switch branch lists and PR actions use the active remote branch inventory. Database-only rows can retain workspace work across connection changes and stay out of the remote picker.
 - Remote branch cache entries are scoped by provider, repository, and workspace default branch identity. Provider status and config writes invalidate the workspace cache.
+
+### Repository switch guard
+
+- A repository switch is refused while a non-default branch holds its own unsynced app or data source work, because that work cannot be tied to the new repository. Unsynced work on the default branch alone does not block, and content a branch inherited or pulled does not count.
+- Every entry point that can change the connected repository runs the check: saving a provider config (UI and external API), enabling a stored provider, turning environment config on, and deleting a provider config. Deleting skips the check only when another provider stays enabled. Any new way to save, enable or remove a provider config must call it too.
+- A save of a disabled provider counts as a switch while another provider is enabled, because the save enables it, even when the repository URL is unchanged.
+- Known limits: a repository change made through environment variables and a server restart is not checked, and a branch with the same name in both repositories is matched by name.
+
