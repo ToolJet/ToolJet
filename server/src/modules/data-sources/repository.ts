@@ -1,6 +1,14 @@
 import { DataSource } from '@entities/data_source.entity';
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { Brackets, DataSource as typeOrmDS, EntityManager, EntityNotFoundError, Repository } from 'typeorm';
+import {
+  Brackets,
+  DataSource as typeOrmDS,
+  EntityManager,
+  EntityNotFoundError,
+  Repository,
+  SelectQueryBuilder,
+} from 'typeorm';
+import { isUUID } from 'class-validator';
 import { UserPermissions } from '@modules/ability/types';
 import { MODULES } from '@modules/app/constants/modules';
 import { dbTransactionWrap } from '@helpers/database.helper';
@@ -9,6 +17,50 @@ import { DefaultDataSourceKind, GetQueryVariables } from './types';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { DataSourceVersion } from '@entities/data_source_version.entity';
 import { decode } from 'js-base64';
+import { DataSourceVersionOptions } from '@entities/data_source_version_options.entity';
+import { DataQuery } from '@entities/data_query.entity';
+
+/** A workspace data source as the v2 API lists it, named as on its default branch. */
+export interface DataSourceV2Row {
+  id: string;
+  name: string;
+  kind: string;
+  correlationId: string | null;
+  type: DataSourceTypes;
+}
+
+export interface WorkspaceDataSourcesQuery {
+  organizationId: string;
+  search?: string;
+  kind?: string;
+  /** null = every data source; sample data sources are always visible. */
+  viewableIds: string[] | null;
+  page: number;
+  perPage: number;
+}
+
+export interface DataSourceOptionsV2Row {
+  dataSourceId: string;
+  environmentId: string;
+  options: unknown;
+}
+
+export interface DataSourceQueryV2Row {
+  id: string;
+  name: string;
+  appId: string;
+  appName: string;
+  versionId: string;
+}
+
+// `dsv` is the data source's version on its workspace's default branch, the one the dashboard lists.
+const ACTIVE_DEFAULT_BRANCH_DSV = `dsv.is_active = true AND dsv.branch_id = (
+  SELECT wb.id FROM organization_git_sync_branches wb
+  INNER JOIN data_sources owner ON owner.organization_id = wb.organization_id
+  WHERE owner.id = dsv.data_source_id AND wb.is_default = true
+  LIMIT 1
+)`;
+const DEFAULT_BRANCH_NAME = 'COALESCE(dsv.name, data_source.name)';
 
 @Injectable()
 export class DataSourcesRepository extends Repository<DataSource> {
@@ -400,5 +452,137 @@ export class DataSourcesRepository extends Repository<DataSource> {
         .getMany();
     }
     return this.manager.find(DataSource, { where: { id: datasourceId, organizationId }, relations: ['dataQueries'] });
+  }
+
+  /**
+   * A data source the v2 API exposes in the workspace, by id then by name (as on its default branch);
+   * null when missing or not viewable.
+   */
+  async findByIdentifier(
+    identifier: string,
+    organizationId: string,
+    viewableIds: string[] | null,
+    manager?: EntityManager
+  ): Promise<DataSource | null> {
+    const lookups: string[] = isUUID(identifier) ? ['data_source.id = :value'] : [];
+    lookups.push(`${DEFAULT_BRANCH_NAME} = :value`);
+    for (const condition of lookups) {
+      const { entities, raw } = await this.workspaceDataSourcesV2(organizationId, viewableIds, manager)
+        .addSelect(DEFAULT_BRANCH_NAME, 'v2_name')
+        .andWhere(condition, { value: identifier })
+        .getRawAndEntities();
+      if (entities[0]) return Object.assign(entities[0], { name: raw[0].v2_name });
+    }
+    return null;
+  }
+
+  async queryWorkspaceDataSources(
+    query: WorkspaceDataSourcesQuery,
+    manager?: EntityManager
+  ): Promise<{ rows: DataSourceV2Row[]; totalCount: number }> {
+    const qb = this.workspaceDataSourcesV2(query.organizationId, query.viewableIds, manager)
+      .select('data_source.id', 'id')
+      .addSelect(DEFAULT_BRANCH_NAME, 'name')
+      .addSelect('data_source.kind', 'kind')
+      .addSelect('data_source.co_relation_id', 'correlationId')
+      .addSelect('data_source.type', 'type');
+    if (query.search) qb.andWhere(`${DEFAULT_BRANCH_NAME} ILIKE :search`, { search: `%${query.search}%` });
+    if (query.kind) qb.andWhere('data_source.kind = :kind', { kind: query.kind });
+    const totalCount = await qb.clone().getCount();
+    const rows = await qb
+      .orderBy(DEFAULT_BRANCH_NAME, 'ASC')
+      .addOrderBy('data_source.id', 'ASC')
+      .offset((query.page - 1) * query.perPage)
+      .limit(query.perPage)
+      .getRawMany<DataSourceV2Row>();
+    return { rows, totalCount };
+  }
+
+  /** Stored (still encrypted) default-branch options of the data sources, optionally for one environment. */
+  async findDefaultBranchOptions(
+    dataSourceIds: string[],
+    environmentId?: string,
+    manager?: EntityManager
+  ): Promise<DataSourceOptionsV2Row[]> {
+    if (!dataSourceIds.length) return [];
+    const qb = (manager ?? this.manager)
+      .createQueryBuilder(DataSourceVersionOptions, 'dsvo')
+      .innerJoin('data_source_versions', 'dsv', `dsv.id = dsvo.data_source_version_id AND ${ACTIVE_DEFAULT_BRANCH_DSV}`)
+      .select('dsv.data_source_id', 'dataSourceId')
+      .addSelect('dsvo.environment_id', 'environmentId')
+      .addSelect('dsvo.options', 'options')
+      .where('dsv.data_source_id IN (:...dataSourceIds)', { dataSourceIds });
+    if (environmentId) qb.andWhere('dsvo.environment_id = :environmentId', { environmentId });
+    return qb.getRawMany<DataSourceOptionsV2Row>();
+  }
+
+  /** Every query on the data source across the workspace's app versions, one row per version. */
+  async queryDependentQueries(
+    dataSourceId: string,
+    organizationId: string,
+    page: number,
+    perPage: number,
+    manager?: EntityManager
+  ): Promise<{ rows: DataSourceQueryV2Row[]; totalCount: number }> {
+    const m = manager ?? this.manager;
+    const defaultBranchId = await DataSourcesRepository.resolveDefaultBranchId(m, organizationId);
+    // App names live on the default-branch version rows, as in AppsRepository.queryWorkspaceApps.
+    const qb = m
+      .createQueryBuilder(DataQuery, 'data_query')
+      .innerJoin('data_query.appVersion', 'app_version')
+      .innerJoin('app_version.app', 'app')
+      .leftJoin(
+        'app_versions',
+        'av_meta',
+        `av_meta.id = (
+          SELECT av_inner.id FROM app_versions av_inner
+          WHERE av_inner.app_id = app.id AND av_inner.branch_id = :defaultBranchId AND av_inner.is_stub = false
+          ORDER BY av_inner.is_synced DESC, av_inner.updated_at DESC
+          LIMIT 1
+        )`,
+        { defaultBranchId }
+      )
+      .where('data_query.dataSourceId = :dataSourceId', { dataSourceId })
+      .andWhere('app.organizationId = :organizationId', { organizationId });
+    const totalCount = await qb.getCount();
+    const rows = await qb
+      .select('data_query.id', 'id')
+      .addSelect('data_query.name', 'name')
+      .addSelect('app.id', 'appId')
+      .addSelect('COALESCE(av_meta.app_name, app.name)', 'appName')
+      .addSelect('app_version.id', 'versionId')
+      .orderBy('app.createdAt', 'ASC')
+      .addOrderBy('app_version.createdAt', 'ASC')
+      .addOrderBy('data_query.name', 'ASC')
+      .addOrderBy('data_query.id', 'ASC')
+      .offset((page - 1) * perPage)
+      .limit(perPage)
+      .getRawMany<DataSourceQueryV2Row>();
+    return { rows, totalCount };
+  }
+
+  // Workspace-level data sources as the dashboard list shows them: no static or app-level ones, and a
+  // non-sample one only while its default-branch version is active.
+  private workspaceDataSourcesV2(
+    organizationId: string,
+    viewableIds: string[] | null,
+    manager?: EntityManager
+  ): SelectQueryBuilder<DataSource> {
+    const qb = (manager ?? this.manager)
+      .createQueryBuilder(DataSource, 'data_source')
+      .leftJoin('data_source_versions', 'dsv', `dsv.data_source_id = data_source.id AND ${ACTIVE_DEFAULT_BRANCH_DSV}`)
+      .where('data_source.organization_id = :organizationId', { organizationId })
+      .andWhere('data_source.scope = :scope', { scope: DataSourceScopes.GLOBAL })
+      .andWhere('data_source.type IN (:...types)', { types: [DataSourceTypes.DEFAULT, DataSourceTypes.SAMPLE] })
+      .andWhere('(data_source.type = :sampleType OR dsv.id IS NOT NULL)', { sampleType: DataSourceTypes.SAMPLE });
+    if (viewableIds) {
+      qb.andWhere(
+        new Brackets((visible) => {
+          visible.where('data_source.type = :sampleType', { sampleType: DataSourceTypes.SAMPLE });
+          if (viewableIds.length) visible.orWhere('data_source.id IN (:...viewableIds)', { viewableIds });
+        })
+      );
+    }
+    return qb;
   }
 }

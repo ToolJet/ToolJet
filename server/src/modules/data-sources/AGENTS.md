@@ -25,12 +25,38 @@ Owns Data Source connections: creating/configuring connectors (Postgres, REST AP
 | `ability/` | `FeatureAbilityFactory` — CASL rules from granular `GLOBAL_DATA_SOURCE` permissions (`isAllConfigurable`, `usableDataSourcesId`, ...) |
 | `guards/whitelist-plugin.guard.ts` | Restricts `:id/invoke` to an allowlisted set of kinds |
 | `guards/validate-query-source.guard.ts` | `ValidateDataSourceGuard` — loads + org-checks the data source for param `id` |
+| `data-sources.controller.v2.ts`, `dto/v2.ts`, `ability/v2-visibility.ts` | External API v2 (CE stub; EE controller and `ee/data-sources/guards/v2-data-source.guard.ts`) |
 | `dto/index.ts` | `CreateDataSourceDto`, `UpdateDataSourceDto`, `TestDataSourceDto`, `InvokeDataSourceMethodDto`, `ValidateOptionsDto`, ... |
 
 ## Edition split
 
 - EE override: `server/ee/data-sources/` — all five providers extend CE and call `super()`. Deltas: `resolveConstants` adds `{{globals.server.*}}` (SERVER constants), controller adds `fetchGlobalDataSourcesForVersion`, plugin selector resolves marketplace plugins.
 - Secrets/server constants and granular data-source permissions are license-gated (`LicenseTermsService`, `LICENSE_FIELD`).
+
+## External API v2 (Data Sources)
+
+- Routes under `/api/v2/ext/workspaces/:workspaceIdentifier/data-sources`: list, `/:dataSourceIdentifier`,
+  `/:dataSourceIdentifier/queries`, `POST /:dataSourceIdentifier/test-connection` (200). Read only; nothing is audited
+  (reads `{ skip: 'read' }`, test-connection `{ skip: 'not a write' }`).
+- Guards: `ExternalApiAuthGuard`, `ExternalApiWorkspaceGuard`, `V2DataSourceGuard`, `FeatureAbilityGuard`. The guard
+  resolves the identifier with `DataSourcesRepository.findByIdentifier` (id, then default-branch name) into
+  `tj_data_source` / `tj_resource_id`; 404 when missing or not visible to the PAT owner.
+- Visibility mirrors `allGlobalDS` (`viewableDataSourceIdsV2`): admins, create/delete and all-usable/configurable see
+  all; others their usable + configurable ids; sample sources are visible to everyone. Static (`*default`) and
+  app-level sources are never exposed; a source shows while its default-branch DSV is active, named as that DSV.
+- CASL shares the dashboard keys: list/get = `GET`, queries = `QUERIES_LINKED_TO_DATASOURCE`, test = `TEST_CONNECTION`.
+- `options` come from the default-branch DSVO rows, ordered by environment priority; encrypted values are always
+  `**********`, OAuth token keys are dropped. `environment_id` not in the workspace → 422.
+- Test-connection calls `testConnection(..., { dataSource, canEditDataSource: false })`, i.e. the stored options
+  only, inside a 30 s timeout. A failure message is redacted (resolved secrets, constants, tokens) and capped at
+  500 chars. No DSVO for the environment → 422 `NO_CONFIGURATION`; connector without a test → 422 `TEST_NOT_SUPPORTED`.
+  Default environment: the lowest priority.
+- **Open questions, resolved as dashboard behaviour**: sample sources are listed (types `default` + `sample`, as the
+  dashboard list) and, as there, expose no `options`; `type`/`scope` stay hidden; masked options still show keys and
+  non-secret values; dependent queries are one row per app version (like `dependent-queries/:id`), app names from
+  the default-branch version row; test-connection follows the dashboard `TEST_CONNECTION` rule (create, configure or
+  use permission), not only `datasources_create`; the queries list needs `QUERIES_LINKED_TO_DATASOURCE` (admins and
+  delete permission).
 
 ## Invariants & gotchas
 

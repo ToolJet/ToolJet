@@ -13,4 +13,5 @@ export enum FEATURE_KEY {
   UPDATE = 'UPDATE', // For the update method
   DELETE = 'DELETE', // For the delete method
   GET_BY_ID = 'GET_BY_ID', // For the getEnvironmentById method
+  LIST_ENVIRONMENTS_V2 = 'LIST_ENVIRONMENTS_V2',
 }

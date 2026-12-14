@@ -14,5 +14,10 @@ export const FEATURES: FeaturesConfig = {
     [FEATURE_KEY.UPDATE]: { license: LICENSE_FIELD.VALID },
     [FEATURE_KEY.DELETE]: { license: LICENSE_FIELD.VALID },
     [FEATURE_KEY.GET_BY_ID]: {},
+    [FEATURE_KEY.LIST_ENVIRONMENTS_V2]: {
+      license: LICENSE_FIELD.EXTERNAL_API,
+      skipAuditLogs: true,
+      audit: { skip: 'read' },
+    },
   },
 };

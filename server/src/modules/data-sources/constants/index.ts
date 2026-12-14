@@ -15,6 +15,10 @@ export enum FEATURE_KEY {
   QUERIES_LINKED_TO_DATASOURCE = 'QUERIES_LINKED_TO_DATASOURCE',
   QUERIES_DATASOURCE_LINKED_TO_MARKETPLACE_PLUGIN = 'QUERIES_DATASOURCE_LINKED_TO_MARKETPLACE_PLUGIN',
   VALIDATE_OPTIONS = 'VALIDATE_OPTIONS',
+  LIST_DATA_SOURCES_V2 = 'LIST_DATA_SOURCES_V2',
+  GET_DATA_SOURCE_V2 = 'GET_DATA_SOURCE_V2',
+  LIST_DATA_SOURCE_QUERIES_V2 = 'LIST_DATA_SOURCE_QUERIES_V2',
+  TEST_DATA_SOURCE_CONNECTION_V2 = 'TEST_DATA_SOURCE_CONNECTION_V2',
 }
 
 export enum DataSourceTypes {
@@ -33,3 +37,5 @@ export const DefaultDataSourceKinds: DefaultDataSourceKind[] = ['restapi', 'runj
 // Set on sample data source options when no restricted role could be provisioned.
 export const SAMPLE_SQL_DISABLED_KEY = 'sample_sql_disabled';
 export const SAMPLE_FINGERPRINT_KEY = 'sample_fingerprint';
+
+export const V2_DATA_SOURCE_IDENTIFIER_PARAM = 'dataSourceIdentifier';

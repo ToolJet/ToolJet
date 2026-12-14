@@ -27,6 +27,7 @@ export class DataSourcesModule extends SubModule {
     const {
       DataSourcesService,
       DataSourcesController,
+      DataSourcesControllerV2,
       DataSourcesUtilService,
       PluginsServiceSelector,
       SampleDataSourceService,
@@ -35,6 +36,7 @@ export class DataSourcesModule extends SubModule {
     } = await this.getProviders(configs, 'data-sources', [
       'service',
       'controller',
+      'data-sources.controller.v2',
       'util.service',
       'services/plugin-selector.service',
       'services/sample-ds.service',
@@ -73,7 +75,7 @@ export class DataSourcesModule extends SubModule {
         GitSyncDataSourceCreateGuard,
         GitSyncDataSourceEditGuard,
       ],
-      controllers: isMainImport ? [DataSourcesController] : [],
+      controllers: isMainImport ? [DataSourcesController, DataSourcesControllerV2] : [],
       exports: [DataSourcesUtilService, SampleDataSourceService, PluginsServiceSelector],
     });
   }

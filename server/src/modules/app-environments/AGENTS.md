@@ -15,12 +15,22 @@ Owns `AppEnvironment` (development → staging → production, priority-ordered,
 | `service.ts` | `init`, `processActions` (`version_deleted`, `environment_changed`), `getAll`, `getVersionsByEnvironment` |
 | `util.service.ts` | `assertOwnedByOrganization`, `getAll`, `get` (memoised per request), `getSelectedVersion`, `init` |
 | `ability/` | Feature-level CASL only (role → feature key). No per-resource ownership. |
+| `environments.controller.v2.ts`, `dto/v2.ts` | External API v2 list (CE stub; EE `ee/app-environments/environments.controller.v2.ts`) |
 | `guards/public_app_environment.guard.ts` | Lets public-app viewers call `GET :id` / `GET default` without a session |
 
 ## Edition split
 
 - EE override: `server/ee/app-environments/` — controller/service/util extend CE. EE `init` adds the auto-promote-on-license-upgrade write and per-environment access fallback; EE `processActions` adds environment access checks.
 - `getVersionsByEnvironment` is inherited by EE unchanged.
+
+## External API v2 (Environments)
+
+- `GET /api/v2/ext/workspaces/:workspaceIdentifier/environments` → `AppEnvironmentService.listEnvironmentsV2`, which
+  maps the dashboard's `getAll(workspaceId)` (enabled environments, priority ascending) to `{ data: [{ id, name, priority }] }`.
+  Not paginated.
+- Guards: `ExternalApiAuthGuard`, `ExternalApiWorkspaceGuard`, `FeatureAbilityGuard`. `LIST_ENVIRONMENTS_V2` shares
+  the dashboard `GET_ALL` rule (admins, builders, end users). Licence `EXTERNAL_API` only: the dashboard list has
+  no `MULTI_ENVIRONMENT` gate, so the response is the same with or without it. Audit `{ skip: 'read' }`.
 
 ## Invariants & gotchas
 

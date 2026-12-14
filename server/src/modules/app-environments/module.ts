@@ -1,6 +1,7 @@
 import { DynamicModule } from '@nestjs/common';
 import { FeatureAbilityFactory } from './ability';
 import { SubModule } from '@modules/app/sub-module';
+import { OrganizationRepository } from '@modules/organizations/repository';
 
 export class AppEnvironmentsModule extends SubModule {
   static async register(configs: { IS_GET_CONTEXT: boolean }, isMainImport?: boolean): Promise<DynamicModule> {
@@ -8,16 +9,18 @@ export class AppEnvironmentsModule extends SubModule {
     const cached = this.getCachedModule(cacheKey);
     if (cached) return cached;
 
-    const { AppEnvironmentsController, AppEnvironmentService, AppEnvironmentUtilService } = await this.getProviders(
-      configs,
-      'app-environments',
-      ['controller', 'service', 'util.service']
-    );
+    const { AppEnvironmentsController, EnvironmentsControllerV2, AppEnvironmentService, AppEnvironmentUtilService } =
+      await this.getProviders(configs, 'app-environments', [
+        'controller',
+        'environments.controller.v2',
+        'service',
+        'util.service',
+      ]);
 
     return this.cacheModule(cacheKey, {
       module: AppEnvironmentsModule,
-      controllers: isMainImport ? [AppEnvironmentsController] : [],
-      providers: [AppEnvironmentService, AppEnvironmentUtilService, FeatureAbilityFactory],
+      controllers: isMainImport ? [AppEnvironmentsController, EnvironmentsControllerV2] : [],
+      providers: [AppEnvironmentService, AppEnvironmentUtilService, FeatureAbilityFactory, OrganizationRepository],
       exports: [AppEnvironmentUtilService],
     });
   }

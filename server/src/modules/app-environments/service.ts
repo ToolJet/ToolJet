@@ -10,6 +10,8 @@ import { IAppEnvironmentResponse } from './interfaces/IAppEnvironmentResponse';
 import { AppEnvironmentUtilService } from './util.service';
 import { LicenseTermsService } from '@modules/licensing/interfaces/IService';
 import { LICENSE_FIELD } from '@modules/licensing/constants';
+import { Organization } from '@entities/organization.entity';
+import { ListEnvironmentsV2ResponseDto, toListEnvironmentsV2Response } from './dto/v2';
 
 @Injectable()
 export class AppEnvironmentService implements IAppEnvironmentService {
@@ -288,5 +290,9 @@ export class AppEnvironmentService implements IAppEnvironmentService {
 
   async getVersion(id: string): Promise<any> {
     throw new Error('Method not implemented.');
+  }
+
+  async listEnvironmentsV2(workspace: Organization): Promise<ListEnvironmentsV2ResponseDto> {
+    return toListEnvironmentsV2Response(await this.getAll(workspace.id));
   }
 }

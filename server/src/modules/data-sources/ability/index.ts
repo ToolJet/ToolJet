@@ -11,6 +11,10 @@ import { TOOLJET_EDITIONS } from '@modules/app/constants';
 type Subjects = InferSubjects<typeof DataSource> | 'all';
 export type FeatureAbility = Ability<[FEATURE_KEY, Subjects]>;
 
+const GET_KEYS = [FEATURE_KEY.GET, FEATURE_KEY.LIST_DATA_SOURCES_V2, FEATURE_KEY.GET_DATA_SOURCE_V2];
+const TEST_CONNECTION_KEYS = [FEATURE_KEY.TEST_CONNECTION, FEATURE_KEY.TEST_DATA_SOURCE_CONNECTION_V2];
+const QUERIES_LINKED_KEYS = [FEATURE_KEY.QUERIES_LINKED_TO_DATASOURCE, FEATURE_KEY.LIST_DATA_SOURCE_QUERIES_V2];
+
 @Injectable()
 export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects> {
   protected getSubjectType() {
@@ -67,15 +71,15 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
       can(
         [
           FEATURE_KEY.CREATE,
-          FEATURE_KEY.GET,
+          ...GET_KEYS,
           FEATURE_KEY.UPDATE,
           FEATURE_KEY.DELETE,
           FEATURE_KEY.GET_BY_ENVIRONMENT,
-          FEATURE_KEY.TEST_CONNECTION,
+          ...TEST_CONNECTION_KEYS,
           FEATURE_KEY.TEST_CONNECTION_SAMPLE_DB,
           FEATURE_KEY.SCOPE_CHANGE,
           FEATURE_KEY.GET_FOR_APP,
-          FEATURE_KEY.QUERIES_LINKED_TO_DATASOURCE,
+          ...QUERIES_LINKED_KEYS,
           FEATURE_KEY.VALIDATE_OPTIONS,
         ],
         DataSource
@@ -88,10 +92,10 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
       can(
         [
           FEATURE_KEY.CREATE,
-          FEATURE_KEY.GET,
+          ...GET_KEYS,
           FEATURE_KEY.UPDATE,
           FEATURE_KEY.GET_BY_ENVIRONMENT,
-          FEATURE_KEY.TEST_CONNECTION,
+          ...TEST_CONNECTION_KEYS,
           FEATURE_KEY.TEST_CONNECTION_SAMPLE_DB,
           FEATURE_KEY.VALIDATE_OPTIONS,
         ],
@@ -101,7 +105,7 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
 
     if (isCanDelete) {
       // Delete allows removal and its dependency check only — never UPDATE/configuration.
-      can([FEATURE_KEY.GET, FEATURE_KEY.DELETE, FEATURE_KEY.QUERIES_LINKED_TO_DATASOURCE], DataSource);
+      can([...GET_KEYS, FEATURE_KEY.DELETE, ...QUERIES_LINKED_KEYS], DataSource);
     }
 
     // No early return: a user who also has Configure still picks up UPDATE from the branches below.
@@ -110,10 +114,10 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
       // All operations are available
       can(
         [
-          FEATURE_KEY.GET,
+          ...GET_KEYS,
           FEATURE_KEY.UPDATE,
           FEATURE_KEY.GET_BY_ENVIRONMENT,
-          FEATURE_KEY.TEST_CONNECTION,
+          ...TEST_CONNECTION_KEYS,
           FEATURE_KEY.TEST_CONNECTION_SAMPLE_DB,
           FEATURE_KEY.VALIDATE_OPTIONS,
         ],
@@ -123,14 +127,14 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
     }
 
     if (resourcePermissions?.configurableDataSourceId?.length) {
-      can([FEATURE_KEY.GET], DataSource);
+      can(GET_KEYS, DataSource);
 
       if (dataSourceId && resourcePermissions?.configurableDataSourceId?.includes(dataSourceId)) {
         can(
           [
             FEATURE_KEY.UPDATE,
             FEATURE_KEY.GET_BY_ENVIRONMENT,
-            FEATURE_KEY.TEST_CONNECTION,
+            ...TEST_CONNECTION_KEYS,
             FEATURE_KEY.TEST_CONNECTION_SAMPLE_DB,
             FEATURE_KEY.VALIDATE_OPTIONS,
           ],
@@ -143,8 +147,8 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
       can(
         [
           FEATURE_KEY.GET_BY_ENVIRONMENT,
-          FEATURE_KEY.GET,
-          FEATURE_KEY.TEST_CONNECTION,
+          ...GET_KEYS,
+          ...TEST_CONNECTION_KEYS,
           FEATURE_KEY.TEST_CONNECTION_SAMPLE_DB,
           FEATURE_KEY.VALIDATE_OPTIONS,
         ],
@@ -153,12 +157,12 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
       return;
     }
     if (resourcePermissions.usableDataSourcesId?.length) {
-      can([FEATURE_KEY.GET], DataSource);
+      can(GET_KEYS, DataSource);
       if (dataSourceId && resourcePermissions?.usableDataSourcesId?.includes(dataSourceId)) {
         can(
           [
             FEATURE_KEY.GET_BY_ENVIRONMENT,
-            FEATURE_KEY.TEST_CONNECTION,
+            ...TEST_CONNECTION_KEYS,
             FEATURE_KEY.TEST_CONNECTION_SAMPLE_DB,
             FEATURE_KEY.VALIDATE_OPTIONS,
           ],
@@ -170,7 +174,7 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
 
     // End users should only have read access to data sources for preview functionality
     if (userPermission?.isEndUser) {
-      can([FEATURE_KEY.GET, FEATURE_KEY.GET_FOR_APP], DataSource);
+      can([...GET_KEYS, FEATURE_KEY.GET_FOR_APP], DataSource);
       return;
     }
   }

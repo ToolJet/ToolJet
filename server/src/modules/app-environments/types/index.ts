@@ -12,6 +12,7 @@ interface Features {
   [FEATURE_KEY.UPDATE]: FeatureConfig;
   [FEATURE_KEY.DELETE]: FeatureConfig;
   [FEATURE_KEY.GET_BY_ID]: FeatureConfig;
+  [FEATURE_KEY.LIST_ENVIRONMENTS_V2]: FeatureConfig;
 }
 
 export interface FeaturesConfig {

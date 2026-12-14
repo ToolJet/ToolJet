@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
   UnauthorizedException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { DataSourcesRepository } from './repository';
 import { DataSourcesUtilService } from './util.service';
@@ -35,6 +36,54 @@ import { DataSourceVersion } from '@entities/data_source_version.entity';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { dbTransactionWrap } from '@helpers/database.helper';
 import { EntityManager } from 'typeorm';
+import { cloneDeep } from 'lodash';
+import { Organization } from '@entities/organization.entity';
+import { viewableDataSourceIdsV2 } from './ability/v2-visibility';
+import {
+  DataSourceV2ResponseDto,
+  GetDataSourceV2QueryDto,
+  ListDataSourceQueriesV2QueryDto,
+  ListDataSourceQueriesV2ResponseDto,
+  ListDataSourcesV2QueryDto,
+  ListDataSourcesV2ResponseDto,
+  TestDataSourceConnectionV2Dto,
+  TestDataSourceConnectionV2ResponseDto,
+  toDataSourceQueryV2Response,
+  toDataSourceV2Response,
+  toTestDataSourceConnectionV2Response,
+} from './dto/v2';
+import { PaginationV2ResponseDto } from '@modules/external-apis/dto';
+
+const CONNECTION_TEST_TIMEOUT_MS = 30_000;
+const CONNECTION_TEST_MESSAGE_LIMIT = 500;
+const TOKEN_OPTION_KEYS = ['access_token', 'refresh_token'];
+
+type StoredOption = { value?: unknown; encrypted?: boolean };
+
+// Plugin errors can echo what they were given: strip decrypted secrets, resolved constants and tokens.
+export function redactConnectionTestMessage(
+  message: string,
+  storedOptions: Record<string, StoredOption>,
+  resolvedOptions: Record<string, unknown>
+): string {
+  const sensitiveKeys = [
+    ...Object.entries(storedOptions)
+      .filter(([, option]) => option?.encrypted || (typeof option?.value === 'string' && option.value.includes('{{')))
+      .map(([key]) => key),
+    ...TOKEN_OPTION_KEYS,
+  ];
+  const secrets = sensitiveKeys
+    .map((key) => resolvedOptions[key])
+    .filter((value): value is string => typeof value === 'string' && value.length >= 4)
+    .sort((a, b) => b.length - a.length);
+  const redacted = secrets.reduce((text, secret) => text.split(secret).join('********'), message);
+  return redacted.length > CONNECTION_TEST_MESSAGE_LIMIT
+    ? `${redacted.slice(0, CONNECTION_TEST_MESSAGE_LIMIT)}…`
+    : redacted;
+}
+
+const toPagination = (page: number, perPage: number, totalCount: number): PaginationV2ResponseDto =>
+  Object.assign(new PaginationV2ResponseDto(), { page, perPage, totalCount });
 
 @Injectable()
 export class DataSourcesService implements IDataSourcesService {
@@ -627,4 +676,163 @@ export class DataSourcesService implements IDataSourcesService {
       return tokenData;
     }
   };
+
+  async listDataSourcesV2(
+    workspace: Organization,
+    query: ListDataSourcesV2QueryDto,
+    permissions?: UserPermissions
+  ): Promise<ListDataSourcesV2ResponseDto> {
+    const page = query.page ?? 1;
+    const perPage = query.per_page ?? 20;
+    if (query.environment_id) await this.resolveEnvironmentV2(workspace.id, query.environment_id);
+    const { rows, totalCount } = await this.dataSourcesRepository.queryWorkspaceDataSources({
+      organizationId: workspace.id,
+      search: query.search,
+      kind: query.kind,
+      viewableIds: permissions ? viewableDataSourceIdsV2(permissions) : null,
+      page,
+      perPage,
+    });
+    return Object.assign(new ListDataSourcesV2ResponseDto(), {
+      data: await this.toDataSourcesV2Response(workspace.id, rows, query.environment_id),
+      pagination: toPagination(page, perPage, totalCount),
+    });
+  }
+
+  async getDataSourceV2(
+    workspace: Organization,
+    dataSource: DataSource,
+    query: GetDataSourceV2QueryDto
+  ): Promise<DataSourceV2ResponseDto> {
+    if (query.environment_id) await this.resolveEnvironmentV2(workspace.id, query.environment_id);
+    const [response] = await this.toDataSourcesV2Response(
+      workspace.id,
+      [
+        {
+          id: dataSource.id,
+          name: dataSource.name,
+          kind: dataSource.kind,
+          correlationId: dataSource.co_relation_id,
+          type: dataSource.type,
+        },
+      ],
+      query.environment_id
+    );
+    return response;
+  }
+
+  async listDataSourceQueriesV2(
+    workspace: Organization,
+    dataSource: DataSource,
+    query: ListDataSourceQueriesV2QueryDto
+  ): Promise<ListDataSourceQueriesV2ResponseDto> {
+    const page = query.page ?? 1;
+    const perPage = query.per_page ?? 20;
+    const { rows, totalCount } = await this.dataSourcesRepository.queryDependentQueries(
+      dataSource.id,
+      workspace.id,
+      page,
+      perPage
+    );
+    return Object.assign(new ListDataSourceQueriesV2ResponseDto(), {
+      data: rows.map(toDataSourceQueryV2Response),
+      pagination: toPagination(page, perPage, totalCount),
+    });
+  }
+
+  /** The dashboard's test of the stored options, bounded in time; resolved secrets never reach the response. */
+  async testConnectionV2(
+    workspace: Organization,
+    dataSource: DataSource,
+    dto: TestDataSourceConnectionV2Dto
+  ): Promise<TestDataSourceConnectionV2ResponseDto> {
+    const environmentId = await this.resolveEnvironmentV2(workspace.id, dto?.environment_id);
+    const stored = await this.appEnvironmentsUtilService
+      .getOptions(dataSource.id, workspace.id, environmentId)
+      .catch((error) => {
+        if (error instanceof ForbiddenException) return null;
+        throw error;
+      });
+    if (!stored) {
+      throw new UnprocessableEntityException({
+        code: 'NO_CONFIGURATION',
+        message: 'Data source has no configuration in this environment',
+      });
+    }
+    const storedOptions: Record<string, StoredOption> =
+      typeof stored.options === 'string' ? JSON.parse(stored.options) : (stored.options ?? {});
+
+    let timer: NodeJS.Timeout;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('Connection test timed out')), CONNECTION_TEST_TIMEOUT_MS);
+    });
+    let result: { status?: string; message?: string; supported?: boolean };
+    try {
+      result = await Promise.race([
+        this.testConnection({ environment_id: environmentId }, workspace.id, dataSource.id, undefined, {
+          dataSource,
+          canEditDataSource: false,
+        }),
+        timeout,
+      ]);
+    } catch (error) {
+      result = { status: 'failed', message: error?.message };
+    } finally {
+      clearTimeout(timer);
+    }
+
+    if (result?.supported === false) {
+      throw new UnprocessableEntityException({
+        code: 'TEST_NOT_SUPPORTED',
+        message: 'This connector does not support connection tests',
+      });
+    }
+    if (result?.status === 'ok') return toTestDataSourceConnectionV2Response('ok');
+
+    const resolvedOptions = (await this.dataSourcesUtilService
+      .parseSourceOptions(cloneDeep(storedOptions), workspace.id, environmentId, undefined, stored.id)
+      .catch(() => ({}))) as Record<string, unknown>;
+    const message = (result?.message || 'Connection test failed').trim();
+    return toTestDataSourceConnectionV2Response(
+      'failed',
+      redactConnectionTestMessage(message, storedOptions, resolvedOptions)
+    );
+  }
+
+  // A request's environment must be one of the workspace's; without one, the lowest-priority environment.
+  private async resolveEnvironmentV2(organizationId: string, environmentId?: string): Promise<string> {
+    const environments = await this.appEnvironmentsUtilService.getAllEnvironments(organizationId);
+    if (environmentId) {
+      if (!environments.some((environment) => environment.id === environmentId)) {
+        throw new UnprocessableEntityException('environment_id does not reference an environment in this workspace');
+      }
+      return environmentId;
+    }
+    return [...environments].sort((a, b) => a.priority - b.priority)[0]?.id;
+  }
+
+  // Options ordered by environment priority; sample data sources expose none, as in the dashboard list.
+  private async toDataSourcesV2Response(
+    organizationId: string,
+    rows: { id: string; name: string; kind: string; correlationId: string | null; type: string }[],
+    environmentId?: string
+  ): Promise<DataSourceV2ResponseDto[]> {
+    const priorities = new Map(
+      (await this.appEnvironmentsUtilService.getAllEnvironments(organizationId)).map((environment) => [
+        environment.id,
+        environment.priority,
+      ])
+    );
+    const options = await this.dataSourcesRepository.findDefaultBranchOptions(
+      rows.filter((row) => row.type !== DataSourceTypes.SAMPLE).map((row) => row.id),
+      environmentId
+    );
+    options.sort((a, b) => (priorities.get(a.environmentId) ?? 0) - (priorities.get(b.environmentId) ?? 0));
+    return rows.map((row) =>
+      toDataSourceV2Response(
+        row,
+        options.filter((option) => option.dataSourceId === row.id)
+      )
+    );
+  }
 }
