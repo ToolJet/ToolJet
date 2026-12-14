@@ -44,22 +44,7 @@ Each row of the table holds one language. The `strings` column maps each English
   "Orders overview": "Orders overview",
   "Recent orders and revenue": "Recent orders and revenue",
   "Language": "Language",
-  "Refresh": "Refresh",
-  "Revenue": "Revenue",
-  "Orders": "Orders",
-  "Average order value": "Average order value",
-  "Recent orders": "Recent orders",
-  "Order ID": "Order ID",
-  "Customer": "Customer",
-  "Date": "Date",
-  "Amount": "Amount",
-  "Status": "Status",
-  "Delivered": "Delivered",
-  "Shipped": "Shipped",
-  "Processing": "Processing",
-  "Cancelled": "Cancelled",
-  "Orders by status": "Orders by status",
-  "Orders refreshed": "Orders refreshed"
+  ...
 }
 ```
 
@@ -70,24 +55,11 @@ Each row of the table holds one language. The `strings` column maps each English
   "Orders overview": "Aperçu des commandes",
   "Recent orders and revenue": "Commandes récentes et chiffre d'affaires",
   "Language": "Langue",
-  "Refresh": "Actualiser",
-  "Revenue": "Chiffre d'affaires",
-  "Orders": "Commandes",
-  "Average order value": "Panier moyen",
-  "Recent orders": "Commandes récentes",
-  "Order ID": "N° de commande",
-  "Customer": "Client",
-  "Date": "Date",
-  "Amount": "Montant",
-  "Status": "Statut",
-  "Delivered": "Livrée",
-  "Shipped": "Expédiée",
-  "Processing": "En cours",
-  "Cancelled": "Annulée",
-  "Orders by status": "Commandes par statut",
-  "Orders refreshed": "Commandes actualisées"
+  ...
 }
 ```
+
+Add one key for every text the app shows. Steps 6 to 8 list each key you need.
 
 <img className="screenshot-full img-full" src="/img/app-builder/events/multilingual-app/table.png" alt="The app_translations table in ToolJet Database with an en row and an fr row." style={{ display: 'block', marginTop: '15px', marginBottom: '15px' }} />
 
