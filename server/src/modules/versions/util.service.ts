@@ -339,11 +339,9 @@ export class VersionUtilService implements IVersionUtilService {
       order: { updatedAt: 'DESC' },
     });
 
-    // First-priority environment for the new DRAFT's currentEnvironmentId.
-    // Mirrors `createVersion` (line 311) — every new DRAFT starts on the
-    // org's lowest-priority (development) environment regardless of which
-    // env the source was on. Falls back to the source's env if the lookup
-    // fails so the column is never NULL on the inserted row.
+    // Like `createVersion`, the new DRAFT starts in the editable environment,
+    // whatever env the source was on. Falls back to the source's env so the
+    // column is never NULL on the inserted row.
     const firstPriorityEnv = await this.appEnvironmentUtilService.get(parentApp.organizationId, null, true, manager);
 
     // Step 1: random UUID name for the new draft. Mirrors branch-version

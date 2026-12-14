@@ -263,7 +263,8 @@ const PromoteConfirmationModal = React.memo(({ data, onClose, editingVersion }) 
         {data?.current?.name === 'development' && (
           <div className="env-change-info" data-cy="env-change-info-text">
             {/* You won&apos;t be able to edit this version after promotion. Are you sure you want to continue? */}
-            This version will be pushed to Staging. Are you sure you are done editing the current version?
+            This version will be pushed to {capitalize(data?.target?.name)}. Are you sure you are done editing the
+            current version?
           </div>
         )}
         <PromoteConfirmationExtras
