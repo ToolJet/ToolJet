@@ -249,7 +249,7 @@ function WorkflowLimitReachedDialog({
           isLoading: false,
           'data-cy': 'upgrade-button',
           leadingIcon: 'lock-keyhole',
-          variant: 'dangerPrimary',
+          variant: 'warningPrimary',
           onClick: onUpgradeClick,
         },
       ]

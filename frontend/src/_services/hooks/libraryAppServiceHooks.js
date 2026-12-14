@@ -1,6 +1,6 @@
 import { toast } from 'react-hot-toast';
 import { useNavigate } from 'react-router-dom';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { queryOptions, useMutation, useQuery } from '@tanstack/react-query';
 
 import { getWorkspaceId } from '@/_helpers/utils';
 import { libraryAppService } from '@/_services/library-app.service';
@@ -42,6 +42,14 @@ export function useDeployTemplateApp() {
     },
   });
 }
+
+// The branch is part of the key: the default name is made unique among the apps of that branch.
+export const templateDefaultAppNameQueryOptions = ({ templateId, branchId }) =>
+  queryOptions({
+    queryKey: ['templateDefaultAppName', { templateId, branchId }],
+    queryFn: () => libraryAppService.defaultAppName(templateId, branchId),
+    select: (response) => response?.name,
+  });
 
 export function useFetchTemplateDependentPlugins(templateId) {
   return useQuery({
