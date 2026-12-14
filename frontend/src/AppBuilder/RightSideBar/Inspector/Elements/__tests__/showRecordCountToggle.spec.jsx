@@ -10,7 +10,7 @@ jest.mock('../Code', () => ({
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { tableConfig } from '@/AppBuilder/WidgetManager/widgets/table';
+import { tableConfig } from '@tooljet/widget-definitions';
 import { Table } from '../../Components/Table/Table';
 
 const inspectorComponent = (properties) => ({

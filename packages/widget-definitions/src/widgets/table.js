@@ -882,7 +882,7 @@ export const tableConfig = {
       addNewRowIn: { value: 'dialog' },
       allowAddingMultipleRows: { value: '{{true}}' },
       showRefreshButton: { value: '{{false}}' },
-      // only here, not in the server copy: its defaults are merged into saved Tables on load
+      // new Tables only: dropNewContainerDefaults keeps it off saved Tables
       showRecordCount: { value: '{{true}}' },
       allowSelection: { value: '{{true}}' },
       visibility: { value: '{{true}}' },
