@@ -1,3 +1,4 @@
+import { applyDecorators } from '@nestjs/common';
 import { Transform } from 'class-transformer';
 import {
   IsString,
@@ -28,15 +29,21 @@ class AllowedCharactersValidator implements ValidatorConstraintInterface {
   }
 }
 
+// A folder name on create, shared by the dashboard and External API v2.
+export const FolderNameField = () =>
+  applyDecorators(
+    IsString(),
+    IsNotEmpty({ message: "Folder name can't be empty" }),
+    Transform(({ value }) => {
+      const newValue = sanitizeInput(value);
+      return newValue.trim();
+    }),
+    Validate(AllowedCharactersValidator),
+    MaxLength(50, { message: 'Maximum length has been reached.' })
+  );
+
 export class CreateFolderDto {
-  @IsString()
-  @IsNotEmpty({ message: "Folder name can't be empty" })
-  @Transform(({ value }) => {
-    const newValue = sanitizeInput(value);
-    return newValue.trim();
-  })
-  @Validate(AllowedCharactersValidator)
-  @MaxLength(50, { message: 'Maximum length has been reached.' })
+  @FolderNameField()
   name: string;
 
   @IsString()

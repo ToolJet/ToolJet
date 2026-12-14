@@ -3,12 +3,18 @@ import { Ability, AbilityBuilder, InferSubjects } from '@casl/ability';
 import { AbilityFactory } from '@modules/app/ability-factory';
 import { UserAllPermissions } from '@modules/app/types';
 import { UserPermissions } from '@modules/ability/types';
-import { FEATURE_KEY, DATA_SOURCE_FOLDER_TYPE } from '../constants';
+import { FEATURE_KEY, DATA_SOURCE_FOLDER_TYPE, FOLDER_V2_FEATURES } from '../constants';
 import { Folder } from '@entities/folder.entity';
 import { APP_TYPES } from '@modules/apps/constants';
 import { MODULES } from '@modules/app/constants/modules';
 type Subjects = InferSubjects<typeof Folder> | 'all';
+
 export type FeatureAbility = Ability<[FEATURE_KEY, Subjects]>;
+
+const V2_KEYS = Object.values(FOLDER_V2_FEATURES);
+const CREATE_KEYS = [FEATURE_KEY.CREATE_FOLDER, ...V2_KEYS.map((keys) => keys.create)];
+const UPDATE_KEYS = [FEATURE_KEY.UPDATE_FOLDER, ...V2_KEYS.map((keys) => keys.update)];
+const DELETE_KEYS = [FEATURE_KEY.DELETE_FOLDER, ...V2_KEYS.map((keys) => keys.delete)];
 
 // Folder-flavor (folder.type) → the create/delete permission keys and the granular-permission
 // bucket that gate it. Keyed by the raw folder `type` string: app folders use APP_TYPES values,
@@ -63,26 +69,32 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
     const hasGranularEditGrant =
       !!folderPermissions?.isAllEditable || (!!folderId && !!folderPermissions?.editableFoldersId?.includes(folderId));
 
+    // v2 reads: V2FolderGuard answers 404 for a folder the caller can't see, and the list shows only visible ones.
+    can(
+      V2_KEYS.flatMap((keys) => [keys.list, keys.get]),
+      Folder
+    );
+
     if (superAdmin || isAdmin) {
-      can([FEATURE_KEY.CREATE_FOLDER, FEATURE_KEY.DELETE_FOLDER, FEATURE_KEY.UPDATE_FOLDER], Folder);
+      can([...CREATE_KEYS, ...DELETE_KEYS, ...UPDATE_KEYS], Folder);
     } else {
       if (canCreateFolder) {
-        can([FEATURE_KEY.CREATE_FOLDER], Folder);
+        can(CREATE_KEYS, Folder);
       }
 
       if (ownerCanManageFolder) {
-        can([FEATURE_KEY.UPDATE_FOLDER, FEATURE_KEY.DELETE_FOLDER], Folder);
+        can([...UPDATE_KEYS, ...DELETE_KEYS], Folder);
       }
 
       if (canDeleteFolder) {
-        can([FEATURE_KEY.DELETE_FOLDER], Folder);
+        can(DELETE_KEYS, Folder);
       }
 
       // UPDATE_FOLDER (rename): a builder, the coarse create flag, or a granular canEditFolder
       // grant (checked above) each independently authorize getting past this guard;
       // FoldersService.checkFolderManagePermission still re-does the exact per-folder check.
       if (isBuilder || canCreateFolder || hasGranularEditGrant) {
-        can([FEATURE_KEY.UPDATE_FOLDER], Folder);
+        can(UPDATE_KEYS, Folder);
       }
     }
   }

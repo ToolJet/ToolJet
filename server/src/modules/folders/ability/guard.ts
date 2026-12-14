@@ -54,6 +54,11 @@ export class FeatureAbilityGuard extends AbilityGuard {
       request.tj_folder_type = request.body?.type;
     }
 
+    // v2 routes: V2FolderGuard has resolved the path folder and its type.
+    if (user && request.tj_folder) {
+      request.tj_allow_owner_folder_manage = request.tj_folder.createdBy === user.id;
+    }
+
     if (
       user &&
       folderId &&

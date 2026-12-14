@@ -22,7 +22,13 @@ function buildService() {
   const gitSyncConfigsUtilServiceStub = {
     getDetails: jest.fn().mockResolvedValue({ isEnabled: true, isMultiBranchingEnabled: true }),
   };
-  return new FoldersService({} as never, abilityServiceStub as never, gitSyncConfigsUtilServiceStub as never);
+  return new FoldersService(
+    {} as never,
+    abilityServiceStub as never,
+    gitSyncConfigsUtilServiceStub as never,
+    {} as never,
+    {} as never
+  );
 }
 
 describe('FoldersService.updateFolder — git-sync multi-branch rename block message', () => {

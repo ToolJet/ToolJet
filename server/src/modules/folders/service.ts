@@ -1,4 +1,6 @@
 import { Injectable, BadRequestException, ForbiddenException } from '@nestjs/common';
+import { Organization } from '@entities/organization.entity';
+import { User } from '@entities/user.entity';
 import { Folder } from '@entities/folder.entity';
 import { decamelizeKeys } from 'humps';
 import { CreateFolderDto, UpdateFolderDto } from '@modules/folders/dto';
@@ -13,6 +15,20 @@ import { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.servic
 import { MODULES } from '@modules/app/constants/modules';
 import { APP_TYPES } from '@modules/apps/constants';
 import { DATA_SOURCE_FOLDER_TYPE } from './constants';
+import { FoldersRepository } from './repository';
+import { GroupPermissionsRepository } from '@modules/group-permissions/repository';
+import { actingUser } from '@modules/external-apis/helpers/acting-user';
+import { loadFolderScopeV2 } from './ability/v2-visibility';
+import { asV2FolderConflict } from './helpers/v2-conflict';
+import {
+  CreateFolderV2Dto,
+  FolderV2ResponseDto,
+  ListFoldersV2QueryDto,
+  ListFoldersV2ResponseDto,
+  UpdateFolderV2Dto,
+  toFolderV2Response,
+  toListFoldersV2Response,
+} from './dto/v2';
 
 // folder.type → the delete-permission key and MODULES bucket that gate its folders. Keyed by the
 // raw folder `type` string (app folders use APP_TYPES values; data-source folders use
@@ -30,10 +46,12 @@ export class FoldersService implements IFoldersService {
   constructor(
     protected foldersUtilService: FoldersUtilService,
     protected abilityService: AbilityService,
-    protected gitSyncConfigsUtilService: GitSyncConfigsUtilService
+    protected gitSyncConfigsUtilService: GitSyncConfigsUtilService,
+    protected foldersRepository: FoldersRepository,
+    protected groupPermissionsRepository: GroupPermissionsRepository
   ) {}
 
-  async createFolder(user, createFolderDto: CreateFolderDto) {
+  async createFolder(user, createFolderDto: CreateFolderDto, manager?: EntityManager) {
     const folderName = createFolderDto.name;
     const type = createFolderDto.type;
     return await dbTransactionWrap(async (manager: EntityManager) => {
@@ -56,9 +74,9 @@ export class FoldersService implements IFoldersService {
       ]);
 
       return decamelizeKeys(folder);
-    });
+    }, manager);
   }
-  async updateFolder(user, id, updateFolderDto: UpdateFolderDto) {
+  async updateFolder(user, id, updateFolderDto: UpdateFolderDto, manager?: EntityManager) {
     const folderId = id;
     const folderName = updateFolderDto.name;
     return dbTransactionWrap(async (manager: EntityManager) => {
@@ -91,7 +109,7 @@ export class FoldersService implements IFoldersService {
         },
       ]);
       return decamelizeKeys(result);
-    });
+    }, manager);
   }
 
   protected async checkFolderManagePermission(
@@ -145,7 +163,7 @@ export class FoldersService implements IFoldersService {
     throw new ForbiddenException('You do not have access to perform this action');
   }
 
-  async deleteFolder(user, id): Promise<DeleteResult> {
+  async deleteFolder(user, id, manager?: EntityManager): Promise<DeleteResult> {
     return dbTransactionWrap(async (manager: EntityManager) => {
       const folder = await manager.findOneOrFail(Folder, {
         where: { id, organizationId: user.organizationId },
@@ -178,6 +196,64 @@ export class FoldersService implements IFoldersService {
       }
 
       return manager.delete(Folder, { id: folder.id, organizationId: user.organizationId });
+    }, manager);
+  }
+
+  async listFoldersV2(
+    workspace: Organization,
+    type: APP_TYPES,
+    query: ListFoldersV2QueryDto,
+    viewer?: User
+  ): Promise<ListFoldersV2ResponseDto> {
+    const page = query.page ?? 1;
+    const perPage = query.per_page ?? 20;
+    const scope = viewer ? await loadFolderScopeV2(this.abilityService, viewer, workspace.id, type) : null;
+    const { rows, totalCount } = await this.foldersRepository.queryWorkspaceFolders({
+      organizationId: workspace.id,
+      type,
+      search: query.search,
+      scope,
+      page,
+      perPage,
+    });
+    return toListFoldersV2Response(rows, { page, perPage, totalCount });
+  }
+
+  getFolderV2(folder: Folder): FolderV2ResponseDto {
+    return toFolderV2Response(folder);
+  }
+
+  async createFolderV2(
+    workspace: Organization,
+    type: APP_TYPES,
+    dto: CreateFolderV2Dto,
+    requestUser?: User
+  ): Promise<FolderV2ResponseDto> {
+    const created = await dbTransactionWrap(async (manager: EntityManager) => {
+      const actor = await actingUser(requestUser, workspace.id, this.groupPermissionsRepository, manager);
+      return this.createFolder(actor, { name: dto.name, type }, manager);
+    });
+    return toFolderV2Response(created);
+  }
+
+  async updateFolderV2(
+    workspace: Organization,
+    folder: Folder,
+    dto: UpdateFolderV2Dto,
+    requestUser?: User
+  ): Promise<FolderV2ResponseDto> {
+    if (dto.name === undefined || dto.name === folder.name) return toFolderV2Response(folder);
+    await dbTransactionWrap(async (manager: EntityManager) => {
+      const actor = await actingUser(requestUser, workspace.id, this.groupPermissionsRepository, manager);
+      await asV2FolderConflict(() => this.updateFolder(actor, folder.id, { name: dto.name }, manager));
+    });
+    return toFolderV2Response({ id: folder.id, name: dto.name });
+  }
+
+  async deleteFolderV2(workspace: Organization, folder: Folder, requestUser?: User): Promise<void> {
+    await dbTransactionWrap(async (manager: EntityManager) => {
+      const actor = await actingUser(requestUser, workspace.id, this.groupPermissionsRepository, manager);
+      await asV2FolderConflict(() => this.deleteFolder(actor, folder.id, manager));
     });
   }
 }

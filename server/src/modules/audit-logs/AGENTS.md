@@ -29,7 +29,7 @@ Records who did what to which resource. Two systems live here while routes migra
 | `events/request-utils.ts` | Reads the route spec, builds the actor |
 | `events/coverage.ts` | `findAuditSpecProblems`, used by the unit test that guards Workspaces v2 coverage |
 | `ee/audit-logs/events/engine.service.ts` | Real engine, adapters list, DB sink binding |
-| `ee/audit-logs/events/adapters/*.adapter.ts` | One per subject: `workspace`, `user` (password as a fingerprint of the stored hash, `sensitive`), `workspace_user` (target type `user`: a membership in `tj_workspace`; `userDetails` as a fingerprint of the decrypted metadata, `sensitive`), `app` (`app.adapter.ts`: one `AppAuditAdapter` class per app type, registered with `appAuditAdapterProvider(token, { targetType, appType, fields })`; reuses `tj_app`, workspace = the app's; registered for `app`, `module` and `workflow`) |
+| `ee/audit-logs/events/adapters/*.adapter.ts` | One per subject: `workspace`, `user` (password as a fingerprint of the stored hash, `sensitive`), `workspace_user` (target type `user`: a membership in `tj_workspace`; `userDetails` as a fingerprint of the decrypted metadata, `sensitive`), `app` (`app.adapter.ts`: one `AppAuditAdapter` class per app type, registered with `appAuditAdapterProvider(token, { targetType, appType, fields })`; reuses `tj_app`, workspace = the app's; registered for `app`, `module` and `workflow`), folders (`folder.adapter.ts`: one `FolderAuditAdapter` class registered with `folderAuditAdapterProvider(token, { targetType, folderType })` for `app_folder`, `module_folder` and `workflow_folder`; field `name`, display = name; reuses `tj_folder`, workspace = the folder's) |
 | `ee/audit-logs/events/sinks/db.sink.ts` | One multi-row `INSERT … ON CONFLICT DO NOTHING` |
 | `migrations/1793098882000-CreateAuditEvents.ts` | Table, indexes, append-only trigger |
 
@@ -52,6 +52,7 @@ Records who did what to which resource. Two systems live here while routes migra
 - `organizations`, `setup-organization`: own the Workspaces v2 routes; audit specs live in `organizations/constants/feature.ts`.
 - `apps`, `import-export-resources`: own the Apps v2 routes and their specs (`app.created|imported|updated|deleted`); `app.*` events carry the app's workspace for PAT and shared secret alike.
 - `modules`: owns the Modules v2 routes and their specs (`module.created|imported|updated|deleted`), same workspace rule as apps.
+- `folders`: owns the Folders v2 routes, their specs and `FOLDER_AUDIT_ACTIONS` (`app_folder|module_folder|workflow_folder.created|updated|deleted`); events carry the folder's workspace. Deleting a folder writes one `*_folder.deleted` event; the resources it held get none.
 - `workflows`: owns `WORKFLOW_AUDIT_ACTIONS` (`workflow.created|imported|updated|deleted`) and the create spec; the other Workflows v2 specs sit in `apps` and `import-export-resources`. Same workspace rule as apps.
 - `users`, `organization-users`: own the Users v2 and Workspace Users v2 routes and their specs. `user.*` events carry no workspace of their own, so `workspace_id` is the caller's PAT workspace, or null for the shared secret. `workspace_user.*` events take the path workspace from the adapter (`LoadedSubject.workspaceId`), for PAT and shared secret alike.
 - `external-apis`: `ExternalApiAuthGuard` sets `tj_auth` and `tj_workspace`, which the engine reads.
