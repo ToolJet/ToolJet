@@ -131,6 +131,7 @@ logic is in `server/ee/git-sync/`.
 - Pull / create-branch clone the default `organization_git_sync_branches` row's `branch_name`, not the
   configured branch. Env config keeps it in sync via `reconcileDefaultBranchName` (`ee/git-sync/default-branch.util.ts`)
   on restart hydration and on toggle; renames must also invalidate `RemoteBranchCacheService`.
+- Environment config is switched on again at every server restart for each workspace that maps one, so a dev-server restart changes which provider is active. In env mode the stored provider's `is_enabled` is not authoritative; the in-memory provider state is. Restart between steps of a manual git-sync test, and turn the env toggle off before testing UI-config flows such as deleting a stored config.
 - Testing: don't extend the monolithic git-sync lifecycle `it()` block in the e2e suite — write standalone specs instead (see `server/docs/testing.md`, Determinism).
 - **Workspace pull reports where its time went.** `POST /workspace-branches/pull` returns `diagnostics`
   (stage `request`; also on the 409/400 error body of a blocked or failed pull) and the `git-pull-branch` job puts the same shape (stage `job`) in its notification
