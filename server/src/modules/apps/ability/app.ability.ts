@@ -30,7 +30,17 @@ export function defineAppAbility(
   const isModuleApp = app?.type === APP_TYPES.MODULE;
 
   if ((resourceType === MODULES.MODULES || isModuleApp) && !isAdmin && !superAdmin && !isBuilder) {
-    can([FEATURE_KEY.GET, FEATURE_KEY.GET_ONE, FEATURE_KEY.GET_BY_SLUG, FEATURE_KEY.VALIDATE_RELEASED_APP_ACCESS], App);
+    can(
+      [
+        FEATURE_KEY.GET,
+        FEATURE_KEY.LIST_APPS_V2,
+        FEATURE_KEY.GET_ONE,
+        FEATURE_KEY.GET_APP_V2,
+        FEATURE_KEY.GET_BY_SLUG,
+        FEATURE_KEY.VALIDATE_RELEASED_APP_ACCESS,
+      ],
+      App
+    );
     return;
   }
 
@@ -48,7 +58,7 @@ export function defineAppAbility(
   };
 
   // App listing is available to all
-  can(FEATURE_KEY.GET, App);
+  can([FEATURE_KEY.GET, FEATURE_KEY.LIST_APPS_V2], App);
 
   if ((resourceType === MODULES.MODULES || isModuleApp) && !isAdmin && !superAdmin) {
     // Per-module edit/view grants for non-admin builders (Edit vs Build-with)
@@ -74,7 +84,9 @@ export function defineAppAbility(
       can(
         [
           FEATURE_KEY.UPDATE,
+          FEATURE_KEY.UPDATE_APP_V2,
           FEATURE_KEY.GET_ONE,
+          FEATURE_KEY.GET_APP_V2,
           FEATURE_KEY.GET_BY_SLUG,
           FEATURE_KEY.VALIDATE_PRIVATE_APP_ACCESS,
           FEATURE_KEY.UPDATE_ICON,
@@ -83,13 +95,16 @@ export function defineAppAbility(
         App
       );
       if (isAllModulesDeletable || isAppOwner) {
-        can(FEATURE_KEY.DELETE, App);
+        can([FEATURE_KEY.DELETE, FEATURE_KEY.DELETE_APP_V2], App);
       }
       return;
     }
     if (isViewable) {
       // Build-with: can open module builder read-only; UPDATE intentionally excluded
-      can([FEATURE_KEY.GET_ONE, FEATURE_KEY.GET_BY_SLUG, FEATURE_KEY.VALIDATE_PRIVATE_APP_ACCESS], App);
+      can(
+        [FEATURE_KEY.GET_ONE, FEATURE_KEY.GET_APP_V2, FEATURE_KEY.GET_BY_SLUG, FEATURE_KEY.VALIDATE_PRIVATE_APP_ACCESS],
+        App
+      );
       return;
     }
     // No permissions: only basic listing (GET already granted above)
@@ -101,10 +116,14 @@ export function defineAppAbility(
     can(
       [
         FEATURE_KEY.CREATE,
+        FEATURE_KEY.CREATE_APP_V2,
         FEATURE_KEY.UPDATE,
+        FEATURE_KEY.UPDATE_APP_V2,
         FEATURE_KEY.DELETE,
+        FEATURE_KEY.DELETE_APP_V2,
         FEATURE_KEY.GET_ASSOCIATED_TABLES,
         FEATURE_KEY.GET_ONE,
+        FEATURE_KEY.GET_APP_V2,
         FEATURE_KEY.GET_BY_SLUG,
         FEATURE_KEY.RELEASE,
         FEATURE_KEY.VALIDATE_PRIVATE_APP_ACCESS,
@@ -118,7 +137,7 @@ export function defineAppAbility(
   }
 
   if (isAllAppsCreatable || (isCreatingModule && isAllModulesCreatable)) {
-    can(FEATURE_KEY.CREATE, App);
+    can([FEATURE_KEY.CREATE, FEATURE_KEY.CREATE_APP_V2], App);
   }
   if (userPermission.appRelease) {
     can([FEATURE_KEY.RELEASE], App);
@@ -129,8 +148,10 @@ export function defineAppAbility(
   ) {
     const permissions = [
       FEATURE_KEY.UPDATE,
+      FEATURE_KEY.UPDATE_APP_V2,
       FEATURE_KEY.GET_ASSOCIATED_TABLES,
       FEATURE_KEY.GET_ONE,
+      FEATURE_KEY.GET_APP_V2,
       FEATURE_KEY.GET_BY_SLUG,
       FEATURE_KEY.VALIDATE_PRIVATE_APP_ACCESS,
       FEATURE_KEY.UPDATE_ICON,
@@ -145,7 +166,7 @@ export function defineAppAbility(
     can(permissions, App);
     if (isAllAppsDeletable || isAppOwner) {
       // Gives delete permission for editable apps if user has delete permission OR is the app owner
-      can(FEATURE_KEY.DELETE, App);
+      can([FEATURE_KEY.DELETE, FEATURE_KEY.DELETE_APP_V2], App);
     }
     return;
   }
@@ -155,7 +176,7 @@ export function defineAppAbility(
     (userAppPermissions?.viewableAppsId?.length && appId && userAppPermissions.viewableAppsId.includes(appId))
   ) {
     // Viewers (both builders and end-users with view-only permission) can access apps
-    const permissions = [FEATURE_KEY.GET_ONE, FEATURE_KEY.GET_BY_SLUG];
+    const permissions = [FEATURE_KEY.GET_ONE, FEATURE_KEY.GET_APP_V2, FEATURE_KEY.GET_BY_SLUG];
 
     // Check if user has access to any non-released environment (merge app-specific and default)
     const appSpecific = userAppPermissions.appSpecificEnvironmentAccess?.[appId];

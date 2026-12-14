@@ -423,4 +423,19 @@ export class VersionRepository extends Repository<AppVersion> {
     const m = manager ?? this.manager;
     return m.find(AppVersion, { where: { appId }, relations: ['user'] });
   }
+
+  /** The version of the app named by `versionId`, else its latest one; null when it has no such version. */
+  async findExportVersion(appId: string, versionId?: string, manager?: EntityManager): Promise<AppVersion | null> {
+    const m = manager ?? this.manager;
+    const select: (keyof AppVersion)[] = ['id', 'name', 'appId'];
+    if (versionId) return m.findOne(AppVersion, { select, where: { id: versionId, appId, isStub: false } });
+    const order = { createdAt: 'DESC' as const };
+    return (
+      (await m.findOne(AppVersion, {
+        select,
+        where: { appId, isStub: false, versionType: AppVersionType.VERSION },
+        order,
+      })) ?? (await m.findOne(AppVersion, { select, where: { appId, isStub: false }, order }))
+    );
+  }
 }

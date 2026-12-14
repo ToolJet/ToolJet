@@ -1,6 +1,7 @@
 import { FEATURE_KEY } from './index';
 import { MODULES } from '@modules/app/constants/modules';
 import { FeaturesConfig } from '../types';
+import { LICENSE_FIELD } from '@modules/licensing/constants';
 
 export const FEATURES: FeaturesConfig = {
   [MODULES.APP]: {
@@ -27,5 +28,35 @@ export const FEATURES: FeaturesConfig = {
       shouldNotSkipPublicApp: true,
     },
     [FEATURE_KEY.GET_APP_AUTHENTICATION_CONFIG]: {},
+    [FEATURE_KEY.CREATE_APP_V2]: {
+      license: LICENSE_FIELD.EXTERNAL_API,
+      skipAuditLogs: true,
+      shouldNotSkipPublicApp: true,
+      audit: { action: 'app.created', target: { type: 'app', id: 'response.id' } },
+    },
+    [FEATURE_KEY.LIST_APPS_V2]: {
+      license: LICENSE_FIELD.EXTERNAL_API,
+      skipAuditLogs: true,
+      shouldNotSkipPublicApp: true,
+      audit: { skip: 'read' },
+    },
+    [FEATURE_KEY.GET_APP_V2]: {
+      license: LICENSE_FIELD.EXTERNAL_API,
+      skipAuditLogs: true,
+      shouldNotSkipPublicApp: true,
+      audit: { skip: 'read' },
+    },
+    [FEATURE_KEY.UPDATE_APP_V2]: {
+      license: LICENSE_FIELD.EXTERNAL_API,
+      skipAuditLogs: true,
+      shouldNotSkipPublicApp: true,
+      audit: { action: 'app.updated', target: { type: 'app', id: 'params.appIdentifier' } },
+    },
+    [FEATURE_KEY.DELETE_APP_V2]: {
+      license: LICENSE_FIELD.EXTERNAL_API,
+      skipAuditLogs: true,
+      shouldNotSkipPublicApp: true,
+      audit: { action: 'app.deleted', target: { type: 'app', id: 'params.appIdentifier' }, after: 'none' },
+    },
   },
 };

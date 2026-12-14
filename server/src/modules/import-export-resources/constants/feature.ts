@@ -1,6 +1,7 @@
 import { FEATURE_KEY } from './index';
 import { MODULES } from '@modules/app/constants/modules';
 import { FeaturesConfig } from '../types';
+import { LICENSE_FIELD } from '@modules/licensing/constants';
 
 export const FEATURES: FeaturesConfig = {
   [MODULES.IMPORT_EXPORT_RESOURCES]: {
@@ -12,6 +13,18 @@ export const FEATURES: FeaturesConfig = {
     },
     [FEATURE_KEY.APP_RESOURCE_CLONE]: {
       auditLogsKey: 'APP_CLONE',
+    },
+    [FEATURE_KEY.IMPORT_APP_V2]: {
+      license: LICENSE_FIELD.EXTERNAL_API,
+      skipAuditLogs: true,
+      shouldNotSkipPublicApp: true,
+      audit: { action: 'app.imported', target: { type: 'app', id: 'response.id' }, captureBefore: false },
+    },
+    [FEATURE_KEY.EXPORT_APP_V2]: {
+      license: LICENSE_FIELD.EXTERNAL_API,
+      skipAuditLogs: true,
+      shouldNotSkipPublicApp: true,
+      audit: { skip: 'read' },
     },
   },
 };

@@ -75,6 +75,14 @@ Stamps are only written by `tj_viewer_cache_stamp`, which locks rows in id order
 | Something that differs per viewer (like group membership) | Add it to the inputs in `getAppDataRevision`. |
 | A new `apps` column the response reads | Add it to the inputs (the app row is already loaded). |
 
+## External API v2 (Apps)
+
+`apps.controller.v2.ts` (CE stub, EE routes in `ee/apps/`) serves `/api/v2/ext/workspaces/:workspaceIdentifier/apps[/:appIdentifier]`; import/export sit in `import-export-resources`. Rules are in `external-apis/AGENTS.md`; app-specific ones:
+- **Lookup**: `AppsRepository.findByIdentifier(identifier, workspaceId, type)` — id, then default-branch slug, then name; null for another type. `ee/apps/guards/v2-app.guard.ts` (`V2AppGuard` + `@V2AppType`) runs it before the permission guard, sets `tj_app`/`tj_resource_id`, and answers 404 when a PAT owner can't view the app (`ability/v2-visibility.ts`, the same permission data the ability factory reuses). Modules and workflows reuse it with `moduleIdentifier`/`workflowIdentifier`.
+- **Writes** go through the dashboard's `create`/`update`/`delete` (optional `manager`; delete takes the default branch as the dashboard session does) and `FolderAppsService.create/remove`. `*V2` methods take a `type` where modules/workflows will reuse them. EE `create` with a caller's `manager` leaves the initial history snapshot to `captureInitialHistory` after commit.
+- **Status codes**: `helpers/v2-conflict.ts` turns the dashboard's 400s for a taken name/slug, an in-use resource, or a write git-sync confines to a feature branch or draft into 409. An unknown `folder_id` is 422. A PATCH that changes nothing writes nothing.
+- **Open questions, resolved as dashboard behaviour**: name/slug collisions 409 (create, PATCH, import); an import keeps the definition's version status and slug-reuse rule (it is not forced to DRAFT and the slug is not regenerated from the name); a folder move needs only the app permission (the dashboard's folder-app permission is not checked); lists show what the token owner can view, hidden-from-dashboard apps included.
+
 ## Related modules
 
 - `versions` — Version rows carry app metadata + content; `VersionRepository` is a provider here.

@@ -1,4 +1,11 @@
-import { BadRequestException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { User } from 'src/entities/user.entity';
 import { ExportResourcesDto } from '@dto/export-resources.dto';
 import { AppImportExportService } from '@modules/apps/services/app-import-export.service';
@@ -12,6 +19,17 @@ import { AUDIT_LOGS_REQUEST_CONTEXT_KEY } from '@modules/app/constants';
 import { AppsRepository } from '@modules/apps/repository';
 import { EntityManager } from 'typeorm';
 import { dbTransactionWrap } from '@helpers/database.helper';
+import { isVersionGreaterThan } from '@helpers/utils.helper';
+import { APP_ERROR_TYPE } from '@helpers/error_type.constant';
+import { App } from '@entities/app.entity';
+import { Organization } from '@entities/organization.entity';
+import { APP_TYPES } from '@modules/apps/constants';
+import { AppV2ResponseDto, appV2Row, toAppV2Response } from '@modules/apps/dto/v2';
+import { asV2AppConflict } from '@modules/apps/helpers/v2-conflict';
+import { actingUser } from '@modules/external-apis/helpers/acting-user';
+import { GroupPermissionsRepository } from '@modules/group-permissions/repository';
+import { VersionRepository } from '@modules/versions/repository';
+import { ExportResourceV2QueryDto, ExportResourceV2ResponseDto, ImportResourceV2Dto } from './dto/v2';
 
 interface ExportedJoinTable {
   from?: { name?: string };
@@ -109,6 +127,23 @@ export function legacyTableRefsToEntryIds(
   return entryIdBySourceId;
 }
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === 'object' && !Array.isArray(value);
+
+// Encrypted data source option values never leave the workspace, nested module exports included.
+function stripDataSourceCredentials(resource: unknown): void {
+  if (!isRecord(resource)) return;
+  for (const dataSourceOption of asArray<{ options?: unknown }>(resource.dataSourceOptions)) {
+    for (const option of Object.values(asRecord(dataSourceOption?.options))) {
+      if (isRecord(option) && option.encrypted) {
+        delete option.value;
+        delete option.credential_id;
+      }
+    }
+  }
+  for (const module of asArray<{ appV2?: unknown }>(resource.modules)) stripDataSourceCredentials(module?.appV2);
+}
+
 @Injectable()
 export class ImportExportResourcesService {
   private readonly logger = new Logger(ImportExportResourcesService.name);
@@ -117,7 +152,9 @@ export class ImportExportResourcesService {
     protected readonly appImportExportService: AppImportExportService,
     protected readonly tooljetDbImportExportService: TooljetDbImportExportService,
     protected readonly internalTableRepository: InternalTableRepository,
-    protected readonly appsRepository: AppsRepository
+    protected readonly appsRepository: AppsRepository,
+    protected readonly groupPermissionsRepository: GroupPermissionsRepository,
+    protected readonly versionRepository: VersionRepository
   ) {}
 
   async export(
@@ -386,5 +423,87 @@ export class ImportExportResourcesService {
       resourceName: createdApp.app[0]?.name,
     });
     return createdApp;
+  }
+
+  /** Imports one exported resource of `type` into the workspace, as the dashboard's import does. */
+  async importResourceV2(
+    workspace: Organization,
+    { definition }: ImportResourceV2Dto,
+    requestUser?: User,
+    type: APP_TYPES = APP_TYPES.FRONT_END
+  ): Promise<AppV2ResponseDto> {
+    const resource = isRecord(definition.appV2) ? definition.appV2 : definition;
+    if (typeof resource.name !== 'string' || !resource.name.trim() || (resource.type ?? APP_TYPES.FRONT_END) !== type) {
+      throw new BadRequestException({
+        code: 'INVALID_APP_DEFINITION',
+        message: `The definition must describe one ${type} resource with a name`,
+      });
+    }
+    if (asArray(resource.appVersions).length > 1) {
+      throw new UnprocessableEntityException({
+        code: 'MULTIPLE_VERSIONS_NOT_SUPPORTED',
+        message: 'The definition must contain exactly one version',
+      });
+    }
+    const tooljetVersion =
+      typeof definition.tooljet_version === 'string' ? definition.tooljet_version : globalThis.TOOLJET_VERSION;
+    if (isVersionGreaterThan(tooljetVersion, globalThis.TOOLJET_VERSION)) {
+      throw new UnprocessableEntityException({
+        code: 'INCOMPATIBLE_EXPORT_VERSION',
+        message: APP_ERROR_TYPE.IMPORT_EXPORT_SERVICE.UNSUPPORTED_VERSION_ERROR,
+      });
+    }
+
+    const appId: string = await dbTransactionWrap(async (manager: EntityManager) => {
+      const actor = await actingUser(requestUser, workspace.id, this.groupPermissionsRepository, manager);
+      const branchId = await this.appsRepository.findDefaultBranchId(workspace.id, manager);
+      const imports = await asV2AppConflict(() =>
+        this.import(
+          actor,
+          {
+            organization_id: workspace.id,
+            tooljet_version: tooljetVersion,
+            // Only the resource itself: the wrapper could name an existing app to import into.
+            app: [{ definition: { appV2: resource }, appName: resource.name as string }],
+            tooljet_database: [],
+            branchId: branchId ?? undefined,
+          },
+          false,
+          false,
+          false,
+          manager
+        )
+      );
+      return imports.app[0].id;
+    });
+    const app = await this.appsRepository.findByIdentifier(appId, workspace.id, type);
+    return toAppV2Response(appV2Row(app, await this.appsRepository.findFolderId(app.id, workspace.id)));
+  }
+
+  /** One version of the app (`version_id`, else the latest) as a definition the import accepts. */
+  async exportResourceV2(
+    app: App,
+    query: ExportResourceV2QueryDto,
+    requestUser?: User
+  ): Promise<ExportResourceV2ResponseDto> {
+    const version = await this.versionRepository.findExportVersion(app.id, query.version_id);
+    if (!version) throw new NotFoundException('Version not found');
+
+    const actor = await actingUser(requestUser, app.organizationId, this.groupPermissionsRepository);
+    const branchId = await this.appsRepository.findDefaultBranchId(app.organizationId);
+    const exported = await this.export(
+      actor,
+      {
+        organization_id: app.organizationId,
+        app: [{ id: app.id, search_params: { version_id: version.id } }],
+        tooljet_database: [],
+      },
+      branchId ?? undefined
+    );
+    // The same JSON the dashboard's export answers, so the response serializer can't reshape entities inside it.
+    const definition: Record<string, unknown> = JSON.parse(JSON.stringify(exported.app?.[0]?.definition ?? {}));
+    stripDataSourceCredentials(definition.appV2);
+    definition.tooljet_version = globalThis.TOOLJET_VERSION;
+    return Object.assign(new ExportResourceV2ResponseDto(), { definition });
   }
 }

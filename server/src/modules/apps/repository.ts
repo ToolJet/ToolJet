@@ -3,6 +3,7 @@ import { AppVersion, AppVersionType } from '@entities/app_version.entity';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { Page } from '@entities/page.entity';
 import { Component } from '@entities/component.entity';
+import { FolderApp } from '@entities/folder_app.entity';
 import { Injectable } from '@nestjs/common';
 import { DataSource, EntityManager, Repository } from 'typeorm';
 import { SessionAppData } from './types';
@@ -10,6 +11,22 @@ import { WorkspaceAppsResponseDto } from '@modules/external-apis/dto';
 import { isUUID } from 'class-validator';
 import { APP_TYPES } from './constants';
 import { skipAppEditingVersionHydration } from './subscribers/hydration-context';
+import { AppV2Row } from './dto/v2';
+
+export interface WorkspaceAppsQuery {
+  organizationId: string;
+  type: APP_TYPES;
+  search?: string;
+  // undefined: any folder; null: outside every folder.
+  folderId?: string | null;
+  // null: every app of the type.
+  appIds: string[] | null;
+  page: number;
+  perPage: number;
+}
+
+// A folder placement on the default branch, or a legacy row from before folder_apps carried a branch.
+const DEFAULT_BRANCH_FOLDER_APP = '(fa.branch_id = :defaultBranchId OR fa.branch_id IS NULL)';
 
 @Injectable()
 export class AppsRepository extends Repository<App> {
@@ -493,6 +510,135 @@ export class AppsRepository extends Repository<App> {
 
     // No app_versions row matched this slug for any type.
     return null;
+  }
+
+  /**
+   * The app of `type` that `identifier` names in the workspace: its id, else its slug, else its name.
+   * Slugs and names are matched on default-branch versions, where the dashboard keeps them.
+   */
+  async findByIdentifier(
+    identifier: string,
+    organizationId: string,
+    type: APP_TYPES,
+    manager?: EntityManager
+  ): Promise<App | null> {
+    const m = manager ?? this.manager;
+    if (isUUID(identifier)) {
+      const app = await m.findOne(App, { where: { id: identifier, organizationId, type } });
+      if (app) {
+        this.overlayMetadata(app, await this.resolveMetadataVersion(m, app));
+        return app;
+      }
+    }
+
+    const defaultBranchId = await this.getDefaultBranchId(m, organizationId);
+    if (defaultBranchId) {
+      for (const [column, versionType] of [
+        ['slug', undefined],
+        ['app_name', AppVersionType.VERSION],
+      ] as const) {
+        const query = m
+          .getRepository(AppVersion)
+          .createQueryBuilder('av')
+          .innerJoinAndSelect('av.app', 'app')
+          .where(`av.${column} = :identifier`, { identifier })
+          .andWhere('av.branch_id = :defaultBranchId', { defaultBranchId })
+          .andWhere('app.organization_id = :organizationId', { organizationId })
+          .andWhere('app.type = :type', { type });
+        if (versionType) query.andWhere('av.version_type = :versionType', { versionType });
+        const version = await query
+          .orderBy('av.is_synced', 'DESC')
+          .addOrderBy('av.updated_at', 'DESC')
+          .limit(1)
+          .getOne();
+        if (version?.app) {
+          this.overlayMetadata(version.app, version);
+          return version.app;
+        }
+      }
+    }
+
+    // Workflows keep their name on apps.*.
+    const app = await m.findOne(App, { where: { name: identifier, organizationId, type } });
+    if (app) this.overlayMetadata(app, await this.resolveMetadataVersion(m, app));
+    return app ?? null;
+  }
+
+  /** One page of the workspace's apps of a type, with the metadata and folder the dashboard shows. */
+  async queryWorkspaceApps(
+    query: WorkspaceAppsQuery,
+    manager?: EntityManager
+  ): Promise<{ rows: AppV2Row[]; totalCount: number }> {
+    if (query.appIds?.length === 0) return { rows: [], totalCount: 0 };
+    const m = manager ?? this.manager;
+    const defaultBranchId = await this.getDefaultBranchId(m, query.organizationId);
+    const name = 'COALESCE(av_meta.app_name, app.name)';
+    const slug = 'COALESCE(av_meta.slug, app.slug)';
+
+    const qb = m
+      .createQueryBuilder(App, 'app')
+      .leftJoin(
+        'app_versions',
+        'av_meta',
+        `av_meta.id = (
+          SELECT av_inner.id FROM app_versions av_inner
+          WHERE av_inner.app_id = app.id AND av_inner.branch_id = :defaultBranchId AND av_inner.is_stub = false
+          ORDER BY av_inner.is_synced DESC, av_inner.updated_at DESC
+          LIMIT 1
+        )`
+      )
+      .where('app.organizationId = :organizationId', { organizationId: query.organizationId })
+      .andWhere('app.type = :type', { type: query.type })
+      .setParameter('defaultBranchId', defaultBranchId);
+
+    if (query.appIds) qb.andWhere('app.id IN (:...appIds)', { appIds: query.appIds });
+    if (query.search) {
+      qb.andWhere(`(${name} ILIKE :search OR ${slug} ILIKE :search)`, { search: `%${query.search}%` });
+    }
+    if (query.folderId === null) {
+      qb.andWhere(
+        `NOT EXISTS (SELECT 1 FROM folder_apps fa WHERE fa.app_id = app.id AND ${DEFAULT_BRANCH_FOLDER_APP})`
+      );
+    } else if (query.folderId) {
+      qb.andWhere(
+        `EXISTS (SELECT 1 FROM folder_apps fa WHERE fa.app_id = app.id AND fa.folder_id = :folderId AND ${DEFAULT_BRANCH_FOLDER_APP})`,
+        { folderId: query.folderId }
+      );
+    }
+
+    const totalCount = await qb.getCount();
+    const rows = await qb
+      .select('app.id', 'id')
+      .addSelect(name, 'name')
+      .addSelect(slug, 'slug')
+      .addSelect('app.co_relation_id', 'correlationId')
+      .addSelect(
+        `(SELECT fa.folder_id FROM folder_apps fa WHERE fa.app_id = app.id AND ${DEFAULT_BRANCH_FOLDER_APP}
+          ORDER BY fa.branch_id IS NULL LIMIT 1)`,
+        'folderId'
+      )
+      .orderBy('app.created_at', 'DESC')
+      .addOrderBy('app.id', 'ASC')
+      .offset((query.page - 1) * query.perPage)
+      .limit(query.perPage)
+      .getRawMany<AppV2Row>();
+    return { rows, totalCount };
+  }
+
+  /** The folder the app sits in on the workspace's default branch, as the dashboard lists it. */
+  async findFolderId(appId: string, organizationId: string, manager?: EntityManager): Promise<string | null> {
+    const m = manager ?? this.manager;
+    const defaultBranchId = await this.getDefaultBranchId(m, organizationId);
+    const placements = await m
+      .createQueryBuilder(FolderApp, 'fa')
+      .where('fa.app_id = :appId', { appId })
+      .andWhere(DEFAULT_BRANCH_FOLDER_APP, { defaultBranchId })
+      .getMany();
+    return (placements.find((placement) => placement.branchId) ?? placements[0])?.folderId ?? null;
+  }
+
+  async findDefaultBranchId(organizationId: string, manager?: EntityManager): Promise<string | null> {
+    return this.getDefaultBranchId(manager ?? this.manager, organizationId);
   }
 
   // ----- helpers ---------------------------------------------------------

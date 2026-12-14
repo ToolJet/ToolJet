@@ -7,6 +7,7 @@ import {
   HttpStatus,
   Injectable,
   NotFoundException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { EntityManager, In } from 'typeorm';
 import {
@@ -72,6 +73,23 @@ import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { Component } from '@entities/component.entity';
 import { Page } from '@entities/page.entity';
 import { FolderApp } from '@entities/folder_app.entity';
+import { Organization } from '@entities/organization.entity';
+import { isSuperAdmin } from '@helpers/utils.helper';
+import { FolderAppsService } from '@modules/folder-apps/service';
+import { GroupPermissionsRepository } from '@modules/group-permissions/repository';
+import { actingUser } from '@modules/external-apis/helpers/acting-user';
+import {
+  AppV2ResponseDto,
+  CreateAppV2Dto,
+  ListAppsV2QueryDto,
+  ListAppsV2ResponseDto,
+  UpdateAppV2Dto,
+  appV2Row,
+  toAppV2Response,
+  toListAppsV2Response,
+} from './dto/v2';
+import { PERMISSION_RESOURCE_BY_APP_TYPE, viewableAppIdsV2 } from './ability/v2-visibility';
+import { asV2AppConflict } from './helpers/v2-conflict';
 
 // App type → the UserPermissions bucket holding its folder's resolved access.
 // Add an entry here (not another ternary arm) when a new folder-owning app type is introduced.
@@ -98,9 +116,11 @@ export class AppsService implements IAppsService {
     protected readonly eventEmitter: EventEmitter2,
     protected readonly abilityService: AbilityService,
     protected readonly organizationGitRepository: OrganizationGitSyncRepository,
-    protected readonly gitSyncConfigsUtilService: GitSyncConfigsUtilService
+    protected readonly gitSyncConfigsUtilService: GitSyncConfigsUtilService,
+    protected readonly folderAppsService: FolderAppsService,
+    protected readonly groupPermissionsRepository: GroupPermissionsRepository
   ) {}
-  async create(user: User, appCreateDto: AppCreateDto) {
+  async create(user: User, appCreateDto: AppCreateDto, manager?: EntityManager) {
     const { name, icon, type, prompt } = appCreateDto;
     // Git configured but license expired/invalid → workspace is read-only; block creates.
     await assertNotGitLicenseLocked(this.gitSyncConfigsUtilService, user.organizationId);
@@ -161,7 +181,7 @@ export class AppsService implements IAppsService {
       });
 
       return decamelizeKeys(app);
-    });
+    }, manager);
   }
 
   async validatePrivateAppAccess(
@@ -374,7 +394,7 @@ export class AppsService implements IAppsService {
     });
   }
 
-  async update(app: App, appUpdateDto: AppUpdateDto, user: User) {
+  async update(app: App, appUpdateDto: AppUpdateDto, user: User, manager?: EntityManager) {
     const { id: userId, organizationId } = user;
     const { name, editingVersionId } = appUpdateDto;
     // Git configured but license expired/invalid → workspace is read-only; block metadata edits.
@@ -453,7 +473,7 @@ export class AppsService implements IAppsService {
       }
     }
 
-    const result = await this.appsUtilService.update(app, appUpdateDto, organizationId);
+    const result = await this.appsUtilService.update(app, appUpdateDto, organizationId, manager);
     if (name && name != app.name) {
       const appRenameDto = {
         user: user,
@@ -490,7 +510,7 @@ export class AppsService implements IAppsService {
     return response;
   }
 
-  async delete(app: App, user: User) {
+  async delete(app: App, user: User, branchId?: string, manager?: EntityManager) {
     const { organizationId } = user;
     const { id } = app;
 
@@ -519,7 +539,7 @@ export class AppsService implements IAppsService {
             'This module is currently used in one or more apps. Remove its dependencies before deleting it.'
           );
         }
-      });
+      }, manager);
     }
 
     await dbTransactionWrap(async (manager: EntityManager) => {
@@ -557,7 +577,7 @@ export class AppsService implements IAppsService {
       }
 
       await manager.delete(App, { id, organizationId });
-    });
+    }, manager);
 
     await this.eventEmitter.emitAsync('ai.conversations.deleted', { organizationId });
 
@@ -1192,5 +1212,126 @@ export class AppsService implements IAppsService {
 
       return appFolderIds.some((folderId) => editableFolderIds.includes(folderId));
     });
+  }
+
+  // Enterprise queues the app's initial history snapshot; it reads on its own connection, so only after commit.
+  protected captureInitialHistory(appId: string, userId: string): void {
+    return;
+  }
+
+  async listAppsV2(
+    workspace: Organization,
+    query: ListAppsV2QueryDto,
+    viewer?: User,
+    type: APP_TYPES = APP_TYPES.FRONT_END
+  ): Promise<ListAppsV2ResponseDto> {
+    const page = query.page ?? 1;
+    const perPage = query.per_page ?? 20;
+    const appIds =
+      viewer && !isSuperAdmin(viewer)
+        ? viewableAppIdsV2(
+            await this.abilityService.resourceActionsPermission(viewer, {
+              organizationId: workspace.id,
+              resources: [{ resource: PERMISSION_RESOURCE_BY_APP_TYPE[type] }],
+            }),
+            type
+          )
+        : null;
+    const { rows, totalCount } = await this.appRepository.queryWorkspaceApps({
+      organizationId: workspace.id,
+      type,
+      search: query.search,
+      folderId: query.folder_id,
+      appIds,
+      page,
+      perPage,
+    });
+    return toListAppsV2Response(rows, { page, perPage, totalCount });
+  }
+
+  async getAppV2(app: App): Promise<AppV2ResponseDto> {
+    return toAppV2Response(appV2Row(app, await this.appRepository.findFolderId(app.id, app.organizationId)));
+  }
+
+  async createAppV2(
+    workspace: Organization,
+    dto: CreateAppV2Dto,
+    requestUser?: User,
+    type: APP_TYPES = APP_TYPES.FRONT_END
+  ): Promise<AppV2ResponseDto> {
+    const { appId, actorId } = await dbTransactionWrap(async (manager: EntityManager) => {
+      const actor = await actingUser(requestUser, workspace.id, this.groupPermissionsRepository, manager);
+      if (dto.folder_id) await this.assertFolderV2(dto.folder_id, workspace.id, type, manager);
+
+      const created = await asV2AppConflict(() =>
+        this.create(actor, plainToClass(AppCreateDto, { name: dto.name, type }), manager)
+      );
+      const app = await this.appRepository.findByIdentifier(created.id, workspace.id, type, manager);
+      if (dto.slug !== undefined && dto.slug !== app.slug) {
+        await this.updateAppMetadataV2(app, { slug: dto.slug }, actor, manager);
+      }
+      if (dto.folder_id) await this.folderAppsService.create(dto.folder_id, app.id, undefined, workspace.id, manager);
+      return { appId: app.id, actorId: actor.id };
+    });
+    this.captureInitialHistory(appId, actorId);
+    return this.getAppV2(await this.appRepository.findByIdentifier(appId, workspace.id, type));
+  }
+
+  async updateAppV2(
+    workspace: Organization,
+    app: App,
+    dto: UpdateAppV2Dto,
+    requestUser?: User
+  ): Promise<AppV2ResponseDto> {
+    const currentFolderId = await this.appRepository.findFolderId(app.id, workspace.id);
+    const metadata: { name?: string; slug?: string } = {};
+    if (dto.name !== undefined && dto.name !== app.name) metadata.name = dto.name;
+    if (dto.slug !== undefined && dto.slug !== app.slug) metadata.slug = dto.slug;
+    const movesFolder = dto.folder_id !== undefined && dto.folder_id !== currentFolderId;
+    if (!Object.keys(metadata).length && !movesFolder) return toAppV2Response(appV2Row(app, currentFolderId));
+
+    await dbTransactionWrap(async (manager: EntityManager) => {
+      const actor = await actingUser(requestUser, workspace.id, this.groupPermissionsRepository, manager);
+      if (movesFolder && dto.folder_id) await this.assertFolderV2(dto.folder_id, workspace.id, app.type, manager);
+      if (Object.keys(metadata).length) await this.updateAppMetadataV2(app, metadata, actor, manager);
+      if (movesFolder && dto.folder_id) {
+        await this.folderAppsService.create(dto.folder_id, app.id, undefined, workspace.id, manager);
+      } else if (movesFolder) {
+        await this.folderAppsService.remove(currentFolderId, app.id, undefined, workspace.id, manager);
+      }
+    });
+    return this.getAppV2(await this.appRepository.findByIdentifier(app.id, workspace.id, app.type as APP_TYPES));
+  }
+
+  async deleteAppV2(workspace: Organization, app: App, requestUser?: User): Promise<void> {
+    await dbTransactionWrap(async (manager: EntityManager) => {
+      const actor = await actingUser(requestUser, workspace.id, this.groupPermissionsRepository, manager);
+      // The dashboard deletes on the branch in the session, which is the default branch unless one is picked.
+      const branchId = await this.appRepository.findDefaultBranchId(workspace.id, manager);
+      await asV2AppConflict(() => this.delete(app, actor, branchId ?? undefined, manager));
+    });
+  }
+
+  private async updateAppMetadataV2(
+    app: App,
+    metadata: { name?: string; slug?: string },
+    actor: User,
+    manager: EntityManager
+  ): Promise<void> {
+    const branchId = await this.appRepository.findDefaultBranchId(app.organizationId, manager);
+    const appUpdateDto = plainToClass(AppUpdateDto, { ...metadata, branch_id: branchId ?? undefined });
+    await asV2AppConflict(() => this.update(app, appUpdateDto, actor, manager));
+  }
+
+  private async assertFolderV2(
+    folderId: string,
+    workspaceId: string,
+    type: string,
+    manager: EntityManager
+  ): Promise<void> {
+    const folder = await this.foldersUtilService.findOne(folderId, manager).catch((): null => null);
+    if (!folder || folder.organizationId !== workspaceId || folder.type !== type) {
+      throw new UnprocessableEntityException('folder_id does not name a folder of this type in the workspace');
+    }
   }
 }

@@ -1,7 +1,25 @@
 import { sanitizeInput } from '@helpers/utils.helper';
 import { IsString, IsOptional, IsNotEmpty, MaxLength, IsBoolean, IsUUID, IsEnum, IsIn, Matches } from 'class-validator';
 import { Exclude, Expose, Transform } from 'class-transformer';
+import { applyDecorators } from '@nestjs/common';
 import { APP_TYPES } from '../constants';
+
+export const AppNameField = () =>
+  applyDecorators(
+    IsString(),
+    Transform(({ value }) => (typeof value === 'string' ? value.trim() : value)),
+    IsNotEmpty({ message: 'App name should not be empty' }),
+    MaxLength(100, { message: 'Maximum length has been reached.' }),
+    // '/' and '\' are path separators when this app (or module) is serialized to
+    // git; disallow both in names. See server/ee/git-sync AGENTS.md.
+    Matches(/^[^/\\]*$/, { message: "Name should not contain '/' or '\\'" })
+  );
+
+export const AppSlugField = () =>
+  applyDecorators(
+    IsString(),
+    Transform(({ value }) => sanitizeInput(value))
+  );
 
 export enum AppBuilderMode {
   AI = 'ai',
@@ -55,19 +73,12 @@ export class AppUpdateDto {
   @IsOptional()
   workflow_enabled?: boolean;
 
-  @IsString()
   @IsOptional()
-  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
-  @IsNotEmpty({ message: 'App name should not be empty' })
-  @MaxLength(100, { message: 'Maximum length has been reached.' })
-  // '/' and '\' are path separators when this app (or module) is serialized to
-  // git; disallow both in names. See server/ee/git-sync AGENTS.md.
-  @Matches(/^[^/\\]*$/, { message: "Name should not contain '/' or '\\'" })
+  @AppNameField()
   name: string;
 
-  @IsString()
   @IsOptional()
-  @Transform(({ value }) => sanitizeInput(value))
+  @AppSlugField()
   slug: string;
 
   @IsString()

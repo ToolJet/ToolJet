@@ -348,7 +348,8 @@ export class FolderAppsUtilService implements IFolderAppsUtilService {
     appId: string,
     branchId?: string,
     matchNullAsDefaultBranch = false,
-    organizationId?: string
+    organizationId?: string,
+    manager?: EntityManager
   ): Promise<FolderApp> {
     return dbTransactionWrap(async (manager: EntityManager) => {
       if (organizationId) await this.assertAppsInOrganization(manager, [appId], organizationId);
@@ -368,7 +369,7 @@ export class FolderAppsUtilService implements IFolderAppsUtilService {
         branchId: branchId || null,
       });
       return await manager.save(FolderApp, newFolderApp);
-    });
+    }, manager);
   }
 
   protected addViewableFrontendFilter(

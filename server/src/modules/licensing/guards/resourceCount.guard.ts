@@ -22,8 +22,12 @@ export class ResourceCountGuard implements CanActivate {
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest();
 
-    // The dashboard sends `app: [...]`; a v2 import sends one `definition`.
-    const appType = request.body?.app?.[0]?.definition?.appV2?.type ?? request.body?.definition?.appV2?.type;
+    // The dashboard sends `app: [...]`; a v2 import sends one `definition`, wrapped in `appV2` or not, whose
+    // missing type imports as an app.
+    const v2Definition = request.body?.definition;
+    const appType =
+      request.body?.app?.[0]?.definition?.appV2?.type ??
+      (v2Definition ? ((v2Definition.appV2 ?? v2Definition).type ?? APP_TYPES.FRONT_END) : undefined);
 
     if (appType === APP_TYPES.WORKFLOW) {
       return this.checkWorkflowLimit(request);

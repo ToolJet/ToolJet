@@ -23,14 +23,15 @@ export class FeatureAbilityGuard extends AbilityGuard {
     const request = context.switchToHttp().getRequest();
     const appIds: string[] = (request.body?.app ?? []).map((app) => app?.id).filter(Boolean);
     const organizationId = request.user?.organizationId;
-    request.tj_export_app_types = {};
+    // A v2 export names its app in the path, resolved into tj_app.
+    request.tj_export_app_types = request.tj_app ? { [request.tj_app.id]: request.tj_app.type } : {};
 
     if (appIds.length && organizationId) {
       const apps = await this.dataSource.getRepository(App).find({
         where: { id: In(appIds), organizationId },
         select: ['id', 'type'],
       });
-      request.tj_export_app_types = Object.fromEntries(apps.map((app) => [app.id, app.type]));
+      Object.assign(request.tj_export_app_types, Object.fromEntries(apps.map((app) => [app.id, app.type])));
     }
 
     return super.canActivate(context);

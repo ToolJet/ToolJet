@@ -13,6 +13,11 @@ export enum FEATURE_KEY {
   APP_PUBLIC_UPDATE = 'app_public_update',
   GET_APP_AUTHENTICATION_CONFIG = 'get_app_authentication_config',
   GET_RESTRICTED_ACCESS_INFO = 'get_restricted_access_info',
+  CREATE_APP_V2 = 'CREATE_APP_V2',
+  LIST_APPS_V2 = 'LIST_APPS_V2',
+  GET_APP_V2 = 'GET_APP_V2',
+  UPDATE_APP_V2 = 'UPDATE_APP_V2',
+  DELETE_APP_V2 = 'DELETE_APP_V2',
 }
 
 export enum APP_TYPES {
@@ -20,6 +25,13 @@ export enum APP_TYPES {
   WORKFLOW = 'workflow',
   MODULE = 'module',
 }
+
+// The v2 path parameter that names a resource of each type.
+export const V2_APP_IDENTIFIER_PARAM: Record<APP_TYPES, string> = {
+  [APP_TYPES.FRONT_END]: 'appIdentifier',
+  [APP_TYPES.MODULE]: 'moduleIdentifier',
+  [APP_TYPES.WORKFLOW]: 'workflowIdentifier',
+};
 
 export const APPS_PAGE_SIZE = 9;
 

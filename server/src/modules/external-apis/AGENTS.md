@@ -11,7 +11,7 @@ authenticated by a static bearer token rather than a user session.
   management, curated app import/export. v2 (`*ControllerV2`) is a newer, cleaner-contract surface
   under `/api/v2/ext/...`. Here: only the two app-access reads (`GET /workspaces/:w/users/:u/apps`,
   `GET /workspaces/:w/apps/:a/users`, `controllers/app-access.controller.v2.ts`). Workspaces v2,
-  Users v2 and Workspace Users v2 live in their domain modules, see "Where v2 routes live". Mounted
+  Users v2, Workspace Users v2 and Apps v2 live in their domain modules, see "Where v2 routes live". Mounted
   side by side with v1.
 - **Identifier resolution** — `:userIdentifier` accepts an id, then falls back to email
   (`UserRepository.findByIdentifier`); `:workspaceIdentifier` accepts an id, then slug, then name
@@ -45,7 +45,7 @@ CE only defines v2 interfaces/DTOs/stub controllers — no route decorators, so 
 `ExternalApiSecurityGuard` + `InitFeature`. Gating is two-layered: `FeatureAbilityGuard`
 (license on the plan — CE 404s, starter 451s) then `ExternalApiSecurityGuard` (bearer token).
 
-**PAT-enabled v2 routes** (Workspaces, Users and Workspace Users) use class-level `ExternalApiAuthGuard`, which accepts a
+**PAT-enabled v2 routes** (Workspaces, Users, Workspace Users, Apps and app import/export) use class-level `ExternalApiAuthGuard`, which accepts a
 workspace PAT (`Bearer tj_pat_…`) or the shared secret (`Basic …`) and runs before the permission
 guard. Shared-secret callers get only the instance-licence check (`AbilityGuard`, `tj_auth === 'api_key'`);
 PAT callers go through the domain module's CASL rules. These routes write audit events (`audit-logs/AGENTS.md`).
@@ -73,15 +73,17 @@ reference: create in `setup-organization`, the rest in `organizations`.
   whose `organizationId` is the path workspace.
 - **Per-resource rules** (apps, modules, folders, groups, versions, data sources) read `tj_app` /
   `tj_resource_id`. Resolve the path identifier before the permission guard, as
-  `ExternalApiAuthGuard` does with `tj_workspace`, or non-admins are always denied.
+  `ExternalApiAuthGuard` does with `tj_workspace`, or non-admins are always denied. Apps, modules and
+  workflows use `ee/apps/guards/v2-app.guard.ts` at class level (between the workspace and permission
+  guards; a no-op on routes without an identifier), with the type from `@V2AppType(...)`.
 
 | v2 resource | Domain module | Dashboard keys it shares rules with |
 |---|---|---|
 | Workspaces | `ORGANIZATIONS` | `CREATE`, `UPDATE`, `GET`, `WORKSPACE_ARCHIVE`/`UNARCHIVE`, `SET_DEFAULT` |
 | Workspace Users, **built** | `ORGANIZATION_USER` (`workspace-users.controller.v2.ts`) | `USER_INVITE`, `USER_BULK_UPLOAD`, `USER_UPDATE`, `USER_ARCHIVE`/`UNARCHIVE`, `VIEW_ALL_USERS` |
 | Users (instance), **built** | `USER` (reads) + `ORGANIZATION_USER` (PATCH, archive, unarchive) | `GET_ALL_USERS`, `USER_ARCHIVE_ALL`/`USER_UNARCHIVE_ALL` |
-| Apps | `APP` | `CREATE`, `UPDATE`, `DELETE`, `GET_ONE`, `GET`; release → `RELEASE` |
-| App import / export | `IMPORT_EXPORT_RESOURCES` | `APP_RESOURCE_IMPORT`, `APP_RESOURCE_EXPORT` |
+| Apps, **built** | `APP` (`apps.controller.v2.ts`, `V2AppGuard`) | `CREATE`, `UPDATE`, `DELETE`, `GET_ONE`, `GET`; release → `RELEASE` |
+| App import / export, **built** | `IMPORT_EXPORT_RESOURCES` (`resources.controller.v2.ts`, hosts every app type) | `APP_RESOURCE_IMPORT`, `APP_RESOURCE_EXPORT` |
 | Modules | `MODULES` | `CREATE_MODULE`, `IMPORT_MODULE`, `UPDATE_MODULE`, `DELETE_MODULE`, `EXPORT_MODULE` |
 | Folders | `FOLDER` | `CREATE_FOLDER`, `UPDATE_FOLDER`, `DELETE_FOLDER` |
 | Groups | `GROUP_PERMISSIONS` | group CRUD and member features |
