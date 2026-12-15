@@ -11,11 +11,11 @@ The guide uses English and French. You can follow the same steps for any number 
 
 The finished orders dashboard shows English by default:
 
-<img className="screenshot-full img-l" src="/img/app-builder/events/multilingual-app/dashboard-en.png" alt="An orders dashboard in English with KPIs, a Table of recent orders and a Chart of orders by status." style={{ display: 'block', marginTop: '15px', marginBottom: '15px' }} />
+<img className="screenshot-full img-full" src="/img/app-builder/events/multilingual-app/dashboard-en-v2.png" alt="An orders dashboard in English with KPIs, a Table of recent orders and a Chart of orders by status." style={{ display: 'block', marginTop: '15px', marginBottom: '15px' }} />
 
 When the user selects **Français**, the labels, Table columns, status values and Chart labels change to French:
 
-<img className="screenshot-full img-l" src="/img/app-builder/events/multilingual-app/dashboard-fr.png" alt="The same orders dashboard with its labels, Table columns, status values and Chart labels in French." style={{ display: 'block', marginTop: '15px', marginBottom: '15px' }} />
+<img className="screenshot-full img-full" src="/img/app-builder/events/multilingual-app/dashboard-fr-v2.png" alt="The same orders dashboard with its labels, Table columns, status values and Chart labels in French." style={{ display: 'block', marginTop: '15px', marginBottom: '15px' }} />
 
 ## Steps
 
@@ -53,7 +53,7 @@ Each row of the table holds one language. The `strings` column maps each English
 
 Add one key for every text the app shows. Steps 6 to 8 list each key you need.
 
-<img className="screenshot-full img-full" src="/img/app-builder/events/multilingual-app/table.png" alt="The app_translations table in ToolJet Database with an en row and an fr row." style={{ display: 'block', marginTop: '15px', marginBottom: '15px' }} />
+<img className="screenshot-full img-full" src="/img/app-builder/events/multilingual-app/table-v2.png" alt="The app_translations table in ToolJet Database with an en row and an fr row." style={{ display: 'block', marginTop: '15px', marginBottom: '15px' }} />
 
 To change a translation later, edit the `strings` value in the table. You don't need to release the app again.
 
@@ -81,7 +81,7 @@ To change a translation later, edit the `strings` value in the table. You don't 
 4. Set the column to `language`, the operator to **equals** and the value to `{{components.langDropdown.value}}`.
 5. Set **Limit** to `1`.
 
-<img className="screenshot-full img-m" src="/img/app-builder/events/multilingual-app/query.png" alt="The get_translations query with the app_translations table, the List rows operation and a language equals filter." style={{ display: 'block', marginTop: '15px', marginBottom: '15px' }} />
+<img className="screenshot-full img-m" src="/img/app-builder/events/multilingual-app/query-v2.png" alt="The get_translations query with the app_translations table, the List rows operation and a language equals filter." style={{ display: 'block', marginTop: '15px', marginBottom: '15px' }} />
 
 6. Open the **Settings** tab and turn on **Run this query on application load**.
 
