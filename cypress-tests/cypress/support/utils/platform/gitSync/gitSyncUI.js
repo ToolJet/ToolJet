@@ -1,5 +1,6 @@
 import { gitSyncSelectors as GS } from "Selectors/platform/gitSyncSelectors";
 import { gitSyncText } from "Texts/platform/gitSync";
+import { openQueriesPanel } from "Support/utils/appBuilder/querymanager/queries";
 
 // The header git controls render only on /<ws>, /data-sources, /modules and /workflows, for admins and builders.
 
@@ -350,9 +351,11 @@ export const verifyModuleViewerVersion = (widgetName, version) => {
  * @tjType gitSyncUI.pinWorkflowVersion
  * @tjBlock gitSync
  * @tjUsage pinWorkflowQueryVersionViaUI("runWf", "v1")
- * @tjDom [data-cy="list-query-<query>"] → [data-cy="workflow-version-select"] → option "<version>"
+ * @tjDom [data-cy="left-sidebar-queries-button"] → [data-cy="list-query-<query>"] → [data-cy="workflow-version-select"] → option "<version>"
  */
 export const pinWorkflowQueryVersionViaUI = (queryName, version) => {
+  // The query list is in the left sidebar Queries panel.
+  openQueriesPanel();
   cy.get(`[data-cy="list-query-${queryName.toLowerCase()}"]`).should("be.visible").click();
   cy.get(GS.workflowVersionSelect).should("be.visible").children().first().click();
   cy.get(GS.workflowVersionSelect).contains(new RegExp(`^${version}$`)).click();
