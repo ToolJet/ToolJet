@@ -12,7 +12,7 @@ import { TooljetDbBulkUploadService } from '@modules/tooljet-db/services/tooljet
 import { User } from '@entities/user.entity';
 import { AppsRepository } from '@modules/apps/repository';
 import { AppBase } from '@entities/app_base.entity';
-import { Like } from 'typeorm';
+import { EntityManager, Like } from 'typeorm';
 import { ImportExportResourcesService } from '@modules/import-export-resources/service';
 import { PluginsService } from '@modules/plugins/service';
 import { LicenseTermsService } from '@modules/licensing/interfaces/IService';
@@ -42,6 +42,10 @@ export class TemplatesService {
     protected gitSyncConfigsUtilService: GitSyncConfigsUtilService
   ) {}
 
+  async isGitSyncEnabled(organizationId: string): Promise<boolean> {
+    return (await this.gitSyncConfigsUtilService.getDetails(organizationId)).isEnabled;
+  }
+
   async perform(
     currentUser: User,
     identifier: string,
@@ -69,23 +73,35 @@ export class TemplatesService {
     appName: string,
     dependentPlugins: Array<string>,
     shouldAutoImportPlugin: boolean,
-    identifier?: string
+    identifier?: string,
+    existingAppId?: string,
+    manager?: EntityManager
   ) {
+    // Adding a version to an app that exists is not creating an app, so the create guard does not apply to it
+    if (!existingAppId) {
+      await assertGitSyncCreateAllowedForOrg(
+        this.gitSyncConfigsUtilService,
+        currentUser.organizationId,
+        currentUser.branchId,
+        'template app'
+      );
+    }
     // user.branchId is resolved server-side (explicit branch_id param, else the default branch) and checked against
     // the workspace, so a request that arrives before the client knows its branch still lands on the default branch
     // and is rejected here rather than creating an app on it.
-    await assertGitSyncCreateAllowedForOrg(
-      this.gitSyncConfigsUtilService,
-      currentUser.organizationId,
-      currentUser.branchId,
-      'template app'
-    );
     let templateDefinition = definition;
     if (!(await this.licenseTermsService.getLicenseTerms(LICENSE_FIELD.CUSTOM_THEMES, currentUser.organizationId)))
       templateDefinition = this.withThemeColours(templateDefinition);
     if (dependentPlugins?.length)
       await this.pluginsService.autoInstallPluginsForTemplates(dependentPlugins, shouldAutoImportPlugin);
-    return this.importTemplate(currentUser, templateDefinition, appName, identifier, currentUser.branchId);
+    return this.importTemplate(
+      currentUser,
+      templateDefinition,
+      appName,
+      identifier,
+      currentUser.branchId,
+      existingAppId
+    );
   }
 
   // Free plans ignore app themes: write in their light colours (icons use placeholder text), keep the default theme
@@ -153,7 +169,9 @@ export class TemplatesService {
     templateDefinition: any,
     appName: string,
     identifier?: string,
-    branchId?: string
+    branchId?: string,
+    existingAppId?: string,
+    manager?: EntityManager
   ) {
     templateDefinition = this.withFreshTableIds(templateDefinition);
     const importDto = new ImportResourcesDto();
@@ -170,7 +188,9 @@ export class TemplatesService {
         importDto,
         false,
         false,
-        true
+        true,
+        manager,
+        existingAppId
       );
 
       const tableNameMapping: {
@@ -212,7 +232,7 @@ export class TemplatesService {
   }
 
   // Only known template ids reach the file system: the id becomes part of a file path
-  protected findManifest(identifier: string): TemplateManifest {
+  findManifest(identifier: string): TemplateManifest {
     const manifest = (TemplateAppManifests as TemplateManifest[]).find((m) => m.id === identifier);
     if (!manifest) throw new BadRequestException('App definition not found');
     return manifest;

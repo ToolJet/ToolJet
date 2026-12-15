@@ -1483,6 +1483,9 @@ export class AppImportExportService {
 
       const currentTooljetVersion = !cloning ? tooljetVersion : null;
       const existingAppId = appParamsObj.existingAppId;
+      // An existing app loads with its editing version attached, and the importer then writes into that version.
+      // `createNewVersion` makes it add one instead, so the app's current content is never overwritten.
+      const createNewVersion = appParamsObj.createNewVersion === true;
       const importedApp = await this.createImportedAppForUser(
         manager,
         schemaUnifiedAppParams,
@@ -1501,7 +1504,7 @@ export class AppImportExportService {
         isNormalizedAppDefinitionSchema,
         currentTooljetVersion,
         moduleResourceMappings,
-        undefined,
+        createNewVersion,
         branchId,
         cloning,
         isGitApp,
@@ -1937,6 +1940,10 @@ export class AppImportExportService {
     existingAppId?,
     branchId?: string
   ): Promise<App> {
+    if (existingAppId) {
+      // Import into a row that already exists: the caller has checked access, the import only adds a version
+      return manager.findOneOrFail(App, { where: { id: existingAppId, organizationId: user.organizationId } });
+    }
     return await catchDbException(async () => {
       // Name lives on app_versions.app_name for every type; apps.name stays NULL — so the
       // table-level APP_NAME_UNIQUE constraint doesn't catch cross-app collisions. Scoped to

@@ -1,8 +1,18 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { EntityManager, In } from 'typeorm';
+import { v4 as uuidv4 } from 'uuid';
 import { User } from '@entities/user.entity';
 import { App } from '@entities/app.entity';
-import { AppVersion } from '@entities/app_version.entity';
+import { AppVersion, AppVersionStatus } from '@entities/app_version.entity';
+import { DataQuery } from '@entities/data_query.entity';
+import { DataQueryFolder } from '@entities/data_query_folder.entity';
+import { DataQueryFolderMapping } from '@entities/data_query_folder_mapping.entity';
 import { CustomTemplate, CUSTOM_TEMPLATE_VISIBILITY } from '@entities/custom_template.entity';
 import { CustomTemplateDefinition } from '@entities/custom_template_definition.entity';
 import { dbTransactionWrap } from '@helpers/database.helper';
@@ -13,7 +23,23 @@ import { ImportExportResourcesService } from '@modules/import-export-resources/s
 import { InternalTableRepository } from '@modules/tooljet-db/repository';
 import { TemplatesService } from '@modules/templates/service';
 import { CreateAppFromCustomTemplateDto, CreateCustomTemplateDto, UpdateCustomTemplateDto } from './dto';
-import { buildMetadata, CustomTemplateBundle, findSecretWarnings, toHandle } from './template-metadata';
+import {
+  buildMetadata,
+  buildOutline,
+  CustomTemplateBundle,
+  findSecretWarnings,
+  TemplateOutline,
+  toHandle,
+} from './template-metadata';
+
+export type TemplateMentionSource = 'builtin' | 'workspace' | 'instance';
+export interface ResolvedTemplateMention {
+  id: string;
+  name: string;
+  source: TemplateMentionSource;
+  buildMode: 'visual' | 'code';
+  outline: TemplateOutline;
+}
 
 export interface CustomTemplateRow extends CustomTemplate {
   createdByName: string | null;
@@ -156,6 +182,141 @@ export class CustomTemplatesService {
       dto.dependentPlugins ?? [],
       !!dto.shouldAutoImportPlugin
     );
+  }
+
+  /**
+   * Resolves a template the AI chat mentions by id under the same visibility rules as the list. Returns a compact
+   * outline only; the bundle itself never leaves this module. Throws NotFound for anything the caller cannot see.
+   */
+  async resolveMention(user: User, id: string, source: TemplateMentionSource): Promise<ResolvedTemplateMention> {
+    if (source === 'builtin') {
+      const manifest = this.templatesService.findManifest(id);
+      const definition = this.templatesService.findTemplateDefinition(id);
+      // Built-in templates are all visual
+      return { id, name: manifest.name, source, buildMode: 'visual', outline: buildOutline(definition) };
+    }
+    const template = await this.getVisible(user, id);
+    const definition = await this.loadDefinition(user, id);
+    return {
+      id: template.id,
+      name: template.name,
+      // Report the row's own scope, not what the client claimed
+      source: template.visibility === CUSTOM_TEMPLATE_VISIBILITY.INSTANCE ? 'instance' : 'workspace',
+      buildMode: template.metadata?.buildMode === 'code' ? 'code' : 'visual',
+      outline: buildOutline(definition as CustomTemplateBundle),
+    };
+  }
+
+  /**
+   * How a template lands on an existing app. A git-synced app keeps one draft per branch, so there the template
+   * replaces the draft in place; everywhere else it becomes a new draft version beside the existing ones.
+   */
+  async getApplyMode(user: User): Promise<'new_version' | 'replace_draft'> {
+    return (await this.templatesService.isGitSyncEnabled(user.organizationId)) ? 'replace_draft' : 'new_version';
+  }
+
+  /**
+   * Applies the template to an existing app and returns the version that now holds it. Needs edit access and a
+   * template of the same build mode. When the mode is `replace_draft` the draft's content is lost, so the caller
+   * must pass `confirmReplace` after the user has agreed; nothing is changed otherwise.
+   */
+  async applyToApp(
+    user: User,
+    id: string,
+    source: TemplateMentionSource,
+    appId: string,
+    versionId: string,
+    confirmReplace = false
+  ): Promise<{ appId: string; versionId: string; mode: 'new_version' | 'replace_draft' }> {
+    const roles = await this.getRoles(user);
+    const app = await this.assertCanEditApp(user, roles, appId, versionId);
+    const mention = await this.resolveMention(user, id, source);
+    if (mention.buildMode !== (app.buildMode ?? 'visual')) {
+      throw new BadRequestException(
+        `A ${mention.buildMode} mode template cannot be applied to a ${app.buildMode ?? 'visual'} mode app`
+      );
+    }
+    const mode = await this.getApplyMode(user);
+    if (mode === 'replace_draft' && !confirmReplace) {
+      throw new ConflictException('Applying this template replaces the current draft; confirmation is required');
+    }
+
+    const definition =
+      source === 'builtin' ? this.templatesService.findTemplateDefinition(id) : await this.loadDefinition(user, id);
+
+    const createdVersionId = await dbTransactionWrap(async (manager: EntityManager) => {
+      const sourceVersion = await manager.findOneOrFail(AppVersion, { where: { id: versionId, appId } });
+      if (mode === 'replace_draft' && sourceVersion.status !== AppVersionStatus.DRAFT) {
+        throw new BadRequestException('Only a draft can be replaced by a template');
+      }
+      const { definition: forNewVersion, versionName } = this.asNewVersionOf(definition, mention.name, sourceVersion);
+      // The old draft goes first and in the same transaction, so a failed import leaves it exactly as it was
+      if (mode === 'replace_draft') await this.deleteVersion(manager, versionId);
+
+      await this.templatesService.performFromDefinition(
+        user,
+        forNewVersion,
+        mention.name,
+        [],
+        false,
+        source === 'builtin' ? id : undefined,
+        appId,
+        manager
+      );
+      const created = await manager.findOneOrFail(AppVersion, { where: { appId, name: versionName } });
+      if (mode === 'replace_draft') {
+        // The draft keeps its identity (name, git identity, branch, sync state); only its content is new
+        await manager.update(
+          AppVersion,
+          { id: created.id },
+          {
+            name: sourceVersion.name,
+            co_relation_id: sourceVersion.co_relation_id,
+            branchId: sourceVersion.branchId,
+            versionType: sourceVersion.versionType,
+            isSynced: sourceVersion.isSynced,
+            gitTreeSha: null,
+          }
+        );
+      }
+      return created.id;
+    });
+    return { appId, versionId: createdVersionId, mode };
+  }
+
+  // Query folders and their mappings do not cascade from the version, so they go first
+  private async deleteVersion(manager: EntityManager, versionId: string): Promise<void> {
+    const folders = await manager.find(DataQueryFolder, { where: { appVersionId: versionId } });
+    const queries = await manager.find(DataQuery, { select: ['id'], where: { appVersionId: versionId } });
+    const childIds = [...folders.map((f) => f.id), ...queries.map((q) => q.id)];
+    if (childIds.length) await manager.delete(DataQueryFolderMapping, { childId: In(childIds) });
+    if (folders.length) await manager.delete(DataQueryFolder, { appVersionId: versionId });
+    await manager.delete(AppVersion, { id: versionId });
+  }
+
+  /**
+   * Rewrites a bundle so importing it adds one draft version that fits the target app: a name nobody uses yet, the
+   * app's own name, slug and icon (every version of an app carries the same), and ids no other version shares.
+   */
+  private asNewVersionOf(definition: Record<string, any>, templateName: string, sourceVersion: AppVersion) {
+    const appEntries = definition.app ?? definition.appV2;
+    const appV2 = appEntries?.[0]?.definition?.appV2;
+    if (appV2?.appVersions?.length !== 1) throw new BadRequestException('Template has no single version to apply');
+
+    const versionName = `${templateName.slice(0, 80)} ${uuidv4().slice(0, 8)}`;
+    // Ids are rewritten everywhere they appear (pages, components and queries point at their version)
+    const oldVersionId = appV2.appVersions[0].id;
+    const rewritten = JSON.parse(JSON.stringify(definition).split(oldVersionId).join(uuidv4()));
+    const [version] = rewritten.app[0].definition.appV2.appVersions;
+    Object.assign(version, {
+      name: versionName,
+      status: 'DRAFT',
+      slug: sourceVersion.slug,
+      appName: sourceVersion.appName,
+      icon: sourceVersion.icon,
+      isPublic: sourceVersion.isPublic,
+    });
+    return { definition: rewritten, versionName };
   }
 
   async getDefaultAppName(user: User, id: string, branchId?: string): Promise<string> {
