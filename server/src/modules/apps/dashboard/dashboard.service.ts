@@ -58,9 +58,11 @@ export class DashboardService {
     type: APP_TYPES,
     branchId?: string
   ): Promise<{ scope: DashboardScope; permissions: UserPermissions }> {
-    await this.assertBranchInWorkspace(user, branchId);
-    const permissions = await this.permissions(user, type);
-    const git = await this.gitSyncConfigsUtilService.getDetails(user.organizationId);
+    const [, permissions, git] = await Promise.all([
+      this.assertBranchInWorkspace(user, branchId),
+      this.permissions(user, type),
+      this.gitSyncConfigsUtilService.getDetails(user.organizationId),
+    ]);
     const resolvedBranchId = branchId ?? git.options.defaultBranch.id;
     const visibleAppIds = await this.appsUtilService.findVisibleAppIds(
       user,

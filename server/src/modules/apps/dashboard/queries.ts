@@ -67,19 +67,18 @@ export function dashboardCtes(s: DashboardScope, p: SqlParams): string {
            meta.updated_at AS last_modified_at, editor.user_id AS modified_by_id,
            fa.folder_id, ua.last_viewed_at, ua.last_viewed_at AS activity_at
     FROM apps a
-    JOIN LATERAL (
-      SELECT av.is_public, av.app_name, av.slug, av.icon, av.icon_color, av.updated_at
+    JOIN (
+      SELECT DISTINCT ON (av.app_id) av.app_id, av.is_public, av.app_name, av.slug, av.icon, av.icon_color, av.updated_at
       FROM app_versions av
-      WHERE av.app_id = a.id AND av.branch_id = ${branch}
-      ORDER BY av.is_stub ASC, av.updated_at DESC
-      LIMIT 1
-    ) meta ON true
-    LEFT JOIN LATERAL (
-      SELECT ue.user_id FROM user_app_activity ue
-      WHERE ue.app_id = a.id AND ue.branch_id = ${branch} AND ue.last_edited_at IS NOT NULL
-      ORDER BY ue.last_edited_at DESC, ue.user_id
-      LIMIT 1
-    ) editor ON true
+      WHERE av.branch_id = ${branch}
+      ORDER BY av.app_id, av.is_stub ASC, av.updated_at DESC
+    ) meta ON meta.app_id = a.id
+    LEFT JOIN (
+      SELECT DISTINCT ON (ue.app_id) ue.app_id, ue.user_id
+      FROM user_app_activity ue
+      WHERE ue.branch_id = ${branch} AND ue.last_edited_at IS NOT NULL
+      ORDER BY ue.app_id, ue.last_edited_at DESC, ue.user_id
+    ) editor ON editor.app_id = a.id
     LEFT JOIN folder_apps fa ON fa.app_id = a.id AND fa.branch_id = ${branch}
     LEFT JOIN user_app_activity ua ON ua.user_id = ${user} AND ua.app_id = a.id AND ua.branch_id = ${branch}
     WHERE a.id = ANY(${p.add(s.visibleAppIds)}::uuid[])
