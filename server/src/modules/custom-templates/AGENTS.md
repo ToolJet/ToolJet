@@ -48,7 +48,8 @@ stay in `templates/` (see `../templates/AGENTS.md`); this module owns only the d
   state. The replace loses the draft's content, so it throws 409 unless `confirmReplace` is passed. The importer
   reaches the app through a server-side `existingAppId` plus `createNewVersion`: an existing app loads with its editing
   version attached (`apps.subscriber`), so without `createNewVersion` the importer overwrites that version. Uploaded
-  files can set neither key. Over HTTP: `GET apply-mode`, `POST apply` (`confirm_replace` required in replace mode).
+  files can set neither key. The new version is found by its `co_relation_id`, not its name (the importer renames the
+  version on feature branches). ToolJet Database tables an import already created are not rolled back with it. Over HTTP: `GET apply-mode`, `POST apply` (`confirm_replace` required in replace mode).
 - Tests: the harness rolls back every test, so each test must create its own rows.
 
 ## Related modules
