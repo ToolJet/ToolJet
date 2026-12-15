@@ -36,7 +36,6 @@ jest.mock('@/_services/authentication.service', () => ({
   authenticationService: { currentSessionValue: { admin: true } },
 }));
 jest.mock('@/_helpers/global-datasources', () => ({ canCreateDataSource: () => true }));
-jest.mock('@/_ui/WorkspaceBranchDropdown/SwitchBranchModal', () => ({ WorkspaceSwitchBranchModal: () => null }));
 jest.mock('@/modules/common/helpers/utils', () => ({ fetchEdition: () => 'ee' }));
 jest.mock('@/_helpers/utils', () => ({ checkIfToolJetCloud: () => false }));
 jest.mock('@/_helpers/gitSyncLicense', () => ({ isGitSyncLicenseInvalid: () => false }));

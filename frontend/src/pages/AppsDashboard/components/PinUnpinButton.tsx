@@ -5,8 +5,9 @@ import { cn } from '@/lib/utils';
 import { useIsPinning, usePinResources, useUnpinResource } from '@/_services/hooks/appsServiceHooks';
 import TooltipComp from '@/components/ui/Rocket/Tooltip';
 
+import { getItemNoun } from '../items';
 import type { ItemKindWithDetails } from '../types';
-import { TAppType } from '../helper';
+import { type TAppType } from '../helper';
 
 type PinUnpinButtonProps = ItemKindWithDetails & {
   className?: string;
@@ -25,7 +26,8 @@ export default function PinUnpinButton({
   const { mutate: unpinResource } = useUnpinResource();
   const isPinning = useIsPinning(itemDetails.id);
 
-  const tooltipContent = `${pinned ? 'Unpin' : 'Pin'} ${itemKind}`;
+  const itemNoun = getItemNoun(itemKind, appType);
+  const tooltipContent = `${pinned ? 'Unpin' : 'Pin'} ${itemNoun}`;
 
   const handleClick = () => {
     if (!itemDetails.actions.pin) return;
@@ -43,7 +45,7 @@ export default function PinUnpinButton({
           { 'hover:tw-bg-interactive-hover active:tw-bg-interactive-selected': pinned },
           className
         )}
-        aria-label={`${pinned ? 'Unpin' : 'Pin'} ${itemDetails.name} ${itemKind}`}
+        aria-label={`${pinned ? 'Unpin' : 'Pin'} ${itemDetails.name} ${itemNoun}`}
         disabled={!itemDetails.actions?.pin || isPinning}
         onClick={handleClick}
       >

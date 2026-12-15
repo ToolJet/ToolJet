@@ -62,10 +62,6 @@ function toCreatePayload(dataSource: CreatableSource) {
 // Minimal views of the untyped JS stores; only what this hook reads.
 interface BranchStoreState {
   isGitSyncConfigured: boolean;
-  isInitialized: boolean;
-  isMultiBranchingEnabled?: boolean;
-  orgGitConfig?: { is_branching_enabled?: boolean; isBranchingEnabled?: boolean } | null;
-  currentBranch?: { is_default?: boolean; isDefault?: boolean } | null;
 }
 
 interface UseDataSourceCreationOptions {
@@ -77,20 +73,10 @@ export function useDataSourceCreation({ onCreated }: UseDataSourceCreationOption
 
   const isGitSyncConfigured = useWorkspaceBranchesStore((state: BranchStoreState) => state.isGitSyncConfigured);
   const licenseFeatureAccess = useLicenseStore((state: { featureAccess: unknown }) => state.featureAccess);
-  // The license downgrade keeps `is_branching_enabled` true, so also require the multi-branch flag.
-  const isBranchLockedOnDefault = useWorkspaceBranchesStore((state: BranchStoreState) => {
-    if (!state.isInitialized || !state.orgGitConfig) return false;
-    const isBranchingEnabled =
-      (state.orgGitConfig?.is_branching_enabled || state.orgGitConfig?.isBranchingEnabled) &&
-      state.isMultiBranchingEnabled !== false;
-    const isDefault = state.currentBranch?.is_default || state.currentBranch?.isDefault;
-    return !!(isBranchingEnabled && isDefault);
-  });
 
   const hasCreatePermission = Boolean(canCreateDataSource());
   // An expired git-sync license makes the whole workspace read-only.
   const isGitLicenseLocked = isGitSyncConfigured && isGitSyncLicenseInvalid(licenseFeatureAccess);
-  const isWorkspaceBranchLocked = isBranchLockedOnDefault || isGitLicenseLocked;
 
   const createDataSource = useCallback(
     async (source: CatalogSource) => {
@@ -127,5 +113,5 @@ export function useDataSourceCreation({ onCreated }: UseDataSourceCreationOption
     [onCreated]
   );
 
-  return { createDataSource, isCreating, hasCreatePermission, isGitLicenseLocked, isWorkspaceBranchLocked };
+  return { createDataSource, isCreating, hasCreatePermission, isGitLicenseLocked };
 }

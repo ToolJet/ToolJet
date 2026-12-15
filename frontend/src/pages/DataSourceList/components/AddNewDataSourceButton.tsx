@@ -1,17 +1,24 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { appendBranchName } from '@/_helpers/active-branch';
 import { canCreateDataSource } from '@/_helpers/global-datasources';
 import { getWorkspaceId } from '@/_helpers/utils';
+import { useDataSourcesDashboardStore } from '@/_stores/dataSourcesDashboardStore';
 import { Button } from '@/components/ui/Button/Button';
+import { useIsWorkspaceBranchLocked } from '@/pages/AppsDashboard/hooks/useIsWorkspaceBranchLocked';
 
 import SelectDataSourceDialog from './SelectDataSourceDialog';
 
 export default function AddNewDataSourceButton() {
   const navigate = useNavigate();
 
-  const [isSelectDataSourceOpen, setIsSelectDataSourceOpen] = useState(false);
+  const isSelectDataSourceOpen = useDataSourcesDashboardStore((state) => state.isSelectDataSourceOpen);
+  const setSelectDataSourceOpen = useDataSourcesDashboardStore((state) => state.setSelectDataSourceOpen);
+  const requestDataSourceAction = useDataSourcesDashboardStore((state) => state.requestDataSourceAction);
+
+  // An expired git-sync license makes data sources read-only.
+  const { isGitSyncLicenseLocked } = useIsWorkspaceBranchLocked();
 
   const hasCreateAccess = Boolean(canCreateDataSource());
 
@@ -32,14 +39,15 @@ export default function AddNewDataSourceButton() {
         variant="secondary"
         leadingIcon="plus"
         data-cy="add-new-blank-app"
-        onClick={() => setIsSelectDataSourceOpen(true)}
+        disabled={isGitSyncLicenseLocked}
+        onClick={() => requestDataSourceAction({ type: 'create' })}
       >
         Add new data source
       </Button>
 
       <SelectDataSourceDialog
         open={isSelectDataSourceOpen}
-        onOpenChange={setIsSelectDataSourceOpen}
+        onOpenChange={setSelectDataSourceOpen}
         onCreated={handleDataSourceCreated}
       />
     </>
