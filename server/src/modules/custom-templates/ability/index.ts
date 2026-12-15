@@ -31,6 +31,9 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
           FEATURE_KEY.UPDATE_CUSTOM_TEMPLATE,
           FEATURE_KEY.DELETE_CUSTOM_TEMPLATE,
           FEATURE_KEY.LIST_CUSTOM_TEMPLATE_PLUGINS,
+          // Edit access to the target app is checked in the service
+          FEATURE_KEY.GET_TEMPLATE_APPLY_MODE,
+          FEATURE_KEY.APPLY_TEMPLATE_TO_APP,
         ],
         App
       );

@@ -14,7 +14,7 @@ stay in `templates/` (see `../templates/AGENTS.md`); this module owns only the d
 
 | File | Role |
 |---|---|
-| `controller.ts` | list, save, update, delete, `:id/apps` (create app), `:id/default-name`, `:id/plugins` |
+| `controller.ts` | list, save, update, delete, `:id/apps` (create app), `:id/default-name`, `:id/plugins`, `apply-mode`, `apply` (template onto an existing app, used by the AI chat `@` mention) |
 | `service.ts` | permissions, export, save/update in one transaction, definition loading, Cloud gate |
 | `template-metadata.ts` | pure: gallery metadata from a bundle, secret-looking-value warnings, handle slug |
 | `ability/` | coarse gate only (builders and up); per-template rules live in the service |
@@ -40,15 +40,13 @@ stay in `templates/` (see `../templates/AGENTS.md`); this module owns only the d
 - Export runs with `'file'` so a Code mode app's source travels with the template.
 - Create-app goes through `TemplatesService.performFromDefinition` (git-sync lock, theme, plugins, import). It seeds
   sample rows only for built-in templates (it needs an `identifier`).
-- `resolveMention` (AI chat) returns a compact outline (`buildOutline`: names and types only, no query options), under
-  the same visibility rules as the list. The bundle never leaves this module.
 - `applyToApp` puts the template on an existing app (needs edit access and the same build mode). `getApplyMode` says how:
   `new_version` adds a draft beside the existing versions; `replace_draft` (git sync on, one draft per branch) deletes
   the given draft and imports into its place in ONE transaction, keeping its name, git identity, branch and sync
   state. The replace loses the draft's content, so it throws 409 unless `confirmReplace` is passed. The importer
   reaches the app through a server-side `existingAppId` plus `createNewVersion`: an existing app loads with its editing
   version attached (`apps.subscriber`), so without `createNewVersion` the importer overwrites that version. Uploaded
-  files can set neither key.
+  files can set neither key. Over HTTP: `GET apply-mode`, `POST apply` (`confirm_replace` required in replace mode).
 - Tests: the harness rolls back every test, so each test must create its own rows.
 
 ## Related modules
