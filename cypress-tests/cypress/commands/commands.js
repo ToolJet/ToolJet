@@ -10,10 +10,6 @@ import { onboardingSelectors } from "Selectors/platform/onboarding";
 import { selectAppCardOption } from "Support/utils/common";
 import { commonText, createBackspaceText } from "Texts/common";
 import { importText } from "Texts/platform/exportImport";
-const API_ENDPOINT =
-  Cypress.env("environment") === "Community"
-    ? "/api/library_apps"
-    : "/api/library_apps";
 
 /**
  * @tjBlock  shared
@@ -173,11 +169,11 @@ Cypress.Commands.add("visitSlug", ({ actualUrl }) => {
  * @tjUsage  cy.backToApps()
  */
 Cypress.Commands.add("backToApps", () => {
+  cy.intercept({ method: "GET", pathname: "/api/apps" }).as("homeApps");
   cy.get(commonSelectors.editorPageLogo).click();
   cy.get(commonSelectors.backToAppOption).click();
-  cy.intercept("GET", API_ENDPOINT).as("library_apps");
   cy.get(commonSelectors.homePageLogo);
-  cy.wait("@library_apps");
+  cy.wait("@homeApps");
   cy.wait(2000);
 });
 

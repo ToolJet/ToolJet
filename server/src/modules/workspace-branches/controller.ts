@@ -10,6 +10,7 @@ import {
   UseGuards,
   UseInterceptors,
   ClassSerializerInterceptor,
+  HttpCode,
 } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { JwtAuthGuard } from '../session/guards/jwt-auth.guard';
@@ -163,5 +164,24 @@ export class WorkspaceBranchController implements IWorkspaceBranchController {
   @Get('pull-requests')
   async getPullRequests(@User() user) {
     return this.workspaceBranchService.getPullRequests(user.organizationId);
+  }
+
+  // The branch's pull request and the review of each app on it. Also records a merge that skipped approval, for
+  // workspaces without git webhooks.
+  @InitFeature(FEATURE_KEY.BRANCH_REVIEW_STATUS)
+  @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
+  @Get(':id/review-status')
+  async getBranchReviewStatus(@User() user, @Param('id') branchId: string) {
+    return this.workspaceBranchService.getBranchReviewStatus(user.organizationId, branchId);
+  }
+
+  // Posts ToolJet's approval status on the branch's pull request again, after an admin grants the access it lacked.
+  // The caller reads review-status afterwards.
+  @InitFeature(FEATURE_KEY.RETRY_REVIEW_STATUS)
+  @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
+  @Post(':id/review-status/retry')
+  @HttpCode(204)
+  async retryReviewStatus(@User() user, @Param('id') branchId: string): Promise<void> {
+    await this.workspaceBranchService.retryReviewStatus(user.organizationId, branchId);
   }
 }
