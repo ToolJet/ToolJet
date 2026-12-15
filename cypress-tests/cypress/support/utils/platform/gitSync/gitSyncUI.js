@@ -368,6 +368,8 @@ export const pinWorkflowQueryVersionViaUI = (queryName, version) => {
  * @tjUsage verifyWorkflowQueryVersion("runWf", "v1")
  */
 export const verifyWorkflowQueryVersion = (queryName, version) => {
+  // The query list is in the left sidebar Queries panel.
+  openQueriesPanel();
   cy.get(`[data-cy="list-query-${queryName.toLowerCase()}"]`).should("be.visible").click();
   cy.get(GS.workflowVersionSelect).children().first().should("contain.text", version);
 };
