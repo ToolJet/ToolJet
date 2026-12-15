@@ -42,6 +42,51 @@ import { DatasourceUserTokenData } from '@entities/data_source_user_token.entity
 import { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
 import { CustomDomainCacheService } from '@modules/custom-domains/cache.service';
 import { onBranch } from '@helpers/branch_scope.helper';
+import { Plugin } from '@entities/plugin.entity';
+
+type ManifestOptions = Record<string, { encrypted?: boolean } | undefined>;
+type PluginManifest = {
+  'tj:encrypted'?: string[];
+  options?: ManifestOptions;
+  source?: { options?: ManifestOptions };
+};
+type StoredOptions = Record<string, { encrypted?: boolean } | undefined>;
+
+// Manifests are stored base64-encoded; fall back to raw JSON.
+function parsePluginManifest(data: Uint8Array | Buffer | string): PluginManifest | null {
+  const text = typeof data === 'string' ? data : Buffer.from(data).toString('utf8');
+  for (const candidate of [() => decode(text), () => text]) {
+    try {
+      return JSON.parse(candidate());
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
+function manifestEncryptedKeys(manifest: PluginManifest | null): ReadonlySet<string> {
+  const keys = new Set(manifest?.['tj:encrypted'] ?? []);
+  for (const options of [manifest?.options, manifest?.source?.options]) {
+    for (const [key, meta] of Object.entries(options ?? {})) {
+      if (meta?.encrypted) keys.add(key);
+    }
+  }
+  return keys;
+}
+
+// Encrypted flag = request flag OR plugin manifest OR stored option's flag.
+export function withEncryptedFlags(
+  options: Array<object>,
+  manifestKeys: ReadonlySet<string>,
+  storedOptions?: StoredOptions
+): Array<object> {
+  return options.map((option) => {
+    const key = option['key'];
+    const encrypted = !!option['encrypted'] || manifestKeys.has(key) || !!storedOptions?.[key]?.encrypted;
+    return encrypted === !!option['encrypted'] ? option : { ...option, encrypted };
+  });
+}
 
 @Injectable()
 export class DataSourcesUtilService implements IDataSourcesUtilService {
@@ -145,6 +190,12 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
     }
 
     return await dbTransactionWrap(async (manager: EntityManager) => {
+      const options =
+        createArgumentsDto.options &&
+        withEncryptedFlags(
+          createArgumentsDto.options,
+          await this.pluginEncryptedKeys(createArgumentsDto.pluginId, manager)
+        );
       const finalName = await this.generateUniqueName(createArgumentsDto.name, user.organizationId, manager);
       const newDataSource = manager.create(DataSource, {
         name: finalName,
@@ -181,7 +232,7 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
           branchId,
           envToUpdate,
           allEnvs,
-          createArgumentsDto.options,
+          options,
           manager
         );
 
@@ -195,7 +246,7 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
 
         await this.appEnvironmentUtilService.updateOptions(
           await this.parseOptionsForCreate(
-            createArgumentsDto.options,
+            options,
             false,
             manager,
             user.organizationId,
@@ -212,7 +263,7 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
             envsToUpdate?.map(async (env) => {
               await this.appEnvironmentUtilService.updateOptions(
                 await this.parseOptionsForCreate(
-                  createArgumentsDto.options,
+                  options,
                   true,
                   manager,
                   user.organizationId,
@@ -916,6 +967,17 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
     return { valid: !!valid, errors: validate.errors || [] };
   }
 
+  private async pluginEncryptedKeys(pluginId: string | null | undefined, manager?: EntityManager) {
+    if (!pluginId) return new Set<string>();
+    const plugin = await dbTransactionWrap(
+      (entityManager: EntityManager) =>
+        entityManager.findOne(Plugin, { where: { id: pluginId }, relations: ['manifestFile'] }),
+      manager
+    );
+    const data = plugin?.manifestFile?.data;
+    return manifestEncryptedKeys(data ? parsePluginManifest(data) : null);
+  }
+
   async parseOptionsForUpdate(
     dataSource: DataSource,
     options: Array<object>,
@@ -938,7 +1000,12 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
     );
 
     const resolvedOptions = [];
-    for (const option of options) {
+    const flaggedOptions = withEncryptedFlags(
+      options,
+      await this.pluginEncryptedKeys(dataSource?.pluginId, manager),
+      dataSource?.options
+    );
+    for (const option of flaggedOptions) {
       if (TOKEN_KEYS.has(option['key'])) continue; // handled by upsertUserTokenData
 
       if (option['encrypted'] && !option['value'] && dataSource?.options?.[option['key']]?.credential_id) {

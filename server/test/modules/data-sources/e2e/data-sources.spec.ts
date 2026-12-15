@@ -12,8 +12,49 @@ import {
   createDataSource,
   login,
   updateEntity,
+  getDefaultDataSource,
 } from 'test-helper';
+import { encode } from 'js-base64';
 import { DataSource } from 'src/entities/data_source.entity';
+import { File } from 'src/entities/file.entity';
+import { Plugin } from 'src/entities/plugin.entity';
+import { CredentialsService } from '@modules/encryption/services/credentials.service';
+
+type StoredOption = { value?: unknown; encrypted?: boolean; credential_id?: string };
+
+async function storedOptions(dataSourceId: string, environmentId: string): Promise<Record<string, StoredOption>> {
+  const [row] = await getDefaultDataSource().query(
+    `SELECT dsvo.options FROM data_source_version_options dsvo
+       JOIN data_source_versions dsv ON dsv.id = dsvo.data_source_version_id
+      WHERE dsv.data_source_id = $1 AND dsvo.environment_id = $2`,
+    [dataSourceId, environmentId]
+  );
+  return row.options;
+}
+
+async function seedPlugin(manifest: object): Promise<Plugin> {
+  const manager = getDefaultDataSource().manager;
+  const file = (data: string) => manager.save(manager.create(File, { filename: 'file', data: Buffer.from(data) }));
+  const [index, operations, icon, manifestFile] = await Promise.all([
+    file(''),
+    file(encode('{}')),
+    file(''),
+    file(encode(JSON.stringify(manifest))),
+  ]);
+  return manager.save(
+    manager.create(Plugin, {
+      pluginId: 'manifest-test-plugin',
+      name: 'Manifest test plugin',
+      repo: '',
+      version: '1.0.0',
+      description: '',
+      indexFileId: index.id,
+      operationsFileId: operations.id,
+      iconFileId: icon.id,
+      manifestFileId: manifestFile.id,
+    })
+  );
+}
 
 /** @group platform */
 describe('DataSourcesController', () => {
@@ -179,6 +220,95 @@ describe('DataSourcesController', () => {
       // Cross-org access is rejected with a clean 404 (data source not found for
       // this org) — previously an uncaught EntityNotFoundError crashed with a 500.
       expect(response.statusCode).toBe(404);
+    });
+  });
+
+  describe('Encrypted flag of stored options', () => {
+    async function adminSession(email: string) {
+      const adminUserData = await createUser(nestApp, { email, groups: ['all_users', 'admin'] });
+      await ensureAppEnvironments(nestApp, adminUserData.organization.id);
+      const loggedUser = await login(nestApp, adminUserData.user.email);
+      const environments = await getAllEnvironments(nestApp, adminUserData.organization.id);
+      const defaultEnv = environments.find((e: any) => e.isDefault) || environments[0];
+      const send = (method: 'post' | 'put', url: string, body: object) =>
+        request(nestApp.getHttpServer())
+          [method](url)
+          .set('tj-workspace-id', adminUserData.user.defaultOrganizationId)
+          .set('Cookie', loggedUser.tokenCookie)
+          .send(body);
+      return { send, environmentId: defaultEnv.id };
+    }
+
+    it('should store an option the plugin manifest marks as encrypted with the manifest flag on create', async () => {
+      const { send, environmentId } = await adminSession('manifest-create@tooljet.io');
+      const plugin = await seedPlugin({ 'tj:encrypted': ['apiKey'] });
+
+      const response = await send('post', '/api/data-sources', {
+        name: 'manifest_plugin_source',
+        kind: 'manifest-test-plugin',
+        plugin_id: plugin.id,
+        environment_id: environmentId,
+        options: [
+          { key: 'apiKey', value: 'plugin-api-key', encrypted: false },
+          { key: 'region', value: 'eu', encrypted: false },
+        ],
+      });
+      expect(response.statusCode).toBe(201);
+
+      const options = await storedOptions(response.body.id, environmentId);
+      expect(options.apiKey).toEqual({ credential_id: expect.any(String), encrypted: true });
+      expect(options.region).toEqual({ value: 'eu', encrypted: false });
+      await expect(nestApp.get(CredentialsService).getValue(options.apiKey.credential_id)).resolves.toBe(
+        'plugin-api-key'
+      );
+    });
+
+    it('should store an option the plugin manifest marks as encrypted with the manifest flag on update', async () => {
+      const { send, environmentId } = await adminSession('manifest-update@tooljet.io');
+      const plugin = await seedPlugin({ 'tj:encrypted': ['apiKey'] });
+
+      const created = await send('post', '/api/data-sources', {
+        name: 'manifest_plugin_update_source',
+        kind: 'manifest-test-plugin',
+        plugin_id: plugin.id,
+        environment_id: environmentId,
+        options: [{ key: 'region', value: 'eu', encrypted: false }],
+      });
+      expect(created.statusCode).toBe(201);
+
+      const updated = await send('put', `/api/data-sources/${created.body.id}?environment_id=${environmentId}`, {
+        options: [{ key: 'apiKey', value: 'plugin-api-key', encrypted: false }],
+      });
+      expect(updated.statusCode).toBe(200);
+
+      const options = await storedOptions(created.body.id, environmentId);
+      expect(options.apiKey).toEqual({ credential_id: expect.any(String), encrypted: true });
+      await expect(nestApp.get(CredentialsService).getValue(options.apiKey.credential_id)).resolves.toBe(
+        'plugin-api-key'
+      );
+    });
+
+    it('should keep the stored encrypted flag when an update omits it', async () => {
+      const { send, environmentId } = await adminSession('stored-flag@tooljet.io');
+
+      const created = await send('post', '/api/data-sources', {
+        name: 'postgres_flag_source',
+        kind: 'postgresql',
+        environment_id: environmentId,
+        options: [{ key: 'password', value: 'first-password', encrypted: true }],
+      });
+      expect(created.statusCode).toBe(201);
+
+      const updated = await send('put', `/api/data-sources/${created.body.id}?environment_id=${environmentId}`, {
+        options: [{ key: 'password', value: 'second-password', encrypted: false }],
+      });
+      expect(updated.statusCode).toBe(200);
+
+      const options = await storedOptions(created.body.id, environmentId);
+      expect(options.password).toEqual({ credential_id: expect.any(String), encrypted: true });
+      await expect(nestApp.get(CredentialsService).getValue(options.password.credential_id)).resolves.toBe(
+        'second-password'
+      );
     });
   });
 
