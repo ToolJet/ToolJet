@@ -23,6 +23,9 @@ import { JwtAuthGuard } from '@modules/session/guards/jwt-auth.guard';
 import { FeatureAbilityGuard } from './ability/guard';
 import { FEATURE_KEY } from './constants';
 import {
+  ApplyTemplateToAppDto,
+  ApplyTemplateToAppResponseDto,
+  TemplateApplyModeResponseDto,
   CreateAppFromCustomTemplateDto,
   CreateCustomTemplateDto,
   CustomTemplateDefaultNameQueryDto,
@@ -94,6 +97,33 @@ export class CustomTemplatesController {
   @HttpCode(204)
   async delete(@User() user, @Param('id', ParseUUIDPipe) id: string): Promise<void> {
     await this.customTemplatesService.delete(user, id);
+  }
+
+  @InitFeature(FEATURE_KEY.GET_TEMPLATE_APPLY_MODE)
+  @Get('apply-mode')
+  async getApplyMode(@User() user): Promise<TemplateApplyModeResponseDto> {
+    return plainToInstance(TemplateApplyModeResponseDto, {
+      mode: await this.customTemplatesService.getApplyMode(user),
+    });
+  }
+
+  @InitFeature(FEATURE_KEY.APPLY_TEMPLATE_TO_APP)
+  @Post('apply')
+  @HttpCode(200)
+  async applyToApp(@User() user, @Body() dto: ApplyTemplateToAppDto): Promise<ApplyTemplateToAppResponseDto> {
+    const result = await this.customTemplatesService.applyToApp(
+      user,
+      dto.template_id,
+      dto.source,
+      dto.app_id,
+      dto.version_id,
+      dto.confirm_replace === true
+    );
+    return plainToInstance(ApplyTemplateToAppResponseDto, {
+      app_id: result.appId,
+      version_id: result.versionId,
+      mode: result.mode,
+    });
   }
 
   @InitFeature(FEATURE_KEY.CREATE_APP_FROM_CUSTOM_TEMPLATE)

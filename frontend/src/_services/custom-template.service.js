@@ -10,6 +10,8 @@ export const customTemplateService = {
   deploy,
   defaultAppName,
   findDependentPlugins,
+  applyMode,
+  apply,
 };
 
 const url = (path = '') => `${config.apiUrl}/custom_templates${path}`;
@@ -55,4 +57,18 @@ function defaultAppName(id, branchId = null) {
 
 function findDependentPlugins(id) {
   return fetch(url(`/${encodeURIComponent(id)}/plugins`), request('GET')).then(handleResponse);
+}
+
+/** How a template lands on an existing app: { mode: 'new_version' | 'replace_draft' } */
+function applyMode() {
+  return fetch(url('/apply-mode'), request('GET')).then(handleResponse);
+}
+
+/**
+ * Applies a custom or built-in template to an existing app.
+ * body: { template_id, source: 'builtin' | 'workspace' | 'instance', app_id, version_id, confirm_replace? }
+ * Resolves with { app_id, version_id, mode }.
+ */
+function apply(body) {
+  return fetch(url('/apply'), request('POST', body)).then(handleResponse);
 }

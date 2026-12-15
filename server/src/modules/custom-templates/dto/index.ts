@@ -1,5 +1,5 @@
 import { Exclude, Expose } from 'class-transformer';
-import { IsArray, IsBoolean, IsEnum, IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
+import { IsArray, IsBoolean, IsEnum, IsIn, IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
 import { CUSTOM_TEMPLATE_VISIBILITY } from '@entities/custom_template.entity';
 import { MAX_CUSTOM_TEMPLATE_NAME_LENGTH } from '../constants';
 
@@ -119,4 +119,39 @@ export class CustomTemplateDefaultNameResponseDto {
 export class CustomTemplatePluginsResponseDto {
   @Expose() plugins_to_be_installed: unknown;
   @Expose() plugins_detail_by_id: unknown;
+}
+
+export const TEMPLATE_SOURCES = ['builtin', 'workspace', 'instance'] as const;
+
+export class ApplyTemplateToAppDto {
+  // A built-in template is identified by its folder name, a custom one by its uuid
+  @IsString()
+  @MinLength(1)
+  template_id: string;
+
+  @IsIn(TEMPLATE_SOURCES)
+  source: (typeof TEMPLATE_SOURCES)[number];
+
+  @IsUUID()
+  app_id: string;
+
+  @IsUUID()
+  version_id: string;
+
+  /** Required when the template replaces the current draft (git sync on); nothing changes without it */
+  @IsOptional()
+  @IsBoolean()
+  confirm_replace?: boolean;
+}
+
+@Exclude()
+export class TemplateApplyModeResponseDto {
+  @Expose() mode: 'new_version' | 'replace_draft';
+}
+
+@Exclude()
+export class ApplyTemplateToAppResponseDto {
+  @Expose() app_id: string;
+  @Expose() version_id: string;
+  @Expose() mode: 'new_version' | 'replace_draft';
 }

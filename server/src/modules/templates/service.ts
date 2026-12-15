@@ -94,14 +94,9 @@ export class TemplatesService {
       templateDefinition = this.withThemeColours(templateDefinition);
     if (dependentPlugins?.length)
       await this.pluginsService.autoInstallPluginsForTemplates(dependentPlugins, shouldAutoImportPlugin);
-    return this.importTemplate(
-      currentUser,
-      templateDefinition,
-      appName,
-      identifier,
-      currentUser.branchId,
-      existingAppId
-    );
+    // The extra arguments only exist when adding a version to an app that exists
+    const target: [string?, EntityManager?] = existingAppId ? [existingAppId, manager] : [];
+    return this.importTemplate(currentUser, templateDefinition, appName, identifier, currentUser.branchId, ...target);
   }
 
   // Free plans ignore app themes: write in their light colours (icons use placeholder text), keep the default theme

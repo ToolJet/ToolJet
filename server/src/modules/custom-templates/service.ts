@@ -23,22 +23,13 @@ import { ImportExportResourcesService } from '@modules/import-export-resources/s
 import { InternalTableRepository } from '@modules/tooljet-db/repository';
 import { TemplatesService } from '@modules/templates/service';
 import { CreateAppFromCustomTemplateDto, CreateCustomTemplateDto, UpdateCustomTemplateDto } from './dto';
-import {
-  buildMetadata,
-  buildOutline,
-  CustomTemplateBundle,
-  findSecretWarnings,
-  TemplateOutline,
-  toHandle,
-} from './template-metadata';
+import { buildMetadata, CustomTemplateBundle, findSecretWarnings, toHandle } from './template-metadata';
 
 export type TemplateMentionSource = 'builtin' | 'workspace' | 'instance';
-export interface ResolvedTemplateMention {
+interface ResolvedTemplate {
   id: string;
   name: string;
-  source: TemplateMentionSource;
   buildMode: 'visual' | 'code';
-  outline: TemplateOutline;
 }
 
 export interface CustomTemplateRow extends CustomTemplate {
@@ -184,26 +175,17 @@ export class CustomTemplatesService {
     );
   }
 
-  /**
-   * Resolves a template the AI chat mentions by id under the same visibility rules as the list. Returns a compact
-   * outline only; the bundle itself never leaves this module. Throws NotFound for anything the caller cannot see.
-   */
-  async resolveMention(user: User, id: string, source: TemplateMentionSource): Promise<ResolvedTemplateMention> {
+  /** Name, real scope and build mode of a template the caller may use. NotFound for anything they cannot see. */
+  private async resolveTemplate(user: User, id: string, source: TemplateMentionSource): Promise<ResolvedTemplate> {
     if (source === 'builtin') {
-      const manifest = this.templatesService.findManifest(id);
-      const definition = this.templatesService.findTemplateDefinition(id);
-      // Built-in templates are all visual
-      return { id, name: manifest.name, source, buildMode: 'visual', outline: buildOutline(definition) };
+      // Built-in templates are all visual; findManifest also refuses an id that is not a known template
+      return { id, name: this.templatesService.findManifest(id).name, buildMode: 'visual' };
     }
     const template = await this.getVisible(user, id);
-    const definition = await this.loadDefinition(user, id);
     return {
       id: template.id,
       name: template.name,
-      // Report the row's own scope, not what the client claimed
-      source: template.visibility === CUSTOM_TEMPLATE_VISIBILITY.INSTANCE ? 'instance' : 'workspace',
       buildMode: template.metadata?.buildMode === 'code' ? 'code' : 'visual',
-      outline: buildOutline(definition as CustomTemplateBundle),
     };
   }
 
@@ -230,7 +212,7 @@ export class CustomTemplatesService {
   ): Promise<{ appId: string; versionId: string; mode: 'new_version' | 'replace_draft' }> {
     const roles = await this.getRoles(user);
     const app = await this.assertCanEditApp(user, roles, appId, versionId);
-    const mention = await this.resolveMention(user, id, source);
+    const mention = await this.resolveTemplate(user, id, source);
     if (mention.buildMode !== (app.buildMode ?? 'visual')) {
       throw new BadRequestException(
         `A ${mention.buildMode} mode template cannot be applied to a ${app.buildMode ?? 'visual'} mode app`
