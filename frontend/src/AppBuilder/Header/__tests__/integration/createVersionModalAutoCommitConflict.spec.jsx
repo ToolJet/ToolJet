@@ -74,7 +74,8 @@ async function autoCommitWith(pushRoute) {
     useStore.setState({
       appId: APP_ID,
       environments: [DEV_ENV],
-      selectedVersion: { id: VERSION_ID },
+      // The form fills once per opening, from the selected version's row.
+      selectedVersion: { id: VERSION_ID, name: 'draft-1', status: 'DRAFT' },
       isEditorReadOnly: false,
     })
   );

@@ -37,6 +37,8 @@ describe('JwtStrategy — branch resolution', () => {
             validateUserSession: jest.fn(),
             findOrganization: jest.fn(),
             getActiveOrDefaultBranchId: jest.fn(),
+            // main: an explicit branch must belong to the workspace
+            isForeignBranch: jest.fn().mockResolvedValue(false),
           },
         },
         { provide: UserRepository, useValue: { findByEmail: jest.fn() } },

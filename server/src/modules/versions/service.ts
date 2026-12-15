@@ -21,7 +21,6 @@ import { assertVariableDefinitionMap } from '@helpers/variable-definition-map.he
 import { WorkflowSchedule } from '@entities/workflow_schedule.entity';
 import { VersionsCreateService } from './services/create.service';
 import { serializeDataQueries } from '@modules/data-queries/serialization.helper';
-import { APP_TYPES } from '@modules/apps/constants';
 import { PageService } from '@modules/apps/services/page.service';
 import { EventsService } from '@modules/apps/services/event.service';
 import { AppsUtilService } from '@modules/apps/util.service';
@@ -445,7 +444,8 @@ export class VersionService implements IVersionService {
     };
 
     const response = await prepareResponse(app, app.appVersions?.[0]?.id);
-    if (options?.persistActive !== false) this.persistActiveVersion(user, app, response.editing_version);
+    if (options?.persistActive !== false)
+      this.persistActiveVersion(user, app, response.editing_version as { id?: string; versionType?: string });
     const modules = await this.appUtilService.fetchModules(app, false, app.appVersions?.[0]?.id);
 
     response['modules'] = await Promise.all(
