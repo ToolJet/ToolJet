@@ -4,6 +4,11 @@ import * as utilsHelper from '@helpers/utils.helper';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { dbTransactionWrap } from '@helpers/database.helper';
+import { CustomTemplatesService } from '@modules/custom-templates/service';
+import { TemplatesService } from '@modules/templates/service';
+import { User } from '@entities/user.entity';
+import { AppVersion } from '@entities/app_version.entity';
+import { App } from '@entities/app.entity';
 import {
   buildTestSession,
   closeTestApp,
@@ -18,9 +23,9 @@ import {
 /** @group platform */
 describe('CustomTemplatesController', () => {
   let app: INestApplication;
-  let admin: { orgId: string; cookie: string[]; appId: string; versionId: string };
-  let otherOrg: { orgId: string; cookie: string[]; appId: string; versionId: string };
-  let superAdmin: { orgId: string; cookie: string[]; appId: string; versionId: string };
+  let admin: { orgId: string; cookie: string[]; appId: string; versionId: string; user: User };
+  let otherOrg: { orgId: string; cookie: string[]; appId: string; versionId: string; user: User };
+  let superAdmin: { orgId: string; cookie: string[]; appId: string; versionId: string; user: User };
 
   const as = (who: { orgId: string; cookie: string[] }, req: request.Test) =>
     req.set('tj-workspace-id', who.orgId).set('Cookie', who.cookie);
@@ -31,7 +36,7 @@ describe('CustomTemplatesController', () => {
     const appEntity = await createApplication(app, { name: `${email} app`, user });
     const version = await createApplicationVersion(app, appEntity);
     const { tokenCookie } = await buildTestSession(user, organization.id);
-    return { orgId: organization.id, cookie: tokenCookie, appId: appEntity.id, versionId: version.id };
+    return { orgId: organization.id, cookie: tokenCookie, appId: appEntity.id, versionId: version.id, user };
   };
 
   const body = (who: { appId: string; versionId: string }, extra: Record<string, unknown> = {}) => ({
@@ -435,6 +440,168 @@ describe('CustomTemplatesController', () => {
       const res = await as({ orgId: workspace.id, cookie }, http().get('/api/custom_templates'));
 
       expect(res.statusCode).toBe(403);
+    });
+  });
+
+  describe('resolving a mention for the AI chat', () => {
+    const asUser = (who: { orgId: string }) => ({ organizationId: who.orgId }) as User;
+    const save = async (who: typeof admin, extra: Record<string, unknown> = {}) =>
+      (await as(who, http().post('/api/custom_templates')).send(body(who, extra))).body.id as string;
+
+    it('should return a visual outline of a workspace template', async () => {
+      const id = await save(admin, { name: 'Mention Me' });
+
+      const resolved = await app.get(CustomTemplatesService).resolveMention(asUser(admin), id, 'workspace');
+
+      expect(resolved).toMatchObject({ id, name: 'Mention Me', source: 'workspace', buildMode: 'visual' });
+      expect(resolved.outline.pages.length).toBeGreaterThan(0);
+    });
+
+    it('should report the stored scope even when the client claims another one', async () => {
+      const id = await save(admin);
+
+      const resolved = await app.get(CustomTemplatesService).resolveMention(asUser(admin), id, 'instance');
+
+      expect(resolved.source).toBe('workspace');
+    });
+
+    it('should not resolve a template of another workspace', async () => {
+      const id = await save(admin);
+
+      await expect(
+        app.get(CustomTemplatesService).resolveMention(asUser(otherOrg), id, 'workspace')
+      ).rejects.toMatchObject({ status: 404 });
+    });
+
+    it('should resolve a built-in template as visual and reject an unknown id', async () => {
+      const service = app.get(CustomTemplatesService);
+      const manifest = (await import('src/../templates')).TemplateAppManifests[0];
+
+      await expect(service.resolveMention(asUser(admin), manifest.id, 'builtin')).resolves.toMatchObject({
+        source: 'builtin',
+        buildMode: 'visual',
+      });
+      await expect(service.resolveMention(asUser(admin), '../etc/passwd', 'builtin')).rejects.toMatchObject({
+        status: 400,
+      });
+    });
+  });
+
+  describe('applying a template to an existing app', () => {
+    const versionsOf = (appId: string) =>
+      dbTransactionWrap((manager) => manager.find(AppVersion, { where: { appId }, order: { createdAt: 'ASC' } }));
+    const saveTemplate = async (who: typeof admin) =>
+      (await as(who, http().post('/api/custom_templates')).send(body(who, { name: 'Apply Me' }))).body.id as string;
+
+    it('should add a new draft version and leave the existing ones untouched', async () => {
+      const id = await saveTemplate(admin);
+      const before = await versionsOf(admin.appId);
+
+      const result = await app
+        .get(CustomTemplatesService)
+        .applyToApp(admin.user, id, 'workspace', admin.appId, admin.versionId);
+
+      const after = await versionsOf(admin.appId);
+      expect(after).toHaveLength(before.length + 1);
+      expect(after.map((v) => [v.id, v.name])).toEqual(expect.arrayContaining(before.map((v) => [v.id, v.name])));
+      const added = after.find((v) => v.id === result.versionId);
+      expect(added).toMatchObject({
+        appId: admin.appId,
+        status: 'DRAFT',
+        appName: before[0].appName,
+        slug: before[0].slug,
+      });
+    });
+
+    it('should allow applying the same template twice', async () => {
+      const id = await saveTemplate(admin);
+      const service = app.get(CustomTemplatesService);
+      const user = admin.user;
+
+      const first = await service.applyToApp(user, id, 'workspace', admin.appId, admin.versionId);
+      const second = await service.applyToApp(user, id, 'workspace', admin.appId, admin.versionId);
+
+      expect(first.versionId).not.toBe(second.versionId);
+    });
+
+    it('should refuse a visual template on a Code mode app', async () => {
+      const codeApp = await seedUser('ct-code-app@tooljet.io');
+      const id = await saveTemplate(codeApp);
+      await dbTransactionWrap((manager) => manager.update(App, { id: codeApp.appId }, { buildMode: 'code' }));
+      const before = await versionsOf(codeApp.appId);
+
+      await expect(
+        app.get(CustomTemplatesService).applyToApp(codeApp.user, id, 'workspace', codeApp.appId, codeApp.versionId)
+      ).rejects.toMatchObject({ status: 400 });
+      expect(await versionsOf(codeApp.appId)).toHaveLength(before.length);
+    });
+
+    describe('on a git-synced workspace', () => {
+      const setUp = async (email: string) => {
+        const who = await seedUser(email);
+        await dbTransactionWrap((manager) => manager.update(AppVersion, { id: who.versionId }, { status: 'DRAFT' }));
+        const id = await saveTemplate(who);
+        jest.spyOn(app.get(TemplatesService), 'isGitSyncEnabled').mockResolvedValue(true);
+        return { who, id };
+      };
+      afterEach(() => jest.restoreAllMocks());
+
+      it('should report that the draft is replaced', async () => {
+        const { who } = await setUp('ct-git-mode@tooljet.io');
+
+        await expect(app.get(CustomTemplatesService).getApplyMode(who.user)).resolves.toBe('replace_draft');
+      });
+
+      it('should change nothing until the replacement is confirmed', async () => {
+        const { who, id } = await setUp('ct-git-unconfirmed@tooljet.io');
+        const before = await versionsOf(who.appId);
+
+        await expect(
+          app.get(CustomTemplatesService).applyToApp(who.user, id, 'workspace', who.appId, who.versionId)
+        ).rejects.toMatchObject({ status: 409 });
+        expect((await versionsOf(who.appId)).map((v) => v.id)).toEqual(before.map((v) => v.id));
+      });
+
+      it('should replace the draft in place and keep its identity', async () => {
+        const { who, id } = await setUp('ct-git-replace@tooljet.io');
+        const [old] = await versionsOf(who.appId);
+
+        const result = await app
+          .get(CustomTemplatesService)
+          .applyToApp(who.user, id, 'workspace', who.appId, who.versionId, true);
+
+        const after = await versionsOf(who.appId);
+        expect(result).toMatchObject({ appId: who.appId, mode: 'replace_draft' });
+        expect(after).toHaveLength(1);
+        expect(after[0]).toMatchObject({
+          id: result.versionId,
+          name: old.name,
+          co_relation_id: old.co_relation_id,
+          branchId: old.branchId,
+          status: 'DRAFT',
+        });
+        expect(after[0].id).not.toBe(old.id);
+      });
+
+      it('should refuse to replace a version that is not a draft', async () => {
+        const { who, id } = await setUp('ct-git-published@tooljet.io');
+        await dbTransactionWrap((manager) =>
+          manager.update(AppVersion, { id: who.versionId }, { status: 'PUBLISHED' })
+        );
+
+        await expect(
+          app.get(CustomTemplatesService).applyToApp(who.user, id, 'workspace', who.appId, who.versionId, true)
+        ).rejects.toMatchObject({ status: 400 });
+        expect(await versionsOf(who.appId)).toHaveLength(1);
+      });
+    });
+
+    it('should not apply a template to an app of another workspace', async () => {
+      const id = await saveTemplate(admin);
+
+      await expect(
+        app.get(CustomTemplatesService).applyToApp(admin.user, id, 'workspace', otherOrg.appId, otherOrg.versionId)
+      ).rejects.toMatchObject({ status: 404 });
     });
   });
 });
