@@ -1,6 +1,7 @@
 import { DynamicModule } from '@nestjs/common';
 import { SessionModule } from '@modules/session/module';
 import { SubModule } from '@modules/app/sub-module';
+import { UserRepository } from '@modules/users/repositories/repository';
 
 export class EventsModule extends SubModule {
   static async register(configs?: { IS_GET_CONTEXT: boolean }): Promise<DynamicModule> {
@@ -20,7 +21,8 @@ export class EventsModule extends SubModule {
         'notifications.gateway',
       ]);
 
-      providers.unshift(YjsGateway);
+      // YjsGateway authorizes a room join against the app's workspace membership.
+      providers.unshift(YjsGateway, UserRepository);
       providers.unshift(NotificationsGateway);
       if (process.env.COMMENT_FEATURE_ENABLE !== 'false') {
         providers.unshift(EventsGateway);

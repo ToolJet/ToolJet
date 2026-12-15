@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import Spinner from '@/_ui/Spinner';
 import { useBatchedUpdateEffectArray } from '@/_hooks/useBatchedUpdateEffectArray';
 import * as strictMode from '@ee/modules/CodeMode/AppBuilder/Widgets/LibraryComponent/isolation/strictMode';
+import { safeFrameSrc } from '@/AppBuilder/_helpers/safeUrl';
 
 export const IFrame = function IFrame({
   width,
@@ -129,8 +130,8 @@ export const IFrame = function IFrame({
           height={height}
           src={
             strictMode.strictFrameUrl
-              ? strictMode.strictFrameUrl(exposedVariablesTemporaryState.url)
-              : exposedVariablesTemporaryState.url
+              ? strictMode.strictFrameUrl(safeFrameSrc(exposedVariablesTemporaryState.url))
+              : safeFrameSrc(exposedVariablesTemporaryState.url)
           }
           title="IFrame Widget"
           frameBorder="0"

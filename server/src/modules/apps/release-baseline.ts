@@ -1,5 +1,12 @@
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import { EntityManager } from 'typeorm';
+import { AppVersion } from '@entities/app_version.entity';
+
+/** The version being released must be a version of the app being released. Call before any write. */
+export async function assertVersionOfApp(manager: EntityManager, appId: string, versionId: string): Promise<void> {
+  const version = await manager.findOne(AppVersion, { where: { id: versionId, appId }, select: ['id'] });
+  if (!version) throw new NotFoundException('App version not found');
+}
 
 /**
  * A Release dialog says which version the release replaces. Left open while someone else released a newer version,

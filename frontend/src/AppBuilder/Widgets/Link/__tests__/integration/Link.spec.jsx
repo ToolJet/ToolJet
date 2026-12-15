@@ -147,17 +147,31 @@ describe('Link widget', () => {
     await waitFor(() => expect(widget.variables().clicked).toBe(1));
   });
 
-  test('[Link-URL-002] Authored href schemes reach the DOM unchanged', async () => {
-    // Break this catches: a silent sanitiser (or React filter) stripping hostile schemes so
-    // the D-03 pass-through policy flips without a product decision.
-    const jsUrl = 'javascript:alert(1)';
-    const dataUrl = 'data:text/html,x';
-    const { container } = widget.render({ properties: { linkTarget: binding(jsUrl) } });
+  test('[Link-URL-002] Active-content href schemes never reach the DOM; other schemes do', async () => {
+    // Break this catches: an active-content scheme reaching the anchor's href (D-20), or an
+    // over-broad filter that drops relative, mailto: or custom-scheme links saved apps rely on.
+    const { container } = widget.render({
+      properties: { linkTarget: binding('javascript:alert(1)') },
+      events: countClicks(),
+    });
     await waitFor(() => expect(anchor(container)).not.toBeNull());
-    expect(anchor(container).getAttribute('href')).toBe(jsUrl);
+    expect(anchor(container).hasAttribute('href')).toBe(false);
 
-    await setProperty('linkTarget', dataUrl);
-    await waitFor(() => expect(anchor(container).getAttribute('href')).toBe(dataUrl));
+    await clickText(container);
+    await waitFor(() => expect(widget.variables().clicked).toBe(1));
+
+    await setProperty('linkTarget', ' Java\tScript:alert(1)');
+    await waitFor(() => expect(widget.exposed().linkTarget).toBe(' Java\tScript:alert(1)'));
+    expect(anchor(container).hasAttribute('href')).toBe(false);
+
+    await setProperty('linkTarget', 'data:text/html,x');
+    await waitFor(() => expect(widget.exposed().linkTarget).toBe('data:text/html,x'));
+    expect(anchor(container).hasAttribute('href')).toBe(false);
+
+    for (const safe of ['mailto:dev@example.com', 'slack://open', '/applications/x']) {
+      await setProperty('linkTarget', safe);
+      await waitFor(() => expect(anchor(container).getAttribute('href')).toBe(safe));
+    }
   });
 
   test('[Link-TGT-001] Target type new vs same', async () => {

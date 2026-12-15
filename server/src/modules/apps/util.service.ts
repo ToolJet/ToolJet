@@ -18,6 +18,7 @@ import { DataSource } from '@entities/data_source.entity';
 import { Brackets, EntityManager, In, MoreThan, SelectQueryBuilder } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
 import { AppsRepository } from './repository';
+import { assertVersionOfApp } from './release-baseline';
 import { AppVersion, AppVersionStatus, AppVersionType } from '@entities/app_version.entity';
 import { AppEnvironmentUtilService } from '@modules/app-environments/util.service';
 import { VersionRepository } from '@modules/versions/repository';
@@ -550,6 +551,7 @@ export class AppsUtilService implements IAppsUtilService {
       // Setting current_version_id releases a version, so it passes the same release hooks.
       const isNewRelease = !!appParams.currentVersionId && currentVersionId !== lastReleasedVersion;
       if (appParams.currentVersionId) {
+        await assertVersionOfApp(manager, appId, currentVersionId);
         if (isNewRelease) await this.beforeVersionRelease(manager, appId, currentVersionId);
         //check if the app version is eligible for release
         const currentEnvironment: AppEnvironment = await this.getEnvironmentOfVersion(currentVersionId, manager);

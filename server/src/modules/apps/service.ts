@@ -8,7 +8,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { assertReleaseBaseline } from './release-baseline';
+import { assertReleaseBaseline, assertVersionOfApp } from './release-baseline';
 import { EntityManager, In } from 'typeorm';
 import {
   AppCreateDto,
@@ -1236,6 +1236,7 @@ export class AppsService implements IAppsService {
     await dbTransactionWrap(async (manager: EntityManager) => {
       const { versionToBeReleased } = versionReleaseDto;
       const { id: appId } = app;
+      await assertVersionOfApp(manager, appId, versionToBeReleased);
       //check if the app version is eligible for release
       const currentEnvironment: AppEnvironment = await manager
         .createQueryBuilder(AppEnvironment, 'app_environments')
