@@ -35,7 +35,7 @@ authenticated by a static bearer token rather than a user session.
 | `ee/external-apis/controllers/*.v2.ts`, `service.ts`, `util.service.ts` | Real v2 implementation |
 | `ee/external-apis/guards/external-api-auth.guard.ts` | PAT or shared secret; sets `tj_auth`, `tj_workspace`. Injects only `ConfigService` + `OrganizationRepository`, so any module can use it |
 | `ee/external-apis/guards/external-api-workspace.guard.ts` | Routes under `/workspaces/:workspaceIdentifier`: 404 for a missing, archived or (non-super-admin PAT) foreign workspace; a super-admin PAT acts in the path workspace |
-| `helpers/acting-user.ts` | The user a v2 write runs as: the PAT owner, or the workspace admin for the shared secret |
+| `helpers/acting-user.ts` | The user a v2 write runs as: the PAT owner, or for the shared secret the workspace admin, falling back to the oldest active super admin (a v2-created workspace has no admin) |
 | `helpers/pagination-headers.ts` | `X-Total-Count` and `Link` headers for v2 lists |
 | `helpers/v2-workflow-licence.ts` | `asV2WorkflowLicence(guard)`: the dashboard's 404 "workflows not licensed" from a count guard becomes 451 on v2 routes |
 
@@ -74,6 +74,7 @@ reference: create in `setup-organization`, the rest in `organizations`.
 - **Workspace-nested routes** (`/workspaces/:workspaceIdentifier/...`) put `ExternalApiWorkspaceGuard`
   right after the auth guard, and write through `actingUser(...)` so dashboard functions get an actor
   whose `organizationId` is the path workspace.
+- **Error `code` passthrough:** `AllExceptionsFilter` copies `exception.response.code` into the body as `code` for `/api/v2/ext/` routes only.
 - **Per-resource rules** (apps, modules, folders, groups, versions, data sources) read `tj_app` /
   `tj_resource_id`. Resolve the path identifier before the permission guard, as
   `ExternalApiAuthGuard` does with `tj_workspace`, or non-admins are always denied. Apps, modules and

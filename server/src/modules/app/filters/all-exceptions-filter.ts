@@ -40,7 +40,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
       const INVITE_EXPIRY_MESSAGES = ['WORKSPACE_INVITE_LINK_EXPIRED', 'INVITATION_LINK_EXPIRED'];
       let errorResponse: ErrorResponse;
       const message = exception?.response?.message || exception.message;
-      const code = exception?.code;
+      // v2 External API errors carry a machine-readable code in the response body; the dashboard's never did.
+      const v2Code = request.url?.startsWith('/api/v2/ext/') ? exception?.response?.code : undefined;
+      const code = exception?.code ?? (typeof v2Code === 'string' ? v2Code : undefined);
       // Some HttpExceptions (e.g. promote's toPostgresError) put a `statement` alongside `message`
       // on the response body — the failing SQL, useful only to the caller who can act on it.
       const statement = exception?.response?.statement;

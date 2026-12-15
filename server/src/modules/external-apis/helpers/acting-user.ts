@@ -1,6 +1,7 @@
 import { NotFoundException } from '@nestjs/common';
 import { EntityManager } from 'typeorm';
 import { User } from '@entities/user.entity';
+import { USER_STATUS, USER_TYPE } from '@modules/users/constants/lifecycle';
 import { GroupPermissionsRepository } from '@modules/group-permissions/repository';
 
 /**
@@ -19,7 +20,13 @@ export async function actingUser(
       ? requestUser
       : Object.assign(Object.create(Object.getPrototypeOf(requestUser)), requestUser, { organizationId: workspaceId });
   }
-  const admin = await groupPermissionsRepository.getAdminUserForOrg(workspaceId, manager);
+  // A workspace created through v2 has no admin yet, so the shared secret acts as a super admin there.
+  const admin =
+    (await groupPermissionsRepository.getAdminUserForOrg(workspaceId, manager)) ??
+    (await (manager ?? groupPermissionsRepository.manager).findOne(User, {
+      where: { userType: USER_TYPE.INSTANCE, status: USER_STATUS.ACTIVE },
+      order: { createdAt: 'ASC' },
+    }));
   if (!admin) throw new NotFoundException('Workspace not found');
   admin.organizationId = workspaceId;
   return admin;
