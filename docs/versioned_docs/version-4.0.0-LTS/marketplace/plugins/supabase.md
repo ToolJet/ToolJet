@@ -57,10 +57,6 @@ A pooler connection string looks like this:
 postgresql://postgres.<project-ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres
 ```
 
-:::info
-Use a pooler string. The direct connection string uses IPv6 only on free Supabase projects, so ToolJet may not be able to reach it.
-:::
-
 #### SSL
 
 The connection uses SSL by default:
@@ -71,12 +67,12 @@ The connection uses SSL by default:
 
 ## Querying Supabase
 
-- To perform queries on Supabase in ToolJet, click the **+Add** button in the [query manager](/docs/app-builder/connecting-with-data-sources/creating-managing-queries) located at the bottom panel of the editor.
-- Select the previously configured Supabase datasource.
+- In the app editor, click **Queries** in the left sidebar to open the [Queries panel](/docs/app-builder/connecting-with-data-sources/creating-managing-queries), then click **+ Add**.
+- Select the previously configured Supabase datasource. The query opens in the panel on the right.
 - In the Operation dropdown, select the desired operation type. ToolJet currently [supports](#supported-operations) six query types for Supabase interactions.
 - Enter the required parameters for the selected operation and click on **Run** button to run the query.
 
-<img className="screenshot-full img-full" src="/img/marketplace/plugins/supabase/operations.png" alt="Supabase supported operations" />
+<img className="screenshot-full img-m" src="/img/marketplace/plugins/supabase/operations.png" alt="Supabase supported operations" />
 
 :::info
 Query results can be transformed using transformations. Read our [transformations documentation](/docs/app-builder/custom-code/transform-data).
@@ -107,7 +103,7 @@ Operations 1 to 5 need a **Secret key** or **Publishable key** connection. **Run
 - **Sort** - Sort rows based on a column.
 - **Limit** - Limit the number of rows returned.
 
-<img className="screenshot-full img-full" src="/img/marketplace/plugins/supabase/get-rows.png" alt="Get Rows query" />
+<img className="screenshot-full img-m" src="/img/marketplace/plugins/supabase/get-rows-v2.png" alt="Get Rows query" />
 
 <details id="tj-dropdown">
 <summary>**Example Response**</summary>
@@ -115,16 +111,22 @@ Operations 1 to 5 need a **Secret key** or **Publishable key** connection. **Run
 ```yaml
 [
   {
-    "id": 1,
-    "created_at": "2026-02-23T12:10:17.780412+00:00",
-    "likes": 100,
-    "content": "Photo post",
+    "id": 2,
+    "created_at": "2026-12-15T09:12:37.624735+00:00",
+    "likes": 3180,
+    "content": "Behind the scenes: studio shoot",
   },
   {
-    "id": 2,
-    "created_at": "2026-02-23T12:12:37.624735+00:00",
-    "likes": 300,
-    "content": "Reel post",
+    "id": 3,
+    "created_at": "2026-12-15T09:14:02.118904+00:00",
+    "likes": 1860,
+    "content": "Customer story: Northwind Traders",
+  },
+  {
+    "id": 4,
+    "created_at": "2026-12-15T09:15:46.903512+00:00",
+    "likes": 2410,
+    "content": "Product launch recap",
   },
 ]
 ```
@@ -142,11 +144,11 @@ Here's the **Sample Input** below :
 
 ```javascript
 [
-  { "content": "Photo post", "likes": 100 },
-  { "content": "Reel post", "likes": 300 }
+  { "content": "Summer sale announcement", "likes": 0 },
+  { "content": "Customer story: Contoso Retail", "likes": 0 }
 ]
 ```
-<img className="screenshot-full img-full" src="/img/marketplace/plugins/supabase/create-rows.png" alt="Create Rows query" />
+<img className="screenshot-full img-m" src="/img/marketplace/plugins/supabase/create-rows-v2.png" alt="Create Rows query" />
 
 <details id="tj-dropdown">
 <summary>**Example Response**</summary>
@@ -168,7 +170,7 @@ created: true
 
 - **Where** - Update rows based on a condition. If not provided, all rows will be updated.
 
-<img className="screenshot-full img-full" src="/img/marketplace/plugins/supabase/update-rows.png" alt="Update Rows query" />
+<img className="screenshot-full img-m" src="/img/marketplace/plugins/supabase/update-rows-v2.png" alt="Update Rows query" />
 
 <details id="tj-dropdown">
 <summary>**Example Response**</summary>
@@ -177,9 +179,9 @@ created: true
 [
   {
     "id": 2,
-    "created_at": "2026-02-23T12:20:08.623547+00:00",
-    "likes": 94,
-    "content": "Saved!",
+    "created_at": "2026-12-15T09:12:37.624735+00:00",
+    "likes": 3200,
+    "content": "Behind the scenes: studio shoot",
   },
 ]
 ```
@@ -198,7 +200,7 @@ created: true
 - **Sort** - Sort rows by a column before the limit is applied.
 - **Limit** - Maximum number of rows to delete.
 
-<img className="screenshot-full img-full" src="/img/marketplace/plugins/supabase/delete-rows.png" alt="Delete Rows query" />
+<img className="screenshot-full img-m" src="/img/marketplace/plugins/supabase/delete-rows-v2.png" alt="Delete Rows query" />
 
 <details id="tj-dropdown">
 <summary>**Example Response**</summary>
@@ -219,13 +221,13 @@ deleted: true
 
 - **Where** - Filter rows based on a condition.
 
-<img className="screenshot-full img-full" src="/img/marketplace/plugins/supabase/count-rows.png" alt="Count Rows query" />
+<img className="screenshot-full img-m" src="/img/marketplace/plugins/supabase/count-rows-v2.png" alt="Count Rows query" />
 
 <details id="tj-dropdown">
 <summary>**Example Response**</summary>
 
 ```yaml
-count: 1
+count: 3
 ```
 
 </details>
@@ -300,22 +302,3 @@ With parameters, you pass values to the query without writing them into the SQL 
 4. In the value field, enter a static value or a dynamic value in `{{ }}`.
 
 For example, to filter the posts with a value from a Number Input component, use the query from the example above and set the value of `min_likes` to `{{ components.numberinput1.value }}`.
-
-#### Query Timeout
-
-A SQL query fails if it runs longer than the query timeout. The default timeout is 120000 milliseconds (2 minutes).
-
-To change the timeout, set the following environment variable:
-
-| Environment Variable | Default | Description |
-|:---------------------|:--------|:------------|
-| `PLUGINS_SQL_DB_STATEMENT_TIMEOUT` | `120000` | The maximum time, in milliseconds, that a SQL query can run. |
-
-<br/>
----
-
-## Need Help?
-
-- Reach out via our [Slack Community](https://join.slack.com/t/tooljet/shared_invite/zt-2rk4w42t0-ZV_KJcWU9VL1BBEjnSHLCA)
-- Or email us at [support@tooljet.com](mailto:support@tooljet.com)
-- Found a bug? Please report it via [GitHub Issues](https://github.com/ToolJet/ToolJet/issues)
