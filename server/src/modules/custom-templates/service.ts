@@ -218,6 +218,12 @@ export class CustomTemplatesService {
         `A ${mention.buildMode} mode template cannot be applied to a ${app.buildMode ?? 'visual'} mode app`
       );
     }
+    // Same rule as any edit of the version: a plan-locked workspace is read-only, and under multi-branch git sync a
+    // synced draft on the default branch can only change through a feature branch
+    const target = await dbTransactionWrap((manager: EntityManager) =>
+      manager.findOneOrFail(AppVersion, { where: { id: versionId, appId } })
+    );
+    await this.templatesService.assertGitSyncAllowsEdit(user.organizationId, target);
     const mode = await this.getApplyMode(user);
     if (mode === 'replace_draft' && !confirmReplace) {
       throw new ConflictException('Applying this template replaces the current draft; confirmation is required');

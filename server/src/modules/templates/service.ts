@@ -18,7 +18,10 @@ import { PluginsService } from '@modules/plugins/service';
 import { LicenseTermsService } from '@modules/licensing/interfaces/IService';
 import { LICENSE_FIELD } from '@modules/licensing/constants';
 import { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
-import { assertGitSyncCreateAllowedForOrg } from '@modules/git-sync-configs/guards/git-sync-edit-guard';
+import {
+  assertGitSyncCreateAllowedForOrg,
+  assertGitSyncEditAllowedForOrg,
+} from '@modules/git-sync-configs/guards/git-sync-edit-guard';
 import { defaultThemeName, TJDefaultTheme } from '@modules/organization-themes/constants';
 import { TemplateAppManifests } from 'src/../templates';
 import { AppVersion } from '@entities/app_version.entity';
@@ -41,6 +44,19 @@ export class TemplatesService {
     protected licenseTermsService: LicenseTermsService,
     protected gitSyncConfigsUtilService: GitSyncConfigsUtilService
   ) {}
+
+  /** Throws when the workspace is plan-locked, or git sync makes this version read-only. */
+  async assertGitSyncAllowsEdit(
+    organizationId: string,
+    version: Pick<AppVersion, 'branchId' | 'isSynced' | 'status'>
+  ): Promise<void> {
+    await assertGitSyncEditAllowedForOrg(
+      this.gitSyncConfigsUtilService,
+      organizationId,
+      { branchId: version.branchId, isSynced: version.isSynced, status: version.status },
+      'version'
+    );
+  }
 
   async isGitSyncEnabled(organizationId: string): Promise<boolean> {
     return (await this.gitSyncConfigsUtilService.getDetails(organizationId)).isEnabled;
