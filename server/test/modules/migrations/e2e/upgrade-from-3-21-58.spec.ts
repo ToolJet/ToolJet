@@ -23,6 +23,7 @@ import { APP_TYPES } from 'src/modules/apps/constants';
 import { AppsRepository } from 'src/modules/apps/repository';
 import { AppsService } from 'src/modules/apps/service';
 import { App } from 'src/entities/app.entity';
+import { User } from 'src/entities/user.entity';
 import { DataSourcesRepository } from 'src/modules/data-sources/repository';
 import { FolderAppsUtilService } from 'src/modules/folder-apps/util.service';
 import { VersionRepository } from 'src/modules/versions/repository';
@@ -420,10 +421,11 @@ async function readThroughRepositories(database: string): Promise<RepositoryRead
   const editingVersionOf = async (id: string, organizationId: string, defaultBranchId: string) => {
     const service = Object.assign(Object.create(AppsService.prototype), {
       versionRepository: versions,
+      userAppVersionStateRepository: { findForUserApp: async () => null },
       gitSyncConfigsUtilService: { getDetails: async () => ({ options: { defaultBranch: { id: defaultBranchId } } }) },
-    }) as { resolveBranchAwareEditingVersion(app: App): Promise<void> };
+    }) as { resolveBranchAwareEditingVersion(app: App, branchId: undefined, user: User): Promise<unknown> };
     const app = { id, organizationId } as App;
-    await service.resolveBranchAwareEditingVersion(app);
+    await service.resolveBranchAwareEditingVersion(app, undefined, { id: 'upgrade-reader', organizationId } as User);
     return app.editingVersion?.id;
   };
   const admin = {
@@ -432,6 +434,8 @@ async function readThroughRepositories(database: string): Promise<RepositoryRead
     [MODULES.GLOBAL_DATA_SOURCE]: { isAllConfigurable: true, isAllUsable: true },
   } as unknown as UserPermissions;
   const ids = (rows: { id: string }[]) => rows.map(({ id }) => id).sort();
+  // The data phase gives every workspace the new static library data source; 3.21.58 never reads it.
+  const existingSources = (rows: { id: string; kind: string }[]) => ids(rows.filter(({ kind }) => kind !== 'library'));
   try {
     const reads: RepositoryReads = {};
     for (const { id: organizationId } of await db.query('SELECT id FROM organizations ORDER BY id')) {
@@ -468,16 +472,19 @@ async function readThroughRepositories(database: string): Promise<RepositoryRead
           editingVersion: organizationId === GITON ? await editingVersionOf(id, organizationId, defaultBranchId) : null,
         };
       }
-      for (const { id } of await db.query('SELECT id FROM data_sources WHERE organization_id = $1 ORDER BY id', [
-        organizationId,
-      ])) {
+      for (const { id } of await db.query(
+        'SELECT id FROM data_sources WHERE organization_id = $1 AND kind <> $2 ORDER BY id',
+        [organizationId, 'library']
+      )) {
         read[`default version of data source ${id}`] = (
           await DataSourcesRepository.findDefaultDsvForDataSource(db.manager, id, { activeOnly: true })
         )?.id;
       }
-      read['global data sources'] = ids(await dataSources.allGlobalDS(admin, organizationId, { environmentId }));
+      read['global data sources'] = existingSources(
+        await dataSources.allGlobalDS(admin, organizationId, { environmentId })
+      );
       for (const branchId of featureBranchIds) {
-        read[`global data sources on ${branchId}`] = ids(
+        read[`global data sources on ${branchId}`] = existingSources(
           await dataSources.allGlobalDS(admin, organizationId, { environmentId, branchId })
         );
       }

@@ -253,6 +253,15 @@ export class VersionRepository extends Repository<AppVersion> {
     return m.find(AppVersion, { where, order: { createdAt: 'DESC' }, relations: ['branch'] });
   }
 
+  // An app's placeholder rows on branches pulled but not yet opened (stubs): no content until filled from git.
+  getStubsInApp(appId: string, manager?: EntityManager): Promise<AppVersion[]> {
+    return (manager ?? this.manager).find(AppVersion, {
+      where: { appId, isStub: true },
+      order: { createdAt: 'DESC' },
+      relations: ['branch'],
+    });
+  }
+
   getCount(appId: string): Promise<number> {
     return this.manager.count(AppVersion, {
       where: { appId },

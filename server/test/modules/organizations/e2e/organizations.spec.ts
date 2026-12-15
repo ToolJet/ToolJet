@@ -436,8 +436,10 @@ describe('OrganizationsController', () => {
           // client_secret must never appear — neither snake_case nor camelCase
           expect(oidcEntry?.configs?.client_secret).toBeUndefined();
           expect(oidcEntry?.configs?.clientSecret).toBeUndefined();
-          // Public fields should still be present
-          expect(oidcEntry?.configs?.client_id ?? oidcEntry?.configs?.clientId).toBeDefined();
+          // Only the allow-listed display fields are public; the client id is not one of them
+          expect(oidcEntry?.configs?.name).toBeDefined();
+          expect(oidcEntry?.configs?.client_id).toBeUndefined();
+          expect(oidcEntry?.configs?.clientId).toBeUndefined();
         });
       });
     });
