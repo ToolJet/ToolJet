@@ -7,6 +7,7 @@ import { authenticationService } from '@/_services/authentication.service';
 import { useAppsStore } from '@/_stores/appsStore';
 import { useSearchStore } from '@/_stores/searchStore';
 import { useIsWorkspaceBranchLocked } from '@/pages/AppsDashboard/hooks/useIsWorkspaceBranchLocked';
+import { useResetDashboardPagination } from './hooks/useRootAppsQuery';
 import { useDashboardView } from '@/pages/AppsDashboard/hooks/useDashboardView';
 import { useAppTypeAccessGuard } from '@/pages/AppsDashboard/hooks/useAppTypeAccessGuard';
 import { useAiOnboarding } from '@/pages/AppsDashboard/hooks/useAiOnboarding';
@@ -66,15 +67,10 @@ export default function AppsDashboard({ appType }: IAppsDashboardProps) {
   const checkModuleAccess = useLicenseStore((state: ILicenseStore) => state.actions.checkModuleAccess);
 
   const searchQuery: string = useSearchStore((state) => state.debouncedSearchQuery);
-  const setCurrentPage = useAppsStore((state) => state.setCurrentPage);
+  useResetDashboardPagination(appType);
   const showAIOnboardingLoadingScreen = useAppsStore((state) => state.showAIOnboardingLoadingScreen);
 
   const { view, rootEmpty } = useDashboardView(appType, isWorkflowSubTab);
-
-  // A new search or app type starts from the first page.
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery, appType, setCurrentPage]);
 
   const hasCreatePermission = hasCreatePermissionForAppType(appType);
 

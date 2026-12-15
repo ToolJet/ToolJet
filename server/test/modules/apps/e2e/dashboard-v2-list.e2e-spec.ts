@@ -1,12 +1,12 @@
 import { INestApplication } from '@nestjs/common';
 import * as request from 'supertest';
+import { PostgresQueryRunner } from 'typeorm/driver/postgres/PostgresQueryRunner';
 import { App } from '@entities/app.entity';
 import { AppVersion, AppVersionStatus, AppVersionType } from '@entities/app_version.entity';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { APP_TYPES } from '@modules/apps/constants';
 import { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
 import {
-  getEntityRepository,
   initTestApp,
   closeTestApp,
   createAdmin,
@@ -52,29 +52,32 @@ describe('DashboardAppsController', () => {
       }
     });
 
-    it('reads totals and rows together and batches enrichment regardless of page size', async () => {
+    it('should fetch rows and totals together with a fixed number of enrichment reads', async () => {
       const admin = await createAdmin(nestApp, 'dash-list-query-count@tooljet.io');
       for (let i = 0; i < 10; i++) {
         await seedDashboardApp(nestApp, { user: admin.user, name: `Batch ${i}`, released: true });
       }
-      const log = jest.spyOn(getEntityRepository(App).manager.connection.logger, 'logQuery');
+      const executions = jest.spyOn(PostgresQueryRunner.prototype, 'query');
       try {
         const measure = async (pageSize: number) => {
-          log.mockClear();
+          executions.mockClear();
           const res = await list(nestApp, admin.cookie, admin.workspace.id, {
             type: 'front-end',
             page_size: pageSize,
           }).expect(200);
           expect(res.body.items).toHaveLength(pageSize);
           expect(res.body.total).toBe(10);
-          const sql = log.mock.calls.map(([query]) => query);
-          expect(sql.filter((query) => query.includes('WITH accessible_apps'))).toHaveLength(1);
+          const sql = executions.mock.calls.map(([query]) => query);
+          // Both listing and counting need the version and membership tables. They must share a single statement.
+          expect(sql.filter((query) => /\bapp_versions\b/i.test(query) && /\bfolder_apps\b/i.test(query))).toHaveLength(
+            1
+          );
           return sql.filter((query) => /FROM "?(app_versions|users|folders)"? /i.test(query)).length;
         };
         const one = await measure(1);
         expect(await measure(10)).toBe(one);
       } finally {
-        log.mockRestore();
+        executions.mockRestore();
       }
     });
 

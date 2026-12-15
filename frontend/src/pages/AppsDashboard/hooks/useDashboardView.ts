@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useAppsStore } from '@/_stores/appsStore';
 import { useSearchParams } from 'react-router-dom';
 import type { TAppType } from '../helper';
 import { useRootAppsQuery } from './useRootAppsQuery';
@@ -18,6 +19,8 @@ const readStoredView = (appType: TAppType): TView => {
 };
 
 export function useDashboardView(appType: TAppType, isWorkflowSubTab: boolean) {
+  const [params] = useSearchParams();
+  const setCurrentPage = useAppsStore((state) => state.setCurrentPage);
   const [selectedView, setSelectedView] = useState<TView>(() => readStoredView(appType));
 
   // The component can stay mounted across appType changes, so re-read the new type's saved view.
@@ -27,6 +30,8 @@ export function useDashboardView(appType: TAppType, isWorkflowSubTab: boolean) {
 
   const handleChangeView = (view: string) => {
     const nextView: TView = view === 'grid' ? 'grid' : 'list';
+    // Folder and root use different page sizes. Switching between root views keeps the current page.
+    if (params.get('folder') && nextView !== selectedView) setCurrentPage(1);
     setSelectedView(nextView);
 
     try {
@@ -37,7 +42,6 @@ export function useDashboardView(appType: TAppType, isWorkflowSubTab: boolean) {
   };
 
   // A folder owns its pagination. A list tab can still have a folder in the URL.
-  const [params] = useSearchParams();
   const inFolder = appType !== 'workflow' && selectedView === 'grid' && !!params.get('folder');
   const showRoot = !isWorkflowSubTab && !inFolder;
   const { data, isPending } = useRootAppsQuery(appType, { enabled: showRoot });

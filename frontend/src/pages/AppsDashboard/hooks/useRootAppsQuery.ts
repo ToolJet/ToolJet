@@ -1,3 +1,4 @@
+import { useLayoutEffect } from 'react';
 import { useQuery, type UseQueryOptions } from '@tanstack/react-query';
 
 import { useAppsStore } from '@/_stores/appsStore';
@@ -31,13 +32,37 @@ export const appsV2QueryOptions = untypedAppsV2QueryOptions as (
   params: AppsV2Params
 ) => UseQueryOptions<ListResponse, AppsV2Error>;
 
+function useDashboardScope() {
+  const searchQuery = useSearchStore((state) => state.debouncedSearchQuery.trim());
+  const branchId = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => state.activeBranchId);
+  return { searchQuery, branchId };
+}
+
+// Only the dashboard shell owns the reset. Mounting another observer (e.g. switching views) keeps the page.
+export function useResetDashboardPagination(appType: TAppType) {
+  const { searchQuery, branchId } = useDashboardScope();
+  const resetPagination = useAppsStore((state) => state.resetPagination);
+  useLayoutEffect(() => {
+    resetPagination({ appType, searchQuery, branchId });
+  }, [appType, searchQuery, branchId, resetPagination]);
+}
+
+export function useDashboardPage(appType: TAppType) {
+  const { searchQuery, branchId } = useDashboardScope();
+  // The query subscribes before the reset effect runs. Never fetch the old page for a new scope.
+  const currentPage = useAppsStore(({ pageScope, currentPage }) =>
+    pageScope?.appType === appType && pageScope.searchQuery === searchQuery && pageScope.branchId === branchId
+      ? currentPage
+      : 1
+  );
+
+  return { pageNo: currentPage, searchQuery, branchId };
+}
+
 // Options for the root page on screen; its `queryKey` lets mutations edit that cache entry.
 export function useRootAppsQueryOptions(appType: TAppType) {
-  const currentPage = useAppsStore((state) => state.currentPage);
-  const searchQuery: string = useSearchStore((state) => state.debouncedSearchQuery);
-  const branchId = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => state.activeBranchId);
-
-  return appsV2QueryOptions({ appType, pageNo: currentPage, pageSize: ROOT_PAGE_SIZE, searchQuery, branchId });
+  const page = useDashboardPage(appType);
+  return appsV2QueryOptions({ appType, pageSize: ROOT_PAGE_SIZE, ...page });
 }
 
 // `index.tsx` and `GridView` both call this with the same params, so they share one cache entry and one request.

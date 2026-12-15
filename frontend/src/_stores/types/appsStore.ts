@@ -71,6 +71,8 @@ export interface ISwitchBranchModal {
 
 export interface IAppsStore {
   currentPage: number;
+  pageScope: { appType: TAppType; searchQuery: string; branchId?: string | null } | null;
+  resetPagination: (scope: NonNullable<IAppsStore['pageScope']>) => void;
   switchBranchModal: ISwitchBranchModal;
   appDialogState: IAppDialogState;
   folderDialogState: IFolderDialogState;
@@ -96,6 +98,7 @@ export interface IAppsStore {
 export type IAppsStoreInitialState = Pick<
   IAppsStore,
   | 'currentPage'
+  | 'pageScope'
   | 'switchBranchModal'
   | 'appDialogState'
   | 'folderDialogState'

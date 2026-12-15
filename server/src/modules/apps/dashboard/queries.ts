@@ -167,9 +167,8 @@ interface PageOptions {
 
 // A counts row survives an empty page (including an offset past the last entry).
 // An inaccessible folder has no header, so it returns no rows at all.
-export function listPageQuery(s: DashboardScope, { search, folderId, limit, offset }: PageOptions): BuiltQuery {
+export function listPageQuery(s: DashboardScope, { search, folderId: folder, limit, offset }: PageOptions): BuiltQuery {
   const p = new SqlParams();
-  const folder = search ? undefined : folderId;
   const ctes = dashboardCtes(s, p, folder);
   let entries = ROOT_ENTRIES;
   let order = 'kind_order, sunk, ';
