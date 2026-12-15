@@ -2,8 +2,10 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { EntityManager, In } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
@@ -22,6 +24,7 @@ import { AbilityService } from '@modules/ability/interfaces/IService';
 import { ImportExportResourcesService } from '@modules/import-export-resources/service';
 import { InternalTableRepository } from '@modules/tooljet-db/repository';
 import { TemplatesService } from '@modules/templates/service';
+import { CodeModeSourceService } from '@modules/code-mode-source/service';
 import { CreateAppFromCustomTemplateDto, CreateCustomTemplateDto, UpdateCustomTemplateDto } from './dto';
 import { buildMetadata, CustomTemplateBundle, findSecretWarnings, toHandle } from './template-metadata';
 
@@ -48,8 +51,14 @@ export class CustomTemplatesService {
     protected readonly abilityService: AbilityService,
     protected readonly importExportResourcesService: ImportExportResourcesService,
     protected readonly internalTableRepository: InternalTableRepository,
-    protected readonly templatesService: TemplatesService
+    protected readonly templatesService: TemplatesService,
+    @Optional() @Inject(CodeModeSourceService) protected readonly codeModeSourceService?: CodeModeSourceService
   ) {}
+
+  // A version with stored code is Code mode whatever its app row says, so the row alone is not the build mode
+  private buildModeOf(app: App, versionId: string): Promise<'visual' | 'code'> {
+    return (this.codeModeSourceService ?? new CodeModeSourceService()).effectiveBuildMode(app, versionId);
+  }
 
   /** Workspace templates of the caller's workspace plus every instance template. Never loads definitions. */
   async list(user: User): Promise<CustomTemplateRow[]> {
@@ -213,9 +222,10 @@ export class CustomTemplatesService {
     const roles = await this.getRoles(user);
     const app = await this.assertCanEditApp(user, roles, appId, versionId);
     const mention = await this.resolveTemplate(user, id, source);
-    if (mention.buildMode !== (app.buildMode ?? 'visual')) {
+    const appBuildMode = await this.buildModeOf(app, versionId);
+    if (mention.buildMode !== appBuildMode) {
       throw new BadRequestException(
-        `A ${mention.buildMode} mode template cannot be applied to a ${app.buildMode ?? 'visual'} mode app`
+        `A ${mention.buildMode} mode template cannot be applied to a ${appBuildMode} mode app`
       );
     }
     // Same rule as any edit of the version: a plan-locked workspace is read-only, and under multi-branch git sync a
@@ -398,7 +408,11 @@ export class CustomTemplatesService {
     if (isVersionGreaterThan(bundle.tooljet_version, globalThis.TOOLJET_VERSION)) {
       throw new BadRequestException('Template was saved on a newer ToolJet version');
     }
-    return { bundle, tooljetVersion: bundle.tooljet_version as string, buildMode: sourceApp.buildMode ?? 'visual' };
+    return {
+      bundle,
+      tooljetVersion: bundle.tooljet_version as string,
+      buildMode: await this.buildModeOf(sourceApp, versionId),
+    };
   }
 
   private async assertCanEditApp(user: User, roles: Roles, appId: string, versionId: string): Promise<App> {
