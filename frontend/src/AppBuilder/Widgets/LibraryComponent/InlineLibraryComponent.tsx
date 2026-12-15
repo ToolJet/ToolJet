@@ -11,6 +11,7 @@ import {
   slotAttributeName,
 } from './inlineRuntime';
 import { setActionRegistrySettled } from './actionRegistry';
+import { themeColourClassesCss } from './themeColourClasses';
 import { MODAL_ATTR, installModalFocusTrap, restoreFocusInside } from './packFocus';
 import { relayPointerEnter } from './pointerEnterRelay';
 import { POPUP_LAYER_CLASS, keepPopupTabOrder, rememberInnerFocus } from './popupTabOrder';
@@ -120,6 +121,8 @@ const TOKEN_CSS = `
   --tj-font: initial;
 }
 `;
+// The theme's colours as tj-color/bg/border-<group>-<token> classes, as on a code page.
+const THEME_CSS = `${TOKEN_CSS}\n${themeColourClassesCss()}\n`;
 
 // One set of constructable stylesheets per library revision, adopted by every instance and popup layer, instead of
 // a <style> copy of the library CSS in each shadow root (jsdom and old browsers fall back to <style> elements).
@@ -149,7 +152,7 @@ const sheetsFor = (key: string): Sheets => {
       return sheet;
     };
     const library = make('');
-    const list = [make(BASE_CSS), library, make(TOKEN_CSS)];
+    const list = [make(BASE_CSS), library, make(THEME_CSS)];
     // Every instance hands its library's CSS over on mount; parsed once per content (Ant's is close to 1 MB, and a
     // page of 37 widgets parsed it 37 times on every page switch). Changed CSS (a dev rebuild) is still applied.
     let applied = '';
@@ -172,7 +175,7 @@ const sheetsFor = (key: string): Sheets => {
     sheets = {
       adopt: (root) => {
         roots.add(root);
-        [BASE_CSS, libraryCss, TOKEN_CSS].forEach((text, i) => {
+        [BASE_CSS, libraryCss, THEME_CSS].forEach((text, i) => {
           const el = document.createElement('style');
           el.textContent = text;
           el.dataset.tjSheet = String(i);

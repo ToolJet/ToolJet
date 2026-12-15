@@ -12,10 +12,9 @@ type Definition = Record<string, unknown> & {
 };
 
 // Frozen copy of the old-to-v2 colour conversion in packages/widget-definitions/src/theme.js (toV2), so later changes
-// there do not change what this migration writes. The default border is v2's Strong; `disabled` tokens are dropped
-// (nothing reads --cc-disabled-*).
+// there do not change what this migration writes. Tokens keep their names; `disabled` tokens are dropped (nothing reads
+// --cc-disabled-*).
 const GROUPS = ['brand', 'text', 'surface', 'border', 'systemStatus'];
-const RENAMED: Record<string, Record<string, string>> = { border: { default: 'strong' } };
 
 const v2Colors = (definition: Definition): Record<string, Record<string, Pair>> => {
   const colors: Record<string, Record<string, Pair>> = {};
@@ -24,7 +23,7 @@ const v2Colors = (definition: Definition): Record<string, Record<string, Pair>> 
     if (!tokens) return;
     colors[group] = {};
     Object.entries(tokens).forEach(([token, pair]) => {
-      if (token !== 'disabled') colors[group][RENAMED[group]?.[token] ?? token] = pair;
+      if (token !== 'disabled') colors[group][token] = pair;
     });
   });
   return colors;

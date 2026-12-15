@@ -66,7 +66,7 @@ describe('toV2', () => {
         placeholder: { light: '#776472', dark: '#998994' },
       },
       border: {
-        strong: { light: '#CABAC3', dark: '#503E4B' },
+        default: { light: '#CABAC3', dark: '#503E4B' },
         weak: { light: '#E0D2DA', dark: '#3D2E38' },
       },
       systemStatus: { success: { light: '#1E823B', dark: '#318344' } },
@@ -105,7 +105,7 @@ describe('withLegacyColors', () => {
   it('rewrites the old groups from colors, so both shapes agree after a save', () => {
     const edited = toV2(rose);
     edited.colors.brand.primary = { light: '#000000', dark: '#111111' };
-    edited.colors.border.strong = { light: '#222222', dark: '#333333' };
+    edited.colors.border.default = { light: '#222222', dark: '#333333' };
     const saved = withLegacyColors(edited);
     expect(saved.brand.colors.primary).toEqual({ light: '#000000', dark: '#111111' });
     expect(saved.border.colors.default).toEqual({ light: '#222222', dark: '#333333' });
@@ -200,9 +200,10 @@ describe('themeColorTokens', () => {
     expect(variablesFrom(rose, mode)).toEqual(variablesToday(rose, mode));
   });
 
-  it('names the Strong border --cc-default-border, as saved widgets expect', () => {
-    const strong = themeColorTokens(rose).find((t) => t.group === 'border' && t.token === 'strong');
-    expect(strong.cssVar).toBe('--cc-default-border');
+  it('keeps the default border as default in v2, named --cc-default-border as saved widgets expect', () => {
+    expect(toV2(rose).colors.border).toEqual({ default: rose.border.colors.default, weak: rose.border.colors.weak });
+    const border = themeColorTokens(rose).find((t) => t.group === 'border' && t.token === 'default');
+    expect(border.cssVar).toBe('--cc-default-border');
   });
 
   it('gives On solid its own variable', () => {
@@ -403,7 +404,7 @@ describe('typography (font family)', () => {
       brand: { primary: pair('#111111') },
       text: { primary: pair('#222222'), placeholder: pair('#333333') },
       surface: { appBackground: pair('#444444') },
-      border: { strong: pair('#555555'), weak: pair('#666666') },
+      border: { default: pair('#555555'), weak: pair('#666666') },
       systemStatus: { success: pair('#00aa00') },
     },
   };
@@ -451,7 +452,7 @@ describe('withDefaultColors', () => {
     expect(out.colors.brand.secondary).toEqual(defaults.brand.secondary);
     expect(out.colors.surface).toEqual(defaults.surface);
     expect(out.brand.colors.secondary).toEqual(defaults.brand.secondary);
-    expect(out.border.colors.default).toEqual(defaults.border.strong);
+    expect(out.border.colors.default).toEqual(defaults.border.default);
   });
 
   it('fills a missing side of a colour the theme half defines', () => {

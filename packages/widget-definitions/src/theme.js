@@ -4,8 +4,6 @@
 
 const GROUPS = ['brand', 'text', 'surface', 'border', 'systemStatus'];
 
-// Tokens renamed in v2: old name -> v2 name, per group. Strong is the old default border.
-const RENAMED = { border: { default: 'strong' } };
 // Old tokens v2 drops: nothing reads --cc-disabled-*.
 const DROPPED = ['disabled'];
 // v2 tokens the old shape never had; kept out of the old groups (the old schema and tooljet-mcp reject them).
@@ -57,10 +55,6 @@ const typographyOf = (def) => ({
   fontFamily: def.typography?.fontFamily ?? def.text?.font ?? DEFAULT_FONT_FAMILY,
 });
 
-const v2Name = (group, token) => RENAMED[group]?.[token] ?? token;
-const oldName = (group, token) =>
-  Object.keys(RENAMED[group] || {}).find((old) => RENAMED[group][old] === token) ?? token;
-
 /**
  * Returns the definition with `version: 2`, `colors`, `borderRadius` and `shadows`, keeping every other key (the old
  * groups included). When it already has `colors`, those win; otherwise they are built from the old groups, values
@@ -75,7 +69,7 @@ export const toV2 = (definition) => {
     if (!tokens) return;
     colors[group] = {};
     Object.entries(tokens).forEach(([token, pair]) => {
-      if (!DROPPED.includes(token)) colors[group][v2Name(group, token)] = pair;
+      if (!DROPPED.includes(token)) colors[group][token] = pair;
     });
   });
   return { ...def, version: 2, colors, typography: typographyOf(def), ...listsOf(def) };
@@ -92,7 +86,7 @@ export const withLegacyColors = (definition) => {
   Object.entries(def.colors).forEach(([group, tokens]) => {
     const colors = {};
     Object.entries(tokens).forEach(([token, pair]) => {
-      if (!V2_ONLY[group]?.includes(token)) colors[oldName(group, token)] = pair;
+      if (!V2_ONLY[group]?.includes(token)) colors[token] = pair;
     });
     out[group] = { ...def[group], colors };
   });
@@ -122,14 +116,14 @@ export const withDefaultColors = (definition, defaults) => {
 
 /**
  * Every colour as `{ group, token, cssVar, light, dark }`. The variable names are the ones saved widgets already
- * point at: `--cc-<old token>-<group>` (Strong stays `--cc-default-border`).
+ * point at: `--cc-<token>-<group>`.
  */
 export const themeColorTokens = (definition) =>
   Object.entries(toV2(definition).colors).flatMap(([group, tokens]) =>
     Object.entries(tokens).map(([token, pair]) => ({
       group,
       token,
-      cssVar: `--cc-${oldName(group, token)}-${group}`,
+      cssVar: `--cc-${token}-${group}`,
       light: pair?.light,
       dark: pair?.dark,
     }))

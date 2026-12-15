@@ -18,7 +18,7 @@ describe('theme definition DTO (v2)', () => {
       surface2: pair('#666666'),
       surface3: pair('#777777'),
     },
-    border: { strong: pair('#888888'), weak: pair('#999999') },
+    border: { default: pair('#888888'), weak: pair('#999999') },
     systemStatus: { success: pair('#00aa00'), error: pair('#aa0000'), warning: pair('#aaaa00') },
   };
 
@@ -37,7 +37,7 @@ describe('theme definition DTO (v2)', () => {
     expect(errors).toEqual([]);
     expect(kept.version).toBe(2);
     expect(kept.colors.text.onSolid).toEqual(pair('#ffffff'));
-    expect(kept.colors.border.strong).toEqual(pair('#888888'));
+    expect(kept.colors.border.default).toEqual(pair('#888888'));
   });
 
   it('accepts colors alone', () => {
