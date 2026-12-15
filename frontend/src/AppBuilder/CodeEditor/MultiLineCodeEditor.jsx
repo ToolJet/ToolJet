@@ -216,6 +216,8 @@ const MultiLineCodeEditor = (props) => {
         {
           key: 'Tab',
           run: (view) => {
+            // A read-only editor takes no indent: Tab moves focus on as usual.
+            if (view.state.readOnly) return false;
             if (completionStatus(view.state)) {
               return acceptCompletion(view);
             }
