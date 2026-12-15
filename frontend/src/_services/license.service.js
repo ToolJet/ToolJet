@@ -1,5 +1,9 @@
 import config from 'config';
 import { authHeader, handleResponse } from '@/_helpers';
+import { queryClient } from '@/_helpers/queryClient';
+import { getWorkspaceId } from '@/_helpers/utils';
+
+const FEATURE_ACCESS_KEY = 'license-feature-access';
 
 export const licenseService = {
   get,
@@ -32,6 +36,7 @@ function get() {
 async function update(body) {
   const requestOptions = { method: 'PATCH', headers: authHeader(), body: JSON.stringify(body), credentials: 'include' };
   const updatedData = await fetch(`${config.apiUrl}/license`, requestOptions).then(handleResponse);
+  queryClient.invalidateQueries({ queryKey: [FEATURE_ACCESS_KEY] });
   return updatedData;
 }
 
@@ -40,9 +45,16 @@ async function updateEnvSetting(body) {
   return fetch(`${config.apiUrl}/license/env-setting`, requestOptions).then(handleResponse);
 }
 
+// Five screens ask on every navigation; share one in-flight request and reuse it for 30s.
 function getFeatureAccess() {
-  const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
-  return fetch(`${config.apiUrl}/license/access`, requestOptions).then(handleResponse);
+  return queryClient.fetchQuery({
+    queryKey: [FEATURE_ACCESS_KEY, getWorkspaceId()],
+    queryFn: () => {
+      const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
+      return fetch(`${config.apiUrl}/license/access`, requestOptions).then(handleResponse);
+    },
+    staleTime: 30 * 1000,
+  });
 }
 
 function getInstanceSettingsAccess() {

@@ -202,7 +202,14 @@ export class AppModuleLoader {
           serveRoot: process.env.SUB_PATH === undefined ? '' : process.env.SUB_PATH.replace(/\/$/, ''),
           rootPath: join(__dirname, '../../../../../', 'frontend/build'),
           serveStaticOptions: {
+            // Webpack names bundles `[name].[contenthash:8].js` and assets `assets/[contenthash:8].ext`, so those never
+            // change under the same name. Other files under assets/ (custom components) are mutable. index.html must revalidate so a new deploy is picked up.
             setHeaders: (res, filePath) => {
+              if (/(\.[0-9a-f]{8}\.(chunk\.)?js|[\\/]assets[\\/][0-9a-f]{8}\.\w+)$/.test(filePath)) {
+                res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+              } else if (filePath.endsWith('.html')) {
+                res.setHeader('Cache-Control', 'no-cache');
+              }
               // Sandboxed shell iframe sends `Origin: null` — see
               // ee/custom-component-libraries/controller.ts's allowSandboxedIframeOrigin.
               if (filePath.includes(`${sep}custom-components${sep}`)) {
