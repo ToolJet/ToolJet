@@ -6,6 +6,7 @@
  */
 import React from 'react';
 import { screen, waitFor, within } from '@testing-library/react';
+import { EditorView } from '@codemirror/view';
 import { AppBuilderTestSession, buildQuery } from '@/test/app-builder';
 import ToolJetDbOperations from '@/AppBuilder/QueryManager/QueryEditors/TooljetDatabase/ToolJetDbOperations';
 
@@ -72,6 +73,7 @@ test.each([
   ['a GUI operation', { operation: 'list_rows', list_rows: {} }],
   ['no operation', { sql_execution: { sqlQuery: SQL } }],
   ['a SQL operation without SQL', { operation: 'sql_execution' }],
+  ['a SQL operation with an empty sql_execution', { operation: 'sql_execution', sql_execution: {} }],
   ['a bound operation', { operation: "{{'sql_execution'}}", sql_execution: { sqlQuery: SQL } }],
 ])(
   '[TJDB-MODE-002] a query saved without activeTab and with %s opens in GUI mode as before',
@@ -103,11 +105,38 @@ test('[TJDB-MODE-004] where SQL mode is disabled, a SQL query saved without acti
   expect(sqlSection()).toBeNull();
 });
 
-test('[TJDB-MODE-005] in a frozen version the SQL box is read-only', async () => {
+test('[TJDB-MODE-005] in a frozen version the SQL box is read-only but can still be focused to copy', async () => {
   await session.store.act('setIsEditorFreezed', true);
   await openEditor(sqlQuery());
 
-  expect(await screen.findByRole('textbox')).toHaveAttribute('contenteditable', 'false');
+  const sqlBox = await screen.findByRole('textbox');
+  expect(sqlBox).toHaveAttribute('aria-readonly', 'true');
+  expect(sqlBox).toHaveAttribute('contenteditable', 'true');
+});
+
+test('[TJDB-MODE-007] an empty saved SQL opens in SQL mode as an empty box', async () => {
+  await openEditor(sqlQuery({ sql_execution: { sqlQuery: '' } }));
+
+  expect(await screen.findByRole('textbox')).toHaveTextContent('');
+  expect(modePicker().getByText('SQL mode')).toBeInTheDocument();
+});
+
+test('[TJDB-MODE-008] leaving the SQL box saves only an edit, and keeps the other sql_execution fields', async () => {
+  const { optionchanged } = await openEditor(sqlQuery({ sql_execution: { sqlQuery: SQL, clientMetadata: 'keep me' } }));
+  const sqlBox = await screen.findByRole('textbox');
+
+  await session.user.click(sqlBox);
+  await session.user.click(modePicker().getByText('SQL mode'));
+  expect(optionchanged).not.toHaveBeenCalled();
+
+  await session.user.click(sqlBox);
+  const view = EditorView.findFromDOM(sqlBox);
+  view.dispatch({ changes: { from: view.state.doc.length, insert: ' OFFSET 10' } });
+  await session.user.click(modePicker().getByText('SQL mode'));
+  expect(optionchanged).toHaveBeenCalledWith('sql_execution', {
+    sqlQuery: `${SQL} OFFSET 10`,
+    clientMetadata: 'keep me',
+  });
 });
 
 test('[TJDB-MODE-006] switching the opened query to GUI mode saves the switch the editor always saves', async () => {
@@ -125,4 +154,22 @@ test('[TJDB-MODE-006] switching the opened query to GUI mode saves the switch th
     })
   );
   expect(await screen.findByText('Table name')).toBeInTheDocument();
+});
+
+test('[TJDB-MODE-009] switching to GUI mode restores the operation saved before SQL mode', async () => {
+  const { optionsChanged } = await openEditor(
+    sqlQuery({ prev_operation_selected: 'list_rows', list_rows: { limit: 25 } })
+  );
+  await screen.findByRole('textbox');
+
+  await session.user.click(modePicker().getByText('SQL mode'));
+  await session.user.click(await screen.findByText('GUI mode'));
+
+  await waitFor(() =>
+    expect(optionsChanged).toHaveBeenCalledWith({
+      activeTab: 'GUI mode',
+      operation: 'list_rows',
+      prev_operation_selected: 'sql_execution',
+    })
+  );
 });

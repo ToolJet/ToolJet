@@ -28,9 +28,8 @@ import useStore from '@/AppBuilder/_stores/store';
 import { useModuleContext } from '@/AppBuilder/_contexts/ModuleContext';
 import { isLibraryQueryLocked } from '@/AppBuilder/_stores/slices/queryLibrarySlice';
 
-// The Mode dropdown shows the saved activeTab. A query saved without one (by the API or an older client) runs its
-// operation, so a SQL query with its SQL opens in SQL mode. Not where SQL mode is disabled: there the dropdown is
-// hidden and SQL cannot run, so GUI mode keeps the controls that can repair the query.
+// With no saved activeTab (an API or older client wrote the query), a query with SQL opens in SQL mode unless SQL mode
+// is disabled, where GUI mode keeps the controls that can repair it.
 const initialMode = (options) => {
   if (options?.activeTab) return options.activeTab;
   const isSqlQuery = options?.operation === 'sql_execution' && typeof options?.sql_execution?.sqlQuery === 'string';
@@ -54,7 +53,7 @@ const ToolJetDbOperations = ({
   const { current_organization_id: organizationId } = authenticationService.currentSessionValue;
   const mounted = useMounted();
   const { isModuleEditor } = useModuleContext();
-  // The panel greys out a frozen version, but the SQL box would still take keyboard input: lock it as the code tab does.
+  // The panel greys out a frozen version, but the SQL box would still take typing: make it read-only, still selectable.
   const isFrozen = useStore(
     (state) =>
       state.getShouldFreeze(false, isModuleEditor) || isLibraryQueryLocked(state, state.queryPanel.selectedQuery?.id)
@@ -682,7 +681,11 @@ const ToolJetDbOperations = ({
               lang="sql"
               height={150}
               onChange={(value) => {
-                optionchanged('sql_execution', { sqlQuery: value });
+                // Blur reports the text even when it is unchanged: save only an edit, and keep the other fields.
+                const execution = options?.sql_execution;
+                if (value === execution?.sqlQuery) return;
+                const fields = execution && typeof execution === 'object' && !Array.isArray(execution) ? execution : {};
+                optionchanged('sql_execution', { ...fields, sqlQuery: value });
               }}
               componentName="TooljetDatabase"
               delayOnChange={false}
@@ -692,7 +695,6 @@ const ToolJetDbOperations = ({
               // The "Code" label's button opens the SQL in a new tab instead.
               usePortalEditor={false}
               readOnly={isFrozen}
-              editable={!isFrozen}
             />
           </div>
         </div>
