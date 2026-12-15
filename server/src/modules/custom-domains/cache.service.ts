@@ -1,5 +1,5 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
-import { CustomDomainRepository } from './repository';
+import { CustomDomainRepository, LIVE_DOMAIN } from './repository';
 import { RedisService } from '@modules/redis/service';
 import { TransactionLogger } from '@modules/logging/service';
 
@@ -75,7 +75,7 @@ export class CustomDomainCacheService implements OnModuleInit {
   async rebuildOriginsSet(): Promise<void> {
     try {
       const redis = this.redisService.getClient();
-      const activeDomains = await this.repository.find({ where: { status: 'active' }, select: ['domain'] });
+      const activeDomains = await this.repository.find({ where: LIVE_DOMAIN, select: ['domain'] });
       const origins = activeDomains.map((d) => `https://${d.domain}`);
       const pipeline = redis.pipeline();
       pipeline.del(this.ORIGINS_KEY);

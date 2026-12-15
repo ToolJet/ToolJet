@@ -11,6 +11,9 @@ import {
 } from 'typeorm';
 import { Organization } from './organization.entity';
 
+// Why ToolJet's approval status could not be posted: the git provider refused ToolJet's access, or anything else.
+export type ReviewStatusError = 'permission' | 'failed';
+
 @Entity({ name: 'organization_git_sync_branches' })
 @Unique(['organizationId', 'name'])
 export class WorkspaceBranch extends BaseEntity {
@@ -51,6 +54,10 @@ export class WorkspaceBranch extends BaseEntity {
 
   @Column({ name: 'workflows_git_tree_sha', type: 'varchar', length: 64, nullable: true, default: null })
   workflowsGitTreeSha: string;
+
+  // Whether ToolJet could last post its approval status on the branch's pull request; null when it went through.
+  @Column({ name: 'review_status_error', type: 'varchar', length: 20, nullable: true, default: null })
+  reviewStatusError: ReviewStatusError | null;
 
   @CreateDateColumn({ default: () => 'now()', name: 'created_at' })
   createdAt: Date;

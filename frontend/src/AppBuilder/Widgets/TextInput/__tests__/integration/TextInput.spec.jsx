@@ -11,6 +11,7 @@ import {
   countInvocationsOn,
   drain,
 } from '@/AppBuilder/Widgets/__tests__/integration/widgetHarness';
+import { readOnlyScenarios } from '@/AppBuilder/Widgets/BaseComponents/__tests__/integration/readOnlyScenarios';
 import { componentDefinition } from '@/test/app-builder';
 import {
   getLabelFontSize,
@@ -1060,4 +1061,29 @@ describe('async lifecycle and instance isolation', () => {
     expect(harness.exposed('ti1').value).toBe('changed');
     expect(harness.exposed('ti2').value).toBe('second');
   });
+});
+
+// Read-only, as decided in this widget's contract. The bodies are shared by every BaseInput widget (readOnlyScenarios.js).
+describe('read-only', () => {
+  const ro = readOnlyScenarios({
+    harness: harness,
+    id: 'ti1',
+    handle: 'textinput1',
+    initial: 'Ada',
+    typed: 'xyz',
+    written: 'from a query',
+  });
+
+  test('[TextInput-RO-001] a read-only field is not editable, not disabled, and publishes isReadOnly', ro.notEditable);
+  test('[TextInput-RO-002] the Read-only property follows its binding both ways', ro.followsBinding);
+  test('[TextInput-RO-003] setReadOnly locks and unlocks the field and republishes isReadOnly', ro.setReadOnlyAction);
+  test('[TextInput-RO-004] the app can still write the value of a read-only field', ro.appCanWrite);
+  test(
+    '[TextInput-RO-005] validation is skipped while read-only and returns when it is turned off',
+    ro.skipsValidation
+  );
+  test('[TextInput-RO-006] focus and blur still fire; Enter does not fire onEnterPressed', ro.focusBlurButNoEnter);
+  test('[TextInput-RO-007] focusing a read-only field does not paint the accent border', ro.noFocusAccent);
+  test('[TextInput-RO-008] Disable wins over Read-only', ro.disableWins);
+  test('[TextInput-RO-009] the Clear button is hidden while read-only', ro.hidesClearButton);
 });

@@ -8,6 +8,7 @@ const strategiesByKind = {
   mssql: mssqlAutoFillStrategy,
   mysql: mysqlAutoFillStrategy,
   postgresql: postgresqlAutoFillStrategy,
+  fujitsupostgres: postgresqlAutoFillStrategy,
 };
 
 const strategiesByName = {
