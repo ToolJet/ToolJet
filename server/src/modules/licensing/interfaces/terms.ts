@@ -79,6 +79,7 @@ export interface Terms {
       publicApp: boolean;
       customComponentLibraries?: boolean;
       versionReview?: boolean;
+      appTests?: boolean;
     };
     components?: {
       navigation: boolean;
