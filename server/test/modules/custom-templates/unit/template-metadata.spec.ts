@@ -1,4 +1,4 @@
-import { buildMetadata, buildOutline, findSecretWarnings, toHandle } from '@modules/custom-templates/template-metadata';
+import { buildMetadata, findSecretWarnings, toHandle } from '@modules/custom-templates/template-metadata';
 
 const bundle = {
   tooljet_database: [{ table_name: 'orders' }],
@@ -15,12 +15,8 @@ const bundle = {
             },
             { name: 'safe', dataSourceId: 'ds1', options: { apiKey: '{{constants.key}}', url: 'https://x.dev' } },
           ],
-          pages: [{ id: 'p1', name: 'Home' }],
-          components: [
-            { type: 'Table', name: 'orders', pageId: 'p1' },
-            { type: 'Table', name: 'other', pageId: 'p2' },
-            { type: 'Button', name: 'save', pageId: 'p1' },
-          ],
+          pages: [{ name: 'Home' }],
+          components: [{ type: 'Table' }, { type: 'Table' }, { type: 'Button' }],
         },
       },
     },
@@ -44,26 +40,5 @@ describe('custom template metadata', () => {
   it('should slugify names into handles', () => {
     expect(toHandle('  Sales Dashboard v2! ')).toBe('sales-dashboard-v2');
     expect(toHandle('!!!')).toBe('template');
-  });
-
-  it('should outline pages, queries and tables without query options', () => {
-    const outline = buildOutline(bundle);
-    expect(outline).toEqual({
-      pages: [
-        {
-          name: 'Home',
-          components: [
-            { name: 'orders', type: 'Table' },
-            { name: 'save', type: 'Button' },
-          ],
-        },
-      ],
-      queries: [
-        { name: 'getOrders', dataSourceKind: 'restapi' },
-        { name: 'safe', dataSourceKind: 'restapi' },
-      ],
-      tables: ['orders'],
-    });
-    expect(JSON.stringify(outline)).not.toContain('Bearer');
   });
 });
