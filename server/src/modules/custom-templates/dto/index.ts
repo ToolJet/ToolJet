@@ -1,4 +1,4 @@
-import { Exclude, Expose } from 'class-transformer';
+import { Exclude, Expose, Type } from 'class-transformer';
 import { IsArray, IsBoolean, IsEnum, IsIn, IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
 import { CUSTOM_TEMPLATE_VISIBILITY } from '@entities/custom_template.entity';
 import { MAX_CUSTOM_TEMPLATE_NAME_LENGTH } from '../constants';
@@ -154,4 +154,18 @@ export class ApplyTemplateToAppResponseDto {
   @Expose() app_id: string;
   @Expose() version_id: string;
   @Expose() mode: 'new_version' | 'replace_draft';
+}
+
+@Exclude()
+export class CreatedAppSummaryDto {
+  @Expose() id: string;
+  @Expose() name: string;
+  @Expose() codeMissing?: boolean;
+}
+
+@Exclude()
+export class CreateAppFromCustomTemplateResponseDto {
+  @Expose()
+  @Type(() => CreatedAppSummaryDto)
+  app: CreatedAppSummaryDto[];
 }

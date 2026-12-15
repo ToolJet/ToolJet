@@ -19,7 +19,11 @@ export function buildSavePayload({ mode, appId, versionId, name, description, in
     app_id: appId,
     version_id: versionId,
     name: name.trim(),
-    ...(trimmedDescription && { description: trimmedDescription }),
+    // The update form starts from the saved description, so a blank one is the user clearing it; the server keeps
+    // the old text when the field is missing
+    ...(mode === 'update'
+      ? { description: trimmedDescription ?? '' }
+      : trimmedDescription && { description: trimmedDescription }),
     // Scope is fixed when a template is created, so mentions and links keep working after an update
     ...(mode === 'new' && { visibility }),
     include_tjdb_schema: includeTjdb,

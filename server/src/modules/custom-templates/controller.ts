@@ -27,6 +27,7 @@ import {
   ApplyTemplateToAppResponseDto,
   TemplateApplyModeResponseDto,
   CreateAppFromCustomTemplateDto,
+  CreateAppFromCustomTemplateResponseDto,
   CreateCustomTemplateDto,
   CustomTemplateDefaultNameQueryDto,
   CustomTemplateDefaultNameResponseDto,
@@ -129,8 +130,13 @@ export class CustomTemplatesController {
   @InitFeature(FEATURE_KEY.CREATE_APP_FROM_CUSTOM_TEMPLATE)
   @Post(':id/apps')
   @UseGuards(AppCountGuard)
-  async createApp(@User() user, @Param('id', ParseUUIDPipe) id: string, @Body() dto: CreateAppFromCustomTemplateDto) {
-    return this.customTemplatesService.createApp(user, id, dto);
+  async createApp(
+    @User() user,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CreateAppFromCustomTemplateDto
+  ): Promise<CreateAppFromCustomTemplateResponseDto> {
+    const created = await this.customTemplatesService.createApp(user, id, dto);
+    return plainToInstance(CreateAppFromCustomTemplateResponseDto, created);
   }
 
   @InitFeature(FEATURE_KEY.GET_CUSTOM_TEMPLATE_DEFAULT_NAME)

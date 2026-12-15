@@ -237,8 +237,9 @@ export class CustomTemplatesService {
       if (mode === 'replace_draft' && sourceVersion.status !== AppVersionStatus.DRAFT) {
         throw new BadRequestException('Only a draft can be replaced by a template');
       }
-      const { definition: forNewVersion, versionName } = this.asNewVersionOf(definition, mention.name, sourceVersion);
-      // The old draft goes first and in the same transaction, so a failed import leaves it exactly as it was
+      const { definition: forNewVersion, newVersionId } = this.asNewVersionOf(definition, mention.name, sourceVersion);
+      // One draft per branch is enforced on synced drafts, so the old one goes before the import. Both run in this
+      // transaction: a failed import restores the draft. ToolJet Database tables the import already created stay.
       if (mode === 'replace_draft') await this.deleteVersion(manager, versionId);
 
       await this.templatesService.performFromDefinition(
@@ -251,7 +252,8 @@ export class CustomTemplatesService {
         appId,
         manager
       );
-      const created = await manager.findOneOrFail(AppVersion, { where: { appId, name: versionName } });
+      // The importer keeps the bundle's version id as co_relation_id; the name can be rewritten (feature branches)
+      const created = await manager.findOneOrFail(AppVersion, { where: { appId, co_relation_id: newVersionId } });
       if (mode === 'replace_draft') {
         // The draft keeps its identity (name, git identity, branch, sync state); only its content is new
         await manager.update(
@@ -287,14 +289,14 @@ export class CustomTemplatesService {
    * app's own name, slug and icon (every version of an app carries the same), and ids no other version shares.
    */
   private asNewVersionOf(definition: Record<string, any>, templateName: string, sourceVersion: AppVersion) {
-    const appEntries = definition.app ?? definition.appV2;
-    const appV2 = appEntries?.[0]?.definition?.appV2;
+    const appV2 = definition.app?.[0]?.definition?.appV2;
     if (appV2?.appVersions?.length !== 1) throw new BadRequestException('Template has no single version to apply');
 
     const versionName = `${templateName.slice(0, 80)} ${uuidv4().slice(0, 8)}`;
     // Ids are rewritten everywhere they appear (pages, components and queries point at their version)
     const oldVersionId = appV2.appVersions[0].id;
-    const rewritten = JSON.parse(JSON.stringify(definition).split(oldVersionId).join(uuidv4()));
+    const newVersionId = uuidv4();
+    const rewritten = JSON.parse(JSON.stringify(definition).split(oldVersionId).join(newVersionId));
     const [version] = rewritten.app[0].definition.appV2.appVersions;
     Object.assign(version, {
       name: versionName,
@@ -304,7 +306,7 @@ export class CustomTemplatesService {
       icon: sourceVersion.icon,
       isPublic: sourceVersion.isPublic,
     });
-    return { definition: rewritten, versionName };
+    return { definition: rewritten, newVersionId };
   }
 
   async getDefaultAppName(user: User, id: string, branchId?: string): Promise<string> {
