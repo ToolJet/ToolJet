@@ -477,7 +477,8 @@ module.exports = {
     // every request, so this needs the function form to scope it to just this path.
     headers: (req) =>
       req.url.startsWith('/assets/custom-components/') ? { 'Access-Control-Allow-Origin': 'null' } : {},
-    // A public app's viewer page runs sandboxed unless a member of its workspace opens it (scripts/dev-viewer-isolation.js).
+    // A public app's viewer page runs sandboxed unless a member of its workspace opens it, and each page gets the opener
+    // policy production gives it (scripts/dev-viewer-isolation.js).
     setupMiddlewares: (middlewares) => [
       viewerIsolationDevMiddleware(stripTrailingSlash(API_URL.development)),
       ...middlewares,

@@ -30,19 +30,45 @@ function routerSegments(path: string): string[] {
   }
 }
 
+/** The parts of `path` after the sub path, read as the frontend router reads them. Undefined outside the sub path. */
+function routerPath(path: string, subPath = ''): string[] | undefined {
+  const base = subPath.split('/').filter(Boolean);
+  const parts = routerSegments(path);
+  if (base.some((part, index) => parts[index]?.toLowerCase() !== part.toLowerCase())) return undefined;
+  return parts.slice(base.length);
+}
+
 /**
  * The app slug when `path` is an app's viewer page, e.g. `/applications/my-app/page-1`. Reads the path as the frontend
  * router does, which ignores letter case and decodes the link: `/Applications/my-app` and `/%61pplications/my-app` open
  * the app too, so they must get the same decision.
  */
 export function viewerAppSlug(path: string, subPath = ''): string | undefined {
-  const base = subPath.split('/').filter(Boolean);
-  const parts = routerSegments(path);
-  if (base.some((part, index) => parts[index]?.toLowerCase() !== part.toLowerCase())) return undefined;
-  const [root, slug, next] = parts.slice(base.length);
+  const [root, slug, next] = routerPath(path, subPath) ?? [];
   if (root?.toLowerCase() !== 'applications' || !slug || AUTH_PAGES.has(next?.toLowerCase() ?? '')) return undefined;
   return slug;
 }
+
+/** Pages where app code runs: the editor, released and embedded apps, workflows, modules. */
+const APP_CODE_PAGES = new Set(['apps', 'applications', 'embed-apps', 'workflows', 'modules']);
+
+/**
+ * Whether `path` is a page where app code runs, read as the frontend router reads it. Mirrors the frontend's
+ * `isAppCodePage` (frontend/src/_helpers/pageKinds.ts): a tab that showed such a page never holds the settings
+ * pages' confirmed window, and these pages keep helmet's opener policy.
+ */
+export function isAppCodePage(path: string, subPath = ''): boolean {
+  const [first, second] = (routerPath(path, subPath) ?? []).map((part) => part.toLowerCase());
+  return APP_CODE_PAGES.has(first) || APP_CODE_PAGES.has(second);
+}
+
+/**
+ * The opener policy of ToolJet's own pages, except where app code runs. Not helmet's `same-origin`: two pages that
+ * both send it stay connected, so app code (which runs on ToolJet's address) could keep hold of a settings page it
+ * opened. `noopener-allow-popups` cuts even a same-origin opener off, and the page can still open popups. A browser
+ * that doesn't know it treats it as no policy; the app page's own `same-origin` still cuts the two apart.
+ */
+export const TOOLJET_PAGE_OPENER_POLICY = 'noopener-allow-popups';
 
 export type ViewerApp = { isPublic: boolean; organizationId: string };
 
@@ -107,8 +133,8 @@ function sandboxPage(res: Response): void {
  * Express middleware for the viewer page's HTML. Every read of an app's link gets the decision, whatever the browser
  * loads it as: a tab, a frame, or another site's `<object>` or `<embed>`. The link serves nothing but the page.
  * The answer depends on the cookie, so the page is never shared from a cache. With `devEndpoint`, also answers
- * `GET <devEndpoint>?path=...` with `{ isolate }` for the frontend dev server, which serves the HTML itself in
- * development.
+ * `GET <devEndpoint>?path=...` with `{ isolate, openerPolicy }` for the frontend dev server, which serves the HTML
+ * itself in development (`openerPolicy`: what `toolJetPageOpenerPolicy` sends for the page, or null).
  */
 export function viewerIsolationMiddleware(
   deps: ViewerIsolationDeps,
@@ -117,9 +143,11 @@ export function viewerIsolationMiddleware(
   return (req: Request, res: Response, next: NextFunction) => {
     const loginToken: string | undefined = req.cookies?.tj_auth_token;
     if (options.devEndpoint && req.method === 'GET' && req.path === options.devEndpoint) {
-      const slug = viewerAppSlug(String(req.query.path ?? ''), options.subPath);
-      if (!slug) return res.json({ isolate: false });
-      mustIsolateViewer(deps, slug, loginToken).then((isolate) => res.json({ isolate }));
+      const path = String(req.query.path ?? '');
+      const openerPolicy = isAppCodePage(path, options.subPath) ? null : TOOLJET_PAGE_OPENER_POLICY;
+      const slug = viewerAppSlug(path, options.subPath);
+      if (!slug) return res.json({ isolate: false, openerPolicy });
+      mustIsolateViewer(deps, slug, loginToken).then((isolate) => res.json({ isolate, openerPolicy }));
       return;
     }
     const isRead = req.method === 'GET' || req.method === 'HEAD';
@@ -144,6 +172,23 @@ export function publicFilesForSandboxedPages(apiPrefix: string) {
   const prefix = apiPrefix.toLowerCase();
   return (req: Request, res: Response, next: NextFunction) => {
     if (!req.path.toLowerCase().startsWith(prefix)) res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    next();
+  };
+}
+
+/**
+ * Express middleware: cuts every ToolJet page off from whatever opened it (TOOLJET_PAGE_OPENER_POLICY), except pages
+ * where app code runs. Those keep helmet's policy, because the editor works with windows it opens, and a tab that
+ * showed one never holds the settings pages' confirmed window (frontend `actionConfirmation.ts`). Paths are read as
+ * the router reads them, and the API's responses, in any letter case, keep helmet's policy. Register after helmet.
+ */
+export function toolJetPageOpenerPolicy(options: { subPath?: string; apiPrefix: string }) {
+  const apiPrefix = options.apiPrefix.toLowerCase();
+  return (req: Request, res: Response, next: NextFunction) => {
+    const isRead = req.method === 'GET' || req.method === 'HEAD';
+    if (isRead && !req.path.toLowerCase().startsWith(apiPrefix) && !isAppCodePage(req.path, options.subPath)) {
+      res.setHeader('Cross-Origin-Opener-Policy', TOOLJET_PAGE_OPENER_POLICY);
+    }
     next();
   };
 }

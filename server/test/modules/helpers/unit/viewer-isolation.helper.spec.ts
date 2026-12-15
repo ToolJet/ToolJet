@@ -7,8 +7,10 @@
 import { Request, Response } from 'express';
 import {
   VIEWER_SANDBOX_CSP,
+  isAppCodePage,
   mustIsolateViewer,
   publicFilesForSandboxedPages,
+  toolJetPageOpenerPolicy,
   viewerAppSlug,
   viewerIsolationMiddleware,
   ViewerIsolationDeps,
@@ -185,4 +187,118 @@ describe('publicFilesForSandboxedPages', () => {
       expect(resourcePolicyFor(path)).toBe('same-origin');
     }
   );
+});
+
+describe('isAppCodePage', () => {
+  // Read as the frontend router reads paths: in any letter case, decoded, after the sub path
+  it.each([
+    ['/applications/crm', ''],
+    ['/embed-apps/a1', ''],
+    ['/acme/apps/crm', ''],
+    ['/acme/workflows/w1', ''],
+    ['/acme/modules/m1', ''],
+    ['/acme/APPS/crm', ''],
+    ['/acme/%61pps/crm', ''],
+    ['/tooljet/acme/apps/crm', '/tooljet/'],
+    ['/TOOLJET/Applications/crm', '/tooljet/'],
+  ])('should count %s as a page where app code runs', (path, subPath) => {
+    expect(isAppCodePage(path, subPath)).toBe(true);
+  });
+
+  it.each([
+    ['/', ''],
+    ['/acme', ''],
+    ['/acme/workspace-settings/users', ''],
+    ['/settings/all-users', ''],
+    ['/acme/data-sources', ''],
+    ['/tooljet/acme/workspace-settings', '/tooljet/'],
+  ])('should not count %s', (path, subPath) => {
+    expect(isAppCodePage(path, subPath)).toBe(false);
+  });
+});
+
+describe('toolJetPageOpenerPolicy', () => {
+  const openerPolicyFor = (path: string, method = 'GET') => {
+    const headers: Record<string, string> = { 'Cross-Origin-Opener-Policy': 'same-origin' };
+    const res = { setHeader: (name: string, value: string) => (headers[name] = value) } as unknown as Response;
+    const next = jest.fn();
+    toolJetPageOpenerPolicy({ subPath: '/tooljet/', apiPrefix: '/tooljet/api/' })(
+      { method, path } as Request,
+      res,
+      next
+    );
+    expect(next).toHaveBeenCalled();
+    return headers['Cross-Origin-Opener-Policy'];
+  };
+
+  // Not `same-origin`: two ToolJet pages that both send it stay connected
+  it.each([
+    ['/tooljet/'],
+    ['/tooljet/acme'],
+    ['/tooljet/acme/workspace-settings/users'],
+    ['/tooljet/settings/all-users'],
+    ['/tooljet/acme/data-sources'],
+    ['/tooljet/ACME/Workspace-Settings'],
+    ['/tooljet/login'],
+  ])('should cut %s off from the page that opened it', (path) => {
+    expect(openerPolicyFor(path)).toBe('noopener-allow-popups');
+  });
+
+  it('should cut off a HEAD read too', () => {
+    expect(openerPolicyFor('/tooljet/acme/workspace-settings', 'HEAD')).toBe('noopener-allow-popups');
+  });
+
+  it.each([
+    ['/tooljet/applications/crm'],
+    ['/tooljet/embed-apps/a1'],
+    ['/tooljet/acme/apps/crm'],
+    ['/tooljet/acme/workflows/w1'],
+    ['/tooljet/acme/APPS/crm'],
+    ['/tooljet/acme/%61pps/crm'],
+  ])("should keep helmet's policy on %s, where app code runs", (path) => {
+    expect(openerPolicyFor(path)).toBe('same-origin');
+  });
+
+  it.each([['/tooljet/api/session'], ['/tooljet/API/session']])(
+    "should keep helmet's policy on the API response %s",
+    (path) => {
+      expect(openerPolicyFor(path)).toBe('same-origin');
+    }
+  );
+
+  it('should leave requests that are not reads alone', () => {
+    expect(openerPolicyFor('/tooljet/acme/workspace-settings', 'POST')).toBe('same-origin');
+  });
+});
+
+describe('viewerIsolationMiddleware for the frontend dev server', () => {
+  const ask = async (path: string) => {
+    let body: unknown;
+    const res = { json: (value: unknown) => (body = value) } as unknown as Response;
+    const req = {
+      method: 'GET',
+      path: '/api/viewer-isolation',
+      query: { path },
+      headers: {},
+      cookies: {},
+    } as unknown as Request;
+    const deps = {
+      findApp: jest.fn().mockResolvedValue({ isPublic: true, organizationId: 'o' }),
+      isMember: jest.fn().mockResolvedValue(false),
+    };
+    viewerIsolationMiddleware(deps, { devEndpoint: '/api/viewer-isolation' })(req, res, jest.fn());
+    await new Promise((resolve) => setImmediate(resolve));
+    return body;
+  };
+
+  it('should tell the dev server to cut a ToolJet page off from the page that opened it', async () => {
+    expect(await ask('/acme/workspace-settings/users')).toEqual({
+      isolate: false,
+      openerPolicy: 'noopener-allow-popups',
+    });
+  });
+
+  it("should leave the opener policy of an app's page alone", async () => {
+    expect(await ask('/applications/crm')).toEqual({ isolate: true, openerPolicy: null });
+  });
 });

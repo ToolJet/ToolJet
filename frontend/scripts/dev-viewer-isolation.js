@@ -1,8 +1,9 @@
 /**
- * Dev server middleware: serves a public app's viewer page sandboxed, as the server does in production
- * (server/src/helpers/viewer-isolation.helper.ts). In development the dev server serves the HTML, so it asks the API
- * server for the decision, forwarding the browser's cookie. If the API server can't answer, the page is sandboxed.
- * Off unless TOOLJET_DEV_SANDBOXED_VIEWER=true (see allowSandboxedPages): production builds always sandbox.
+ * Dev server middleware: serves a public app's viewer page sandboxed, and gives each page the opener policy the server
+ * gives it in production (server/src/helpers/viewer-isolation.helper.ts). In development the dev server serves the
+ * HTML, so it asks the API server, forwarding the browser's cookie. If the API server can't answer, a page that may be
+ * an app's is sandboxed. Off unless TOOLJET_DEV_SANDBOXED_VIEWER=true (see allowSandboxedPages): production builds
+ * always do both.
  */
 const VIEWER_SANDBOX_CSP =
   'sandbox allow-scripts allow-forms allow-modals allow-downloads allow-popups allow-popups-to-escape-sandbox ' +
@@ -47,15 +48,22 @@ function viewerIsolationDevMiddleware(apiBase) {
       // Every read of an app's link, whatever the browser loads it as: a tab, a frame, an <object> or an <embed>
       if (req.method !== 'GET' && req.method !== 'HEAD') return next();
       const path = new URL(req.url, 'http://dev-server').pathname;
-      if (!mayBeAppPage(path)) return next();
+      const appPage = mayBeAppPage(path);
+      // The opener policy counts only for a tab's own page
+      const tabPage = req.headers['sec-fetch-dest'] === 'document';
+      if (!appPage && !tabPage) return next();
       fetch(`${apiBase}/api/viewer-isolation?path=${encodeURIComponent(path)}`, {
         headers: { cookie: req.headers.cookie || '' },
       })
-        .then((response) => (response.ok ? response.json() : { isolate: true }))
-        .catch(() => ({ isolate: true }))
-        .then(({ isolate }) => {
-          res.setHeader('Cache-Control', 'private, no-cache');
+        .then((response) => (response.ok ? response.json() : { isolate: appPage }))
+        .catch(() => ({ isolate: appPage }))
+        .then(({ isolate, openerPolicy }) => {
+          if (appPage) res.setHeader('Cache-Control', 'private, no-cache');
           if (isolate) res.setHeader('Content-Security-Policy', VIEWER_SANDBOX_CSP);
+          // null: the page keeps helmet's policy, which production sends on every page
+          if (tabPage && openerPolicy !== undefined) {
+            res.setHeader('Cross-Origin-Opener-Policy', openerPolicy ?? 'same-origin');
+          }
           next();
         });
     },

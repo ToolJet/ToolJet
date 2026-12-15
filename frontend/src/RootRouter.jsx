@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import * as Sentry from '@sentry/react';
 import { claimChunkReload, isChunkLoadError } from '@/_helpers/chunkReloadGuard';
 import { ServedDocumentGuard } from '@/Routes/ServedDocumentGuard';
+import { SettingsFrameGuard } from '@/Routes/SettingsFrameGuard';
 
 // Lazy load ENTIRE APP ROUTERS (not just pages)
 // This is CRITICAL for bundle isolation - each router imports completely different code
@@ -122,19 +123,21 @@ export const RootRouter = () => {
     <BrowserRouter basename={window.public_config?.SUB_PATH || '/'}>
       <ChunkErrorBoundary>
         <ServedDocumentGuard>
-          <Suspense fallback={<LoadingFallback />}>
-            <Routes>
-              <Route path="/mcp/consent" element={<McpOAuthConsent />} />
-              {/* Viewer routes - ISOLATED BUNDLE */}
-              {/* App-scoped auth routes (login/signup) are lazy-loaded inside ViewerApp */}
-              <Route path="/applications/*" element={<ViewerApp />} />
-              <Route path="/embed-apps/*" element={<ViewerApp />} />
+          <SettingsFrameGuard>
+            <Suspense fallback={<LoadingFallback />}>
+              <Routes>
+                <Route path="/mcp/consent" element={<McpOAuthConsent />} />
+                {/* Viewer routes - ISOLATED BUNDLE */}
+                {/* App-scoped auth routes (login/signup) are lazy-loaded inside ViewerApp */}
+                <Route path="/applications/*" element={<ViewerApp />} />
+                <Route path="/embed-apps/*" element={<ViewerApp />} />
 
-              {/* Everything else - SEPARATE BUNDLE */}
-              {/* These routes load App.jsx which imports Dashboard, Settings, Database, Editor, etc. */}
-              <Route path="/*" element={<MainApp />} />
-            </Routes>
-          </Suspense>
+                {/* Everything else - SEPARATE BUNDLE */}
+                {/* These routes load App.jsx which imports Dashboard, Settings, Database, Editor, etc. */}
+                <Route path="/*" element={<MainApp />} />
+              </Routes>
+            </Suspense>
+          </SettingsFrameGuard>
         </ServedDocumentGuard>
       </ChunkErrorBoundary>
     </BrowserRouter>

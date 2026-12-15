@@ -235,6 +235,47 @@ describe('installActionConfirmation', () => {
       await jest.advanceTimersByTimeAsync(10 * 60 * 1000);
       expect((await sendWithoutDialog('http://tj.test/api/organization-constants')).dialog).toBe(true);
     });
+
+    it('[ACTCONF-016] inside another page, neither asks for nor keeps a window', async () => {
+      const top = jest.spyOn(window, 'top', 'get').mockReturnValue({});
+      try {
+        window.history.pushState({}, '', '/acme/workspace-settings/users');
+        await confirmOnce('http://tj.test/api/organization-users');
+        expect(network.sent.some((h) => h.get('tj-action-confirmation-want-grant'))).toBe(false);
+        expect((await sendWithoutDialog('http://tj.test/api/organization-users')).dialog).toBe(true);
+      } finally {
+        top.mockRestore();
+      }
+    });
+
+    it('[ACTCONF-017] once the tab has shown a page where app code runs, never asks for a window again', async () => {
+      window.history.pushState({}, '', '/acme/apps/crm');
+      window.history.pushState({}, '', '/acme/workspace-settings/users');
+      await confirmOnce('http://tj.test/api/organization-users');
+      expect(network.sent.some((h) => h.get('tj-action-confirmation-want-grant'))).toBe(false);
+      expect((await sendWithoutDialog('http://tj.test/api/organization-users')).dialog).toBe(true);
+    });
+
+    it('[ACTCONF-018] counts the page the tab was loaded for, read as the router reads it', async () => {
+      jest.resetModules();
+      window.fetch = network;
+      window.history.replaceState({}, '', '/acme/%61pps/crm');
+      require('@/_helpers/actionConfirmation').installActionConfirmation();
+      window.history.pushState({}, '', '/acme/workspace-settings/users');
+      await confirmOnce('http://tj.test/api/organization-users');
+      expect(network.sent.some((h) => h.get('tj-action-confirmation-want-grant'))).toBe(false);
+    });
+
+    it('[ACTCONF-019] counts a page reached with the back button', async () => {
+      window.history.pushState({}, '', '/acme/workspace-settings/users');
+      // The browser changes the address itself, then fires popstate
+      History.prototype.replaceState.call(window.history, {}, '', '/acme/workflows/w1');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+      History.prototype.replaceState.call(window.history, {}, '', '/acme/workspace-settings/users');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+      await confirmOnce('http://tj.test/api/organization-users');
+      expect(network.sent.some((h) => h.get('tj-action-confirmation-want-grant'))).toBe(false);
+    });
   });
 });
 

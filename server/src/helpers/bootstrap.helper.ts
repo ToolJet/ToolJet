@@ -20,6 +20,7 @@ import {
   ViewerIsolationDeps,
   membershipCheck,
   publicFilesForSandboxedPages,
+  toolJetPageOpenerPolicy,
   viewerIsolationMiddleware,
 } from '@helpers/viewer-isolation.helper';
 import { AppsRepository } from '@modules/apps/repository';
@@ -429,8 +430,9 @@ export function setupLoginCookieOriginCheck(app: NestExpressApplication, configS
 
 /**
  * Serves a public app's viewer page sandboxed (null origin) unless the person opening it is a signed-in member of the
- * app's workspace. Register after the security headers: it adds to helmet's CSP and sets its own Cache-Control.
- * In development the frontend dev server serves the HTML, so it asks `/api/viewer-isolation` instead.
+ * app's workspace, and cuts ToolJet's other pages off from whatever opened them. Register after the security headers:
+ * it adds to helmet's CSP, replaces its opener policy and sets its own Cache-Control. In development the frontend dev
+ * server serves the HTML, so it asks `/api/viewer-isolation` instead.
  */
 export function setupViewerIsolation(app: NestExpressApplication, configService: ConfigService) {
   const subPath = configService.get<string>('SUB_PATH') || '';
@@ -440,6 +442,7 @@ export function setupViewerIsolation(app: NestExpressApplication, configService:
     process.env.NODE_ENV === 'production' ? undefined : `${prefix ? `/${prefix}` : ''}/api/viewer-isolation`;
   app.use(viewerIsolationMiddleware(deps, { subPath, devEndpoint }));
   app.use(publicFilesForSandboxedPages(`${prefix ? `/${prefix}` : ''}/api/`));
+  app.use(toolJetPageOpenerPolicy({ subPath, apiPrefix: `${prefix ? `/${prefix}` : ''}/api/` }));
 }
 
 /**

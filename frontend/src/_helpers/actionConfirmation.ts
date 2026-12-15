@@ -13,8 +13,15 @@
  * the password. The grant lives only in this module's memory, never in storage, and is dropped as
  * soon as the tab leaves the settings pages (an app, the editor, anything else), because app code runs there. A reload
  * drops it too.
+ *
+ * Only a page no app code can reach holds a grant: the tab's own page, never one shown inside another page, in a tab
+ * that hasn't shown a page where app code runs since it was loaded (such code could still be running). The server cuts
+ * these pages off from whatever opened them (`toolJetPageOpenerPolicy`).
  */
 import config from 'config';
+import { isAppCodePage, isSettingsPage, isTopLevelDocument } from '@/_helpers/pageKinds';
+
+export { isSettingsPage };
 
 export const CONFIRMATION_HEADER = 'tj-action-confirmation';
 export const GRANT_HEADER = 'tj-action-confirmation-grant';
@@ -32,35 +39,27 @@ let realFetch: typeof window.fetch | undefined;
 
 let grant: { secret: string; expiresAt: number; endsAt: number } | undefined;
 
-/** Pages where no app code runs: instance, workspace and profile settings, data sources, constants. */
-const TOP_LEVEL_SETTINGS = new Set(['settings', 'profile-settings', 'workspace-settings', 'cli']);
-const WORKSPACE_SETTINGS = new Set([
-  'settings',
-  'workspace-settings',
-  'data-sources',
-  'workspace-constants',
-  'profile-settings',
-]);
-const APP_CODE_PAGES = new Set(['apps', 'applications', 'embed-apps', 'workflows', 'modules']);
+/** Whether this tab has shown a page where app code runs since it was loaded. Only a reload clears it. */
+let appCodeShown = false;
 
-export function isSettingsPage(pathname: string = window.location.pathname): boolean {
-  const publicConfig = (window as Window & { public_config?: { SUB_PATH?: string } }).public_config;
-  const subPath = String(publicConfig?.SUB_PATH ?? '').replace(/\/+$/, '');
-  const path = subPath && pathname.startsWith(subPath) ? pathname.slice(subPath.length) : pathname;
-  const [first, second] = path.split('/').filter(Boolean);
-  if (APP_CODE_PAGES.has(first) || APP_CODE_PAGES.has(second)) return false;
-  return TOP_LEVEL_SETTINGS.has(first) || WORKSPACE_SETTINGS.has(second);
+/** Whether this page may hold a grant: a settings page, the tab's own page, in a tab that has never shown app code. */
+function mayHoldGrant(): boolean {
+  return !appCodeShown && isTopLevelDocument() && isSettingsPage();
 }
 
 /** The grant, if it may be used here and now. Leaving the settings pages drops it. */
 function liveGrant(): string | undefined {
-  if (grant && (Date.now() >= grant.expiresAt || !isSettingsPage())) grant = undefined;
+  if (grant && (Date.now() >= grant.expiresAt || !mayHoldGrant())) grant = undefined;
   return grant?.secret;
 }
 
-/** Drops the grant as soon as the tab moves off the settings pages, before any app code there can run. */
-function forgetGrantOffSettings(): void {
-  if (grant && !isSettingsPage()) grant = undefined;
+/**
+ * On every page the tab shows: notes a page where app code runs, and drops the grant as soon as the tab moves off the
+ * settings pages, before any app code there can run.
+ */
+function onPageShown(): void {
+  if (isAppCodePage()) appCodeShown = true;
+  if (grant && !mayHoldGrant()) grant = undefined;
 }
 
 function watchNavigation(): void {
@@ -68,11 +67,11 @@ function watchNavigation(): void {
     const original = window.history[method];
     window.history[method] = function (...args: Parameters<History['pushState']>) {
       const result = original.apply(this, args);
-      forgetGrantOffSettings();
+      onPageShown();
       return result;
     };
   }
-  window.addEventListener('popstate', forgetGrantOffSettings);
+  window.addEventListener('popstate', onPageShown);
 }
 
 /** One dialog at a time: actions that arrive while one is open wait their turn. */
@@ -244,6 +243,7 @@ export function installActionConfirmation(): void {
   if (realFetch || typeof window === 'undefined' || typeof window.fetch !== 'function') return;
   const original = window.fetch.bind(window);
   realFetch = original;
+  onPageShown(); // The page the tab was loaded for
   watchNavigation();
 
   window.fetch = async function fetchWithConfirmation(input: RequestInfo | URL, init?: RequestInit) {
@@ -282,13 +282,13 @@ export function installActionConfirmation(): void {
     queue = turn;
     if (!(await turn)) return response;
 
-    const onSettings = isSettingsPage();
+    const onSettings = mayHoldGrant();
     const confirmed = await send({
       [CONFIRMATION_HEADER]: confirmationId,
       ...(onSettings ? { [WANT_GRANT_HEADER]: '1' } : {}),
     });
     const newGrant = confirmed.headers.get(GRANT_HEADER);
-    if (newGrant && onSettings && isSettingsPage()) {
+    if (newGrant && onSettings && mayHoldGrant()) {
       const now = Date.now();
       grant = { secret: newGrant, expiresAt: now + GRANT_TTL_MS, endsAt: now + GRANT_MAX_MS };
     }

@@ -13,13 +13,14 @@ changes as the user. A plain NestJS module, the same in every edition (no `SubMo
    opens `GET /api/action-confirmations/:id/page` in a popup.
 3. The page is served only to a window load (`isOwnWindowLoad`: navigate + document) and carries a new one-time key.
    `Cross-Origin-Opener-Policy: noopener-allow-popups` cuts the opener off, set on every response under the path,
-   errors included (`confirmWindowOpenerPolicy`, registered after helmet in `main.ts`). Not `same-origin`: every
-   ToolJet page sends that, and two same-origin pages with that same policy stay connected, so a ToolJet page that
-   opened the window could read the password. CSP allows only its own nonce script and no framing.
+   errors included (`confirmWindowOpenerPolicy`, registered after helmet in `main.ts`). Not `same-origin`: pages where
+   app code runs send that, and two same-origin pages with that same policy stay connected, so such a page that opened
+   the window could read the password. CSP allows only its own nonce script and no framing.
 4. `POST /api/action-confirmations/:id/approve` with the password and the key approves it. No login cookie is used.
 5. The frontend polls `GET /api/action-confirmations/:id` and sends the request again with the
    `tj-action-confirmation` header. `consume` lets it through once.
-6. Confirmed window: on settings pages the frontend adds `tj-action-confirmation-want-grant: 1` to that request, and
+6. Confirmed window: on a settings page that is its tab's own page (not in a frame), in a tab that hasn't shown a page
+   where app code runs since it loaded, the frontend adds `tj-action-confirmation-want-grant: 1` to that request, and
    the response carries a grant (`tj-action-confirmation-grant`). Held-back actions sent again with the grant go
    through without asking, for the same user, session and workspace. Each use keeps it open 15 more minutes
    (`GRANT_TTL_MINUTES`), up to 2 hours after the password (`GRANT_MAX_MINUTES`, counted from `used_at`). The
@@ -52,6 +53,10 @@ changes as the user. A plain NestJS module, the same in every edition (no `SubMo
   (`test/helpers/setup.ts`), so specs of the listed routes test the routes themselves.
 - Anyone who gets a confirmed request through can ask for a grant, including app code whose action the user just
   approved in the window. The frontend's page check decides where a grant is kept, not the server.
+- Pages where app code runs can't reach a page that holds a grant: ToolJet's other pages cut off whatever opened them
+  (`toolJetPageOpenerPolicy`, `src/helpers/viewer-isolation.helper.ts`), and settings pages don't render inside a
+  frame (`frontend/src/Routes/SettingsFrameGuard.tsx`). Which pages run app code: `isAppCodePage` on the server,
+  `frontend/src/_helpers/pageKinds.ts` in the browser; keep them in step.
 - Adding a route to a listed module (or a feature to the list) asks for the password there too; update the UI if it
   sends many such requests in a row.
 
