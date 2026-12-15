@@ -55,16 +55,6 @@ export const WORKFLOW_EXECUTION_JOB_OPTIONS = {
 };
 
 /**
- * Combined job options for scheduled workflow executions
- * Includes lower priority than manual/webhook executions
- */
-export const WORKFLOW_SCHEDULED_EXECUTION_JOB_OPTIONS = {
-  priority: WORKFLOW_PRIORITY.SCHEDULED,
-  ...WORKFLOW_JOB_RETRY_CONFIG,
-  ...WORKFLOW_QUEUE_RETENTION,
-};
-
-/**
  * Workflow execution timeout configuration
  *
  * DEFAULT_SECONDS: Default timeout if WORKFLOW_TIMEOUT_SECONDS env var is not set
