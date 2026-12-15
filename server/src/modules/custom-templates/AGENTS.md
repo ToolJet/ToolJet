@@ -37,6 +37,9 @@ stay in `templates/` (see `../templates/AGENTS.md`); this module owns only the d
 - Manage rules: creator for workspace templates, workspace admin for any in their workspace, super admin for instance
   templates (`canManage`). Saving needs edit access to the source app; `created_by` null means admins only.
 - Cloud (`getTooljetEdition() === 'cloud'`): instance templates cannot be saved, listed or used.
+- Build mode is `CodeModeSourceService.effectiveBuildMode`, not the app row: in EE a version with stored code is Code mode
+  even when the app row says visual (a CLI `--source` upload). It decides the saved template's `buildMode` and whether
+  a template may be applied.
 - Export runs with `'file'` so a Code mode app's source travels with the template.
 - Create-app goes through `TemplatesService.performFromDefinition` (git-sync lock, theme, plugins, import). It seeds
   sample rows only for built-in templates (it needs an `identifier`).

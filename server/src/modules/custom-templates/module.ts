@@ -1,5 +1,6 @@
 import { DynamicModule, Provider, Type } from '@nestjs/common';
 import { SubModule } from '@modules/app/sub-module';
+import { CodeModeSourceModule } from '@modules/code-mode-source/module';
 import { ImportExportResourcesModule } from '@modules/import-export-resources/module';
 import { ImportExportResourcesService } from '@modules/import-export-resources/service';
 import { TemplatesModule } from '@modules/templates/module';
@@ -34,6 +35,7 @@ export class CustomTemplatesModule extends SubModule {
     return this.cacheModule(cacheKey, {
       module: CustomTemplatesModule,
       imports: [
+        await CodeModeSourceModule.register(configs),
         await ImportExportResourcesModule.register(configs),
         await TemplatesModule.register(configs),
         await TooljetDbModule.register(configs),
