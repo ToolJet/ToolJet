@@ -6,6 +6,7 @@ import { join } from 'path';
 import { dbTransactionWrap } from '@helpers/database.helper';
 import { CustomTemplatesService } from '@modules/custom-templates/service';
 import { TemplatesService } from '@modules/templates/service';
+import { CodeModeSourceService } from '@modules/code-mode-source/service';
 import { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { ImportExportResourcesService } from '@modules/import-export-resources/service';
@@ -450,6 +451,9 @@ describe('CustomTemplatesController', () => {
   });
 
   describe('applying a template to an existing app', () => {
+    // A failed assertion must not leave a mock behind for the retry or the next test
+    afterEach(() => jest.restoreAllMocks());
+
     const versionsOf = (appId: string) =>
       dbTransactionWrap((manager) => manager.find(AppVersion, { where: { appId }, order: { createdAt: 'ASC' } }));
     const saveTemplate = async (who: typeof admin) =>
@@ -484,6 +488,30 @@ describe('CustomTemplatesController', () => {
       const second = await service.applyToApp(user, id, 'workspace', admin.appId, admin.versionId);
 
       expect(first.versionId).not.toBe(second.versionId);
+    });
+
+    it('should count an app whose version holds code as Code mode, whatever its app row says', async () => {
+      const codeApp = await seedUser('ct-code-source@tooljet.io');
+      const id = await saveTemplate(codeApp);
+      jest.spyOn(app.get(CodeModeSourceService), 'effectiveBuildMode').mockResolvedValue('code');
+      const before = await versionsOf(codeApp.appId);
+
+      await expect(
+        app.get(CustomTemplatesService).applyToApp(codeApp.user, id, 'workspace', codeApp.appId, codeApp.versionId)
+      ).rejects.toMatchObject({ status: 400, message: 'A visual mode template cannot be applied to a code mode app' });
+      expect(await versionsOf(codeApp.appId)).toHaveLength(before.length);
+      jest.restoreAllMocks();
+    });
+
+    it('should save a template from such an app as a Code mode template', async () => {
+      const codeApp = await seedUser('ct-code-source-save@tooljet.io');
+      jest.spyOn(app.get(CodeModeSourceService), 'effectiveBuildMode').mockResolvedValue('code');
+
+      const res = await as(codeApp, http().post('/api/custom_templates')).send(body(codeApp, { name: 'Code Source' }));
+      jest.restoreAllMocks();
+
+      expect(res.statusCode).toBe(201);
+      expect(res.body.metadata).toMatchObject({ buildMode: 'code' });
     });
 
     it('should refuse a visual template on a Code mode app', async () => {
