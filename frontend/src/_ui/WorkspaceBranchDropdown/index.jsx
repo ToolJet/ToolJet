@@ -227,7 +227,8 @@ export function WorkspaceBranchDropdown() {
         padding: 0,
       }}
     >
-      <Popover.Body style={{ padding: 0 }}>
+      {/* Inner radius = outer 8px minus the 1px border; bootstrap's 6px left a gap that thinned the corners. */}
+      <Popover.Body style={{ padding: 0, borderRadius: '7px' }}>
         <div className={`${darkMode ? 'theme-dark' : ''}`} data-cy="workspace-branch-dropdown-popover">
           {!isMultiBranchingEnabled ? (
             <>
