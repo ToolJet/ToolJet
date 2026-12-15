@@ -305,6 +305,67 @@ describe('defineAppAbility — MODULES.MODULES resource', () => {
 });
 
 // ---------------------------------------------------------------------------
+// Tests — defineAppAbility, RELEASE on a front-end app
+// ---------------------------------------------------------------------------
+
+function makeAppReleasePermissions({
+  appRelease = false,
+  editable = [],
+  viewable = [],
+  isAllEditable = false,
+}: {
+  appRelease?: boolean;
+  editable?: string[];
+  viewable?: string[];
+  isAllEditable?: boolean;
+}): UserAllPermissions {
+  return buildPermissions({
+    isBuilder: true,
+    user: { id: 'user-1' } as any,
+    resource: [{ resourceType: MODULES.APP }],
+    userPermission: {
+      isBuilder: true,
+      appRelease,
+      [MODULES.APP]: {
+        editableAppsId: editable,
+        isAllEditable,
+        viewableAppsId: viewable,
+        isAllViewable: false,
+        hiddenAppsId: [],
+        hideAll: false,
+      },
+    } as any,
+  });
+}
+
+const FRONT_END_APP_ID = 'app-uuid-1';
+
+describe('defineAppAbility — PUT /apps/:id/release | RELEASE on a front-end app', () => {
+  const canRelease = (who: Parameters<typeof makeAppReleasePermissions>[0]) =>
+    buildAbility(makeAppReleasePermissions(who), FRONT_END_APP_ID).can(FEATURE_KEY.RELEASE, App);
+
+  it('should let a builder with the release permission release an app they can edit', () => {
+    expect(canRelease({ appRelease: true, editable: [FRONT_END_APP_ID] })).toBe(true);
+  });
+
+  it('should let a builder with the release permission release when all apps are editable', () => {
+    expect(canRelease({ appRelease: true, isAllEditable: true })).toBe(true);
+  });
+
+  it('should refuse a builder with the release permission who can only view the app', () => {
+    expect(canRelease({ appRelease: true, viewable: [FRONT_END_APP_ID] })).toBe(false);
+  });
+
+  it('should refuse a builder with the release permission and no access to the app', () => {
+    expect(canRelease({ appRelease: true, editable: ['another-app'] })).toBe(false);
+  });
+
+  it('should refuse an editor without the release permission', () => {
+    expect(canRelease({ editable: [FRONT_END_APP_ID] })).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Tests — validatePrivateAppAccess service behavior
 // ---------------------------------------------------------------------------
 

@@ -76,6 +76,17 @@ describe('FeatureAbilityGuard', () => {
       await expect(guardFor({}).canActivate(contextFor(true))).rejects.toBeInstanceOf(ForbiddenException);
     });
 
+    it('should refuse a member holding the promote permission who can only view the app', async () => {
+      const viewer = { viewable: [APP_ID], appPromote: true };
+      await expect(guardFor(viewer).canActivate(contextFor(false))).rejects.toBeInstanceOf(ForbiddenException);
+    });
+
+    it('should refuse a member holding the promote permission with no access to the app', async () => {
+      await expect(guardFor({ appPromote: true }).canActivate(contextFor(false))).rejects.toBeInstanceOf(
+        ForbiddenException
+      );
+    });
+
     it('should refuse an editor without the promote permission, as on a private app', async () => {
       await expect(guardFor({ editable: [APP_ID] }).canActivate(contextFor(true))).rejects.toBeInstanceOf(
         ForbiddenException

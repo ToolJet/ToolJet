@@ -443,13 +443,40 @@ describe('defineAppVersionAbility', () => {
   });
 
   describe('PROMOTE permission', () => {
-    it('grants PROMOTE when appPromote is true', () => {
-      const perms = buildPermissions({ appPromote: true, resourceType: MODULES.APP });
+    it('grants PROMOTE when appPromote is true and the app is editable', () => {
+      const perms = buildPermissions({ appPromote: true, editableAppsId: ['app-uuid-1'], resourceType: MODULES.APP });
       const { can, build } = makeBuilder();
-      defineAppVersionAbility(can, perms);
+      defineAppVersionAbility(can, perms, 'app-uuid-1');
       const ability = build();
 
       expect(ability.can(FEATURE_KEY.PROMOTE, App)).toBe(true);
+    });
+
+    it('grants PROMOTE when appPromote is true and all apps are editable', () => {
+      const perms = buildPermissions({ appPromote: true, isAllEditable: true, resourceType: MODULES.APP });
+      const { can, build } = makeBuilder();
+      defineAppVersionAbility(can, perms, 'app-uuid-1');
+      const ability = build();
+
+      expect(ability.can(FEATURE_KEY.PROMOTE, App)).toBe(true);
+    });
+
+    it('denies PROMOTE when appPromote is true but the app is only viewable', () => {
+      const perms = buildPermissions({ appPromote: true, viewableAppsId: ['app-uuid-1'], resourceType: MODULES.APP });
+      const { can, build } = makeBuilder();
+      defineAppVersionAbility(can, perms, 'app-uuid-1');
+      const ability = build();
+
+      expect(ability.can(FEATURE_KEY.PROMOTE, App)).toBe(false);
+    });
+
+    it('denies PROMOTE when appPromote is true but the user has no access to the app', () => {
+      const perms = buildPermissions({ appPromote: true, editableAppsId: ['another-app'], resourceType: MODULES.APP });
+      const { can, build } = makeBuilder();
+      defineAppVersionAbility(can, perms, 'app-uuid-1');
+      const ability = build();
+
+      expect(ability.can(FEATURE_KEY.PROMOTE, App)).toBe(false);
     });
 
     it('denies PROMOTE when appPromote is false', () => {

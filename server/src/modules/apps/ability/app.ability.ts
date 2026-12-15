@@ -120,9 +120,8 @@ export function defineAppAbility(
   if (isAllAppsCreatable || (isCreatingModule && isAllModulesCreatable)) {
     can(FEATURE_KEY.CREATE, App);
   }
-  if (userPermission.appRelease) {
-    can([FEATURE_KEY.RELEASE], App);
-  }
+  const canEditThisApp = isAllAppsEditable || (!!appId && !!userAppPermissions?.editableAppsId?.includes(appId));
+  if (userPermission.appRelease && canEditThisApp) can([FEATURE_KEY.RELEASE], App);
   if (
     isAllAppsEditable ||
     (userAppPermissions?.editableAppsId?.length && appId && userAppPermissions.editableAppsId.includes(appId))
