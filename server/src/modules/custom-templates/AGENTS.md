@@ -40,7 +40,9 @@ stay in `templates/` (see `../templates/AGENTS.md`); this module owns only the d
 - Export runs with `'file'` so a Code mode app's source travels with the template.
 - Create-app goes through `TemplatesService.performFromDefinition` (git-sync lock, theme, plugins, import). It seeds
   sample rows only for built-in templates (it needs an `identifier`).
-- `applyToApp` puts the template on an existing app (needs edit access and the same build mode). `getApplyMode` says how:
+- `applyToApp` puts the template on an existing app (needs edit access, the same build mode, and the git sync edit
+  guard on the version: a plan-locked workspace is read-only, and a synced default-branch draft under multi-branch
+  sync can only change through a feature branch). `getApplyMode` says how:
   `new_version` adds a draft beside the existing versions; `replace_draft` (git sync on, one draft per branch) deletes
   the given draft and imports into its place in ONE transaction, keeping its name, git identity, branch and sync
   state. The replace loses the draft's content, so it throws 409 unless `confirmReplace` is passed. The importer
