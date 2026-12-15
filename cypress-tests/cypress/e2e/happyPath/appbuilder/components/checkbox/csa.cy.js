@@ -29,8 +29,7 @@ describe('Checkbox Component Tests', { testIsolation: false }, () => {
     // click just selects the widget — probe-confirmed). Verify effects in PREVIEW.
     const openPreview = () => {
         cy.get(commonWidgetSelector.buttonCloseEditorSideBar).click({ force: true });
-        cy.openInCurrentTab(commonWidgetSelector.previewButton);
-        cy.wait(2500);
+        cy.openPreview();
     };
     const W = commonWidgetSelector.draggableWidget("checkbox1");
     const input = '[data-cy="checkbox1"] .form-check-input';

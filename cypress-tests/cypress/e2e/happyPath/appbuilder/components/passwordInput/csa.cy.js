@@ -25,8 +25,7 @@ describe('Password Input — csa facet', { testIsolation: false }, () => {
     // Button onClick CSAs fire at RUNTIME → verify in PREVIEW.
     const openPreview = () => {
         cy.get(commonWidgetSelector.buttonCloseEditorSideBar).click({ force: true });
-        cy.openInCurrentTab(commonWidgetSelector.previewButton);
-        cy.wait(2500);
+        cy.openPreview();
     };
     const wrapper = commonWidgetSelector.draggableWidget(W);
     const input = `[data-cy="${W}-input"]`;
