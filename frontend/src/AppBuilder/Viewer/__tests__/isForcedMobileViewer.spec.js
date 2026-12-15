@@ -13,7 +13,9 @@ describe('isForcedMobileViewer', () => {
   });
 
   test('the ToolJet mobile app forces mobile on a URL without ?layout=mobile', () => {
-    expect(isForcedMobileViewer({ search: '?env=production', userAgent: `${BROWSER_UA} ToolJetApp/1.0.1` })).toBe(true);
+    expect(isForcedMobileViewer({ search: '?env=production', userAgent: `${BROWSER_UA} ToolJetMobile/1.0.1` })).toBe(
+      true
+    );
   });
 
   test('another layout value does not force mobile', () => {
@@ -23,7 +25,7 @@ describe('isForcedMobileViewer', () => {
 
 describe('isToolJetMobileApp', () => {
   test('is true for the ToolJet mobile app', () => {
-    expect(isToolJetMobileApp(`${BROWSER_UA} ToolJetApp/1.0.1`)).toBe(true);
+    expect(isToolJetMobileApp(`${BROWSER_UA} ToolJetMobile/1.0.1`)).toBe(true);
   });
 
   test('is false for a normal browser', () => {
