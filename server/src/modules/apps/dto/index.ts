@@ -1,6 +1,7 @@
 import { sanitizeInput } from '@helpers/utils.helper';
 import { IsString, IsOptional, IsNotEmpty, MaxLength, IsBoolean, IsUUID, IsEnum, IsIn, Matches } from 'class-validator';
 import { Exclude, Expose, Transform } from 'class-transformer';
+import { normalizeAppIcon } from '../icon-defaults';
 import { APP_ICON_COLORS, APP_TYPES } from '../constants';
 
 export enum AppBuilderMode {
@@ -17,6 +18,7 @@ export class AppCreateDto {
 
   @IsOptional()
   @IsString()
+  @Transform(({ value }) => normalizeAppIcon(value))
   @MaxLength(200, { message: 'Maximum length has been reached.' })
   icon?: string;
 
@@ -81,7 +83,7 @@ export class AppUpdateDto {
 
   @IsString()
   @IsOptional()
-  @Transform(({ value }) => sanitizeInput(value))
+  @Transform(({ value }) => normalizeAppIcon(sanitizeInput(value)))
   icon: string;
 
   @IsOptional()
@@ -100,6 +102,7 @@ export class AppUpdateDto {
 export class UpdateAppIconDto {
   @IsOptional()
   @IsString()
+  @Transform(({ value }) => normalizeAppIcon(value))
   @MaxLength(200)
   icon?: string;
 

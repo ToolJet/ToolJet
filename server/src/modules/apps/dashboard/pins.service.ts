@@ -3,7 +3,7 @@ import { DataSource, EntityManager } from 'typeorm';
 import { User } from '@entities/user.entity';
 import { dbTransactionWrap } from '@helpers/database.helper';
 import { DashboardService } from './dashboard.service';
-import { insertSortedPins } from '@modules/apps/dashboard/sorted-pins';
+import { insertSortedPins, lockPinScope } from '@modules/apps/dashboard/sorted-pins';
 import { assertSortAllowed } from '@modules/apps/dashboard/sort';
 import { dashboardCtes, PinKind, visibleIdsQuery } from './queries';
 import { BulkUnpinDto, CreatePinsDto, PinRefDto, ReorderPinsDto, UnpinParamsDto } from './dto/pins.dto';
@@ -135,6 +135,7 @@ export class PinsService {
       folder: ids('folder_id'),
     });
     await dbTransactionWrap(async (manager: EntityManager) => {
+      await lockPinScope(manager, user.id, branchId);
       const current: CurrentPin[] = await manager.query(`${PINS_OF_TYPE} FOR UPDATE OF p`, params);
       const plan = planReorder(
         current.filter((pin) => visible.has(pin.app_id ?? pin.folder_id)),

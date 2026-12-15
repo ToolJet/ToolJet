@@ -1,8 +1,10 @@
 import { INestApplication } from '@nestjs/common';
 import * as request from 'supertest';
+import { DATA_SOURCE_FOLDER_TYPE } from '@modules/folders/constants';
 import {
   closeTestApp,
   createAdmin,
+  createFolder,
   createEndUser,
   initTestApp,
   seedDashboardDataSource,
@@ -34,12 +36,14 @@ describe('DataSourcesDashboardController | sort and filter', () => {
     await get('?sort=last_modified', viewer.cookie).expect(400);
   });
 
+  // Edit times run opposite to both name orders, so a last_modified that fell back to a name order would fail.
   it('should order by the latest edit for last_modified', async () => {
     const organizationId = admin.workspace.id;
     const branch = await resolveOrSeedDefaultBranch(organizationId);
     for (const [name, date] of [
-      ['Alpha', '2026-01-01'],
-      ['Beta', '2026-02-01'],
+      ['Lm Beta', '2026-03-01'],
+      ['Lm Gamma', '2026-02-01'],
+      ['Lm Alpha', '2026-01-01'],
     ]) {
       const { dataSource } = await seedDashboardDataSource(nestApp, { organizationId, name });
       await seedDataSourceActivity(nestApp, {
@@ -49,7 +53,29 @@ describe('DataSourcesDashboardController | sort and filter', () => {
         lastEditedAt: new Date(date),
       });
     }
-    expect((await get('?sort=last_modified')).body.items).toMatchObject([{ name: 'Beta' }, { name: 'Alpha' }]);
+    const names = (await get('?sort=last_modified&search=Lm')).body.items.map((item: { name: string }) => item.name);
+    expect(names).toEqual(['Lm Beta', 'Lm Gamma', 'Lm Alpha']);
+  });
+
+  it('should rank folder groups in search by the chosen sort', async () => {
+    const organizationId = admin.workspace.id;
+    const early = await createFolder(nestApp, {
+      name: 'Search A group',
+      type: DATA_SOURCE_FOLDER_TYPE,
+      organizationId,
+    });
+    const late = await createFolder(nestApp, {
+      name: 'Search Z group',
+      type: DATA_SOURCE_FOLDER_TYPE,
+      organizationId,
+    });
+    const inEarly = await seedDashboardDataSource(nestApp, { organizationId, name: 'Needle one', folder: early });
+    const inLate = await seedDashboardDataSource(nestApp, { organizationId, name: 'Needle two', folder: late });
+    const order = async (sort: string) =>
+      (await get(`?search=Needle&sort=${sort}`)).body.items.map((item: { id: string }) => item.id);
+
+    expect(await order('name_asc')).toEqual([inEarly.dataSource.id, inLate.dataSource.id]);
+    expect(await order('name_desc')).toEqual([inLate.dataSource.id, inEarly.dataSource.id]);
   });
 
   it('should combine kinds with search and apply filters to sorted pins', async () => {

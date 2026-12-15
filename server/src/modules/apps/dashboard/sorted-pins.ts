@@ -4,6 +4,11 @@ import { SqlParams } from './sql-params';
 
 type PinColumn = 'app_id' | 'data_source_id' | 'folder_id';
 
+// One writer per (user, branch) at a time, shared by every path that rewrites pin positions.
+export async function lockPinScope(manager: EntityManager, userId: string, branchId: string): Promise<void> {
+  await manager.query('SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))', [userId, branchId]);
+}
+
 export async function insertSortedPins(
   manager: EntityManager,
   scope: { userId: string; branchId: string },
@@ -14,7 +19,7 @@ export async function insertSortedPins(
   sort: DashboardSort
 ): Promise<void> {
   const params = [scope.userId, scope.branchId];
-  await manager.query('SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))', params);
+  await lockPinScope(manager, scope.userId, scope.branchId);
   const resource = page === 'apps' ? 'app_id' : 'data_source_id';
   const p = new SqlParams();
   const ranked: RankedPin[] = await manager.query(

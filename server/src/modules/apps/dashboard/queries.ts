@@ -1,4 +1,4 @@
-import { DashboardSort, entryOrder, AppFilter } from '@modules/apps/dashboard/sort';
+import { DashboardSort, entryOrder, groupOrder, AppFilter } from '@modules/apps/dashboard/sort';
 import { APP_TYPES } from '@modules/apps/constants';
 import { FolderAccess, folderVisibilityPredicate, GitState, likePattern } from './actions';
 import { SqlParams } from './sql-params';
@@ -188,12 +188,12 @@ export function folderPageQuery(s: DashboardScope, folderId: string, limit: numb
 function searchMatchesCte(search: string, p: SqlParams): string {
   const pattern = p.add(likePattern(search));
   return `matches AS (
-    SELECT ${FOLDER_COLUMNS}, 0 AS kind_order, NULL::timestamp AS group_rank, NULL::text AS group_name,
+    SELECT ${FOLDER_COLUMNS}, 0 AS kind_order, NULL::timestamp AS group_activity_at, NULL::timestamp AS group_modified_at, NULL::text AS group_name,
            pins.position AS pin_position
     FROM visible_folders vf LEFT JOIN pins ON pins.folder_id = vf.id
     WHERE vf.name ILIKE ${pattern} ESCAPE '\\'
     UNION ALL
-    SELECT ${APP_COLUMNS}, 1, gf.activity_at, LOWER(gf.name), pins.position
+    SELECT ${APP_COLUMNS}, 1, gf.activity_at, gf.last_modified_at, LOWER(gf.name), pins.position
     FROM visible_apps va
     LEFT JOIN visible_folders gf ON gf.id = va.folder_id
     LEFT JOIN pins ON pins.app_id = va.id
@@ -205,7 +205,7 @@ export function searchPageQuery(s: DashboardScope, search: string, limit: number
   const p = new SqlParams();
   const sql = `${dashboardCtes(s, p)}, ${searchMatchesCte(search, p)}
     SELECT *, pin_position IS NOT NULL AS pinned FROM matches
-    ORDER BY ${PIN_ORDER}, kind_order, (folder_id IS NULL), group_rank DESC NULLS LAST, group_name, folder_id, ${entryOrder(s.sort)}
+    ORDER BY ${PIN_ORDER}, kind_order, (folder_id IS NULL), ${groupOrder(s.sort)}, ${entryOrder(s.sort)}
     LIMIT ${p.add(limit)} OFFSET ${p.add(offset)}`;
   return { sql, params: p.values };
 }

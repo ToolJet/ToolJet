@@ -1,11 +1,15 @@
 import { INestApplication } from '@nestjs/common';
 import * as request from 'supertest';
 import { AppVersion } from '@entities/app_version.entity';
+import { PinnedItem } from '@entities/pinned_item.entity';
+import { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
 import {
   closeTestApp,
   createAdmin,
   createEndUser,
   createFolder,
+  findEntities,
+  findEntity,
   initTestApp,
   resolveOrSeedDefaultBranch,
   seedDashboardApp,
@@ -69,19 +73,95 @@ describe('DashboardAppsController | sort and filter', () => {
         .expect(204);
     await pin([c, a]);
     await pin([b]);
-    expect((await list({ sort: 'name_desc' })).body.items).toMatchObject(ids.map((id) => ({ id, pinned: true })));
+    // Stored positions are the proof: list order alone can fall back to id order when positions tie.
+    const stored = await findEntities(PinnedItem, { userId: user.id });
+    const position = (id: string) => stored.find((pinned) => pinned.appId === id)?.position;
+    expect([position(a), position(b), position(c)]).toEqual([0, 1, 2]);
+  });
+
+  it('should refuse a last_modified pin sort from an end user, and not pin', async () => {
+    const viewer = await createEndUser(nestApp, 'sort-pin-viewer@tooljet.io', { workspace: admin.workspace });
+    const { app } = await seedDashboardApp(nestApp, { user: admin.user, name: 'Viewer pin', released: true });
+    await request(nestApp.getHttpServer())
+      .post('/api/v2/pins')
+      .set('Cookie', viewer.cookie)
+      .set('tj-workspace-id', admin.workspace.id)
+      .send({ resource_type: 'app', resource_ids: [app.id], sort: 'last_modified' })
+      .expect(400);
+    expect(await findEntity(PinnedItem, { appId: app.id })).toBeNull();
   });
 
   // Workflows are not listed here: in CE `GET /v2/apps?type=workflow` fails in permission resolution before sort or filter apply.
+  // The edit times run opposite to both name orders, so a last_modified that fell back to a name order would fail.
   it.each(['front-end', 'module'])('should sort %s by branch version modification time', async (type) => {
     const { user } = admin;
-    const first = await seedDashboardApp(nestApp, { user, name: 'Alpha', type });
-    const second = await seedDashboardApp(nestApp, { user, name: 'Beta', type });
-    await updateEntity(AppVersion, second.version.id, { updatedAt: new Date(Date.now() + 60000) });
-    expect((await list({ type, sort: 'last_modified' })).body.items).toMatchObject([
-      { id: second.app.id },
-      { id: first.app.id },
+    const minutes = { Beta: 3, Gamma: 2, Alpha: 1 };
+    const ids: Record<string, string> = {};
+    for (const [name, offset] of Object.entries(minutes)) {
+      const seeded = await seedDashboardApp(nestApp, { user, name, type });
+      ids[name] = seeded.app.id;
+      await updateEntity(AppVersion, seeded.version.id, { updatedAt: new Date(Date.now() + offset * 600000) });
+    }
+    expect((await list({ type, sort: 'last_modified' })).body.items.slice(0, 3)).toMatchObject([
+      { id: ids.Beta },
+      { id: ids.Gamma },
+      { id: ids.Alpha },
     ]);
+  });
+
+  it('should rank folder groups in search by the chosen sort', async () => {
+    const { user, workspace } = admin;
+    const early = await createFolder(nestApp, { name: 'Search A group', organizationId: workspace.id });
+    const late = await createFolder(nestApp, { name: 'Search Z group', organizationId: workspace.id });
+    const inEarly = await seedDashboardApp(nestApp, { user, name: 'Needle one', folder: early });
+    const inLate = await seedDashboardApp(nestApp, { user, name: 'Needle two', folder: late });
+    const order = async (sort: string) =>
+      (await list({ search: 'Needle', sort })).body.items.map((item: { id: string }) => item.id);
+
+    expect(await order('name_asc')).toEqual([inEarly.app.id, inLate.app.id]);
+    expect(await order('name_desc')).toEqual([inLate.app.id, inEarly.app.id]);
+  });
+
+  describe('folder delete gating under a filter', () => {
+    const folderEntry = async (id: string, filter?: string) =>
+      (await list(filter ? { filter } : {})).body.items.find((item: { id: string }) => item.id === id);
+
+    it('should still block deleting a folder whose apps a filter hides, while git sync is on', async () => {
+      const { user, workspace } = admin;
+      const branch = await resolveOrSeedDefaultBranch(workspace.id);
+      const folder = await createFolder(nestApp, { name: 'Gated', organizationId: workspace.id });
+      await seedDashboardApp(nestApp, { user, name: 'Gated draft', folder });
+      const spy = jest.spyOn(GitSyncConfigsUtilService.prototype, 'getDetails').mockResolvedValue({
+        isEnabled: true,
+        isMultiBranchingEnabled: false,
+        options: { type: null, defaultBranch: { id: branch.id, name: branch.name }, isBranchingEnabled: false },
+        orgGit: null,
+      } as never);
+      try {
+        // `released` hides the only app, so the filtered count is 0 but the folder is not empty.
+        expect(await folderEntry(folder.id, 'released')).toMatchObject({ app_count: 0, actions: { delete: false } });
+        expect(await folderEntry(folder.id)).toMatchObject({ app_count: 1, actions: { delete: false } });
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it('should allow deleting an empty folder while git sync is on', async () => {
+      const { workspace } = admin;
+      const branch = await resolveOrSeedDefaultBranch(workspace.id);
+      const folder = await createFolder(nestApp, { name: 'Gated empty', organizationId: workspace.id });
+      const spy = jest.spyOn(GitSyncConfigsUtilService.prototype, 'getDetails').mockResolvedValue({
+        isEnabled: true,
+        isMultiBranchingEnabled: false,
+        options: { type: null, defaultBranch: { id: branch.id, name: branch.name }, isBranchingEnabled: false },
+        orgGit: null,
+      } as never);
+      try {
+        expect(await folderEntry(folder.id, 'released')).toMatchObject({ actions: { delete: true } });
+      } finally {
+        spy.mockRestore();
+      }
+    });
   });
 
   it('should reject unsupported choices and last_modified for end users', async () => {

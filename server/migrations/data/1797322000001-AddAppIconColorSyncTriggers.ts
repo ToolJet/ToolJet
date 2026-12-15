@@ -48,11 +48,13 @@ export class AddAppIconColorSyncTriggers1797322000001 implements DataMigration {
             WHEN (OLD.icon_color IS DISTINCT FROM NEW.icon_color OR OLD.is_stub IS DISTINCT FROM NEW.is_stub)
             EXECUTE FUNCTION propagate_app_icon_color();
         END IF;
-        -- A WHEN clause referencing OLD is invalid for INSERT, so the insert path has its own trigger.
+        -- A WHEN clause referencing OLD is invalid for INSERT, so the insert path has its own trigger. It skips NULL
+        -- colours: a draft inserted by a release that predates icon_color must not wipe the app's other rows.
         IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_propagate_app_icon_color_insert') THEN
           CREATE TRIGGER trg_propagate_app_icon_color_insert
             AFTER INSERT ON app_versions
             FOR EACH ROW
+            WHEN (NEW.icon_color IS NOT NULL)
             EXECUTE FUNCTION propagate_app_icon_color();
         END IF;
         IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_sync_published_app_icon_color_from_draft') THEN

@@ -4,7 +4,7 @@ import { User } from '@entities/user.entity';
 import { dbTransactionWrap } from '@helpers/database.helper';
 import { DATA_SOURCE_FOLDER_TYPE } from '@modules/folders/constants';
 import { DataSourcesDashboardService } from './dashboard.service';
-import { insertSortedPins } from '@modules/apps/dashboard/sorted-pins';
+import { insertSortedPins, lockPinScope } from '@modules/apps/dashboard/sorted-pins';
 import { assertSortAllowed } from '@modules/apps/dashboard/sort';
 import { dashboardCtes, PinKind, visibleIdsQuery } from './queries';
 import { BulkUnpinDto, CreatePinsDto, PinRefDto, ReorderPinsDto, UnpinParamsDto } from './dto/pins.dto';
@@ -141,6 +141,7 @@ export class DataSourcesPinsService {
       folder: ids('folder_id'),
     });
     await dbTransactionWrap(async (manager: EntityManager) => {
+      await lockPinScope(manager, user.id, branchId);
       const current: CurrentPin[] = await manager.query(`${PINS_OF_DATA_SOURCE_PAGE} FOR UPDATE OF p`, params);
       const plan = planReorder(
         current.filter((pin) => visible.has(pin.data_source_id ?? pin.folder_id)),

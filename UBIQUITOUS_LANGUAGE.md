@@ -97,7 +97,7 @@ The "Also appears as" column maps only names that genuinely occur in code, docs,
 | **Version** | A named development snapshot of an app (`versionType: VERSION`); statuses DRAFT → PUBLISHED → RELEASED. With Git Sync branching, a `BRANCH`-type version is the working head of a Workspace Branch | "branch" alone (say Workspace Branch or branch-head version) |
 | **Workspace Branch** | A named Git branch spanning a whole workspace's apps, data sources, and modules (`WorkspaceBranch` entity, table `organization_git_sync_branches`); one is the default branch (EE Git Sync feature) | App branch (branches are workspace-scoped, not per-app) |
 | **Drift** | Local state diverging from the git remote on a Workspace Branch; detected by comparing stored meta-hashes (`app_meta_hash`, `data_source_meta_hash`, `module_meta_hash`) | — |
-| **App Metadata** | Name, slug, icon (lucide name), icon colour (one of 7 palette tokens), and public flag of a non-workflow app — stored on `app_versions` rows, NOT on `apps`; workflows keep them on `apps` | — |
+| **App Metadata** | Name, slug, icon (lucide name), icon colour (one of 7 palette tokens), and public flag of an app — stored on `app_versions` rows, NOT on `apps` | — |
 | **Release** | The act of publishing a version to end users; makes the app accessible via its public URL | Deploy (docs use it for environments, not releasing) |
 | **Environment** | A deployment stage — development, staging, production — with per-environment data source configs; priority-ordered per workspace | — |
 | **Promote** | Moving an app version from one environment to the next (e.g., dev to staging to production) (EE feature) | Deploy (informal in docs) |

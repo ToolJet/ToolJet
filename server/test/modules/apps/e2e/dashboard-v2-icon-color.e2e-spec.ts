@@ -1,7 +1,8 @@
 import { INestApplication } from '@nestjs/common';
+import { randomUUID } from 'crypto';
 import * as request from 'supertest';
 import { AppVersion } from '@entities/app_version.entity';
-import { APP_ICON_COLORS } from '@modules/apps/constants';
+import { APP_ICON_COLORS, APP_ICONS } from '@modules/apps/constants';
 import {
   initTestApp,
   closeTestApp,
@@ -10,6 +11,7 @@ import {
   findEntityOrFail,
   saveEntity,
   seedDashboardApp,
+  updateEntity,
 } from 'test-helper';
 
 /** @group platform */
@@ -65,6 +67,25 @@ describe('App icon colour', () => {
       expect(res.body.icon_color).toBe('red');
     });
 
+    it('should rotate the icon too, and store a legacy icon name as its lucide name', async () => {
+      const admin = await createAdmin(nestApp, 'icon-create-icons@tooljet.io');
+      await ensureAppEnvironments(nestApp, admin.workspace.id);
+      const create = (body: object) =>
+        asAdmin(admin)(
+          request(nestApp.getHttpServer())
+            .post('/api/apps')
+            .send({ type: 'front-end', ...body })
+        );
+      await create({ name: 'Rotated' }).expect(201);
+      await create({ name: 'Legacy', icon: 'sentfast' }).expect(201);
+
+      const stored = Object.fromEntries(
+        (await listApps(admin)).body.items.map((item: { name: string; icon: string }) => [item.name, item.icon])
+      );
+      expect(APP_ICONS).toContain(stored.Rotated);
+      expect(stored.Legacy).toBe('send');
+    });
+
     it('should reject a colour outside the palette with 400', async () => {
       const admin = await createAdmin(nestApp, 'icon-color-bad-create@tooljet.io');
       const res = await asAdmin(admin)(
@@ -87,6 +108,16 @@ describe('App icon colour', () => {
 
       const res = await listApps(admin);
       expect(res.body.items).toEqual([expect.objectContaining({ id: app.id, icon: 'blocks', icon_color: 'blue' })]);
+    });
+
+    it('should store a legacy icon name as its lucide name', async () => {
+      const admin = await createAdmin(nestApp, 'icon-update-legacy@tooljet.io');
+      const { app } = await seedDashboardApp(nestApp, { user: admin.user, name: 'Legacy edit' });
+      await asAdmin(admin)(
+        request(nestApp.getHttpServer()).put(`/api/apps/${app.id}/icons`).send({ icon: 'home' })
+      ).expect(200);
+
+      expect((await listApps(admin)).body.items[0]).toMatchObject({ icon: 'store' });
     });
 
     it('should leave the colour alone when only the icon changes', async () => {
@@ -130,6 +161,60 @@ describe('App icon colour', () => {
       ).expect(200);
 
       expect((await findEntityOrFail(AppVersion, { id: sibling.id })).iconColor).toBe('green');
+    });
+
+    const insertVersion = (draft: AppVersion, overrides: Partial<AppVersion>) =>
+      saveEntity(AppVersion, {
+        ...draft,
+        id: undefined,
+        slug: randomUUID(),
+        ...overrides,
+      } as unknown as AppVersion);
+
+    // The seed helper leaves status NULL; a real draft carries DRAFT.
+    const draftOf = async (version: AppVersion) => {
+      await updateEntity(AppVersion, version.id, { status: 'DRAFT' } as Partial<AppVersion>);
+      return version;
+    };
+
+    const setColour = (admin: Awaited<ReturnType<typeof createAdmin>>, appId: string, icon_color: string) =>
+      asAdmin(admin)(request(nestApp.getHttpServer()).put(`/api/apps/${appId}/icons`).send({ icon_color })).expect(200);
+
+    it("should give a new published version the draft's colour, whatever it was inserted with", async () => {
+      const admin = await createAdmin(nestApp, 'icon-color-publish@tooljet.io');
+      const { app, version } = await seedDashboardApp(nestApp, { user: admin.user, name: 'Publish' });
+      const draft = await draftOf(version);
+      await setColour(admin, app.id, 'green');
+
+      const published = await insertVersion(draft, {
+        name: 'v2',
+        status: 'PUBLISHED',
+        iconColor: 'red',
+      } as Partial<AppVersion>);
+
+      expect((await findEntityOrFail(AppVersion, { id: published.id })).iconColor).toBe('green');
+    });
+
+    it("should spread a new draft's colour to the app's other version rows", async () => {
+      const admin = await createAdmin(nestApp, 'icon-color-insert@tooljet.io');
+      const { app, version } = await seedDashboardApp(nestApp, { user: admin.user, name: 'Insert' });
+      const draft = await draftOf(version);
+      await setColour(admin, app.id, 'green');
+
+      await insertVersion(draft, { name: 'v3', status: 'DRAFT', iconColor: 'blue' } as Partial<AppVersion>);
+
+      expect((await findEntityOrFail(AppVersion, { id: draft.id })).iconColor).toBe('blue');
+    });
+
+    it('should keep the colour when a version is inserted without one, as a previous release does', async () => {
+      const admin = await createAdmin(nestApp, 'icon-color-insert-null@tooljet.io');
+      const { app, version } = await seedDashboardApp(nestApp, { user: admin.user, name: 'Rollback' });
+      const draft = await draftOf(version);
+      await setColour(admin, app.id, 'green');
+
+      await insertVersion(draft, { name: 'v3', status: 'DRAFT', iconColor: null } as Partial<AppVersion>);
+
+      expect((await findEntityOrFail(AppVersion, { id: draft.id })).iconColor).toBe('green');
     });
   });
 });

@@ -23,6 +23,9 @@ const LEGACY_TO_LUCIDE: ReadonlyArray<readonly [string, string]> = [
   ['draghandle', 'grip-vertical'],
 ];
 
+// layers, globe and sun keep their names, so only the names that change are counted and rewritten.
+const RENAMES = LEGACY_TO_LUCIDE.filter(([legacy, lucide]) => legacy !== lucide);
+
 /**
  * App icons are stored as lucide names. Rewrites the 16 legacy names on app_versions.icon and apps.icon; empty and
  * unknown values stay as they are. Idempotent: a lucide name is never a key of the map, except `layers`, `globe`
@@ -33,12 +36,11 @@ export class MigrateAppIconsToLucide1797322000002 implements DataMigration {
     for (const table of ['app_versions', 'apps']) {
       const [{ count }] = await queryRunner.query(
         `SELECT COUNT(*) FROM ${table} WHERE icon = ANY($1::text[])`,
-        [LEGACY_TO_LUCIDE.map(([legacy]) => legacy)]
+        [RENAMES.map(([legacy]) => legacy)]
       );
       console.log(`${MIGRATION_NAME}: [START] Rewrite ${table}.icon | Total: ${count}`);
       let done = 0;
-      for (const [legacy, lucide] of LEGACY_TO_LUCIDE) {
-        if (legacy === lucide) continue;
+      for (const [legacy, lucide] of RENAMES) {
         // The postgres driver answers an UPDATE ... RETURNING with [rows, affectedCount].
         const [, affected]: [unknown[], number] = await queryRunner.query(
           `UPDATE ${table} SET icon = $2 WHERE icon = $1 RETURNING 1`,

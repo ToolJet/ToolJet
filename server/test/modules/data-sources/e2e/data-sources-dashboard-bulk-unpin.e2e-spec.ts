@@ -1,6 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import * as request from 'supertest';
 import { PinnedItem } from '@entities/pinned_item.entity';
+import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { DATA_SOURCE_FOLDER_TYPE } from '@modules/folders/constants';
 import {
   closeTestApp,
@@ -9,6 +10,7 @@ import {
   findEntity,
   initTestApp,
   resolveOrSeedDefaultBranch,
+  saveEntity,
   seedDashboardApp,
   seedDashboardDataSource,
   seedPin,
@@ -49,6 +51,63 @@ describe('DataSourcesPinsController bulk unpin', () => {
 
       expect(await findEntity(PinnedItem, { dataSourceId: a.id })).toBeNull();
       expect(await findEntity(PinnedItem, { dataSourceId: b.id })).not.toBeNull();
+    });
+  });
+
+  describe('POST /api/v2/data-sources/pins/bulk-unpin | Scope', () => {
+    it("should clear only the requested branch's pins, for listed ids and for all", async () => {
+      const admin = await createAdmin(nestApp, 'ds-bulk-unpin-branch@tooljet.io');
+      const org = admin.workspace.id;
+      const main = await resolveOrSeedDefaultBranch(org);
+      const feature = await saveEntity(WorkspaceBranch, {
+        organizationId: org,
+        name: 'feature-pins',
+        isDefault: false,
+      } as WorkspaceBranch);
+      const { dataSource } = await seedDashboardDataSource(nestApp, { organizationId: org, name: 'Two branches' });
+      await seedPin(admin.user, { dataSourceId: dataSource.id, branchId: main.id, position: 0 });
+      await seedPin(admin.user, { dataSourceId: dataSource.id, branchId: feature.id, position: 0 });
+
+      await bulkUnpin(admin, { resource_type: 'data_source', resource_ids: [dataSource.id] }).expect(204);
+      expect(await findEntity(PinnedItem, { dataSourceId: dataSource.id, branchId: main.id })).toBeNull();
+      expect(await findEntity(PinnedItem, { dataSourceId: dataSource.id, branchId: feature.id })).not.toBeNull();
+
+      await seedPin(admin.user, { dataSourceId: dataSource.id, branchId: main.id, position: 0 });
+      await bulkUnpin(admin, { resource_type: 'data_source', all: true }).expect(204);
+      expect(await findEntity(PinnedItem, { dataSourceId: dataSource.id, branchId: main.id })).toBeNull();
+      expect(await findEntity(PinnedItem, { dataSourceId: dataSource.id, branchId: feature.id })).not.toBeNull();
+    });
+
+    it("should leave another user's pins alone, for listed ids and for all", async () => {
+      const admin = await createAdmin(nestApp, 'ds-bulk-unpin-user@tooljet.io');
+      const other = await createAdmin(nestApp, 'ds-bulk-unpin-user-other@tooljet.io');
+      const org = admin.workspace.id;
+      const branch = await resolveOrSeedDefaultBranch(org);
+      const { dataSource } = await seedDashboardDataSource(nestApp, { organizationId: org, name: 'Shared' });
+      await seedPin(admin.user, { dataSourceId: dataSource.id, branchId: branch.id, position: 0 });
+      await seedPin(other.user, { dataSourceId: dataSource.id, branchId: branch.id, position: 0 });
+
+      await bulkUnpin(admin, { resource_type: 'data_source', resource_ids: [dataSource.id] }).expect(204);
+      expect(await findEntity(PinnedItem, { dataSourceId: dataSource.id, userId: other.user.id })).not.toBeNull();
+
+      await seedPin(admin.user, { dataSourceId: dataSource.id, branchId: branch.id, position: 0 });
+      await bulkUnpin(admin, { resource_type: 'data_source', all: true }).expect(204);
+      expect(await findEntity(PinnedItem, { dataSourceId: dataSource.id, userId: admin.user.id })).toBeNull();
+      expect(await findEntity(PinnedItem, { dataSourceId: dataSource.id, userId: other.user.id })).not.toBeNull();
+    });
+
+    it("should refuse another workspace's branch with 404 and leave pins alone", async () => {
+      const admin = await createAdmin(nestApp, 'ds-bulk-unpin-foreign@tooljet.io');
+      const stranger = await createAdmin(nestApp, 'ds-bulk-unpin-foreign-owner@tooljet.io');
+      const org = admin.workspace.id;
+      const main = await resolveOrSeedDefaultBranch(org);
+      const foreign = await resolveOrSeedDefaultBranch(stranger.workspace.id);
+      const { dataSource } = await seedDashboardDataSource(nestApp, { organizationId: org, name: 'Mine' });
+      await seedPin(admin.user, { dataSourceId: dataSource.id, branchId: main.id, position: 0 });
+
+      await bulkUnpin(admin, { resource_type: 'data_source', all: true, branch_id: foreign.id }).expect(404);
+
+      expect(await findEntity(PinnedItem, { dataSourceId: dataSource.id })).not.toBeNull();
     });
   });
 

@@ -15,6 +15,18 @@ export function entryOrder(sort: DashboardSort = 'recent_activity'): string {
   return orders[sort];
 }
 
+// Search lists a folder's matching apps together; the folders themselves are ranked the way the dashboard sorts folders.
+const groupOrders = {
+  recent_activity: 'group_activity_at DESC NULLS LAST, group_name, folder_id',
+  last_modified: 'group_modified_at DESC NULLS LAST, group_name, folder_id',
+  name_asc: 'group_name, folder_id',
+  name_desc: 'group_name DESC, folder_id',
+};
+
+export function groupOrder(sort: DashboardSort = 'recent_activity'): string {
+  return groupOrders[sort];
+}
+
 export function assertSortAllowed(sort: DashboardSort | undefined, isEndUser: boolean): void {
   if (isEndUser && sort === 'last_modified') throw new BadRequestException('Only builders can sort by last_modified');
 }

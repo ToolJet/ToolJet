@@ -1,6 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import * as request from 'supertest';
 import { PinnedItem } from '@entities/pinned_item.entity';
+import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import {
   initTestApp,
   closeTestApp,
@@ -8,6 +9,7 @@ import {
   createFolder,
   findEntity,
   resolveOrSeedDefaultBranch,
+  saveEntity,
   seedDashboardApp,
   seedPin,
 } from 'test-helper';
@@ -60,6 +62,57 @@ describe('PinsController bulk unpin', () => {
 
       await bulkUnpin(admin, { resource_type: 'app', resource_ids: [app.id] }).expect(204);
 
+      expect(await findEntity(PinnedItem, { appId: app.id, userId: other.user.id })).not.toBeNull();
+    });
+  });
+
+  describe('POST /api/v2/pins/bulk-unpin | Branch scope', () => {
+    it("should clear only the requested branch's pins, for listed ids and for all", async () => {
+      const admin = await createAdmin(nestApp, 'bulk-unpin-branch@tooljet.io');
+      const main = await resolveOrSeedDefaultBranch(admin.workspace.id);
+      const feature = await saveEntity(WorkspaceBranch, {
+        organizationId: admin.workspace.id,
+        name: 'feature-pins',
+        isDefault: false,
+      } as WorkspaceBranch);
+      const { app } = await seedDashboardApp(nestApp, { user: admin.user, name: 'Two branches' });
+      await seedPin(admin.user, { appId: app.id, branchId: main.id, position: 0 });
+      await seedPin(admin.user, { appId: app.id, branchId: feature.id, position: 0 });
+
+      await bulkUnpin(admin, { resource_type: 'app', resource_ids: [app.id] }).expect(204);
+      expect(await findEntity(PinnedItem, { appId: app.id, branchId: main.id })).toBeNull();
+      expect(await findEntity(PinnedItem, { appId: app.id, branchId: feature.id })).not.toBeNull();
+
+      await seedPin(admin.user, { appId: app.id, branchId: main.id, position: 0 });
+      await bulkUnpin(admin, { resource_type: 'app', type: 'front-end', all: true }).expect(204);
+      expect(await findEntity(PinnedItem, { appId: app.id, branchId: main.id })).toBeNull();
+      expect(await findEntity(PinnedItem, { appId: app.id, branchId: feature.id })).not.toBeNull();
+    });
+
+    it("should refuse another workspace's branch with 404 and leave pins alone", async () => {
+      const admin = await createAdmin(nestApp, 'bulk-unpin-foreign-branch@tooljet.io');
+      const stranger = await createAdmin(nestApp, 'bulk-unpin-foreign-owner@tooljet.io');
+      const main = await resolveOrSeedDefaultBranch(admin.workspace.id);
+      const foreign = await resolveOrSeedDefaultBranch(stranger.workspace.id);
+      const { app } = await seedDashboardApp(nestApp, { user: admin.user, name: 'Mine' });
+      await seedPin(admin.user, { appId: app.id, branchId: main.id, position: 0 });
+
+      await bulkUnpin(admin, { resource_type: 'app', resource_ids: [app.id], branch_id: foreign.id }).expect(404);
+
+      expect(await findEntity(PinnedItem, { appId: app.id })).not.toBeNull();
+    });
+
+    it("should leave another user's pins alone when clearing all", async () => {
+      const admin = await createAdmin(nestApp, 'bulk-unpin-all-owner@tooljet.io');
+      const other = await createAdmin(nestApp, 'bulk-unpin-all-other@tooljet.io');
+      const branch = await resolveOrSeedDefaultBranch(admin.workspace.id);
+      const { app } = await seedDashboardApp(nestApp, { user: admin.user, name: 'Shared all' });
+      await seedPin(admin.user, { appId: app.id, branchId: branch.id, position: 0 });
+      await seedPin(other.user, { appId: app.id, branchId: branch.id, position: 0 });
+
+      await bulkUnpin(admin, { resource_type: 'app', type: 'front-end', all: true }).expect(204);
+
+      expect(await findEntity(PinnedItem, { appId: app.id, userId: admin.user.id })).toBeNull();
       expect(await findEntity(PinnedItem, { appId: app.id, userId: other.user.id })).not.toBeNull();
     });
   });
