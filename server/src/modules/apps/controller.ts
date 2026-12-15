@@ -19,7 +19,7 @@ import {
 import { AppCountGuard } from '@modules/licensing/guards/app.guard';
 import { User } from '@modules/app/decorators/user.decorator';
 import { User as UserEntity } from '@entities/user.entity';
-import { AppCreateDto, AppListDto, AppUpdateDto, VersionReleaseDto } from './dto';
+import { AppCreateDto, AppListDto, AppUpdateDto, UpdateAppIconDto, VersionReleaseDto } from './dto';
 import { FeatureAbilityGuard } from './ability/guard';
 import { InitFeature } from '@modules/app/decorators/init-feature.decorator';
 import { FEATURE_KEY } from './constants';
@@ -187,9 +187,10 @@ export class AppsController implements IAppsController {
   @InitFeature(FEATURE_KEY.UPDATE_ICON)
   @UseGuards(JwtAuthGuard, ValidAppGuard, FeatureAbilityGuard)
   @Put(':id/icons')
-  async updateIcon(@User() user: UserEntity, @App() app: AppEntity, @Body('icon') icon: string) {
+  async updateIcon(@User() user: UserEntity, @App() app: AppEntity, @Body() body: UpdateAppIconDto) {
     const appUpdateDto = new AppUpdateDto();
-    appUpdateDto.icon = icon;
+    appUpdateDto.icon = body.icon;
+    appUpdateDto.icon_color = body.icon_color;
     if (user.branchId) appUpdateDto.branch_id = user.branchId;
     await this.appsService.update(app, appUpdateDto, user);
     return;

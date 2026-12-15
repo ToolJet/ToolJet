@@ -133,6 +133,10 @@ export class AppVersion extends BaseEntity {
   @Column({ name: 'icon', nullable: true })
   icon: string;
 
+  // One of APP_ICON_COLORS; NULL = never set (the dashboard falls back to its neutral colour).
+  @Column({ name: 'icon_color', nullable: true })
+  iconColor: string;
+
   @Column({ name: 'is_public', default: true, nullable: true })
   isPublic: boolean;
 

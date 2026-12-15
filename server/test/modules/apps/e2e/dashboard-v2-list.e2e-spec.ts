@@ -147,18 +147,24 @@ describe('DashboardAppsController', () => {
       }
     });
 
-    it('should order a builder’s rows by their own last edit, untouched rows last by name', async () => {
+    it('should order a builder’s rows by their own last view, untouched rows last by name', async () => {
       const admin = await createAdmin(nestApp, 'dash-list-order@tooljet.io');
       const branch = await resolveOrSeedDefaultBranch(admin.workspace.id);
       const { app: a } = await seedDashboardApp(nestApp, { user: admin.user, name: 'A untouched' });
       const { app: b } = await seedDashboardApp(nestApp, { user: admin.user, name: 'B old edit' });
       const { app: c } = await seedDashboardApp(nestApp, { user: admin.user, name: 'C new edit' });
-      await seedActivity(admin.user.id, b.id, branch.id, { lastEditedAt: new Date('2026-01-01') });
-      await seedActivity(admin.user.id, c.id, branch.id, { lastEditedAt: new Date('2026-06-01') });
+      await seedActivity(admin.user.id, b.id, branch.id, {
+        lastViewedAt: new Date('2026-09-01'),
+        lastEditedAt: new Date('2026-01-01'),
+      });
+      await seedActivity(admin.user.id, c.id, branch.id, {
+        lastViewedAt: new Date('2026-07-01'),
+        lastEditedAt: new Date('2026-06-01'),
+      });
 
       const res = await list(nestApp, admin.cookie, admin.workspace.id, { type: 'front-end' });
 
-      expect(res.body.items.map((i: { id: string }) => i.id)).toEqual([c.id, b.id, a.id]);
+      expect(res.body.items.map((i: { id: string }) => i.id)).toEqual([b.id, c.id, a.id]);
       expect(res.body.items[0]).toMatchObject({ modified_by: { id: admin.user.id } });
       expect(res.body.items[2]).toMatchObject({ modified_by: null });
     });
@@ -471,9 +477,9 @@ describe('DashboardAppsController', () => {
         folder: newer,
       });
       const { app: stray } = await seedDashboardApp(nestApp, { user: admin.user, name: 'Report stray' });
-      await seedActivity(admin.user.id, stray.id, branch.id, { lastEditedAt: new Date('2026-09-01') });
-      await seedActivity(admin.user.id, inNewer.id, branch.id, { lastEditedAt: new Date('2026-06-01') });
-      await seedActivity(admin.user.id, inOlder.id, branch.id, { lastEditedAt: new Date('2026-01-01') });
+      await seedActivity(admin.user.id, stray.id, branch.id, { lastViewedAt: new Date('2026-09-01') });
+      await seedActivity(admin.user.id, inNewer.id, branch.id, { lastViewedAt: new Date('2026-06-01') });
+      await seedActivity(admin.user.id, inOlder.id, branch.id, { lastViewedAt: new Date('2026-01-01') });
 
       const res = await list(nestApp, admin.cookie, admin.workspace.id, { type: 'front-end', search: 'report' });
 

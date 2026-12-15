@@ -8,7 +8,7 @@ import { JwtAuthGuard } from '@modules/session/guards/jwt-auth.guard';
 import { FeatureAbilityGuard } from '../ability/guard';
 import { FEATURE_KEY } from '../constants';
 import { DataSourcesPinsService } from './pins.service';
-import { BranchQueryDto, CreatePinsDto, ReorderPinsDto, UnpinParamsDto } from './dto/pins.dto';
+import { BranchQueryDto, BulkUnpinDto, CreatePinsDto, ReorderPinsDto, UnpinParamsDto } from './dto/pins.dto';
 
 // Coarse gate = data source listing (everyone); per-item visibility is checked in DataSourcesPinsService.
 @InitModule(MODULES.GLOBAL_DATA_SOURCE)
@@ -22,6 +22,14 @@ export class DataSourcesPinsController {
   @HttpCode(204)
   async pin(@User() user: UserEntity, @Body() body: CreatePinsDto): Promise<void> {
     await this.pinsService.pin(user, body);
+  }
+
+  @InitFeature(FEATURE_KEY.GET)
+  @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
+  @Post('bulk-unpin')
+  @HttpCode(204)
+  async bulkUnpin(@User() user: UserEntity, @Body() body: BulkUnpinDto): Promise<void> {
+    await this.pinsService.bulkUnpin(user, body);
   }
 
   @InitFeature(FEATURE_KEY.GET)

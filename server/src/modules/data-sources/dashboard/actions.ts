@@ -67,12 +67,6 @@ export function canManageFolderDataSources(
   );
 }
 
-// Decides which of the caller's activity columns orders the list.
-export function isEditCapable(p: UserPermissions): boolean {
-  const d = p[MODULES.GLOBAL_DATA_SOURCE];
-  return isAdmin(p) || !!p.dataSourceCreate || !!d?.isAllConfigurable || !!d?.configurableDataSourceId.length;
-}
-
 // The sample data source is read-only (data-sources/util.service.ts findUpdatable, service.ts delete).
 export function dataSourceActions(p: UserPermissions, dataSourceId: string, type: string): DataSourceActions {
   const sample = type === DataSourceTypes.SAMPLE;

@@ -24,6 +24,7 @@ import { AbilityUtilService } from '@modules/ability/util.service';
 import { camelizeKeys, decamelizeKeys } from 'humps';
 import { serializeDataQueries } from '@modules/data-queries/serialization.helper';
 import { App } from '@entities/app.entity';
+import { nextIcon, nextIconColor } from './icon-defaults';
 import { getAppDataRevision, VIEWER_LICENSE_FIELDS } from './app-data-revision';
 import { AppBase } from '@entities/app_base.entity';
 import { AppsUtilService } from './util.service';
@@ -105,7 +106,7 @@ export class AppsService implements IAppsService {
     protected readonly gitSyncConfigsUtilService: GitSyncConfigsUtilService
   ) {}
   async create(user: User, appCreateDto: AppCreateDto) {
-    const { name, icon, type, prompt } = appCreateDto;
+    const { name, type, prompt } = appCreateDto;
     // Git configured but license expired/invalid → workspace is read-only; block creates.
     await assertNotGitLicenseLocked(this.gitSyncConfigsUtilService, user.organizationId);
     return await dbTransactionWrap(async (manager: EntityManager) => {
@@ -139,7 +140,20 @@ export class AppsService implements IAppsService {
       // Metadata (name/slug/icon) is written directly during creation —
       // appsUtilService.create routes it onto app_versions for every app type. No
       // follow-up update call needed.
-      const app = await this.appsUtilService.create(name, user, type as APP_TYPES, !!prompt, manager, branchId, icon);
+      // New apps rotate through the icon and colour lists unless the caller picked them.
+      const createdCount = await manager.count(App, { where: { organizationId: user.organizationId } });
+      const iconColor = appCreateDto.icon_color ?? nextIconColor(createdCount);
+      const icon = appCreateDto.icon ?? nextIcon(createdCount);
+      const app = await this.appsUtilService.create(
+        name,
+        user,
+        type as APP_TYPES,
+        !!prompt,
+        manager,
+        branchId,
+        icon,
+        iconColor
+      );
 
       // A brand-new app/module has never been committed, so it must stay
       // isSynced=false regardless of git being enabled — same as every other
@@ -150,6 +164,7 @@ export class AppsService implements IAppsService {
       // appsUtilService.create's versionSlug mirror (Task 3) sets it unconditionally.
       app.name = name;
       app.icon = icon ?? null;
+      Object.assign(app, { iconColor });
       app.isPublic = false;
 
       //APP_CREATE audit.
@@ -420,6 +435,7 @@ export class AppsService implements IAppsService {
       if (appUpdateDto.name !== undefined) blockedFields.push('name');
       if (appUpdateDto.slug !== undefined) blockedFields.push('slug');
       if (appUpdateDto.icon !== undefined) blockedFields.push('icon');
+      if (appUpdateDto.icon_color !== undefined) blockedFields.push('icon_color');
       if (appUpdateDto.is_public !== undefined) blockedFields.push('is_public');
       if (appUpdateDto.workflow_enabled !== undefined) blockedFields.push('workflow_enabled');
 

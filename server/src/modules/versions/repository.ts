@@ -29,7 +29,13 @@ export class VersionRepository extends Repository<AppVersion> {
     definition?: any,
     manager?: EntityManager,
     branchId?: string,
-    metadata?: { appName?: string | null; slug?: string | null; icon?: string | null; isPublic?: boolean }
+    metadata?: {
+      appName?: string | null;
+      slug?: string | null;
+      icon?: string | null;
+      iconColor?: string | null;
+      isPublic?: boolean;
+    }
   ): Promise<AppVersion> {
     return dbTransactionWrap(async (manager: EntityManager) => {
       // Read only the type: hydrating a partial App invokes editor-state subscribers
@@ -60,6 +66,7 @@ export class VersionRepository extends Repository<AppVersion> {
               appName: metadata.appName ?? null,
               slug: metadata.slug ?? null,
               icon: metadata.icon ?? null,
+              iconColor: metadata.iconColor ?? null,
               isPublic: metadata.isPublic ?? false,
             }),
           })

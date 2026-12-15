@@ -1,9 +1,20 @@
+import { DASHBOARD_SORTS, DashboardSort, multiSelect, APP_FILTERS, AppFilter } from '@modules/apps/dashboard/sort';
 import { Exclude, Expose, Transform, Type } from 'class-transformer';
-import { IsEnum, IsInt, IsOptional, IsString, IsUUID, Length, Max, Min } from 'class-validator';
+import { IsEnum, IsIn, IsArray, IsInt, IsOptional, IsString, IsUUID, Length, Max, Min } from 'class-validator';
 import { APP_TYPES } from '@modules/apps/constants';
 import { AppActions, AppGitState, FolderActions } from '../actions';
 
 export class ListAppsV2QueryDto {
+  @IsOptional()
+  @IsIn(DASHBOARD_SORTS)
+  sort?: DashboardSort;
+
+  @IsOptional()
+  @Transform(({ value }) => multiSelect(value))
+  @IsArray()
+  @IsIn(APP_FILTERS, { each: true })
+  filter?: AppFilter[];
+
   @IsEnum(APP_TYPES)
   type: APP_TYPES;
 
@@ -47,6 +58,7 @@ export class DashboardEntryDto {
   @Expose() name: string;
   @Expose() slug?: string;
   @Expose() icon?: string | null;
+  @Expose({ name: 'icon_color' }) iconColor?: string | null;
   @Expose({ name: 'build_mode' }) buildMode?: 'visual' | 'code';
   @Expose() folder?: RefDto | null;
   @Expose({ name: 'released_version' }) releasedVersion?: string | null;

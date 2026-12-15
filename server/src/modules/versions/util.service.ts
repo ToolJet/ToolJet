@@ -379,6 +379,7 @@ export class VersionUtilService implements IVersionUtilService {
         appName: (sourceVersion as any)?.appName ?? (appVersion as any)?.appName ?? null,
         slug: (sourceVersion as any)?.slug ?? (appVersion as any)?.slug ?? null,
         icon: (sourceVersion as any)?.icon ?? (appVersion as any)?.icon ?? null,
+        iconColor: (sourceVersion as any)?.iconColor ?? (appVersion as any)?.iconColor ?? null,
         isPublic: (sourceVersion as any)?.isPublic ?? (appVersion as any)?.isPublic ?? false,
         createdAt: new Date(),
         updatedAt: new Date(),
@@ -586,6 +587,7 @@ export class VersionUtilService implements IVersionUtilService {
         slug: versionFrom?.slug ?? app.id,
         appName: versionFrom?.appName ?? app.name ?? app.id,
         icon: versionFrom?.icon ?? null,
+        iconColor: versionFrom?.iconColor ?? null,
         isPublic: versionFrom?.isPublic ?? false,
         // Must survive a revert: replaceDraftVersion deletes and recreates the default branch's
         // DRAFT, and propagate_workflow_enabled then fans whatever this row holds across every
@@ -679,6 +681,7 @@ export class VersionUtilService implements IVersionUtilService {
           slug: versionFrom?.slug ?? app.id,
           appName: versionFrom?.appName ?? app.name ?? app.id,
           icon: versionFrom?.icon ?? null,
+          iconColor: versionFrom?.iconColor ?? null,
           isPublic: versionFrom?.isPublic ?? false,
           workflowEnabled: versionFrom?.workflowEnabled ?? false,
         })

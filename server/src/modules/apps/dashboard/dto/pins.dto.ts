@@ -1,9 +1,11 @@
+import { DASHBOARD_SORTS, DashboardSort } from '@modules/apps/dashboard/sort';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
   ArrayUnique,
   IsArray,
+  IsBoolean,
   IsEnum,
   IsIn,
   IsOptional,
@@ -22,6 +24,10 @@ export class BranchQueryDto {
 }
 
 export class CreatePinsDto extends BranchQueryDto {
+  @IsOptional()
+  @IsIn(DASHBOARD_SORTS)
+  sort?: DashboardSort;
+
   @IsIn(PIN_KINDS)
   resource_type: PinKind;
 
@@ -38,6 +44,29 @@ export class UnpinParamsDto {
 
   @IsUUID()
   resource_id: string;
+}
+
+// Either the listed ids, or `all` pins of this resource type (and app type) for the caller on the branch.
+export class BulkUnpinDto extends BranchQueryDto {
+  @IsIn(PIN_KINDS)
+  resource_type: PinKind;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(500)
+  @ArrayUnique()
+  @IsUUID('all', { each: true })
+  resource_ids?: string[];
+
+  @IsOptional()
+  @IsBoolean()
+  all?: boolean;
+
+  // Pins of every app type share one table, so `all` needs the type of the dashboard it is sent from.
+  @IsOptional()
+  @IsEnum(APP_TYPES)
+  type?: APP_TYPES;
 }
 
 export class PinRefDto {

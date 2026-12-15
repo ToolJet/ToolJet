@@ -1,3 +1,4 @@
+import { assertSortAllowed } from '@modules/apps/dashboard/sort';
 import { NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { User } from '@entities/user.entity';
@@ -74,7 +75,6 @@ export class DashboardService {
       branchId: resolvedBranchId,
       visibleAppIds,
       releasedOnly: permissions.isEndUser,
-      activityColumn: permissions.isEndUser ? 'last_viewed_at' : 'last_edited_at',
       folderAccess: resolveFolderAccess(permissions, type, user.id),
       git: {
         enabled: git.isEnabled,
@@ -92,21 +92,15 @@ export class DashboardService {
   }
 
   // Pin requests span app types; check each id against its own type's dashboard visibility.
-  async filterVisible(user: User, kind: PinKind, ids: string[], branchId: string): Promise<Set<string>> {
-    if (ids.length === 0) return new Set();
+  async pinScopes(user: User, kind: PinKind, ids: string[], branchId: string): Promise<DashboardScope[]> {
     const table = kind === 'app' ? 'apps' : 'folders';
-    const typed: { id: string; type: APP_TYPES }[] = await this.dataSource.query(
-      `SELECT id, type FROM ${table} WHERE id = ANY($1::uuid[]) AND organization_id = $2`,
-      [ids, user.organizationId]
+    const types: { type: APP_TYPES }[] = await this.dataSource.query(
+      `SELECT DISTINCT type FROM ${table} WHERE id = ANY($1::uuid[]) AND organization_id = $2 AND type::text = ANY($3::text[])`,
+      [ids, user.organizationId, Object.values(APP_TYPES)]
     );
-    const visible = new Set<string>();
-    for (const type of new Set(typed.map((row) => row.type))) {
-      const typeIds = typed.filter((row) => row.type === type).map((row) => row.id);
-      const pinIds: PinIds = { app: [], folder: [] };
-      pinIds[kind] = typeIds;
-      for (const id of await this.visibleIds(user, type, branchId, pinIds)) visible.add(id);
-    }
-    return visible;
+    const scopes: DashboardScope[] = [];
+    for (const { type } of types) scopes.push((await this.resolveScope(user, type, branchId)).scope);
+    return scopes;
   }
 
   assertFolderWritable(user: User, branchId?: string): Promise<void> {
@@ -130,6 +124,9 @@ export class DashboardService {
   async list(user: User, query: ListAppsV2QueryDto): Promise<ListAppsV2ResponseDto> {
     const { scope, permissions } = await this.resolveScope(user, query.type, query.branch_id);
     const ctx = { scope, permissions };
+    assertSortAllowed(query.sort, permissions.isEndUser);
+    scope.sort = query.sort;
+    scope.filter = query.filter;
     if (query.search) return this.search(ctx, query);
     if (query.folder_id) return this.folder(ctx, query);
     return this.root(ctx, query);
@@ -239,7 +236,7 @@ export class DashboardService {
             permissions,
             scope.type,
             scope.userId,
-            { id: r.id, ownerId: r.owner_id, appCount: r.app_count },
+            { id: r.id, ownerId: r.owner_id, appCount: r.accessible_count },
             scope.git
           ),
         });
@@ -251,6 +248,7 @@ export class DashboardService {
         git,
         slug: r.slug,
         icon: r.icon,
+        iconColor: r.icon_color,
         buildMode: r.build_mode,
         folder: ref(folders, r.folder_id),
         releasedVersion: r.current_version_id ? (versions.get(r.current_version_id) ?? null) : null,

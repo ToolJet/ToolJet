@@ -1,7 +1,7 @@
 import { sanitizeInput } from '@helpers/utils.helper';
 import { IsString, IsOptional, IsNotEmpty, MaxLength, IsBoolean, IsUUID, IsEnum, IsIn, Matches } from 'class-validator';
 import { Exclude, Expose, Transform } from 'class-transformer';
-import { APP_TYPES } from '../constants';
+import { APP_ICON_COLORS, APP_TYPES } from '../constants';
 
 export enum AppBuilderMode {
   AI = 'ai',
@@ -19,6 +19,10 @@ export class AppCreateDto {
   @IsString()
   @MaxLength(200, { message: 'Maximum length has been reached.' })
   icon?: string;
+
+  @IsOptional()
+  @IsIn(APP_ICON_COLORS)
+  icon_color?: string;
 
   @IsNotEmpty()
   @IsString()
@@ -80,6 +84,10 @@ export class AppUpdateDto {
   @Transform(({ value }) => sanitizeInput(value))
   icon: string;
 
+  @IsOptional()
+  @IsIn(APP_ICON_COLORS)
+  icon_color?: string;
+
   @IsString()
   @IsOptional()
   branch_id?: string;
@@ -87,6 +95,17 @@ export class AppUpdateDto {
   @IsOptional()
   @IsEnum(AppBuilderMode, { message: 'app_builder_mode must be either "ai" or "visual"' })
   app_builder_mode?: AppBuilderMode;
+}
+
+export class UpdateAppIconDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  icon?: string;
+
+  @IsOptional()
+  @IsIn(APP_ICON_COLORS)
+  icon_color?: string;
 }
 
 export class ValidateAppAccessDto {
