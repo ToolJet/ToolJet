@@ -49,7 +49,7 @@ export const MobileLayout = ({
       style={{
         position: 'relative',
         transform: 'translateZ(0)',
-        // The ToolJet mobile app is the device itself (tablets too), so fill its screen; elsewhere show a phone-width frame.
+        // In the ToolJet mobile app, fill the screen, also on tablets. In other places, show a phone-width frame.
         maxWidth: isToolJetMobileApp(navigator.userAgent) ? 'none' : CANVAS_WIDTHS.deviceWindowWidth,
         // Edit mode: pin the frame so only its canvas region scrolls, not the frame itself.
         ...(currentMode === 'edit'

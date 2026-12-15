@@ -143,7 +143,7 @@ export const Viewer = ({
   const { isCodePage } = useCodePage(moduleId);
   useEffect(() => {
     if (moduleMode) return;
-    // Force mobile for ?layout=mobile or the ToolJet mobile app, else detect by width.
+    // Use the mobile layout for ?layout=mobile or the ToolJet mobile app. Else, use the screen width.
     const forcedMobile = isForcedMobileViewer({ search: window.location.search, userAgent: navigator.userAgent });
     toggleCurrentLayout(viewerLayoutFor({ width: deviceWindowWidth, forcedMobile, isCodePage }));
   }, [isCodePage]);
