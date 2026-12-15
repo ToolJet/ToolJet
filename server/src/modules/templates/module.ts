@@ -75,6 +75,7 @@ export class TemplatesModule extends SubModule {
         PluginsUtilService,
         FeatureAbilityFactory,
       ],
+      exports: [TemplatesService],
       controllers: isMainImport ? [TemplateAppsController] : [],
     });
   }

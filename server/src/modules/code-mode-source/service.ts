@@ -16,6 +16,17 @@ export class CodeModeSourceService {
     return create();
   }
 
+  /**
+   * The build mode a version runs in. The app's own mode here; editions that store code also count a version with
+   * stored code, since `tooljet app dev --source` leaves a visual app's mode alone.
+   */
+  async effectiveBuildMode(
+    app: { buildMode?: string } | null | undefined,
+    _versionId: string
+  ): Promise<'visual' | 'code'> {
+    return app?.buildMode === 'code' ? 'code' : 'visual';
+  }
+
   /** Throws when the version may not be released as it is. */
   async assertReleasable(_app: App, _versionId: string): Promise<void> {
     return;

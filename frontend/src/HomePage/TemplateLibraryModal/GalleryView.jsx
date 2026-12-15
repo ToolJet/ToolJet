@@ -17,6 +17,7 @@ import TemplateCard from './TemplateCard';
 import FilterGroup from './FilterGroup';
 import { categoryOptions, facetCounts, filterTemplates, sourceOptions } from './filterTemplates';
 import { trackTemplateEvent } from './analytics';
+import { CUSTOM_SCOPES } from './customTemplates';
 
 const SKELETON_CARD_COUNT = 6;
 
@@ -37,11 +38,13 @@ const GalleryView = forwardRef(function GalleryView(
   const [query, setQuery] = useState('');
   const [categories, setCategories] = useState(new Set());
   const [sources, setSources] = useState(new Set());
+  const [scopes, setScopes] = useState(new Set());
 
-  const filters = { query, categories, sources };
-  const visible = useMemo(() => filterTemplates(templates, filters), [templates, query, categories, sources]); // eslint-disable-line react-hooks/exhaustive-deps
-  const counts = useMemo(() => facetCounts(templates, filters), [templates, query, categories, sources]); // eslint-disable-line react-hooks/exhaustive-deps
+  const filters = { query, categories, sources, scopes };
+  const visible = useMemo(() => filterTemplates(templates, filters), [templates, query, categories, sources, scopes]); // eslint-disable-line react-hooks/exhaustive-deps
+  const counts = useMemo(() => facetCounts(templates, filters), [templates, query, categories, sources, scopes]); // eslint-disable-line react-hooks/exhaustive-deps
   const categoryList = useMemo(() => categoryOptions(templates, categoryTitles ?? {}), [templates, categoryTitles]);
+  const hasCustomTemplates = useMemo(() => templates.some((template) => template.isCustom), [templates]);
   const sourceList = useMemo(() => sourceOptions(templates), [templates]);
   // Colour follows a template's place in the full catalog, so it does not change as filters narrow the grid
   const colorIndexById = useMemo(() => new Map(templates.map((template, index) => [template.id, index])), [templates]);
@@ -60,12 +63,13 @@ const GalleryView = forwardRef(function GalleryView(
   }, [query]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The search text counts as one filter because Clear filters resets it too
-  const appliedFilterCount = categories.size + sources.size + (query.trim() ? 1 : 0);
+  const appliedFilterCount = categories.size + sources.size + scopes.size + (query.trim() ? 1 : 0);
 
   const clearFilters = () => {
     setQuery('');
     setCategories(new Set());
     setSources(new Set());
+    setScopes(new Set());
   };
 
   return (
@@ -91,6 +95,29 @@ const GalleryView = forwardRef(function GalleryView(
             setCategories((current) => toggle(current, id, checked));
           }}
         />
+        {hasCustomTemplates && (
+          <FilterGroup
+            compact
+            title={t('homePage.templateLibraryModal.customTemplate', 'Custom template')}
+            searchPlaceholder={t('homePage.templateLibraryModal.searchCustomTemplates', 'Search custom templates')}
+            options={CUSTOM_SCOPES}
+            selected={scopes}
+            counts={counts.scope}
+            noMatchText={(text) =>
+              t('homePage.templateLibraryModal.noScopesMatch', {
+                query: text,
+                defaultValue: 'No custom templates match “{{query}}”',
+                interpolation: NO_ESCAPE,
+              })
+            }
+            dataCySuffix="custom-template"
+            rowDataCy="custom-template-list-item"
+            onToggle={(id, checked) => {
+              trackTemplateEvent('template_filter_custom_scope', { scope: id, checked });
+              setScopes((current) => toggle(current, id, checked));
+            }}
+          />
+        )}
         <FilterGroup
           title={t('homePage.templateLibraryModal.dataSource', 'Data source')}
           searchPlaceholder={t('homePage.templateLibraryModal.searchDataSources', 'Search data sources')}

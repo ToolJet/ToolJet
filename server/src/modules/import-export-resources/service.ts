@@ -220,7 +220,9 @@ export class ImportExportResourcesService {
     cloning = false,
     isGitApp = false,
     isTemplateApp = false,
-    manager?: EntityManager
+    manager?: EntityManager,
+    // Server-side only (never from the request body): imports the bundle as a new version of this app
+    existingAppId?: string
   ) {
     // Reject cross-org organization_id (tj-ee#5465).
     if (importResourcesDto.organization_id !== user.organizationId) {
@@ -294,8 +296,13 @@ export class ImportExportResourcesService {
           // organization_id is already validated == user.organizationId above — no override needed.
           const createdApp = await this.appImportExportService.import(
             user,
-            // Uploaded files cannot target an existing app; only git sync callers pass existingAppId.
-            isGitApp ? appImportDto.definition : omit(appImportDto.definition, 'existingAppId'),
+            // Uploaded files cannot target an existing app; only git sync and callers that pass existingAppId can.
+            isGitApp
+              ? appImportDto.definition
+              : {
+                  ...omit(appImportDto.definition, ['existingAppId', 'createNewVersion']),
+                  ...(existingAppId && { existingAppId, createNewVersion: true }),
+                },
             appImportDto.appName,
             {
               tooljet_database: queryTableMapping,
