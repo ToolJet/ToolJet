@@ -24,7 +24,7 @@ export const profileText = {
   newPasswordFieldEmptyToast: "New password can't be empty!",
   confirmPasswordFieldEmptyToast: "Confirm new password can't be empty!",
   samePasswordErrorToast: "New password can't be the same as the current one!",
-  passwordSuccessToast: "Password updated successfully",
+  passwordSuccessToast: "Password updated. Please sign in again.",
   loginErrorToast: "Invalid credentials",
   password: "password",
   newPassword: "Password",

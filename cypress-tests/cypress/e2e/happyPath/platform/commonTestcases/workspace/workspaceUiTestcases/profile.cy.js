@@ -208,7 +208,7 @@ describe("Profile Settings", () => {
       profileText.passwordSuccessToast
     );
 
-    common.logout();
+    // Changing the password signs the user out of every session, so there is no UI logout to click.
     cy.wait(2000);
 
     cy.waitForElement(onboardingSelectors.loginPasswordInput);
@@ -246,8 +246,6 @@ describe("Profile Settings", () => {
       commonSelectors.toastMessage,
       profileText.passwordSuccessToast
     );
-
-    common.logout();
 
     cy.waitForElement(onboardingSelectors.loginPasswordInput);
     cy.wait(500); //wait for toast to disappear if any
