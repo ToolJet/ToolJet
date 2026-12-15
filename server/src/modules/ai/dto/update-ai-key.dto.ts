@@ -15,9 +15,11 @@ const COMPATIBLE_PROVIDER = 'openai_compatible';
 const isCompatibleSave = (dto: UpdateAiKeyDto) => dto.provider === COMPATIBLE_PROVIDER;
 
 // One extra header of an OpenAI-compatible endpoint. A row sent without a value keeps the saved value.
+// name stays optional: the service reports a missing or invalid header name with its own message.
 export class UpdateAiKeyHeaderDto {
+  @IsOptional()
   @IsString()
-  name: string;
+  name?: string;
 
   @IsOptional()
   @IsString()
@@ -76,7 +78,7 @@ export class UpdateAiKeyDto {
   @Type(() => UpdateAiKeyHeaderDto)
   headers?: UpdateAiKeyHeaderDto[];
 
-  // Sent only by the switch back to managed credits. Any value marks the request as that switch for the service.
+  // Sent only by the switch back to managed credits. true confirms it; false refuses it rather than being ignored.
   @IsOptional()
   @IsBoolean()
   confirmPrivateEndpointRemoval?: boolean;
