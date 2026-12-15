@@ -1,8 +1,9 @@
+import { currentPrivateInstallation } from './private-installation';
 import { isMcpOAuthEnabled } from './http-security';
 import { REFRESH_RETRY_SECONDS, sealRefreshRetry, openRefreshRetry } from './refresh-retry';
 import { McpOAuthIdentityService } from './identity.service';
 import { parseOAuthSettings, parseRegistration } from './parsers';
-import { loadLoginPolicy, lockMcpOAuthConsent } from './policy';
+import { validateGrantPolicy, loadLoginPolicy, lockMcpOAuthConsent } from './policy';
 import { Cron } from '@nestjs/schedule';
 import type { ILoginConfigsUtilService } from '@modules/login-configs/interfaces/IUtilsService';
 import {
@@ -61,7 +62,7 @@ export class McpOAuthService implements OnModuleInit {
     private readonly config: ConfigService,
     private readonly jwt: JwtService,
     @Inject('MCP_LOGIN_CONFIGS')
-    private readonly loginConfigs: Pick<ILoginConfigsUtilService, 'fetchOrganizationDetails'>,
+    private readonly loginConfigs: Pick<ILoginConfigsUtilService, 'fetchOrganizationDetails' | 'isPasswordMfaLicensed'>,
     @Optional()
     @Inject('MCP_CUSTOM_DOMAINS')
     private readonly customDomains?: { resolveCustomDomain(domain: string): Promise<{ organizationId: string }> }
@@ -127,6 +128,11 @@ export class McpOAuthService implements OnModuleInit {
       throw new UnauthorizedException('Sign in to this workspace again before authorizing a connection');
     }
     const policy = await this.loginPolicy(organizationId);
+    if (evidence.method === 'form' && policy.passwordMfa && !evidence.mfaVerified) {
+      const [account] = await this.dataSource.query('SELECT mfa_enabled FROM users WHERE id=$1', [user.id]);
+      if (!account || account.mfa_enabled)
+        throw new UnauthorizedException('Sign in using MFA before connecting this client');
+    }
     let sourcePolicy = policy;
     if (evidence.organizationId !== organizationId) {
       try {
@@ -189,9 +195,7 @@ export class McpOAuthService implements OnModuleInit {
       if (!policies.has(grant.organization_id))
         policies.set(grant.organization_id, this.loginPolicy(grant.organization_id));
       const policy = await policies.get(grant.organization_id);
-      if (grant.authentication.policyFingerprint !== policy.fingerprint) {
-        throw new RejectedOAuthGrant(grant.id, 'Workspace login policy changed; reconnect the client');
-      }
+      validateGrantPolicy(grant, policy);
     });
   }
 
@@ -211,6 +215,9 @@ export class McpOAuthService implements OnModuleInit {
     }
   }
 
+  private get privateInstallation() {
+    return currentPrivateInstallation(this.config.get('TOOLJET_EDITION'), this.config.get('MCP_OAUTH_ENABLED'));
+  }
   enabled() {
     return isMcpOAuthEnabled(this.config.get('TOOLJET_EDITION'), this.config.get('MCP_OAUTH_ENABLED'));
   }
@@ -594,7 +601,7 @@ export class McpOAuthService implements OnModuleInit {
       // Deterministic only for this ticket+browser nonce. This makes an
       // ambiguous network retry idempotent without issuing a second browser
       // binding or storing the CSRF secret in the database.
-      const csrf = createHmac('sha256', this.config.get<string>('MCP_OAUTH_EXCHANGE_SECRET'))
+      const csrf = createHmac('sha256', this.settings().exchangeSecret)
         .update(`${id}\0${token}\0${browserNonce}`)
         .digest('base64url');
       const payload = row.payload;
@@ -740,7 +747,11 @@ export class McpOAuthService implements OnModuleInit {
           user.organizationId,
           params.resource,
           JSON.stringify(params.scope.split(' ')),
-          JSON.stringify(authentication),
+          JSON.stringify(
+            this.privateInstallation
+              ? { ...authentication, relayEnrollment: this.privateInstallation.enrollmentId }
+              : authentication
+          ),
           new Date(Date.now() + GRANT_SECONDS * 1000),
         ]
       );
@@ -903,7 +914,7 @@ export class McpOAuthService implements OnModuleInit {
         ...(credentials.clientSecret === undefined ? {} : { client_secret: credentials.clientSecret }),
       };
       try {
-        await createOAuthEngine(store, resource, client).token(
+        await createOAuthEngine(store, resource, client, !!this.privateInstallation).token(
           new OAuth2Server.Request({
             method: 'POST',
             headers: {
@@ -954,7 +965,7 @@ export class McpOAuthService implements OnModuleInit {
   }
   private async exchangeToken(body: Record<string, unknown>, authorization?: string) {
     const { issuer } = this.settings();
-    if (!equalSecret(authorization || '', `Bearer ${this.config.get('MCP_OAUTH_EXCHANGE_SECRET')}`))
+    if (!equalSecret(authorization || '', `Bearer ${this.settings().exchangeSecret}`))
       throw new OAuthFailure('invalid_client', 'MCP exchange service authentication failed', 401);
     if (
       body.grant_type !== 'urn:ietf:params:oauth:grant-type:token-exchange' ||
