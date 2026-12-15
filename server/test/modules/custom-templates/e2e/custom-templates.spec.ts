@@ -7,6 +7,7 @@ import { dbTransactionWrap } from '@helpers/database.helper';
 import { CustomTemplatesService } from '@modules/custom-templates/service';
 import { TemplatesService } from '@modules/templates/service';
 import { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
+import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { ImportExportResourcesService } from '@modules/import-export-resources/service';
 import { EntityManager } from 'typeorm';
 import { User } from '@entities/user.entity';
@@ -21,6 +22,7 @@ import {
   createEndUser,
   createUser,
   initTestApp,
+  resolveOrSeedDefaultBranch,
   withRealTransactionsThenReset,
 } from 'test-helper';
 
@@ -594,6 +596,9 @@ describe('CustomTemplatesController', () => {
         const { who, id } = await setUp('ct-git-replace@tooljet.io');
         const [old] = await versionsOf(who.appId);
 
+        await dbTransactionWrap((manager) =>
+          manager.update(AppVersion, { id: who.versionId }, { isSynced: true, gitTreeSha: 'old-tree-sha' })
+        );
         const importSpy = jest.spyOn(app.get(ImportExportResourcesService), 'import');
 
         const result = await app
@@ -613,15 +618,56 @@ describe('CustomTemplatesController', () => {
           name: old.name,
           co_relation_id: old.co_relation_id,
           branchId: old.branchId,
+          versionType: old.versionType,
           status: 'DRAFT',
+          isSynced: true,
+          gitTreeSha: null,
         });
         expect(after[0].id).not.toBe(old.id);
+      });
+
+      it('should replace a draft on a feature branch, where the importer renames the version', async () => {
+        const { who, id } = await setUp('ct-git-feature-branch@tooljet.io');
+        const defaultBranch = await resolveOrSeedDefaultBranch(who.user.organizationId);
+        const feature = await dbTransactionWrap((manager) =>
+          manager.save(
+            manager.create(WorkspaceBranch, {
+              organizationId: who.user.organizationId,
+              name: 'feature-x',
+              isDefault: false,
+              sourceBranchId: defaultBranch.id,
+            })
+          )
+        );
+        await dbTransactionWrap((manager) =>
+          manager.update(AppVersion, { id: who.versionId }, { branchId: feature.id })
+        );
+        jest.spyOn(app.get(GitSyncConfigsUtilService), 'getDetails').mockResolvedValue({
+          isEnabled: true,
+          isMultiBranchingEnabled: true,
+          options: { defaultBranch: { id: defaultBranch.id } },
+        } as Awaited<ReturnType<GitSyncConfigsUtilService['getDetails']>>);
+        const [old] = await versionsOf(who.appId);
+
+        const result = await app
+          .get(CustomTemplatesService)
+          .applyToApp({ ...who.user, branchId: feature.id } as User, id, 'workspace', who.appId, who.versionId, true);
+
+        const after = await versionsOf(who.appId);
+        expect(after).toHaveLength(1);
+        expect(after[0]).toMatchObject({ id: result.versionId, name: old.name, branchId: feature.id });
       });
 
       it('should keep the draft when the import fails', async () => {
         await withRealTransactionsThenReset(async () => {
           const { who, id } = await setUp('ct-git-rollback@tooljet.io');
-          jest.spyOn(app.get(ImportExportResourcesService), 'import').mockRejectedValue(new Error('import failed'));
+          const importer = app.get(ImportExportResourcesService);
+          const realImport = importer.import.bind(importer);
+          // The import writes the new version first, then fails: only a shared transaction takes that write back
+          jest.spyOn(importer, 'import').mockImplementation(async (...args) => {
+            await realImport(...args);
+            throw new Error('import failed');
+          });
 
           await expect(
             app.get(CustomTemplatesService).applyToApp(who.user, id, 'workspace', who.appId, who.versionId, true)
