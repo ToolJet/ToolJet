@@ -3,8 +3,8 @@
 interface BundleApp {
   dataSources?: { id: string; kind: string }[];
   dataQueries?: { name?: string; dataSourceId?: string; options?: unknown }[];
-  pages?: { name?: string }[];
-  components?: { type?: string }[];
+  pages?: { id?: string; name?: string }[];
+  components?: { type?: string; name?: string; pageId?: string }[];
 }
 
 export interface CustomTemplateBundle {
@@ -68,3 +68,40 @@ export const toHandle = (name: string): string =>
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '') || 'template';
+
+export interface TemplateOutline {
+  pages: { name: string; components: { name: string; type: string }[] }[];
+  queries: { name: string; dataSourceKind: string | null }[];
+  tables: string[];
+}
+
+const OUTLINE_COMPONENTS_PER_PAGE = 40;
+
+/**
+ * Compact summary of a bundle for the AI: names and types only. Query options, component properties and table rows
+ * are left out, so no hard-coded secret and no large payload ever reaches the model.
+ */
+export function buildOutline(bundle: CustomTemplateBundle): TemplateOutline {
+  const apps = (bundle.app ?? []).map((entry) => entry.definition?.appV2 ?? {});
+  const kindById = new Map(apps.flatMap((app) => app.dataSources ?? []).map((source) => [source.id, source.kind]));
+  const components = apps.flatMap((app) => app.components ?? []);
+
+  return {
+    pages: apps
+      .flatMap((app) => app.pages ?? [])
+      .map((page) => ({
+        name: page.name ?? 'Unnamed page',
+        components: components
+          .filter((component) => component.pageId === page.id)
+          .slice(0, OUTLINE_COMPONENTS_PER_PAGE)
+          .map((component) => ({ name: component.name ?? '', type: component.type ?? '' })),
+      })),
+    queries: apps
+      .flatMap((app) => app.dataQueries ?? [])
+      .map((query) => ({
+        name: query.name ?? 'Unnamed query',
+        dataSourceKind: (query.dataSourceId && kindById.get(query.dataSourceId)) || null,
+      })),
+    tables: unique((bundle.tooljet_database ?? []).map((table) => table.table_name)),
+  };
+}
