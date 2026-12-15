@@ -37,7 +37,8 @@ export const workflowsText = {
 
   restApiUrl: "http://9.234.17.31:8000/delay/10s",
   restApiResponseNodeQuery: "return restapi1.data",
-  restApiExpectedValue: "<!DOCTYPE html>",
+  // The endpoint echoes the requested URL back in its response body.
+  restApiExpectedValue: "http://9.234.17.31:8000/delay/10s",
 
   harperDbNodeQuery: "SELECT * FROM tooljet_harper.tooljet_table;",
   harperDbNode: /sql/i,
