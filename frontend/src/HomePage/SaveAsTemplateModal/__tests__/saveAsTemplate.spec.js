@@ -53,6 +53,12 @@ describe('buildSavePayload', () => {
     visibility: 'workspace',
   };
 
+  it('sends an empty description when an update clears it, so the server drops the old text', () => {
+    const payload = buildSavePayload({ ...base, mode: 'update', description: '  ' });
+
+    expect(payload.description).toBe('');
+  });
+
   it('trims text and omits an empty description when saving a new template', () => {
     expect(buildSavePayload({ ...base, mode: 'new' })).toEqual({
       app_id: 'app-1',
