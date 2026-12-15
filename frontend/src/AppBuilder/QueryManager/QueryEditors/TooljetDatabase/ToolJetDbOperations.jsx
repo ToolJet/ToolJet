@@ -46,7 +46,10 @@ const ToolJetDbOperations = ({
   const [columns, setColumns] = useState([]);
   const [tables, setTables] = useState([]);
   const [tableInfo, setTableInfo] = useState({});
-  const [activeTab, setActiveTab] = useState(options?.activeTab || 'GUI mode');
+  // A query saved without activeTab (by the API or an older client) runs its operation: open it in that mode.
+  const [activeTab, setActiveTab] = useState(
+    () => options?.activeTab || (options?.operation === 'sql_execution' ? 'SQL mode' : 'GUI mode')
+  );
   const [selectedTableId, setSelectedTableId] = useState(options['table_id']);
   const [listRowsOptions, setListRowsOptions] = useState(() => options['list_rows'] || {});
   const [updateRowsOptions, setUpdateRowsOptions] = useState(
