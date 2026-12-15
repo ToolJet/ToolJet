@@ -35,7 +35,8 @@ export const workflowsText = {
   // The database createPostgresDataSource connects to.
   postgresExpectedValue: "postgres",
 
-  restApiUrl: "http://9.234.17.31:8000/delay/10s",
+  // Path only: the base URL comes from the data source.
+  restApiUrl: "/delay/10s",
   restApiResponseNodeQuery: "return restapi1.data",
   // The endpoint echoes the requested URL back in its response body.
   restApiExpectedValue: "http://9.234.17.31:8000/delay/10s",

@@ -11,13 +11,13 @@ import {
   cleanupDataSources,
   cleanupWorkflows,
   createPostgresDataSource,
+  createRestApiDataSource,
   enterJsonInputInStartNode,
   testDataSourceConnection,
   verifyTextInResponseOutputLimited,
 } from "Support/utils/workflows/workFlows";
 import { harperDbText } from "Texts/marketplace/harperDb";
 import { postgreSqlText } from "Texts/marketplace/postgreSql";
-import { restAPIText } from "Texts/marketplace/restAPI";
 import { workflowsText } from "Texts/platform/workflows";
 
 
@@ -37,7 +37,7 @@ describe("Workflows - query node execution per data source", () => {
   afterEach(() => {
     cleanupWorkflows([data.workflowName]);
     cleanupDataSources(
-      ["manual-pgsql", "harperdb"].map(
+      ["manual-pgsql", "restapi", "harperdb"].map(
         (kind) => `cypress-${data.dataSourceName}-${kind}`
       )
     );
@@ -78,12 +78,14 @@ describe("Workflows - query node execution per data source", () => {
   });
 
   it("A REST API query node executes and its response body reaches the response node", () => {
-    // The built-in REST API source has no base URL, so the query URL is called as typed.
+    const dataSourceName = `cypress-${data.dataSourceName}-restapi`;
+    createRestApiDataSource(dataSourceName);
+
     cy.apiCreateWorkflow(data.workflowName);
     cy.openWorkflow();
 
     buildLinearWorkflow({
-      blockLabel: restAPIText.restAPI,
+      blockLabel: dataSourceName,
       nodeName: workflowsText.restapiNodeName,
       inputField: workflowsText.restapiUrlInputField,
       query: workflowsText.restApiUrl,
