@@ -1,5 +1,5 @@
 import { Exclude, Expose, Type } from 'class-transformer';
-import { IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+import { IsInt, IsOptional, IsString, IsUUID, Max, Min } from 'class-validator';
 import { PaginationV2ResponseDto } from '@modules/external-apis/dto';
 import { FolderNameField } from '.';
 
@@ -14,7 +14,13 @@ export class UpdateFolderV2Dto {
   name?: string;
 }
 
-export class ListFoldersV2QueryDto {
+export class GetFolderV2QueryDto {
+  @IsOptional()
+  @IsUUID()
+  branch_id?: string;
+}
+
+export class ListFoldersV2QueryDto extends GetFolderV2QueryDto {
   @IsOptional()
   @IsString()
   search?: string;

@@ -13,7 +13,7 @@ import {
 @InitModule(MODULES.APP)
 // No @UseGuards here: inherited guards would run before the Enterprise auth guard.
 @UseInterceptors(ClassSerializerInterceptor)
-export class WorkflowsControllerV2 {
+export class AppWorkflowsControllerV2 {
   listWorkflows(
     query: ListAppsV2QueryDto,
     request: Request,

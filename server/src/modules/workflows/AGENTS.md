@@ -54,13 +54,14 @@ Workflows are visual automations: a graph of nodes/edges stored as an app-versio
 with every v2 resource are in `external-apis/AGENTS.md`; workflow-specific ones:
 - **Three controllers, because the dashboard's routes span three modules** (one controller = one URL prefix +
   one `@InitModule`): create → `WORKFLOWS` (`POST /workflows`, the dashboard's `WorkflowsController.create`);
-  list/get/PATCH/DELETE → `APP` (`apps/workflows.controller.v2.ts`; the dashboard lists, renames, moves and
+  list/get/PATCH/DELETE → `APP` (`apps/app-workflows.controller.v2.ts`; the dashboard lists, renames, moves and
   deletes workflows through `/apps`); import/export → `IMPORT_EXPORT_RESOURCES` (`resources.controller.v2.ts`,
   `@V2AppType(WORKFLOW)`).
 - **Guards**: `ExternalApiAuthGuard`, `ExternalApiWorkspaceGuard`, `V2AppGuard` (`@V2AppType(WORKFLOW)`,
   resolves `:workflowIdentifier` into `tj_app`, 404 when a PAT owner can't view it), then the module's
   `FeatureAbilityGuard`. Create runs `WorkflowCountGuard` and import `ResourceCountGuard`, both reading
-  `tj_workspace`: 404 when workflows aren't in the licence, 451 at the workspace or instance limit.
+  `tj_workspace` and wrapped in `asV2WorkflowLicence` (`external-apis/helpers/v2-workflow-licence.ts`): 451
+  when workflows aren't in the licence (the dashboard keeps its 404) and at the workspace or instance limit.
 - **Licence**: the dashboard's only workflow licence checks are those count guards, so list/get/PATCH/DELETE/export
   have none beyond `LICENSE_FIELD.EXTERNAL_API`. No `FeatureGuard`: `LICENSE_FIELD.WORKFLOWS` always resolves to
   an object, so it would gate nothing.
@@ -82,8 +83,8 @@ with every v2 resource are in `external-apis/AGENTS.md`; workflow-specific ones:
   import/export in `import-export-resources/constants/feature.ts`.
 - **Open questions, resolved as dashboard behaviour**: name collisions 409 (create, PATCH, import); an import
   keeps the definition's version status (not forced to DRAFT); a workflow import needs `appCreate` (the
-  dashboard's import rule only special-cases modules), not `workflowCreate`; a folder move needs only the
-  workflow update permission; create accepts an optional `folder_id`; a definition without a `type` is
+  dashboard's import rule only special-cases modules), not `workflowCreate`; a folder move or a create with
+  `folder_id` also needs the folder-app permission (see `apps/AGENTS.md`); a definition without a `type` is
   counted against the app limit by `ResourceCountGuard` before the 400 `INVALID_WORKFLOW_DEFINITION`.
 
 ## Related modules

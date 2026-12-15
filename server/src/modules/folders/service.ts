@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException, ForbiddenException } from '@nestjs/common';
+import { Injectable, BadRequestException, ForbiddenException, UnprocessableEntityException } from '@nestjs/common';
 import { Organization } from '@entities/organization.entity';
 import { User } from '@entities/user.entity';
 import { Folder } from '@entities/folder.entity';
@@ -18,7 +18,7 @@ import { DATA_SOURCE_FOLDER_TYPE } from './constants';
 import { FoldersRepository } from './repository';
 import { GroupPermissionsRepository } from '@modules/group-permissions/repository';
 import { actingUser } from '@modules/external-apis/helpers/acting-user';
-import { loadFolderScopeV2 } from './ability/v2-visibility';
+import { V2_UNKNOWN_BRANCH, loadFolderScopeV2 } from './ability/v2-visibility';
 import { asV2FolderConflict } from './helpers/v2-conflict';
 import {
   CreateFolderV2Dto,
@@ -207,7 +207,12 @@ export class FoldersService implements IFoldersService {
   ): Promise<ListFoldersV2ResponseDto> {
     const page = query.page ?? 1;
     const perPage = query.per_page ?? 20;
-    const scope = viewer ? await loadFolderScopeV2(this.abilityService, viewer, workspace.id, type) : null;
+    if (query.branch_id && !(await this.foldersRepository.isWorkspaceBranch(query.branch_id, workspace.id))) {
+      throw new UnprocessableEntityException(V2_UNKNOWN_BRANCH);
+    }
+    const scope = viewer
+      ? await loadFolderScopeV2(this.abilityService, viewer, workspace.id, type, query.branch_id)
+      : null;
     const { rows, totalCount } = await this.foldersRepository.queryWorkspaceFolders({
       organizationId: workspace.id,
       type,

@@ -16,7 +16,7 @@ and data sources in a workspace (`folders.type` = the app type, or `data_source`
 |---|---|
 | `module.ts` | Dashboard controller + the three v2 controllers; `FoldersRepository`, repositories the v2 guards need |
 | `service.ts` | `createFolder/updateFolder/deleteFolder` (dashboard writes, optional `manager`) and the `*FolderV2` methods |
-| `repository.ts` | `FoldersRepository.findByIdentifier` (id, then exact name; optional visibility scope), `queryWorkspaceFolders` |
+| `repository.ts` | `FoldersRepository.findByIdentifier` (id, then exact name; optional visibility scope), `queryWorkspaceFolders`, `isWorkspaceBranch` |
 | `ability/` | CASL (`index.ts`), `FeatureAbilityGuard`, `v2-visibility.ts` (`folderScopeV2`, mirrors `FolderAppsService.filterFoldersByPermissions`) |
 | `constants/` | `FEATURE_KEY` (dashboard + 15 `*_FOLDER(S)_V2`), `FOLDER_V2_FEATURES` (keys per type), `FEATURES`, `audit-actions.ts` |
 | `dto/` | `FolderNameField` (shared by dashboard create and v2), `dto/v2.ts` request/response DTOs |
@@ -47,8 +47,11 @@ and data sources in a workspace (`folders.type` = the app type, or `data_source`
   ≤ 50, unique per type, case-sensitive); no licence beyond `EXTERNAL_API` (the dashboard folder routes
   have none, also for module/workflow folders); visibility follows the dashboard folder list (end users
   see folders holding an app they can view; builders with granular folder permissions see granted,
-  own and non-empty-for-them folders). Folder contents count on any branch (the dashboard counts the
-  default branch).
+  own and non-empty-for-them folders).
+- **Branch**: list and get take an optional `branch_id` (uuid, 400 otherwise; not a branch of the workspace →
+  422). Given, a folder counts as non-empty only for apps placed on that branch with a version there (the
+  dashboard's per-branch count); omitted, apps on any branch count (the dashboard counts the default branch).
+  The guard reads it from the query on GET only, since it runs before validation; writes ignore it.
 
 ## Invariants & gotchas
 

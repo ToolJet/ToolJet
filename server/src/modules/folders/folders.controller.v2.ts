@@ -5,6 +5,7 @@ import { InitModule } from '@modules/app/decorators/init-module';
 import {
   CreateFolderV2Dto,
   FolderV2ResponseDto,
+  GetFolderV2QueryDto,
   ListFoldersV2QueryDto,
   ListFoldersV2ResponseDto,
   UpdateFolderV2Dto,
@@ -21,7 +22,7 @@ export class FoldersControllerV2 {
   listFolders(query: ListFoldersV2QueryDto, request: Request, response: Response): Promise<ListFoldersV2ResponseDto> {
     throw new Error('Method not implemented.');
   }
-  getFolder(request: Request): Promise<FolderV2ResponseDto> {
+  getFolder(query: GetFolderV2QueryDto, request: Request): Promise<FolderV2ResponseDto> {
     throw new Error('Method not implemented.');
   }
   updateFolder(dto: UpdateFolderV2Dto, request: Request): Promise<FolderV2ResponseDto> {

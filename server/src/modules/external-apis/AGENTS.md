@@ -37,6 +37,7 @@ authenticated by a static bearer token rather than a user session.
 | `ee/external-apis/guards/external-api-workspace.guard.ts` | Routes under `/workspaces/:workspaceIdentifier`: 404 for a missing, archived or (non-super-admin PAT) foreign workspace; a super-admin PAT acts in the path workspace |
 | `helpers/acting-user.ts` | The user a v2 write runs as: the PAT owner, or the workspace admin for the shared secret |
 | `helpers/pagination-headers.ts` | `X-Total-Count` and `Link` headers for v2 lists |
+| `helpers/v2-workflow-licence.ts` | `asV2WorkflowLicence(guard)`: the dashboard's 404 "workflows not licensed" from a count guard becomes 451 on v2 routes |
 
 ## Edition split
 
@@ -90,7 +91,7 @@ reference: create in `setup-organization`, the rest in `organizations`.
 | Apps, **built** | `APP` (`apps.controller.v2.ts`, `V2AppGuard`) | `CREATE`, `UPDATE`, `DELETE`, `GET_ONE`, `GET`; release → `RELEASE` |
 | App import / export, **built** | `IMPORT_EXPORT_RESOURCES` (`resources.controller.v2.ts`, hosts every app type) | `APP_RESOURCE_IMPORT`, `APP_RESOURCE_EXPORT` |
 | Modules, **built** | `MODULES` (`modules.controller.v2.ts`, all seven routes incl. import/export, `V2AppGuard`, modules licence via `FeatureGuard`) | `CREATE_MODULE`, `IMPORT_MODULE`, `UPDATE_MODULE`, `DELETE_MODULE`, `EXPORT_MODULE` |
-| Workflows, **built** | create → `WORKFLOWS` (`controllers/workflows.controller.v2.ts`, `WorkflowCountGuard`); list/get/PATCH/DELETE → `APP` (`apps/workflows.controller.v2.ts`, `V2AppGuard`); import/export → `IMPORT_EXPORT_RESOURCES` | `CREATE_WORKFLOW`; `GET`, `GET_ONE`, `UPDATE`, `DELETE` (workflow rules in `workflow.ability.ts`); `APP_RESOURCE_IMPORT`, `APP_RESOURCE_EXPORT` |
+| Workflows, **built** | create → `WORKFLOWS` (`controllers/workflows.controller.v2.ts`, `WorkflowCountGuard`); list/get/PATCH/DELETE → `APP` (`apps/app-workflows.controller.v2.ts`, `V2AppGuard`); import/export → `IMPORT_EXPORT_RESOURCES` | `CREATE_WORKFLOW`; `GET`, `GET_ONE`, `UPDATE`, `DELETE` (workflow rules in `workflow.ability.ts`); `APP_RESOURCE_IMPORT`, `APP_RESOURCE_EXPORT` |
 | App / module / workflow folders, **built** | `FOLDER` (`folders.controller.v2.ts`: one controller per folder type, `V2FolderGuard`) | `CREATE_FOLDER`, `UPDATE_FOLDER`, `DELETE_FOLDER` |
 | Groups | `GROUP_PERMISSIONS` | group CRUD and member features |
 | Constants | `ORGANIZATION_CONSTANT` | `CREATE`, `UPDATE`, `DELETE`, `GET_SECRETS` |

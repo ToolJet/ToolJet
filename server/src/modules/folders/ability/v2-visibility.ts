@@ -9,19 +9,28 @@ import { FOLDER_RESOURCE_TYPE_BY_APP_TYPE } from '@modules/folder-apps/ability';
 
 /**
  * The folders of one type a caller may see: any listed id, any they created, or any holding an app they
- * can view (`appIds` null = any app). Mirrors `FolderAppsService.filterFoldersByPermissions`.
+ * can view (`appIds` null = any app), on `branchId` when given and on any branch otherwise. Mirrors
+ * `FolderAppsService.filterFoldersByPermissions`.
  */
 export interface FolderScopeV2 {
   folderIds: string[];
   createdBy: string | null;
   appIds: string[] | null;
+  branchId?: string;
 }
 
+export const V2_UNKNOWN_BRANCH = 'branch_id does not name a branch of this workspace';
+
 /** null when the caller may see every folder of `type`. */
-export function folderScopeV2(permissions: UserPermissions, type: APP_TYPES, userId: string): FolderScopeV2 | null {
+export function folderScopeV2(
+  permissions: UserPermissions,
+  type: APP_TYPES,
+  userId: string,
+  branchId?: string
+): FolderScopeV2 | null {
   if (permissions.isAdmin || permissions.isSuperAdmin) return null;
   const appIds = viewableAppIdsV2(permissions, type);
-  if (permissions.isEndUser) return { folderIds: [], createdBy: null, appIds };
+  if (permissions.isEndUser) return { folderIds: [], createdBy: null, appIds, branchId };
 
   const folders = permissions[FOLDER_RESOURCE_TYPE_BY_APP_TYPE[type] ?? MODULES.FOLDER];
   if (!folders || folders.isAllEditable || folders.isAllEditApps || folders.isAllViewable) return null;
@@ -35,6 +44,7 @@ export function folderScopeV2(permissions: UserPermissions, type: APP_TYPES, use
     ],
     createdBy: userId,
     appIds,
+    branchId,
   };
 }
 
@@ -44,6 +54,7 @@ export async function loadFolderScopeV2(
   user: User,
   workspaceId: string,
   type: APP_TYPES,
+  branchId?: string,
   holder: { tj_user_permissions?: UserPermissions } = {}
 ): Promise<FolderScopeV2 | null> {
   if (isSuperAdmin(user)) return null;
@@ -54,5 +65,5 @@ export async function loadFolderScopeV2(
       { resource: FOLDER_RESOURCE_TYPE_BY_APP_TYPE[type] ?? MODULES.FOLDER },
     ],
   });
-  return folderScopeV2(holder.tj_user_permissions, type, user.id);
+  return folderScopeV2(holder.tj_user_permissions, type, user.id, branchId);
 }

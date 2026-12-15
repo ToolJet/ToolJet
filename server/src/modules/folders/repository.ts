@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { isUUID } from 'class-validator';
 import { Brackets, DataSource, EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
 import { Folder } from '@entities/folder.entity';
+import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { FolderScopeV2 } from './ability/v2-visibility';
 
 export interface WorkspaceFoldersQuery {
@@ -53,6 +54,10 @@ export class FoldersRepository extends Repository<Folder> {
     return { rows, totalCount };
   }
 
+  async isWorkspaceBranch(branchId: string, organizationId: string, manager?: EntityManager): Promise<boolean> {
+    return (manager ?? this.manager).exists(WorkspaceBranch, { where: { id: branchId, organizationId } });
+  }
+
   private workspaceFolders(
     organizationId: string,
     type: string,
@@ -65,7 +70,12 @@ export class FoldersRepository extends Repository<Folder> {
       .andWhere('folder.type = :type', { type });
     if (!scope) return qb;
 
-    const holdsApp = 'EXISTS (SELECT 1 FROM folder_apps fa WHERE fa.folder_id = folder.id';
+    // On a branch, as the dashboard counts it: placed on that branch and with a version there.
+    const holdsApp = scope.branchId
+      ? 'EXISTS (SELECT 1 FROM folder_apps fa WHERE fa.folder_id = folder.id AND fa.branch_id = :scopeBranchId' +
+        ' AND EXISTS (SELECT 1 FROM app_versions av WHERE av.app_id = fa.app_id AND av.branch_id = :scopeBranchId)'
+      : 'EXISTS (SELECT 1 FROM folder_apps fa WHERE fa.folder_id = folder.id';
+    if (scope.branchId) qb.setParameter('scopeBranchId', scope.branchId);
     return qb.andWhere(
       new Brackets((visible) => {
         visible.where('1 = 0');

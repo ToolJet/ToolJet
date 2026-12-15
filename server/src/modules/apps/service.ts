@@ -25,6 +25,7 @@ import { AbilityUtilService } from '@modules/ability/util.service';
 import { camelizeKeys, decamelizeKeys } from 'humps';
 import { serializeDataQueries } from '@modules/data-queries/serialization.helper';
 import { App } from '@entities/app.entity';
+import { Folder } from '@entities/folder.entity';
 import { getAppDataRevision, VIEWER_LICENSE_FIELDS } from './app-data-revision';
 import { AppBase } from '@entities/app_base.entity';
 import { AppsUtilService } from './util.service';
@@ -92,6 +93,8 @@ import {
 import { PERMISSION_RESOURCE_BY_APP_TYPE, viewableAppIdsV2 } from './ability/v2-visibility';
 import { asV2AppConflict } from './helpers/v2-conflict';
 import { asV2VersionError } from '@modules/versions/helpers/v2-errors';
+import { canMutateFolderApp } from '@modules/folder-apps/ability/folder-app-permission';
+import { FEATURE_KEY as FOLDER_APP_FEATURE } from '@modules/folder-apps/constants';
 
 // App type → the UserPermissions bucket holding its folder's resolved access.
 // Add an entry here (not another ternary arm) when a new folder-owning app type is introduced.
@@ -1280,7 +1283,13 @@ export class AppsService implements IAppsService {
   ): Promise<AppV2ResponseDto> {
     const { appId, actorId } = await dbTransactionWrap(async (manager: EntityManager) => {
       const actor = await actingUser(requestUser, workspace.id, this.groupPermissionsRepository, manager);
-      if (dto.folder_id) await this.assertFolderV2(dto.folder_id, workspace.id, type, manager);
+      if (dto.folder_id) {
+        const folder = await this.assertFolderV2(dto.folder_id, workspace.id, type, manager);
+        await this.assertFolderAppPermissionV2(requestUser && actor, FOLDER_APP_FEATURE.CREATE_FOLDER_APP, folder, {
+          userId: actor.id,
+          type,
+        });
+      }
 
       const created = await asV2AppConflict(() =>
         this.create(actor, plainToClass(AppCreateDto, { name: dto.name, type }), manager)
@@ -1311,7 +1320,13 @@ export class AppsService implements IAppsService {
 
     await dbTransactionWrap(async (manager: EntityManager) => {
       const actor = await actingUser(requestUser, workspace.id, this.groupPermissionsRepository, manager);
-      if (movesFolder && dto.folder_id) await this.assertFolderV2(dto.folder_id, workspace.id, app.type, manager);
+      if (movesFolder && dto.folder_id) {
+        const folder = await this.assertFolderV2(dto.folder_id, workspace.id, app.type, manager);
+        await this.assertFolderAppPermissionV2(requestUser && actor, FOLDER_APP_FEATURE.CREATE_FOLDER_APP, folder, app);
+      } else if (movesFolder) {
+        const folder = await this.foldersUtilService.findOne(currentFolderId, manager);
+        await this.assertFolderAppPermissionV2(requestUser && actor, FOLDER_APP_FEATURE.DELETE_FOLDER_APP, folder, app);
+      }
       if (Object.keys(metadata).length) await this.updateAppMetadataV2(app, metadata, actor, manager);
       if (movesFolder && dto.folder_id) {
         await this.folderAppsService.create(dto.folder_id, app.id, undefined, workspace.id, manager);
@@ -1351,10 +1366,24 @@ export class AppsService implements IAppsService {
     workspaceId: string,
     type: string,
     manager: EntityManager
-  ): Promise<void> {
+  ): Promise<Folder> {
     const folder = await this.foldersUtilService.findOne(folderId, manager).catch((): null => null);
     if (!folder || folder.organizationId !== workspaceId || folder.type !== type) {
       throw new UnprocessableEntityException('folder_id does not name a folder of this type in the workspace');
+    }
+    return folder;
+  }
+
+  // The shared secret acts as the workspace admin, so only a PAT owner is checked.
+  private async assertFolderAppPermissionV2(
+    patOwner: User | undefined,
+    feature: FOLDER_APP_FEATURE.CREATE_FOLDER_APP | FOLDER_APP_FEATURE.DELETE_FOLDER_APP,
+    folder: Folder,
+    app: Pick<App, 'userId' | 'type'>
+  ): Promise<void> {
+    if (!patOwner) return;
+    if (!(await canMutateFolderApp(this.abilityService, patOwner, feature, folder, app))) {
+      throw new ForbiddenException('You do not have permission to access this resource');
     }
   }
 }

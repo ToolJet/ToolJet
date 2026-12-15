@@ -37,7 +37,7 @@ export class AppsModule extends SubModule {
     const {
       AppsController,
       AppsControllerV2,
-      WorkflowsControllerV2,
+      AppWorkflowsControllerV2,
       AppReleasesControllerV2,
       ModuleReleasesControllerV2,
       WorkflowReleasesControllerV2,
@@ -54,7 +54,7 @@ export class AppsModule extends SubModule {
     } = await this.getProviders(configs, 'apps', [
       'controller',
       'apps.controller.v2',
-      'workflows.controller.v2',
+      'app-workflows.controller.v2',
       'releases.controller.v2',
       'controllers/workflow.controller',
       'service',
@@ -88,7 +88,7 @@ export class AppsModule extends SubModule {
         ? [
             AppsController,
             AppsControllerV2,
-            WorkflowsControllerV2,
+            AppWorkflowsControllerV2,
             AppReleasesControllerV2,
             ModuleReleasesControllerV2,
             WorkflowReleasesControllerV2,
