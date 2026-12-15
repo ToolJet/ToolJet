@@ -25,6 +25,17 @@ import QueryCodeLabel from '@/AppBuilder/QueryManager/Components/QueryCodeLabel'
 import Select from '@/_ui/Select';
 import { getTooljetDbModeControlPresentation, TOOLJET_DB_MODE_OPTIONS } from '@/AppBuilder/panelLayout';
 import useStore from '@/AppBuilder/_stores/store';
+import { useModuleContext } from '@/AppBuilder/_contexts/ModuleContext';
+import { isLibraryQueryLocked } from '@/AppBuilder/_stores/slices/queryLibrarySlice';
+
+// The Mode dropdown shows the saved activeTab. A query saved without one (by the API or an older client) runs its
+// operation, so a SQL query with its SQL opens in SQL mode. Not where SQL mode is disabled: there the dropdown is
+// hidden and SQL cannot run, so GUI mode keeps the controls that can repair the query.
+const initialMode = (options) => {
+  if (options?.activeTab) return options.activeTab;
+  const isSqlQuery = options?.operation === 'sql_execution' && typeof options?.sql_execution?.sqlQuery === 'string';
+  return isSqlQuery && !isSqlModeDisabled() ? 'SQL mode' : 'GUI mode';
+};
 
 const ToolJetDbOperations = ({
   optionchanged,
@@ -42,14 +53,17 @@ const ToolJetDbOperations = ({
   const navigate = useNavigate();
   const { current_organization_id: organizationId } = authenticationService.currentSessionValue;
   const mounted = useMounted();
+  const { isModuleEditor } = useModuleContext();
+  // The panel greys out a frozen version, but the SQL box would still take keyboard input: lock it as the code tab does.
+  const isFrozen = useStore(
+    (state) =>
+      state.getShouldFreeze(false, isModuleEditor) || isLibraryQueryLocked(state, state.queryPanel.selectedQuery?.id)
+  );
   const [operation, setOperation] = useState(options['operation'] || '');
   const [columns, setColumns] = useState([]);
   const [tables, setTables] = useState([]);
   const [tableInfo, setTableInfo] = useState({});
-  // A query saved without activeTab (by the API or an older client) runs its operation: open it in that mode.
-  const [activeTab, setActiveTab] = useState(
-    () => options?.activeTab || (options?.operation === 'sql_execution' ? 'SQL mode' : 'GUI mode')
-  );
+  const [activeTab, setActiveTab] = useState(() => initialMode(options));
   const [selectedTableId, setSelectedTableId] = useState(options['table_id']);
   const [listRowsOptions, setListRowsOptions] = useState(() => options['list_rows'] || {});
   const [updateRowsOptions, setUpdateRowsOptions] = useState(
@@ -677,6 +691,8 @@ const ToolJetDbOperations = ({
               cyLabel="tooljetdb-sql-query-input"
               // The "Code" label's button opens the SQL in a new tab instead.
               usePortalEditor={false}
+              readOnly={isFrozen}
+              editable={!isFrozen}
             />
           </div>
         </div>

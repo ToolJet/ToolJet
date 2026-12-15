@@ -1,0 +1,128 @@
+/**
+ * ToolJet Database's Mode dropdown follows the saved activeTab. A query saved without one (by the API or an older
+ * client) still runs its operation, so a SQL query with its SQL opens in SQL mode; anything else opens in GUI mode as
+ * before. A saved activeTab always wins, opening a query writes nothing, and where SQL mode is disabled the fallback
+ * stays GUI so the query keeps the controls that can repair it.
+ */
+import React from 'react';
+import { screen, waitFor, within } from '@testing-library/react';
+import { AppBuilderTestSession, buildQuery } from '@/test/app-builder';
+import ToolJetDbOperations from '@/AppBuilder/QueryManager/QueryEditors/TooljetDatabase/ToolJetDbOperations';
+
+// Icon adapter only (external package): the shared lucide mock crashes any ui/Button with an icon.
+jest.mock('lucide-react/dynamic.mjs', () => ({ __esModule: true, DynamicIcon: () => null, iconNames: [] }));
+
+const SQL = 'SELECT id, title FROM tasks LIMIT 50';
+const sqlQuery = (extra = {}) => ({ operation: 'sql_execution', sql_execution: { sqlQuery: SQL }, ...extra });
+
+let session;
+const originalPublicConfig = window.public_config;
+
+beforeEach(() => {
+  session = new AppBuilderTestSession({
+    scenario: {
+      surface: 'app-editor',
+      capabilities: {
+        observers: true,
+        geometry: { textRange: true },
+        network: [
+          {
+            method: 'get',
+            url: 'http://localhost:3000/api/tooljet-db/organizations/:organizationId/tables',
+            json: { result: [] },
+          },
+        ],
+      },
+    },
+  });
+});
+afterEach(() => {
+  window.public_config = originalPublicConfig;
+});
+
+async function openEditor(options) {
+  await session.store.act((state) => {
+    state.dataQuery.setQueries([buildQuery({ id: 'q-tjdb', name: 'tjdbQuery', kind: 'tooljetdb', options })], 'canvas');
+    state.queryPanel.setSelectedQuery('q-tjdb');
+  });
+  const optionchanged = jest.fn();
+  const optionsChanged = jest.fn();
+  session.render(
+    <ToolJetDbOperations options={options} optionchanged={optionchanged} optionsChanged={optionsChanged} />
+  );
+  return { optionchanged, optionsChanged };
+}
+
+const modePicker = () => within(document.querySelector('[data-cy="tooljetdb-mode-dropdown"]'));
+const sqlSection = () => document.querySelector('[data-cy="tooljetdb-sql-mode-section"]');
+
+test('[TJDB-MODE-001] a SQL query saved without activeTab opens in SQL mode with its SQL, and opening writes nothing', async () => {
+  const { optionchanged, optionsChanged } = await openEditor(sqlQuery());
+
+  const sqlBox = await screen.findByRole('textbox');
+  expect(sqlBox).toHaveTextContent(SQL);
+  expect(sqlBox).toHaveAttribute('contenteditable', 'true');
+  expect(modePicker().getByText('SQL mode')).toBeInTheDocument();
+  expect(screen.queryByText('Table name')).not.toBeInTheDocument();
+  expect(optionchanged).not.toHaveBeenCalled();
+  expect(optionsChanged).not.toHaveBeenCalled();
+});
+
+test.each([
+  ['a GUI operation', { operation: 'list_rows', list_rows: {} }],
+  ['no operation', { sql_execution: { sqlQuery: SQL } }],
+  ['a SQL operation without SQL', { operation: 'sql_execution' }],
+  ['a bound operation', { operation: "{{'sql_execution'}}", sql_execution: { sqlQuery: SQL } }],
+])(
+  '[TJDB-MODE-002] a query saved without activeTab and with %s opens in GUI mode as before',
+  async (_label, options) => {
+    await openEditor(options);
+
+    expect(await screen.findByText('Table name')).toBeInTheDocument();
+    expect(modePicker().getByText('GUI mode')).toBeInTheDocument();
+    expect(sqlSection()).toBeNull();
+  }
+);
+
+test('[TJDB-MODE-003] a saved activeTab wins over the operation, either way', async () => {
+  await openEditor(sqlQuery({ activeTab: 'GUI mode' }));
+  expect(await screen.findByText('Table name')).toBeInTheDocument();
+  expect(sqlSection()).toBeNull();
+
+  session.render(<div />);
+  await openEditor({ activeTab: 'SQL mode', operation: 'list_rows', sql_execution: { sqlQuery: SQL } });
+  expect(await screen.findByRole('textbox')).toHaveTextContent(SQL);
+  expect(screen.queryByText('Table name')).not.toBeInTheDocument();
+});
+
+test('[TJDB-MODE-004] where SQL mode is disabled, a SQL query saved without activeTab still opens in GUI mode', async () => {
+  window.public_config = { ...originalPublicConfig, TJDB_SQL_MODE_DISABLE: 'true' };
+  await openEditor(sqlQuery());
+
+  expect(await screen.findByText('Table name')).toBeInTheDocument();
+  expect(sqlSection()).toBeNull();
+});
+
+test('[TJDB-MODE-005] in a frozen version the SQL box is read-only', async () => {
+  await session.store.act('setIsEditorFreezed', true);
+  await openEditor(sqlQuery());
+
+  expect(await screen.findByRole('textbox')).toHaveAttribute('contenteditable', 'false');
+});
+
+test('[TJDB-MODE-006] switching the opened query to GUI mode saves the switch the editor always saves', async () => {
+  const { optionsChanged } = await openEditor(sqlQuery());
+  await screen.findByRole('textbox');
+
+  await session.user.click(modePicker().getByText('SQL mode'));
+  await session.user.click(await screen.findByText('GUI mode'));
+
+  await waitFor(() =>
+    expect(optionsChanged).toHaveBeenCalledWith({
+      activeTab: 'GUI mode',
+      operation: '',
+      prev_operation_selected: 'sql_execution',
+    })
+  );
+  expect(await screen.findByText('Table name')).toBeInTheDocument();
+});
