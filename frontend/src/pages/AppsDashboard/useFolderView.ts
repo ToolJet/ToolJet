@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 
+import { useIsBranchReady } from '@/_hooks/useIsBranchReady';
 import { useAppsStore } from '@/_stores/appsStore';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 
@@ -25,14 +26,16 @@ export function useFolderView(folderId: string, appType: TAppType): FolderView {
   const currentPage = useAppsStore((state) => state.currentPage);
   const branchId = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => state.activeBranchId);
 
-  const { data, error, isLoading } = useQuery(
-    appsV2QueryOptions({ appType, folderId, pageNo: currentPage, pageSize: FOLDER_PAGE_SIZE, branchId })
-  );
+  const isBranchReady = useIsBranchReady();
+  const { data, error, isPending } = useQuery({
+    ...appsV2QueryOptions({ appType, folderId, pageNo: currentPage, pageSize: FOLDER_PAGE_SIZE, branchId }),
+    enabled: isBranchReady,
+  });
 
   const apps = useMemo(() => data?.items.filter(isAppItem) ?? [], [data]);
   const view = { apps, folderName: data?.folder?.name, meta: data };
 
-  if (isLoading) return { ...view, status: 'loading' };
+  if (!isBranchReady || isPending) return { ...view, status: 'loading' };
   // A 4xx means the id is malformed, deleted or not visible to this user.
   if (error) {
     const isClientError = (error.statusCode ?? 0) >= 400 && (error.statusCode ?? 0) < 500;

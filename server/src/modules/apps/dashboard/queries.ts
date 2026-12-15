@@ -57,10 +57,14 @@ export const PIN_ORDER = '(pin_position IS NULL), pin_position, CASE WHEN pin_po
 
 // visible_apps: one row per visible app on the branch (metadata from its latest-updated version row).
 // visible_folders: folders of the type passing folder access, with summaries over visible apps only.
-export function dashboardCtes(s: DashboardScope, p: SqlParams): string {
+export function dashboardCtes(s: DashboardScope, p: SqlParams, folderId?: string): string {
   const branch = p.add(s.branchId);
   const user = p.add(s.userId);
   const org = p.add(s.organizationId);
+  const folder = folderId ? p.add(folderId) : null;
+  // Restrict both DISTINCT ON scans before ranking versions and editors for a single folder.
+  const members = folder ? `SELECT app_id FROM folder_apps WHERE folder_id = ${folder} AND branch_id = ${branch}` : '';
+  const filtered = !!s.filter?.length;
   return `WITH accessible_apps AS (
     SELECT a.id, a.user_id AS owner_id, a.build_mode, a.current_version_id, a.is_maintenance_on, a.created_at,
            meta.is_public, meta.app_name AS name, meta.slug, meta.icon, meta.icon_color,
@@ -70,18 +74,20 @@ export function dashboardCtes(s: DashboardScope, p: SqlParams): string {
     JOIN (
       SELECT DISTINCT ON (av.app_id) av.app_id, av.is_public, av.app_name, av.slug, av.icon, av.icon_color, av.updated_at
       FROM app_versions av
-      WHERE av.branch_id = ${branch}
+      WHERE av.branch_id = ${branch} ${members ? `AND av.app_id IN (${members})` : ''}
       ORDER BY av.app_id, av.is_stub ASC, av.updated_at DESC
     ) meta ON meta.app_id = a.id
     LEFT JOIN (
       SELECT DISTINCT ON (ue.app_id) ue.app_id, ue.user_id
       FROM user_app_activity ue
       WHERE ue.branch_id = ${branch} AND ue.last_edited_at IS NOT NULL
+        ${members ? `AND ue.app_id IN (${members})` : ''}
       ORDER BY ue.app_id, ue.last_edited_at DESC, ue.user_id
     ) editor ON editor.app_id = a.id
     LEFT JOIN folder_apps fa ON fa.app_id = a.id AND fa.branch_id = ${branch}
     LEFT JOIN user_app_activity ua ON ua.user_id = ${user} AND ua.app_id = a.id AND ua.branch_id = ${branch}
     WHERE a.id = ANY(${p.add(s.visibleAppIds)}::uuid[])
+      ${folder ? `AND fa.folder_id = ${folder}` : ''}
       ${s.releasedOnly ? 'AND a.current_version_id IS NOT NULL' : ''}
   ),
   visible_apps AS (
@@ -97,13 +103,13 @@ export function dashboardCtes(s: DashboardScope, p: SqlParams): string {
   folder_stats AS (
     SELECT f.id, f.name, f.created_by AS owner_id, f.updated_at AS folder_updated_at,
            COUNT(va.id)::int AS filtered_count,
-           COALESCE(MAX(ac.total),0) AS accessible_count,
+           ${filtered ? 'COALESCE(MAX(ac.total),0)' : 'COUNT(va.id)::int'} AS accessible_count,
            MAX(va.activity_at) AS app_activity_at,
            MAX(va.last_modified_at) AS app_modified_at,
            MAX(va.last_viewed_at) AS last_viewed_at,
            (ARRAY_AGG(va.modified_by_id ORDER BY va.last_modified_at DESC NULLS LAST))[1] AS modified_by_id
     FROM folders f
-    LEFT JOIN accessible_counts ac ON ac.folder_id = f.id
+    ${filtered ? 'LEFT JOIN accessible_counts ac ON ac.folder_id = f.id' : ''}
     LEFT JOIN visible_apps va ON va.folder_id = f.id
     WHERE f.organization_id = ${org} AND f.type = ${p.add(s.type)}
     GROUP BY f.id
@@ -125,7 +131,7 @@ export function dashboardCtes(s: DashboardScope, p: SqlParams): string {
 
 // Root rows: every visible folder + stray apps, plus pinned apps that live in a folder (flat, with
 // their folder ref). pins is unique per (user, branch, resource), so the LEFT JOINs never fan out.
-const ROOT_ENTRIES = `root_entries AS (
+const ROOT_ENTRIES = `entries AS (
     SELECT ${FOLDER_COLUMNS}, 0 AS kind_order, pins.position AS pin_position
     FROM visible_folders vf LEFT JOIN pins ON pins.folder_id = vf.id
     UNION ALL
@@ -134,61 +140,11 @@ const ROOT_ENTRIES = `root_entries AS (
     WHERE va.folder_id IS NULL OR pins.app_id IS NOT NULL
   )`;
 
-export function rootPageQuery(s: DashboardScope, limit: number, offset: number): BuiltQuery {
-  const p = new SqlParams();
-  const sql = `${dashboardCtes(s, p)}, ${ROOT_ENTRIES}
-    SELECT *, pin_position IS NOT NULL AS pinned FROM root_entries
-    ORDER BY ${PIN_ORDER}, kind_order, sunk, ${entryOrder(s.sort)}
-    LIMIT ${p.add(limit)} OFFSET ${p.add(offset)}`;
-  return { sql, params: p.values };
-}
-
-// counts.folders / counts.apps are unpinned only; total = pinned + folders + apps.
-export function rootCountsQuery(s: DashboardScope): BuiltQuery {
-  const p = new SqlParams();
-  const sql = `${dashboardCtes(s, p)}, ${ROOT_ENTRIES}
-    SELECT COUNT(*) FILTER (WHERE pin_position IS NOT NULL)::int AS pinned,
-           COUNT(*) FILTER (WHERE pin_position IS NULL AND kind = 'folder')::int AS folders,
-           COUNT(*) FILTER (WHERE pin_position IS NULL AND kind = 'app')::int AS apps
-    FROM root_entries`;
-  return { sql, params: p.values };
-}
-
-export function folderHeaderQuery(s: DashboardScope, folderId: string): BuiltQuery {
-  const p = new SqlParams();
-  const ctes = dashboardCtes(s, p);
-  const folder = p.add(folderId);
-  const sql = `${ctes}
-    SELECT vf.id, vf.name, c.total, c.pinned
-    FROM visible_folders vf
-    CROSS JOIN LATERAL (
-      SELECT COUNT(*)::int AS total, COUNT(pins.app_id)::int AS pinned
-      FROM visible_apps va LEFT JOIN pins ON pins.app_id = va.id
-      WHERE va.folder_id = vf.id
-    ) c
-    WHERE vf.id = ${folder}`;
-  return { sql, params: p.values };
-}
-
-export function folderPageQuery(s: DashboardScope, folderId: string, limit: number, offset: number): BuiltQuery {
-  const p = new SqlParams();
-  const ctes = dashboardCtes(s, p);
-  const sql = `${ctes}
-    SELECT *, pin_position IS NOT NULL AS pinned FROM (
-      SELECT ${APP_COLUMNS}, pins.position AS pin_position
-      FROM visible_apps va LEFT JOIN pins ON pins.app_id = va.id
-      WHERE va.folder_id = ${p.add(folderId)}
-    ) e
-    ORDER BY ${PIN_ORDER}, ${entryOrder(s.sort)}
-    LIMIT ${p.add(limit)} OFFSET ${p.add(offset)}`;
-  return { sql, params: p.values };
-}
-
 // Pinned matches (by position), then folders (by rank), then apps grouped by their folder
 // (folder rank, name, id), strays last.
 function searchMatchesCte(search: string, p: SqlParams): string {
   const pattern = p.add(likePattern(search));
-  return `matches AS (
+  return `entries AS (
     SELECT ${FOLDER_COLUMNS}, 0 AS kind_order, NULL::timestamp AS group_activity_at, NULL::timestamp AS group_modified_at, NULL::text AS group_name,
            pins.position AS pin_position
     FROM visible_folders vf LEFT JOIN pins ON pins.folder_id = vf.id
@@ -202,23 +158,49 @@ function searchMatchesCte(search: string, p: SqlParams): string {
   )`;
 }
 
-export function searchPageQuery(s: DashboardScope, search: string, limit: number, offset: number): BuiltQuery {
-  const p = new SqlParams();
-  const sql = `${dashboardCtes(s, p)}, ${searchMatchesCte(search, p)}
-    SELECT *, pin_position IS NOT NULL AS pinned FROM matches
-    ORDER BY ${PIN_ORDER}, kind_order, sunk, (folder_id IS NULL), ${groupOrder(s.sort)}, ${entryOrder(s.sort)}
-    LIMIT ${p.add(limit)} OFFSET ${p.add(offset)}`;
-  return { sql, params: p.values };
+interface PageOptions {
+  search?: string;
+  folderId?: string;
+  limit: number;
+  offset: number;
 }
 
-// counts.folders / counts.apps are unpinned only; total = pinned + folders + apps.
-export function searchCountsQuery(s: DashboardScope, search: string): BuiltQuery {
+// A counts row survives an empty page (including an offset past the last entry).
+// An inaccessible folder has no header, so it returns no rows at all.
+export function listPageQuery(s: DashboardScope, { search, folderId, limit, offset }: PageOptions): BuiltQuery {
   const p = new SqlParams();
-  const sql = `${dashboardCtes(s, p)}, ${searchMatchesCte(search, p)}
-    SELECT COUNT(*) FILTER (WHERE pin_position IS NOT NULL)::int AS pinned,
-           COUNT(*) FILTER (WHERE pin_position IS NULL AND kind = 'folder')::int AS folders,
-           COUNT(*) FILTER (WHERE pin_position IS NULL AND kind = 'app')::int AS apps
-    FROM matches`;
+  const folder = search ? undefined : folderId;
+  const ctes = dashboardCtes(s, p, folder);
+  let entries = ROOT_ENTRIES;
+  let order = 'kind_order, sunk, ';
+  if (search) {
+    entries = searchMatchesCte(search, p);
+    order += `(folder_id IS NULL), ${groupOrder(s.sort)}, `;
+  } else if (folder) {
+    entries = `entries AS (
+      SELECT ${APP_COLUMNS}, pins.position AS pin_position
+      FROM visible_apps va LEFT JOIN pins ON pins.app_id = va.id
+    )`;
+    order = '';
+  }
+  const ordering = `${PIN_ORDER}, ${order}${entryOrder(s.sort)}`;
+  const sql = `${ctes}, ${entries},
+    counts AS (
+      SELECT COUNT(pin_position)::int AS pinned_count,
+             COUNT(*) FILTER (WHERE pin_position IS NULL AND kind = 'folder')::int AS folder_count,
+             COUNT(*) FILTER (WHERE pin_position IS NULL AND kind = 'app')::int AS app_count_total
+      FROM entries
+    ),
+    page AS (
+      SELECT *, pin_position IS NOT NULL AS pinned FROM entries
+      ORDER BY ${ordering}
+      LIMIT ${p.add(limit)} OFFSET ${p.add(offset)}
+    )
+    SELECT counts.*, ${folder ? 'parent.folder_name' : 'NULL::text'} AS parent_name, page.*
+    FROM counts
+    ${folder ? `JOIN (SELECT name AS folder_name FROM visible_folders WHERE id = ${p.add(folder)}) parent ON TRUE` : ''}
+    LEFT JOIN page ON TRUE
+    ORDER BY ${ordering}`;
   return { sql, params: p.values };
 }
 

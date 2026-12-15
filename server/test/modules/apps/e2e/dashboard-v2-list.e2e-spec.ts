@@ -6,6 +6,7 @@ import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { APP_TYPES } from '@modules/apps/constants';
 import { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
 import {
+  getEntityRepository,
   initTestApp,
   closeTestApp,
   createAdmin,
@@ -48,6 +49,32 @@ describe('DashboardAppsController', () => {
       const admin = await createAdmin(nestApp, 'dash-list-400@tooljet.io');
       for (const query of [{ type: 'front-end', page: 0 }, { type: 'front-end', page_size: 51 }, {}]) {
         expect((await list(nestApp, admin.cookie, admin.workspace.id, query)).statusCode).toBe(400);
+      }
+    });
+
+    it('reads totals and rows together and batches enrichment regardless of page size', async () => {
+      const admin = await createAdmin(nestApp, 'dash-list-query-count@tooljet.io');
+      for (let i = 0; i < 10; i++) {
+        await seedDashboardApp(nestApp, { user: admin.user, name: `Batch ${i}`, released: true });
+      }
+      const log = jest.spyOn(getEntityRepository(App).manager.connection.logger, 'logQuery');
+      try {
+        const measure = async (pageSize: number) => {
+          log.mockClear();
+          const res = await list(nestApp, admin.cookie, admin.workspace.id, {
+            type: 'front-end',
+            page_size: pageSize,
+          }).expect(200);
+          expect(res.body.items).toHaveLength(pageSize);
+          expect(res.body.total).toBe(10);
+          const sql = log.mock.calls.map(([query]) => query);
+          expect(sql.filter((query) => query.includes('WITH accessible_apps'))).toHaveLength(1);
+          return sql.filter((query) => /FROM "?(app_versions|users|folders)"? /i.test(query)).length;
+        };
+        const one = await measure(1);
+        expect(await measure(10)).toBe(one);
+      } finally {
+        log.mockRestore();
       }
     });
 
@@ -333,6 +360,18 @@ describe('DashboardAppsController', () => {
         ],
       });
       expect(p2.body.items).toHaveLength(1);
+      const pastEnd = await list(nestApp, admin.cookie, admin.workspace.id, {
+        type: 'front-end',
+        folder_id: folder.id,
+        page_size: 2,
+        page: 3,
+      });
+      expect(pastEnd.body).toMatchObject({
+        items: [],
+        folder: { id: folder.id, name: 'HR' },
+        total: 3,
+        counts: p1.body.counts,
+      });
     });
 
     it('should put the folder’s pinned apps first by position, counted only in counts.pinned', async () => {
@@ -502,6 +541,7 @@ describe('DashboardAppsController', () => {
       expect(ids(p2)).toHaveLength(1);
       expect([...ids(p1), ...ids(p2)].sort()).toEqual(apps.map((app) => app.id).sort());
       expect(p2.body).toMatchObject({ total: 4, page: 2 });
+      expect((await page(3)).body).toMatchObject({ total: 4, page: 3, items: [], counts: p1.body.counts });
     });
   });
 });

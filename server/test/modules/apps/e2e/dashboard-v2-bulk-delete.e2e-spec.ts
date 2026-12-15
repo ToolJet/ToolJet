@@ -6,6 +6,7 @@ import { Page } from '@entities/page.entity';
 import { AppVersion } from '@entities/app_version.entity';
 import { APP_TYPES } from '@modules/apps/constants';
 import {
+  getEntityRepository,
   initTestApp,
   closeTestApp,
   createAdmin,
@@ -37,6 +38,33 @@ describe('DashboardAppsController', () => {
   const exists = async (id: string) => !!(await findEntity(App, { id }));
 
   describe('POST /api/v2/apps/bulk-delete | Bulk delete', () => {
+    it('batches app and metadata reads before refusing a mixed selection', async () => {
+      const admin = await createAdmin(nestApp, 'bulk-query-count@tooljet.io');
+      const ids: string[] = [];
+      for (let i = 0; i < 10; i++) {
+        ids.push((await seedDashboardApp(nestApp, { user: admin.user, name: `Batch ${i}` })).app.id);
+      }
+      const missing = '00000000-0000-4000-8000-000000000001';
+      const log = jest.spyOn(getEntityRepository(App).manager.connection.logger, 'logQuery');
+      try {
+        const measure = async (count: number) => {
+          log.mockClear();
+          const res = await bulkDelete(admin.cookie, admin.workspace.id, {
+            app_ids: [...ids.slice(0, count), missing],
+            type: 'front-end',
+          }).expect(200);
+          expect(res.body.blocked_ids).toEqual([missing]);
+          const reads = log.mock.calls.filter(([sql]) => /FROM "(apps|app_versions)"/i.test(sql));
+          return reads.length;
+        };
+        const one = await measure(1);
+        expect(one).toBeGreaterThan(0);
+        expect(await measure(10)).toBe(one);
+      } finally {
+        log.mockRestore();
+      }
+    });
+
     it('should delete every allowed app and report the result', async () => {
       const admin = await createAdmin(nestApp, 'bulk-del-ok@tooljet.io');
       const { app: a } = await seedDashboardApp(nestApp, { user: admin.user, name: 'A' });

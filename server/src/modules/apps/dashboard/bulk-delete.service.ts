@@ -28,8 +28,9 @@ export class BulkDeleteService {
     const permissions = await this.dashboardService.permissions(user, dto.type);
     const allowed: App[] = [];
     const blockedIds: string[] = [];
+    const apps = await this.appsRepository.findForBulkDelete(dto.app_ids, user.organizationId, dto.branch_id);
     for (const id of dto.app_ids) {
-      const app = await this.appsRepository.findById(id, user.organizationId, undefined, dto.branch_id);
+      const app = apps.get(id.toLowerCase()) ?? null;
       if (await this.canDelete(user, permissions, dto.type, app, dto.branch_id)) allowed.push(app);
       else blockedIds.push(id);
     }

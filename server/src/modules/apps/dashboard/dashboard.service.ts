@@ -13,23 +13,15 @@ import { getPermissionResourceForAppType } from '@modules/folder-apps/util.servi
 import type { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
 import { assertGitSyncCreateAllowedForOrg } from '@modules/git-sync-configs/guards/git-sync-edit-guard';
 import { AppGitState, appActions, folderActions, resolveFolderAccess } from './actions';
-import {
-  BuiltQuery,
-  DashboardScope,
-  EntryRow,
-  folderHeaderQuery,
-  folderPageQuery,
-  PinIds,
-  PinKind,
-  rootCountsQuery,
-  rootPageQuery,
-  searchCountsQuery,
-  searchPageQuery,
-  visibleIdsQuery,
-} from './queries';
+import { BuiltQuery, DashboardScope, EntryRow, listPageQuery, PinIds, PinKind, visibleIdsQuery } from './queries';
 import { DashboardEntryDto, ListAppsV2QueryDto, ListAppsV2ResponseDto, RefDto } from './dto/list.dto';
 
-type Counts = { pinned: number; folders: number; apps: number };
+type PageRow = (EntryRow | { id: null }) & {
+  pinned_count: number;
+  folder_count: number;
+  app_count_total: number;
+  parent_name: string | null;
+};
 
 type UserNameRow = { id: string; first_name: string | null; last_name: string | null };
 type NameRow = { id: string; name: string };
@@ -132,66 +124,32 @@ export class DashboardService {
     assertSortAllowed(query.sort, permissions.isEndUser);
     scope.sort = query.sort;
     scope.filter = query.filter;
-    if (query.search) return this.search(ctx, query);
-    if (query.folder_id) return this.folder(ctx, query);
-    return this.root(ctx, query);
-  }
 
-  private async root(ctx: EntryContext, query: ListAppsV2QueryDto): Promise<ListAppsV2ResponseDto> {
-    const [[counts], rows] = await Promise.all([
-      this.run<Counts>(rootCountsQuery(ctx.scope)),
-      this.run<EntryRow>(rootPageQuery(ctx.scope, query.page_size, this.offset(query))),
-    ]);
-    return this.response(query, {
-      items: await this.toEntries(rows, ctx),
-      total: counts.pinned + counts.folders + counts.apps,
-      counts,
-      folder: null,
-    });
-  }
-
-  private async folder(ctx: EntryContext, query: ListAppsV2QueryDto): Promise<ListAppsV2ResponseDto> {
-    const [[header], rows] = await Promise.all([
-      this.run<{ id: string; name: string; total: number; pinned: number }>(
-        folderHeaderQuery(ctx.scope, query.folder_id)
-      ),
-      this.run<EntryRow>(folderPageQuery(ctx.scope, query.folder_id, query.page_size, this.offset(query))),
-    ]);
+    const folderId = query.search ? undefined : query.folder_id?.toLowerCase();
+    const rows = await this.run<PageRow>(
+      listPageQuery(scope, {
+        search: query.search,
+        folderId,
+        limit: query.page_size,
+        offset: (query.page - 1) * query.page_size,
+      })
+    );
+    const [header] = rows;
     if (!header) throw new NotFoundException('Folder not found');
-    return this.response(query, {
-      items: await this.toEntries(rows, ctx),
-      total: header.total,
-      counts: { pinned: header.pinned, folders: 0, apps: header.total - header.pinned },
-      folder: { id: header.id, name: header.name },
-    });
-  }
-
-  private async search(ctx: EntryContext, query: ListAppsV2QueryDto): Promise<ListAppsV2ResponseDto> {
-    const [[counts], rows] = await Promise.all([
-      this.run<Counts>(searchCountsQuery(ctx.scope, query.search)),
-      this.run<EntryRow>(searchPageQuery(ctx.scope, query.search, query.page_size, this.offset(query))),
-    ]);
-    return this.response(query, {
-      items: await this.toEntries(rows, ctx),
+    const counts = { pinned: header.pinned_count, folders: header.folder_count, apps: header.app_count_total };
+    const entries = rows.filter((row): row is PageRow & EntryRow => row.id !== null);
+    return Object.assign(new ListAppsV2ResponseDto(), {
+      items: await this.toEntries(entries, ctx),
       total: counts.pinned + counts.folders + counts.apps,
       counts,
-      folder: null,
+      folder: folderId ? { id: folderId, name: header.parent_name } : null,
+      page: query.page,
+      pageSize: query.page_size,
     });
-  }
-
-  private offset(query: ListAppsV2QueryDto): number {
-    return (query.page - 1) * query.page_size;
   }
 
   private run<T>(q: BuiltQuery): Promise<T[]> {
     return this.dataSource.query(q.sql, q.params);
-  }
-
-  private response(
-    query: ListAppsV2QueryDto,
-    data: { items: DashboardEntryDto[]; total: number; counts: Counts; folder: RefDto | null }
-  ): ListAppsV2ResponseDto {
-    return Object.assign(new ListAppsV2ResponseDto(), { ...data, page: query.page, pageSize: query.page_size });
   }
 
   // Page first, then names for only those rows (≤ 2 × page_size ids per lookup).
