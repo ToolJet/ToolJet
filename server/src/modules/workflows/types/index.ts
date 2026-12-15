@@ -19,7 +19,6 @@ export interface ExecutionMetadata {
   timeout: number;
   triggeredBy: WorkflowTriggerType;
   triggeredAt: Date;
-  scheduleId?: string; // Optional, only present for scheduled workflows
 }
 
 export interface ExecuteWorkflowOptions {
