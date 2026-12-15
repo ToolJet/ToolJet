@@ -17,19 +17,11 @@ When the user selects **Français**, the labels, Table columns, status values an
 
 <img className="screenshot-full img-l" src="/img/app-builder/events/multilingual-app/dashboard-fr.png" alt="The same orders dashboard with its labels, Table columns, status values and Chart labels in French." style={{ display: 'block', marginTop: '15px', marginBottom: '15px' }} />
 
-## Prerequisites
-
-- An app with the screens you want to translate. This guide uses an orders dashboard with these components:
-  - **Text** components for the title, the subtitle and the section headings.
-  - Three **Statistics** components for Revenue, Orders and Average order value.
-  - A **Table** of recent orders, loaded by a query named `get_orders`.
-  - A **Chart** of orders by status.
-  - A **Refresh** button that runs `get_orders` and shows an alert.
-- Access to [ToolJet Database](/docs/tooljet-db/tooljet-database) in the development environment.
-
 ## Steps
 
 ### 1. Store the Translations in ToolJet Database
+
+<div className="lettered-steps">
 
 Each row of the table holds one language. The `strings` column maps each English text to its translation. Each key is the English text, so the same key works in every row.
 
@@ -65,15 +57,23 @@ Add one key for every text the app shows. Steps 6 to 8 list each key you need.
 
 To change a translation later, edit the `strings` value in the table. You don't need to release the app again.
 
+</div>
+
 ### 2. Add a Language Dropdown
+
+<div className="lettered-steps">
 
 1. Drag a **Dropdown** component onto the canvas and rename it to `langDropdown`.
 2. Under **Options**, change the first option's label to `English` and its value to `en`.
 3. Change the second option's label to `Français` and its value to `fr`.
-4. Delete the other options.
+4. Add other language options as needed.
 5. Turn on **Make this default option** for `English`.
 
+</div>
+
 ### 3. Fetch the Selected Language
+
+<div className="lettered-steps">
 
 1. Add a **ToolJet Database** query and rename it to `get_translations`.
 2. Set **Table name** to `app_translations` and **Operations** to **List rows**.
@@ -87,7 +87,11 @@ To change a translation later, edit the `strings` value in the table. You don't 
 
 The query returns one row: the row for the language that is selected in the Dropdown.
 
+</div>
+
 ### 4. Store the Text in a Variable
+
+<div className="lettered-steps">
 
 1. In the **Settings** tab of `get_translations`, click **New event handler** under **Events**.
 2. Set **Event name** to `Store translations`.
@@ -99,7 +103,11 @@ The query returns one row: the row for the language that is selected in the Drop
 
 Each time the query runs, `variables.t` holds the text for the selected language.
 
+</div>
+
 ### 5. Run the Query When the Language Changes
+
+<div className="lettered-steps">
 
 1. Select `langDropdown` and click **New event handler** under **Events**.
 2. Select **On select**.
@@ -108,7 +116,11 @@ Each time the query runs, `variables.t` holds the text for the selected language
 
 <img className="screenshot-full img-s" src="/img/app-builder/events/multilingual-app/dropdown-event.png" alt="An On select event handler on the Dropdown with the Run query action and the get_translations query." style={{ display: 'block', marginTop: '15px', marginBottom: '15px' }} />
 
+</div>
+
 ### 6. Bind the Text and Labels
+
+<div className="lettered-steps">
 
 Each text in the app reads its translation from `variables.t`. The text after `??` is the English fallback. It shows if a key is missing from the table.
 
@@ -134,7 +146,11 @@ Each text in the app reads its translation from `variables.t`. The text after `?
 | Table heading **Text** | **Text** | `{{variables.t?.["Recent orders"] ?? "Recent orders"}}` |
 | Chart heading **Text** | **Text** | `{{variables.t?.["Orders by status"] ?? "Orders by status"}}` |
 
+</div>
+
 ### 7. Translate the Table Columns
+
+<div className="lettered-steps">
 
 A Table column has two places to translate: its header and its values. Translate the values only when they come from a fixed list, such as order statuses.
 
@@ -155,7 +171,11 @@ A Table column has two places to translate: its header and its values. Translate
 | `order_date` | `{{variables.t?.["Date"] ?? "Date"}}` |
 | `amount` | `{{variables.t?.["Amount"] ?? "Amount"}}` |
 
+</div>
+
 ### 8. Translate the Chart Labels and the Alert
+
+<div className="lettered-steps">
 
 The Chart builds its labels in the **Data** property, so translate each label there.
 
@@ -173,6 +193,8 @@ Each bar counts the orders with one status. The `x` label is the translated stat
 
 3. Select the Refresh **Button** and open the **On click** event handler that shows the alert.
 4. Set **Message** to `{{variables.t?.["Orders refreshed"] ?? "Orders refreshed"}}`.
+
+</div>
 
 ## Verification
 
