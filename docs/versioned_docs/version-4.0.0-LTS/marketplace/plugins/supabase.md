@@ -257,7 +257,7 @@ SQL Parameters:
 
 | Key | Value |
 |:----|:------|
-| `min_likes` | `100` |
+| `min_likes` | `1500` |
 
 </details>
 
@@ -268,18 +268,18 @@ SQL Parameters:
 [
   {
     "id": 2,
-    "content": "Reel post",
-    "likes": 300
+    "content": "Behind the scenes: studio shoot",
+    "likes": 3180
   },
   {
     "id": 4,
-    "content": "Carousel post",
-    "likes": 240
+    "content": "Product launch recap",
+    "likes": 2410
   },
   {
     "id": 3,
-    "content": "Story post",
-    "likes": 180
+    "content": "Customer story: Northwind Traders",
+    "likes": 1860
   }
 ]
 ```
