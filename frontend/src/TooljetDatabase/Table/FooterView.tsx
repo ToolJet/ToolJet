@@ -1,5 +1,13 @@
 import React from 'react';
-import { Pagination, PaginationContent, PaginationEllipsis, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from '@/components/ui/Rocket/Pagination/Pagination';
+import {
+  Pagination,
+  PaginationContent,
+  PaginationEllipsis,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
+} from '@/components/ui/Rocket/Pagination/Pagination';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/Rocket/Select/Select';
 import {
   ELLIPSIS,
@@ -14,6 +22,8 @@ interface FooterViewProps {
   total: number;
   /** A page is on its way: the size select and Previous/Next are disabled, the count stays. */
   loading: boolean;
+  /** The rows could not be read: the table shows why, and a count of 0 would contradict it. */
+  failed?: boolean;
   onPageChange: (page: number) => void;
   onPageSizeChange: (pageSize: number) => void;
 }
@@ -69,14 +79,24 @@ function PageNav({ page, totalPages, loading, onPageChange }: PageNavProps) {
 
 // Fixed to the bottom of the page content wrap (`contain: layout` in styles.scss makes that wrap its containing block).
 // It wraps to two rows when the wrap is narrow, and then covers the bottom of the grid.
-export function FooterView({ page, pageSize, total, loading, onPageChange, onPageSizeChange }: FooterViewProps) {
+export function FooterView({
+  page,
+  pageSize,
+  total,
+  loading,
+  failed = false,
+  onPageChange,
+  onPageSizeChange,
+}: FooterViewProps) {
   const totalPages = Math.ceil(total / pageSize);
   const from = (page - 1) * pageSize + 1;
   const to = Math.min(page * pageSize, total);
 
   // No total yet: the first load of a table. An empty bar keeps the layout; "0 records" would be a lie.
   let content: React.ReactNode = null;
-  if (total > 0) {
+  if (failed) {
+    content = null;
+  } else if (total > 0) {
     content = (
       <>
         <span data-cy="total-records-section">{`Showing ${from}–${to} of ${total} records`}</span>

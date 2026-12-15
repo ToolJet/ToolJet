@@ -5,7 +5,7 @@ import { useTjdbStore, useTjdbActions, selectView } from '../_stores/tjdbStore';
 import { FooterView } from './FooterView';
 
 const Footer = ({ dataLoading }: { dataLoading: boolean }) => {
-  const { totalRecords } = useTooljetDatabaseContext();
+  const { totalRecords, rowsError } = useTooljetDatabaseContext();
   const { pageCount, pageSize } = useTjdbStore(
     (state: any) => ({ pageCount: selectView(state).pageCount, pageSize: selectView(state).pageSize }),
     shallow
@@ -28,6 +28,7 @@ const Footer = ({ dataLoading }: { dataLoading: boolean }) => {
       pageSize={pageSize}
       total={totalRecords}
       loading={dataLoading}
+      failed={!!rowsError}
       onPageChange={setPageCount}
       onPageSizeChange={setPageSize}
     />

@@ -97,4 +97,9 @@ describe('Table footer view', () => {
     await userEvent.click(screen.getByRole('option', { name: '200 records' }));
     expect(onPageSizeChange).toHaveBeenCalledWith(200);
   });
+
+  it('shows no count while the rows could not be read', () => {
+    setup({ total: 0, failed: true });
+    expect(screen.queryByText(/Showing/)).not.toBeInTheDocument();
+  });
 });
