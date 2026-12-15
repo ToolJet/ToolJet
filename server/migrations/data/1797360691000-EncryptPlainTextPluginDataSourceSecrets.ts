@@ -21,7 +21,7 @@ function parseManifest(data: Buffer): PluginManifest | null {
     try {
       return JSON.parse(candidate());
     } catch {
-      // try next encoding
+      continue;
     }
   }
   return null;
@@ -38,11 +38,7 @@ function secretKeys(manifest: PluginManifest): string[] {
   return [...keys];
 }
 
-/**
- * The data source form sent `encrypted: false` for camelCase secret fields (e.g. `apiKey`) of
- * marketplace plugins, so they were saved as plain text. The form is fixed; this encrypts the
- * values saved before the fix, the same way a save through the form does today.
- */
+// Encrypts plugin secrets the data source form saved as plain text before #19150, as a form save does today.
 export class EncryptPlainTextPluginDataSourceSecrets1797360691000 implements MigrationInterface {
   public async up(queryRunner: QueryRunner): Promise<void> {
     const encryption = new EncryptionService();
@@ -51,9 +47,14 @@ export class EncryptPlainTextPluginDataSourceSecrets1797360691000 implements Mig
       `SELECT p.id, f.data FROM plugins p JOIN files f ON f.id = p.manifest_file_id`
     );
     const secretKeysByPlugin = new Map<string, string[]>();
+    let unreadableManifests = 0;
     for (const plugin of plugins) {
       const manifest = parseManifest(plugin.data);
-      const keys = manifest ? secretKeys(manifest) : [];
+      if (!manifest) {
+        unreadableManifests++;
+        continue;
+      }
+      const keys = secretKeys(manifest);
       if (keys.length) secretKeysByPlugin.set(String(plugin.id), keys);
     }
 
@@ -91,7 +92,7 @@ export class EncryptPlainTextPluginDataSourceSecrets1797360691000 implements Mig
 
         for (const key of keys) {
           const option = options?.[key];
-          if (!option || option.encrypted === true || option.value === undefined || option.value === '') continue;
+          if (!option || option.encrypted === true || option.value == null || option.value === '') continue;
           // Runtime decrypts credentials to strings; a non-string secret would change type, so leave it for review.
           if (typeof option.value !== 'string') {
             skippedNonString++;
@@ -102,7 +103,13 @@ export class EncryptPlainTextPluginDataSourceSecrets1797360691000 implements Mig
             `INSERT INTO credentials (value_ciphertext, created_at, updated_at) VALUES ($1, now(), now()) RETURNING id`,
             [ciphertext]
           );
-          options[key] = { credential_id: credential.id, encrypted: true };
+          // Keep constant references visible in the form, git sync and export, as a form save does.
+          const isConstantReference = /\{\{(constants|secrets)\./.test(option.value);
+          options[key] = {
+            credential_id: credential.id,
+            encrypted: true,
+            ...(isConstantReference && { workspace_constant: option.value }),
+          };
           changed = true;
           encrypted++;
         }
@@ -123,7 +130,7 @@ export class EncryptPlainTextPluginDataSourceSecrets1797360691000 implements Mig
     }
 
     console.log(
-      `${MIGRATION_NAME}: [SUCCESS] Secrets encrypted: ${encrypted}, non-string secrets left as is: ${skippedNonString}. Finished.`
+      `${MIGRATION_NAME}: [SUCCESS] Secrets encrypted: ${encrypted}, non-string secrets left as is: ${skippedNonString}, unreadable plugin manifests: ${unreadableManifests}. Finished.`
     );
   }
 
