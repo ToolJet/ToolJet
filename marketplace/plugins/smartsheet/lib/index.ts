@@ -160,17 +160,20 @@ export default class Smartsheet implements QueryService {
     await validateUrlForSSRF(tokenUrl);
 
     try {
+      // Smartsheet's /token endpoint rejects HTTP Basic client auth (403, errorCode 1004);
+      // client_id and client_secret must be sent as form fields in the body.
       const response = await got(tokenUrl, {
         ...GOT_DEFAULTS,
         method: 'post',
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded',
           Accept: 'application/json',
-          Authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString('base64')}`,
         },
         body: new URLSearchParams({
           grant_type: 'authorization_code',
           code: authCode,
+          client_id: clientId,
+          client_secret: clientSecret,
           redirect_uri: this.resolveRedirectUrl(sourceOptions),
         }).toString(),
         responseType: 'json',
@@ -221,17 +224,19 @@ export default class Smartsheet implements QueryService {
     await validateUrlForSSRF(tokenUrl);
 
     try {
+      // Same as the code exchange: credentials go in the form body, not a Basic header.
       const response = await got(tokenUrl, {
         ...GOT_DEFAULTS,
         method: 'post',
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded',
           Accept: 'application/json',
-          Authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString('base64')}`,
         },
         body: new URLSearchParams({
           grant_type: 'refresh_token',
           refresh_token: String(refreshToken),
+          client_id: clientId,
+          client_secret: clientSecret,
         }).toString(),
         responseType: 'json',
       });
