@@ -204,6 +204,11 @@ ToolJet allows you to override Snowflake connection parameters such as **Databas
 ```sql
 select * from "SNOWFLAKE_SAMPLE_DATA"."WEATHER"."DAILY_14_TOTAL" limit 10;
 ```
+
+:::info
+Learn how to [pass dynamic values in SQL queries](/docs/app-builder/connecting-with-data-sources/sql-query-values).
+:::
+
 ## Querying in GUI Mode
 
 1. Create a new query and select the Snowflake data source.

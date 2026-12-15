@@ -116,3 +116,7 @@ To query documents from a container of a database in a Cosmos DB using SQL-like 
 ```yaml
 SELECT * FROM c WHERE c.age > 20 AND c.age <= 30
 ```
+
+:::info
+Learn how to [pass dynamic values in SQL queries](/docs/app-builder/connecting-with-data-sources/sql-query-values).
+:::

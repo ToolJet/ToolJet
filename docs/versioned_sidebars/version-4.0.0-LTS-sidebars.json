@@ -854,7 +854,8 @@
             "app-builder/connecting-with-data-sources/transforming-data",
             "app-builder/connecting-with-data-sources/binding-data-to-components",
             "app-builder/connecting-with-data-sources/run-query-at-specified-intervals",
-            "app-builder/connecting-with-data-sources/use-custom-parameters"
+            "app-builder/connecting-with-data-sources/use-custom-parameters",
+            "app-builder/connecting-with-data-sources/sql-query-values"
           ]
         },
         {
