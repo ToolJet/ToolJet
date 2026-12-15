@@ -216,6 +216,15 @@ export class AppsService implements IAppsService {
         }
       }
     }
+    // A builder with no access to any enabled environment cannot open the app, even without a version or env in the URL
+    const userPermissions = (RequestContext?.currentContext?.req as any)?.tj_user_permissions;
+    if (app.type === APP_TYPES.FRONT_END && userPermissions?.isBuilder) {
+      const { envs } = await this.appEnvironmentUtilService.getEffectiveSetup(app.organizationId);
+      if (!AbilityUtilService.canAccessAnyEnabledEnvironment(userPermissions.APP, app.id, envs)) {
+        throw new ForbiddenException('restricted-preview');
+      }
+    }
+
     /* If the request comes from preview which needs version id */
     if (versionName || environmentName || (versionId && envId)) {
       // Check permissions (already computed above)
@@ -265,8 +274,6 @@ export class AppsService implements IAppsService {
 
         // Always allow access to released environment for all users who can view the app
         if (envName !== 'released') {
-          const request = RequestContext?.currentContext?.req as any;
-          const userPermissions = request?.tj_user_permissions;
           const appPermissions = userPermissions?.APP;
 
           let hasEnvironmentAccess = false;
