@@ -53,11 +53,13 @@ const ToolJetDbOperations = ({
   const { current_organization_id: organizationId } = authenticationService.currentSessionValue;
   const mounted = useMounted();
   const { isModuleEditor } = useModuleContext();
-  // The panel greys out a frozen version, but the SQL box would still take typing: make it read-only, still selectable.
+  // The panel greys out a frozen version, but the keyboard still reaches it: the SQL box is read-only (still selectable)
+  // and the Mode picker is disabled.
   const isFrozen = useStore(
     (state) =>
       state.getShouldFreeze(false, isModuleEditor) || isLibraryQueryLocked(state, state.queryPanel.selectedQuery?.id)
   );
+  const replaceIdsWithName = useStore((state) => state.replaceIdsWithName);
   const [operation, setOperation] = useState(options['operation'] || '');
   const [columns, setColumns] = useState([]);
   const [tables, setTables] = useState([]);
@@ -511,6 +513,8 @@ const ToolJetDbOperations = ({
 
   //Following ref is responsible to hold the value of prev operation while shifting between the active tabs
   const handleTabClick = (mode) => {
+    // Reselecting the current mode would overwrite prev_operation_selected; a frozen query keeps its mode.
+    if (isFrozen || mode === activeTab) return;
     const optionsToUpdate = {
       activeTab: mode,
     };
@@ -586,6 +590,7 @@ const ToolJetDbOperations = ({
               useMenuPortal={modeControlPresentation.useMenuPortal}
               value={activeTab}
               width="100%"
+              isDisabled={isFrozen}
               onChange={handleTabClick}
             />
           </div>
@@ -682,9 +687,13 @@ const ToolJetDbOperations = ({
               lang="sql"
               height={150}
               onChange={(value) => {
-                // Blur reports the text even when it is unchanged: save only an edit, and keep the other fields.
+                // Blur reports the text even when it is unchanged, with component and query ids shown as names: save
+                // only an edit, never in a frozen version, and keep the other fields.
                 const execution = options?.sql_execution;
-                if (value === execution?.sqlQuery) return;
+                const saved = execution?.sqlQuery;
+                if (isFrozen || value === saved || (typeof saved === 'string' && value === replaceIdsWithName(saved))) {
+                  return;
+                }
                 const fields = execution && typeof execution === 'object' && !Array.isArray(execution) ? execution : {};
                 optionchanged('sql_execution', { ...fields, sqlQuery: value });
               }}

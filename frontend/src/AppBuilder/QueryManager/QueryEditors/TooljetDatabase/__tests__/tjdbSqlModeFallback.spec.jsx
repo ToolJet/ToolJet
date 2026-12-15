@@ -36,9 +36,13 @@ afterEach(() => {
   window.public_config = originalPublicConfig;
 });
 
-async function openEditor(options) {
+async function openEditor(options, otherQueries = []) {
   await session.store.act((state) => {
-    state.dataQuery.setQueries([buildQuery({ id: 'q-tjdb', name: 'tjdbQuery', kind: 'tooljetdb', options })], 'canvas');
+    state.dataQuery.setQueries(
+      [buildQuery({ id: 'q-tjdb', name: 'tjdbQuery', kind: 'tooljetdb', options }), ...otherQueries],
+      'canvas'
+    );
+    state.setQueryMapping('canvas');
     state.queryPanel.setSelectedQuery('q-tjdb');
   });
   const optionchanged = jest.fn();
@@ -98,6 +102,7 @@ test('[TJDB-MODE-004] where SQL mode is disabled, a SQL query saved without acti
 
   expect(await screen.findByText('Table name')).toBeInTheDocument();
   expect(sqlSection()).toBeNull();
+  expect(document.querySelector('[data-cy="tooljetdb-mode-dropdown"]')).toBeNull();
 });
 
 test('[TJDB-MODE-010] where SQL mode is disabled, a query saved in SQL mode shows its SQL and can move to GUI mode', async () => {
@@ -179,6 +184,77 @@ test('[TJDB-MODE-009] switching to GUI mode restores the operation saved before 
   await session.user.click(modePicker().getByText('SQL mode'));
   await session.user.click(await screen.findByText('GUI mode'));
 
+  await waitFor(() =>
+    expect(optionsChanged).toHaveBeenCalledWith({
+      activeTab: 'GUI mode',
+      operation: 'list_rows',
+      prev_operation_selected: 'sql_execution',
+    })
+  );
+});
+
+test('[TJDB-MODE-011] leaving the SQL box unedited saves nothing when the box shows a query id as its name', async () => {
+  const lookupId = '11111111-1111-4111-8111-111111111111';
+  const saved = `SELECT 'queries.${lookupId}.data' AS marker`;
+  const { optionchanged } = await openEditor(sqlQuery({ sql_execution: { sqlQuery: saved } }), [
+    buildQuery({ id: lookupId, name: 'lookup', kind: 'runjs', options: {} }),
+  ]);
+  const sqlBox = await screen.findByRole('textbox');
+  expect(sqlBox).toHaveTextContent("SELECT 'queries.lookup.data' AS marker");
+
+  await session.user.click(sqlBox);
+  await session.user.click(modePicker().getByText('SQL mode'));
+  expect(optionchanged).not.toHaveBeenCalled();
+});
+
+test('[TJDB-MODE-012] Tab indents an editable SQL box, and leaves a frozen one and its saved SQL alone', async () => {
+  const { optionchanged } = await openEditor(sqlQuery());
+  let sqlBox = await screen.findByRole('textbox');
+  await session.user.click(sqlBox);
+  await session.user.keyboard('{Tab}');
+  expect(EditorView.findFromDOM(sqlBox).state.doc.toString()).not.toBe(SQL);
+  await session.user.click(modePicker().getByText('SQL mode'));
+  expect(optionchanged).toHaveBeenCalledTimes(1);
+
+  session.render(<div />);
+  await session.store.act('setIsEditorFreezed', true);
+  const frozen = await openEditor(sqlQuery());
+  sqlBox = await screen.findByRole('textbox');
+  await session.user.click(sqlBox);
+  await session.user.keyboard('{Tab}');
+  sqlBox.blur();
+  expect(EditorView.findFromDOM(sqlBox).state.doc.toString()).toBe(SQL);
+  expect(frozen.optionchanged).not.toHaveBeenCalled();
+});
+
+test('[TJDB-MODE-013] in a frozen version the Mode picker cannot change the mode, even where SQL mode is disabled', async () => {
+  window.public_config = { ...originalPublicConfig, TJDB_SQL_MODE_DISABLE: 'true' };
+  await session.store.act('setIsEditorFreezed', true);
+  const { optionsChanged } = await openEditor(sqlQuery({ activeTab: 'SQL mode' }));
+  await screen.findByRole('textbox');
+
+  const picker = document.querySelector('[data-cy="tooljetdb-mode-select-dropdown-input"]');
+  expect(picker).toBeDisabled();
+  picker.focus();
+  await session.user.keyboard('{ArrowDown}{Enter}');
+
+  expect(screen.queryByText('GUI mode')).not.toBeInTheDocument();
+  expect(optionsChanged).not.toHaveBeenCalled();
+});
+
+test('[TJDB-MODE-014] reselecting SQL mode keeps the operation to restore, so GUI mode still gets it back', async () => {
+  const { optionsChanged } = await openEditor(
+    sqlQuery({ activeTab: 'SQL mode', prev_operation_selected: 'list_rows' })
+  );
+  await screen.findByRole('textbox');
+
+  await session.user.click(modePicker().getByText('SQL mode'));
+  const menu = await screen.findByText('GUI mode');
+  await session.user.click(within(menu.closest('[class*="menu"]')).getByText('SQL mode'));
+  expect(optionsChanged).not.toHaveBeenCalled();
+
+  await session.user.click(modePicker().getByText('SQL mode'));
+  await session.user.click(await screen.findByText('GUI mode'));
   await waitFor(() =>
     expect(optionsChanged).toHaveBeenCalledWith({
       activeTab: 'GUI mode',
