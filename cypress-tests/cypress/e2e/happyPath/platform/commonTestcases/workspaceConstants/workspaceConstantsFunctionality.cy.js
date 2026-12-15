@@ -124,9 +124,7 @@ describe("Workspace constants", () => {
         importConstantsApp("cypress/fixtures/templates/workspace_constants.json");
         cy.wait(2000);
         // Verify constants in textinput1 and range
-        cy.get(
-            '[data-cy="textinput1-input"]'
-        ).verifyVisibleElement("have.value", "customHeader");
+        cy.get('[data-cy="textinput1-input"]').should("have.value", "customHeader");
 
         verifyInputValues(3, 16, "Development environment testing");
 

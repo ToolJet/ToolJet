@@ -129,11 +129,11 @@ Cypress.Commands.add("visitSlug", ({ actualUrl }) => {
 });
 
 Cypress.Commands.add("backToApps", () => {
+  cy.intercept("GET", "**/api/apps?page=*").as("appsList");
   cy.get(commonSelectors.editorPageLogo).click();
   cy.get(commonSelectors.backToAppOption).click();
-  cy.intercept("GET", API_ENDPOINT).as("library_apps");
   cy.get(commonSelectors.homePageLogo);
-  cy.wait("@library_apps");
+  cy.wait("@appsList");
   cy.wait(2000);
 });
 
