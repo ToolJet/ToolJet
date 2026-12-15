@@ -27,7 +27,7 @@ const LEGACY_TO_LUCIDE: ReadonlyArray<readonly [string, string]> = [
 const RENAMES = LEGACY_TO_LUCIDE.filter(([legacy, lucide]) => legacy !== lucide);
 
 /**
- * App icons are stored as lucide names. Rewrites the 16 legacy names on app_versions.icon and apps.icon; empty and
+ * App icons are stored as lucide names. Rewrites the legacy names on app_versions.icon and apps.icon; empty and
  * unknown values stay as they are. Idempotent: a lucide name is never a key of the map, except `layers`, `globe`
  * and `sun`, which map to themselves.
  */

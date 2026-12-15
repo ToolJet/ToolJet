@@ -107,6 +107,6 @@ export function folderVisibilityPredicate(access: DataSourceFolderAccess, alias:
     case 'all':
       return 'TRUE';
     case 'granted':
-      return `(${alias}.id = ANY(${params.add(access.folderIds)}::uuid[]) OR ${alias}.owner_id = ${params.add(access.userId)} OR ${alias}.data_source_count > 0)`;
+      return `(${alias}.id = ANY(${params.add(access.folderIds)}::uuid[]) OR ${alias}.owner_id = ${params.add(access.userId)} OR ${alias}.accessible_count > 0)`;
   }
 }

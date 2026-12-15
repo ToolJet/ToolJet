@@ -4,8 +4,8 @@ import { DataMigration } from '../../src/migration-helpers/migration-mode';
 /**
  * Keeps app_versions.icon_color equal across an app's version rows, the way propagate_app_version_metadata
  * does for icon: a write on the draft fans to the other version rows, and a published row takes the draft's
- * value on insert or publish. Separate functions on purpose: propagate_app_version_metadata is dropped and
- * recreated by earlier migrations, so an edit there would be reverted.
+ * value on insert or publish. Separate functions keep the colour out of propagate_app_version_metadata, which
+ * is shared with the other metadata columns.
  *
  * Triggers take a lock on app_versions, so they are created in beforeCommit().
  */

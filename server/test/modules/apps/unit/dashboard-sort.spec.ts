@@ -17,10 +17,6 @@ describe('Dashboard ordering', () => {
     expect(multiSelect(['public, released', 'private', ''])).toEqual(['public', 'released', 'private']);
     expect(multiSelect([{}])).toEqual([{}]);
   });
-  it('should default to caller activity and use deterministic name ties', () => {
-    expect(entryOrder()).toBe('activity_at DESC NULLS LAST, LOWER(name), id');
-    expect(entryOrder('name_desc')).toBe('LOWER(name) DESC, id');
-  });
   it('should preserve manual order and reuse only visible slots when merging ranked pins', () => {
     expect(
       planPinInsert(

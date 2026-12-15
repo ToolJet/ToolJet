@@ -1,5 +1,5 @@
 import { assertSortAllowed } from '@modules/apps/dashboard/sort';
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { User } from '@entities/user.entity';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
@@ -91,7 +91,7 @@ export class DashboardService {
     return new Set((await this.run<{ id: string }>(visibleIdsQuery(scope, ids))).map((row) => row.id));
   }
 
-  // Pin requests span app types; check each id against its own type's dashboard visibility.
+  // One scope per app type among the ids; the caller checks each id against the scope of its own type.
   async pinScopes(user: User, kind: PinKind, ids: string[], branchId: string): Promise<DashboardScope[]> {
     const table = kind === 'app' ? 'apps' : 'folders';
     const types: { type: APP_TYPES }[] = await this.dataSource.query(
@@ -122,6 +122,9 @@ export class DashboardService {
   }
 
   async list(user: User, query: ListAppsV2QueryDto): Promise<ListAppsV2ResponseDto> {
+    // Workflows are never public: is_public is false for every one, so these filters would match all or none.
+    if (query.type === APP_TYPES.WORKFLOW && query.filter?.some((value) => value === 'public' || value === 'private'))
+      throw new BadRequestException('public and private filters do not apply to workflows');
     const { scope, permissions } = await this.resolveScope(user, query.type, query.branch_id);
     const ctx = { scope, permissions };
     assertSortAllowed(query.sort, permissions.isEndUser);

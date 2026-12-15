@@ -78,6 +78,28 @@ describe('DataSourcesDashboardController | sort and filter', () => {
     expect(await order('name_desc')).toEqual([inLate.dataSource.id, inEarly.dataSource.id]);
   });
 
+  it('should sink a folder the kind filter emptied below folders that still match', async () => {
+    const organizationId = admin.workspace.id;
+    const emptied = await createFolder(nestApp, {
+      name: 'Sink emptied',
+      type: DATA_SOURCE_FOLDER_TYPE,
+      organizationId,
+    });
+    const matching = await createFolder(nestApp, {
+      name: 'Sink matching',
+      type: DATA_SOURCE_FOLDER_TYPE,
+      organizationId,
+    });
+    await seedDashboardDataSource(nestApp, { organizationId, name: 'Sink rest', kind: 'restapi', folder: emptied });
+    await seedDashboardDataSource(nestApp, { organizationId, name: 'Sink sql', kind: 'mysql', folder: matching });
+
+    const names = (await get('?kind=mysql&sort=name_asc')).body.items
+      .filter((item: { name: string }) => item.name.startsWith('Sink '))
+      .map((item: { name: string }) => item.name);
+
+    expect(names).toEqual(['Sink matching', 'Sink emptied']);
+  });
+
   it('should combine kinds with search and apply filters to sorted pins', async () => {
     const organizationId = admin.workspace.id;
     const ids: string[] = [];

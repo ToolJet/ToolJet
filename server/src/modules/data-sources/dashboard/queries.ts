@@ -44,11 +44,11 @@ export interface DataSourceEntryRow {
 // Same column list for both kinds so root / search can UNION them.
 const DATA_SOURCE_COLUMNS = `'data_source' AS kind, vd.id, vd.name, vd.data_source_kind, vd.plugin_id, vd.data_source_type,
   vd.is_synced, vd.is_dummy, vd.co_relation_id, vd.owner_id, vd.folder_id, NULL::int AS data_source_count, NULL::boolean AS has_data_sources_on_any_branch,
-  vd.last_modified_at, vd.modified_by_id, vd.last_viewed_at, vd.activity_at`;
+  vd.last_modified_at, vd.modified_by_id, vd.last_viewed_at, vd.activity_at, false AS sunk`;
 const FOLDER_COLUMNS = `'folder' AS kind, vf.id, vf.name, NULL::varchar AS data_source_kind, NULL::uuid AS plugin_id,
   NULL::text AS data_source_type, NULL::boolean AS is_synced, NULL::boolean AS is_dummy,
   NULL::uuid AS co_relation_id, vf.owner_id, NULL::uuid AS folder_id, vf.data_source_count, vf.has_data_sources_on_any_branch,
-  vf.last_modified_at, vf.modified_by_id, vf.last_viewed_at, vf.activity_at`;
+  vf.last_modified_at, vf.modified_by_id, vf.last_viewed_at, vf.activity_at, vf.sunk`;
 
 // visible_data_sources: one row per visible data source on the branch — its active row on the branch,
 // else (no row at all there) the default branch's active row, as DataSourcesRepository.allGlobalDS.
@@ -105,7 +105,7 @@ export function dashboardCtes(s: DataSourceDashboardScope, p: SqlParams): string
   folder_stats AS (
     SELECT f.id, f.name, f.created_by AS owner_id, f.updated_at AS folder_updated_at,
            COUNT(vd.id)::int AS filtered_count,
-           COALESCE(MAX(ac.total),0) AS data_source_count,
+           COALESCE(MAX(ac.total),0) AS accessible_count,
            MAX(vd.activity_at) AS data_source_activity_at,
            MAX(vd.last_modified_at) AS data_source_modified_at,
            MAX(vd.last_viewed_at) AS last_viewed_at,
@@ -121,7 +121,9 @@ export function dashboardCtes(s: DataSourceDashboardScope, p: SqlParams): string
     SELECT fs.id, fs.name, fs.owner_id, fs.filtered_count AS data_source_count, fs.has_data_sources_on_any_branch,
            fs.modified_by_id, fs.last_viewed_at,
            COALESCE(fs.data_source_modified_at, fs.folder_updated_at) AS last_modified_at,
-           CASE WHEN fs.filtered_count = 0 THEN fs.folder_updated_at ELSE fs.data_source_activity_at END AS activity_at
+           CASE WHEN fs.filtered_count = 0 THEN fs.folder_updated_at ELSE fs.data_source_activity_at END AS activity_at,
+           -- A folder the filter emptied (it still holds data sources the filter hides) sorts after the folders that match.
+           (fs.filtered_count = 0 AND fs.accessible_count > 0) AS sunk
     FROM folder_stats fs
     WHERE ${folderVisibilityPredicate(s.folderAccess, 'fs', p)}
   ),
@@ -150,7 +152,7 @@ export function rootPageQuery(s: DataSourceDashboardScope, limit: number, offset
   const p = new SqlParams();
   const sql = `${dashboardCtes(s, p)}, ${ROOT_ENTRIES}
     SELECT *, pin_position IS NOT NULL AS pinned FROM root_entries
-    ORDER BY ${PIN_ORDER}, kind_order, ${entryOrder(s.sort)}
+    ORDER BY ${PIN_ORDER}, kind_order, sunk, ${entryOrder(s.sort)}
     LIMIT ${p.add(limit)} OFFSET ${p.add(offset)}`;
   return { sql, params: p.values };
 }
@@ -224,7 +226,7 @@ export function searchPageQuery(
   const p = new SqlParams();
   const sql = `${dashboardCtes(s, p)}, ${searchMatchesCte(search, p)}
     SELECT *, pin_position IS NOT NULL AS pinned FROM matches
-    ORDER BY ${PIN_ORDER}, kind_order, (folder_id IS NULL), ${groupOrder(s.sort)}, ${entryOrder(s.sort)}
+    ORDER BY ${PIN_ORDER}, kind_order, sunk, (folder_id IS NULL), ${groupOrder(s.sort)}, ${entryOrder(s.sort)}
     LIMIT ${p.add(limit)} OFFSET ${p.add(offset)}`;
   return { sql, params: p.values };
 }

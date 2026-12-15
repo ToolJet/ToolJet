@@ -1,6 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import * as request from 'supertest';
 import { AppVersion } from '@entities/app_version.entity';
+import { Folder } from '@entities/folder.entity';
 import { PinnedItem } from '@entities/pinned_item.entity';
 import { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
 import {
@@ -74,7 +75,7 @@ describe('DashboardAppsController | sort and filter', () => {
     await pin([c, a]);
     await pin([b]);
     // Stored positions are the proof: list order alone can fall back to id order when positions tie.
-    const stored = await findEntities(PinnedItem, { userId: user.id });
+    const stored = await findEntities(PinnedItem, { where: { userId: user.id } });
     const position = (id: string) => stored.find((pinned) => pinned.appId === id)?.position;
     expect([position(a), position(b), position(c)]).toEqual([0, 1, 2]);
   });
@@ -162,6 +163,29 @@ describe('DashboardAppsController | sort and filter', () => {
         spy.mockRestore();
       }
     });
+  });
+
+  it('should sink a folder the filter emptied below folders that still match, under the time sorts', async () => {
+    const { user, workspace } = admin;
+    const emptied = await createFolder(nestApp, { name: 'Sink emptied', organizationId: workspace.id });
+    const matching = await createFolder(nestApp, { name: 'Sink matching', organizationId: workspace.id });
+    await seedDashboardApp(nestApp, { user, name: 'Sink draft', folder: emptied });
+    await seedDashboardApp(nestApp, { user, name: 'Sink released', folder: matching, released: true });
+    // The emptied folder is the newest by its own edit time, so only the sink rule keeps it last.
+    await updateEntity(Folder, emptied.id, { updatedAt: new Date(Date.now() + 3600000) });
+
+    for (const sort of ['recent_activity', 'last_modified']) {
+      const items = (await list({ filter: 'released', sort })).body.items;
+      const names = items
+        .filter((item: { name: string }) => item.name.startsWith('Sink '))
+        .map((item: { name: string }) => item.name);
+      expect(names).toEqual(['Sink matching', 'Sink emptied']);
+    }
+  });
+
+  it('should reject public and private filters for workflows, which are never public', async () => {
+    await list({ type: 'workflow', filter: 'public' }).expect(400);
+    await list({ type: 'workflow', filter: 'released,private' }).expect(400);
   });
 
   it('should reject unsupported choices and last_modified for end users', async () => {

@@ -71,31 +71,15 @@ describe('App icon colour', () => {
         menuhome: 'house',
         draghandle: 'grip-vertical',
       };
-      for (const [from, to] of Object.entries(legacy)) expect(normalizeAppIcon(from)).toBe(to);
+      for (const [from, to] of Object.entries(legacy)) {
+        expect(normalizeAppIcon(from)).toBe(to);
+        expect(APP_ICONS).toContain(to);
+      }
     });
 
     it('should leave lucide names, unknown names and empty values unchanged', () => {
       for (const same of ['blocks', 'layers', 'globe', 'sun', 'constructor', '', null, undefined])
         expect(normalizeAppIcon(same)).toBe(same);
-    });
-
-    it('should map every stored legacy name onto the icon list', () => {
-      for (const to of [
-        'blocks',
-        'briefcase-business',
-        'file-text',
-        'folder-up',
-        'grid-2x2',
-        'store',
-        'send',
-        'rows-3',
-        'share-2',
-        'shield-check',
-        'table-2',
-        'house',
-        'grip-vertical',
-      ])
-        expect(APP_ICONS).toContain(to);
     });
   });
 });

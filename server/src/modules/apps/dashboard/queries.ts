@@ -46,11 +46,11 @@ export interface BuiltQuery {
 // Same column list for both kinds so root / search can UNION them.
 export const APP_COLUMNS = `'app' AS kind, va.id, va.name, va.slug, va.icon, va.icon_color, va.build_mode, va.owner_id,
   va.current_version_id, va.is_maintenance_on, va.folder_id, NULL::int AS app_count, NULL::int AS accessible_count,
-  va.last_modified_at, va.modified_by_id, va.last_viewed_at, va.activity_at, va.created_at`;
+  va.last_modified_at, va.modified_by_id, va.last_viewed_at, va.activity_at, va.created_at, false AS sunk`;
 export const FOLDER_COLUMNS = `'folder' AS kind, vf.id, vf.name, NULL::varchar AS slug, NULL::varchar AS icon, NULL::varchar AS icon_color, NULL::varchar AS build_mode,
   vf.owner_id, NULL::uuid AS current_version_id, NULL::boolean AS is_maintenance_on,
   NULL::uuid AS folder_id, vf.app_count, vf.accessible_count, vf.last_modified_at, vf.modified_by_id, vf.last_viewed_at, vf.activity_at,
-  NULL::timestamp AS created_at`;
+  NULL::timestamp AS created_at, vf.sunk`;
 
 // Every mode: pins first by position, then the mode's order. Needs `pin_position` (NULL = unpinned).
 export const PIN_ORDER = '(pin_position IS NULL), pin_position, CASE WHEN pin_position IS NOT NULL THEN id END';
@@ -98,7 +98,7 @@ export function dashboardCtes(s: DashboardScope, p: SqlParams): string {
   folder_stats AS (
     SELECT f.id, f.name, f.created_by AS owner_id, f.updated_at AS folder_updated_at,
            COUNT(va.id)::int AS filtered_count,
-           COALESCE(MAX(ac.total),0) AS app_count,
+           COALESCE(MAX(ac.total),0) AS accessible_count,
            MAX(va.activity_at) AS app_activity_at,
            MAX(va.last_modified_at) AS app_modified_at,
            MAX(va.last_viewed_at) AS last_viewed_at,
@@ -110,9 +110,11 @@ export function dashboardCtes(s: DashboardScope, p: SqlParams): string {
     GROUP BY f.id
   ),
   visible_folders AS (
-    SELECT fs.id, fs.name, fs.owner_id, fs.filtered_count AS app_count, fs.app_count AS accessible_count, fs.modified_by_id, fs.last_viewed_at,
+    SELECT fs.id, fs.name, fs.owner_id, fs.filtered_count AS app_count, fs.accessible_count, fs.modified_by_id, fs.last_viewed_at,
            COALESCE(fs.app_modified_at, fs.folder_updated_at) AS last_modified_at,
-           CASE WHEN fs.filtered_count = 0 THEN fs.folder_updated_at ELSE fs.app_activity_at END AS activity_at
+           CASE WHEN fs.filtered_count = 0 THEN fs.folder_updated_at ELSE fs.app_activity_at END AS activity_at,
+           -- A folder the filter emptied (it still holds apps the filter hides) sorts after the folders that match.
+           (fs.filtered_count = 0 AND fs.accessible_count > 0) AS sunk
     FROM folder_stats fs
     WHERE ${folderVisibilityPredicate(s.folderAccess, 'fs', p)}
   ),
@@ -137,7 +139,7 @@ export function rootPageQuery(s: DashboardScope, limit: number, offset: number):
   const p = new SqlParams();
   const sql = `${dashboardCtes(s, p)}, ${ROOT_ENTRIES}
     SELECT *, pin_position IS NOT NULL AS pinned FROM root_entries
-    ORDER BY ${PIN_ORDER}, kind_order, ${entryOrder(s.sort)}
+    ORDER BY ${PIN_ORDER}, kind_order, sunk, ${entryOrder(s.sort)}
     LIMIT ${p.add(limit)} OFFSET ${p.add(offset)}`;
   return { sql, params: p.values };
 }
@@ -205,7 +207,7 @@ export function searchPageQuery(s: DashboardScope, search: string, limit: number
   const p = new SqlParams();
   const sql = `${dashboardCtes(s, p)}, ${searchMatchesCte(search, p)}
     SELECT *, pin_position IS NOT NULL AS pinned FROM matches
-    ORDER BY ${PIN_ORDER}, kind_order, (folder_id IS NULL), ${groupOrder(s.sort)}, ${entryOrder(s.sort)}
+    ORDER BY ${PIN_ORDER}, kind_order, sunk, (folder_id IS NULL), ${groupOrder(s.sort)}, ${entryOrder(s.sort)}
     LIMIT ${p.add(limit)} OFFSET ${p.add(offset)}`;
   return { sql, params: p.values };
 }

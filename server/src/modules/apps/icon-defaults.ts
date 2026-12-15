@@ -10,7 +10,7 @@ export const nextIcon = (createdCount: number): string => APP_ICONS[createdCount
 export const sanitizeIconColor = (value: unknown): AppIconColor | null =>
   (APP_ICON_COLORS as readonly unknown[]).includes(value) ? (value as AppIconColor) : null;
 
-// Files exported before the lucide names (git repos, app.json imports) carry the 16 legacy names.
+// Files exported before the lucide names (git repos, app.json imports) carry the legacy names.
 const LEGACY_ICON_NAMES: Readonly<Record<string, string>> = {
   apps: 'blocks',
   archive: 'briefcase-business',
