@@ -1,6 +1,6 @@
 import { UserEntity } from '@modules/app/decorators/user.decorator';
 import { DataSourceEntity } from '@modules/app/decorators/data-source.decorator';
-import { CreateDataQueryDto, RunDataQueryDto, UpdateDataQueryDto } from '../dto';
+import { AddToLibraryDto, CreateDataQueryDto, RunDataQueryDto, RunLibraryQueryDto, UpdateDataQueryDto } from '../dto';
 import { UpdatingReferencesOptionsDto } from '../dto';
 import { AppAbility } from '@modules/casl/casl-ability.factory';
 import { App } from '@entities/app.entity';
@@ -21,8 +21,21 @@ export interface IDataQueriesController {
     app: App,
     dataQueryId: string,
     versionId: string,
-    updateDataQueryDto: UpdateDataQueryDto
+    updateDataQueryDto: UpdateDataQueryDto,
+    dataSource?: DataSourceEntity
   ): Promise<void>;
+
+  addToLibrary(
+    user: UserEntity,
+    app: App,
+    dataQueryId: string,
+    versionId: string,
+    dto: AddToLibraryDto
+  ): Promise<{
+    query: { id: string; name: string; kind: 'library'; data_source_id: string; options: Record<string, unknown> };
+    libraryQueryId: string;
+    libraryVersionId: string;
+  }>;
 
   bulkUpdate(
     user: UserEntity,
@@ -50,6 +63,16 @@ export interface IDataQueriesController {
     app: App,
     dataQueryId: string,
     updateDataQueryDto: RunDataQueryDto,
+    response: Response
+  ): Promise<object>;
+
+  getLibraryDefinition(user: UserEntity, app: App, dataQueryId: string): Promise<object>;
+
+  runLibraryQuery(
+    user: UserEntity,
+    app: App,
+    dataQueryId: string,
+    dto: RunLibraryQueryDto,
     response: Response
   ): Promise<object>;
 

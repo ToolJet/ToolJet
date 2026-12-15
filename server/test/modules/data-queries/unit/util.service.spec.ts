@@ -505,7 +505,7 @@ describe('DataQueriesUtilService', () => {
       });
     });
   });
-  describe('parseQueryOptions | SQL parameter binding', () => {
+  describe('parseQueryOptions | SQL values', () => {
     const injection = "x' OR '1'='1";
     const parse = (query: object, kind: string) =>
       service.parseQueryOptions(
@@ -518,108 +518,54 @@ describe('DataQueriesUtilService', () => {
         undefined,
         kind
       );
+    const select = "SELECT * FROM t WHERE name = '{{name}}'";
+    const doubled = "SELECT * FROM t WHERE name = 'x'' OR ''1''=''1'";
+    const backslashed = "SELECT * FROM t WHERE name = 'x\\' OR \\'1\\'=\\'1'";
 
+    // Each plugin keeps its SQL under its own option key and mode; sql-param-binding.spec covers the rules.
     it.each([
-      ['postgresql', { mode: 'sql', query: "SELECT * FROM t WHERE name = '{{name}}'" }, 'query', ':tj_param_0'],
-      ['ibmdb', { mode: 'sql', query: "SELECT * FROM t WHERE name = '{{name}}'" }, 'query', ':tj_param_0'],
-      ['databricks', { sql_query: "SELECT * FROM t WHERE name = '{{name}}'" }, 'sql_query', ':tj_param_0'],
-      ['bigquery', { mode: 'sql', query: "SELECT * FROM t WHERE name = '{{name}}'" }, 'query', '@tj_param_0'],
-      [
-        'bigquery',
-        { mode: 'gui', operation: 'query', query: "SELECT * FROM t WHERE name = '{{name}}'" },
-        'query',
-        '@tj_param_0',
-      ],
-      ['spanner', { dialect: 'standard', sql: "SELECT * FROM t WHERE name = '{{name}}'" }, 'sql', '@tj_param_0'],
-      [
-        'supabase',
-        { operation: 'sql_query', query: "SELECT * FROM t WHERE name = '{{name}}'" },
-        'query',
-        ':tj_param_0',
-      ],
-      ['snowflake', { mode: 'sql', query: "SELECT * FROM t WHERE name = '{{name}}'" }, 'query', ':1'],
-      ['athena', { query: "SELECT * FROM t WHERE name = '{{name}}'" }, 'query', '?'],
-      ['saphana', { query: "SELECT * FROM t WHERE name = '{{name}}'" }, 'query', '?'],
-      [
-        'clickhouse',
-        { operation: 'sql', query: "SELECT * FROM t WHERE name = '{{name}}'" },
-        'query',
-        '{tj_param_0:String}',
-      ],
-      ['awsredshift', { sql_query: "SELECT * FROM t WHERE name = '{{name}}'" }, 'sql_query', ':tj_param_0'],
-      ['couchbase', { operation: 'query', query: "SELECT * FROM t WHERE name = '{{name}}'" }, 'query', '$tj_param_0'],
-      [
-        'cosmosdb',
-        { operation: 'query_database', query: 'SELECT * FROM t WHERE name = "{{name}}"' },
-        'query',
-        '@tj_param_0',
-      ],
-    ])('should bind the value as a parameter for %s', async (kind, query, field, placeholder) => {
+      ['postgresql', { mode: 'sql', query: select }, 'query', doubled],
+      ['mysql', { mode: 'sql', query: select }, 'query', doubled],
+      ['mssql', { mode: 'sql', query: select }, 'query', doubled],
+      ['oracledb', { mode: 'sql', query: select }, 'query', doubled],
+      ['ibmdb', { mode: 'sql', query: select }, 'query', doubled],
+      ['databricks', { sql_query: select }, 'sql_query', backslashed],
+      ['bigquery', { mode: 'sql', query: select }, 'query', backslashed],
+      ['bigquery', { mode: 'gui', operation: 'query', query: select }, 'query', backslashed],
+      ['spanner', { dialect: 'standard', sql: select }, 'sql', backslashed],
+      ['spanner', { dialect: 'postgresql', sql: select }, 'sql', doubled],
+      ['supabase', { operation: 'sql_query', query: select }, 'query', doubled],
+      ['snowflake', { mode: 'sql', query: select }, 'query', doubled],
+      ['athena', { query: select }, 'query', doubled],
+      ['saphana', { query: select }, 'query', doubled],
+      ['clickhouse', { operation: 'sql', query: select }, 'query', doubled],
+      ['awsredshift', { sql_query: select }, 'sql_query', doubled],
+      ['couchbase', { operation: 'query', query: select }, 'query', doubled],
+      ['cosmosdb', { operation: 'query_database', query: select }, 'query', backslashed],
+    ])('should keep a quoted value inside its string for %s', async (kind, query, field, expected) => {
       const result = await parse(query, kind);
 
-      expect(result).toMatchObject({
-        [field]: `SELECT * FROM t WHERE name = ${placeholder}`,
-        query_params: [['tj_param_0', injection]],
-      });
+      expect(result).toMatchObject({ [field]: expected, query_params: [] });
     });
 
-    it('should number Spanner PostgreSQL dialect placeholders after existing params', async () => {
-      const result = await parse(
-        {
-          dialect: 'postgresql',
-          sql: 'SELECT * FROM t WHERE id = $1 AND name = {{name}}',
-          query_params: [['id', '1']],
-        },
-        'spanner'
-      );
-
-      expect(result).toMatchObject({
-        sql: 'SELECT * FROM t WHERE id = $1 AND name = $2',
-        query_params: [
-          ['id', '1'],
-          ['tj_param_1', injection],
-        ],
-      });
-    });
-
-    it('should give positional markers one parameter per occurrence', async () => {
-      const result = await parse({ query: 'SELECT * FROM t WHERE a = {{name}} OR b = {{name}}' }, 'athena');
-
-      expect(result).toMatchObject({
-        query: 'SELECT * FROM t WHERE a = ? OR b = ?',
-        query_params: [
-          ['tj_param_0', injection],
-          ['tj_param_1', injection],
-        ],
-      });
-    });
-
-    it('should reuse one parameter for repeated named markers', async () => {
-      const result = await parse(
-        { mode: 'sql', query: 'SELECT * FROM t WHERE a = {{name}} OR b = {{name}}' },
-        'snowflake'
-      );
-
-      expect(result).toMatchObject({
-        query: 'SELECT * FROM t WHERE a = :1 OR b = :1',
-        query_params: [['tj_param_0', injection]],
-      });
-    });
-
-    it('should type ClickHouse placeholders from the bound value', async () => {
+    it('should bind what cannot be written as text, after the parameters the query already has', async () => {
       const result = await service.parseQueryOptions(
-        { operation: 'sql', query: "SELECT '{{a}}', '{{b}}', {{c}}, {{d}}" },
-        { '{{a}}': 7, '{{b}}': 1.5, '{{c}}': true, '{{d}}': null },
+        { mode: 'sql', query: 'SELECT * FROM t WHERE id = :id AND flag = {{flag}}', query_params: [['id', '1']] },
+        { '{{flag}}': true },
         'org-id',
         undefined,
         undefined,
         undefined,
         undefined,
-        'clickhouse'
+        'mssql'
       );
 
       expect(result).toMatchObject({
-        query: 'SELECT {tj_param_0:Int64}, {tj_param_1:Float64}, {tj_param_2:Bool}, {tj_param_3:Nullable(String)}',
+        query: 'SELECT * FROM t WHERE id = :id AND flag = :tj_param_1',
+        query_params: [
+          ['id', '1'],
+          ['tj_param_1', true],
+        ],
       });
     });
 
