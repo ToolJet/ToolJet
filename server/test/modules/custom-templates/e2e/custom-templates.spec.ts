@@ -6,6 +6,7 @@ import { join } from 'path';
 import { dbTransactionWrap } from '@helpers/database.helper';
 import { CustomTemplatesService } from '@modules/custom-templates/service';
 import { TemplatesService } from '@modules/templates/service';
+import { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
 import { ImportExportResourcesService } from '@modules/import-export-resources/service';
 import { EntityManager } from 'typeorm';
 import { User } from '@entities/user.entity';
@@ -495,6 +496,18 @@ describe('CustomTemplatesController', () => {
       expect(await versionsOf(codeApp.appId)).toHaveLength(before.length);
     });
 
+    it('should refuse to apply in a workspace locked by an expired git plan, whatever the apply mode', async () => {
+      const id = await saveTemplate(admin);
+      jest.spyOn(app.get(GitSyncConfigsUtilService), 'isGitEditLocked').mockResolvedValue(true);
+      const before = await versionsOf(admin.appId);
+
+      await expect(
+        app.get(CustomTemplatesService).applyToApp(admin.user, id, 'workspace', admin.appId, admin.versionId)
+      ).rejects.toMatchObject({ status: 403 });
+      expect(await versionsOf(admin.appId)).toHaveLength(before.length);
+      jest.restoreAllMocks();
+    });
+
     describe('over HTTP', () => {
       const applyBody = (who: typeof admin, templateId: string, source = 'workspace', extra = {}) => ({
         template_id: templateId,
@@ -616,6 +629,24 @@ describe('CustomTemplatesController', () => {
 
           expect((await versionsOf(who.appId)).map((v) => v.id)).toEqual([who.versionId]);
         });
+      });
+
+      it('should refuse to replace a synced draft on the default branch under multi-branch git sync', async () => {
+        const { who, id } = await setUp('ct-git-synced-default@tooljet.io');
+        await dbTransactionWrap((manager) => manager.update(AppVersion, { id: who.versionId }, { isSynced: true }));
+        const [draft] = await versionsOf(who.appId);
+        jest.spyOn(app.get(GitSyncConfigsUtilService), 'getDetails').mockResolvedValue({
+          isEnabled: true,
+          isMultiBranchingEnabled: true,
+          options: { defaultBranch: { id: draft.branchId } },
+        } as Awaited<ReturnType<GitSyncConfigsUtilService['getDetails']>>);
+        const importSpy = jest.spyOn(app.get(ImportExportResourcesService), 'import');
+
+        await expect(
+          app.get(CustomTemplatesService).applyToApp(who.user, id, 'workspace', who.appId, who.versionId, true)
+        ).rejects.toMatchObject({ status: 403 });
+        expect(importSpy).not.toHaveBeenCalled();
+        expect((await versionsOf(who.appId)).map((v) => v.id)).toEqual([who.versionId]);
       });
 
       it('should refuse to replace a version that is not a draft', async () => {
