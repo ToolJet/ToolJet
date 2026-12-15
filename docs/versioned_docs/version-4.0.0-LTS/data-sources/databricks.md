@@ -79,6 +79,10 @@ ToolJet requests the `sql` and `offline_access` scopes.
 3. Select the **SQL Mode** from the dropdown.
 4. Click on the **Preview** button to preview the output or Click on the **Run** button to create and trigger the query.
 
+:::info
+Learn how to [pass dynamic values in SQL queries](/docs/app-builder/connecting-with-data-sources/sql-query-values).
+:::
+
 ### SQL Parameters
 
 In SQL mode, you can use named parameters with the `:parameter_name` syntax and set their values under **SQL Parameters**. Click **Add SQL parameter**, enter the parameter name without the colon as the key, and enter a static value or a `{{ }}` expression as the value.
