@@ -49,6 +49,7 @@ import { PersonalAccessTokensModule } from '@modules/personal-access-tokens/modu
 import { AppsModule } from '@modules/apps/module';
 import { AppValidationModule } from '@modules/app-validation/module';
 import { VersionModule } from '@modules/versions/module';
+import { QueryLibraryModule } from '@modules/query-library/module';
 import { DataQueriesModule } from '@modules/data-queries/module';
 import { PluginsModule } from '@modules/plugins/module';
 import { TemplatesModule } from '@modules/templates/module';
@@ -92,6 +93,7 @@ import { FrontendMetricsModule } from '@modules/frontend-metrics/module';
 import { AppHistoryModule } from '@modules/app-history/module';
 import { ScimModule } from '@modules/scim/module';
 import { CustomDomainsModule } from '@modules/custom-domains/module';
+import { AppUsageAnalyticsModule } from '@modules/app-usage-analytics/module';
 import { BullBoardModule } from '@bull-board/nestjs';
 import { ExpressAdapter } from '@bull-board/express';
 import * as basicAuth from 'express-basic-auth';
@@ -163,6 +165,7 @@ export class AppModule implements OnModuleInit, NestModule {
       await AppsModule.register(configs, true),
       await VersionModule.register(configs, true),
       await DataQueriesModule.register(configs, true),
+      await QueryLibraryModule.register(configs, true),
       await PluginsModule.register(configs, true),
       await ImportExportResourcesModule.register(configs, true),
       await TemplatesModule.register(configs, true),
@@ -194,6 +197,7 @@ export class AppModule implements OnModuleInit, NestModule {
       await AppHistoryModule.register(configs, true),
       await ScimModule.register(configs, true),
       await CustomDomainsModule.register(configs, true),
+      await AppUsageAnalyticsModule.register(configs, true),
       await WorkspaceContextModule.register(configs, true),
       await NotificationsModule.register(configs, true),
     ];
@@ -217,9 +221,10 @@ export class AppModule implements OnModuleInit, NestModule {
         BullBoardModule.forRoot({
           route: '/jobs',
           adapter: ExpressAdapter,
+          // No password set: no users, so every login is refused.
           middleware: basicAuth({
             challenge: true,
-            users: { admin: process.env.TOOLJET_QUEUE_DASH_PASSWORD },
+            users: process.env.TOOLJET_QUEUE_DASH_PASSWORD ? { admin: process.env.TOOLJET_QUEUE_DASH_PASSWORD } : {},
           }),
         })
       );

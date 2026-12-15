@@ -10,6 +10,8 @@ export type QueryDeleteConfirmationProps = {
   darkMode?: boolean;
 };
 
+const LIBRARY_DELETE_SUBTITLE = 'If an app, module or workflow uses this query, the delete will be refused.';
+
 /** Resolved once per opening of the dialog. */
 type QueryDeleteState = {
   query: any;
@@ -20,9 +22,9 @@ type QueryDeleteState = {
 };
 
 /**
- * Delete confirmation for queries. Lives at the pane level rather than inside
- * QueryCard: the folder tree mounts cards through its own renderer, so a card can be
- * unmounted (collapsed folder, reorder) while its query is the one being deleted.
+ * Delete confirmation for queries. AppBuilder hosts it, not QueryCard or the Queries panel:
+ * the folder tree can unmount a card (collapsed folder, reorder) while its query is being
+ * deleted, and the query editor header deletes with the Queries panel closed.
  */
 export const QueryDeleteConfirmation = ({ darkMode }: QueryDeleteConfirmationProps) => {
   const { moduleId } = useModuleContext();
@@ -30,6 +32,8 @@ export const QueryDeleteConfirmation = ({ darkMode }: QueryDeleteConfirmationPro
   const deleteDataQuery = useStore((state: any) => state.queryPanel.deleteDataQuery);
   const deleteDataQueries = useStore((state: any) => state.dataQuery.deleteDataQueries);
   const setPreviewData = useStore((state: any) => state.queryPanel.setPreviewData);
+  // The canvas can't see library consumers (apps, modules, workflows); the server refuses an in-use delete.
+  const isLibraryMode = useStore((state: any) => state.queryLibrary?.isLibraryMode);
 
   // Query being deleted plus whatever still references it, resolved once per opening.
   const { query, subjects, blockers, componentsById, queriesById } = useMemo<QueryDeleteState>(() => {
@@ -64,6 +68,7 @@ export const QueryDeleteConfirmation = ({ darkMode }: QueryDeleteConfirmationPro
       componentsById={componentsById}
       queriesById={queriesById}
       darkMode={darkMode}
+      subtitle={isLibraryMode ? LIBRARY_DELETE_SUBTITLE : undefined}
       onCancel={() => deleteDataQuery(null)}
       onConfirm={executeDataQueryDeletion}
     />

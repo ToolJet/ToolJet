@@ -10,6 +10,7 @@ export const BuildModeBadge = ee.BuildModeBadge ?? Nothing;
 // Without the enterprise module the canvas renders as it is.
 export const CodeCanvasViewport = ee.CodeCanvasViewport ?? (({ children }) => children ?? null);
 export const CodeCanvasWidthControl = ee.CodeCanvasWidthControl ?? Nothing;
+export const useCodePanelEdge = ee.useCodePanelEdge ?? Nothing;
 export const LocalBehindNote = ee.LocalBehindNote ?? Nothing;
 export const LocalChangesNote = ee.LocalChangesNote ?? Nothing;
 export const ToolbarTip = ee.ToolbarTip ?? (({ children }) => children ?? null);
@@ -42,7 +43,6 @@ export const SecurityPanel = ee.SecurityPanel ?? Nothing;
 export const SecurityStatusChip = ee.SecurityStatusChip ?? Nothing;
 export const AccessPanel = ee.AccessPanel ?? Nothing;
 export const useCodeModePin = ee.useCodeModePin ?? (() => false);
-export const useStyleInspectorRail = ee.useStyleInspectorRail ?? (() => null);
 export const FrameLibraryComponent = ee.FrameLibraryComponent ?? Nothing;
 export const useCodeMode = ee.useCodeMode ?? (() => false);
 export const useCodePage = ee.useCodePage ?? (() => ({ isCodePage: false, rootId: undefined }));
@@ -51,4 +51,3 @@ export const viewerLayoutFor =
   ee.viewerLayoutFor ?? (({ width, forcedMobile = false }) => (forcedMobile || width < 600 ? 'mobile' : 'desktop'));
 export const isCodePageRoot = ee.isCodePageRoot ?? (() => false);
 export const withoutCodePageRoots = ee.withoutCodePageRoots ?? ((ids) => ids || []);
-export const withCodeModeParam = ee.withCodeModeParam ?? ((query = '') => query);

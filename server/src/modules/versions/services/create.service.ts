@@ -1,3 +1,4 @@
+import { lockCarriedLibraryPins } from '@modules/query-library/locking';
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { AppEnvironment } from '@entities/app_environments.entity';
 import { AppVersion } from '@entities/app_version.entity';
@@ -93,6 +94,24 @@ export class VersionsCreateService implements IVersionsCreateService {
         await manager.update(AppVersion, { id: appVersion.id }, { globalSettings: updatedGlobalSettings });
       }
 
+      // All pages' component ids must exist before rewriting cross-page variable references.
+      const copiedPages = await manager.find(Page, {
+        where: { appVersionId: appVersion.id },
+        select: ['id', 'variables'],
+      });
+      const variableReferenceMapping = { ...oldDataQueryToNewMapping, ...oldComponentToNewComponentMapping };
+      for (const page of copiedPages) {
+        if (page.variables && Object.keys(page.variables).length > 0) {
+          await manager.update(
+            Page,
+            { id: page.id },
+            {
+              variables: updateEntityReferences(page.variables, variableReferenceMapping),
+            }
+          );
+        }
+      }
+
       await this.updateEventActionsForNewVersionWithNewMappingIds(
         manager,
         appVersion.id,
@@ -135,6 +154,12 @@ export class VersionsCreateService implements IVersionsCreateService {
     );
     const dataSources = versionFrom?.dataSources.filter((ds) => ds.scope == DataSourceScopes.LOCAL); //Local data sources
     const globalDataSources = [...new Map(globalQueries.map((gq) => [gq.dataSource.id, gq.dataSource])).values()];
+    await lockCarriedLibraryPins(manager, organizationId, [
+      ...globalQueries,
+      ...(dataSources ?? []).flatMap((source) =>
+        (source.dataQueries ?? []).map((query) => ({ ...query, kind: source.kind }))
+      ),
+    ]);
 
     const dataSourceMapping = {};
     const newDataQueries = [];
@@ -493,11 +518,13 @@ export class VersionsCreateService implements IVersionsCreateService {
           hidden: page.hidden,
           pageHeader: page.pageHeader,
           pageFooter: page.pageFooter,
+          variables: page.variables,
           icon: page.icon,
           type: page.type,
           openIn: page.openIn,
           appId: page.appId,
           targetCorelationId: page.targetCorelationId,
+          groupByFolder: page.groupByFolder,
           url: page.url,
           pageGroupId: page.pageGroupId,
           pageGroupIndex: page.pageGroupIndex,
@@ -729,6 +756,7 @@ export class VersionsCreateService implements IVersionsCreateService {
 
       if (
         eventDefinition?.actionId === 'run-query' ||
+        eventDefinition?.actionId === 'refresh-query-cache' ||
         eventDefinition?.actionId === 'reset-query' ||
         eventDefinition?.actionId === 'abort-query'
       ) {

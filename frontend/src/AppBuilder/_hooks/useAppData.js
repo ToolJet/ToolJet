@@ -6,7 +6,6 @@ import {
   markAppLoaded,
 } from '@/_services/frontend-metrics.service';
 import {
-  appEnvironmentService,
   appService,
   appsService,
   appVersionService,
@@ -21,7 +20,12 @@ import { camelCase, isEmpty, mapKeys, noop } from 'lodash';
 import { usePrevious } from '@dnd-kit/utilities';
 import { deepCamelCase } from '@/_helpers/appUtils';
 import { useEventActions } from '../_stores/slices/eventsSlice';
-import { setSuppressQueryRerun } from '@/AppBuilder/_stores/slices/componentsSlice';
+import {
+  setSuppressQueryRerun,
+  clearAllPeriodicTimers,
+  clearModulePeriodicTimers,
+} from '@/AppBuilder/_stores/slices/componentsSlice';
+import { useStopPeriodicRunsOnContextChange } from './useStopPeriodicRunsOnContextChange';
 import useRouter from '@/_hooks/use-router';
 import { canEditModule } from '@/modules/Modules/helpers/modulePermissions';
 import { extractEnvironmentConstantsFromConstantsList } from '../_utils/misc';
@@ -40,6 +44,8 @@ import { whenBranchResolved } from '@/_helpers/active-branch';
 import { useMounted } from '@/_hooks/use-mount';
 import useThemeAccess from './useThemeAccess';
 import { appliedThemeDefinition } from '../_utils/themeAccess';
+import { waitForCompareTurn } from '../_utils/compareFrame';
+import { createViewerReads } from './viewerReads';
 import toast from 'react-hot-toast';
 import { initializeLibraries, executePreloadedJS } from '@/AppBuilder/_helpers/libraryLoader';
 import * as strictMode from '@ee/modules/CodeMode/AppBuilder/Widgets/LibraryComponent/isolation/strictMode';
@@ -101,7 +107,6 @@ const useAppData = (
   const setIsEditorReadOnly = useStore((state) => state.setIsEditorReadOnly);
   const setAppHomePageId = useStore((state) => state.setAppHomePageId);
   const setPreviewData = useStore((state) => state.queryPanel.setPreviewData);
-  const setIsQueryPaneExpanded = useStore((state) => state.queryPanel.setIsQueryPaneExpanded);
   // const fetchDataSources = useStore((state) => state.fetchDataSources);
   const fetchGlobalDataSources = useStore((state) => state.fetchGlobalDataSources);
   const getAllGlobalDataSourceList = useStore((state) => state.getAllGlobalDataSourceList);
@@ -172,8 +177,7 @@ const useAppData = (
   const setDocsConversation = useStore((state) => state.ai?.setDocsConversation);
   const sendMessage = useStore((state) => state.ai?.sendMessage);
   const getCreditBalance = useStore((state) => state.ai?.getCreditBalance);
-  const setSelectedSidebarItem = useStore((state) => state.setSelectedSidebarItem);
-  const toggleLeftSidebar = useStore((state) => state.toggleLeftSidebar);
+  const setAiChatOpen = useStore((state) => state.setAiChatOpen);
   const pathParams = useParams();
   // A module instance has its own app slug, distinct from the parent app's route slug.
   let slug = appSlug ?? pathParams?.slug;
@@ -209,6 +213,15 @@ const useAppData = (
     return () => setCurrentAppName('');
   }, [appName]);
 
+  // Periodic query timers live outside the store and survive the app's own page switches; stop them
+  // when leaving the app (and on environment / version / restore changes, further down). A placed module
+  // instance stops only its own timers when it unmounts (deleted, or its page left), since its
+  // queries stay in the store after it's gone. Its on-load queries restart polling if it mounts again.
+  useEffect(() => {
+    if (moduleMode && moduleId !== 'canvas') return () => clearModulePeriodicTimers(moduleId);
+    return () => clearAllPeriodicTimers();
+  }, [moduleMode, moduleId]);
+
   useEffect(() => {
     setCurrentAppMeta({
       environment: selectedEnvironment?.name,
@@ -236,6 +249,15 @@ const useAppData = (
   const previousHotReloadTimestamp = usePrevious(hotReloadTimestamp);
   const setCanvasReloading = useStore((state) => state.setCanvasReloading);
   const setIsComponentLayoutReady = useStore((state) => state.setIsComponentLayoutReady);
+
+  useStopPeriodicRunsOnContextChange({
+    moduleMode,
+    moduleId,
+    environmentId: selectedEnvironment?.id,
+    versionId: currentVersionId,
+    selectedVersionId: selectedVersion?.id,
+    restoreTimestamp,
+  });
 
   const location = useRouter().location;
 
@@ -432,6 +454,23 @@ const useAppData = (
       }
     }
 
+    // A signed-in viewer of a version knows its environment and version already, so their reads start with the app
+    // definition instead of one after another after it (viewerReads).
+    const reads = createViewerReads({
+      early:
+        !moduleMode &&
+        mode !== 'edit' &&
+        !isPublicAccess &&
+        !!queryParams.version &&
+        !queryParams.snapshot &&
+        !!environmentId &&
+        !!versionId,
+      environmentId,
+      versionId,
+      slug,
+      mode,
+    });
+
     // const appDataPromise = appService.fetchApp(appId);
     appDataPromise
       .then(async (result) => {
@@ -448,7 +487,8 @@ const useAppData = (
         // their own. Standalone module editor (moduleId === 'canvas') is its own canvas mount too.
         const isFreshCanvasMount = !moduleMode || moduleId === 'canvas';
         if (isFreshCanvasMount) cleanUpStore();
-        let appData = { ...result };
+        const loaded = normalizeLoadedApp(result, isPreviewForVersion);
+        let appData = loaded.appData;
         // The module-by-name endpoint returns the module alone, without `editorEnvironment`
         // (that field is only populated by the parent app's fetchApp response). Fall back to
         // the environmentId prop so downstream `.id` access doesn't throw and surface a
@@ -456,9 +496,6 @@ const useAppData = (
         let editorEnvironment = result.editorEnvironment ?? (moduleMode ? { id: environmentId } : undefined);
         let editingVersion = result.editing_version;
         if (isPreviewForVersion) {
-          // `convertAllKeysToSnakeCase` normalises the metadata envelope.
-          appData = convertAllKeysToSnakeCase(appData);
-
           editorEnvironment = {
             id: environmentId,
             name: queryParams.env,
@@ -494,7 +531,7 @@ const useAppData = (
             try {
               const queryParams = { slug: slug };
 
-              const viewerEnvironment = await appEnvironmentService.getEnvironment(environmentId, queryParams);
+              const viewerEnvironment = await reads.environment(environmentId, queryParams);
 
               editorEnvironment = {
                 id: viewerEnvironment?.environment?.id,
@@ -506,7 +543,7 @@ const useAppData = (
                       slug,
                       viewerEnvironment?.environment?.id
                     )
-                  : await orgEnvironmentConstantService.getConstantsFromEnvironment(viewerEnvironment?.environment?.id);
+                  : await reads.constants(viewerEnvironment?.environment?.id);
             } catch (error) {
               console.error('Error fetching viewer environment:', error);
             }
@@ -528,6 +565,10 @@ const useAppData = (
         !moduleMode && setIsPublicAccess(isPublicAccess && mode !== 'edit' && appData.is_public);
 
         fetchAndInjectCustomStyles(isPublicAccess && mode !== 'edit' && appData.is_public);
+
+        // In the compare view, the other version may be building its app: wait for this frame's turn.
+        await waitForCompareTurn({ embedded: moduleMode });
+        if (cancelled) return;
 
         const pages = appData.pages.map((page) => {
           return page;
@@ -601,8 +642,7 @@ const useAppData = (
           (liveMessages || []).length === 0
         ) {
           promptSentRef.current = true;
-          setSelectedSidebarItem('tooljetai');
-          toggleLeftSidebar(true);
+          setAiChatOpen(true);
           // Structured datasources/tables the user tagged via "@mentions" in the create prompt. Sent
           // alongside the kickoff message so the backend can auto-complete the data-clarification /
           // datasource-selection / table-mapping steps for what was already referenced.
@@ -614,6 +654,7 @@ const useAppData = (
               prompt: _prompt,
               taggedResources: _taggedResources,
               attachments: _attachments,
+              allowDesignModelUpgrade: _allowDesignModelUpgrade,
               kickoffAttempted: _kickoffAttempted,
               ...restUsrState
             } = window.history.state?.usr || {};
@@ -634,21 +675,37 @@ const useAppData = (
               '',
               window.location.href
             );
-            sendMessage(
-              state.prompt,
-              {},
-              {
-                ...(hasTaggedResources ? { taggedResources } : {}),
-                // The version store still holds the previously opened app's version at this point.
-                ...(appData.editing_version?.id ? { versionId: appData.editing_version.id } : {}),
-                attachments: state.attachments,
-                restoreDraftOnFailure: true,
-                onAccepted: clearKickoffDraft,
-              },
-              moduleId
-            );
+            const submitKickoff = (decision = {}) =>
+              sendMessage(
+                state.prompt,
+                {},
+                {
+                  ...(hasTaggedResources ? { taggedResources } : {}),
+                  // The version store still holds the previously opened app's version at this point.
+                  ...(appData.editing_version?.id ? { versionId: appData.editing_version.id } : {}),
+                  attachments: state.attachments,
+                  ...decision,
+                  restoreDraftOnFailure: true,
+                  onAccepted: clearKickoffDraft,
+                },
+                moduleId
+              );
+            if (state.attachments?.length) {
+              // Only the editor can ask for a model change, using this conversation's preference.
+              useStore.setState((draft) => {
+                draft.ai.currentConversation = 'generate';
+                draft.ai.attachmentKickoff = {
+                  conversationId: conversation.id,
+                  content: state.prompt,
+                  attachments: state.attachments,
+                  taggedResources,
+                  submit: submitKickoff,
+                };
+              });
+            } else {
+              submitKickoff();
+            }
           }
-          setIsQueryPaneExpanded(false);
         }
 
         if (initialLoadRef.current && !isPublicAccess && mode === 'edit') {
@@ -657,25 +714,24 @@ const useAppData = (
         }
 
         if (appData.app_builder_mode === 'ai' || (appData.build_mode ?? appData.buildMode) === 'code') {
-          setSelectedSidebarItem('tooljetai');
-          toggleLeftSidebar(true);
-          setIsQueryPaneExpanded(false);
+          setAiChatOpen(true);
         }
 
         if (!moduleMode) {
           setIsEditorFreezed(appData.should_freeze_editor);
         }
-        // Skip overriding global settings so an embedded module's own settings never overwrite the app's.
-        if (!isEmbeddedModuleInstance(mode, moduleMode)) {
-          const global_settings = mapKeys(
-            appData.editing_version?.global_settings || appData.global_settings,
-            (value, key) => camelCase(key)
-          );
-          if (!global_settings?.theme) {
-            global_settings.theme = baseTheme;
-          }
-          setGlobalSettings(global_settings);
+        // Retain each instance's declarations without replacing the parent app's theme/settings.
+        const global_settings = mapKeys(
+          appData.editing_version?.global_settings ||
+            appData.editing_version?.globalSettings ||
+            appData.global_settings ||
+            appData.globalSettings,
+          (value, key) => camelCase(key)
+        );
+        if (!global_settings?.theme) {
+          global_settings.theme = baseTheme;
         }
+        setGlobalSettings(global_settings, isEmbeddedModuleInstance(mode, moduleMode) ? moduleId : 'canvas');
 
         setPages(pages, moduleId);
         if (!moduleMode || moduleId === 'canvas') {
@@ -752,7 +808,7 @@ const useAppData = (
         );
         setComponentNameIdMapping(moduleId);
         updateEventsField('events', appData.events, moduleId);
-        setLinkedApps(appData.linkedApps ?? {}, moduleId);
+        setLinkedApps(loaded.linkedApps, moduleId);
         if (!moduleMode) {
           updateFeatureAccess();
           setCurrentVersionId(appData.editing_version?.id || appData.current_version_id);
@@ -783,13 +839,13 @@ const useAppData = (
         const queryData =
           isPublicAccess || (mode !== 'edit' && appData.is_public) || (mode !== 'edit' && queryParams.snapshot)
             ? appData
-            : await dataqueryService.getAll(appData.editing_version?.id || appData.current_version_id, mode);
+            : await reads.queries(appData.editing_version?.id || appData.current_version_id, mode);
 
         const dataQueries = (queryData.data_queries || []).map((query) => normalizeQueryTransformationOptions(query));
         setQueries(dataQueries, moduleId);
 
         if (dataQueries?.length > 0) {
-          !moduleMode && setSelectedQuery(dataQueries[0]?.id);
+          !moduleMode && setSelectedQuery(dataQueries[0]?.id, 'canvas', { reveal: false });
           initialiseResolvedQuery(
             dataQueries.map((query) => query.id),
             moduleId
@@ -1089,6 +1145,8 @@ const useAppData = (
     const isVersionConsistent = selectedVersion?.id && selectedVersion.id === currentVersionId;
 
     if (isEnvChanged || (isVersionChanged && isVersionConsistent) || isForceRefreshTriggered || isHotReload) {
+      // Periodic polling was already stopped for environment / version / restore by
+      // useStopPeriodicRunsOnContextChange; run-on-page-load queries restart it after this reload.
       if (isHotReload) {
         setCanvasReloading(true, moduleId);
         // The canvas subtree unmounts while reloading (AppCanvas), but AppCanvas itself stays
@@ -1140,7 +1198,8 @@ const useAppData = (
         });
 
         setGlobalSettings(
-          mapKeys(appData.editing_version?.globalSettings || appData.globalSettings, (value, key) => camelCase(key))
+          mapKeys(appData.editing_version?.globalSettings || appData.globalSettings, (value, key) => camelCase(key)),
+          moduleId
         );
 
         setPages(pages, moduleId);
@@ -1211,7 +1270,7 @@ const useAppData = (
         setQueries(dataQueries, moduleId);
 
         if (dataQueries?.length > 0) {
-          setSelectedQuery(dataQueries[0]?.id);
+          setSelectedQuery(dataQueries[0]?.id, 'canvas', { reveal: false });
           initialiseResolvedQuery(dataQueries.map((query) => query.id));
         }
 
@@ -1308,4 +1367,12 @@ export function isEmbeddedModuleInstance(mode, moduleMode) {
   // As of now this would be True only when Viewer is mounted by ModuleViewer for an embedded module (module
   // preview uses the same Viewer path but with moduleMode false, so it's unaffected).
   return mode === 'view' && moduleMode;
+}
+
+// The viewer and version-preview loads snake_case the whole payload, which would turn `linkedApps`
+// into `linked_apps` and `currentVersionId` into `current_version_id`. Go-to-app lookups read the
+// camelCase map, so it comes from the response as the server sent it.
+export function normalizeLoadedApp(result, isPreviewForVersion) {
+  const appData = isPreviewForVersion ? convertAllKeysToSnakeCase({ ...result }) : { ...result };
+  return { appData, linkedApps: result?.linkedApps ?? {} };
 }

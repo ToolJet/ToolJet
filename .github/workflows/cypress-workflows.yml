@@ -359,6 +359,15 @@ jobs:
           working-directory: ./cypress-tests
           runTests: false
 
+      # Chrome 158 crashes Cypress 15.18.0 between specs ("* is not a valid URL");
+      # pinned until Cypress is upgraded
+      - name: Set up Chrome 157
+        id: setup-chrome
+        uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4 # v2.2.0
+        with:
+          chrome-version: 157
+          install-dependencies: true
+
       - name: Workflows
         working-directory: ./cypress-tests
         env:
@@ -368,7 +377,7 @@ jobs:
           # every machine has its own fresh ToolJet, so the license spec stays on the
           # first machine and the "Seeding (Update License)" step licenses the rest
           SHARD_GROUPS: /licensing/
-          BROWSER: chrome
+          BROWSER: ${{ steps.setup-chrome.outputs.chrome-path }}
           CONFIG_FILE: cypress-workflows.config.js
           CYPRESS_CONFIG: "baseUrl=http://localhost:3000"
           CYPRESS_mailhog_smtp_host: mailhog

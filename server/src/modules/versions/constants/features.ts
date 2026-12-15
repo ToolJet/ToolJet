@@ -18,6 +18,10 @@ export const FEATURES: FeaturesConfig = {
         REVIEW_AUDIT_KEYS.REREQUESTED,
         REVIEW_AUDIT_KEYS.CLOSED,
         REVIEW_AUDIT_KEYS.REOPENED,
+        REVIEW_AUDIT_KEYS.MERGED_WITHOUT_APPROVAL,
+        REVIEW_AUDIT_KEYS.APPROVALS_RESET,
+        REVIEW_AUDIT_KEYS.REVIEWERS_CHANGED,
+        REVIEW_AUDIT_KEYS.INVALIDATED,
       ],
     },
     // One endpoint records an approval, a request for changes or a dismissal.
@@ -56,7 +60,6 @@ export const FEATURES: FeaturesConfig = {
     },
     // Promoting, and reading what a promote would need (missing tables): a public app must not widen who may do either.
     [FEATURE_KEY.PROMOTE]: {
-      license: LICENSE_FIELD.VALID,
       auditLogsKey: 'APP_PROMOTE',
       shouldNotSkipPublicApp: true,
     },

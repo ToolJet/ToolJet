@@ -13,6 +13,7 @@ export const appsService = {
   getAll,
   getWorkflowConsumers,
   getAllAddableApps,
+  getMenuApps,
   createApp,
   cloneApp,
   exportApp,
@@ -30,8 +31,10 @@ export const appsService = {
   getTables,
   getWorkflows,
   getAppsLimit,
+  getPagesLimit,
   getWorkflowLimit,
   releaseVersion,
+  getLibraryPins,
 };
 
 function getAppAuthenticationConfig(slug) {
@@ -51,6 +54,11 @@ function getWorkflows(id) {
 function getAppsLimit() {
   const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
   return fetch(`${config.apiUrl}/license/apps/limits`, requestOptions).then(handleResponse);
+}
+
+function getPagesLimit() {
+  const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
+  return fetch(`${config.apiUrl}/license/pages/limits`, requestOptions).then(handleResponse);
 }
 
 function validateReleasedApp(slug) {
@@ -96,6 +104,20 @@ function getAllAddableApps() {
   const branchId = getActiveBranchId();
   const branchParam = branchId ? `?branch_id=${branchId}` : '';
   return fetch(`${config.apiUrl}/apps/addable${branchParam}`, requestOptions).then(handleResponse);
+}
+
+// Released apps for the "All apps" nav item. Without a slug: those the signed-in user can open plus
+// the public ones, each with its folder. With the app's slug (its released link): the same for a
+// member of the app's workspace, its public apps for anyone else. A visitor may have no session,
+// so a refusal is returned as an error rather than handled as an expired sign-in.
+function getMenuApps(slug) {
+  const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
+  if (slug) {
+    return fetch(`${config.apiUrl}/apps/menu-apps/${encodeURIComponent(slug)}`, requestOptions).then(
+      handleResponseWithoutValidation
+    );
+  }
+  return fetch(`${config.apiUrl}/apps/menu-apps`, requestOptions).then(handleResponse);
 }
 
 function createApp(body = {}) {
@@ -324,4 +346,11 @@ function releaseVersion(appId, versionToBeReleased, expectedReleasedVersionId) {
   };
 
   return fetch(`${config.apiUrl}/apps/${appId}/release`, requestOptions).then(handleResponse);
+}
+
+function getLibraryPins(appId, versionId) {
+  const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
+  return fetch(`${config.apiUrl}/apps/${appId}/versions/${versionId}/library-pins`, requestOptions).then(
+    handleResponse
+  );
 }

@@ -42,16 +42,23 @@ describe('DataSourcesUtilService.fetchOAuthToken', () => {
   let server: http.Server;
   let baseUrl: string;
   const hits: string[] = [];
+  // Form bodies the token endpoint received, so a test can assert which credentials actually left the server.
+  const postedBodies: URLSearchParams[] = [];
 
   beforeAll(async () => {
     server = http.createServer((req, res) => {
       hits.push(req.url);
-      if (req.url === '/redirect') {
-        res.writeHead(307, { Location: '/stolen' });
-        return res.end();
-      }
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ access_token: 'access', refresh_token: 'refresh' }));
+      let raw = '';
+      req.on('data', (chunk) => (raw += chunk));
+      req.on('end', () => {
+        if (raw) postedBodies.push(new URLSearchParams(raw));
+        if (req.url === '/redirect') {
+          res.writeHead(307, { Location: '/stolen' });
+          return res.end();
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ access_token: 'access', refresh_token: 'refresh' }));
+      });
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -59,8 +66,15 @@ describe('DataSourcesUtilService.fetchOAuthToken', () => {
 
   afterAll(() => new Promise((resolve) => server.close(resolve)));
 
+  afterEach(() => {
+    delete process.env.ARBITRARY_ENV_PROBE;
+    delete process.env.GOOGLE_CLIENT_ID;
+    delete process.env.GOOGLE_CLIENT_SECRET;
+  });
+
   beforeEach(() => {
     hits.length = 0;
+    postedBodies.length = 0;
     process.env.TOOLJET_EDITION = 'ee';
     publish(true, ['127.0.0.1']);
   });
@@ -84,6 +98,53 @@ describe('DataSourcesUtilService.fetchOAuthToken', () => {
     await expect(result).rejects.toThrow(BadRequestException);
     await expect(result).rejects.toThrow(/redirect/i);
     expect(hits).toEqual(['/redirect']);
+  });
+
+  // Managed (tooljet_app) OAuth is completed centrally via the provider's own fixed token endpoint,
+  // never through fetchOAuthToken(), which only ever has a request-supplied access_token_url. So a
+  // managed exchange here is always a leak — of an arbitrary env var (unmanaged kind naming one) or of
+  // ToolJet's managed client secret (a managed kind like gmail/googlecalendar). It must be rejected for
+  // every kind, before any request leaves the server.
+  const fetchManaged = (kind: string, extraOptions: Record<string, string> = {}) =>
+    service().fetchOAuthToken(
+      {
+        oauth_type: 'tooljet_app',
+        access_token_url: `${baseUrl}/token`,
+        grant_type: 'authorization_code',
+        ...extraOptions,
+      } as never,
+      'code',
+      'user',
+      false,
+      { kind } as never
+    );
+
+  it('rejects tooljet_app on an unmanaged kind and never calls the token endpoint', async () => {
+    process.env.ARBITRARY_ENV_PROBE = 'super-secret-db-password';
+
+    // attacker names an arbitrary server env var as the client-id/secret env key
+    const result = fetchManaged('restapi', {
+      undefined_CLIENT_ID: 'ARBITRARY_ENV_PROBE',
+      undefined_CLIENT_SECRET: 'ARBITRARY_ENV_PROBE',
+    });
+
+    await expect(result).rejects.toThrow(BadRequestException);
+    await expect(result).rejects.toThrow(/not supported/i);
+    expect(hits).toEqual([]); // rejected before any request — the secret never left the server
+  });
+
+  it('rejects tooljet_app on a managed kind (gmail) so the managed client secret is never sent to the request URL', async () => {
+    // worktree-managed Google credentials present, as in a real deployment
+    process.env.GOOGLE_CLIENT_ID = 'real-google-client-id';
+    process.env.GOOGLE_CLIENT_SECRET = 'real-google-client-secret';
+
+    // gmail is in the env-prefix map but is NOT a routed managed provider, so it falls to fetchOAuthToken.
+    const result = fetchManaged('gmail');
+
+    await expect(result).rejects.toThrow(BadRequestException);
+    await expect(result).rejects.toThrow(/not supported/i);
+    expect(hits).toEqual([]); // nothing posted — the managed secret never reached the request URL
+    expect(postedBodies).toHaveLength(0);
   });
 });
 
