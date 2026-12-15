@@ -1,9 +1,4 @@
-/**
- * ToolJet Database's Mode dropdown follows the saved activeTab. A query saved without one (by the API or an older
- * client) still runs its operation, so a SQL query with its SQL opens in SQL mode; anything else opens in GUI mode as
- * before. A saved activeTab always wins, opening a query writes nothing, and where SQL mode is disabled the fallback
- * stays GUI so the query keeps the controls that can repair it.
- */
+// ToolJet Database Mode dropdown for queries saved without activeTab; the rule is in frontend/AGENTS.md (Events and queries).
 import React from 'react';
 import { screen, waitFor, within } from '@testing-library/react';
 import { EditorView } from '@codemirror/view';
@@ -103,6 +98,25 @@ test('[TJDB-MODE-004] where SQL mode is disabled, a SQL query saved without acti
 
   expect(await screen.findByText('Table name')).toBeInTheDocument();
   expect(sqlSection()).toBeNull();
+});
+
+test('[TJDB-MODE-010] where SQL mode is disabled, a query saved in SQL mode shows its SQL and can move to GUI mode', async () => {
+  window.public_config = { ...originalPublicConfig, TJDB_SQL_MODE_DISABLE: 'true' };
+  const { optionsChanged } = await openEditor(sqlQuery({ activeTab: 'SQL mode' }));
+  expect(await screen.findByRole('textbox')).toHaveTextContent(SQL);
+
+  await session.user.click(modePicker().getByText('SQL mode'));
+  await session.user.click(await screen.findByText('GUI mode'));
+
+  await waitFor(() =>
+    expect(optionsChanged).toHaveBeenCalledWith({
+      activeTab: 'GUI mode',
+      operation: '',
+      prev_operation_selected: 'sql_execution',
+    })
+  );
+  expect(await screen.findByText('Table name')).toBeInTheDocument();
+  expect(document.querySelector('[data-cy="tooljetdb-mode-dropdown"]')).toBeNull();
 });
 
 test('[TJDB-MODE-005] in a frozen version the SQL box is read-only but can still be focused to copy', async () => {
