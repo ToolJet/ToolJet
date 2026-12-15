@@ -11,6 +11,7 @@ import {
   UseInterceptors,
   ClassSerializerInterceptor,
   HttpCode,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { JwtAuthGuard } from '../session/guards/jwt-auth.guard';
@@ -18,6 +19,7 @@ import { User } from '@modules/app/decorators/user.decorator';
 import { WorkspaceBranchService } from './service';
 import {
   CreateBranchDto,
+  CreateBranchResponseDto,
   WorkspacePushDto,
   WorkspacePullDto,
   WorkspacePullResponseDto,
@@ -32,6 +34,7 @@ import { InitModule } from '@modules/app/decorators/init-module';
 import { MODULES } from '@modules/app/constants/modules';
 import { InitFeature } from '@modules/app/decorators/init-feature.decorator';
 import { FeatureAbilityGuard } from './ability/guard';
+import { IdempotencyInterceptor } from '@modules/idempotency/interceptor';
 
 @InitModule(MODULES.WORKSPACE_BRANCHES)
 @Controller('workspace-branches')
@@ -52,6 +55,14 @@ export class WorkspaceBranchController implements IWorkspaceBranchController {
     return this.workspaceBranchService.checkForUpdates(user.organizationId, branch);
   }
 
+  // Two-segment path, so it never collides with the single-segment GET routes above or below.
+  @InitFeature(FEATURE_KEY.GET_UNCOMMITTED_STATUS)
+  @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
+  @Get(':id/uncommitted-status')
+  async getUncommittedStatus(@User() user, @Param('id', ParseUUIDPipe) branchId: string) {
+    return this.workspaceBranchService.getUncommittedStatus(user.organizationId, branchId);
+  }
+
   @InitFeature(FEATURE_KEY.GET_ENTITY_TAGS)
   @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
   @Get('entity-tags')
@@ -61,9 +72,11 @@ export class WorkspaceBranchController implements IWorkspaceBranchController {
 
   @InitFeature(FEATURE_KEY.CREATE_BRANCH)
   @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
+  @UseInterceptors(IdempotencyInterceptor, ClassSerializerInterceptor)
   @Post()
-  async create(@User() user, @Body() dto: CreateBranchDto) {
-    return this.workspaceBranchService.createBranch(user.organizationId, dto, user);
+  async create(@User() user, @Body() dto: CreateBranchDto): Promise<CreateBranchResponseDto> {
+    const result = await this.workspaceBranchService.createBranch(user.organizationId, dto, user);
+    return plainToInstance(CreateBranchResponseDto, result);
   }
 
   @InitFeature(FEATURE_KEY.SWITCH_BRANCH)

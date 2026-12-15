@@ -109,8 +109,13 @@ export const deleteAppandWorkflowAfterExecution = (workflowName, appName) => {
  * @tjUsage  verifyPreviewOutputText(workflowsText.jsonValuePlaceholder)
  */
 export const verifyPreviewOutputText = (expectedOutput) => {
+  // The code editor saves 100ms after it loses focus, and the preview runs the
+  // saved code. Blur it and wait for the save so Preview runs what was typed.
+  cy.intercept("PATCH", "/api/data-queries/**", (req) => {
+    if (req.body?.options?.code !== undefined) req.alias = "nodeCodeSaved";
+  });
   cy.focused().blur();
-  cy.wait(1500);
+  cy.wait("@nodeCodeSaved").its("response.statusCode").should("eq", 200);
   cy.intercept("POST", "**/previewQueryNode").as("previewNode");
   cy.get(".header-preview-btn:not(.run-workflow-btn)").click();
   cy.wait("@previewNode")

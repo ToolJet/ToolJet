@@ -68,6 +68,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       const validationWarnings = Array.isArray(exception?.response?.warnings) ? exception.response.warnings : [];
       // A machine-readable reason a client can act on, when the exception carries one.
       const reason = typeof exception?.response?.reason === 'string' ? exception.response.reason : undefined;
+      const diagnostics = exception?.response?.diagnostics;
 
       if (exception instanceof HttpException) {
         errorResponse = { status: exception.getStatus(), message };
@@ -92,6 +93,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         // AI parallel-run refusal: app of the running action
         ...(exception?.runningApp && { runningApp: exception.runningApp }),
         ...(reason && { reason }),
+        ...(diagnostics && { diagnostics }),
       });
     } catch (error) {
       this.logger.error('Error while processing uncaught exception', (error as any).stack);
