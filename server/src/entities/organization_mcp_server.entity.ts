@@ -11,7 +11,8 @@ import {
 } from 'typeorm';
 import { Organization } from './organization.entity';
 
-export type McpServerAuthType = 'none' | 'header' | 'oauth';
+/** `header`: one workspace-wide key set by an admin. `user_header`: each builder sets their own key. */
+export type McpServerAuthType = 'none' | 'header' | 'user_header' | 'oauth';
 
 /** Discovered OAuth endpoints for an MCP server, cached after the first sign-in. */
 export interface McpServerOAuthMetadata {
@@ -27,7 +28,7 @@ export interface McpServerOAuthMetadata {
 
 /**
  * An MCP server a workspace admin connected for the AI builder. Secrets (header value, URL query, OAuth
- * client secret) are encrypted; per-user OAuth tokens live in `user_mcp_server_tokens`.
+ * client secret) are encrypted; per-user OAuth tokens and keys live in `user_mcp_server_tokens`.
  */
 @Entity('organization_mcp_servers')
 @Unique('UQ_ORG_MCP_SERVER_NAME', ['organizationId', 'name'])

@@ -37,6 +37,8 @@ export const aiService = {
   listAvailableMcpServers,
   startMcpOAuth,
   disconnectMcpOAuth,
+  setMcpUserKey,
+  removeMcpUserKey,
 };
 
 async function downloadAttachment(id, signal, thumbnail = false) {
@@ -440,6 +442,14 @@ function startMcpOAuth(id) {
 
 function disconnectMcpOAuth(id) {
   return mcpServerRequest(`/${encodeURIComponent(id)}/oauth`, 'DELETE');
+}
+
+function setMcpUserKey(id, value) {
+  return mcpServerRequest(`/${encodeURIComponent(id)}/user-key`, 'PUT', { value });
+}
+
+function removeMcpUserKey(id) {
+  return mcpServerRequest(`/${encodeURIComponent(id)}/user-key`, 'DELETE');
 }
 
 // `conversationId` selects which chat's provider/model is being read or written. Omitted on the

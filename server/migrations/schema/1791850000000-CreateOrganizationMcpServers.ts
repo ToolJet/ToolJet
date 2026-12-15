@@ -22,7 +22,7 @@ export class CreateOrganizationMcpServers1791850000000 implements MigrationInter
       created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
       CONSTRAINT "UQ_ORG_MCP_SERVER_NAME" UNIQUE (organization_id, name),
-      CONSTRAINT organization_mcp_servers_auth_type_check CHECK (auth_type IN ('none', 'header', 'oauth'))
+      CONSTRAINT organization_mcp_servers_auth_type_check CHECK (auth_type IN ('none', 'header', 'user_header', 'oauth'))
     )`);
     await queryRunner.query(`CREATE TABLE user_mcp_server_tokens (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -31,6 +31,7 @@ export class CreateOrganizationMcpServers1791850000000 implements MigrationInter
       encrypted_access_token text,
       encrypted_refresh_token text,
       expires_at timestamp,
+      encrypted_header_value text,
       scope text,
       pending_state_hash char(64),
       encrypted_pending_verifier text,

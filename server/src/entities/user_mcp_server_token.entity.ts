@@ -13,8 +13,9 @@ import { OrganizationMcpServer } from './organization_mcp_server.entity';
 import { User } from './user.entity';
 
 /**
- * One user's OAuth connection to an OAuth MCP server. Tokens and the pending PKCE verifier are
- * encrypted; the pending state is stored only as a SHA-256 hash.
+ * One user's credential for an MCP server: an OAuth connection, or their own key for a `user_header`
+ * server. Tokens, the key and the pending PKCE verifier are encrypted; the pending state is stored only
+ * as a SHA-256 hash.
  */
 @Entity('user_mcp_server_tokens')
 @Unique('UQ_USER_MCP_SERVER_TOKEN', ['serverId', 'userId'])
@@ -44,6 +45,9 @@ export class UserMcpServerToken extends BaseEntity {
 
   @Column({ name: 'expires_at', type: 'timestamp', nullable: true })
   expiresAt: Date | null;
+
+  @Column({ name: 'encrypted_header_value', type: 'text', nullable: true })
+  encryptedHeaderValue: string | null;
 
   @Column({ name: 'scope', type: 'text', nullable: true })
   scope: string | null;
