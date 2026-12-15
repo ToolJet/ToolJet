@@ -398,6 +398,9 @@ export default function AppCRUDActionDialog({ open, defaultAppType, limit }) {
         ...(isCreateLimitReached && { label: 'Not now' }),
         ...(isImportAnywayActionType && { label: 'Cancel import' }),
       }}
+      handleOpenChange={(isOpen) => {
+        if (!isOpen && !isCancelBtnDisabled) handleResetState();
+      }}
       submitActions={
         isCreateLimitReached
           ? // Nothing may be created, so the primary action is Upgrade, and only for those who can lift the limit.

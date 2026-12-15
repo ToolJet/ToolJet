@@ -20,6 +20,9 @@ function DataSourceRemoveFlow({ target, onClose }: DataSourceRemoveFlowProps) {
       title="Remove from folder"
       classes={{ dialogContent: 'tw-max-w-[400px]' }}
       cancelBtnProps={{ 'data-cy': 'cancel-button', disabled: isRemoving, onClick: onClose }}
+      handleOpenChange={(isOpen) => {
+        if (!isOpen && !isRemoving) onClose();
+      }}
       submitActions={[
         {
           label: 'Remove from folder',

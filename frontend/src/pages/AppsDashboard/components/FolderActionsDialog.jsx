@@ -207,6 +207,9 @@ export default function FolderActionsDialog({ open, defaultAppType }) {
         onClick: handleResetState,
         disabled: isCancelBtnDisabled,
       }}
+      handleOpenChange={(isOpen) => {
+        if (!isOpen && !isCancelBtnDisabled) handleResetState();
+      }}
       submitActions={[
         {
           label: submitBtnLabel,

@@ -146,6 +146,9 @@ export default function ExportAppDialog({ open, onClose, appDetails, appType }: 
       open={open}
       title="Select a version to export"
       cancelBtnProps={{ 'data-cy': 'modal-close-button', disabled: isCancelBtnDisabled, onClick: handleCloseDialog }}
+      handleOpenChange={(isOpen) => {
+        if (!isOpen && !isCancelBtnDisabled) handleCloseDialog();
+      }}
       submitActions={[
         {
           label: 'Export all',

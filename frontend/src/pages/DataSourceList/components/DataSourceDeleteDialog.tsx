@@ -64,6 +64,9 @@ function DataSourceDeleteFlow({ target, onClose }: DataSourceDeleteFlowProps) {
         open
         classes={{ dialogContent: 'tw-max-w-[400px]' }}
         cancelBtnProps={{ label: 'Close', 'data-cy': 'cancel-button', onClick: onClose }}
+        handleOpenChange={(isOpen) => {
+          if (!isOpen) onClose();
+        }}
         submitActions={[]}
       >
         <div>
@@ -82,6 +85,9 @@ function DataSourceDeleteFlow({ target, onClose }: DataSourceDeleteFlowProps) {
       open
       classes={{ dialogContent: 'tw-max-w-[400px]' }}
       cancelBtnProps={{ 'data-cy': 'cancel-button', disabled: isDeleting, onClick: onClose }}
+      handleOpenChange={(isOpen) => {
+        if (!isOpen && !isDeleting) onClose();
+      }}
       submitActions={[
         {
           label: isBranchingEnabled ? 'Delete' : 'Delete datasource',
