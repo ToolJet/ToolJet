@@ -123,18 +123,14 @@ describe('UpdateAiKeyDto', () => {
       expect(dto).toEqual(body);
     });
 
-    it('keeps the OpenAI-compatible endpoint fields the service needs to save it', async () => {
-      const dto = await throughPipe(compatiblePayload);
+    it('keeps the saved key and masked header value absent on a model edit', async () => {
+      const edit: UpdateAiKeyDto = { ...compatiblePayload, model: 'local/updated-model' };
+      delete edit.apikey;
 
-      expect(dto).toMatchObject({
-        provider: 'openai_compatible',
-        baseUrl: compatiblePayload.baseUrl,
-        authType: 'bearer',
-        model: compatiblePayload.model,
-        apikey: compatiblePayload.apikey,
-      });
+      const dto = await throughPipe(edit);
+
+      expect(dto).not.toHaveProperty('apikey');
       expect(dto.headers).toEqual(compatiblePayload.headers);
-      // A missing value, not an undefined one, tells the service to reuse the saved header value.
       expect(dto.headers[1]).not.toHaveProperty('value');
     });
 
