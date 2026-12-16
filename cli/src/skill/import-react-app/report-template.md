@@ -16,6 +16,7 @@
 
 ## ✅ Automatic
 - <item> (`file:line`)
+- Images and fonts are copied to `frontend/src/assets/` in the target. Commit them with the project: ToolJet stores only text source, so others can rebuild only from the repository.
 
 ## 🤖 Assisted
 | Call group | Where | Proposed query | Data source |
