@@ -53,7 +53,7 @@ The "Also appears as" column maps only names that genuinely occur in code, docs,
 | **Right Sidebar** | App-Builder panel for component properties and styles | — |
 | **Toolbar** | The top bar of the App-Builder with version management, undo/redo, preview, and release | — |
 | **Module** | A reusable app-level building block shared across apps (EE feature; app type `MODULE`) | "module" also means a NestJS backend module — always qualify |
-| **Module Pin** | A ModuleViewer component pinning a specific module version via `moduleReferenceId` (stable UUID per version row, survives git/zip round-trips); publishing blocks on draft/orphan/unpinned modules | — |
+| **Module Pin** | A ModuleViewer component pinning a specific module version, stored in `properties.moduleVersionId`: `versionName` if set, else `value` (a `module_reference_id` (stable UUID per version row, survives git/zip round-trips), a legacy version id or name, the `__default_branch_draft__` sentinel, or empty). `classifyPin` (`modules/dependents.pin.ts`) reads it as version, draft or unpinned; publishing blocks on draft/orphan/unpinned modules | — |
 | **Pinned item** | An app or folder a user pins to the top of their dashboard list; per user, per branch (`pinned_items`), shown first in every dashboard v2 list mode | Not a Module Pin (a ModuleViewer locked to a module version) |
 | **Template** | A pre-built app sample that users can clone as a starting point; the set and its categories are defined in `server/templates` | — |
 | **Conditional Styling** | Dynamic styles applied to components based on runtime conditions | — |
@@ -119,7 +119,7 @@ The "Also appears as" column maps only names that genuinely occur in code, docs,
 |------|-----------|-----------------|
 | **Data Source** | A configured connector to an external database, API, or service — NEVER abbreviate to "ds" | Datasource (one word, used in some URL paths but not canonical) |
 | **Global Data Source** | A data source configured at workspace level, shared across all apps | — |
-| **Used in** | The dashboard label for the apps, modules and workflows that have a query on a resource. Backed by the resource's dependents (`GET /api/v2/data-sources/:id/dependents`, `GET /api/modules/:id/dependents`) | Dependents |
+| **Used in** | The dashboard label for the apps, modules and workflows that embed or query a resource. Backed by the resource's dependents (`GET /api/v2/data-sources/:id/dependents`, `GET /api/modules/:id/dependents`) | Dependents |
 | **Dependent** | An app, module or workflow that uses a resource, found through its queries (data source) or its ModuleViewer components (module, apps and modules only) on non-stub versions. Distinct from a **consumer**, which calls a workflow (`GET workflows/:id/consumers`) | — |
 | **App-Level Data Source** | A data source scoped to a single app | "local" type (code term, not user-facing) |
 | **Data Source Version** | A branch-aware version row of a data source (`DataSourceVersion`; `is_default`, `branch_id`); its per-Environment options/credentials live in `DataSourceVersionOptions` — there is no single "the options", always resolve with an environment | DSV/DSVO (code shorthand) |

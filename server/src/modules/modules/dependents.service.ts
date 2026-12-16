@@ -192,8 +192,9 @@ export class ModulesDependentsService {
     return rows.map((r) => byPin.get(r.pin));
   }
 
-  // Distinct versions in use with the number of apps on each (an app on two versions counts on both). Pins that name
-  // no known version have no name to show and are left out.
+  // Distinct stored pins in use with the number of apps on each (an app on two pins counts on both). A name, a reference
+  // id and a legacy id of one version merge. A legacy name that matches no version stays, with a null reference id; only
+  // a reference or legacy id that matches nothing has no name to show and is left out.
   private versionOptions(uses: Use[]): ModuleVersionOptionDto[] {
     const options = new Map<string, { option: ModuleVersionOptionDto; apps: Set<string> }>();
     for (const use of uses) {
