@@ -382,11 +382,8 @@ const FormComponent = (props) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [buttonToSubmit, isValid, advanced, JSON.stringify(uiComponents), resetOnSubmit, validateOnSubmit]);
 
-  // Cancels every native submit of this <form>, from whichever button started it,
-  // so nothing inside a Form can reload the page. It is a listener on the <form>
-  // itself, not React's onSubmit: in Chromium and WebKit a submit from a <form>
-  // nested in another <form> does not bubble past the inner form, so React's root
-  // listener never sees it.
+  // A listener on the <form> itself, not React's onSubmit: Chromium and WebKit don't
+  // bubble a nested form's submit past the inner <form>, so React never sees it.
   useEffect(() => {
     const formElement = parentRef.current;
     if (!formElement) return;
@@ -395,14 +392,9 @@ const FormComponent = (props) => {
     return () => formElement.removeEventListener('submit', cancelNativeSubmit);
   }, []);
 
-  // Enter in a single-line field "implicitly submits" its <form> by clicking the
-  // form's first submit button. Native buttons render type="button", so the
-  // hidden button rendered first in this <form> is that default button. It
-  // presses the Form's configured Submit button, exactly as a click on it would
-  // (its onClick, its disabled/loading guard, then the Form's onSubmit), and does
-  // nothing when none is set. Cancelling this click also stops the browser's own
-  // submission, so Enter never reloads the page. Pack fields reach it as well:
-  // InlineLibraryComponent's submitOnEnter clicks the form's first submit button.
+  // Enter in a field clicks the form's first submit button: this hidden one, since every
+  // other button is type="button" (pack fields reach it too, via submitOnEnter). Pass the
+  // press on to the Form's Submit button, or the JSON-schema one.
   const pressConfiguredSubmitButton = (event) => {
     event.preventDefault();
     event.stopPropagation();
