@@ -42,6 +42,21 @@ describe('an OAuth delegation in TOOLJET_SESSION_TOKEN', () => {
     expect(resolveTarget()).to.deep.equal({ url, token: delegation, kind: 'delegation', workspaceId: 'w1' });
   });
 
+  it('is never resolved for another instance than TOOLJET_URL, so it is not sent there', () => {
+    delete process.env.TOOLJET_PAT;
+    delete process.env.TOOLJET_TOKEN;
+    process.env.TOOLJET_URL = url;
+    process.env.TOOLJET_SESSION_TOKEN = delegation;
+    process.env.TOOLJET_WORKSPACE_ID = 'w1';
+    let target: ReturnType<typeof resolveTarget> | undefined;
+    try {
+      target = resolveTarget({ url: 'https://other-instance.test' });
+    } catch {
+      // not signed in there: the right outcome
+    }
+    expect(target?.token).to.not.equal(delegation);
+  });
+
   it('reaches the session API in the delegation header, without the session cookie', async () => {
     nock(url, asDelegation).get('/api/code-mode-source/app-1/branch-draft').reply(200, { ok: true });
     const session = await delegated();

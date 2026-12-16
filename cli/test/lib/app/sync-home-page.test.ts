@@ -15,7 +15,7 @@ const BASE = '/v2/apps/app-1/versions/ver-1';
 
 type Page = { id: string; handle: string; name: string; components?: Record<string, unknown> };
 
-function fakeApp(pages: Page[], homePageId: string): Session & { writes: string[]; homePageId: () => string } {
+function fakeApp(pages: Page[], homePageId: string, events: unknown[] = []): Session & { writes: string[]; homePageId: () => string } {
   const state = { pages: [...pages], homePageId };
   const writes: string[] = [];
   return {
@@ -41,6 +41,7 @@ function fakeApp(pages: Page[], homePageId: string): Session & { writes: string[
             home_page_id: state.homePageId,
           },
           pages: JSON.parse(JSON.stringify(state.pages)),
+          events,
           data_queries: [],
         };
       }
@@ -101,6 +102,18 @@ describe('syncApp and the home page', () => {
     expect(sync.madeHome).to.equal(false);
     expect(sync.otherHome).to.deep.equal({ handle: 'overview', name: 'Overview', empty: false });
     expect(session.writes.some((w) => w.endsWith('homePageId'))).to.equal(false);
+  });
+
+  it('keeps a home page with no components but with on-load events', async () => {
+    const session = fakeApp(
+      [{ id: 'p-default', handle: 'home', name: 'Home', components: {} }],
+      'p-default',
+      [{ id: 'e1', target: 'page', sourceId: 'p-default', event: { eventId: 'onPageLoad' } }]
+    );
+    const sync = await syncApp(session, appJson('index'), library, 'dev:user-1');
+    expect(session.homePageId()).to.equal('p-default');
+    expect(sync.madeHome).to.equal(false);
+    expect(sync.otherHome).to.deep.equal({ handle: 'home', name: 'Home', empty: false });
   });
 
   it('switches the home page only after the code component exists', async () => {
