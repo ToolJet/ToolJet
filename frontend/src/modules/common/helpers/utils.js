@@ -23,4 +23,17 @@ const isWorkflowsFeatureEnabled = () => {
   return edition === 'ee';
 };
 
-export { processErrorMessage, clearPageHistory, fetchEdition, isWorkflowsFeatureEnabled };
+// Modules are an EE/Cloud feature and are for people who can build apps; end users never see them.
+// Plan gating (`featureAccess.modulesEnabled`) is separate: locked users still see Modules, with a plan tag.
+const canAccessModules = (session) => {
+  if (fetchEdition() === 'ce') return false;
+
+  return !!(
+    session?.user_permissions?.app_create ||
+    session?.super_admin ||
+    session?.admin ||
+    session?.role?.name === 'builder'
+  );
+};
+
+export { processErrorMessage, clearPageHistory, fetchEdition, isWorkflowsFeatureEnabled, canAccessModules };

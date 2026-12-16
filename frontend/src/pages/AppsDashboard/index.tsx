@@ -38,8 +38,6 @@ import {
   type TAppType,
 } from './helper';
 import { getWorkflowTab, WORKFLOW_TABS } from './workflowTabs';
-import { useLicenseStore } from '@/_stores/licenseStore';
-import type { ILicenseStore } from '@/_stores/types/licenseStore';
 
 interface IAppsDashboardProps {
   appType: TAppType;
@@ -64,8 +62,6 @@ export default function AppsDashboard({ appType }: IAppsDashboardProps) {
 
   useTemplateLibraryDeepLink(appType);
 
-  const checkModuleAccess = useLicenseStore((state: ILicenseStore) => state.actions.checkModuleAccess);
-
   const searchQuery: string = useSearchStore((state) => state.debouncedSearchQuery);
   const setCurrentPage = useAppsStore((state) => state.setCurrentPage);
   const showAIOnboardingLoadingScreen = useAppsStore((state) => state.showAIOnboardingLoadingScreen);
@@ -79,10 +75,6 @@ export default function AppsDashboard({ appType }: IAppsDashboardProps) {
   }, [searchQuery, appType, setCurrentPage]);
 
   const hasCreatePermission = hasCreatePermissionForAppType(appType);
-
-  useEffect(() => {
-    checkModuleAccess();
-  }, []);
 
   // `isPending` (not `isLoading`) also covers the query waiting on the branch to resolve.
   // Loading keeps the tabs and skeleton up instead of flashing the empty state; an active search shows "No matches" instead.
