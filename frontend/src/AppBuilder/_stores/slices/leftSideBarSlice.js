@@ -5,6 +5,7 @@ const validSidebarItems = [
   'variables',
   'libraries',
   'dependencies',
+  'comments',
   'apphistory',
   'settings',
 ];

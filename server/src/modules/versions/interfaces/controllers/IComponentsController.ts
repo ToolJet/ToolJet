@@ -6,7 +6,10 @@ import {
   UpdateComponentDto,
 } from '@modules/apps/dto/component';
 export interface IComponentsController {
-  createComponent(app: AppEntity, createComponentDto: CreateComponentDto): Promise<void>;
+  createComponent(
+    app: AppEntity,
+    createComponentDto: CreateComponentDto
+  ): Promise<{ coRelationIds: Record<string, string> }>;
 
   updateComponent(app: AppEntity, updateComponentDto: UpdateComponentDto): Promise<void>;
 
