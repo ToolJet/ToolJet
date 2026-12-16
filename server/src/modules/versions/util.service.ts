@@ -10,7 +10,7 @@ import {
 } from '@modules/tooljet-db/services/tooljet-db-promote.service';
 import { VersionRepository } from './repository';
 import { AppVersionUpdateDto } from '@dto/app-version-update.dto';
-import { BadRequestException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { IVersionUtilService } from './interfaces/IUtilService';
 import { dbTransactionWrap } from '@helpers/database.helper';
 import { assertVariableDefinitionMap } from '@helpers/variable-definition-map.helper';
@@ -375,6 +375,13 @@ export class VersionUtilService implements IVersionUtilService {
         // Inherit sync state — the just-published row was synced, so the continuity
         // draft seeded from it should stay marked synced too.
         isSynced: sourceVersion?.isSynced ?? appVersion.isSynced ?? false,
+        // Same content as the saved version, so the same git commit. Without it the draft has no
+        // commit recorded, and opening the app after a pull keeps it at the old content.
+        hasUncommittedChanges: sourceVersion?.hasUncommittedChanges ?? false,
+        syncedCommitSha: sourceVersion?.syncedCommitSha ?? null,
+        syncedCommitMessage: sourceVersion?.syncedCommitMessage ?? null,
+        syncedAt: sourceVersion?.syncedAt ?? null,
+        gitTreeSha: sourceVersion?.gitTreeSha ?? null,
         isStub: false,
         workflowEnabled: (sourceVersion as any)?.workflowEnabled ?? (appVersion as any)?.workflowEnabled ?? false,
         appName: (sourceVersion as any)?.appName ?? (appVersion as any)?.appName ?? null,
@@ -417,9 +424,20 @@ export class VersionUtilService implements IVersionUtilService {
     });
   }
 
-  async createVersion(app: App, user: User, versionCreateDto: VersionCreateDto, manager?: EntityManager) {
-    const { versionName, versionType } = versionCreateDto;
+  // Pre-flight checks for a new version. Shared by the inline create and the background enqueue
+  // path, so a queued create fails in the modal (not later in a notification) for these errors.
+  async validateVersionCreate(app: App, user: User, versionCreateDto: VersionCreateDto): Promise<string | undefined> {
+    const { versionName, versionType, versionFromId } = versionCreateDto;
     const branchId = await this.resolveVersionBranchId(user, versionCreateDto);
+
+    // A foreign/missing source is rejected up front instead of surfacing as a late worker failure.
+    if (versionFromId) {
+      const sourceVersion = await this.versionRepository.findOne({
+        where: { id: versionFromId, appId: app.id },
+        select: ['id'],
+      });
+      if (!sourceVersion) throw new NotFoundException('Source version not found');
+    }
 
     if (!versionName || versionName.trim().length === 0) {
       throw new BadRequestException('Version name cannot be empty.');
@@ -455,6 +473,23 @@ export class VersionUtilService implements IVersionUtilService {
       }
     }
 
+    // Same-name collision would otherwise surface only as a unique violation — late (in the worker)
+    // for background creates. Scoped to (name, appId) only, matching the live DB constraint
+    // name_app_id_app_versions_unique — it's NOT branch-scoped (the entity's @Unique(['name',
+    // 'branchId']) is metadata only, not what's actually enforced), so a branch-scoped lookup here
+    // would miss cross-branch collisions and still fail late in the worker. Copy matches the
+    // frontend's existing 23505 message.
+    const sameName = await this.versionRepository.findOne({
+      where: { appId: app.id, name: versionName },
+      select: ['id'],
+    });
+    if (sameName) throw new BadRequestException('Version name already exists.');
+
+    return branchId;
+  }
+
+  async createVersion(app: App, user: User, versionCreateDto: VersionCreateDto, manager?: EntityManager) {
+    const branchId = await this.validateVersionCreate(app, user, versionCreateDto);
     const buildVersion = (mgr: EntityManager) =>
       this.buildVersionFromParent(app, user, versionCreateDto, branchId, mgr);
     return manager ? buildVersion(manager) : dbTransactionWrap(buildVersion);
@@ -504,12 +539,8 @@ export class VersionUtilService implements IVersionUtilService {
 
       const newDraft = await this.buildVersionFromParent(app, user, versionCreateDto, branchId, manager);
       if (newDraft?.id) {
-        // A patched draft must look NEVER-PULLED so both the next `pull latest` and the
-        // next app open treat it as outdated and re-materialize it from git. Change
-        // detection keys off git_tree_sha now: classifyEntry marks a version outdated when
-        // its git_tree_sha differs from git's tree SHA, and the open path re-hydrates on the
-        // same mismatch. A stale git_tree_sha inherited from the replaced draft (or a build
-        // path) would make both wrongly skip this draft — force it null to guarantee a refresh.
+        // The draft's content is the saved version's, not any git commit's: no git_tree_sha
+        // (a stale one inherited from the replaced draft would claim it matches git).
         const updates: Partial<AppVersion> = { gitTreeSha: null };
         // When replacing an existing draft, keep ITS sync state (a synced app stays synced) rather than
         // inheriting the source version's own flag — a saved version created before the app was synced
@@ -518,6 +549,12 @@ export class VersionUtilService implements IVersionUtilService {
         if (existingDraft) {
           updates.isSynced = existingDraft.isSynced !== false;
           newDraft.is_synced = updates.isSynced;
+        }
+        // On a synced app the restored content is a change git does not have yet. Flag it, so opening
+        // the app keeps it instead of reloading the draft from git, and a pull waits until it is pushed.
+        if (updates.isSynced ?? newDraft.is_synced) {
+          updates.hasUncommittedChanges = true;
+          newDraft.has_uncommitted_changes = true;
         }
         await manager.update(AppVersion, { id: newDraft.id }, updates);
         newDraft.git_tree_sha = null;
@@ -1331,8 +1368,8 @@ export class VersionUtilService implements IVersionUtilService {
       const resourceLabel =
         app.type === APP_TYPES.MODULE ? 'module' : app.type === APP_TYPES.WORKFLOW ? 'workflow' : 'app';
 
-      // A released/current version can never be deleted, regardless of git state.
-      if (app.currentVersionId === versionId || versionToDelete.status === AppVersionStatus.RELEASED) {
+      // The current version can never be deleted, regardless of git state.
+      if (app.currentVersionId === versionId) {
         throw new BadRequestException('You cannot delete a released version');
       }
 

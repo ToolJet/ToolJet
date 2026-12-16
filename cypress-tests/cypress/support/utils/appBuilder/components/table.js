@@ -552,10 +552,11 @@ export const editTableCell = (
  * @tjUsage  addNewRow('table1')
  * @tjDom    add-new-row button → .table-add-new-row panel, fills id/name/email of blank row 0
  */
+// The panel title reads "Add rows" (AddNewRowForm.jsx, since the #18776 form/dialog rework).
 export const addNewRow = (name = "table1") => {
   cy.get(tableSelector.addNewRowButton(name)).click({ force: true });
   cy.get(".table-add-new-row").should("exist");
-  cy.get(tableSelector.addNewRowsHeader).should("have.text", "Add new rows");
+  cy.get(tableSelector.addNewRowsHeader).should("have.text", "Add rows");
   cy.get(tableSelector.addNewRowSaveButton).should("exist");
   cy.get(tableSelector.addNewRowDiscardButton).should("exist");
   // Row 0 is the blank row the panel opens with.
@@ -564,18 +565,25 @@ export const addNewRow = (name = "table1") => {
   addNewRowCellInput("email", 0, "nick@example.com");
 };
 
-// Type into one cell of the add-new-row panel. Cells are `<column>-column-<rowIndex>`
-// (AddNewRow.jsx:215-217). AddNewRow re-renders the SAME column renderers with
-// `isEditable: true` (AddNewRow.jsx:243-246), so its cells are the identical
-// display-div -> contenteditable widgets used by the table body — there is no <input>
-// to type into. Confirmed by runtime probe: `inputs=0 editable=0 longText=1`.
+// Type into one field of the add-new-row form. Each field is a group
+// `<column>-column-<rowIndex>` (AddNewRow.jsx dataCyOf) wrapping a native control
+// (AddNewRowFields.jsx) — text/number <input> or a <textarea> — not the table body's
+// contenteditable cells.
 /**
  * @tjBlock  canvas
  * @tjUsage  addNewRowCellInput('name', 0, 'Nick')
- * @tjDom    add-new-row panel cell <column>-column-<rowIndex> via typeIntoEditableCell
+ * @tjDom    add-new-row form field <column>-column-<rowIndex> → its input/textarea
  */
 export const addNewRowCellInput = (column = "id", rowIndex = 0, value) => {
-  typeIntoEditableCell(`[data-cy="${column}-column-${rowIndex}"]`, value);
+  cy.get(`[data-cy="${column}-column-${rowIndex}"]`)
+    .find("input, textarea")
+    .first()
+    .clear()
+    .type(value);
+  cy.get(`[data-cy="${column}-column-${rowIndex}"]`)
+    .find("input, textarea")
+    .first()
+    .should("have.value", value);
 };
 
 // ---------------------------------------------------------------------------

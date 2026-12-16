@@ -47,7 +47,9 @@ describe("Git Sync — Branches", () => {
     visitGitSyncPage(ctx, { branch: ctx.baseBranch });
     fillCreateBranchViaUI(name);
     cy.get(GS.createBranchButton).should("be.enabled").click();
-    cy.contains(gitSyncText.branchCreating).should("be.visible");
+    // The branch is created on a background job; the modal switches to it once ready.
+    cy.contains(gitSyncText.branchCreated, { timeout: 120000 }).should("be.visible");
+    cy.get(GS.wsCurrentBranch).should("contain.text", name);
 
     waitForRemoteBranchViaAPI(name);
     pollUntil(() => getBranchViaAPI(name), (b) => !!b, { label: `${name} listed` }).then(
