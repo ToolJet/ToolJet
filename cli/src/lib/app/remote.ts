@@ -16,6 +16,8 @@ export interface RemoteApp {
   homePageId?: string;
   globalSettings: Record<string, any>;
   pages: any[];
+  /** The version's event handlers (page, component and query events), as the server sends them. */
+  events: any[];
   queries: any[];
 }
 
@@ -55,6 +57,7 @@ export async function readApp(session: Session, appId: string, versionId?: strin
     homePageId: app.homePageId ?? version.home_page_id ?? version.homePageId,
     globalSettings: version.global_settings ?? version.globalSettings ?? {},
     pages: app.pages ?? [],
+    events: app.events ?? [],
     queries: app.data_queries ?? [],
   };
 }
@@ -257,7 +260,9 @@ export async function syncApp(
   let otherHome: SyncResult['otherHome'];
   if (remote.homePageId && remote.homePageId !== codePageId) {
     const home = remote.pages.find((p) => p.id === remote.homePageId);
-    const empty = !home || Object.keys(home.components ?? {}).length === 0;
+    // A page with no components can still hold startup logic (on-load events), so it is only empty without those too.
+    const hasEvents = (remote.events ?? []).some((e) => (e.sourceId ?? e.source_id) === remote.homePageId);
+    const empty = !home || (Object.keys(home.components ?? {}).length === 0 && !hasEvents);
     if (firstLink && empty) {
       await session.api(base, { method: 'PUT', body: { homePageId: codePageId } });
       madeHome = true;
@@ -285,7 +290,7 @@ export function homePageLine(sync: Pick<SyncResult, 'madeHome' | 'otherHome'>, c
   if (sync.otherHome) {
     return (
       `The app opens on the page "${sync.otherHome.handle}", not on the code page "${codeHandle}": ` +
-      `${sync.otherHome.empty ? 'the code was already linked, so' : 'that page has components, so'} it was kept as the home page. To open on the code, mark "${codeHandle}" as the home page in ToolJet's page settings.`
+      `${sync.otherHome.empty ? 'the code was already linked, so' : 'that page has content (components or events), so'} it was kept as the home page. To open on the code, mark "${codeHandle}" as the home page in ToolJet's page settings.`
     );
   }
   return undefined;

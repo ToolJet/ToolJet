@@ -52,11 +52,22 @@ export interface Session extends Target {
   api: (path: string, init?: { method?: string; body?: unknown }) => Promise<any>;
 }
 
+const sameOrigin = (a: string, b: string): boolean => {
+  try {
+    return new URL(a).origin === new URL(b).origin;
+  } catch {
+    return false;
+  }
+};
+
 export const resolveTarget = (flags: { url?: string; token?: string } = {}): Target => {
   const url = flags.url ?? process.env.TOOLJET_URL;
   // An in-product build's MCP server runs as the signed-in user with a session, not a personal access token.
+  // The session belongs to the instance TOOLJET_URL names, so it is never sent to another --url.
   const sessionToken = process.env.TOOLJET_SESSION_TOKEN;
-  if (!flags.token && !process.env.TOOLJET_PAT && sessionToken && url) {
+  const sessionUrl = process.env.TOOLJET_URL;
+  const sessionFits = !!sessionUrl && (!flags.url || sameOrigin(flags.url, sessionUrl));
+  if (!flags.token && !process.env.TOOLJET_PAT && sessionToken && sessionFits && url) {
     const workspaceId = process.env.TOOLJET_WORKSPACE_ID;
     if (!workspaceId) throw new Error('TOOLJET_SESSION_TOKEN needs TOOLJET_WORKSPACE_ID beside it.');
     const urlError = validateOriginUrl(url);
