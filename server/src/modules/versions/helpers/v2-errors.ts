@@ -3,26 +3,31 @@ import {
   ConflictException,
   ForbiddenException,
   HttpException,
+  HttpStatus,
   NotAcceptableException,
-  UnprocessableEntityException,
 } from '@nestjs/common';
 
-// The dashboard answers 400/403/406 for version lifecycle rules; the v2 contract names them 403, 409 or 422.
-const REMAPS: [RegExp, (message: string) => HttpException][] = [
-  [/You do not have permissions to perform this action/i, (m) => new ForbiddenException(m)],
-  [/Only one draft version is allowed/i, (m) => new ConflictException(m)],
-  [/cannot delete a released version/i, (m) => new ConflictException(m)],
-  [
-    /Cannot delete only version|head of the .* branch|last draft version|version on a feature branch/i,
-    (m) => new ConflictException(m),
-  ],
-  [/Cannot delete this version\.\s*Used by/i, (m) => new ConflictException(m)],
-  [/slug conflicts/i, (m) => new ConflictException(m)],
-  [/cannot promote a draft version/i, (m) => new UnprocessableEntityException(m)],
-  [/only release when the version is promoted/i, (m) => new UnprocessableEntityException(m)],
-  [/^(Save|Promote|Release) blocked/i, (m) => new UnprocessableEntityException(m)],
-  [/Cannot save version/i, (m) => new UnprocessableEntityException(m)],
-  [/Promotion target/i, (m) => new UnprocessableEntityException(m)],
+// v2 errors carry the spec's machine-readable `code` beside the message; the exception filter passes it through on v2 routes.
+export const v2VersionError = (status: HttpStatus, message: string, code?: string): HttpException =>
+  new HttpException(code ? { message, code } : { message }, status);
+
+// The dashboard answers 400/403/406 for version lifecycle rules; the v2 contract names them 400, 403, 409 or 422.
+const REMAPS: [RegExp, HttpStatus, string?][] = [
+  [/You do not have permissions to perform this action/i, HttpStatus.FORBIDDEN, 'MULTI_ENVIRONMENT_NOT_ENABLED'],
+  [/Only one draft version is allowed/i, HttpStatus.CONFLICT, 'DRAFT_ALREADY_EXISTS'],
+  [/cannot delete a released version/i, HttpStatus.CONFLICT, 'VERSION_RELEASED'],
+  [/Cannot delete only version|head of the .* branch/i, HttpStatus.CONFLICT, 'LAST_VERSION'],
+  [/last draft version|version on a feature branch/i, HttpStatus.CONFLICT],
+  [/Cannot delete this version\.\s*Used by/i, HttpStatus.CONFLICT, 'MODULE_VERSION_IN_USE'],
+  [/slug conflicts/i, HttpStatus.CONFLICT, 'SLUG_CONFLICT'],
+  [/cannot promote a draft version/i, HttpStatus.UNPROCESSABLE_ENTITY, 'CANNOT_PROMOTE_DRAFT'],
+  [/only release when the version is promoted/i, HttpStatus.UNPROCESSABLE_ENTITY],
+  [/^Save blocked - (Module "|\d+ modules)/i, HttpStatus.UNPROCESSABLE_ENTITY, 'DRAFT_MODULE_DEPENDENCY'],
+  [/^Release blocked - (Module "|\d+ modules)/i, HttpStatus.UNPROCESSABLE_ENTITY, 'MODULE_NOT_RELEASED'],
+  [/^(Save|Promote|Release) blocked/i, HttpStatus.UNPROCESSABLE_ENTITY],
+  [/Cannot save version/i, HttpStatus.UNPROCESSABLE_ENTITY],
+  [/Promotion target/i, HttpStatus.UNPROCESSABLE_ENTITY, 'INVALID_PROMOTION_TARGET'],
+  [/Cannot edit name or description of a saved version/i, HttpStatus.BAD_REQUEST, 'VERSION_IMMUTABLE'],
 ];
 
 // Dashboard errors carry either a string or `{ message: { error } }`.
@@ -43,7 +48,7 @@ export const asV2VersionError = async <T>(work: () => Promise<T>): Promise<T> =>
     if (error instanceof BadRequestException || error instanceof ForbiddenException) {
       const message = messageOf(error);
       const remap = REMAPS.find(([pattern]) => pattern.test(message));
-      if (remap) throw remap[1](message);
+      if (remap) throw v2VersionError(remap[1], message, remap[2]);
     }
     throw error;
   }

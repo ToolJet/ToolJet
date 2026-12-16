@@ -55,6 +55,8 @@ Adding an event action: follow `.github/instructions/event-action-remapping.inst
   and ts-jest.
 - `check()` returns blocking issues in `result.errors` even in report mode; the mode only
   controls throwing.
+- `ValidationWarningsInterceptor` leaves External API v2 (`/api/v2/ext/`) responses alone (no
+  `validationWarnings` key, no header): their bodies are strict response DTOs.
 - Data source reachability in `VersionIndex.load` = version-local OR referenced by an
   existing query OR workspace-global (statics, defaults and samples are all stored
   `scope='global'`, `app_version_id=NULL`). Dropping the global clause rejects the first

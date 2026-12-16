@@ -1,7 +1,7 @@
 import { updateSecurityEntity } from '@modules/mcp-oauth/revocation';
 import { Injectable } from '@nestjs/common';
 import { User } from '../../entities/user.entity';
-import { EntityManager } from 'typeorm';
+import { EntityManager, QueryFailedError } from 'typeorm';
 import { OrganizationUser } from 'src/entities/organization_user.entity';
 import {
   BadRequestException,
@@ -74,8 +74,12 @@ const asV2Conflict = async <T>(work: () => Promise<T>): Promise<T> => {
 
 const logger = new Logger('WorkspaceUsersV2');
 
-// The dashboard answers 400 for both; the v2 contract separates them.
-const asV2CreateError = async <T>(work: () => Promise<T>): Promise<T> => {
+const ALREADY_A_MEMBER_MESSAGE = 'User is already a member of this workspace';
+const UNIQUE_VIOLATION = '23505';
+
+// The dashboard answers 400 for both; the v2 contract separates them. A concurrent create of the
+// same user passes the dashboard's check and fails on the unique index instead.
+export const asV2CreateError = async <T>(work: () => Promise<T>): Promise<T> => {
   try {
     return await work();
   } catch (error) {
@@ -83,8 +87,14 @@ const asV2CreateError = async <T>(work: () => Promise<T>): Promise<T> => {
       const message = (error.getResponse() as { message?: unknown }).message;
       if (message === USER_ARCHIVED_IN_INSTANCE_MESSAGE) throw new UnprocessableEntityException(message);
       if ((message as { error?: unknown })?.error === ERROR_HANDLER.DUPLICATE_EMAIL_PRESENT) {
-        throw new ConflictException('User is already a member of this workspace');
+        throw new ConflictException(ALREADY_A_MEMBER_MESSAGE);
       }
+    }
+    if (
+      error instanceof QueryFailedError &&
+      (error as QueryFailedError & { code?: string }).code === UNIQUE_VIOLATION
+    ) {
+      throw new ConflictException(ALREADY_A_MEMBER_MESSAGE);
     }
     throw error;
   }
@@ -103,6 +113,8 @@ const BULK_ERROR_CODES: Record<number, string> = {
   422: 'UNPROCESSABLE_ENTITY',
   451: 'LICENSE_LIMIT_REACHED',
 };
+const BULK_CREATE_ERROR_CODES: Record<number, string> = { ...BULK_ERROR_CODES, 409: 'DUPLICATE_EMAIL' };
+const BULK_UPDATE_ERROR_CODES: Record<number, string> = { ...BULK_ERROR_CODES, 404: 'NOT_IN_WORKSPACE' };
 
 const httpErrorMessage = (error: HttpException): string => {
   const response = error.getResponse();
@@ -115,8 +127,12 @@ const httpErrorMessage = (error: HttpException): string => {
 };
 
 // Only domain errors reach the caller; anything else is logged and replaced, so driver text never leaks.
-const bulkEntryError = (error: unknown, fallback: string): { code: string; message: string } => {
-  const code = error instanceof HttpException ? BULK_ERROR_CODES[error.getStatus()] : undefined;
+const bulkEntryError = (
+  error: unknown,
+  fallback: string,
+  codes: Record<number, string>
+): { code: string; message: string } => {
+  const code = error instanceof HttpException ? codes[error.getStatus()] : undefined;
   if (code) return { code, message: httpErrorMessage(error as HttpException) };
   logger.error(`Bulk workspace user entry failed: ${(error as Error)?.message}`, (error as Error)?.stack);
   return { code: 'ERROR', message: fallback };
@@ -475,7 +491,7 @@ export class OrganizationUsersService implements IOrganizationUsersService {
     return rows.map(toCreateEntry);
   }
 
-  // Not atomic: each entry commits on its own. A licence limit stops the batch.
+  // Not atomic: each entry commits on its own. A licence limit stops the batch; the rest are reported, not tried.
   async bulkCreateWorkspaceUsersV2(
     workspace: Organization,
     entries: unknown,
@@ -492,9 +508,14 @@ export class OrganizationUsersService implements IOrganizationUsersService {
 
     const created: WorkspaceUserV2ResponseDto[] = [];
     const errors: BulkCreateErrorV2ResponseDto[] = [];
+    let licenceLimit: { code: string; message: string } | null = null;
     for (const [index, entry] of entries.entries()) {
       const dto = plainToInstance(CreateWorkspaceUserV2Dto, typeof entry === 'object' && entry !== null ? entry : {});
       const email = typeof dto.email === 'string' ? dto.email : null;
+      if (licenceLimit) {
+        errors.push(plainToInstance(BulkCreateErrorV2ResponseDto, { index, email, ...licenceLimit }));
+        continue;
+      }
       const invalid = validationMessages(await validate(dto, { whitelist: true }));
       if (invalid.length) {
         errors.push(
@@ -510,14 +531,9 @@ export class OrganizationUsersService implements IOrganizationUsersService {
       try {
         created.push(await this.createWorkspaceUserV2(workspace, dto, requestUser));
       } catch (error) {
-        if (isLicenceLimit(error)) throw error;
-        errors.push(
-          plainToInstance(BulkCreateErrorV2ResponseDto, {
-            index,
-            email,
-            ...bulkEntryError(error, 'Failed to create user'),
-          })
-        );
+        const entryError = bulkEntryError(error, 'Failed to create user', BULK_CREATE_ERROR_CODES);
+        if (isLicenceLimit(error)) licenceLimit = entryError;
+        errors.push(plainToInstance(BulkCreateErrorV2ResponseDto, { index, email, ...entryError }));
       }
     }
     return plainToInstance(BulkCreateWorkspaceUsersV2ResponseDto, { created, errors });
@@ -562,6 +578,22 @@ export class OrganizationUsersService implements IOrganizationUsersService {
     const updated: WorkspaceUserV2ResponseDto[] = [];
     const errors: BulkUpdateErrorV2ResponseDto[] = [];
     for (const [index, { id, ...changes }] of dto.users.entries()) {
+      const invalidEntry = !id
+        ? 'Provide id'
+        : changes.role === undefined && changes.userDetails === undefined
+          ? 'Provide role or userDetails'
+          : null;
+      if (invalidEntry) {
+        errors.push(
+          plainToInstance(BulkUpdateErrorV2ResponseDto, {
+            index,
+            id: id ?? null,
+            code: 'INVALID_ENTRY',
+            message: invalidEntry,
+          })
+        );
+        continue;
+      }
       try {
         const organizationUser = await this.findWorkspaceMemberV2(id, workspace.id);
         updated.push(await this.updateWorkspaceUserV2(workspace, organizationUser, changes, requestUser));
@@ -570,7 +602,7 @@ export class OrganizationUsersService implements IOrganizationUsersService {
           plainToInstance(BulkUpdateErrorV2ResponseDto, {
             index,
             id,
-            ...bulkEntryError(error, 'Failed to update user'),
+            ...bulkEntryError(error, 'Failed to update user', BULK_UPDATE_ERROR_CODES),
           })
         );
       }

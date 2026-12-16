@@ -53,16 +53,19 @@ EE bulk upload: `server/ee/organization-users/AGENTS.md`.
   `USER_ARCHIVE`, `USER_UNARCHIVE`, `VIEW_ALL_USERS` (list, get, groups). Admins and super admins only.
 - **Create is direct-active.** `password` is required; `inviteNewUser` runs with `{ password, activate: true }`:
   the user and membership are active, no invitation token, no welcome email. An email that already belongs to
-  an active user reuses that account and ignores `password`. Already a member → 409; archived instance user →
-  422 (unarchive through Users v2 first). Both are dashboard 400s remapped in `asV2CreateError`.
+  an active user reuses that account and ignores `password`. Already a member → 409 (also a concurrent duplicate's
+  unique violation, 23505); archived instance user → 422 (unarchive through Users v2 first). All remapped in `asV2CreateError`.
 - **Bulk create** (`POST /users/bulk`): JSON `{ users: [...] }` or a multipart CSV in `file`
   (`name,email,password,role,userDetails.<key>`). Each entry is validated and created in its own transaction,
-  so the batch is not atomic; 207 `{ created, errors }`. A licence limit (451) stops the batch and answers 451;
-  entries created before it stay. Non-HTTP errors are logged and reported as a generic message.
+  so the batch is not atomic; 207 `{ created, errors }`. A licence limit (451) stops the batch: that entry and
+  every later one are reported `LICENSE_LIMIT_REACHED`, entries created before it stay (and are audited).
+  Entry codes: `VALIDATION_ERROR`, `DUPLICATE_EMAIL`, `UNPROCESSABLE_ENTITY`, `LICENSE_LIMIT_REACHED`; non-HTTP errors are logged, `ERROR`.
 - **PATCH** takes `role` and/or `userDetails` (400 when neither). An unchanged role is not re-applied (it would
   re-run `editDefaultGroupUserRole`'s side effects). `userDetails` replaces the whole metadata object. Custom
   groups are untouched: `handleGroupsAndRoleChanges` only replaces them when `addGroups` is given (the dashboard
-  drawer always sends it). Bulk PATCH: 207 `{ updated, errors }`, one transaction per entry, `id` = user id or email.
+  drawer always sends it). Bulk PATCH: 207 `{ updated, errors }`, one transaction per entry, `id` = user id or email;
+  entry codes `INVALID_ENTRY` (no `id`, or neither field), `NOT_IN_WORKSPACE`, `LICENSE_LIMIT_REACHED`. A malformed
+  field (bad `role`) is still a 400 for the request. The spec's codes are all produced.
 - **Archive** keeps the dashboard's last-active-admin rule (400). 409 when already archived.
 - **Unarchive** sets the membership `active` with no invitation or email (`unarchive(..., { activate: true })`;
   the dashboard sets `invited` and emails). 409 when the membership isn't archived. Archive and unarchive return

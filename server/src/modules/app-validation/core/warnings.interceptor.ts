@@ -2,7 +2,12 @@ import { CallHandler, ExecutionContext, Injectable, NestInterceptor } from '@nes
 import { isPlainObject } from 'lodash';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
-import { VALIDATION_WARNINGS_BODY_KEY, VALIDATION_WARNINGS_HEADER, VALIDATION_WARNINGS_LOCALS_KEY } from './constants';
+import {
+  EXT_API_V2_ROUTE_PATTERN,
+  VALIDATION_WARNINGS_BODY_KEY,
+  VALIDATION_WARNINGS_HEADER,
+  VALIDATION_WARNINGS_LOCALS_KEY,
+} from './constants';
 
 // Adds recorded validation warnings to a successful response. Responses without warnings are untouched;
 // arrays and class instances only get the header.
@@ -10,6 +15,8 @@ import { VALIDATION_WARNINGS_BODY_KEY, VALIDATION_WARNINGS_HEADER, VALIDATION_WA
 export class ValidationWarningsInterceptor implements NestInterceptor {
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     if (context.getType() !== 'http') return next.handle();
+    const req = context.switchToHttp().getRequest();
+    if (EXT_API_V2_ROUTE_PATTERN.test(req?.originalUrl ?? req?.url ?? '')) return next.handle();
     const res = context.switchToHttp().getResponse();
 
     return next.handle().pipe(

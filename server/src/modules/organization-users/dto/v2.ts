@@ -98,10 +98,10 @@ export class UpdateWorkspaceUserV2Dto {
 }
 
 export class BulkUpdateWorkspaceUserEntryV2Dto extends UpdateWorkspaceUserV2Dto {
-  // A user id or email, as in the path of PATCH /users/:userIdentifier.
+  // A user id or email, as in the path of PATCH /users/:userIdentifier. A missing one fails only its entry.
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
-  id: string;
+  id?: string;
 }
 
 export class BulkUpdateWorkspaceUsersV2Dto {
@@ -196,7 +196,7 @@ export class BulkUpdateErrorV2ResponseDto {
   index: number;
 
   @Expose()
-  id: string;
+  id: string | null;
 
   @Expose()
   code: string;

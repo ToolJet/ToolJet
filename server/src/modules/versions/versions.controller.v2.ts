@@ -35,10 +35,10 @@ export class VersionsControllerV2 {
   deleteVersion(request: Request): Promise<void> {
     throw new Error('Method not implemented.');
   }
-  saveVersion(request: Request): Promise<void> {
+  saveVersion(request: Request): Promise<VersionV2ResponseDto> {
     throw new Error('Method not implemented.');
   }
-  promoteVersion(dto: PromoteVersionV2Dto, request: Request): Promise<void> {
+  promoteVersion(dto: PromoteVersionV2Dto, request: Request): Promise<VersionV2ResponseDto> {
     throw new Error('Method not implemented.');
   }
 }

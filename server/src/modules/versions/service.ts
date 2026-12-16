@@ -2,6 +2,7 @@ import { App } from '@entities/app.entity';
 import {
   BadRequestException,
   ConflictException,
+  HttpStatus,
   Injectable,
   NotAcceptableException,
   NotFoundException,
@@ -56,7 +57,7 @@ import {
   toListVersionsV2Response,
   toVersionV2Response,
 } from './dto/v2';
-import { asV2VersionError } from './helpers/v2-errors';
+import { asV2VersionError, v2VersionError } from './helpers/v2-errors';
 
 export interface PromoteVersionOptions {
   // An environment above the current one; the dashboard always promotes to the next one.
@@ -696,15 +697,21 @@ export class VersionService implements IVersionService {
     return this.reloadVersionV2(app, createdId);
   }
 
-  async saveVersionV2(workspace: Organization, app: App, version: AppVersion, requestUser?: User): Promise<void> {
+  async saveVersionV2(
+    workspace: Organization,
+    app: App,
+    version: AppVersion,
+    requestUser?: User
+  ): Promise<VersionV2ResponseDto> {
     if (version.status !== AppVersionStatus.DRAFT || app.currentVersionId === version.id) {
-      throw new ConflictException('Only a draft version can be saved');
+      throw v2VersionError(HttpStatus.CONFLICT, 'Only a draft version can be saved', 'VERSION_ALREADY_SAVED');
     }
     const dto = Object.assign(new AppVersionUpdateDto(), { status: AppVersionStatus.PUBLISHED });
     await dbTransactionWrap(async (manager: EntityManager) => {
       const actor = await actingUser(requestUser, workspace.id, this.groupPermissionsRepository, manager);
       await asV2VersionError(() => this.update(withVersion(app, version), actor, dto, manager));
     });
+    return this.reloadVersionV2(app, version.id);
   }
 
   async updateVersionV2(
@@ -715,7 +722,7 @@ export class VersionService implements IVersionService {
     requestUser?: User
   ): Promise<VersionV2ResponseDto> {
     if (dto.name === undefined && dto.description === undefined) {
-      throw new BadRequestException('Provide name or description');
+      throw v2VersionError(HttpStatus.BAD_REQUEST, 'Provide name or description', 'NOTHING_TO_UPDATE');
     }
     const name = dto.name !== undefined && dto.name !== version.name ? dto.name : undefined;
     const description =
@@ -744,7 +751,7 @@ export class VersionService implements IVersionService {
     version: AppVersion,
     dto: PromoteVersionV2Dto,
     requestUser?: User
-  ): Promise<void> {
+  ): Promise<VersionV2ResponseDto> {
     await dbTransactionWrap(async (manager: EntityManager) => {
       const actor = await actingUser(requestUser, workspace.id, this.groupPermissionsRepository, manager);
       // A draft gets the dashboard's own "save first" error instead.
@@ -760,6 +767,7 @@ export class VersionService implements IVersionService {
         )
       );
     });
+    return this.reloadVersionV2(app, version.id);
   }
 
   private async assertBelowHighestEnvironmentV2(
@@ -775,7 +783,13 @@ export class VersionService implements IVersionService {
           where: { organizationId: workspaceId, priority: MoreThan(current.priority) },
         })
       : 0;
-    if (!higher) throw new UnprocessableEntityException('The version is already in the highest environment');
+    if (!higher) {
+      throw v2VersionError(
+        HttpStatus.UNPROCESSABLE_ENTITY,
+        'The version is already in the highest environment',
+        'ALREADY_AT_HIGHEST_ENVIRONMENT'
+      );
+    }
   }
 
   // Checked before the write: a unique-constraint violation would abort the surrounding transaction.

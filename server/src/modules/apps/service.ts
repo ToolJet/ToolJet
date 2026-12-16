@@ -92,7 +92,8 @@ import {
 } from './dto/v2';
 import { PERMISSION_RESOURCE_BY_APP_TYPE, viewableAppIdsV2 } from './ability/v2-visibility';
 import { asV2AppConflict } from './helpers/v2-conflict';
-import { asV2VersionError } from '@modules/versions/helpers/v2-errors';
+import { asV2VersionError, v2VersionError } from '@modules/versions/helpers/v2-errors';
+import { VersionV2ResponseDto, toVersionV2Response } from '@modules/versions/dto/v2';
 import { canMutateFolderApp } from '@modules/folder-apps/ability/folder-app-permission';
 import { FEATURE_KEY as FOLDER_APP_FEATURE } from '@modules/folder-apps/constants';
 
@@ -1178,15 +1179,25 @@ export class AppsService implements IAppsService {
     }, outerManager);
   }
 
-  async releaseVersionV2(workspace: Organization, app: App, version: AppVersion, requestUser?: User): Promise<void> {
+  async releaseVersionV2(
+    workspace: Organization,
+    app: App,
+    version: AppVersion,
+    requestUser?: User
+  ): Promise<VersionV2ResponseDto> {
     if (app.currentVersionId === version.id) throw new ConflictException('The version is already released');
     if (version.status === AppVersionStatus.DRAFT) {
-      throw new UnprocessableEntityException('You cannot release a draft version. Save the version first.');
+      throw v2VersionError(
+        HttpStatus.UNPROCESSABLE_ENTITY,
+        'You cannot release a draft version. Save the version first.',
+        'CANNOT_RELEASE_DRAFT'
+      );
     }
     await dbTransactionWrap(async (manager: EntityManager) => {
       const actor = await actingUser(requestUser, workspace.id, this.groupPermissionsRepository, manager);
       await asV2VersionError(() => this.release(app, actor, { versionToBeReleased: version.id }, manager));
     });
+    return toVersionV2Response(await this.versionRepository.findByIdentifier(version.id, app.id), version.id);
   }
 
   /**
