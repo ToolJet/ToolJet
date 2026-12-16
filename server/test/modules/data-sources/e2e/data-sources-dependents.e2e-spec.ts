@@ -256,6 +256,83 @@ describe('DataSourcesDashboardController', () => {
       );
     });
 
+    it('should never list an app of another workspace that holds a query on this data source', async () => {
+      const { admin, organizationId, dataSource } = await setup('dependents-crosslink');
+      await seedUse(dataSource, admin.user, { name: 'Shared name' });
+      const other = await createAdmin(nestApp, uniqueEmail('dependents-crosslink-other'));
+      // an import or pull could leave a query pointing at another workspace's data source
+      await seedUse(dataSource, other.user, { name: 'Shared name' });
+
+      const res = await dependents(admin.cookie, organizationId, dataSource.id);
+
+      expect(res.body).toMatchObject({ summary: { total: 1 }, items: [{ owner: { id: admin.user.id } }] });
+      expect(res.body.items).toHaveLength(1);
+    });
+
+    it('should order dependents with the same name by id', async () => {
+      const { admin, organizationId, dataSource, defaultBranch } = await setup('dependents-tiebreak');
+      // a name is unique per branch, so equal names only meet across branches (scope=all)
+      const branchIds = [defaultBranch.id];
+      for (let i = 0; i < 5; i++) {
+        const branch = await saveEntity(WorkspaceBranch, {
+          organizationId,
+          name: `feature-twin-${i}`,
+          isDefault: false,
+        } as WorkspaceBranch);
+        branchIds.push(branch.id);
+      }
+      const ids: string[] = [];
+      for (const [i, branchId] of branchIds.entries()) {
+        const { app, version } = await seedUse(dataSource, admin.user, { name: `Twin ${i}`, branchId });
+        await updateEntity(AppVersion, version.id, { appName: 'Twin' });
+        ids.push(app.id);
+      }
+
+      const res = await dependents(admin.cookie, organizationId, dataSource.id, { scope: 'all' });
+
+      expect(res.body.items.map((i: { id: string }) => i.id)).toEqual([...ids].sort());
+    });
+
+    describe('search text', () => {
+      const names = ['a%b', 'a_b', 'axb', "o'brien"];
+      async function seedNamed() {
+        const ctx = await setup('dependents-search-chars');
+        for (const name of names) await seedUse(ctx.dataSource, ctx.admin.user, { name });
+        return ctx;
+      }
+      const found = (res: request.Response) => res.body.items.map((i: { name: string }) => i.name);
+
+      it('should match a percent sign literally', async () => {
+        const { admin, organizationId, dataSource } = await seedNamed();
+        const res = await dependents(admin.cookie, organizationId, dataSource.id, { search: '%' });
+        expect(found(res)).toEqual(['a%b']);
+      });
+
+      it('should match an underscore literally', async () => {
+        const { admin, organizationId, dataSource } = await seedNamed();
+        const res = await dependents(admin.cookie, organizationId, dataSource.id, { search: 'a_b' });
+        expect(found(res)).toEqual(['a_b']);
+      });
+
+      it('should match a single quote without failing', async () => {
+        const { admin, organizationId, dataSource } = await seedNamed();
+        const res = await dependents(admin.cookie, organizationId, dataSource.id, { search: "'" });
+        expect(res.statusCode).toBe(200);
+        expect(found(res)).toEqual(["o'brien"]);
+      });
+    });
+
+    it("should return the version's name when it differs from the app's own name", async () => {
+      const { admin, organizationId, dataSource } = await setup('dependents-name');
+      const { app, version } = await seedUse(dataSource, admin.user, { name: 'Stored on the app' });
+      await updateEntity(AppVersion, version.id, { appName: 'Renamed in the version' });
+
+      const res = await dependents(admin.cookie, organizationId, dataSource.id);
+
+      expect(app.name).toBe('Stored on the app');
+      expect(res.body.items).toMatchObject([{ name: 'Renamed in the version' }]);
+    });
+
     it('should return a null owner when the owner user no longer exists', async () => {
       const { admin, organizationId, dataSource } = await setup('dependents-owner');
       const { app } = await seedUse(dataSource, admin.user, { name: 'Orphaned app' });
@@ -350,6 +427,37 @@ describe('DataSourcesDashboardController', () => {
       });
     });
 
+    it('should report the feature branch id under scope=all when the use exists only there', async () => {
+      const { admin, organizationId, dataSource } = await setup('dependents-all-branch');
+      const feature = await saveEntity(WorkspaceBranch, {
+        organizationId,
+        name: 'feature-all',
+        isDefault: false,
+      } as WorkspaceBranch);
+      await seedUse(dataSource, admin.user, { name: 'Feature only', branchId: feature.id });
+
+      const res = await dependents(admin.cookie, organizationId, dataSource.id, { scope: 'all' });
+
+      expect(res.body.items).toMatchObject([{ name: 'Feature only', branch_id: feature.id }]);
+    });
+
+    it('should report the default branch id under scope=all when the use exists on both branches', async () => {
+      const { admin, organizationId, dataSource, defaultBranch } = await setup('dependents-all-both');
+      const feature = await saveEntity(WorkspaceBranch, {
+        organizationId,
+        name: 'feature-both',
+        isDefault: false,
+      } as WorkspaceBranch);
+      const { app } = await seedUse(dataSource, admin.user, { name: 'On both' });
+      const onFeature = await createApplicationVersion(nestApp, app as App & { organizationId: string });
+      await updateEntity(AppVersion, onFeature.id, { branchId: feature.id });
+      await createDataQuery(nestApp, { name: 'feature query', dataSource, appVersion: onFeature, options: {} });
+
+      const res = await dependents(admin.cookie, organizationId, dataSource.id, { scope: 'all' });
+
+      expect(res.body.items).toMatchObject([{ name: 'On both', branch_id: defaultBranch.id }]);
+    });
+
     it('should flag in_released_version only for the app whose current version uses the data source', async () => {
       const { admin, organizationId, dataSource } = await setup('dependents-released');
       await seedUse(dataSource, admin.user, { name: 'A released use', released: true });
@@ -369,6 +477,48 @@ describe('DataSourcesDashboardController', () => {
         { name: 'B draft use', in_released_version: false },
         { name: 'C released without use', in_released_version: false },
       ]);
+    });
+  });
+
+  describe('GET /api/v2/data-sources/:id/dependents | in_released_version', () => {
+    it('should be false when the released version uses a different data source and only another version uses this one', async () => {
+      const { admin, organizationId, dataSource } = await setup('dependents-released-other');
+      const { dataSource: other } = await seedDashboardDataSource(nestApp, { organizationId, name: 'Other DB' });
+      const { app, version: released } = await seedDashboardApp(nestApp, {
+        user: admin.user,
+        name: 'Released elsewhere',
+        released: true,
+      });
+      await createDataQuery(nestApp, { name: 'released query', dataSource: other, appVersion: released, options: {} });
+      const draft = await createApplicationVersion(nestApp, app as App & { organizationId: string });
+      await createDataQuery(nestApp, { name: 'draft query', dataSource, appVersion: draft, options: {} });
+
+      const res = await dependents(admin.cookie, organizationId, dataSource.id);
+
+      expect(res.body.items).toMatchObject([{ name: 'Released elsewhere', in_released_version: false }]);
+    });
+
+    it('should always be false for a feature branch, even when the app has a current version using the data source', async () => {
+      const { admin, organizationId, dataSource } = await setup('dependents-released-feature');
+      const feature = await saveEntity(WorkspaceBranch, {
+        organizationId,
+        name: 'feature-released',
+        isDefault: false,
+      } as WorkspaceBranch);
+      await seedUse(dataSource, admin.user, { name: 'Released on feature', released: true, branchId: feature.id });
+
+      const res = await dependents(admin.cookie, organizationId, dataSource.id, { branch_id: feature.id });
+
+      expect(res.body.items).toMatchObject([{ name: 'Released on feature', in_released_version: false }]);
+    });
+
+    it('should be true when the current version on the default branch uses the data source', async () => {
+      const { admin, organizationId, dataSource } = await setup('dependents-released-true');
+      await seedUse(dataSource, admin.user, { name: 'Released use', released: true });
+
+      const res = await dependents(admin.cookie, organizationId, dataSource.id);
+
+      expect(res.body.items).toMatchObject([{ name: 'Released use', in_released_version: true }]);
     });
   });
 
@@ -419,6 +569,22 @@ describe('DataSourcesDashboardController', () => {
       const res = await dependents(builder.cookie, organizationId, dataSource.id);
 
       expect(res.statusCode).toBe(200);
+    });
+
+    it('should answer 404 for a branch id that is not a branch', async () => {
+      const { admin, organizationId, dataSource } = await setup('dependents-unknown-branch');
+
+      const res = await dependents(admin.cookie, organizationId, dataSource.id, { branch_id: randomUUID() });
+
+      expect(res.statusCode).toBe(404);
+    });
+
+    it('should answer 400 for a page above 100000', async () => {
+      const { admin, organizationId, dataSource } = await setup('dependents-page-cap');
+
+      const res = await dependents(admin.cookie, organizationId, dataSource.id, { page: '99999999999999999999' });
+
+      expect(res.statusCode).toBe(400);
     });
 
     it('should answer 401 without a session', async () => {
