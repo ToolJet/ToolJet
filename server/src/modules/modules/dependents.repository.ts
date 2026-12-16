@@ -39,10 +39,19 @@ export interface ModuleUsesParams {
 
 // Every ModuleViewer pointing at the module (by co_relation_id) in saved, hydrated versions of apps and modules in
 // the workspace, grouped to one row per app and stored pin, sorted by name then id. The pin is the one runtime reads
-// (`versionName`, else `value`). Branch scope matches the delete guard; `allBranches` is the delete-without-branch scope.
+// (`versionName`, else `value`). Branch scope matches the delete guard; `allBranches` is the scope of a delete that
+// removes every branch. On the default branch, a consumer on a branch where the module has no saved version of its
+// own also counts: it falls back to the default-branch module.
 export async function findModuleUses(manager: EntityManager, p: ModuleUsesParams): Promise<ModuleUseRow[]> {
   const props = readableJson('c.properties', 'jsonb');
-  const scope = p.allBranches ? '' : `AND ${appVersionOnBranch('av', 'branchId')}`;
+  const fallsBackToDefault = `NOT EXISTS (
+    SELECT 1 FROM app_versions own WHERE own.app_id = :moduleId AND own.branch_id = av.branch_id AND own.is_stub = false
+  )`;
+  const onScope =
+    p.branchId === p.defaultBranchId
+      ? `(${appVersionOnBranch('av', 'branchId')} OR ${fallsBackToDefault})`
+      : appVersionOnBranch('av', 'branchId');
+  const scope = p.allBranches ? '' : `AND ${onScope}`;
   const viewers = `(
     SELECT av.app_id, COALESCE(av.branch_id, :defaultBranchId) AS branch_id,
            (av.id = ca.current_version_id) AS is_released,
