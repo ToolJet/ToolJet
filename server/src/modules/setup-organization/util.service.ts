@@ -19,6 +19,8 @@ import { DataSourcesRepository } from '@modules/data-sources/repository';
 import { DefaultDataSourceKinds } from '@modules/data-sources/constants';
 import { OrganizationInputs } from './types/organization-inputs';
 import { seedOrgEnvironmentsAndDefaultBranch } from '@helpers/utils.helper';
+import { LicenseTermsService } from '@modules/licensing/interfaces/IService';
+import { LICENSE_FIELD } from '@modules/licensing/constants';
 
 @Injectable()
 export class SetupOrganizationsUtilService implements ISetupOrganizationsUtilService {
@@ -33,7 +35,8 @@ export class SetupOrganizationsUtilService implements ISetupOrganizationsUtilSer
     protected readonly licenseUserService: LicenseUserService,
     protected readonly organizationUserRepository: OrganizationUsersRepository,
     protected readonly dataSourceUtilService: DataSourcesUtilService,
-    protected readonly dataSourcesRepository: DataSourcesRepository
+    protected readonly dataSourcesRepository: DataSourcesRepository,
+    protected readonly licenseTermsService: LicenseTermsService
   ) {}
 
   async create(organizationInputs: OrganizationInputs, user?: User, manager?: EntityManager): Promise<Organization> {
@@ -41,7 +44,10 @@ export class SetupOrganizationsUtilService implements ISetupOrganizationsUtilSer
       const organization = await this.organizationRepository.createOne(organizationInputs, manager);
       // Seeds the default workspace branch before createSampleDB, which requires a non-null
       // branch_id when creating DataSourceVersion rows.
-      await seedOrgEnvironmentsAndDefaultBranch(organization.id, manager);
+      const multiEnvironmentLicensed = !!(await this.licenseTermsService.getLicenseTermsInstance(
+        LICENSE_FIELD.MULTI_ENVIRONMENT
+      ));
+      await seedOrgEnvironmentsAndDefaultBranch(organization.id, manager, multiEnvironmentLicensed);
       await this.groupPermissionUtilService.createDefaultGroups(organization.id, manager);
 
       if (user) {

@@ -1,4 +1,4 @@
-import { isEmbeddedModuleInstance } from '../useAppData';
+import { isEditorEnvironmentInit, isEmbeddedModuleInstance } from '../useAppData';
 
 describe('isEmbeddedModuleInstance', () => {
   test('is true for a module embedded via ModuleViewer (mode=view, moduleMode=true)', () => {
@@ -15,5 +15,15 @@ describe('isEmbeddedModuleInstance', () => {
 
   test('is false for the app editor (mode=edit, moduleMode=false)', () => {
     expect(isEmbeddedModuleInstance('edit', false)).toBe(false);
+  });
+});
+
+describe('isEditorEnvironmentInit', () => {
+  test('is true for the app editor and the module editor', () => {
+    expect(isEditorEnvironmentInit('edit')).toBe(true);
+  });
+
+  test('is false for the viewer and embedded modules', () => {
+    expect(isEditorEnvironmentInit('view')).toBe(false);
   });
 });

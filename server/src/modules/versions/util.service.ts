@@ -313,7 +313,7 @@ export class VersionUtilService implements IVersionUtilService {
    *
    * DB operations go through repositories; only the orchestration lives here.
    */
-  private async handleDefaultBranchPublish(appVersion: AppVersion, manager: EntityManager): Promise<void> {
+  async handleDefaultBranchPublish(appVersion: AppVersion, manager: EntityManager): Promise<void> {
     if (appVersion.versionType !== AppVersionType.VERSION) return;
     if (!appVersion.branchId) return;
     // Unsynced apps (never pushed to git) behave like a non-git workspace — publishing
@@ -340,12 +340,12 @@ export class VersionUtilService implements IVersionUtilService {
       order: { updatedAt: 'DESC' },
     });
 
-    // First-priority environment for the new DRAFT's currentEnvironmentId.
-    // Mirrors `createVersion` (line 311) — every new DRAFT starts on the
-    // org's lowest-priority (development) environment regardless of which
-    // env the source was on. Falls back to the source's env if the lookup
-    // fails so the column is never NULL on the inserted row.
-    const firstPriorityEnv = await this.appEnvironmentUtilService.get(parentApp.organizationId, null, true, manager);
+    // Like `createVersion`, the new DRAFT starts in the editable environment,
+    // whatever env the source was on. With editing off it lands view-only in the
+    // first enabled env. Falls back to the source's env so the column is never NULL.
+    const firstPriorityEnv =
+      (await this.appEnvironmentUtilService.getEditableEnv(parentApp.organizationId, manager)) ??
+      (await this.appEnvironmentUtilService.getFirstEnabledEnv(parentApp.organizationId, manager));
 
     // Step 1: random UUID name for the new draft. Mirrors branch-version
     // naming (apps/util.service.ts) — drafts are internal records that the

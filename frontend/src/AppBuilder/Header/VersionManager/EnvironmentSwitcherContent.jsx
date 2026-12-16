@@ -3,6 +3,7 @@ import { capitalize } from 'lodash';
 import cx from 'classnames';
 import { ToolTip } from '@/_components/ToolTip';
 import SolidIcon from '@/_ui/Icon/SolidIcons';
+import { EnvironmentLockIcon } from '@/_components/EnvironmentLockIcon';
 import './environment-toggle.scss';
 
 export default function EnvironmentSwitcherContent({
@@ -20,7 +21,8 @@ export default function EnvironmentSwitcherContent({
   return (
     <div className="environment-toggle">
       <div className="environment-toggle__bar d-flex align-items-center">
-        {environmentsWithMeta.map(({ environment, disabled, tooltipMessage, showTooltip, showEnterpriseIcon }) => {
+        {environmentsWithMeta.map(
+          ({ environment, disabled, tooltipMessage, showTooltip, showEnterpriseIcon, showLockIcon }) => {
           const isSelected = selectedEnvironment?.id === environment.id;
 
           const btnClass = cx('flex-grow-1 btn btn-sm tj-text-xsm environment-toggle__btn', {
@@ -37,7 +39,8 @@ export default function EnvironmentSwitcherContent({
               data-cy={`${environment.name}-environment-name`}
             >
               {capitalize(environment.name)}
-              {showEnterpriseIcon && <SolidIcon name="enterprisesmall" />}
+              {showEnterpriseIcon && !showLockIcon && <SolidIcon name="enterprisesmall" />}
+              {showLockIcon && <EnvironmentLockIcon />}
             </button>
           );
 
@@ -50,7 +53,8 @@ export default function EnvironmentSwitcherContent({
               <div>{button}</div>
             </ToolTip>
           );
-        })}
+          }
+        )}
       </div>
     </div>
   );

@@ -192,3 +192,59 @@ export const getEnvironmentAccessFromPermissions = (appGroupPermissions, appId =
 
   return result;
 };
+
+// Environment state from the API: `enabled` and `allowEdit` (`allow_edit` on the snake-case endpoints).
+export const isEditableEnvironment = (environment) => !!(environment?.allowEdit ?? environment?.allow_edit);
+
+export const isEnvironmentLocked = (environment) => !environment?.enabled;
+
+export const getEditableEnvironment = (environments = []) => (environments ?? []).find(isEditableEnvironment);
+
+export const isEditingOff = (environments = []) => !!environments?.length && !getEditableEnvironment(environments);
+
+export const getEnabledEnvironments = (environments = []) =>
+  (environments ?? []).filter((environment) => environment?.enabled).sort((a, b) => a.priority - b.priority);
+
+export const getFirstEnabledEnvironment = (environments = []) => getEnabledEnvironments(environments)[0];
+
+// Where new work lands: the editable env, or the first enabled one when editing is off.
+export const getWorkingEnvironment = (environments = []) =>
+  getEditableEnvironment(environments) ?? getFirstEnabledEnvironment(environments);
+
+// The env a version is shown under: its own env when that env is locked (e.g. a Staging draft after licence
+// loss) and it wasn't promoted past the selected one, else the selected env, which can differ from the version's own when browsing a promoted version.
+export const getVersionEnvironment = (environments = [], version, selectedEnvironment) => {
+  const ownId = version?.current_environment_id ?? version?.currentEnvironmentId;
+  const own = (environments ?? []).find((environment) => environment.id === ownId);
+  const isPromotedPastSelected = own?.priority > selectedEnvironment?.priority;
+  return own && isEnvironmentLocked(own) && !isPromotedPastSelected ? own : selectedEnvironment;
+};
+
+// The env whose edits are restricted for this version, if any. Branch versions follow git locking instead.
+export const getRestrictedEnvironment = (environments = [], version, selectedEnvironment) => {
+  if (version?.versionType === 'branch') return undefined;
+  const environment = getVersionEnvironment(environments, version, selectedEnvironment);
+  return environment && environment.id !== getEditableEnvironment(environments)?.id ? environment : undefined;
+};
+
+// Licensed workspaces list only their enabled environments; others list all, with the disabled ones locked.
+export const getListedEnvironments = (environments = [], isLicensed = false) =>
+  isLicensed ? (environments ?? []).filter((environment) => environment?.enabled) : (environments ?? []);
+
+export const getNextEnabledEnvironment = (environments = [], environment) =>
+  environment ? getEnabledEnvironments(environments).find((env) => env.priority > environment.priority) : undefined;
+
+// Release happens only in Production, and only while it is enabled.
+export const isReleaseEnvironment = (environment) =>
+  !!(environment?.isDefault ?? environment?.is_default) && !!environment?.enabled;
+
+// Data source and constant tabs. On a licensed workspace, a git branch whose values are edited for
+// every environment (see selectShowsAllEnvironments) lists all of them, none locked.
+export const getOptionEnvironmentTabs = (
+  environments = [],
+  { isLicensed = false, showAllEnvironments = false } = {}
+) => {
+  const showAll = isLicensed && showAllEnvironments;
+  const listed = showAll ? (environments ?? []) : getListedEnvironments(environments, isLicensed);
+  return listed.map((environment) => ({ environment, locked: !showAll && isEnvironmentLocked(environment) }));
+};

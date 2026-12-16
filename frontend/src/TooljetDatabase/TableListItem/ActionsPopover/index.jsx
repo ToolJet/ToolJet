@@ -26,7 +26,7 @@ export const ListItemPopover = ({
   };
 
   // A schema affordance can be blocked either because the user lacks the TJDB permission
-  // (canEditTjdb false) or because they are not on Development (canEditTjdb true, canEditSchema
+  // (canEditTjdb false) or because they are not on the editable environment (canEditTjdb true, canEditSchema
   // false). Only the latter gets the environment tooltip - a permission block keeps its existing,
   // tooltip-less greyed treatment.
   const blockedByEnvironment = canEditTjdb && !canEditSchema;

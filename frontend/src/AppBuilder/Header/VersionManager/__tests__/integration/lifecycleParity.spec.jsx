@@ -10,8 +10,8 @@ import LibraryVersionDropdown from '@/AppBuilder/QueryLibrary/LibraryVersionDrop
 import { authenticationService } from '@/_services';
 
 const environments = [
-  { id: 'dev', name: 'development', priority: 1, appVersionsCount: 3 },
-  { id: 'prod', name: 'production', priority: 3, appVersionsCount: 1 },
+  { id: 'dev', name: 'development', priority: 1, enabled: true, allowEdit: true, appVersionsCount: 3 },
+  { id: 'prod', name: 'production', priority: 3, enabled: true, allowEdit: false, appVersionsCount: 1 },
 ];
 const draft = {
   id: 'draft-a',

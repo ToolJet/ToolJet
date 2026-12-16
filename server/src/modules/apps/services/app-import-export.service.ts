@@ -3985,7 +3985,6 @@ export class AppImportExportService {
       where: { id: user?.organizationId },
       relations: ['appEnvironments'],
     });
-    let currentEnvironmentId: string;
 
     // Check if git sync is fully enabled for the workspace (license + provider + branch).
     const { isEnabled: isGitSyncConfigured, options: gitSyncOptions } = await this.gitSyncConfigsUtilService.getDetails(
@@ -4033,17 +4032,10 @@ export class AppImportExportService {
     }
 
     const assignedSlugsThisImport = new Set<string>();
+    const currentEnvironmentId = (await this.#importEnv(user.organizationId, manager))?.id;
 
     for (const appVersion of appVersions) {
       const appEnvIds: string[] = [...organization.appEnvironments.map((env) => env.id)];
-
-      //app is exported to CE
-      if (defaultAppEnvironments.length === 1) {
-        currentEnvironmentId = organization.appEnvironments.find((env: any) => env.isDefault)?.id;
-      } else {
-        //to EE or cloud
-        currentEnvironmentId = organization.appEnvironments.find((env) => env.priority === 1)?.id;
-      }
 
       let version;
       // this case only happens in the AI flow when app is imported within an existing app
@@ -4391,6 +4383,15 @@ export class AppImportExportService {
     return definition;
   }
 
+  /** With editing off there is no editable environment, so imports and git pulls land in the first enabled one, view only. */
+  async #importEnv(organizationId: string, manager: EntityManager) {
+    const envUtil = this.appEnvironmentUtilService;
+    return (
+      (await envUtil.getEditableEnv(organizationId, manager)) ??
+      (await envUtil.getFirstEnabledEnv(organizationId, manager))
+    );
+  }
+
   async performLegacyAppImport(
     manager: EntityManager,
     importedApp: App,
@@ -4451,14 +4452,7 @@ export class AppImportExportService {
         })
       );
     } else {
-      //get starting env from the organization environments list
-      const { appEnvironments } = organization;
-      if (appEnvironments.length === 1) currentEnvironmentId = appEnvironments[0].id;
-      else {
-        appEnvironments.map((appEnvironment) => {
-          if (appEnvironment.priority === 1) currentEnvironmentId = appEnvironment.id;
-        });
-      }
+      currentEnvironmentId = (await this.#importEnv(user.organizationId, manager))?.id;
     }
 
     for (const source of dataSources) {

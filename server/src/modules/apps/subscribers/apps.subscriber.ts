@@ -2,6 +2,7 @@ import {
   DataSource,
   EntitySubscriberInterface,
   EventSubscriber,
+  In,
   InsertEvent,
   LoadEvent,
   Not,
@@ -12,6 +13,7 @@ import { AppVersion, AppVersionType } from 'src/entities/app_version.entity';
 import { VersionRepository } from '@modules/versions/repository';
 import { AppsRepository } from '@modules/apps/repository';
 import { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
+import { AppEnvironmentUtilService } from '@modules/app-environments/util.service';
 import { skipAppEditingVersionHydration } from './hydration-context';
 
 // Re-exported so existing importers keep working.
@@ -23,7 +25,8 @@ export class AppsSubscriber implements EntitySubscriberInterface {
     protected readonly appVersionRepository: VersionRepository,
     protected readonly appRepository: AppsRepository,
     protected readonly datasourceRepository: DataSource,
-    protected readonly gitSyncConfigsUtilService: GitSyncConfigsUtilService
+    protected readonly gitSyncConfigsUtilService: GitSyncConfigsUtilService,
+    protected readonly appEnvironmentUtilService: AppEnvironmentUtilService
   ) {
     datasourceRepository.subscribers.push(this);
   }
@@ -86,12 +89,17 @@ export class AppsSubscriber implements EntitySubscriberInterface {
     }
 
     // Git off: fall back to most-recent non-BRANCH non-stub
-    // VERSION row. These rows live on the org's default branch, and there is a
+    // VERSION row, preferring one in an enabled environment. These rows live on the org's default branch, and there is a
     // single non-stub VERSION DRAFT per app here, so this is deterministic.
-    const editingVersion = await (manager ?? this.appVersionRepository.manager).findOne(AppVersion, {
-      where: { appId: app.id, versionType: Not(AppVersionType.BRANCH), isStub: false },
-      order: { updatedAt: 'DESC' },
-    });
+    const m = manager ?? this.appVersionRepository.manager;
+    const where = { appId: app.id, versionType: Not(AppVersionType.BRANCH), isStub: false };
+    const { envs } = await this.appEnvironmentUtilService.getEffectiveSetup(app.organizationId, m);
+    const enabledEnvIds = envs.filter((env) => env.enabled).map((env) => env.id);
+    const editingVersion =
+      (await m.findOne(AppVersion, {
+        where: { ...where, currentEnvironmentId: In(enabledEnvIds) },
+        order: { updatedAt: 'DESC' },
+      })) ?? (await m.findOne(AppVersion, { where, order: { updatedAt: 'DESC' } }));
 
     if (!editingVersion) {
       (app as any).isStub = true;

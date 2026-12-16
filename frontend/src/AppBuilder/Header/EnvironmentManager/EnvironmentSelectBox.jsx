@@ -40,7 +40,7 @@ const EnvironmentSelectBox = React.memo(function EnvironmentSelectBox({ options,
         noTooltipIfValid={true}
         customMessage={
           !licenseValid
-            ? 'Multi-environments are available only in paid plans'
+            ? 'Multi-environment is available in Enterprise plan'
             : 'Multi-environments are not included in your current plan'
         }
       >

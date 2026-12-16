@@ -181,7 +181,7 @@ function ownSequenceSuffix(schema: string, tableId: string, columnDefault: strin
  * perform()/replay code resolves through the relation resolver instead.
  */
 export async function buildForeignKeyDdl(
-  queryRunner: QueryRunner,
+  queryRunner: Pick<QueryRunner, 'query'>,
   schema: string,
   foreignKeys: TableSchemaSnapshotForeignKey[],
   refs: Record<string, string>

@@ -1,3 +1,4 @@
+import { MODULES } from '@modules/app/constants/modules';
 import { AbilityService } from '@modules/ability/service';
 import { ResourceType } from '@modules/group-permissions/constants';
 import { GranularPermissions } from '@entities/granular_permissions.entity';
@@ -149,6 +150,34 @@ describe('AbilityService (CE)', () => {
       const result = await svc.resourceActionsPermission({ id: 'u1' } as any, { organizationId: 'org1' }, {} as any);
 
       expect(result).toMatchObject({ patCreate: true, patRevoke: false });
+    });
+  });
+
+  describe('resourceActionsPermission — app environment access', () => {
+    it('should give builders Production access, since the community edition runs Production only', async () => {
+      const noEnvironments = { development: true, staging: true, production: false, released: true };
+      const abilityUtilService = {
+        isBuilder: jest.fn().mockResolvedValue(true),
+        createUserAppsPermissions: jest.fn().mockResolvedValue({
+          environmentAccess: { ...noEnvironments },
+          appSpecificEnvironmentAccess: { 'app-1': { ...noEnvironments } },
+        }),
+      };
+      const svc = new AbilityService(abilityUtilService as any);
+      jest
+        .spyOn(svc, 'getResourcePermission')
+        .mockResolvedValue([{ name: 'builder', groupGranularPermissions: [] }] as any);
+
+      const result = await svc.resourceActionsPermission(
+        { id: 'u1' } as any,
+        { organizationId: 'org1', resources: [{ resource: MODULES.APP }] },
+        {} as any
+      );
+
+      expect(result[MODULES.APP]).toMatchObject({
+        environmentAccess: { production: true },
+        appSpecificEnvironmentAccess: { 'app-1': { production: true } },
+      });
     });
   });
 });

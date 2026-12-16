@@ -19,7 +19,7 @@ jest.mock(
       children
 );
 
-const DEVELOPMENT = { id: 'env-development', name: 'development', priority: 1, enabled: true };
+const DEVELOPMENT = { id: 'env-development', name: 'development', priority: 1, enabled: true, allow_edit: true };
 const STAGING = { id: 'env-staging', name: 'staging', priority: 2, enabled: true };
 const ORDERS = {
   id: 'table-1',

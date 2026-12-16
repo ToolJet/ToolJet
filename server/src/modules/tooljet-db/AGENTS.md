@@ -23,7 +23,7 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
 | `services/tooljet-db-table-operations.service.ts` | DDL actions (`create_table`, `join_tables`, `view_table`, etc.) — the `perform()` dispatch table; also `applyMigrations` (replay). |
 | `services/tooljet-db-data-operations.service.ts` | Row-level actions (`list_rows`, `create_row`, `update_rows`, `delete_rows`). |
 | `services/tooljet-db-migration-recorder.service.ts` | Migration chain bookkeeping: `record`/`confirm`/`discard`/`adjudicatePending`. |
-| `services/tooljet-db-environment-assignment.service.ts` | Rollout migration B: re-points a migration-A relation to the highest-priority environment and clones a development twin; migration B2 (`assignMissingEnvironmentTwins`) clones a twin into every other environment. Also owns the two org-scoped read routes. |
+| `services/tooljet-db-environment-assignment.service.ts` | Rollout migration B: re-points a migration-A relation to the highest-priority environment and clones a development twin; migration B2 (`assignMissingEnvironmentTwins`) clones a twin into every other environment. Also owns the two org-scoped read routes, and `cloneTablesIntoLowerEnvironment` (below). |
 | `services/tooljet-db-promote.service.ts` (CE stub, real logic in `server/ee/tooljet-db/services/`) | `POST .../table/:tableId/promote` — computes and replays the missing migration set into the next-priority environment. |
 | `helpers/table-schema-snapshot.ts` | Introspects a relation's current shape; shared byte-identical between the recorder and baseline synthesis. |
 | `helpers/foreign-key-parents.ts` | Pure: pairs a migration's request foreign keys with the same keys in its own `resulting_schema` and returns the relation each was bound to. Fails closed (no match, or two parents) - never falls back to the name. |
@@ -73,9 +73,10 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
 - Fail-closed: a uuid this workspace doesn't own is always 404. An owned-but-unpromoted uuid is 404
   in the URL path (doesn't exist here), 400 in an embedded querystring reference (malformed request).
 - **Five independent resolution seams**, each wireable to `environmentId` — a miss silently resolves
-  to development in the standard path. When `TOOLJET_DB_PROXY_LEGACY_COMPAT=true`, the HTTP proxy
-  admits signed-in workspace members (and the table list, limits and single-table schema reads) and uses the workspace default for omitted `environment_id`
-  when multi-environment is licensed. Unlicensed workspaces resolve to development.
+  to the editable environment (`AppEnvironmentUtilService.resolveEnvironmentId`; Production when unlicensed).
+  When `TOOLJET_DB_PROXY_LEGACY_COMPAT=true`, the HTTP proxy admits signed-in workspace members
+  (and the table list, limits and single-table schema reads) and uses the workspace default for
+  omitted `environment_id` when multi-environment is licensed.
 
   | Seam | Where | Reached by |
   |---|---|---|
@@ -85,7 +86,7 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   | View-table shape read | `viewTable()` (`perform('view_table', ...)`) | `bulk_upsert_with_primary_key`'s shape check |
   | Join resolve | `TooljetDbTableOperationsService`'s join-table resolution | `join_tables` |
 
-  DDL (`create_table`, `edit_table`, etc.) resolves with no environment — schema edits are development-only.
+  DDL (`create_table`, `edit_table`, etc.) resolves with no environment — schema edits go to the editable environment (400 when none).
 - `bulk_upsert_with_primary_key` resolves its write target (`resolveTableById`) and shape check
   (`view_table`) independently — both must receive the same `environmentId`, always change together.
 - `joinTable` falls back to the `TOOLJET_DB_USER` admin role when SQL mode is disabled (Cloud) — an
@@ -130,6 +131,10 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   statements). A foreign key's target is a physical relation id, resolved to a table name through the
   relation with `withDeleted` (a table dropped after the baseline still appears in it). The SQL is
   reconstructed: ON DELETE/ON UPDATE are not in the snapshot and are omitted.
+- Unlicensed workspaces run on Production only: an unnamed request resolves there, naming a disabled
+  environment is 403 (reads included), and `view_tables` / `table/:tableId/migrations` list only the
+  effective setup's enabled environments. Data migration `1795500000000-MoveFreePlanDataToProduction`
+  re-pointed their development relations to Production once.
 - **Every environment gets a baseline twin (migration B2).** B only cloned development, leaving Staging with no copy of a
   table whose data sits in Production. `assignMissingEnvironmentTwins` (migration `TjdbRolloutMigrationB2EnvironmentTwins`) gives
   every environment below production an empty `LIKE` twin with the baseline applied (FK baseline replayed in a second pass), keyed
@@ -139,22 +144,6 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   table (including one promoted into before B2 ran - indistinguishable), never a post-rollout table's, and runs before B's `down()`. `materializeTwin` is the one place a twin is built -
   B calls it for development only, so B's own `down()` still removes everything B created. Tables created after the rollout stay
   development-only until promoted (promote's `computeMissingMigrations` then replays only what the twin lacks).
-- Licence lapse and migration-B tables: when an unlicensed table resolves to development while its
-  migration-B relation (`id === internal_table_id`, re-pointed above an empty development twin) sits at a
-  higher priority, the data is not in development. **Every caller is served the development twin, no 403**
-  (dashboard, editor runs, Preview, released apps, workflows, AI, external API, templates): a lapsed workspace
-  has one environment, like data sources falling back to their development config. The data returns on
-  renewal; schema edits made on the twin meanwhile promote upward normally. `resolveWithNotice()` reports the
-  situation and the dashboard `proxy()` sets `X-TJDB-Notice: data-in-higher-environment` (exposed to the
-  browser) so a client can say where the data is. A table created after the rollout and promoted keeps its
-  data in development (promote replays schema only), so it never sets the flag.
-- A lapse still lets a workspace export data from staging or production (dump prod to dev before leaving
-  multi-environment); everything else in those environments is locked. `resolve()` takes `{ readOnly: true }`,
-  which lets a request name an environment the licence no longer covers. Only the HTTP `/proxy/*` route
-  (GET/HEAD: row count and CSV export) passes it. `view_table`, App queries (`perform()`), `sql_execution`,
-  joins and bulk ops never do, so they still refuse. `view_tables` and `table/:tableId/migrations` keep listing
-  an unlicensed environment that still holds a relation so the export picker can offer it; empty ones drop out.
-  The frontend flags it `enabled: false` and, like the App Builder, locks it everywhere except that picker.
 - **Promote never leaves a ghost relation.** `has_relation` (and the resolver, and the app-promote block)
   mean "a relation row exists", so a row with no table behind it reads as "available in staging".
   `promote` therefore (1) rejects with 400 `Promote "<parent>" first` before creating anything when a missing
@@ -206,6 +195,13 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   can only hand an object to a role with CREATE on its schema: the helper grants CREATE for the one
   `ALTER ... OWNER TO` and revokes it in the same transaction. CI runs as a superuser, which skips the
   check; `tenant-ownership-transfer.spec.ts` reproduces it with `SET ROLE`.
+- **Enabling an environment copies tables into it** (`cloneTablesIntoLowerEnvironment`, a module function so
+  `app-environments`' seed job can call it without a module cycle): every live default-branch table with no relation
+  there gets an empty `LIKE` copy (`materializeLikeClone`, shared with migration B) of the nearest *higher* environment's
+  relation plus that relation's confirmed applications - no migration rows. Per-table promote lock
+  (`${tableId}:${envId}`, busy → `failed`), one run per workspace. Foreign keys are re-added afterwards against the
+  targets' same-environment relations (`helpers/clone-foreign-keys.ts`); a copy whose target has none is dropped again.
+  A crash between the two passes leaves a copy without its foreign keys (a rerun only copies what is missing).
 - `recordRawSql` writes `resultingSchema` and `appliedAt` together (no pending window) — there's no
   shape-based predicate `adjudicatePending` could apply to arbitrary SQL.
 - Revert's destructiveness check has two separate discriminators: `add_column` is read off the
@@ -266,7 +262,7 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
 ## Related modules
 
 - `app-environments` — owns environment/branch resolution; the relation resolver defers to it rather
-  than re-implementing priority-1 pinning or licence checks.
+  than re-implementing editable-environment or licence checks.
 - `git-sync` — `co_relation_id` is git-sync's identity, not this module's; do not repurpose it as an
   environment or relation discriminator. It is unique per workspace among live tables only
   (partial index `organization_id_co_relation_id_unique`): a dropped (soft-deleted) table keeps it,

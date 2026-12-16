@@ -11,8 +11,8 @@ import CreateDraftVersionModal from '../../../CreateDraftVersionModal';
 import EditVersionModal from '../../EditVersionModal';
 
 const environments = [
-  { id: 'dev', name: 'development', priority: 1, appVersionsCount: 3 },
-  { id: 'prod', name: 'production', priority: 3, appVersionsCount: 1 },
+  { id: 'dev', name: 'development', priority: 1, enabled: true, allowEdit: true, appVersionsCount: 3 },
+  { id: 'prod', name: 'production', priority: 3, enabled: true, allowEdit: false, appVersionsCount: 1 },
 ];
 const draft = {
   id: 'draft-a',
@@ -342,9 +342,9 @@ describe('Modules lifecycle characterization', () => {
   });
   it('uses refreshed row metadata after each promotion through Staging and Production', async () => {
     const lifecycleEnvironments = [
-      { id: 'dev', name: 'development', priority: 1, appVersionsCount: 2 },
-      { id: 'stage', name: 'staging', priority: 2, appVersionsCount: 1 },
-      { id: 'prod', name: 'production', priority: 3, appVersionsCount: 1, isDefault: true },
+      { id: 'dev', name: 'development', priority: 1, enabled: true, allowEdit: true, appVersionsCount: 2 },
+      { id: 'stage', name: 'staging', priority: 2, enabled: true, allowEdit: false, appVersionsCount: 1 },
+      { id: 'prod', name: 'production', priority: 3, enabled: true, allowEdit: false, appVersionsCount: 1, isDefault: true },
     ];
     let promotedEnvironmentIndex = 0;
     await setup([saved, draft], false, [

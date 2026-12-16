@@ -91,3 +91,10 @@ describe('GranularPermissionsUtilService.validateResourceAction (environment-per
     });
   });
 });
+
+describe('GranularPermissionsUtilService.getBasicPlanGranularPermissions', () => {
+  it('shows builders Production and Released app, the free plan environments', () => {
+    const [app] = makeService({}).getBasicPlanGranularPermissions('builder' as any);
+    expect(app.appsGroupPermissions).toMatchObject({ canAccessProduction: true, canAccessReleased: true });
+  });
+});

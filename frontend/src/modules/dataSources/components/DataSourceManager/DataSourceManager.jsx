@@ -1,4 +1,5 @@
 import React from 'react';
+import { EnvironmentLockIcon } from '@/_components/EnvironmentLockIcon';
 import Skeleton from 'react-loading-skeleton';
 import { datasourceService, pluginsService, globalDatasourceService, libraryAppService } from '@/_services';
 import cx from 'classnames';
@@ -954,7 +955,6 @@ export class DataSourceManagerComponent extends React.Component {
   };
 
   renderEnvironmentsTab = (selectedDataSource) => {
-    const multiEnvironmentEnabled = this.props?.featureAccess?.multiEnvironment;
     const isTrial = this.props?.featureAccess?.licenseStatus?.licenseType === 'trial';
     const licenseValid =
       !this.props?.featureAccess?.licenseStatus?.isExpired && this.props?.featureAccess?.licenseStatus?.isLicenseValid;
@@ -973,7 +973,7 @@ export class DataSourceManagerComponent extends React.Component {
                   customMessage={
                     this.props?.featureAccess?.licenseStatus?.isExpired === true ||
                     this.props?.featureAccess?.licenseStatus?.isLicenseValid === false
-                      ? 'Multi-environments are available only in paid plans'
+                      ? 'Multi-environment is available in Enterprise plan'
                       : 'Multi-environments are not included in your current plan'
                   }
                 >
@@ -1005,9 +1005,7 @@ export class DataSourceManagerComponent extends React.Component {
                   >
                     <div className="d-flex align-items-center">
                       {capitalize(env.name)}
-                      {env.priority > 1 && (!multiEnvironmentEnabled || isTrial) && (
-                        <SolidIcon className="mx-1" name="enterprisesmall" />
-                      )}
+                      {(!env?.enabled || (isTrial && env.priority > 1)) && <EnvironmentLockIcon className="tw-ml-1" />}
                     </div>
                   </ToolTip>
                 </a>

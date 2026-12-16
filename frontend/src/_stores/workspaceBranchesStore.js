@@ -118,6 +118,13 @@ function resolveActiveBranch(branches, serverActiveBranchId) {
   return resolveCurrentBranch(branches, serverActiveBranchId);
 }
 
+// Git holds data source and constant values for every environment. They are edited on a feature
+// branch or in single-branch mode; on the default branch of a multi-branch workspace they are read-only.
+export const selectShowsAllEnvironments = (state) => {
+  if (!state.isGitSyncConfigured || !state.currentBranch) return false;
+  const isDefault = state.currentBranch.is_default ?? state.currentBranch.isDefault;
+  return !isDefault || state.isMultiBranchingEnabled === false;
+};
 // The status response also carries the branch's workspace pull commit (X), which a push or pull
 // moves; copy it onto the branch so the dashboard git tag names the current commit without a
 // branch refetch. Undefined (an older server) leaves the branch as it is. Both casings are set:

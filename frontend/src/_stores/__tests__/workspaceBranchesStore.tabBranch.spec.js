@@ -98,3 +98,23 @@ describe('a page inside a frame', () => {
     expect(JSON.parse(sessionStorage.getItem('tj-tab-branch'))).toMatchObject({ name: 'main' });
   });
 });
+
+describe('selectShowsAllEnvironments', () => {
+  const { selectShowsAllEnvironments } = require('@/_stores/workspaceBranchesStore');
+  const branchState = (overrides) => ({
+    isGitSyncConfigured: true,
+    isMultiBranchingEnabled: true,
+    currentBranch: MAIN,
+    ...overrides,
+  });
+
+  it('shows every environment on a feature branch or in single-branch mode', () => {
+    expect(selectShowsAllEnvironments(branchState({ currentBranch: FEATURE }))).toBe(true);
+    expect(selectShowsAllEnvironments(branchState({ isMultiBranchingEnabled: false }))).toBe(true);
+  });
+
+  it('shows only enabled environments on main of a multi-branch workspace, or without git', () => {
+    expect(selectShowsAllEnvironments(branchState({}))).toBe(false);
+    expect(selectShowsAllEnvironments(branchState({ isGitSyncConfigured: false, currentBranch: null }))).toBe(false);
+  });
+});

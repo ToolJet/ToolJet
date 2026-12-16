@@ -515,7 +515,7 @@ export class GranularPermissionsUtilService implements IGranularPermissionsUtilS
         appGroupPermissions.appType = APP_TYPES.FRONT_END;
         appGroupPermissions.canAccessDevelopment = true;
         appGroupPermissions.canAccessStaging = true;
-        appGroupPermissions.canAccessProduction = false;
+        appGroupPermissions.canAccessProduction = true;
         appGroupPermissions.canAccessReleased = true;
 
         folderGranularPermission.name = DEFAULT_GRANULAR_PERMISSIONS_NAME[ResourceType.FOLDER];

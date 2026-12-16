@@ -5,7 +5,10 @@
   padding: 8px 8px 4px;
 
   .environment-toggle__bar {
-    display: flex;
+    // Grid, not flex: flex-basis 0 floors a bare button at its padding, so it outgrew tooltip-wrapped tabs.
+    display: grid !important;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
     align-items: center;
     gap: 2px;
     padding: 2px;
@@ -43,7 +46,7 @@
       justify-content: center;
       outline: none !important;
 
-      &:hover:not(.disabled):not(.selected) {
+      &:hover:not(.disabled):not(.selected):not(.locked) {
         background-color: var(--surfaces-surface-02);
         color: var(--text-default);
       }
@@ -57,6 +60,11 @@
         border-color: var(--indigo5) !important;
         color: var(--editor-text-accent, var(--indigo9));
         font-weight: 400;
+      }
+
+      // Figma 5822:20329: locked tab text stays disabled, even when selected.
+      &.locked {
+        color: var(--text-disabled);
       }
 
       &.disabled {

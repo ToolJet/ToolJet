@@ -8,7 +8,7 @@ export class AuditLog extends BaseEntity {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ name: 'user_id' })
+  @Column({ name: 'user_id', nullable: true })
   userId: string;
 
   @Column({ name: 'organization_id' })

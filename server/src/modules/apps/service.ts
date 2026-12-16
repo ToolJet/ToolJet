@@ -33,6 +33,7 @@ import { AppBase } from '@entities/app_base.entity';
 import { AppsUtilService } from './util.service';
 import { LicenseTermsService } from '@modules/licensing/interfaces/IService';
 import { AppEnvironmentUtilService } from '@modules/app-environments/util.service';
+import { PRODUCTION_DISABLED_MESSAGE } from '@modules/app-environments/constants';
 import { plainToClass } from 'class-transformer';
 import { AppAbility } from '@modules/app/decorators/ability.decorator';
 import { VersionRepository } from '@modules/versions/repository';
@@ -228,6 +229,15 @@ export class AppsService implements IAppsService {
         }
       }
     }
+    // A builder with no access to any enabled environment cannot open the app, even without a version or env in the URL
+    const userPermissions = (RequestContext?.currentContext?.req as any)?.tj_user_permissions;
+    if (app.type === APP_TYPES.FRONT_END && userPermissions?.isBuilder) {
+      const { envs } = await this.appEnvironmentUtilService.getEffectiveSetup(app.organizationId);
+      if (!AbilityUtilService.canAccessAnyEnabledEnvironment(userPermissions.APP, app.id, envs)) {
+        throw new ForbiddenException('restricted-preview');
+      }
+    }
+
     /* If the request comes from preview which needs version id */
     if (versionName || environmentName || (versionId && envId)) {
       // Check permissions (already computed above)
@@ -283,8 +293,6 @@ export class AppsService implements IAppsService {
 
         // Always allow access to released environment for all users who can view the app
         if (envName !== 'released') {
-          const request = RequestContext?.currentContext?.req as any;
-          const userPermissions = request?.tj_user_permissions;
           const appPermissions = userPermissions?.APP;
 
           let hasEnvironmentAccess = false;
@@ -657,7 +665,7 @@ export class AppsService implements IAppsService {
       await this.overlayVersionMetadata(apps, user, branchId, manager);
 
       if (isGetAll) {
-        await this.hydrateEditingVersionInBulk(apps, manager);
+        await this.hydrateEditingVersionInBulk(apps, user.organizationId, manager);
         return decamelizeKeys({ apps });
       }
 
@@ -665,7 +673,7 @@ export class AppsService implements IAppsService {
         await this.attachModuleContainers(apps, user.organizationId, manager);
       }
       await this.attachFolderIds(apps, manager);
-      await this.hydrateEditingVersionInBulk(apps, manager);
+      await this.hydrateEditingVersionInBulk(apps, user.organizationId, manager);
 
       const pageTotal = folderId ? folderCount : totalCount;
       return decamelizeKeys({
@@ -953,10 +961,16 @@ export class AppsService implements IAppsService {
     }
   }
 
-  private async hydrateEditingVersionInBulk(apps: AppListItem[], manager: EntityManager): Promise<void> {
+  private async hydrateEditingVersionInBulk(
+    apps: AppListItem[],
+    organizationId: string,
+    manager: EntityManager
+  ): Promise<void> {
     if (apps.length === 0) return;
     const appIds = apps.map((a) => a.id).filter(Boolean);
     if (appIds.length === 0) return;
+    const { envs } = await this.appEnvironmentUtilService.getEffectiveSetup(organizationId, manager);
+    const enabledEnvIds = envs.filter((env) => env.enabled).map((env) => env.id);
 
     // Whitelist — skip heavy JSONB (definition, globalSettings, pageSettings).
     const editingVersions = await manager
@@ -980,6 +994,8 @@ export class AppsService implements IAppsService {
       .andWhere('av.versionType != :branch', { branch: AppVersionType.BRANCH })
       .andWhere('av.isStub = :isStub', { isStub: false })
       .orderBy('av.appId', 'ASC')
+      .addOrderBy('av.currentEnvironmentId IN (:...enabledEnvIds)', 'DESC')
+      .setParameter('enabledEnvIds', enabledEnvIds.length ? enabledEnvIds : [null])
       .addOrderBy('av.updatedAt', 'DESC')
       .getMany();
 
@@ -1191,23 +1207,14 @@ export class AppsService implements IAppsService {
     }
 
     if (response['editing_version']) {
-      const hasMultiEnvLicense = await this.licenseTermsService.getLicenseTerms(
-        LICENSE_FIELD.MULTI_ENVIRONMENT,
-        app.organizationId
+      const appVersionEnvironment: AppEnvironment = await this.appEnvironmentUtilService.get(
+        user.organizationId,
+        response['editing_version']['current_environment_id']
       );
-      let shouldFreezeEditor = false;
-      let appVersionEnvironment: AppEnvironment;
-      if (hasMultiEnvLicense) {
-        appVersionEnvironment = await this.appEnvironmentUtilService.get(
-          user.organizationId,
-          response['editing_version']['current_environment_id']
-        );
-        shouldFreezeEditor = appVersionEnvironment.priority > 1;
-      } else {
-        appVersionEnvironment = await this.appEnvironmentUtilService.getByPriority(user.organizationId);
-        response['editing_version']['current_environment_id'] = appVersionEnvironment.id;
-      }
-      response['should_freeze_editor'] = shouldFreezeEditor;
+      response['should_freeze_editor'] = !(await this.appEnvironmentUtilService.canEdit(
+        user.organizationId,
+        appVersionEnvironment.id
+      ));
       // Check if editing version is a draft
       const editingVersion = response['editing_version'];
 
@@ -1382,6 +1389,9 @@ export class AppsService implements IAppsService {
 
       if (isMultiEnvironmentEnabled && !currentEnvironment?.isDefault) {
         throw new BadRequestException('You can only release when the version is promoted to production');
+      }
+      if (!(await this.appEnvironmentUtilService.canRelease(user.organizationId, manager))) {
+        throw new BadRequestException(PRODUCTION_DISABLED_MESSAGE);
       }
 
       await this.appsUtilService.checkModulesReleasedInApp(versionToBeReleased, user.organizationId, manager);

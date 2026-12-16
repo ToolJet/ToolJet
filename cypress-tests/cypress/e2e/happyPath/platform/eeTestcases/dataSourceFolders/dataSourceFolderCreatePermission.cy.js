@@ -77,7 +77,7 @@ describe('Data Source Folders — Custom Group Coarse Permission Overrides', () 
       [],
       true
     );
-    
+
     cy.apiCreateGranularPermission(
       groupName,
       `${groupName} ds configure`,

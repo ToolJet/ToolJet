@@ -9,6 +9,8 @@ export const appEnvironmentService = {
   init,
   postVersionDeleteAction,
   postEnvironmentChangedAction,
+  getSetup,
+  updateSetup,
 };
 
 /* This endpoint now only will work with viewer. For Editor we may need to do some logic changes in backend code */
@@ -48,9 +50,9 @@ function getVersionsByEnvironment(appId, environmentId /* not needed for CE */) 
   ).then(handleResponse);
 }
 
-function init(editing_version_id = null, env = null) {
+function init(editing_version_id = null, env = null, editor = false) {
   const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
-  const query = queryString.stringify({ editing_version_id, env });
+  const query = queryString.stringify({ editing_version_id, env, editor: editor || undefined });
   return fetch(`${config.apiUrl}/app-environments/init?${query}`, requestOptions).then(handleResponse);
 }
 
@@ -74,4 +76,14 @@ function postEnvironmentChangedAction(actionParams = {}) {
   return fetch(`${config.apiUrl}/app-environments/post-action/environment_changed`, requestOptions).then(
     handleResponse
   );
+}
+
+function getSetup() {
+  const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
+  return fetch(`${config.apiUrl}/app-environments/setup`, requestOptions).then(handleResponse);
+}
+
+function updateSetup(setup) {
+  const requestOptions = { method: 'PUT', body: JSON.stringify(setup), headers: authHeader(), credentials: 'include' };
+  return fetch(`${config.apiUrl}/app-environments/setup`, requestOptions).then(handleResponse);
 }

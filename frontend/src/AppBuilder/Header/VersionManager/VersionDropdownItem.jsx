@@ -14,6 +14,7 @@ import { IconArrowBarToDown } from '@tabler/icons-react';
 import { useCodeMode } from '@/AppBuilder/_helpers/codeModeHooks';
 import { useVersionActionRequest } from '@/AppBuilder/_utils/versionActions';
 import { saveVersionAction, useSaveGate } from '@/AppBuilder/Header/branchSaveVersion';
+import { getNextEnabledEnvironment, isEnvironmentLocked, isReleaseEnvironment } from '@/_helpers/environmentAccess';
 
 const VersionDropdownItem = ({
   version,
@@ -33,6 +34,7 @@ const VersionDropdownItem = ({
   onPull,
   isPulling = false,
   appId,
+  isLocked = false,
 }) => {
   const { releasedVersionId, versions, resourceType, capabilities = {} } = useVersionLifecycle();
   const developmentVersions = capabilities.developmentVersionIds
@@ -119,8 +121,8 @@ const VersionDropdownItem = ({
 
   // Determine if we should show promote button based on environment logic
   const currentEnvData = environments.find((env) => env.id === currentEnvironment?.id);
-  const currentPriority = currentEnvData?.priority || 1;
-  const isInProduction = currentPriority === 3; // Production has priority 3
+  const isInProduction = isReleaseEnvironment(currentEnvData);
+  const hasNextEnvironment = !!getNextEnabledEnvironment(environments, currentEnvData);
 
   const isVersionInCurrentEnv = version.currentEnvironmentId === currentEnvironment?.id;
   const shouldShowActionButtons = isViewingCurrentEnvironment && isSelected && isVersionInCurrentEnv;
@@ -128,13 +130,18 @@ const VersionDropdownItem = ({
   // In CE edition: show Release button for PUBLISHED versions that are not yet released
   // In EE edition: show Promote button for non-released versions in non-production environments
   const canPromote =
-    shouldShowActionButtons && featureAccess?.multiEnvironment && !isDraft && !isReleased && !isInProduction;
+    shouldShowActionButtons &&
+    featureAccess?.multiEnvironment &&
+    !isDraft &&
+    !isReleased &&
+    !isInProduction &&
+    hasNextEnvironment;
   const canRelease =
     shouldShowActionButtons &&
     !isDraft &&
     !isReleased &&
     (featureAccess?.multiEnvironment ? isInProduction : isPublished);
-  const canCreateVersion = isDraft; // Show create version button for drafts
+  const canCreateVersion = isDraft && !isLocked; // Locked environment versions are read-only.
   const canOpenMoreMenu = !isEditorReadOnly; // Build-with: no-op edit/delete actions, hide entirely
 
   const devPinnedLibrariesCount = capabilities.devPinnedLibrariesCount || 0;
@@ -205,6 +212,8 @@ const VersionDropdownItem = ({
   );
 
   const isDisabled = Boolean(version.isGitOnly);
+  const isVersionLocked = isLocked || isEnvironmentLocked(currentEnvData);
+  const isOpenable = !isDisabled && !isVersionLocked;
 
   const tooltipContent = (createdFromVersionName || version.description) && (
     <div>
@@ -268,11 +277,11 @@ const VersionDropdownItem = ({
   const versionItem = (
     <div
       className={cx('version-dropdown-item', {
-        'cursor-pointer': !isDisabled,
-        'cursor-default': isDisabled,
+        'cursor-pointer': isOpenable,
+        'cursor-default': !isOpenable,
         'git-only': isDisabled,
       })}
-      onClick={() => !isDisabled && onSelect(version)}
+      onClick={() => isOpenable && onSelect(version)}
       onMouseEnter={() => setIsHoveringItem(true)}
       onMouseLeave={() => setIsHoveringItem(false)}
       style={{ padding: '6px', borderRadius: '6px' }}
@@ -383,7 +392,7 @@ const VersionDropdownItem = ({
             </div>
 
             {/* Action buttons */}
-            {showActions && (
+            {showActions && !isVersionLocked && (
               <div
                 className="d-flex align-items-center"
                 style={{ gap: '4px', flexShrink: 0 }}

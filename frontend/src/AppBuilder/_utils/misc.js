@@ -24,11 +24,13 @@ export async function copyToClipboard(text) {
   }
 }
 
-export const extractEnvironmentConstantsFromConstantsList = (constantsList = [], environmentName = 'development') => {
+export const extractEnvironmentConstantsFromConstantsList = (constantsList = [], environmentName) => {
   try {
     return constantsList.map((constant) => {
       if (constant.values && Array.isArray(constant.values)) {
-        const { value } = constant.values.find((value) => value.environmentName === environmentName);
+        const { value } = environmentName
+          ? constant.values.find((value) => value.environmentName === environmentName)
+          : constant.values[0];
         return {
           id: constant.id,
           name: constant.name,

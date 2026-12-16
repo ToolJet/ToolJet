@@ -10,6 +10,7 @@ import { staticDataSources } from '@/AppBuilder/QueryManager/constants';
 import { getDateTimeFormat } from './appUtils';
 import { useKeyboardShortcutStore } from '@/_stores/keyboardShortcutStore';
 import { validateMultilineCode } from './utility';
+import { getWorkingEnvironment } from './environmentAccess';
 import * as strictMode from '@ee/modules/CodeMode/AppBuilder/Widgets/LibraryComponent/isolation/strictMode';
 import { componentTypes } from '@/AppBuilder/WidgetManager';
 import { materializeFileHandleRefs } from '@/AppBuilder/_utils/fileHandleRegistry';
@@ -993,7 +994,7 @@ export function convertDateFormat(dateString) {
   return formattedDate;
 }
 
-export const returnDevelopmentEnv = (environments) => environments.find((env) => env.priority === 1);
+export const returnDevelopmentEnv = (environments) => getWorkingEnvironment(environments);
 
 export const validateName = (
   name,

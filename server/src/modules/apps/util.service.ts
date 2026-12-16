@@ -15,11 +15,12 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { DataSource } from '@entities/data_source.entity';
-import { Brackets, EntityManager, In, MoreThan, SelectQueryBuilder } from 'typeorm';
+import { Brackets, EntityManager, In, SelectQueryBuilder } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
 import { AppsRepository } from './repository';
 import { AppVersion, AppVersionStatus, AppVersionType } from '@entities/app_version.entity';
 import { AppEnvironmentUtilService } from '@modules/app-environments/util.service';
+import { PRODUCTION_DISABLED_MESSAGE } from '@modules/app-environments/constants';
 import { VersionRepository } from '@modules/versions/repository';
 import { LicenseTermsService } from '@modules/licensing/interfaces/IService';
 import { AppEnvironment } from '@entities/app_environments.entity';
@@ -473,26 +474,16 @@ export class AppsUtilService implements IAppsUtilService {
     currentEnvIdOfVersion: string,
     organizationId: string
   ): Promise<AppEnvironment> {
-    const isMultiEnvironmentEnabled = await this.licenseTermsService.getLicenseTerms(
-      LICENSE_FIELD.MULTI_ENVIRONMENT,
-      organizationId
-    );
-    const isDevelopmentEnv = environmentName?.toLowerCase() === 'development';
-    if (environmentName && !isDevelopmentEnv && !isMultiEnvironmentEnabled) {
-      throw new ForbiddenException('URL is not accessible. Multi-environment is not enabled');
-    }
-
-    const processEnvironmentName = environmentName
-      ? environmentName
-      : !isMultiEnvironmentEnabled
-        ? 'development'
-        : null;
-
     const environment: AppEnvironment = environmentId
       ? await this.appEnvironmentUtilService.get(organizationId, environmentId)
-      : await this.appEnvironmentUtilService.getEnvironmentByName(processEnvironmentName, organizationId);
+      : environmentName
+        ? await this.appEnvironmentUtilService.getEnvironmentByName(environmentName, organizationId)
+        : await this.appEnvironmentUtilService.getFirstEnabledEnv(organizationId);
     if (!environment) {
       throw new NotFoundException("Couldn't found environment in the organization");
+    }
+    if (!(await this.appEnvironmentUtilService.isEnabled(organizationId, environment.id))) {
+      throw new ForbiddenException('URL is not accessible. This environment is not enabled');
     }
 
     const currentEnvOfVersion: AppEnvironment = await this.appEnvironmentUtilService.get(
@@ -552,6 +543,9 @@ export class AppsUtilService implements IAppsUtilService {
       // Setting current_version_id releases a version, so it passes the same release hooks.
       const isNewRelease = !!appParams.currentVersionId && currentVersionId !== lastReleasedVersion;
       if (appParams.currentVersionId) {
+        if (isNewRelease && !(await this.appEnvironmentUtilService.canRelease(organizationId, manager))) {
+          throw new BadRequestException(PRODUCTION_DISABLED_MESSAGE);
+        }
         if (isNewRelease) await this.beforeVersionRelease(manager, appId, currentVersionId);
         //check if the app version is eligible for release
         const currentEnvironment: AppEnvironment = await this.getEnvironmentOfVersion(currentVersionId, manager);
@@ -571,37 +565,9 @@ export class AppsUtilService implements IAppsUtilService {
           throw new BadRequestException('You can only release when the version is promoted to production');
         }
 
-        let promotedFromQuery: string;
-        if (!isMultiEnvironmentEnabled) {
-          if (!currentEnvironment.isDefault) {
-            /* For basic plan users, Promote to the production environment first then release it */
-            const productionEnv = await this.appEnvironmentUtilService.get(organizationId, null, false, manager);
-            await manager.update(AppVersion, currentVersionId, {
-              currentEnvironmentId: productionEnv.id,
-              promotedFrom: currentEnvironment.id,
-            });
-          }
-
-          /* demote the last released environment back to the promoted_from (if not null) */
-          if (lastReleasedVersion) {
-            promotedFromQuery = `
-            UPDATE app_versions
-            SET current_environment_id = promoted_from
-            WHERE promoted_from IS NOT NULL
-            AND id = $1;`;
-          }
-        } else {
-          if (lastReleasedVersion) {
-            promotedFromQuery = `
-            UPDATE app_versions
-            SET promoted_from = NULL
-            WHERE promoted_from IS NOT NULL
-            AND id = $1;`;
-          }
-        }
-
-        if (promotedFromQuery) {
-          await manager.query(promotedFromQuery, [lastReleasedVersion]);
+        if (!isMultiEnvironmentEnabled && !currentEnvironment.isDefault) {
+          const editableEnv = await this.appEnvironmentUtilService.get(organizationId, null, true, manager);
+          await manager.update(AppVersion, currentVersionId, { currentEnvironmentId: editableEnv.id });
         }
       }
 
@@ -870,24 +836,19 @@ export class AppsUtilService implements IAppsUtilService {
       if (version.currentEnvironmentId !== currentEnvironmentId) {
         throw new NotAcceptableException();
       }
-      const nextEnvironment = await AppEnvironment.findOne({
-        select: ['id'],
-        where: {
-          priority: MoreThan(currentEnvironment.priority),
-          organizationId,
-        },
-        order: { priority: 'ASC' },
-      });
+      const nextEnvironment = await this.appEnvironmentUtilService.getNextEnabledEnv(
+        organizationId,
+        currentEnvironment.id
+      );
+      if (!nextEnvironment) throw new BadRequestException('There is no enabled environment to promote to.');
       editableParams['currentEnvironmentId'] = nextEnvironment.id;
     }
 
     if (definition) {
-      const environments = await AppEnvironment.count({
-        where: {
-          organizationId,
-        },
-      });
-      if (environments > 1 && currentEnvironment.priority !== 1 && !body?.is_user_switched_version) {
+      if (
+        !(await this.appEnvironmentUtilService.canEdit(organizationId, currentEnvironment.id)) &&
+        !body?.is_user_switched_version
+      ) {
         throw new BadRequestException('You cannot update a promoted version');
       }
       editableParams['definition'] = definition;

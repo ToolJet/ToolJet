@@ -10,10 +10,10 @@ import {
   LOCK_SENTINEL_MIGRATION_NAMES,
   getSchemaPhaseOptions,
   isLockNotAvailableError,
+  isTransientError,
   LockSession,
   LockWaitOptions,
   MIGRATION_ACTIVE_LOCK_KEY,
-  pgCode,
   SchemaPhaseOptions,
   SKIPPED_EXIT_CODE,
   withMigrationConnectionOptions,
@@ -49,12 +49,7 @@ const SCHEMA_LOCK_RETRY_DELAY_MS = 2000;
 const DATA_ATTEMPTS = 3;
 const DATA_RETRY_DELAY_MS = 2000;
 
-/** Deadlock, serialization failure, lock timeout: the whole data rolls back, so running it again is safe. */
-const TRANSIENT_ERROR_CODES = new Set(['40P01', '40001', '55P03']);
-
-export function isTransientError(error: unknown): boolean {
-  return TRANSIENT_ERROR_CODES.has(pgCode(error) ?? '');
-}
+export { isTransientError };
 
 type Up = (queryRunner: QueryRunner) => Promise<void>;
 

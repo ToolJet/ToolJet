@@ -24,6 +24,7 @@ import { ConfirmDialog } from '@/_components';
 import { ToolTip } from '@/_components/ToolTip';
 import { Button } from '@/components/ui/Button/Button';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
+import { getEditableEnvironment, getVersionEnvironment, isEnvironmentLocked } from '@/_helpers/environmentAccess';
 import { onJobSwitch } from '@/_helpers/backgroundJobs';
 import { UncommittedChangesPullModal } from '@/_ui/WorkspaceGitSyncModal/UncommittedChangesPullModal';
 import './style.scss';
@@ -39,7 +40,7 @@ export const VersionManagerDropdownContent = ({ darkMode = false, ...props }) =>
     resourceType,
     versions,
     selectedVersionId: currentVersionId,
-    selectedEnvironment: currentEnvironment,
+    selectedEnvironment,
     environments,
     releasedVersionId,
     loading,
@@ -48,6 +49,8 @@ export const VersionManagerDropdownContent = ({ darkMode = false, ...props }) =>
     notices,
     actions,
   } = useVersionLifecycle();
+  const selectedVersion = versions.find((version) => version.id === currentVersionId);
+  const currentEnvironment = getVersionEnvironment(environments, selectedVersion, selectedEnvironment);
   const currentBranch = useWorkspaceBranchesStore((state) => state.currentBranch);
   const isAiBuildingApp = useStore((state) => state.ai?.isLoading ?? false);
   const pinsBlocked = useVersionManagerStore((state) => state.pinsBlocked);
@@ -109,7 +112,34 @@ export const VersionManagerDropdownContent = ({ darkMode = false, ...props }) =>
   }, [loading]);
 
   const viewedEnvironment = selectedEnvironmentFilter || currentEnvironment;
-  const viewedEnvironmentIndex = environments?.findIndex((env) => env.id === viewedEnvironment?.id) ?? -1;
+  const editableEnvironment = getEditableEnvironment(environments);
+  const isEditableEnvironmentView = editableEnvironment?.id === viewedEnvironment?.id;
+  const listedEnvironments = capabilities.multiEnvironmentLicensed
+    ? environments.filter((environment) => environment.enabled !== false)
+    : environments;
+  const viewedEnvironmentIndex = listedEnvironments.findIndex((env) => env.id === viewedEnvironment?.id);
+  const environmentSwitcherOptions = (capabilities.environmentOptions || environments.map((environment) => ({
+    environment,
+    disabled: environment.enabled === false,
+    tooltipMessage: '',
+    showTooltip: false,
+    showEnterpriseIcon: false,
+  })))
+    .filter(({ environment }) => listedEnvironments.some((listed) => listed.id === environment.id))
+    .map((option) => {
+      const canBrowseLockedEnvironment =
+        !capabilities.multiEnvironmentLicensed && !option.tooltipMessage?.startsWith('Access to ');
+      return {
+        ...option,
+        disabled: canBrowseLockedEnvironment ? false : option.disabled,
+        showEnterpriseIcon: capabilities.multiEnvironmentLicensed && option.showEnterpriseIcon,
+        showLockIcon: canBrowseLockedEnvironment && option.environment.enabled === false,
+      };
+    });
+  const showEnvironmentSwitcher = listedEnvironments.length > 1;
+  const isViewedEnvironmentLocked = isEnvironmentLocked(
+    environments.find((environment) => environment.id === viewedEnvironment?.id) ?? viewedEnvironment
+  );
   const buttonRef = useRef(null);
   const popoverRef = useRef(null);
   useEffect(() => {
@@ -124,11 +154,13 @@ export const VersionManagerDropdownContent = ({ darkMode = false, ...props }) =>
   const draftVersions = developmentVersions.filter(
     (v) => (v.versionType || 'version') === 'version' && v.status === 'DRAFT'
   );
-  const savedVersions = developmentVersions.filter((v) => v.status !== 'DRAFT');
+  const savedVersions = capabilities.copyableVersionIds
+    ? versions.filter((version) => capabilities.copyableVersionIds.includes(version.id) && version.status !== 'DRAFT')
+    : developmentVersions.filter((v) => v.status !== 'DRAFT');
 
   // A draft is always created FROM a saved version — so hide the button entirely when there are
   // no saved versions to create from (nothing to pick in the modal).
-  const showCreateDraftButton = savedVersions.length > 0;
+  const showCreateDraftButton = savedVersions.length > 0 && !!editableEnvironment;
 
   // Enable/disable logic (only relevant when shown):
   // - Git-off: enabled (a workspace can hold multiple drafts).
@@ -142,8 +174,7 @@ export const VersionManagerDropdownContent = ({ darkMode = false, ...props }) =>
 
   const mergedVersions = useMemo(() => {
     const gitOnlyItems = [];
-    const isDevelopmentView = (selectedEnvironmentFilter || currentEnvironment)?.name === 'development';
-    if (isDevelopmentView) {
+    if (isEditableEnvironmentView) {
       gitVersionStatus.forEach((status, versionName) => {
         if (!status.isLocal) {
           if (searchQuery && !versionName.toLowerCase().includes(searchQuery.toLowerCase())) return;
@@ -159,7 +190,7 @@ export const VersionManagerDropdownContent = ({ darkMode = false, ...props }) =>
       });
     }
     return [...filteredVersions, ...gitOnlyItems];
-  }, [filteredVersions, gitVersionStatus, searchQuery, selectedEnvironmentFilter, currentEnvironment]);
+  }, [filteredVersions, gitVersionStatus, searchQuery, isEditableEnvironmentView]);
 
   // Helper to close dropdown and reset UI state
   const closeDropdown = () => {
@@ -191,7 +222,7 @@ export const VersionManagerDropdownContent = ({ darkMode = false, ...props }) =>
   };
 
   const handleEnvironmentChange = (env) => {
-    const nextIndex = environments?.findIndex((e) => e.id === env.id) ?? -1;
+    const nextIndex = listedEnvironments.findIndex((e) => e.id === env.id);
     setSlideDirection(Math.sign(nextIndex - viewedEnvironmentIndex));
     // Close any open menus when switching environments
     setOpenMenuVersionId(null);
@@ -214,6 +245,7 @@ export const VersionManagerDropdownContent = ({ darkMode = false, ...props }) =>
   };
 
   const handleVersionSelect = (version) => {
+    if (isViewedEnvironmentLocked) return;
     const isDifferentEnvironment = selectedEnvironmentFilter?.id !== currentEnvironment?.id;
 
     const isSameVersionSelected = currentVersionId === version.id;
@@ -391,6 +423,7 @@ export const VersionManagerDropdownContent = ({ darkMode = false, ...props }) =>
           gitStatus={gitVersionStatus.get(version.name)}
           onPull={(v, gs) => handlePullVersion(v, gs)}
           isPulling={isPullingVersion === version.name}
+          isLocked={isViewedEnvironmentLocked}
         />
       );
     });
@@ -452,26 +485,19 @@ export const VersionManagerDropdownContent = ({ darkMode = false, ...props }) =>
         {isGitSyncEnabled && <div style={{ height: '1px', backgroundColor: 'var(--border-weak)' }} />}
 
         {/* Environment Toggle — index/count feed the sliding selection indicator */}
-        <div
-          className={cx({ 'environment-toggle-host--animated': viewedEnvironmentIndex >= 0 })}
-          style={{ '--env-index': viewedEnvironmentIndex, '--env-count': environments?.length || 1 }}
-        >
-          <EnvironmentSwitcherContent
-            environmentsWithMeta={
-              capabilities.environmentOptions ||
-              environments.map((environment) => ({
-                environment,
-                disabled: environment.enabled === false,
-                tooltipMessage: '',
-                showTooltip: false,
-                showEnterpriseIcon: false,
-              }))
-            }
-            selectedEnvironment={selectedEnvironmentFilter || currentEnvironment}
-            onEnvironmentChange={handleEnvironmentChange}
-            darkMode={darkMode}
-          />
-        </div>
+        {showEnvironmentSwitcher && (
+          <div
+            className={cx({ 'environment-toggle-host--animated': viewedEnvironmentIndex >= 0 })}
+            style={{ '--env-index': viewedEnvironmentIndex, '--env-count': listedEnvironments.length || 1 }}
+          >
+            <EnvironmentSwitcherContent
+              environmentsWithMeta={environmentSwitcherOptions}
+              selectedEnvironment={selectedEnvironmentFilter || currentEnvironment}
+              onEnvironmentChange={handleEnvironmentChange}
+              darkMode={darkMode}
+            />
+          </div>
+        )}
 
         {/* Body fits its rows, between three rows and 264px (style.scss). */}
         <div className="version-manager-body">

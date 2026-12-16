@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/Button/Button';
 import { ArrowBigUpDash } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useVersionActionRequest } from '@/AppBuilder/_utils/versionActions';
+import { getNextEnabledEnvironment } from '@/_helpers/environmentAccess';
 
 const PromoteVersionButton = ({ version = null, variant = 'default', darkMode = false }) => {
   const [promoteModalData, setPromoteModalData] = useState(null);
@@ -18,20 +19,20 @@ const PromoteVersionButton = ({ version = null, variant = 'default', darkMode = 
   const editingVersion = version?.id || selectedVersionId;
   const selected = version || versions.find((v) => v.id === editingVersion);
   const appVersionEnvironment = environments.find((env) => env.id === selected?.currentEnvironmentId);
-  const currentEnvIndex = environments.findIndex((env) => env.id === appVersionEnvironment?.id);
+  const targetEnvironment = getNextEnabledEnvironment(environments, appVersionEnvironment);
 
   // enable only after the environment details are loaded
   const shouldDisablePromote =
     isSaving ||
     selectedEnvironment?.priority < appVersionEnvironment?.priority ||
     !appVersionEnvironment ||
-    !environments?.[currentEnvIndex + 1];
+    !targetEnvironment;
 
   const handlePromote = (e) => {
     if (e) e.stopPropagation();
     setPromoteModalData({
       current: appVersionEnvironment,
-      target: environments[currentEnvIndex + 1],
+      target: targetEnvironment,
     });
   };
   useVersionActionRequest(

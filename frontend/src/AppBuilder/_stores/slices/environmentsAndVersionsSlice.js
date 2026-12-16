@@ -16,7 +16,13 @@ import {
   getEnvironmentAccessFromPermissions,
   hasEnvironmentAccess,
   getSafeEnvironment,
+  getWorkingEnvironment,
+  getFirstEnabledEnvironment,
+  getNextEnabledEnvironment,
+  isReleaseEnvironment,
+  isEnvironmentLocked,
 } from '@/_helpers/environmentAccess';
+import { isMultiEnvLicensed } from '@/_helpers/multiEnvLicense';
 import { normalizeQueryTransformationOptions } from '@/AppBuilder/_stores/utils/appDataCaseConversion';
 import { setVersionInUrl } from '@/_helpers/active-branch';
 
@@ -33,6 +39,7 @@ const initialState = {
   appVersionsLazyLoaded: false,
   previewInitialEnvironmentId: null,
   developmentVersions: [],
+  lockedVersions: [],
   draftVersions: [],
   publishedVersions: [],
   environmentLoadingState: 'completed',
@@ -42,15 +49,16 @@ const initialState = {
 export const createEnvironmentsAndVersionsSlice = (set, get) => ({
   ...initialState,
 
-  init: async (editingVersionId, envFromQueryParams) => {
+  init: async (editingVersionId, envFromQueryParams, editor = false) => {
     try {
-      const response = await appEnvironmentService.init(editingVersionId, envFromQueryParams);
+      const response = await appEnvironmentService.init(editingVersionId, envFromQueryParams, editor);
 
       const previewInitialEnvironmentId = !envFromQueryParams
         ? null
         : response.environments.find((environment) => environment.name === envFromQueryParams)?.id;
 
       let selectedEnvironment = response.editorEnvironment;
+      const editableEnvironment = getWorkingEnvironment(response.environments);
 
       // Check if user is view-only and current environment is production
       const currentSession = authenticationService.currentSessionValue;
@@ -71,14 +79,11 @@ export const createEnvironmentsAndVersionsSlice = (set, get) => ({
 
       // Check if user is viewer without edit permission
       const isViewOnlyUser = !hasEditPermission;
-      const isProductionEnvironment = selectedEnvironment?.name === 'production';
+      const isProductionEnvironment = !!selectedEnvironment?.isDefault;
 
-      // If view-only user is in production, redirect to development environment
-      if (isViewOnlyUser && isProductionEnvironment && !previewInitialEnvironmentId) {
-        const developmentEnvironment = response.environments.find((env) => env.name === 'development');
-        if (developmentEnvironment) {
-          selectedEnvironment = developmentEnvironment;
-        }
+      // If view-only user is in production, redirect to the editable environment
+      if (isViewOnlyUser && isProductionEnvironment && !previewInitialEnvironmentId && editableEnvironment) {
+        selectedEnvironment = editableEnvironment;
       }
 
       // Check environment access and fallback to safe environment if needed
@@ -94,32 +99,30 @@ export const createEnvironmentsAndVersionsSlice = (set, get) => ({
         const isOwner = currentUserId && appOwnerId && currentUserId === appOwnerId;
 
         // Backend now checks if user has access to version's current environment
-        // and only falls back to development if they don't have access
+        // and only falls back to the editable environment if they don't have access
         if (hasEditPermission && !previewInitialEnvironmentId) {
           // Use the environment returned by backend (response.editorEnvironment)
           // which is already set in selectedEnvironment above
           requestedEnvName = selectedEnvironment?.name;
 
           // Special case: If user is owner and doesn't have explicit access to the requested environment,
-          // then fallback to development (this handles new apps where permissions haven't synced yet)
+          // then fallback to the editable environment (this handles new apps where permissions haven't synced yet)
           if (
             isOwner &&
-            requestedEnvName !== 'development' &&
+            editableEnvironment &&
+            requestedEnvName !== editableEnvironment.name &&
             !hasEnvironmentAccess(environmentAccess, requestedEnvName)
           ) {
-            requestedEnvName = 'development';
-            const developmentEnvironment = response.environments.find((env) => env.name === 'development');
-            if (developmentEnvironment) {
-              selectedEnvironment = developmentEnvironment;
-            }
+            requestedEnvName = editableEnvironment.name;
+            selectedEnvironment = editableEnvironment;
           }
         }
 
         // Check if user has access to the requested environment
-        // Skip this check if user is owner requesting development, or for module/workflow apps
+        // Skip this check if user is owner requesting the editable environment, or for module/workflow apps
         // (module/workflow app IDs are absent from app_group_permissions env access maps, so the
         // access check always falls back to development even when the backend returned a higher env)
-        const skipAccessCheck = (isOwner && requestedEnvName === 'development') || bypassEnvCheck;
+        const skipAccessCheck = (isOwner && requestedEnvName === editableEnvironment?.name) || bypassEnvCheck;
 
         if (!skipAccessCheck && requestedEnvName && !hasEnvironmentAccess(environmentAccess, requestedEnvName)) {
           // User doesn't have access, find the closest available environment
@@ -187,11 +190,26 @@ export const createEnvironmentsAndVersionsSlice = (set, get) => ({
     }),
   setEnvironmentDropdownStatus: (status) => set({ initializedEnvironmentDropdown: status }),
 
+  // Saved versions left in locked environments. The lowest-priority environment lists every version of the app.
+  fetchLockedVersions: async (appId) => {
+    const { environments, license } = get();
+    const lockedIds = environments.filter(isEnvironmentLocked).map((environment) => environment.id);
+    if (!lockedIds.length || isMultiEnvLicensed(license?.featureAccess)) return [];
+    const [lowest] = [...environments].sort((a, b) => a.priority - b.priority);
+    const { appVersions } = await appEnvironmentService.getVersionsByEnvironment(appId, lowest.id);
+    return appVersions.filter(
+      (version) =>
+        version.status !== 'DRAFT' &&
+        version.versionType !== 'branch' &&
+        lockedIds.includes(version.currentEnvironmentId)
+    );
+  },
+
   fetchDevelopmentVersions: async (appId) => {
-    const developmentEnvironment = get().environments.find((environment) => environment.name === 'development');
+    const developmentEnvironment = getFirstEnabledEnvironment(get().environments);
 
     if (!developmentEnvironment) {
-      console.warn('Development environment not found');
+      console.warn('No enabled environment found');
       return;
     }
 
@@ -204,6 +222,7 @@ export const createEnvironmentsAndVersionsSlice = (set, get) => ({
       set({ draftVersions });
       set({ publishedVersions });
       set({ developmentVersions: response.appVersions });
+      set({ lockedVersions: await get().fetchLockedVersions(appId) });
     } catch (error) {
       console.error('Error while getting the versions', error);
     }
@@ -773,7 +792,8 @@ export const createEnvironmentsAndVersionsSlice = (set, get) => ({
             selectedVersion.id,
             environment, // Use clicked environment for button visibility
             useStore.getState().releasedVersionId,
-            useStore.getState()?.license?.featureAccess
+            useStore.getState()?.license?.featureAccess,
+            get().environments
           );
           optionsToUpdate['shouldRenderPromoteButton'] = shouldRenderPromoteButton;
           optionsToUpdate['shouldRenderReleaseButton'] = shouldRenderReleaseButton;
@@ -899,6 +919,10 @@ export const createEnvironmentsAndVersionsSlice = (set, get) => ({
   getCanPromoteAndRelease: () => {
     const isVersionReleased = get().releasedVersionId === get().selectedVersion?.id;
     const isLastEnvironment = get().selectedEnvironment?.isDefault;
+    const hasNextEnvironment = !!getNextEnabledEnvironment(get().environments, get().selectedEnvironment);
+    const canReleaseHere = isReleaseEnvironment(
+      get().environments?.find((env) => env.id === get().selectedEnvironment?.id) ?? get().selectedEnvironment
+    );
     const hasMultiEnvironmentAccess = get().license?.featureAccess?.multiEnvironment;
     const hasPromotePermission = authenticationService.currentSessionValue?.user_permissions?.app_promote;
     const hasReleasePermission = authenticationService.currentSessionValue?.user_permissions?.app_release;
@@ -907,8 +931,8 @@ export const createEnvironmentsAndVersionsSlice = (set, get) => ({
     const isModuleApp = get().appStore?.modules?.canvas?.app?.appType === 'module';
     const isEditorReadOnly = get().isEditorReadOnly;
     return {
-      canPromote: hasMultiEnvironmentAccess && !isLastEnvironment && !isVersionReleased,
-      canRelease: !hasMultiEnvironmentAccess || isLastEnvironment || isVersionReleased,
+      canPromote: hasMultiEnvironmentAccess && !isLastEnvironment && !isVersionReleased && hasNextEnvironment,
+      canRelease: !hasMultiEnvironmentAccess || canReleaseHere || isVersionReleased,
       isPromoteVersionEnabled: !isEditorReadOnly && (isModuleApp || hasPromotePermission),
       isReleaseVersionEnabled: !isEditorReadOnly && (isModuleApp || hasReleasePermission),
     };
@@ -929,7 +953,7 @@ export const createEnvironmentsAndVersionsSlice = (set, get) => ({
         '',
         replace
       );
-      // A new draft always starts on development, regardless of which environment its
+      // A new draft always starts on the editable environment, regardless of which environment its
       // source version was on — sync the header's environment display to match.
       set((state) => ({
         ...state,
@@ -1014,14 +1038,18 @@ const calculatePromoteAndReleaseButtonVisibility = (
   selectedVersionId,
   selectedEnvironment,
   releasedVersionId,
-  featureAccess
+  featureAccess,
+  environments = []
 ) => {
   const isVersionReleased = releasedVersionId === selectedVersionId;
   const isLastEnvironment = selectedEnvironment.isDefault;
+  const hasNextEnvironment = !!getNextEnabledEnvironment(environments, selectedEnvironment);
   // need to make an api call here to check if the current user has promote and release permissions or not
   return {
-    shouldRenderPromoteButton: featureAccess?.multiEnvironment && !isLastEnvironment && !isVersionReleased,
-    shouldRenderReleaseButton: !featureAccess?.multiEnvironment || isLastEnvironment || isVersionReleased,
+    shouldRenderPromoteButton:
+      featureAccess?.multiEnvironment && !isLastEnvironment && !isVersionReleased && hasNextEnvironment,
+    shouldRenderReleaseButton:
+      !featureAccess?.multiEnvironment || isReleaseEnvironment(selectedEnvironment) || isVersionReleased,
   };
 };
 

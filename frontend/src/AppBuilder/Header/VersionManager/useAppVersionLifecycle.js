@@ -11,6 +11,7 @@ import { appVersionService, appsService, gitSyncService, authenticationService }
 import { normalizePin } from '@/AppBuilder/Widgets/libraryComponentRevision';
 import { getEnvironmentAccessFromPermissions } from '@/_helpers/environmentAccess';
 import { getEnvironmentOptions } from './environmentOptions';
+import { isMultiEnvLicensed } from '@/_helpers/multiEnvLicense';
 import { isQueryLibraryEnabled } from '@/AppBuilder/QueryLibrary/queryLibraryApp';
 import { fetchEdition } from '@/modules/common/helpers/utils';
 import { versionJobKey, waitForJob } from '@/_helpers/backgroundJobs';
@@ -45,6 +46,7 @@ export function useAppVersionLifecycle({
       currentEnvironment: s.selectedEnvironment,
       environments: s.environments || [],
       developmentVersions: s.developmentVersions,
+      lockedVersions: s.lockedVersions || [],
       promotedVersions: s.versionsPromotedToEnvironment,
       releasedVersionId: s.releasedVersionId,
       changeEditorVersionAction: s.changeEditorVersionAction,
@@ -112,7 +114,7 @@ export function useAppVersionLifecycle({
 
   const allVersions = useMemo(() => {
     const rows = new Map();
-    [...developmentVersions, ...(state.promotedVersions ?? []), ...versions].forEach((v) =>
+    [...developmentVersions, ...(state.lockedVersions ?? []), ...(state.promotedVersions ?? []), ...versions].forEach((v) =>
       rows.set(v.id, normalizeVersion(v))
     );
     if (state.selectedVersion) {
@@ -137,7 +139,7 @@ export function useAppVersionLifecycle({
       );
     }
     return [...rows.values()];
-  }, [developmentVersions, versions, state.promotedVersions, state.selectedVersion]);
+  }, [developmentVersions, state.lockedVersions, versions, state.promotedVersions, state.selectedVersion]);
 
   const selectVersion = async (id) => {
     const target = browsingEnvironment.current || currentEnvironment;
@@ -445,6 +447,7 @@ export function useAppVersionLifecycle({
     capabilities: {
       readOnly: state.isEditorReadOnly,
       multiEnvironment: featureAccess?.multiEnvironment,
+      multiEnvironmentLicensed: isMultiEnvLicensed(featureAccess),
       canPromote: permission.isPromoteVersionEnabled,
       canRelease: permission.isReleaseVersionEnabled,
       isSaving: state.app?.isSaving,
@@ -455,6 +458,12 @@ export function useAppVersionLifecycle({
       visibleVersionIds: loading ? undefined : versions.map((v) => v.id),
       environmentOptions,
       developmentVersionIds: developmentVersions.length > 0 ? developmentVersions.map((v) => v.id) : undefined,
+      copyableVersionIds: [
+        ...developmentVersions.filter((version) => version.status !== 'DRAFT').map((version) => version.id),
+        ...(!isMultiEnvLicensed(featureAccess)
+          ? (state.lockedVersions ?? []).filter((version) => version.status !== 'DRAFT').map((version) => version.id)
+          : []),
+      ],
       git: {
         enabled:
           isGitSyncEnabled ||

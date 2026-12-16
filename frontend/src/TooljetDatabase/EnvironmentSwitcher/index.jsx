@@ -7,13 +7,19 @@ import { TooljetDatabaseContext } from '../context';
 import { tooljetDatabaseService } from '@/_services';
 import { useTjdbStore, useTjdbActions } from '../_stores/tjdbStore';
 import { useLicenseStore } from '@/_stores/licenseStore';
-import { isMultiEnvLicenseInvalid, getMultiEnvLicenseLockMessage } from '@/_helpers/multiEnvLicense';
+import {
+  isMultiEnvLicenseInvalid,
+  isMultiEnvLicensed,
+  getMultiEnvLicenseLockMessage,
+} from '@/_helpers/multiEnvLicense';
 import SolidIcon from '@/_ui/Icon/SolidIcons';
 import { ToolTip } from '@/_components/ToolTip';
+import { EnvironmentLockIcon } from '@/_components/EnvironmentLockIcon';
 import './styles.scss';
 import { History } from 'lucide-react';
 import MigrationHistoryDrawer from '../Drawers/MigrationHistoryDrawer';
 import { envHasRelation, formatMigrationNumber, isEnvironmentLocked, TABLE_ABSENT_TOOLTIP } from '../constants';
+import { isEditableEnvironment, getListedEnvironments } from '@/_helpers/environmentAccess';
 
 /**
  * Per-environment status for the currently open table, derived from two backend shapes:
@@ -97,12 +103,13 @@ const EnvironmentSwitcher = () => {
     // it must not recreate the callback identity.
   }, [fetchTableMigrations, migrationsVersion]);
 
-  if (environments.length <= 1 || !selectedEnvironment) return null;
+  const listedEnvironments = getListedEnvironments(environments, isMultiEnvLicensed(featureAccess));
+  if (listedEnvironments.length <= 1 || !selectedEnvironment) return null;
 
   const hasTableContext = !!selectedTable?.id;
-  // A workspace with no tables has nothing to switch between. Only on Development though: Create table
-  // is disabled elsewhere, so on another environment the pill is the way back to Development.
-  if (tablesLoaded && tables.length === 0 && selectedEnvironment.priority === 1) return null;
+  // A workspace with no tables has nothing to switch between. Only on the editable environment though: Create
+  // table is disabled elsewhere, so on another environment the pill is the way back.
+  if (tablesLoaded && tables.length === 0 && isEditableEnvironment(selectedEnvironment)) return null;
   const relationsByEnvironment = tables?.find((table) => table.id === selectedTable?.id)?.environments ?? [];
   const migrations = tableMigrations?.migrations ?? [];
   const chainLength = migrations.length;
@@ -171,7 +178,7 @@ const EnvironmentSwitcher = () => {
         {(overlayProps) => (
           <Popover {...overlayProps} className="tjdb-environment-switcher__popover">
             <Popover.Body>
-              {environments.map((environment) => {
+              {listedEnvironments.map((environment) => {
                 const isSelected = environment.id === selectedEnvironment.id;
                 const status = statusFor(environment);
                 const locked = !isSelected && isEnvironmentLocked(environment, isMultiEnvLicenseInvalid(featureAccess));
@@ -195,9 +202,7 @@ const EnvironmentSwitcher = () => {
                         <div className={cx('tjdb-environment-switcher__dot', status.dot)} />
                       </span>
                       <span className="tjdb-environment-switcher__row-name">{capitalize(environment.name)}</span>
-                      {locked && (
-                        <SolidIcon className="tjdb-environment-switcher__row-upgrade-icon" name="enterprisesmall" />
-                      )}
+                      {locked && <EnvironmentLockIcon className="tjdb-environment-switcher__row-upgrade-icon" />}
                     </span>
                     {status.lastMigrationName && (
                       <span className="tjdb-environment-switcher__row-badge" title={status.lastMigrationName}>

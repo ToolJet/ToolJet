@@ -82,7 +82,7 @@ function EnvironmentSelectBox(props) {
                     noTooltipIfValid={true}
                     customMessage={
                       !props.licenseValid
-                        ? 'Multi-environments are available only in paid plans'
+                        ? 'Multi-environment is available in Enterprise plan'
                         : 'Multi-environments are not included in your current plan'
                     }
                   >

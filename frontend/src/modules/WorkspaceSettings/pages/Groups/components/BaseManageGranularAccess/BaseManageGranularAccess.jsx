@@ -2,7 +2,9 @@ import { ButtonSolid } from '@/_ui/AppButton/AppButton';
 import SolidIcon from '@/_ui/Icon/SolidIcons';
 import React from 'react';
 import { withTranslation } from 'react-i18next';
-import { groupPermissionV2Service, authenticationService } from '@/_services';
+import { groupPermissionV2Service, authenticationService, appEnvironmentService } from '@/_services';
+import { getEnvironmentOptions, getEnvironmentPermissions } from '@/_ui/Modal/EnvironmentSelect';
+import { isMultiEnvLicensed, isMultiEnvLicenseInvalid } from '@/_helpers/multiEnvLicense';
 import { toast } from 'react-hot-toast';
 import '../../resources/styles/group-permissions.styles.scss';
 import ChangeRoleModal from '../ChangeRoleModal';
@@ -44,6 +46,7 @@ class BaseManageGranularAccess extends React.Component {
       isAll: true,
       isCustom: false,
       selectedEnvironments: [],
+      environments: null,
       addableApps: [],
       modalType: 'add',
       modalTitle: 'Add app permissions',
@@ -127,6 +130,7 @@ class BaseManageGranularAccess extends React.Component {
   }
 
   componentDidMount() {
+    this.fetchEnvironments();
     this.fetchAppsCanBeAdded();
     this.fetchGranularPermissions(this.props.groupPermissionId, { showLoader: true });
   }
@@ -160,6 +164,15 @@ class BaseManageGranularAccess extends React.Component {
       });
     }
   }
+
+  fetchEnvironments = () => {
+    appEnvironmentService
+      .getAllEnvironments()
+      .then(({ environments }) => this.setState({ environments }))
+      .catch(() => {});
+  };
+
+  getEnvironmentOptions = () => getEnvironmentOptions(this.state.environments);
 
   fetchAppsCanBeAdded = () => {
     // Addable apps need custom groups (the endpoint 451s without them) and only feed the add-permission modal
@@ -289,14 +302,10 @@ class BaseManageGranularAccess extends React.Component {
         }
       });
 
-    const environmentPermissions = {};
-    if (type === RESOURCE_TYPE.APPS || type === RESOURCE_TYPE.WORKFLOWS || type === RESOURCE_TYPE.MODULES) {
-      const envKeys = selectedEnvironments.filter((env) => !env.isAllField).map((env) => env.value);
-      environmentPermissions.canAccessDevelopment = envKeys.includes('canAccessDevelopment');
-      environmentPermissions.canAccessStaging = envKeys.includes('canAccessStaging');
-      environmentPermissions.canAccessProduction = envKeys.includes('canAccessProduction');
-      environmentPermissions.canAccessReleased = envKeys.includes('canAccessReleased');
-    }
+    const environmentPermissions =
+      type === RESOURCE_TYPE.APPS || type === RESOURCE_TYPE.WORKFLOWS || type === RESOURCE_TYPE.MODULES
+        ? getEnvironmentPermissions(selectedEnvironments, this.getEnvironmentOptions())
+        : {};
 
     const body = {
       name: newPermissionName,
@@ -422,19 +431,7 @@ class BaseManageGranularAccess extends React.Component {
             })
           : [];
 
-      const selectedEnvironments = [];
-      const ENVIRONMENT_OPTIONS = [
-        { label: 'Development', value: 'canAccessDevelopment', key: 'canAccessDevelopment' },
-        { label: 'Staging', value: 'canAccessStaging', key: 'canAccessStaging' },
-        { label: 'Production', value: 'canAccessProduction', key: 'canAccessProduction' },
-        { label: 'Released app', value: 'canAccessReleased', key: 'canAccessReleased' },
-      ];
-
-      ENVIRONMENT_OPTIONS.forEach((env) => {
-        if (appsGroupPermission[env.key]) {
-          selectedEnvironments.push(env);
-        }
-      });
+      const selectedEnvironments = this.getEnvironmentOptions().filter((env) => appsGroupPermission[env.key]);
 
       // canEdit and canView are mutually exclusive; if both are true in DB (data
       // migration bug), treat canEdit as the authoritative value and clear canView.
@@ -625,6 +622,8 @@ class BaseManageGranularAccess extends React.Component {
             currentGroupPermission={currentGroupPermission}
             openEditPermissionModal={this.openEditPermissionModal}
             isEditable={isEditable}
+            environmentOptions={this.getEnvironmentOptions()}
+            hideUnavailableEnvironments={!isMultiEnvLicensed(this.props.featureAccess)}
             key={permissions.id}
           />
         );
@@ -636,6 +635,7 @@ class BaseManageGranularAccess extends React.Component {
             currentGroupPermission={currentGroupPermission}
             openEditPermissionModal={this.openEditPermissionModal}
             isEditable={isEditable}
+            environmentLabel={isMultiEnvLicenseInvalid(this.props.featureAccess) ? 'Production' : undefined}
             key={permissions.id}
           />
         );
@@ -647,6 +647,7 @@ class BaseManageGranularAccess extends React.Component {
             currentGroupPermission={currentGroupPermission}
             openEditPermissionModal={this.openEditPermissionModal}
             isEditable={isEditable}
+            hideUnavailableEnvironments={!isMultiEnvLicensed(this.props.featureAccess)}
             key={permissions.id}
           />
         );
@@ -669,6 +670,7 @@ class BaseManageGranularAccess extends React.Component {
             currentGroupPermission={currentGroupPermission}
             openEditPermissionModal={this.openEditPermissionModal}
             isEditable={isEditable}
+            hideUnavailableEnvironments={!isMultiEnvLicensed(this.props.featureAccess)}
             key={permissions.id}
           />
         );
@@ -851,14 +853,14 @@ class BaseManageGranularAccess extends React.Component {
       };
     });
 
-    const environmentPermissions = {};
-    if (type === RESOURCE_TYPE.APPS || type === RESOURCE_TYPE.WORKFLOWS || type === RESOURCE_TYPE.MODULES) {
-      const envKeys = selectedEnvironments.filter((env) => !env.isAllField).map((env) => env.value);
-      environmentPermissions.canAccessDevelopment = envKeys.includes('canAccessDevelopment');
-      environmentPermissions.canAccessStaging = envKeys.includes('canAccessStaging');
-      environmentPermissions.canAccessProduction = envKeys.includes('canAccessProduction');
-      environmentPermissions.canAccessReleased = envKeys.includes('canAccessReleased');
-    }
+    const environmentPermissions =
+      type === RESOURCE_TYPE.APPS || type === RESOURCE_TYPE.WORKFLOWS || type === RESOURCE_TYPE.MODULES
+        ? getEnvironmentPermissions(
+            selectedEnvironments,
+            this.getEnvironmentOptions(),
+            currentEditingPermissions?.appsGroupPermissions
+          )
+        : {};
 
     let actions;
     if (type === RESOURCE_TYPE.APPS || type === RESOURCE_TYPE.WORKFLOWS || type === RESOURCE_TYPE.MODULES) {
@@ -945,13 +947,14 @@ class BaseManageGranularAccess extends React.Component {
     if (this.isGroupAdminReadOnly()) return;
     // Don't pre-select builder-only environments if group has end-users
     const hasEndUsers = this.props.hasEndUsers;
-    const defaultEnvironments = hasEndUsers
-      ? [{ label: 'Released app', value: 'canAccessReleased', key: 'canAccessReleased' }]
-      : [
-          { label: 'Development', value: 'canAccessDevelopment', key: 'canAccessDevelopment' },
-          { label: 'Staging', value: 'canAccessStaging', key: 'canAccessStaging' },
-          { label: 'Released app', value: 'canAccessReleased', key: 'canAccessReleased' },
-        ];
+    const defaultKeys = hasEndUsers
+      ? ['canAccessReleased']
+      : ['canAccessDevelopment', 'canAccessStaging', 'canAccessReleased'];
+    const environmentOptions = this.getEnvironmentOptions();
+    const defaultEnvironments =
+      environmentOptions.length === 1
+        ? environmentOptions
+        : environmentOptions.filter((env) => defaultKeys.includes(env.value));
 
     // Groups with end-users cannot hold builder-level data source access; only query-run restriction
     const isEndUserGroup = this.props?.groupPermission?.name === 'end-user' || hasEndUsers;

@@ -1754,6 +1754,7 @@ class BaseManageGroupPermissionResources extends React.Component {
                       isBasicPlan={isBasicPlan}
                       isFeatureEnabled={isFeatureEnabled}
                       isModulesEnabled={isModulesEnabled}
+                      featureAccess={featureAccess}
                       hasEndUsers={hasEndUsers}
                       isAdmin={isAdmin}
                     />

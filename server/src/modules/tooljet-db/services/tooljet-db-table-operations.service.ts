@@ -199,8 +199,8 @@ export class TooljetDbTableOperationsService {
 
   /**
    * environmentId is required, not optional: a caller with no environment to name must write
-   * `undefined` deliberately, so a new call site can't silently read development by omission. Most
-   * no-environment callers are DDL actions (schema edits are development-only); view_tables and
+   * `undefined` deliberately, so a new call site can't silently land in the editable environment by omission. Most
+   * no-environment callers are DDL actions (schema edits only in the editable environment); view_tables and
    * view_table are the exception - they're editor reads whose environment selector lands in H8, not
    * DDL. join_tables and view_table are the two actions that resolve a table reference internally -
    * environmentId rides in on params for them to read, rather than as an extra positional argument
@@ -320,7 +320,7 @@ export class TooljetDbTableOperationsService {
     const relation = await this.relationResolverService.getRelation(
       organizationId,
       internalTable.id,
-      environmentId,
+      await this.relationResolverService.resolveReadEnvironmentId(organizationId, environmentId, appManager),
       appManager
     );
 
@@ -507,10 +507,7 @@ export class TooljetDbTableOperationsService {
     // (seedOrgEnvironmentsAndDefaultBranch runs unconditionally), so licensing has to filter the
     // list here rather than at row-creation time - a CE org's other rows exist in the DB, they're
     // just not this org's to see.
-    const multiEnvironmentEnabled = await this.licenseTermsService.getLicenseTerms(
-      LICENSE_FIELD.MULTI_ENVIRONMENT,
-      organizationId
-    );
+    const { envs, licensed } = await this.relationResolverService.getEffectiveSetup(organizationId, this.manager);
     const allEnvironments = await this.manager.find(AppEnvironment, {
       where: { organizationId },
       order: { priority: 'ASC' },
@@ -519,12 +516,9 @@ export class TooljetDbTableOperationsService {
     const relations = await this.manager.find(InternalTableRelation, {
       where: { internalTableId: In(tables.map((table) => table.id)), branchId },
     });
-    const environments = multiEnvironmentEnabled
+    const environments = licensed
       ? allEnvironments
-      : allEnvironments.filter(
-          (environment) =>
-            environment.priority === 1 || relations.some((relation) => relation.environmentId === environment.id)
-        );
+      : allEnvironments.filter((environment) => envs.some((env) => env.id === environment.id && env.enabled));
 
     const relationsByTable = new Map<string, InternalTableRelation[]>();
     for (const relation of relations) {
@@ -785,6 +779,7 @@ export class TooljetDbTableOperationsService {
       await tjdbQueryRunner.rollbackTransaction();
       await queryRunner.release();
       await tjdbQueryRunner.release();
+      if (err instanceof BadRequestException) throw err;
       const referencedColumnInfoForError = Object.entries(referenced_tables_info).map(
         ([tableName, tableId]): { id: string; tableName: string } => {
           return {
@@ -1200,10 +1195,10 @@ export class TooljetDbTableOperationsService {
       await tjdbQueryRunner.release();
       await queryRunner.release();
 
-      // resolveTable's "not found" is not a QueryFailedError - TooljetDatabaseError's constructor
+      // resolveTable's "not found" / "not editable" is not a QueryFailedError - TooljetDatabaseError's constructor
       // assumes one (it indexes error.driverError) and would crash on the wrap instead of
-      // surfacing the real "not found" message.
-      if (error instanceof NotFoundException) throw error;
+      // surfacing the real message.
+      if (error instanceof NotFoundException || error instanceof BadRequestException) throw error;
 
       // Raw Postgres error text names the physical relation, not the logical table - key on
       // relation.id so the translation actually matches what the driver reported.
@@ -1356,10 +1351,10 @@ export class TooljetDbTableOperationsService {
       await queryRunner.rollbackTransaction();
       await queryRunner.release();
 
-      // resolveTable's "not found" is not a QueryFailedError - TooljetDatabaseError's constructor
+      // resolveTable's "not found" / "not editable" is not a QueryFailedError - TooljetDatabaseError's constructor
       // assumes one (it indexes error.driverError) and would crash on the wrap instead of
-      // surfacing the real "not found" message.
-      if (err instanceof NotFoundException) throw err;
+      // surfacing the real message.
+      if (err instanceof NotFoundException || err instanceof BadRequestException) throw err;
 
       const referencedColumnInfoForError = Object.entries(referenced_tables_info).map(
         ([tableName, tableId]): { id: string; tableName: string } => {
@@ -1461,10 +1456,10 @@ export class TooljetDbTableOperationsService {
       await tjdbQueryRunnner.rollbackTransaction();
       await queryRunner.rollbackTransaction();
 
-      // resolveTable's "not found" is not a QueryFailedError - TooljetDatabaseError's constructor
+      // resolveTable's "not found" / "not editable" is not a QueryFailedError - TooljetDatabaseError's constructor
       // assumes one (it indexes error.driverError) and would crash on the wrap instead of
-      // surfacing the real "not found" message.
-      if (error instanceof NotFoundException) throw error;
+      // surfacing the real message.
+      if (error instanceof NotFoundException || error instanceof BadRequestException) throw error;
 
       // Raw Postgres error text names the physical relation, not the logical table - key on
       // relation.id so the translation actually matches what the driver reported.
@@ -1665,7 +1660,7 @@ export class TooljetDbTableOperationsService {
     const relationIdByLogicalId = await this.relationResolverService.resolve(
       organizationId,
       tableIdList,
-      environmentId
+      await this.relationResolverService.resolveReadEnvironmentId(organizationId, environmentId)
     );
     const logicalIdsWithoutRelation = tableIdList.filter((tableId) => !relationIdByLogicalId.has(tableId));
     if (logicalIdsWithoutRelation.length) {

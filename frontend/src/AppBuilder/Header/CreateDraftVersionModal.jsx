@@ -23,7 +23,7 @@ const CreateDraftVersionModal = ({ showCreateAppVersion, setShowCreateAppVersion
         : versions,
     [versions, capabilities.developmentVersionIds]
   );
-  const selectedVersion = developmentVersions.find((v) => v.id === selectedVersionId);
+  const selectedVersion = versions.find((v) => v.id === selectedVersionId);
   const isEditorReadOnly = capabilities.readOnly;
   const { enabled: isGitSyncEnabled = false, defaultBranch, isMultiBranchingEnabled = false } = capabilities.git || {};
   const [isCreatingVersion, setIsCreatingVersion] = useState(false);
@@ -44,7 +44,11 @@ const CreateDraftVersionModal = ({ showCreateAppVersion, setShowCreateAppVersion
   fetchingOrgGit = fetchingOrgGit ?? capabilities.git?.fetchingOrgGit;
 
   // Filter out draft versions - show all saved versions (PUBLISHED + any released)
-  const savedVersions = developmentVersions.filter((version) => version.status !== 'DRAFT');
+  const savedVersions = capabilities.copyableVersionIds
+    ? versions.filter(
+        (version) => capabilities.copyableVersionIds.includes(version.id) && version.status !== 'DRAFT'
+      )
+    : developmentVersions.filter((version) => version.status !== 'DRAFT');
   const [selectedVersionForCreation, setSelectedVersionForCreation] = useState(null);
 
   // Unsynced apps (never pushed to git) behave like a non-git workspace for this modal —

@@ -15,7 +15,7 @@ import { AppVersion, AppVersionStatus, AppVersionType } from '@entities/app_vers
 import { DraftVersionDto, PromoteVersionDto, VersionCreateDto } from './dto';
 import { User } from '@entities/user.entity';
 import { AppEnvironmentUtilService } from '@modules/app-environments/util.service';
-import { EntityManager, MoreThan } from 'typeorm';
+import { EntityManager } from 'typeorm';
 import { dbTransactionWrap } from '@helpers/database.helper';
 import { assertVariableDefinitionMap } from '@helpers/variable-definition-map.helper';
 import { WorkflowSchedule } from '@entities/workflow_schedule.entity';
@@ -370,20 +370,10 @@ export class VersionService implements IVersionService {
 
       let shouldFreezeEditor = false;
       if (appCurrentEditingVersion) {
-        const hasMultiEnvLicense = await this.licenseTermsService.getLicenseTerms(
-          LICENSE_FIELD.MULTI_ENVIRONMENT,
-          app.organizationId
-        );
-        if (hasMultiEnvLicense) {
-          const currentEnvironment = await this.appEnvironmentUtilService.get(
-            user.organizationId,
-            appCurrentEditingVersion['currentEnvironmentId']
-          );
-          shouldFreezeEditor = currentEnvironment.priority > 1;
-        } else {
-          const developmentEnv = await this.appEnvironmentUtilService.getByPriority(user.organizationId);
-          appCurrentEditingVersion['currentEnvironmentId'] = developmentEnv.id;
-        }
+        shouldFreezeEditor = !(await this.appEnvironmentUtilService.canEdit(
+          user.organizationId,
+          appCurrentEditingVersion['currentEnvironmentId']
+        ));
       }
 
       delete appCurrentEditingVersion['app'];
@@ -626,10 +616,7 @@ export class VersionService implements IVersionService {
       const currentEnvironment = await manager.findOne(AppEnvironment, { where: { id: version.currentEnvironmentId } });
       const nextEnvironment =
         currentEnvironment &&
-        (await manager.findOne(AppEnvironment, {
-          where: { priority: MoreThan(currentEnvironment.priority), organizationId: user.organizationId },
-          order: { priority: 'ASC' },
-        }));
+        (await this.appEnvironmentUtilService.getNextEnabledEnv(user.organizationId, currentEnvironment.id, manager));
       if (!nextEnvironment) return { tables: [] };
       const { promotable } = await this.versionsUtilService.findTablesMissingInEnvironment(
         app.id,
@@ -674,23 +661,13 @@ export class VersionService implements IVersionService {
           throw new NotAcceptableException();
         }
 
-        const nextEnvironment = await AppEnvironment.findOneOrFail({
-          where: {
-            priority: MoreThan(currentEnvironment.priority),
-            organizationId: user.organizationId,
-          },
-          order: { priority: 'ASC' },
-        });
+        const nextEnvironment = await this.appEnvironmentUtilService.getNextEnabledEnv(
+          user.organizationId,
+          currentEnvironment.id,
+          manager
+        );
+        if (!nextEnvironment) throw new BadRequestException('There is no enabled environment to promote to.');
         editableParams['currentEnvironmentId'] = nextEnvironment.id;
-
-        if (version.promotedFrom) {
-          /* 
-        should make this field null. 
-        otherwise unreleased versions will demote back to promoted_from when the user go back to base plan again. 
-        (this query will only run one time after the user buys a paid plan)
-        */
-          editableParams['promotedFrom'] = null;
-        }
 
         editableParams['updatedAt'] = new Date();
         await this.versionRepository.update(version.id, editableParams);

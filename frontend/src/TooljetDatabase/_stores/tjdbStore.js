@@ -7,6 +7,7 @@ import { appEnvironmentService } from '@/_services/app_environment.service';
 import { toast } from 'react-hot-toast';
 import { tooljetDatabaseService } from '@/_services/tooljetDatabase.service';
 import { getColumnDataType, isEnvironmentLocked } from '@/TooljetDatabase/constants';
+import { getWorkingEnvironment, isEditableEnvironment } from '@/_helpers/environmentAccess';
 
 const initialState = {
   environments: [],
@@ -48,10 +49,9 @@ export const useTjdbStore = create(
     immer((set, get) => ({
       ...initialState,
       actions: {
-        // Org-scoped (no app_id) - CE gets back a single-entry list (its one licensed environment),
-        // EE/licensed orgs get dev/staging/production ordered by priority. Default selection is
-        // the tab's last selection when it is still licensed (after a lapse the list keeps the locked
-        // environments, flagged `enabled: false`), else the lowest-priority entry (development).
+        // Org-scoped (no app_id) - every edition gets dev/staging/production with `enabled` and
+        // `allow_edit`. Default selection is the tab's last selection when it is still enabled,
+        // else the editable environment.
         loadEnvironments: async () => {
           const { environments: fetchedEnvironments = [] } = await appEnvironmentService.getAllEnvironments();
           const sorted = [...fetchedEnvironments].sort((a, b) => a.priority - b.priority);
@@ -59,7 +59,10 @@ export const useTjdbStore = create(
           set((state) => {
             state.environments = sorted;
             state.selectedEnvironment =
-              sorted.find((env) => env.id === restoredId && !isEnvironmentLocked(env)) ?? sorted[0] ?? null;
+              sorted.find((env) => env.id === restoredId && !isEnvironmentLocked(env)) ??
+              getWorkingEnvironment(sorted) ??
+              sorted[0] ??
+              null;
           });
           return sorted;
         },
@@ -163,9 +166,9 @@ export const useTjdbStore = create(
 // Non-React accessor: the service layer builds URLs outside any render, so it cannot use a hook.
 export const currentEnvironmentId = () => useTjdbStore.getState().selectedEnvironment?.id ?? null;
 
-// priority 1 is development by backend convention (DEVELOPMENT_PRIORITY in relation-resolver.service.ts).
-// Fall back to true when nothing is loaded yet so CE (single environment) behaves exactly as before.
+// Schema changes are allowed only in the environment the API marks editable.
+// Fall back to true when nothing is loaded yet.
 export const useIsDevelopmentEnvironment = () =>
-  useTjdbStore((state) => (state.selectedEnvironment ? state.selectedEnvironment.priority === 1 : true));
+  useTjdbStore((state) => (state.selectedEnvironment ? isEditableEnvironment(state.selectedEnvironment) : true));
 
 export const useTjdbActions = () => useTjdbStore((state) => state.actions);

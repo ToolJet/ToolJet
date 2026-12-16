@@ -50,6 +50,7 @@ export default function WorkspaceSettingsPage({ extraLinks }) {
       canAccessThemes: isEEorCloud && (isAdmin || isBuilder),
       canAccessPat: isEEorCloud && canAccessPatPage(current),
       canManageGroups: isAdmin || (isGroupAdmin && hasCustomGroupsLicense),
+      isCloud: edition === 'cloud',
     };
   });
 
@@ -82,6 +83,7 @@ export default function WorkspaceSettingsPage({ extraLinks }) {
         canAccessThemes: isEEorCloudNow && (isAdmin || isBuilder),
         canAccessPat: isEEorCloudNow && canAccessPatPage(newOrd),
         canManageGroups: isAdmin || (isGroupAdmin && hasCustomGroupsLicense),
+        isCloud: editionNow === 'cloud',
       });
     });
 

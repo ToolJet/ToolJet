@@ -2,7 +2,8 @@ import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/com
 import { App } from '@entities/app.entity';
 import { AppVersion, AppVersionStatus } from '@entities/app_version.entity';
 import { MODULES } from '@modules/app/constants/modules';
-import { AppEnvironment } from '@entities/app_environments.entity';
+import { AppEnvironmentUtilService } from '@modules/app-environments/util.service';
+import { PRODUCTION_DISABLED_MESSAGE } from '@modules/app-environments/constants';
 import { User } from '@entities/user.entity';
 import { DataSource } from 'typeorm';
 import { FeatureAbilityFactory as AppAbilityFactory } from '@modules/apps/ability';
@@ -40,20 +41,22 @@ export class ReleasePreflightService {
     }
 
     const multiEnvironment = await this.license.getLicenseTerms(LICENSE_FIELD.MULTI_ENVIRONMENT, app.organizationId);
-    const environments = await this.database.manager.find(AppEnvironment, {
-      where: { organizationId: app.organizationId },
-      order: { priority: 'ASC' },
-    });
+    // The edition subclass does not change the effective setup, so the base resolver serves every edition.
+    const { envs: environments } = await new AppEnvironmentUtilService(this.license).getEffectiveSetup(
+      app.organizationId,
+      this.database.manager
+    );
     const current = environments.find((env) => env.id === version.currentEnvironmentId);
     if (!current) throw new BadRequestException('Cannot determine the current environment for this version.');
     const target = multiEnvironment ? environments.find((env) => env.isDefault) : current;
     if (!target || target.priority < current.priority) {
       throw new BadRequestException('Cannot determine the promotion path to production.');
     }
-    const path = environments.filter((env) => env.priority >= current.priority && env.priority <= target.priority);
-    if (path.slice(1).some((env) => !env.enabled)) {
-      throw new BadRequestException('The release path includes a disabled environment.');
-    }
+    if (multiEnvironment && !target.enabled) throw new BadRequestException(PRODUCTION_DISABLED_MESSAGE);
+    const path = environments.filter(
+      (env) =>
+        env.id === current.id || (env.enabled && env.priority > current.priority && env.priority <= target.priority)
+    );
 
     const permissions = await this.versionAbilities.createAbility(
       request.user,

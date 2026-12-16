@@ -12,7 +12,7 @@ import useGlobalDatasourceUnsavedChanges from '@/_hooks/useGlobalDatasourceUnsav
 import SolidIcon from '@/_ui/Icon/SolidIcons';
 import { ToolTip } from '@/_components';
 import { DATA_SOURCE_TYPE } from '@/_helpers/constants';
-import { decodeEntities, getWorkspaceId } from '@/_helpers/utils';
+import { decodeEntities, getWorkspaceId, returnDevelopmentEnv } from '@/_helpers/utils';
 import { appendBranchName } from '@/_helpers/active-branch';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { useLicenseStore } from '@/_stores/licenseStore';
@@ -96,7 +96,7 @@ export const ListItem = ({
   const selectDataSource = () => {
     setActiveDatasourceList('');
     setSelectedDataSource(dataSource);
-    setCurrentEnvironment(environments[0]);
+    setCurrentEnvironment(returnDevelopmentEnv(environments));
     toggleDataSourceManagerModal(true);
     focusModal();
     updateSelectedDatasource(dataSource?.name);
