@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import OverlayTrigger from 'react-bootstrap/OverlayTrigger';
 import { determineJustifyContentValue } from '@/_helpers/utils';
-import DOMPurify from 'dompurify';
+import { sanitizeAppHtml } from '@/AppBuilder/_helpers/appHtml';
 
 /**
  * HTMLRenderer - Pure HTML value renderer with editing support
@@ -49,7 +49,7 @@ export const HTMLRenderer = ({
         transformedValue = '';
       }
     }
-    return DOMPurify.sanitize(transformedValue.trim());
+    return sanitizeAppHtml(transformedValue.trim());
   };
 
   const getOverlay = () => {

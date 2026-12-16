@@ -75,6 +75,22 @@ describe('Html widget', () => {
     expect(window.__htmlViewerXss).toBeUndefined();
   });
 
+  test('[Html-SEC-003] an app saved with stripHtmlStyleTags renders author HTML without <style>; older apps keep it', async () => {
+    // Break this catches: the widget sanitising without the app's style policy, so a new app's HTML can
+    // restyle the whole page, or an older app silently losing the <style> blocks it was built with.
+    const styled = '<style>.flag { color: red }</style><p class="flag">Styled</p>';
+    const { container } = html.render({ properties: { rawHtml: binding(styled) } });
+    expect(await screen.findByText('Styled')).toBeInTheDocument();
+    expect(content(container).querySelector('style')).not.toBeNull();
+
+    await html.session.store.act('setGlobalSettings', { stripHtmlStyleTags: true });
+    await setProperty('rawHtml', `${styled}<p>Again</p>`);
+
+    expect(await screen.findByText('Again')).toBeInTheDocument();
+    expect(content(container).querySelector('style')).toBeNull();
+    expect(content(container).querySelector('p.flag')).toHaveTextContent('Styled');
+  });
+
   test('[Html-SEC-002] rendered links open separately without opener access', async () => {
     // Break this catches: removing the sanitizer hook reintroduces same-context links with opener access.
     html.render({ properties: { rawHtml: binding('<a href="https://example.com">Docs</a>') } });

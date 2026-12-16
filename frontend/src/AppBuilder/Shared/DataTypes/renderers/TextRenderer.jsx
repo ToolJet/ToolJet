@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { determineJustifyContentValue } from '@/_helpers/utils';
-import DOMPurify from 'dompurify';
+import { sanitizeAppHtml } from '@/AppBuilder/_helpers/appHtml';
 import OverlayTrigger from 'react-bootstrap/OverlayTrigger';
 import { isCellContentOverflowing } from '../utils';
 import useStore from '@/AppBuilder/_stores/store';
@@ -205,7 +205,7 @@ export const TextRenderer = ({
             style={{ whiteSpace: 'pre-wrap', color: 'var(--text-primary)' }}
           >
             <span
-              dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(value) }}
+              dangerouslySetInnerHTML={{ __html: sanitizeAppHtml(value) }}
               style={{ maxWidth: containerWidth, width: containerWidth }}
             />
           </div>

@@ -1,3 +1,4 @@
+import { withNewAppHtmlStylePolicy } from '../html-style-policy';
 import {
   bundleHasLibraryContent,
   libraryImportLocksHeld,
@@ -4197,6 +4198,8 @@ export class AppImportExportService {
           version.pageSettings = this.createViewerNavigationVisibilityForImportedApp(appVersion);
         }
       }
+      // A template creates a new app; any other import keeps the exported app's own policy.
+      if (isTemplateApp) version.globalSettings = withNewAppHtmlStylePolicy(version.globalSettings);
 
       await manager.save(version);
       appDefaultEnvironmentMapping[appVersion.id] = appEnvIds;

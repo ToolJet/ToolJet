@@ -18,6 +18,7 @@ import { DataSource } from '@entities/data_source.entity';
 import { Brackets, EntityManager, In, MoreThan, SelectQueryBuilder } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
 import { AppsRepository } from './repository';
+import { withNewAppHtmlStylePolicy } from './html-style-policy';
 import { AppVersion, AppVersionStatus, AppVersionType } from '@entities/app_version.entity';
 import { AppEnvironmentUtilService } from '@modules/app-environments/util.service';
 import { VersionRepository } from '@modules/versions/repository';
@@ -187,7 +188,7 @@ export class AppsUtilService implements IAppsUtilService {
         // No base version (branch_id=NULL) should exist for sub-branch apps —
         // it would incorrectly appear in the default branch's version dropdown.
         // The default branch gets its version via git pull/hydration.
-        const defaultSettings = {
+        const defaultSettings = withNewAppHtmlStylePolicy({
           appInMaintenance: false,
           canvasMaxWidth: 100,
           canvasMaxWidthType: '%',
@@ -195,7 +196,7 @@ export class AppsUtilService implements IAppsUtilService {
           canvasBackgroundColor: 'var(--cc-appBackground-surface)',
           backgroundFxQuery: '',
           appMode: 'light',
-        };
+        });
         // Wrap so the partial unique indexes on app_versions surface friendly errors:
         //   - app_versions_app_name_branch_id_unique (app_name, branch_id, type)
         //     WHERE version_type='branch' — sub-branch name clash within same type.
@@ -415,7 +416,7 @@ export class AppsUtilService implements IAppsUtilService {
         appVersion.isPublic = false;
         appVersion.showViewerNavigation = type === 'module' ? false : true;
         appVersion.homePageId = defaultHomePage.id;
-        appVersion.globalSettings = {
+        appVersion.globalSettings = withNewAppHtmlStylePolicy({
           appInMaintenance: false,
           canvasMaxWidth: 100,
           canvasMaxWidthType: '%',
@@ -423,7 +424,7 @@ export class AppsUtilService implements IAppsUtilService {
           canvasBackgroundColor: 'var(--cc-appBackground-surface)',
           backgroundFxQuery: '',
           appMode: 'light',
-        };
+        });
         await manager.save(appVersion);
       }
 

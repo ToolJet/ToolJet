@@ -5,6 +5,7 @@ import { useBatchedUpdateEffectArray } from '@/_hooks/useBatchedUpdateEffectArra
 import { useDynamicHeight } from '@/_hooks/useDynamicHeight';
 import { useHeightObserver } from '@/_hooks/useHeightObserver';
 import { sanitizeAuthoredHtml } from '@/_helpers/sanitizeAuthoredHtml';
+import { withAppHtmlStylePolicy } from '@/AppBuilder/_helpers/appHtml';
 import './html.scss';
 
 export const Html = function ({
@@ -207,7 +208,7 @@ export const Html = function ({
           ref={contentRef}
           onClick={handleAuthoredClick}
           style={baseStyle}
-          dangerouslySetInnerHTML={{ __html: sanitizeAuthoredHtml(rawHtml) }}
+          dangerouslySetInnerHTML={{ __html: sanitizeAuthoredHtml(rawHtml, withAppHtmlStylePolicy()) }}
         />
       )}
     </div>

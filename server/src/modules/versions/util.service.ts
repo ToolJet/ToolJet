@@ -1,4 +1,5 @@
 import { AppVersion, AppVersionStatus, AppVersionType } from '@entities/app_version.entity';
+import { keepHtmlStylePolicy } from '@modules/apps/html-style-policy';
 import { libraryPinnedTooljetDbTableIds } from '@modules/data-queries/library/library-export.util';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { InternalTable } from '@entities/internal_table.entity';
@@ -133,10 +134,10 @@ export class VersionUtilService implements IVersionUtilService {
     }
 
     if (appVersionUpdateDto?.globalSettings) {
-      editableParams['globalSettings'] = {
+      editableParams['globalSettings'] = keepHtmlStylePolicy(globalSettings, {
         ...globalSettings,
         ...appVersionUpdateDto.globalSettings,
-      };
+      });
     }
 
     if (appVersionUpdateDto?.pageSettings) {

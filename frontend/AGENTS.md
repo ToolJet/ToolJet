@@ -207,6 +207,7 @@ A user-authored className (or space-separated classNames) applied to a single wi
 
 - No API keys or secrets in client-side code
 - `resolveCode` uses `new Function()` — be careful with what reaches evaluated expressions
+- App HTML (Table HTML/Text/Markdown cells, Key-Value, ReorderableList and PopoverMenu options, tooltips, Text in HTML mode, the HTML widget) is sanitised through `AppBuilder/_helpers/appHtml.js` (`sanitizeAppHtml`, or `withAppHtmlStylePolicy()` passed to `sanitizeAuthoredHtml`). Apps saved with `stripHtmlStyleTags: true` in global settings (every app created since it was added) render it without `<style>`; apps without the key keep it. Never call `DOMPurify.sanitize` directly for app content. Spec: `_helpers/__tests__/appHtml.spec.js`
 
 ## Module context files
 

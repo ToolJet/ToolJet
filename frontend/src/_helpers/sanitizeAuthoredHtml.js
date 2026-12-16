@@ -43,9 +43,10 @@ purify.addHook('afterSanitizeAttributes', (node) => {
 
 /**
  * @param {string} rawHtml authored markup
+ * @param {object} [config] extra DOMPurify options (e.g. an app's FORBID_TAGS), applied over the defaults
  * @returns {string} sanitized markup with link targets resolved
  */
-export const sanitizeAuthoredHtml = (rawHtml) =>
+export const sanitizeAuthoredHtml = (rawHtml, config = {}) =>
   // ADD_ATTR keeps the author's own `target` — DOMPurify strips it by default to blunt
   // tabnabbing, which the `noopener` added above covers for the only value that needs it.
-  purify.sanitize(rawHtml, { FORCE_BODY: true, ADD_ATTR: ['target'] });
+  purify.sanitize(rawHtml, { FORCE_BODY: true, ADD_ATTR: ['target'], ...config });

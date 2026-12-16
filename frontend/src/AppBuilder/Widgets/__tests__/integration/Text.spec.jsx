@@ -440,6 +440,24 @@ describe('Text: untrusted content', () => {
   beforeEach(widget.setup);
   afterEach(widget.teardown);
 
+  test('[Text-SEC-003] HTML format drops <style> in an app saved with stripHtmlStyleTags; older apps keep it', async () => {
+    // Break this catches: the HTML arm sanitising without the app's style policy, so bound data can
+    // restyle the whole page in a new app, or an older app losing the <style> blocks it relies on.
+    const styled = '<em class="flag">styled</em><style>.flag { color: red }</style>';
+    widget.render({ properties: { textFormat: binding('html'), text: binding(styled) } });
+    await waitFor(() => expect(root().querySelector('em')).not.toBeNull());
+    expect(root().querySelector('style')).not.toBeNull();
+
+    await widget.session.store.act('setGlobalSettings', { stripHtmlStyleTags: true });
+    await widget.session.store.act(() =>
+      widget.setComponentProperty(ID, 'text', `${styled}<b>again</b>`, 'properties')
+    );
+
+    await waitFor(() => expect(root().querySelector('b')).not.toBeNull());
+    expect(root().querySelector('style')).toBeNull();
+    expect(root().querySelector('em.flag')).toHaveTextContent('styled');
+  });
+
   test('[Text-SEC-001] authored HTML is sanitized before it reaches the DOM', async () => {
     // Break this catches: dropping DOMPurify from the HTML arm (Text.jsx:228).
     // `text` is a bindable field, so query data reaches it — an app rendering a

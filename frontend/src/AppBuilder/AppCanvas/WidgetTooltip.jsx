@@ -1,7 +1,7 @@
 import React from 'react';
 import PropTypes from 'prop-types';
 import cx from 'classnames';
-import DOMPurify from 'dompurify';
+import { sanitizeAppHtml } from '@/AppBuilder/_helpers/appHtml';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/Rocket/Tooltip/Tooltip';
@@ -29,7 +29,7 @@ const THEMED_CLASSES = [
 
 const TooltipBody = ({ content, format }) => {
   if (format === 'html') {
-    return <div className="widget-tooltip-html" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(content) }} />;
+    return <div className="widget-tooltip-html" dangerouslySetInnerHTML={{ __html: sanitizeAppHtml(content) }} />;
   }
   if (format === 'markdown') {
     return (
