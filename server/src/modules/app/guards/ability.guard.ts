@@ -14,6 +14,7 @@ import { isSuperAdmin } from '@helpers/utils.helper';
 import { cloneDeep } from 'lodash';
 import { TransactionLogger } from '@modules/logging/service';
 import { IAuditEngine } from '@modules/audit-logs/events/interfaces';
+import { readAuditSpec } from '@modules/audit-logs/events/request-utils';
 
 // User should be present or app should be public
 @Injectable()
@@ -61,6 +62,8 @@ export abstract class AbilityGuard implements CanActivate {
   }
 
   private async recordDenied(context: ExecutionContext): Promise<void> {
+    // Only routes with an active audit spec record denials; dashboard routes never reach the engine.
+    if (!readAuditSpec(this.reflector, context)) return;
     try {
       const engine = this.moduleRef.get(IAuditEngine, { strict: false });
       await engine.schedule(() =>
