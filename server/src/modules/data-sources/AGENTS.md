@@ -89,6 +89,15 @@ Owns Data Source connections: creating/configuring connectors (Postgres, REST AP
 - Refusals checked before writing: sample (400), environment outside the workspace (404), duplicate `environment_id` or empty `options` (400, DTO), a name already taken (400, checked once, unprefixed), constants on default branch (400) and the git-sync edit rule per entry — `assertDataSourceEditAllowed` (`guards/git-sync-datasource.guard.ts`, also what `GitSyncDataSourceEditGuard` calls). One `DATA_SOURCE_UPDATE` audit entry per environment.
 - Save-all and bulk delete emit one audit entry per item through `dashboard/audit-log.ts` `emitRequestAuditLogEntry`, which adds the request metadata (`transactionId`, `route`, `totalDuration`, OAuth fields) `ResponseInterceptor` adds to v1 entries.
 
+## Dashboard v2 dependents
+
+- `GET /api/v2/data-sources/:id/dependents?branch_id&scope=all&type&search&page&page_size` (`dashboard.service.ts` `dependents`, SQL in `DataSourcesRepository.findDependents` next to `getQueriesByDatasourceId`). Ability `QUERIES_LINKED_TO_DATASOURCE` (admins and users with data source delete; builders hold it by default, end users and others get 403).
+- Same branch scope as the delete guard (`appVersionOnBranch`; NULL `branch_id` = default). No `branch_id` = default branch, and `scope=all` = every branch, which is what `DELETE` without `branch_id` checks. Stub versions are ignored in the lookup; the delete guard does not skip them.
+- One row per app (distinct), sorted by name then id; empty result is 200. `has_access` = `canEditInBuilder` (`apps/dashboard/actions.ts`): admin, group edit grant or folder edit grant. No-access rows are still returned.
+- Slug and name live on `app_versions` (`apps.slug` and `apps.name` can be NULL); the row picked is the branch's, then any, non-stub first. Folder comes from `folder_apps` on the branch. `owner` is null when the user row is gone (`apps.user_id` has no FK).
+- A foreign `branch_id` gets 400 from the session strategy before the route runs (not 404).
+- This lookup reads no `json` columns; any future read of `components.properties` / `data_queries.options` goes through `readableJson`.
+
 ## Data source suggestions
 
 - `POST /api/data-sources/suggestions` (`FEATURE_KEY.SUGGEST`) lets a caller who can create data sources (admin,

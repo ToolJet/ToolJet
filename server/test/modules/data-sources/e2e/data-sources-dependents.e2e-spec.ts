@@ -46,7 +46,12 @@ describe('DataSourcesDashboardController', () => {
     await closeTestApp(nestApp);
   }, 60_000);
 
-  const dependents = (cookie: string[], workspaceId: string, dataSourceId: string, query: Record<string, unknown> = {}) =>
+  const dependents = (
+    cookie: string[],
+    workspaceId: string,
+    dataSourceId: string,
+    query: Record<string, unknown> = {}
+  ) =>
     request(nestApp.getHttpServer())
       .get(`/api/v2/data-sources/${dataSourceId}/dependents`)
       .query(query)
@@ -333,26 +338,43 @@ describe('DataSourcesDashboardController', () => {
       expect(res.statusCode).toBe(404);
     });
 
-    it('should answer 404 for a branch id of another workspace', async () => {
+    it('should answer 400 for a branch id of another workspace', async () => {
       const { admin, organizationId, dataSource } = await setup('dependents-foreign-branch');
       const other = await createAdmin(nestApp, uniqueEmail('dependents-foreign-branch-other'));
       const foreign = await resolveOrSeedDefaultBranch(other.workspace.id);
 
       const res = await dependents(admin.cookie, organizationId, dataSource.id, { branch_id: foreign.id });
 
-      expect(res.statusCode).toBe(404);
+      // the session strategy rejects a foreign branch before any route code runs
+      expect(res.statusCode).toBe(400);
     });
 
-    it('should answer 403 for an end user and for a builder without delete permission', async () => {
+    it('should answer 403 for an end user, including one in a group without data source delete', async () => {
       const { admin, organizationId, dataSource } = await setup('dependents-403');
       const endUser = await createEndUser(nestApp, uniqueEmail('dependents-enduser'), { workspace: admin.workspace });
-      const builder = await createBuilder(nestApp, uniqueEmail('dependents-builder'), { workspace: admin.workspace });
+      const group = await createGroupPermission(nestApp, {
+        name: `viewers-${randomUUID()}`,
+        organizationId,
+        dataSourceDelete: false,
+      });
+      const groupEmail = uniqueEmail('dependents-grouped');
+      await createUser(nestApp, { email: groupEmail, groups: ['end-user', group.name], organization: admin.workspace });
+      const grouped = await login(nestApp, groupEmail, 'password');
 
       const asEndUser = await dependents(endUser.cookie, organizationId, dataSource.id);
-      const asBuilder = await dependents(builder.cookie, organizationId, dataSource.id);
+      const asGrouped = await dependents(grouped.tokenCookie, organizationId, dataSource.id);
 
       expect(asEndUser.statusCode).toBe(403);
-      expect(asBuilder.statusCode).toBe(403);
+      expect(asGrouped.statusCode).toBe(403);
+    });
+
+    it('should answer 200 for a builder, who holds data source delete by default', async () => {
+      const { admin, organizationId, dataSource } = await setup('dependents-builder');
+      const builder = await createBuilder(nestApp, uniqueEmail('dependents-builder'), { workspace: admin.workspace });
+
+      const res = await dependents(builder.cookie, organizationId, dataSource.id);
+
+      expect(res.statusCode).toBe(200);
     });
 
     it('should answer 401 without a session', async () => {

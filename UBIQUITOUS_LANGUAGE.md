@@ -119,6 +119,8 @@ The "Also appears as" column maps only names that genuinely occur in code, docs,
 |------|-----------|-----------------|
 | **Data Source** | A configured connector to an external database, API, or service — NEVER abbreviate to "ds" | Datasource (one word, used in some URL paths but not canonical) |
 | **Global Data Source** | A data source configured at workspace level, shared across all apps | — |
+| **Used in** | The dashboard label for the apps, modules and workflows that have a query on a resource. Backed by the resource's dependents (`GET /api/v2/data-sources/:id/dependents`) | Dependents |
+| **Dependent** | An app, module or workflow that uses a resource (today: a data source), found through its queries on non-stub versions. Distinct from a **consumer**, which calls a workflow (`GET workflows/:id/consumers`) | — |
 | **App-Level Data Source** | A data source scoped to a single app | "local" type (code term, not user-facing) |
 | **Data Source Version** | A branch-aware version row of a data source (`DataSourceVersion`; `is_default`, `branch_id`); its per-Environment options/credentials live in `DataSourceVersionOptions` — there is no single "the options", always resolve with an environment | DSV/DSVO (code shorthand) |
 | **Query** | A parameterized operation against a data source; created in the Query Panel | Data Query (formal alias, use when distinguishing from SQL queries) |

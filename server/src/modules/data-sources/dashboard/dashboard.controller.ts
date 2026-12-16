@@ -33,6 +33,7 @@ import {
   BulkResultResponseDto,
 } from './dto/bulk.dto';
 import { DataSourceKindsResponseDto, ListDataSourcesV2QueryDto, ListDataSourcesV2ResponseDto } from './dto/list.dto';
+import { ListDependentsQueryDto, ListDependentsResponseDto } from './dto/dependents.dto';
 import { SaveAllDataSourceEnvironmentsDto, SaveAllDataSourceEnvironmentsQueryDto } from './dto/save-all.dto';
 
 @InitModule(MODULES.GLOBAL_DATA_SOURCE)
@@ -59,6 +60,18 @@ export class DataSourcesDashboardController {
     return plainToInstance(DataSourceKindsResponseDto, {
       kinds: await this.dashboardService.kinds(user, query.branch_id),
     });
+  }
+
+  // Same ability as the v1 dependent-queries count: admins and users who can delete data sources.
+  @InitFeature(FEATURE_KEY.QUERIES_LINKED_TO_DATASOURCE)
+  @UseGuards(JwtAuthGuard, ValidateDataSourceGuard, FeatureAbilityGuard)
+  @Get(':id/dependents')
+  dependents(
+    @User() user: UserEntity,
+    @Param('id') dataSourceId: string,
+    @Query() query: ListDependentsQueryDto
+  ): Promise<ListDependentsResponseDto> {
+    return this.dashboardService.dependents(user, dataSourceId, query);
   }
 
   // Bulk routes: coarse gate = listing; per-item checks run in the bulk services.
