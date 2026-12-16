@@ -827,6 +827,7 @@ export class DataSourcesService implements IDataSourcesService {
       ])
     );
     const options = await this.dataSourcesRepository.findDefaultBranchOptions(
+      organizationId,
       rows.filter((row) => row.type !== DataSourceTypes.SAMPLE).map((row) => row.id),
       environmentId
     );

@@ -44,6 +44,8 @@ Owns Data Source connections: creating/configuring connectors (Postgres, REST AP
 - Visibility mirrors `allGlobalDS` (`viewableDataSourceIdsV2`): admins, create/delete and all-usable/configurable see
   all; others their usable + configurable ids; sample sources are visible to everyone. Static (`*default`) and
   app-level sources are never exposed; a source shows while its default-branch DSV is active, named as that DSV.
+  As in the dashboard, a NULL-branch DSV (3.21.58 rows before the data phase) counts as on the default branch
+  (`onBranch`, `@helpers/branch_scope.helper`) and a backfilled twin wins (`nullBranchLast`), one row per source.
 - CASL shares the dashboard keys: list/get = `GET`, queries = `QUERIES_LINKED_TO_DATASOURCE`, test = `TEST_CONNECTION`.
 - `options` come from the default-branch DSVO rows, ordered by environment priority; encrypted values are always
   `**********`, OAuth token keys are dropped. `environment_id` not in the workspace → 422.

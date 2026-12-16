@@ -42,6 +42,7 @@ dashboard go through the `apps` module (`GET /apps?type=module`).
 - Identifiers: id, then name (`AppsRepository.findByIdentifier` skips slugs for non-app types); `search` matches the name only.
 - DTOs: the apps `CreateSluglessAppV2Dto`/`UpdateSluglessAppV2Dto`/`SluglessAppV2ResponseDto` (`apps/dto/v2.ts`, the app shape without a slug), shared with Workflows v2.
 - No licence-count guard: the dashboard counts neither created nor imported modules.
+- Import runs `asV2ImportVariablesGuard(MODULE)` (the dashboard's `ImportVariablesGuard`; module page variables → 400 `INVALID_MODULE_DEFINITION`).
 - Audit: target `module`, adapter `MODULE_AUDIT_ADAPTER` (`AppAuditAdapter`, fields `name`, `folder_id`; display name = name).
 - **Open questions, resolved as dashboard behaviour**: name collisions 409 (create, PATCH, import); an
   import keeps the definition's version status (not forced to DRAFT); a folder move or a create with

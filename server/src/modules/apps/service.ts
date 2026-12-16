@@ -6,8 +6,10 @@ import {
   ForbiddenException,
   HttpException,
   HttpStatus,
+  Inject,
   Injectable,
   NotFoundException,
+  Optional,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { assertReleaseBaseline } from './release-baseline';
@@ -107,6 +109,7 @@ import { UserPermissions } from '@modules/ability/types';
 import { MenuAppsResponseDto } from './dto/menu-apps';
 import { AppFolderRow, canOpenReleasedApp, ListedApp, toMenuApps } from './menu-apps.helper';
 import { decamelizeKeysKeepingVariableMaps } from '@helpers/variable-map-keys.helper';
+import { CodeModeSourceService } from '@modules/code-mode-source/service';
 
 // App type → the UserPermissions bucket holding its folder's resolved access.
 // Add an entry here (not another ternary arm) when a new folder-owning app type is introduced.
@@ -120,6 +123,9 @@ const FOLDER_RESOURCE_TYPE_BY_APP_TYPE: Partial<Record<APP_TYPES, MODULES>> = {
 
 @Injectable()
 export class AppsService implements IAppsService {
+  // Property injection, as in AppsController, so edition subclasses keep their constructors.
+  @Optional() @Inject(CodeModeSourceService) protected readonly codeModeSourceService?: CodeModeSourceService;
+
   constructor(
     protected readonly appsUtilService: AppsUtilService,
     protected readonly licenseTermsService: LicenseTermsService,
@@ -1372,6 +1378,7 @@ export class AppsService implements IAppsService {
         'CANNOT_RELEASE_DRAFT'
       );
     }
+    await asV2VersionError(async () => this.codeModeSourceService?.assertReleasable(app, version.id));
     await dbTransactionWrap(async (manager: EntityManager) => {
       const actor = await actingUser(requestUser, workspace.id, this.groupPermissionsRepository, manager);
       await asV2VersionError(() => this.release(app, actor, { versionToBeReleased: version.id }, manager));

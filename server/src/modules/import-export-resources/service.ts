@@ -27,6 +27,7 @@ import { Organization } from '@entities/organization.entity';
 import { APP_TYPES } from '@modules/apps/constants';
 import { AppV2ResponseDto, appV2Row, toAppV2Response } from '@modules/apps/dto/v2';
 import { asV2AppConflict } from '@modules/apps/helpers/v2-conflict';
+import { INVALID_DEFINITION_CODE } from './constants';
 import { actingUser } from '@modules/external-apis/helpers/acting-user';
 import { GroupPermissionsRepository } from '@modules/group-permissions/repository';
 import { VersionRepository } from '@modules/versions/repository';
@@ -132,12 +133,6 @@ export function legacyTableRefsToEntryIds(
   if (unmatched.length === 1 && unclaimed.length === 1) entryIdBySourceId[unmatched[0]] = unclaimed[0].id;
   return entryIdBySourceId;
 }
-
-const INVALID_DEFINITION_CODE: Record<APP_TYPES, string> = {
-  [APP_TYPES.FRONT_END]: 'INVALID_APP_DEFINITION',
-  [APP_TYPES.MODULE]: 'INVALID_MODULE_DEFINITION',
-  [APP_TYPES.WORKFLOW]: 'INVALID_WORKFLOW_DEFINITION',
-};
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value);
@@ -561,7 +556,8 @@ export class ImportExportResourcesService {
         app: [{ id: app.id, search_params: { version_id: version.id } }],
         tooljet_database: [],
       },
-      branchId ?? undefined
+      branchId ?? undefined,
+      'file'
     );
     // The same JSON the dashboard's export answers, so the response serializer can't reshape entities inside it.
     const definition: Record<string, unknown> = JSON.parse(JSON.stringify(exported.app?.[0]?.definition ?? {}));

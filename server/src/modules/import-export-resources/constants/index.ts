@@ -1,3 +1,5 @@
+import { APP_TYPES } from '@modules/apps/constants';
+
 export enum FEATURE_KEY {
   APP_RESOURCE_EXPORT = 'app_resource_export',
   APP_RESOURCE_IMPORT = 'app_resource_import',
@@ -7,3 +9,9 @@ export enum FEATURE_KEY {
   IMPORT_WORKFLOW_V2 = 'IMPORT_WORKFLOW_V2',
   EXPORT_WORKFLOW_V2 = 'EXPORT_WORKFLOW_V2',
 }
+
+export const INVALID_DEFINITION_CODE: Record<APP_TYPES, string> = {
+  [APP_TYPES.FRONT_END]: 'INVALID_APP_DEFINITION',
+  [APP_TYPES.MODULE]: 'INVALID_MODULE_DEFINITION',
+  [APP_TYPES.WORKFLOW]: 'INVALID_WORKFLOW_DEFINITION',
+};

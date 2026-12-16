@@ -20,6 +20,7 @@ const REMAPS: [RegExp, HttpStatus, string?][] = [
   [/last draft version|version on a feature branch/i, HttpStatus.CONFLICT],
   [/Cannot delete this version\.\s*Used by/i, HttpStatus.CONFLICT, 'MODULE_VERSION_IN_USE'],
   [/slug conflicts/i, HttpStatus.CONFLICT, 'SLUG_CONFLICT'],
+  [/developer builds? of its code, which cannot be released/i, HttpStatus.UNPROCESSABLE_ENTITY, 'DEV_BUILD_PINNED'],
   [/cannot promote a draft version/i, HttpStatus.UNPROCESSABLE_ENTITY, 'CANNOT_PROMOTE_DRAFT'],
   [/only release when the version is promoted/i, HttpStatus.UNPROCESSABLE_ENTITY],
   [/^Save blocked - (Module "|\d+ modules)/i, HttpStatus.UNPROCESSABLE_ENTITY, 'DRAFT_MODULE_DEPENDENCY'],

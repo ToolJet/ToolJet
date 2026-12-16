@@ -36,6 +36,16 @@ describe('Versions v2 | dashboard error remapping', () => {
     ],
     [new BadRequestException('Cannot edit name or description of a saved version.'), 400, 'VERSION_IMMUTABLE'],
     [
+      new BadRequestException('This version uses a developer build of its code, which cannot be released. Run x.'),
+      422,
+      'DEV_BUILD_PINNED',
+    ],
+    [
+      new BadRequestException('This version uses 2 developer builds of its code, which cannot be released. Run x.'),
+      422,
+      'DEV_BUILD_PINNED',
+    ],
+    [
       new BadRequestException({ message: { error: 'Save blocked - Module "Header" has active draft pinned.' } }),
       422,
       'DRAFT_MODULE_DEPENDENCY',
@@ -72,8 +82,13 @@ describe('Versions v2 | dashboard error remapping', () => {
     expect((await remapped(new NotAcceptableException())).status).toBe(409);
   });
 
-  it('should pass other errors through', async () => {
-    const error = new BadRequestException('Something else');
+  it.each([
+    new BadRequestException('Something else'),
+    new ForbiddenException({
+      message: "This version can't be released yet. It has a failed check.",
+      reason: 'security_gate',
+    }),
+  ])('should pass other errors through (%s)', async (error) => {
     await expect(asV2VersionError(() => Promise.reject(error))).rejects.toBe(error);
   });
 });

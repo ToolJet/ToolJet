@@ -20,6 +20,7 @@ External API v2 app import/export. Coordinates app definitions and ToolJet Datab
 | `resources.controller.v2.ts` | CE stub; EE `ee/import-export-resources/resources.controller.v2.ts` serves `POST /api/v2/ext/workspaces/:w/apps/import` and `GET …/apps/:appIdentifier/export` |
 | `service.ts` | `ImportExportResourcesService`: `export`, `import` (takes a `manager`; workspace-scoped import orchestration), `clone` (via export/import); v2 `importResourceV2(workspace, dto, user, type)` and `exportResourceV2(app, query, user)` |
 | `guards/import-variables.guard.ts` | validates original import bodies before Nest transforms or strips keys |
+| `guards/v2-import-variables.guard.ts` | `asV2ImportVariablesGuard(type)`: the same guard on v2 import routes; its 400 carries the route's `INVALID_*_DEFINITION` code |
 | `../../helpers/import-variable-validation.helper.ts` | shared import-only variable shape/scope/cycle preflight |
 | `ability/app/` | CASL for import/export/clone; export checks create + edit per exported app type, read from `tj_export_app_types` (body ids, or `tj_app` for v2) |
 | `ability/data-source/` | Import and clone also need data source create |
@@ -43,8 +44,11 @@ External API v2 app import/export. Coordinates app definitions and ToolJet Datab
   name (400 `INVALID_APP_DEFINITION` / `INVALID_MODULE_DEFINITION` / `INVALID_WORKFLOW_DEFINITION`), at most one version (422 `MULTIPLE_VERSIONS_NOT_SUPPORTED`), and pass
   the version gate (422 `INCOMPATIBLE_EXPORT_VERSION`). Only `definition.appV2` is passed on: the wrapper's
   `existingAppId` would import into an existing app. Name collisions are the dashboard's, remapped to 409.
+  The three v2 import routes (apps, workflows, modules) run `asV2ImportVariablesGuard` last, after auth,
+  workspace, resource and permission guards; it parses `{ definition }` and matches the v2 module URL.
 - **v2 export** exports one version (`version_id`, else `VersionRepository.findExportVersion`'s latest;
-  unknown → 404) through `export(...)`, then shapes the response: plain JSON, encrypted data source option
+  unknown → 404) through `export(...)` with `'file'`, as the dashboard export, so a Code mode app's stored code
+  rides in `appV2.codeMode` and the v2 import restores it. It then shapes the response: plain JSON, encrypted data source option
   values and credential ids stripped (nested modules too), `tooljet_version` stamped. No ToolJet Database tables.
 - One v2 controller hosts every app type: each route names its type with `@V2AppType`, and
   `V2AppGuard` (class level, before the permission guard) resolves `:appIdentifier` /

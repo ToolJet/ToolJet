@@ -54,11 +54,13 @@ export interface DataSourceQueryV2Row {
   versionId: string;
 }
 
-// `dsv` is the data source's version on its workspace's default branch, the one the dashboard lists.
-const ACTIVE_DEFAULT_BRANCH_DSV = `dsv.is_active = true AND dsv.branch_id = (
-  SELECT wb.id FROM organization_git_sync_branches wb
-  INNER JOIN data_sources owner ON owner.organization_id = wb.organization_id
-  WHERE owner.id = dsv.data_source_id AND wb.is_default = true
+// `dsv` is the data source's active version on the default branch bound to `:defaultBranchId`, the one the
+// dashboard lists: one row, a backfilled version winning over its NULL-branch twin.
+const ACTIVE_DEFAULT_BRANCH_DSV = `dsv.id = (
+  SELECT default_dsv.id FROM data_source_versions default_dsv
+  WHERE default_dsv.data_source_id = dsv.data_source_id AND default_dsv.is_active = true
+    AND ${onBranch('default_dsv.branch_id', 'defaultBranchId')}
+  ORDER BY ${nullBranchLast('default_dsv.branch_id')} ASC
   LIMIT 1
 )`;
 const DEFAULT_BRANCH_NAME = 'COALESCE(dsv.name, data_source.name)';
@@ -474,8 +476,9 @@ export class DataSourcesRepository extends Repository<DataSource> {
   ): Promise<DataSource | null> {
     const lookups: string[] = isUUID(identifier) ? ['data_source.id = :value'] : [];
     lookups.push(`${DEFAULT_BRANCH_NAME} = :value`);
+    const defaultBranchId = await DataSourcesRepository.resolveDefaultBranchId(manager ?? this.manager, organizationId);
     for (const condition of lookups) {
-      const { entities, raw } = await this.workspaceDataSourcesV2(organizationId, viewableIds, manager)
+      const { entities, raw } = await this.workspaceDataSourcesV2(organizationId, defaultBranchId, viewableIds, manager)
         .addSelect(DEFAULT_BRANCH_NAME, 'v2_name')
         .andWhere(condition, { value: identifier })
         .getRawAndEntities();
@@ -488,7 +491,11 @@ export class DataSourcesRepository extends Repository<DataSource> {
     query: WorkspaceDataSourcesQuery,
     manager?: EntityManager
   ): Promise<{ rows: DataSourceV2Row[]; totalCount: number }> {
-    const qb = this.workspaceDataSourcesV2(query.organizationId, query.viewableIds, manager)
+    const defaultBranchId = await DataSourcesRepository.resolveDefaultBranchId(
+      manager ?? this.manager,
+      query.organizationId
+    );
+    const qb = this.workspaceDataSourcesV2(query.organizationId, defaultBranchId, query.viewableIds, manager)
       .select('data_source.id', 'id')
       .addSelect(DEFAULT_BRANCH_NAME, 'name')
       .addSelect('data_source.kind', 'kind')
@@ -508,14 +515,22 @@ export class DataSourcesRepository extends Repository<DataSource> {
 
   /** Stored (still encrypted) default-branch options of the data sources, optionally for one environment. */
   async findDefaultBranchOptions(
+    organizationId: string,
     dataSourceIds: string[],
     environmentId?: string,
     manager?: EntityManager
   ): Promise<DataSourceOptionsV2Row[]> {
     if (!dataSourceIds.length) return [];
-    const qb = (manager ?? this.manager)
+    const m = manager ?? this.manager;
+    const defaultBranchId = await DataSourcesRepository.resolveDefaultBranchId(m, organizationId);
+    const qb = m
       .createQueryBuilder(DataSourceVersionOptions, 'dsvo')
-      .innerJoin('data_source_versions', 'dsv', `dsv.id = dsvo.data_source_version_id AND ${ACTIVE_DEFAULT_BRANCH_DSV}`)
+      .innerJoin(
+        'data_source_versions',
+        'dsv',
+        `dsv.id = dsvo.data_source_version_id AND ${ACTIVE_DEFAULT_BRANCH_DSV}`,
+        { defaultBranchId }
+      )
       .select('dsv.data_source_id', 'dataSourceId')
       .addSelect('dsvo.environment_id', 'environmentId')
       .addSelect('dsvo.options', 'options')
@@ -544,8 +559,9 @@ export class DataSourcesRepository extends Repository<DataSource> {
         'av_meta',
         `av_meta.id = (
           SELECT av_inner.id FROM app_versions av_inner
-          WHERE av_inner.app_id = app.id AND av_inner.branch_id = :defaultBranchId AND av_inner.is_stub = false
-          ORDER BY av_inner.is_synced DESC, av_inner.updated_at DESC
+          WHERE av_inner.app_id = app.id AND ${appVersionOnBranch('av_inner', 'defaultBranchId')}
+            AND av_inner.is_stub = false
+          ORDER BY ${nullBranchLast('av_inner.branch_id')}, av_inner.is_synced DESC, av_inner.updated_at DESC
           LIMIT 1
         )`,
         { defaultBranchId }
@@ -573,12 +589,15 @@ export class DataSourcesRepository extends Repository<DataSource> {
   // non-sample one only while its default-branch version is active.
   private workspaceDataSourcesV2(
     organizationId: string,
+    defaultBranchId: string | null,
     viewableIds: string[] | null,
     manager?: EntityManager
   ): SelectQueryBuilder<DataSource> {
     const qb = (manager ?? this.manager)
       .createQueryBuilder(DataSource, 'data_source')
-      .leftJoin('data_source_versions', 'dsv', `dsv.data_source_id = data_source.id AND ${ACTIVE_DEFAULT_BRANCH_DSV}`)
+      .leftJoin('data_source_versions', 'dsv', `dsv.data_source_id = data_source.id AND ${ACTIVE_DEFAULT_BRANCH_DSV}`, {
+        defaultBranchId,
+      })
       .where('data_source.organization_id = :organizationId', { organizationId })
       .andWhere('data_source.scope = :scope', { scope: DataSourceScopes.GLOBAL })
       .andWhere('data_source.type IN (:...types)', { types: [DataSourceTypes.DEFAULT, DataSourceTypes.SAMPLE] })
