@@ -161,6 +161,9 @@ export class AbilityUtilService {
         'groupDataSources.dataSourceId',
         'dataSourcesGroupPermission.canConfigure',
         'dataSourcesGroupPermission.canUse',
+        'dataSourcesGroupPermission.canAccessDevelopment',
+        'dataSourcesGroupPermission.canAccessStaging',
+        'dataSourcesGroupPermission.canAccessProduction',
       ]);
 
     const dataSourcesIdList = Array.from(

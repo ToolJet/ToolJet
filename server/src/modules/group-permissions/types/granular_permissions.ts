@@ -61,6 +61,9 @@ export interface DataSourcesGroupPermissionsActions {
   canConfigure: boolean;
   canUse: boolean;
   canRunQuery?: boolean;
+  canAccessDevelopment?: boolean;
+  canAccessStaging?: boolean;
+  canAccessProduction?: boolean;
 }
 
 export interface CreateGranularPermissionObject {

@@ -199,6 +199,9 @@ export const DEFAULT_RESOURCE_PERMISSIONS = {
       action: {
         canConfigure: true,
         canUse: false,
+        canAccessDevelopment: true,
+        canAccessStaging: true,
+        canAccessProduction: false,
       },
     },
     [ResourceType.WORKFLOWS]: {

@@ -21,7 +21,7 @@ export const hasOnlyDisabledEnvironments = (appsPermissions, environmentOptions)
 
 // hideUnavailable: no multi-env licence (free or expired) lists only the environments it offers, no warnings.
 function EnvironmentTags({ permissions, isAll = false, resourceType = 'app', environmentOptions, hideUnavailable }) {
-  const appsPermissions = permissions?.appsGroupPermissions;
+  const appsPermissions = permissions?.appsGroupPermissions ?? permissions?.dataSourcesGroupPermission;
 
   if (!appsPermissions) {
     return (
