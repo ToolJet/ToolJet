@@ -1796,12 +1796,12 @@ describe('CurrencyInput: theme border radius and box shadow', () => {
         borderRadius: binding('{{6}}'),
         borderRadiusStyle: binding('medium'),
         boxShadow: binding('0px 0px 0px 0px #00000040'),
-        boxShadowStyle: binding('300'),
+        boxShadowStyle: binding('b300'),
       },
     });
     await waitFor(() => expect(themedBox()).toBeTruthy());
     expect(themedBox().style.borderRadius).toBe('var(--cc-border-radius-medium, 6px)');
-    expect(themedBox().style.boxShadow).toBe('var(--cc-box-shadow-300, 0px 0px 0px 0px #00000040)');
+    expect(themedBox().style.boxShadow).toBe('var(--cc-box-shadow-b300, 0px 0px 0px 0px #00000040)');
     // The number field's right corners and the country picker's left corners follow the same radius.
     const numberField = themedBox().querySelector('input[style*="border-radius"]');
     expect(numberField.style.borderRadius).toBe(

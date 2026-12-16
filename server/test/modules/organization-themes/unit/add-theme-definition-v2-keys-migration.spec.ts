@@ -87,7 +87,8 @@ describe('AddThemeDefinitionV2Keys data migration', () => {
       expect(written[group]).toEqual((rose as Record<string, unknown>)[group])
     );
     expect(written.colors.text.primary).toEqual({ light: '#f8e71cff', dark: '#417505ff' });
-    expect(written.colors.border.strong).toEqual({ light: '#CABAC3', dark: '#503E4B' });
+    expect(written.colors.border.default).toEqual({ light: '#CABAC3', dark: '#503E4B' });
+    expect(written.colors.border).not.toHaveProperty('strong');
   });
 
   it('converts exactly as the shared toV2 does today (its frozen copy has not drifted)', async () => {

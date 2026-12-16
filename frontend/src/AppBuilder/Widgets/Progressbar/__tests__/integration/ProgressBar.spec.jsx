@@ -506,11 +506,11 @@ describe('ProgressBar: theme box shadow', () => {
     widget.render({
       styles: {
         boxShadow: binding('0px 0px 0px 0px #00000040'),
-        boxShadowStyle: binding('300'),
+        boxShadowStyle: binding('b300'),
       },
     });
     await waitFor(() => expect(shadowBox()).toBeTruthy());
-    expect(getComputedStyle(shadowBox()).boxShadow).toBe('var(--cc-box-shadow-300, 0px 0px 0px 0px #00000040)');
+    expect(getComputedStyle(shadowBox()).boxShadow).toBe('var(--cc-box-shadow-b300, 0px 0px 0px 0px #00000040)');
 
     widget.setComponentProperty('pb1', 'boxShadowStyle', 'custom', 'styles');
     await waitFor(() => expect(getComputedStyle(shadowBox()).boxShadow).toBe('0px 0px 0px 0px #00000040'));

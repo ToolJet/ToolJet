@@ -192,7 +192,7 @@ class V2TextColors {
 class V2BorderColors {
   @ValidateNested()
   @Type(() => Color)
-  strong: Color;
+  default: Color;
 
   @IsOptional()
   @ValidateNested()

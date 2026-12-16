@@ -4,20 +4,18 @@
 
 const GROUPS = ['brand', 'text', 'surface', 'border', 'systemStatus'];
 
-// Tokens renamed in v2: old name -> v2 name, per group. Strong is the old default border.
-const RENAMED = { border: { default: 'strong' } };
 // Old tokens v2 drops: nothing reads --cc-disabled-*.
 const DROPPED = ['disabled'];
 // v2 tokens the old shape never had; kept out of the old groups (the old schema and tooljet-mcp reject them).
 const V2_ONLY = { text: ['onSolid'] };
 
 // Built-in border radii and box shadows (the theme design). Locked: editable, never removed; the stable id survives a
-// rename. Themes add their own after them. Shadow ids are numeric on purpose (the design's names, and the id is in
-// --cc-box-shadow-<id>, tj-shadow-<id> and saved widgets): bindings read them as globals.theme.shadows['300']. Shadow colour: the box shadow widgets already default to (black at 25%).
+// rename. Themes add their own after them. Every id is read after a dot ({{globals.theme.shadows.b300}}), and is in
+// --cc-box-shadow-<id>, tj-shadow-<id> and saved widgets, so the shadows are b100..b500 (the design's 100..500), named as their ids. Shadow colour: the box shadow widgets already default to (black at 25%).
 const SHADOW_COLOR = '#00000040';
 const shadow = (id, y, blur) => ({
   id,
-  name: id === 'none' ? 'None' : id,
+  name: id,
   x: 0,
   y,
   blur,
@@ -26,18 +24,18 @@ const shadow = (id, y, blur) => ({
   locked: true,
 });
 export const DEFAULT_BORDER_RADII = [
-  { id: 'none', name: 'None', value: 0, locked: true },
-  { id: 'small', name: 'Small', value: 2, locked: true },
-  { id: 'medium', name: 'Medium', value: 4, locked: true },
-  { id: 'large', name: 'Large', value: 6, locked: true },
+  { id: 'none', name: 'none', value: 0, locked: true },
+  { id: 'small', name: 'small', value: 2, locked: true },
+  { id: 'medium', name: 'medium', value: 4, locked: true },
+  { id: 'large', name: 'large', value: 6, locked: true },
 ];
 export const DEFAULT_SHADOWS = [
   shadow('none', 0, 0),
-  shadow('100', 1, 1),
-  shadow('200', 2, 4),
-  shadow('300', 4, 8),
-  shadow('400', 8, 16),
-  shadow('500', 16, 24),
+  shadow('b100', 1, 1),
+  shadow('b200', 2, 4),
+  shadow('b300', 4, 8),
+  shadow('b400', 8, 16),
+  shadow('b500', 16, 24),
 ];
 const LISTS = { borderRadius: DEFAULT_BORDER_RADII, shadows: DEFAULT_SHADOWS };
 const copy = (value) => JSON.parse(JSON.stringify(value));
@@ -57,10 +55,6 @@ const typographyOf = (def) => ({
   fontFamily: def.typography?.fontFamily ?? def.text?.font ?? DEFAULT_FONT_FAMILY,
 });
 
-const v2Name = (group, token) => RENAMED[group]?.[token] ?? token;
-const oldName = (group, token) =>
-  Object.keys(RENAMED[group] || {}).find((old) => RENAMED[group][old] === token) ?? token;
-
 /**
  * Returns the definition with `version: 2`, `colors`, `borderRadius` and `shadows`, keeping every other key (the old
  * groups included). When it already has `colors`, those win; otherwise they are built from the old groups, values
@@ -75,7 +69,7 @@ export const toV2 = (definition) => {
     if (!tokens) return;
     colors[group] = {};
     Object.entries(tokens).forEach(([token, pair]) => {
-      if (!DROPPED.includes(token)) colors[group][v2Name(group, token)] = pair;
+      if (!DROPPED.includes(token)) colors[group][token] = pair;
     });
   });
   return { ...def, version: 2, colors, typography: typographyOf(def), ...listsOf(def) };
@@ -92,7 +86,7 @@ export const withLegacyColors = (definition) => {
   Object.entries(def.colors).forEach(([group, tokens]) => {
     const colors = {};
     Object.entries(tokens).forEach(([token, pair]) => {
-      if (!V2_ONLY[group]?.includes(token)) colors[oldName(group, token)] = pair;
+      if (!V2_ONLY[group]?.includes(token)) colors[token] = pair;
     });
     out[group] = { ...def[group], colors };
   });
@@ -101,15 +95,35 @@ export const withLegacyColors = (definition) => {
 };
 
 /**
+ * The definition with every colour of `defaults` it lacks, or has one side of, filled from them, in both shapes. Its own
+ * colours are kept, and so are colours only it has (On solid). So a theme stores no half or missing colour, and the
+ * editor never shows one.
+ * @param {object} definition  a theme definition in either shape
+ * @param {object} defaults  the default theme's definition
+ */
+export const withDefaultColors = (definition, defaults) => {
+  const def = toV2(definition);
+  const base = toV2(defaults).colors;
+  const colors = {};
+  new Set([...Object.keys(base), ...Object.keys(def.colors)]).forEach((group) => {
+    colors[group] = { ...def.colors[group] };
+    Object.entries(base[group] || {}).forEach(([token, pair]) => {
+      colors[group][token] = { ...pair, ...def.colors[group]?.[token] };
+    });
+  });
+  return withLegacyColors({ ...def, colors });
+};
+
+/**
  * Every colour as `{ group, token, cssVar, light, dark }`. The variable names are the ones saved widgets already
- * point at: `--cc-<old token>-<group>` (Strong stays `--cc-default-border`).
+ * point at: `--cc-<token>-<group>`.
  */
 export const themeColorTokens = (definition) =>
   Object.entries(toV2(definition).colors).flatMap(([group, tokens]) =>
     Object.entries(tokens).map(([token, pair]) => ({
       group,
       token,
-      cssVar: `--cc-${oldName(group, token)}-${group}`,
+      cssVar: `--cc-${token}-${group}`,
       light: pair?.light,
       dark: pair?.dark,
     }))
@@ -127,6 +141,8 @@ const NOUNS = { borderRadius: 'border radius', shadows: 'box shadow' };
 const PLURALS = { borderRadius: 'border radii', shadows: 'box shadows' };
 // The most border radii (or shadows) a theme holds, its built-ins included.
 export const MAX_THEME_LIST_ITEMS = 100;
+/** Whether `name` can name an added border radius or shadow: its id too, so it must follow a dot in a binding. */
+export const isValidListName = (name) => typeof name === 'string' && /^[A-Za-z][A-Za-z0-9_]*$/.test(name);
 const nameKey = (name) =>
   String(name ?? '')
     .trim()
@@ -160,6 +176,10 @@ export const themeListError = (incoming, stored) => {
       // "Custom" is the style dropdown's own choice (the widget's own value), so an item with that id is never used.
       if (item?.id === 'custom' || name === 'custom')
         return `"Custom" is already a choice in the ${NOUNS[key]} dropdown: give the ${NOUNS[key]} another name`;
+      // An item's name is its id, read after a dot: {{globals.theme.borderRadius.cardLarge}}. Built-ins too (small, b300).
+      if (!isValidListName(item?.name))
+        return `"${item?.name ?? ''}" cannot be a ${NOUNS[key]} name: use letters, digits and _, starting with a letter`;
+      if (item.id !== item.name) return `A ${NOUNS[key]}'s id must be its name: "${item.name}", not "${item.id}"`;
       const existing = before.find((old) => old.id === item?.id);
       if (existing && existing.name !== item.name)
         return `The name of the ${NOUNS[key]} "${existing.name}" cannot be changed`;

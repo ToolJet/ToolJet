@@ -67,8 +67,8 @@ describe('globals.theme', () => {
         'globals.theme.themeName',
         'globals.theme.colors.brand.primary.current',
         'globals.theme.borderRadius.card.value',
-        'globals.theme.shadows.300.value',
-        'globals.theme.shadows.300.color.dark',
+        'globals.theme.shadows.b300.value',
+        'globals.theme.shadows.b300.color.dark',
       ])
     );
   });

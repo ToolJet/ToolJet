@@ -1523,11 +1523,11 @@ describe('StarRating: theme box shadow', () => {
     widget.render({
       styles: {
         boxShadow: binding('0px 0px 0px 0px #00000040'),
-        boxShadowStyle: binding('300'),
+        boxShadowStyle: binding('b300'),
       },
     });
     await waitFor(() => expect(themedBox()).toBeTruthy());
-    expect(themedBox().style.boxShadow).toBe('var(--cc-box-shadow-300, 0px 0px 0px 0px #00000040)');
+    expect(themedBox().style.boxShadow).toBe('var(--cc-box-shadow-b300, 0px 0px 0px 0px #00000040)');
 
     widget.setComponentProperty('sr1', 'boxShadowStyle', 'custom', 'styles');
     await waitFor(() => expect(themedBox().style.boxShadow).toBe('0px 0px 0px 0px #00000040'));

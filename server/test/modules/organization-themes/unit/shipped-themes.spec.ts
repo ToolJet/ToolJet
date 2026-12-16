@@ -8,6 +8,29 @@ import { toV2 } from '@tooljet/widget-definitions';
 
 /** ToolJet ships a few colour themes beside the basic one, so every workspace can restyle an app in one click. */
 describe('shipped themes', () => {
+  it("build from the default theme's v2 colors, so they keep working once the old colour groups are gone", () => {
+    // The default theme as it will be after the old groups' cleanup: its colours only in `colors`.
+    const v2 = toV2(TJDefaultTheme);
+    const v2Only = Object.fromEntries(
+      Object.entries(v2).map(([key, value]) =>
+        ['brand', 'text', 'surface', 'border', 'systemStatus'].includes(key)
+          ? [key, Object.fromEntries(Object.entries(value as object).filter(([k]) => k !== 'colors'))]
+          : [key, value]
+      )
+    );
+    let fromV2Only: typeof shippedThemes = [];
+    jest.isolateModules(() => {
+      jest.doMock('@modules/organization-themes/constants', () => ({
+        ...jest.requireActual('@modules/organization-themes/constants'),
+        TJDefaultTheme: v2Only,
+      }));
+      fromV2Only = jest.requireActual('@modules/organization-themes/constants/shipped-themes').shippedThemes;
+    });
+    expect(fromV2Only.map((theme) => toV2(theme.definition).colors)).toEqual(
+      shippedThemes.map((theme) => toV2(theme.definition).colors)
+    );
+  });
+
   it('are complete, valid theme definitions with distinct names and colours', () => {
     expect(shippedThemes.length).toBeGreaterThanOrEqual(5);
     const names = shippedThemes.map((theme) => theme.name);

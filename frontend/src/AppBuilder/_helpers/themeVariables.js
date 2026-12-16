@@ -12,7 +12,7 @@ export const shadowVar = (id) => `${SHADOW_PREFIX}${cssName(id)}`;
 /**
  * The CSS variables a theme writes on <html> in the given mode, as `{ name: value }`; `null` means remove it, so a
  * previous theme's value does not linger. Colours come from the theme's v2 `colors` (toV2 builds them from the old
- * groups), under the names saved widgets already use (`--cc-primary-brand`, Strong = `--cc-default-border`).
+ * groups), under the names saved widgets already use (`--cc-primary-brand`, `--cc-default-border`).
  * @param {object} definition  a theme definition in either shape
  * @param {'light' | 'dark'} mode
  * @returns {Record<string, string | null>}

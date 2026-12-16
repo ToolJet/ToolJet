@@ -96,11 +96,13 @@ export { MOVED_COMPONENT_KEYS } from './movedComponentKeys.js';
 export {
   toV2,
   withLegacyColors,
+  withDefaultColors,
   themeColorTokens,
   themeListError,
   resolveThemeWrite,
   FONT_FAMILIES,
   MAX_THEME_LIST_ITEMS,
+  isValidListName,
   DEFAULT_BORDER_RADII,
   DEFAULT_SHADOWS,
 } from './theme.js';

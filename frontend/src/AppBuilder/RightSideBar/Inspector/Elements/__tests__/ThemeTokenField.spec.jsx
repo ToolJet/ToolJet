@@ -31,7 +31,7 @@ describe('ThemeTokenField', () => {
 
   it('shows the chosen theme item and hides the custom control', () => {
     setup({ value: 'large' });
-    expect(shown('Border radius').getByText('Large')).toBeInTheDocument();
+    expect(shown('Border radius').getByText('large')).toBeInTheDocument();
     expect(screen.queryByLabelText('custom radius')).toBeNull();
   });
 
@@ -39,7 +39,7 @@ describe('ThemeTokenField', () => {
     const { user } = setup({ value: 'large' });
     await open(user, 'Border radius');
     const options = screen.getAllByRole('option').map((o) => o.textContent);
-    expect(options).toEqual(['None0px', 'Small2px', 'Medium4px', 'Large6px', 'Rounded8px', 'Custom']);
+    expect(options).toEqual(['none0px', 'small2px', 'medium4px', 'large6px', 'Rounded8px', 'Custom']);
   });
 
   it('selects a theme item or Custom by id', async () => {
@@ -55,7 +55,7 @@ describe('ThemeTokenField', () => {
       <ThemeTokenField kind="shadows" label="Box shadow" items={DEFAULT_SHADOWS} value="none" onSelect={jest.fn()} />
     );
     await open(user, 'Box shadow');
-    expect(screen.getByRole('option', { name: /^300/ })).toHaveTextContent('0 4px 8px 0');
+    expect(screen.getByRole('option', { name: /^b300/ })).toHaveTextContent('0 4px 8px 0');
   });
 
   // Found in the browser: after the app's theme changed, a widget set to the old theme's item showed that item's

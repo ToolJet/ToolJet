@@ -716,17 +716,17 @@ describe('PopoverMenu: theme border radius and box shadow', () => {
         borderRadius: binding('6'),
         borderRadiusStyle: binding('medium'),
         boxShadow: binding('0px 0px 0px 0px #00000040'),
-        boxShadowStyle: binding('300'),
+        boxShadowStyle: binding('b300'),
       },
     });
     expect(trigger().style.borderRadius).toBe('var(--cc-border-radius-medium, 6px)');
-    expect(trigger().style.boxShadow).toBe('var(--cc-box-shadow-300, 0px 0px 0px 0px #00000040)');
+    expect(trigger().style.boxShadow).toBe('var(--cc-box-shadow-b300, 0px 0px 0px 0px #00000040)');
 
     widget.setComponentProperty(ID, 'borderRadiusStyle', 'custom', 'styles');
     widget.setComponentProperty(ID, 'borderRadius', '10', 'styles');
     await waitFor(() => expect(trigger().style.borderRadius).toBe('10px'));
 
-    widget.render({ styles: { boxShadowStyle: binding('300') }, properties: { buttonType: binding('outline') } });
+    widget.render({ styles: { boxShadowStyle: binding('b300') }, properties: { buttonType: binding('outline') } });
     expect(trigger().style.boxShadow).toBeFalsy();
   });
 });

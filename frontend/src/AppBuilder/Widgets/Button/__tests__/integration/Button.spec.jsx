@@ -349,12 +349,12 @@ describe('Button: theme border radius and box shadow', () => {
         borderRadius: binding('{{6}}'),
         borderRadiusStyle: binding('medium'),
         boxShadow: binding('0px 0px 0px 0px #00000040'),
-        boxShadowStyle: binding('300'),
+        boxShadowStyle: binding('b300'),
       },
     });
     await waitFor(() => expect(btn()).toBeInTheDocument());
     expect(btn().style.borderRadius).toBe('var(--cc-border-radius-medium, 6px)');
-    expect(btn().style.boxShadow).toBe('var(--cc-box-shadow-300, 0px 0px 0px 0px #00000040)');
+    expect(btn().style.boxShadow).toBe('var(--cc-box-shadow-b300, 0px 0px 0px 0px #00000040)');
 
     widget.setComponentProperty(ID, 'borderRadiusStyle', 'custom', 'styles');
     widget.setComponentProperty(ID, 'borderRadius', '{{10}}', 'styles');
@@ -363,7 +363,7 @@ describe('Button: theme border radius and box shadow', () => {
 
   test('[Button-THEME-004] an Outline Button drops a themed shadow too', async () => {
     // Break this catches: the solid-only shadow gate (Button.jsx) skipped when the shadow comes from the theme.
-    widget.render({ styles: { type: binding('outline'), boxShadowStyle: binding('300') } });
+    widget.render({ styles: { type: binding('outline'), boxShadowStyle: binding('b300') } });
     await waitFor(() => expect(btn()).toBeInTheDocument());
     expect(btn().style.boxShadow).toBe('');
   });

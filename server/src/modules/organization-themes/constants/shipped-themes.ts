@@ -1,5 +1,9 @@
 import { Definition } from '../dto';
+import { toV2 } from '@tooljet/widget-definitions';
 import { TJDefaultTheme } from './index';
+
+// The basic theme's colours, read through theme definition v2 so they hold with or without the old colour groups.
+const baseColors = () => toV2(TJDefaultTheme).colors;
 
 /**
  * Colour themes ToolJet ships beside the basic "ToolJet" theme, so any workspace can restyle an app in one click (the
@@ -101,18 +105,18 @@ const readable = (text: string, backgrounds: string[], min: number, towards: str
  * its buttons. Light cards stay white. Shares are small enough that text keeps its contrast (spec checks 4.5:1).
  */
 const neutrals = ({ primary: [light, dark] }: Palette) => {
-  const base = TJDefaultTheme;
+  const base = baseColors();
   const tinted = (key: { light: string; dark: string }, lightShare: number, darkShare: number) => ({
     light: mix(key.light, light, lightShare),
     dark: mix(key.dark, dark, darkShare),
   });
   return {
-    surface1: { light: base.surface.colors.surface1.light, dark: mix(base.surface.colors.surface1.dark, dark, 0.06) },
-    surface3: tinted(base.surface.colors.surface3, 0.1, 0.12),
-    borderWeak: tinted(base.border.colors.weak, 0.1, 0.1),
-    borderDefault: tinted(base.border.colors.default, 0.12, 0.12),
-    text: tinted(base.text.colors.primary, 0.18, 0.1),
-    placeholder: tinted(base.text.colors.placeholder, 0.15, 0.12),
+    surface1: { light: base.surface.surface1.light, dark: mix(base.surface.surface1.dark, dark, 0.06) },
+    surface3: tinted(base.surface.surface3, 0.1, 0.12),
+    borderWeak: tinted(base.border.weak, 0.1, 0.1),
+    borderDefault: tinted(base.border.default, 0.12, 0.12),
+    text: tinted(base.text.primary, 0.18, 0.1),
+    placeholder: tinted(base.text.placeholder, 0.15, 0.12),
   };
 };
 
@@ -128,30 +132,40 @@ const readableNeutrals = (palette: Palette) => {
   return { ...n, text: fix(n.text, 7), placeholder: fix(n.placeholder, 4.5) };
 };
 
+// Each palette as a definition in the old shape, which the older migrations write as it is (AddShippedThemes,
+// RetuneShippedThemeNeutrals). The basic theme's colours come from its v2 `colors`; its old groups are kept where it
+// still has them, so today's output is unchanged, and once the basic theme holds only `colors` the palette's colours
+// go there too.
 export const shippedThemes: Array<{ name: string; definition: Definition }> = PALETTES.map((palette) => {
   const n = readableNeutrals(palette);
+  const base = baseColors();
+  const colors = {
+    ...base,
+    brand: { ...base.brand, primary: pair(palette.primary) },
+    text: { ...base.text, primary: n.text, placeholder: n.placeholder },
+    border: { ...base.border, default: n.borderDefault, weak: n.borderWeak },
+    surface: {
+      ...base.surface,
+      appBackground: pair(palette.appBackground),
+      surface1: n.surface1,
+      surface2: pair(palette.surface2),
+      surface3: n.surface3,
+    },
+  };
+  const group = <K extends 'brand' | 'text' | 'border' | 'surface'>(name: K): Definition[K] =>
+    ({
+      ...TJDefaultTheme[name],
+      colors: { ...TJDefaultTheme[name]?.colors, ...colors[name] },
+    }) as Definition[K];
   return {
     name: palette.name,
     definition: {
       ...TJDefaultTheme,
-      brand: { colors: { ...TJDefaultTheme.brand.colors, primary: pair(palette.primary) } },
-      text: {
-        ...TJDefaultTheme.text,
-        colors: { ...TJDefaultTheme.text.colors, primary: n.text, placeholder: n.placeholder },
-      },
-      border: {
-        ...TJDefaultTheme.border,
-        colors: { ...TJDefaultTheme.border.colors, default: n.borderDefault, weak: n.borderWeak },
-      },
-      surface: {
-        colors: {
-          ...TJDefaultTheme.surface.colors,
-          appBackground: pair(palette.appBackground),
-          surface1: n.surface1,
-          surface2: pair(palette.surface2),
-          surface3: n.surface3,
-        },
-      },
+      ...(TJDefaultTheme.colors && { colors }),
+      brand: group('brand'),
+      text: group('text'),
+      border: group('border'),
+      surface: group('surface'),
     },
   };
 });

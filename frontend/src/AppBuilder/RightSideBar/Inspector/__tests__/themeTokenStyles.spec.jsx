@@ -50,18 +50,18 @@ describe('Button inspector: theme border radius and box shadow', () => {
     // or the dropdown not saving the item id under borderRadiusStyle.
     const { paramUpdated, user } = field('borderRadius', { ...buttonMeta.definition.styles });
     const radius = screen.getByRole('combobox', { name: 'Border radius' });
-    expect(within(screen.getByRole('group', { name: 'Border radius' })).getByText('Large')).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Border radius' })).getByText('large')).toBeInTheDocument();
     expect(screen.queryByTestId('inspector-element-borderRadius')).toBeNull();
 
     await user.click(radius);
     expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
-      'None0px',
-      'Small2px',
-      'Medium4px',
-      'Large6px',
+      'none0px',
+      'small2px',
+      'medium4px',
+      'large6px',
       'Custom',
     ]);
-    await user.click(screen.getByRole('option', { name: /Medium/ }));
+    await user.click(screen.getByRole('option', { name: /medium/ }));
     expect(paramUpdated).toHaveBeenCalledWith({ name: 'borderRadiusStyle' }, 'value', 'medium', 'styles');
   });
 
@@ -75,13 +75,13 @@ describe('Button inspector: theme border radius and box shadow', () => {
   test('[Button-THEME-005] Box shadow lists the theme shadows', async () => {
     const { user } = field('boxShadow', { ...buttonMeta.definition.styles });
     const shadow = screen.getByRole('combobox', { name: 'Box shadow' });
-    expect(within(screen.getByRole('group', { name: 'Box shadow' })).getByText('None')).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Box shadow' })).getByText('none')).toBeInTheDocument();
     await user.click(shadow);
-    expect(screen.getByRole('option', { name: /^300/ })).toHaveTextContent('0 4px 8px 0');
+    expect(screen.getByRole('option', { name: /^b300/ })).toHaveTextContent('0 4px 8px 0');
   });
 
   test('[Button-THEME-005] the same dropdown on the ungrouped inspector path (renderElement)', () => {
     field('borderRadius', { ...buttonMeta.definition.styles }, { path: 'flat' });
-    expect(within(screen.getByRole('group', { name: 'Border radius' })).getByText('Large')).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Border radius' })).getByText('large')).toBeInTheDocument();
   });
 });

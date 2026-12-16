@@ -12,10 +12,9 @@ type Definition = Record<string, unknown> & {
 };
 
 // Frozen copy of the old-to-v2 colour conversion in packages/widget-definitions/src/theme.js (toV2), so later changes
-// there do not change what this migration writes. The default border is v2's Strong; `disabled` tokens are dropped
-// (nothing reads --cc-disabled-*).
+// there do not change what this migration writes. Tokens keep their names; `disabled` tokens are dropped (nothing reads
+// --cc-disabled-*).
 const GROUPS = ['brand', 'text', 'surface', 'border', 'systemStatus'];
-const RENAMED: Record<string, Record<string, string>> = { border: { default: 'strong' } };
 
 const v2Colors = (definition: Definition): Record<string, Record<string, Pair>> => {
   const colors: Record<string, Record<string, Pair>> = {};
@@ -24,7 +23,7 @@ const v2Colors = (definition: Definition): Record<string, Record<string, Pair>> 
     if (!tokens) return;
     colors[group] = {};
     Object.entries(tokens).forEach(([token, pair]) => {
-      if (token !== 'disabled') colors[group][RENAMED[group]?.[token] ?? token] = pair;
+      if (token !== 'disabled') colors[group][token] = pair;
     });
   });
   return colors;
@@ -35,7 +34,7 @@ const v2Colors = (definition: Definition): Record<string, Record<string, Pair>> 
 const SHADOW_COLOR = { light: '#00000040', dark: '#00000040' };
 const shadow = (id: string, y: number, blur: number) => ({
   id,
-  name: id === 'none' ? 'None' : id,
+  name: id,
   x: 0,
   y,
   blur,
@@ -44,18 +43,18 @@ const shadow = (id: string, y: number, blur: number) => ({
   locked: true,
 });
 const builtInRadii = () => [
-  { id: 'none', name: 'None', value: 0, locked: true },
-  { id: 'small', name: 'Small', value: 2, locked: true },
-  { id: 'medium', name: 'Medium', value: 4, locked: true },
-  { id: 'large', name: 'Large', value: 6, locked: true },
+  { id: 'none', name: 'none', value: 0, locked: true },
+  { id: 'small', name: 'small', value: 2, locked: true },
+  { id: 'medium', name: 'medium', value: 4, locked: true },
+  { id: 'large', name: 'large', value: 6, locked: true },
 ];
 const builtInShadows = () => [
   shadow('none', 0, 0),
-  shadow('100', 1, 1),
-  shadow('200', 2, 4),
-  shadow('300', 4, 8),
-  shadow('400', 8, 16),
-  shadow('500', 16, 24),
+  shadow('b100', 1, 1),
+  shadow('b200', 2, 4),
+  shadow('b300', 4, 8),
+  shadow('b400', 8, 16),
+  shadow('b500', 16, 24),
 ];
 const DEFAULT_FONT_FAMILY = 'IBM Plex Sans';
 
