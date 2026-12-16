@@ -144,10 +144,11 @@ describe('DashboardAppsController | module Used in', () => {
   });
 
   it('should not count consumers of another workspace that carry the same co_relation_id', async () => {
-    const { admin } = await workspace('mod-used-tenant');
+    const { admin, branch } = await workspace('mod-used-tenant');
     const mod = await seedModule(admin, 'Tenant module');
     const other = await workspace('mod-used-tenant-other');
-    await consumer(other.admin, mod.coRel, 'Foreign consumer');
+    // On this workspace's branch id, so the branch scope lets it through and only the workspace filter can exclude it.
+    await consumer(other.admin, mod.coRel, 'Foreign consumer', { branchId: branch.id });
     await consumer(admin, mod.coRel, 'Local consumer');
 
     expect(await counts(admin)).toMatchObject({ 'Tenant module': 1 });
