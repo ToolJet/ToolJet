@@ -40,7 +40,6 @@ The following actions of the component can be controlled using the component-spe
 | setVisibility()                              | Sets the visibility of the component.                 | `components.numberinput1.setVisibility(false)` |
 | setLoading()                                 | Sets the loading state of the component.              | `components.numberinput1.setLoading(true)`     |
 | setDisable()                                 | Disables the component.                               | `components.numberinput1.setDisable(true)`     |
-| setReadOnly() | Makes the component read-only. | `components.numberinput1.setReadOnly(true)` |
 
 :::info
 Check the **component specific actions** available for this component **[here](/docs/actions/control-component)**.
@@ -57,7 +56,6 @@ Check the **component specific actions** available for this component **[here](/
 |  isLoading                                        | Indicates if the component is loading.                | `{{components.numberinput1.isLoading}}`   |
 |  isVisible                                        | Indicates if the component is visible.                | `{{components.numberinput1.isVisible}}`   |
 |  isDisabled                                       | Indicates if the component is disabled.               | `{{components.numberinput1.isDisabled}}`  |
-| isReadOnly | Indicates if the component is read-only. | `{{components.numberinput1.isReadOnly}}` |
 
 ## Validation
 
@@ -84,7 +82,6 @@ To add regex inside `Custom Validation`, you can use the below format:
 | Visibility | Controls component visibility. Toggle or set dynamically. | Enable/disable the toggle button or dynamically configure the value by clicking on **fx** and entering a logical expression. |
 | Collapse when hidden | Collapses the component's space when it is hidden, so surrounding components fill the space. Takes effect when the app runs (preview or released app), not on the editor canvas. | Enable/disable the toggle button or dynamically configure the value by clicking on **fx** and entering a logical expression. |
 | Disable | Enables or disables the component. Toggle or set dynamically. | Enable/disable the toggle button or dynamically configure the value by clicking on **fx** and entering a logical expression. |
-| Read-only | Makes the component read-only. Users can't change the value, but can still select and copy the text. The component keeps its normal look, and validation is skipped while it's read-only. | Enable/disable the toggle button or dynamically configure the value by clicking on **fx** and entering a logical expression. |
 | Tooltip | Provides additional information on hover. Supports **Plain text**, **Markdown**, and **HTML** formats. | String (e.g., `Enter your age here.` ). |
 | Disable step controls | Hides the increment/decrement arrows and prevents the value from changing on scroll or with the up/down arrow keys. Toggle or set dynamically. | Enable/disable the toggle button or dynamically configure the value by clicking on **fx** and entering a logical expression. |
 

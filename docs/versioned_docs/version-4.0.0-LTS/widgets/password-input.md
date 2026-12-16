@@ -39,7 +39,6 @@ The following actions of the component can be controlled using the component-spe
 | setVisibility() | Sets the visibility of the component. | `components.passwordinput1.setVisibility(false)` |
 | setLoading() | Sets the loading state of the component. | `components.passwordinput1.setLoading(true)` |
 | setDisable() | Disables the component. | `components.passwordinput1.setDisable(true)` |
-| setReadOnly() | Makes the component read-only. | `components.passwordinput1.setReadOnly(true)` |
 
 ## Exposed Variables
 
@@ -52,7 +51,6 @@ The following actions of the component can be controlled using the component-spe
 |  isLoading    | Indicates if the component is loading.                | `{{components.passwordinput1.isLoading}}`   |
 |  isVisible    | Indicates if the component is visible.                | `{{components.passwordinput1.isVisible}}`   |
 |  isDisabled   | Indicates if the component is disabled.               | `{{components.passwordinput1.isDisabled}}`  |
-| isReadOnly | Indicates if the component is read-only. | `{{components.passwordinput1.isReadOnly}}` |
 
 ## Validation
 
@@ -78,7 +76,6 @@ To add regex inside `Custom Validation`, you can use the below format:
 | Visibility | Controls component visibility. | Enable/disable the toggle button or dynamically configure the value by clicking on **fx** and entering a logical expression. |
 | Collapse when hidden | Collapses the component's space when it is hidden, so surrounding components fill the space. Takes effect when the app runs (preview or released app), not on the editor canvas. | Enable/disable the toggle button or dynamically configure the value by clicking on **fx** and entering a logical expression. |
 | Disable | Enables or disables the component. | Enable/disable the toggle button or dynamically configure the value by clicking on **fx** and entering a logical expression. |
-| Read-only | Makes the component read-only. Users can't change the value, but can still select and copy the text. The component keeps its normal look, and validation is skipped while it's read-only. | Enable/disable the toggle button or dynamically configure the value by clicking on **fx** and entering a logical expression. |
 | Tooltip | Provides additional information on hover. Supports **Plain text**, **Markdown**, and **HTML** formats. | String (e.g., `Enter your password here.` ). |
 
 ## Devices
