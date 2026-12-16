@@ -430,7 +430,7 @@ export const createRestApiDataSource = (dataSourceName) => {
     dataSourceName,
     "restapi",
     [
-      { key: "url", value: "https://jsonplaceholder.typicode.com" },
+      { key: "url", value: "http://9.234.17.31:8000" },
       { key: "auth_type", value: "none" },
       { key: "grant_type", value: "authorization_code" },
       { key: "add_token_to", value: "header" },
