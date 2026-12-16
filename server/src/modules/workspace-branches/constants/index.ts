@@ -15,6 +15,7 @@ export enum FEATURE_KEY {
   GET_ENTITY_TAGS = 'GET_ENTITY_TAGS',
   BRANCH_REVIEW_STATUS = 'BRANCH_REVIEW_STATUS',
   RETRY_REVIEW_STATUS = 'RETRY_REVIEW_STATUS',
+  GET_UNCOMMITTED_STATUS = 'GET_UNCOMMITTED_STATUS',
 }
 
 // Git-sync background queue. Lives in src so module registration (CE + EE)

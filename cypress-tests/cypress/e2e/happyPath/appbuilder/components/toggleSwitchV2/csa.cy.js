@@ -46,8 +46,7 @@ describe('Toggle Switch — csa facet', { testIsolation: false }, () => {
         addCSA(W, actions);
 
         cy.get(commonWidgetSelector.buttonCloseEditorSideBar).click({ force: true });
-        cy.openInCurrentTab(commonWidgetSelector.previewButton);
-        cy.wait(2500);
+        cy.openPreview();
 
         const btn = (n) => commonWidgetSelector.draggableWidget(`button${n}`);
 
