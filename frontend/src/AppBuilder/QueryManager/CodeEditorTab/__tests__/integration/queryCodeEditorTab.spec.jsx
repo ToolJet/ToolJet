@@ -113,6 +113,8 @@ beforeEach(() => {
 afterEach(() => {
   jest.restoreAllMocks();
   document.head.innerHTML = '';
+  document.body.removeAttribute('class');
+  document.body.removeAttribute('style');
 });
 
 describe('opening the code editor in a new tab', () => {
@@ -147,6 +149,30 @@ describe('opening the code editor in a new tab', () => {
     openTab('q-js', { darkMode: true });
 
     expect([...tab.document.body.classList]).toEqual(expect.arrayContaining(['theme-dark', 'dark-theme']));
+  });
+
+  test("carries the editor chrome's body classes and type variables into the tab, and follows them", async () => {
+    document.body.classList.add('app-builder-chrome');
+    document.body.style.setProperty('--app-builder-font-family', 'Inter');
+    openTab('q-js', { darkMode: true });
+
+    expect(tab.document.body.classList.contains('app-builder-chrome')).toBe(true);
+    expect(tab.document.body.style.getPropertyValue('--app-builder-font-family')).toBe('Inter');
+
+    document.body.classList.add('app-builder-chrome--dark');
+    await waitFor(() => expect(tab.document.body.classList.contains('app-builder-chrome--dark')).toBe(true));
+    // The tab's own dark-mode classes stay.
+    expect([...tab.document.body.classList]).toEqual(expect.arrayContaining(['theme-dark', 'dark-theme']));
+  });
+
+  test("opens the code editor's autocomplete in the tab, not in the app tab", () => {
+    openTab('q-js');
+
+    // CodeMirror puts its tooltip container (autocomplete, hints) under the tooltip parent as the editor starts.
+    const tooltipContainers = (doc) =>
+      [...doc.body.children].filter((el) => el.style.position === 'relative' && el.className.includes('ͼ'));
+    expect(tooltipContainers(tab.document)).toHaveLength(1);
+    expect(tooltipContainers(document)).toHaveLength(0);
   });
 
   test("lays the editor out for the tab, not for the app's query panel", () => {
