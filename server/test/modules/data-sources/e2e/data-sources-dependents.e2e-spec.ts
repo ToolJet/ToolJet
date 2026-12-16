@@ -263,7 +263,8 @@ describe('DataSourcesDashboardController', () => {
       // an import or pull could leave a query pointing at another workspace's data source
       await seedUse(dataSource, other.user, { name: 'Shared name' });
 
-      const res = await dependents(admin.cookie, organizationId, dataSource.id);
+      // a branch filter alone would hide it; scope=all is where only the workspace filter can
+      const res = await dependents(admin.cookie, organizationId, dataSource.id, { scope: 'all' });
 
       expect(res.body).toMatchObject({ summary: { total: 1 }, items: [{ owner: { id: admin.user.id } }] });
       expect(res.body.items).toHaveLength(1);
