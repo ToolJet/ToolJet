@@ -56,7 +56,7 @@ export default class Example implements QueryService {
   URL. With no connection fields, drop the template's `base_url`; empty `options`, `properties`
   and `required` are valid.
 - Hosts, SQL values, connection options and TLS: sections 3 to 5 of
-  `.agents/skills/review-pr/references/security.md`.
+  `.agents/context/security.md`.
 
 ## Mode A: hand-written operations (no `operationsMode`)
 

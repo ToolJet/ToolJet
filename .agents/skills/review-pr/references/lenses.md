@@ -23,7 +23,7 @@ For every changed path:
 - Migrations: see the Migrations lens.
 - Sibling paths: a fix in one place leaves the same bug in its copies. Search for the pattern the PR
   fixes; every remaining match is a finding or a stated follow-up. For security fixes, section 11 of
-  `security.md` applies instead.
+  `.agents/context/security.md` applies instead.
 
 Phrase as the consequence for a user or operator, then the trace that gets there.
 
@@ -164,9 +164,19 @@ Phrase as what an upgrading instance sees: the phase, the lock or the read, and 
 
 ## Security
 
-Authority: `references/security.md`. Match its trigger table against every diff, small ones
-included, then read and prove each section that matches. Judge by what the code does, not by the PR
-title: a connector option, a widget link and an error message are security changes too.
+Authority: `.agents/context/security.md`. Match its table against every diff, small ones included,
+and judge by what the code does, not by the PR title: a connector option, a widget link and an error
+message are security changes too. For each section that matches:
+
+1. Trace the value from where it enters (request, saved record, import file, query result, another
+   service's response) to where it acts. Open the code on that path, even outside the diff.
+2. Record one line in the report, as a finding, a Question or under "checked and clean":
+   `<section>: <entry file:line> → <check file:line> → <sink file:line>`. Sections 7 and 11 cite the
+   lines checked instead.
+
+Not proof: a check in the browser, a comment or PR description, a helper's name, a check this path
+does not call, a test that mocks the check or the library it depends on. When a path cannot be proved
+safe, report a Question with the missing step.
 
 Also root `AGENTS.md` "Public/private boundary": private paths or private source quoted in public
 files or public comments, and public text that explains an unreleased security fix.

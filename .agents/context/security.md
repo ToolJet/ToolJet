@@ -1,38 +1,26 @@
 # Security standards
 
-The single source for security rules in this repo. Authors read the matching section before they
-write the code; reviewers prove it on the diff. `AGENTS.md` files link here.
+Security rules for server, frontend, plugins, migrations, deployment files and CI. Match your change
+against the table and read only those sections. Reviewers prove the same sections on the diff
+(Security lens of the `review-pr` skill).
 
-## How to use it in a review
+For every check you add or change, in any section:
 
-1. Match the diff against the triggers below. Read only the sections that match.
-2. For each match, trace the value from where it enters (request, saved record, import file, query
-   result, another service's response) to where it acts. Open the code on that path, even when it is
-   outside the diff.
-3. Record the proof in the report. Every triggered section gets one line, as a finding, a Question or
-   under "checked and clean": `<section>: <entry file:line> → <check file:line> → <sink file:line>`.
-   Sections 7 and 11 cite the lines checked instead.
-
-Not proof: a check in the browser, a comment or PR description, a helper's name, a check that
-exists but that this path does not call, a test that mocks the check or the library it depends on. When a path cannot be proved
-safe, report a Question with the missing step. Do not mark it clean.
-
-For every check the diff adds or changes, in any section:
-
-- **Same value.** Open the code that uses the value, including the library's own parsing. The check
-  must read the same field, parsed the same way, as the code that acts on it.
+- **Same value.** The check reads the same field, of the same type, parsed the same way, as the code
+  that acts on it, libraries included: the string `'false'` is truthy, an array turns into a string.
+  Nothing may change the value between the check and its use.
 - **Skips.** List each condition that skips the check. A condition the caller can set is a bypass.
-- **Too strict.** Name the valid setups it now refuses, per edition. Breaking one is a finding too.
+- **Too strict.** Name the valid setups it now refuses, per edition. Breaking one is a bug too.
 
 | The diff touches | Section |
 | --- | --- |
-| A new or changed route, guard, ability, or query by an id | 1. Access |
-| A permission, price, type or identity decision that reads a client value | 2. Server decides |
+| A route, guard, ability, query by an id, or migration that writes permissions | 1. Access |
+| A decision that reads a client value, or an inbound webhook | 2. Server decides |
 | An outbound request, or any part of a URL, host or redirect | 3. Outbound requests |
 | Text that something else parses: SQL, shell, template, path, code | 4. Interpreters |
-| A driver, SDK or TLS client, its options, or a file read | 5. Clients and files |
-| An error, log, response, stored record or URL that can carry a secret | 6. Secrets out |
-| An env var, default, sample or deployment file, or operational route | 7. Defaults |
+| A driver, SDK or TLS client, its options, a file, an upload, or a child process | 5. Clients and files |
+| An error, log, response, cache, stored record or URL that can carry private data | 6. Secrets out |
+| An env var, default, sample or deployment file, CI workflow, or operational route | 7. Defaults |
 | Login, signup, SSO, sessions, tokens, invitations, reset links | 8. Identity |
 | A socket, stream, subscription or job that outlives one request | 9. Long-lived work |
 | HTML, links, frames, messages, or expressions rendered in the browser | 10. Browser |
@@ -53,9 +41,11 @@ For every check the diff adds or changes, in any section:
 - The permission matches the effect. View access never reaches a write, and creating a resource
   through a side door (import, clone, template) needs the same permission as creating it directly.
 - List, count, search and lookup queries filter by workspace and by what this caller may see.
-- Tokens with a narrow scope (app, embed, API) are refused outside it, including on list routes.
-- An update writes named fields. Spreading a request body into an update lets the caller move or
-  re-own the record.
+- Sessions and tokens with a narrow scope (app, embed, API) are refused outside it, including on list
+  routes, and cannot be exchanged for a wider or longer session. Anonymous callers get only the
+  released version of a public app.
+- Writes set named fields. Spreading a request body lets the caller move or re-own a record.
+- Migrations, backfills and default roles give no group access that the product did not promise it.
 
 ## 2. Server decides
 
@@ -66,8 +56,9 @@ For every check the diff adds or changes, in any section:
 - For each rule enforced in the frontend (hidden field, disabled button, encrypted flag, role,
   type), find the server code that enforces it again. Read that rule from the stored record, manifest
   or schema.
-- Call the endpoint by hand in your head, with the field missing, misspelled, of another type, and
-  belonging to someone else. Name what happens each time.
+- Follow the request with the field missing, of another type, and belonging to someone else.
+- An inbound webhook proves its sender by a signature over the raw body, checked against the header it
+  sent. What it changes is read back from the provider or our own records.
 - Values computed in the browser and sent back (resolved query options, totals, identity) are
   compared with the saved definition, or limited to the parts a user is meant to supply.
 
@@ -87,7 +78,8 @@ the credentials.
 - Non-HTTP clients count: databases, RPC, SSH, mail, queues.
 - Credentials, cookies and custom headers are dropped when the host changes. Response headers from
   the other side are filtered before they reach our users.
-- Ambient credentials (cloud roles, instance identity) are used only where the operator allowed it.
+- ToolJet's own credentials (managed OAuth secrets, cloud roles) go only to hosts fixed in code, or
+  where the operator allowed it. The request never names which server value to read.
 - Self-hosted installs reach private hosts on purpose. State the behaviour per edition
   (`server/src/modules/ssrf/AGENTS.md`) and who can change it; a user of the product must not be
   able to.
@@ -109,7 +101,7 @@ the credentials.
 - Expressions are resolved once, from the author's definition. Resolving the result again, or
   resolving a whole object that contains query data, runs the data.
 - Code users are meant to run executes in the sandbox with limits. If the sandbox is missing, the
-  code does not run.
+  code does not run. Installing or building a user's package also runs code.
 
 ## 5. Clients and files
 
@@ -122,7 +114,10 @@ the credentials.
 - TLS certificates are verified by default. Turning that off is an explicit, labelled choice, and an
   unset or unknown value means verify.
 - A path is resolved with links followed, then checked to be inside its permitted folder.
-- Templates and expressions resolved on the server see only the values meant for them.
+- Uploads are identified by their decoded content, limited in size after decoding, and served with the
+  type we detected and `nosniff`.
+- Templates, expressions and child processes see only the values meant for them, never the whole
+  process environment.
 
 ## 6. Secrets out
 
@@ -140,6 +135,7 @@ the credentials.
   output.
 - Redaction compares names without case or separators and walks nested values, but it is a backup:
   a deny-list misses the next name.
+- A cached response is keyed by everything its content depends on, the caller's access included.
 - New secret fields are encrypted at rest from the server's own definition of the field, and
   existing rows are handled in the same release.
 - Public routes return nothing that grants access or identifies another customer, and their failure
@@ -154,9 +150,12 @@ the credentials.
 - Read the code with the variable unset, empty, and set to its sample value. Authentication refuses
   in all three.
 - No working credential ships in anything we publish. Samples are obviously invalid, or generated at
-  install. A real one that was committed is revoked, not only deleted.
+  install. A real one that was committed is revoked, not only deleted. Only the owner can
+  read a file that holds secrets.
 - Operational routes (monitoring, admin tools, debug, setup) need a login or a private port.
 - External code (plugins, packages, scripts) is pinned and its integrity checked.
+- CI jobs with secrets do not run code from forks. Branch names, titles and other PR text reach a
+  shell as quoted environment variables, never through `${{ }}` inside the script.
 
 ## 8. Identity
 
@@ -170,6 +169,7 @@ the credentials.
   configuration that was used, and without changing its other credentials.
 - Links and codes are random, single use, expire, and stop working once replaced. Follow every flow
   that issues one.
+- An empty credential is refused before the provider is asked.
 - Login, signup, reset and code checks have attempt limits per account and per source.
 - Every place that validates a session uses the same check and the same fields. Logout, password
   change, archive and removal end access everywhere.
@@ -187,7 +187,8 @@ the credentials.
 - A connection is authenticated and its origin checked, then each room, topic or document is
   authorized separately. Being signed in is not enough.
 - Messages go only to people who may see that resource. A send to all clients is a finding.
-- Say what happens to an open connection or queued job when its user signs out or loses access.
+- An open connection or queued job checks again, on a timer or before it acts, both that the session
+  is live and that the user still has access.
 
 ## 10. Browser
 
@@ -195,8 +196,8 @@ the credentials.
 
 **Prove it:**
 
-- HTML goes through DOMPurify or an existing helper built on it, at the point of rendering. Check every renderer of the same
-  content, and what the sanitizer still lets through (styles, forms, frames).
+- HTML goes through DOMPurify or an existing helper built on it, at the point of rendering. Check
+  every renderer of the same content, and what the sanitizer still lets through (styles, forms, frames).
 - Every link, image, frame and "open" action accepts only listed URL schemes, checked after the URL
   is parsed. Check each place that opens a URL.
 - Redirect targets are paths on this origin: parse against the origin and compare. Watch `//`, `\`
@@ -205,7 +206,6 @@ the credentials.
   travel through channels another site can read.
 - Frames that show user or third-party code are sandboxed. Changes to CSP, frame or embed policy say
   who can now frame or run what.
-- Logout clears user data kept in the browser.
 
 ## 11. Complete fix
 
@@ -214,12 +214,15 @@ the credentials.
 **Prove it:**
 
 - Name the root cause, then search for it, not for the file in the report. List the siblings: other
-  connectors, other widgets, test versus run, create versus update versus import, edition overrides,
-  unused copies. Each is fixed here or reported privately to the person who asked for the review.
-  Never name an unfixed sibling in a public PR, commit or comment.
+  connectors, other widgets, test versus run, create versus update versus import or sync, edition
+  overrides, unused copies. Each is fixed here or reported privately to the maintainers or the person
+  who asked for the review. Never name an unfixed sibling in a public PR, commit or comment.
 - Prefer one check that all paths go through. If each caller must remember the check, look for the
   caller that forgot.
 - A check that is commented out, behind a flag, or logs without refusing is not a fix.
-- Existing data and saved apps: is bad data already stored cleaned up, and what stops working?
+- Existing data: bad data already stored is cleaned up, or the copies that remain (audit rows,
+  exports, git history) are named so that secrets can be rotated.
+- A merge can drop a check without a conflict. After resolving or back-merging, read the merged code
+  path again.
 - A test fails without the fix, and at least one uses the attacker's input.
-- The fix reaches users (`lenses.md` Impact, "Reaches the release").
+- The fix reaches users (Impact lens of `review-pr`, "Reaches the release").
