@@ -157,6 +157,8 @@ jobs:
       - run: npm ci --prefix plugins
       - run: set -o pipefail; mkdir -p /tmp/buildlog; npm run --prefix plugins lint 2>&1 | tee -a /tmp/buildlog/plugins.log
       - run: set -o pipefail; npm run --prefix plugins build 2>&1 | tee -a /tmp/buildlog/plugins.log
+      # Built connectors against real local servers (Node's test runner; Jest cannot load got 14).
+      - run: npm run --prefix plugins test:integration
       - name: Upload lint/build log for the PR comment
         if: failure()
         uses: actions/upload-artifact@v7

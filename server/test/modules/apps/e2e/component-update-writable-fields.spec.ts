@@ -170,6 +170,8 @@ describe('ComponentsController | writable component fields', () => {
       const res = await update(id, { parent: foreignComponentId });
 
       expect(res.status).toBe(400);
+      // The editor reverts the move on this code, so it has to reach the response.
+      expect(res.body).toMatchObject({ code: 'PARENT_NOT_IN_VERSION' });
       expect(await stored(id)).toMatchObject({ parent: null });
     });
 
@@ -179,6 +181,8 @@ describe('ComponentsController | writable component fields', () => {
       const res = await update(id, { parent: `${foreignComponentId}-header` });
 
       expect(res.status).toBe(400);
+      // The editor reverts the move on this code, so it has to reach the response.
+      expect(res.body).toMatchObject({ code: 'PARENT_NOT_IN_VERSION' });
       expect(await stored(id)).toMatchObject({ parent: null });
     });
 
@@ -234,6 +238,8 @@ describe('ComponentsController | writable component fields', () => {
       const res = await layout(id, foreignComponentId);
 
       expect(res.status).toBe(400);
+      // The editor reverts the move on this code, so it has to reach the response.
+      expect(res.body).toMatchObject({ code: 'PARENT_NOT_IN_VERSION' });
       expect(await stored(id)).toMatchObject({ parent: null });
     });
 
@@ -262,6 +268,8 @@ describe('ComponentsController | writable component fields', () => {
       const res = await batchLayout(id, foreignComponentId);
 
       expect(res.status).toBe(400);
+      // The editor reverts the move on this code, so it has to reach the response.
+      expect(res.body).toMatchObject({ code: 'PARENT_NOT_IN_VERSION' });
       expect(await stored(id)).toMatchObject({ parent: null });
     });
   });

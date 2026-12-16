@@ -40,7 +40,8 @@ describe('gRPC v2 SSRF protection', () => {
   const target = (url: string) => ({ url, ssl_enabled: false } as any);
 
   describe('on a self-hosted install', () => {
-    it('still dials a gRPC server on a loopback address', async () => {
+    // Target resolution only; dialling a real channel is covered by integration/channel.integration.test.mjs.
+    it('resolves a loopback target unchanged', async () => {
       await expect(resolveGrpcTarget(target('127.0.0.1:50051'))).resolves.toBe('127.0.0.1:50051');
     });
 

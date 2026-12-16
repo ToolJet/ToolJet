@@ -40,12 +40,18 @@ export class PluginsServiceSelector {
     const isMarketplaceDev = process.env.ENABLE_MARKETPLACE_DEV_MODE === 'true';
     let decoded: string;
 
-    if (!isMarketplaceDev && this.plugins[pluginId]) {
-      decoded = this.plugins[pluginId];
+    // Cached per installed plugin and its last change: an update or reload stores a new bundle and moves
+    // updated_at, so every server process picks it up on the next run instead of keeping the old code.
+    const installed = await this.pluginsRepository.findById(pluginId);
+    const cacheKey = `${pluginId}:${installed?.updatedAt ? new Date(installed.updatedAt).getTime() : ''}`;
+
+    if (!isMarketplaceDev && this.plugins[cacheKey]) {
+      decoded = this.plugins[cacheKey];
     } else {
       const plugin = await this.pluginsRepository.findById(pluginId, ['indexFile']);
       decoded = decode(plugin.indexFile.data.toString());
-      this.plugins[pluginId] = decoded;
+      for (const key of Object.keys(this.plugins)) if (key.startsWith(`${pluginId}:`)) delete this.plugins[key];
+      this.plugins[cacheKey] = decoded;
     }
 
     interface PluginModule {

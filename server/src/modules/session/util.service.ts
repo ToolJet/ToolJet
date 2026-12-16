@@ -599,7 +599,7 @@ export class SessionUtilService {
   /**
    * The WebSocket counterpart of JwtStrategy, for the auth cookie a socket sends in its handshake: the
    * session behind the token must be live (not logged out or expired, user active, PAT valid). Null when
-   * it is not.
+   * it is not; a temporary failure while checking is thrown.
    * readOnly: a socket re-checking its session must not keep an idle session alive.
    */
   async authenticateSocket(token: string, options?: { readOnly?: boolean }): Promise<SocketPrincipal | null> {
@@ -622,8 +622,11 @@ export class SessionUtilService {
         fixedExpiry: payload.fixedExpiry === true,
         readOnly: options?.readOnly,
       });
-    } catch {
-      return null;
+    } catch (error) {
+      // Only a refused session is a denial. Anything else (the database unreachable, say) is rethrown, so the
+      // socket closes with a retryable code instead of telling the client to stop reconnecting.
+      if (error instanceof UnauthorizedException) return null;
+      throw error;
     }
     return { userId: payload.username, organizationIds: payload.organizationIds ?? [] };
   }

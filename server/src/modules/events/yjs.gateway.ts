@@ -7,7 +7,7 @@ import { maybeSetSubPath } from '../../helpers/utils.helper';
 import { SessionUtilService } from '@modules/session/util.service';
 import { TransactionLogger } from '@modules/logging/service';
 import { CollaborationAccessService } from './collaboration-access.service';
-import { authenticateSocketSession, readCookie, SOCKET_AUTH_FAILED } from './socket-session';
+import { authenticateSocketSession, closeAfterAuthError, readCookie, SOCKET_AUTH_FAILED } from './socket-session';
 
 type MessageListener = (...frame: unknown[]) => void;
 
@@ -58,6 +58,8 @@ export class YjsGateway implements OnGatewayConnection, OnGatewayDisconnect {
         connection.close(SOCKET_AUTH_FAILED);
         return;
       }
+      // The tab may have closed while access was checked; never join a room for a closed socket.
+      if (connection.readyState !== WebSocket.OPEN) return;
 
       connection.off('message', hold);
       const ownListeners = new Set(connection.listeners('message'));
@@ -66,8 +68,9 @@ export class YjsGateway implements OnGatewayConnection, OnGatewayDisconnect {
       pending.forEach((frame) => connection.emit('message', ...frame));
       this.transactionLogger.log(`User connected with app-id: ${appId}`);
     } catch (error) {
+      // A temporary failure (the database unreachable, say): the editor reconnects and is checked again.
       this.transactionLogger.error('Error during WebSocket authentication', error);
-      connection.close(SOCKET_AUTH_FAILED);
+      closeAfterAuthError(connection);
     }
   };
 

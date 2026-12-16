@@ -2,6 +2,10 @@
  * The Prometheus connector requests a user-configured server_url. It goes through ToolJet's SSRF policy:
  * the URL itself, every redirect and the DNS answer it connects to. Self-hosted installs can reach a
  * Prometheus on the same host (loopback); Cloud cannot.
+ *
+ * The policy is switched on explicitly here, every refusal is asserted by the policy's own message (a timeout or
+ * an unreachable host would fail differently), and the only server contacted is the local one below: a blocked
+ * address is refused before any connection is opened.
  */
 import * as http from 'http';
 import { AddressInfo } from 'net';
@@ -11,7 +15,24 @@ import Prometheus from '../lib';
 const METRICS = { status: 'success', data: { resultType: 'vector', result: [] } };
 const METADATA = 'http://169.254.169.254';
 
+const BLOCKED_METADATA = /Requests to 169\.254\.169\.254 are blocked because it/;
+const BLOCKED_LOOPBACK = /Requests to 127\.0\.0\.1 are blocked because it/;
+const BLOCKED_REDIRECT = /Redirect to http:\/\/169\.254\.169\.254\/latest\/meta-data\/ was blocked/;
+
 describe('Prometheus connector SSRF protection', () => {
+  const ENV_KEYS = ['SSRF_PROTECTION_ENABLED', 'TOOLJET_EDITION'] as const;
+  const savedEnv: Partial<Record<(typeof ENV_KEYS)[number], string>> = {};
+  beforeAll(() => {
+    ENV_KEYS.forEach((key) => (savedEnv[key] = process.env[key]));
+    process.env.SSRF_PROTECTION_ENABLED = 'true';
+    delete process.env.TOOLJET_EDITION; // self-hosted CE unless a describe below says otherwise
+  });
+  afterAll(() => {
+    ENV_KEYS.forEach((key) =>
+      savedEnv[key] === undefined ? delete process.env[key] : (process.env[key] = savedEnv[key])
+    );
+  });
+
   let server: http.Server;
   let port: number;
   let loopbackUrl: string;
@@ -61,16 +82,22 @@ describe('Prometheus connector SSRF protection', () => {
     });
 
     it('refuses the cloud metadata address', async () => {
-      await expect(instantQuery(METADATA)).rejects.toBeInstanceOf(QueryError);
+      const query = instantQuery(METADATA);
+      await expect(query).rejects.toBeInstanceOf(QueryError);
+      await expect(query).rejects.toMatchObject({ message: expect.stringMatching(BLOCKED_METADATA) });
     });
 
     it('refuses a redirect to the cloud metadata address', async () => {
-      await expect(instantQuery(`${loopbackUrl}/redirect`)).rejects.toBeInstanceOf(QueryError);
+      const query = instantQuery(`${loopbackUrl}/redirect`);
+      await expect(query).rejects.toBeInstanceOf(QueryError);
+      // The connector's message is generic here; the policy's reason is the QueryError description.
+      await expect(query).rejects.toMatchObject({ description: expect.stringMatching(BLOCKED_REDIRECT) });
     });
 
     it('fails the connection test for the cloud metadata address', async () => {
       await expect(new Prometheus().testConnection({ server_url: METADATA } as any)).resolves.toMatchObject({
         status: 'failed',
+        message: expect.stringMatching(BLOCKED_METADATA),
       });
     });
   });
@@ -84,12 +111,15 @@ describe('Prometheus connector SSRF protection', () => {
     });
 
     it('refuses a loopback address', async () => {
-      await expect(instantQuery(loopbackUrl)).rejects.toBeInstanceOf(QueryError);
+      const query = instantQuery(loopbackUrl);
+      await expect(query).rejects.toBeInstanceOf(QueryError);
+      await expect(query).rejects.toMatchObject({ message: expect.stringMatching(BLOCKED_LOOPBACK) });
     });
 
     it('fails the connection test for a loopback address', async () => {
       await expect(new Prometheus().testConnection({ server_url: loopbackUrl } as any)).resolves.toMatchObject({
         status: 'failed',
+        message: expect.stringMatching(BLOCKED_LOOPBACK),
       });
     });
   });

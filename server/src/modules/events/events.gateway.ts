@@ -13,7 +13,7 @@ import { Server } from 'ws';
 import { maybeSetSubPath } from '../../helpers/utils.helper';
 import { SessionUtilService, SocketPrincipal } from '@modules/session/util.service';
 import { CollaborationAccessService } from './collaboration-access.service';
-import { authenticateSocketSession, SOCKET_AUTH_FAILED } from './socket-session';
+import { authenticateSocketSession, closeAfterAuthError, SOCKET_AUTH_FAILED } from './socket-session';
 
 interface EventsClient {
   principal?: SocketPrincipal;
@@ -42,10 +42,14 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
   // Authenticated from the handshake cookie against the live session, like every other request.
   handleConnection(client: EventsClient, request: http.IncomingMessage): Promise<void> {
     client.authenticated = (async () => {
-      const principal = await authenticateSocketSession(this.sessionUtilService, client, request);
-      if (!principal) return client.close(SOCKET_AUTH_FAILED);
-      client.principal = principal;
-      client.isAuthenticated = true;
+      try {
+        const principal = await authenticateSocketSession(this.sessionUtilService, client, request);
+        if (!principal) return client.close(SOCKET_AUTH_FAILED);
+        client.principal = principal;
+        client.isAuthenticated = true;
+      } catch {
+        closeAfterAuthError(client);
+      }
     })();
     return client.authenticated;
   }

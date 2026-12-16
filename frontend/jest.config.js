@@ -179,7 +179,8 @@ module.exports = {
   // One naming convention for the whole repository: `*.spec.*` inside a
   // `__tests__/` directory. A file named `*.test.*` will NOT run.
   testMatch: ['**/__tests__/**/*.spec.[jt]s?(x)'],
-  testPathIgnorePatterns: ['/node_modules/'],
+  // `*.markdown.spec.*` files need the real Markdown pipeline; they run under jest.markdown.config.js.
+  testPathIgnorePatterns: ['/node_modules/', '\\.markdown\\.spec\\.'],
   // assets/libs and build/assets/libs both ship a pyodide package.json, which
   // collides in jest-haste-map. Neither is ever imported by a test.
   modulePathIgnorePatterns: ['<rootDir>/build/', '<rootDir>/assets/libs/'],

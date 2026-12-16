@@ -16,7 +16,8 @@
     "clean:packages": "node clean-packages.js",
     "lint": "eslint .  '**/*.ts'",
     "format": "eslint . --fix '**/*.ts'",
-    "test": "NODE_ENV=test jest"
+    "test": "NODE_ENV=test jest",
+    "test:integration": "node --test packages/grpcv2/__tests__/integration/channel.integration.test.mjs"
   },
   "dependencies": {
     "@tooljet-plugins/airtable": "file:packages/airtable",

@@ -7,7 +7,7 @@ import { maybeSetSubPath } from '../../helpers/utils.helper';
 import { SessionUtilService } from '@modules/session/util.service';
 import { RedisService } from '@modules/redis/service';
 import { NOTIFICATION_REALTIME_CHANNEL } from '@modules/notifications/constants';
-import { authenticateSocketSession } from './socket-session';
+import { authenticateSocketSession, closeAfterAuthError } from './socket-session';
 
 // Dedicated user-scoped socket for live notifications. The producer (worker pod) publishes to
 // NOTIFICATION_REALTIME_CHANNEL; each web pod subscribes here and relays to its local sockets
@@ -30,7 +30,13 @@ export class NotificationsGateway implements OnGatewayConnection, OnModuleInit, 
   // Authenticated from the handshake cookie against the live session, like every other request, and
   // closed when that session ends.
   async handleConnection(client: any, request: http.IncomingMessage): Promise<void> {
-    const principal = await authenticateSocketSession(this.sessionUtilService, client, request);
+    let principal;
+    try {
+      principal = await authenticateSocketSession(this.sessionUtilService, client, request);
+    } catch {
+      closeAfterAuthError(client);
+      return;
+    }
     if (!principal) {
       client.close(NotificationsGateway.AUTH_FAILED);
       return;

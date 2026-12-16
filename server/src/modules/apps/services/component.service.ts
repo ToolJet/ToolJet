@@ -701,10 +701,13 @@ export class ComponentsService implements IComponentsService {
       .select('component.id', 'id')
       .getRawMany();
     if (found.length !== baseIds.length) {
-      throw new BadRequestException({
+      const exc = new BadRequestException({
         message: 'A parent component must belong to the app version being edited',
         code: 'PARENT_NOT_IN_VERSION',
       });
+      // The exceptions filter forwards `code` from the exception itself; the editor reverts the move on it.
+      (exc as BadRequestException & { code: string }).code = 'PARENT_NOT_IN_VERSION';
+      throw exc;
     }
   }
 

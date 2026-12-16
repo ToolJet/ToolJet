@@ -252,10 +252,10 @@
   {
     "name": "Prometheus",
     "description": "Plugin to query metrics using PromQL",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "id": "prometheus",
     "author": "Tooljet",
-    "timestamp": "Wed, 11 Jun 2025 11:28:54 GMT"
+    "timestamp": "Wed, 16 Dec 2026 00:00:00 GMT"
   },
   {
     "name": "Google Calendar",

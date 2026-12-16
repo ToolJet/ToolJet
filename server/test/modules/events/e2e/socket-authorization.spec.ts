@@ -35,6 +35,7 @@ import { YjsGateway } from '@modules/events/yjs.gateway';
 import { EventsGateway } from '@modules/events/events.gateway';
 import { NotificationsGateway } from '@modules/events/notifications.gateway';
 import { CollaborationAccessService } from '@modules/events/collaboration-access.service';
+import { SOCKET_SESSION_RECHECK_MS } from '@modules/events/socket-session';
 
 class SocketGatewaysTestModule {}
 
@@ -49,6 +50,12 @@ const documentChangeFrame = (key: string) => {
   encoding.writeVarUint(encoder, 2);
   encoding.writeVarUint8Array(encoder, Y.encodeStateAsUpdate(doc));
   return Buffer.from(encoding.toUint8Array(encoder));
+};
+
+// Polls a condition (up to ~3s), for state the server reaches asynchronously.
+const waitFor = async (check: () => boolean) => {
+  for (let i = 0; i < 60 && !check(); i++) await new Promise((resolve) => setTimeout(resolve, 50));
+  if (!check()) throw new Error('condition not reached');
 };
 
 describe('WebSocket gateways | session and app authorization', () => {
@@ -233,6 +240,34 @@ describe('WebSocket gateways | session and app authorization', () => {
       await logout(app, tokenCookie, workspaceId);
 
       expect((await observe('/ws/notifications', authCookie(tokenCookie))).closedWith).toBe(4000);
+    });
+
+    it('should close an open socket at its next check once the session is revoked, then stop checking', async () => {
+      // The five-minute re-check is captured from setInterval and run by hand: a fake clock would also stall
+      // the database and socket I/O this test needs.
+      const setIntervalSpy = jest.spyOn(global, 'setInterval');
+      const clearIntervalSpy = jest.spyOn(global, 'clearInterval');
+      const { tokenCookie } = await login(app, 'socket-admin@tooljet.io');
+
+      const socket = new WebSocket(`${baseUrl}/ws/notifications`, { headers: { cookie: authCookie(tokenCookie) } });
+      const closed = new Promise<number>((resolve) => socket.on('close', (code) => resolve(code)));
+      await new Promise((resolve) => socket.on('open', resolve));
+      let recheckCall: number;
+      await waitFor(() => {
+        recheckCall = setIntervalSpy.mock.calls.findIndex(([, ms]) => ms === SOCKET_SESSION_RECHECK_MS);
+        return recheckCall >= 0;
+      });
+      const recheck = setIntervalSpy.mock.calls[recheckCall][0] as () => Promise<void>;
+      const handle = setIntervalSpy.mock.results[recheckCall].value;
+
+      await recheck(); // still a live session: stays open
+      await logout(app, tokenCookie, workspaceId);
+      await recheck(); // the next check after the logout
+
+      expect(await closed).toBe(4000);
+      await waitFor(() => clearIntervalSpy.mock.calls.some(([h]) => h === handle));
+      setIntervalSpy.mockRestore();
+      clearIntervalSpy.mockRestore();
     });
   });
 

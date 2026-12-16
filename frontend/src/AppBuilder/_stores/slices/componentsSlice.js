@@ -3026,8 +3026,10 @@ export const createComponentsSlice = (set, get) => ({
           // The structured fields (code, componentId) live on `error.data`, not on the message string.
           const errorBody = error?.data || error?.response?.data || error;
           const errorMsg = errorBody?.message || error?.error;
+          // The server refuses a new parent that would form a loop, or that no longer exists in this
+          // version (another tab deleted the container): either way the move did not happen.
           const isCycleReject =
-            errorBody?.code === 'PARENT_CYCLE_DETECTED' ||
+            ['PARENT_CYCLE_DETECTED', 'PARENT_NOT_IN_VERSION'].includes(errorBody?.code) ||
             (typeof errorMsg === 'string' && errorMsg.includes('parent-child loop'));
           if (isCycleReject) {
             // Caller-supplied revert restores pre-mutation parent refs locally
