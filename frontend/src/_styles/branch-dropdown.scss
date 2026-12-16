@@ -1185,9 +1185,15 @@
     cursor: pointer;
     transition: all 0.15s ease;
 
-    &:hover {
+    &:hover:not(:disabled) {
       background: var(--slate3);
       border-color: var(--slate8);
+    }
+
+    // Held in place (and disabled) while the branch list loads, so it doesn't pop in late.
+    &:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
     }
 
     svg {
@@ -1199,7 +1205,7 @@
       border: none;
       border-radius: 0;
 
-      &:hover {
+      &:hover:not(:disabled) {
         background: var(--slate3);
       }
     }

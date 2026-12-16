@@ -161,6 +161,10 @@ the right plugin, per-Environment credentials, and `{{ }}` templates before invo
   (`maskMetadataForViewer`). Scrub before `setFailure`: the audit log reads the same error object.
 - Draft query of a public app: needs membership of the app's workspace (`QueryAuthGuard`). A module query runs
   anonymously only from the module's released version.
+- Query folders (`data-query-folders` module) are part of the same query panel. Writes need an editable,
+  unreleased version (`QueryFolderScopeGuard`, 400) and, on EE, pass the git-sync lock (`QueryFolderGitSyncGuard`,
+  403) with the same messages as queries. `resolveQueryFolderVersionIds` maps a folder write to its app version(s)
+  for `GitDirtyFlagInterceptor`, which marks the app uncommitted (`@MarksQueryFolderDirty`).
 - Delete removes query events first (`deleteDataQueryEvents`) inside the same transaction.
 - `after*` history hooks are fire-and-forget — never await them in request flow.
 - **Stale-save guard**: `update`, `bulkUpdateQueryOptions` and the builder-run write-back (`runQueryOnBuilder`) call `assertLibraryConsumerOptions`, refusing (400) options that drop the `libraryQueryId` the stored row already has (a fresh library query saves freely), so a stale editor (or another builder's) can't overwrite a converted query with its old options. Standalone library editor runs belong to `query-library`: supplied options preview an existing draft without write-back; saved-version runs use the immutable snapshot and reject options overrides.
