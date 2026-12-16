@@ -182,3 +182,12 @@ export async function findModuleVersionsForPins(
     [moduleId, pins]
   );
 }
+
+// The module's name from its versions, for a module whose legacy `apps.name` is NULL.
+export async function findModuleName(manager: EntityManager, moduleId: string): Promise<string | null> {
+  const [row] = await manager.query(
+    `SELECT app_name FROM app_versions WHERE app_id = $1 AND app_name IS NOT NULL ORDER BY updated_at DESC LIMIT 1`,
+    [moduleId]
+  );
+  return row?.app_name ?? null;
+}

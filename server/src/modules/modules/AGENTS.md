@@ -15,7 +15,8 @@ Routes and permissions for **Modules** (reusable app building blocks; `apps.type
 | `ability/index.ts` | `FeatureAbilityFactory`: create/import/clone, delete, update, export, list-dependents rules |
 | `dependents.service.ts` | `GET :id/dependents`: scope, pin resolution, grouping, version options, paging |
 | `dependents.repository.ts` | `moduleViewersSql` (the shared `ModuleViewer` scan, also used by the module list's Used in count in `apps/dashboard/queries.ts`), the per-module scan (one row per app and pin), stub count, pin-to-version lookup |
-| `dependents.pin.ts` | `classifyPin`: version / draft / unpinned |
+| `dependents.pin.ts` | `classifyPin` (version / draft / unpinned) and `resolvePins` (branch-aware pin-to-version match) |
+| `delete-guard.ts` | `findModuleConsumerNames` / `findModuleVersionConsumerNames`: the module and module-version delete guards, on the dependents lookup |
 | `dto/dependents.dto.ts` | Query (`type` is `app` or `module`; `workflow` is a 400) and response DTOs |
 
 ## Edition split
@@ -32,7 +33,8 @@ Routes and permissions for **Modules** (reusable app building blocks; `apps.type
 - A reference or legacy id that matches no version is `kind: 'version'` with `name: null`.
 - `in_released_version`: an in-scope version that is the app's `current_version_id` embeds the module; always false for a feature branch. Item `branch_id` is where the use was found (default branch first, else the lowest id).
 - `has_access` is `canEditInBuilder` (`apps/dashboard/actions.ts`); no-access rows are still returned.
-- The delete guards (`assertNotReferenced`, the CE check in `apps/service.ts`) do not use this lookup yet.
+- Every module delete guard reads this lookup (`delete-guard.ts`), so a delete refuses exactly when the list is non-empty in the same scope. Scope = what the delete removes: a branch-scoped git delete checks that branch (`EE AppsService.deleteBranchScope`), any other delete checks every branch (`scope=all`). A version delete refuses on consumers whose pin resolves to that version (`scope=all&version=` items with `uses_version.kind='version'`); draft and unpinned embeds never block. Stub consumers never block.
+- The git re-import path (`deleteVersionGit`) keeps the older unscoped check (`checkModuleVersionInUseForReimport`), and the git pull orphan check (`findModulesInUse`, EE) has its own query; neither reads this lookup.
 
 ## Related modules
 

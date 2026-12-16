@@ -10,13 +10,13 @@ import { APP_TYPES } from '@modules/apps/constants';
 import { canEditInBuilder } from '@modules/apps/dashboard/actions';
 import { skipAppEditingVersionHydration } from '@modules/apps/subscribers/hydration-context';
 import type { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
-import { classifyPin, PinKind } from './dependents.pin';
+import { ResolvedPin, resolvePins, versionRefs } from './dependents.pin';
 import {
   countUnhydratedConsumers,
+  findModuleName,
   findModuleUses,
   findModuleVersionsForPins,
   ModuleUseRow,
-  ModuleVersionRow,
 } from './dependents.repository';
 import {
   ListModuleDependentsQueryDto,
@@ -35,15 +35,6 @@ const DEPENDENT_BY_APP_TYPE: Record<string, ModuleDependentType> = {
 };
 
 const displayName = (first: string | null, last: string | null) => [first, last].filter(Boolean).join(' ');
-
-interface ResolvedPin {
-  kind: PinKind;
-  name: string | null;
-  referenceId: string | null;
-  // Identity of the version the pin names, so a name, a reference id and a legacy id of one version merge.
-  key: string;
-  released: boolean;
-}
 
 interface Use extends ResolvedPin {
   row: ModuleUseRow;
@@ -113,14 +104,16 @@ export class ModulesDependentsService {
         : Promise.resolve([] as ModuleUseRow[]),
       countUnhydratedConsumers(manager, scopeParams),
     ]);
-    const resolved = await this.resolvePins(module, rows, branchId, defaultBranchId);
-    const uses: Use[] = rows.map((row, i) => ({ row, ...resolved[i] }));
+    const pins = [...new Set(rows.map((r) => r.pin))];
+    const versions = await findModuleVersionsForPins(manager, module.id, versionRefs(pins));
+    const resolved = resolvePins(pins, versions, module.currentVersionId, branchId, defaultBranchId);
+    const uses: Use[] = rows.map((row) => ({ row, ...resolved.get(row.pin) }));
 
     const versionOptions = this.versionOptions(uses);
     const apps = this.groupByApp(uses, defaultBranchId, query.version);
     const start = (query.page - 1) * query.page_size;
     return plainToInstance(ListModuleDependentsResponseDto, {
-      resource: { id: module.id, name: module.name ?? (await this.moduleName(module.id)) },
+      resource: { id: module.id, name: module.name ?? (await findModuleName(manager, module.id)) },
       summary: { total: apps.length, versions: versionOptions.length, unhydrated },
       version_options: versionOptions,
       items: apps.slice(start, start + query.page_size).map((app) => {
@@ -142,54 +135,6 @@ export class ModulesDependentsService {
       page: query.page,
       page_size: query.page_size,
     });
-  }
-
-  private async moduleName(moduleId: string): Promise<string | null> {
-    const [row] = await this.dataSource.query(
-      `SELECT app_name FROM app_versions WHERE app_id = $1 AND app_name IS NOT NULL ORDER BY updated_at DESC LIMIT 1`,
-      [moduleId]
-    );
-    return row?.app_name ?? null;
-  }
-
-  // One batched lookup for every distinct pin; branch-aware: a version of the caller's branch wins, then the default
-  // branch, then any, so a version copied to a branch keeps its name.
-  private async resolvePins(
-    module: App,
-    rows: ModuleUseRow[],
-    branchId: string,
-    defaultBranchId: string
-  ): Promise<ResolvedPin[]> {
-    const pins = [...new Set(rows.map((r) => r.pin))];
-    const refs = pins
-      .map((pin) => classifyPin(pin))
-      .filter((c) => c.kind === 'version')
-      .map((c) => c.ref);
-    const versions = await findModuleVersionsForPins(this.dataSource.manager, module.id, refs);
-    const rank = (v: ModuleVersionRow) =>
-      (v.branch_id === branchId ? 0 : v.branch_id === defaultBranchId || v.branch_id === null ? 1 : 2) * 2 +
-      (v.version_type === 'version' ? 0 : 1);
-    const best = (matches: ModuleVersionRow[]) =>
-      [...matches].sort((a, b) => rank(a) - rank(b) || a.id.localeCompare(b.id))[0];
-    const byPin = new Map<string, ResolvedPin>();
-    for (const pin of pins) {
-      const { kind, ref, isUuid } = classifyPin(pin);
-      if (kind !== 'version') {
-        byPin.set(pin, { kind, name: null, referenceId: null, key: kind, released: false });
-        continue;
-      }
-      const match = best(
-        versions.filter((v) => (isUuid ? v.module_reference_id === ref || v.id === ref : v.name === ref))
-      );
-      byPin.set(pin, {
-        kind,
-        name: match?.name ?? (isUuid ? null : ref),
-        referenceId: match?.module_reference_id ?? null,
-        key: match ? `version:${match.id}` : `pin:${pin}`,
-        released: !!match && match.id === module.currentVersionId,
-      });
-    }
-    return rows.map((r) => byPin.get(r.pin));
   }
 
   // Distinct stored pins in use with the number of apps on each (an app on two pins counts on both). A name, a reference
