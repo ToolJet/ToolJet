@@ -230,6 +230,25 @@ describe('Form submission', () => {
       expect(count('formSubmits')).toBe(0);
       expect(nativeSubmits).toEqual([]);
     });
+
+    test('presses the schema’s submit button in a JSON-schema Form', async () => {
+      // Break this catches: Enter finding only a configured Submit Button. A
+      // JSON-schema Form draws its own submit Button, and no Button is a submit
+      // button any more, so the browser presses nothing.
+      const form = formDefinition('form1');
+      form.component.definition.properties.advanced = binding('{{true}}');
+      form.component.definition.properties.JSONSchema = binding(
+        "{{ {properties: {name: {type: 'textinput', label: 'Name'}}, submitButton: {value: 'Submit'}} }}"
+      );
+      renderApp({ form1: form }, [counter('form1', 'onSubmit', 'formSubmits')]);
+      await drain();
+      const nativeSubmits = recordNativeSubmits(formElement('form1'));
+
+      await pressEnter(screen.getByRole('textbox'));
+
+      expect(count('formSubmits')).toBe(1);
+      expect(nativeSubmits).toEqual([]);
+    });
   });
 
   describe('clicking a Button', () => {
