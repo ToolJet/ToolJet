@@ -427,8 +427,10 @@ export const pickItem = (itemName) => cy.contains(dashboardSelector.bulkMoveAppO
 // The editor and the restricted redirect are both decided after a chain of boot calls, so each open waits on a readiness signal.
 const EDITOR_BOOT_TIMEOUT = 120000;
 
-const visitEditor = (workspaceSlug, resourceId) =>
-  cy.visit(`/${workspaceSlug}/apps/${resourceId}`, { failOnStatusCode: false });
+const visitEditor = (workspaceSlug, resourceId, versionName) =>
+  cy.visit(`/${workspaceSlug}/apps/${resourceId}${versionName ? `?version=${encodeURIComponent(versionName)}` : ""}`, {
+    failOnStatusCode: false,
+  });
 
 // Parallel app and module-list fetches can return a 403 for the app, so the list waits.
 /**
@@ -448,11 +450,12 @@ export const holdModuleListUntilAppLoads = (appId) => {
 /**
  * @tjType   appEditor.open
  * @tjBlock  shared
- * @tjUsage  openAppEditor(wsSlug, appId)
+ * @tjUsage  openAppEditor(wsSlug, appId, versionName?)
  */
-export const openAppEditor = (workspaceSlug, appId) => {
+// Without versionName the editor opens the user's last-active version, not the newest one.
+export const openAppEditor = (workspaceSlug, appId, versionName) => {
   holdModuleListUntilAppLoads(appId);
-  visitEditor(workspaceSlug, appId);
+  visitEditor(workspaceSlug, appId, versionName);
   cy.wait('@editorAppFetch', { timeout: EDITOR_BOOT_TIMEOUT }).its('response.statusCode').should('eq', 200);
   cy.get(versionSwitcherSelectors.versionSwitcherButton, { timeout: EDITOR_BOOT_TIMEOUT })
     .should('be.visible')
