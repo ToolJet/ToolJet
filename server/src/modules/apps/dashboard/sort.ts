@@ -27,7 +27,7 @@ export function groupOrder(sort: DashboardSort = 'recent_activity'): string {
   return groupOrders[sort];
 }
 
-export function assertSortAllowed(sort: DashboardSort | undefined, isEndUser: boolean): void {
+export function assertSortAllowed(sort: string | undefined, isEndUser: boolean): void {
   if (isEndUser && sort === 'last_modified') throw new BadRequestException('Only builders can sort by last_modified');
 }
 

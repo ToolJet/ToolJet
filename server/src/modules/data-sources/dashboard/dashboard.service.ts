@@ -217,6 +217,7 @@ export class DataSourcesDashboardService {
     assertSortAllowed(query.sort, ctx.permissions.isEndUser);
     ctx.scope.sort = query.sort;
     ctx.scope.kind = query.kind;
+    ctx.scope.usedIn = query.used_in;
     if (query.search) return this.search(ctx, query);
     if (query.folder_id) return this.folder(ctx, query);
     return this.root(ctx, query);
@@ -457,6 +458,8 @@ export class DataSourcesDashboardService {
         isSynced: !!r.is_synced,
         isDummy: !!r.is_dummy,
         coRelationId: r.co_relation_id,
+        // null for the sample data source, which cannot be deleted
+        usedInCount: r.used_in_count ?? undefined,
         folder: ref(folders, r.folder_id),
         actions: dataSourceActions(permissions, r.id, r.data_source_type),
       });
