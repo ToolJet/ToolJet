@@ -169,6 +169,7 @@ export class DataSourcesDashboardService {
       dataSourceId,
       organizationId,
       branchId,
+      defaultBranchId,
       allBranches,
       checkReleased: allBranches || branchId === defaultBranchId,
       types: (query.type ? [query.type] : (Object.keys(DEPENDENT_APP_TYPE) as DependentType[])).map(
@@ -186,7 +187,7 @@ export class DataSourcesDashboardService {
         slug: r.slug,
         name: r.name,
         type: DEPENDENT_TYPE_BY_APP_TYPE[r.type],
-        branch_id: branchId,
+        branch_id: r.use_branch_id,
         owner: r.owner_id
           ? {
               id: r.owner_id,

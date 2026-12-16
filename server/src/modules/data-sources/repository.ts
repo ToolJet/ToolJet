@@ -20,6 +20,7 @@ export interface DependentRow {
   owner_first_name: string | null;
   owner_last_name: string | null;
   folder_id: string | null;
+  use_branch_id: string;
   in_released_version: boolean;
 }
 
@@ -421,6 +422,7 @@ export class DataSourcesRepository extends Repository<DataSource> {
       dataSourceId: string;
       organizationId: string;
       branchId: string;
+      defaultBranchId: string;
       allBranches: boolean;
       checkReleased: boolean;
       types: string[];
@@ -459,6 +461,7 @@ export class DataSourcesRepository extends Repository<DataSource> {
           dataSourceId: params.dataSourceId,
           organizationId: params.organizationId,
           branchId: params.branchId,
+          defaultBranchId: params.defaultBranchId,
           types: params.types,
         });
       if (search) {
@@ -489,6 +492,17 @@ export class DataSourcesRepository extends Repository<DataSource> {
         'u.last_name AS owner_last_name',
         'fa.folder_id AS folder_id',
       ])
+      // The branch the use was found on: the default branch when it is there, else the lowest branch id.
+      .addSelect(
+        `(SELECT COALESCE(bv.branch_id, :defaultBranchId) FROM data_queries bq
+          JOIN app_versions bv ON bv.id = bq.app_version_id
+          WHERE bq.data_source_id = :dataSourceId AND bv.app_id = a.id AND bv.is_stub = false
+            ${allBranches ? '' : `AND ${appVersionOnBranch('bv', 'branchId')}`}
+          ORDER BY (COALESCE(bv.branch_id, :defaultBranchId) = :defaultBranchId) DESC,
+                   COALESCE(bv.branch_id, :defaultBranchId) ASC
+          LIMIT 1)`,
+        'use_branch_id'
+      )
       .addSelect(
         checkReleased
           ? `EXISTS (SELECT 1 FROM data_queries rq WHERE rq.app_version_id = a.current_version_id AND rq.data_source_id = :dataSourceId)`
