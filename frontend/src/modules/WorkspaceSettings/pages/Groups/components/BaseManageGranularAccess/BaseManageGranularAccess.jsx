@@ -177,7 +177,10 @@ class BaseManageGranularAccess extends React.Component {
     this.getEnvironmentOptions().filter((env) => env.value !== 'canAccessReleased');
 
   getDataSourceEnvironmentPermissions = (permissionState, stored) => {
-    if (!permissionState?.canConfigure) return {};
+    // A locked picker saves every environment, so stale picks never apply.
+    if (!permissionState?.canConfigure && permissionState?.canRunQuery !== false) {
+      return { canAccessDevelopment: true, canAccessStaging: true, canAccessProduction: true };
+    }
     // eslint-disable-next-line no-unused-vars
     const { canAccessReleased, ...flags } = getEnvironmentPermissions(
       this.state.selectedEnvironments,
