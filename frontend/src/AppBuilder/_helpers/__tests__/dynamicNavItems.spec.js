@@ -1,0 +1,174 @@
+/** @jest-environment node */
+import { expandDynamicNavItems } from '../dynamicNavItems';
+
+const home = { id: 'p-home', handle: 'home', name: 'Home', type: 'default' };
+const sales = { id: 'p-sales', handle: 'sales', name: 'Sales', type: 'default' };
+const dynamicItem = (items, extra = {}) => ({ id: 'd1', name: 'Sales regions', type: 'dynamic', items, ...extra });
+
+const scope = {
+  exposedValues: { queries: { 'q-1': { data: [{ name: 'North' }, { name: 'South' }] } }, variables: {} },
+  queryIds: { getRegions: 'q-1' },
+  componentIds: { salesTable: 'c-1' },
+  componentActions: (componentId) => (componentId === 'c-1' ? ['setPage', 'selectRow'] : undefined),
+};
+
+const expand = (items, options = {}) =>
+  expandDynamicNavItems([home, sales, dynamicItem(JSON.stringify(items), options.item)], {
+    ...scope,
+    isMobile: false,
+    ...options,
+  });
+
+describe('expandDynamicNavItems', () => {
+  it('leaves the pages untouched when there is no dynamic item', () => {
+    const pages = [home, sales];
+
+    expect(expandDynamicNavItems(pages, { ...scope, isMobile: false })).toEqual({ pages, warnings: [] });
+  });
+
+  it('replaces the item with one entry per array element, in array order', () => {
+    const { pages, warnings } = expand([
+      { type: 'default', label: 'Overview', pageHandle: 'home', icon: 'IconLayoutDashboard' },
+      { type: 'url', label: 'Help', url: 'https://docs.tooljet.com' },
+      { type: 'url', label: 'Same tab', url: 'https://tooljet.com', newTab: false },
+    ]);
+
+    expect(warnings).toEqual([]);
+    expect(pages.map((page) => page.name)).toEqual(['Home', 'Sales', 'Overview', 'Help', 'Same tab']);
+    expect(pages[2]).toMatchObject({
+      type: 'default',
+      targetPageId: 'p-home',
+      icon: 'IconLayoutDashboard',
+      sourceItemId: 'd1',
+      isGeneratedAppLink: true,
+    });
+    expect(pages[3]).toMatchObject({ type: 'url', url: 'https://docs.tooljet.com', openIn: 'new_tab' });
+    expect(pages[4]).toMatchObject({ openIn: 'same_tab' });
+  });
+
+  it('gives each entry a unique id that is also its handle, using the entry id when it has one', () => {
+    const { pages } = expand([
+      { type: 'url', label: 'A', url: 'a.com' },
+      { type: 'url', label: 'B', url: 'b.com', id: 'b' },
+    ]);
+    const [a, b] = pages.slice(2);
+
+    expect([a.id, b.id]).toEqual(['d1:dyn:0', 'd1:dyn:b']);
+    expect([a.handle, b.handle]).toEqual([a.id, b.id]);
+  });
+
+  it('nests a group entry and its children under it', () => {
+    const { pages } = expand([
+      { type: 'group', label: 'Regions', pages: [{ type: 'default', label: 'North', pageHandle: 'sales' }] },
+    ]);
+    const [group, child] = pages.slice(2);
+
+    expect(group).toMatchObject({ name: 'Regions', isPageGroup: true, isGeneratedAppLink: true });
+    expect(child).toMatchObject({ name: 'North', pageGroupId: group.id, targetPageId: 'p-sales' });
+  });
+
+  it('lists a group flat when the dynamic item itself sits inside a nav group', () => {
+    const { pages } = expand(
+      [{ type: 'group', label: 'Regions', pages: [{ type: 'url', label: 'North', url: 'n.com' }] }],
+      { item: { pageGroupId: 'nav-group' } }
+    );
+
+    expect(pages.slice(2)).toEqual([expect.objectContaining({ name: 'North', pageGroupId: 'nav-group' })]);
+  });
+
+  it('keeps only the events it can run on a custom entry and warns about each skipped one', () => {
+    const events = [
+      { action: 'setVariable', key: 'region', value: 'south' },
+      { action: 'runQuery', query: 'getSalesByRegon' },
+      { action: 'runQuery', query: 'getRegions', parameters: { region: 'south' } },
+      { action: 'controlComponent', component: 'salesTable', method: 'setPage', params: [1] },
+      { action: 'controlComponent', component: 'salesTable', method: 'explode' },
+      { action: 'controlComponent', component: 'missingTable', method: 'setPage' },
+      { action: 'switchPage', pageHandle: 'nowhere' },
+      { action: 'switchPage', pageHandle: 'sales' },
+      { action: 'teleport' },
+    ];
+
+    const { pages, warnings } = expand([{ type: 'custom', label: 'South sales', events }]);
+
+    expect(pages[2].dynamicEvents).toEqual([events[0], events[2], events[3], events[7]]);
+    expect(warnings).toHaveLength(5);
+    expect(warnings[0]).toEqual({
+      sourceItemId: 'd1',
+      label: 'South sales',
+      message: 'runQuery "getSalesByRegon": no query with this name.',
+    });
+  });
+
+  it('skips an invalid entry with a warning and still renders the rest', () => {
+    const { pages, warnings } = expand([
+      { label: 'No type', url: 'x.com' },
+      { type: 'url', url: 'no-label.com' },
+      { type: 'default', label: 'Ghost', pageHandle: 'ghost' },
+      { type: 'teleport', label: 'Odd' },
+      { type: 'group', label: 'Deep', pages: [{ type: 'group', label: 'Too deep', pages: [] }] },
+      { type: 'url', label: 'Help', url: 'https://docs.tooljet.com' },
+    ]);
+
+    expect(pages.slice(2).map((page) => page.name)).toEqual(['Help']);
+    expect(warnings.map((warning) => warning.label)).toEqual(['No type', 'Entry 2', 'Ghost', 'Odd', 'Too deep']);
+  });
+
+  it('leaves out entries hidden on the current device, and a group with nothing left to show', () => {
+    const items = [
+      { type: 'url', label: 'Desktop only', url: 'd.com', showOnMobile: false },
+      { type: 'url', label: 'Mobile only', url: 'm.com', showOnDesktop: false },
+      {
+        type: 'group',
+        label: 'Desktop group',
+        pages: [{ type: 'url', label: 'D', url: 'd.com', showOnMobile: false }],
+      },
+    ];
+
+    expect(
+      expand(items, { isMobile: false })
+        .pages.slice(2)
+        .map((page) => page.name)
+    ).toEqual(['Desktop only', 'Desktop group', 'D']);
+    expect(
+      expand(items, { isMobile: true })
+        .pages.slice(2)
+        .map((page) => page.name)
+    ).toEqual(['Mobile only']);
+  });
+
+  it('resolves a {{ }} expression that reads a query by name', () => {
+    const items = '{{queries.getRegions.data.map((r) => ({ type: "default", label: r.name, pageHandle: "sales" }))}}';
+
+    const { pages, warnings } = expandDynamicNavItems([sales, dynamicItem(items)], { ...scope, isMobile: false });
+
+    expect(warnings).toEqual([]);
+    expect(pages.slice(1).map((page) => page.name)).toEqual(['North', 'South']);
+  });
+
+  it('shows nothing and does not warn while the bound query has no data yet', () => {
+    const items = '{{queries.getRegions.data}}';
+    const notLoaded = { ...scope, exposedValues: { queries: { 'q-1': {} } } };
+
+    expect(expandDynamicNavItems([dynamicItem(items)], { ...notLoaded, isMobile: false })).toEqual({
+      pages: [],
+      warnings: [],
+    });
+  });
+
+  it('shows nothing for an item that has no items yet', () => {
+    expect(expandDynamicNavItems([dynamicItem(null)], { ...scope, isMobile: false })).toEqual({
+      pages: [],
+      warnings: [],
+    });
+  });
+
+  it('warns once and shows nothing when the items are not an array', () => {
+    for (const items of ['not json', '{"type":"url"}', '{{queries.missing.data.map((r) => r)}}']) {
+      const { pages, warnings } = expandDynamicNavItems([dynamicItem(items)], { ...scope, isMobile: false });
+
+      expect(pages).toEqual([]);
+      expect(warnings).toEqual([expect.objectContaining({ sourceItemId: 'd1', label: 'Sales regions' })]);
+    }
+  });
+});

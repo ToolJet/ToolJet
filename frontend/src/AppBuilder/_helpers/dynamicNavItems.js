@@ -1,0 +1,165 @@
+// Expands each "Dynamic nav items" item into the menu entries of its `items` array.
+// Pure: the caller supplies the expression scope and the device. Same shape as allAppsNavItems.js.
+import {
+  extractAndReplaceReferencesFromString,
+  removeNestedDoubleCurlyBraces,
+  resolveCode,
+} from '@/AppBuilder/_stores/utils';
+
+export const DYNAMIC_TYPE = 'dynamic';
+const ENTRY_TYPES = ['default', 'url', 'group', 'custom'];
+
+/**
+ * The `items` value as an array. Saved as text: JSON, or one `{{ }}` expression whose names
+ * are mapped to ids here. `undefined` (no items yet, or the bound query has no data yet)
+ * means nothing to show and nothing to warn about.
+ */
+const resolveItems = (raw, { exposedValues, componentIds, queryIds }) => {
+  if (typeof raw !== 'string' || !raw.trim()) return { value: undefined, error: null };
+  const text = raw.trim();
+
+  if (!text.startsWith('{{')) {
+    try {
+      return { value: JSON.parse(text), error: null };
+    } catch (error) {
+      return { value: undefined, error: `Items is not valid JSON: ${error.message}` };
+    }
+  }
+
+  const { valueWithBrackets } = extractAndReplaceReferencesFromString(text, componentIds, queryIds);
+  const [value, error] = resolveCode(removeNestedDoubleCurlyBraces(valueWithBrackets.trim()), exposedValues, {}, true);
+  return { value: error ? undefined : value, error: error ? (error.message ?? String(error)) : null };
+};
+
+/** Why one event can't run, or null. Names and handles only: every reference is by name. */
+const eventProblem = (event, { queryIds, componentIds, componentActions, pageIdByHandle }) => {
+  switch (event?.action) {
+    case 'setVariable':
+      return typeof event.key === 'string' && event.key ? null : 'setVariable: needs a key.';
+    case 'runQuery':
+      return queryIds?.[event.query] ? null : `runQuery "${event.query}": no query with this name.`;
+    case 'switchPage':
+      return pageIdByHandle.has(event.pageHandle)
+        ? null
+        : `switchPage "${event.pageHandle}": no page with this handle.`;
+    case 'controlComponent': {
+      const componentId = componentIds?.[event.component];
+      if (!componentId) return `controlComponent "${event.component}": no component with this name.`;
+      return componentActions?.(componentId)?.includes(event.method)
+        ? null
+        : `controlComponent "${event.component}": it has no "${event.method}" action.`;
+    }
+    default:
+      return `Unknown action "${event?.action}".`;
+  }
+};
+
+/**
+ * Entries for one dynamic item, in array order. Invalid entries and events are skipped with a
+ * warning each; the rest still render. Groups nest one level; inside a nav group they are
+ * listed flat, since nav groups do not nest.
+ */
+const entriesForItem = (item, list, context, warnings) => {
+  const warn = (label, message) => warnings.push({ sourceItemId: item.id, label, message });
+  const visible = (entry) => (context.isMobile ? entry.showOnMobile !== false : entry.showOnDesktop !== false);
+  const insideNavGroup = !!item.pageGroupId;
+
+  const toEntries = (entry, path, parentId, depth) => {
+    const label = typeof entry?.label === 'string' && entry.label ? entry.label : null;
+    const name =
+      label ??
+      `Entry ${path
+        .split('.')
+        .map((part) => Number(part) + 1)
+        .join('.')}`;
+    if (!entry || typeof entry !== 'object' || !ENTRY_TYPES.includes(entry.type) || !label) {
+      warn(name, 'Each entry needs a label and a type of default, url, group or custom.');
+      return [];
+    }
+    if (!visible(entry)) return [];
+
+    // Generated entries reuse the All apps flag: groups render without the nav-group
+    // licence and children skip the per-page hide lookup (PageGroup.jsx).
+    const id = `${item.id}:dyn:${entry.id ?? path}`;
+    const base = {
+      id,
+      handle: id,
+      name: label,
+      icon: entry.icon,
+      pageGroupId: parentId,
+      isPageGroup: false,
+      disabled: false,
+      isGeneratedAppLink: true,
+      sourceItemId: item.id,
+    };
+
+    switch (entry.type) {
+      case 'default': {
+        const targetPageId = context.pageIdByHandle.get(entry.pageHandle);
+        if (!targetPageId) {
+          warn(label, `No page with the handle "${entry.pageHandle}".`);
+          return [];
+        }
+        return [{ ...base, type: 'default', targetPageId }];
+      }
+      case 'url':
+        return [{ ...base, type: 'url', url: entry.url, openIn: entry.newTab === false ? 'same_tab' : 'new_tab' }];
+      case 'custom': {
+        const dynamicEvents = (Array.isArray(entry.events) ? entry.events : []).filter((event) => {
+          const problem = eventProblem(event, context);
+          if (problem) warn(label, problem);
+          return !problem;
+        });
+        return [{ ...base, type: 'custom', dynamicEvents }];
+      }
+      case 'group': {
+        if (depth > 0) {
+          warn(label, 'Groups nest one level deep, so a group inside a group is skipped.');
+          return [];
+        }
+        const groupId = insideNavGroup ? parentId : id;
+        const children = (Array.isArray(entry.pages) ? entry.pages : []).flatMap((child, i) =>
+          toEntries(child, `${path}.${i}`, groupId, depth + 1)
+        );
+        // A group with nothing to show on this device is hidden too.
+        if (!children.length) return [];
+        return insideNavGroup ? children : [{ ...base, type: 'group', isPageGroup: true }, ...children];
+      }
+    }
+  };
+
+  return list.flatMap((entry, i) => toEntries(entry, String(i), item.pageGroupId ?? null, 0));
+};
+
+/**
+ * Replaces every dynamic item in `pages` with its entries. Returns `{ pages, warnings }`;
+ * warnings are `{ sourceItemId, label, message }`, for the panel preview and the Debugger.
+ * `componentActions(componentId)` lists the action handles a component has.
+ */
+export const expandDynamicNavItems = (pages, { exposedValues, componentIds, queryIds, componentActions, isMobile }) => {
+  if (!pages.some((page) => page?.type === DYNAMIC_TYPE)) return { pages, warnings: [] };
+
+  const pageIdByHandle = new Map(
+    pages
+      .filter((page) => page && !page.isPageGroup && (page.type ?? 'default') === 'default')
+      .map((page) => [page.handle, page.id])
+  );
+  const context = { queryIds, componentIds, componentActions, pageIdByHandle, isMobile };
+  const warnings = [];
+
+  const expanded = pages.flatMap((page) => {
+    if (page?.type !== DYNAMIC_TYPE) return [page];
+    const { value, error } = resolveItems(page.items, { exposedValues, componentIds, queryIds });
+    if (error || (value !== undefined && !Array.isArray(value))) {
+      warnings.push({
+        sourceItemId: page.id,
+        label: page.name,
+        message: error ?? 'Items must be an array of entries.',
+      });
+      return [];
+    }
+    return value ? entriesForItem(page, value, context, warnings) : [];
+  });
+
+  return { pages: expanded, warnings };
+};
