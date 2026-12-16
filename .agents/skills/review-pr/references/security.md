@@ -1,7 +1,7 @@
 # Security standards
 
 The single source for security rules in this repo. Authors read the matching section before they
-write the code; reviewers prove it on the diff. `AGENTS.md` files link here instead of repeating it.
+write the code; reviewers prove it on the diff. `AGENTS.md` files link here.
 
 ## How to use it in a review
 
@@ -9,8 +9,9 @@ write the code; reviewers prove it on the diff. `AGENTS.md` files link here inst
 2. For each match, trace the value from where it enters (request, saved record, import file, query
    result, another service's response) to where it acts. Open the code on that path, even when it is
    outside the diff.
-3. Record the proof in the report. Every triggered section gets one line, as a finding or under
-   "checked and clean": `<section>: <entry file:line> → <check file:line> → <sink file:line>`.
+3. Record the proof in the report. Every triggered section gets one line, as a finding, a Question or
+   under "checked and clean": `<section>: <entry file:line> → <check file:line> → <sink file:line>`.
+   Sections 7 and 11 cite the lines checked instead.
 
 Not proof: a check in the browser, a comment or PR description, a helper's name, a check that
 exists but that this path does not call, a test that mocks the check. When a path cannot be proved
@@ -18,8 +19,8 @@ safe, report a Question with the missing step. Do not mark it clean.
 
 | The diff touches | Section |
 | --- | --- |
-| A route, ability, guard, or any lookup or write by an id | 1. Access |
-| A server decision based on something the client sent | 2. Server decides |
+| A new or changed route, guard, ability, or query by an id | 1. Access |
+| A permission, price, type or identity decision that reads a client value | 2. Server decides |
 | An outbound request, or any part of a URL, host or redirect | 3. Outbound requests |
 | Text that something else parses: SQL, shell, template, path, code | 4. Interpreters |
 | A driver, SDK or TLS client, its options, or a file read | 5. Clients and files |
@@ -80,8 +81,9 @@ the credentials.
 - Credentials, cookies and custom headers are dropped when the host changes. Response headers from
   the other side are filtered before they reach our users.
 - Ambient credentials (cloud roles, instance identity) are used only where the operator allowed it.
-- Self-hosted installs reach private hosts on purpose. State the behaviour per edition and who can
-  change it; a user of the product must not be able to.
+- Self-hosted installs reach private hosts on purpose. State the behaviour per edition
+  (`server/src/modules/ssrf/AGENTS.md`) and who can change it; a user of the product must not be
+  able to.
 
 ## 4. Interpreters
 
@@ -94,7 +96,9 @@ the credentials.
   functions come from a fixed list. Limits are parsed as numbers.
 - Follow structured input too: a GUI builder, filter object or import file that ends up in a string
   is the same risk as raw text. Hand-written escaping is a finding.
-- `eval`, `new Function`, dynamic `import` and shell strings never receive stored or fetched data.
+- On the server, `eval`, `new Function`, dynamic `import` and shell strings never receive stored or
+  fetched data outside the sandbox. In the browser, only code the app's author wrote reaches
+  `new Function`; query data never does.
 - Expressions are resolved once, from the author's definition. Resolving the result again, or
   resolving a whole object that contains query data, runs the data.
 - Code users are meant to run executes in the sandbox with limits. If the sandbox is missing, the
@@ -124,8 +128,9 @@ the credentials.
   object.
 - Check each place the value can land: response, query metadata, logs, audit and history rows,
   exports, traces, URLs, browser console and storage, test fixtures, the PR description.
-- Responses are built from an allow-list. For a stored secret return only whether it is set, to
-  any role. The same holds for schemas and for debug or preview output.
+- Responses are built from an allow-list. For a stored secret return only whether it is set,
+  unless a guarded endpoint exists to reveal it. The same holds for schemas and for debug or preview
+  output.
 - Redaction compares names without case or separators and walks nested values, but it is a backup:
   a deny-list misses the next name.
 - New secret fields are encrypted at rest from the server's own definition of the field, and
@@ -183,7 +188,7 @@ the credentials.
 
 **Prove it:**
 
-- HTML goes through the shared sanitizer at the point of rendering. Check every renderer of the same
+- HTML goes through DOMPurify or an existing helper built on it, at the point of rendering. Check every renderer of the same
   content, and what the sanitizer still lets through (styles, forms, frames).
 - Every link, image, frame and "open" action accepts only listed URL schemes, checked after the URL
   is parsed. Check each place that opens a URL.
@@ -202,8 +207,9 @@ the credentials.
 **Prove it:**
 
 - Name the root cause, then search for it, not for the file in the report. List the siblings: other
-  connectors, both plugin trees, other widgets, test versus run, create versus update versus import,
-  CE and EE overrides, unused copies. Each is fixed here or listed as open.
+  connectors, other widgets, test versus run, create versus update versus import, edition overrides,
+  unused copies. Each is fixed here or reported privately to the person who asked for the review.
+  Never name an unfixed sibling in a public PR, commit or comment.
 - Prefer one check that all paths go through. If each caller must remember the check, look for the
   caller that forgot.
 - A check that is commented out, behind a flag, or logs without refusing is not a fix.

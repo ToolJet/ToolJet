@@ -48,15 +48,14 @@ export default class Example implements QueryService {
   Install what the code imports before verifying.
 - A maintained vendor SDK is fine when it saves real work (auth signing, pagination). No axios or
   node-fetch next to `got`.
-- If the user supplies any part of the host, call `validateUrlForSSRF(url)` on the final URL before
-  every request, `testConnection` and `refreshToken` included (see
+- If the user supplies the base URL, call `validateUrlForSSRF(url)` before requesting it (see
   `marketplace/plugins/servicenow/lib/index.ts`).
 - API on several fixed hosts: constants in `index.ts`, picked per operation, no manifest field
   (`marketplace/plugins/hugging_face/lib/index.ts`). Add a manifest field only for a host the user
   chooses: region or sandbox vs production as a `dropdown` (`fedex` `base_url`), or a self-hosted
   URL. With no connection fields, drop the template's `base_url`; empty `options`, `properties`
   and `required` are valid.
-- Connection options, TLS and SQL values: sections 4 and 5 of
+- Hosts, SQL values, connection options and TLS: sections 3 to 5 of
   `.agents/skills/review-pr/references/security.md`.
 
 ## Mode A: hand-written operations (no `operationsMode`)

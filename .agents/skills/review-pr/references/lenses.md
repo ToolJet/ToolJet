@@ -22,7 +22,8 @@ For every changed path:
 - Concurrency: two builders, two requests, a queue worker and a request at once.
 - Migrations: see the Migrations lens.
 - Sibling paths: a fix in one place leaves the same bug in its copies. Search for the pattern the PR
-  fixes; every remaining match is a finding or a stated follow-up.
+  fixes; every remaining match is a finding or a stated follow-up. For security fixes, section 11 of
+  `security.md` applies instead.
 
 Phrase as the consequence for a user or operator, then the trace that gets there.
 
@@ -151,9 +152,11 @@ Phrase as what an upgrading instance sees: the phase, the lock or the read, and 
 - **Settings.** An env var or setting the diff adds, changes or removes that is missing from the
   Configuration table is a finding.
 - **Stated Reach vs the diff:** editions, tenants, modules, contract consumers, existing saved apps.
-- **Reaches the release.** A fix whose base is not `main` needs a named way there (a forward-port or a
-  back-merge PR), and a fix for `main` says which maintained release lines also need it. Merged into a
-  branch is not shipped: check with `git merge-base --is-ancestor <commit> <branch or tag>`.
+- **Reaches the release.** A fix whose base is not `main` needs a named way there: a forward-port, a
+  back-merge, or for a `release/*` branch its open PR into `main`. A fix for `main` says which
+  maintained release lines also need it. Merged into a branch is not shipped: check with
+  `git merge-base --is-ancestor <commit> <branch or tag>`, or search the target for the change when it
+  was squashed or cherry-picked.
 - **Irreversible PR with no Rollback plan or no Evidence section** (before → after proof) is a
   finding.
 - **Runtime change whose only evidence is "it should work"** is unverified. Ask for the test run or

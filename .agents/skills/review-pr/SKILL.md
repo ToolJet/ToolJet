@@ -44,8 +44,7 @@ pick the tier by reading effort, not the number.
 | Medium | ~1k to ~8k      | Two to five conceptual sections; optionally one subagent per section. One report file, a section per concept.                           |
 | Large  | above ~8k       | One subagent per section. Index file with blocker table, one file per section, handoff doc for the rest. If posting: Blocker and High only. |
 
-A small PR touching a migration, or matching a trigger in `references/security.md`, gets the
-large-tier lenses at small-tier mechanics.
+A small PR touching a migration or an auth path gets the large-tier lenses at small-tier mechanics.
 
 ## Workflow
 
@@ -128,8 +127,6 @@ summary: blocker count, what was checked and found clean, open questions.
 
 Every finding entry carries: target PR and head SHA, `path:line` (`start_line` for a range), the
 drafted comment body, and a one-line severity rationale. The report doubles as the posting queue.
-Every triggered security section appears in it, as a finding or as a traced line under "checked and
-clean".
 
 - Small and medium: one `review.md`, findings by severity, then a "checked and clean" list.
 - Large:
