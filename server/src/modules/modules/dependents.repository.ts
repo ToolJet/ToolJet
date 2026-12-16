@@ -37,24 +37,27 @@ export interface ModuleUsesParams {
   search?: string;
 }
 
-// Every ModuleViewer pointing at the module (by co_relation_id) in saved, hydrated versions of apps and modules in
-// the workspace, grouped to one row per app and stored pin, sorted by name then id. The pin is the one runtime reads
-// (`versionName`, else `value`). Branch scope matches the delete guard; `allBranches` is the scope of a delete that
-// removes every branch. On the default branch, a consumer on a branch where the module has no saved version of its
-// own also counts: it falls back to the default-branch module.
-export async function findModuleUses(manager: EntityManager, p: ModuleUsesParams): Promise<ModuleUseRow[]> {
+export interface ModuleViewersSqlOptions {
+  organizationId: string;
+  // A predicate on `ca.type`.
+  types: string;
+  // A predicate on `av` (the branch scope), or empty for every branch.
+  scope: string;
+  defaultBranchId: string;
+  // Extra predicates on `ca`, `av` and `j.p` (the readable properties), or empty.
+  where?: string;
+}
+
+// Every ModuleViewer in saved, hydrated versions of apps and modules of the workspace: one row per component with its
+// consumer app, the module it points at (`co_relation_id`) and the stored pin (`versionName`, else `value`, the one
+// runtime reads). The module list count and the dependents lookup share it, so they cannot disagree. Callers pass
+// their own placeholders (named for the query builder, positional for raw SQL).
+export function moduleViewersSql(o: ModuleViewersSqlOptions): string {
   const props = readableJson('c.properties', 'jsonb');
-  const fallsBackToDefault = `NOT EXISTS (
-    SELECT 1 FROM app_versions own WHERE own.app_id = :moduleId AND own.branch_id = av.branch_id AND own.is_stub = false
-  )`;
-  const onScope =
-    p.branchId === p.defaultBranchId
-      ? `(${appVersionOnBranch('av', 'branchId')} OR ${fallsBackToDefault})`
-      : appVersionOnBranch('av', 'branchId');
-  const scope = p.allBranches ? '' : `AND ${onScope}`;
-  const viewers = `(
-    SELECT av.app_id, COALESCE(av.branch_id, :defaultBranchId) AS branch_id,
+  return `(
+    SELECT av.app_id, COALESCE(av.branch_id, ${o.defaultBranchId}) AS branch_id,
            (av.id = ca.current_version_id) AS is_released,
+           j.p -> 'moduleAppId' ->> 'value' AS co_relation_id,
            COALESCE(NULLIF(j.p -> 'moduleVersionId' ->> 'versionName', ''), j.p -> 'moduleVersionId' ->> 'value', '') AS pin
     FROM components c
     JOIN pages pg ON pg.id = c.page_id
@@ -62,13 +65,34 @@ export async function findModuleUses(manager: EntityManager, p: ModuleUsesParams
     JOIN apps ca ON ca.id = av.app_id
     CROSS JOIN LATERAL (SELECT ${props} AS p) j
     WHERE c.type = 'ModuleViewer'
-      AND ca.organization_id = :organizationId
-      AND ca.type IN (:...types)
-      AND ca.id <> :moduleId
+      AND ca.organization_id = ${o.organizationId}
+      AND ${o.types}
       AND av.is_stub = false
-      ${scope}
-      AND j.p -> 'moduleAppId' ->> 'value' = :coRelationId
+      ${o.scope ? `AND ${o.scope}` : ''}
+      ${o.where ? `AND ${o.where}` : ''}
   )`;
+}
+
+// Every ModuleViewer pointing at the module (by co_relation_id) in saved, hydrated versions of apps and modules in
+// the workspace, grouped to one row per app and stored pin, sorted by name then id. The pin is the one runtime reads
+// (`versionName`, else `value`). Branch scope matches the delete guard; `allBranches` is the scope of a delete that
+// removes every branch. On the default branch, a consumer on a branch where the module has no saved version of its
+// own also counts: it falls back to the default-branch module.
+export async function findModuleUses(manager: EntityManager, p: ModuleUsesParams): Promise<ModuleUseRow[]> {
+  const fallsBackToDefault = `NOT EXISTS (
+    SELECT 1 FROM app_versions own WHERE own.app_id = :moduleId AND own.branch_id = av.branch_id AND own.is_stub = false
+  )`;
+  const onScope =
+    p.branchId === p.defaultBranchId
+      ? `(${appVersionOnBranch('av', 'branchId')} OR ${fallsBackToDefault})`
+      : appVersionOnBranch('av', 'branchId');
+  const viewers = moduleViewersSql({
+    organizationId: ':organizationId',
+    types: 'ca.type IN (:...types)',
+    scope: p.allBranches ? '' : onScope,
+    defaultBranchId: ':defaultBranchId',
+    where: `ca.id <> :moduleId AND j.p -> 'moduleAppId' ->> 'value' = :coRelationId`,
+  });
   // Name source: the version on the branch first, then any version; stubs last.
   const meta = `(
     SELECT DISTINCT ON (mv.app_id) mv.app_id, mv.app_name, mv.slug FROM app_versions mv

@@ -43,7 +43,9 @@ describe('DashboardAppsController | module Used in', () => {
 
   const counts = async (admin: Admin, query: Record<string, unknown> = {}) => {
     const res = await list(admin, query).expect(200);
-    return Object.fromEntries(res.body.items.map((i: { name: string; used_in_count: number }) => [i.name, i.used_in_count]));
+    return Object.fromEntries(
+      res.body.items.map((i: { name: string; used_in_count: number }) => [i.name, i.used_in_count])
+    );
   };
 
   const names = async (admin: Admin, query: Record<string, unknown>) =>
@@ -83,7 +85,12 @@ describe('DashboardAppsController | module Used in', () => {
     admin: Admin,
     coRel: string,
     name: string,
-    opts: { type?: string; pins?: ({ versionName?: string; value?: string } | undefined)[]; branchId?: string; stub?: boolean } = {}
+    opts: {
+      type?: string;
+      pins?: ({ versionName?: string; value?: string } | undefined)[];
+      branchId?: string;
+      stub?: boolean;
+    } = {}
   ) {
     const { app, version } = await seedDashboardApp(nestApp, {
       user: admin.user,
@@ -182,7 +189,10 @@ describe('DashboardAppsController | module Used in', () => {
     await consumer(admin, used.coRel, 'Filter consumer');
 
     const unused = await list(admin, { used_in: 'unused' }).expect(200);
-    expect(unused.body.items.map((i: { name: string }) => i.name).sort()).toEqual(['Filter idle one', 'Filter idle two']);
+    expect(unused.body.items.map((i: { name: string }) => i.name).sort()).toEqual([
+      'Filter idle one',
+      'Filter idle two',
+    ]);
     expect(unused.body).toMatchObject({ total: 2, counts: { apps: 2 } });
     expect(unused.body.items.every((i: { used_in_count: number }) => i.used_in_count === 0)).toBe(true);
 
