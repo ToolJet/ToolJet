@@ -27,5 +27,4 @@ export const profileText = {
   passwordSuccessToast: "Password updated. Please sign in again.",
   loginErrorToast: "Invalid credentials",
   password: "password",
-  newPassword: "Password",
 };
