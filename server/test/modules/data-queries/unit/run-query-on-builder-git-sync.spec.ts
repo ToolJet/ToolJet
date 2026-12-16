@@ -6,6 +6,7 @@ import { DataQueriesUtilService } from '@modules/data-queries/util.service';
 import { DataSourcesRepository } from '@modules/data-sources/repository';
 import { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
 import { AppValidationService } from '@modules/app-validation/service';
+import { QueryLibraryService } from '@modules/query-library/service';
 import { AppVersionStatus } from '@entities/app_version.entity';
 
 // Builder runs persist options, except on read-only versions (synced default-branch draft under branching).
@@ -56,6 +57,7 @@ describe('DataQueriesService', () => {
           { provide: DataQueriesUtilService, useValue: {} },
           { provide: DataSourcesRepository, useValue: {} },
           { provide: AppValidationService, useValue: {} },
+          { provide: QueryLibraryService, useValue: {} },
           {
             provide: GitSyncConfigsUtilService,
             useValue: { getDetails, isGitEditLocked: jest.fn().mockResolvedValue(false) },

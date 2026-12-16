@@ -1,4 +1,5 @@
 import { Controller, Get, Param, Body, Post, Patch, Delete, UseGuards, Put, Res, Query } from '@nestjs/common';
+import { StrictLibraryBody } from '@modules/query-library/guards/strict-library-body.guard';
 import { JwtAuthGuard } from '@modules/session/guards/jwt-auth.guard';
 import { AppScopedThrottlerGuard } from './throttler/app-scoped-throttler.guard';
 import { DataQueriesService } from './service';
@@ -9,8 +10,10 @@ import { Response } from 'express';
 import { InitModule } from '@modules/app/decorators/init-module';
 import { MODULES } from '@modules/app/constants/modules';
 import {
+  AddToLibraryDto,
   CreateDataQueryDto,
   ListTablesDto,
+  RunLibraryQueryDto,
   UpdateDataQueryDto,
   RunDataQueryDto,
   UpdateSourceDto,
@@ -86,10 +89,32 @@ export class DataQueriesController implements IDataQueriesController {
     @AppDecorator() app: App,
     @Param('id') dataQueryId,
     @Param('versionId') versionId,
-    @Body() updateDataQueryDto: UpdateDataQueryDto
+    @Body() updateDataQueryDto: UpdateDataQueryDto,
+    @DataSource() dataSource?: DataSourceEntity
   ) {
-    await this.dataQueriesService.update(user, versionId, dataQueryId, updateDataQueryDto);
+    await this.dataQueriesService.update(user, versionId, dataQueryId, updateDataQueryDto, dataSource?.kind);
     return;
+  }
+
+  @InitFeature(FEATURE_KEY.UPDATE_ONE)
+  @UseGuards(
+    JwtAuthGuard,
+    ValidateQueryAppGuard,
+    AppFeatureAbilityGuard,
+    ValidateQuerySourceGuard,
+    DataSourceFeatureAbilityGuard,
+    GitSyncQueryEditGuard,
+    StrictLibraryBody(AddToLibraryDto)
+  )
+  @Post(':id/versions/:versionId/add-to-library')
+  addToLibrary(
+    @User() user: UserEntity,
+    @AppDecorator() app: App,
+    @Param('id') dataQueryId: string,
+    @Param('versionId') versionId: string,
+    @Body() dto: AddToLibraryDto
+  ) {
+    return this.dataQueriesService.addToLibrary(user, app, dataQueryId, versionId, dto);
   }
 
   @InitFeature(FEATURE_KEY.UPDATE)
@@ -177,6 +202,26 @@ export class DataQueriesController implements IDataQueriesController {
     @Res({ passthrough: true }) response: Response
   ) {
     return this.dataQueriesService.runQueryForApp(user, dataQueryId, updateDataQueryDto, response, app);
+  }
+
+  @InitFeature(FEATURE_KEY.RUN_VIEWER)
+  @UseGuards(QueryAuthGuard, AppFeatureAbilityGuard, AppScopedThrottlerGuard)
+  @Post(':id/library-definition')
+  getLibraryDefinition(@User() user: UserEntity, @AppDecorator() app: App, @Param('id') dataQueryId: string) {
+    return this.dataQueriesService.getLibraryDefinition(dataQueryId, app, user);
+  }
+
+  @InitFeature(FEATURE_KEY.RUN_VIEWER)
+  @UseGuards(QueryAuthGuard, AppFeatureAbilityGuard, AppScopedThrottlerGuard, StrictLibraryBody(RunLibraryQueryDto))
+  @Post(':id/run-library')
+  runLibraryQuery(
+    @User() user: UserEntity,
+    @AppDecorator() app: App,
+    @Param('id') dataQueryId: string,
+    @Body() dto: RunLibraryQueryDto,
+    @Res({ passthrough: true }) response: Response
+  ) {
+    return this.dataQueriesService.runLibraryQuery(user, dataQueryId, dto, response, app);
   }
 
   @InitFeature(FEATURE_KEY.LIST_TABLES)

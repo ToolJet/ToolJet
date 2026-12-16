@@ -25,6 +25,9 @@ import { camelizeKeys, decamelizeKeys } from 'humps';
 import { serializeDataQueries } from '@modules/data-queries/serialization.helper';
 import { App } from '@entities/app.entity';
 import { getAppDataRevision, VIEWER_LICENSE_FIELDS } from './app-data-revision';
+import { isPublicAppAllowed } from './public-app-plan';
+import { isFolderVisibleToUser } from '@modules/folder-apps/folder-visibility';
+
 import { AppBase } from '@entities/app_base.entity';
 import { AppsUtilService } from './util.service';
 import { LicenseTermsService } from '@modules/licensing/interfaces/IService';
@@ -75,10 +78,17 @@ import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { Component } from '@entities/component.entity';
 import { Page } from '@entities/page.entity';
 import { FolderApp } from '@entities/folder_app.entity';
+import { UserAllPermissions } from '@modules/app/types';
+import { UserPermissions } from '@modules/ability/types';
+import { MenuAppsResponseDto } from './dto/menu-apps';
+import { AppFolderRow, canOpenReleasedApp, ListedApp, toMenuApps } from './menu-apps.helper';
 import { decamelizeKeysKeepingVariableMaps } from '@helpers/variable-map-keys.helper';
 
 // App type → the UserPermissions bucket holding its folder's resolved access.
 // Add an entry here (not another ternary arm) when a new folder-owning app type is introduced.
+// A folder row with what the dashboard's folder visibility rule reads.
+type MenuAppFolderRow = AppFolderRow & { folderCreatedBy: string | null };
+
 const FOLDER_RESOURCE_TYPE_BY_APP_TYPE: Partial<Record<APP_TYPES, MODULES>> = {
   [APP_TYPES.WORKFLOW]: MODULES.WORKFLOW_FOLDER,
   [APP_TYPES.MODULE]: MODULES.MODULE_FOLDER,
@@ -626,61 +636,7 @@ export class AppsService implements IAppsService {
         context
       );
 
-      // When a branch is in scope, `appVersions[0]` is the branch-specific version for
-      // every type — util.service.ts's `applyAppVersionsJoin` INNER JOINs all three, so
-      // `!branchVersion` is unreachable and the guard below is defensive only. Without a
-      // branch, nothing is joined: route those apps through the appId-keyed
-      // default-branch query instead of leaving their metadata unresolved.
-      const unresolvedAppIds: string[] = [];
-      if (branchId) {
-        for (const app of apps) {
-          const branchVersion = app?.appVersions?.[0];
-          if (!branchVersion) {
-            unresolvedAppIds.push(app.id);
-            continue;
-          }
-          // Falls back to apps.*: a 3.21.58 workflow's version has no name until the data phase.
-          this.versionRepository.overlayMetadata(app, branchVersion);
-        }
-      } else {
-        unresolvedAppIds.push(...apps.map((a) => a.id));
-      }
-
-      // Resolve metadata for apps the branch join above didn't cover.
-      //   - Git enabled: pull per-app metadata from the default branch row.
-      //   - Git off:     any version row works (every row carries identical metadata).
-      if (unresolvedAppIds.length > 0) {
-        const { options } = await this.gitSyncConfigsUtilService.getDetails(user.organizationId);
-        const defaultBranchId = options.defaultBranch?.id;
-        const qb = manager
-          .createQueryBuilder()
-          .select('DISTINCT ON (av.app_id) av.app_id', 'app_id')
-          .addSelect('av.app_name', 'app_name')
-          .addSelect('av.slug', 'slug')
-          .addSelect('av.icon', 'icon')
-          .addSelect('av.is_public', 'is_public')
-          .from('app_versions', 'av')
-          .where('av.app_id IN (:...appIds)', { appIds: unresolvedAppIds });
-        if (defaultBranchId) {
-          qb.andWhere('av.branch_id = :defaultBranchId', { defaultBranchId });
-        }
-        const rows: {
-          app_id: string;
-          app_name: string | null;
-          slug: string | null;
-          icon: string | null;
-          is_public: boolean | null;
-        }[] = await qb.getRawMany();
-        const metaByAppId = new Map(rows.map((r) => [r.app_id, r]));
-        for (const app of apps) {
-          const meta = metaByAppId.get(app.id);
-          if (!meta) continue;
-          if (meta.app_name != null) app.name = meta.app_name;
-          if (meta.slug != null) app.slug = meta.slug;
-          if (meta.icon != null) app.icon = meta.icon;
-          if (meta.is_public != null) app.isPublic = meta.is_public;
-        }
-      }
+      await this.overlayVersionMetadata(apps, user, branchId, manager);
 
       if (isGetAll) {
         await this.hydrateEditingVersionInBulk(apps, manager);
@@ -704,6 +660,198 @@ export class AppsService implements IAppsService {
         apps,
       });
     });
+  }
+
+  // Name, slug, icon and public flag live on the version row. Copies them onto each listed app
+  // from the branch in scope, or from the default branch's (or any) version row without one.
+  private async overlayVersionMetadata(
+    apps: AppListItem[],
+    user: User,
+    branchId: string | undefined,
+    manager: EntityManager
+  ): Promise<void> {
+    // When a branch is in scope, `appVersions[0]` is the branch-specific version for
+    // every type — util.service.ts's `applyAppVersionsJoin` INNER JOINs all three, so
+    // `!branchVersion` is unreachable and the guard below is defensive only. Without a
+    // branch, nothing is joined: route those apps through the appId-keyed
+    // default-branch query instead of leaving their metadata unresolved.
+    const unresolvedAppIds: string[] = [];
+    if (branchId) {
+      for (const app of apps) {
+        const branchVersion = app?.appVersions?.[0];
+        if (!branchVersion) {
+          unresolvedAppIds.push(app.id);
+          continue;
+        }
+        // Falls back to apps.*: a 3.21.58 workflow's version has no name until the data phase.
+        this.versionRepository.overlayMetadata(app, branchVersion);
+      }
+    } else {
+      unresolvedAppIds.push(...apps.map((a) => a.id));
+    }
+
+    // Resolve metadata for apps the branch join above didn't cover.
+    //   - Git enabled: pull per-app metadata from the default branch row.
+    //   - Git off:     any version row works (every row carries identical metadata).
+    if (unresolvedAppIds.length > 0) {
+      const { options } = await this.gitSyncConfigsUtilService.getDetails(user.organizationId);
+      const defaultBranchId = options.defaultBranch?.id;
+      const qb = manager
+        .createQueryBuilder()
+        .select('DISTINCT ON (av.app_id) av.app_id', 'app_id')
+        .addSelect('av.app_name', 'app_name')
+        .addSelect('av.slug', 'slug')
+        .addSelect('av.icon', 'icon')
+        .addSelect('av.is_public', 'is_public')
+        .from('app_versions', 'av')
+        .where('av.app_id IN (:...appIds)', { appIds: unresolvedAppIds });
+      if (defaultBranchId) {
+        qb.andWhere('av.branch_id = :defaultBranchId', { defaultBranchId });
+      }
+      const rows: {
+        app_id: string;
+        app_name: string | null;
+        slug: string | null;
+        icon: string | null;
+        is_public: boolean | null;
+      }[] = await qb.getRawMany();
+      const metaByAppId = new Map(rows.map((r) => [r.app_id, r]));
+      for (const app of apps) {
+        const meta = metaByAppId.get(app.id);
+        if (!meta) continue;
+        if (meta.app_name != null) app.name = meta.app_name;
+        if (meta.slug != null) app.slug = meta.slug;
+        if (meta.icon != null) app.icon = meta.icon;
+        if (meta.is_public != null) app.isPublic = meta.is_public;
+      }
+    }
+  }
+
+  /**
+   * Released front-end apps in the user's workspace that the user can open, with their
+   * folders. Feeds the page menu's "All apps" nav item, which builds its links from this
+   * list on every load so releases, renames, folder moves and access changes show up
+   * without re-adding anything. Starts from the dashboard listing (default branch, where
+   * releases live) and keeps the apps that pass the released-app access rule.
+   */
+  //
+  // Runs on every viewer load, so it does only what the menu needs: the dashboard's visibility
+  // query (already narrowed to id, name, slug and current version) and its name/slug overlay,
+  // without the editing-version hydration the dashboard cards need. The branch and the user's
+  // permissions are resolved once and shared by the listing, the access rule and the folders.
+  async getMenuApps(user: User): Promise<MenuAppsResponseDto> {
+    const branchId = await this.resolveDashboardBranchId(user);
+    const userPermission: UserPermissions = await this.abilityService.resourceActionsPermission(user, {
+      organizationId: user.organizationId,
+      resources: [{ resource: MODULES.APP }, { resource: MODULES.FOLDER }],
+    });
+    const manager = this.appRepository.manager;
+
+    // Loaded apps would otherwise each fire an AppVersion query from AppsSubscriber.afterLoad.
+    const listed: AppListItem[] = await skipAppEditingVersionHydration.run(true, async () => {
+      const apps = await this.appsUtilService.all(
+        user,
+        1,
+        '',
+        APP_TYPES.FRONT_END,
+        true,
+        branchId,
+        undefined,
+        userPermission
+      );
+      await this.overlayVersionMetadata(apps, user, branchId, manager);
+      return apps;
+    });
+
+    const permissions = this.menuAppsPermissions(user, userPermission);
+    const permitted: ListedApp[] = listed
+      .filter((app) => canOpenReleasedApp(permissions, app.id))
+      .map((app) => ({ id: app.id, name: app.name, slug: app.slug, currentVersionId: app.currentVersionId }));
+    // Anyone can open a public app, so it is listed whether or not the user's groups grant it.
+    const permittedIds = new Set(permitted.map((app) => app.id));
+    const openable: ListedApp[] = [
+      ...permitted,
+      ...(await this.findPublicMenuApps(user.organizationId)).filter((app) => !permittedIds.has(app.id)),
+    ];
+
+    // Folders come from the apps the dashboard lists too: a folder holding one of those is
+    // visible to an end user even when the menu lists none of its apps.
+    const appIds = [...new Set([...openable.map((app) => app.id), ...listed.map((app) => app.id)])];
+    const folderRows = appIds.length ? await this.findMenuAppFolders(user, appIds, branchId) : [];
+
+    return { apps: toMenuApps(openable, this.visibleMenuAppFolders(user, userPermission, listed, folderRows)) };
+  }
+
+  /**
+   * Folder rows of the folders the dashboard shows this user. An app the user can open (a public
+   * one, say) can sit in a folder they cannot see; it is listed without that folder.
+   */
+  private visibleMenuAppFolders(
+    user: User,
+    userPermission: UserPermissions,
+    dashboardApps: { id: string }[],
+    folderRows: MenuAppFolderRow[]
+  ): AppFolderRow[] {
+    const dashboardAppIds = new Set(dashboardApps.map((app) => app.id));
+    const foldersWithVisibleApps = new Set(
+      folderRows.filter((row) => dashboardAppIds.has(row.appId)).map((row) => row.folderId)
+    );
+    return folderRows.filter((row) =>
+      isFolderVisibleToUser(
+        { id: row.folderId, createdBy: row.folderCreatedBy, hasVisibleApps: foldersWithVisibleApps.has(row.folderId) },
+        user,
+        !!userPermission?.isAdmin,
+        userPermission?.[MODULES.FOLDER]
+      )
+    );
+  }
+
+  /**
+   * The page menu of a released app for a visitor who is not signed in to its workspace: the
+   * workspace's public released apps. Folder names are internal to the workspace, so the apps
+   * are listed without them.
+   */
+  async getPublicMenuApps(app: App): Promise<MenuAppsResponseDto> {
+    return { apps: toMenuApps(await this.findPublicMenuApps(app.organizationId), []) };
+  }
+
+  // Public released apps of a workspace, or none when its plan does not allow public apps.
+  private async findPublicMenuApps(organizationId: string): Promise<ListedApp[]> {
+    if (!(await isPublicAppAllowed(this.licenseTermsService, organizationId))) return [];
+    return this.appRepository.findPublicReleasedApps(organizationId);
+  }
+
+  // Folder membership is branch-scoped; releases live on the default branch, so read its rows.
+  private async findMenuAppFolders(
+    user: User,
+    appIds: string[],
+    branchId: string | undefined
+  ): Promise<MenuAppFolderRow[]> {
+    const query = this.appRepository.manager
+      .createQueryBuilder(FolderApp, 'folderApp')
+      .innerJoin('folderApp.folder', 'folder')
+      .select('folderApp.appId', 'appId')
+      .addSelect('folder.id', 'folderId')
+      .addSelect('folder.name', 'folderName')
+      .addSelect('folder.createdBy', 'folderCreatedBy')
+      .where('folderApp.appId IN (:...appIds)', { appIds })
+      .andWhere('folder.organizationId = :organizationId', { organizationId: user.organizationId });
+    if (branchId) query.andWhere('folderApp.branchId = :branchId', { branchId });
+    return query.getRawMany();
+  }
+
+  // The shape defineAppAbility reads, as the app guard builds it for the APP resource.
+  private menuAppsPermissions(user: User, userPermission: UserPermissions): UserAllPermissions {
+    const resource = [{ resourceType: MODULES.APP }];
+    return {
+      userPermission,
+      superAdmin: !!userPermission?.isSuperAdmin,
+      isAdmin: !!userPermission?.isAdmin,
+      isBuilder: !!userPermission?.isBuilder,
+      isEndUser: !!userPermission?.isEndUser,
+      user,
+      resource,
+    };
   }
 
   // End users with no branchId would otherwise see apps across every branch; default to the org's default branch.
@@ -1118,6 +1266,8 @@ export class AppsService implements IAppsService {
       }
 
       await this.appsUtilService.checkModulesReleasedInApp(versionToBeReleased, user.organizationId, manager);
+      // Apps and modules alike: EE release() reaches this through super.release.
+      await this.appsUtilService.checkLibraryQueriesReleasedInApp(versionToBeReleased, user.organizationId, manager);
       await assertReleaseBaseline(manager, appId, versionReleaseDto.expectedReleasedVersionId);
       await this.appsUtilService.checkWorkflowsReleasedInApp(versionToBeReleased, user.organizationId, manager);
       await this.beforeVersionRelease(manager, appId, versionToBeReleased);
