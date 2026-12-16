@@ -1,3 +1,4 @@
+import { PRIVATE_MCP_SETTING } from './private-installation';
 import { EntityManager } from 'typeorm';
 import { hash, RejectedOAuthGrant } from './protocol';
 
@@ -11,6 +12,7 @@ export interface OAuthGrant {
   authentication: Record<string, unknown>;
   expires_at: Date;
   revoked_at: Date | null;
+  user_mfa_enabled: boolean;
 }
 export type OAuthArtifactKind = 'interaction' | 'code' | 'access' | 'refresh';
 export interface OAuthArtifact {
@@ -69,7 +71,7 @@ export class OAuthStore {
   }
   async activeGrant(id: string, lock = false): Promise<OAuthGrant> {
     const [grant] = await this.manager.query(
-      `SELECT g.* FROM mcp_oauth_grants g JOIN mcp_oauth_clients c ON c.id = g.client_id
+      `SELECT g.*, u.mfa_enabled AS user_mfa_enabled FROM mcp_oauth_grants g JOIN mcp_oauth_clients c ON c.id = g.client_id
        JOIN users u ON u.id = g.user_id JOIN organizations o ON o.id = g.organization_id
        WHERE g.id = $1 AND g.revoked_at IS NULL AND g.expires_at > now() AND NOT c.disabled
          AND u.status = 'active' AND o.status = 'active'
@@ -81,6 +83,13 @@ export class OAuthStore {
       [id]
     );
     if (!grant) throw new RejectedOAuthGrant(id, 'Connection expired or access was removed');
+    if (grant.authentication.relayEnrollment) {
+      const [enabled] = await this.manager.query(
+        "SELECT id FROM instance_settings WHERE key=$1 AND type='system' AND id::text=$2",
+        [PRIVATE_MCP_SETTING, grant.authentication.relayEnrollment]
+      );
+      if (!enabled) throw new RejectedOAuthGrant(id, 'Hosted MCP connection was disabled');
+    }
     await this.validatePolicy?.(grant);
     return grant;
   }

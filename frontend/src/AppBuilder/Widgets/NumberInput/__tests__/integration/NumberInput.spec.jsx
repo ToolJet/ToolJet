@@ -34,6 +34,7 @@ import {
   setVariableOn,
   widgetProps,
 } from '@/AppBuilder/Widgets/__tests__/integration/widgetHarness';
+import { readOnlyScenarios } from '@/AppBuilder/Widgets/BaseComponents/__tests__/integration/readOnlyScenarios';
 
 const ID = 'num1';
 const NAME = 'numberinput1';
@@ -927,4 +928,48 @@ describe('NumberInput: known bugs (unfixed)', () => {
       expect(handlerSaw()).toBeNull();
     }
   );
+});
+
+// Read-only, as decided in this widget's contract. The bodies are shared by every BaseInput widget (readOnlyScenarios.js).
+describe('read-only', () => {
+  beforeEach(widget.setup);
+  afterEach(widget.teardown);
+
+  const ro = readOnlyScenarios({
+    harness: widget,
+    id: ID,
+    handle: NAME,
+    initial: '7',
+    typed: '5',
+    written: '42',
+    toExposed: Number,
+    hasSetText: false,
+  });
+
+  test(
+    '[NumberInput-RO-001] a read-only field is not editable, not disabled, and publishes isReadOnly',
+    ro.notEditable
+  );
+  test('[NumberInput-RO-002] the Read-only property follows its binding both ways', ro.followsBinding);
+  test('[NumberInput-RO-003] setReadOnly locks and unlocks the field and republishes isReadOnly', ro.setReadOnlyAction);
+  test('[NumberInput-RO-004] the app can still write the value of a read-only field', ro.appCanWrite);
+  test(
+    '[NumberInput-RO-005] validation is skipped while read-only and returns when it is turned off',
+    ro.skipsValidation
+  );
+  test('[NumberInput-RO-006] focus and blur still fire; Enter does not fire onEnterPressed', ro.focusBlurButNoEnter);
+  test('[NumberInput-RO-007] focusing a read-only field does not paint the accent border', ro.noFocusAccent);
+  test('[NumberInput-RO-008] Disable wins over Read-only', ro.disableWins);
+  test('[NumberInput-RO-009] the Clear button is hidden while read-only', ro.hidesClearButton);
+
+  // Break this catches: leaving the step arrows on a read-only number field — clicking them changes the value.
+  test('[NumberInput-RO-010] the step arrows are hidden while read-only', async () => {
+    widget.render({ properties: { value: binding('7'), readOnlyState: binding('{{true}}') } });
+    await waitFor(() => expect(document.getElementById(`component-${ID}`)).toBeTruthy());
+
+    expect(document.querySelector('.number-input-arrow')).toBeNull();
+
+    await widget.act('setReadOnly', false);
+    await waitFor(() => expect(document.querySelector('.number-input-arrow')).not.toBeNull());
+  });
 });
