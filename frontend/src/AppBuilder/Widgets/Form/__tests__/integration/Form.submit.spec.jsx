@@ -15,8 +15,9 @@
  *
  * jsdom implements neither rule, and user-event only treats `button:not([type])`
  * / `button[type=submit]` as submit buttons. `pressEnter` below therefore follows
- * the browser's rule, and the nested-form case installs Chromium's stop on the
- * outer `<form>`.
+ * the browser's rule (the same one `InlineLibraryComponent.tsx`'s `submitOnEnter`
+ * re-implements for pack fields), and the nested-form case installs Chromium's
+ * stop on the outer `<form>`.
  */
 import React from 'react';
 import { act, fireEvent, screen } from '@testing-library/react';
@@ -227,6 +228,25 @@ describe('Form submission', () => {
 
       expect(count('submitClicks')).toBe(0);
       expect(count('formSubmits')).toBe(0);
+      expect(nativeSubmits).toEqual([]);
+    });
+
+    test('presses the schema’s submit button in a JSON-schema Form', async () => {
+      // Break this catches: Enter finding only a configured Submit Button. A
+      // JSON-schema Form draws its own submit Button, and no Button is a submit
+      // button any more, so the browser presses nothing.
+      const form = formDefinition('form1');
+      form.component.definition.properties.advanced = binding('{{true}}');
+      form.component.definition.properties.JSONSchema = binding(
+        "{{ {properties: {name: {type: 'textinput', label: 'Name'}}, submitButton: {value: 'Submit'}} }}"
+      );
+      renderApp({ form1: form }, [counter('form1', 'onSubmit', 'formSubmits')]);
+      await drain();
+      const nativeSubmits = recordNativeSubmits(formElement('form1'));
+
+      await pressEnter(screen.getByRole('textbox'));
+
+      expect(count('formSubmits')).toBe(1);
       expect(nativeSubmits).toEqual([]);
     });
   });
