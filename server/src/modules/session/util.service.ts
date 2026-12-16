@@ -12,7 +12,6 @@ import { Organization } from '@entities/organization.entity';
 import { App } from '@entities/app.entity';
 import { OrganizationUser } from '@entities/organization_user.entity';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
-import { OrganizationUser } from '@entities/organization_user.entity';
 import { WORKSPACE_STATUS, USER_STATUS, WORKSPACE_USER_STATUS, USER_TYPE } from '@modules/users/constants/lifecycle';
 import { applyCustomDomainCookieOptions, isHttpsEnabled, isSuperAdmin } from '@helpers/utils.helper';
 import { CookieOptions } from 'express';
