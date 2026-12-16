@@ -1490,7 +1490,6 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
     'baseUrl',
     'gatewayUrl',
     'instance_url',
-    'mcp_endpoint',
     'project_url',
     'instanceUrl',
   ];
@@ -1560,6 +1559,11 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
       await checkHost(sourceOptions?.[key]);
     }
     if (sourceOptions?.proto_files === 'import_proto_file') await checkHost(sourceOptions?.proto_file_url);
+    // ServiceNow: these hold a path under instance_url, which is checked above, or a full URL.
+    for (const key of ['mcp_endpoint', 'flow_trigger_path']) {
+      const value = typeof sourceOptions?.[key] === 'string' ? sourceOptions[key].trim() : '';
+      if (/^https?:\/\//i.test(value)) await checkHost(value);
+    }
 
     // The database-kind skip is EE-only (runtime config present); CE and Cloud check the host for every kind.
     const isUncheckedDatabaseKind =

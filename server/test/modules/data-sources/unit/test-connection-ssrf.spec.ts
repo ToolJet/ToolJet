@@ -219,7 +219,6 @@ describe('DataSourcesUtilService.validateSourceOptionsForSSRF', () => {
       ['openrouter', 'baseUrl'],
       ['portkey', 'gatewayUrl'],
       ['servicenow', 'instance_url'],
-      ['servicenow', 'mcp_endpoint'],
       ['supabase', 'project_url'],
       ['weaviate', 'instanceUrl'],
     ])('checks the %s option %s', async (kind, key) => {
@@ -227,6 +226,20 @@ describe('DataSourcesUtilService.validateSourceOptionsForSSRF', () => {
         '169.254.169.254'
       );
     });
+
+    it.each(['mcp_endpoint', 'flow_trigger_path'])(
+      'checks the servicenow option %s when it is a full URL and allows it as a path',
+      async (key) => {
+        jest.spyOn(dns, 'resolve4').mockResolvedValue(['93.184.215.14']);
+        jest.spyOn(dns, 'resolve6').mockResolvedValue([]);
+        const options = { instance_url: 'https://example.service-now.com' };
+        const check = (value: string) =>
+          validate('servicenow', { ...options, [key]: value }, 'a-marketplace-plugin-id');
+        await expect(check('/sncapps/mcp-server/mcp/custom')).resolves.toBeUndefined();
+        await expect(check('api/x_scope/tooljet_flow/run')).resolves.toBeUndefined();
+        await expect(check(' http://169.254.169.254/latest')).rejects.toThrow('169.254.169.254');
+      }
+    );
 
     it('checks the gRPC proto file URL only when proto files are loaded from a URL', async () => {
       const options = { proto_file_url: 'http://169.254.169.254/service.proto' };
