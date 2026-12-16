@@ -69,8 +69,10 @@ export const HotkeyProvider = ({ children, mode, currentLayout, canvasMaxWidth, 
     }
   };
 
-  const handleEscapeKeyPress = () => {
-    if (isInspectorPopoverOpen()) return;
+  const handleEscapeKeyPress = (event) => {
+    // A Radix layer (component menu, inspector popover) that dismissed itself on this Escape prevents
+    // its default, and in a browser it has already unmounted by now, so the DOM check alone misses it.
+    if (event?.defaultPrevented || isInspectorPopoverOpen()) return;
     clearSelectedComponents();
     const { activeRightSideBarTab, isRightSidebarOpen, setRightSidebarOpen } = useStore.getState();
     if (isRightSidebarOpen && activeRightSideBarTab === RIGHT_SIDE_BAR_TAB.CONFIGURATION) {
@@ -96,7 +98,7 @@ export const HotkeyProvider = ({ children, mode, currentLayout, canvasMaxWidth, 
     setSelectedComponents(containerChildrenMapping?.[focusedParentId || 'canvas']);
   };
 
-  const handleHotKeysCallback = (key) => {
+  const handleHotKeysCallback = (key, event) => {
     if (shouldFreeze) {
       if (!isEditorReadOnly) {
         enableReleasedVersionPopupState();
@@ -125,7 +127,7 @@ export const HotkeyProvider = ({ children, mode, currentLayout, canvasMaxWidth, 
 
     switch (key) {
       case 'Escape':
-        handleEscapeKeyPress(); // clears the selected components
+        handleEscapeKeyPress(event); // clears the selected components
         break;
       case 'Backspace':
         deleteComponents(); // Delete opration -> First asks for a Confirmation
