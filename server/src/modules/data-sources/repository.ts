@@ -428,7 +428,7 @@ export class DataSourcesRepository extends Repository<DataSource> {
       limit: number;
       offset: number;
     }
-  ): Promise<{ total: number; rows: DependentRow[] }> {
+  ): Promise<{ total: number; unhydrated: number; rows: DependentRow[] }> {
     const { allBranches, checkReleased, search } = params;
     const name = 'COALESCE(meta.app_name, a.name)';
     const usesDataSource = `EXISTS (
@@ -466,6 +466,17 @@ export class DataSourcesRepository extends Repository<DataSource> {
       }
       return qb;
     };
+    // Git-sync stubs have no queries to match, so they are counted for the whole branch scope, not this data source.
+    const unhydratedRow = await manager
+      .createQueryBuilder()
+      .select('COUNT(DISTINCT sv.app_id)::int', 'unhydrated')
+      .from('app_versions', 'sv')
+      .innerJoin('apps', 'sa', 'sa.id = sv.app_id')
+      .where('sa.organization_id = :organizationId', { organizationId: params.organizationId })
+      .andWhere('sa.type IN (:...types)', { types: ['front-end', 'module', 'workflow'] })
+      .andWhere('sv.is_stub = true')
+      .andWhere(allBranches ? 'TRUE' : appVersionOnBranch('sv', 'branchId'), { branchId: params.branchId })
+      .getRawOne<{ unhydrated: number }>();
     const count = await base().select('COUNT(*)::int', 'total').getRawOne<{ total: number }>();
     const rows = await base()
       .select([
@@ -489,7 +500,7 @@ export class DataSourcesRepository extends Repository<DataSource> {
       .limit(params.limit)
       .offset(params.offset)
       .getRawMany<DependentRow>();
-    return { total: count?.total ?? 0, rows };
+    return { total: count?.total ?? 0, unhydrated: unhydratedRow?.unhydrated ?? 0, rows };
   }
 
   getQueriesByDatasourceId(datasourceId: string, organizationId: string, branchId?: string | null) {

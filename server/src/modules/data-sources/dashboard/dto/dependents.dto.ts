@@ -65,6 +65,7 @@ export class DependentResourceDto {
 @Exclude()
 export class DependentSummaryDto {
   @Expose() total: number;
+  @Expose() unhydrated: number;
 }
 
 @Exclude()

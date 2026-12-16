@@ -165,7 +165,7 @@ export class DataSourcesDashboardService {
       })
     );
     const allBranches = !query.branch_id && query.scope === 'all';
-    const { total, rows } = await DataSourcesRepository.findDependents(this.dataSource.manager, {
+    const { total, unhydrated, rows } = await DataSourcesRepository.findDependents(this.dataSource.manager, {
       dataSourceId,
       organizationId,
       branchId,
@@ -180,7 +180,7 @@ export class DataSourcesDashboardService {
     });
     return plainToInstance(ListDependentsResponseDto, {
       resource: { id: dataSourceRow.id, name: dataSourceRow.name },
-      summary: { total },
+      summary: { total, unhydrated },
       items: rows.map((r) => ({
         id: r.id,
         slug: r.slug,
