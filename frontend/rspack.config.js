@@ -269,9 +269,16 @@ const optimization = isProductionMode
             reuseExistingChunk: true,
             enforce: true,
           },
-          // Spreadsheet import/export — used by bulk-upload/export features only.
+          // CSV utilities load at startup. Keep the spreadsheet parser in the lazy FilePicker graph.
+          xlsx: {
+            test: /[\\/]node_modules[\\/]xlsx[\\/]/,
+            name: 'vendor-xlsx',
+            priority: 40,
+            reuseExistingChunk: true,
+            enforce: true,
+          },
           excel: {
-            test: /[\\/]node_modules[\\/](xlsx|read-excel-file|papaparse|zipcelx)[\\/]/,
+            test: /[\\/]node_modules[\\/](read-excel-file|papaparse|zipcelx)[\\/]/,
             name: 'vendor-excel',
             priority: 40,
             reuseExistingChunk: true,
