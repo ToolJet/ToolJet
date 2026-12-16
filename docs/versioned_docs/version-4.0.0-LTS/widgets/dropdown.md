@@ -169,6 +169,7 @@ The following actions of the component can be controlled using the component-spe
 | setVisibility( )                              | Sets the visibility of the component.             | `components.dropdown1.setVisibility(false)`         |
 | setLoading( )                                 | Sets the loading state of the component.          | `components.dropdown1.setLoading(true)`             |
 | setDisable( )                                 | Disables the component.                           | `components.dropdown1.setDisable(true)`             |
+| setReadOnly() | Makes the component read-only. | `components.dropdown1.setReadOnly(true)` |
 | selectOption( )                               | Selects an option.                                | `components.dropdown1.selectOption(2)`              |
 
 **Note:** The data type passed to CSAs like `selectOption()` depends on how you configure the component. When adding options manually using the **Add new option** button, values must be strings (for example, `components.dropdown1.selectOption('2')`). When using dynamic options, supply values with the correct data types as they appear in your code logic.
@@ -212,6 +213,7 @@ components.dropdown1.selectOption(2);
 | isVisible | Indicates if the component is visible. | `{{components.dropdown1.isVisible}}` |
 | isLoading | Indicates if the component is loading.  | `{{components.dropdown1.isLoading}}` |
 | isDisabled | Indicates if the component is disabled. | `{{components.dropdown1.isDisabled}}` |
+| isReadOnly | Indicates if the component is read-only. | `{{components.dropdown1.isReadOnly}}` |
 | isMandatory | Indicates if the field is required. | `{{components.dropdown1.isMandatory}}` |
 
 ## Validation
@@ -232,6 +234,7 @@ components.dropdown1.selectOption(2);
 | Visibility | Controls component visibility. Toggle or set dynamically. | Enable/disable the toggle button or dynamically configure the value by clicking on **fx** and entering a logical expression. |
 | Collapse when hidden | Collapses the component's space when it is hidden, so surrounding components fill the space. Takes effect when the app runs (preview or released app), not on the editor canvas. | Enable/disable the toggle button or dynamically configure the value by clicking on **fx** and entering a logical expression. |
 | Disable | Enables or disables the component. Toggle or set dynamically. | Enable/disable the toggle button or dynamically configure the value by clicking on **fx** and entering a logical expression. |
+| Read-only | Makes the component read-only. Users can't open the menu or change the selection. The component keeps its normal look, and validation is skipped while it's read-only. | Enable/disable the toggle button or dynamically configure the value by clicking on **fx** and entering a logical expression. |
 | Tooltip | Provides additional information on hover. Supports **Plain text**, **Markdown**, and **HTML** formats. | String (e.g., `Enter your name here.` ). |
 
 ## Devices
