@@ -23,6 +23,7 @@ export const aiService = {
   createConversation,
   getConversation,
   getConversationStatus,
+  setBuildWithTests,
   cancelGeneration,
   autoSort,
   getTokenUsage,
@@ -355,6 +356,18 @@ async function createConversation(payload) {
 async function getConversation(conversationId) {
   const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
   return fetch(`${config.apiUrl}/ai/conversation/${conversationId}`, requestOptions).then(handleResponse);
+}
+
+async function setBuildWithTests(conversationId, enabled) {
+  const requestOptions = {
+    method: 'PATCH',
+    headers: { ...authHeader(), 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ enabled }),
+  };
+  return fetch(`${config.apiUrl}/ai/conversation/${conversationId}/build-with-tests`, requestOptions).then(
+    handleResponse
+  );
 }
 
 async function getConversationStatus(conversationId) {

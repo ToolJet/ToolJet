@@ -129,14 +129,20 @@ export const getRuntimeTabClickAction = (tab, activeTab, isExpanded) => {
   return tab === activeTab ? 'close' : 'switch';
 };
 
-// The bottom drawer's two tabs. Every entry point (tab, canvas handle, component menu, toggle, close)
+// The bottom drawer's tabs. Every entry point (tab, canvas handle, component menu, toggle, close)
 // calls them by `label`, and each search box's placeholder is also its accessible name.
 export const RUNTIME_PANEL_ITEMS = [
   { id: 'inspect', label: 'Inspector', search: 'Search inspector' },
   { id: 'debugger', label: 'Debugger', search: 'Search logs' },
 ];
 
-const runtimeItem = (id) => RUNTIME_PANEL_ITEMS.find((item) => item.id === id) ?? RUNTIME_PANEL_ITEMS[0];
+// A Code mode app's tests, as a third tab after the Debugger.
+export const RUNTIME_TESTS_ITEM = { id: 'tests', label: 'Tests', search: 'Search tests' };
+
+export const getRuntimePanelItems = (isCodeApp) =>
+  isCodeApp ? [...RUNTIME_PANEL_ITEMS, RUNTIME_TESTS_ITEM] : RUNTIME_PANEL_ITEMS;
+
+const runtimeItem = (id) => getRuntimePanelItems(true).find((item) => item.id === id) ?? RUNTIME_PANEL_ITEMS[0];
 
 export const getRuntimeSearchName = (id) => runtimeItem(id).search;
 

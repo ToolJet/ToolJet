@@ -20,7 +20,7 @@ const DebuggerTab = ({ label, isActive, onClick }) => {
   );
 };
 
-export const SidebarDebuggerHeader = ({ darkMode, onClear, onClose, activeTab, onTabChange }) => {
+export const SidebarDebuggerHeader = ({ darkMode, onClear, onClose, activeTab, onTabChange, showTests = false }) => {
   return (
     <div className={cx('debugger-header', { 'dark-theme': darkMode })}>
       <div className="debugger-header-top">
@@ -40,6 +40,9 @@ export const SidebarDebuggerHeader = ({ darkMode, onClear, onClose, activeTab, o
       <div className="debugger-tabs-container" role="tablist">
         <DebuggerTab label="All logs" isActive={activeTab === 'allLog'} onClick={() => onTabChange('allLog')} />
         <DebuggerTab label="Errors" isActive={activeTab === 'errors'} onClick={() => onTabChange('errors')} />
+        {showTests && (
+          <DebuggerTab label="Tests" isActive={activeTab === 'tests'} onClick={() => onTabChange('tests')} />
+        )}
       </div>
     </div>
   );
