@@ -10,6 +10,7 @@ import TooltipComp from '@/components/ui/Rocket/Tooltip';
 import type { IWorkspaceBranchesStore } from '@/_stores/types/workspaceBranchesStore';
 
 import { appTypeToDisplayNameMapping, type TAppType } from '../helper';
+import { useIsModulesLocked } from '../hooks/useIsModulesLocked';
 import type { AppItem } from '../dummyData/types';
 
 interface IUnsyncedAppButtonProps {
@@ -29,6 +30,7 @@ export default function UnsyncedAppButton({ appType, itemDetails }: IUnsyncedApp
   const [openPushAppModal, setOpenPushAppModal] = useState(false);
   const [pushValidationError, setPushValidationError] = useState<TPushValidationError>(null);
 
+  const isModulesLocked = useIsModulesLocked(appType);
   const currentBranch = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => state.currentBranch);
   const isGitSyncConfigured = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => state.isGitSyncConfigured);
 
@@ -38,6 +40,9 @@ export default function UnsyncedAppButton({ appType, itemDetails }: IUnsyncedApp
   if (!isAppUnsynced) return null;
 
   const handlePushAppToGit = async () => {
+    // The button is disabled, but the DOM can be edited, so the handler refuses too.
+    if (isModulesLocked) return;
+
     if (!git?.push_version_id) return;
 
     try {
@@ -64,11 +69,12 @@ export default function UnsyncedAppButton({ appType, itemDetails }: IUnsyncedApp
       <TooltipComp arrow content="Click to push app to git">
         <button
           type="button"
-          className="tw-flex tw-items-center tw-justify-center tw-size-5 tw-p-0 tw-border-0 tw-bg-transparent tw-cursor-pointer hover:tw-bg-button-danger-secondary-hover"
+          className="tw-flex tw-items-center tw-justify-center tw-size-5 tw-p-0 tw-border-0 tw-bg-transparent tw-cursor-pointer hover:tw-bg-button-danger-secondary-hover disabled:tw-cursor-not-allowed disabled:hover:tw-bg-transparent"
           aria-label={`Click to push app to git`}
+          disabled={isModulesLocked}
           onClick={handlePushAppToGit}
         >
-          <RefreshCcw size={12} color="var(--icon-danger)" />
+          <RefreshCcw size={12} className={isModulesLocked ? 'tw-text-icon-disabled' : 'tw-text-icon-danger'} />
         </button>
       </TooltipComp>
 

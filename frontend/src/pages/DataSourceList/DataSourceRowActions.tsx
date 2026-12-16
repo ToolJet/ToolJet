@@ -10,9 +10,11 @@ import {
 } from '@/_services/globalDatasource.mutations';
 import { useDataSourcesDashboardStore } from '@/_stores/dataSourcesDashboardStore';
 import { useLicenseStore } from '@/_stores/licenseStore';
+import { isDataSourceBranchLocked } from '@/_helpers/dataSourceBranchLock';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { appendBranchName } from '@/_helpers/active-branch';
 import { isGitSyncLicenseInvalid } from '@/_helpers/gitSyncLicense';
+import { cn } from '@/lib/utils';
 import { getWorkspaceId } from '@/_helpers/utils';
 import { DATA_SOURCE_TYPE } from '@/_helpers/constants';
 import DropdownMenu from '@/components/ui/Rocket/DropdownMenu';
@@ -108,7 +110,11 @@ export default function DataSourceRowActions({ item }: DataSourceRowActionsProps
 
   const canRenameFolder = item.kind === 'folder' && item.actions.rename;
 
-  const canEditDataSource = item.kind === 'data_source' && item.actions.edit;
+  // A synced data source is read-only on a locked default branch, so it opens as View there.
+  const isLockedOnDefaultBranch = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) =>
+    isDataSourceBranchLocked(state, { isUnsynced: !isSynced })
+  );
+  const canEditDataSource = item.kind === 'data_source' && item.actions.edit && !isLockedOnDefaultBranch;
 
   const canPinItem = item.actions.pin;
   const canDeleteItem = item.actions.delete;
@@ -161,40 +167,55 @@ export default function DataSourceRowActions({ item }: DataSourceRowActionsProps
     Boolean(menuItem);
   const menuItems = allMenuItems.filter(isVisibleMenuItem);
 
+  // An expired git-sync license makes data sources read-only; folders aren't git-synced, so they keep their menu.
+  const isMenuLocked = !isFolder && isGitLicenseLocked;
+
+  const menuTrigger = (
+    <Button
+      iconOnly
+      size="medium"
+      variant="outline"
+      aria-label={`More actions for ${item.name}`}
+      disabled={isMenuLocked}
+      className={`tw-hidden ${REVEAL_ON_ROW_HOVER_CLASS}`}
+    >
+      <EllipsisVertical size={14} className={cn('tw-text-icon-strong', { 'tw-text-icon-disabled': isMenuLocked })} />
+    </Button>
+  );
+
   return (
     <div className="tw-ml-auto tw-flex tw-shrink-0 tw-items-center tw-gap-2 tw-pl-2">
       {!isFolder && (
         <Button
           variant="secondary"
           size="medium"
-          aria-label={`Edit ${item.name}`}
+          aria-label={`${canEditDataSource ? 'Edit' : 'View'} ${item.name}`}
           className={`tw-hidden ${REVEAL_ON_ROW_HOVER_CLASS}`}
           disabled={isGitLicenseLocked}
           onClick={openDataSource}
-          {...(canEditDataSource && { isLucid: true, leadingIcon: 'square-pen' })}
         >
+          {canEditDataSource && (
+            <SquarePen
+              size={14}
+              className={cn('tw-text-icon-accent', { 'tw-text-icon-disabled': isGitLicenseLocked })}
+            />
+          )}
           {canEditDataSource ? 'Edit' : 'View'}
         </Button>
       )}
 
-      {menuItems.length > 0 && (
-        <DropdownMenu
-          align="end"
-          classes={ROW_MENU_CLASSES}
-          sections={[{ id: 'actions', items: menuItems }]}
-          trigger={
-            <Button
-              iconOnly
-              size="medium"
-              variant="outline"
-              aria-label={`More actions for ${item.name}`}
-              className={`tw-hidden ${REVEAL_ON_ROW_HOVER_CLASS}`}
-            >
-              <EllipsisVertical size={14} className="tw-text-icon-strong" />
-            </Button>
-          }
-        />
-      )}
+      {menuItems.length > 0 &&
+        // Not mounting the menu keeps it closed even if `disabled` is removed from the DOM.
+        (isMenuLocked ? (
+          menuTrigger
+        ) : (
+          <DropdownMenu
+            align="end"
+            classes={ROW_MENU_CLASSES}
+            sections={[{ id: 'actions', items: menuItems }]}
+            trigger={menuTrigger}
+          />
+        ))}
     </div>
   );
 }

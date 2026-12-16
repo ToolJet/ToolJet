@@ -33,7 +33,7 @@ export default function AppCard({ appDetails, appType, showFolderTag = false }: 
       startAction={<LaunchButton appDetails={appDetails} />}
       endAction={
         <>
-          <EditButton appDetails={appDetails} />
+          <EditButton appDetails={appDetails} appType={appType} />
           <ViewButton appDetails={appDetails} appType={appType} />
         </>
       }

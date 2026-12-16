@@ -18,6 +18,7 @@ import { useTemplateLibraryDeepLink } from '@/pages/AppsDashboard/hooks/useTempl
 import { TJLoader } from '@/_ui/TJLoader/TJLoader';
 import { Separator } from '@/components/ui/Rocket/Separator/Separator';
 import PageHeader from '@/pages/components/PageHeader';
+import PlanTag from '@ee/pages/shared/components/PlanTag';
 import WorkspaceLockedBanner from '@/_ui/WorkspaceLockedBanner';
 
 import { DashboardEmptyState } from './components/EmptyStates';
@@ -101,19 +102,21 @@ export default function AppsDashboard({ appType }: IAppsDashboardProps) {
           title={content.title}
           description={endUserCopy?.description ?? content.description}
           actions={
-            hasCreatePermission ? (
-              <>
-                {hasItems && (
-                  <>
-                    <AddNewAppButton appType={appType} />
-                    <BuildWithAIButton appType={appType} />
-                  </>
-                )}
+            <PlanTag feature={appType} plan="team">
+              {hasCreatePermission ? (
+                <>
+                  {hasItems && (
+                    <>
+                      <AddNewAppButton appType={appType} />
+                      <BuildWithAIButton appType={appType} />
+                    </>
+                  )}
 
-                <AddFolderButton appType={appType} />
-                <MoreActionsMenu appType={appType} />
-              </>
-            ) : null
+                  <AddFolderButton appType={appType} />
+                  <MoreActionsMenu appType={appType} />
+                </>
+              ) : null}
+            </PlanTag>
           }
         />
 

@@ -8,6 +8,7 @@ import { getIdFromRowId, getItemNoun, MAX_BULK_PIN_COUNT } from '@/pages/AppsDas
 import { Button } from '@/components/ui/Button/Button';
 import { Separator } from '@/components/ui/Rocket/Separator/Separator';
 import DropdownMenu from '@/components/ui/Rocket/DropdownMenu';
+import { useIsModulesLocked } from '@/pages/AppsDashboard/hooks/useIsModulesLocked';
 import { useIsWorkspaceBranchLocked } from '@/pages/AppsDashboard/hooks/useIsWorkspaceBranchLocked';
 import BulkDeleteDialog from './BulkDeleteDialog';
 import BulkFolderActionDialog from './BulkFolderActionDialog';
@@ -45,7 +46,11 @@ export default function SelectionBar({ kind, selectedRowIds, pageState, onClear,
   const clearSelection = useAppsStore((state) => state.clearSelection);
   const { mutate: pinResources, isPending: isPinning } = usePinResources();
   // TODO: pending product confirmation on how bulk delete, move and remove behave on a locked branch; disabled for now.
-  const { isBranchLocked } = useIsWorkspaceBranchLocked();
+  const { isBranchLocked, isGitSyncLicenseLocked } = useIsWorkspaceBranchLocked();
+  // Bulk folder and delete actions are off on a locked branch and under an expired git-sync license.
+  const isBulkActionLocked = isBranchLocked || isGitSyncLicenseLocked;
+  // Modules are read-only without the plan, so folder and delete actions are hidden.
+  const isModulesLocked = useIsModulesLocked(appType);
 
   const selectedRowCount = selectedRowIds.length;
   const noun = getItemNoun(kind, appType);
@@ -60,6 +65,19 @@ export default function SelectionBar({ kind, selectedRowIds, pageState, onClear,
       { resourceType: kind, resourceIds: selectedRowIds.map(getIdFromRowId), appType },
       { onSuccess: clearSelection }
     );
+
+  const handleOpenDeleteDialog = () => {
+    // The button is disabled, but the DOM can be edited, so the handler refuses too.
+    if (isBulkActionLocked) return;
+    setIsDeleteDialogOpen(true);
+  };
+
+  const folderTrigger = (
+    <Button variant="outline" size="small" disabled={isBulkActionLocked}>
+      <FolderInput size={12} className={cn('tw-text-icon-strong', { 'tw-text-icon-disabled': isBulkActionLocked })} />
+      Folder
+    </Button>
+  );
 
   return (
     <div
@@ -85,34 +103,32 @@ export default function SelectionBar({ kind, selectedRowIds, pageState, onClear,
       )}
 
       {/* Only apps can be moved in or out of folders. */}
-      {kind === 'app' && pageState !== 'all' && (
-        <DropdownMenu
-          side="top"
-          classes={FOLDER_MENU_CLASSES}
-          sections={[
-            {
-              id: 'folder-actions',
-              items: getFolderMenuItems({ onSelect: setFolderAction, disabled: isBranchLocked }),
-            },
-          ]}
-          trigger={
-            <Button variant="outline" size="small">
-              <FolderInput size={12} className="tw-text-icon-strong" />
-              Folder
-            </Button>
-          }
-        />
-      )}
+      {kind === 'app' &&
+        pageState !== 'all' &&
+        !isModulesLocked &&
+        // Not mounting the menu keeps it closed even if `disabled` is removed from the DOM.
+        (isBulkActionLocked ? (
+          folderTrigger
+        ) : (
+          <DropdownMenu
+            side="top"
+            classes={FOLDER_MENU_CLASSES}
+            sections={[
+              {
+                id: 'folder-actions',
+                items: getFolderMenuItems({ onSelect: setFolderAction, disabled: false }),
+              },
+            ]}
+            trigger={folderTrigger}
+          />
+        ))}
 
-      <Button
-        variant="dangerSecondary"
-        size="small"
-        disabled={isBranchLocked}
-        onClick={() => setIsDeleteDialogOpen(true)}
-      >
-        <Trash size={12} className="tw-text-icon-danger" />
-        Delete
-      </Button>
+      {!isModulesLocked && (
+        <Button variant="dangerSecondary" size="small" disabled={isBulkActionLocked} onClick={handleOpenDeleteDialog}>
+          <Trash size={12} className={cn('tw-text-icon-danger', { 'tw-text-icon-disabled': isBulkActionLocked })} />
+          Delete
+        </Button>
+      )}
 
       {folderAction && (
         <BulkFolderActionDialog

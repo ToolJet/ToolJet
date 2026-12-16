@@ -14,6 +14,7 @@ import { useLicenseStore } from '@/_stores/licenseStore';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 
 import { canReadApp } from '../helper';
+import { useIsModulesLocked } from '../hooks/useIsModulesLocked';
 
 import type { TAppType } from '../helper';
 import type { AppItem } from '../dummyData/types';
@@ -35,6 +36,7 @@ interface ViewButtonProps {
 export default function ViewButton({ appDetails, appType, className }: ViewButtonProps) {
   const featureAccess = useLicenseStore((state: ILicenseStore) => state.featureAccess);
   const currentBranch = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => state.currentBranch);
+  const isModulesLocked = useIsModulesLocked(appType);
 
   // Editors get the Edit button instead; workflows have no preview.
   if (appType === 'workflow' || appDetails.actions?.edit || !canReadApp(appDetails, appType)) return null;
@@ -45,11 +47,20 @@ export default function ViewButton({ appDetails, appType, className }: ViewButto
   // View button for module
   if (appType === 'module') {
     // A hard navigation drops the in-memory active-branch cache, so the branch travels in the URL.
-    const handleViewModule = () =>
-      (window.location.href = appendBranchName(getPrivateRoute('editor', { slug: slugOrId }), currentBranch?.name));
+    const handleViewModule = () => {
+      // The button is disabled, but the DOM can be edited, so the handler refuses too.
+      if (isModulesLocked) return;
+      window.location.href = appendBranchName(getPrivateRoute('editor', { slug: slugOrId }), currentBranch?.name);
+    };
 
     return (
-      <Button variant="secondary" size="medium" className={className} onClick={handleViewModule}>
+      <Button
+        variant="secondary"
+        size="medium"
+        className={className}
+        disabled={isModulesLocked}
+        onClick={handleViewModule}
+      >
         View
       </Button>
     );

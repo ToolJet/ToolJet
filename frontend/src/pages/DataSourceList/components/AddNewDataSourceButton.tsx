@@ -1,10 +1,12 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Plus } from 'lucide-react';
 
 import { appendBranchName } from '@/_helpers/active-branch';
 import { canCreateDataSource } from '@/_helpers/global-datasources';
 import { getWorkspaceId } from '@/_helpers/utils';
 import { useDataSourcesDashboardStore } from '@/_stores/dataSourcesDashboardStore';
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/Button/Button';
 import { useIsWorkspaceBranchLocked } from '@/pages/AppsDashboard/hooks/useIsWorkspaceBranchLocked';
 
@@ -29,19 +31,24 @@ export default function AddNewDataSourceButton() {
     navigate(appendBranchName(`/${getWorkspaceId()}/data-sources/${id}`));
   };
 
+  const handleAddClick = () => {
+    // The button is disabled, but the DOM can be edited, so the handler refuses too.
+    if (isGitSyncLicenseLocked) return;
+    requestDataSourceAction({ type: 'create' });
+  };
+
   // Without create access the button is hidden rather than disabled.
   if (!hasCreateAccess) return null;
 
   return (
     <>
       <Button
-        isLucid
         variant="secondary"
-        leadingIcon="plus"
         data-cy="add-new-blank-app"
         disabled={isGitSyncLicenseLocked}
-        onClick={() => requestDataSourceAction({ type: 'create' })}
+        onClick={handleAddClick}
       >
+        <Plus size={14} className={cn('tw-text-icon-accent', { 'tw-text-icon-disabled': isGitSyncLicenseLocked })} />
         Add new data source
       </Button>
 
