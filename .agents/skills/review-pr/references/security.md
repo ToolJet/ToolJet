@@ -14,8 +14,15 @@ write the code; reviewers prove it on the diff. `AGENTS.md` files link here.
    Sections 7 and 11 cite the lines checked instead.
 
 Not proof: a check in the browser, a comment or PR description, a helper's name, a check that
-exists but that this path does not call, a test that mocks the check. When a path cannot be proved
+exists but that this path does not call, a test that mocks the check or the library it depends on. When a path cannot be proved
 safe, report a Question with the missing step. Do not mark it clean.
+
+For every check the diff adds or changes, in any section:
+
+- **Same value.** Open the code that uses the value, including the library's own parsing. The check
+  must read the same field, parsed the same way, as the code that acts on it.
+- **Skips.** List each condition that skips the check. A condition the caller can set is a bypass.
+- **Too strict.** Name the valid setups it now refuses, per edition. Breaking one is a finding too.
 
 | The diff touches | Section |
 | --- | --- |
