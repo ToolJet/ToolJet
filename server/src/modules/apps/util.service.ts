@@ -1289,7 +1289,7 @@ export class AppsUtilService implements IAppsUtilService {
   }
 
   // Dashboard v2 reuses the v1 root-list visibility rule (incl. EE override) as an id list.
-  // ponytail: materialises ids; switch to a subquery if orgs reach ~10k apps per type.
+  // Membership is unordered. Module version joins can repeat IDs, so retain the deduplication of getMany().
   async findVisibleAppIds(
     user: User,
     type: APP_TYPES,
@@ -1304,8 +1304,11 @@ export class AppsUtilService implements IAppsUtilService {
       undefined,
       ['id'],
       type
-    ).getMany();
-    return apps.map((app) => app.id);
+    )
+      .select('apps.id', 'id')
+      .orderBy()
+      .getRawMany<{ id: string }>();
+    return [...new Set(apps.map((app) => app.id))];
   }
 
   mergeDefaultComponentData(pages) {

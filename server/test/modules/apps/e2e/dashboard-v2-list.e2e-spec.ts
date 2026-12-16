@@ -68,6 +68,13 @@ describe('DashboardAppsController', () => {
           expect(res.body.items).toHaveLength(pageSize);
           expect(res.body.total).toBe(10);
           const sql = executions.mock.calls.map(([query]) => query);
+          // Ownership and visibility only need IDs. Sorting or hydrating these workspace-wide reads is expensive.
+          const idReads = sql.filter((query) => /^SELECT .* FROM "apps" /i.test(query));
+          expect(idReads).toHaveLength(2);
+          for (const query of idReads) {
+            expect(query).toMatch(/^SELECT "[^"]+"\."id" AS "id" FROM/i);
+            expect(query).not.toMatch(/ORDER BY/i);
+          }
           // Both listing and counting need the version and membership tables. They must share a single statement.
           expect(sql.filter((query) => /\bapp_versions\b/i.test(query) && /\bfolder_apps\b/i.test(query))).toHaveLength(
             1
