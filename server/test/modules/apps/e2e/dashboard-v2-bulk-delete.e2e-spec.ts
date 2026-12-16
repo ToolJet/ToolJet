@@ -108,6 +108,8 @@ describe('DashboardAppsController', () => {
         name: 'Shared module',
         type: APP_TYPES.MODULE,
       });
+      // a module viewer stores the module's correlation id
+      Object.assign(module, await findEntityOrFail(App, { id: module.id }));
       const { app: consumer } = await seedDashboardApp(nestApp, { user: admin.user, name: 'Consumer' });
       const consumerVersion = await findEntityOrFail(AppVersion, { appId: consumer.id } as any);
       const page = await findEntityOrFail(Page, { appVersionId: consumerVersion.id } as any);
@@ -115,7 +117,7 @@ describe('DashboardAppsController', () => {
         name: 'module1',
         type: 'ModuleViewer',
         pageId: page.id,
-        properties: { moduleAppId: { value: module.id }, moduleVersionId: { value: '' } },
+        properties: { moduleAppId: { value: module.co_relation_id }, moduleVersionId: { value: '' } },
         general: {},
         styles: {},
         generalStyles: {},

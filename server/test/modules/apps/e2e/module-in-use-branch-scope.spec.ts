@@ -38,6 +38,7 @@ describe('Module delete-in-use guard — branch scoping and current name', () =>
   let nestApp: INestApplication;
   let service: AppsUtilService;
 
+  let owner: any;
   let defaultBranchId: string; // "master"
   let featureBranchId: string; // "edge"
 
@@ -100,6 +101,7 @@ describe('Module delete-in-use guard — branch scoping and current name', () =>
       email: 'branchscope@tooljet.com',
       organizationName: 'Branch scope WS',
     });
+    owner = user;
 
     const branchRepo = getDefaultDataSource().getRepository(WorkspaceBranch);
     // createApplicationVersion seeds the org's default branch; grab it, then add a feature branch.
@@ -143,6 +145,29 @@ describe('Module delete-in-use guard — branch scoping and current name', () =>
     await expect(
       service.checkModuleInUseByApps(moduleUsedOnDefaultBranch, getDefaultDataSource().manager, defaultBranchId)
     ).rejects.toThrow('master-consumer-old');
+  });
+
+  it('does NOT block a default-branch delete when the feature-branch consumer has its own module version there', async () => {
+    const module = await seedModuleAndConsumer(owner, featureBranchId, 'own-row-consumer', false);
+    const own = await createApplicationVersion(nestApp, module as App & { organizationId: string });
+    await updateEntity(AppVersion, own.id, { branchId: featureBranchId });
+
+    await expect(
+      service.checkModuleInUseByApps(module, getDefaultDataSource().manager, defaultBranchId)
+    ).resolves.toBeUndefined();
+  });
+
+  it('blocks a default-branch delete when a feature-branch consumer falls back to the default-branch module', async () => {
+    // The module has no version on the feature branch, so its consumer there renders the default-branch module.
+    await expect(
+      service.checkModuleInUseByApps(moduleUsedOnFeatureBranch, getDefaultDataSource().manager, defaultBranchId)
+    ).rejects.toThrow('edge-consumer-current');
+  });
+
+  it('blocks a delete of every branch (no branch) on a consumer of any branch', async () => {
+    await expect(
+      service.checkModuleInUseByApps(moduleUsedOnFeatureBranch, getDefaultDataSource().manager)
+    ).rejects.toThrow('edge-consumer-current');
   });
 });
 
