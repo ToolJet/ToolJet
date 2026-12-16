@@ -25,7 +25,7 @@ describe('tooljet app init: the theme', () => {
     expect(tokens.length).to.be.greaterThan(30);
     const fixed = ['--chart-5', '--destructive-foreground', '--success-foreground', '--warning-foreground'];
     for (const [name, value] of tokens) {
-      if (name === '--primary-foreground' || fixed.includes(name)) continue;
+      if (fixed.includes(name)) continue;
       expect(value, name).to.match(/^var\(--tj-[\w-]+, .+\)$/);
     }
     expect(theme).not.to.match(/\d+(\.\d+)? \d+(\.\d+)?% \d+(\.\d+)?%/);
@@ -43,14 +43,14 @@ describe('tooljet app init: the theme', () => {
     expect(theme).not.to.contain('220.9 39.3%');
   });
 
-  it('uses the v2 on-solid foreground in both modes and themed cards in a new app', () => {
+  it('uses automatic brand contrast in both modes and theme classes on both starter cards', () => {
     const read = scaffold();
     const foregrounds = [...read('styles/theme.css').matchAll(/^\s*--primary-foreground: ([^;]+);/gm)];
-    expect(foregrounds.map(match => match[1])).to.deep.equal([
-      'var(--cc-onSolid-text, var(--tj-on-brand, #ffffff))',
-      'var(--cc-onSolid-text, var(--tj-on-brand, #ffffff))',
+    expect(foregrounds.map((match) => match[1])).to.deep.equal([
+      'var(--tj-on-brand, #ffffff)',
+      'var(--tj-on-brand, #ffffff)',
     ]);
-    expect(read('src/App/index.tsx')).to.contain('tj-rounded-large tj-shadow-100');
+    expect(read('src/App/index.tsx').match(/tj-rounded-large tj-shadow-b100/g)).to.have.length(2);
   });
 
   it('stops animations and transitions under prefers-reduced-motion, in the CSS the app is built from', () => {
