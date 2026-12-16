@@ -7,6 +7,7 @@ import {
   ClassSerializerInterceptor,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   Inject,
   Optional,
@@ -42,6 +43,14 @@ import { AiCookies } from '@modules/auth/decorators/ai-cookie.decorator';
 import { Response } from 'express';
 import { isHttpsEnabled, getCookieDomain } from '@helpers/utils.helper';
 import { CodeModeSourceService } from '@modules/code-mode-source/service';
+
+// Setting current_version_id releases a version, so the generic update routes need the release permission
+// the dedicated release route needs - update alone must not be enough.
+const assertMayRelease = (ability: AppAbility | undefined, appUpdateDto: AppUpdateDto) => {
+  if (appUpdateDto.current_version_id !== undefined && !ability?.can(FEATURE_KEY.RELEASE, AppEntity)) {
+    throw new ForbiddenException('You do not have permission to release this app');
+  }
+};
 
 @InitModule(MODULES.APP)
 @Controller('apps')
@@ -134,7 +143,13 @@ export class AppsController implements IAppsController {
   @InitFeature(FEATURE_KEY.UPDATE)
   @UseGuards(JwtAuthGuard, ValidAppGuard, FeatureAbilityGuard)
   @Put(':id')
-  update(@User() user: UserEntity, @App() app: AppEntity, @Body('app') appUpdateDto: AppUpdateDto) {
+  update(
+    @User() user: UserEntity,
+    @App() app: AppEntity,
+    @Body('app') appUpdateDto: AppUpdateDto,
+    @Ability() ability?: AppAbility
+  ) {
+    assertMayRelease(ability, appUpdateDto);
     if (!appUpdateDto.branch_id && user.branchId) appUpdateDto.branch_id = user.branchId;
     return this.appsService.update(app, appUpdateDto, user);
   }
@@ -142,7 +157,13 @@ export class AppsController implements IAppsController {
   @InitFeature(FEATURE_KEY.APP_PUBLIC_UPDATE)
   @UseGuards(JwtAuthGuard, ValidAppGuard, FeatureAbilityGuard)
   @Put(':id/public')
-  updatePublic(@User() user: UserEntity, @App() app: AppEntity, @Body('app') appUpdateDto: AppUpdateDto) {
+  updatePublic(
+    @User() user: UserEntity,
+    @App() app: AppEntity,
+    @Body('app') appUpdateDto: AppUpdateDto,
+    @Ability() ability?: AppAbility
+  ) {
+    assertMayRelease(ability, appUpdateDto);
     if (!appUpdateDto.branch_id && user.branchId) appUpdateDto.branch_id = user.branchId;
     return this.appsService.update(app, appUpdateDto, user);
   }

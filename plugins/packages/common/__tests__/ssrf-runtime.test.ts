@@ -8,6 +8,8 @@ import {
   createSSRFSafeLookup,
   isAllowlisted,
   getSSRFProtectionOptions,
+  getSSRFProtectionOptionsForGot12,
+  getSSRFConfigAllowingSelfHostedLoopback,
   queryErrorMessage,
   isPrivateIP,
   isDangerousPrivateIP,
@@ -388,6 +390,64 @@ describe('redirect hook resolves the target before validating', () => {
         'Redirect to http://169.254.169.254/ was blocked. Requests to 169.254.169.254 are blocked because it is a private network address.'
       ),
     });
+  });
+});
+
+describe('getSSRFProtectionOptionsForGot12', () => {
+  // got 12+ throws "Unexpected option: lookup"; its DNS hook is dnsLookup.
+  it('passes the safe DNS lookup as dnsLookup and keeps the redirect hook and caller options', () => {
+    process.env.SSRF_PROTECTION_ENABLED = 'true';
+    const options = getSSRFProtectionOptionsForGot12({ responseType: 'text' });
+    expect(options).not.toHaveProperty('lookup');
+    expect(options).toMatchObject({
+      responseType: 'text',
+      dnsLookup: expect.any(Function),
+      hooks: { beforeRedirect: [expect.any(Function)] },
+    });
+  });
+
+  it('returns the caller options unchanged when protection is off', () => {
+    process.env.SSRF_PROTECTION_ENABLED = 'false';
+    expect(getSSRFProtectionOptionsForGot12({ responseType: 'text' })).toEqual({ responseType: 'text' });
+  });
+});
+
+describe('getSSRFConfigAllowingSelfHostedLoopback (connectors that often run next to ToolJet)', () => {
+  it.each(['ce', 'ee', undefined])(
+    'on %s keeps loopback reachable, still blocks metadata, and leaves the default config alone',
+    async (edition) => {
+      if (edition !== undefined) process.env.TOOLJET_EDITION = edition;
+      process.env.SSRF_PROTECTION_ENABLED = 'true'; // EE is opt-in
+      const config = getSSRFConfigAllowingSelfHostedLoopback();
+
+      await expect(validateUrlForSSRF('http://127.0.0.1:9090/', config)).resolves.toBeUndefined();
+      await expect(validateUrlForSSRF('http://[::1]:9090/', config)).resolves.toBeUndefined();
+      await expect(validateUrlForSSRF('http://169.254.169.254/', config)).rejects.toThrow();
+      await expect(validateUrlForSSRF('http://127.0.0.1:9090/')).rejects.toThrow();
+    }
+  );
+
+  it('under the EE runtime config adds loopback to the admin allowlist without replacing it', async () => {
+    (globalThis as any)[KEY] = { enabled: true, allowedHostnames: new Set(), allowedRanges: ranges('10.0.4.0/24') };
+    const config = getSSRFConfigAllowingSelfHostedLoopback();
+
+    await expect(validateUrlForSSRF('http://127.0.0.1/', config)).resolves.toBeUndefined();
+    await expect(validateUrlForSSRF('http://10.0.4.12/', config)).resolves.toBeUndefined();
+    await expect(validateUrlForSSRF('http://192.168.1.5/', config)).rejects.toThrow();
+    await expect(validateUrlForSSRF('http://169.254.169.254/', config)).rejects.toThrow();
+  });
+
+  it('lets the connect-time lookup through for a name that resolves to loopback', (done) => {
+    (globalThis as any)[KEY] = { enabled: true, allowedHostnames: new Set(), allowedRanges: ranges() };
+    createSSRFSafeLookup(getSSRFConfigAllowingSelfHostedLoopback())('localhost', {}, (err) => {
+      expect(err).toBeNull();
+      done();
+    });
+  });
+
+  it('on Cloud is the plain config: loopback stays blocked', async () => {
+    process.env.TOOLJET_EDITION = 'cloud';
+    await expect(validateUrlForSSRF('http://127.0.0.1/', getSSRFConfigAllowingSelfHostedLoopback())).rejects.toThrow();
   });
 });
 

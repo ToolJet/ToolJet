@@ -37,6 +37,34 @@ import { lockForValidation } from '@modules/app-validation/lock';
 import { PageWrite } from '@modules/app-validation/types';
 import { assertVariableDefinitionMap } from '@helpers/variable-definition-map.helper';
 
+/** Page columns a page update may write; identity, ownership and timestamp columns are not among them. */
+const WRITABLE_PAGE_KEYS: ReadonlySet<string> = new Set([
+  'name',
+  'handle',
+  'index',
+  'disabled',
+  'hidden',
+  'icon',
+  'autoComputeLayout',
+  'pageGroupIndex',
+  'pageGroupId',
+  'isPageGroup',
+  'url',
+  'openIn',
+  'type',
+  'pageHeader',
+  'pageFooter',
+  'variables',
+  'targetCorelationId',
+  'groupByFolder',
+]);
+
+function assertWritablePageDiff(diff: unknown): void {
+  if (!_.isPlainObject(diff)) throw new BadRequestException('diff must be an object');
+  const refused = Object.keys(diff as object).filter((key) => !WRITABLE_PAGE_KEYS.has(key));
+  if (refused.length) throw new BadRequestException(`Page field cannot be updated: ${refused.join(', ')}`);
+}
+
 @Injectable()
 export class PageService implements IPageService {
   constructor(
@@ -610,6 +638,7 @@ export class PageService implements IPageService {
   }
 
   async updatePage(pageUpdates: UpdatePageDto, appVersionId: string) {
+    assertWritablePageDiff(pageUpdates.diff);
     if (Object.keys(pageUpdates.diff).length > 1) {
       throw new Error('Can not update multiple pages');
     }

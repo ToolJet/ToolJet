@@ -1,11 +1,32 @@
 import http from 'http';
+import { Inject } from '@nestjs/common';
 import { WebSocketGateway, WebSocketServer, OnGatewayConnection, OnGatewayDisconnect } from '@nestjs/websockets';
-import { Server } from 'ws';
+import { Server, WebSocket } from 'ws';
 import { setupWSConnection } from 'y-websocket/bin/utils';
 import { maybeSetSubPath } from '../../helpers/utils.helper';
-import { isEmpty } from 'lodash';
 import { SessionUtilService } from '@modules/session/util.service';
 import { TransactionLogger } from '@modules/logging/service';
+import { CollaborationAccessService } from './collaboration-access.service';
+import { authenticateSocketSession, readCookie, SOCKET_AUTH_FAILED } from './socket-session';
+
+type MessageListener = (...frame: unknown[]) => void;
+
+// y-protocols framing: [messageSync = 0][syncStep2 = 1 | update = 2][...] carries document changes. Sync
+// step 1 (a state request) and awareness (presence, type 1) change nothing. Each tag is one varUint byte.
+const isDocumentChange = (frame: unknown): boolean => {
+  const bytes = frame instanceof ArrayBuffer ? new Uint8Array(frame) : (frame as Uint8Array | undefined);
+  return bytes?.[0] === 0 && (bytes[1] === 1 || bytes[1] === 2);
+};
+
+// Re-routes the message listeners setupWSConnection attached so a read-only participant still syncs and
+// shows presence, but whatever it sends to change the document is dropped.
+const dropDocumentChanges = (connection: WebSocket, ownListeners: Set<unknown>) => {
+  const yjsListeners = (connection.listeners('message') as MessageListener[]).filter((l) => !ownListeners.has(l));
+  yjsListeners.forEach((listener) => connection.off('message', listener));
+  connection.on('message', (...frame: unknown[]) => {
+    if (!isDocumentChange(frame[0])) yjsListeners.forEach((listener) => listener.apply(connection, frame));
+  });
+};
 
 @WebSocketGateway({ path: maybeSetSubPath('/yjs') })
 export class YjsGateway implements OnGatewayConnection, OnGatewayDisconnect {
@@ -13,43 +34,50 @@ export class YjsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     protected readonly sessionUtilService: SessionUtilService,
     protected readonly transactionLogger: TransactionLogger
   ) {}
+
+  // Property-injected so subclasses keep their constructors.
+  @Inject(CollaborationAccessService)
+  protected readonly collaborationAccess: CollaborationAccessService;
+
   @WebSocketServer()
   server: Server;
 
-  private getCookie = (cookie: string, n: string): string => {
-    const a = `; ${cookie}`.match(`;\\s*${n}=([^;]+)`);
-    return a ? a[1] : '';
-  };
+  // The document joined is the app id from the client's app_id cookie: whoever can open that app's
+  // builder may join. Someone who may only view it (a module shared to build with) joins read-only.
+  protected authenticate = async (connection: WebSocket, request: http.IncomingMessage) => {
+    // y-websocket attaches its handlers only once we call setupWSConnection; hold what arrives before.
+    const pending: unknown[][] = [];
+    const hold = (...frame: unknown[]) => pending.push(frame);
+    connection.on('message', hold);
 
-  protected authenticate = (connection: WebSocket, request: http.IncomingMessage) => {
-    // error code 4000 to communicate to client
-    // that it should not reconnect if auth failed
-    const ERROR_CODE_WEBSOCKET_AUTH_FAILED = 4000;
-    const token = this.getCookie(request?.headers?.cookie, 'tj_auth_token');
-    if (isEmpty(token)) {
-      connection.close(ERROR_CODE_WEBSOCKET_AUTH_FAILED);
-    } else {
-      const signedJwt = this.sessionUtilService.verifyToken(token);
-      if (isEmpty(signedJwt)) connection.close(ERROR_CODE_WEBSOCKET_AUTH_FAILED);
-      else {
-        try {
-          const appId = this.getCookie(request?.headers?.cookie, 'app_id');
-          setupWSConnection(connection, request, { docName: appId });
-          this.transactionLogger.log(`User connected with app-id: ${appId}`);
-        } catch (error) {
-          this.transactionLogger.error('Error during WebSocket authentication', error);
-        }
+    try {
+      const appId = readCookie(request, 'app_id');
+      const principal = await authenticateSocketSession(this.sessionUtilService, connection, request);
+      const access = principal && (await this.collaborationAccess.getAccess(principal, appId));
+      if (!access) {
+        connection.close(SOCKET_AUTH_FAILED);
+        return;
       }
+
+      connection.off('message', hold);
+      const ownListeners = new Set(connection.listeners('message'));
+      setupWSConnection(connection, request, { docName: appId });
+      if (access === 'read') dropDocumentChanges(connection, ownListeners);
+      pending.forEach((frame) => connection.emit('message', ...frame));
+      this.transactionLogger.log(`User connected with app-id: ${appId}`);
+    } catch (error) {
+      this.transactionLogger.error('Error during WebSocket authentication', error);
+      connection.close(SOCKET_AUTH_FAILED);
     }
   };
 
   protected onConnection = (connection: WebSocket, request: http.IncomingMessage) => {
-    this.authenticate(connection, request);
+    return this.authenticate(connection, request);
   };
 
-  handleConnection(client: any, args: any): void {
-    this.onConnection(client, args);
+  handleConnection(client: WebSocket, request: http.IncomingMessage): Promise<void> {
+    return this.onConnection(client, request);
   }
 
-  handleDisconnect(client: any): void {}
+  handleDisconnect(_client: WebSocket): void {}
 }

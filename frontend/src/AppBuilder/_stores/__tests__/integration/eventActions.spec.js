@@ -497,3 +497,49 @@ describe('control-component on a pack component whose actions are not exposed ye
     expect(open).toHaveBeenCalledWith('page load');
   });
 });
+
+describe('open-webpage', () => {
+  let open;
+  beforeEach(() => {
+    bootEditor();
+    open = jest.spyOn(window, 'open').mockImplementation(() => null);
+  });
+  afterEach(() => open.mockRestore());
+
+  const openWebpage = (url, windowTarget = 'newTab') =>
+    s().eventsSlice.setEvents([handler({ actionId: 'open-webpage', url, windowTarget })], 'canvas');
+
+  test.each(['javascript:alert(document.domain)', ' JavaScript:alert(1)', 'data:text/html,<script>1</script>'])(
+    '[OPEN-URL-001] %j is never opened',
+    async (url) => {
+      // Break this catches: an active-content scheme reaching window.open.
+      openWebpage(url);
+      fire();
+      await drain();
+      expect(open).not.toHaveBeenCalled();
+    }
+  );
+
+  test('[OPEN-URL-002] safe URLs open in the chosen tab, including bound ones', async () => {
+    s().eventsSlice.setEvents(
+      [
+        handler({ id: 'a', index: 0, actionId: 'open-webpage', url: 'https://tooljet.com', windowTarget: 'newTab' }),
+        handler({
+          id: 'b',
+          index: 1,
+          actionId: 'open-webpage',
+          url: "{{'mailto:' + 'dev@example.com'}}",
+          windowTarget: 'currentTab',
+        }),
+      ],
+      'canvas'
+    );
+    fire();
+    await drain();
+    await drain();
+    expect(open.mock.calls).toEqual([
+      ['https://tooljet.com', '_blank'],
+      ['mailto:dev@example.com', '_self'],
+    ]);
+  });
+});

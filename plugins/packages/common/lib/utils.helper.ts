@@ -275,6 +275,43 @@ export const redactHeaders = (headers) => {
   return redactedHeaders;
 };
 
+const REDACTED = '[REDACTED]';
+
+// Names (header or query param) whose value the auth step set or changed. An API key can be sent
+// under any name, so name lists alone cannot catch it; what the auth step touched is a credential.
+export const keysChangedByAuth = (before: Record<string, unknown> = {}, after: Record<string, unknown> = {}) =>
+  Object.keys(after ?? {}).filter((key) => after[key] !== before?.[key]);
+
+/**
+ * Request diagnostics safe to return in a query result or QueryError: well-known auth headers, the
+ * cookie header, the names the auth step changed and any URL userinfo (basic auth) are redacted.
+ */
+export const redactRequestDiagnostics = (
+  { url, headers }: { url: string; headers: Record<string, unknown> },
+  changedByAuth: { headers?: string[]; query?: string[] } = {}
+) => {
+  const headerNames = [...(changedByAuth.headers ?? []), 'cookie'].map((name) => name.toLowerCase());
+  const redactedHeaders = redactHeaders(headers);
+  Object.keys(redactedHeaders).forEach((key) => {
+    if (headerNames.includes(key.toLowerCase())) redactedHeaders[key] = REDACTED;
+  });
+
+  let redactedUrl = '';
+  try {
+    const parsed = new URL(url);
+    parsed.username = '';
+    parsed.password = '';
+    (changedByAuth.query ?? []).forEach((name) => {
+      if (parsed.searchParams.has(name)) parsed.searchParams.set(name, REDACTED);
+    });
+    redactedUrl = parsed.toString();
+  } catch {
+    // Unparseable: return nothing rather than a URL that may carry userinfo.
+  }
+
+  return { url: redactedUrl, headers: redactedHeaders };
+};
+
 export function getTooljetEdition(): string {
   if (process.env.TOOLJET_EDITION) {
     return process.env.TOOLJET_EDITION.toLowerCase();

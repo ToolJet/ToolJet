@@ -11,6 +11,8 @@ import {
   validateUrlForSSRF,
   getSSRFProtectionOptions,
   queryErrorMessage,
+  keysChangedByAuth,
+  redactRequestDiagnostics,
 } from '@tooljet-plugins/common';
 import { SourceOptions, QueryOptions, RestAPIResult } from './types';
 import got, { HTTPError, OptionsOfTextResponseBody } from 'got';
@@ -80,6 +82,10 @@ export default class Openapi implements QueryService {
       _requestOptions.json = json;
     }
 
+    // Snapshot before auth: the API-key handler writes into these objects in place.
+    const headersBeforeAuth = { ...header };
+    const queryBeforeAuth = { ...query };
+
     const authValidatedRequestOptions: QueryResult = await validateAndSetRequestOptionsBasedOnAuthType(
       sourceOptions,
       context,
@@ -95,6 +101,14 @@ export default class Openapi implements QueryService {
     // Pass requestOptions to properly merge hooks and other options
     const finalOptions = getSSRFProtectionOptions(undefined, requestOptions);
 
+    // The credentials were just added to the request; the diagnostics returned below must not echo them.
+    const changedByAuth = {
+      headers: keysChangedByAuth(headersBeforeAuth, requestOptions.headers as Record<string, unknown>),
+      query: keysChangedByAuth(queryBeforeAuth, requestOptions.searchParams as Record<string, unknown>),
+    };
+    const safeRequest = (request: { requestUrl: URL | string; options: { headers: Record<string, unknown> } }) =>
+      redactRequestDiagnostics({ url: request.requestUrl.toString(), headers: request.options.headers }, changedByAuth);
+
     let result = {};
     let requestObject = {};
     let responseObject = {};
@@ -106,11 +120,12 @@ export default class Openapi implements QueryService {
 
       result = contentType && contentType.includes('application/json') ? JSON.parse(response.body) : response.body;
 
+      const request = safeRequest(response.request);
       requestObject = {
-        requestUrl: response.request.requestUrl,
+        requestUrl: request.url,
         method: response.request.options.method,
-        headers: response.request.options.headers,
-        params: urrl.parse(response.request.requestUrl.toString(), true).query,
+        headers: request.headers,
+        params: urrl.parse(request.url, true).query,
       };
 
       responseObject = {
@@ -120,14 +135,16 @@ export default class Openapi implements QueryService {
 
       responseHeaders = response.headers;
     } catch (error) {
-      console.log(error);
+      // Not the error itself: it holds the request options, credentials included.
+      console.error(`Error while calling OpenAPI endpoint. status code: ${error?.response?.statusCode}`);
 
       if (error instanceof HTTPError) {
+        const request = safeRequest(error.request);
         result = {
           requestObject: {
-            requestUrl: error.request.requestUrl,
-            requestHeaders: error.request.options.headers,
-            requestParams: urrl.parse(error.request.requestUrl.toString(), true).query,
+            requestUrl: request.url,
+            requestHeaders: request.headers,
+            requestParams: urrl.parse(request.url, true).query,
           },
           responseObject: {
             statusCode: error.response.statusCode,

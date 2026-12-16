@@ -23,6 +23,7 @@ Owns workspace resource export, import, and app cloning, coordinating app defini
 ## Invariants & gotchas
 
 - Validate the entire app/module bundle before importing any tables or apps. A later invalid definition must not leave earlier resources behind.
+- **Each resource in an import bundle needs its own create permission.** `ability/app/index.ts` checks every `app[]` entry by type (`front-end` or no type → app-create, `module` → module-create, `workflow` → workflow-create, anything else refused); a non-empty `tooljet_database` needs table access (`tjdbCRUD`, and not `TOOLJET_DB_DISABLE_BUILDER_EDIT`), like creating a table directly. Admins and super admins pass. A new resource type in the bundle needs a case there.
 - Import variable validation is mandatory, independent of the general app-validation report/enforce mode. Accept missing, null, or object maps; reject malformed maps, reserved names, invalid entries, module page declarations, and static cycles with contextual errors.
 - ID-keyed development definitions never shipped. Reject them explicitly; do not re-key entries, drop fields, or default malformed flags. Older released export schemas without declared variables remain supported.
 - Guards must run before `ValidationPipe`, which strips prototype-related keys. Do not move this check into DTO transforms or controller bodies.
