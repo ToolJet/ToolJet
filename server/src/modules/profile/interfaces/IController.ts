@@ -1,8 +1,7 @@
 import { UpdateUserDto } from '@modules/onboarding/dto/user.dto';
-import { File } from '@entities/file.entity';
 import { User } from '@entities/user.entity';
 import { ChangePasswordDto } from '@modules/users/dto';
-import { ProfilePreferencesDto } from '@modules/profile/dto';
+import { ProfileAvatarResponseDto, ProfilePreferencesDto } from '@modules/profile/dto';
 
 export interface IProfileController {
   getUserDetails(user: User): Promise<Partial<User>>;
@@ -22,7 +21,7 @@ export interface IProfileController {
     ai_build_notifications_enabled: boolean;
   }>;
 
-  addAvatar(user: any, file: any): Promise<File>;
+  addAvatar(user: User, file: { buffer: Buffer; originalname: string }): Promise<ProfileAvatarResponseDto>;
 
   changePassword(user: any, changePasswordDto: ChangePasswordDto): Promise<void>;
 }
