@@ -487,7 +487,8 @@ const useAppData = (
         // their own. Standalone module editor (moduleId === 'canvas') is its own canvas mount too.
         const isFreshCanvasMount = !moduleMode || moduleId === 'canvas';
         if (isFreshCanvasMount) cleanUpStore();
-        let appData = { ...result };
+        const loaded = normalizeLoadedApp(result, isPreviewForVersion);
+        let appData = loaded.appData;
         // The module-by-name endpoint returns the module alone, without `editorEnvironment`
         // (that field is only populated by the parent app's fetchApp response). Fall back to
         // the environmentId prop so downstream `.id` access doesn't throw and surface a
@@ -495,9 +496,6 @@ const useAppData = (
         let editorEnvironment = result.editorEnvironment ?? (moduleMode ? { id: environmentId } : undefined);
         let editingVersion = result.editing_version;
         if (isPreviewForVersion) {
-          // `convertAllKeysToSnakeCase` normalises the metadata envelope.
-          appData = convertAllKeysToSnakeCase(appData);
-
           editorEnvironment = {
             id: environmentId,
             name: queryParams.env,
@@ -656,6 +654,7 @@ const useAppData = (
               prompt: _prompt,
               taggedResources: _taggedResources,
               attachments: _attachments,
+              allowDesignModelUpgrade: _allowDesignModelUpgrade,
               kickoffAttempted: _kickoffAttempted,
               ...restUsrState
             } = window.history.state?.usr || {};
@@ -676,19 +675,36 @@ const useAppData = (
               '',
               window.location.href
             );
-            sendMessage(
-              state.prompt,
-              {},
-              {
-                ...(hasTaggedResources ? { taggedResources } : {}),
-                // The version store still holds the previously opened app's version at this point.
-                ...(appData.editing_version?.id ? { versionId: appData.editing_version.id } : {}),
-                attachments: state.attachments,
-                restoreDraftOnFailure: true,
-                onAccepted: clearKickoffDraft,
-              },
-              moduleId
-            );
+            const submitKickoff = (decision = {}) =>
+              sendMessage(
+                state.prompt,
+                {},
+                {
+                  ...(hasTaggedResources ? { taggedResources } : {}),
+                  // The version store still holds the previously opened app's version at this point.
+                  ...(appData.editing_version?.id ? { versionId: appData.editing_version.id } : {}),
+                  attachments: state.attachments,
+                  ...decision,
+                  restoreDraftOnFailure: true,
+                  onAccepted: clearKickoffDraft,
+                },
+                moduleId
+              );
+            if (state.attachments?.length) {
+              // Only the editor can ask for a model change, using this conversation's preference.
+              useStore.setState((draft) => {
+                draft.ai.currentConversation = 'generate';
+                draft.ai.attachmentKickoff = {
+                  conversationId: conversation.id,
+                  content: state.prompt,
+                  attachments: state.attachments,
+                  taggedResources,
+                  submit: submitKickoff,
+                };
+              });
+            } else {
+              submitKickoff();
+            }
           }
         }
 
@@ -792,7 +808,7 @@ const useAppData = (
         );
         setComponentNameIdMapping(moduleId);
         updateEventsField('events', appData.events, moduleId);
-        setLinkedApps(appData.linkedApps ?? {}, moduleId);
+        setLinkedApps(loaded.linkedApps, moduleId);
         if (!moduleMode) {
           updateFeatureAccess();
           setCurrentVersionId(appData.editing_version?.id || appData.current_version_id);
@@ -1351,4 +1367,12 @@ export function isEmbeddedModuleInstance(mode, moduleMode) {
   // As of now this would be True only when Viewer is mounted by ModuleViewer for an embedded module (module
   // preview uses the same Viewer path but with moduleMode false, so it's unaffected).
   return mode === 'view' && moduleMode;
+}
+
+// The viewer and version-preview loads snake_case the whole payload, which would turn `linkedApps`
+// into `linked_apps` and `currentVersionId` into `current_version_id`. Go-to-app lookups read the
+// camelCase map, so it comes from the response as the server sent it.
+export function normalizeLoadedApp(result, isPreviewForVersion) {
+  const appData = isPreviewForVersion ? convertAllKeysToSnakeCase({ ...result }) : { ...result };
+  return { appData, linkedApps: result?.linkedApps ?? {} };
 }

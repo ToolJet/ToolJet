@@ -22,8 +22,8 @@ import { getAppDataRevision } from '@modules/apps/app-data-revision';
 
 // ETag for the released version: changes with the version row (e.g. promote) and everything the
 // released-app cache key covers (getAppDataRevision). Other versions aren't tracked by the change
-// stamps, so they aren't cached. The mode is part of it because view responses are permission-filtered
-// and edit responses aren't. Null = no caching.
+// stamps, so they aren't cached. Only view responses are cached: they are permission-filtered by who the caller is.
+// An edit response depends on whether the caller can edit the app, which the stamps don't track. Null = no caching.
 async function releasedVersionETag(
   app: AppEntity,
   versionId: string,
@@ -31,7 +31,7 @@ async function releasedVersionETag(
   userId: string,
   getLicenseTerms: () => Promise<unknown>
 ): Promise<string | null> {
-  if (versionId !== app.currentVersionId) return null;
+  if (versionId !== app.currentVersionId || mode !== 'view') return null;
   const manager = getConnectionInstance().manager;
   const version = await manager.findOne(AppVersion, {
     where: { id: versionId, appId: app.id },

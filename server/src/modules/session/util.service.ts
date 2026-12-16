@@ -1,4 +1,5 @@
 import { withholdsUpstreamSso } from '@modules/session/sso-exposure';
+import { supportsMcpOAuth } from '@modules/mcp-oauth/http-security';
 import { invalidateUserCredentials } from '@modules/mcp-oauth/revocation';
 import { McpOAuthService } from '@modules/mcp-oauth/service';
 import { BadRequestException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
@@ -60,9 +61,9 @@ export class SessionUtilService {
 
   async terminateAllSessions(userId: string, exceptSessionId?: string, manager?: EntityManager): Promise<void> {
     await dbTransactionWrap(async (manager: EntityManager) => {
-      // Administrative termination also invalidates external credentials on the Cloud OAuth rollout.
+      // Administrative termination also invalidates external credentials for supported editions.
       // Ordinary logout uses its separate session-only path.
-      if (this.configService.get<string>('TOOLJET_EDITION')?.toLowerCase() === 'cloud') {
+      if (supportsMcpOAuth(this.configService.get<string>('TOOLJET_EDITION'))) {
         await invalidateUserCredentials(manager, userId);
       }
       await manager.delete(UserSessions, { userId, ...(exceptSessionId ? { id: Not(exceptSessionId) } : {}) });
@@ -124,6 +125,7 @@ export class SessionUtilService {
         oauthAuthenticationMethod,
         oauthAuthenticationProviderId,
         oauthAuthenticationMcpVerified,
+        oauthAuthenticationMfaVerified,
         oauthAuthenticationReset: explicitReset,
         ...publicExtraData
       } = extraData || {};
@@ -141,6 +143,9 @@ export class SessionUtilService {
             oauthAuthenticationMethod,
             oauthAuthenticationProviderId
           );
+          if (workspaceAuthentication && oauthAuthenticationMfaVerified === true) {
+            workspaceAuthentication = { ...workspaceAuthentication, mfaVerified: true };
+          }
         } catch {
           // Ordinary login remains available; OAuth fails closed without its signed evidence.
           workspaceAuthentication = undefined;

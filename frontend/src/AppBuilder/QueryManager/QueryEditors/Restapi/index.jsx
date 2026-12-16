@@ -8,6 +8,9 @@ import { changeOption } from '../utils';
 import { BaseUrl } from './BaseUrl';
 import { querySelectStyle } from '@/_ui/Select/styles';
 import CodeHinter from '@/AppBuilder/CodeEditor';
+import { DATA_SOURCE_TYPE } from '@/_helpers/constants';
+import useStore from '@/AppBuilder/_stores/store';
+import { isQueryLibraryMode } from '@/AppBuilder/_stores/slices/queryLibrarySlice';
 import { deepClone } from '@/_helpers/utilities/utils.helpers';
 import './styles.css';
 import { getRestApiRequestPresentation } from '@/AppBuilder/QueryManager/utils';
@@ -174,10 +177,10 @@ class Restapi extends React.Component {
   initizalizeRetryNetworkErrorsToggle = () => {
     const isRetryNetworkErrorToggleUnused = this.props.options.retry_network_errors === null;
     if (isRetryNetworkErrorToggleUnused) {
-      const isStaticRestapi = this.props.selectedDataSource.id == 'null';
-      if (!isStaticRestapi) {
-        console.log('ToggleValue', this.props.selectedDataSource.options.retry_network_errors.value);
-      }
+      // Library queries run on the static source, which has a real id; elsewhere only main's 'null' id marks it.
+      const isStaticRestapi =
+        (isQueryLibraryMode(useStore.getState()) && this.props.selectedDataSource.type === DATA_SOURCE_TYPE.STATIC) ||
+        this.props.selectedDataSource.id == 'null';
       const retryNetworkErrors = isStaticRestapi
         ? true
         : this.props.selectedDataSource.options.retry_network_errors.value;
