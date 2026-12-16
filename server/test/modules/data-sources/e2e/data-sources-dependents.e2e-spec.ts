@@ -182,6 +182,50 @@ describe('DataSourcesDashboardController', () => {
       expect(res.body).toMatchObject({ summary: { total: 0 }, items: [] });
     });
 
+    it('should count a git-sync stub app as unhydrated without listing it, and count none as 0', async () => {
+      const { admin, organizationId, dataSource } = await setup('dependents-unhydrated');
+      await seedUse(dataSource, admin.user, { name: 'Hydrated app' });
+      const before = await dependents(admin.cookie, organizationId, dataSource.id);
+      // a stub has no queries, so it never matches the data source; it still counts for the branch
+      const { version: stub } = await seedDashboardApp(nestApp, { user: admin.user, name: 'Not pulled yet' });
+      await updateEntity(AppVersion, stub.id, { isStub: true });
+
+      const after = await dependents(admin.cookie, organizationId, dataSource.id);
+
+      expect(before.body.summary).toEqual({ total: 1, unhydrated: 0 });
+      expect(after.body).toMatchObject({ summary: { total: 1, unhydrated: 1 }, items: [{ name: 'Hydrated app' }] });
+    });
+
+    it('should count unhydrated apps once per app and only within the branch scope and workspace', async () => {
+      const { admin, organizationId, dataSource } = await setup('dependents-unhydrated-scope');
+      const feature = await saveEntity(WorkspaceBranch, {
+        organizationId,
+        name: 'feature-stubs',
+        isDefault: false,
+      } as WorkspaceBranch);
+      const { app: twice, version } = await seedDashboardApp(nestApp, { user: admin.user, name: 'Two stubs' });
+      await updateEntity(AppVersion, version.id, { isStub: true });
+      const second = await createApplicationVersion(nestApp, twice as App & { organizationId: string });
+      await updateEntity(AppVersion, second.id, { isStub: true });
+      const { version: onFeature } = await seedDashboardApp(nestApp, {
+        user: admin.user,
+        name: 'Feature stub',
+        branchId: feature.id,
+      });
+      await updateEntity(AppVersion, onFeature.id, { isStub: true });
+      const other = await createAdmin(nestApp, uniqueEmail('dependents-unhydrated-other'));
+      const { version: foreign } = await seedDashboardApp(nestApp, { user: other.user, name: 'Foreign stub' });
+      await updateEntity(AppVersion, foreign.id, { isStub: true });
+
+      const onDefault = await dependents(admin.cookie, organizationId, dataSource.id);
+      const onFeatureRes = await dependents(admin.cookie, organizationId, dataSource.id, { branch_id: feature.id });
+      const everywhere = await dependents(admin.cookie, organizationId, dataSource.id, { scope: 'all' });
+
+      expect(onDefault.body.summary.unhydrated).toBe(1);
+      expect(onFeatureRes.body.summary.unhydrated).toBe(1);
+      expect(everywhere.body.summary.unhydrated).toBe(2);
+    });
+
     it('should return an empty list for an unused data source', async () => {
       const { admin, organizationId, dataSource } = await setup('dependents-unused');
 
@@ -190,7 +234,7 @@ describe('DataSourcesDashboardController', () => {
       expect(res.statusCode).toBe(200);
       expect(res.body).toMatchObject({
         resource: { id: dataSource.id, name: 'Orders DB' },
-        summary: { total: 0 },
+        summary: { total: 0, unhydrated: 0 },
         items: [],
         page: 1,
         page_size: 50,
