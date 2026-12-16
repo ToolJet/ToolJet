@@ -68,13 +68,13 @@ Once configured, users will access the workspace and its applications using the 
 
 #### 1. Create a DNS Record
 
-Log in to your domain provider's DNS management console and create a **CNAME** record that points your desired subdomain to `app.tooljet.com`.
+Log in to your domain provider's DNS management console and create a **CNAME** record that points your desired subdomain to `app.tooljet.ai`.
 
 | Record Type | Host/Name                             | Value             |
 | ----------- | ------------------------------------- | ----------------- |
-| CNAME       | `tools` (or your preferred subdomain) | `app.tooljet.com` |
+| CNAME       | `tools` (or your preferred subdomain) | `app.tooljet.ai` |
 
-For example, if your domain is `yourcompany.com` and you want to use `tools.yourcompany.com`, create a CNAME record with the host `tools` pointing to `app.tooljet.com`.
+For example, if your domain is `yourcompany.com` and you want to use `tools.yourcompany.com`, create a CNAME record with the host `tools` pointing to `app.tooljet.ai`.
 
 :::info
 If you want to use a root domain (e.g., `yourcompany.com`) instead of a subdomain, the record type depends on your DNS provider. Some providers like Cloudflare support CNAME flattening at the root level, while others (like AWS Route 53) require an **ALIAS** record. Check your DNS provider's documentation for the supported record type at the root domain.
