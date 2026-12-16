@@ -180,7 +180,7 @@ export const postgresQueryConfig = {
     defaultFields: [
         {
             type: "dropdown",
-            fieldName: "",
+            fieldName: "Mode",
             validations: {
                 defaultValue: "SQL mode",
                 disabled: false,
@@ -249,14 +249,14 @@ export const postgresQueryFillConfig = {
     switchToGuiMode: [
         {
             type: "dropdown",
-            fieldName: "",
+            fieldName: "Mode",
             text: "GUI mode",
         },
     ],
     switchToSqlMode: [
         {
             type: "dropdown",
-            fieldName: "",
+            fieldName: "Mode",
             text: "SQL mode",
         },
     ],
