@@ -11,6 +11,7 @@ import {
   MaxLength,
   ValidateIf,
 } from 'class-validator';
+import { Transform } from 'class-transformer';
 import type { PageVariableDefinition } from '@entities/page.entity';
 import { KeepVariableMapAsSent } from '@helpers/variable-definition-map.helper';
 
@@ -27,6 +28,7 @@ export enum PageType {
   APP = 'app',
   CUSTOM = 'custom',
   ALL_APPS = 'all_apps',
+  DYNAMIC = 'dynamic',
 }
 
 export class CreatePageDto {
@@ -100,6 +102,12 @@ export class CreatePageDto {
   @IsBoolean()
   @IsOptional()
   groupByFolder?: boolean;
+
+  // Only read for type 'dynamic'. An array is accepted and saved as its JSON text.
+  @Transform(({ value }) => (Array.isArray(value) ? JSON.stringify(value) : value))
+  @IsString()
+  @IsOptional()
+  items?: string;
 }
 
 export class DeletePageDto {

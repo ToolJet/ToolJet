@@ -2854,6 +2854,7 @@ export class AppImportExportService {
           appId: page.appId || '',
           targetCorelationId: resolvePageTargetCorelationId(page, slugToCoRelationId),
           groupByFolder: !!page.groupByFolder,
+          items: page.items ?? null,
         });
 
         const pageCreated = await manager.save(newPage);

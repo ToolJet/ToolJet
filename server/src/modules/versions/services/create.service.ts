@@ -525,6 +525,7 @@ export class VersionsCreateService implements IVersionsCreateService {
           appId: page.appId,
           targetCorelationId: page.targetCorelationId,
           groupByFolder: page.groupByFolder,
+          items: page.items ?? null,
           url: page.url,
           pageGroupId: page.pageGroupId,
           pageGroupIndex: page.pageGroupIndex,

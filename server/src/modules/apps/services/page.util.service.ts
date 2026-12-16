@@ -98,6 +98,7 @@ export class PageHelperService implements IPageHelperService {
     page.type = dto.type;
     page.openIn = dto.openIn;
     page.groupByFolder = dto.groupByFolder ?? false;
+    page.items = dto.items ?? null;
     page.disabled = false;
     page.hidden = false;
     page.variables = dto.variables ?? null;

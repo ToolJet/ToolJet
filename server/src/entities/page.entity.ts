@@ -31,6 +31,7 @@ export enum PageType {
   APP = 'app',
   CUSTOM = 'custom',
   ALL_APPS = 'all_apps',
+  DYNAMIC = 'dynamic',
 }
 
 @Entity({ name: 'pages' })
@@ -120,6 +121,19 @@ export class Page {
   // Only read for type 'all_apps': group the generated app links under their folders.
   @Column({ name: 'group_by_folder', type: 'boolean', default: false })
   groupByFolder: boolean;
+
+  // Only read for type 'dynamic': the nav entries, as JSON or a {{ }} expression, saved as written.
+  // An array (API/MCP clients) is saved as its JSON text; on every write path, edits included.
+  @Column({
+    name: 'items',
+    type: 'text',
+    nullable: true,
+    transformer: {
+      to: (value: unknown) => (Array.isArray(value) ? JSON.stringify(value) : value),
+      from: (value) => value,
+    },
+  })
+  items: string | null;
 
   @ManyToOne(() => AppVersion, (appVersion) => appVersion.pages)
   @JoinColumn({ name: 'app_version_id' })

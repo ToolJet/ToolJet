@@ -306,6 +306,7 @@ export class PageService implements IPageService {
       newPage.appId = pageToClone.appId;
       newPage.targetCorelationId = pageToClone.targetCorelationId;
       newPage.groupByFolder = pageToClone.groupByFolder;
+      newPage.items = pageToClone.items ?? null;
       newPage.url = pageToClone.url;
       newPage.disabled = pageToClone.disabled;
       newPage.hidden = pageToClone.hidden;
