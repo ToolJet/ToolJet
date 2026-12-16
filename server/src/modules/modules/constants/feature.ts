@@ -26,5 +26,8 @@ export const FEATURES: FeaturesConfig = {
     [FEATURE_KEY.CLONE_MODULE]: {
       license: LICENSE_FIELD.MODULES,
     },
+    [FEATURE_KEY.LIST_MODULE_DEPENDENTS]: {
+      license: LICENSE_FIELD.MODULES,
+    },
   },
 };

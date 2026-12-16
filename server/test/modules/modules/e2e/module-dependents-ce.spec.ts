@@ -31,7 +31,10 @@ describe('ModulesController dependents (community edition)', () => {
     await updateEntity(App, module.id, { co_relation_id: randomUUID() } as Partial<App>);
     const headers = { Cookie: admin.cookie, 'tj-workspace-id': admin.workspace.id };
 
-    const create = await request(nestApp.getHttpServer()).post('/api/modules').set(headers).send({ name: 'New module', type: 'module' });
+    const create = await request(nestApp.getHttpServer())
+      .post('/api/modules')
+      .set(headers)
+      .send({ name: 'New module', type: 'module' });
     const list = await request(nestApp.getHttpServer()).get(`/api/modules/${module.id}/dependents`).set(headers);
 
     expect(create.statusCode).toBeGreaterThanOrEqual(400);

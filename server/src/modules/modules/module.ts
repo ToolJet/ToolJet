@@ -20,6 +20,9 @@ import { GroupPermissionsRepository } from '@modules/group-permissions/repositor
 import { OrganizationGitSyncRepository } from '@modules/git-sync/repository';
 import { AppHistoryModule } from '@modules/app-history/module';
 import { GitSyncConfigsModule } from '@modules/git-sync-configs/module';
+import { DataSource } from 'typeorm';
+import { AbilityService } from '@modules/ability/interfaces/IService';
+import { ModulesDependentsService } from './dependents.service';
 @Module({})
 export class ModulesModule extends SubModule {
   static async register(configs: { IS_GET_CONTEXT: boolean }, isMainImport: boolean = false): Promise<DynamicModule> {
@@ -36,6 +39,7 @@ export class ModulesModule extends SubModule {
     const { ComponentsService } = await import(`${importPath}/apps/services/component.service`);
     const { PageHelperService } = await import(`${importPath}/apps/services/page.util.service`);
     const { ValidAppGuard } = await import(`${importPath}/apps/guards/valid-app.guard`);
+    const { GitSyncConfigsUtilService } = await this.getProviders(configs, 'git-sync-configs', ['util.service']);
 
     return this.cacheModule(cacheKey, {
       module: ModulesModule,
@@ -69,6 +73,12 @@ export class ModulesModule extends SubModule {
         GroupPermissionsRepository,
         ValidAppGuard,
         OrganizationGitSyncRepository,
+        {
+          provide: ModulesDependentsService,
+          useFactory: (dataSource, abilityService, gitSyncConfigsUtilService) =>
+            new ModulesDependentsService(dataSource, abilityService, gitSyncConfigsUtilService),
+          inject: [DataSource, AbilityService, GitSyncConfigsUtilService],
+        },
       ],
       exports: [AppsUtilService],
     });

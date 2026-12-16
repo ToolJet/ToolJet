@@ -1,0 +1,39 @@
+# modules module
+
+Routes and permissions for **Modules** (reusable app building blocks; `apps.type = 'module'`, licensed by `LICENSE_FIELD.MODULES`). Most module logic lives in the apps module; this module owns the `/modules` routes and the module ability.
+
+## Domain terms
+
+- **Module Pin** — the version a `ModuleViewer` stores: `moduleVersionId.versionName` if non-empty, else `moduleVersionId.value` (a `module_reference_id`, a legacy version id, a legacy name, the draft sentinel, or empty). Read as stored; never resolved at runtime by the dependents lookup.
+- **Dependent** — an app or module with a non-stub version holding a `ModuleViewer` whose `moduleAppId.value` is the module's `co_relation_id`.
+
+## Key files
+
+| File | Role |
+|---|---|
+| `modules.controller.ts` | CE stubs: every route throws `Method not implemented` |
+| `ability/index.ts` | `FeatureAbilityFactory`: create/import/clone, delete, update, export, list-dependents rules |
+| `dependents.service.ts` | `GET :id/dependents`: scope, pin resolution, grouping, version options, paging |
+| `dependents.repository.ts` | The scan of `ModuleViewer` components (one row per app and pin), stub count, pin-to-version lookup |
+| `dependents.pin.ts` | `classifyPin`: version / draft / unpinned |
+| `dto/dependents.dto.ts` | Query (`type` is `app` or `module`; `workflow` is a 400) and response DTOs |
+
+## Edition split
+
+- EE: `server/ee/modules/modules.controller.ts` implements the routes. The dependents route calls `ModulesDependentsService` (shared code in CE, so the CE delete check can reuse the scan).
+- Every feature in `constants/feature.ts` is gated by `LICENSE_FIELD.MODULES`. A CE or unlicensed caller gets the denial `POST /modules` gets.
+
+## Invariants & gotchas
+
+- `GET /api/modules/:id/dependents?branch_id&scope=all&version&type&search&page&page_size` needs `LIST_MODULE_DEPENDENTS` (same rule as update: admin, all-editable, edit grant on the module, owner; never end users). `ValidAppGuard` accepts any app or a slug, so the service re-reads the module by id, workspace and `type = 'module'` (404 otherwise): a front-end app can share a module's `co_relation_id`.
+- Scope is the caller's branch (default when absent; `appVersionOnBranch`), or every branch with `scope=all`. Stub versions are skipped; `summary.unhydrated` counts stub front-end and module apps in scope (never listed). The module itself never counts.
+- Every read of `components.properties` goes through `readableJson`; one component with an escaped NUL otherwise fails the scan for the whole workspace.
+- One item per app. An app embedding several versions shows one pin: the one matching `version`, else the pin on the default branch, then the lowest. `version` matches a name, a reference id or the raw pin; draft and unpinned embeds always match. `version_options` ignore `version` but follow `type` and `search`, merge a name, a reference id and a legacy id of one version, count apps (an app on two versions counts on both), and skip pins that name no known version. `summary.versions` is their number.
+- A reference or legacy id that matches no version is `kind: 'version'` with `name: null`.
+- `in_released_version`: an in-scope version that is the app's `current_version_id` embeds the module; always false for a feature branch. Item `branch_id` is where the use was found (default branch first, else the lowest id).
+- `has_access` is `canEditInBuilder` (`apps/dashboard/actions.ts`); no-access rows are still returned.
+- The delete guards (`assertNotReferenced`, the CE check in `apps/service.ts`) do not use this lookup yet.
+
+## Related modules
+
+- `apps` (`dashboard/actions.ts` access helper, `versions/module-ref.util.ts` pin semantics), `data-sources` (same dependents contract).

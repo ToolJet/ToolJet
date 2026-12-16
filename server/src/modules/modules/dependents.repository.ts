@@ -1,0 +1,151 @@
+import { EntityManager } from 'typeorm';
+import { appVersionOnBranch } from '@helpers/branch_scope.helper';
+import { readableJson } from '@helpers/readable-json.helper';
+
+// One consumer app and one stored pin: an app that embeds several versions of the module yields one row per pin.
+export interface ModuleUseRow {
+  id: string;
+  type: string;
+  slug: string;
+  name: string | null;
+  owner_id: string | null;
+  owner_first_name: string | null;
+  owner_last_name: string | null;
+  folder_id: string | null;
+  pin: string;
+  use_branch_id: string;
+  in_released_version: boolean;
+}
+
+export interface ModuleVersionRow {
+  id: string;
+  name: string;
+  module_reference_id: string | null;
+  branch_id: string | null;
+  version_type: string;
+}
+
+export interface ModuleUsesParams {
+  moduleId: string;
+  coRelationId: string;
+  organizationId: string;
+  branchId: string;
+  defaultBranchId: string;
+  allBranches: boolean;
+  checkReleased: boolean;
+  types: string[];
+  search?: string;
+}
+
+// Every ModuleViewer pointing at the module (by co_relation_id) in saved, hydrated versions of apps and modules in
+// the workspace, grouped to one row per app and stored pin, sorted by name then id. The pin is the one runtime reads
+// (`versionName`, else `value`). Branch scope matches the delete guard; `allBranches` is the delete-without-branch scope.
+export async function findModuleUses(manager: EntityManager, p: ModuleUsesParams): Promise<ModuleUseRow[]> {
+  const props = readableJson('c.properties', 'jsonb');
+  const scope = p.allBranches ? '' : `AND ${appVersionOnBranch('av', 'branchId')}`;
+  const viewers = `(
+    SELECT av.app_id, COALESCE(av.branch_id, :defaultBranchId) AS branch_id,
+           (av.id = ca.current_version_id) AS is_released,
+           COALESCE(NULLIF(j.p -> 'moduleVersionId' ->> 'versionName', ''), j.p -> 'moduleVersionId' ->> 'value', '') AS pin
+    FROM components c
+    JOIN pages pg ON pg.id = c.page_id
+    JOIN app_versions av ON av.id = pg.app_version_id
+    JOIN apps ca ON ca.id = av.app_id
+    CROSS JOIN LATERAL (SELECT ${props} AS p) j
+    WHERE c.type = 'ModuleViewer'
+      AND ca.organization_id = :organizationId
+      AND ca.type IN (:...types)
+      AND ca.id <> :moduleId
+      AND av.is_stub = false
+      ${scope}
+      AND j.p -> 'moduleAppId' ->> 'value' = :coRelationId
+  )`;
+  // Name source: the version on the branch first, then any version; stubs last.
+  const meta = `(
+    SELECT DISTINCT ON (mv.app_id) mv.app_id, mv.app_name, mv.slug FROM app_versions mv
+    WHERE mv.app_id IN (SELECT vv.app_id FROM ${viewers} vv)
+    ORDER BY mv.app_id, (NOT ${appVersionOnBranch('mv', 'branchId')}) ASC, mv.is_stub ASC, mv.updated_at DESC
+  )`;
+  const name = 'COALESCE(meta.app_name, a.name)';
+  const qb = manager
+    .createQueryBuilder()
+    .select([
+      'a.id AS id',
+      'a.type AS type',
+      'COALESCE(meta.slug, a.slug) AS slug',
+      `${name} AS name`,
+      'u.id AS owner_id',
+      'u.first_name AS owner_first_name',
+      'u.last_name AS owner_last_name',
+      'fa.folder_id AS folder_id',
+      'v.pin AS pin',
+    ])
+    // The branch the use was found on: the default branch when it is there, else the lowest branch id.
+    .addSelect(
+      '(array_agg(v.branch_id ORDER BY (v.branch_id = :defaultBranchId) DESC, v.branch_id))[1]',
+      'use_branch_id'
+    )
+    .addSelect(p.checkReleased ? 'bool_or(v.is_released)' : 'FALSE', 'in_released_version')
+    .from(viewers, 'v')
+    .innerJoin('apps', 'a', 'a.id = v.app_id')
+    .leftJoin(meta, 'meta', 'meta.app_id = a.id')
+    .leftJoin('users', 'u', 'u.id = a.user_id')
+    .leftJoin('folder_apps', 'fa', 'fa.app_id = a.id AND fa.branch_id = :branchId')
+    .groupBy('a.id')
+    .addGroupBy('meta.app_name')
+    .addGroupBy('meta.slug')
+    .addGroupBy('u.id')
+    .addGroupBy('fa.folder_id')
+    .addGroupBy('v.pin')
+    .orderBy(name, 'ASC')
+    .addOrderBy('a.id', 'ASC')
+    .addOrderBy('v.pin', 'ASC')
+    .setParameters({
+      moduleId: p.moduleId,
+      coRelationId: p.coRelationId,
+      organizationId: p.organizationId,
+      branchId: p.branchId,
+      defaultBranchId: p.defaultBranchId,
+      types: p.types,
+    });
+  if (p.search) {
+    qb.where(`${name} ILIKE :search`, { search: `%${p.search.replace(/[\\%_]/g, '\\$&')}%` });
+  }
+  return qb.getRawMany<ModuleUseRow>();
+}
+
+// Git-sync stub apps (a version with no content in the database yet) that could embed the module, in the same scope.
+export async function countUnhydratedConsumers(
+  manager: EntityManager,
+  p: Pick<ModuleUsesParams, 'moduleId' | 'organizationId' | 'branchId' | 'allBranches'>
+): Promise<number> {
+  const row = await manager
+    .createQueryBuilder()
+    .select('COUNT(DISTINCT sv.app_id)::int', 'unhydrated')
+    .from('app_versions', 'sv')
+    .innerJoin('apps', 'sa', 'sa.id = sv.app_id')
+    .where('sa.organization_id = :organizationId', { organizationId: p.organizationId })
+    .andWhere('sa.type IN (:...types)', { types: ['front-end', 'module'] })
+    .andWhere('sa.id <> :moduleId', { moduleId: p.moduleId })
+    .andWhere('sv.is_stub = true')
+    .andWhere(p.allBranches ? 'TRUE' : appVersionOnBranch('sv', 'branchId'), { branchId: p.branchId })
+    .getRawOne<{ unhydrated: number }>();
+  return row?.unhydrated ?? 0;
+}
+
+// The saved versions of the module a stored pin can name: a version name, a module_reference_id or a legacy version id.
+// Compared as text, so a legacy free-text pin never reaches a uuid cast.
+export async function findModuleVersionsForPins(
+  manager: EntityManager,
+  moduleId: string,
+  pins: string[]
+): Promise<ModuleVersionRow[]> {
+  if (pins.length === 0) return [];
+  return manager.query(
+    `SELECT id, name, module_reference_id, branch_id, version_type
+     FROM app_versions
+     WHERE app_id = $1 AND is_stub = false
+       AND (name = ANY($2::text[]) OR module_reference_id::text = ANY($2::text[]) OR id::text = ANY($2::text[]))`,
+    [moduleId, pins]
+  );
+}

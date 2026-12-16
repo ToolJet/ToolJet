@@ -5,6 +5,7 @@ export enum FEATURE_KEY {
   IMPORT_MODULE = 'import-module',
   EXPORT_MODULE = 'export-module',
   CLONE_MODULE = 'clone-module',
+  LIST_MODULE_DEPENDENTS = 'list-module-dependents',
 }
 
 /**
