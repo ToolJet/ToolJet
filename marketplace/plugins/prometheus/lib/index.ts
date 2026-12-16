@@ -1,7 +1,6 @@
 import { QueryError, QueryResult, QueryService, ConnectionTestResult } from '@tooljet-marketplace/common';
 import { SourceOptions, QueryOptions } from './types';
-import { instantQuery, rangeQuery, buildRequestOptions } from './query_operations';
-import got from 'got';
+import { instantQuery, rangeQuery, buildRequestOptions, send } from './query_operations';
 
 export default class Prometheus implements QueryService {
   async run(sourceOptions: SourceOptions, queryOptions: QueryOptions, dataSourceId: string): Promise<QueryResult> {
@@ -15,6 +14,9 @@ export default class Prometheus implements QueryService {
           return await rangeQuery(sourceOptions, queryOptions);
       }
     } catch (error) {
+      // Already shaped for the user (e.g. a URL the SSRF policy refused).
+      if (error instanceof QueryError) throw error;
+
       let prometheusErrorData = null;
 
       if (error.response && error.response.body) {
@@ -38,12 +40,12 @@ export default class Prometheus implements QueryService {
       }
 
       const errorDetails = {
-        httpStatus: error.response.statusCode || null,
-        prometheusStatus: prometheusErrorData.status || null,
-        prometheusErrorType: prometheusErrorData.errorType || null,
-        prometheusError: prometheusErrorData.error || null,
-        warnings: prometheusErrorData.warnings || null,
-        infos: prometheusErrorData.infos || null,
+        httpStatus: error.response?.statusCode || null,
+        prometheusStatus: prometheusErrorData?.status || null,
+        prometheusErrorType: prometheusErrorData?.errorType || null,
+        prometheusError: prometheusErrorData?.error || null,
+        warnings: prometheusErrorData?.warnings || null,
+        infos: prometheusErrorData?.infos || null,
       };
 
       throw new QueryError('Query could not be completed', error.message, errorDetails);
@@ -57,7 +59,7 @@ export default class Prometheus implements QueryService {
       }
       const requestOptions = buildRequestOptions(sourceOptions, 'GET');
 
-      await got(`${sourceOptions.server_url}/api/v1/query`, {
+      await send(`${sourceOptions.server_url}/api/v1/query`, {
         ...requestOptions,
         searchParams: {
           query: 'up',

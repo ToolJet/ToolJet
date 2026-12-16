@@ -40,6 +40,7 @@
  */
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { componentDefinition } from '@/test/app-builder';
+import rehypeStripActiveContent from '@/AppBuilder/_helpers/rehypeStripActiveContent';
 import {
   createWidgetHarness,
   binding,
@@ -458,6 +459,35 @@ describe('Text: untrusted content', () => {
     expect(root().querySelector('script')).toBeNull();
     expect(window.__xss).toBeUndefined();
     expect(window.__xss2).toBeUndefined();
+  });
+
+  test('[Text-SEC-002] HTML embedded in Markdown loses active content and keeps what the HTML format keeps', () => {
+    // Text.jsx passes rehypeStripActiveContent after rehypeRaw. react-markdown is a jest stub, so the
+    // plugin is the seam; the end-to-end render stays Text-BRW-004.
+    // Break this catches: the Markdown arm mounting script-capable markup the HTML arm's DOMPurify
+    // removes, or stripping markup the HTML arm keeps (D-02: same policy, no stricter).
+    const el = (tagName, properties = {}, children = []) => ({ type: 'element', tagName, properties, children });
+    const text = (value) => ({ type: 'text', value });
+    const tree = {
+      type: 'root',
+      children: [
+        el('div', { className: ['note'], style: 'color: red' }, [
+          el('a', { href: 'https://tooljet.com' }, [text('docs')]),
+          el('a', { href: 'javascript:alert(1)' }, [text('bad')]),
+          el('iframe', { srcDoc: '<script>parent.x=1</script>' }),
+          el('img', { src: '/x.png', onError: 'alert(1)' }),
+          el('style', {}, [text('body{display:none}')]),
+        ]),
+      ],
+    };
+    rehypeStripActiveContent()(tree);
+    expect(tree.children).toEqual([
+      el('div', { className: ['note'], style: 'color: red' }, [
+        el('a', { href: 'https://tooljet.com' }, [text('docs')]),
+        el('a', {}, [text('bad')]),
+        el('img', { src: '/x.png' }),
+      ]),
+    ]);
   });
 });
 

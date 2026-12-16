@@ -52,17 +52,26 @@ interface SSRFProtectionOptions {
   allowedHostnames?: Set<string>;
   allowPrivateNetworks?: boolean;
   allowedRanges?: net.BlockList;
+  // Loopback (127.0.0.0/8, ::1) counts as allowed. Set only by getSSRFConfigAllowingSelfHostedLoopback.
+  allowLoopback?: boolean;
 }
 
+const LOOPBACK_RANGES = new net.BlockList();
+LOOPBACK_RANGES.addSubnet('127.0.0.0', 8, 'ipv4');
+LOOPBACK_RANGES.addAddress('::1', 'ipv6');
+
 /**
- * True if the IP is inside an admin-allowed IP/CIDR range. Only ever true when the server
- * published a runtime config (allowedRanges is otherwise undefined).
+ * True if the IP is inside an admin-allowed IP/CIDR range (only when the server published a runtime
+ * config), or is a loopback address under a config that allows loopback.
  */
 function isInAllowedRanges(ip: string, config: SSRFProtectionOptions): boolean {
-  if (!ip || !config.allowedRanges) return false;
+  if (!ip) return false;
   const host = ip.toLowerCase().replace(/^\[|\]$/g, '');
   const family = net.isIP(host);
-  return family !== 0 && config.allowedRanges.check(host, family === 6 ? 'ipv6' : 'ipv4');
+  if (family === 0) return false;
+  const type = family === 6 ? 'ipv6' : 'ipv4';
+  if (config.allowLoopback && LOOPBACK_RANGES.check(host, type)) return true;
+  return !!config.allowedRanges && config.allowedRanges.check(host, type);
 }
 
 /**
@@ -128,6 +137,16 @@ export function getSSRFConfig(): SSRFProtectionOptions {
   const allowedHostnames = isCloud ? new Set<string>() : new Set(['localhost', 'ip6-localhost', 'ip6-loopback', '::1']);
 
   return { enabled, dnsResolutionCheck, blockedSchemes, allowPrivateNetworks, allowedHostnames };
+}
+
+/**
+ * The config for connectors that often run next to ToolJet (Prometheus, gRPC):
+ * on self-hosted, loopback (127.0.0.0/8, ::1) stays reachable; cloud metadata, link-local and every other rule
+ * still apply. Cloud gets the plain config.
+ */
+export function getSSRFConfigAllowingSelfHostedLoopback(): SSRFProtectionOptions {
+  const config = getSSRFConfig();
+  return process.env.TOOLJET_EDITION?.toLowerCase() === 'cloud' ? config : { ...config, allowLoopback: true };
 }
 
 function hasRuntimeConfig(): boolean {
@@ -859,6 +878,15 @@ export function getSSRFProtectionOptions(options?: SSRFProtectionOptions, existi
   }
 
   return ssrfOptions;
+}
+
+/**
+ * getSSRFProtectionOptions for got 12+ (ESM), which calls the DNS hook `dnsLookup` and throws on an
+ * option it does not know (`lookup` included). The redirect hook has the same signature in both.
+ */
+export function getSSRFProtectionOptionsForGot12(existingOptions?: any, config?: SSRFProtectionOptions): any {
+  const { lookup, ...options } = getSSRFProtectionOptions(config, existingOptions);
+  return lookup ? { ...options, dnsLookup: lookup } : options;
 }
 
 /**

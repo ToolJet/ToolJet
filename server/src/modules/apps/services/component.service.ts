@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
 import { randomUUID } from 'crypto';
+import { isUUID } from 'class-validator';
 import { EntityManager, In } from 'typeorm';
 import { Component } from 'src/entities/component.entity';
 import { Layout } from 'src/entities/layout.entity';
@@ -144,6 +145,67 @@ export function afterUpdate(
   };
 }
 
+/** The geometry a layout save may write (the fields the create path sets); never `componentId`, `type` or `id`. */
+const LAYOUT_GEOMETRY_FIELDS = [
+  'top',
+  'left',
+  'width',
+  'height',
+  'widthPx',
+  'fillWidth',
+  'grow',
+  'minWidthPx',
+  'dimensionUnit',
+] as const;
+
+const pickLayoutGeometry = (layout: unknown): Partial<Layout> =>
+  _.pick((layout ?? {}) as Partial<Layout>, LAYOUT_GEOMETRY_FIELDS);
+
+/** Columns an update without a definition may write. Never `id`, `pageId`/`page`, `co_relation_id` or timestamps. */
+const WRITABLE_COMPONENT_FIELDS: readonly string[] = [
+  'name',
+  'type',
+  'parent',
+  'properties',
+  'styles',
+  'general',
+  'generalStyles',
+  'validation',
+  'displayPreferences',
+];
+
+/** Definition sections an update may merge, under the editor's names ('others' is stored as displayPreferences). */
+const DEFINITION_SECTIONS: ReadonlySet<string> = new Set([
+  'properties',
+  'styles',
+  'general',
+  'generalStyles',
+  'validation',
+  'others',
+  'displayPreferences',
+]);
+
+/**
+ * Refuses an update diff that would write anything but the editable component columns. A definition is merged
+ * section by section and the rest of the component object is ignored (the editor sends the whole component with
+ * it); without a definition the component object is written as sent, so every key must be a writable column.
+ */
+function assertWritableComponentDiff(diff: Record<string, unknown>): void {
+  for (const [componentId, entry] of Object.entries(diff)) {
+    const component = (entry as { component?: unknown } | null)?.component;
+    if (!_.isPlainObject(component)) {
+      throw new BadRequestException(`Update for component ${componentId} must carry a component object`);
+    }
+    const { definition, ...fields } = component as Record<string, unknown>;
+    const refused = definition
+      ? Object.keys(definition).filter((section) => !DEFINITION_SECTIONS.has(section))
+      : Object.keys(fields).filter((field) => !WRITABLE_COMPONENT_FIELDS.includes(field));
+    if (refused.length) {
+      throw new BadRequestException(`Component field cannot be updated: ${refused.join(', ')}`);
+    }
+  }
+}
+
 @Injectable()
 export class ComponentsService implements IComponentsService {
   constructor(
@@ -281,6 +343,7 @@ export class ComponentsService implements IComponentsService {
 
       const parentWrites = this.collectParentWritesFromDiff(componenstLayoutDiff);
       if (Object.keys(parentWrites).length > 0) {
+        await this.assertParentsInVersion(Object.values(parentWrites), appVersionId, manager);
         await this.assertNoParentCycle(parentWrites, appVersionId, manager);
       }
 
@@ -308,9 +371,7 @@ export class ComponentsService implements IComponentsService {
           });
 
           if (componentLayout) {
-            const layout = {
-              ...layouts[type],
-            } as Partial<Layout>;
+            const layout = pickLayoutGeometry(layouts[type]);
 
             await manager.update(Layout, { id: componentLayout.id }, layout);
           }
@@ -619,6 +680,32 @@ export class ComponentsService implements IComponentsService {
     if (!parentId) return null;
     const match = parentId.match(/([a-fA-F0-9-]{36})-(.+)/);
     return match ? match[1] : parentId;
+  }
+
+  // A parent a write sets must be a component of the version being edited. Values that are not
+  // component ids (no UUID base) are left as they are.
+  protected async assertParentsInVersion(
+    parents: Array<string | null | undefined>,
+    appVersionId: string,
+    manager: EntityManager
+  ): Promise<void> {
+    const baseIds = _.uniq(
+      parents.map((parent) => this.extractBaseParentId(parent)).filter((id): id is string => !!id && isUUID(id))
+    );
+    if (!baseIds.length) return;
+    const found = await manager
+      .createQueryBuilder(Component, 'component')
+      .innerJoin('component.page', 'page')
+      .where('component.id IN (:...baseIds)', { baseIds })
+      .andWhere('page.appVersionId = :appVersionId', { appVersionId })
+      .select('component.id', 'id')
+      .getRawMany();
+    if (found.length !== baseIds.length) {
+      throw new BadRequestException({
+        message: 'A parent component must belong to the app version being edited',
+        code: 'PARENT_NOT_IN_VERSION',
+      });
+    }
   }
 
   // Authoritative server-side cycle reject. Loads the (id, parent) graph for
@@ -989,6 +1076,14 @@ export class ComponentsService implements IComponentsService {
   }
 
   protected async updateComponents(diff: object, appVersionId: string, manager: EntityManager) {
+    assertWritableComponentDiff(diff as Record<string, unknown>);
+    // Only an update without a definition writes `parent`; a definition save carries the
+    // stored parent along with the rest of the component and leaves it alone.
+    const writtenParents = Object.values(diff as Record<string, { component: Record<string, unknown> }>)
+      .filter(({ component }) => !component.definition && Object.prototype.hasOwnProperty.call(component, 'parent'))
+      .map(({ component }) => component.parent as string | null);
+    await this.assertParentsInVersion(writtenParents, appVersionId, manager);
+
     // For module apps, resolve ModuleContainer id once for the entire batch
     const moduleContainerId = await this.resolveModuleContainerId(appVersionId, manager);
 
@@ -1075,7 +1170,7 @@ export class ComponentsService implements IComponentsService {
             component = { ...component, parent: moduleContainerId };
           }
         }
-        await manager.update(Component, componentId, component);
+        await manager.update(Component, componentId, _.pick(component, WRITABLE_COMPONENT_FIELDS));
       }
     }
   }
@@ -1165,6 +1260,7 @@ export class ComponentsService implements IComponentsService {
     const parentWrites = this.collectParentWritesFromDiff(layoutDiff);
     let moduleContainerId: string | null = null;
     if (Object.keys(parentWrites).length > 0) {
+      await this.assertParentsInVersion(Object.values(parentWrites), appVersionId, manager);
       // Signature doesn't carry appVersionId, so resolve it from the first
       // component's page. Single extra query — only fires when re-parenting.
       const firstComponentId = Object.keys(layoutDiff)[0];
@@ -1199,9 +1295,7 @@ export class ComponentsService implements IComponentsService {
         });
 
         if (componentLayout) {
-          const layout = {
-            ...layouts[type],
-          } as Partial<Layout>;
+          const layout = pickLayoutGeometry(layouts[type]);
 
           await manager.update(Layout, { id: componentLayout.id }, layout);
         }

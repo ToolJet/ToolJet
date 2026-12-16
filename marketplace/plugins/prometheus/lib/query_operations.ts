@@ -1,6 +1,20 @@
-import { QueryResult } from '@tooljet-marketplace/common';
+import {
+  QueryResult,
+  validateUrlForSSRF,
+  getSSRFProtectionOptions,
+  getSSRFConfigAllowingSelfHostedLoopback,
+} from '@tooljet-marketplace/common';
 import { SourceOptions, QueryOptions } from './types';
 import got, { OptionsOfTextResponseBody } from 'got';
+
+// Every request to the user-configured server_url goes through ToolJet's SSRF policy: the URL first,
+// then each redirect and the address DNS returns at connect time (the shared got options). Self-hosted
+// installs can reach a Prometheus on the same host (loopback).
+export async function send(endpoint: string, requestOptions: OptionsOfTextResponseBody) {
+  const ssrfConfig = getSSRFConfigAllowingSelfHostedLoopback();
+  await validateUrlForSSRF(endpoint, ssrfConfig);
+  return got(endpoint, getSSRFProtectionOptions(ssrfConfig, requestOptions));
+}
 
 export async function instantQuery(sourceOptions: SourceOptions, queryOptions: QueryOptions): Promise<QueryResult> {
   if (!sourceOptions.server_url) {
@@ -72,7 +86,7 @@ async function makeGetRequest(sourceOptions: SourceOptions, endpoint: string, pa
   });
   requestOptions.searchParams = searchParams;
 
-  const response = await got(endpoint, requestOptions);
+  const response = await send(endpoint, requestOptions);
   const data = JSON.parse(response.body);
 
   return {
@@ -94,7 +108,7 @@ async function makePostRequest(sourceOptions: SourceOptions, endpoint: string, p
   requestOptions.headers['Content-Type'] = 'application/x-www-form-urlencoded';
   requestOptions.form = formData;
 
-  const response = await got(endpoint, requestOptions);
+  const response = await send(endpoint, requestOptions);
   const data = JSON.parse(response.body);
 
   return {

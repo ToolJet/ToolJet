@@ -207,6 +207,8 @@ A user-authored className (or space-separated classNames) applied to a single wi
 
 - No API keys or secrets in client-side code
 - `resolveCode` uses `new Function()` — be careful with what reaches evaluated expressions
+- Bound URLs reaching a navigation sink go through `AppBuilder/_helpers/safeUrl.js`: `safeHref` for an anchor `href` or `window.open`, `safeFrameSrc` for an iframe `src`. It blocks `javascript:`/`vbscript:`/`data:` (frames: script schemes only) and keeps relative, `mailto:`, `tel:` and custom app schemes, which saved apps use. Specs: `_helpers/__tests__/safeUrl.spec.js`
+- Markdown rendered with `rehype-raw` must also pass `rehypeStripActiveContent` after it (Text Markdown mode, Chat messages); it removes what can execute or act page-wide and keeps styles, classes and `data-*` (Text contract D-02)
 
 ## Module context files
 

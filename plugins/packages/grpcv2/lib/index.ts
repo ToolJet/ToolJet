@@ -15,7 +15,7 @@ import {
   buildProtoFileClient,
   buildFilesystemClient,
   buildChannelCredentials,
-  sanitizeGrpcServerUrl,
+  resolveGrpcTarget,
   validateFilesystemAccess,
   discoverServicesUsingReflection,
   discoverServicesUsingProtoUrl,
@@ -96,7 +96,7 @@ export default class Grpcv2QueryService implements QueryService {
 
           // TCP connectivity via raw gRPC channel (no proto loading)
           const credentials = buildChannelCredentials(sourceOptions);
-          const cleanUrl = sanitizeGrpcServerUrl(sourceOptions.url, sourceOptions.ssl_enabled);
+          const cleanUrl = await resolveGrpcTarget(sourceOptions);
           const rawClient = new grpc.Client(cleanUrl, credentials);
           const deadline = new Date();
           deadline.setSeconds(deadline.getSeconds() + 60);

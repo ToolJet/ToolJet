@@ -12,6 +12,7 @@ import { runArgNames } from '@/AppBuilder/_utils/libraryQuery';
 import { isCompareMuted } from '@/AppBuilder/_utils/compareFrame';
 import { awaitSdkAction, getSdkActionReadiness } from '@/AppBuilder/_utils/sdkActionReadiness';
 import { isSdkComponentType } from '@/AppBuilder/_helpers/sdkComponentTypes';
+import { isActiveContentUrl } from '@/AppBuilder/_helpers/safeUrl';
 import { copyToClipboard } from '@/_helpers/appUtils';
 import generateCSV from '@/_lib/generate-csv';
 import generateFile from '@/_lib/generate-file';
@@ -727,6 +728,11 @@ export const createEventsSlice = (set, get) => ({
               const resolvedValue = getResolvedValue(event.url, customVariables, moduleId);
               // const url = resolveReferences(event.url, undefined, customVariables);
               if (strictMode.strictUrlAllowed && !strictMode.strictUrlAllowed(resolvedValue)) return Promise.resolve();
+              // Only navigable URLs are opened (see safeUrl.js).
+              if (isActiveContentUrl(resolvedValue)) {
+                toast.error("This URL can't be opened: javascript: and data: links are blocked.");
+                return Promise.resolve();
+              }
               window.open(resolvedValue, event?.windowTarget === 'currentTab' ? '_self' : '_blank');
               return Promise.resolve();
             }
