@@ -7,6 +7,7 @@ import { DataSource as TypeOrmDataSource, QueryRunner } from 'typeorm';
 import { getDataSourceToken } from '@nestjs/typeorm';
 import { AppModule } from '@modules/app/module';
 import { WorkflowsModule } from '@modules/workflows/module';
+import { SsrfModule } from '@modules/ssrf/module';
 import { AllExceptionsFilter } from '@modules/app/filters/all-exceptions-filter';
 import { ResponseInterceptor } from '@modules/app/interceptors/response.interceptor';
 import { Logger } from 'nestjs-pino';
@@ -307,14 +308,25 @@ export async function rollbackTestTransaction() {
  *
  * Currently used by: tooljet-db-import-export.service.spec.ts (bulk import rollback test).
  */
-export async function withRealTransactions(fn: () => Promise<void>) {
+export async function withRealTransactions(fn: () => Promise<void>, { resetAfter = false } = {}) {
+  // rollbackSuiteTransaction drops the current test's SAVEPOINT. beginTestTransaction
+  // opens a fresh one on the new suite transaction so afterEach can still roll back to it.
+  const inTest = !!_testSavepoint;
   await rollbackSuiteTransaction();
   try {
     await fn();
   } finally {
+    // fn's rows are committed, and later spec files in the same shard would read them (extra users,
+    // workspaces). resetAfter wipes them; leave it off only when the spec cleans up itself.
+    if (resetAfter) await resetDB();
     await beginSuiteTransaction();
+    if (inTest) await beginTestTransaction();
   }
 }
+
+/** withRealTransactions, then wipes what fn committed so later spec files in the shard never read it. */
+export const withRealTransactionsThenReset = (fn: () => Promise<void>) =>
+  withRealTransactions(fn, { resetAfter: true });
 
 // ---------------------------------------------------------------------------
 // App factory
@@ -403,6 +415,8 @@ async function configureApp(app: INestApplication, moduleRef: { get: <T>(token: 
 }
 
 export interface InitTestAppOptions {
+  /** Local browser harness origin; applied before Nest installs its routes. */
+  browserOrigin?: string;
   /** Edition to simulate. Default: 'ce'. Each edition loads different modules — gets its own cache slot. */
   edition?: 'ce' | 'ee' | 'cloud';
   /**
@@ -419,6 +433,11 @@ export interface InitTestAppOptions {
   freshApp?: boolean;
   /** Modules registered alongside AppModule. Called only when a new app is built, after TOOLJET_EDITION is set. */
   extraModules?: () => Promise<DynamicModule[]>;
+  /**
+   * @deprecated No-op. WorkflowsModule is now always mounted in the test app; kept so
+   * existing workflow specs that pass it keep compiling.
+   */
+  withWorkflows?: boolean;
 }
 
 export interface InitTestAppResult {
@@ -461,6 +480,8 @@ export async function initTestApp(options?: InitTestAppOptions): Promise<InitTes
       await AppModule.register({ IS_GET_CONTEXT: true }),
       // AppModule skips WorkflowsModule when IS_GET_CONTEXT is set, so mount its controllers here.
       await WorkflowsModule.register({ IS_GET_CONTEXT: true }, true),
+      // Same for SsrfModule: mounts the settings API; the runtime config publisher stays out (unit-tested).
+      await SsrfModule.register({ IS_GET_CONTEXT: true }, true),
       ...((await extraModules?.()) ?? []),
     ],
   });
@@ -468,7 +489,9 @@ export async function initTestApp(options?: InitTestAppOptions): Promise<InitTes
   moduleBuilder.overrideProvider(LicenseTermsService).useValue(createResilientLicenseTermsMock(plan));
 
   const moduleRef = await moduleBuilder.compile();
-  const app = moduleRef.createNestApplication();
+  const app = moduleRef.createNestApplication(
+    options?.browserOrigin ? { cors: { origin: options.browserOrigin, credentials: true } } : {}
+  );
 
   await configureApp(app, moduleRef);
   await app.init();

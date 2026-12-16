@@ -76,6 +76,7 @@ export const DropdownV2 = ({
   componentName,
   validation,
   dataCy,
+  currentMode,
 }) => {
   const {
     label,
@@ -84,6 +85,7 @@ export const DropdownV2 = ({
     placeholder,
     loadingState: dropdownLoadingState,
     disabledState,
+    readOnlyState,
     optionsLoadingState,
     sort,
     showClearBtn,
@@ -120,13 +122,21 @@ export const DropdownV2 = ({
   const options = properties?.options;
   const [currentValue, setCurrentValue] = useState(() => findDefaultItem(advanced ? schema : options));
   const [validationStatus, setValidationStatus] = useState(validate(currentValue));
-  const { isValid, validationError } = validationStatus;
+  // Read-only blocks the USER only: the field keeps its normal look and stays focusable, and values the app writes
+  // (selectOption, clear, Default value, Form reset) still land. Disable and Loading win over it on screen.
+  const [isDropdownReadOnly, setIsDropdownReadOnly] = useState(!!readOnlyState);
+  const readOnlyRef = useRef(isDropdownReadOnly);
+  readOnlyRef.current = isDropdownReadOnly;
+  // A read-only Dropdown is never judged: the user could not fix what it reports.
+  const { isValid, validationError } = isDropdownReadOnly ? { isValid: true, validationError: '' } : validationStatus;
+  const toExposedIsValid = (status) => (readOnlyRef.current ? true : status?.isValid);
   const ref = React.useRef(null);
   const dropdownRef = React.useRef(null);
   const selectRef = React.useRef(null);
   const [visibility, setVisibility] = useState(properties.visibility);
   const [isDropdownLoading, setIsDropdownLoading] = useState(dropdownLoadingState);
   const [isDropdownDisabled, setIsDropdownDisabled] = useState(disabledState);
+  const isReadOnly = isDropdownReadOnly && !isDropdownDisabled && !isDropdownLoading;
   const [searchInputValue, setSearchInputValue] = useState('');
   const [userInteracted, setUserInteracted] = useState(false);
   useShowValidationOnFormSubmit(setUserInteracted);
@@ -194,11 +204,11 @@ export const DropdownV2 = ({
     });
     const validationStatus = validate(value);
     setValidationStatus(validationStatus);
-    setExposedVariable('isValid', validationStatus?.isValid);
+    setExposedVariable('isValid', toExposedIsValid(validationStatus));
   };
 
   const handleClickInsideSelect = () => {
-    if (isDropdownDisabled || isDropdownLoading) return;
+    if (isDropdownDisabled || isDropdownLoading || isDropdownReadOnly) return;
     if (isMenuOpen) {
       setIsMenuOpen(false);
       fireEvent('onBlur');
@@ -214,12 +224,15 @@ export const DropdownV2 = ({
 
   const handleClickOutsideSelect = (event) => {
     const menu = document.querySelector(`._tooljet-${componentName}`);
+    // The open menu is portalled to the body, outside the widget; a press in it is not outside.
+    const menuList = document.getElementById(`dropdown-multiselect-widget-custom-menu-list-${id}`);
     if (
       isMenuOpen &&
       menu &&
       dropdownRef.current &&
       !dropdownRef.current.contains(event.target) &&
-      !menu.contains(event.target)
+      !menu.contains(event.target) &&
+      !menuList?.contains(event.target)
     ) {
       setIsMenuOpen(false);
       fireEvent('onBlur');
@@ -227,12 +240,14 @@ export const DropdownV2 = ({
     }
   };
 
+  // Capture phase, as MultiselectV2 and TagsInput listen: a press another widget stops on its way up (a pack widget's
+  // text field, stopped at its host so the canvas drag leaves it alone) still closes the menu.
   useEffect(() => {
-    document.addEventListener('mousedown', handleClickOutsideSelect);
+    document.addEventListener('mousedown', handleClickOutsideSelect, { capture: true });
     return () => {
-      document.removeEventListener('mousedown', handleClickOutsideSelect);
+      document.removeEventListener('mousedown', handleClickOutsideSelect, { capture: true });
     };
-  }, [isMenuOpen, componentName]);
+  }, [isMenuOpen, componentName, id]);
 
   useEffect(() => {
     setInputValue(findDefaultItem(advanced ? schema : options));
@@ -246,6 +261,25 @@ export const DropdownV2 = ({
 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [properties.visibility, dropdownLoadingState, disabledState]);
+
+  useEffect(() => {
+    if (isDropdownReadOnly !== !!readOnlyState) setIsDropdownReadOnly(!!readOnlyState);
+    if (isInitialRender.current) return;
+    setExposedVariable('isReadOnly', !!readOnlyState);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [readOnlyState]);
+
+  useEffect(() => {
+    if (isInitialRender.current) return;
+    // Locking an open menu closes it the way every other close path does, so onFocus/onBlur stay paired.
+    if (isDropdownReadOnly && isMenuOpen) {
+      setIsMenuOpen(false);
+      fireEvent('onBlur');
+      setSearchInputValue('');
+    }
+    setExposedVariable('isValid', isDropdownReadOnly ? true : validationStatus?.isValid);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isDropdownReadOnly]);
 
   // Exposed variables
 
@@ -301,7 +335,7 @@ export const DropdownV2 = ({
     if (isInitialRender.current) return;
     const validationStatus = validate(currentValue);
     setValidationStatus(validationStatus);
-    setExposedVariable('isValid', validationStatus?.isValid);
+    setExposedVariable('isValid', toExposedIsValid(validationStatus));
   }, [validate, currentValue, setExposedVariable]);
 
   useEffect(() => {
@@ -322,6 +356,10 @@ export const DropdownV2 = ({
         setIsDropdownDisabled(!!value);
         setExposedVariable('isDisabled', !!value);
       },
+      setReadOnly: async function (value) {
+        setIsDropdownReadOnly(!!value);
+        setExposedVariable('isReadOnly', !!value);
+      },
       selectOption: async function (value) {
         let _value = value;
         if (isObject(value) && has(value, 'value')) _value = value?.value;
@@ -335,6 +373,7 @@ export const DropdownV2 = ({
       isVisible: properties.visibility,
       isLoading: dropdownLoadingState,
       isDisabled: disabledState,
+      isReadOnly: isDropdownReadOnly,
       isMandatory: isMandatory,
     };
     setExposedVariables(exposedVariables);
@@ -388,7 +427,7 @@ export const DropdownV2 = ({
         boxShadow: state.isFocused ? boxShadow : boxShadow,
         borderRadius: Number.parseFloat(fieldBorderRadius),
         borderColor: getInputBorderColor({
-          isFocused: state.isFocused || state.menuIsOpen,
+          isFocused: !isReadOnly && (state.isFocused || state.menuIsOpen),
           isValid,
           fieldBorderColor,
           accentColor,
@@ -403,8 +442,9 @@ export const DropdownV2 = ({
           isDisabled: isDropdownDisabled,
         }),
         '&:hover': {
-          borderColor:
-            state.isFocused || state.menuIsOpen
+          borderColor: isReadOnly
+            ? getInputBorderColor({ isFocused: false, isValid, fieldBorderColor, accentColor, userInteracted })
+            : state.isFocused || state.menuIsOpen
               ? getInputBorderColor({
                   isFocused: true,
                   isValid,
@@ -562,7 +602,7 @@ export const DropdownV2 = ({
         />
         <div
           data-cy={`${String(dataCy).toLowerCase()}-actionable-section`}
-          className="px-0 h-100 dropdownV2-widget"
+          className={cx('px-0 h-100 dropdownV2-widget', { 'tj-dropdown-readonly': isReadOnly })}
           ref={ref}
           onClick={handleClickInsideSelect}
           onTouchEnd={handleClickInsideSelect}
@@ -572,10 +612,13 @@ export const DropdownV2 = ({
         >
           <Select
             ref={selectRef}
+            menuId={id}
             menuIsOpen={isMenuOpen}
             isDisabled={isDropdownDisabled}
             value={selectOptions.filter((option) => option.value === currentValue)[0] ?? null}
             onChange={(selectedOption, actionProps) => {
+              // Every user change (an option, the clear button, Backspace) lands here; a read-only Dropdown takes none.
+              if (readOnlyRef.current) return;
               if (actionProps.action === 'clear') {
                 setInputValue(null);
               }
@@ -615,17 +658,19 @@ export const DropdownV2 = ({
             inputValue={searchInputValue}
             placeholder={placeholder}
             menuPortalTarget={document.body}
+            classNames={{ menuPortal: () => 'tj-widget-overlay' }}
             menuWidthStyle={menuWidthStyle}
             components={{
               MenuList: CustomMenuList,
               ValueContainer: CustomValueContainer,
               Option: CustomOption,
               LoadingIndicator: () => <Loader style={{ right: '11px', zIndex: 3, position: 'absolute' }} width="16" />,
-              DropdownIndicator: isDropdownLoading ? () => null : CustomDropdownIndicator,
-              ClearIndicator: showClearBtn ? CustomClearIndicator : () => null,
+              DropdownIndicator: isDropdownLoading || isReadOnly ? () => null : CustomDropdownIndicator,
+              ClearIndicator: showClearBtn && !isReadOnly ? CustomClearIndicator : () => null,
             }}
             isClearable
             tabSelectsValue={false}
+            allowValueTextSelection={isReadOnly && currentMode === 'view'}
             icon={icon}
             doShowIcon={iconVisibility}
             iconColor={iconColor}
@@ -637,7 +682,7 @@ export const DropdownV2 = ({
             placeholderTextColor={placeholderTextColor}
             menuPlacement="auto"
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && !isMenuOpen && !isDropdownLoading) {
+              if (e.key === 'Enter' && !isMenuOpen && !isDropdownLoading && !isDropdownReadOnly) {
                 setIsMenuOpen(true);
                 fireEvent('onFocus');
                 e.preventDefault();

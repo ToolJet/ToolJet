@@ -37,12 +37,28 @@ import { createCodeSearchSlice } from './slices/codeSearchSlice';
 import { createModuleSlice } from './slices/moduleSlice';
 import { createLibrarySlice } from './slices/librarySlice';
 import { createDataQueryFolderSlice } from './slices/dataQueryFolderSlice';
+import { createQueryLibrarySlice } from './slices/queryLibrarySlice';
+import { getEditionSpecificSlice } from '@/modules/common/helpers/getEditionSpecificSlice';
+import { createEditorOverlaySlice } from './slices/editorOverlaySlice';
 import { listViewComponentSlice } from './slices/componentSlices/listViewComponentSlice';
 import { tableComponentSlice } from './slices/componentSlices/tableComponentSlice';
 import { createBranchSlice } from './slices/branchSlice';
+import { createVariablesSlice } from './slices/variablesSlice';
+import * as compareGuard from '@ee/modules/CodeMode/AppBuilder/CodeDiff/compareGuard';
+
+const exposeCompareProbe = compareGuard.exposeCompareProbe ?? (() => {});
 enableMapSet();
 
-export default create(
+// In EE the query library wraps the data query actions for its editor; elsewhere they are the app's own.
+const withQueryLibraryDataQuery = (slice, set, get) => ({
+  ...slice,
+  dataQuery: {
+    ...slice.dataQuery,
+    ...getEditionSpecificSlice('createQueryLibraryDataQuerySlice')(set, get, slice.dataQuery).dataQuery,
+  },
+});
+
+const useStore = create(
   zustandDevTools(
     immer((...state) => ({
       ...createUserSlice(...state),
@@ -56,7 +72,7 @@ export default create(
       ...createModeSlice(...state),
       ...createQueryPanelSlice(...state),
       ...createDataSourceSlice(...state),
-      ...createDataQuerySlice(...state),
+      ...withQueryLibraryDataQuery(createDataQuerySlice(...state), ...state),
       ...createUndoRedoSlice(...state),
       ...createResolvedSlice(...state),
       ...createLayoutSlice(...state),
@@ -79,12 +95,19 @@ export default create(
       ...createModuleSlice(...state),
       ...createLibrarySlice(...state),
       ...createDataQueryFolderSlice(...state),
+      ...createQueryLibrarySlice(...state),
+      ...createEditorOverlaySlice(...state),
       // component slices
       ...createFormComponentSlice(...state),
       ...listViewComponentSlice(...state),
       ...tableComponentSlice(...state),
       ...createBranchSlice(...state),
+      ...createVariablesSlice(...state),
     })),
     { name: 'App Builder Store', anonymousActionType: 'unknown' }
   )
 );
+
+exposeCompareProbe(() => useStore.getState());
+
+export default useStore;

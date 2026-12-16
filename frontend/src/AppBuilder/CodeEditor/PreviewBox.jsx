@@ -203,6 +203,8 @@ export const PreviewBox = ({
       currentValue?.includes('secrets.') || _error?.includes('ReferenceError: secrets is not defined');
 
     if ((isWorkspaceVariable || !validationSchema || isEmpty(validationSchema)) && !validationFn) {
+      // A field can drop its validationFn as the value changes; clear the error it raised.
+      setError(null);
       return setResolvedValue(newValue);
     }
 
@@ -361,6 +363,7 @@ const PreviewContainer = ({
   wrapperWidth,
   overlayKey,
   isInsideQueryManager,
+  previewAbove = false,
   ...restProps
 }) => {
   const {
@@ -619,7 +622,11 @@ const PreviewContainer = ({
     </Popover>
   );
 
-  const initialPlacement = isInsideQueryManager ? 'bottom-start' : previewPlacement || 'left';
+  const initialPlacement = previewAbove
+    ? 'top-start'
+    : isInsideQueryManager
+      ? 'bottom-start'
+      : previewPlacement || 'left';
   const hasValue = currentValue !== '' && currentValue !== undefined && currentValue !== null;
 
   return (

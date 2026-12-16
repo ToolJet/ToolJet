@@ -12,6 +12,7 @@ import { AppModuleLoader } from './loader';
 import { getTooljetEdition } from '@helpers/utils.helper';
 import { TOOLJET_EDITIONS } from '@modules/app/constants';
 import { InstanceSettingsModule } from '@modules/instance-settings/module';
+import { SsrfModule } from '@modules/ssrf/module';
 import { AbilityModule } from '@modules/ability/module';
 import { LicenseModule } from '@modules/licensing/module';
 import { AppConfigModule } from '@modules/configs/module';
@@ -50,6 +51,7 @@ import { PersonalAccessTokensModule } from '@modules/personal-access-tokens/modu
 import { AppsModule } from '@modules/apps/module';
 import { AppValidationModule } from '@modules/app-validation/module';
 import { VersionModule } from '@modules/versions/module';
+import { QueryLibraryModule } from '@modules/query-library/module';
 import { DataQueriesModule } from '@modules/data-queries/module';
 import { PluginsModule } from '@modules/plugins/module';
 import { TemplatesModule } from '@modules/templates/module';
@@ -58,7 +60,11 @@ import { TooljetDbModule } from '@modules/tooljet-db/module';
 import { WorkflowsModule } from '@modules/workflows/module';
 import { AiModule } from '@modules/ai/module';
 import { CustomStylesModule } from '@modules/custom-styles/module';
+import { CodePageSecurityModule } from '@modules/code-page-security/module';
+import { AppSecurityModule } from '@modules/app-security/module';
+import { CodeModeSourceModule } from '@modules/code-mode-source/module';
 import { CustomComponentLibrariesModule } from '@modules/custom-component-libraries/module';
+import { BuiltinPacksModule } from '@modules/builtin-packs/module';
 import { AppPermissionsModule } from '@modules/app-permissions/module';
 import { EventsModule } from '@modules/events/module';
 import { ExternalApiModule } from '@modules/external-apis/module';
@@ -89,6 +95,7 @@ import { FrontendMetricsModule } from '@modules/frontend-metrics/module';
 import { AppHistoryModule } from '@modules/app-history/module';
 import { ScimModule } from '@modules/scim/module';
 import { CustomDomainsModule } from '@modules/custom-domains/module';
+import { AppUsageAnalyticsModule } from '@modules/app-usage-analytics/module';
 import { BullBoardModule } from '@bull-board/nestjs';
 import { ExpressAdapter } from '@bull-board/express';
 import * as basicAuth from 'express-basic-auth';
@@ -161,6 +168,7 @@ export class AppModule implements OnModuleInit, NestModule {
       await AppsModule.register(configs, true),
       await VersionModule.register(configs, true),
       await DataQueriesModule.register(configs, true),
+      await QueryLibraryModule.register(configs, true),
       await PluginsModule.register(configs, true),
       await ImportExportResourcesModule.register(configs, true),
       await TemplatesModule.register(configs, true),
@@ -168,7 +176,11 @@ export class AppModule implements OnModuleInit, NestModule {
       await ModulesModule.register(configs, true),
       await AiModule.register(configs, true),
       await CustomStylesModule.register(configs, true),
+      await CodePageSecurityModule.register(configs, true),
+      await AppSecurityModule.register(configs, true),
+      await CodeModeSourceModule.register(configs, true),
       await CustomComponentLibrariesModule.register(configs, true),
+      await BuiltinPacksModule.register(configs, true),
       await AppPermissionsModule.register(configs, true),
       await EventsModule.register(configs),
       await ExternalApiModule.register(configs, true),
@@ -188,11 +200,19 @@ export class AppModule implements OnModuleInit, NestModule {
       await AppHistoryModule.register(configs, true),
       await ScimModule.register(configs, true),
       await CustomDomainsModule.register(configs, true),
+      await AppUsageAnalyticsModule.register(configs, true),
       await WorkspaceContextModule.register(configs, true),
       await NotificationsModule.register(configs, true),
     ];
 
     const conditionalImports = [];
+
+    // Outbound requests (SSRF) settings and their runtime publisher. Left out of the migration app context:
+    // migrations send no outbound requests, and the publisher's boot read of instance_settings would wait on
+    // the migration transaction's own lock forever (fresh install / db:reset hang).
+    if (!configs.IS_GET_CONTEXT) {
+      conditionalImports.push(await SsrfModule.register(configs, true));
+    }
 
     if (getTooljetEdition() !== TOOLJET_EDITIONS.Cloud) {
       // BullBoard's root instance ('bull_board_instance') must exist whenever any
@@ -204,9 +224,10 @@ export class AppModule implements OnModuleInit, NestModule {
         BullBoardModule.forRoot({
           route: '/jobs',
           adapter: ExpressAdapter,
+          // No password set: no users, so every login is refused.
           middleware: basicAuth({
             challenge: true,
-            users: { admin: process.env.TOOLJET_QUEUE_DASH_PASSWORD },
+            users: process.env.TOOLJET_QUEUE_DASH_PASSWORD ? { admin: process.env.TOOLJET_QUEUE_DASH_PASSWORD } : {},
           }),
         })
       );

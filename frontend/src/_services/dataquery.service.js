@@ -1,11 +1,15 @@
 import config from 'config';
 import { authHeader, handleResponse } from '@/_helpers';
 import { getActiveBranchId } from '@/_helpers/active-branch';
+import { getPreviewQueryParams } from '@/_helpers/routes';
 
 export const dataqueryService = {
   create,
   getAll,
   run,
+  runLibrary,
+  getLibraryDefinition,
+  addToLibrary,
   update,
   del,
   preview,
@@ -14,7 +18,16 @@ export const dataqueryService = {
   bulkUpdateQueryOptions,
   createWorkflowQuery,
   invoke,
+  clearResponseCache,
 };
+
+// EE only: invalidates every cached response of the query without running it.
+function clearResponseCache(queryId, versionId) {
+  const requestOptions = { method: 'POST', headers: authHeader(), credentials: 'include' };
+  return fetch(`${config.apiUrl}/data-queries/${queryId}/versions/${versionId}/cache/clear`, requestOptions).then(
+    handleResponse
+  );
+}
 
 function getAll(appVersionId, mode) {
   const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
@@ -91,11 +104,16 @@ function del(id, versionId) {
   return fetch(`${config.apiUrl}/data-queries/${id}/versions/${versionId}`, requestOptions).then(handleResponse);
 }
 
-function run(queryId, resolvedOptions, options, versionId, environmentId, mode, signal) {
+// refreshCache (EE response cache): drop every cached response of the query, run it, and cache this result.
+function run(queryId, resolvedOptions, options, versionId, environmentId, mode, signal, refreshCache = false) {
   const body = {
     resolvedOptions: resolvedOptions,
     options: options,
+    ...(refreshCache ? { cacheControl: 'refresh' } : {}),
   };
+  // Rendering a point in app history: the server runs the query as it was then, without saving.
+  const { snapshot } = getPreviewQueryParams();
+  if (snapshot && window.location.pathname.includes('/applications/')) body.snapshotId = snapshot;
 
   let url = `${config.apiUrl}/data-queries/${queryId}/versions/${versionId}/run${
     environmentId && environmentId !== 'undefined' ? `/${environmentId}` : ''
@@ -114,6 +132,45 @@ function run(queryId, resolvedOptions, options, versionId, environmentId, mode, 
     signal,
   };
   return fetch(url, requestOptions).then(handleResponse);
+}
+
+// The editor runs in the selected environment (with its access check); public/released apps use the viewer route.
+function runLibrary(queryId, { inputs } = {}, versionId, environmentId, signal) {
+  const url =
+    versionId && environmentId && environmentId !== 'undefined'
+      ? `${config.apiUrl}/data-queries/${queryId}/versions/${versionId}/run-library/${environmentId}`
+      : `${config.apiUrl}/data-queries/${queryId}/run-library`;
+  const requestOptions = {
+    method: 'POST',
+    headers: authHeader(),
+    credentials: 'include',
+    body: JSON.stringify({ inputs: inputs ?? {} }),
+    signal,
+  };
+  return fetch(url, requestOptions).then(handleResponse);
+}
+
+function getLibraryDefinition(queryId, signal) {
+  const requestOptions = {
+    method: 'POST',
+    headers: authHeader(),
+    credentials: 'include',
+    body: JSON.stringify({}),
+    signal,
+  };
+  return fetch(`${config.apiUrl}/data-queries/${queryId}/library-definition`, requestOptions).then(handleResponse);
+}
+
+function addToLibrary(queryId, versionId, { name, sourceOptions, libraryOptions, inputs }) {
+  const requestOptions = {
+    method: 'POST',
+    headers: authHeader(),
+    credentials: 'include',
+    body: JSON.stringify({ name, sourceOptions, libraryOptions, inputs }),
+  };
+  return fetch(`${config.apiUrl}/data-queries/${queryId}/versions/${versionId}/add-to-library`, requestOptions).then(
+    handleResponse
+  );
 }
 
 function preview(query, options, versionId, environmentId, signal) {

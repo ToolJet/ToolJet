@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { EntityManager } from 'typeorm';
 import { isUUID } from 'class-validator';
 import { InternalTable } from '@entities/internal_table.entity';
@@ -8,6 +8,7 @@ import { AppEnvironmentUtilService } from '@modules/app-environments/util.servic
 import { LicenseTermsService } from '@modules/licensing/interfaces/IService';
 import { LICENSE_FIELD } from '@modules/licensing/constants';
 import { TooljetDbRelationConfigurations } from '../types';
+import { findForeignKeyParents, ForeignKeyParent } from '../helpers/foreign-key-parent-lookup';
 
 const DEVELOPMENT_PRIORITY = 1;
 
@@ -16,6 +17,15 @@ export function tableNotInEnvironmentMessage(tableNames: string[]): string {
   return tableNames.length === 1
     ? `Table "${tableNames[0]}" has no relation in this environment`
     : `Tables "${tableNames.join('", "')}" have no relation in this environment`;
+}
+
+/**
+ * `dataAboveDevelopment`: the workspace no longer has multi-environment and this table's data sits in a higher
+ * environment, behind an empty development twin (migration B's shape). `relations` then points at that twin.
+ */
+export interface ResolvedRelations {
+  relations: Map<string, string>;
+  dataAboveDevelopment: boolean;
 }
 
 export interface ResolveOptions {
@@ -44,14 +54,10 @@ export class TooljetDbRelationResolverService {
   ) {}
 
   /**
-   * An unlicensed workspace always resolves to development (resolveEnvironmentId's contract), so a
-   * request that names no environment - every released app's bare run route - resolves cleanly
-   * against development even when development is empty and the workspace's real data sits at a
-   * higher, unreachable priority. That is 200 with zero rows: indistinguishable from data loss.
-   * AppEnvironmentUtilService only refuses an EXPLICIT non-development request, and must not grow
-   * this TJDB-shaped rule - it is shared with apps. So the sibling check lives here instead, folded
-   * into the bulk relation lookup below (join in the priority, no second query) rather than costing
-   * a per-request round trip of its own.
+   * An unlicensed workspace always resolves to development (resolveEnvironmentId's contract), for every
+   * caller. A migrated table's development relation is then an empty twin while its data sits at a higher,
+   * unreachable priority; that is served as an empty table, like a data source that falls back to its
+   * development configuration. resolveWithNotice() reports the situation for callers that can say so.
    */
   async resolve(
     organizationId: string,
@@ -60,6 +66,24 @@ export class TooljetDbRelationResolverService {
     manager?: EntityManager,
     options: ResolveOptions = {}
   ): Promise<Map<string, string>> {
+    const { relations } = await this.resolveWithNotice(
+      organizationId,
+      logicalTableIds,
+      requestedEnvironmentId,
+      manager,
+      options
+    );
+    return relations;
+  }
+
+  /** resolve() that also reports when a table's data sits above the development twin it served. */
+  async resolveWithNotice(
+    organizationId: string,
+    logicalTableIds: string[],
+    requestedEnvironmentId?: string,
+    manager?: EntityManager,
+    options: ResolveOptions = {}
+  ): Promise<ResolvedRelations> {
     const entityManager = manager || this.manager;
     const environmentId = await this.resolveEnvironment(
       organizationId,
@@ -68,7 +92,7 @@ export class TooljetDbRelationResolverService {
       options.readOnly
     );
 
-    if (!logicalTableIds.length) return new Map();
+    if (!logicalTableIds.length) return { relations: new Map(), dataAboveDevelopment: false };
 
     const branchId = await this.resolveBranch(organizationId, entityManager);
 
@@ -88,6 +112,7 @@ export class TooljetDbRelationResolverService {
 
     const resolved = new Map<string, string>();
     let isUnlicensed: boolean | undefined;
+    let dataAboveDevelopment = false;
 
     for (const tableId of logicalTableIds) {
       const rowsForTable = rows.filter((row) => row.internalTableId === tableId);
@@ -109,11 +134,7 @@ export class TooljetDbRelationResolverService {
         LICENSE_FIELD.MULTI_ENVIRONMENT,
         organizationId
       ));
-      if (isUnlicensed) {
-        throw new ForbiddenException(
-          'Multi-environment is not enabled for this organization. Please contact the super admin.'
-        );
-      }
+      if (isUnlicensed) dataAboveDevelopment = true;
     }
 
     const unresolved = logicalTableIds.filter((tableId) => !resolved.has(tableId));
@@ -121,7 +142,7 @@ export class TooljetDbRelationResolverService {
       resolved.set(tableId, tableId);
     }
 
-    return resolved;
+    return { relations: resolved, dataAboveDevelopment };
   }
 
   /**
@@ -173,18 +194,45 @@ export class TooljetDbRelationResolverService {
     return logicalIds;
   }
 
+  /** See findForeignKeyParents. */
+  async resolveForeignKeyParents(
+    organizationId: string,
+    relationIds: string[],
+    manager?: EntityManager
+  ): Promise<Map<string, ForeignKeyParent>> {
+    return findForeignKeyParents(manager || this.manager, organizationId, relationIds);
+  }
+
   async getRelation(
     organizationId: string,
     internalTableId: string,
     requestedEnvironmentId?: string,
     manager?: EntityManager
   ): Promise<InternalTableRelation> {
+    const { relation } = await this.getRelationWithNotice(
+      organizationId,
+      internalTableId,
+      requestedEnvironmentId,
+      manager
+    );
+    return relation;
+  }
+
+  /** getRelation() that also reports when the table's data sits above the development twin it served. */
+  protected async getRelationWithNotice(
+    organizationId: string,
+    internalTableId: string,
+    requestedEnvironmentId?: string,
+    manager?: EntityManager
+  ): Promise<{ relation: InternalTableRelation; dataAboveDevelopment: boolean }> {
     const entityManager = manager || this.manager;
-    // Through resolve() so the single-table path gets the same licence-lapse 403 - never a silent
-    // fall-through to development for a table that also lives in a higher environment.
-    const relationId = (
-      await this.resolve(organizationId, [internalTableId], requestedEnvironmentId, entityManager)
-    ).get(internalTableId);
+    const { relations, dataAboveDevelopment } = await this.resolveWithNotice(
+      organizationId,
+      [internalTableId],
+      requestedEnvironmentId,
+      entityManager
+    );
+    const relationId = relations.get(internalTableId);
     let relation = relationId && (await entityManager.findOne(InternalTableRelation, { where: { id: relationId } }));
     if (!relation && relationId === internalTableId) {
       // resolve() mapped a table with no relations to itself - build the row migration A will write.
@@ -209,7 +257,7 @@ export class TooljetDbRelationResolverService {
         internalTable ? tableNotInEnvironmentMessage([internalTable.tableName]) : 'Table not found in this environment'
       );
     }
-    return relation;
+    return { relation, dataAboveDevelopment };
   }
 
   /**

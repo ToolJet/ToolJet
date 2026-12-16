@@ -1,4 +1,5 @@
-import { NO_OF_GRIDS } from '@/AppBuilder/AppCanvas/appCanvasConstants';
+import { RIGHT_SIDE_BAR_TAB } from '@/AppBuilder/RightSideBar/rightSidebarConstants';
+import { NO_OF_GRIDS, isModalType } from '@/AppBuilder/AppCanvas/appCanvasConstants';
 import { debounce } from 'lodash';
 import {
   bindModuleAwareGetResolvedComponent,
@@ -13,6 +14,28 @@ import {
   resolveWidgetVisibility,
   shouldBubbleToParent,
 } from '../utils/dynamicHeightReflow';
+import { heightHeldInView, isUi2PerRowType, sizesToDropAreas } from '@/AppBuilder/_helpers/dynamicHeightPolicy';
+
+const INSPECTOR_POPOVER_SELECTOR = [
+  '#codehinter-preview-box-popover',
+  '.inspector-select-options-popover',
+  '.inspector-event-manager-popover',
+  '.inspector-steps-options-popover',
+  '.table-column-popover',
+  '.table-action-popover',
+  '.codebuilder-color-swatches-popover',
+  '.boxshadow-picker-popover',
+  '.color-picker-popover',
+  '.dropdown-menu-container',
+  '.inspector-select.react-select__menu-list',
+  '.icon-widget-popover',
+  '.inspector-header-actions-menu',
+  '.nav-item-popover',
+  '.nav-item-actions-popover',
+  '.nav-add-menu-popover',
+].join(',');
+
+export const isInspectorPopoverOpen = () => Boolean(document.querySelector(INSPECTOR_POPOVER_SELECTOR));
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Grid slice — owns the mutable reflow state for dynamic-height layout.
@@ -324,7 +347,7 @@ export const createGridSlice = (set, get) => {
             moduleId,
           });
 
-          if (componentType === 'ModalV2' && isContainer) {
+          if (isModalType(componentType) && isContainer) {
             mergedPatch[getDynamicLayoutKey(componentId, contextIndices, '-body', moduleId)] = {
               ...changedComponent.layouts[currentLayout],
               ...temporaryLayouts?.[getDynamicLayoutKey(componentId, contextIndices, '-body', moduleId)],
@@ -346,6 +369,21 @@ export const createGridSlice = (set, get) => {
               const nextCtx = contextIndices.length > 1 ? contextIndices.slice(0, -1) : null;
               const selfKey = `${componentId}|${currentLayout}|${nextCtx ? nextCtx.join('.') : ''}`;
               nextBubbles.set(selfKey, { id: componentId, layout: currentLayout, contextIndices: nextCtx, moduleId });
+              return;
+            }
+          }
+
+          // A UI 2.0 List view row or Kanban card: write the row's height under the row's context and stop there (no
+          // sibling temps in the row; the list's own height is its leaf reflow, useAutoHeight, once React draws the
+          // taller row).
+          if (isUi2PerRowType(componentType) && contextIndices && isContainer) {
+            const scopedElement = document.querySelector(getDynamicElementSelector(componentId, contextIndices));
+            if (!scopedElement) {
+              mergedPatch[getDynamicLayoutKey(componentId, contextIndices)] = {
+                ...changedComponent.layouts[currentLayout],
+                ...temporaryLayouts?.[getDynamicLayoutKey(componentId, contextIndices)],
+                height: newHeight,
+              };
               return;
             }
           }
@@ -415,7 +453,7 @@ export const createGridSlice = (set, get) => {
 
           if (Object.keys(temporaryLayoutPatch).length === 0) return;
 
-          if (isContainer && componentType !== 'Listview') {
+          if (isContainer && componentType !== 'Listview' && !isUi2PerRowType(componentType)) {
             const element = document.querySelector(getDynamicElementSelector(componentId, contextIndices, moduleId));
             if (element && visibility) element.style.height = `${newHeight}px`;
           }
@@ -453,10 +491,15 @@ export const createGridSlice = (set, get) => {
           const nextBubbleResolved = nextBubbleTargetId
             ? boundGetResolvedComponent(nextBubbleTargetId, nextBubbleContext)
             : null;
-          const nextBubbleHasDynamicHeight = nextBubbleResolved?.properties?.dynamicHeight !== false;
+          const nextBubbleType = nextBubbleTargetId ? getComponentTypeFromId(nextBubbleTargetId, moduleId) : undefined;
+          const nextBubbleHasDynamicHeight = !heightHeldInView(nextBubbleType, nextBubbleResolved?.properties);
+          // A reflow in a pack container's drop area (`<id>-<slot>`) leaves the container to size itself around it.
+          const leavesToDropAreaOwner =
+            parentId !== nextBubbleTargetId && sizesToDropAreas(nextBubbleType, nextBubbleResolved?.properties);
 
           if (
             nextBubbleHasDynamicHeight &&
+            !leavesToDropAreaOwner &&
             shouldBubbleToParent({
               currentComponentId: componentId,
               nextComponentId: nextBubbleTargetId,
@@ -530,38 +573,22 @@ export const createGridSlice = (set, get) => {
         setCanvasFooterSelected(true);
       }
 
-      // Check if any inspector popover is currently open
-      const isInspectorPopoverOpen = () => {
-        const selector = [
-          '#codehinter-preview-box-popover',
-          '.inspector-select-options-popover',
-          '.inspector-event-manager-popover',
-          '.inspector-steps-options-popover',
-          '.table-column-popover',
-          '.table-action-popover',
-          '.codebuilder-color-swatches-popover',
-          '.boxshadow-picker-popover',
-          '.color-picker-popover',
-          '.dropdown-menu-container',
-          '.inspector-select.react-select__menu-list',
-          '.icon-widget-popover',
-          '.inspector-header-actions-menu',
-          '.nav-item-popover',
-          '.nav-item-actions-popover',
-          '.nav-add-menu-popover',
-        ].join(',');
-        return !!document.querySelector(selector);
-      };
-
       if (
         !isClickedOnSubcontainer &&
-        ['rm-container', 'real-canvas', 'modal'].includes(e.target.id) &&
+        (['rm-container', 'real-canvas', 'modal', 'app-canvas-container'].includes(e.target.id) ||
+          e.target.classList?.contains?.('canvas-content')) &&
         !selectedText &&
         !isInspectorPopoverOpen() &&
         !isGroupResizing &&
         !isGroupDragging
       ) {
         clearSelectedComponents();
+        // The component properties panel shows a selection only, so it closes with it. Other right-panel content
+        // (the query editor, page settings) has its own subject and stays.
+        const { activeRightSideBarTab, isRightSidebarOpen, setRightSidebarOpen } = get();
+        if (isRightSidebarOpen && activeRightSideBarTab === RIGHT_SIDE_BAR_TAB.CONFIGURATION) {
+          setRightSidebarOpen(false);
+        }
       }
     },
   };

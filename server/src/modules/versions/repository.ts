@@ -13,6 +13,7 @@ import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { v4 as uuid } from 'uuid';
 import { APP_TYPES } from '@modules/apps/constants';
 import { RequestContext } from '@modules/request-context/service';
+import { appVersionOnBranch, nullBranchLast } from '@helpers/branch_scope.helper';
 
 const FIND_VERSION_MEMO_KEY = 'tj_find_version_memo';
 
@@ -262,6 +263,15 @@ export class VersionRepository extends Repository<AppVersion> {
     return m.find(AppVersion, { where, order: { createdAt: 'DESC' }, relations: ['branch'] });
   }
 
+  // An app's placeholder rows on branches pulled but not yet opened (stubs): no content until filled from git.
+  getStubsInApp(appId: string, manager?: EntityManager): Promise<AppVersion[]> {
+    return (manager ?? this.manager).find(AppVersion, {
+      where: { appId, isStub: true },
+      order: { createdAt: 'DESC' },
+      relations: ['branch'],
+    });
+  }
+
   getCount(appId: string): Promise<number> {
     return this.manager.count(AppVersion, {
       where: { appId },
@@ -320,20 +330,20 @@ export class VersionRepository extends Repository<AppVersion> {
     // is_public (propagation triggers). Read from any non-stub row — no version_type /
     // status / git-on-off branching; is_synced sorts the canonical row first.
     const targetBranchId = branchId ?? (await this.getDefaultBranchId(manager, app.organizationId));
-    if (!targetBranchId) return null;
 
     return manager
       .getRepository(AppVersion)
       .createQueryBuilder('av')
       .where('av.app_id = :appId', { appId: app.id })
-      .andWhere('av.branch_id = :branchId', { branchId: targetBranchId })
+      .andWhere(appVersionOnBranch('av', 'branchId'), { branchId: targetBranchId })
       .andWhere('av.is_stub = false')
-      .orderBy('av.is_synced', 'DESC')
+      .orderBy(nullBranchLast('av.branch_id'), 'ASC')
+      .addOrderBy('av.is_synced', 'DESC')
       .addOrderBy('av.updated_at', 'DESC')
       .getOne();
   }
 
-  overlayMetadata(app: App, version: AppVersion | null): void {
+  overlayMetadata(app: Pick<App, 'name' | 'slug' | 'icon' | 'isPublic'>, version: AppVersion | null): void {
     if (!version) return;
     app.name = version.appName ?? app.name;
     app.slug = version.slug ?? app.slug;
@@ -406,7 +416,7 @@ export class VersionRepository extends Repository<AppVersion> {
         relations: ['app', 'branch'],
       });
     } catch {
-      version = await this.manager.findOneOrFail(AppVersion, {
+      version = await this.manager.findOne(AppVersion, {
         where: { id: versionId },
         relations: ['app', 'branch'],
       });

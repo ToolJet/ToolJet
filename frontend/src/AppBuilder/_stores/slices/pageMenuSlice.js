@@ -6,7 +6,9 @@ import { v4 as uuid } from 'uuid';
 import Fuse from 'fuse.js';
 import _ from 'lodash';
 import { decimalToHex } from '@/AppBuilder/AppCanvas/appCanvasConstants';
+import { RIGHT_SIDE_BAR_TAB } from '@/AppBuilder/RightSideBar/rightSidebarConstants';
 import { isLinkedAppValid } from '../utils';
+import { ALL_APPS_TYPE, canSwitchAppNavItemScope } from '@/AppBuilder/_helpers/allAppsNavItems';
 import moment from 'moment';
 
 const createUpdateObject = (appId, versionId, pageId, diff, operation = 'update', type = 'pages') => ({
@@ -26,20 +28,46 @@ const didItemChangePosition = (originalArr, sortedArry) => {
   });
 };
 
-export const savePageChanges = async (appId, versionId, pageId, diff, operation = 'update', type = 'pages') => {
+const closeDeletedPageConfiguration = (state) => {
+  const pageId = state.editingPage?.id;
+  if (!pageId || state.modules.canvas.pages.some((page) => page.id === pageId)) return;
+  state.editingPage = null;
+  if (state.activeRightSideBarTab === RIGHT_SIDE_BAR_TAB.PAGE_CONFIGURATION) {
+    state.activeRightSideBarTab = null;
+    state.isRightSidebarOpen = false;
+  }
+};
+
+/**
+ * Saves a page change. Pass the store's `trackAppSave` as `trackSave` so the header's save
+ * indicator follows this save; a failure is shown as a toast and never thrown.
+ */
+export const savePageChanges = async (
+  appId,
+  versionId,
+  pageId,
+  diff,
+  operation = 'update',
+  type = 'pages',
+  trackSave = (save) => save()
+) => {
   const updateObj = createUpdateObject(appId, versionId, pageId, diff, operation, type);
   try {
-    const res = await appVersionService.autoSaveApp(
-      updateObj.appId,
-      updateObj.versionId,
-      updateObj.diff,
-      updateObj.type,
-      updateObj.pageId,
-      updateObj.operation
+    await trackSave(() =>
+      appVersionService.autoSaveApp(
+        updateObj.appId,
+        updateObj.versionId,
+        updateObj.diff,
+        updateObj.type,
+        updateObj.pageId,
+        updateObj.operation
+      )
     );
+    return true;
   } catch (error) {
     toast.error('App could not be saved.');
     console.error('Error updating page:', error);
+    return false;
   }
 };
 
@@ -53,7 +81,7 @@ const createPageUpdateCommand =
           updatePaths.forEach((path, index) => {
             _.set(page, path, values[index]);
           });
-          state.editingPage = page;
+          if (state.editingPage?.id === pageId) state.editingPage = page;
           afterUpdateFn(state);
         }
       });
@@ -61,7 +89,7 @@ const createPageUpdateCommand =
       const { appStore, currentVersionId } = get();
       const app = appStore.modules.canvas.app;
       const diff = _.zipObject(updatePaths, values);
-      if (enableSave) savePageChanges(app.appId, currentVersionId, pageId, diff);
+      if (enableSave) savePageChanges(app.appId, currentVersionId, pageId, diff, 'update', 'pages', get().trackAppSave);
     };
   };
 
@@ -76,12 +104,45 @@ export const createPageMenuSlice = (set, get) => {
   const updatePageName = createPageUpdateCommand(['name'], (state) => {
     state.showEditPageNameInput = false;
     state.showEditingPopover = false;
-    state.editingPage = null;
   });
 
   const updatePageIcon = createPageUpdateCommand(['icon']);
   const updatePageURL = createPageUpdateCommand(['url']);
   const updatePageTarget = createPageUpdateCommand(['openIn']);
+  const updatePageGroupByFolder = createPageUpdateCommand(['groupByFolder']);
+  // Local only: changeAppNavItemScope saves the type itself, through a per-item queue.
+  const setPageTypeLocally = createPageUpdateCommand(['type'], () => {}, false);
+
+  // Moves an item to `scope` in the store and keeps its hidden state on the right route: Single
+  // app links are resolved into resolvedStore (with dependencies), All released apps items are
+  // evaluated per generated app by the menu and must have no resolved entry or dependency left.
+  const applyScopeLocally = (pageId, scope) => {
+    setPageTypeLocally(pageId, [scope])(set, get);
+    if (scope === ALL_APPS_TYPE) {
+      // resolvePageHiddenValue registers the dependency under `others.pages.<id>.hidden`.
+      get().dependencyGraph?.modules?.canvas?.graph?.removeLeafNode(`others.pages.${pageId}.hidden`);
+      set((state) => {
+        delete state.resolvedStore.modules.canvas.others.pages[pageId];
+      });
+    } else {
+      const hidden = get().modules.canvas.pages.find((p) => p.id === pageId)?.hidden;
+      const value = hidden !== null && typeof hidden === 'object' ? hidden.value : hidden;
+      get().resolvePageHiddenValue('canvas', true, pageId, value);
+    }
+    // Keep an open popup for this item on the item's scope.
+    const { editingPage, newPagePopupConfig } = get();
+    if (editingPage?.id === pageId && newPagePopupConfig?.mode) {
+      get().setNewPagePopupConfig({ type: scope });
+    }
+  };
+
+  // Scope saves run one at a time, in the order the builder switched, so the last choice is the
+  // one saved. They share one queue across items: a move to All released apps then runs only after
+  // every earlier switch has settled, and can check what the server holds. Per item, `confirmed`
+  // is the scope the server last accepted, `seq` numbers the switches, so a failed save can tell
+  // whether a newer switch is queued behind it, and `pending` counts switches not yet settled.
+  const scopeSaves = new Map();
+  let scopeSaveTail = Promise.resolve();
   const updatePageTargetApp = createPageUpdateCommand(['targetCorelationId']);
 
   const updatePageGroupName = createPageUpdateCommand(['name'], (state) => {});
@@ -89,7 +150,6 @@ export const createPageMenuSlice = (set, get) => {
   const updatePageHandle = createPageUpdateCommand(['handle'], (state) => {
     state.showRenamePageHandleModal = false;
     state.showEditingPopover = false;
-    state.editingPage = null;
   });
 
   const updatePageWithPermissions = createPageUpdateCommand(['permissions'], (state) => {}, false);
@@ -100,6 +160,7 @@ export const createPageMenuSlice = (set, get) => {
     showRenamePageHandleModal: false,
     showEditPageEventsModal: false,
     showDeleteConfirmationModal: false,
+    pageToDelete: null,
     showEditPageNameInput: false,
     popoverTargetId: null,
     showAddNewPageInput: false,
@@ -108,6 +169,7 @@ export const createPageMenuSlice = (set, get) => {
     isPageGroup: false,
     pageSettings: {},
     showPagePermissionModal: false,
+    pagePermissionTarget: null,
     newPagePopupConfig: {
       show: false,
       type: null,
@@ -138,6 +200,7 @@ export const createPageMenuSlice = (set, get) => {
         state.showRenamePageHandleModal = false;
         state.showEditPageNameInput = false;
         state.showDeleteConfirmationModal = false;
+        state.pageToDelete = null;
       }),
 
     setNewPagePopupConfig: (config) =>
@@ -161,10 +224,10 @@ export const createPageMenuSlice = (set, get) => {
         else state.isPageGroup = false;
       }),
 
-    toggleDeleteConfirmationModal: (show) =>
+    toggleDeleteConfirmationModal: (show, page = get().editingPage) =>
       set((state) => {
         state.showDeleteConfirmationModal = show;
-        if (!state?.editingPage?.isPageGroup) state.showEditingPopover = !show;
+        state.pageToDelete = show ? page : null;
       }),
 
     togglePageEventsModal: (show) =>
@@ -249,6 +312,65 @@ export const createPageMenuSlice = (set, get) => {
     },
     updatePageURL: (pageId, value) => updatePageURL(pageId, [value])(set, get),
     updatePageTarget: (pageId, value) => updatePageTarget(pageId, [value])(set, get),
+    updatePageGroupByFolder: (pageId, value) => updatePageGroupByFolder(pageId, [value])(set, get),
+    // Switches an "Add ToolJet app" item between one app (type 'app') and all released apps
+    // (type 'all_apps'). Only `type` changes, so one request saves it; label, hide setting, target
+    // and open-in carry across. Returns false when nothing changed (same scope, or a second
+    // "All released apps" item).
+    changeAppNavItemScope: (pageId, scope) => {
+      const pages = get().modules.canvas.pages;
+      const page = pages.find((p) => p.id === pageId);
+      if (!page || page.type === scope || !canSwitchAppNavItemScope(pages, pageId, scope)) return false;
+
+      const queue = scopeSaves.get(pageId) ?? { confirmed: page.type, seq: 0, pending: 0 };
+      if (!queue.pending) queue.confirmed = page.type;
+      scopeSaves.set(pageId, queue);
+      const switchId = ++queue.seq;
+      queue.pending += 1;
+      applyScopeLocally(pageId, scope);
+
+      const { appStore, currentVersionId } = get();
+      const appId = appStore.modules.canvas.app.appId;
+      // What the server holds for an item: its last accepted switch while one is unsettled, else its type.
+      const savedType = (p) => (scopeSaves.get(p.id)?.pending ? scopeSaves.get(p.id).confirmed : p.type);
+      const settle = async () => {
+        // Another item's failed move away from All released apps leaves it holding the list, so
+        // saving this one too would store a second.
+        const taken =
+          scope === ALL_APPS_TYPE &&
+          get().modules.canvas.pages.some((p) => p.id !== pageId && savedType(p) === ALL_APPS_TYPE);
+        if (
+          !taken &&
+          (await savePageChanges(
+            appId,
+            currentVersionId,
+            pageId,
+            { type: scope },
+            'update',
+            'pages',
+            get().trackAppSave
+          ))
+        ) {
+          queue.confirmed = scope;
+          return;
+        }
+        if (taken) toast.error('Another item already lists all released apps');
+        // Failed or refused. Only the newest switch rolls back: a newer one queued behind it settles the state.
+        // Comparing scope values instead would let an older failure undo a later switch back to it.
+        const current = get().modules.canvas.pages.find((p) => p.id === pageId);
+        if (switchId === queue.seq && current && current.type !== queue.confirmed) {
+          applyScopeLocally(pageId, queue.confirmed);
+        }
+      };
+      // A thrown save must not stall the switches queued behind it.
+      scopeSaveTail = scopeSaveTail
+        .then(settle)
+        .catch(() => {})
+        .then(() => {
+          queue.pending -= 1;
+        });
+      return true;
+    },
     updatePageIcon: (pageId, value) => updatePageIcon(pageId, [value])(set, get),
     updatePageHandle: (pageId, value) => {
       const pageWithSameHandle = get().modules.canvas.pages.some((page) => page.handle === value);
@@ -320,6 +442,10 @@ export const createPageMenuSlice = (set, get) => {
         toast.error('You cannot delete the only page in your app.');
         return;
       }
+      if (pageId === homePageId) {
+        toast.error("Home page can't be deleted");
+        return;
+      }
       if (currentPageId === pageId) {
         const homePage = pages.find((p) => p.id === homePageId);
         switchPage(homePage.id, homePage.handle);
@@ -327,12 +453,13 @@ export const createPageMenuSlice = (set, get) => {
       set((state) => {
         state.modules.canvas.pages = pages.filter((p) => p.id !== pageId);
         state.showDeleteConfirmationModal = false;
+        state.pageToDelete = null;
         state.showEditingPopover = false;
-        state.editingPage = null;
+        closeDeletedPageConfiguration(state);
       });
 
       if (saveAfterAction) {
-        await savePageChanges(appId, currentVersionId, pageId, diff, 'delete');
+        await savePageChanges(appId, currentVersionId, pageId, diff, 'delete', 'pages', get().trackAppSave);
       }
 
       toast.success('Page deleted successfully');
@@ -374,13 +501,15 @@ export const createPageMenuSlice = (set, get) => {
           });
           state.modules.canvas.pages = newPages;
           state.showDeleteConfirmationModal = false;
+          state.pageToDelete = null;
+          closeDeletedPageConfiguration(state);
         });
         // switch page to home page if current page is in the group
         if (isCurrentPageInGroup) {
           const homePage = pages.find((p) => p.id === homePageId);
           get().switchPage(homePage.id, homePage.handle);
         }
-        await savePageChanges(appId, currentVersionId, pageGroupId, diff, 'delete');
+        await savePageChanges(appId, currentVersionId, pageGroupId, diff, 'delete', 'pages', get().trackAppSave);
       } else {
         set((state) => {
           const pages = get().modules.canvas.pages;
@@ -398,12 +527,14 @@ export const createPageMenuSlice = (set, get) => {
 
           state.modules.canvas.pages = newPages;
           state.showDeleteConfirmationModal = false;
+          state.pageToDelete = null;
+          closeDeletedPageConfiguration(state);
         });
-        await savePageChanges(appId, currentVersionId, pageGroupId, diff, 'delete');
+        await savePageChanges(appId, currentVersionId, pageGroupId, diff, 'delete', 'pages', get().trackAppSave);
       }
     },
     markAsHomePage: async (pageId, moduleId = 'canvas') => {
-      const { getAppId, currentVersionId, editingPage } = get();
+      const { getAppId, currentVersionId } = get();
       const appId = getAppId(moduleId);
       const diff = {
         homePageId: pageId,
@@ -413,7 +544,7 @@ export const createPageMenuSlice = (set, get) => {
         state.appStore.modules[moduleId].app.homePageId = pageId;
         state.showEditingPopover = false;
       });
-      await savePageChanges(appId, currentVersionId, editingPage.id, diff, 'update', null);
+      await savePageChanges(appId, currentVersionId, pageId, diff, 'update', null, get().trackAppSave);
     },
     reorderPages: async (reorderdPages) => {
       const diff = {};
@@ -443,7 +574,15 @@ export const createPageMenuSlice = (set, get) => {
       });
       const { getAppId, currentVersionId } = get();
       const appId = getAppId('canvas');
-      await savePageChanges(appId, currentVersionId, currentPageId, diff, 'update', 'pages/reorder');
+      await savePageChanges(
+        appId,
+        currentVersionId,
+        currentPageId,
+        diff,
+        'update',
+        'pages/reorder',
+        get().trackAppSave
+      );
     },
 
     addNewPage: async (name, handle, isPageGroup = false, pageObj) => {
@@ -491,7 +630,7 @@ export const createPageMenuSlice = (set, get) => {
       });
       const { getAppId, currentVersionId } = get();
       const appId = getAppId('canvas');
-      await savePageChanges(appId, currentVersionId, '', pageObject, 'create', 'pages');
+      await savePageChanges(appId, currentVersionId, '', pageObject, 'create', 'pages', get().trackAppSave);
       if (!isPageGroup && pageObj?.type === 'default') get().switchPage(newPageId, newHandle);
       return pageObject;
     },
@@ -528,13 +667,15 @@ export const createPageMenuSlice = (set, get) => {
       const { getAppId, currentVersionId, currentPageId } = get();
       const appId = getAppId('canvas');
       try {
-        const res = await appVersionService.autoSaveApp(
-          appId,
-          currentVersionId,
-          { pageSettings: { [type]: newOptions } },
-          'page_settings',
-          currentPageId,
-          'update'
+        await get().trackAppSave(() =>
+          appVersionService.autoSaveApp(
+            appId,
+            currentVersionId,
+            { pageSettings: { [type]: newOptions } },
+            'page_settings',
+            currentPageId,
+            'update'
+          )
         );
       } catch (error) {
         toast.error('Page settings could not be saved.');
@@ -542,9 +683,10 @@ export const createPageMenuSlice = (set, get) => {
       }
     },
 
-    togglePagePermissionModal: (show) => {
+    togglePagePermissionModal: (show, page = get().pagePermissionTarget) => {
       set((state) => {
         state.showPagePermissionModal = show;
+        state.pagePermissionTarget = show ? page : null;
       });
     },
 
@@ -611,6 +753,22 @@ export const createPageMenuSlice = (set, get) => {
         } else {
           toast.error('No URL provided');
           return false;
+        }
+        return true;
+      }
+
+      // An "All apps" item is a placeholder for the links it generates; it is not a page.
+      if (page?.type === 'all_apps') return false;
+
+      // Links generated from an "All apps" item carry their target's slug directly; the
+      // server already limited them to released apps this viewer can open.
+      if (page?.isGeneratedAppLink && page?.targetSlug) {
+        const appUrl = `${getHostURL()}/applications/${page.targetSlug}`;
+        // Same rule as a single-app link below: a new tab only when asked for.
+        if (page.openIn === 'new_tab') {
+          window.open(appUrl, '_blank');
+        } else {
+          window.location.href = appUrl;
         }
         return true;
       }

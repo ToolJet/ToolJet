@@ -11,12 +11,14 @@ Owns personal access tokens (PATs) and their exchange for workspace sessions.
 
 ## Invariants
 
-- Workspace PATs can reach Apps, Data, Workflows, and the explicitly allowed Workspace Users features.
+- Workspace PATs can reach Apps, Data, Workflows, and the explicitly allowed Workspace Users features. Apps includes only `LIST_BRANCHES` from Workspace Branches so clients can target an existing branch; branch creation/switching/deletion, Git configuration and push/pull remain denied.
 - External API v2 routes that accept a PAT (`ExternalApiAuthGuard`: Workspaces, Users, Workspace Users, Apps, app import/export, Modules, Workflows, Folders, Versions, Environments, Data Sources) bypass `PAT_ALLOWED_BUNDLES` by design; the module's CASL rules are the only check (Users v2 is super-admin only; Workspace Users v2 needs an admin or super admin; Apps, Modules and Workflows v2 follow the dashboard's app, module and workflow permissions, and one the token owner can't view is 404; Folders v2 follow the dashboard's folder permissions and folder visibility, same 404 rule; Versions v2 follow the dashboard's version permissions on the parent, whose visibility gives the 404, and release uses the dashboard's app `RELEASE` rule; Environments v2 follows the dashboard environment list rule; Data Sources v2 follow the dashboard data source permissions, and one the token owner can't see is 404). Routes nested under `/workspaces/:workspaceIdentifier` also run `ExternalApiWorkspaceGuard`: a non-super-admin token works only in its own workspace (404 elsewhere).
+- `PAT_DENIED_FEATURES` keeps browser-only decisions out of tokens inside allowed modules: releasing past a failed security gate, approving a review, and releasing without one. It is a deny set, so the rest of each module stays reachable.
 - Workflow creation, execution, status, and node routes use the existing module metadata; do not add controller-specific PAT checks.
 - Scope access never overrides owner permissions or edition/license gates.
 - OAuth delegated and viewer requests share these scope bundles and ceilings through `../mcp-oauth/scope.interceptor.ts`; changing `constants/scopes.ts` changes PAT and OAuth access together.
 - Unassigned modules and routes without module metadata fail closed.
+- Query Library management remains unassigned for workspace PATs and delegated OAuth; app-pinned sessions retain the shared read-only and app-binding checks.
 - Credential modules are never grantable; a PAT must not mint another PAT.
 - Minting (`POST /personal-access-tokens`) is gated by the `CREATE_PAT` feature ability: `isAdmin || superAdmin || patCreate`. The token binds to the request workspace (`user.organizationId`); a body `organizationId` is ignored.
 - The AI app builder's service token (`getOrCreateServicePat`) never passes through that gate and is hidden from the list.

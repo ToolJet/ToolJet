@@ -2,18 +2,15 @@
  * GitSyncConfigsUtilService (CE) + its module-level branch helpers
  * (resolveDefaultBranch / ensureDefaultBranch, exercised through getDetails).
  *
- * dbTransactionWrap is stubbed to invoke its callback with a fake EntityManager (the existing
- * pattern in git-sync-configs/service.spec.ts). No Nest app / DB.
+ * Uses a fake DataSource via setConnectionInstance so dbTransactionWrap runs without Nest.
+ * No Nest app / DB.
  *
  * @group gitsync
  */
-jest.mock('@helpers/database.helper', () => ({
-  dbTransactionWrap: jest.fn((operation: any, manager?: any) => operation(manager ?? globalThis.__fakeManager)),
-}));
-
 import { HttpException } from '@nestjs/common';
 import { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
-import { dbTransactionWrap } from '@helpers/database.helper';
+import * as databaseHelper from '@helpers/database.helper';
+import { setConnectionInstance } from '@helpers/database.helper';
 
 describe('GitSyncConfigsUtilService (CE)', () => {
   let svc: GitSyncConfigsUtilService;
@@ -34,8 +31,13 @@ describe('GitSyncConfigsUtilService (CE)', () => {
       create: jest.fn((_e: any, v: any) => v),
       save: jest.fn(),
       createQueryBuilder: jest.fn(() => qb),
+      query: jest.fn().mockResolvedValue([{ '?column?': 1 }]), // EnsureDefaultBranch migration applied
     };
-    (globalThis as any).__fakeManager = manager;
+    setConnectionInstance({
+      manager: {
+        transaction: async (fn: any) => fn(manager),
+      },
+    } as any);
     svc = new GitSyncConfigsUtilService();
   });
 
@@ -73,6 +75,20 @@ describe('GitSyncConfigsUtilService (CE)', () => {
       expect(res.options.defaultBranch).toEqual({ id: 'new-main', name: 'main' });
     });
 
+    // Async upgrade from 3.21.58: the data phase inserts each org's default branch in an uncommitted
+    // transaction, so inserting it here would wait on that row until lock_timeout.
+    it('returns a virtual `main` default without inserting while the default-branch migration is pending', async () => {
+      manager.findOne.mockResolvedValueOnce(null);
+      manager.query.mockResolvedValue([]);
+      const res = await svc.getDetails('org1');
+      expect(manager.query).toHaveBeenCalledWith(expect.stringContaining('FROM migrations'), [
+        'EnsureDefaultBranchForAllOrganizations1781740800000',
+      ]);
+      expect(manager.save).not.toHaveBeenCalled();
+      expect(manager.update).not.toHaveBeenCalled();
+      expect(res.options.defaultBranch).toEqual({ id: null, name: 'main' });
+    });
+
     it('promotes an existing `main` branch (clearing sibling defaults) when there is no current default', async () => {
       // no default; a branch named main already exists → promote it
       manager.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: 'main-existing' });
@@ -104,18 +120,26 @@ describe('GitSyncConfigsUtilService (CE)', () => {
   // A caller that already holds a pooled connection (AppsSubscriber.afterLoad) passes its manager
   // so getDetails reads on it instead of taking a second connection from the pool.
   describe('getDetails — with a caller-supplied manager', () => {
-    let callerManager: { findOne: jest.Mock };
+    let callerManager: { findOne: jest.Mock; query: jest.Mock };
+    let wrapSpy: jest.SpyInstance;
 
     beforeEach(() => {
-      jest.mocked(dbTransactionWrap).mockClear();
-      callerManager = { findOne: jest.fn().mockResolvedValue({ id: 'b-caller', name: 'main' }) };
+      wrapSpy = jest.spyOn(databaseHelper, 'dbTransactionWrap');
+      callerManager = {
+        findOne: jest.fn().mockResolvedValue({ id: 'b-caller', name: 'main' }),
+        query: jest.fn().mockResolvedValue([{ '?column?': 1 }]),
+      };
+    });
+
+    afterEach(() => {
+      wrapSpy.mockRestore();
     });
 
     it('reads the default branch on the caller manager without opening a transaction', async () => {
       const res = await svc.getDetails('org1', undefined, { manager: callerManager as never });
 
-      expect(dbTransactionWrap).toHaveBeenCalledTimes(1);
-      expect(dbTransactionWrap).toHaveBeenCalledWith(expect.any(Function), callerManager);
+      expect(wrapSpy).toHaveBeenCalledTimes(1);
+      expect(wrapSpy).toHaveBeenCalledWith(expect.any(Function), callerManager);
       expect(callerManager.findOne).toHaveBeenCalled();
       expect(manager.findOne).not.toHaveBeenCalled();
       expect(res.options.defaultBranch).toEqual({ id: 'b-caller', name: 'main' });
@@ -128,7 +152,7 @@ describe('GitSyncConfigsUtilService (CE)', () => {
 
       const res = await svc.getDetails('org1', undefined, { manager: callerManager as never });
 
-      expect(dbTransactionWrap).toHaveBeenLastCalledWith(expect.any(Function));
+      expect(wrapSpy).toHaveBeenLastCalledWith(expect.any(Function));
       expect(manager.save).toHaveBeenCalled();
       expect(res.options.defaultBranch).toEqual({ id: 'new-main', name: 'main' });
     });

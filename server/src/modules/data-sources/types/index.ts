@@ -57,6 +57,7 @@ export interface GetQueryVariables {
   environmentId?: string;
   types?: DataSourceTypes[];
   shouldIncludeWorkflows?: boolean;
+  shouldIncludeLibrary?: boolean;
   branchId?: string;
 }
 
@@ -65,4 +66,4 @@ export interface UpdateOptions {
   environmentId: string;
 }
 
-export type DefaultDataSourceKind = 'restapi' | 'runjs' | 'runpy' | 'tooljetdb' | 'workflows';
+export type DefaultDataSourceKind = 'restapi' | 'runjs' | 'runpy' | 'tooljetdb' | 'workflows' | 'library';

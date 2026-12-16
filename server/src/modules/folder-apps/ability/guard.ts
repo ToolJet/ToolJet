@@ -11,7 +11,7 @@ import { cloneDeep } from 'lodash';
 import { FEATURE_KEY } from '../constants';
 import { LicenseTermsService } from '@modules/licensing/interfaces/IService';
 import { TransactionLogger } from '@modules/logging/service';
-import { FOLDER_APP_RESOURCES, singleFolderAppContext } from './folder-app-permission';
+import { folderAppResources, singleFolderAppContext } from './folder-app-permission';
 
 @Injectable()
 export class FeatureAbilityGuard extends AbilityGuard {
@@ -33,8 +33,8 @@ export class FeatureAbilityGuard extends AbilityGuard {
     return FolderApp;
   }
 
-  protected getResource(): ResourceDetails | ResourceDetails[] {
-    return FOLDER_APP_RESOURCES;
+  protected getResource(request?: any): ResourceDetails | ResourceDetails[] {
+    return folderAppResources(request?.tj_folder_type, !!request?.tj_folder_add_app_ids);
   }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -74,7 +74,7 @@ export class FeatureAbilityGuard extends AbilityGuard {
       const appIds: string[] = request.body?.app_id ? [request.body.app_id] : request.body.app_ids;
       const apps = await this.dataSource.manager.find(App, {
         where: { id: In(appIds), organizationId: request.user.organizationId },
-        select: ['id', 'userId', 'type'],
+        select: ['id', 'userId', 'type', 'organizationId'],
       });
       if (apps.length !== new Set(appIds).size) return false;
 
@@ -83,10 +83,13 @@ export class FeatureAbilityGuard extends AbilityGuard {
         // requires folder ownership (app workspace membership is already enforced above).
         Object.assign(request, singleFolderAppContext(folder, apps[0], request.user.id));
       } else {
-        // Bulk path (app_ids): folder ownership is sufficient — the frontend already
-        // gates on canModifyApp before surfacing the "Add to folder" option.
+        // Bulk path (app_ids): folder ownership alone is not enough.
         request.tj_allow_owner_folder_app_create = folderOwnedByUser;
       }
+      // Adding an app to a folder makes it editable for the folder's owner/editors, so every add path
+      // (owner or folder-granular) needs edit access on the apps before the add. The factory checks these.
+      request.tj_folder_add_app_ids = appIds;
+      request.tj_folder_add_owned_app_ids = apps.filter((app) => app.userId === request.user.id).map((app) => app.id);
     }
 
     return super.canActivate(context);

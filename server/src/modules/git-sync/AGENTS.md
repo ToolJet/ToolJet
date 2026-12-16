@@ -1,7 +1,7 @@
 # git-sync module
 
 Workspace-level Git connection for Git Sync (EE feature): configure, test, finalize, and delete a
-workspace's git provider (GitHub SSH / GitHub HTTPS / GitLab), plus the serialization machinery that
+workspace's git provider (GitHub HTTPS / GitLab; the SSH provider was removed), plus the serialization machinery that
 turns an app into a distributed file tree in the repo and back. App push/pull endpoints live in
 `app-git`; branch lifecycle lives in `workspace-branches`. CE ships stubs/empty shells; all real
 logic is in `server/ee/git-sync/`.
@@ -11,10 +11,10 @@ logic is in `server/ee/git-sync/`.
 - **Organization git**: per-workspace connection config — `OrganizationGitSync` entity
   (`src/entities/organization_git_sync.entity.ts`, has `autoCommit`, `isBranchingEnabled`,
   `useEnvConfig`) with one-to-one provider rows in `src/entities/gitsync_entities/`
-  (`OrganizationGitSsh`, `OrganizationGitHttps`, `OrganizationGitLab`).
-- **Provider / source-control strategy**: `SSHGitSyncService` | `HTTPSGitSyncService` |
-  `GitLabGitSyncService`. Chosen per org by `SourceControlProviderService.getSourceControlService()`:
-  explicit `gitType` arg > `useEnvConfig`+`envGitProvider` > first enabled provider row > SSH default.
+  (`OrganizationGitHttps`, `OrganizationGitLab`; `GITConnectionType` is `github_https | gitlab | disabled`).
+- **Provider / source-control strategy**: `HTTPSGitSyncService` | `GitLabGitSyncService`. Chosen per org by
+  `SourceControlProviderService.getSourceControlService()`: explicit `gitType` arg > the provider
+  `GitSyncConfigsUtilService.getDetails` resolves (env config or the enabled provider row).
 - **Finalize**: two-step setup — save provider config (`POST /git-sync/configs`), then
   `PUT /git-sync/finalize/:id` after connection test marks it usable.
 - **git id / co_relation_id**: portable stable id written into repo files in place of DB UUIDs;
@@ -32,7 +32,7 @@ logic is in `server/ee/git-sync/`.
 | `base-git.service.ts` | abstract stub (`BaseGitSyncService`) | version lookup helpers shared by providers |
 | `base-git-util.service.ts` | stub | `findOrgGitByOrganizationId`, `readAppFromDistributedStructure`, `findMatchingVersion`, `deleteMatchingVersionIfExists` |
 | `source-control-provider.ts` | base class | provider-selection logic |
-| `providers/{github-ssh,github-https,gitlab}/service.ts` | stubs | per-provider config CRUD + `testConnection` (simple-git; SSH keygen ed25519/rsa for github-ssh) |
+| `providers/{github-https,gitlab}/service.ts` | stubs | per-provider config CRUD + `testConnection` |
 | `git-sync-adapter.ts` | empty class | 800-line app<->files serializer: git-id generation, UUID->git-id rewrite (incl. UUIDs embedded in strings), entity cleanup |
 | `workspace-git-sync-adapter.ts` | empty class | workspace resources: serialize/deserialize, `reconcileDummyDataSources`, `ensureMarketplacePluginsInstalled` |
 | `remote-branch-cache.service.ts` | empty | Redis cache of remote branch list per org (TTL `GIT_REMOTE_BRANCHES_CACHE_TTL_SECONDS`, default 300s) |
@@ -57,7 +57,7 @@ logic is in `server/ee/git-sync/`.
 - **One `apps` row per `co_relation_id`**, per organization and type. Every pull lookup keys on it and
   keeps only the first match, so duplicates trip the `enforce_app_versions_*` name/slug triggers and the
   pull fails on every run. `idx_apps_co_relation_id` is non-unique and `CREATE TRIGGER` never validates
-  existing rows, so duplicates accumulated silently until data-migrations/1793400000000 detached them and
+  existing rows, so duplicates accumulated silently until migrations/data/1793400000000 detached them and
   added `idx_apps_org_type_co_relation_id_unique`. `logConflictingRows`
   (`ee/platform-git-sync/pull.service.ts`) logs the colliding rows as versioned JSON; paste that line into
   `check-pull-error.html` at the repo root to get the app, the rule and the repair SQL.
@@ -75,7 +75,6 @@ logic is in `server/ee/git-sync/`.
   swallowed. Multi-node eviction relies on Redis pub/sub channel `tj:git-cache:evict`.
 - Version rename/match on pull: `findMatchingVersion(appId, gitVersionName)` +
   `deleteMatchingVersionIfExists` in EE `base-git-util.service.ts` — pulls replace the matching version.
-- SSH keys are written to temp files per operation and cleaned up (`writeSSHKeyToFile`/`cleanupSSHKeys`).
 - **Slug-uniqueness triggers must exclude BOTH `av.app_id <> NEW.app_id` AND `av.id <> NEW.id`.**
   `enforce_app_versions_default_branch_slug_unique` fires on `UPDATE OF slug, branch_id, app_id`.
   Hydration re-parents a version row between apps (`UPDATE app_versions SET app_id = ...` in
@@ -98,7 +97,7 @@ logic is in `server/ee/git-sync/`.
   `enforce_app_versions_app_name_branch_unique` is the opposite: scoped to `NEW.branch_id`, and it
   exempts the app's own rows only on the DEFAULT branch (`av.app_id <> NEW.app_id`). On a feature
   branch two rows of one app — a stub and a non-stub, which `fetchLatestVersionsForBranch` relies
-  on coexisting — cannot share a name. data-migrations/1793400000000 handles both: the default
+  on coexisting — cannot share a name. migrations/data/1793400000000 handles both: the default
   branch takes one name for every row, then each remaining row is written individually, one per
   branch keeping the plain name and the rest taking it plus their own version id.
 - **A NULL `app_versions.status` counts as a DRAFT to every version trigger.** The column is

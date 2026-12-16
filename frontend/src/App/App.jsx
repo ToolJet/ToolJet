@@ -4,9 +4,11 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { authorizeWorkspace, updateCurrentSession } from '@/_helpers/authorizeWorkspace';
 import { authenticationService, tooljetService, licenseService } from '@/_services';
 import { withRouter } from '@/_hoc/withRouter';
+import { editorOrViewerFromPath } from './editorOrViewerFromPath';
 import { PrivateRoute, AppsRoute, SwitchWorkspaceRoute, MarketplaceRoute, SuperAdminRoute } from '@/Routes';
 import { DesktopOnlyPrivateRoute, DesktopOnlyAdminRoute } from '@/Routes/ComposedGuards';
 import { HomePage } from '@/HomePage';
+import { isQueryLibraryEditionSupported } from '@/AppBuilder/QueryLibrary/queryLibraryApp';
 import './lazyPageStyles';
 import { Authorize } from '@/Oauth2';
 import { Authorize as Oauth } from '@/Oauth';
@@ -16,6 +18,11 @@ import { Authorize as Oauth } from '@/Oauth';
 const TooljetDatabase = React.lazy(() => import('@/TooljetDatabase'));
 
 const ProfileSettingsPage = React.lazy(() => import('@/SettingsPage'));
+const CliActivate = React.lazy(() =>
+  import('@ee/modules/CodeMode/CliActivate').then((m) =>
+    typeof m.default === 'function' ? m : { default: () => null }
+  )
+);
 
 const MarketplacePage = React.lazy(() => import(/* webpackChunkName: "marketplace" */ '@/MarketplacePage'));
 const InstalledPlugins = React.lazy(
@@ -45,6 +52,7 @@ import ErrorPage from '@/_components/ErrorComponents/ErrorPage';
 import { useAppDataStore } from '@/_stores/appDataStore';
 import cx from 'classnames';
 import useAppDarkMode from '@/_hooks/useAppDarkMode';
+import useDarkModeAcrossTabs from '@/_hooks/useDarkModeAcrossTabs';
 import { setFaviconAndTitle } from '@white-label/whiteLabelling';
 import {
   onboarding,
@@ -54,6 +62,7 @@ import {
   Workflows,
   getDataSourcesRoutes,
   getAuditLogsRoutes,
+  getUsageAnalyticsRoutes,
 } from '@/modules';
 import './workspaceSettingsStyles';
 import { isWorkflowsFeatureEnabled, fetchEdition } from '@/modules/common/helpers/utils';
@@ -63,7 +72,6 @@ import { checkIfToolJetCloud } from '@/_helpers/utils';
 import { BasicPlanMigrationBanner } from '@/HomePage/BasicPlanMigrationBanner/BasicPlanMigrationBanner';
 import BlankHomePage from '@/HomePage/BlankHomePage.jsx';
 import { MigrationBanner } from '@/_components/MigrationBanner';
-import { UpgradeInProgress } from '@/_components/UpgradeInProgress';
 import { MigrationsPage } from '@/MigrationsPage';
 // EmbedApp import removed - now handled by ViewerApp.jsx
 // import EmbedApp from '@/AppBuilder/EmbedApp';
@@ -83,6 +91,8 @@ const AppWrapper = (props) => {
     }),
     shallow
   );
+  // Dark mode toggled in another tab applies to this whole tab, not only the parts that re-read it.
+  useDarkModeAcrossTabs(updateIsTJDarkMode);
   // NOTE: BrowserRouter removed - now handled by RootRouter.jsx
   // App.jsx is now wrapped by RootRouter which provides the router context
   return (
@@ -206,16 +216,7 @@ class AppComponent extends React.Component {
     localStorage.setItem('darkMode', newMode);
   };
 
-  isEditorOrViewerFromPath = () => {
-    const pathname = this.props.location.pathname;
-    if (pathname.includes('/apps/')) {
-      return 'editor';
-    }
-    if (pathname.includes('/applications/') || pathname.includes('/embed-apps/')) {
-      return 'viewer';
-    }
-    return '';
-  };
+  isEditorOrViewerFromPath = () => editorOrViewerFromPath(this.props.location.pathname);
   setMigrationBannerVisible = (visible) => {
     if (this.state.showMigrationBanner !== visible) this.setState({ showMigrationBanner: visible });
   };
@@ -368,6 +369,7 @@ class AppComponent extends React.Component {
                   }
                 >
                   {getAuditLogsRoutes({ ...mergedProps, darkMode })}
+                  {getUsageAnalyticsRoutes({ ...mergedProps, darkMode })}
                 </Route>
 
                 {this.state.tooljetVersion && !checkIfToolJetCloud(this.state.tooljetVersion) && (
@@ -393,6 +395,15 @@ class AppComponent extends React.Component {
                 {/* These routes are now in ViewerApp.jsx for bundle isolation: */}
                 {/* - /applications/:slug/:pageHandle? */}
                 {/* - /applications/:slug/versions/:versionId/environments/:environmentId/:pageHandle? */}
+                <Route
+                  exact
+                  path="/cli/activate"
+                  element={
+                    <PrivateRoute darkMode={darkMode}>
+                      <CliActivate />
+                    </PrivateRoute>
+                  }
+                />
                 <Route
                   exact
                   path="/oauth2/authorize"
@@ -439,6 +450,24 @@ class AppComponent extends React.Component {
                     </DesktopOnlyRoute>
                   }
                 />
+                {isQueryLibraryEditionSupported() && (
+                  <Route
+                    exact
+                    path="/:workspaceId/query-library"
+                    element={
+                      <DesktopOnlyRoute darkMode={darkMode}>
+                        <PrivateRoute darkMode={darkMode}>
+                          <HomePage
+                            key="query-library"
+                            appType="query_library"
+                            darkMode={darkMode}
+                            switchDarkMode={this.switchDarkMode}
+                          />
+                        </PrivateRoute>
+                      </DesktopOnlyRoute>
+                    }
+                  />
+                )}
 
                 {getDataSourcesRoutes({ ...mergedProps, darkMode })}
                 {/* DUPLICATE VIEWER ROUTES REMOVED - handled by ViewerApp.jsx */}
@@ -470,11 +499,7 @@ class AppComponent extends React.Component {
                 <Route
                   exact
                   path="/error/:errorType"
-                  element={
-                    <UpgradeInProgress>
-                      <ErrorPage switchDarkMode={this.switchDarkMode} darkMode={darkMode} />
-                    </UpgradeInProgress>
-                  }
+                  element={<ErrorPage switchDarkMode={this.switchDarkMode} darkMode={darkMode} />}
                 />
                 <Route
                   exact

@@ -2,32 +2,42 @@
 
 Moves Apps (and Modules, Workflows, ToolJet Database tables) between Workspaces as JSON: the
 dashboard's export, import and clone (`/api/v2/resources/*`), git-sync pulls, templates, and the
-External API v2 app import/export.
+External API v2 app import/export. Coordinates app definitions and ToolJet Database schemas.
 
 ## Domain terms
 
 - **Definition** — an exported resource: `{ appV2: <app, versions, pages, queries, data sources…> }`
   plus `tooljet_version`. Import accepts it with or without the `appV2` wrapper.
 - **Version gate** — a definition from a newer ToolJet than the server is refused (dashboard 400, v2 422).
+- **Declared variable** — name-keyed initial-value definition in app settings or page variables.
+- **Import bundle** — exported apps/modules plus optional ToolJet Database schemas.
 
 ## Key files
 
 | File | Role |
 |---|---|
-| `controller.ts` | Dashboard routes: `export`, `import` (`ResourceCountGuard`), `clone` |
+| `controller.ts` | Dashboard routes: `export`, `import` (`ResourceCountGuard`, `ImportVariablesGuard`), `clone` |
 | `resources.controller.v2.ts` | CE stub; EE `ee/import-export-resources/resources.controller.v2.ts` serves `POST /api/v2/ext/workspaces/:w/apps/import` and `GET …/apps/:appIdentifier/export` |
-| `service.ts` | `ImportExportResourcesService`: `export`, `import` (takes a `manager`), `clone`; v2 `importResourceV2(workspace, dto, user, type)` and `exportResourceV2(app, query, user)` |
+| `service.ts` | `ImportExportResourcesService`: `export`, `import` (takes a `manager`; workspace-scoped import orchestration), `clone` (via export/import); v2 `importResourceV2(workspace, dto, user, type)` and `exportResourceV2(app, query, user)` |
+| `guards/import-variables.guard.ts` | validates original import bodies before Nest transforms or strips keys |
+| `../../helpers/import-variable-validation.helper.ts` | shared import-only variable shape/scope/cycle preflight |
 | `ability/app/` | CASL for import/export/clone; export checks create + edit per exported app type, read from `tj_export_app_types` (body ids, or `tj_app` for v2) |
 | `ability/data-source/` | Import and clone also need data source create |
 | `dto/v2.ts` | `ImportResourceV2Dto`, `ExportResourceV2QueryDto`, `ExportResourceV2ResponseDto` |
 
 ## Edition split
 
-- EE `ee/import-export-resources/service.ts` extends the CE service (EE app import/export and ToolJet Database services).
+- EE `ee/import-export-resources/service.ts` extends the CE service (EE app import/export and ToolJet Database services); EE extends the controller too. Module and external-API import routes reuse the preflight guard.
 - v2 routes exist only in EE; CE answers 404.
 
 ## Invariants & gotchas
 
+- Validate the entire app/module bundle before importing any tables or apps. A later invalid definition must not leave earlier resources behind.
+- Import variable validation is mandatory, independent of the general app-validation report/enforce mode. Accept missing, null, or object maps; reject malformed maps, reserved names, invalid entries, module page declarations, and static cycles with contextual errors.
+- ID-keyed development definitions never shipped. Reject them explicitly; do not re-key entries, drop fields, or default malformed flags. Older released export schemas without declared variables remain supported.
+- Guards must run before `ValidationPipe`, which strips prototype-related keys. Do not move this check into DTO transforms or controller bodies.
+- Never evaluate imported JavaScript. Static dependency parsing does not prove dynamic property-name references or runtime-created dependencies.
+- Keep direct version/page saves and copy-only paths outside this import-only policy.
 - **v2 import** builds the dashboard's `ImportResourcesDto` and calls `import(...)` in one transaction. v2-only
   rules live in `importResourceV2`: the definition must describe one resource of the route's type with a
   name (400 `INVALID_APP_DEFINITION` / `INVALID_MODULE_DEFINITION` / `INVALID_WORKFLOW_DEFINITION`), at most one version (422 `MULTIPLE_VERSIONS_NOT_SUPPORTED`), and pass
@@ -46,6 +56,7 @@ External API v2 app import/export.
 
 ## Related modules
 
-- `apps` — `AppImportExportService` does the per-app work; `AppsRepository.findByIdentifier`, `dto/v2` response shape.
-- `tooljet-db` — table import/export.
+- `apps` — `AppImportExportService` does the per-app work (shared definition importer, nested modules, reference remapping); `AppsRepository.findByIdentifier`, `dto/v2` response shape.
+- `tooljet-db` — table / database schema import/export.
+- `app-validation` — general rules, separate from mandatory import-variable preflight.
 - `external-apis` — v2 guards and rules; `audit-logs` — `app.imported`.

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Table } from './Components/Table/Table.jsx';
 import { TabsLayout } from './Components/TabComponent';
 import { Chart } from './Components/Chart';
@@ -13,9 +13,15 @@ import { CurrencyInput } from './Components/CurrencyInput/CurrencyInput.jsx';
 import { Modal } from './Components/Modal';
 import { ModalV2 } from './Components/ModalV2';
 import { CustomComponent } from './Components/CustomComponent';
-import { LibraryComponentProperties } from './Components/LibraryComponent';
+import {
+  LibraryComponentProperties,
+  LibraryComponentStyles,
+  PackComponentProperties,
+  PackComponentStyles,
+} from './Components/LibraryComponent';
 import { Icon } from './Components/Icon';
 import useFocus from '@/_hooks/use-focus';
+import { useMenuDismiss } from './hooks/useMenuDismiss';
 import Accordion from '@/_ui/Accordion';
 import { useTranslation } from 'react-i18next';
 import _ from 'lodash';
@@ -25,8 +31,7 @@ import { useDataQueries } from '@/_stores/dataQueriesStore';
 import { shallow } from 'zustand/shallow';
 import Tabs from '@/ToolJetUI/Tabs/Tabs';
 import Tab from '@/ToolJetUI/Tabs/Tab';
-import Student from '@/_ui/Icon/solidIcons/Student';
-import ArrowRight from '@/_ui/Icon/solidIcons/ArrowRight';
+import PanelDocumentationLink from '@/AppBuilder/Shared/Panel/PanelDocumentationLink';
 import SolidIcon from '@/_ui/Icon/SolidIcons';
 import { OverlayTrigger, Popover } from 'react-bootstrap';
 import classNames from 'classnames';
@@ -47,19 +52,24 @@ import { PopoverMenu } from './Components/PopoverMenu/PopoverMenu.jsx';
 import { KeyValuePair } from './Components/KeyValuePair/KeyValuePair.jsx';
 import { Navigation } from './Components/Navigation';
 import { v4 as uuidv4 } from 'uuid';
-import { Button } from '@/components/ui/Button/Button';
+import PanelCloseButton from '@/AppBuilder/Shared/Panel/PanelCloseButton';
+import { getPanelCloseLabel, getRuntimeToggleLabel } from '@/AppBuilder/panelLayout';
+import PanelIconButton from '@/AppBuilder/Shared/Panel/PanelIconButton';
 import { TreeSelect } from './Components/TreeSelect/TreeSelect.jsx';
 import { useModuleContext } from '@/AppBuilder/_contexts/ModuleContext';
 import FallbackBoundary from '@/_ui/ErrorBoundary/FallbackBoundary';
 import { useCodeSearchReveal } from '@/AppBuilder/LeftSidebar/CodeSearch/useCodeSearchReveal';
 import { Cascader } from './Components/Cascader/Cascader';
-import { PencilRuler, SquareDashedMousePointer, SquarePen, Copy, LockKeyhole, Trash } from 'lucide-react';
+import { PencilRuler, SquareDashedMousePointer, SquarePen, Copy, LockKeyhole, Trash, Blocks } from 'lucide-react';
+import { PackIdentityStrip } from './Components/LibraryComponent/PackIdentityStrip';
+import { componentIdentity } from './componentIdentity';
 import { FlexChildInspectorProvider } from './Components/FlexContainer/FlexChildInspectorContext.jsx';
 import '../ComponentManagerTab/styles.scss';
+import { useCodeMode } from '@/AppBuilder/_helpers/codeModeHooks';
 
 const INSPECTOR_HEADER_OPTIONS = [
   {
-    label: 'Inspect',
+    label: getRuntimeToggleLabel(false, 'inspect'),
     value: 'inspect',
     icon: <SquareDashedMousePointer size={16} color="var(--icon-weak)" />,
   },
@@ -114,6 +124,7 @@ export const NEW_REVAMPED_COMPONENTS = [
   'Button',
   'Icon',
   'Image',
+  'SvgImage',
   'Container',
   'Divider',
   'VerticalDivider',
@@ -179,6 +190,7 @@ export const Inspector = ({
   const [tabsPropertiesPanelKey, setTabsPropertiesPanelKey] = useState(uuidv4());
   // The Inspector isn't remounted on selection, so the tab is kept per component: selecting another
   // component opens on Properties, as when the tabs were uncontrolled.
+  const codeMode = useCodeMode();
   const [tab, setTab] = useState({ componentId: selectedComponentId, key: 'properties' });
   const activeTab = tab.componentId === selectedComponentId ? tab.key : 'properties';
   const setActiveTab = (key) => setTab({ componentId: selectedComponentId, key });
@@ -214,7 +226,23 @@ export const Inspector = ({
   const [inputRef, setInputFocus] = useFocus();
 
   const [showHeaderActionsMenu, setShowHeaderActionsMenu] = useState(false);
+  const closeHeaderActionsMenu = useCallback(() => setShowHeaderActionsMenu(false), []);
+  useMenuDismiss(showHeaderActionsMenu, closeHeaderActionsMenu, '#list-menu');
   const isRevampedComponent = NEW_REVAMPED_COMPONENTS.includes(component.component.component);
+  // Its Styles tab is manifest-driven accordions (LibraryComponentStyles), laid out like a revamped widget's.
+  const isLibraryComponent = component.component.component === 'LibraryComponent';
+  const isPackComponent = component.component.component === 'PackComponent';
+  // A module instance's name, for the Properties tab's identity strip. The modules slice is EE-only, so CE has none.
+  const moduleAppId = component.component?.definition?.properties?.moduleAppId?.value;
+  const moduleName = useStore(
+    (state) =>
+      moduleAppId
+        ? (state.modulesStore?.modulesList?.find((module) => module.co_relation_id === moduleAppId)?.name ??
+          state.modulesStore?.moduleDefinition?.[moduleAppId]?.name)
+        : undefined,
+    shallow
+  );
+  const identity = componentIdentity(componentMeta?.component, componentMeta?.displayName, moduleName);
   const inspectorHeaderOptions = INSPECTOR_HEADER_OPTIONS.filter(
     (option) => option.value !== 'edit-module' || componentMeta?.component === 'ModuleViewer'
   );
@@ -533,35 +561,14 @@ export const Inspector = ({
     return <Accordion items={items} />;
   };
 
-  const renderDocumentationLink = () => {
-    return (
-      <span className="widget-documentation-link">
-        <a
-          href={getDocsLink(componentMeta?.component)}
-          target="_blank"
-          rel="noreferrer"
-          data-cy="widget-documentation-link"
-        >
-          <span>
-            <Student width={13} fill={'#3E63DD'} />
-            <small className="widget-documentation-link-text">
-              {t('widget.common.documentation', 'Read documentation for {{componentMeta}}', {
-                componentMeta:
-                  componentMeta.displayName === 'Toggle Switch (Legacy)'
-                    ? 'Toggle (Legacy)'
-                    : componentMeta.displayName === 'Toggle Switch'
-                      ? 'Toggle Switch'
-                      : componentMeta.component,
-              })}
-            </small>
-          </span>
-          <span>
-            <ArrowRight width={20} fill={'#3E63DD'} />
-          </span>
-        </a>
-      </span>
-    );
-  };
+  const componentDocsLabel = t('widget.common.documentation', 'Read documentation for {{componentMeta}}', {
+    componentMeta:
+      componentMeta.displayName === 'Toggle Switch (Legacy)'
+        ? 'Toggle (Legacy)'
+        : componentMeta.displayName === 'Toggle Switch'
+          ? 'Toggle Switch'
+          : componentMeta.component,
+  });
 
   const propertiesTab = isMounted && (
     <FallbackBoundary
@@ -575,6 +582,13 @@ export const Inspector = ({
         allComponents={allComponents}
         widthSectionTitle={t('widget.flexChild.widthAndHeight', 'Width')}
       >
+        {identity && (
+          <PackIdentityStrip
+            library={identity.library}
+            component={identity.component}
+            {...(identity.kind === 'module' && { icon: Blocks })}
+          />
+        )}
         <div className={`${shouldFreeze && 'disabled'}`}>
           <GetAccordion
             tabsPropertiesPanelKey={tabsPropertiesPanelKey}
@@ -604,35 +618,43 @@ export const Inspector = ({
       resetKeys={[selectedComponentId]}
     >
       <div style={{ marginBottom: '6rem' }} className={`${shouldFreeze && 'disabled'}`}>
-        <div style={{ ...(!isRevampedComponent && { padding: '1rem' }) }}>
-          <Inspector.RenderStyleOptions
-            componentMeta={componentMeta}
-            component={component}
-            paramUpdated={paramUpdated}
-            dataQueries={dataQueries}
-            currentState={currentState}
-            allComponents={allComponents}
-            hasCustomStyling={hasCustomStyling}
-          />
+        <div style={{ ...(!isRevampedComponent && !isLibraryComponent && !isPackComponent && { padding: '1rem' }) }}>
+          {isPackComponent ? (
+            <PackComponentStyles
+              componentMeta={componentMeta}
+              component={component}
+              paramUpdated={paramUpdated}
+              dataQueries={dataQueries}
+              currentState={currentState}
+              allComponents={allComponents}
+              darkMode={darkMode}
+            />
+          ) : isLibraryComponent ? (
+            <LibraryComponentStyles
+              componentMeta={componentMeta}
+              component={component}
+              paramUpdated={paramUpdated}
+              dataQueries={dataQueries}
+              currentState={currentState}
+              allComponents={allComponents}
+              darkMode={darkMode}
+            />
+          ) : (
+            <Inspector.RenderStyleOptions
+              componentMeta={componentMeta}
+              component={component}
+              paramUpdated={paramUpdated}
+              dataQueries={dataQueries}
+              currentState={currentState}
+              allComponents={allComponents}
+              hasCustomStyling={hasCustomStyling}
+            />
+          )}
         </div>
         {!isRevampedComponent && buildGeneralStyle()}
       </div>
     </FallbackBoundary>
   );
-
-  React.useEffect(() => {
-    const handleClickOutside = (event) => {
-      if (showHeaderActionsMenu && event.target.closest('#list-menu') === null) {
-        setShowHeaderActionsMenu(false);
-      }
-    };
-
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [JSON.stringify({ showHeaderActionsMenu })]);
 
   const renderAppNameInput = () => {
     if (isModuleContainer) {
@@ -655,6 +677,7 @@ export const Inspector = ({
   };
 
   const renderTabs = () => {
+    if (codeMode && (isPackComponent || component.component.component === 'LibraryComponent')) return propertiesTab;
     return (
       <Tabs activeKey={activeTab} onSelect={setActiveTab} id="inspector" hidden={isModuleContainer}>
         <Tab eventKey="properties" title="Properties">
@@ -673,6 +696,13 @@ export const Inspector = ({
         <div className={`panel-header ${shouldFreeze && 'disabled'}`}>
           <div className={`panel-header-name ${shouldFreeze && 'disabled'}`}>{renderAppNameInput()}</div>
           <div className="panel-header-actions">
+            {!isPackComponent && (
+              <PanelDocumentationLink
+                href={getDocsLink(componentMeta?.component)}
+                label={componentDocsLabel}
+                dataCy="widget-documentation-link"
+              />
+            )}
             {!isModuleContainer && (
               <>
                 <div data-cy={'component-inspector-options'}>
@@ -701,7 +731,7 @@ export const Inspector = ({
                                 <div className="list-item-popover-menu-option-icon">{option.icon}</div>
                                 <div
                                   className={classNames('list-item-option-menu-label', {
-                                    'color-tomato9': option.value === 'delete',
+                                    'tw-text-editor-text-danger': option.value === 'delete',
                                     'color-disabled': option.value === 'permission' && !hasAppPermissionComponent,
                                   })}
                                 >
@@ -733,13 +763,12 @@ export const Inspector = ({
                       </Popover>
                     }
                   >
-                    <Button
-                      iconOnly
+                    <PanelIconButton
+                      label="Component options"
                       leadingIcon="ellipsis-vertical"
                       onClick={() => setShowHeaderActionsMenu(true)}
-                      variant="ghost"
                       size="medium"
-                      isLucid={true}
+                      isLucid
                       data-cy="menu-icon"
                     />
                   </OverlayTrigger>
@@ -763,14 +792,10 @@ export const Inspector = ({
                 />
               </>
             )}
-            <Button
-              iconOnly
-              leadingIcon="x"
-              onClick={handleRightSidebarToggle}
-              variant="ghost"
-              size="medium"
-              isLucid={true}
-              data-cy="inspector-close-button"
+            <PanelCloseButton
+              label={getPanelCloseLabel('component')}
+              onClose={handleRightSidebarToggle}
+              dataCy="inspector-close-button"
             />
           </div>
         </div>
@@ -779,7 +804,6 @@ export const Inspector = ({
           {renderTabs()}
         </div>
       </div>
-      {renderDocumentationLink()}
     </div>
   );
 };
@@ -995,6 +1019,9 @@ const GetAccordion = React.memo(
 
       case 'LibraryComponent':
         return <LibraryComponentProperties {...restProps} />;
+
+      case 'PackComponent':
+        return <PackComponentProperties {...restProps} />;
 
       case 'Icon':
         return <Icon {...restProps} />;

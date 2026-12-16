@@ -279,6 +279,26 @@ export const tableConfig = {
         defaultValue: true,
       },
     },
+    addNewRowIn: {
+      type: 'switch',
+      displayName: 'Add new row in',
+      validation: { schema: { type: 'string' }, defaultValue: 'dialog' },
+      options: [
+        { displayName: 'Table', value: 'table' },
+        { displayName: 'Dialog', value: 'dialog' },
+      ],
+    },
+    allowAddingMultipleRows: {
+      type: 'toggle',
+      displayName: 'Allow adding multiple rows',
+      // no defaultValue: apps saved before this property existed must keep multi-row adding on
+      validation: { schema: { type: 'boolean' } },
+    },
+    addNewRowColumns: {
+      type: 'code',
+      displayName: 'Columns to include',
+      validation: { schema: { type: 'array', element: { type: 'string' } } },
+    },
     showRefreshButton: {
       type: 'toggle',
       displayName: 'Show refresh button',
@@ -368,11 +388,27 @@ export const tableConfig = {
     onCellValueChanged: { displayName: 'Cell value changed' },
     onFilterChanged: { displayName: 'Filter changed' },
     onNewRowsAdded: { displayName: 'Add new rows' },
+    onAddNewRowCancelled: { displayName: 'Add new row cancelled' },
     onTableDataDownload: { displayName: 'Download data' },
     onRefresh: { displayName: 'Refresh' },
     onHeaderClick: { displayName: 'Header clicked' },
   },
   styles: {
+    // Look: the shadcn/ui skin (NewTable/shadcnLook.scss) restyles the same table (frame, toolbar, header, rows,
+    // buttons, pagination); every property, column type, event and action works the same in both looks.
+    tableLook: {
+      type: 'select',
+      displayName: 'Look',
+      options: [
+        { name: 'ToolJet UI 1.0', value: 'default' },
+        { name: 'ToolJet UI 2.0', value: 'shadcn' },
+      ],
+      validation: {
+        schema: { type: 'string' },
+        defaultValue: 'default',
+      },
+      accordian: 'Container',
+    },
     columnTitleColor: {
       type: 'colorSwatches',
       displayName: 'Column title',
@@ -837,6 +873,8 @@ export const tableConfig = {
       hideColumnSelectorButton: { value: '{{false}}' },
       defaultSelectedRow: { value: '{{{"id":1}}}' },
       showAddNewRowButton: { value: '{{true}}' },
+      addNewRowIn: { value: 'dialog' },
+      allowAddingMultipleRows: { value: '{{true}}' },
       showRefreshButton: { value: '{{false}}' },
       allowSelection: { value: '{{true}}' },
       visibility: { value: '{{true}}' },
@@ -851,6 +889,7 @@ export const tableConfig = {
     },
     events: [],
     styles: {
+      tableLook: { value: 'default' },
       columnTitleColor: { value: 'var(--cc-primary-text)' },
       columnBackgroundColor: { value: 'var(--cc-surface1-surface)' },
       containerBackgroundColor: { value: 'var(--cc-surface1-surface)' },

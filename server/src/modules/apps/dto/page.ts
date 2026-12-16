@@ -1,7 +1,9 @@
 import {
+  IsBoolean,
   IsEnum,
   IsNotEmpty,
   IsNumber,
+  IsObject,
   IsOptional,
   IsString,
   IsUrl,
@@ -9,6 +11,8 @@ import {
   MaxLength,
   ValidateIf,
 } from 'class-validator';
+import type { PageVariableDefinition } from '@entities/page.entity';
+import { KeepVariableMapAsSent } from '@helpers/variable-definition-map.helper';
 
 // 1. Define your enums here in the same file
 export enum PageOpenIn {
@@ -22,6 +26,7 @@ export enum PageType {
   URL = 'url',
   APP = 'app',
   CUSTOM = 'custom',
+  ALL_APPS = 'all_apps',
 }
 
 export class CreatePageDto {
@@ -55,6 +60,11 @@ export class CreatePageDto {
   pageFooter: Record<string, any>;
 
   @IsOptional()
+  @IsObject()
+  @KeepVariableMapAsSent()
+  variables: Record<string, PageVariableDefinition>;
+
+  @IsOptional()
   isPageGroup: boolean;
 
   @IsOptional()
@@ -85,6 +95,11 @@ export class CreatePageDto {
   @IsUUID()
   @IsOptional()
   targetCorelationId?: string;
+
+  // Only read for type 'all_apps'
+  @IsBoolean()
+  @IsOptional()
+  groupByFolder?: boolean;
 }
 
 export class DeletePageDto {

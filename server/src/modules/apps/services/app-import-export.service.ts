@@ -1,3 +1,10 @@
+import {
+  bundleHasLibraryContent,
+  libraryImportLocksHeld,
+  lockCarriedLibraryPins,
+  withLibraryImportLocks,
+} from '@modules/query-library/locking';
+import { assertImportedVariableDefinitions } from '@helpers/import-variable-validation.helper';
 import { BadRequestException, ForbiddenException, HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { isEmpty, set } from 'lodash';
 import { isUUID } from 'class-validator';
@@ -47,9 +54,13 @@ import {
   resolveLegacyPageTargetSlugs,
   resolvePageTargetCorelationId,
 } from 'src/helpers/go_to_app_link.helper';
-import { remapFlexContainerChildOrder } from '@modules/versions/helpers/version-copy-parent.helper';
+import {
+  isChildOfSlottedParent,
+  remapFlexContainerChildOrder,
+} from '@modules/versions/helpers/version-copy-parent.helper';
 import { DataSourceScopes, DataSourceTypes } from '@modules/data-sources/constants';
 import { LayoutDimensionUnits } from '../constants';
+import { isCodePageRoot } from './component.service';
 import { convertAppDefinitionFromSinglePageToMultiPage } from 'src/../lib/single-page-to-and-from-multipage-definition-conversion';
 import { DataSourcesUtilService } from '@modules/data-sources/util.service';
 import { DataSourcesRepository } from '@modules/data-sources/repository';
@@ -71,7 +82,16 @@ import { QueryUser } from '@entities/query_users.entity';
 import { ComponentPermission } from '@entities/component_permissions.entity';
 import { ComponentUser } from '@entities/component_users.entity';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
-interface AppResourceMappings {
+import {
+  bundledLibraryQueries,
+  findLibraryExportDataSources,
+  LibraryExportQuery,
+} from '@modules/data-queries/library/library-export.util';
+import { LIBRARY_KIND } from '@modules/data-queries/library/library-query.util';
+import { isLibraryDefaultDataSource } from '@modules/data-queries/library/library-data-source.util';
+import { readVariableDefinitionMap } from '@helpers/variable-definition-map.helper';
+
+export interface AppResourceMappings {
   defaultDataSourceIdMapping: Record<string, string>;
   dataQueryMapping: Record<string, string>;
   appVersionMapping: Record<string, string>;
@@ -98,7 +118,13 @@ type DefaultDataSourceName =
   | 'tooljetdbdefault'
   | 'workflowsdefault';
 
-type PartialRevampedComponent = 'CodeEditor' | 'PDF' | 'Calendar' | 'CustomComponent' | 'RadioButtonV2';
+type PartialRevampedComponent =
+  | 'CodeEditor'
+  | 'PDF'
+  | 'Calendar'
+  | 'CustomComponent'
+  | 'RadioButtonV2'
+  | 'RangeSliderV2';
 
 type NewRevampedComponent =
   | 'Text'
@@ -145,7 +171,10 @@ type NewRevampedComponent =
   | 'ModalV2'
   | 'PopoverMenu'
   | 'Pagination'
-  | 'Timeline';
+  | 'Timeline'
+  | 'RichTextEditor'
+  | 'Calendar'
+  | 'SvgImage';
 
 const DefaultDataSourceNames: DefaultDataSourceName[] = [
   'restapidefault',
@@ -200,6 +229,9 @@ const NewRevampedComponents: NewRevampedComponent[] = [
   'PopoverMenu',
   'Pagination',
   'Timeline',
+  'RichTextEditor',
+  'Calendar',
+  'SvgImage',
 ];
 
 const PartialRevampedComponents: PartialRevampedComponent[] = [
@@ -208,6 +240,7 @@ const PartialRevampedComponents: PartialRevampedComponent[] = [
   'Calendar',
   'CustomComponent',
   'RadioButtonV2',
+  'RangeSliderV2',
 ];
 
 const INPUT_WIDGET_TYPES = [
@@ -318,11 +351,20 @@ const PLACEHOLDER_TEXT_COLOR_COMPONENT_TYPES = ['TextInput', 'PasswordInput', 'N
 
 const MAX_LIMIT_COMPONENT_TYPES = ['MultiselectV2'];
 
+/**
+ * The first release that ships BackfillStripPercentRangeSliderV21792950330429 and the conditional `%` strip in
+ * RangeSliderV2. Every earlier release, on any line, stripped the `%` from every slider and never wrote
+ * `stripPercent`, so an export from before it marks old sliders by the key's absence. If the fix is backported to an
+ * LTS line, that line's first release with it needs its own check here: 3.21.x always compares below 4.x.
+ */
+const STRIP_PERCENT_FIRST_VERSION = '4.0.5-beta';
+
 const TOOLTIP_FORMAT_COMPONENT_TYPES = [
   'Accordion',
   'AudioRecorder',
   'Button',
   'ButtonGroupV2',
+  'Calendar',
   'Camera',
   'Cascader',
   'Checkbox',
@@ -360,8 +402,10 @@ const TOOLTIP_FORMAT_COMPONENT_TYPES = [
   'RadioButtonV2',
   'RangeSliderV2',
   'ReorderableList',
+  'RichTextEditor',
   'StarRating',
   'Statistics',
+  'SvgImage',
   'Tabs',
   'Tags',
   'TagsInput',
@@ -403,7 +447,14 @@ export class AppImportExportService {
     return '';
   }
 
-  async export(user: User, id: string, searchParams: any = {}, branchId?: string): Promise<{ appV2: App }> {
+  async export(
+    user: User,
+    id: string,
+    searchParams: any = {},
+    branchId?: string,
+    // Off for git: the library is not synced to git, so an app pushed to git must not carry its library queries.
+    { withLibraryQueries = true }: { withLibraryQueries?: boolean } = {}
+  ): Promise<{ appV2: App }> {
     // https://github.com/typeorm/typeorm/issues/3857
     // Making use of query builder
     // filter by search params
@@ -485,7 +536,25 @@ export class AppImportExportService {
         })
         .getMany();
 
-      const globalDataSources = [...new Map(globalQueries.map((gq) => [gq.dataSource.id, gq.dataSource])).values()];
+      // App and module library pins travel in file exports. Their data sources export the
+      // same way the app's own do, so they join the global list before options are collected.
+      const libraryQueries = await this.collectLibraryQueriesForExport(
+        manager,
+        appToExport.organizationId,
+        globalQueries.filter((query) => query.dataSource.kind === LIBRARY_KIND),
+        withLibraryQueries
+      );
+      const libraryDataSources = await findLibraryExportDataSources(
+        manager,
+        appToExport.organizationId,
+        libraryQueries
+      );
+
+      const globalDataSources = [
+        ...new Map(
+          [...globalQueries.map((gq) => gq.dataSource), ...libraryDataSources].map((ds) => [ds.id, ds])
+        ).values(),
+      ];
 
       const dataSources = [...legacyLocalDataSources, ...globalDataSources];
 
@@ -619,7 +688,8 @@ export class AppImportExportService {
           : [];
       const appModules = components.filter((c) => c.type === 'ModuleViewer' || c.properties?.moduleAppId);
       const moduleAppIds = appModules.map((moduleComponent) => ({
-        moduleId: moduleComponent.properties?.moduleAppId.value,
+        // A ModuleViewer saved without a module has no moduleAppId; the dedupe below drops it (QA DVRL-1).
+        moduleId: moduleComponent.properties?.moduleAppId?.value,
         // moduleVersionId.value holds the version's co_relation_id (portable git identity).
         // The git-sync adapter writes co_relation_id as the version `id` in exported JSON,
         // so pulled/imported data and locally-created refs both use co_relation_id.
@@ -677,7 +747,7 @@ export class AppImportExportService {
           // the unresolvable reference instead — the parent app still pushes.
           const moduleAppExists = await manager.findOne(App, {
             where: { id: resolvedId, organizationId: appToExport.organizationId },
-            select: ['id'],
+            select: ['id', 'organizationId'],
           });
           if (!moduleAppExists) {
             console.warn(
@@ -732,7 +802,9 @@ export class AppImportExportService {
             }
           }
 
-          const moduleExport = await this.export(user, resolvedId, { version_id: versionDbId }, parentBranchId);
+          const moduleExport = await this.export(user, resolvedId, { version_id: versionDbId }, parentBranchId, {
+            withLibraryQueries,
+          });
           // Travels with appV2 so writeReferencedModules can check the actual pin outcome
           // instead of inferring it from versionType (see comment there).
           moduleApps.push({ ...moduleExport, isPinnedToVersion });
@@ -819,6 +891,7 @@ export class AppImportExportService {
       if (appToExport?.type === APP_TYPES.FRONT_END) {
         appToExport['modules'] = moduleApps; //Sending all app related modules
       }
+      if (libraryQueries.length) appToExport['libraryQueries'] = libraryQueries;
       entitiesToRemoveTimestamps.forEach((entityName) => {
         const entity = appToExport[entityName];
         if (entity) {
@@ -1342,11 +1415,33 @@ export class AppImportExportService {
     manager?: EntityManager,
     branchId?: string,
     isTemplateApp = false
-  ): Promise<{ newApp: App; resourceMapping: AppResourceMappings }> {
+  ): Promise<{ newApp: App; resourceMapping: AppResourceMappings; codeMissing: boolean }> {
+    // Library content locks the whole recursive bundle before any child write, then imports inside that plan.
+    if (bundleHasLibraryContent(appParamsObj, isGitApp) && !(manager && libraryImportLocksHeld(manager))) {
+      return dbTransactionWrap(
+        (m: EntityManager) =>
+          withLibraryImportLocks(m, user.organizationId, appParamsObj, isGitApp, () =>
+            this.import(
+              user,
+              appParamsObj,
+              appName,
+              externalResourceMappings,
+              isGitApp,
+              tooljetVersion,
+              cloning,
+              m,
+              branchId,
+              isTemplateApp
+            )
+          ),
+        manager
+      );
+    }
     return await dbTransactionWrap(async (manager: EntityManager) => {
       if (typeof appParamsObj !== 'object') {
         throw new BadRequestException('Invalid params for app import');
       }
+      assertImportedVariableDefinitions(appParamsObj);
       let appParams = appParamsObj;
 
       if (appParams?.appV2) {
@@ -1413,7 +1508,35 @@ export class AppImportExportService {
         isTemplateApp
       );
       await this.updateEntityReferencesForImportedApp(manager, resourceMapping, isGitApp);
+      // Git sync carries an app's code in its own folder; every other import reads it from the file.
+      const { codeMissing } = isGitApp
+        ? { codeMissing: false }
+        : await this.restoreCodeModeApp(manager, user, appParams, importedApp.id, appName, resourceMapping, cloning);
       await this.remapCustomComponentLibraries(manager, user.organizationId, resourceMapping);
+      await this.settleImportedBuildMode(manager, importedApp.id);
+
+      // Library queries the app uses travel with its export; the app's pins are re-pointed at this workspace's rows.
+      // Never from git: the library is not synced to git, so a git pull leaves the library untouched.
+      if (!isGitApp && Array.isArray(appParams.libraryQueries) && appParams.libraryQueries.length) {
+        await this.importLibraryQueries(
+          manager,
+          appParams.libraryQueries,
+          user,
+          resourceMapping,
+          externalResourceMappings['tooljet_database'] ?? {}
+        );
+      }
+
+      // Imported rows are provisional until remapping finishes. Lock the final pins before this transaction may
+      // commit, including Git and clone imports. A pin to a library query that is not in this workspace is kept
+      // as-is: running it reports the missing query, and release/promote refuse it.
+      if (libraryImportLocksHeld(manager)) {
+        const importedQueries = await manager.find(DataQuery, {
+          where: { appVersionId: In(Object.values(resourceMapping.appVersionMapping)) },
+          relations: { dataSource: true },
+        });
+        await lockCarriedLibraryPins(manager, user.organizationId, importedQueries);
+      }
 
       // Update latest version as editing version
       const { importingAppVersions } = this.extractImportDataFromAppParams(appParams);
@@ -1430,21 +1553,53 @@ export class AppImportExportService {
       const newApp = await manager.findOne(App, {
         where: { id: importedApp.id },
       });
-      return { newApp, resourceMapping };
+      return { newApp, resourceMapping, codeMissing };
     }, manager);
+  }
+
+  // Resource imports call this before writing ToolJet DB tables, which commit in their own transaction: a refusal the
+  // app import would hit later must come first, or the tables stay behind. CE imports no library content, but its lock
+  // plan still refuses a malformed bundled list; a bundle without one passes untouched.
+  async assertImportAccess(user: User, bundle: unknown): Promise<void> {
+    bundledLibraryQueries(bundle);
+  }
+
+  // CE has no library: apps that reference it still export and import (like Modules); the definitions stay behind and
+  // the references are kept as-is. EE bundles and imports the definitions when licensed.
+  protected async collectLibraryQueriesForExport(
+    manager: EntityManager,
+    organizationId: string,
+    consumers: DataQuery[],
+    withLibraryQueries: boolean
+  ): Promise<LibraryExportQuery[]> {
+    return [];
+  }
+
+  protected async importLibraryQueries(
+    manager: EntityManager,
+    exported: LibraryExportQuery[],
+    user: User,
+    resourceMapping: AppResourceMappings,
+    tooljetDatabaseMapping: Record<string, { id: string }> = {}
+  ): Promise<{ queries: Record<string, string>; versions: Record<string, string> }> {
+    return { queries: {}, versions: {} };
   }
 
   // Copies cannot reuse a name (idx_unique_active_name_branch). Default sources are recognised by name; skip them.
   private async dedupeClonedDataSourceNames(
     manager: EntityManager,
-    appParams: { dataSources?: Pick<DataSource, 'name' | 'type'>[] },
+    appParams: { dataSources?: Pick<DataSource, 'name' | 'type' | 'kind'>[] },
     organizationId: string
   ): Promise<void> {
     const dataSources = appParams?.dataSources;
     if (!dataSources?.length) return;
     for (const dataSource of dataSources) {
       if (!dataSource?.name) continue;
-      if (DefaultDataSourceNames.includes(dataSource.name as DefaultDataSourceName)) continue;
+      if (
+        DefaultDataSourceNames.includes(dataSource.name as DefaultDataSourceName) ||
+        isLibraryDefaultDataSource(dataSource)
+      )
+        continue;
       if (dataSource.type === DataSourceTypes.SAMPLE) continue;
       dataSource.name = await this.dataSourcesUtilService.generateUniqueName(dataSource.name, organizationId, manager);
     }
@@ -1650,6 +1805,24 @@ export class AppImportExportService {
       await this.updateCoRelationIdsForEntities(manager, resourceMapping);
     }
 
+    const importedPageIds = Object.values(resourceMapping.pagesMapping);
+    if (importedPageIds.length > 0) {
+      const pages = await manager.find(Page, {
+        where: { id: In(importedPageIds) },
+        select: ['id', 'variables'],
+      });
+      for (const page of pages) {
+        if (page.variables !== undefined) {
+          // Imported definitions must already use variable names as keys.
+          const variables = readVariableDefinitionMap(
+            updateEntityReferences(page.variables, mappings),
+            `pages.${page.id}.variables`
+          );
+          await manager.update(Page, { id: page.id }, { variables });
+        }
+      }
+    }
+
     // update Global settings of created versions
     const newAppVersions = await manager.find(AppVersion, {
       where: {
@@ -1660,6 +1833,12 @@ export class AppImportExportService {
     for (const appVersion of newAppVersions) {
       if (appVersion.globalSettings) {
         const updatedGlobalSettings = updateEntityReferences(appVersion.globalSettings, mappings);
+        if (Object.prototype.hasOwnProperty.call(updatedGlobalSettings, 'variables')) {
+          updatedGlobalSettings.variables = readVariableDefinitionMap(
+            updatedGlobalSettings.variables,
+            'globalSettings.variables'
+          );
+        }
         await manager.update(AppVersion, { id: appVersion.id }, { globalSettings: updatedGlobalSettings });
       }
     }
@@ -1676,6 +1855,77 @@ export class AppImportExportService {
     resourceMapping: AppResourceMappings
   ): Promise<void> {
     return;
+  }
+
+  /** Adds an app's stored code to its export definition (ee). `limited`: the result has to fit an import request. */
+  async addCodeToExport(_user: User, _definition: { appV2: App }, _limited: boolean): Promise<void> {
+    return;
+  }
+
+  /*
+    Settles an imported app's build mode. An app with a code page is a Code mode app whatever its file says: a file
+    exported before apps had a build mode carries the code page alone. A Code mode app holds nothing but its code
+    pages' roots, so visual components in such a file are dropped (ComponentsService.assertFitsBuildMode keeps the same
+    rule for later writes). App security and the editor can then go by apps.build_mode.
+    Reads the app's root pack and library components as text and parses them here: a NUL in one would fail a JSON
+    operator in SQL.
+  */
+  protected async settleImportedBuildMode(manager: EntityManager, appId: string): Promise<void> {
+    const [app] = await manager.query('SELECT build_mode FROM apps WHERE id = $1', [appId]);
+    const roots: { id: string; type: string; properties: string | null }[] = await manager.query(
+      `SELECT c.id, c.type, c.properties::text AS properties
+         FROM components c
+         JOIN pages p ON p.id = c.page_id
+         JOIN app_versions v ON v.id = p.app_version_id
+        WHERE v.app_id = $1
+          AND c.type IN ('LibraryComponent', 'PackComponent')
+          AND (c.parent IS NULL OR c.parent = '')`,
+      [appId]
+    );
+    const parse = (text: string | null): unknown => {
+      try {
+        return text ? JSON.parse(text) : null;
+      } catch {
+        return null;
+      }
+    };
+    const candidates = roots.map((root) => ({ id: root.id, type: root.type, properties: parse(root.properties) }));
+    const codePages = candidates.filter(isCodePageRoot).map((root) => root.id);
+    if (app?.build_mode !== 'code' && !codePages.length) return;
+
+    // A Code mode app holds only its code pages. One made before the two modes were kept apart can hold visual
+    // components too (anything else, a code page's children included); they are dropped, so the app imports, clones
+    // and pulls as the Code mode app it is. Layouts and component permissions go with them by cascade.
+    const visual: { id: string }[] = await manager.query(
+      `SELECT c.id FROM components c
+         JOIN pages p ON p.id = c.page_id
+         JOIN app_versions v ON v.id = p.app_version_id
+        WHERE v.app_id = $1
+          AND c.id <> ALL($2::uuid[])`,
+      [appId, codePages]
+    );
+    if (visual.length) {
+      const ids = visual.map((row) => row.id);
+      await manager.query('DELETE FROM event_handlers WHERE source_id = ANY($1::text[])', [ids]);
+      await manager.query('DELETE FROM components WHERE id = ANY($1::uuid[])', [ids]);
+      this.transactionLogger.warn(
+        `[app-import] Dropped ${ids.length} visual component(s) from Code mode app ${appId}, which holds only its code.`
+      );
+    }
+    if (app?.build_mode !== 'code') await manager.update(App, { id: appId }, { buildMode: 'code' });
+  }
+
+  /** Restores an app's stored code from its import definition (ee). codeMissing: the file should have had code and did not. */
+  protected async restoreCodeModeApp(
+    _manager: EntityManager,
+    _user: User,
+    _appParams: Record<string, any>,
+    _appId: string,
+    _appName: string,
+    _resourceMapping: AppResourceMappings,
+    _cloning: boolean
+  ): Promise<{ codeMissing: boolean }> {
+    return { codeMissing: false };
   }
 
   async createImportedAppForUser(
@@ -1869,6 +2119,8 @@ export class AppImportExportService {
     isTemplateApp = false,
     source?: WriteSource
   ): Promise<AppResourceMappings> {
+    assertImportedVariableDefinitions(appParams, importedApp.type === 'module');
+
     // Old version without app version
     // Handle exports prior to 0.12.0
     // TODO: have version based conditional based on app versions
@@ -2090,6 +2342,7 @@ export class AppImportExportService {
                 border: 'var(--cc-weak-border)',
                 height: 60,
               },
+              variables: page.variables ?? null,
               autoComputeLayout: page.autoComputeLayout || false,
               isPageGroup: page.isPageGroup,
               pageGroupIndex: page.pageGroupIndex || null,
@@ -2129,6 +2382,8 @@ export class AppImportExportService {
                   newLayout.height = layout.height;
                   if (layout.widthPx != null) newLayout.widthPx = layout.widthPx;
                   if (layout.fillWidth != null) newLayout.fillWidth = layout.fillWidth;
+                  if (layout.grow != null) newLayout.grow = layout.grow;
+                  if (layout.minWidthPx != null) newLayout.minWidthPx = layout.minWidthPx;
                   newLayout.componentId = appResourceMappings.componentsMapping[componentId];
 
                   componentLayouts.push(newLayout);
@@ -2274,6 +2529,16 @@ export class AppImportExportService {
         appResourceMappings.componentsMapping,
         appResourceMappings.pagesMapping
       );
+    }
+
+    // Direct Git pull callers bypass import(). The library is not synced to git, so a pulled pin may name a library
+    // query this workspace does not have: it is kept as-is, never a reason to fail the pull.
+    if ((isGitApp || source === 'git') && bundleHasLibraryContent(appParams, true)) {
+      const queries = await manager.find(DataQuery, {
+        where: { appVersionId: In(appVersionIds) },
+        relations: { dataSource: true },
+      });
+      await lockCarriedLibraryPins(manager, user.organizationId, queries);
     }
 
     return appResourceMappings;
@@ -2458,7 +2723,9 @@ export class AppImportExportService {
           );
         }
 
-        const isDefaultDatasource = DefaultDataSourceNames.includes(importingDataSource.name as DefaultDataSourceName);
+        const isDefaultDatasource =
+          DefaultDataSourceNames.includes(importingDataSource.name as DefaultDataSourceName) ||
+          isLibraryDefaultDataSource(importingDataSource);
         // Skip per-app DSO backfill for git apps — workspace-level pull
         // (deserializeDataSources) and ensureDummyDataSources already create
         // the DSV + per-env DSVO rows. Running this here with empty
@@ -2577,6 +2844,7 @@ export class AppImportExportService {
           hidden: page.hidden || false,
           pageHeader: page.pageHeader || null,
           pageFooter: page.pageFooter || null,
+          variables: page.variables ?? null,
           autoComputeLayout: page.autoComputeLayout || false,
           icon: page.icon || null,
           isPageGroup: !!page.isPageGroup,
@@ -2585,6 +2853,7 @@ export class AppImportExportService {
           url: page.url || null,
           appId: page.appId || '',
           targetCorelationId: resolvePageTargetCorelationId(page, slugToCoRelationId),
+          groupByFolder: !!page.groupByFolder,
         });
 
         const pageCreated = await manager.save(newPage);
@@ -2653,11 +2922,11 @@ export class AppImportExportService {
           // Preserve virtual container parents (canvas-header, canvas-footer) as-is
           // These are not UUID-based and should not be remapped
           if (parentId !== 'canvas-header' && parentId !== 'canvas-footer') {
-            const isParentTabOrCalendar = isChildOfTabsOrCalendar(component, pageComponents, parentId, true);
+            const isParentSlotted = isSlotChild(component, pageComponents, parentId);
             const isParentHeaderOrFooter =
               component?.parent && (component?.parent.includes('header') || component?.parent.includes('footer'));
 
-            if (isParentTabOrCalendar) {
+            if (isParentSlotted) {
               const childTabId = component?.parent ? component.parent?.match(/([a-fA-F0-9-]{36})-(.+)/)?.[2] : null;
 
               const _parentId = component?.parent ? component.parent?.match(/([a-fA-F0-9-]{36})-(.+)/)?.[1] : null;
@@ -2774,6 +3043,8 @@ export class AppImportExportService {
                 newLayout.height = layout.height;
                 if (layout.widthPx != null) newLayout.widthPx = layout.widthPx;
                 if (layout.fillWidth != null) newLayout.fillWidth = layout.fillWidth;
+                if (layout.grow != null) newLayout.grow = layout.grow;
+                if (layout.minWidthPx != null) newLayout.minWidthPx = layout.minWidthPx;
                 newLayout.component = savedComponent;
                 newLayout.co_relation_id = layout.id;
 
@@ -3012,6 +3283,11 @@ export class AppImportExportService {
     return filteredDataSources;
   }
 
+  /** Edition hook: adjusts an imported query's options before they are saved. CE keeps them as exported. */
+  protected normalizeImportedQueryOptions(options: DataQuery['options']): DataQuery['options'] {
+    return options;
+  }
+
   async createDataQueriesForAppVersion(
     manager: EntityManager,
     organizationId: string,
@@ -3040,7 +3316,7 @@ export class AppImportExportService {
 
       const newQuery = manager.create(DataQuery, {
         name: importingQuery.name,
-        options,
+        options: this.normalizeImportedQueryOptions(options),
         dataSourceId: dataSourceForAppVersion.id,
         appVersionId: appResourceMappings.appVersionMapping[importingAppVersion.id],
       });
@@ -3150,7 +3426,9 @@ export class AppImportExportService {
     isGitApp = false,
     branchId?: string
   ): Promise<DataSource> {
-    const isDefaultDatasource = DefaultDataSourceNames.includes(dataSource.name as DefaultDataSourceName);
+    const isDefaultDatasource =
+      DefaultDataSourceNames.includes(dataSource.name as DefaultDataSourceName) ||
+      isLibraryDefaultDataSource(dataSource);
     const isSampleDatasource = (dataSource as any).type === DataSourceTypes.SAMPLE;
     const isPlugin = !!dataSource.pluginId;
 
@@ -3810,33 +4088,28 @@ export class AppImportExportService {
         // ALL branches (no branch filter in their EXISTS):
         //   - enforce_app_versions_default_branch_slug_unique (default-branch rows)
         //   - enforce_app_versions_slug_branch_unique         (feature-branch rows)
-        // For NON-git imports (device upload / clone) the pre-flight must scan every branch —
-        // an earlier import onto THIS feature branch already holds the source slug, and a
-        // default-branch-only check misses it, causing a 23505 at INSERT.
-        //
-        // Git imports keep the ORIGINAL default-branch-only scope to leave the git-sync flow
-        // byte-for-byte unchanged: a re-pull reuses the same App row (co_relation match), so
-        // its own slug is excluded and cross-app slug collisions don't arise on the git path.
+        // The pre-flight mirrors them exactly — every branch, every workspace — for git and
+        // non-git imports alike. A default-branch-only check misses a slug another app holds
+        // only on feature branches (e.g. another workspace on the same instance whose app was
+        // pushed from a feature branch), and the INSERT then fails with
+        // app_versions_slug_branch_id_unique. A git import always creates a NEW App row, so
+        // cross-app collisions do arise on the git path; re-pulls reuse the existing App row
+        // and exclude its own slug via `av.app_id != :appId`. On collision, fall back to the
+        // imported app's own freshly generated id — the same random-UUID placeholder pull
+        // uses (applyVersionMetadataWithSlug) and AppsUtilService.create writes.
         //
         // Use the transaction manager so slugs inserted earlier in this same loop are visible;
         // assignedSlugsThisImport guards the fast-path.
         const rawSlug = appVersion.slug ?? importMeta?.slug;
         let resolvedSlug: string;
         if (rawSlug && !assignedSlugsThisImport.has(rawSlug)) {
-          const slugTakenQb = manager
+          const slugTakenByOther = await manager
             .createQueryBuilder(AppVersion, 'av')
             .innerJoin(App, 'a', 'a.id = av.app_id')
             .where('LOWER(av.slug) = LOWER(:slug)', { slug: rawSlug })
             .andWhere('a.type = :type', { type: importedApp.type || APP_TYPES.FRONT_END })
-            .andWhere('av.app_id != :appId', { appId: importedApp.id });
-          if (isGitApp) {
-            slugTakenQb.innerJoin(
-              'organization_git_sync_branches',
-              'wb',
-              'wb.id = av.branch_id AND wb.is_default = true'
-            );
-          }
-          const slugTakenByOther = await slugTakenQb.getCount();
+            .andWhere('av.app_id != :appId', { appId: importedApp.id })
+            .getCount();
           if (slugTakenByOther > 0) {
             resolvedSlug = importedApp.id;
           } else {
@@ -4243,14 +4516,15 @@ export class AppImportExportService {
         name: query.name,
         dataSourceId: !dataSourceId ? defaultDataSourceIds[query.kind] : dataSourceId,
         appVersionId: query.appVersionId,
-        options:
+        options: this.normalizeImportedQueryOptions(
           dataSourceId == defaultDataSourceIds['tooljetdb']
             ? this.replaceTooljetDbTableIds(
                 query.options,
                 externalResourceMappings['tooljet_database'],
                 user?.organizationId
               )
-            : query.options,
+            : query.options
+        ),
       });
       await manager.save(newQuery);
       dataQueryMapping[query.id] = newQuery.id;
@@ -4489,7 +4763,10 @@ export class AppImportExportService {
     for (const event of allEvents) {
       const eventDefinition = updateEntityReferences(event.event, mappings);
 
-      if (eventDefinition?.actionId === 'run-query' && oldDataQueryToNewMapping[eventDefinition.queryId]) {
+      if (
+        ['run-query', 'refresh-query-cache'].includes(eventDefinition?.actionId) &&
+        oldDataQueryToNewMapping[eventDefinition.queryId]
+      ) {
         eventDefinition.queryId = oldDataQueryToNewMapping[eventDefinition.queryId];
       }
 
@@ -4714,6 +4991,19 @@ export function migrateProperties(
         properties.layout = { value: 'wrap' };
       }
     }
+
+    // RangeSliderV2 used to strip the first `%` from every mark label. The strip is now conditional on `stripPercent`,
+    // an unregistered property the BackfillStripPercent migration writes onto components that already existed.
+    // Before STRIP_PERCENT_FIRST_VERSION the migration had not run anywhere, so a missing key means "slider built
+    // before the fix" and the strip has to be preserved. From that version on every pre-existing slider carries the
+    // key, so a missing one means "slider created after the fix" and must be left alone.
+    if (
+      componentType === 'RangeSliderV2' &&
+      properties.stripPercent === undefined &&
+      !isVersionGreaterThanOrEqual(tooljetVersion, STRIP_PERCENT_FIRST_VERSION)
+    ) {
+      properties.stripPercent = { value: '{{true}}' };
+    }
   }
   // Check if the component type is included in the specified component types
   if (componentTypes.includes(componentType as NewRevampedComponent)) {
@@ -4845,6 +5135,10 @@ export function migrateProperties(
     if (componentType === 'Form') {
       properties.showHeader = properties?.showHeader || false;
       properties.showFooter = properties?.showFooter || false;
+
+      if (!properties.registerNestedFields) {
+        properties.registerNestedFields = { value: '{{false}}' };
+      }
     }
 
     // Tabs
@@ -5164,7 +5458,7 @@ export function migrateProperties(
     styles.padding = { value: 'default' };
   }
 
-  // Navigation: these keys moved from properties to styles (see server/data-migrations/
+  // Navigation: these keys moved from properties to styles (see server/migrations/data/
   // 1783372800000-MoveNavigationLayoutStylesToStyles.ts for the equivalent one-off DB fixup).
   // Apps exported before that change still carry them under properties, so relocate on import too.
   if (['Navigation'].includes(componentType)) {
@@ -5212,14 +5506,9 @@ function transformComponentData(
     // Preserve virtual container parents (canvas-header, canvas-footer) as-is
     // These are not UUID-based and should not be remapped
     if (parentId !== 'canvas-header' && parentId !== 'canvas-footer') {
-      const isParentTabOrCalendar = isChildOfTabsOrCalendar(
-        component,
-        allComponents,
-        parentId,
-        isNormalizedAppDefinitionSchema
-      );
+      const isParentSlotted = isSlotChild(component, allComponents, parentId);
 
-      if (isParentTabOrCalendar) {
+      if (isParentSlotted) {
         const childTabId = component?.parent ? component.parent?.match(/([a-fA-F0-9-]{36})-(.+)/)?.[2] : null;
         const _parentId = component?.parent ? component.parent?.match(/([a-fA-F0-9-]{36})-(.+)/)?.[1] : null;
         const mappedParentId = componentsMapping[_parentId];
@@ -5288,28 +5577,10 @@ function transformComponentData(
   return transformedComponents;
 }
 
-const isChildOfTabsOrCalendar = (
-  component,
-  allComponents = [],
-  componentParentId = undefined,
-  isNormalizedAppDefinitionSchema: boolean
-) => {
-  if (componentParentId) {
-    const parentId = component?.parent ? component.parent?.match(/([a-fA-F0-9-]{36})-(.+)/)?.[1] : null;
-
-    const parentComponent = allComponents.find((comp) => comp.id === parentId);
-
-    if (parentComponent) {
-      if (!isNormalizedAppDefinitionSchema) {
-        return parentComponent.component.component === 'Tabs' || parentComponent.component.component === 'Calendar';
-      }
-
-      return parentComponent.type === 'Tabs' || parentComponent.type === 'Calendar';
-    }
-  }
-
-  return false;
-};
+// A child of a slotted parent (a tab, a Calendar popover, a pack or library component's ToolJet.Slot): its parent is
+// `{parentId}-{slotId}`, remapped on the base id with the slot kept.
+const isSlotChild = (component, allComponents = [], componentParentId = undefined) =>
+  !!componentParentId && !!component?.parent && isChildOfSlottedParent(component.parent, allComponents);
 
 const isChildOfKanbanModal = (
   component,

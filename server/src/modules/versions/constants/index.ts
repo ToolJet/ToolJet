@@ -5,6 +5,10 @@ export enum FEATURE_KEY {
   DELETE = 'DELETE',
   CREATE = 'CREATE',
   GET_ONE = 'GET_ONE',
+  COMPARE = 'COMPARE',
+  REVIEW_APPROVE = 'REVIEW_APPROVE',
+  REVIEW_OVERRIDE = 'REVIEW_OVERRIDE',
+  SNAPSHOT_RESTORE = 'SNAPSHOT_RESTORE',
   UPDATE = 'UPDATE',
   UPDATE_SETTINGS = 'UPDATE_SETTINGS',
   PROMOTE = 'PROMOTE',
@@ -101,3 +105,23 @@ export const VERSION_V2_KEYS_BY_DASHBOARD_KEY: Partial<Record<FEATURE_KEY, FEATU
   [FEATURE_KEY.APP_VERSION_DELETE]: V2_KEYS.map((keys) => keys.delete),
   [FEATURE_KEY.PROMOTE]: V2_KEYS.map((keys) => keys.promote),
 };
+
+// Action types the review endpoints write to the audit log (a comment or a change of reviewers is not a decision).
+export const REVIEW_AUDIT_KEYS = {
+  OPENED: 'REVIEW_OPENED',
+  APPROVED: 'REVIEW_APPROVED',
+  CHANGES_REQUESTED: 'REVIEW_CHANGES_REQUESTED',
+  DISMISSED: 'REVIEW_DISMISSED',
+  REREQUESTED: 'REVIEW_REREQUESTED',
+  OVERRIDE: 'REVIEW_OVERRIDE',
+  CLOSED: 'REVIEW_CLOSED',
+  REOPENED: 'REVIEW_REOPENED',
+  // Written by git sync, not a review step: a branch's pull request merged before its review approved it.
+  MERGED_WITHOUT_APPROVAL: 'REVIEW_MERGED_WITHOUT_APPROVAL',
+  // Written by git sync: a new commit or a pull changed a git branch draft after it was approved.
+  APPROVALS_RESET: 'REVIEW_APPROVALS_RESET',
+  // Reviewers added to or removed from an open review.
+  REVIEWERS_CHANGED: 'REVIEW_REVIEWERS_CHANGED',
+  // Written by git sync: the branch of a review's draft was deleted, so the review is invalid.
+  INVALIDATED: 'REVIEW_INVALIDATED',
+} as const;

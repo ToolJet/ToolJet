@@ -570,6 +570,26 @@ export function TabsLayout({ componentMeta, darkMode, ...restProps }) {
             allComponents
           )}
           {_renderTabOptions()}
+          {/* ToolJet UI 2.0 Tabs: its style, alignment and wizard options apply to static tabs as well. */}
+          {component?.component?.component === 'ShadTabs' &&
+            properties
+              .filter((property) => !['useDynamicOptions', 'tabs'].includes(property))
+              .map((property) => (
+                // renderElement's elements carry no key of their own.
+                <React.Fragment key={property}>
+                  {renderElement(
+                    component,
+                    componentMeta,
+                    paramUpdated,
+                    dataQueries,
+                    property,
+                    'properties',
+                    currentState,
+                    allComponents,
+                    darkMode
+                  )}
+                </React.Fragment>
+              ))}
         </>
       ),
     });
@@ -596,7 +616,7 @@ export function TabsLayout({ componentMeta, darkMode, ...restProps }) {
 
   items.push({
     id: ADDITIONAL_ACTIONS_ACCORDION_ID,
-    title: `Additional Actions`,
+    title: `Additional actions`,
     isOpen: true,
     children: additionalActions.map((property) => {
       return renderElement(

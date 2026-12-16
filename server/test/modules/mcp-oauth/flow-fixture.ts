@@ -13,7 +13,7 @@ import { OrganizationUser } from '@entities/organization_user.entity';
 import { SSOConfigs } from '@entities/sso_config.entity';
 import { SsoConfigOidcGroupSync } from '@entities/sso_config_oidc_group_sync.entity';
 import { InstanceSettings } from '@entities/instance_settings.entity';
-import { AddGrantTypeKeyInSSOConfig1761556597329 } from '../../../data-migrations/1761556597329-AddGrantTypeKeyInSSOConfig';
+import { AddGrantTypeKeyInSSOConfig1761556597329 } from '@migrations/data/1761556597329-AddGrantTypeKeyInSSOConfig';
 import { assertPatMintSession, assertPatExchange } from '@modules/personal-access-tokens/credential-lifecycle';
 jest.mock('@helpers/utils.helper', () => ({
   getTooljetEdition: jest.fn(() => 'cloud'),
@@ -57,12 +57,17 @@ import { McpOAuthAccountGuard } from '@modules/mcp-oauth/account.guard';
 import { JwtAuthGuard } from '@modules/session/guards/jwt-auth.guard';
 import { JwtStrategy } from '@modules/session/jwt/jwt.strategy';
 import { McpOAuthController, McpOAuthMetadataController } from '@modules/mcp-oauth/controller';
-import { AddMcpOAuth1789416000000 } from '../../../migrations/1789416000000-AddMcpOAuth';
-import { AddMcpOAuthRevocationHooks1791290000000 } from '../../../migrations/1791290000000-AddMcpOAuthRevocationHooks';
-import { AddMcpOAuthClientAuthentication1791763200000 } from '../../../migrations/1791763200000-AddMcpOAuthClientAuthentication';
+import { AddMcpOAuth1789416000000 } from '@migrations/schema/1789416000000-AddMcpOAuth';
+import { AddMcpOAuthRevocationHooks1791290000000 } from '@migrations/schema/1791290000000-AddMcpOAuthRevocationHooks';
+import { AddMcpOAuthClientAuthentication1791763200000 } from '@migrations/schema/1791763200000-AddMcpOAuthClientAuthentication';
 
 jest.mock('@modules/users/repositories/repository', () => ({ UserRepository: class {} }));
 import { McpOAuthService } from '@modules/mcp-oauth/service';
+import {
+  privateInstallation,
+  setPrivateInstallation,
+  PRIVATE_MCP_SETTING,
+} from '@modules/mcp-oauth/private-installation';
 import { hash, DELEGATION_AUDIENCE } from '@modules/mcp-oauth/protocol';
 
 const connection = process.env.MCP_OAUTH_TEST_DATABASE_URL;
@@ -252,6 +257,79 @@ export function oauthFlowTests(registerTests?: (context: () => McpOAuthFlowConte
         }));
         return;
       }
+
+      test('a private installation issues a team-scoped token and revokes it when enrollment ends', async () => {
+        const row = await db.getRepository(InstanceSettings).save({
+          key: PRIVATE_MCP_SETTING,
+          type: 'system',
+          value: 'true',
+          label: 'Hosted MCP',
+          labelKey: '',
+          dataType: 'boolean',
+          helperText: '',
+          helperTextKey: '',
+        });
+        const eeSettings = { ...settings, TOOLJET_EDITION: 'ee', MCP_OAUTH_ENABLED: undefined };
+        const installation = privateInstallation(row.id, eeSettings);
+        await expect(oauth.start(request({ resource: installation.resource }))).rejects.toMatchObject({
+          error: 'invalid_target',
+        });
+        setPrivateInstallation(installation);
+        try {
+          oauth = new McpOAuthService(db, new ConfigService(eeSettings), new JwtService(), loginConfigs);
+          expect(oauth.metadata().issuer).toBe(installation.issuer);
+          const target = installation.resource + '/' + organizationId;
+          const code = await approve({ resource: target });
+          const foreign = privateInstallation('synthetic-second-enrollment', eeSettings).resource;
+          for (const wrong of [foreign, target + '/nested', settings.MCP_OAUTH_RESOURCE_URL]) {
+            await expect(oauth.start(request({ resource: wrong }))).rejects.toMatchObject({ error: 'invalid_target' });
+            await expect(redeem(code, { resource: wrong })).rejects.toMatchObject({ error: 'invalid_target' });
+          }
+          const minted = await redeem(code, { resource: target });
+          await expect(refresh(minted.refresh_token, { resource: foreign })).rejects.toMatchObject({
+            error: 'invalid_target',
+          });
+          expect(minted.access_token).toMatch(new RegExp('^tj_oauth_ee_' + hash(target) + '_'));
+          const delegated = await exchange(
+            minted.access_token,
+            { resource: target },
+            'Bearer ' + installation.exchangeSecret
+          );
+          expect(delegated.organization_id).toBe(organizationId);
+          await expect(
+            exchange(minted.access_token, { resource: resource() }, 'Bearer ' + installation.exchangeSecret)
+          ).rejects.toThrow();
+          await db.getRepository(InstanceSettings).delete(row.id);
+          await expect(
+            exchange(minted.access_token, { resource: target }, 'Bearer ' + installation.exchangeSecret)
+          ).rejects.toThrow();
+        } finally {
+          setPrivateInstallation(undefined);
+        }
+      });
+
+      test('requires a fresh MFA proof after a password session predates EE enrolment', async () => {
+        const ee = new McpOAuthService(
+          db,
+          new ConfigService({ ...settings, TOOLJET_EDITION: 'ee' }),
+          new JwtService(),
+          {
+            ...loginConfigs,
+            isPasswordMfaLicensed: async () => true,
+          }
+        );
+        await saveSecurityEntity(db.manager, InstanceSettings, { key: 'MFA_ENABLED', value: 'true' });
+        user.workspaceAuthentication = await ee.captureAuthentication(organizationId, 'form');
+        await db.query('UPDATE users SET mfa_enabled=true WHERE id=$1', [user.id]);
+        await expect(ee.assertCurrentAuthentication(user, organizationId)).rejects.toThrow('MFA');
+        user.workspaceAuthentication = { ...user.workspaceAuthentication, mfaVerified: true };
+        oauth = ee;
+        const minted = await redeem(await approve());
+        const delegated = await exchange(minted.access_token);
+        expect(delegated.organization_id).toBe(organizationId);
+        const [grant] = await db.query('SELECT authentication FROM mcp_oauth_grants WHERE id=$1', [delegated.grant_id]);
+        expect(grant.authentication).toMatchObject({ method: 'form', mfaVerified: true });
+      });
 
       describe('shared resource workspace selection', () => {
         const choose = async () => {

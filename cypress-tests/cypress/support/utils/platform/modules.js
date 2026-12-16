@@ -3,14 +3,9 @@ import { moduleSelectors } from 'Selectors/platform/modules';
 import { versionModalSelector } from 'Selectors/platform/eeCommon';
 
 export const openModulesList = () => {
-  cy.intercept('GET', '/api/library_apps').as('libraryApps');
+  cy.intercept({ method: 'GET', pathname: '/api/apps', query: { type: 'module' } }).as('moduleApps');
   cy.visit(`/${Cypress.env('workspaceSlug')}/modules`);
-  cy.wait(2000);
-
-  if (!Cypress.env('libraryAppsRequestSeen')) {
-    cy.wait('@libraryApps');
-    Cypress.env('libraryAppsRequestSeen', true);
-  }
+  cy.wait('@moduleApps');
   cy.get(commonSelectors.pageSectionHeader, { timeout: 50000 }).should('contain.text', 'Modules');
 };
 
@@ -125,7 +120,8 @@ export const attemptDeleteModuleVersion = (versionName) => {
   cy.get(commonSelectors.yesButton).click();
 };
 
-export const dragModuleIntoCanvas = (moduleName, positionX = 100, positionY = 100) => {
+// The left Components panel overlays the canvas's left ~290px, so drop right of it (as dragAndDropWidget does).
+export const dragModuleIntoCanvas = (moduleName, positionX = 350, positionY = 100) => {
   cy.get('body').then(($body) => {
     if ($body.find('[role="tab"]:contains("Modules")').length === 0) {
       cy.get(commonSelectors.rightSidebarPlusButton).click();
