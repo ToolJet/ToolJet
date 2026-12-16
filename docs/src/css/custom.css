@@ -89,14 +89,8 @@
 
 
 .pagination-nav {
-  border-top: 1px solid #E4E7EB;
   margin: 0 67px;
   margin-top: 36px !important;
-}
-
-.pagination-nav__link {
-  border: none;
-  padding: 20px 0 0;
 }
 
 .pagination-nav__link--prev .pagination-nav__label::before {
