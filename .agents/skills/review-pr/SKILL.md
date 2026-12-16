@@ -44,7 +44,8 @@ pick the tier by reading effort, not the number.
 | Medium | ~1k to ~8k      | Two to five conceptual sections; optionally one subagent per section. One report file, a section per concept.                           |
 | Large  | above ~8k       | One subagent per section. Index file with blocker table, one file per section, handoff doc for the rest. If posting: Blocker and High only. |
 
-A small PR touching a migration or an auth path gets the large-tier lenses at small-tier mechanics.
+A small PR touching a migration, or matching a trigger in `references/security.md`, gets the
+large-tier lenses at small-tier mechanics.
 
 ## Workflow
 
@@ -90,7 +91,7 @@ Cite the repo's authority in the finding instead of restating the rule. Read
 | API contract | `.agents/skills/api-design/SKILL.md`. Only when `server/src/modules/**/controller*.ts`, `dto/`, or `external-apis/` are touched.                                                                       |
 | Migrations   | `server/AGENTS.md` Migrations, `server/docs/MIGRATION_FLOW.md`. Phase placement, `beforeCommit()` steps, rerunnable steps, reads during the data phase, rollback. Only when migrations or their runner are touched.          |
 | Impact       | Honest Regression and Merge verdicts, stated Reach vs the diff, Rollback plan and Evidence on 🔴 PRs. A changed setting missing from Configuration.                                                                                                          |
-| Security     | `server/AGENTS.md` Security, `frontend/AGENTS.md` Security, root `AGENTS.md` Public/private boundary.                                                                                                  |
+| Security     | `references/security.md`: match its trigger table against every diff, then prove each matched section. `frontend/AGENTS.md` Security, root `AGENTS.md` Public/private boundary. |
 
 ## Submodules
 
@@ -127,6 +128,8 @@ summary: blocker count, what was checked and found clean, open questions.
 
 Every finding entry carries: target PR and head SHA, `path:line` (`start_line` for a range), the
 drafted comment body, and a one-line severity rationale. The report doubles as the posting queue.
+Every triggered security section appears in it, as a finding or as a traced line under "checked and
+clean".
 
 - Small and medium: one `review.md`, findings by severity, then a "checked and clean" list.
 - Large:

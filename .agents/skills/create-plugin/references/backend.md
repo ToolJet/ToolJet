@@ -24,9 +24,10 @@ export default class Example implements QueryService {
   `validateUrlForSSRF`, …).
 - `sourceOptions` keys are the manifest `properties` keys; `queryOptions` keys are the
   operations.json keys.
-- Failures: `throw new QueryError(message, description, data)`. The user sees the description;
-  include the provider's error. `data` is `Record<string, unknown>` (`common/lib/query.error.ts`),
-  so wrap an `unknown` body (`body as object` fails with TS2345):
+- Failures: `throw new QueryError(message, description, data)`. The user sees the description and
+  `data`; include the provider's error message and response body, never the caught error object,
+  which can hold the request headers and credentials. `data` is `Record<string, unknown>`
+  (`common/lib/query.error.ts`), so wrap an `unknown` body (`body as object` fails with TS2345):
 
   ```ts
   throw new QueryError('Query could not be completed', `HTTP ${res.status}`, { status: res.status, body });
@@ -47,13 +48,16 @@ export default class Example implements QueryService {
   Install what the code imports before verifying.
 - A maintained vendor SDK is fine when it saves real work (auth signing, pagination). No axios or
   node-fetch next to `got`.
-- If the user supplies the base URL, call `validateUrlForSSRF(url)` before requesting it (see
+- If the user supplies any part of the host, call `validateUrlForSSRF(url)` on the final URL before
+  every request, `testConnection` and `refreshToken` included (see
   `marketplace/plugins/servicenow/lib/index.ts`).
 - API on several fixed hosts: constants in `index.ts`, picked per operation, no manifest field
   (`marketplace/plugins/hugging_face/lib/index.ts`). Add a manifest field only for a host the user
   chooses: region or sandbox vs production as a `dropdown` (`fedex` `base_url`), or a self-hosted
   URL. With no connection fields, drop the template's `base_url`; empty `options`, `properties`
   and `required` are valid.
+- Connection options, TLS and SQL values: sections 4 and 5 of
+  `.agents/skills/review-pr/references/security.md`.
 
 ## Mode A: hand-written operations (no `operationsMode`)
 

@@ -21,6 +21,8 @@ For every changed path:
 - Failure path: rollback, partial write, retry, stale cache?
 - Concurrency: two builders, two requests, a queue worker and a request at once.
 - Migrations: see the Migrations lens.
+- Sibling paths: a fix in one place leaves the same bug in its copies. Search for the pattern the PR
+  fixes; every remaining match is a finding or a stated follow-up.
 
 Phrase as the consequence for a user or operator, then the trace that gets there.
 
@@ -149,6 +151,9 @@ Phrase as what an upgrading instance sees: the phase, the lock or the read, and 
 - **Settings.** An env var or setting the diff adds, changes or removes that is missing from the
   Configuration table is a finding.
 - **Stated Reach vs the diff:** editions, tenants, modules, contract consumers, existing saved apps.
+- **Reaches the release.** A fix whose base is not `main` needs a named way there (a forward-port or a
+  back-merge PR), and a fix for `main` says which maintained release lines also need it. Merged into a
+  branch is not shipped: check with `git merge-base --is-ancestor <commit> <branch or tag>`.
 - **Irreversible PR with no Rollback plan or no Evidence section** (before → after proof) is a
   finding.
 - **Runtime change whose only evidence is "it should work"** is unverified. Ask for the test run or
@@ -156,17 +161,16 @@ Phrase as what an upgrading instance sees: the phase, the lock or the read, and 
 
 ## Security
 
-Authority: `server/AGENTS.md` "Security" (parameterized queries only), `frontend/AGENTS.md`
-"Security" (no secrets client-side, `resolveCode` evaluates what reaches it), root `AGENTS.md`
-"Public/private boundary". Also check:
+Authority: `references/security.md`. Match its trigger table against every diff, small ones
+included, then read and prove each section that matches. Judge by what the code does, not by the PR
+title: a connector option, a widget link and an error message are security changes too.
 
-- Authorization: every new controller route carries the guard and CASL ability its sibling routes
-  carry (`server/AGENTS.md` "Authorization (CASL)"). A route resolving a resource by id without a
-  workspace scope is an IDOR.
-- Secrets and tokens in logs, error messages, fixtures, or the PR description.
-- Private paths or private source quoted in public files or public comments.
+Also root `AGENTS.md` "Public/private boundary": private paths or private source quoted in public
+files or public comments, and public text that explains an unreleased security fix.
 
-Security findings are Blocker by default. State the exploit path, not a generic warning.
+Security findings are Blocker by default. State the exploit path (who, with what access, sends what,
+gets what), not a generic warning. If that path needs access the attacker would not have, or only
+adds depth to a check that already holds, lower the severity and say why.
 
 ## Severity
 
