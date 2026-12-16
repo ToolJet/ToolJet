@@ -360,8 +360,6 @@ class AppComponent extends React.Component {
                     path="/:workspaceId/profile-settings"
                     element={<ProfileSettingsPage darkMode={darkMode} />}
                   />
-
-                  <Route exact path="/:workspaceId/database" element={<TooljetDatabase />} />
                 </Route>
 
                 <Route
@@ -432,7 +430,6 @@ class AppComponent extends React.Component {
                   />
                 )}
 
-                {getDataSourcesRoutes({ ...mergedProps, darkMode })}
                 {/* DUPLICATE VIEWER ROUTES REMOVED - handled by ViewerApp.jsx */}
                 <Route
                   exact
@@ -495,7 +492,10 @@ class AppComponent extends React.Component {
                   }
                 />
 
+                {/* One shell (PrivateRoute + Layout) for dashboards, database and data sources, so moving between them keeps the sidebar and header mounted. */}
                 <Route element={<AppsDashboardRoute darkMode={darkMode} switchDarkMode={this.switchDarkMode} />}>
+                  <Route exact path="/:workspaceId/database" element={<TooljetDatabase />} />
+                  {getDataSourcesRoutes({ ...mergedProps, darkMode })}
                   <Route exact path="/:workspaceId" element={<AppsDashboard key="front-end" appType="front-end" />} />
 
                   <Route exact path="/:workspaceId/modules" element={<AppsDashboard key="module" appType="module" />} />
