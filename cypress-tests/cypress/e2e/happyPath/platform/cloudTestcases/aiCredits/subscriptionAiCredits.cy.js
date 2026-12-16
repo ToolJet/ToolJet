@@ -30,6 +30,22 @@ const getAiCreditsBalance = (workspaceId) =>
       .its("body")
   );
 
+const requestAiCreditsBalance = (workspaceId) =>
+  cy.getAuthHeaders().then((headers) =>
+    cy.request({
+      method: "GET",
+      url: `${Cypress.env("server_host")}/api/organization/payment/${workspaceId}/ai-credits-balance`,
+      headers: { ...headers, "Tj-Workspace-Id": workspaceId },
+      failOnStatusCode: false,
+    })
+  );
+
+const expectBalanceRefused = (workspaceId) =>
+  requestAiCreditsBalance(workspaceId).then((response) => {
+    expect(response.status, "balance of another admin's workspace").to.equal(401);
+    expect(JSON.stringify(response.body)).to.not.contain("walletType");
+  });
+
 const walletOf = (wallets, type) => wallets.find((wallet) => wallet.walletType === type);
 
 const verifyCreditsRow = (index, { label, subText, value }) => {
@@ -88,16 +104,19 @@ describe("Cloud AI Credits — Subscription Page", { retries: 0 }, () => {
     });
   });
 
-  it("should mark Add on credits unavailable when the plan has expired", () => {
+  it("should mark Add on credits unavailable when the plan has expired [ATC-67]", () => {
     cy.apiSetCloudPlan("pro", { workspaceId, expiryDays: -2, wait: false });
-    cy.apiSetAiCreditWallets({ workspaceId, recurring: 500, topup: 0 });
+    cy.apiSetAiCreditWallets({ workspaceId, recurring: 500, topup: 800 });
+    cy.waitForCloudPlan("basic", workspaceId).then((access) => {
+      expect(access.licenseStatus.isExpired, "plan expired").to.equal(true);
+    });
     visitSubscription(workspaceId);
 
     cy.get(cloudAiSelectors.creditsBlock, { timeout: 60000 }).should("be.visible");
     verifyCreditsRow(1, {
       label: cloudAiText.addOnCredits,
       subText: cloudAiText.unavailableInPlan,
-      value: "0 / 0",
+      value: "800 / 800",
     });
   });
 
@@ -156,7 +175,7 @@ describe("Cloud AI Credits — Subscription Page across plans and workspaces", {
     admin = signupAdmin("cloud-ai-iso");
   });
 
-  it("should show each workspace only its own AI credit balance", () => {
+  it("should show each workspace only its own AI credit balance [ATC-69]", () => {
     let workspaceId;
     createFreshCloudWorkspace(admin.email, admin.workspaceId).then((id) => {
       workspaceId = id;
@@ -185,6 +204,18 @@ describe("Cloud AI Credits — Subscription Page across plans and workspaces", {
       visitSubscription(secondId);
       verifyCreditsRow(0, { label: cloudAiText.monthlyRecurring, value: "3,000 / 3,000" });
       verifyCreditsRow(1, { label: cloudAiText.addOnCredits, value: "4,000 / 4,000" });
+
+      // A different admin's workspace: neither admin can read the other's balance.
+      const otherAdminEmail = `cloud-ai-iso-b-${Date.now()}@tooljet.test`;
+      cy.clearCookies();
+      cy.apiCloudSignup({ email: otherAdminEmail, name: fake.firstName }).then(({ workspaceId: otherId }) => {
+        cy.apiSetCloudPlan("pro", { workspaceId: otherId });
+        cy.apiSetAiCreditWallets({ workspaceId: otherId, recurring: 5000, topup: 6000 });
+        expectBalanceRefused(workspaceId);
+
+        loginToWorkspace(admin.email, workspaceId);
+        expectBalanceRefused(otherId);
+      });
     });
   });
 

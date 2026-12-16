@@ -17,7 +17,7 @@ export const wsRequest = (workspaceId, method, path, { body, qs } = {}) =>
     })
   );
 
-const describeBody = (res) => JSON.stringify(res.body).slice(0, 300);
+const describeBody = (res) => String(JSON.stringify(res.body) ?? "(empty body)").slice(0, 300);
 
 /**
  * @tjType   status.expect
@@ -36,10 +36,10 @@ export const expectStatus = (res, label, allowed = [200, 201]) => {
  */
 export const signUpOnPlan = (plan, prefix = "cloud-wsl") => {
   const email = `${prefix}-${Date.now()}-${Cypress._.random(1000, 9999)}@tooljet.test`;
-  return cy.apiCloudSignup({ email, name: "Cloud Admin" }).then(({ workspaceId }) => {
+  return cy.apiCloudSignup({ email, name: "Cloud Admin" }).then(({ workspaceId, workspaceSlug }) => {
     cy.apiSetCloudPlan(plan, { workspaceId });
     loginToWorkspace(email, workspaceId);
-    return cy.wrap({ email, workspaceId });
+    return cy.wrap({ email, workspaceId, workspaceSlug });
   });
 };
 
