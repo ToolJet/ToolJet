@@ -91,6 +91,27 @@ describe('ComponentsController | writable component fields', () => {
         })
     );
 
+  const layoutWith = (route: 'layout' | 'batch', id: string, desktop: Record<string, unknown>) => {
+    const entry = { [id]: { layouts: { desktop }, component: {} } };
+    return asAdmin(
+      agent()
+        .put(`${base(appId, version)}/${route}`)
+        .send({
+          is_user_switched_version: false,
+          pageId: version.homePageId,
+          diff: route === 'layout' ? entry : { layout: { diff: entry } },
+        })
+    );
+  };
+
+  const desktopLayout = async (id: string): Promise<{ component_id: string; top: number } | undefined> =>
+    (
+      await getDefaultDataSource().manager.query(
+        "SELECT component_id, top FROM layouts WHERE component_id = $1 AND type = 'desktop'",
+        [id]
+      )
+    )[0];
+
   const stored = async (id: string): Promise<{ page_id: string; parent: string | null; name: string }> =>
     (await getDefaultDataSource().manager.query('SELECT page_id, parent, name FROM components WHERE id = $1', [id]))[0];
 
@@ -198,6 +219,15 @@ describe('ComponentsController | writable component fields', () => {
   });
 
   describe('PUT /api/v2/apps/:id/versions/:versionId/components/layout | Move components', () => {
+    it('should save only layout geometry, never re-pointing the layout at another component', async () => {
+      const id = await create(appId, version);
+
+      const res = await layoutWith('layout', id, { top: 77, componentId: foreignComponentId });
+
+      expect(res.statusCode).toBeLessThan(300);
+      expect(await desktopLayout(id)).toMatchObject({ component_id: id, top: 77 });
+    });
+
     it('should refuse a parent from another app version', async () => {
       const id = await create(appId, version);
 
@@ -217,6 +247,15 @@ describe('ComponentsController | writable component fields', () => {
   });
 
   describe('PUT /api/v2/apps/:id/versions/:versionId/components/batch | Batch operations', () => {
+    it('should save only layout geometry, never re-pointing the layout at another component', async () => {
+      const id = await create(appId, version);
+
+      const res = await layoutWith('batch', id, { top: 77, componentId: foreignComponentId });
+
+      expect(res.statusCode).toBeLessThan(300);
+      expect(await desktopLayout(id)).toMatchObject({ component_id: id, top: 77 });
+    });
+
     it('should refuse a layout parent from another app version', async () => {
       const id = await create(appId, version);
 

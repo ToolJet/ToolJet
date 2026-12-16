@@ -145,6 +145,22 @@ export function afterUpdate(
   };
 }
 
+/** The geometry a layout save may write (the fields the create path sets); never `componentId`, `type` or `id`. */
+const LAYOUT_GEOMETRY_FIELDS = [
+  'top',
+  'left',
+  'width',
+  'height',
+  'widthPx',
+  'fillWidth',
+  'grow',
+  'minWidthPx',
+  'dimensionUnit',
+] as const;
+
+const pickLayoutGeometry = (layout: unknown): Partial<Layout> =>
+  _.pick((layout ?? {}) as Partial<Layout>, LAYOUT_GEOMETRY_FIELDS);
+
 /** Columns an update without a definition may write. Never `id`, `pageId`/`page`, `co_relation_id` or timestamps. */
 const WRITABLE_COMPONENT_FIELDS: readonly string[] = [
   'name',
@@ -355,9 +371,7 @@ export class ComponentsService implements IComponentsService {
           });
 
           if (componentLayout) {
-            const layout = {
-              ...layouts[type],
-            } as Partial<Layout>;
+            const layout = pickLayoutGeometry(layouts[type]);
 
             await manager.update(Layout, { id: componentLayout.id }, layout);
           }
@@ -1281,9 +1295,7 @@ export class ComponentsService implements IComponentsService {
         });
 
         if (componentLayout) {
-          const layout = {
-            ...layouts[type],
-          } as Partial<Layout>;
+          const layout = pickLayoutGeometry(layouts[type]);
 
           await manager.update(Layout, { id: componentLayout.id }, layout);
         }

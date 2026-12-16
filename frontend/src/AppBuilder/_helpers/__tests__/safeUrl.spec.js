@@ -11,6 +11,8 @@ describe('isActiveContentUrl', () => {
     'vbscript:msgbox(1)',
     'data:text/html,<script>alert(1)</script>',
     'DATA:text/html;base64,PHNjcmlwdD4=',
+    ['javascript:alert(1)'],
+    [[' javascript:alert(1)']],
   ])('[SAFE-URL-001] %j is an active-content URL', (url) => {
     // Break this catches: a scheme check that is case-sensitive or misreads browser-ignored
     // whitespace/control characters.
@@ -45,6 +47,9 @@ describe('safeHref', () => {
     expect(safeHref('/relative')).toBe('/relative');
     expect(safeHref('javascript:alert(1)')).toBeUndefined();
     expect(safeHref('data:text/html,x')).toBeUndefined();
+    // React and window.open stringify what they get, so an array from query data is checked as that string.
+    expect(safeHref(['javascript:alert(1)'])).toBeUndefined();
+    expect(safeHref(['https://tooljet.com'])).toEqual(['https://tooljet.com']);
   });
 });
 

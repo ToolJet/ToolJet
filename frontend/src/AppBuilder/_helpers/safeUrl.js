@@ -17,8 +17,9 @@ const NAVIGATION_BLOCKED = new Set(['javascript', 'vbscript', 'data']);
 const FRAME_BLOCKED = new Set(['javascript', 'vbscript']);
 
 const schemeOf = (url) => {
-  if (typeof url !== 'string') return null;
-  const match = url.replace(IGNORED_URL_CHARS, '').match(SCHEME);
+  if (url == null) return null;
+  // React and window.open stringify whatever they get (an array from query data, say), so check that string.
+  const match = String(url).replace(IGNORED_URL_CHARS, '').match(SCHEME);
   return match ? match[1].toLowerCase() : null;
 };
 

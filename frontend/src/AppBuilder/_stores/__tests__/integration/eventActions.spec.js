@@ -520,6 +520,14 @@ describe('open-webpage', () => {
     }
   );
 
+  test('[OPEN-URL-003] a bound URL that resolves to an array holding a script URL is never opened', async () => {
+    // Break this catches: window.open stringifying a non-string value the scheme check skipped.
+    openWebpage("{{['javascript:alert(1)']}}");
+    fire();
+    await drain();
+    expect(open).not.toHaveBeenCalled();
+  });
+
   test('[OPEN-URL-002] safe URLs open in the chosen tab, including bound ones', async () => {
     s().eventsSlice.setEvents(
       [

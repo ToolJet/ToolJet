@@ -14,6 +14,12 @@ describe('LinkRenderer', () => {
     }
   );
 
+  test('[LINK-CELL-003] an array cell value holding a script URL renders without an href', () => {
+    // Break this catches: a non-string value skipping the scheme check, then being stringified into the href.
+    render(<LinkRenderer value={['javascript:alert(1)']} displayText="open" />);
+    expect(screen.getByText('open').closest('a').hasAttribute('href')).toBe(false);
+  });
+
   test.each(['https://tooljet.com/docs', '/applications/app', 'mailto:dev@example.com'])(
     '[LINK-CELL-002] %j keeps its href',
     (value) => {

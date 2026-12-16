@@ -9,16 +9,26 @@ const run = (tree) => {
 };
 
 describe('rehypeStripActiveContent', () => {
-  test.each(['script', 'style', 'iframe', 'frame', 'frameset', 'object', 'embed', 'base', 'link', 'meta', 'template'])(
-    '[MD-SAFE-001] removes <%s> and its content',
-    (tag) => {
-      // Break this catches: an element the HTML format's policy removes surviving in Markdown.
-      const tree = run(
-        root(el('p', {}, [text('before')]), el(tag, {}, [text('payload')]), el('p', {}, [text('after')]))
-      );
-      expect(tree.children.map((n) => n.tagName)).toEqual(['p', 'p']);
-    }
-  );
+  test.each([
+    'script',
+    'style',
+    'iframe',
+    'frame',
+    'frameset',
+    'object',
+    'embed',
+    'base',
+    'link',
+    'meta',
+    'template',
+    'animate',
+    'animateMotion',
+    'set',
+  ])('[MD-SAFE-001] removes <%s> and its content', (tag) => {
+    // Break this catches: an element the HTML format's policy removes surviving in Markdown.
+    const tree = run(root(el('p', {}, [text('before')]), el(tag, {}, [text('payload')]), el('p', {}, [text('after')])));
+    expect(tree.children.map((n) => n.tagName)).toEqual(['p', 'p']);
+  });
 
   test('[MD-SAFE-002] removes nested active elements but keeps their safe siblings', () => {
     const tree = run(
@@ -47,6 +57,23 @@ describe('rehypeStripActiveContent', () => {
     expect(tree.children[1].children[1].properties).toEqual({});
     expect(tree.children[2].properties).toEqual({});
     expect(tree.children[2].children[0].properties).toEqual({});
+  });
+
+  test('[MD-SAFE-006] removes SVG animation that would set a link href after render', () => {
+    // Break this catches: <set>/<animate attributeName="href"> changing a link to a script URL in the
+    // browser, past the URL check on the link's own properties. DOMPurify drops both as well.
+    const tree = run(
+      root(
+        el('svg', {}, [
+          el('a', {}, [
+            el('set', { attributeName: 'href', to: 'javascript:alert(1)' }),
+            el('animate', { attributeName: 'href', values: 'javascript:alert(2)' }),
+            el('text', { y: '20' }, [text('Open')]),
+          ]),
+        ])
+      )
+    );
+    expect(tree.children[0].children[0].children).toEqual([el('text', { y: '20' }, [text('Open')])]);
   });
 
   test('[MD-SAFE-005] keeps formatting markup, styles, classes, ids, data attributes and safe links', () => {

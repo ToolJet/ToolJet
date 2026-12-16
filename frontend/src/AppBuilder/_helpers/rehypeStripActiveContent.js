@@ -23,6 +23,11 @@ const REMOVED_ELEMENTS = new Set([
   'meta',
   'template',
   'noscript',
+  // SVG animation sets attributes such as href in the browser, after the URL check below. DOMPurify drops these too.
+  'animate',
+  'animatemotion',
+  'animatetransform',
+  'set',
 ]);
 
 const REMOVED_PROPERTIES = new Set(['srcDoc']);
@@ -59,7 +64,9 @@ const cleanProperties = (properties) => {
 
 const cleanChildren = (node) => {
   if (!Array.isArray(node.children)) return;
-  node.children = node.children.filter((child) => !(child.type === 'element' && REMOVED_ELEMENTS.has(child.tagName)));
+  node.children = node.children.filter(
+    (child) => !(child.type === 'element' && REMOVED_ELEMENTS.has(String(child.tagName).toLowerCase()))
+  );
   for (const child of node.children) {
     if (child.type === 'element') cleanProperties(child.properties);
     cleanChildren(child);
