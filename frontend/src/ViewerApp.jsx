@@ -13,7 +13,8 @@ import useAppDarkMode from '@/_hooks/useAppDarkMode';
 import Toast from '@/_ui/Toast';
 import '@/_styles/theme.scss';
 import 'react-tooltip/dist/react-tooltip.css';
-import { authorizeWorkspace, updateCurrentSession } from '@/_helpers/authorizeWorkspace';
+import { updateCurrentSession } from '@/_helpers/authorizeWorkspace';
+import { authorizeWorkspaceOnce } from '@/_helpers/authorizeWorkspaceOnce';
 import { authenticationService, tooljetService } from '@/_services';
 import { useAppDataStore } from '@/_stores/appDataStore';
 import { setFaviconAndTitle } from '@white-label/whiteLabelling';
@@ -106,7 +107,7 @@ const ViewerApp = () => {
     setFaviconAndTitle();
 
     // Authorize workspace session
-    authorizeWorkspace();
+    authorizeWorkspaceOnce();
 
     // Fetch instance metadata
     fetchMetadata();

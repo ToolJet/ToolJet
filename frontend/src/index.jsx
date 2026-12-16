@@ -6,7 +6,8 @@ import { useLocation, useNavigationType, createRoutesFromChildren, matchRoutes }
 import { appService, aiOnboardingService } from '@/_services';
 import { initFrontendMetrics } from '@/_services/frontend-metrics.service';
 import { persistAiCookiesFromUrl } from '@/_helpers/aiOnboardingCookies';
-import { RootRouter } from './RootRouter';
+import { RootRouter, currentBundle, preloadRouteBundle } from './RootRouter';
+import { authorizeWorkspaceOnce } from '@/_helpers/authorizeWorkspaceOnce';
 // eslint-disable-next-line import/no-unresolved
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
@@ -33,6 +34,9 @@ try {
 
 const AppWithProfiler = Sentry.withProfiler(RootRouter);
 
+// Download the app bundle while the config request is in flight.
+preloadRouteBundle();
+
 appService
   .getConfig()
   .then((config) => {
@@ -41,6 +45,10 @@ appService
     window.public_config = config;
 
     initFrontendMetrics();
+
+    // Start the session check now: it needs the config but not the app bundle, so it no longer waits for the
+    // bundle to run. App and ViewerApp call authorizeWorkspaceOnce() on mount and share this request.
+    if (currentBundle() !== null) authorizeWorkspaceOnce();
 
     const language = config.LANGUAGE || 'en';
     const path = config?.SUB_PATH || '/';

@@ -1,7 +1,8 @@
 import React, { Suspense } from 'react';
 // BrowserRouter removed - now in RootRouter.jsx
 import { Navigate, Route, Routes } from 'react-router-dom';
-import { authorizeWorkspace, updateCurrentSession } from '@/_helpers/authorizeWorkspace';
+import { updateCurrentSession } from '@/_helpers/authorizeWorkspace';
+import { authorizeWorkspaceOnce } from '@/_helpers/authorizeWorkspaceOnce';
 import { authenticationService, tooljetService, licenseService } from '@/_services';
 import { withRouter } from '@/_hoc/withRouter';
 import { editorOrViewerFromPath } from './editorOrViewerFromPath';
@@ -167,7 +168,7 @@ class AppComponent extends React.Component {
     }
 
     setFaviconAndTitle();
-    authorizeWorkspace();
+    authorizeWorkspaceOnce();
     this.fetchMetadata();
     // check if version is cloud or ee
     const data = localStorage.getItem('currentVersion');
