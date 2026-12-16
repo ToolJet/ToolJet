@@ -9,6 +9,7 @@ import { useAppsStore } from '@/_stores/appsStore';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { useDashboardView } from '../hooks/useDashboardView';
 import { useResetDashboardPagination } from '../hooks/useRootAppsQuery';
+import * as metrics from '@/_services/frontend-metrics.service';
 import { useFolderView } from '../useFolderView';
 
 const requests: URLSearchParams[] = [];
@@ -47,6 +48,7 @@ function setup() {
   return { shell, folder, client };
 }
 afterEach(() => {
+  jest.restoreAllMocks();
   requests.length = 0;
   window.history.replaceState({}, '', '/');
   localStorage.removeItem(viewKey);
@@ -55,6 +57,7 @@ afterEach(() => {
 });
 
 test('a folder deep link waits for its branch and reuses fresh pages on back navigation', async () => {
+  const record = jest.spyOn(metrics, 'recordDashboardReady').mockImplementation(() => {});
   window.history.replaceState({}, '', '/?folder=reports&branch=feature');
   useWorkspaceBranchesStore.setState({ isInitialized: false, activeBranchId: null });
   const { folder, client } = setup();
@@ -66,6 +69,11 @@ test('a folder deep link waits for its branch and reuses fresh pages on back nav
   await waitFor(() => expect(folder.result.current.meta?.page).toBe(2));
   act(() => useAppsStore.getState().setCurrentPage(1));
   expect(folder.result.current.folderName).toBe('Reports');
+  expect(record.mock.calls.map(([resource, mode, source]) => [resource, mode, source])).toEqual([
+    ['front-end', 'folder', 'waited'],
+    ['front-end', 'folder', 'waited'],
+    ['front-end', 'folder', 'cached'],
+  ]);
   expect(client.isFetching()).toBe(0);
   expect(requests.map((p) => [p.get('branch_id'), p.get('page')])).toEqual([
     ['feature', '1'],

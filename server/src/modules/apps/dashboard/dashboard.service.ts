@@ -1,3 +1,4 @@
+import { measureDashboardList, measureDashboardPhase } from '@otel/dashboard-metrics';
 import { assertSortAllowed } from '@modules/apps/dashboard/sort';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
@@ -52,15 +53,12 @@ export class DashboardService {
   ): Promise<{ scope: DashboardScope; permissions: UserPermissions }> {
     const [, permissions, git] = await Promise.all([
       this.assertBranchInWorkspace(user, branchId),
-      this.permissions(user, type),
+      measureDashboardPhase('permissions', () => this.permissions(user, type)),
       this.gitSyncConfigsUtilService.getDetails(user.organizationId),
     ]);
     const resolvedBranchId = branchId ?? git.options.defaultBranch.id;
-    const visibleAppIds = await this.appsUtilService.findVisibleAppIds(
-      user,
-      type,
-      permissions,
-      this.dataSource.manager
+    const visibleAppIds = await measureDashboardPhase('visibility', () =>
+      this.appsUtilService.findVisibleAppIds(user, type, permissions, this.dataSource.manager)
     );
     const scope: DashboardScope = {
       organizationId: user.organizationId,
@@ -115,31 +113,40 @@ export class DashboardService {
     if (!branch) throw new NotFoundException('Branch not found');
   }
 
-  async list(user: User, query: ListAppsV2QueryDto): Promise<ListAppsV2ResponseDto> {
+  list(user: User, query: ListAppsV2QueryDto): Promise<ListAppsV2ResponseDto> {
+    const mode = query.search ? 'search' : query.folder_id ? 'folder' : 'root';
+    return measureDashboardList(query.type, mode, () => this.listEntries(user, query));
+  }
+
+  private async listEntries(user: User, query: ListAppsV2QueryDto): Promise<ListAppsV2ResponseDto> {
     // Workflows are never public: is_public is false for every one, so these filters would match all or none.
     if (query.type === APP_TYPES.WORKFLOW && query.filter?.some((value) => value === 'public' || value === 'private'))
       throw new BadRequestException('public and private filters do not apply to workflows');
-    const { scope, permissions } = await this.resolveScope(user, query.type, query.branch_id);
+    const { scope, permissions } = await measureDashboardPhase('scope', () =>
+      this.resolveScope(user, query.type, query.branch_id)
+    );
     const ctx = { scope, permissions };
     assertSortAllowed(query.sort, permissions.isEndUser);
     scope.sort = query.sort;
     scope.filter = query.filter;
 
     const folderId = query.search ? undefined : query.folder_id?.toLowerCase();
-    const rows = await this.run<PageRow>(
-      listPageQuery(scope, {
-        search: query.search,
-        folderId,
-        limit: query.page_size,
-        offset: (query.page - 1) * query.page_size,
-      })
+    const rows = await measureDashboardPhase('page', () =>
+      this.run<PageRow>(
+        listPageQuery(scope, {
+          search: query.search,
+          folderId,
+          limit: query.page_size,
+          offset: (query.page - 1) * query.page_size,
+        })
+      )
     );
     const [header] = rows;
     if (!header) throw new NotFoundException('Folder not found');
     const counts = { pinned: header.pinned_count, folders: header.folder_count, apps: header.app_count_total };
     const entries = rows.filter((row): row is PageRow & EntryRow => row.id !== null);
     return Object.assign(new ListAppsV2ResponseDto(), {
-      items: await this.toEntries(entries, ctx),
+      items: await measureDashboardPhase('enrichment', () => this.toEntries(entries, ctx)),
       total: counts.pinned + counts.folders + counts.apps,
       counts,
       folder: folderId ? { id: folderId, name: header.parent_name } : null,

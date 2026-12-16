@@ -1,0 +1,473 @@
+{
+  "uid": "tj-dashboard",
+  "title": "ToolJet · Dashboard performance",
+  "schemaVersion": 39,
+  "version": 1,
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "refresh": "10s",
+  "timezone": "browser",
+  "tags": [
+    "ToolJet",
+    "OTel"
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "List service latency",
+      "description": "Successful list service invocations after guards. Histogram estimates over five minutes.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tj-prom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 7,
+            "showPoints": "auto"
+          }
+        }
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le,tooljet_dashboard_resource,tooljet_dashboard_mode) (rate(tooljet_dashboard_duration_seconds_bucket{exported_job!=\"dashboard-smoke\",tooljet_dashboard_phase=\"list\",error_type=\"\"}[5m])))",
+          "legendFormat": "p50 · {{tooljet_dashboard_resource}} · {{tooljet_dashboard_mode}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tj-prom"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le,tooljet_dashboard_resource,tooljet_dashboard_mode) (rate(tooljet_dashboard_duration_seconds_bucket{exported_job!=\"dashboard-smoke\",tooljet_dashboard_phase=\"list\",error_type=\"\"}[5m])))",
+          "legendFormat": "p95 · {{tooljet_dashboard_resource}} · {{tooljet_dashboard_mode}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tj-prom"
+          }
+        },
+        {
+          "refId": "C",
+          "expr": "histogram_quantile(0.99, sum by (le,tooljet_dashboard_resource,tooljet_dashboard_mode) (rate(tooljet_dashboard_duration_seconds_bucket{exported_job!=\"dashboard-smoke\",tooljet_dashboard_phase=\"list\",error_type=\"\"}[5m])))",
+          "legendFormat": "p99 · {{tooljet_dashboard_resource}} · {{tooljet_dashboard_mode}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tj-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "View ready · p95",
+      "description": "Active query view to first commit with current results. Excludes bundle startup, branch initialization and placeholder rows.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tj-prom"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 7,
+            "showPoints": "auto"
+          }
+        }
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le,tooljet_dashboard_resource,tooljet_dashboard_mode,tooljet_dashboard_source) (rate(tooljet_frontend_dashboard_ready_duration_seconds_bucket{exported_job!=\"dashboard-smoke\"}[5m])))",
+          "legendFormat": "{{tooljet_dashboard_resource}} · {{tooljet_dashboard_mode}} · {{tooljet_dashboard_source}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tj-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Service phases · p95",
+      "description": "Scope includes visibility and permissions. Timings overlap.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tj-prom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 7,
+            "showPoints": "auto"
+          }
+        }
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le,tooljet_dashboard_resource,tooljet_dashboard_mode,tooljet_dashboard_phase) (rate(tooljet_dashboard_duration_seconds_bucket{exported_job!=\"dashboard-smoke\",tooljet_dashboard_phase!=\"list\",error_type=\"\"}[5m])))",
+          "legendFormat": "{{tooljet_dashboard_resource}} · {{tooljet_dashboard_mode}} · {{tooljet_dashboard_phase}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tj-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "SQL calls per list · mean",
+      "description": "Observed pg calls per successful list. Look for increases when page size grows.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tj-prom"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 9,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 7,
+            "showPoints": "auto"
+          }
+        }
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (tooljet_dashboard_resource,tooljet_dashboard_mode) (rate(tooljet_dashboard_db_queries_sum{exported_job!=\"dashboard-smoke\",error_type=\"\"}[5m])) / sum by (tooljet_dashboard_resource,tooljet_dashboard_mode) (rate(tooljet_dashboard_db_queries_count{exported_job!=\"dashboard-smoke\",error_type=\"\"}[5m]))",
+          "legendFormat": "{{tooljet_dashboard_resource}} · {{tooljet_dashboard_mode}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tj-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Views ready from cache",
+      "description": "Share of reported views with current results at first commit. Includes background revalidation.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tj-prom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 7,
+            "showPoints": "auto"
+          }
+        }
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(sum by (tooljet_dashboard_resource,tooljet_dashboard_mode) (rate(tooljet_frontend_dashboard_ready_duration_seconds_count{exported_job!=\"dashboard-smoke\",tooljet_dashboard_source=\"cached\"}[5m])) or (0 * sum by (tooljet_dashboard_resource,tooljet_dashboard_mode) (rate(tooljet_frontend_dashboard_ready_duration_seconds_count{exported_job!=\"dashboard-smoke\"}[5m])))) / (sum by (tooljet_dashboard_resource,tooljet_dashboard_mode) (rate(tooljet_frontend_dashboard_ready_duration_seconds_count{exported_job!=\"dashboard-smoke\"}[5m])) > 0)",
+          "legendFormat": "{{tooljet_dashboard_resource}} · {{tooljet_dashboard_mode}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tj-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "List traffic and failures",
+      "description": "Requests per second over five minutes. Does not count guard failures.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tj-prom"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 18,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 7,
+            "showPoints": "auto"
+          }
+        }
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (tooljet_dashboard_resource,tooljet_dashboard_mode) (rate(tooljet_dashboard_duration_seconds_count{exported_job!=\"dashboard-smoke\",tooljet_dashboard_phase=\"list\"}[5m]))",
+          "legendFormat": "{{tooljet_dashboard_resource}} · {{tooljet_dashboard_mode}} · all",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tj-prom"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (tooljet_dashboard_resource,tooljet_dashboard_mode) (rate(tooljet_dashboard_duration_seconds_count{exported_job!=\"dashboard-smoke\",tooljet_dashboard_phase=\"list\",error_type=\"error\"}[5m]))",
+          "legendFormat": "{{tooljet_dashboard_resource}} · {{tooljet_dashboard_mode}} · failed",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tj-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "HTTP requests · all ToolJet routes",
+      "description": "Use this panel to verify that server telemetry is arriving, even before the first dashboard visit.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tj-prom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 27,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 7,
+            "showPoints": "auto"
+          }
+        }
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (http_method) (rate(http_server_duration_milliseconds_count{exported_job=\"tooljet-local\"}[5m]))",
+          "legendFormat": "{{http_method}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tj-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Reported views · current counter",
+      "description": "Cumulative samples exposed by the local collector. A single sample is visible here before rate panels populate.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tj-prom"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 27,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 7,
+            "showPoints": "auto"
+          }
+        }
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (tooljet_dashboard_resource,tooljet_dashboard_mode,tooljet_dashboard_source) (tooljet_frontend_dashboard_ready_duration_seconds_count{exported_job!=\"dashboard-smoke\"})",
+          "legendFormat": "{{tooljet_dashboard_resource}} · {{tooljet_dashboard_mode}} · {{tooljet_dashboard_source}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tj-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "table",
+      "title": "Recent dashboard traces",
+      "datasource": {
+        "type": "tempo",
+        "uid": "tj-tempo"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 36,
+        "w": 24,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "tempo",
+            "uid": "tj-tempo"
+          },
+          "queryType": "traceql",
+          "query": "{ name = \"dashboard.list\" }",
+          "limit": 30,
+          "tableType": "traces"
+        }
+      ]
+    }
+  ]
+}

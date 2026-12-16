@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useDashboardTelemetry } from './hooks/useDashboardTelemetry';
+import { hashKey, useQuery } from '@tanstack/react-query';
 
 import { useIsBranchReady } from '@/_hooks/useIsBranchReady';
 
@@ -22,10 +23,9 @@ interface FolderView {
 export function useFolderView(folderId: string, appType: TAppType): FolderView {
   const { pageNo, branchId } = useDashboardPage(appType);
   const isBranchReady = useIsBranchReady();
-  const { data, error, isPending } = useQuery({
-    ...appsV2QueryOptions({ appType, folderId, pageNo, pageSize: FOLDER_PAGE_SIZE, branchId }),
-    enabled: isBranchReady,
-  });
+  const options = appsV2QueryOptions({ appType, folderId, pageNo, pageSize: FOLDER_PAGE_SIZE, branchId });
+  const { data, error, isPending, isSuccess, isPlaceholderData } = useQuery({ ...options, enabled: isBranchReady });
+  useDashboardTelemetry(hashKey(options.queryKey), appType, 'folder', isBranchReady, isSuccess && !isPlaceholderData);
 
   const apps = useMemo(() => data?.items.filter(isAppItem) ?? [], [data]);
   const view = { apps, folderName: data?.folder?.name, meta: data };

@@ -142,6 +142,18 @@ function recordWebVital(metric) {
   }
 }
 
+// Keep distinct navigation samples even when two visits finish in the same millisecond.
+export function recordDashboardReady(resource, mode, source, value) {
+  if (!isEnabled() || !Number.isFinite(value) || value < 0 || value > 3600000) return;
+  if (eventMap.size >= MAX_UNIQUE_ERRORS) return;
+  eventMap.set(Symbol(), {
+    type: 'dashboard_ready',
+    attrs: { resource, mode, source },
+    value,
+    firstSeen: Date.now(),
+  });
+}
+
 export function flush() {
   if (!isEnabled()) return;
   if (_appLoadResult) {

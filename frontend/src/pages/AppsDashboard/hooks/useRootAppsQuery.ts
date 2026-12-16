@@ -1,5 +1,6 @@
+import { useDashboardTelemetry } from './useDashboardTelemetry';
 import { useLayoutEffect } from 'react';
-import { useQuery, type UseQueryOptions } from '@tanstack/react-query';
+import { hashKey, useQuery, type UseQueryOptions } from '@tanstack/react-query';
 
 import { useAppsStore } from '@/_stores/appsStore';
 import { useSearchStore } from '@/_stores/searchStore';
@@ -66,8 +67,23 @@ export function useRootAppsQueryOptions(appType: TAppType) {
 }
 
 // `index.tsx` and `GridView` both call this with the same params, so they share one cache entry and one request.
-export function useRootAppsQuery(appType: TAppType, { enabled = true }: { enabled?: boolean } = {}) {
+export function useRootAppsQuery(
+  appType: TAppType,
+  { enabled = true, trackView = false }: { enabled?: boolean; trackView?: boolean } = {}
+) {
   const isBranchReady = useIsBranchReady();
 
-  return useQuery({ ...useRootAppsQueryOptions(appType), enabled: enabled && isBranchReady });
+  const page = useDashboardPage(appType);
+  const options = appsV2QueryOptions({ appType, pageSize: ROOT_PAGE_SIZE, ...page });
+  const active = enabled && isBranchReady;
+  const result = useQuery({ ...options, enabled: active });
+  // Only the shell reports. Grid and list also subscribe to this cache entry.
+  useDashboardTelemetry(
+    trackView ? hashKey(options.queryKey) : '',
+    appType,
+    page.searchQuery ? 'search' : 'root',
+    active && trackView,
+    trackView && result.isSuccess && !result.isPlaceholderData
+  );
+  return result;
 }

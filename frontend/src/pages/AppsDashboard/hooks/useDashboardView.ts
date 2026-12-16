@@ -44,7 +44,7 @@ export function useDashboardView(appType: TAppType, isWorkflowSubTab: boolean) {
   // A folder owns its pagination. A list tab can still have a folder in the URL.
   const inFolder = appType !== 'workflow' && selectedView === 'grid' && !!params.get('folder');
   const showRoot = !isWorkflowSubTab && !inFolder;
-  const { data, isPending } = useRootAppsQuery(appType, { enabled: showRoot });
+  const { data, isPending } = useRootAppsQuery(appType, { enabled: showRoot, trackView: true });
 
   return {
     view: { selectedView, handleChangeView },

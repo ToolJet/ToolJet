@@ -2,6 +2,9 @@
 // `app.*` is an occupied semconv namespace (the client app) — ours go under `tooljet.app.*`.
 
 export const METRIC = {
+  DASHBOARD_DURATION: 'tooljet.dashboard.duration',
+  DASHBOARD_QUERIES: 'tooljet.dashboard.db.queries',
+  DASHBOARD_READY: 'tooljet.frontend.dashboard.ready.duration',
   FRONTEND_ERRORS: 'tooljet.frontend.errors',
   FRONTEND_WEB_VITAL_DURATION: 'tooljet.frontend.web_vital.duration',
   FRONTEND_WEB_VITAL_SCORE: 'tooljet.frontend.web_vital.score',
@@ -23,6 +26,7 @@ export const METRIC = {
 
 // SDK defaults top out at 10s; real lcp/fcp and app loads overflow it and pin every quantile.
 export const BUCKETS_SECONDS = {
+  DASHBOARD: [0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.15, 0.2, 0.25, 0.5, 1, 1.5, 2, 5, 10, 30, 60],
   WEB_VITAL: [0.1, 0.2, 0.5, 0.8, 1.2, 1.8, 2.5, 4, 6, 10, 20, 40],
   APP_LOAD: [0.25, 0.5, 1, 2, 3, 5, 8, 12, 20, 30, 60],
   QUERY: [0.01, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30, 60],
@@ -36,6 +40,11 @@ export const ATTR_DEPLOYMENT_ENVIRONMENT_NAME = 'deployment.environment.name';
 export const deploymentEnvironmentName = (): string => process.env.NODE_ENV || 'development';
 
 export const ATTR = {
+  DASHBOARD_RESOURCE: 'tooljet.dashboard.resource',
+  DASHBOARD_MODE: 'tooljet.dashboard.mode',
+  DASHBOARD_PHASE: 'tooljet.dashboard.phase',
+  DASHBOARD_SOURCE: 'tooljet.dashboard.source',
+  DASHBOARD_QUERIES: 'tooljet.dashboard.db.queries',
   // Set only on failure — absence marks success, so no parallel `status` label.
   ERROR_TYPE: 'error.type',
 
