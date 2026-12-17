@@ -1,6 +1,7 @@
 import { User } from '@entities/user.entity';
 import { dbTransactionWrap } from '@helpers/database.helper';
 import { findModuleConsumerNames } from '@modules/modules/delete-guard';
+import { assertWorkflowNotInUse } from '@modules/workflows/delete-guard';
 import {
   BadRequestException,
   ForbiddenException,
@@ -545,6 +546,7 @@ export class AppsService implements IAppsService {
       app.type === APP_TYPES.MODULE ? 'module' : 'app'
     );
     if (app.type === APP_TYPES.MODULE) await this.assertModuleNotInUse(app);
+    if (app.type === APP_TYPES.WORKFLOW) await this.assertWorkflowNotInUse(app);
   }
 
   // This delete removes the module from every branch, so a consumer on any branch blocks it.
@@ -555,6 +557,11 @@ export class AppsService implements IAppsService {
         'This module is currently used in one or more apps. Remove its dependencies before deleting it.'
       );
     }
+  }
+
+  // This delete removes the workflow from every branch, so a caller on any branch blocks it.
+  protected async assertWorkflowNotInUse(app: App): Promise<void> {
+    await dbTransactionWrap((manager: EntityManager) => assertWorkflowNotInUse(manager, app));
   }
 
   async delete(app: App, user: User, branchId?: string) {

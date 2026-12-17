@@ -1769,45 +1769,6 @@ export class AppsUtilService implements IAppsUtilService {
     }
   }
 
-  /** Workflow twin of checkModuleInUseByApps: branch-scoped (org-wide without a branch), naming the consuming apps for workflow-node DataQuery references. */
-  async checkWorkflowInUseByApps(workflowApp: App, manager: EntityManager, branchId?: string): Promise<void> {
-    if (!workflowApp?.co_relation_id) return;
-    try {
-      // Self-ref excluded so a workflow can reference itself without blocking its own
-      // deletion — mirrors checkModuleInUseByApps.
-      const query = manager
-        .createQueryBuilder(DataQuery, 'dq')
-        .innerJoin('dq.dataSource', 'dataSource')
-        .innerJoin('dq.appVersion', 'appVersion')
-        .innerJoin(App, 'app', 'app.id = appVersion.appId')
-        .select('DISTINCT COALESCE(appVersion.app_name, app.name)', 'appName')
-        .where('dataSource.kind = :kind', { kind: 'workflows' })
-        .andWhere(`COALESCE(dq.options::jsonb ->> 'workflowId', dq.options::jsonb ->> 'workflow_id') IN (:...ids)`, {
-          ids: [workflowApp.id, workflowApp.co_relation_id],
-        })
-        .andWhere('app.id != :selfId', { selfId: workflowApp.id });
-
-      if (branchId) {
-        query.andWhere('appVersion.branchId = :branchId', { branchId });
-      } else {
-        query.andWhere('app.organizationId = :orgId', { orgId: workflowApp.organizationId });
-      }
-
-      const consumingApps = await query.getRawMany();
-
-      const appNames = consumingApps.map((r) => r.appName).filter(Boolean);
-      if (appNames.length > 0) {
-        throw new BadRequestException(
-          `Cannot delete workflow "${workflowApp.name}" — it is referenced by: ${appNames.join(', ')}. Remove the workflow queries before deleting.`
-        );
-      }
-    } catch (error) {
-      if (error instanceof BadRequestException) throw error;
-      console.error('Failed to check if workflow is in use', error?.stack || error);
-      throw new BadRequestException('Failed to validate workflow references');
-    }
-  }
-
   async checkModulesReleasedInApp(versionId: string, organizationId: string, manager: EntityManager): Promise<void> {
     try {
       // Every ModuleViewer's resolved row must be the module's released version.
