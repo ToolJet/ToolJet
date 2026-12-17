@@ -533,6 +533,15 @@ describe('DataSourcesDashboardController', () => {
       expect(res.statusCode).toBe(404);
     });
 
+    it('should answer 400 without SQL text for a malformed data source id', async () => {
+      const { admin, organizationId } = await setup('dependents-bad-id');
+
+      const res = await dependents(admin.cookie, organizationId, 'not-a-uuid');
+
+      expect(res.statusCode).toBe(400);
+      expect(res.body.message).not.toMatch(/uuid|select|22P02|syntax/i);
+    });
+
     it('should answer 400 for a branch id of another workspace', async () => {
       const { admin, organizationId, dataSource } = await setup('dependents-foreign-branch');
       const other = await createAdmin(nestApp, uniqueEmail('dependents-foreign-branch-other'));
