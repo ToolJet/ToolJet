@@ -29,13 +29,15 @@ export class AppsRepository extends Repository<App> {
    * a specific consumer branch) would make a genuinely-current embed invisible.
    * A since-removed embed in a superseded version still no longer counts. The
    * requester's right to edit `parentAppId` at all is checked separately by
-   * the caller.
+   * the caller. `anyVersion` counts every non-stub version instead, for a check
+   * that only proves the app uses the module (a draft may add it after release).
    */
   async isModuleEmbeddedInApp(
     moduleCoRelationId: string,
     parentAppId: string,
     manager?: EntityManager,
-    organizationId?: string
+    organizationId?: string,
+    anyVersion = false
   ): Promise<boolean> {
     const m = manager ?? this.manager;
     const query = m
@@ -49,7 +51,9 @@ export class AppsRepository extends Repository<App> {
         moduleCoRelationId,
       })
       .andWhere(
-        `app_version.id = COALESCE(
+        anyVersion
+          ? 'app_version.is_stub = false'
+          : `app_version.id = COALESCE(
            app.current_version_id,
            (
              SELECT av.id FROM app_versions av

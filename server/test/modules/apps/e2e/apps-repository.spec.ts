@@ -464,5 +464,35 @@ describe('AppsRepository', () => {
 
       await closeTestApp(nestApp);
     }, 60_000);
+
+    it('should find a module added in a draft only when asked to check every version', async () => {
+      const { app: nestApp } = await initTestApp();
+      const appsRepository = nestApp.get<AppsRepository>(AppsRepository);
+      const admin = await createAdmin(nestApp, 'apps-repo-draft-embed@tooljet.io');
+
+      const coRelationId = uuidv4();
+      const parentApp = await createApplication(nestApp, { name: 'draft-embed-parent', user: admin.user });
+      const released = await createApplicationVersion(nestApp, parentApp as any, { name: 'v1' });
+      const draft = await createApplicationVersion(nestApp, parentApp as any, { name: 'v2' });
+      await updateEntity(App, parentApp.id, { currentVersionId: released.id } as any);
+      const draftPage = await findEntityOrFail(Page, { appVersionId: draft.id } as any);
+      await saveEntity(Component, {
+        name: 'module1',
+        type: 'ModuleViewer',
+        pageId: draftPage.id,
+        properties: { moduleAppId: { value: coRelationId }, moduleVersionId: { value: '' } },
+        general: {},
+        styles: {},
+        generalStyles: {},
+        validation: {},
+      } as any);
+
+      expect(await appsRepository.isModuleEmbeddedInApp(coRelationId, parentApp.id)).toBe(false);
+      expect(await appsRepository.isModuleEmbeddedInApp(coRelationId, parentApp.id, undefined, undefined, true)).toBe(
+        true
+      );
+
+      await closeTestApp(nestApp);
+    }, 60_000);
   });
 });
