@@ -3,17 +3,28 @@ import { OrganizationConstantType } from '../constants';
 export type ReferencePrefix = 'constants' | 'secrets';
 
 /**
- * One workspace constant reference: `constants.NAME` or `secrets.NAME`, closed by `}}` with optional whitespace
- * between. Whitespace may also be a JSON escape (`\n`, `\t`, `\r`), because the scan reads stored JSON text. Anchored on the closing braces so it also finds a reference inside an expression or after other text.
- * The name is captured whole, so `API` never matches `API_URL` or `API.length`. The character before the prefix
- * must not continue an identifier or a property path (`myconstants.X`, `globals.constants.X`).
+ * A `{{ ... }}` block, lazily to the first `}}` as the runtime does. Group 1 = the expression between the braces.
+ * `[\\s\\S]` rather than `.` so a block with a raw newline still matches in JavaScript.
+ */
+export const CONSTANT_BLOCK_PATTERN = '\\{\\{([\\s\\S]*?)\\}\\}';
+
+/**
+ * One workspace constant reference inside a block's expression: `constants.NAME` or `secrets.NAME`, anywhere in the
+ * expression (`constants.A + '/v1'`, `constants.A + constants.B`, `secrets.KEY.trim()`). Names are identifiers
+ * (`[A-Za-z0-9_]`, as create enforces), so nothing needs escaping.
+ * The name is captured whole and must end at a character that cannot continue an identifier (`[A-Za-z0-9_$]`) or at
+ * the end of the expression, so `API` never matches `API_URL` or `API2` but does match `API.length` and `API + 'x'`.
+ * The end is a lookahead, so it does not eat the character the next reference may need before it. The character
+ * before the prefix must not continue an identifier or a property path (`myconstants.X`, `globals.constants.X`);
+ * it may be a JSON whitespace escape (`\n`, `\t`, `\r`), because the scan reads stored JSON text.
  *
- * Groups: 1 = the character before, 2 = prefix, 3 = name. Written for both Postgres ARE (`regexp_matches`) and
- * JavaScript, so the unit spec pins what the database runs. Bare reads (`constants.X` outside braces) and computed
- * access (`constants['X']`) are deliberately not matched.
+ * Groups: 1 = the character before, 2 = prefix, 3 = name. Run on each block's expression (group 1 of
+ * CONSTANT_BLOCK_PATTERN), so text outside `{{ }}` is never matched. Both patterns are written for Postgres ARE
+ * (`regexp_matches`) and JavaScript, so the unit spec pins what the database runs. Accepted false negatives: bare
+ * reads outside a block and computed access (`constants['X']`).
  */
 export const CONSTANT_REFERENCE_PATTERN =
-  '(^|[^A-Za-z0-9_$.]|\\\\[nrt])(constants|secrets)\\.([A-Za-z0-9_]+)(\\s|\\\\[nrt])*\\}\\}';
+  '(^|[^A-Za-z0-9_$.]|\\\\[nrt])(constants|secrets)\\.([A-Za-z0-9_]+)(?=$|[^A-Za-z0-9_$])';
 
 // Server constants come from the environment, not the database, and are never scanned.
 export function referencePrefix(type: OrganizationConstantType): ReferencePrefix | null {

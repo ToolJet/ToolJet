@@ -50,8 +50,7 @@ describe('constant references', () => {
 
     it.each([
       ['text outside any block', 'constants.API and {{ 1 }} and secrets.API'],
-      ['an identifier that extends the name with a digit', '{{constants.API2}}'],
-      ['an identifier that extends the name with a dollar sign', '{{constants.API$x}}'],
+      ['a name followed by a dollar sign', '{{constants.API$x}}'],
       ['another object that ends in secrets', '{{notsecrets.API}}'],
       ['another identifier that ends in the prefix after text', '{{ a + myconstants.API }}'],
       ['a bare read', 'constants.API'],

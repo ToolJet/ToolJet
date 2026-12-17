@@ -1,7 +1,7 @@
 import { appVersionOnBranch } from '@helpers/branch_scope.helper';
 import { readableJson } from '@helpers/readable-json.helper';
 import { SqlParams } from '@modules/apps/dashboard/sql-params';
-import { CONSTANT_REFERENCE_PATTERN, ReferencePrefix } from './helpers/constant-references';
+import { CONSTANT_BLOCK_PATTERN, CONSTANT_REFERENCE_PATTERN, ReferencePrefix } from './helpers/constant-references';
 
 export interface UsageScope {
   organizationId: string;
@@ -37,7 +37,7 @@ const bindBranch = (predicate: string, param: string, placeholder: string) =>
  * `app_refs`: the (version, prefix, name) of every constant reference in them (components, pages, event handlers,
  * data queries and the version's own settings and workflow definition). `ds_refs`: the same for global data
  * source options, one row per branch version and environment. With `only`, both keep a single constant.
- * Reference matching is one regexp pass per text, so a list of every constant costs one scan, not one per row.
+ * Reference matching is one regexp pass per text for its `{{ }}` blocks and one per block, so a list of every constant costs one scan, not one per row.
  */
 function usageRefsCtes(p: SqlParams, s: UsageScope, only?: ConstantKey): string {
   const org = p.add(s.organizationId);
@@ -48,6 +48,7 @@ function usageRefsCtes(p: SqlParams, s: UsageScope, only?: ConstantKey): string 
   };
   const branchOf = lazy(s.branchId);
   const defOf = lazy(s.defaultBranchId);
+  const blockPattern = p.add(CONSTANT_BLOCK_PATTERN);
   const pattern = p.add(CONSTANT_REFERENCE_PATTERN);
   const filter = only ? `AND m.g[2] = ${p.add(only.prefix)} AND m.g[3] = ${p.add(only.name)}` : '';
   const versionScope = s.allBranches ? '' : `AND ${bindBranch(appVersionOnBranch('av', 'b'), 'b', branchOf())}`;
@@ -89,7 +90,9 @@ function usageRefsCtes(p: SqlParams, s: UsageScope, only?: ConstantKey): string 
     ),
     app_refs AS (
       SELECT DISTINCT vt.version_id, m.g[2] AS prefix, m.g[3] AS name
-      FROM version_texts vt CROSS JOIN LATERAL regexp_matches(vt.t, ${pattern}, 'g') AS m(g)
+      FROM version_texts vt
+      CROSS JOIN LATERAL regexp_matches(vt.t, ${blockPattern}, 'g') AS b(g)
+      CROSS JOIN LATERAL regexp_matches(b.g[1], ${pattern}, 'g') AS m(g)
       WHERE TRUE ${filter}
     ),
     ds_refs AS (
@@ -98,7 +101,8 @@ function usageRefsCtes(p: SqlParams, s: UsageScope, only?: ConstantKey): string 
       JOIN data_source_versions dsv ON dsv.id = o.data_source_version_id AND dsv.is_active
       JOIN data_sources ds ON ds.id = dsv.data_source_id
         AND ds.organization_id = ${org} AND ds.scope = 'global' AND ds.type <> 'static'
-      CROSS JOIN LATERAL regexp_matches(o.options::text, ${pattern}, 'g') AS m(g)
+      CROSS JOIN LATERAL regexp_matches(o.options::text, ${blockPattern}, 'g') AS b(g)
+      CROSS JOIN LATERAL regexp_matches(b.g[1], ${pattern}, 'g') AS m(g)
       WHERE TRUE ${sourceScope} ${filter}
     )`;
 }
