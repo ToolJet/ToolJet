@@ -3945,6 +3945,11 @@ export class AppImportExportService {
     if (!appVersions?.length) return null;
     if (appVersions.length === 1) return appVersions[0];
 
+    // Export files have no createdAt, so below picks by file order: skip page-less stubs, prefer main.
+    const real = appVersions.filter((v: any) => !v.isStub);
+    const main = real.filter((v: any) => v.versionType === AppVersionType.VERSION);
+    appVersions = main.length ? main : real.length ? real : appVersions;
+
     const drafts = appVersions.filter((v: any) => !v.status || v.status === AppVersionStatus.DRAFT);
     const pool = drafts.length > 0 ? drafts : appVersions;
 

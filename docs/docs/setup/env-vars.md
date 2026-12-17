@@ -84,6 +84,7 @@ Use this environment variable to enable/disable the developement mode that allow
 | variable         | description                                     |
 | ---------------- | ----------------------------------------------- |
 | USER_SESSION_EXPIRY | This variable controls the user session expiry time. By default, the session expires after **10** days. The variable expects the value in minutes. ex: USER_SESSION_EXPIRY = 120 which is 2 hours |
+| USER_SESSION_ABSOLUTE_EXPIRY | Optional hard limit on how long a session can last in total, in minutes, counted from sign-in. Unlike `USER_SESSION_EXPIRY`, activity does not extend it. Unset by default, so sessions only expire when idle. ex: USER_SESSION_ABSOLUTE_EXPIRY = 480 which is 8 hours. Values above 2 years are lowered to 2 years. Other invalid values are ignored. Both log a warning in the server log. |
 
 ### Enable ToolJet Database (required)
 
@@ -324,9 +325,23 @@ If a log file path is specified in environment variables, a log file containing 
 
 ## ToolJet Apps
 
+### Configuring trusted origins for app embeds
+
+Set `APP_EMBED_ALLOWED_ORIGINS` to a JSON object that maps each app slug to the parent origins permitted to embed it. Include the scheme and any non-default port. Use origins without paths or wildcards.
+
+```dotenv
+APP_EMBED_ALLOWED_ORIGINS='{"inventory":["https://portal.example.com"]}'
+```
+
+Add an entry for each existing app embed before upgrading, then restart the server. Apps without an entry open in their own tab. Login, dashboard, and builder pages block framing. Private apps still require their usual authentication and permissions.
+
+If another service serves the ToolJet frontend, apply the frame policy on that service or its ingress so it reaches the browser on the HTML responses.
+
+Set `DISABLE_APP_EMBED=true` to block app embedding even when trusted origins are configured. Browsers that rely solely on `X-Frame-Options` block cross-origin app embedding.
+
 ### Enabling embedding of private apps
 
-By default, only embedding of public apps is permitted. By setting this variable, users will be able to embed private ToolJet Apps.
+To enable private app embedding, set `ENABLE_PRIVATE_APP_EMBED=true` and configure trusted parent origins for the app.
 
 | Variable        | Description                           |
 | --------------- | ------------------------------------- |
