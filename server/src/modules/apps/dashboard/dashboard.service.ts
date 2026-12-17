@@ -1,4 +1,6 @@
-import { NotFoundException } from '@nestjs/common';
+import { measureDashboardList, measureDashboardPhase } from '@otel/dashboard-metrics';
+import { assertSortAllowed } from '@modules/apps/dashboard/sort';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { User } from '@entities/user.entity';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
@@ -12,23 +14,15 @@ import { getPermissionResourceForAppType } from '@modules/folder-apps/util.servi
 import type { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
 import { assertGitSyncCreateAllowedForOrg } from '@modules/git-sync-configs/guards/git-sync-edit-guard';
 import { AppGitState, appActions, folderActions, resolveFolderAccess } from './actions';
-import {
-  BuiltQuery,
-  DashboardScope,
-  EntryRow,
-  folderHeaderQuery,
-  folderPageQuery,
-  PinIds,
-  PinKind,
-  rootCountsQuery,
-  rootPageQuery,
-  searchCountsQuery,
-  searchPageQuery,
-  visibleIdsQuery,
-} from './queries';
+import { BuiltQuery, DashboardScope, EntryRow, listPageQuery, PinIds, PinKind, visibleIdsQuery } from './queries';
 import { DashboardEntryDto, ListAppsV2QueryDto, ListAppsV2ResponseDto, RefDto } from './dto/list.dto';
 
-type Counts = { pinned: number; folders: number; apps: number };
+type PageRow = (EntryRow | { id: null }) & {
+  pinned_count: number;
+  folder_count: number;
+  app_count_total: number;
+  parent_name: string | null;
+};
 
 type UserNameRow = { id: string; first_name: string | null; last_name: string | null };
 type NameRow = { id: string; name: string };
@@ -57,15 +51,14 @@ export class DashboardService {
     type: APP_TYPES,
     branchId?: string
   ): Promise<{ scope: DashboardScope; permissions: UserPermissions }> {
-    await this.assertBranchInWorkspace(user, branchId);
-    const permissions = await this.permissions(user, type);
-    const git = await this.gitSyncConfigsUtilService.getDetails(user.organizationId);
+    const [, permissions, git] = await Promise.all([
+      this.assertBranchInWorkspace(user, branchId),
+      measureDashboardPhase('permissions', () => this.permissions(user, type)),
+      this.gitSyncConfigsUtilService.getDetails(user.organizationId),
+    ]);
     const resolvedBranchId = branchId ?? git.options.defaultBranch.id;
-    const visibleAppIds = await this.appsUtilService.findVisibleAppIds(
-      user,
-      type,
-      permissions,
-      this.dataSource.manager
+    const visibleAppIds = await measureDashboardPhase('visibility', () =>
+      this.appsUtilService.findVisibleAppIds(user, type, permissions, this.dataSource.manager)
     );
     const scope: DashboardScope = {
       organizationId: user.organizationId,
@@ -74,7 +67,6 @@ export class DashboardService {
       branchId: resolvedBranchId,
       visibleAppIds,
       releasedOnly: permissions.isEndUser,
-      activityColumn: permissions.isEndUser ? 'last_viewed_at' : 'last_edited_at',
       folderAccess: resolveFolderAccess(permissions, type, user.id),
       git: {
         enabled: git.isEnabled,
@@ -91,22 +83,16 @@ export class DashboardService {
     return new Set((await this.run<{ id: string }>(visibleIdsQuery(scope, ids))).map((row) => row.id));
   }
 
-  // Pin requests span app types; check each id against its own type's dashboard visibility.
-  async filterVisible(user: User, kind: PinKind, ids: string[], branchId: string): Promise<Set<string>> {
-    if (ids.length === 0) return new Set();
+  // One scope per app type among the ids; the caller checks each id against the scope of its own type.
+  async pinScopes(user: User, kind: PinKind, ids: string[], branchId: string): Promise<DashboardScope[]> {
     const table = kind === 'app' ? 'apps' : 'folders';
-    const typed: { id: string; type: APP_TYPES }[] = await this.dataSource.query(
-      `SELECT id, type FROM ${table} WHERE id = ANY($1::uuid[]) AND organization_id = $2`,
-      [ids, user.organizationId]
+    const types: { type: APP_TYPES }[] = await this.dataSource.query(
+      `SELECT DISTINCT type FROM ${table} WHERE id = ANY($1::uuid[]) AND organization_id = $2 AND type::text = ANY($3::text[])`,
+      [ids, user.organizationId, Object.values(APP_TYPES)]
     );
-    const visible = new Set<string>();
-    for (const type of new Set(typed.map((row) => row.type))) {
-      const typeIds = typed.filter((row) => row.type === type).map((row) => row.id);
-      const pinIds: PinIds = { app: [], folder: [] };
-      pinIds[kind] = typeIds;
-      for (const id of await this.visibleIds(user, type, branchId, pinIds)) visible.add(id);
-    }
-    return visible;
+    const scopes: DashboardScope[] = [];
+    for (const { type } of types) scopes.push((await this.resolveScope(user, type, branchId)).scope);
+    return scopes;
   }
 
   assertFolderWritable(user: User, branchId?: string): Promise<void> {
@@ -127,69 +113,50 @@ export class DashboardService {
     if (!branch) throw new NotFoundException('Branch not found');
   }
 
-  async list(user: User, query: ListAppsV2QueryDto): Promise<ListAppsV2ResponseDto> {
-    const { scope, permissions } = await this.resolveScope(user, query.type, query.branch_id);
+  list(user: User, query: ListAppsV2QueryDto): Promise<ListAppsV2ResponseDto> {
+    const mode = query.search ? 'search' : query.folder_id ? 'folder' : 'root';
+    return measureDashboardList(query.type, mode, () => this.listEntries(user, query));
+  }
+
+  private async listEntries(user: User, query: ListAppsV2QueryDto): Promise<ListAppsV2ResponseDto> {
+    // Workflows are never public: is_public is false for every one, so these filters would match all or none.
+    if (query.type === APP_TYPES.WORKFLOW && query.filter?.some((value) => value === 'public' || value === 'private'))
+      throw new BadRequestException('public and private filters do not apply to workflows');
+    const { scope, permissions } = await measureDashboardPhase('scope', () =>
+      this.resolveScope(user, query.type, query.branch_id)
+    );
     const ctx = { scope, permissions };
-    if (query.search) return this.search(ctx, query);
-    if (query.folder_id) return this.folder(ctx, query);
-    return this.root(ctx, query);
-  }
+    assertSortAllowed(query.sort, permissions.isEndUser);
+    scope.sort = query.sort;
+    scope.filter = query.filter;
 
-  private async root(ctx: EntryContext, query: ListAppsV2QueryDto): Promise<ListAppsV2ResponseDto> {
-    const [[counts], rows] = await Promise.all([
-      this.run<Counts>(rootCountsQuery(ctx.scope)),
-      this.run<EntryRow>(rootPageQuery(ctx.scope, query.page_size, this.offset(query))),
-    ]);
-    return this.response(query, {
-      items: await this.toEntries(rows, ctx),
-      total: counts.pinned + counts.folders + counts.apps,
-      counts,
-      folder: null,
-    });
-  }
-
-  private async folder(ctx: EntryContext, query: ListAppsV2QueryDto): Promise<ListAppsV2ResponseDto> {
-    const [[header], rows] = await Promise.all([
-      this.run<{ id: string; name: string; total: number; pinned: number }>(
-        folderHeaderQuery(ctx.scope, query.folder_id)
-      ),
-      this.run<EntryRow>(folderPageQuery(ctx.scope, query.folder_id, query.page_size, this.offset(query))),
-    ]);
+    const folderId = query.search ? undefined : query.folder_id?.toLowerCase();
+    const rows = await measureDashboardPhase('page', () =>
+      this.run<PageRow>(
+        listPageQuery(scope, {
+          search: query.search,
+          folderId,
+          limit: query.page_size,
+          offset: (query.page - 1) * query.page_size,
+        })
+      )
+    );
+    const [header] = rows;
     if (!header) throw new NotFoundException('Folder not found');
-    return this.response(query, {
-      items: await this.toEntries(rows, ctx),
-      total: header.total,
-      counts: { pinned: header.pinned, folders: 0, apps: header.total - header.pinned },
-      folder: { id: header.id, name: header.name },
-    });
-  }
-
-  private async search(ctx: EntryContext, query: ListAppsV2QueryDto): Promise<ListAppsV2ResponseDto> {
-    const [[counts], rows] = await Promise.all([
-      this.run<Counts>(searchCountsQuery(ctx.scope, query.search)),
-      this.run<EntryRow>(searchPageQuery(ctx.scope, query.search, query.page_size, this.offset(query))),
-    ]);
-    return this.response(query, {
-      items: await this.toEntries(rows, ctx),
+    const counts = { pinned: header.pinned_count, folders: header.folder_count, apps: header.app_count_total };
+    const entries = rows.filter((row): row is PageRow & EntryRow => row.id !== null);
+    return Object.assign(new ListAppsV2ResponseDto(), {
+      items: await measureDashboardPhase('enrichment', () => this.toEntries(entries, ctx)),
       total: counts.pinned + counts.folders + counts.apps,
       counts,
-      folder: null,
+      folder: folderId ? { id: folderId, name: header.parent_name } : null,
+      page: query.page,
+      pageSize: query.page_size,
     });
-  }
-
-  private offset(query: ListAppsV2QueryDto): number {
-    return (query.page - 1) * query.page_size;
   }
 
   private run<T>(q: BuiltQuery): Promise<T[]> {
     return this.dataSource.query(q.sql, q.params);
-  }
-
-  private response(
-    query: ListAppsV2QueryDto,
-    data: { items: DashboardEntryDto[]; total: number; counts: Counts; folder: RefDto | null }
-  ): ListAppsV2ResponseDto {
-    return Object.assign(new ListAppsV2ResponseDto(), { ...data, page: query.page, pageSize: query.page_size });
   }
 
   // Page first, then names for only those rows (≤ 2 × page_size ids per lookup).
@@ -239,7 +206,7 @@ export class DashboardService {
             permissions,
             scope.type,
             scope.userId,
-            { id: r.id, ownerId: r.owner_id, appCount: r.app_count },
+            { id: r.id, ownerId: r.owner_id, appCount: r.accessible_count },
             scope.git
           ),
         });
@@ -251,6 +218,7 @@ export class DashboardService {
         git,
         slug: r.slug,
         icon: r.icon,
+        iconColor: r.icon_color,
         buildMode: r.build_mode,
         folder: ref(folders, r.folder_id),
         releasedVersion: r.current_version_id ? (versions.get(r.current_version_id) ?? null) : null,

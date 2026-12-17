@@ -1,0 +1,15 @@
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    uid: tj-prom
+    type: prometheus
+    access: proxy
+    isDefault: true
+    url: http://prometheus:9090
+    jsonData:
+      timeInterval: 5s
+  - name: Tempo
+    uid: tj-tempo
+    type: tempo
+    access: proxy
+    url: http://tempo:3200

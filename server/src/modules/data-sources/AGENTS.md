@@ -61,10 +61,13 @@ Owns Data Source connections: creating/configuring connectors (Postgres, REST AP
 
 ## Dashboard v2 list
 
-- `GET /api/v2/data-sources?page&page_size&folder_id&search&branch_id` mirrors apps' `GET /api/v2/apps` (`apps/dashboard/`): `queries.ts` CTEs (`visible_data_sources`, `visible_folders`, `pins`) reuse apps' `SqlParams`, `PIN_ORDER`, `ENTRY_ORDER`, `likePattern`.
+- `GET /api/v2/data-sources?page&page_size&folder_id&search&branch_id` mirrors apps' `GET /api/v2/apps` (`apps/dashboard/`): `queries.ts` CTEs (`visible_data_sources`, `visible_folders`, `pins`) reuse apps' `SqlParams`, `PIN_ORDER`, `entryOrder(sort)`, `likePattern`.
 - Rules in `dashboard/actions.ts` (pure, unit-tested): visibility copies `allGlobalDS`, folder visibility copies `FolderDataSourcesService.filterFoldersByPermissions`, folder actions copy `FoldersService.checkFolderManagePermission` / `assertFolderDeletable`. A data source's row on a branch = its active DSV there, else (no row at all there) the default branch's active DSV.
+- `DataSourcesDashboardService` is factory-provided (edition-resolved `GitSyncConfigsUtilService`).
 - Sample data source is listed for every caller, whatever their grants (as `allGlobalDS` appends it), with `actions.edit` / `actions.delete` false; static and local-scope rows never are.
-- Ordering column: edit-capable caller → own `last_edited_at`, else own `last_viewed_at`. `DataSourcesDashboardService` is factory-provided (edition-resolved `GitSyncConfigsUtilService`).
+- `sort=recent_activity` (default, caller’s last view for all roles), `last_modified` (row modification time, End Users get 400), `name_asc` or `name_desc`. Folders use filtered child aggregates with the empty-folder fallback. Search keeps each folder's matching data sources together and ranks those groups by the same sort. Pins keep position order. POST pins accepts the same optional body `sort` to insert among visible pins without filters, otherwise appends.
+- `kind=mysql,postgresql` (comma or repeated, OR). `GET /api/v2/data-sources/kinds?branch_id` returns `{ kinds: string[] }` distinct and sorted for the caller’s visible branch rows. Filters affect pins, rows, totals and folder counts. Folder access uses unfiltered visible children.
+- **Bulk unpin**: `POST /v2/data-sources/pins/bulk-unpin` `{ resource_type: data_source|folder, resource_ids[1..500] | all: true, branch_id? }`; `all` clears this dashboard's pins of that kind only (app and app-folder pins in `pinned_items` are untouched). 204, idempotent.
 
 ## Dashboard v2 pins
 

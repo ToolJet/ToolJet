@@ -5,7 +5,6 @@ import { Database, SearchX } from 'lucide-react';
 
 import { Button } from '@/components/ui/Button/Button';
 import { Separator } from '@/components/ui/Rocket/Separator/Separator';
-import Layout from '@/_ui/Layout';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { subscribeLiveNotifications } from '@/_stores/notificationsStore';
 import {
@@ -44,20 +43,13 @@ import SortableDataSourceRow from './SortableDataSourceRow';
 
 const EMPTY_ITEMS: DataSourceListItem[] = [];
 
-const classes = { contentContainer: 'tw-h-dvh tw-flex tw-flex-col', contentBody: 'tw-pt-0' };
-
 const VIEW_ACTIONS = [
   // { label: 'Filter', icon: 'funnel' },
   // { label: 'Sort', icon: 'arrow-down-wide-narrow' },
   { id: 'collapse-folder', label: 'Collapse folders', icon: 'list-collapse' },
 ];
 
-interface TDataSourceListProps {
-  darkMode: boolean;
-  switchDarkMode: () => void;
-}
-
-export default function DataSourceList({ darkMode, switchDarkMode }: TDataSourceListProps) {
+export default function DataSourceList() {
   const [expanded, setExpanded] = useState<ExpandedState>({});
 
   const handleCollapseFolder = () => setExpanded({});
@@ -149,13 +141,7 @@ export default function DataSourceList({ darkMode, switchDarkMode }: TDataSource
   const getRowCanExpand = useCallback((row: Row<DataSourceListItem>) => row.original.kind === 'folder', []);
 
   return (
-    <Layout
-      showNewHeader
-      classes={classes}
-      shouldWrapContentBody={false}
-      darkMode={darkMode}
-      switchDarkMode={switchDarkMode}
-    >
+    <>
       <WorkspaceLockedBanner showNewBanner pageContext="data sources" />
 
       <main className="tw-flex tw-min-h-0 tw-flex-1 tw-flex-col tw-gap-4 tw-pt-10">
@@ -262,6 +248,6 @@ export default function DataSourceList({ darkMode, switchDarkMode }: TDataSource
         )}
       </main>
       <Dialogs />
-    </Layout>
+    </>
   );
 }

@@ -7,7 +7,8 @@ import { authenticationService } from '@/_services/authentication.service';
 import { useAppsStore } from '@/_stores/appsStore';
 import { useSearchStore } from '@/_stores/searchStore';
 import { useIsWorkspaceBranchLocked } from '@/pages/AppsDashboard/hooks/useIsWorkspaceBranchLocked';
-import { useRootAppsQuery } from '@/pages/AppsDashboard/hooks/useRootAppsQuery';
+import { useResetDashboardPagination } from './hooks/useRootAppsQuery';
+import { useDashboardView } from '@/pages/AppsDashboard/hooks/useDashboardView';
 import { useAppTypeAccessGuard } from '@/pages/AppsDashboard/hooks/useAppTypeAccessGuard';
 import { useAiOnboarding } from '@/pages/AppsDashboard/hooks/useAiOnboarding';
 import { useGitSyncNotifications } from '@/pages/AppsDashboard/hooks/useGitSyncNotifications';
@@ -63,22 +64,14 @@ export default function AppsDashboard({ appType }: IAppsDashboardProps) {
   useTemplateLibraryDeepLink(appType);
 
   const searchQuery: string = useSearchStore((state) => state.debouncedSearchQuery);
-  const setCurrentPage = useAppsStore((state) => state.setCurrentPage);
+  useResetDashboardPagination(appType);
   const showAIOnboardingLoadingScreen = useAppsStore((state) => state.showAIOnboardingLoadingScreen);
 
-  // Approvals/Executions don't show the workflow list.
-  const { data: rootApps, isPending: isRootAppsLoading } = useRootAppsQuery(appType, { enabled: !isWorkflowSubTab });
-
-  // A new search or app type starts from the first page.
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery, appType, setCurrentPage]);
+  const { view, rootEmpty } = useDashboardView(appType, isWorkflowSubTab);
 
   const hasCreatePermission = hasCreatePermissionForAppType(appType);
 
-  // `isPending` (not `isLoading`) also covers the query waiting on the branch to resolve.
-  // Loading keeps the tabs and skeleton up instead of flashing the empty state; an active search shows "No matches" instead.
-  const hasItems = isWorkflowSubTab || isRootAppsLoading || searchQuery.trim() !== '' || (rootApps?.total ?? 0) > 0;
+  const hasItems = !rootEmpty || searchQuery.trim() !== '';
 
   if (showAIOnboardingLoadingScreen) return <TJLoader />;
 
@@ -113,7 +106,7 @@ export default function AppsDashboard({ appType }: IAppsDashboardProps) {
         />
 
         {hasItems || appType === 'workflow' ? (
-          <ViewTabs appType={appType} isEmpty={!hasItems} />
+          <ViewTabs view={view} appType={appType} isEmpty={!hasItems} />
         ) : (
           <>
             <Separator className="tw-mx-[4.375rem] tw-w-auto" />

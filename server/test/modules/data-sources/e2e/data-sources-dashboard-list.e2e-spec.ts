@@ -215,7 +215,7 @@ describe('DataSourcesDashboardController', () => {
   });
 
   describe('GET /api/v2/data-sources | Order', () => {
-    it('should order an edit-capable user by their own last edit, untouched rows last', async () => {
+    it('should order a builder by their own last view, untouched rows last', async () => {
       const admin = await createAdmin(nestApp, 'data-source-dash-order-edit@tooljet.io');
       const org = admin.workspace.id;
       const branch = await resolveOrSeedDefaultBranch(org);
@@ -236,12 +236,12 @@ describe('DataSourcesDashboardController', () => {
 
       const res = await list(nestApp, admin.cookie, org);
 
-      expect(ids(res.body)).toEqual([recent.id, old.id, untouched.id, viewed.id]);
-      expect(res.body.items[0]).toMatchObject({
+      expect(ids(res.body)).toEqual([viewed.id, untouched.id, old.id, recent.id]);
+      expect(res.body.items[3]).toMatchObject({
         modified_by: { id: admin.user.id, name: 'test test' },
         last_modified_at: new Date('2026-06-01').toISOString(),
       });
-      expect(res.body.items[3]).toMatchObject({
+      expect(res.body.items[0]).toMatchObject({
         modified_by: null,
         last_viewed_at: new Date('2026-09-01').toISOString(),
       });
@@ -535,6 +535,7 @@ describe('DataSourcesDashboardController', () => {
         userId: admin.user.id,
         dataSourceId: ownEdit.id,
         branchId: feature.id,
+        lastViewedAt: new Date('2026-02-01'),
         lastEditedAt: new Date('2026-01-01'),
       });
 

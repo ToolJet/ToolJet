@@ -1,7 +1,8 @@
 import React, { Suspense } from 'react';
 // BrowserRouter removed - now in RootRouter.jsx
 import { Navigate, Route, Routes } from 'react-router-dom';
-import { authorizeWorkspace, updateCurrentSession } from '@/_helpers/authorizeWorkspace';
+import { updateCurrentSession } from '@/_helpers/authorizeWorkspace';
+import { authorizeWorkspaceOnce } from '@/_helpers/authorizeWorkspaceOnce';
 import { authenticationService, tooljetService, licenseService } from '@/_services';
 import { withRouter } from '@/_hoc/withRouter';
 import { editorOrViewerFromPath } from './editorOrViewerFromPath';
@@ -167,7 +168,7 @@ class AppComponent extends React.Component {
     }
 
     setFaviconAndTitle();
-    authorizeWorkspace();
+    authorizeWorkspaceOnce();
     this.fetchMetadata();
     // check if version is cloud or ee
     const data = localStorage.getItem('currentVersion');
@@ -360,8 +361,6 @@ class AppComponent extends React.Component {
                     path="/:workspaceId/profile-settings"
                     element={<ProfileSettingsPage darkMode={darkMode} />}
                   />
-
-                  <Route exact path="/:workspaceId/database" element={<TooljetDatabase />} />
                 </Route>
 
                 <Route
@@ -432,7 +431,6 @@ class AppComponent extends React.Component {
                   />
                 )}
 
-                {getDataSourcesRoutes({ ...mergedProps, darkMode })}
                 {/* DUPLICATE VIEWER ROUTES REMOVED - handled by ViewerApp.jsx */}
                 <Route
                   exact
@@ -495,7 +493,10 @@ class AppComponent extends React.Component {
                   }
                 />
 
+                {/* One shell (PrivateRoute + Layout) for dashboards, database and data sources, so moving between them keeps the sidebar and header mounted. */}
                 <Route element={<AppsDashboardRoute darkMode={darkMode} switchDarkMode={this.switchDarkMode} />}>
+                  <Route exact path="/:workspaceId/database" element={<TooljetDatabase />} />
+                  {getDataSourcesRoutes({ ...mergedProps, darkMode })}
                   <Route exact path="/:workspaceId" element={<AppsDashboard key="front-end" appType="front-end" />} />
 
                   <Route exact path="/:workspaceId/modules" element={<AppsDashboard key="module" appType="module" />} />

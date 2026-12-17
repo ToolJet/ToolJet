@@ -271,6 +271,28 @@ export class AppsRepository extends Repository<App> {
     return app;
   }
 
+  // Bulk deletion uses app columns for authorization and branch metadata for the audit log.
+  // Skip the subscriber's per-app editingVersion lookup, which the delete path doesn't read.
+  async findForBulkDelete(ids: string[], organizationId: string, branchId?: string): Promise<Map<string, App>> {
+    if (!ids.length) return new Map();
+    const apps = await skipAppEditingVersionHydration.run(true, () =>
+      this.createQueryBuilder('app')
+        .where('app.organization_id = :organizationId', { organizationId })
+        .andWhere('app.id = ANY(:ids::uuid[])', { ids })
+        .getMany()
+    );
+    const byId = new Map(apps.map((app) => [app.id, app]));
+    if (!byId.size) return byId;
+    const targetBranchId = branchId ?? (await this.getDefaultBranchId(this.manager, organizationId));
+    const versions = await this.metadataVersions(this.manager, targetBranchId)
+      .select(['av.id', 'av.appId', 'av.appName', 'av.slug', 'av.icon', 'av.isPublic', 'av.workflowEnabled'])
+      .distinctOn(['av.app_id'])
+      .andWhere('av.app_id = ANY(:ids::uuid[])', { ids: [...byId.keys()] })
+      .getMany();
+    for (const version of versions) this.overlayMetadata(byId.get(version.appId), version);
+    return byId;
+  }
+
   async findByDataQuery(dataQueryId: string, organizationId?: string, versionId?: string): Promise<App> {
     const app = await this.findOne({
       relations: ['appVersions', 'appVersions.dataQueries'],
@@ -616,16 +638,19 @@ export class AppsRepository extends Repository<App> {
     // status / git-on-off branching; is_synced sorts the canonical row first.
     const targetBranchId = branchId ?? (await this.getDefaultBranchId(manager, app.organizationId));
 
+    return this.metadataVersions(manager, targetBranchId).andWhere('av.app_id = :appId', { appId: app.id }).getOne();
+  }
+
+  private metadataVersions(manager: EntityManager, branchId: string | null) {
     return manager
       .getRepository(AppVersion)
       .createQueryBuilder('av')
-      .where('av.app_id = :appId', { appId: app.id })
-      .andWhere(appVersionOnBranch('av', 'branchId'), { branchId: targetBranchId })
+      .where(appVersionOnBranch('av', 'branchId'), { branchId })
       .andWhere('av.is_stub = false')
-      .orderBy(nullBranchLast('av.branch_id'), 'ASC')
+      .orderBy('av.app_id', 'ASC')
+      .addOrderBy(nullBranchLast('av.branch_id'), 'ASC')
       .addOrderBy('av.is_synced', 'DESC')
-      .addOrderBy('av.updated_at', 'DESC')
-      .getOne();
+      .addOrderBy('av.updated_at', 'DESC');
   }
 
   private overlayMetadata(app: App, version: AppVersion | null): void {

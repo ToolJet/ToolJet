@@ -100,7 +100,7 @@ App-definition imports reject malformed declared-variable maps, reserved names, 
 - A Workspace is the tenant boundary for apps, users, data sources, constants, and ToolJet Database tables (`organizationId` across entities and guards).
 - Admin, Builder, and End User permissions are enforced server-side through CASL ability guards; UI visibility is not the authorization boundary (`server/src/modules/app/guards/ability.guard.ts`).
 - Every backend feature route must declare module/feature metadata and an ability guard; `GuardValidator` checks this at boot (`server/src/modules/app/validators/feature-guard.validator.ts`).
-- App content belongs to a Version; non-workflow app name, slug, icon, and public state are stored on version rows (`server/src/modules/apps/AGENTS.md`).
+- App content belongs to a Version; app name, slug, icon, icon colour, and public state are stored on version rows (`server/src/modules/apps/AGENTS.md`).
 - End users consume a released version. A public app can bypass login, but query execution remains guarded and throttled (`QueryAuthGuard`; `AppScopedThrottlerGuard`).
 - Query credentials and constants are resolved for the selected Environment on the server; secrets are decrypted there rather than exposed to the browser (`server/src/modules/data-queries/util.service.ts`).
 - A rerunning query keeps showing its previous result while it runs, so bound components don't go blank; `queries.<name>.isLoading` is the loading signal (`frontend/src/AppBuilder/_stores/slices/queryPanelSlice.js::runQuery`).

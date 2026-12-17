@@ -10,16 +10,29 @@ type Guard = React.ComponentType<{ children: React.ReactNode; darkMode?: boolean
 type LayoutRouteWrapperProps = {
   darkMode: boolean;
   switchDarkMode: () => void;
-  guard: Guard;
+  guard?: Guard;
+  // Pages that don't use the default content body pass their own, so one mounted shell can serve them all.
+  classes?: { contentContainer?: string; contentBody?: string };
+  shouldWrapContentBody?: boolean;
+  showNewHeader?: boolean;
 };
+
+const NoGuard: Guard = ({ children }) => <>{children}</>;
 
 // Pages (matched on the end of the URL path) that render the redesigned header. A page that keeps its state in the
 // path after these segments would silently fall back to the old header, so such state belongs in the query string.
 const NEW_HEADER_PATHS = ['/workspace-constants', '/database'];
 
-const LayoutRouteWrapper = ({ darkMode, switchDarkMode, guard: Guard }: LayoutRouteWrapperProps) => {
+const LayoutRouteWrapper = ({
+  darkMode,
+  switchDarkMode,
+  guard: Guard = NoGuard,
+  classes,
+  shouldWrapContentBody,
+  showNewHeader: showNewHeaderOverride,
+}: LayoutRouteWrapperProps) => {
   const location = useLocation();
-  const showNewHeader = NEW_HEADER_PATHS.some((path) => location.pathname.endsWith(path));
+  const showNewHeader = showNewHeaderOverride ?? NEW_HEADER_PATHS.some((path) => location.pathname.endsWith(path));
 
   const { updateSidebarNAV } = useContext(BreadCrumbContext) as { updateSidebarNAV: (value: string) => void };
 
@@ -50,7 +63,13 @@ const LayoutRouteWrapper = ({ darkMode, switchDarkMode, guard: Guard }: LayoutRo
 
   return (
     <Guard darkMode={darkMode}>
-      <Layout switchDarkMode={switchDarkMode} darkMode={darkMode} showNewHeader={showNewHeader}>
+      <Layout
+        switchDarkMode={switchDarkMode}
+        darkMode={darkMode}
+        showNewHeader={showNewHeader}
+        classes={classes}
+        shouldWrapContentBody={shouldWrapContentBody}
+      >
         <Suspense fallback={<TJLoader />}>
           <Outlet />
         </Suspense>

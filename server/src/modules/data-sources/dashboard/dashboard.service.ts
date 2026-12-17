@@ -1,3 +1,5 @@
+import { SqlParams } from '@modules/apps/dashboard/sql-params';
+import { assertSortAllowed } from '@modules/apps/dashboard/sort';
 import { BadRequestException, HttpException, NotFoundException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { DataSource, EntityManager } from 'typeorm';
@@ -20,9 +22,10 @@ import { assertDataSourceEditAllowed } from '../guards/data-source-edit-rule';
 import { redactEncryptedOptions } from '../audit-redaction';
 import type { DataSourcesUtilService } from '../util.service';
 import { emitRequestAuditLogEntry } from './audit-log';
-import { dataSourceActions, folderActions, isEditCapable, resolveFolderAccess, visibleDataSourceIds } from './actions';
+import { dataSourceActions, folderActions, resolveFolderAccess, visibleDataSourceIds } from './actions';
 import {
   BuiltQuery,
+  dashboardCtes,
   DataSourceDashboardScope,
   DataSourceEntryRow,
   folderHeaderQuery,
@@ -87,7 +90,6 @@ export class DataSourcesDashboardService {
       branchId: branchId ?? defaultBranchId,
       defaultBranchId,
       visibleDataSourceIds: visibleDataSourceIds(permissions),
-      activityColumn: isEditCapable(permissions) ? 'last_edited_at' : 'last_viewed_at',
       folderAccess: resolveFolderAccess(permissions, user.id),
       git: { enabled: git.isEnabled, multiBranch: git.isMultiBranchingEnabled },
     };
@@ -118,8 +120,21 @@ export class DataSourcesDashboardService {
     return new Set((await this.run<{ id: string }>(visibleIdsQuery(scope, ids))).map((row) => row.id));
   }
 
+  async kinds(user: User, branchId?: string): Promise<string[]> {
+    const { scope } = await this.resolveScope(user, branchId);
+    const p = new SqlParams();
+    const rows = await this.run<{ data_source_kind: string }>({
+      sql: `${dashboardCtes(scope, p)} SELECT DISTINCT data_source_kind FROM visible_data_sources WHERE data_source_kind IS NOT NULL ORDER BY data_source_kind`,
+      params: p.values,
+    });
+    return rows.map((row) => row.data_source_kind);
+  }
+
   async list(user: User, query: ListDataSourcesV2QueryDto): Promise<ListDataSourcesV2ResponseDto> {
     const ctx = await this.resolveScope(user, query.branch_id);
+    assertSortAllowed(query.sort, ctx.permissions.isEndUser);
+    ctx.scope.sort = query.sort;
+    ctx.scope.kind = query.kind;
     if (query.search) return this.search(ctx, query);
     if (query.folder_id) return this.folder(ctx, query);
     return this.root(ctx, query);

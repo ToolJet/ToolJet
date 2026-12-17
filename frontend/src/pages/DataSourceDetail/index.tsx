@@ -28,13 +28,11 @@ import {
   type DataSourcePageHeaderContext,
 } from '@/modules/dataSources/components/DataSourceManager/DataSourceManager';
 import { fetchAndSetWindowTitle, pageTitles } from '@white-label/whiteLabelling';
-import Layout from '@/_ui/Layout';
 
 import DataSourceDetailHeader from './components/DataSourceDetailHeader';
 
 interface DataSourceDetailProps {
   darkMode: boolean;
-  switchDarkMode: () => void;
 }
 
 interface LiveNotification {
@@ -55,8 +53,6 @@ interface BranchStoreState {
 interface BreadCrumbContextValue {
   updateSidebarNAV?: (name: string) => void;
 }
-
-const classes = { contentContainer: 'tw-h-dvh tw-flex tw-flex-col', contentBody: 'tw-pt-0' };
 
 // The list endpoint returns `connection_limit`; the form reads `connectionLimit`.
 function withConnectionLimit(dataSource: DataSourceManagerDataSource): DataSourceManagerDataSource {
@@ -83,7 +79,7 @@ function useIsWorkspaceBranchLocked() {
   return isBranchLockedOnDefault || Boolean(isGitSyncConfigured && isGitSyncLicenseInvalid(licenseFeatureAccess));
 }
 
-export default function DataSourceDetail({ darkMode, switchDarkMode }: DataSourceDetailProps) {
+export default function DataSourceDetail({ darkMode }: DataSourceDetailProps) {
   const { selectedId: dataSourceId } = useParams<{ selectedId: string }>();
   const navigate = useNavigate();
   const { updateSidebarNAV } = useContext(BreadCrumbContext) as BreadCrumbContextValue;
@@ -208,13 +204,7 @@ export default function DataSourceDetail({ darkMode, switchDarkMode }: DataSourc
   );
 
   return (
-    <Layout
-      showNewHeader
-      classes={classes}
-      shouldWrapContentBody={false}
-      darkMode={darkMode}
-      switchDarkMode={switchDarkMode}
-    >
+    <>
       <main className="tw-flex tw-min-h-0 tw-flex-1 tw-flex-col">
         <WorkspaceLockedBanner pageContext="data sources" />
 
@@ -244,6 +234,6 @@ export default function DataSourceDetail({ darkMode, switchDarkMode }: DataSourc
           </div>
         )}
       </main>
-    </Layout>
+    </>
   );
 }

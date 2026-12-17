@@ -82,7 +82,8 @@ export class AppsUtilService implements IAppsUtilService {
     isInitialisedFromPrompt: boolean = false,
     manager: EntityManager,
     branchId?: string,
-    icon?: string
+    icon?: string,
+    iconColor?: string
   ): Promise<App> {
     return await dbTransactionWrap(async (manager: EntityManager) => {
       // Non-workflows store the user-facing name on app_versions.app_name. apps.name
@@ -218,6 +219,7 @@ export class AppsUtilService implements IAppsUtilService {
                 appName: name,
                 slug: versionSlug,
                 icon: icon ?? null,
+                iconColor: iconColor ?? null,
                 isPublic: false,
               })
             ),
@@ -325,6 +327,7 @@ export class AppsUtilService implements IAppsUtilService {
                 appName: name,
                 slug: versionSlug,
                 icon: icon ?? null,
+                iconColor: iconColor ?? null,
                 isPublic: false,
               }
             ),
@@ -401,6 +404,7 @@ export class AppsUtilService implements IAppsUtilService {
         appVersion.appName = name;
         appVersion.slug = versionSlug;
         appVersion.icon = icon ?? null;
+        appVersion.iconColor = iconColor ?? null;
         appVersion.isPublic = false;
         appVersion.showViewerNavigation = type === 'module' ? false : true;
         appVersion.homePageId = defaultHomePage.id;
@@ -506,7 +510,7 @@ export class AppsUtilService implements IAppsUtilService {
     const isMaintenanceOn = appUpdateDto.is_maintenance_on;
     const workflowEnabled = appUpdateDto.workflow_enabled;
     const appBuilderMode = appUpdateDto.app_builder_mode;
-    const { name, slug, icon } = appUpdateDto;
+    const { name, slug, icon, icon_color: iconColor } = appUpdateDto;
     const { id: appId, currentVersionId: lastReleasedVersion } = app;
 
     const branchId = appUpdateDto.branch_id;
@@ -516,6 +520,7 @@ export class AppsUtilService implements IAppsUtilService {
     if (slug !== undefined) versionParams.slug = slug;
     if (name !== undefined) versionParams.appName = name;
     if (icon !== undefined) versionParams.icon = icon;
+    if (iconColor !== undefined) versionParams.iconColor = iconColor;
     if (isPublic !== undefined) versionParams.isPublic = isPublic;
     // Fifth branch-scoped version column. Never lands in appParams — apps.workflow_enabled
     // follows apps.is_public into disuse.
@@ -1284,7 +1289,7 @@ export class AppsUtilService implements IAppsUtilService {
   }
 
   // Dashboard v2 reuses the v1 root-list visibility rule (incl. EE override) as an id list.
-  // ponytail: materialises ids; switch to a subquery if orgs reach ~10k apps per type.
+  // Membership is unordered. Module version joins can repeat IDs, so retain the deduplication of getMany().
   async findVisibleAppIds(
     user: User,
     type: APP_TYPES,
@@ -1299,8 +1304,11 @@ export class AppsUtilService implements IAppsUtilService {
       undefined,
       ['id'],
       type
-    ).getMany();
-    return apps.map((app) => app.id);
+    )
+      .select('apps.id', 'id')
+      .orderBy()
+      .getRawMany<{ id: string }>();
+    return [...new Set(apps.map((app) => app.id))];
   }
 
   mergeDefaultComponentData(pages) {
