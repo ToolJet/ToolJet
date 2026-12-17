@@ -79,7 +79,7 @@ A workflow is committed with its nodes and their queries. Some workflow settings
 | Nodes and their queries | Yes |
 | Whether the webhook trigger is enabled | Yes |
 | The webhook API token | No |
-| Whether the workflow is enabled, set with the **Enable** toggle in the workflow editor header | No |
+| The **Enable** toggle in the workflow editor | No |
 | Schedules | No |
 
 If you connect more than one instance to the repository, each instance has its own webhook API token and schedules. Create the schedules on each instance that runs the workflow.
