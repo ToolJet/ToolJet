@@ -133,7 +133,9 @@ the right plugin, per-Environment credentials, and `{{ }}` templates before invo
   runs after `getOptions` resolves that environment (the default one when the request sends none). Without
   the multi-environment license it ignores the environment and blocks everywhere. Data source folder
   restrictions still block everywhere. A run in an environment the user can't reach through the **app**
-  is refused earlier by `ValidateEnvironmentAccessGuard`, with its own message.
+  is refused earlier by `ValidateEnvironmentAccessGuard`, with its own message. A module query checks the
+  module's environment flags; a module run inside an app sends `?parentAppId=` and checks the app's flags
+  instead, after `AppsRepository.isModuleEmbeddedInApp` (same workspace) confirms the app holds the module.
 - `runQueryOnBuilder` saves the sent `options` back (editor convenience) but skips the write when the
   git-sync edit rule forbids it (e.g. synced draft on the default branch under branching) — the run itself
   still executes. Update/create/delete enforce the same rule as a 403 via `GitSyncQueryEditGuard`.

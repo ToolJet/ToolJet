@@ -34,10 +34,11 @@ export class AppsRepository extends Repository<App> {
   async isModuleEmbeddedInApp(
     moduleCoRelationId: string,
     parentAppId: string,
-    manager?: EntityManager
+    manager?: EntityManager,
+    organizationId?: string
   ): Promise<boolean> {
     const m = manager ?? this.manager;
-    const count = await m
+    const query = m
       .createQueryBuilder(App, 'app')
       .innerJoin(AppVersion, 'app_version', 'app_version.app_id = app.id')
       .innerJoin(Page, 'page', 'page.app_version_id = app_version.id')
@@ -58,9 +59,9 @@ export class AppsRepository extends Repository<App> {
              LIMIT 1
            )
          )`
-      )
-      .getCount();
-    return count > 0;
+      );
+    if (organizationId) query.andWhere('app.organization_id = :organizationId', { organizationId });
+    return (await query.getCount()) > 0;
   }
 
   // defaultBranchId — the workspace's default-branch id, or null when git-sync is off.
