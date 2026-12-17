@@ -64,7 +64,7 @@ export const GlobalDataSourcesPage = (props) => {
   const activeBranchId = useWorkspaceBranchesStore((state) => state.activeBranchId);
   const lastDatasourcePushAt = useWorkspaceBranchesStore((state) => state.lastDatasourcePushAt);
   const setHasUnsyncedDatasources = useWorkspaceBranchesStore((state) => state.actions.setHasUnsyncedDatasources);
-  const setHasUncommittedDatasources = useWorkspaceBranchesStore((state) => state.actions.setHasUncommittedDatasources);
+  const refreshUncommittedStatus = useWorkspaceBranchesStore((state) => state.actions.refreshUncommittedStatus);
   const prevBranchIdRef = useRef(activeBranchId);
   const prevDatasourcePushAtRef = useRef(lastDatasourcePushAt);
 
@@ -368,9 +368,8 @@ export const GlobalDataSourcesPage = (props) => {
           });
         setDataSources([...(orderedDataSources ?? [])]);
         setHasUnsyncedDatasources(orderedDataSources.some((ds) => ds?.is_synced === false || ds?.isSynced === false));
-        setHasUncommittedDatasources(
-          orderedDataSources.some((ds) => ds?.has_uncommitted_changes === true || ds?.hasUncommittedChanges === true)
-        );
+        // The header's git status tag is branch-wide; re-read it after the list reloads.
+        refreshUncommittedStatus();
         const ds = dataSource && orderedDataSources.find((ds) => ds.id === dataSource.id);
         if (!resetSelection && ds) {
           setEditing(true);

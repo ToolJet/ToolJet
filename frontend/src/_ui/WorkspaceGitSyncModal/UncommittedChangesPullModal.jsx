@@ -4,6 +4,7 @@ import { AlertCircle, ExternalLink } from 'lucide-react';
 import { ButtonSolid } from '@/_ui/AppButton/AppButton';
 import SolidIcon from '@/_ui/Icon/SolidIcons';
 import { getWorkspaceId } from '@/_helpers/utils';
+import { appendBranchName } from '@/_helpers/active-branch';
 
 // Same icon set WorkspacePullConflictModal uses for the same resource types.
 const TYPE_ICON_MAP = {
@@ -14,19 +15,57 @@ const TYPE_ICON_MAP = {
 };
 
 // Apps, modules and workflows share the editor route (slug-based); datasources have their own page.
-function resourceUrl(resource) {
+// The link carries `?branch=<name>`: a new tab has no branch of its own and would otherwise open on
+// the user's last-used branch, which another tab may have switched away from the blocked pull's.
+function resourceUrl(resource, branchName) {
   const workspaceId = getWorkspaceId();
-  if (resource.type === 'datasource') return `/${workspaceId}/data-sources/${resource.id}`;
-  return `/${workspaceId}/apps/${resource.slug || resource.id}`;
+  const path =
+    resource.type === 'datasource'
+      ? `/${workspaceId}/data-sources/${resource.id}`
+      : `/${workspaceId}/apps/${resource.slug || resource.id}`;
+  // undefined (not null) so appendBranchName falls back to the current URL's branch.
+  return appendBranchName(path, branchName || undefined);
 }
 
 /**
- * Blocks a workspace pull when any app/module/datasource on the branch has uncommitted
- * changes — see assertNoUncommittedChangesForPull (server/ee/workspace-branches/service.ts).
- * Unlike the single-resource save-version block, a pull can span many resources across types,
- * so this lists all of them instead of offering one auto-commit action.
+ * The resources a pull was blocked on, from the 409 the server throws when one of them has
+ * uncommitted changes (assertNoUncommittedChangesForPull / assertNoUncommittedChangesForAppPull,
+ * server/ee/workspace-branches/service.ts). Null when the error is anything else.
  */
-export function UncommittedChangesPullModal({ show, resources, onClose }) {
+export function parseUncommittedChangesConflict(error) {
+  try {
+    const parsed = JSON.parse(error?.data?.message || error?.error || '{}');
+    return parsed?.code === 'UNCOMMITTED_CHANGES' ? parsed.resources || [] : null;
+  } catch {
+    return null;
+  }
+}
+
+const PULL_BLOCKED_DESCRIPTION =
+  'You cannot pull from git without committing all changes in this branch. Commit changes across the following resources and try again.';
+
+/**
+ * Lists the apps/modules/datasources on a branch that have uncommitted changes, each with an Open
+ * link. By default it is the blocked-pull message (assertNoUncommittedChangesForPull,
+ * server/ee/workspace-branches/service.ts): a pull can span many resources across types, so this
+ * lists all of them instead of offering one auto-commit action. Callers can swap the copy and add
+ * a secondary action (e.g. the warning before turning multi-branch on).
+ *
+ * @param branchName the branch the resources are on; Open links open them there.
+ * @param title / description override the heading and body.
+ * @param primaryLabel the closing button's label.
+ * @param secondaryAction { label, onClick } shown in place of "Read docs".
+ */
+export function UncommittedChangesPullModal({
+  show,
+  resources,
+  branchName,
+  onClose,
+  title = 'Uncommitted changes detected',
+  description = PULL_BLOCKED_DESCRIPTION,
+  primaryLabel = 'I understand',
+  secondaryAction = null,
+}) {
   if (!show) return null;
 
   return (
@@ -41,12 +80,11 @@ export function UncommittedChangesPullModal({ show, resources, onClose }) {
         />
         <div className="d-flex flex-column" style={{ gap: '8px' }}>
           <AlertCircle size={40} className="tw-text-icon-accent" style={{ flexShrink: 0 }} />
-          <div className="tj-text-md" style={{ fontWeight: 600 }}>
-            Uncommitted changes detected
+          <div className="tj-text-md" style={{ fontWeight: 600 }} data-cy="uncommitted-changes-modal-title">
+            {title}
           </div>
           <div className="tj-text-sm" style={{ color: 'var(--text-placeholder)' }}>
-            You cannot pull from git without committing all changes in this branch. Commit changes across the following
-            resources and try again.
+            {description}
           </div>
           <div className="d-flex flex-column" style={{ gap: '4px', maxHeight: '220px', overflowY: 'auto' }}>
             {resources.map((resource) => {
@@ -71,7 +109,7 @@ export function UncommittedChangesPullModal({ show, resources, onClose }) {
                     </span>
                   </div>
                   <a
-                    href={resourceUrl(resource)}
+                    href={resourceUrl(resource, branchName)}
                     target="_blank"
                     rel="noreferrer"
                     className="tj-text-sm d-flex align-items-center"
@@ -85,24 +123,35 @@ export function UncommittedChangesPullModal({ show, resources, onClose }) {
             })}
           </div>
           <div className="d-flex justify-content-between mt-2">
-            <ButtonSolid
-              size="lg"
-              variant="tertiary"
-              as="a"
-              href="https://docs.tooljet.com"
-              target="_blank"
-              rel="noopener noreferrer"
-              data-cy="uncommitted-changes-pull-read-docs-button"
-            >
-              Read docs
-            </ButtonSolid>
+            {secondaryAction ? (
+              <ButtonSolid
+                size="lg"
+                variant="tertiary"
+                onClick={secondaryAction.onClick}
+                data-cy="uncommitted-changes-secondary-button"
+              >
+                {secondaryAction.label}
+              </ButtonSolid>
+            ) : (
+              <ButtonSolid
+                size="lg"
+                variant="tertiary"
+                as="a"
+                href="https://docs.tooljet.com"
+                target="_blank"
+                rel="noopener noreferrer"
+                data-cy="uncommitted-changes-pull-read-docs-button"
+              >
+                Read docs
+              </ButtonSolid>
+            )}
             <ButtonSolid
               size="lg"
               variant="primary"
               onClick={onClose}
               data-cy="uncommitted-changes-pull-understand-button"
             >
-              I understand
+              {primaryLabel}
             </ButtonSolid>
           </div>
         </div>

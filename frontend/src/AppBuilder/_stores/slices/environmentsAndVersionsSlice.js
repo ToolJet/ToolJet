@@ -209,6 +209,14 @@ export const createEnvironmentsAndVersionsSlice = (set, get) => ({
     }
   },
 
+  // Re-reads the versions after a write that changes git-tracked content without going through the
+  // editor's save cycle (query folders, app name and slug), so the header's "Uncommitted changes"
+  // tag picks up the flag the server just set. Editor saves refresh on their own (EditorHeader).
+  refreshDraftGitStatus: () => {
+    const appId = get().appStore?.modules?.canvas?.app?.appId;
+    if (appId) return get().fetchDevelopmentVersions(appId);
+  },
+
   lazyLoadAppVersions: async (appId) => {
     try {
       const response = await appEnvironmentService.getVersionsByEnvironment(appId, get().selectedEnvironment.id);

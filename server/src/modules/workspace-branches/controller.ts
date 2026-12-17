@@ -10,6 +10,7 @@ import {
   UseGuards,
   UseInterceptors,
   ClassSerializerInterceptor,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { JwtAuthGuard } from '../session/guards/jwt-auth.guard';
@@ -51,6 +52,14 @@ export class WorkspaceBranchController implements IWorkspaceBranchController {
   @Get('check-updates')
   async checkForUpdates(@User() user, @Query('branch') branch?: string) {
     return this.workspaceBranchService.checkForUpdates(user.organizationId, branch);
+  }
+
+  // Two-segment path, so it never collides with the single-segment GET routes above or below.
+  @InitFeature(FEATURE_KEY.GET_UNCOMMITTED_STATUS)
+  @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
+  @Get(':id/uncommitted-status')
+  async getUncommittedStatus(@User() user, @Param('id', ParseUUIDPipe) branchId: string) {
+    return this.workspaceBranchService.getUncommittedStatus(user.organizationId, branchId);
   }
 
   @InitFeature(FEATURE_KEY.GET_ENTITY_TAGS)

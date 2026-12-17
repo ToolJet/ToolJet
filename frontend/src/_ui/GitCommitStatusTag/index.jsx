@@ -5,6 +5,7 @@ import * as Popover from '@radix-ui/react-popover';
 import { Copy, X } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { Button } from '@/components/ui/Button/Button';
+import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 
 const SHORT_SHA_LENGTH = 7;
 
@@ -19,6 +20,13 @@ export const formatCommitTimestamp = (value) => {
   const time = date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
   return `${day} · ${time}`;
 };
+
+/**
+ * The multi-branch default branch is locked: nothing is edited or pushed there, changes only arrive
+ * by a merged PR, so it never has uncommitted changes. Its commit is simply the last one pulled.
+ */
+const selectIsOnLockedDefaultBranch = (state) =>
+  !!(state.isMultiBranchingEnabled && (state.currentBranch?.is_default || state.currentBranch?.isDefault));
 
 const copySha = async (sha) => {
   try {
@@ -80,6 +88,9 @@ const TimelineEntry = ({ tone, connected = false, title, action, children, dataC
  *   dirty — an orange "Uncommitted changes" tag, over the commit the content was last synced to;
  *   clean — the short SHA of that commit, in green.
  *
+ * The clean dropdown is headed "No uncommitted changes", except on the locked multi-branch default
+ * branch, where that status can never change and the heading is "Last pulled commit".
+ *
  * The dropdown exists to answer "which commit am I looking at", so with no commit recorded there
  * is nothing to open: a dirty resource keeps a plain, non-interactive tag, and a clean one renders
  * nothing at all.
@@ -95,6 +106,7 @@ export function GitCommitStatusTag({
   dataCy = 'uncommitted-changes-tag',
 }) {
   const [open, setOpen] = useState(false);
+  const isOnLockedDefaultBranch = useWorkspaceBranchesStore(selectIsOnLockedDefaultBranch);
   const sha = commit?.sha || null;
 
   if (!hasUncommittedChanges && !sha) return null;
@@ -152,8 +164,12 @@ export function GitCommitStatusTag({
           data-cy="git-commit-status-popover"
         >
           <div className="tw-flex tw-items-center tw-justify-between tw-gap-2 tw-mb-4">
-            <span className="tw-font-title-small tw-text-text-default">
-              {hasUncommittedChanges ? 'Uncommitted changes' : 'No uncommitted changes'}
+            <span className="tw-font-title-small tw-text-text-default" data-cy="git-commit-status-popover-title">
+              {hasUncommittedChanges
+                ? 'Uncommitted changes'
+                : isOnLockedDefaultBranch
+                  ? 'Last pulled commit'
+                  : 'No uncommitted changes'}
             </span>
             <Popover.Close
               className="tw-flex tw-items-center tw-border-0 tw-bg-transparent tw-p-0 tw-text-icon-default"
