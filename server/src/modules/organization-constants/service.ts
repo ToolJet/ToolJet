@@ -10,6 +10,7 @@ import { IOrganizationConstantsService } from './interfaces/IService';
 import { OrganizationConstantsUtilService } from './util.service';
 import { ConstantSource, OrganizationConstantType, SECRET_VALUE_MASK } from './constants';
 import { OrganizationConstantRepository } from './repository';
+import { referencePrefix } from './helpers/constant-references';
 import {
   BulkDeleteConstantsPayload,
   ConstantDetailPayload,
@@ -53,7 +54,14 @@ function toListItemPayload(row: PinnedConstantListRow, value: string | null): Co
     actions: { edit: isEditable, delete: isEditable },
     pinned: row.pinned,
     pin_position: row.pinPosition,
+    used_in_count: row.usedInCount ?? null,
   };
+}
+
+// Dependents of a workspace constant; a Server constant is never scanned, so it has none.
+function usedInCountOf(counts: Map<string, number>, type: OrganizationConstantType, name: string): number {
+  const prefix = referencePrefix(type);
+  return prefix ? (counts.get(`${prefix}:${name}`) ?? 0) : 0;
 }
 
 @Injectable()
@@ -84,13 +92,22 @@ export class OrganizationConstantsService implements IOrganizationConstantsServi
       throw new BadRequestException('environment_id is not an environment of this workspace');
     }
 
-    const [records, envConstants, pinnedIds] = await Promise.all([
+    const usageScope = await this.organizationConstantRepository.findUsageScope(organizationId, {
+      branchId: query.branch_id,
+    });
+    if (!usageScope) throw new NotFoundException('Branch not found');
+
+    const [records, envConstants, pinnedIds, usedIn] = await Promise.all([
       this.organizationConstantRepository.findWithValuesAndUsers(organizationId),
       this.listEnvironmentConstants(organizationId),
       this.organizationConstantRepository.findPinnedIds(userId, organizationId, query.type),
+      this.organizationConstantRepository.countDependents(usageScope),
     ]);
     // A workspace constant is listed in every environment; one with no value there is marked, not left out.
-    const workspaceRows = records.map((record) => toWorkspaceConstantRow(record, query.environment_id));
+    const workspaceRows = records.map((record) => ({
+      ...toWorkspaceConstantRow(record, query.environment_id),
+      usedInCount: usedInCountOf(usedIn, record.type, record.constantName),
+    }));
     // An .env constant exists only where its variable is set, and only then hides a database one.
     const envRows = envConstants
       .map((constant) => toEnvironmentConstantRow(constant, query.environment_id))
@@ -101,6 +118,7 @@ export class OrganizationConstantsService implements IOrganizationConstantsServi
       search: query.search,
       sources: query.source,
       sort: query.sort,
+      usedIn: query.used_in,
       page: query.page,
       perPage: query.per_page,
       pinnedIds,

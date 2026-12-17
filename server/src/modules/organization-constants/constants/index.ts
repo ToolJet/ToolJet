@@ -16,7 +16,11 @@ export enum ConstantListSort {
   NAME_DESC = 'name_desc',
   MODIFIED_DESC = 'modified_desc',
   MODIFIED_ASC = 'modified_asc',
+  USED_IN_DESC = 'used_in_desc',
+  USED_IN_ASC = 'used_in_asc',
 }
+
+export type ConstantUsedInFilter = 'used' | 'unused';
 
 export enum FEATURE_KEY {
   LIST = 'list', // Paged, filtered list of constants for one environment (secret values never returned)
