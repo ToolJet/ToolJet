@@ -53,11 +53,13 @@ const FOLDER_COLUMNS = `'folder' AS kind, vf.id, vf.name, NULL::varchar AS data_
 // visible_data_sources: one row per visible data source on the branch — its active row on the branch,
 // else (no row at all there) the default branch's active row, as DataSourcesRepository.allGlobalDS.
 // visible_folders: data-source folders passing folder access, with summaries over visible data sources only.
-export function dashboardCtes(s: DataSourceDashboardScope, p: SqlParams): string {
+export function dashboardCtes(s: DataSourceDashboardScope, p: SqlParams, folderId?: string): string {
   const branch = p.add(s.branchId);
   const defaultBranch = p.add(s.defaultBranchId);
   const user = p.add(s.userId);
   const org = p.add(s.organizationId);
+  // A folder read scopes version and activity lookups to that branch's members before kind filtering.
+  const folder = folderId === undefined ? undefined : p.add(folderId);
   // v1 allGlobalDS appends the workspace sample data source for every user, whatever their grants.
   const visibleFilter = s.visibleDataSourceIds
     ? `AND (source.type = ${p.add(DataSourceTypes.SAMPLE)} OR source.id = ANY(${p.add(s.visibleDataSourceIds)}::uuid[]))`
@@ -94,6 +96,7 @@ export function dashboardCtes(s: DataSourceDashboardScope, p: SqlParams): string
       AND source.scope = ${p.add(DataSourceScopes.GLOBAL)}
       AND source.type <> ${p.add(DataSourceTypes.STATIC)}
       ${visibleFilter}
+      ${folder ? `AND fds.folder_id = ${folder}` : ''}
   ),
   visible_data_sources AS (
     SELECT * FROM accessible_data_sources
@@ -115,6 +118,7 @@ export function dashboardCtes(s: DataSourceDashboardScope, p: SqlParams): string
     LEFT JOIN accessible_counts ac ON ac.folder_id = f.id
     LEFT JOIN visible_data_sources vd ON vd.folder_id = f.id
     WHERE f.organization_id = ${org} AND f.type = ${p.add(DATA_SOURCE_FOLDER_TYPE)}
+      ${folder ? `AND f.id = ${folder}` : ''}
     GROUP BY f.id
   ),
   visible_folders AS (
@@ -167,7 +171,7 @@ export function rootCountsQuery(s: DataSourceDashboardScope): BuiltQuery {
 
 export function folderHeaderQuery(s: DataSourceDashboardScope, folderId: string): BuiltQuery {
   const p = new SqlParams();
-  const ctes = dashboardCtes(s, p);
+  const ctes = dashboardCtes(s, p, folderId);
   const sql = `${ctes}
     SELECT vf.id, vf.name, c.total, c.pinned
     FROM visible_folders vf
@@ -175,8 +179,7 @@ export function folderHeaderQuery(s: DataSourceDashboardScope, folderId: string)
       SELECT COUNT(*)::int AS total, COUNT(pins.data_source_id)::int AS pinned
       FROM visible_data_sources vd LEFT JOIN pins ON pins.data_source_id = vd.id
       WHERE vd.folder_id = vf.id
-    ) c
-    WHERE vf.id = ${p.add(folderId)}`;
+    ) c`;
   return { sql, params: p.values };
 }
 
@@ -187,12 +190,11 @@ export function folderPageQuery(
   offset: number
 ): BuiltQuery {
   const p = new SqlParams();
-  const ctes = dashboardCtes(s, p);
+  const ctes = dashboardCtes(s, p, folderId);
   const sql = `${ctes}
     SELECT *, pin_position IS NOT NULL AS pinned FROM (
       SELECT ${DATA_SOURCE_COLUMNS}, pins.position AS pin_position
       FROM visible_data_sources vd LEFT JOIN pins ON pins.data_source_id = vd.id
-      WHERE vd.folder_id = ${p.add(folderId)}
     ) e
     ORDER BY ${PIN_ORDER}, ${entryOrder(s.sort)}
     LIMIT ${p.add(limit)} OFFSET ${p.add(offset)}`;

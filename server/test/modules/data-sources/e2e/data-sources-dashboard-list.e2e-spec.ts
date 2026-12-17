@@ -2,6 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import * as request from 'supertest';
 import { DataSource } from '@entities/data_source.entity';
 import { DataSourceVersion } from '@entities/data_source_version.entity';
+import { FolderDataSource } from '@entities/folder_data_source.entity';
 import { Folder } from '@entities/folder.entity';
 import { User } from '@entities/user.entity';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
@@ -298,6 +299,58 @@ describe('DataSourcesDashboardController', () => {
       expect(ids(page1.body)).toEqual([seeded[21].id, ...seeded.slice(0, 19).map((d) => d.id)]);
       expect(page1.body.items[1]).toMatchObject({ folder: { id: folder.id, name: 'Warehouse' }, pinned: false });
       expect(ids(page2.body)).toEqual([seeded[19].id, seeded[20].id]);
+    });
+
+    it('should list branch members with default-version fallback and keep folder access when kind filtering hides them', async () => {
+      const admin = await createAdmin(nestApp, 'data-source-dash-branch-folder@tooljet.io');
+      const org = admin.workspace.id;
+      const viewer = await createEndUser(nestApp, 'data-source-dash-branch-folder-viewer@tooljet.io', {
+        workspace: admin.workspace,
+      });
+      const feature = await saveEntity(WorkspaceBranch, {
+        organizationId: org,
+        name: 'folder-feature',
+      } as WorkspaceBranch);
+      const folder = await dataSourceFolder(org, 'Branch folder');
+      const { dataSource: inherited } = await seedDashboardDataSource(nestApp, {
+        organizationId: org,
+        name: 'Inherited',
+        kind: 'postgresql',
+      });
+      const { dataSource: deleted } = await seedDashboardDataSource(nestApp, {
+        organizationId: org,
+        name: 'Deleted on feature',
+      });
+      await seedDashboardDataSource(nestApp, { organizationId: org, name: 'Default membership', folder });
+      await saveEntity(DataSourceVersion, {
+        dataSourceId: deleted.id,
+        branchId: feature.id,
+        name: 'Deleted on feature',
+        isActive: false,
+      } as DataSourceVersion);
+      for (const dataSource of [inherited, deleted]) {
+        await saveEntity(FolderDataSource, {
+          dataSourceId: dataSource.id,
+          folderId: folder.id,
+          branchId: feature.id,
+        } as FolderDataSource);
+      }
+
+      const query = { folder_id: folder.id, branch_id: feature.id };
+      const open = await list(nestApp, admin.cookie, org, query).expect(200);
+      expect(open.body).toMatchObject({
+        total: 1,
+        folder: { id: folder.id, name: folder.name },
+        items: [{ id: inherited.id, name: 'Inherited' }],
+      });
+
+      grantDataSources(viewer.user, { use: [inherited.id] });
+      const filtered = await list(nestApp, viewer.cookie, org, { ...query, kind: 'restapi' }).expect(200);
+      expect(filtered.body).toMatchObject({
+        total: 0,
+        folder: { id: folder.id, name: folder.name },
+        items: [],
+      });
     });
 
     it('should 404 for a folder the user cannot see', async () => {
