@@ -925,7 +925,7 @@
     padding: 0 0.375rem !important;
     border-radius: 0.375rem;
     background: transparent;
-    font-size: 0.75rem !important;
+    font-size: 12px !important;
     line-height: 1.125rem !important;
     box-sizing: border-box;
 
@@ -976,7 +976,7 @@
   padding: 0.5rem 0.625rem 0.25rem;
   border-radius: 0.625rem 0.625rem 0 0;
   color: var(--text-placeholder);
-  font-size: 0.71875rem;
+  font-size: 12px;
 
   &.codehinter-suggestion-crumbs {
     font-family: 'IBM Plex Mono', monospace;
@@ -1003,7 +1003,7 @@
   background: var(--surfaces-surface-02);
   color: var(--text-placeholder);
   font-family: 'IBM Plex Sans', sans-serif;
-  font-size: 0.75rem;
+  font-size: 12px;
 
   &.codehinter-suggestion-says {
     color: var(--text-medium, var(--text-default));
@@ -1039,7 +1039,7 @@
   flex: none;
   max-width: 55%;
   overflow: hidden;
-  font-size: 0.71875rem;
+  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 
@@ -1075,7 +1075,7 @@
   overflow-wrap: anywhere;
   color: var(--text-default);
   font-family: 'IBM Plex Sans', sans-serif;
-  font-size: 0.75rem;
+  font-size: 12px;
   line-height: 1.5;
 
   p {
@@ -1137,7 +1137,7 @@
   padding: 0;
   color: var(--text-default);
   font-family: 'IBM Plex Sans', sans-serif;
-  font-size: 0.75rem;
+  font-size: 12px;
   line-height: 1.5;
 
   .cm-diagnostic {
@@ -1175,12 +1175,12 @@
 
     > div {
       color: var(--text-default);
-      font-size: 0.78125rem;
+      font-size: 13px;
       font-weight: 600;
 
       > div {
         color: var(--text-medium, var(--text-default));
-        font-size: 0.75rem;
+        font-size: 12px;
         font-weight: 400;
       }
     }
@@ -1241,7 +1241,7 @@
 
   small {
     color: var(--text-placeholder);
-    font-size: 0.71875rem;
+    font-size: 12px;
   }
 }
 
@@ -1275,7 +1275,7 @@
   > span:last-child {
     max-width: 9rem;
     overflow: hidden;
-    font-size: 0.71875rem;
+    font-size: 12px;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -1307,7 +1307,7 @@
 
   small {
     color: var(--text-placeholder);
-    font-size: 0.71875rem;
+    font-size: 12px;
   }
 }
 
@@ -1350,7 +1350,7 @@
   strong {
     display: block;
     color: var(--text-default);
-    font-size: 0.78125rem;
+    font-size: 13px;
     font-weight: 600;
   }
 }

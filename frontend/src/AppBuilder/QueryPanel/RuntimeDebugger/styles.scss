@@ -37,7 +37,7 @@
     }
 
     button {
-      color: var(--text-accent);
+      color: var(--editor-text-accent, var(--text-accent));
     }
   }
 
