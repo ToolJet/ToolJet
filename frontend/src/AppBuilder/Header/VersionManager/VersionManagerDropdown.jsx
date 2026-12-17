@@ -24,6 +24,8 @@ import { ConfirmDialog } from '@/_components';
 import { ToolTip } from '@/_components/ToolTip';
 import { Button } from '@/components/ui/Button/Button';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
+import { onJobSwitch } from '@/_helpers/backgroundJobs';
+import { UncommittedChangesPullModal } from '@/_ui/WorkspaceGitSyncModal/UncommittedChangesPullModal';
 import './style.scss';
 
 // Enough rows to fill the fixed-height list body while versions load.
@@ -79,6 +81,7 @@ export const VersionManagerDropdownContent = ({ darkMode = false, ...props }) =>
     status: gitVersionStatus = new Map(),
     isRefreshing = false,
     isPullingVersion = null,
+    pullBlockedResources = null,
   } = capabilities.git || {};
   const filteredVersions = versions.filter(
     (v) =>
@@ -165,6 +168,11 @@ export const VersionManagerDropdownContent = ({ darkMode = false, ...props }) =>
     // selectedEnvironmentFilter is just a UI state for browsing, not the actual global environment
     setSelectedEnvironmentFilter(currentEnvironment);
   };
+
+  // the "Switch to version" toast switched for the user — close the now-stale version list
+  const closeDropdownRef = useRef(closeDropdown);
+  closeDropdownRef.current = closeDropdown;
+  useEffect(() => onJobSwitch(() => closeDropdownRef.current()), []);
 
   const handleToggleDropdown = () => {
     if (isPullingVersion) return;
@@ -328,29 +336,27 @@ export const VersionManagerDropdownContent = ({ darkMode = false, ...props }) =>
 
   const confirmDeleteVersion = () => {
     if (!deleteVersion.versionId) return;
-    const deletingToast = toast.loading('Deleting version...');
+    const { versionId, versionName } = deleteVersion;
+    // Non-blocking: the delete runs in the store, so closing the modal doesn't drop it
+    toast(`Version ${versionName} will be deleted shortly`);
+    resetDeleteModal();
+    closeDropdown();
     actions
-      .deleteVersion(deleteVersion.versionId)
+      .deleteVersion(versionId)
       .then(() => {
-        toast.dismiss(deletingToast);
-        toast.success(`Version - ${deleteVersion.versionName} Deleted`);
-        resetDeleteModal();
-        closeDropdown();
+        toast.success(`Version ${versionName} deleted`);
         actions.refresh();
       })
       .catch((error) => {
-        toast.dismiss(deletingToast);
         if (
           resourceType === 'query-library'
             ? error?.code === 'LIBRARY_QUERY_IN_USE'
             : error?.error?.startsWith('Cannot delete this version.') || error?.code === 'VERSION_IN_USE'
         ) {
-          setInUseWarning({ show: true, versionName: deleteVersion.versionName });
-          resetDeleteModal();
+          setInUseWarning({ show: true, versionName });
           return;
         }
         toast.error(error?.error || error?.message || 'Failed to delete version');
-        resetDeleteModal();
       });
   };
 
@@ -661,6 +667,12 @@ export const VersionManagerDropdownContent = ({ darkMode = false, ...props }) =>
         onClose={() => setInUseWarning({ show: false, versionName: '' })}
       />
       <NestedWorkflowPinsBlockedDialog blocked={pinsBlocked} onClose={() => setPinsBlocked(null)} />
+      <UncommittedChangesPullModal
+        show={!!pullBlockedResources?.length}
+        resources={pullBlockedResources || []}
+        branchName={currentBranch?.name}
+        onClose={() => actions.dismissPullBlocked?.()}
+      />
     </>
   );
 };
