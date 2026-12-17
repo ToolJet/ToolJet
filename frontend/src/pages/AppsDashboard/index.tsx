@@ -19,6 +19,7 @@ import { useTemplateLibraryDeepLink } from '@/pages/AppsDashboard/hooks/useTempl
 import { TJLoader } from '@/_ui/TJLoader/TJLoader';
 import { Separator } from '@/components/ui/Rocket/Separator/Separator';
 import PageHeader from '@/pages/components/PageHeader';
+import PlanTag from '@ee/pages/shared/components/PlanTag';
 import WorkspaceLockedBanner from '@/_ui/WorkspaceLockedBanner';
 
 import { DashboardEmptyState } from './components/EmptyStates';
@@ -38,8 +39,6 @@ import {
   type TAppType,
 } from './helper';
 import { getWorkflowTab, WORKFLOW_TABS } from './workflowTabs';
-import { useLicenseStore } from '@/_stores/licenseStore';
-import type { ILicenseStore } from '@/_stores/types/licenseStore';
 
 interface IAppsDashboardProps {
   appType: TAppType;
@@ -64,8 +63,6 @@ export default function AppsDashboard({ appType }: IAppsDashboardProps) {
 
   useTemplateLibraryDeepLink(appType);
 
-  const checkModuleAccess = useLicenseStore((state: ILicenseStore) => state.actions.checkModuleAccess);
-
   const searchQuery: string = useSearchStore((state) => state.debouncedSearchQuery);
   useResetDashboardPagination(appType);
   const showAIOnboardingLoadingScreen = useAppsStore((state) => state.showAIOnboardingLoadingScreen);
@@ -73,10 +70,6 @@ export default function AppsDashboard({ appType }: IAppsDashboardProps) {
   const { view, rootEmpty } = useDashboardView(appType, isWorkflowSubTab);
 
   const hasCreatePermission = hasCreatePermissionForAppType(appType);
-
-  useEffect(() => {
-    checkModuleAccess();
-  }, []);
 
   const hasItems = !rootEmpty || searchQuery.trim() !== '';
 
@@ -94,19 +87,21 @@ export default function AppsDashboard({ appType }: IAppsDashboardProps) {
           title={content.title}
           description={endUserCopy?.description ?? content.description}
           actions={
-            hasCreatePermission ? (
-              <>
-                {hasItems && (
-                  <>
-                    <AddNewAppButton appType={appType} />
-                    <BuildWithAIButton appType={appType} />
-                  </>
-                )}
+            <PlanTag feature={appType} plan="team">
+              {hasCreatePermission ? (
+                <>
+                  {hasItems && (
+                    <>
+                      <AddNewAppButton appType={appType} />
+                      <BuildWithAIButton appType={appType} />
+                    </>
+                  )}
 
-                <AddFolderButton appType={appType} />
-                <MoreActionsMenu appType={appType} />
-              </>
-            ) : null
+                  <AddFolderButton appType={appType} />
+                  <MoreActionsMenu appType={appType} />
+                </>
+              ) : null}
+            </PlanTag>
           }
         />
 

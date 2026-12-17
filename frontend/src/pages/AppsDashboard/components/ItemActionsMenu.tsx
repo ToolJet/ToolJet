@@ -16,6 +16,7 @@ import { capitalize } from 'lodash';
 import { toast } from 'react-hot-toast';
 import { useNavigate } from 'react-router-dom';
 
+import { cn } from '@/lib/utils';
 import { authenticationService } from '@/_services/authentication.service';
 import { getPrivateRoute } from '@/_helpers/routes';
 import { getFolderGroupPermissions } from '@/HomePage/helper';
@@ -29,6 +30,8 @@ import DropdownMenu from '@/components/ui/Rocket/DropdownMenu';
 import type { ItemKindWithDetails } from '../types';
 import { AppDialogType, FolderDialogType } from '@/_stores/types/appsStore';
 import { appTypeToDisplayNameMapping, hasCreatePermissionForAppType } from '../helper';
+import { useIsModulesLocked } from '../hooks/useIsModulesLocked';
+import { useIsWorkspaceBranchLocked } from '../hooks/useIsWorkspaceBranchLocked';
 import { getItemNoun } from '../items';
 
 import type { IWorkspaceBranchesStore } from '@/_stores/types/workspaceBranchesStore';
@@ -63,6 +66,10 @@ export default function ItemActionsMenu({ appType, itemKind, itemDetails }: Item
   const { mutate: pinResources } = usePinResources();
   const { mutate: unpinResource } = useUnpinResource();
   const isPinning = useIsPinning(itemDetails.id);
+  const isModulesLocked = useIsModulesLocked(appType);
+  // An expired git-sync license makes apps read-only; folders aren't git-synced, so they keep their menu.
+  const { isGitSyncLicenseLocked } = useIsWorkspaceBranchLocked();
+  const isMenuLocked = isModulesLocked || (itemKind === 'app' && isGitSyncLicenseLocked);
 
   const orgGitConfig = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => state.orgGitConfig);
   const isInitialized = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => state.isInitialized);
@@ -71,14 +78,25 @@ export default function ItemActionsMenu({ appType, itemKind, itemDetails }: Item
   const isBranchLocked = checkIsBranchLocked({ currentBranch, orgGitConfig, isInitialized });
 
   const handleFolderActionClick = (actionName: FolderDialogType) => () => {
-    setFolderDialogState({
+    const payload = {
       type: actionName,
       folderDetails: {
         id: itemKind === 'app' ? (itemDetails.folder?.id ?? '') : itemDetails.id,
         name: itemKind === 'app' ? (itemDetails.folder?.name ?? '') : itemDetails.name,
       },
       appDetails: itemKind === 'app' ? itemDetails : null,
-    });
+    };
+
+    // Moving a synced app in or out of a folder is refused on the locked branch, so the user switches first.
+    const needsSwitchBranchForFolderMove = isBranchLocked && itemKind === 'app' && !!itemDetails.git?.synced;
+    const isFolderMove = actionName === 'add-to-folder' || actionName === 'remove-app-from-folder';
+
+    if (isFolderMove && needsSwitchBranchForFolderMove) {
+      toggleSwitchBranchModal({ open: true, postSwitchFolderDialog: payload });
+      return;
+    }
+
+    setFolderDialogState(payload);
   };
 
   const handleAppActionClick = (actionName: AppDialogType) => () => {
@@ -94,10 +112,7 @@ export default function ItemActionsMenu({ appType, itemKind, itemDetails }: Item
 
     if (showSwitchBranchModal) {
       switch (actionName) {
-        case 'rename': {
-          toast.error("Renaming isn't allowed on master. Switch branch to update name.");
-          return;
-        }
+        case 'rename':
         case 'delete':
         case 'change-icon':
         case 'duplicate': {
@@ -159,17 +174,14 @@ export default function ItemActionsMenu({ appType, itemKind, itemDetails }: Item
   const session = authenticationService.currentSessionValue;
   const folderGroupPermissions = getFolderGroupPermissions(session, appType);
   const isAdmin = !!(session?.admin || session?.super_admin);
-  const isFolderBranchUnlocked = !isBranchLocked || (itemKind === 'app' && !itemDetails.git?.synced);
 
   const canMoveToFolder =
     canEditApp &&
-    isFolderBranchUnlocked &&
     (isAdmin ||
       !!folderGroupPermissions?.is_all_editable ||
       (folderGroupPermissions?.editable_folders_id?.length ?? 0) > 0);
   const canRemoveFromFolder =
     canEditApp &&
-    isFolderBranchUnlocked &&
     !!itemDetails.folder?.id &&
     (isAdmin ||
       !!folderGroupPermissions?.is_all_editable ||
@@ -261,22 +273,23 @@ export default function ItemActionsMenu({ appType, itemKind, itemDetails }: Item
   // An app the user can't act on has nothing to open, so the trigger is dropped too.
   if (items.length === 0) return null;
 
+  const trigger = (
+    <Button
+      iconOnly
+      size="medium"
+      variant="outline"
+      aria-label={`More actions for ${itemDetails.name}`}
+      disabled={isMenuLocked}
+      className={`tw-hidden ${REVEAL_ON_ROW_HOVER_CLASS}`}
+    >
+      <EllipsisVertical size={14} className={cn('tw-text-icon-strong', { 'tw-text-icon-disabled': isMenuLocked })} />
+    </Button>
+  );
+
+  // No menu is mounted while locked, so removing `disabled` in the DOM can't open it (the trigger alone isn't enough).
+  if (isMenuLocked) return trigger;
+
   return (
-    <DropdownMenu
-      align="end"
-      classes={ROW_MENU_CLASSES}
-      sections={[{ id: 'actions', items }]}
-      trigger={
-        <Button
-          iconOnly
-          size="medium"
-          variant="outline"
-          aria-label={`More actions for ${itemDetails.name}`}
-          className={`tw-hidden ${REVEAL_ON_ROW_HOVER_CLASS}`}
-        >
-          <EllipsisVertical size={14} className="tw-text-icon-strong" />
-        </Button>
-      }
-    />
+    <DropdownMenu align="end" classes={ROW_MENU_CLASSES} sections={[{ id: 'actions', items }]} trigger={trigger} />
   );
 }
