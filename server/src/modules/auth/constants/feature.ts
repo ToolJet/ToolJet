@@ -60,9 +60,11 @@ export const FEATURES: FeaturesConfig = {
     },
     [FEATURE_KEY.AI_ONBOARDING]: {
       isPublic: true,
+      auditLogsKey: 'USER_SIGNUP',
     },
     [FEATURE_KEY.AI_ONBOARDING_SSO]: {
       isPublic: true,
+      auditLogsKey: 'USER_LOGIN',
     },
     [FEATURE_KEY.AI_COOKIE_SET]: {
       isPublic: true,

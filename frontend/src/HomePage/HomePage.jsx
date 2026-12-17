@@ -1,3 +1,5 @@
+import { isQueryLibraryEnabled } from '@/AppBuilder/QueryLibrary/queryLibraryApp';
+import DependencyWarningDialog from '@/_components/DependencyWarningDialog/DependencyWarningDialog';
 import React from 'react';
 import cx from 'classnames';
 import moment from 'moment';
@@ -43,10 +45,12 @@ import {
   appTypeToDisplayNameMapping,
   getFolderPermissionField,
   isAppNameTakenError,
+  getAiOnboardingAction,
 } from './helper';
 import { shallow } from 'zustand/shallow';
 import { fetchAndSetWindowTitle, pageTitles } from '@white-label/whiteLabelling';
 import HeaderSkeleton from '@/_ui/FolderSkeleton/HeaderSkeleton';
+import QueryLibrarySkeleton from '@/AppBuilder/QueryLibrary/QueryLibrarySkeleton';
 import {
   ImportAppMenu,
   AppActionModal,
@@ -70,14 +74,16 @@ import { updateCurrentSession } from '@/_helpers/authorizeWorkspace';
 import { WorkspaceLockedBanner } from '@/_ui/WorkspaceLockedBanner';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { isGitSyncLicenseInvalid } from '@/_helpers/gitSyncLicense';
-import { whenBranchResolved } from '@/_helpers/active-branch';
+import { whenBranchResolved, getActiveBranchId, shouldRefetchOnBranchChange } from '@/_helpers/active-branch';
 import { subscribeLiveNotifications } from '@/_stores/notificationsStore';
 import { WorkspaceSwitchBranchModal } from '@/_ui/WorkspaceBranchDropdown/SwitchBranchModal';
 import { PullConflictModal } from '@/_ui/WorkspaceBranchDropdown/WorkspacePullConflictModal';
 import { TriangleAlert } from 'lucide-react';
 
+const QueryLibraryPage = React.lazy(() => import('@/AppBuilder/QueryLibrary/QueryLibraryPage'));
+
 const MAX_APPS_PER_PAGE = 9; // Keep in sync with server pagination limit
-class HomePageComponent extends React.Component {
+export class HomePageComponent extends React.Component {
   constructor(props) {
     super(props);
 
@@ -173,41 +179,49 @@ class HomePageComponent extends React.Component {
     });
   };
 
-  checkIfUserHasBuilderAccess = () => {
-    const role = authenticationService.currentSessionValue?.role.name;
-    const hasBuilderAccess = role === 'admin' || role === 'builder';
-    return hasBuilderAccess;
-  };
+  // initialize() is a no-op once the store is loaded and never rejects, so this is safe to race with Layout.
+  loadBranches = () =>
+    useWorkspaceBranchesStore
+      .getState()
+      .actions.initialize(authenticationService.currentSessionValue?.current_organization_id);
 
   /* For cloud ai onboarding */
   handleAiOnboarding = async () => {
     const aiCookies = authenticationService.currentSessionValue?.ai_cookies;
-    const latestPrompt = aiCookies?.tj_ai_prompt;
-    const templateId = aiCookies?.tj_template_id;
+    const action = getAiOnboardingAction({
+      aiCookies,
+      canCreateApp: this.canCreateApp(),
+      appType: this.props.appType,
+    });
 
-    /* First check the user permission */
-    if (latestPrompt || templateId) {
-      if (!this.checkIfUserHasBuilderAccess()) {
+    switch (action) {
+      case 'denied':
+        // Erase now, not on dismiss: closing the tab must not bring the modal back on the next visit
         this.setState({ showInsufficentPermissionModal: true });
-        return;
-      }
-    }
-
-    switch (true) {
-      case !!latestPrompt: {
+        this.eraseAIOnboardingRelatedCookies();
+        break;
+      case 'prompt': {
         this.setState({ showAIOnboardingLoadingScreen: true });
-        const { name, prompt, buildMode } = await websitePromptApp(latestPrompt);
+        await this.loadBranches();
+        const { name, prompt, buildMode } = await websitePromptApp(aiCookies.tj_ai_prompt);
         this.createApp(name, undefined, prompt, undefined, buildMode);
         break;
       }
-      case !!templateId: {
+      case 'template': {
+        const templateId = aiCookies.tj_template_id;
         this.setState({ showAIOnboardingLoadingScreen: true });
+        // Layout loads the branches store after this mounts. Load it here and wait, so the deploy carries branch_id.
+        await this.loadBranches();
         const { activeBranchId } = useWorkspaceBranchesStore.getState();
         libraryAppService
           .defaultAppName(templateId, activeBranchId)
           .then(({ name } = {}) => name || templateId.replace(/-/g, ' '))
           .catch(() => templateId.replace(/-/g, ' '))
-          .then((appName) => this.deployApp(new Event('deploy'), appName, { id: templateId }));
+          .then((appName) => this.deployApp(new Event('deploy'), appName, { id: templateId }))
+          .then((result) => {
+            // deployApp stays silent on a taken name because the name dialog shows it. There is no dialog here.
+            if (result === false) toast.error('Could not create the app from the template. The app name is taken.');
+          });
         break;
       }
       default:
@@ -216,6 +230,11 @@ class HomePageComponent extends React.Component {
   };
 
   componentDidMount() {
+    if (this.props.appType === 'query_library') {
+      if (authenticationService.currentSessionValue?.role?.name === 'end-user') this.setState({ shouldRedirect: true });
+      this.props.checkModuleAccess();
+      return;
+    }
     const gitSyncToast = sessionStorage.getItem('git_sync_toast');
     if (gitSyncToast) {
       sessionStorage.removeItem('git_sync_toast');
@@ -240,6 +259,7 @@ class HomePageComponent extends React.Component {
     // Gate the first apps/folders fetch on branch resolution so they carry the right branch_id
     // after a hard reload on a feature branch (no-op when the URL has no `branch` param).
     whenBranchResolved().then(() => {
+      this._initialFetchBranchId = getActiveBranchId();
       if (!urlFolderSlug) {
         this.fetchApps(1, this.state.currentFolder.id);
       }
@@ -259,7 +279,12 @@ class HomePageComponent extends React.Component {
 
     // Refetch on real branch switch only (skip the initial null→<id> hydration).
     this._branchStoreUnsubscribe = useWorkspaceBranchesStore.subscribe((state, prevState) => {
-      if (state.activeBranchId && prevState.activeBranchId && state.activeBranchId !== prevState.activeBranchId) {
+      // A mount fetch that went out before the remembered branch resolved carried no branch_id.
+      if (
+        this._initialFetchBranchId !== undefined &&
+        shouldRefetchOnBranchChange(prevState.activeBranchId, state.activeBranchId, this._initialFetchBranchId)
+      ) {
+        this._initialFetchBranchId = state.activeBranchId;
         this.fetchApps(1, this.state.currentFolder.id);
         this.fetchFolders();
       }
@@ -317,11 +342,11 @@ class HomePageComponent extends React.Component {
   };
 
   componentDidUpdate(prevProps, prevState) {
-    if (prevProps.appType != this.props.appType) {
+    if (prevProps.appType != this.props.appType && this.props.appType !== 'query_library') {
       this.fetchFolders();
       this.fetchApps(1);
     }
-    if (Object.keys(this.props.featureAccess).length && !this.state.featureAccess) {
+    if (prevProps.featureAccess !== this.props.featureAccess) {
       this.setState({ featureAccess: this.props.featureAccess, featuresLoaded: this.props.featuresLoaded });
     }
     if (this.state.shouldRedirect && !prevState.shouldRedirect) {
@@ -358,6 +383,7 @@ class HomePageComponent extends React.Component {
   }
 
   fetchApps = (page = 1, folder, searchKey) => {
+    if (this.props.appType === 'query_library') return;
     const appSearchKey = searchKey !== '' ? searchKey || this.state.appSearchKey : '';
     this.setState({
       apps: [],
@@ -372,10 +398,13 @@ class HomePageComponent extends React.Component {
         searchedAppCount: appSearchKey ? data.apps.length : this.state.currentFolder.count,
         isLoading: false,
       });
+      // The header's git status tag is branch-wide; re-read it after the list reloads.
+      useWorkspaceBranchesStore.getState().actions.refreshUncommittedStatus();
     });
   };
 
   fetchFolders = (searchKey) => {
+    if (this.props.appType === 'query_library') return;
     const appSearchKey = searchKey !== '' ? searchKey || this.state.appSearchKey : '';
     this.setState({
       foldersLoading: true,
@@ -433,6 +462,9 @@ class HomePageComponent extends React.Component {
           toast.error(
             'Branch does not exist in git. Delete this branch and create a new one to continue to make changes.'
           );
+          // Website onboarding opened the loading screen and holds the cookie: close one, drop the other
+          this.setState({ showAIOnboardingLoadingScreen: false });
+          this.eraseAIOnboardingRelatedCookies();
           return;
         }
       } catch (_err) {
@@ -757,7 +789,9 @@ class HomePageComponent extends React.Component {
       }
 
       this.setState({ isImportingApp: false });
-      if (error.statusCode === 409) return false;
+      // Only the server's app-name conflict becomes the modal's "name already exists"; other 409s (e.g. a bundled
+      // library version name) show their own message.
+      if (error.statusCode === 409 && error.error === 'This app name is already taken.') return false;
       toast.error(error?.error || error?.message || `${capitalize(this.getAppType())} import failed`);
     }
   };
@@ -772,6 +806,9 @@ class HomePageComponent extends React.Component {
           toast.error(
             'Branch does not exist in git. Delete this branch and create a new one to continue to make changes.'
           );
+          // Website onboarding opened the loading screen and holds the cookie: close one, drop the other
+          this.setState({ showAIOnboardingLoadingScreen: false });
+          this.eraseAIOnboardingRelatedCookies();
           return;
         }
       } catch (_err) {
@@ -1393,6 +1430,8 @@ class HomePageComponent extends React.Component {
           return app;
         });
         this.setState({ appOperations: {}, showChangeIconModal: false, apps: updatedApps });
+        // The icon travels through git: the header tag shows the change as uncommitted.
+        useWorkspaceBranchesStore.getState().actions.refreshUncommittedStatus();
       })
       .catch(({ error }) => {
         this.setState({ appOperations: { ...appOperations, isAdding: false } });
@@ -1700,7 +1739,6 @@ class HomePageComponent extends React.Component {
 
   onPermissionDeniedModalHide = () => {
     this.setState({ showInsufficentPermissionModal: false });
-    this.eraseAIOnboardingRelatedCookies();
   };
 
   generateVersionOptions = () => {
@@ -1914,6 +1952,23 @@ class HomePageComponent extends React.Component {
     const threshold = 3;
     const isLong = missingGroups.length > threshold;
     const displayedGroups = missingGroupsExpanded ? missingGroups : missingGroups.slice(0, threshold);
+    if (this.props.appType === 'query_library') {
+      const canSeeLibrary = authenticationService.currentSessionValue?.role?.name !== 'end-user';
+      return (
+        // The library draws its own title row, so its columns run to the top without the dashboard header.
+        <Layout switchDarkMode={this.props.switchDarkMode} darkMode={this.props.darkMode} hideHeader={canSeeLibrary}>
+          <div className="wrapper home-page">
+            <div className="home-page-content query-library-home tw-w-full tw-min-w-0">
+              {canSeeLibrary && (
+                <React.Suspense fallback={<QueryLibrarySkeleton />}>
+                  <QueryLibraryPage darkMode={this.props.darkMode} />
+                </React.Suspense>
+              )}
+            </div>
+          </div>
+        </Layout>
+      );
+    }
     return (
       <Layout switchDarkMode={this.props.switchDarkMode} darkMode={this.props.darkMode}>
         <div className="wrapper home-page">
@@ -2148,37 +2203,13 @@ class HomePageComponent extends React.Component {
             cancelButtonText="Cancel"
           />
 
-          <ModalBase
-            show={showDependentAppsModal}
-            handleClose={() => this.setState({ showDependentAppsModal: false })}
-            showHeader={false}
-            showFooter={false}
+          <DependencyWarningDialog
+            open={showDependentAppsModal}
+            title="Dependent apps found!"
+            message="Cannot delete this module as it is being used in one or more apps."
             darkMode={this.props.darkMode}
-            className="dependent-apps-modal"
-          >
-            <div className="tw-flex tw-flex-col tw-gap-6 tw-p-6">
-              <div className="tw-flex tw-flex-col tw-gap-2">
-                <SolidIcon name="warning" width="40" fill="var(--icon-danger)" />
-                <div className="tw-flex tw-flex-col tw-gap-[2px]">
-                  <div className="tw-font-medium tw-text-[16px] tw-leading-6 tw-text-default tw-opacity-80">
-                    Dependent apps found!
-                  </div>
-                  <div className="tw-font-normal tw-text-xs tw-leading-[18px] tw-text-default">
-                    Cannot delete this module as it is being used in one or more apps.
-                  </div>
-                </div>
-              </div>
-              <div className="tw-flex tw-justify-end">
-                <ButtonSolid
-                  variant="tertiary"
-                  onClick={() => this.setState({ showDependentAppsModal: false })}
-                  data-cy="dependent-apps-acknowledge-button"
-                >
-                  I understand
-                </ButtonSolid>
-              </div>
-            </div>
-          </ModalBase>
+            onClose={() => this.setState({ showDependentAppsModal: false })}
+          />
 
           <ConfirmDialog
             show={showRemoveAppFromFolderConfirmation}
@@ -2617,6 +2648,10 @@ class HomePageComponent extends React.Component {
                       navigate={this.props.navigate}
                       darkMode={this.props.darkMode}
                       hasModuleAccess={this.props.hasModuleAccess}
+                      hasQueryLibraryAccess={
+                        isQueryLibraryEnabled(this.props.featureAccess) &&
+                        authenticationService.currentSessionValue?.role?.name !== 'end-user'
+                      }
                     />
                   </>
                 ) : (
