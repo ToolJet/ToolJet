@@ -294,8 +294,8 @@ jobs:
           DOCKERFILE: ${{ github.event.inputs.dockerfile_path }}
         run: |
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          # Both EE Dockerfiles switch to matching branches after submodule update.
-          # Release 11's EE branches trail the commits recorded in ToolJet.
+          # Keep the exact EE commits from the selected ToolJet revision even
+          # if a release branch moves while the image is building.
           sed -i '/^    git submodule update --init --recursive && \\$/,/^$/c\    git submodule update --init --recursive --checkout' "$DOCKERFILE"
           grep -Fxq '    git submodule update --init --recursive --checkout' "$DOCKERFILE"
 
@@ -330,7 +330,7 @@ jobs:
             github_token=${{ secrets.CUSTOM_GITHUB_TOKEN }}
           build-args: |
             BRANCH_NAME=${{ steps.source.outputs.sha }}
-            TOOLJET_MCP_REF=fd9127de0f9e346466401b58e06df9eac66fbd15
+            TOOLJET_MCP_REF=399dec696673a59727617070027668eb2ae29312
       
       - name: Show the full Docker tag
         run: echo "✅ Docker image built and pushed:${{ steps.taggen.outputs.tag }}"
