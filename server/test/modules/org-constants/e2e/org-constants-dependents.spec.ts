@@ -535,8 +535,10 @@ describe('OrgConstantsDependentsController', () => {
       await seedApp(admin.user, { name: 'Own app' }, [{ ref: '{{constants.API_HOST}}' }]);
 
       const res = await dependents(admin.cookie, organizationId, id);
+      const everywhere = await dependents(admin.cookie, organizationId, id, { scope: 'all' });
 
       expect(res.body).toMatchObject({ summary: { total: 1 }, items: [{ name: 'Own app' }] });
+      expect(everywhere.body).toMatchObject({ summary: { total: 1 }, items: [{ name: 'Own app' }] });
     });
 
     it('should answer 404 for a constant of another workspace', async () => {
