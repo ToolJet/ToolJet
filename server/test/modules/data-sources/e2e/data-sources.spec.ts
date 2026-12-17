@@ -12,8 +12,55 @@ import {
   createDataSource,
   login,
   updateEntity,
+  getDefaultDataSource,
 } from 'test-helper';
+import { encode } from 'js-base64';
 import { DataSource } from 'src/entities/data_source.entity';
+import { File } from 'src/entities/file.entity';
+import { Plugin } from 'src/entities/plugin.entity';
+import { CredentialsService } from '@modules/encryption/services/credentials.service';
+import { User } from '@entities/user.entity';
+import { DataQuery } from '@entities/data_query.entity';
+import { WorkspaceBranch } from '@entities/workspace_branch.entity';
+import { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
+import { AppImportExportService } from '@modules/apps/services/app-import-export.service';
+import { NormalizePluginDataSourceOptions1797360691000 } from '@migrations/data/1797360691000-NormalizePluginDataSourceOptions';
+
+type StoredOption = { value?: unknown; encrypted?: boolean; credential_id?: string };
+
+async function storedOptions(dataSourceId: string, environmentId: string): Promise<Record<string, StoredOption>> {
+  const [row] = await getDefaultDataSource().query(
+    `SELECT dsvo.options FROM data_source_version_options dsvo
+       JOIN data_source_versions dsv ON dsv.id = dsvo.data_source_version_id
+      WHERE dsv.data_source_id = $1 AND dsvo.environment_id = $2`,
+    [dataSourceId, environmentId]
+  );
+  return row.options;
+}
+
+async function seedPlugin(manifest: object): Promise<Plugin> {
+  const manager = getDefaultDataSource().manager;
+  const file = (data: string) => manager.save(manager.create(File, { filename: 'file', data: Buffer.from(data) }));
+  const [index, operations, icon, manifestFile] = await Promise.all([
+    file(''),
+    file(encode('{}')),
+    file(''),
+    file(encode(JSON.stringify(manifest))),
+  ]);
+  return manager.save(
+    manager.create(Plugin, {
+      pluginId: 'manifest-test-plugin',
+      name: 'Manifest test plugin',
+      repo: '',
+      version: '1.0.0',
+      description: '',
+      indexFileId: index.id,
+      operationsFileId: operations.id,
+      iconFileId: icon.id,
+      manifestFileId: manifestFile.id,
+    })
+  );
+}
 
 /** @group platform */
 describe('DataSourcesController', () => {
@@ -179,6 +226,304 @@ describe('DataSourcesController', () => {
       // Cross-org access is rejected with a clean 404 (data source not found for
       // this org) — previously an uncaught EntityNotFoundError crashed with a 500.
       expect(response.statusCode).toBe(404);
+    });
+  });
+
+  describe('Encrypted flag of stored options', () => {
+    async function adminSession(email: string) {
+      const adminUserData = await createUser(nestApp, { email, groups: ['all_users', 'admin'] });
+      await ensureAppEnvironments(nestApp, adminUserData.organization.id);
+      const loggedUser = await login(nestApp, adminUserData.user.email);
+      const environments = await getAllEnvironments(nestApp, adminUserData.organization.id);
+      const defaultEnv = environments.find((e: any) => e.isDefault) || environments[0];
+      const send = (method: 'post' | 'put', url: string, body: object) =>
+        request(nestApp.getHttpServer())
+          [method](url)
+          .set('tj-workspace-id', adminUserData.user.defaultOrganizationId)
+          .set('Cookie', loggedUser.tokenCookie)
+          .send(body);
+      return { send, environmentId: defaultEnv.id, organizationId: adminUserData.organization.id };
+    }
+
+    const credentialValue = (option: StoredOption) =>
+      nestApp.get(CredentialsService).getValue(option.credential_id as string);
+
+    // A manifest that describes the option only by its form field type.
+    const passwordFieldManifest = {
+      source: { options: {} },
+      properties: {
+        region: { label: 'Region', key: 'region', type: 'text' },
+        auth: { type: 'dropdown', basic: { token: { label: 'Token', key: 'apiKey', type: 'password' } } },
+      },
+    };
+
+    async function seedBranch(organizationId: string, isDefault: boolean): Promise<WorkspaceBranch> {
+      const repository = getDefaultDataSource().getRepository(WorkspaceBranch);
+      const existing = await repository.findOne({ where: { organizationId, isDefault } });
+      return (
+        existing ??
+        repository.save(repository.create({ organizationId, name: isDefault ? 'main' : 'feature', isDefault }))
+      );
+    }
+
+    async function createPluginSource(
+      { send, environmentId }: Awaited<ReturnType<typeof adminSession>>,
+      options: object[],
+      branchId?: string
+    ) {
+      const plugin = await seedPlugin(passwordFieldManifest);
+      return send('post', `/api/data-sources${branchId ? `?branch_id=${branchId}` : ''}`, {
+        name: 'password_field_source',
+        kind: 'manifest-test-plugin',
+        plugin_id: plugin.id,
+        environment_id: environmentId,
+        options,
+      });
+    }
+
+    it('should apply the manifest field type to a nested form field on create', async () => {
+      const session = await adminSession('manifest-password@tooljet.io');
+      const response = await createPluginSource(session, [
+        { key: 'apiKey', value: 'plugin-api-key' },
+        { key: 'region', value: 'eu' },
+      ]);
+      expect(response.statusCode).toBe(201);
+
+      const options = await storedOptions(response.body.id, session.environmentId);
+      expect(options.apiKey).toEqual({ credential_id: expect.any(String), encrypted: true });
+      expect(options.region).toEqual({ value: 'eu', encrypted: false });
+      await expect(credentialValue(options.apiKey)).resolves.toBe('plugin-api-key');
+    });
+
+    it('should apply the manifest flag when creating on a branch', async () => {
+      const session = await adminSession('manifest-branch@tooljet.io');
+      const branch = await seedBranch(session.organizationId, false);
+      const response = await createPluginSource(
+        session,
+        [{ key: 'apiKey', value: 'plugin-api-key', encrypted: false }],
+        branch.id
+      );
+      expect(response.statusCode).toBe(201);
+
+      const [version] = await getDefaultDataSource().query(
+        `SELECT branch_id FROM data_source_versions WHERE data_source_id = $1`,
+        [response.body.id]
+      );
+      expect(version.branch_id).toBe(branch.id);
+      const options = await storedOptions(response.body.id, session.environmentId);
+      expect(options.apiKey).toEqual({ credential_id: expect.any(String), encrypted: true });
+    });
+
+    it('should store a non-string value of an encrypted option as JSON', async () => {
+      const session = await adminSession('manifest-json@tooljet.io');
+      const response = await createPluginSource(session, [{ key: 'apiKey', value: [['x-key', 'abc']] }]);
+      expect(response.statusCode).toBe(201);
+
+      const options = await storedOptions(response.body.id, session.environmentId);
+      await expect(credentialValue(options.apiKey)).resolves.toBe('[["x-key","abc"]]');
+    });
+
+    it('should validate constants on the default branch with the manifest flag', async () => {
+      const session = await adminSession('manifest-constant@tooljet.io');
+      const branch = await seedBranch(session.organizationId, true);
+      const gitDetails = jest
+        .spyOn(nestApp.get(GitSyncConfigsUtilService, { strict: false }), 'getDetails')
+        .mockResolvedValue({ isMultiBranchingEnabled: true } as Awaited<
+          ReturnType<GitSyncConfigsUtilService['getDetails']>
+        >);
+      const option = { key: 'apiKey', value: '{{constants.apiKey}}', encrypted: false };
+
+      const created = await createPluginSource(session, [option], branch.id);
+
+      const plain = await session.send('post', `/api/data-sources?branch_id=${branch.id}`, {
+        name: 'constant_update_source',
+        kind: 'manifest-test-plugin',
+        plugin_id: (await getDefaultDataSource().getRepository(Plugin).findOneByOrFail({})).id,
+        environment_id: session.environmentId,
+        options: [{ key: 'region', value: 'eu' }],
+      });
+      expect(plain.statusCode).toBe(201);
+      const updated = await session.send(
+        'put',
+        `/api/data-sources/${plain.body.id}?environment_id=${session.environmentId}&branch_id=${branch.id}`,
+        { options: [option] }
+      );
+      gitDetails.mockRestore();
+      expect(created.statusCode).toBe(400);
+      expect(updated.statusCode).toBe(400);
+    });
+
+    it('should apply the manifest flag on import and keep constants', async () => {
+      const session = await adminSession('manifest-import@tooljet.io');
+      const { body } = await createPluginSource(session, []);
+      const manager = getDefaultDataSource().manager;
+      const source = await manager.findOneByOrFail(DataSource, { id: body.id });
+      const importOption = async (value: string) => {
+        await manager.query(
+          `DELETE FROM data_source_version_options WHERE data_source_version_id IN
+             (SELECT id FROM data_source_versions WHERE data_source_id = $1)`,
+          [source.id]
+        );
+        await nestApp
+          .get(AppImportExportService, { strict: false })
+          .createDatasourceOption(manager, { apiKey: { value, encrypted: false } }, session.environmentId, source);
+        return (await storedOptions(source.id, session.environmentId)).apiKey;
+      };
+
+      const imported = await importOption('plugin-api-key');
+      expect(imported).toEqual({ credential_id: expect.any(String), encrypted: true });
+      await expect(credentialValue(imported)).resolves.toBe('');
+
+      const constant = await importOption('{{constants.apiKey}}');
+      expect(constant.encrypted).toBe(true);
+      await expect(credentialValue(constant)).resolves.toBe('{{constants.apiKey}}');
+    });
+
+    it('should apply the manifest flag when a whole app is imported', async () => {
+      const session = await adminSession('manifest-app-import@tooljet.io');
+      const importer = await createUser(nestApp, {
+        email: 'manifest-app-importer@tooljet.io',
+        groups: ['all_users', 'admin'],
+      });
+      await ensureAppEnvironments(nestApp, importer.organization.id);
+      const { body } = await createPluginSource(session, [{ key: 'region', value: 'eu' }]);
+      const manager = getDefaultDataSource().manager;
+      const source = await manager.findOneByOrFail(DataSource, { id: body.id });
+      const owner = await manager.findOneByOrFail(User, { email: 'manifest-app-import@tooljet.io' });
+      const exporter = Object.assign(owner, { organizationId: session.organizationId });
+      const app = await createApplication(nestApp, { name: 'manifest app', user: exporter });
+      const version = await createApplicationVersion(nestApp, app);
+      await manager.save(
+        manager.create(DataQuery, {
+          name: 'q',
+          options: {},
+          dataSourceId: source.id,
+          appVersionId: version.id,
+        })
+      );
+      const service = nestApp.get(AppImportExportService, { strict: false });
+      const { appV2 } = await service.export(exporter, app.id);
+      expect(appV2.dataSourceOptions.length).toBeGreaterThan(0);
+      for (const row of appV2.dataSourceOptions) {
+        row.options = { apiKey: { value: 'plugin-api-key', encrypted: false } };
+      }
+
+      const importingUser = Object.assign(await manager.findOneByOrFail(User, { id: importer.user.id }), {
+        organizationId: importer.organization.id,
+      });
+      await service.import(importingUser, appV2, 'imported manifest app');
+
+      const imported = await manager.findOneByOrFail(DataSource, {
+        organizationId: importer.organization.id,
+        kind: 'manifest-test-plugin',
+      });
+      const rows: { options: Record<string, StoredOption> }[] = await manager.query(
+        `SELECT dsvo.options FROM data_source_version_options dsvo
+           JOIN data_source_versions dsv ON dsv.id = dsvo.data_source_version_id
+          WHERE dsv.data_source_id = $1 AND dsvo.options::text <> '{}'`,
+        [imported.id]
+      );
+      expect(rows.length).toBeGreaterThan(0);
+      for (const { options } of rows) {
+        expect(options.apiKey).toEqual({ credential_id: expect.any(String), encrypted: true });
+      }
+    });
+
+    it('should normalize existing options once in the migration and leave the rest unchanged', async () => {
+      const session = await adminSession('manifest-migration@tooljet.io');
+      const { body } = await createPluginSource(session, []);
+      const before = {
+        apiKey: { value: 'plugin-api-key', encrypted: false },
+        region: { value: 'eu', encrypted: false },
+      };
+      await getDefaultDataSource().query(
+        `UPDATE data_source_version_options SET options = $1 WHERE data_source_version_id IN
+           (SELECT id FROM data_source_versions WHERE data_source_id = $2)`,
+        [JSON.stringify(before), body.id]
+      );
+
+      const runner = getDefaultDataSource().createQueryRunner();
+      const migration = new NormalizePluginDataSourceOptions1797360691000();
+      await migration.up(runner);
+      const options = await storedOptions(body.id, session.environmentId);
+      expect(options.apiKey).toEqual({ credential_id: expect.any(String), encrypted: true });
+      expect(options.region).toEqual(before.region);
+      await expect(credentialValue(options.apiKey)).resolves.toBe('plugin-api-key');
+
+      await migration.up(runner);
+      expect(await storedOptions(body.id, session.environmentId)).toEqual(options);
+    });
+
+    it('should store an option the plugin manifest marks as encrypted with the manifest flag on create', async () => {
+      const { send, environmentId } = await adminSession('manifest-create@tooljet.io');
+      const plugin = await seedPlugin({ 'tj:encrypted': ['apiKey'] });
+
+      const response = await send('post', '/api/data-sources', {
+        name: 'manifest_plugin_source',
+        kind: 'manifest-test-plugin',
+        plugin_id: plugin.id,
+        environment_id: environmentId,
+        options: [
+          { key: 'apiKey', value: 'plugin-api-key', encrypted: false },
+          { key: 'region', value: 'eu', encrypted: false },
+        ],
+      });
+      expect(response.statusCode).toBe(201);
+
+      const options = await storedOptions(response.body.id, environmentId);
+      expect(options.apiKey).toEqual({ credential_id: expect.any(String), encrypted: true });
+      expect(options.region).toEqual({ value: 'eu', encrypted: false });
+      await expect(nestApp.get(CredentialsService).getValue(options.apiKey.credential_id)).resolves.toBe(
+        'plugin-api-key'
+      );
+    });
+
+    it('should store an option the plugin manifest marks as encrypted with the manifest flag on update', async () => {
+      const { send, environmentId } = await adminSession('manifest-update@tooljet.io');
+      const plugin = await seedPlugin({ 'tj:encrypted': ['apiKey'] });
+
+      const created = await send('post', '/api/data-sources', {
+        name: 'manifest_plugin_update_source',
+        kind: 'manifest-test-plugin',
+        plugin_id: plugin.id,
+        environment_id: environmentId,
+        options: [{ key: 'region', value: 'eu', encrypted: false }],
+      });
+      expect(created.statusCode).toBe(201);
+
+      const updated = await send('put', `/api/data-sources/${created.body.id}?environment_id=${environmentId}`, {
+        options: [{ key: 'apiKey', value: 'plugin-api-key', encrypted: false }],
+      });
+      expect(updated.statusCode).toBe(200);
+
+      const options = await storedOptions(created.body.id, environmentId);
+      expect(options.apiKey).toEqual({ credential_id: expect.any(String), encrypted: true });
+      await expect(nestApp.get(CredentialsService).getValue(options.apiKey.credential_id)).resolves.toBe(
+        'plugin-api-key'
+      );
+    });
+
+    it('should keep the stored encrypted flag when an update omits it', async () => {
+      const { send, environmentId } = await adminSession('stored-flag@tooljet.io');
+
+      const created = await send('post', '/api/data-sources', {
+        name: 'postgres_flag_source',
+        kind: 'postgresql',
+        environment_id: environmentId,
+        options: [{ key: 'password', value: 'first-password', encrypted: true }],
+      });
+      expect(created.statusCode).toBe(201);
+
+      const updated = await send('put', `/api/data-sources/${created.body.id}?environment_id=${environmentId}`, {
+        options: [{ key: 'password', value: 'second-password', encrypted: false }],
+      });
+      expect(updated.statusCode).toBe(200);
+
+      const options = await storedOptions(created.body.id, environmentId);
+      expect(options.password).toEqual({ credential_id: expect.any(String), encrypted: true });
+      await expect(nestApp.get(CredentialsService).getValue(options.password.credential_id)).resolves.toBe(
+        'second-password'
+      );
     });
   });
 
