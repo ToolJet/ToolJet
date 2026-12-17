@@ -3,7 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { UserRepository } from '@modules/users/repositories/repository';
 import { ProfilePreferencesDto, ProfileUpdateDto } from '@modules/profile/dto';
 import { dbTransactionWrap } from '@helpers/database.helper';
-import { EntityManager, Not } from 'typeorm';
+import { EntityManager } from 'typeorm';
 import { UserSessions } from '@entities/user_sessions.entity';
 import { ProfileUtilService } from '@modules/profile/util.service';
 import { User } from '@entities/user.entity';
@@ -12,6 +12,7 @@ import { File } from '@entities/file.entity';
 import { RequestContext } from '@modules/request-context/service';
 import { AUDIT_LOGS_REQUEST_CONTEXT_KEY } from '@modules/app/constants';
 import { validatePasswordServer } from 'src/helpers/utils.helper';
+import { normalizeAvatar } from './avatar-normalizer';
 
 @Injectable()
 export class ProfileService implements IProfileService {
@@ -34,6 +35,7 @@ export class ProfileService implements IProfileService {
   }
 
   async addAvatar(userId: string, imageBuffer: Buffer, filename: string): Promise<File> {
+    const image = await normalizeAvatar(imageBuffer, filename);
     return dbTransactionWrap(async (manager: EntityManager) => {
       const user = await this.userRepository.getUser({ id: userId }, undefined, undefined, {
         id: true,
@@ -41,7 +43,7 @@ export class ProfileService implements IProfileService {
         email: true,
         avatarId: true,
       });
-      const avatar = await this.serviceUtils.addAvatar(userId, imageBuffer, filename, manager);
+      const avatar = await this.serviceUtils.addAvatar(userId, image.data, image.filename, manager);
       const auditLogData = {
         userId: user.id,
         organizationId: user.defaultOrganizationId,
@@ -61,7 +63,7 @@ export class ProfileService implements IProfileService {
     });
   }
 
-  async updateUserPassword(userId: string, password: string, currentSessionId?: string): Promise<void> {
+  async updateUserPassword(userId: string, password: string): Promise<void> {
     validatePasswordServer(password);
     return dbTransactionWrap(async (manager: EntityManager) => {
       const user = await manager.findOneOrFail(User, {
@@ -81,11 +83,8 @@ export class ProfileService implements IProfileService {
         manager
       );
       await invalidateUserCredentials(manager, userId);
-      // Sign the user out everywhere else, keeping the session that made this change
-      await manager.delete(UserSessions, {
-        userId,
-        ...(currentSessionId ? { id: Not(currentSessionId) } : {}),
-      });
+      // A new password ends every session, including the one that made this change
+      await manager.delete(UserSessions, { userId });
       const auditLogEntry = {
         userId: user.id,
         organizationId: user.defaultOrganizationId,
