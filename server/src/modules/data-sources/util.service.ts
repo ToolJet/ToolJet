@@ -75,9 +75,18 @@ function passwordFieldKeys(node: unknown, name?: string): string[] {
   return own ? [own, ...nested] : nested;
 }
 
-export function pluginEncryptedKeysFrom(manifestData?: Uint8Array | Buffer | string | null): ReadonlySet<string> {
-  const manifest = manifestData ? parsePluginManifest(manifestData) : null;
-  const keys = new Set([...(manifest?.['tj:encrypted'] ?? []), ...passwordFieldKeys(manifest?.properties)]);
+export async function pluginEncryptedKeys(
+  pluginId: string | null | undefined,
+  manager: EntityManager
+): Promise<ReadonlySet<string>> {
+  if (!pluginId) return new Set();
+  const plugin = await manager.findOne(Plugin, { where: { id: pluginId }, relations: ['manifestFile'] });
+  const data = plugin?.manifestFile?.data;
+  const manifest = data ? parsePluginManifest(data) : null;
+  const keys = new Set([
+    ...(Array.isArray(manifest?.['tj:encrypted']) ? manifest?.['tj:encrypted'] : []),
+    ...passwordFieldKeys(manifest?.properties),
+  ]);
   for (const options of [manifest?.options, manifest?.source?.options]) {
     for (const [key, meta] of Object.entries(options ?? {})) {
       if (meta?.encrypted) keys.add(key);
@@ -86,7 +95,7 @@ export function pluginEncryptedKeysFrom(manifestData?: Uint8Array | Buffer | str
   return keys;
 }
 
-const isConstantReference = (value: unknown): value is string =>
+export const isConstantReference = (value: unknown): value is string =>
   typeof value === 'string' && (value.includes('{{constants') || value.includes('{{secrets'));
 
 // Encrypted flag = request flag OR plugin manifest OR stored option's flag.
@@ -98,14 +107,12 @@ export function withEncryptedFlags(
 ): Array<object> {
   return options.map((option) => {
     const key = option['key'];
-    if (option['encrypted'] || !(manifestKeys.has(key) || storedOptions?.[key]?.encrypted)) return option;
-    const value = option['value'];
-    return {
-      ...option,
-      encrypted: true,
-      value: value == null || typeof value === 'string' ? value : JSON.stringify(value),
-      ...(isConstantReference(value) && { workspace_constant: value }),
-    };
+    const flaggedByRequest = !!option['encrypted'];
+    if (!flaggedByRequest && !manifestKeys.has(key) && !storedOptions?.[key]?.encrypted) return option;
+    const raw = option['value'];
+    const value = raw == null || typeof raw === 'string' ? raw : JSON.stringify(raw);
+    if (flaggedByRequest) return { ...option, value };
+    return { ...option, encrypted: true, value, ...(isConstantReference(value) && { workspace_constant: value }) };
   });
 }
 
@@ -650,7 +657,7 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
     }
 
     // Validate: workspace constants cannot be added directly on the default (master) branch
-    if (branchId && options?.some((option) => isConstantReference(option['value']) || option['workspace_constant'])) {
+    if (branchId && options?.length && (await this.isDefaultBranch(branchId))) {
       const environment = await this.appEnvironmentUtilService.get(organizationId, environmentId, false);
       const stored = await this.appEnvironmentUtilService.getOptions(
         dataSourceId,
@@ -660,7 +667,7 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
       );
       await this.validateNoConstantsOnDefaultBranch(
         branchId,
-        withEncryptedFlags(options, await this.pluginEncryptedKeys(dataSource.pluginId), stored?.options)
+        await this.applyPluginEncryptedFlags(options, dataSource.pluginId, undefined, stored?.options)
       );
     }
 
@@ -989,23 +996,26 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
     return { valid: !!valid, errors: validate.errors || [] };
   }
 
-  private async pluginEncryptedKeys(pluginId: string | null | undefined, manager?: EntityManager) {
-    if (!pluginId) return new Set<string>();
-    const plugin = await dbTransactionWrap(
-      (entityManager: EntityManager) =>
-        entityManager.findOne(Plugin, { where: { id: pluginId }, relations: ['manifestFile'] }),
-      manager
+  private async isDefaultBranch(branchId: string): Promise<boolean> {
+    const branch = await dbTransactionWrap((manager: EntityManager) =>
+      manager.findOne(WorkspaceBranch, { where: { id: branchId }, select: ['id', 'isDefault'] })
     );
-    return pluginEncryptedKeysFrom(plugin?.manifestFile?.data);
+    return !!branch?.isDefault;
   }
 
-  // For callers of parseOptionsForCreate that take options from a request or an import file.
+  // Call before parseOptionsForCreate.
   async applyPluginEncryptedFlags(
     options: Array<object>,
     pluginId: string | null | undefined,
-    manager?: EntityManager
+    manager?: EntityManager,
+    storedOptions?: StoredOptions
   ): Promise<Array<object>> {
-    return options && withEncryptedFlags(options, await this.pluginEncryptedKeys(pluginId, manager));
+    if (!options) return options;
+    const keys = await dbTransactionWrap(
+      (entityManager: EntityManager) => pluginEncryptedKeys(pluginId, entityManager),
+      manager
+    );
+    return withEncryptedFlags(options, keys, storedOptions);
   }
 
   async parseOptionsForUpdate(
@@ -1030,9 +1040,10 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
     );
 
     const resolvedOptions = [];
-    const flaggedOptions = withEncryptedFlags(
+    const flaggedOptions = await this.applyPluginEncryptedFlags(
       options,
-      await this.pluginEncryptedKeys(dataSource?.pluginId, manager),
+      dataSource?.pluginId,
+      manager,
       dataSource?.options
     );
     for (const option of flaggedOptions) {

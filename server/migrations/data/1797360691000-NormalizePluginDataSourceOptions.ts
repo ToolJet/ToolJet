@@ -39,7 +39,10 @@ function passwordFieldKeys(node: unknown, name?: string): string[] {
 
 // `tj:encrypted` (tj:version manifests), `options.<key>.encrypted`, or a form field of type `password`.
 function encryptedKeys(manifest: PluginManifest): string[] {
-  const keys = new Set([...(manifest['tj:encrypted'] ?? []), ...passwordFieldKeys(manifest.properties)]);
+  const keys = new Set([
+    ...(Array.isArray(manifest['tj:encrypted']) ? manifest['tj:encrypted'] : []),
+    ...passwordFieldKeys(manifest.properties),
+  ]);
   for (const options of [manifest.options, manifest.source?.options]) {
     for (const [key, meta] of Object.entries(options ?? {})) {
       if (meta?.encrypted) keys.add(key);

@@ -19,6 +19,8 @@ import { DataSource } from 'src/entities/data_source.entity';
 import { File } from 'src/entities/file.entity';
 import { Plugin } from 'src/entities/plugin.entity';
 import { CredentialsService } from '@modules/encryption/services/credentials.service';
+import { User } from '@entities/user.entity';
+import { DataQuery } from '@entities/data_query.entity';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
 import { AppImportExportService } from '@modules/apps/services/app-import-export.service';
@@ -375,6 +377,56 @@ describe('DataSourcesController', () => {
       const constant = await importOption('{{constants.apiKey}}');
       expect(constant.encrypted).toBe(true);
       await expect(credentialValue(constant)).resolves.toBe('{{constants.apiKey}}');
+    });
+
+    it('should apply the manifest flag when a whole app is imported', async () => {
+      const session = await adminSession('manifest-app-import@tooljet.io');
+      const importer = await createUser(nestApp, {
+        email: 'manifest-app-importer@tooljet.io',
+        groups: ['all_users', 'admin'],
+      });
+      await ensureAppEnvironments(nestApp, importer.organization.id);
+      const { body } = await createPluginSource(session, [{ key: 'region', value: 'eu' }]);
+      const manager = getDefaultDataSource().manager;
+      const source = await manager.findOneByOrFail(DataSource, { id: body.id });
+      const owner = await manager.findOneByOrFail(User, { email: 'manifest-app-import@tooljet.io' });
+      const exporter = Object.assign(owner, { organizationId: session.organizationId });
+      const app = await createApplication(nestApp, { name: 'manifest app', user: exporter });
+      const version = await createApplicationVersion(nestApp, app);
+      await manager.save(
+        manager.create(DataQuery, {
+          name: 'q',
+          options: {},
+          dataSourceId: source.id,
+          appVersionId: version.id,
+        })
+      );
+      const service = nestApp.get(AppImportExportService, { strict: false });
+      const { appV2 } = await service.export(exporter, app.id);
+      expect(appV2.dataSourceOptions.length).toBeGreaterThan(0);
+      for (const row of appV2.dataSourceOptions) {
+        row.options = { apiKey: { value: 'plugin-api-key', encrypted: false } };
+      }
+
+      const importingUser = Object.assign(await manager.findOneByOrFail(User, { id: importer.user.id }), {
+        organizationId: importer.organization.id,
+      });
+      await service.import(importingUser, appV2, 'imported manifest app');
+
+      const imported = await manager.findOneByOrFail(DataSource, {
+        organizationId: importer.organization.id,
+        kind: 'manifest-test-plugin',
+      });
+      const rows: { options: Record<string, StoredOption> }[] = await manager.query(
+        `SELECT dsvo.options FROM data_source_version_options dsvo
+           JOIN data_source_versions dsv ON dsv.id = dsvo.data_source_version_id
+          WHERE dsv.data_source_id = $1 AND dsvo.options::text <> '{}'`,
+        [imported.id]
+      );
+      expect(rows.length).toBeGreaterThan(0);
+      for (const { options } of rows) {
+        expect(options.apiKey).toEqual({ credential_id: expect.any(String), encrypted: true });
+      }
     });
 
     it('should normalize existing options once in the migration and leave the rest unchanged', async () => {
