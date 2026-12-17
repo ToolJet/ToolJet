@@ -8,6 +8,8 @@ import { AppsRepository } from '@modules/apps/repository';
 import { SubModule } from '@modules/app/sub-module';
 import { ConstantPinsController } from './pins.controller';
 import { ConstantPinsService } from './pins.service';
+import { ConstantDependentsController } from './dependents.controller';
+import { ConstantDependentsService } from './dependents.service';
 
 @Module({})
 export class OrganizationConstantModule extends SubModule {
@@ -34,7 +36,12 @@ export class OrganizationConstantModule extends SubModule {
       module: OrganizationConstantModule,
       imports: [await AppEnvironmentsModule.register(configs), await EncryptionModule.register(configs)],
       controllers: isMainImport
-        ? [OrganizationConstantController, OrganizationConstantControllerV2, ConstantPinsController]
+        ? [
+            OrganizationConstantController,
+            OrganizationConstantControllerV2,
+            ConstantPinsController,
+            ConstantDependentsController,
+          ]
         : [],
       providers: [
         EnvironmentConstantsService,
@@ -44,6 +51,7 @@ export class OrganizationConstantModule extends SubModule {
         AppsRepository,
         OrganizationConstantsService,
         ConstantPinsService,
+        ConstantDependentsService,
         FeatureAbilityFactory,
       ],
       exports: [EnvironmentConstantsService, OrganizationConstantsUtilService],

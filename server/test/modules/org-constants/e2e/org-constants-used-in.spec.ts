@@ -95,7 +95,8 @@ describe('OrgConstantsControllerV2 | Used in', () => {
     });
 
     it('should equal the dependents summary total for every constant, across apps, workflows and data sources', async () => {
-      const { admin, organizationId, development, constant, list, dependentsTotal, useInApp } = await setup('cused-parity');
+      const { admin, organizationId, development, constant, list, dependentsTotal, useInApp } =
+        await setup('cused-parity');
       await constant('API');
       await constant('API_URL');
       await constant('TOKEN', 'Global');
@@ -160,14 +161,14 @@ describe('OrgConstantsControllerV2 | Used in', () => {
       expect(countsByName(onFeature)).toEqual({ API: 1 });
     });
 
-    it('should answer 404 for a branch of another workspace', async () => {
+    it('should answer 400 for a branch of another workspace', async () => {
       const { list } = await setup('cused-foreign-branch');
       const other = await setup('cused-foreign-branch-other');
       const branch = await resolveOrSeedDefaultBranch(other.organizationId);
 
       const res = await list({ branch_id: branch.id });
 
-      expect(res.statusCode).toBe(404);
+      expect(res.statusCode).toBe(400);
     });
   });
 

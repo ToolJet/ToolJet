@@ -17,6 +17,9 @@ describe('constant references', () => {
       ['{{secrets.API}}', ['secrets.API']],
       ['{{ constants.API }}', ['constants.API']],
       ['{{\tconstants.API\n}}', ['constants.API']],
+      // stored JSON keeps whitespace as an escape
+      ['{{\\tconstants.API\\n}}', ['constants.API']],
+      ['{{\\nconstants.API\\r\\n }}', ['constants.API']],
       ['https://{{constants.HOST}}:{{constants.PORT}}/v1', ['constants.HOST', 'constants.PORT']],
       ["{{ 'a' + constants.API }}", ['constants.API']],
       ['{{constants.A}}{{secrets.B}}', ['constants.A', 'secrets.B']],

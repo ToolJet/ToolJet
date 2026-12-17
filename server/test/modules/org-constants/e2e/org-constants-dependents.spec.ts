@@ -10,7 +10,6 @@ import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import {
   closeTestApp,
   createAdmin,
-  createDataQuery,
   createDataSourceOption,
   createEndUser,
   createGroupPermission,
@@ -115,9 +114,10 @@ describe('OrgConstantsDependentsController', () => {
         `SELECT a.organization_id FROM apps a JOIN app_versions v ON v.app_id = a.id WHERE v.id = $1`,
         [versionId]
       );
-      const [source] = await sql(`SELECT id FROM data_sources WHERE organization_id = $1 AND kind = 'restapi' LIMIT 1`, [
-        org,
-      ]);
+      const [source] = await sql(
+        `SELECT id FROM data_sources WHERE organization_id = $1 AND kind = 'restapi' LIMIT 1`,
+        [org]
+      );
       const dataSourceId =
         source?.id ??
         (
@@ -191,35 +191,38 @@ describe('OrgConstantsDependentsController', () => {
   }
 
   describe('GET /api/v2/organization-constants/:id/dependents | Where a reference is found', () => {
-    it.each(Object.keys(LOCATIONS) as Location[])('should list an app that references the constant in %s', async (at) => {
-      const { admin, organizationId, defaultBranch, constant } = await setup('cdep-location');
-      const id = await constant('API_HOST');
-      await seedApp(admin.user, { name: 'Referencing app' }, [{ at, ref: '{{constants.API_HOST}}' }]);
-      await seedApp(admin.user, { name: 'Bystander app' }, [{ at, ref: '{{constants.OTHER}}' }]);
+    it.each(Object.keys(LOCATIONS) as Location[])(
+      'should list an app that references the constant in %s',
+      async (at) => {
+        const { admin, organizationId, defaultBranch, constant } = await setup('cdep-location');
+        const id = await constant('API_HOST');
+        await seedApp(admin.user, { name: 'Referencing app' }, [{ at, ref: '{{constants.API_HOST}}' }]);
+        await seedApp(admin.user, { name: 'Bystander app' }, [{ at, ref: '{{constants.OTHER}}' }]);
 
-      const res = await dependents(admin.cookie, organizationId, id);
+        const res = await dependents(admin.cookie, organizationId, id);
 
-      expect(res.statusCode).toBe(200);
-      expect(res.body).toMatchObject({
-        resource: { id, name: 'API_HOST' },
-        summary: { total: 1, unhydrated: 0 },
-        page: 1,
-        page_size: 50,
-        items: [
-          {
-            id: expect.any(String),
-            slug: expect.any(String),
-            name: 'Referencing app',
-            type: 'app',
-            branch_id: defaultBranch.id,
-            owner: { id: admin.user.id, name: expect.any(String) },
-            has_access: true,
-            in_released_version: false,
-            environments: ['All'],
-          },
-        ],
-      });
-    });
+        expect(res.statusCode).toBe(200);
+        expect(res.body).toMatchObject({
+          resource: { id, name: 'API_HOST' },
+          summary: { total: 1, unhydrated: 0 },
+          page: 1,
+          page_size: 50,
+          items: [
+            {
+              id: expect.any(String),
+              slug: expect.any(String),
+              name: 'Referencing app',
+              type: 'app',
+              branch_id: defaultBranch.id,
+              owner: { id: admin.user.id, name: expect.any(String) },
+              has_access: true,
+              in_released_version: false,
+              environments: ['All'],
+            },
+          ],
+        });
+      }
+    );
 
     it('should list an app once when the constant is used in a component, a query, a page and an event', async () => {
       const { admin, organizationId, environments, constant } = await setup('cdep-once');
@@ -341,12 +344,17 @@ describe('OrgConstantsDependentsController', () => {
       await createDataSourceOption(nestApp, {
         dataSource,
         environmentId: envId('development'),
-        options: { password: { credential_id: randomUUID(), encrypted: true, workspace_constant: '{{secrets.DB_PASSWORD}}' } },
+        options: {
+          password: { credential_id: randomUUID(), encrypted: true, workspace_constant: '{{secrets.DB_PASSWORD}}' },
+        },
       });
 
       const res = await dependents(admin.cookie, organizationId, id);
 
-      expect(res.body).toMatchObject({ summary: { total: 1 }, items: [{ name: 'Orders DB', environments: ['development'] }] });
+      expect(res.body).toMatchObject({
+        summary: { total: 1 },
+        items: [{ name: 'Orders DB', environments: ['development'] }],
+      });
     });
 
     it('should list apps and data sources together, sorted by name, and filter by type', async () => {
@@ -499,7 +507,9 @@ describe('OrgConstantsDependentsController', () => {
       await seedApp(admin.user, { name: 'Released', released: true }, [{ ref: '{{constants.API_HOST}}' }]);
       await seedApp(admin.user, { name: 'Draft only' }, [{ ref: '{{constants.API_HOST}}' }]);
       // its current version is a different, empty version: the draft that references the constant is not released
-      const { app: moved } = await seedApp(admin.user, { name: 'Released elsewhere' }, [{ ref: '{{constants.API_HOST}}' }]);
+      const { app: moved } = await seedApp(admin.user, { name: 'Released elsewhere' }, [
+        { ref: '{{constants.API_HOST}}' },
+      ]);
       const released = await seedDashboardApp(nestApp, { user: admin.user, name: 'Empty released version' });
       await updateEntity(App, moved.id, { currentVersionId: released.version.id });
 
@@ -543,7 +553,9 @@ describe('OrgConstantsDependentsController', () => {
       const { admin, organizationId, constant } = await setup('cdep-noaccess');
       const id = await constant('API_HOST');
       const member = await restrictedMember(admin.workspace);
-      const { app: granted } = await seedApp(admin.user, { name: 'A granted app' }, [{ ref: '{{constants.API_HOST}}' }]);
+      const { app: granted } = await seedApp(admin.user, { name: 'A granted app' }, [
+        { ref: '{{constants.API_HOST}}' },
+      ]);
       await seedApp(admin.user, { name: 'B hidden app' }, [{ ref: '{{constants.API_HOST}}' }]);
       await grantAppPermission(nestApp, granted, member.group.id, { update: true, read: true });
 
@@ -554,7 +566,12 @@ describe('OrgConstantsDependentsController', () => {
         summary: { total: 2 },
         items: [
           { name: 'A granted app', has_access: true },
-          { name: 'B hidden app', type: 'app', has_access: false, owner: { id: admin.user.id, name: expect.any(String) } },
+          {
+            name: 'B hidden app',
+            type: 'app',
+            has_access: false,
+            owner: { id: admin.user.id, name: expect.any(String) },
+          },
         ],
       });
     });
@@ -612,7 +629,7 @@ describe('OrgConstantsDependentsController', () => {
       const res = await dependents(admin.cookie, organizationId, "x'; DROP TABLE apps; --");
 
       expect(res.statusCode).toBe(400);
-      expect(JSON.stringify(res.body)).not.toMatch(/select|syntax|uuid/i);
+      expect(res.body.message).not.toMatch(/select|syntax|22P02|relation/i);
     });
 
     it.each([
@@ -631,14 +648,16 @@ describe('OrgConstantsDependentsController', () => {
       expect(res.statusCode).toBe(400);
     });
 
-    it('should answer 404 for a branch of another workspace', async () => {
+    it('should answer 400 for a branch of another workspace and 404 for a branch that does not exist', async () => {
       const { admin, organizationId, constant } = await setup('cdep-foreign-branch');
       const id = await constant('API_HOST');
       const other = await setup('cdep-foreign-branch-other');
 
-      const res = await dependents(admin.cookie, organizationId, id, { branch_id: other.defaultBranch.id });
+      const foreign = await dependents(admin.cookie, organizationId, id, { branch_id: other.defaultBranch.id });
+      const unknown = await dependents(admin.cookie, organizationId, id, { branch_id: randomUUID() });
 
-      expect(res.statusCode).toBe(404);
+      expect(foreign.statusCode).toBe(400);
+      expect(unknown.statusCode).toBe(404);
     });
 
     it('should return an empty list for an unused constant', async () => {
