@@ -389,11 +389,28 @@ describe('OrgConstantsDependentsController', () => {
       await constant('API_URL');
       await seedApp(admin.user, { name: 'Uses API_URL' }, [{ ref: '{{constants.API_URL}}' }]);
       await seedApp(admin.user, { name: 'Uses API' }, [{ ref: '{{ constants.API }}' }]);
-      await seedApp(admin.user, { name: 'Uses a longer path' }, [{ ref: '{{constants.API.length}}' }]);
+      await seedApp(admin.user, { name: 'Uses API2' }, [{ ref: '{{constants.API2}}' }]);
 
       const res = await dependents(admin.cookie, organizationId, api);
 
       expect(res.body).toMatchObject({ summary: { total: 1 }, items: [{ name: 'Uses API' }] });
+    });
+
+    it('should find a reference that is part of a larger expression, and agree with the list count', async () => {
+      const { admin, organizationId, envId, constant } = await setup('cdep-expression');
+      const base = await constant('BASE');
+      await seedApp(admin.user, { name: 'Concatenates' }, [{ ref: "{{ constants.BASE + '/v1' }}" }]);
+      await seedApp(admin.user, { name: 'Calls a method' }, [{ ref: '{{ constants.BASE.trim() }}' }]);
+
+      const res = await dependents(admin.cookie, organizationId, base);
+      const list = await request(nestApp.getHttpServer())
+        .get('/api/v2/organization-constants')
+        .query({ environment_id: envId('development'), type: 'Global' })
+        .set(HEADERS(admin.cookie, organizationId))
+        .expect(200);
+
+      expect(res.body.items.map((i: { name: string }) => i.name)).toEqual(['Calls a method', 'Concatenates']);
+      expect(list.body.items.find((r: { id: string }) => r.id === base).used_in_count).toBe(2);
     });
 
     it('should resolve a Global and a Secret with the same name by their prefix', async () => {
