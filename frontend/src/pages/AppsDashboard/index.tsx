@@ -18,7 +18,7 @@ import { useTemplateLibraryDeepLink } from '@/pages/AppsDashboard/hooks/useTempl
 import { TJLoader } from '@/_ui/TJLoader/TJLoader';
 import { Separator } from '@/components/ui/Rocket/Separator/Separator';
 import PageHeader from '@/pages/components/PageHeader';
-import PlanTag from '@ee/pages/shared/components/PlanTag';
+import PlanTag from '@/pages/shared/components/PlanTag';
 import WorkspaceLockedBanner from '@/_ui/WorkspaceLockedBanner';
 
 import { DashboardEmptyState } from './components/EmptyStates';

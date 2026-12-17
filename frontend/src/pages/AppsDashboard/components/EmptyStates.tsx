@@ -6,7 +6,7 @@ import NoResultFoundIllustration from '../illustrations/NoResultsFound';
 import { hasCreatePermissionForAppType, isEndUser, staticContentMappingByAppType, type TAppType } from '../helper';
 import AddNewAppButton from './AddNewAppButton';
 import BuildWithAIButton from './BuildWithAIButton';
-import PlanTag from '@ee/pages/shared/components/PlanTag';
+import PlanTag from '@/pages/shared/components/PlanTag';
 
 interface NoAppsExistProps {
   icon: React.ReactNode;

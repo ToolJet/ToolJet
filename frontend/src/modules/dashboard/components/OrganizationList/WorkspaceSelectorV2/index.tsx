@@ -19,11 +19,23 @@ import { decodeEntities } from '@/_helpers/utils';
 import { authenticationService } from '@/_services/authentication.service';
 import TruncatedText from '@/components/ui/Rocket/Tooltip/TruncatedText';
 import TooltipComp from '@/components/ui/Rocket/Tooltip';
-import LicenseBadge from '@ee/modules/Dashboard/components/OrganizationList/LicenseBadge';
-import ManageWorkspacesBtn from '@ee/modules/Dashboard/components/OrganizationList/ManageWorkspaceBtn';
+import { pickEditionSpecificComponent } from '@/modules/common/helpers/pickEditionSpecificComponent';
+import EELicenseBadge from '@ee/modules/Dashboard/components/OrganizationList/LicenseBadge';
+import EEManageWorkspacesBtn from '@ee/modules/Dashboard/components/OrganizationList/ManageWorkspaceBtn';
 
 import Avatar from './Avatar';
 import CreateWorkspaceBtn, { type WorkspacesLimit } from './CreateWorkspaceBtn';
+
+// Shows the plan chip on cloud and enterprise; renders nothing on community.
+const LicenseBadge = pickEditionSpecificComponent<{ workspaceDetails: IOrganization }>({
+  ee: EELicenseBadge,
+  cloudSameAsEE: true,
+});
+
+// Enterprise only (the button hides itself on cloud); renders nothing on community.
+const ManageWorkspacesBtn = pickEditionSpecificComponent<{ handleClose: () => void }>({
+  ee: EEManageWorkspacesBtn,
+});
 
 interface WorkspaceSelectorV2Props {
   workspaceList: IOrganization[];
