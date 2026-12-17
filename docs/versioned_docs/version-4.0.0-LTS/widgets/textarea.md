@@ -37,6 +37,7 @@ Following actions of component can be controlled using the Component Specific Ac
 | setVisibility( )                              | Sets the visibility state of the text area.         | `components.textarea1.setVisibility()`               |
 | setLoading( )                                 | Sets the loading state of the text area.            | `components.textarea1.setLoading()`                  |
 | setDisable( )                                 | Disables the text area.                             | `components.textarea1.setDisable()`                  |
+| setReadOnly() | Makes the component read-only. | `components.textarea1.setReadOnly(true)` |
 | setFocus( )                                   | Sets the focus of the cursor on the text area.      | `components.textarea1.setLoading()`                  |
 | setBlur( )                                    | Removes the focus of the cursor from the text area. | `components.textarea1.setBlur()`                     |
 
@@ -53,6 +54,7 @@ Following exposed variables can be dynamically accessed using the given JS query
 | isLoading   | Indicates if the component is loading.                            | `{{components.textarea1.isLoading}}`   |
 | isVisible   | Indicates if the component is visible.                            | `{{components.textarea1.isVisible}}`   |
 | isDisabled  | Indicates if the component is disabled.                           | `{{components.textarea1.isDisabled}}`  |
+| isReadOnly | Indicates if the component is read-only. | `{{components.textarea1.isReadOnly}}` |
 
 ## Validation
 
@@ -79,6 +81,7 @@ To add regex inside `Custom Validation`, you can use the below format:
 | Visibility | Controls component visibility. | Enable/disable the toggle button or dynamically configure the value by clicking on **fx** and entering a logical expression. |
 | Collapse when hidden | Collapses the component's space when it is hidden, so surrounding components fill the space. Takes effect when the app runs (preview or released app), not on the editor canvas. | Enable/disable the toggle button or dynamically configure the value by clicking on **fx** and entering a logical expression. |
 | Disable | Enables or disables the component. | Enable/disable the toggle button or dynamically configure the value by clicking on **fx** and entering a logical expression. |
+| Read-only | Makes the component read-only. Users can't change the value, but can still select and copy the text. The component keeps its normal look, and validation is skipped while it's read-only. | Enable/disable the toggle button or dynamically configure the value by clicking on **fx** and entering a logical expression. |
 | Tooltip | Provides additional information on hover. Supports **Plain text**, **Markdown**, and **HTML** formats. | String (e.g., `Enter your name here.` ). |
 
 ## Devices
