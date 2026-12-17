@@ -92,7 +92,7 @@ function checkedLookup(call: PluginCall, lookup: LookupFunction): LookupFunction
         const addresses = Array.isArray(address) ? address.map((entry) => entry.address) : [address];
         for (const ip of addresses) {
           const reason = blockReason(call, ip, hostname);
-          if (reason) return done(blockedError(reason));
+          if (reason) return setImmediate(done, blockedError(reason)); // never sooner: see checkedConnectArgs
         }
         return done(null, address, family);
       }
@@ -113,10 +113,14 @@ function connectOptions(args: unknown[]): net.TcpSocketConnectOpts | null {
 }
 
 /**
- * The arguments to connect with, or an error when the address is blocked. A name is checked when it resolves, by
- * the lookup put on the options.
+ * The arguments to connect with. A name is checked when it resolves, by the lookup put on the options.
+ *
+ * A blocked address also fails in the lookup: the socket is given a name that cannot resolve and a lookup that
+ * answers with the error. A failed lookup is an error every client is ready for. An error emitted sooner, by
+ * destroying the socket here or on the next tick, comes before some clients listen for it (got, on a redirect),
+ * and an error nobody listens for ends the process.
  */
-function checkedConnectArgs(call: PluginCall, args: unknown[]): unknown[] | NodeJS.ErrnoException {
+function checkedConnectArgs(call: PluginCall, args: unknown[]): unknown[] {
   const options = connectOptions(args);
   if (!options || isUncheckedDatabaseSource(call)) return args;
 
@@ -125,12 +129,17 @@ function checkedConnectArgs(call: PluginCall, args: unknown[]): unknown[] | Node
   if (isServerProxy(host, port)) return args;
   if (LOOPBACK_HOSTS.has(host.toLowerCase()) && pluginListenPorts.has(port)) return args;
 
+  let checked: net.TcpSocketConnectOpts;
   if (net.isIP(host)) {
     const reason = blockReason(call, host);
-    return reason ? blockedError(reason) : args;
+    if (!reason) return args;
+    // Answered on a later turn of the event loop, as a real lookup is. Never sooner: see the comment above.
+    const refuse = ((_hostname: string, _options: unknown, callback: (error: Error) => void) =>
+      setImmediate(callback, blockedError(reason))) as unknown as LookupFunction;
+    checked = { ...options, host: 'blocked-address.invalid', lookup: refuse };
+  } else {
+    checked = { ...options, lookup: checkedLookup(call, options.lookup || (dns.lookup as LookupFunction)) };
   }
-
-  const checked = { ...options, lookup: checkedLookup(call, options.lookup || (dns.lookup as LookupFunction)) };
   if (Array.isArray(args[0])) {
     args[0][0] = checked; // Node's own array form: keep the array, it carries a marker
     return args;
@@ -148,13 +157,7 @@ export function installOutboundGuard(): void {
   net.Socket.prototype.connect = function (this: net.Socket, ...args: unknown[]) {
     const call = pluginCall.getStore();
     if (!call) return connect.apply(this, args);
-    const checked = checkedConnectArgs(call, args);
-    if (checked instanceof Error) {
-      // Fail the way a refused connection does: an 'error' event after the caller has attached its listeners.
-      process.nextTick(() => this.destroy(checked));
-      return this;
-    }
-    return connect.apply(this, checked);
+    return connect.apply(this, checkedConnectArgs(call, args));
   } as typeof net.Socket.prototype.connect;
 
   const listen = net.Server.prototype.listen;

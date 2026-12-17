@@ -1,5 +1,6 @@
 import * as http from 'http';
 import * as net from 'net';
+import got from 'got';
 import { guardPlugin } from '../../../../src/modules/ssrf/outbound-guard';
 import { SSRF_RUNTIME_CONFIG_KEY } from '../../../../src/helpers/ssrf-protection.helper';
 
@@ -47,15 +48,17 @@ const plugin = {
     await new Promise((resolve) => tunnel.close(resolve));
     return outcome;
   },
+  // Says only whether the guard refused: what the network answers for this address differs by machine.
   runMetadata: (_sourceOptions: Record<string, unknown>) =>
     new Promise<Outcome>((resolve) => {
       const socket = net.connect(80, '169.254.169.254');
-      socket.once('error', (error: NodeJS.ErrnoException) => resolve(error.code ?? error.message));
-      // Not refused by the guard: stop before the network answers.
-      setTimeout(() => {
+      const answer = (code?: string) => {
         socket.destroy();
-        resolve('not blocked');
-      }, 20);
+        resolve(code === 'SSRF_BLOCKED' ? 'SSRF_BLOCKED' : 'not blocked');
+      };
+      socket.once('error', (error: NodeJS.ErrnoException) => answer(error.code));
+      socket.once('connect', () => answer());
+      setTimeout(answer, 500);
     }),
   kind: 'restapi',
 };
@@ -135,6 +138,34 @@ describe('outbound guard', () => {
       );
     });
 
+    it('rejects the request of a client that follows a redirect to a private address, and does not end the process', async () => {
+      const redirector = http.createServer((_request, response) => {
+        response.writeHead(302, { Location: 'http://169.254.169.254/latest/meta-data/' }).end();
+      });
+      await new Promise<void>((resolve) => redirector.listen(0, '127.0.0.1', resolve));
+      const redirectUrl = `http://127.0.0.1:${(redirector.address() as net.AddressInfo).port}/`;
+      const uncaught = jest.fn();
+      process.on('uncaughtException', uncaught);
+
+      // The redirector is on the allowlist; the address it redirects to is not.
+      allow('127.0.0.1');
+      const outcome = await guardPlugin(
+        {
+          run: () =>
+            got(redirectUrl, { retry: 0 }).then(
+              () => 'connected',
+              (error: { code?: string }) => error.code
+            ),
+        },
+        { kind: 'prometheus', pluginId: 'a-marketplace-plugin-id' }
+      ).run();
+      await new Promise((resolve) => setImmediate(resolve));
+
+      process.off('uncaughtException', uncaught);
+      await new Promise((resolve) => redirector.close(resolve));
+      expect({ outcome, uncaught: uncaught.mock.calls.length }).toEqual({ outcome: 'SSRF_BLOCKED', uncaught: 0 });
+    });
+
     it('checks database kinds too', async () => {
       expect(await guarded('postgresql').run({}, port)).toBe('SSRF_BLOCKED');
     });
@@ -199,7 +230,7 @@ describe('outbound guard', () => {
 
     it('does nothing when the protection is switched off', async () => {
       allow();
-      (globalThis as Record<string, { enabled: boolean }>)[SSRF_RUNTIME_CONFIG_KEY].enabled = false;
+      (globalThis as unknown as Record<string, { enabled: boolean }>)[SSRF_RUNTIME_CONFIG_KEY].enabled = false;
       expect(await guarded().run({}, port)).toBe('connected');
     });
   });
