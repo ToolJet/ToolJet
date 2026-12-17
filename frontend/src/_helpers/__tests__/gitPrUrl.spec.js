@@ -1,4 +1,4 @@
-import { buildGitPrUrl } from '../gitPrUrl';
+import { buildGitPrUrl, getActiveRepoUrl, toWebBase } from '../gitPrUrl';
 
 describe('buildGitPrUrl', () => {
   describe('GitHub', () => {
@@ -165,5 +165,52 @@ describe('buildGitPrUrl', () => {
           '?merge_request[source_branch]=branch-1&merge_request[target_branch]=main'
       );
     });
+  });
+});
+
+describe('toWebBase', () => {
+  // Regression: "View in git repo" rewrote the first ':' after the scheme to '/', so a self-hosted
+  // repo with a port opened http://host/8929/... instead of http://host:8929/...
+  it('keeps the port of a self-hosted repo URL', () => {
+    expect(toWebBase('http://130.131.160.149:8929/tooljet-test/ajith.git')).toBe(
+      'http://130.131.160.149:8929/tooljet-test/ajith'
+    );
+  });
+
+  it('converts an scp-style remote to an https base', () => {
+    expect(toWebBase('git@gitlab.example.com:group/repo.git')).toBe('https://gitlab.example.com/group/repo');
+  });
+
+  it('leaves a self-hosted URL without a port unchanged apart from .git', () => {
+    expect(toWebBase('https://git.internal.example.com/team/app.git')).toBe(
+      'https://git.internal.example.com/team/app'
+    );
+  });
+});
+
+describe('getActiveRepoUrl', () => {
+  const staleGithub = { is_enabled: false, https_url: 'https://github.com/acme/old.git' };
+
+  // Regression: switching GitHub → GitLab keeps the disabled GitHub row; its URL was read first.
+  it('prefers the enabled GitLab repo over a disabled GitHub config', () => {
+    expect(
+      getActiveRepoUrl({
+        git_https: staleGithub,
+        git_lab: { is_enabled: true, gitlab_url: 'https://gitlab.com/acme/new' },
+      })
+    ).toBe('https://gitlab.com/acme/new');
+  });
+
+  it('uses GitHub when GitHub is the enabled provider', () => {
+    expect(
+      getActiveRepoUrl({
+        git_https: { ...staleGithub, is_enabled: true },
+        git_lab: { is_enabled: false, gitlab_url: 'https://gitlab.com/acme/new' },
+      })
+    ).toBe('https://github.com/acme/old.git');
+  });
+
+  it('returns an empty string when no provider is configured', () => {
+    expect(getActiveRepoUrl(null)).toBe('');
   });
 });
