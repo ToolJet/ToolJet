@@ -1,3 +1,4 @@
+import { getDataSourceSessionScope } from '@/_hooks/useDataSourceSessionScope';
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -51,7 +52,7 @@ const onClose = jest.fn();
 
 const renderDialog = (action) => {
   const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false }, queries: { retry: false } } });
-  queryClient.setQueryData(['dataSourcesV2', { pageNo: 1 }], {
+  queryClient.setQueryData(['dataSourcesV2', { pageNo: 1, branchId: 'b-1', ...getDataSourceSessionScope() }], {
     items: [
       {
         kind: 'data_source',

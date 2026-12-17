@@ -7,6 +7,7 @@ import { globalDatasourceService } from '@/_services/globalDatasource.service';
 import { useDeleteDataSource } from '@/_services/globalDatasource.mutations';
 import { useDataSourcesDashboardStore } from '@/_stores/dataSourcesDashboardStore';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
+import { useDataSourceSessionScope } from '@/_hooks/useDataSourceSessionScope';
 import { WorkspaceSwitchBranchModal } from '@/_ui/WorkspaceBranchDropdown/SwitchBranchModal';
 import ActionDialog from '@/pages/AppsDashboard/components/ActionDialog';
 import type { IDataSourceDeleteTarget } from '@/_stores/types/dataSourcesDashboardStore';
@@ -29,21 +30,29 @@ function DataSourceDeleteFlow({ target, onClose }: DataSourceDeleteFlowProps) {
   const isOnDefaultBranch = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) =>
     Boolean(state.currentBranch?.isDefault)
   );
+  const activeBranchId = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => state.activeBranchId);
+  const scope = useDataSourceSessionScope();
+  const [targetBranchId, setTargetBranchId] = useState(activeBranchId);
   // Fixed on mount: the branch switch itself flips the flags, which must not re-open the modal.
   const [needsBranchSwitch, setNeedsBranchSwitch] = useState(
     isBranchingEnabled && isOnDefaultBranch && target.isSynced
   );
   const { mutate: deleteDataSource, isPending: isDeleting } = useDeleteDataSource();
+  const branchChanged = !needsBranchSwitch && targetBranchId !== activeBranchId;
 
   const { data, error } = useQuery({
-    queryKey: ['dataSourceDependentQueries', target.id],
+    queryKey: ['dataSourceDependentQueries', { ...scope, branchId: targetBranchId, dataSourceId: target.id }],
     queryFn: () =>
       globalDatasourceService.getQueriesLinkedToDatasource(target.id) as Promise<{ dependent_queries?: unknown }>,
-    enabled: !needsBranchSwitch,
+    enabled: !needsBranchSwitch && !branchChanged,
     // Queries can be added any time, so each open asks again.
     gcTime: 0,
     retry: false,
   });
+
+  useEffect(() => {
+    if (branchChanged) onClose();
+  }, [branchChanged, onClose]);
 
   useEffect(() => {
     if (!error) return;
@@ -52,11 +61,20 @@ function DataSourceDeleteFlow({ target, onClose }: DataSourceDeleteFlowProps) {
   }, [error, onClose]);
 
   if (needsBranchSwitch) {
-    return <WorkspaceSwitchBranchModal show onClose={onClose} onBranchSwitch={() => setNeedsBranchSwitch(false)} />;
+    return (
+      <WorkspaceSwitchBranchModal
+        show
+        onClose={onClose}
+        onBranchSwitch={(branch: { id: string }) => {
+          setTargetBranchId(branch.id);
+          setNeedsBranchSwitch(false);
+        }}
+      />
+    );
   }
 
   // Still checking for dependent queries.
-  if (!data) return null;
+  if (branchChanged || !data || error) return null;
 
   if (data.dependent_queries) {
     return (

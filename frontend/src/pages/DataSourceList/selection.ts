@@ -1,4 +1,5 @@
 import { DATA_SOURCE_TYPE } from '@/_helpers/constants';
+import { getDataSourceSessionScope } from '@/_hooks/useDataSourceSessionScope';
 
 import type { InfiniteData, QueryClient } from '@tanstack/react-query';
 import type { ExpandedState, RowSelectionState } from '@tanstack/react-table';
@@ -50,10 +51,16 @@ export interface LoadedDataSourceItem {
 
 // Rows for ids, from the `/v2/data-sources` pages already loaded (root, search and expanded folders).
 // An id that isn't loaded falls back to showing the id as its name.
-export function getLoadedDataSourceItems(queryClient: QueryClient, ids: string[]): LoadedDataSourceItem[] {
+export function getLoadedDataSourceItems(
+  queryClient: QueryClient,
+  ids: string[],
+  branchId: string | null
+): LoadedDataSourceItem[] {
   const itemsById = new Map<string, LoadedDataSourceItem>();
   queryClient
-    .getQueriesData<DataSourceListResponse | InfiniteData<DataSourceListResponse>>({ queryKey: ['dataSourcesV2'] })
+    .getQueriesData<DataSourceListResponse | InfiniteData<DataSourceListResponse>>({
+      queryKey: ['dataSourcesV2', { ...getDataSourceSessionScope(), branchId }],
+    })
     .forEach(([, data]) => {
       const pages = !data ? [] : 'pages' in data ? data.pages : [data];
       pages.forEach((page) =>

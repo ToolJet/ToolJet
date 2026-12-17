@@ -60,10 +60,10 @@ function getAll(organizationId, _appVersionId, _environmentId) {
 // v2 dashboard list: one page of rows. `folderId` lists that folder's data sources, `search` returns a flat list.
 /**
  * @param {import('./types/globalDatasource.types').DataSourcesQueryParams} params
- * @param {{ signal?: AbortSignal }} [options]
+ * @param {{ signal?: AbortSignal, workspaceId?: string | null }} [options]
  * @returns {Promise<import('./types/globalDatasource.types').DataSourceListResponse>}
  */
-function getAllV2({ folderId, search, branchId, pageNo, pageSize }, { signal } = {}) {
+function getAllV2({ folderId, search, branchId, pageNo, pageSize }, { signal, workspaceId } = {}) {
   return fetch(
     `${config.apiUrl}/v2/data-sources?${buildSearchParams({
       page: pageNo,
@@ -72,7 +72,7 @@ function getAllV2({ folderId, search, branchId, pageNo, pageSize }, { signal } =
       search,
       branch_id: branchId,
     })}`,
-    { ...getAuthRequestOptions(), signal }
+    { method: 'GET', credentials: 'include', headers: authHeader(false, workspaceId), signal }
   ).then(handleResponse);
 }
 

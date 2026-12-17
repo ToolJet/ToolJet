@@ -1,3 +1,4 @@
+import { getDataSourceSessionScope } from '@/_hooks/useDataSourceSessionScope';
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -28,7 +29,7 @@ const onClose = jest.fn();
 const renderDialog = ({ kind = 'data_source', selectedRowIds = ROW_IDS } = {}) => {
   const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
   // The blocked list names rows from the loaded list pages.
-  queryClient.setQueryData(['dataSourcesV2', { pageNo: 1 }], {
+  queryClient.setQueryData(['dataSourcesV2', { pageNo: 1, branchId: 'b-1', ...getDataSourceSessionScope() }], {
     items: [{ kind: 'data_source', id: 'd-2', name: 'users_db', data_source_kind: 'postgresql', folder: null }],
     folder: null,
   });

@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Folder, FolderInput, FolderOutput, X } from 'lucide-react';
 
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
+import { useDataSourceSessionScope } from '@/_hooks/useDataSourceSessionScope';
 import type { IWorkspaceBranchesStore } from '@/_stores/types/workspaceBranchesStore';
 import { useBulkMoveDataSources, useBulkRemoveDataSources } from '@/_services/globalDatasource.mutations';
 import { dataSourceFolderOptionsQueryOptions, type DataSourceFolderOption } from '@/_services/globalDatasource.queries';
@@ -47,16 +48,17 @@ export default function DataSourceBulkFolderActionDialog({
   const isMove = action === 'move';
   const queryClient = useQueryClient();
   const branchId = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => state.activeBranchId);
+  const scope = useDataSourceSessionScope();
   const clearSelection = useDataSourcesDashboardStore((state) => state.clearSelection);
   const { mutate: bulkMove, isPending: isMoving } = useBulkMoveDataSources();
   const { mutate: bulkRemove, isPending: isRemoving } = useBulkRemoveDataSources();
-  const { data: folders = [] } = useQuery({ ...dataSourceFolderOptionsQueryOptions(branchId), enabled: isMove });
+  const { data: folders = [] } = useQuery({ ...dataSourceFolderOptionsQueryOptions(branchId, scope), enabled: isMove });
 
   // The row X buttons drop data sources from this dialog only; the table selection stays as it was.
   const [rowIds, setRowIds] = useState(selectedRowIds);
   const [targetFolder, setTargetFolder] = useState<DataSourceFolderOption | null>(null);
   // Loaded once so the list keeps its rows (and their folders) after a refetch.
-  const [items] = useState(() => getLoadedDataSourceItems(queryClient, selectedRowIds.map(getIdFromRowId)));
+  const [items] = useState(() => getLoadedDataSourceItems(queryClient, selectedRowIds.map(getIdFromRowId), branchId));
 
   const isSubmitting = isMoving || isRemoving;
 

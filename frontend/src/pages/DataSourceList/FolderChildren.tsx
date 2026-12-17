@@ -4,6 +4,9 @@ import { getCoreRowModel, useReactTable } from '@tanstack/react-table';
 import { useVirtualizer } from '@tanstack/react-virtual';
 
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
+import { useDataSourcesDashboardStore } from '@/_stores/dataSourcesDashboardStore';
+import type { DataSourceSessionScope } from '@/_hooks/useDataSourceSessionScope';
+import type { ServiceRejection } from '@/_services/globalDatasource.mutations';
 import type { IWorkspaceBranchesStore } from '@/_stores/types/workspaceBranchesStore';
 import { dataSourcesInfiniteQueryOptions } from '@/_services/globalDatasource.queries';
 import type { DataSourceListItem, FolderEntry } from '@/_services/types/globalDatasource.types';
@@ -39,17 +42,25 @@ const getStatus = ({
   return 'success';
 };
 
-export default function FolderChildren({ folder }: { folder: FolderEntry }) {
+export default function FolderChildren({ folder, scope }: { folder: FolderEntry; scope: DataSourceSessionScope }) {
   const branchId = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => state.activeBranchId);
   const folderQuery = useInfiniteQuery(
-    dataSourcesInfiniteQueryOptions({ folderId: folder.id, pageSize: FOLDER_PAGE_SIZE, branchId })
+    dataSourcesInfiniteQueryOptions({ folderId: folder.id, pageSize: FOLDER_PAGE_SIZE, branchId }, scope)
   );
-  const { data, hasNextPage, fetchNextPage, refetch } = folderQuery;
+  const { data, error, hasNextPage, fetchNextPage, refetch } = folderQuery;
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [scrollbarWidth, setScrollbarWidth] = useState(0);
 
-  const items = useMemo(() => data?.pages.flatMap((page) => page.items) ?? EMPTY_ITEMS, [data]);
+  const statusCode = (error as ServiceRejection | null)?.statusCode;
+  const accessDenied = statusCode === 401 || statusCode === 403 || statusCode === 404;
+  const items = useMemo(
+    () => (!accessDenied && data ? data.pages.flatMap((page) => page.items) : EMPTY_ITEMS),
+    [accessDenied, data]
+  );
   const status = getStatus(folderQuery);
+  useLayoutEffect(() => {
+    if (accessDenied) useDataSourcesDashboardStore.getState().clearSelection();
+  }, [accessDenied]);
   // Shares the root table's selection, so data sources in different folders can be selected together.
   const { rowSelection, onRowSelectionChange, enableRowSelection } = useDataSourceRowSelection();
   const table = useReactTable<DataSourceListItem>({

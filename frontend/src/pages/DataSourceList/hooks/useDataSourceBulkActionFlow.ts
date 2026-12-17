@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 
 import type { DataSourceBulkResponse } from '@/_services/types/globalDatasource.types';
+import type { IWorkspaceBranchesStore } from '@/_stores/types/workspaceBranchesStore';
 
 import { getIdFromRowId, getLoadedDataSourceItems, type LoadedDataSourceItem } from '../selection';
 
@@ -26,6 +28,7 @@ export function useDataSourceBulkActionFlow(
   onDone: (doneCount: number) => void
 ): DataSourceBulkActionFlow {
   const queryClient = useQueryClient();
+  const branchId = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => state.activeBranchId);
   const [blockedIds, setBlockedIds] = useState<string[]>([]);
   const [excludedIds, setExcludedIds] = useState<string[]>([]);
   const [sentCount, setSentCount] = useState(0);
@@ -47,7 +50,7 @@ export function useDataSourceBulkActionFlow(
   };
 
   return {
-    blockedItems: blockedIds.length ? getLoadedDataSourceItems(queryClient, blockedIds) : [],
+    blockedItems: blockedIds.length ? getLoadedDataSourceItems(queryClient, blockedIds, branchId) : [],
     attemptedCount: sentCount,
     remainingCount: remainingIds.length,
     submit,

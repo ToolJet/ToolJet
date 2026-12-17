@@ -15,6 +15,8 @@ global.fetch = jest.fn(() => Promise.resolve({ ok: true }));
 const { globalDatasourceService } = require('../globalDatasource.service');
 const { dataSourcesQueryOptions, dataSourcesInfiniteQueryOptions } = require('../globalDatasource.queries');
 
+const scope = { workspaceId: 'workspace-1', userId: 'user-1', authorization: 1 };
+
 beforeEach(() => {
   fetch.mockClear();
 });
@@ -49,7 +51,7 @@ describe('globalDatasourceService.getAllV2', () => {
 describe('dataSourcesQueryOptions', () => {
   test('every param is in the query key, so a change refetches', () => {
     const base = { pageNo: 1, pageSize: 50, search: '', branchId: 'b-1' };
-    const key = (overrides) => JSON.stringify(dataSourcesQueryOptions({ ...base, ...overrides }).queryKey);
+    const key = (overrides) => JSON.stringify(dataSourcesQueryOptions({ ...base, ...overrides }, scope).queryKey);
 
     expect(key({})).toBe(key({}));
     expect(key({ pageNo: 2 })).not.toBe(key({}));
@@ -59,7 +61,7 @@ describe('dataSourcesQueryOptions', () => {
   });
 
   test('queryFn requests the page for its own params', async () => {
-    const options = dataSourcesQueryOptions({ pageNo: 3, branchId: 'b-1' });
+    const options = dataSourcesQueryOptions({ pageNo: 3, branchId: 'b-1' }, scope);
     await options.queryFn({ signal: undefined });
     const url = new URL(fetch.mock.calls[0][0]);
     expect(url.searchParams.get('page')).toBe('3');
@@ -69,10 +71,10 @@ describe('dataSourcesQueryOptions', () => {
 });
 
 describe('dataSourcesInfiniteQueryOptions', () => {
-  const options = dataSourcesInfiniteQueryOptions({ folderId: 'f-1', branchId: 'b-1' });
+  const options = dataSourcesInfiniteQueryOptions({ folderId: 'f-1', branchId: 'b-1' }, scope);
 
   test('stays apart from the paged entry but under the same prefix', () => {
-    const paged = dataSourcesQueryOptions({ folderId: 'f-1', branchId: 'b-1' });
+    const paged = dataSourcesQueryOptions({ folderId: 'f-1', branchId: 'b-1' }, scope);
     expect(options.queryKey[0]).toBe(paged.queryKey[0]);
     expect(options.queryKey).toContain('infinite');
   });

@@ -21,10 +21,11 @@ export const dataSourceFolderService = {
 // and the data sources inside them — stray (unfoldered) data sources come from
 // globalDatasourceService.getAll() and are merged client-side. The backend resolves the org's
 // default branch when no branch_id is present (non-git workspaces).
-function getFolders(searchKey = '') {
-  const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
+/** @param {{ branchId?: string | null, workspaceId?: string | null, signal?: AbortSignal }} [options] */
+function getFolders(searchKey = '', { branchId, workspaceId, signal } = {}) {
+  const requestOptions = { method: 'GET', headers: authHeader(false, workspaceId), credentials: 'include', signal };
   const url = `${config.apiUrl}/folder-data-sources?searchKey=${encodeURIComponent(searchKey)}`;
-  return fetch(appendBranchParam(url), requestOptions).then(handleResponse);
+  return fetch(appendBranchParam(url, branchId), requestOptions).then(handleResponse);
 }
 
 // Folder CRUD hits the shared /folders endpoints (not branch-scoped — the folders row has no

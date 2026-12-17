@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
@@ -71,5 +71,17 @@ describe('DataSourceDeleteDialog', () => {
 
     expect(await screen.findByText('switch-branch-modal')).toBeInTheDocument();
     expect(mockGetLinkedQueries).not.toHaveBeenCalled();
+  });
+
+  it('closes a confirmation opened on a previous branch', async () => {
+    mockGetLinkedQueries.mockResolvedValue({ dependent_queries: false });
+    useWorkspaceBranchesStore.setState({ activeBranchId: 'main' });
+    renderDialog(target);
+    await screen.findByRole('button', { name: 'Delete datasource' });
+
+    act(() => useWorkspaceBranchesStore.setState({ activeBranchId: 'feature' }));
+
+    expect(screen.queryByRole('button', { name: 'Delete datasource' })).not.toBeInTheDocument();
+    expect(useDataSourcesDashboardStore.getState().dataSourceDeleteTarget).toBeNull();
   });
 });
