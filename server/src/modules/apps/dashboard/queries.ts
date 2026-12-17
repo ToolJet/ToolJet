@@ -62,18 +62,26 @@ export const FOLDER_COLUMNS = `'folder' AS kind, vf.id, vf.name, NULL::varchar A
 export const PIN_ORDER = '(pin_position IS NULL), pin_position, CASE WHEN pin_position IS NOT NULL THEN id END';
 
 // Per visible module, the distinct apps and modules that embed it on the branch (an app counts once however many
-// components or pins it holds). Same scan as the module dependents lookup, so the two always agree.
-function moduleUsesCte(branch: string, org: string, visible: string): string {
+// components or pins it holds). Same scan and scope as the module dependents lookup, so the two always agree: on the
+// default branch, a consumer on a branch where the module has no saved version of its own falls back to the
+// default-branch module. That depends on the module, so it is applied per module in the join, over every branch.
+function moduleUsesCte(branch: string, org: string, visible: string, onDefaultBranch: boolean): string {
   const viewers = moduleViewersSql({
     organizationId: org,
     types: `ca.type IN ('${APP_TYPES.FRONT_END}', '${APP_TYPES.MODULE}')`,
-    scope: appVersionOnBranch('av', 'branchId').replace(/:branchId\b/g, branch),
+    scope: onDefaultBranch ? '' : appVersionOnBranch('av', 'branchId').replace(/:branchId\b/g, branch),
     defaultBranchId: branch,
   });
+  // On the default branch `v.branch_id` (a legacy NULL branch reads as the default) equals the scan's branch scope.
+  const fallsBackToDefault = onDefaultBranch
+    ? `AND (v.branch_id = ${branch} OR NOT EXISTS (
+        SELECT 1 FROM app_versions own WHERE own.app_id = m.id AND own.branch_id = v.branch_id AND own.is_stub = false
+      ))`
+    : '';
   return `module_uses AS (
     SELECT m.id AS app_id, COUNT(DISTINCT v.app_id)::int AS used_in_count
     FROM apps m
-    JOIN ${viewers} v ON v.co_relation_id = m.co_relation_id::text AND v.app_id <> m.id
+    JOIN ${viewers} v ON v.co_relation_id = m.co_relation_id::text AND v.app_id <> m.id ${fallsBackToDefault}
     WHERE m.id = ANY(${visible}::uuid[])
     GROUP BY m.id
   )`;
@@ -92,7 +100,7 @@ export function dashboardCtes(s: DashboardScope, p: SqlParams, folderId?: string
   const filtered = !!s.filter?.length || !!s.usedIn;
   return `WITH ${
     s.withUsage
-      ? `${moduleUsesCte(branch, org, visible)},
+      ? `${moduleUsesCte(branch, org, visible, s.git.onDefaultBranch)},
   `
       : ''
   }accessible_apps AS (
