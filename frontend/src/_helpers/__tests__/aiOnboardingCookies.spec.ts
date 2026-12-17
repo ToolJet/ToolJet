@@ -1,4 +1,4 @@
-import { readAiCookiesFromUrl, persistAiCookiesFromUrl } from '../aiOnboardingCookies';
+import { readAiCookiesFromUrl, persistAiCookiesFromUrl, SET_COOKIE_TIMEOUT_MS } from '../aiOnboardingCookies';
 
 const setUrl = (path: string) => window.history.replaceState(null, '', path);
 
@@ -105,6 +105,32 @@ describe('persistAiCookiesFromUrl', () => {
     await expect(persistAiCookiesFromUrl(setAiCookie)).resolves.toBeUndefined();
 
     expect(consoleError).toHaveBeenCalled();
+    consoleError.mockRestore();
+  });
+
+  it('keeps the params when the server rejects, so a reload retries', async () => {
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const setAiCookie = jest.fn().mockRejectedValue(new Error('network'));
+    setUrl('/?tj_template_id=expense-reimbursement');
+
+    await persistAiCookiesFromUrl(setAiCookie);
+
+    expect(window.location.search).toBe('?tj_template_id=expense-reimbursement');
+    consoleError.mockRestore();
+  });
+
+  it('stops waiting after the timeout and keeps the params when the call hangs', async () => {
+    jest.useFakeTimers();
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const setAiCookie = jest.fn().mockReturnValue(new Promise(() => {}));
+    setUrl('/?tj_template_id=expense-reimbursement');
+
+    const done = persistAiCookiesFromUrl(setAiCookie);
+    await jest.advanceTimersByTimeAsync(SET_COOKIE_TIMEOUT_MS);
+    await done;
+
+    expect(window.location.search).toBe('?tj_template_id=expense-reimbursement');
+    jest.useRealTimers();
     consoleError.mockRestore();
   });
 });
