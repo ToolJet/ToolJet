@@ -21,23 +21,16 @@ Everything happens on one branch, so there is no isolation between builders and 
 
 ## Resources Synced to Git
 
-Applications, modules, datasources, and their folder assignments are synced to Git. Workflows and ToolJet Database tables are not synced yet.
+Applications, modules, workflows, datasources, and their folder assignments are synced to Git.
+
+ToolJet Database tables are not synced on their own. When you push an application, the schema of each table its queries use is committed with it, but the rows are not. Refer to [ToolJet Database Tables](./push-and-pull.md#tooljet-database-tables).
 
 ## Where the Controls Are
 
-The **Pull** button appears in the header on the **Applications**, **Data sources**, and **Modules** pages. The **Commit** button appears on the **Data sources** page. Applications and modules are committed from inside the App Builder.
+The **Pull** button appears in the header on the **Applications**, **Workflows**, **Data sources**, and **Modules** pages. The **Commit** button appears on the **Data sources** page. Applications and modules are committed from inside the App Builder, and workflows from inside the workflow editor.
 
 <img className="screenshot-full img-full" src="/img/development-lifecycle/branching/single-branch/overview/header-controls.png" alt="Applications page header showing the branch name and the Pull button, with no locked-branch banner" />
 
 The branch dropdown shows the branch you are connected to, along with an **Enable branching** option if you decide to move to multiple branches later.
 
 <img className="screenshot-full img-full" src="/img/development-lifecycle/branching/single-branch/overview/enable-branching-cta.png" alt="Branch dropdown open on the default branch, showing the Enable branching option" />
-
-<br/>
----
-
-## Need Help?
-
-- Reach out via our [Slack Community](https://join.slack.com/t/tooljet/shared_invite/zt-2rk4w42t0-ZV_KJcWU9VL1BBEjnSHLCA)
-- Or email us at [support@tooljet.com](mailto:support@tooljet.com)
-- Found a bug? Please report it via [GitHub Issues](https://github.com/ToolJet/ToolJet/issues)

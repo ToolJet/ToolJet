@@ -6,7 +6,7 @@ sidebar_label: Resolving Conflicts
 
 <PlanBadge type="team" />
 
-ToolJet requires applications, modules, datasources, and folders to have unique names and slugs within a branch. Because each branch is isolated, two branches can independently use the same name without either one reporting a problem. Once both are merged, the branch in Git holds two resources competing for the same name, and ToolJet cannot apply those changes without being told which is which.
+ToolJet requires applications, modules, workflows, datasources, and folders to have unique names and slugs within a branch. Because each branch is isolated, two branches can independently use the same name without either one reporting a problem. Once both are merged, the branch in Git holds two resources competing for the same name, and ToolJet cannot apply those changes without being told which is which.
 
 ToolJet checks for these conflicts **before** making any changes, so a conflicting pull or commit stops safely and leaves your workspace untouched.
 
@@ -22,7 +22,7 @@ ToolJet runs a conflict check before it writes anything, when you:
 
 If a conflict is found, the operation stops and a dialog opens describing what is wrong and which action was blocked.
 
-<img className="screenshot-full img-m" src="/img/development-lifecycle/branching/resolving-conflicts/conflict-dialog-overview.png" alt="Conflict dialog for a blocked pull, showing a duplicate data section requiring manual resolution and a second section of resources that can be synced from git" />
+<img className="screenshot-full img-s" src="/img/development-lifecycle/branching/resolving-conflicts/conflict-dialog-overview.png" alt="Conflict dialog for a blocked pull, showing a duplicate data section requiring manual resolution and a second section of resources that can be synced from git" />
 
 Nothing is written to your workspace or to Git until the conflicts are resolved.
 
@@ -43,6 +43,7 @@ Nothing is written to your workspace or to Git until the conflicts are resolved.
 <div style = {{ width:'50%' }} >
 
 - Module name
+- Workflow name
 - Datasource name
 - Module folder name
 
@@ -128,12 +129,3 @@ Pulling the default branch will keep failing, so bring in just the affected appl
 ## Reading the Conflict Dialog
 
 Each resource in the conflict dialog is labeled with the side it came from, so you can tell which copy is already in ToolJet and which is arriving from Git. Resources are identified by name, and by a short identifier when several share a name. Use this to locate the correct branch or application to fix.
-
-<br/>
----
-
-## Need Help?
-
-- Reach out via our [Slack Community](https://join.slack.com/t/tooljet/shared_invite/zt-2rk4w42t0-ZV_KJcWU9VL1BBEjnSHLCA)
-- Or email us at [support@tooljet.com](mailto:support@tooljet.com)
-- Found a bug? Please report it via [GitHub Issues](https://github.com/ToolJet/ToolJet/issues)

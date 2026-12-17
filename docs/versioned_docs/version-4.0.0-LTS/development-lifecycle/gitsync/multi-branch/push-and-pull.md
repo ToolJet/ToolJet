@@ -19,9 +19,9 @@ To commit datasource changes:
 3. Enter a commit message.
 4. Click to commit and push.
 
-<img className="screenshot-full img-m" src="/img/development-lifecycle/branching/shared/workspace-commit-modal.png" alt="Push commit modal with a commit message field limited to 50 characters" />
+<img className="screenshot-full img-s" src="/img/development-lifecycle/branching/shared/workspace-commit-modal.png" alt="Push commit modal with a commit message field limited to 50 characters" />
 
-To commit application or module changes, open the application in the App Builder or the module in the Module Builder and use the GitSync button in the header.
+To commit application, module, or workflow changes, open the resource in its builder and use the GitSync button in the header.
 
 That button changes with the branch you are on and whether the resource has reached Git yet:
 
@@ -40,23 +40,32 @@ Before committing, ToolJet checks that your branch still exists in Git. If it wa
 
 ### Scope of a Push
 
-A push always covers the resource you are pushing plus the resources it needs to run. Unlike pulling, there is no dashboard action that pushes a whole branch at once, so each application, module, or set of datasource changes is pushed from its own screen.
+A push always covers the resource you are pushing plus the resources it needs to run. Unlike pulling, there is no dashboard action that pushes a whole branch at once, so each application, module, workflow, or set of datasource changes is pushed from its own screen.
 
 | Where you push from | What is pushed |
 |:--------------------|:---------------|
-| **App Builder** | The application, plus the modules and datasources it depends on |
+| **App Builder** | The application, plus the modules, workflows, and datasources it depends on |
 | **Module Builder** | The module, plus the resources it depends on |
+| **Workflow editor** | The workflow, plus the workflows and datasources it depends on |
 | **Data sources** page | Datasource changes on the current branch |
 
 Dependent resources travel with the resource so it does not arrive in Git in a broken state.
 
 ### What Is Committed
 
-Applications, modules, datasources and folder assignments are written to Git. Datasource credentials are treated carefully, so connecting the same repository to several instances does not move secrets between them.
+Applications, modules, workflows, datasources, and folder assignments are written to Git.
+
+#### Applications and Modules
+
+An application is committed with the pages, components, queries, and events of its draft version. A module is committed the same way. A [React Builder](../../../app-builder/react-builder/overview.md) application also commits its code, in a `code/` folder beside the application definition.
+
+#### Datasources
+
+Datasource credentials are treated carefully, so connecting the same repository to several instances does not move secrets between them.
 
 | Value | Written to Git |
 |:------|:---------------|
-| Non-encrypted datasource options, such as a host or port | Yes |
+| Non-encrypted datasource configuration, such as a host or port | Yes |
 | An encrypted field backed by a workspace constant | The reference only, for example `{{constants.db_password}}` |
 | An encrypted field with a value typed directly | No |
 | Runtime authentication artifacts, such as OAuth tokens | No |
@@ -66,6 +75,34 @@ Pulling follows the same rule in reverse. A workspace constant reference from Gi
 :::info
 Use [workspace constants](../../../security/constants/constants.md) for credentials you want to travel with the repository. Constants are resolved per environment, so the same reference points at the development value on one instance and the production value on another. Anything typed directly into a datasource field stays on the instance where it was entered, so each instance keeps its own credentials and must have them set once.
 :::
+
+#### Workflows
+
+A workflow is committed with its nodes and their queries. Some workflow settings are not written to Git, so a push or a pull does not change them.
+
+| Setting | Written to Git |
+|:--------|:---------------|
+| Nodes and their queries | Yes |
+| Whether the webhook trigger is enabled | Yes |
+| The webhook API token | No |
+| Whether the workflow is enabled, set with the **Enable** toggle in the workflow editor header | No |
+| Schedules | No |
+
+If you connect more than one instance to the repository, each instance has its own webhook API token and schedules. Create the schedules on each instance that runs the workflow.
+
+#### ToolJet Database Tables
+
+ToolJet Database tables are not committed on their own. When you push an application, the schema of each table that its queries use is committed with it. The rows in the table are not committed.
+
+When you pull the application into a workspace, ToolJet looks for a matching table:
+
+| In the workspace | What ToolJet does |
+|:-----------------|:------------------|
+| The same table is already in the workspace, because it was pushed from there or pulled before | Uses that table. Column changes in Git are not applied to it. |
+| A different table has the same name | Creates a new table named `<table name>_<timestamp>` and points the application's queries at it |
+| No table has that name | Creates the table with the columns from Git |
+
+A new table is created empty, in the development environment.
 
 ## Pull Changes
 
@@ -77,9 +114,10 @@ What a pull brings in depends on where you start it:
 
 | Where you pull from | What is pulled |
 |:--------------------|:---------------|
-| **Dashboard header**, on the **Applications**, **Data sources**, or **Modules** page | The whole branch: every application, module, datasource, and folder assignment |
-| **App Builder**, using the GitSync action in the header | Only that application, plus the modules and datasources it needs to run |
+| **Dashboard header**, on the **Applications**, **Workflows**, **Data sources**, or **Modules** page | The whole branch: every application, module, workflow, datasource, and folder assignment |
+| **App Builder**, using the GitSync action in the header | Only that application, plus the modules, workflows, and datasources it needs to run |
 | **Module Builder**, using the same GitSync action | Only that module, plus the resources it needs to run |
+| **Workflow editor**, using the same GitSync action | Only that workflow, plus the resources it needs to run |
 
 Pulling from a builder leaves the rest of the branch untouched, which is what you want when only one application is ready to test or release. Pull from the dashboard when you want the branch brought in as a whole, for example when setting up a fresh instance.
 
@@ -101,7 +139,7 @@ What you can choose also depends on the branch:
 Pulling a whole branch runs as a background job and notifies you when it finishes. Applications, folders, and datasources update automatically once the job completes.
 
 :::warning
-On the default branch, pulling removes applications and modules that are no longer present in Git, and deactivates datasources that are no longer present. On feature branches, these resources are preserved.
+On the default branch, pulling removes applications, modules, and workflows that are no longer present in Git, and deactivates datasources that are no longer present. On feature branches, these resources are preserved.
 :::
 
 ### Pull a Saved Version
@@ -150,12 +188,3 @@ Pulling a saved version does not affect the current draft, which continues to tr
 If ToolJet detects duplicate names or slugs between your workspace and the incoming changes, the operation stops before making any changes and opens a conflict dialog. Nothing is written until the conflicts are resolved.
 
 See [Resolving Conflicts](../troubleshooting/resolving-conflicts.md) for the categories and how to fix each one.
-
-<br/>
----
-
-## Need Help?
-
-- Reach out via our [Slack Community](https://join.slack.com/t/tooljet/shared_invite/zt-2rk4w42t0-ZV_KJcWU9VL1BBEjnSHLCA)
-- Or email us at [support@tooljet.com](mailto:support@tooljet.com)
-- Found a bug? Please report it via [GitHub Issues](https://github.com/ToolJet/ToolJet/issues)

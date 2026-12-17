@@ -8,6 +8,10 @@ sidebar_label: Version Control with Git
 
 Branching separates two jobs that a [version](/docs/development-lifecycle/release/version-control) does on its own. Branches carry work in progress, and versions mark the stable points you promote and release.
 
+:::info
+This page describes applications. Modules and workflows follow the same rules for drafts, saved versions, and Git tags.
+:::
+
 ## The Draft Version
 
 Every application carries exactly one draft version on each branch, and that draft is never absent. The draft is your editable working copy: it holds every change you make in the App Builder until you save that work as a version, and it is what the branch's next commit pushes to Git. Because there is exactly one per branch, switching branches switches which draft you are editing, so the same application can hold separate work in progress on several branches at once.
@@ -59,12 +63,3 @@ In single-branch mode a saved version cannot be changed at all. In multi-branch 
 3. On the default branch, pull the merged changes into the draft.
 4. Save the draft as a version. It is tagged in Git, and a fresh draft is created.
 5. Promote the version to staging and production, then release it.
-
-<br/>
----
-
-## Need Help?
-
-- Reach out via our [Slack Community](https://join.slack.com/t/tooljet/shared_invite/zt-2rk4w42t0-ZV_KJcWU9VL1BBEjnSHLCA)
-- Or email us at [support@tooljet.com](mailto:support@tooljet.com)
-- Found a bug? Please report it via [GitHub Issues](https://github.com/ToolJet/ToolJet/issues)
