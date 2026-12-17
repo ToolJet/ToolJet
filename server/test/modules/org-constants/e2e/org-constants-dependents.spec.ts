@@ -10,6 +10,7 @@ import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import {
   closeTestApp,
   createAdmin,
+  createBuilder,
   createDataSourceOption,
   createEndUser,
   createGroupPermission,
@@ -592,6 +593,21 @@ describe('OrgConstantsDependentsController', () => {
 
       expect(without.body.items).toMatchObject([{ name: 'Orders DB', has_access: false }]);
       expect(withCreate.body.items).toMatchObject([{ name: 'Orders DB', has_access: true }]);
+    });
+
+    it('should answer 200 for a default builder, who can also list constants', async () => {
+      const { admin, organizationId, environments, constant } = await setup('cdep-builder');
+      const id = await constant('API_HOST');
+      const builder = await createBuilder(nestApp, uniqueEmail('cdep-builder'), { workspace: admin.workspace });
+
+      const onList = await request(nestApp.getHttpServer())
+        .get('/api/v2/organization-constants')
+        .query({ environment_id: environments[0].id, type: 'Global' })
+        .set(HEADERS(builder.cookie, organizationId));
+      const res = await dependents(builder.cookie, organizationId, id);
+
+      expect(onList.statusCode).toBe(200);
+      expect(res.statusCode).toBe(200);
     });
 
     it('should answer 403 for an end user without constant access', async () => {
