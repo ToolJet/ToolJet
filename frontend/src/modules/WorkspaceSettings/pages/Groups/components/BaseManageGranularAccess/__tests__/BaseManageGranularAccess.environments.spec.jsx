@@ -99,13 +99,19 @@ describe('BaseManageGranularAccess environments', () => {
     ['expired', 'workflow', EXPIRED, ['Production', 'Released workflow']],
     ['expired', 'module', EXPIRED, ['Production', 'Released module']],
     ['licensed', 'workflow', LICENSED, ['All environments']],
-    ['licensed', 'module', LICENSED, ['All environments']],
+    ['licensed', 'module', LICENSED, ['Development', 'Released module']],
     ['expired', 'data_source', EXPIRED, ['Production']],
     ['licensed', 'data_source', LICENSED, ['All environments']],
   ])('%s plan: %s row environment column', async (_, type, featureAccess, expected) => {
     serveEnvironments({});
     groupPermissionV2Service.fetchGranularPermissions.mockResolvedValueOnce([
-      { id: `permission-${type}`, name: type, type, isAll: true, appsGroupPermissions: { groupApps: [] } },
+      {
+        id: `permission-${type}`,
+        name: type,
+        type,
+        isAll: true,
+        appsGroupPermissions: { groupApps: [], canAccessDevelopment: true, canAccessReleased: true },
+      },
     ]);
     mount(featureAccess);
     await screen.findByText(expected[0]);
