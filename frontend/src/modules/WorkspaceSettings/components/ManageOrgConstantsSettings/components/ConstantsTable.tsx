@@ -4,7 +4,14 @@ import type { OnChangeFn, RowSelectionState } from '@tanstack/react-table';
 import { CircleAlert, Copy, Eye, EyeClosed, GripVertical, Info, Pin, SquarePen } from 'lucide-react';
 import { Button } from '@/components/ui/Rocket/Button/Button';
 import { Checkbox } from '@/components/ui/Rocket/Checkbox/Checkbox';
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/Rocket/Empty/Empty';
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '@/components/ui/Rocket/Empty/Empty';
 import { Skeleton } from '@/components/ui/Rocket/Skeleton/Skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/Rocket/Table/Table';
 import Tooltip from '@/components/ui/Rocket/Tooltip';
