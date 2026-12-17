@@ -207,6 +207,11 @@ export class AppModuleLoader {
               // ee/custom-component-libraries/controller.ts's allowSandboxedIframeOrigin.
               if (filePath.includes(`${sep}custom-components${sep}`)) {
                 res.setHeader('Access-Control-Allow-Origin', 'null');
+                // Sandbox the shell to an opaque origin, so a direct frame from another origin
+                // can't make a posted "load" bundle act on the ToolJet origin.
+                if (filePath.endsWith('shell.html')) {
+                  res.setHeader('Content-Security-Policy', 'sandbox allow-scripts');
+                }
               }
             },
           },

@@ -147,17 +147,18 @@ describe('Link widget', () => {
     await waitFor(() => expect(widget.variables().clicked).toBe(1));
   });
 
-  test('[Link-URL-002] Authored href schemes reach the DOM unchanged', async () => {
-    // Break this catches: a silent sanitiser (or React filter) stripping hostile schemes so
-    // the D-03 pass-through policy flips without a product decision.
+  test('[Link-URL-002] Hostile href schemes are blocked', async () => {
+    // D-03 pass-through was the recorded security follow-up, now resolved. linkTarget is
+    // routed through sanitizeUrl(), which drops javascript:/data:, so no href reaches the DOM.
+    // Break this catches: the sanitiser being removed and hostile schemes reaching the DOM again.
     const jsUrl = 'javascript:alert(1)';
     const dataUrl = 'data:text/html,x';
     const { container } = widget.render({ properties: { linkTarget: binding(jsUrl) } });
     await waitFor(() => expect(anchor(container)).not.toBeNull());
-    expect(anchor(container).getAttribute('href')).toBe(jsUrl);
+    expect(anchor(container).getAttribute('href')).toBeNull();
 
     await setProperty('linkTarget', dataUrl);
-    await waitFor(() => expect(anchor(container).getAttribute('href')).toBe(dataUrl));
+    await waitFor(() => expect(anchor(container).getAttribute('href')).toBeNull());
   });
 
   test('[Link-TGT-001] Target type new vs same', async () => {

@@ -15,6 +15,12 @@ import { isLlmKeyRequest } from '@otel/sanitize';
 import { DataSource } from 'typeorm';
 import { LoggerService } from '@nestjs/common';
 import { Request, Response, NextFunction } from 'express';
+import {
+  CorsOriginsCache,
+  fetchCustomDomainOrigins,
+  requestedWorkspaceIds,
+  sessionQueryWorkspaceIds,
+} from '@helpers/custom-domain-origins.helper';
 
 /**
  * Creates a logger instance with a specific context
@@ -261,19 +267,6 @@ export function initSentry(logger: any, configService: ConfigService) {
   logger.log('✅ Sentry initialization completed');
 }
 
-/**
- * Fetches active custom domain origins from the database.
- * Returns a Set of allowed origins (e.g., "https://app.company.com").
- *
- * Called on every non-GET request (CSRF check) and every CORS preflight.
- * Results are cached in-memory with a short TTL to avoid per-request DB queries.
- */
-let _cachedOrigins: Set<string> | null = null;
-let _cacheExpiry = 0;
-const ORIGINS_CACHE_TTL_MS = 5_000; // 5s — tries Redis first, falls back to DB
-
-type CorsOriginsCache = { getOriginsSet(): Promise<Set<string> | null> };
-
 function tryGetCacheService(app: NestExpressApplication): CorsOriginsCache | null {
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -281,47 +274,6 @@ function tryGetCacheService(app: NestExpressApplication): CorsOriginsCache | nul
     return app.get(CustomDomainCacheService, { strict: false }) ?? null;
   } catch {
     return null;
-  }
-}
-
-async function fetchCustomDomainOrigins(
-  dataSource: DataSource,
-  logger: any,
-  cacheService?: CorsOriginsCache
-): Promise<Set<string>> {
-  const now = Date.now();
-  if (_cachedOrigins && now < _cacheExpiry) return _cachedOrigins;
-
-  // Try Redis first
-  if (cacheService) {
-    try {
-      const redisOrigins = await cacheService.getOriginsSet();
-      if (redisOrigins) {
-        _cachedOrigins = redisOrigins;
-        _cacheExpiry = now + ORIGINS_CACHE_TTL_MS;
-        return redisOrigins;
-      }
-    } catch {
-      // Redis failed — fall through to DB
-    }
-  }
-
-  // Fallback: query DB directly
-  try {
-    const rows: { domain: string }[] = await dataSource.query(
-      `SELECT domain FROM custom_domains WHERE status = 'active' AND ssl_status = 'active'`
-    );
-    const origins = new Set<string>();
-    for (const row of rows) {
-      origins.add(`https://${row.domain}`);
-    }
-    _cachedOrigins = origins;
-    _cacheExpiry = now + ORIGINS_CACHE_TTL_MS;
-    logger.log(`Loaded ${origins.size} active custom domain origin(s) for CORS/CSRF check (DB fallback)`);
-    return origins;
-  } catch (error) {
-    logger.error('Failed to fetch custom domains for CORS — all custom domain origins will be rejected:', error);
-    return new Set<string>();
   }
 }
 
@@ -402,12 +354,16 @@ export async function setupEditionEarlyRoutes(app: NestExpressApplication, confi
  * it doesn't block sending requests — and form POSTs with urlencoded content bypass
  * CORS preflight entirely.
  *
- * This middleware rejects mutation requests whose Origin doesn't match TOOLJET_HOST
- * or an active custom domain.
+ * ENABLE_PRIVATE_APP_EMBED and ENABLE_CORS enable the check too. Requests from a custom domain are
+ * matched against that domain's workspace.
  */
 export function setupCsrfOriginCheck(app: NestExpressApplication, configService: ConfigService) {
-  if (configService.get<string>('ENABLE_CUSTOM_DOMAINS') !== 'true') return;
-  if (configService.get<string>('ENABLE_CORS') === 'true') return;
+  const customDomainsEnabled = configService.get<string>('ENABLE_CUSTOM_DOMAINS') === 'true';
+  const crossSiteCookiesPossible =
+    customDomainsEnabled ||
+    configService.get<string>('ENABLE_CORS') === 'true' ||
+    configService.get<string>('ENABLE_PRIVATE_APP_EMBED') === 'true';
+  if (!crossSiteCookiesPossible) return;
 
   const logger = createLogger('CsrfOriginCheck');
   const tooljetHost = configService.get<string>('TOOLJET_HOST')?.replace(/\/+$/, '');
@@ -433,8 +389,9 @@ export function setupCsrfOriginCheck(app: NestExpressApplication, configService:
   let dataSource: DataSource | null = null;
   let cacheService: CorsOriginsCache | null = null;
 
+  const refuse = (res: Response) => res.status(403).json({ statusCode: 403, message: 'Origin not allowed' });
+
   app.use((req: Request, res: Response, next: NextFunction) => {
-    if (safeMethods.has(req.method)) return next();
     if (
       isMcpOAuthEnabled(configService.get('TOOLJET_EDITION'), configService.get('MCP_OAUTH_ENABLED')) &&
       isPublicOAuthProtocolPath(req.path, configService.get('SUB_PATH'))
@@ -442,8 +399,11 @@ export function setupCsrfOriginCheck(app: NestExpressApplication, configService:
       return next();
     if (exemptPrefixes.some((p) => req.path === p || req.path.startsWith(p))) return next();
 
+    const isMutation = !safeMethods.has(req.method);
+    const mustBlockForeign = isMutation && (customDomainsEnabled || !!req.cookies?.['tj_auth_token']);
+
     let origin = req.headers.origin as string | undefined;
-    if (!origin && req.headers.referer) {
+    if (!origin && isMutation && req.headers.referer) {
       try {
         origin = new URL(req.headers.referer as string).origin;
       } catch {
@@ -451,26 +411,41 @@ export function setupCsrfOriginCheck(app: NestExpressApplication, configService:
       }
     }
     if (!origin) {
-      // No Origin header. Normal for server-to-server, cURL, Postman.
+      // No Origin header. Normal for same-origin reads, server-to-server, cURL, Postman.
       // But if the browser sent Sec-Fetch-Site: cross-site, this is a browser
       // request with a stripped/null Origin — block it.
       const secFetchSite = req.headers['sec-fetch-site'] as string | undefined;
-      if (secFetchSite === 'cross-site') {
+      if (mustBlockForeign && secFetchSite === 'cross-site') {
         logger.warn(`Blocked cross-site mutation ${req.method} ${req.path} with no Origin`);
-        return res.status(403).json({ statusCode: 403, message: 'Origin not allowed' });
+        return refuse(res);
       }
       return next();
     }
 
     if (origin === tooljetHost) return next();
+    if (!customDomainsEnabled) {
+      if (!mustBlockForeign) return next();
+      logger.warn(`Blocked mutation ${req.method} ${req.path} from origin: ${origin}`);
+      return refuse(res);
+    }
 
     if (!dataSource) dataSource = app.get(DataSource);
     if (!cacheService) cacheService = tryGetCacheService(app);
-    fetchCustomDomainOrigins(dataSource, logger, cacheService ?? undefined)
-      .then((allowed) => {
-        if (allowed.has(origin!)) return next();
+    const source = dataSource;
+    fetchCustomDomainOrigins(source, logger, cacheService ?? undefined)
+      .then(async (allowed) => {
+        const owner = allowed.get(origin!.toLowerCase());
+        if (owner) {
+          const named = [...requestedWorkspaceIds(req), ...(await sessionQueryWorkspaceIds(source, req))];
+          if (named.some((id) => id !== owner)) {
+            logger.warn(`Blocked ${req.method} ${req.path} from ${origin} for another workspace`);
+            return refuse(res);
+          }
+          return next();
+        }
+        if (!mustBlockForeign) return next();
         logger.warn(`Blocked mutation ${req.method} ${req.path} from origin: ${origin}`);
-        res.status(403).json({ statusCode: 403, message: 'Origin not allowed' });
+        refuse(res);
       })
       .catch((err) => {
         logger.error(`CSRF origin check DB error — blocking request: ${err.message}`);
@@ -522,44 +497,41 @@ export function setSecurityHeaders(app: NestExpressApplication, configService: C
       next();
     });
 
-    // Enable CORS with a dynamic origin function
-    app.enableCors({
-      origin: (requestOrigin: string | undefined, callback: (err: Error | null, allow?: boolean | string) => void) => {
-        // Allow requests with no origin (same-origin, server-to-server, curl, etc.)
-        if (!requestOrigin) {
-          return callback(null, true);
-        }
-
-        // If ENABLE_CORS is true, allow all origins
-        if (corsWildcard) {
-          return callback(null, true);
-        }
-
-        // Always allow the default TOOLJET_HOST origin
-        if (requestOrigin === tooljetHost) {
-          return callback(null, true);
-        }
-
-        // Check custom domains (Redis/DB)
-        if (!cacheService) cacheService = tryGetCacheService(app);
-
-        fetchCustomDomainOrigins(getDataSource(), logger, cacheService ?? undefined)
-          .then((allowedOrigins) => {
-            if (allowedOrigins.has(requestOrigin)) {
-              return callback(null, true);
-            }
-
-            logger.warn(`CORS: Rejected origin ${requestOrigin}`);
-            return callback(null, false);
-          })
-          .catch((error) => {
-            logger.error('CORS origin check failed, falling back to deny:', error);
-            return callback(null, false);
-          });
-      },
-      credentials: true,
+    // CORS is decided per request: TOOLJET_HOST and live custom domains get credentialed CORS; other
+    // origins get CORS only with ENABLE_CORS=true, without credentials.
+    const corsOptions = (origin: boolean, credentials: boolean) => ({
+      origin,
+      credentials,
       maxAge: 86400,
       exposedHeaders: ['X-SSO-Info-Updated'],
+    });
+    app.enableCors((req: Request, callback: (err: Error | null, options?: ReturnType<typeof corsOptions>) => void) => {
+      const requestOrigin = req.headers.origin;
+
+      // Requests with no origin (same-origin, server-to-server, curl, etc.) and TOOLJET_HOST
+      if (!requestOrigin || requestOrigin === tooljetHost) {
+        return callback(null, corsOptions(true, true));
+      }
+
+      // Check custom domains (Redis/DB)
+      if (!cacheService) cacheService = tryGetCacheService(app);
+
+      fetchCustomDomainOrigins(getDataSource(), logger, cacheService ?? undefined)
+        .then((allowedOrigins) => {
+          if (allowedOrigins.has(requestOrigin.toLowerCase())) {
+            return callback(null, corsOptions(true, true));
+          }
+          if (corsWildcard) {
+            return callback(null, corsOptions(true, false));
+          }
+
+          logger.warn(`CORS: Rejected origin ${requestOrigin}`);
+          return callback(null, corsOptions(false, false));
+        })
+        .catch((error) => {
+          logger.error('CORS origin check failed, falling back to deny:', error);
+          return callback(null, corsOptions(corsWildcard, false));
+        });
     });
 
     // Get CSP whitelisted domains

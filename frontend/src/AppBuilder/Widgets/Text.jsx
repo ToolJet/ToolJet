@@ -225,8 +225,10 @@ export const Text = function Text({
               <Markdown className={'reactMarkdown'} remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeRaw]}>
                 {/* react-markdown accepts only a string. The property path coerces through
                     `text`'s string schema, but setText() bypasses it, so a number or boolean
-                    from a CSA reaches here raw and the widget dies in its error boundary. */}
-                {typeof text === 'object' ? JSON.stringify(text) : String(text ?? '')}
+                    from a CSA reaches here raw and the widget dies in its error boundary.
+                    Sanitize before rehypeRaw renders embedded HTML: strips script/iframe/on*-handlers
+                    and javascript: hrefs while keeping safe formatting (same as MarkdownRenderer). */}
+                {DOMPurify.sanitize(typeof text === 'object' ? JSON.stringify(text) : String(text ?? ''))}
               </Markdown>
             </div>
           )}

@@ -6,6 +6,7 @@ import { DataSourcesRepository } from '@modules/data-sources/repository';
 import { OrganizationRepository } from '@modules/organizations/repository';
 import { WorkspaceContextController } from './controller';
 import { WorkspaceContextService } from './service';
+import { FeatureAbilityFactory } from './ability';
 
 export class WorkspaceContextModule extends SubModule {
   static async register(_configs?: { IS_GET_CONTEXT: boolean }, isMainImport: boolean = false): Promise<DynamicModule> {
@@ -23,6 +24,7 @@ export class WorkspaceContextModule extends SubModule {
         DataQueryRepository,
         DataSourcesRepository,
         OrganizationRepository,
+        FeatureAbilityFactory,
       ],
       exports: [],
     });
