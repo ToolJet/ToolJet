@@ -1,6 +1,7 @@
+// '@/_services' loads before HomePage: HomePage's first import reaches an import cycle that only resolves from this end.
+import { authenticationService, aiOnboardingService, libraryAppService } from '@/_services';
 import { HomePageComponent } from '../HomePage';
 import { toast } from 'react-hot-toast';
-import { authenticationService, aiOnboardingService, libraryAppService } from '@/_services';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { websitePromptApp } from '../websitePrompt';
 
