@@ -10,9 +10,13 @@ const XLSX = require("node-xlsx");
 const pg = require("pg");
 const path = require("path");
 const pdf = require("pdf-parse");
+const { githubAppToken } = require("./githubAppToken");
 
 module.exports = (on) => {
   on("task", {
+    // GitHub App installation token for the git-sync specs
+    githubAppToken,
+
     // Read PDF file and extract text
     readPdf(pathToPdf) {
       return new Promise((resolve) => {

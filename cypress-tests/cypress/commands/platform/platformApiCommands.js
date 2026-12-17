@@ -1638,12 +1638,15 @@ const getFolderIdOfType = (folderName, appType) =>
       }),
   );
 
-const addAppIdToFolder = (appId, folderId) =>
+// branchId: git-synced workspaces store folder membership per branch; the
+// server reads it from the branch_id query param. Optional for other callers.
+const addAppIdToFolder = (appId, folderId, branchId = null) =>
   cy.getAuthHeaders().then((headers) =>
     cy
       .request({
         method: "POST",
         url: `${Cypress.env("server_host")}/api/folder-apps`,
+        qs: branchId ? { branch_id: branchId } : undefined,
         headers,
         body: { app_id: appId, folder_id: folderId },
         log: false,
@@ -1693,8 +1696,8 @@ Cypress.Commands.add("apiGetAppFolderId", (folderName) =>
  * @tjBlock  shared
  * @tjUsage  cy.apiAddAppToFolder(folderId, appId)
  */
-Cypress.Commands.add("apiAddAppToFolder", (folderId, appId) =>
-  addAppIdToFolder(appId, folderId),
+Cypress.Commands.add("apiAddAppToFolder", (folderId, appId, branchId = null) =>
+  addAppIdToFolder(appId, folderId, branchId),
 );
 
 /**

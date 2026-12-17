@@ -82,6 +82,19 @@ describe("Git Sync — UI Configuration", () => {
 
     cy.log("[gitSync] ✓ Enabled badge and saved values verified");
 
+    // A new git config starts in single-branch mode. Turn Branching on so the
+    // default branch is locked and feature branches can be created.
+    cy.get(sel.enableBranchingToggle)
+      .should("not.be.disabled")
+      .and("not.be.checked")
+      .click();
+    cy.contains("Branching enabled successfully", { timeout: 10000 }).should(
+      "be.visible",
+    );
+    cy.get(sel.enableBranchingToggle).should("be.checked");
+
+    cy.log("[gitSync] ✓ Branching enabled via UI");
+
     // Navigate to Dashboard — verify lock banner and branch header
     cy.get('[data-cy="icon-dashboard"]').click();
     cy.wait(1000);
