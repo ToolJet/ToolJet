@@ -32,7 +32,7 @@ But in your table, you only want to display *id*, *name*, *designation* fields. 
 
 ## Using JavaScript
 
-Head to the Transformations tab of your query and write your javascript code:
+Open the **Transformation** tab of your query, turn on **Enable transformation**, and write your JavaScript code:
 
 ```javascript
 return data.map(item => ({
@@ -44,11 +44,11 @@ return data.map(item => ({
 
 This ensures every time the query runs, your components receive exactly the shape of data they need.
 
-<img className="screenshot-full img-full" style={{ marginBottom:'15px'}} src="/img/app-builder/connecting-with-datasouces/transformation_js.png" alt="App Builder: query transformations"/>
+<img className="screenshot-full img-m" style={{ marginBottom:'15px'}} src="/img/app-builder/connecting-with-datasouces/transformation_js-v2.png" alt="App Builder: query transformations"/>
 
 ## Using Python
 
-If you’re more comfortable with Python, just switch the language in the transformation tab and use a similar approach:
+If you’re more comfortable with Python, select **Python** in the **Transformation** tab and use a similar approach:
 
 ```python
 [
@@ -59,6 +59,6 @@ If you’re more comfortable with Python, just switch the language in the transf
 ]
 ```
 
-<img className="screenshot-full img-full" style={{ marginBottom:'15px'}} src="/img/app-builder/connecting-with-datasouces/transformation_python.png" alt="App Builder: query transformations"/>
+<img className="screenshot-full img-m" style={{ marginBottom:'15px'}} src="/img/app-builder/connecting-with-datasouces/transformation_python-v2.png" alt="App Builder: query transformations"/>
 
 Transformations provide you with an easy way to adjust your data before using it in your applications.
