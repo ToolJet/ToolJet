@@ -163,7 +163,7 @@ function resolveCode(code, customObjects = {}, withError = false, reservedKeywor
         }
       }
 
-      const evalFunction = (strictMode.isStrict?.() ? strictMode.compileBinding : Function)(
+      const evalFunction = (isBindingStrictMode() ? strictMode.compileBinding : Function)(
         [
           'variables',
           'components',
@@ -354,12 +354,6 @@ export const resolveReferences = (query, validationSchema, customResolvers = {},
   }
 };
 
-export const paramValidation = (expectedType, value) => {
-  const type = getCurrentNodeType(value)?.toLowerCase();
-
-  return type === expectedType;
-};
-
 export const FxParamTypeMapping = Object.freeze({
   text: 'Text',
   string: 'Text',
@@ -429,3 +423,5 @@ export function hasDeepChildren(obj, currentDepth = 1, maxDepth = 3) {
 
   return false;
 }
+
+export const isBindingStrictMode = () => strictMode.isStrict?.();

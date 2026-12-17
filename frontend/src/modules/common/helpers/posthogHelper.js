@@ -1,4 +1,5 @@
 import { getEditionSpecificHelper } from './getEditionSpecificHelper';
+/** @type {{ captureEvent?: (event: string, properties: Record<string, unknown>) => void } | undefined} */
 let posthogHelper;
 try {
   posthogHelper = await getEditionSpecificHelper('posthog');

@@ -20,6 +20,27 @@
     }
   }
 
+  &__binding-warnings {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    font-size: var(--app-builder-small-font-size, 11px);
+
+    label {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      margin: 0;
+      cursor: pointer;
+    }
+
+    button {
+      color: var(--text-accent);
+    }
+  }
+
   &__scope {
     display: flex;
     flex-shrink: 0;

@@ -314,14 +314,14 @@ export const rangeSliderV2Config = {
     {
       handle: 'setValue',
       displayName: 'Set value',
-      params: [{ handle: 'num1', displayName: 'Value', defaultValue: '0' }],
+      params: [{ handle: 'num1', argName: 'value', displayName: 'Value', defaultValue: '0' }],
     },
     {
       handle: 'setRangeValue',
       displayName: 'Set range value',
       params: [
-        { handle: 'num1', displayName: 'Min value' },
-        { handle: 'num2', displayName: 'Max value' },
+        { handle: 'num1', argName: 'min', displayName: 'Min value' },
+        { handle: 'num2', argName: 'max', displayName: 'Max value' },
       ],
     },
     {

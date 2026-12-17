@@ -169,7 +169,7 @@ export const dropdownConfig = {
     {
       handle: 'selectOption',
       displayName: 'Select option',
-      params: [{ handle: 'select', displayName: 'Select' }],
+      params: [{ handle: 'select', argName: 'value', displayName: 'Select' }],
     },
   ],
   definition: {

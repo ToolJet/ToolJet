@@ -338,6 +338,8 @@ export const tabsConfig = {
       params: [
         {
           handle: 'tabId',
+          // Tab ids are compared loosely, so a number is as valid as text.
+          jsType: 'any',
           displayName: 'Tab',
           type: 'select',
           isDynamicOpiton: true,
@@ -357,6 +359,8 @@ export const tabsConfig = {
       params: [
         {
           handle: 'tabId',
+          // Tab ids are compared loosely, so a number is as valid as text.
+          jsType: 'any',
           displayName: 'Tab',
           type: 'select',
           isDynamicOpiton: true,
@@ -376,6 +380,8 @@ export const tabsConfig = {
       params: [
         {
           handle: 'tabId',
+          // Tab ids are compared loosely, so a number is as valid as text.
+          jsType: 'any',
           displayName: 'Tab',
           type: 'select',
           isDynamicOpiton: true,

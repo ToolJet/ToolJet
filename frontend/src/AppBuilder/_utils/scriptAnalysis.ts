@@ -20,6 +20,7 @@ export type ScriptAnalysis = {
   variableReads: string[];
   pageVariableWrites: string[];
   pageVariableReads: string[];
+  variableSetters: { app: Set<string>; page: Set<string>; computed: boolean };
   dynamicVariableOps: boolean; // a variable op whose key is not a string literal
   syntaxError: { message: string; line: number; column: number } | null;
 };
@@ -91,6 +92,7 @@ export function analyzeScript(code: string): ScriptAnalysis {
     variableReads: [],
     pageVariableWrites: [],
     pageVariableReads: [],
+    variableSetters: { app: new Set(), page: new Set(), computed: false },
     dynamicVariableOps: false,
     syntaxError: null,
   };
@@ -164,6 +166,10 @@ export function analyzeScript(code: string): ScriptAnalysis {
         if (ACTION_QUERY_FNS.has(fn)) {
           if (literalKey) buckets.queryRefs.add(literalKey);
           return;
+        }
+        if (fn === 'setVariable' || fn === 'setPageVariable') {
+          if (literalKey) result.variableSetters[fn === 'setVariable' ? 'app' : 'page'].add(literalKey);
+          else result.variableSetters.computed = true;
         }
         const bucket = ACTION_FN_BUCKETS.get(fn);
         if (bucket) {
