@@ -1,6 +1,7 @@
 import { DashboardSort, entryOrder, groupOrder, AppFilter, UsedInFilter } from '@modules/apps/dashboard/sort';
 import { APP_TYPES } from '@modules/apps/constants';
 import { moduleViewersSql } from '@modules/modules/dependents.repository';
+import { fallsBackToDefaultBranch, workflowCallsSql } from '@modules/workflows/dependents.repository';
 import { appVersionOnBranch } from '@helpers/branch_scope.helper';
 import { FolderAccess, folderVisibilityPredicate, GitState, likePattern } from './actions';
 import { SqlParams } from './sql-params';
@@ -14,7 +15,8 @@ export interface DashboardScope {
   releasedOnly: boolean;
   sort?: DashboardSort;
   filter?: AppFilter[];
-  // Module lists only: compute `used_in_count` (the apps and modules that embed each module), and keep modules by it.
+  // Module and workflow lists only: compute `used_in_count` (the apps, modules and workflows that embed each module or
+  // call each workflow), and keep the rows by it.
   withUsage?: boolean;
   usedIn?: UsedInFilter;
   folderAccess: FolderAccess;
@@ -87,6 +89,28 @@ function moduleUsesCte(branch: string, org: string, visible: string, onDefaultBr
   )`;
 }
 
+// Per visible workflow, the distinct apps, modules and workflows that call it on the branch (an app counts once however
+// many queries or pins it holds). Same scan and scope as the workflow dependents lookup, so the two always agree, with
+// the same default-branch fallback as `module_uses`.
+function workflowUsesCte(branch: string, org: string, visible: string, onDefaultBranch: boolean): string {
+  const calls = workflowCallsSql({
+    organizationId: org,
+    types: `ca.type IN ('${APP_TYPES.FRONT_END}', '${APP_TYPES.MODULE}', '${APP_TYPES.WORKFLOW}')`,
+    scope: onDefaultBranch ? '' : appVersionOnBranch('av', 'branchId').replace(/:branchId\b/g, branch),
+    defaultBranchId: branch,
+  });
+  const fallsBack = onDefaultBranch
+    ? `AND (v.branch_id = ${branch} OR ${fallsBackToDefaultBranch('v.branch_id', 'w.id')})`
+    : '';
+  return `workflow_uses AS (
+    SELECT w.id AS app_id, COUNT(DISTINCT v.app_id)::int AS used_in_count
+    FROM apps w
+    JOIN ${calls} v ON v.ref IN (w.id::text, w.co_relation_id::text) AND v.app_id <> w.id ${fallsBack}
+    WHERE w.id = ANY(${visible}::uuid[])
+    GROUP BY w.id
+  )`;
+}
+
 // visible_apps: one row per visible app on the branch (metadata from its latest-updated version row).
 // visible_folders: folders of the type passing folder access, with summaries over visible apps only.
 export function dashboardCtes(s: DashboardScope, p: SqlParams, folderId?: string): string {
@@ -100,7 +124,7 @@ export function dashboardCtes(s: DashboardScope, p: SqlParams, folderId?: string
   const filtered = !!s.filter?.length || !!s.usedIn;
   return `WITH ${
     s.withUsage
-      ? `${moduleUsesCte(branch, org, visible, s.git.onDefaultBranch)},
+      ? `${(s.type === APP_TYPES.WORKFLOW ? workflowUsesCte : moduleUsesCte)(branch, org, visible, s.git.onDefaultBranch)},
   `
       : ''
   }accessible_apps AS (
@@ -110,7 +134,7 @@ export function dashboardCtes(s: DashboardScope, p: SqlParams, folderId?: string
            fa.folder_id, ua.last_viewed_at, ua.last_viewed_at AS activity_at,
            ${s.withUsage ? 'COALESCE(mu.used_in_count, 0)' : 'NULL::int'} AS used_in_count
     FROM apps a
-    ${s.withUsage ? 'LEFT JOIN module_uses mu ON mu.app_id = a.id' : ''}
+    ${s.withUsage ? `LEFT JOIN ${s.type === APP_TYPES.WORKFLOW ? 'workflow_uses' : 'module_uses'} mu ON mu.app_id = a.id` : ''}
     JOIN (
       SELECT DISTINCT ON (av.app_id) av.app_id, av.is_public, av.app_name, av.slug, av.icon, av.icon_color, av.updated_at
       FROM app_versions av

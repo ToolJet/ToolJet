@@ -1,5 +1,6 @@
 import { FEATURE_KEY } from './index';
 import { MODULES } from '@modules/app/constants/modules';
+import { LICENSE_FIELD } from '@modules/licensing/constants';
 import { FeaturesConfig } from '../types';
 
 export const FEATURES: FeaturesConfig = {
@@ -55,5 +56,8 @@ export const FEATURES: FeaturesConfig = {
     [FEATURE_KEY.LIST_APPROVAL_REQUESTS]: {},
     [FEATURE_KEY.LIST_WORKSPACE_EXECUTIONS]: {},
     [FEATURE_KEY.LIST_WORKFLOW_CONSUMERS]: {},
+    [FEATURE_KEY.LIST_WORKFLOW_DEPENDENTS]: {
+      license: LICENSE_FIELD.WORKFLOWS,
+    },
   },
 };

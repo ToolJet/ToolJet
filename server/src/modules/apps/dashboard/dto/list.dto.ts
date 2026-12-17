@@ -18,7 +18,7 @@ export class ListAppsV2QueryDto {
   @IsIn([...DASHBOARD_SORTS, ...USED_IN_SORTS])
   sort?: DashboardSort;
 
-  // Modules only.
+  // Modules and workflows only.
   @IsOptional()
   @IsIn(USED_IN_FILTERS)
   used_in?: UsedInFilter;
@@ -85,7 +85,8 @@ export class DashboardEntryDto {
   @Expose() actions: AppActions | FolderActions;
   @Expose({ name: 'created_at' }) createdAt?: Date | null;
   @Expose() git?: AppGitState | null;
-  // Modules only: the apps and modules that embed this module on the listed branch.
+  // Modules and workflows only: the apps, modules and workflows that embed this module or call this workflow on the
+  // listed branch.
   // Absent (not null) when the count does not apply to this entry.
   @Expose({ name: 'used_in_count' }) usedInCount?: number;
 }

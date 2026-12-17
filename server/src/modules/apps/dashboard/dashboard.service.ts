@@ -129,11 +129,11 @@ export class DashboardService {
     assertSortAllowed(query.sort, permissions.isEndUser);
     scope.sort = query.sort;
     scope.filter = query.filter;
-    if (query.type === APP_TYPES.MODULE) {
+    if (query.type === APP_TYPES.MODULE || query.type === APP_TYPES.WORKFLOW) {
       scope.withUsage = true;
       scope.usedIn = query.used_in;
     } else if (query.used_in || (query.sort && USED_IN_SORTS.includes(query.sort))) {
-      throw new BadRequestException('used_in applies to modules only');
+      throw new BadRequestException('used_in applies to modules and workflows only');
     }
 
     const folderId = query.search ? undefined : query.folder_id?.toLowerCase();
