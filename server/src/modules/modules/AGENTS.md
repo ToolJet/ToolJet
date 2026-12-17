@@ -11,7 +11,7 @@ Routes and permissions for **Modules** (reusable app building blocks; `apps.type
 
 | File | Role |
 |---|---|
-| `modules.controller.ts` | CE stubs: every route throws `Method not implemented` |
+| `modules.controller.ts` | CE stubs: every route throws `NotImplementedException` (501) |
 | `ability/index.ts` | `FeatureAbilityFactory`: create/import/clone, delete, update, export, list-dependents rules |
 | `dependents.service.ts` | `GET :id/dependents`: scope, pin resolution, grouping, version options, paging |
 | `dependents.repository.ts` | `moduleViewersSql` (the shared `ModuleViewer` scan, also used by the module list's Used in count in `apps/dashboard/queries.ts`), the per-module scan (one row per app and pin), stub count, pin-to-version lookup |

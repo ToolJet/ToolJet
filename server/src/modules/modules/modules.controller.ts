@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Query, UseGuards, Body } from '@nestjs/common';
+import { Controller, Get, Post, Query, UseGuards, Body, NotImplementedException } from '@nestjs/common';
 import { User } from '@modules/app/decorators/user.decorator';
 import { JwtAuthGuard } from '@modules/session/guards/jwt-auth.guard';
 import { AppCreateDto } from '@modules/apps/dto';
@@ -18,13 +18,13 @@ export class ModulesController implements IModulesController {
   @UseGuards(JwtAuthGuard)
   @Post()
   async create(@User() user, @Body() appCreateDto: AppCreateDto): Promise<any> {
-    throw new Error('Method not implemented.');
+    throw new NotImplementedException('Not available in the community edition');
   }
 
   @InitFeature(FEATURE_KEY.LIST_MODULE_DEPENDENTS)
   @UseGuards(JwtAuthGuard)
   @Get(':id/dependents')
   async dependents(@User() user, @App() app: AppEntity, @Query() query: ListModuleDependentsQueryDto): Promise<any> {
-    throw new Error('Method not implemented.');
+    throw new NotImplementedException('Not available in the community edition');
   }
 }
