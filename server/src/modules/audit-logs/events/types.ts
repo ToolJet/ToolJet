@@ -55,9 +55,12 @@ export type IdSource = `params.${string}` | `response.${string}`;
 
 // One event per item of a bulk route. `items` lists the changed resources in the response; `before`
 // names the request array whose `id` fields identify them before the handler runs (not needed for creates).
+// The snapshot runs before validation, so `maxItems` (the route's array limit) caps it: a longer body is
+// rejected by validation anyway and gets no snapshot.
 export interface AuditBulkSpec {
   items: `response.${string}`;
   before?: `body.${string}`;
+  maxItems?: number;
 }
 
 export type AuditRouteSpec =

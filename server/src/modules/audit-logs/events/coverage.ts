@@ -39,6 +39,9 @@ export function findAuditSpecProblems(
     if (spec.bulk && !spec.action.endsWith('.created') && !spec.bulk.before) {
       problems.push(`${key}: a bulk change needs bulk.before to snapshot each item`);
     }
+    if (spec.bulk?.before && !(spec.bulk.maxItems > 0)) {
+      problems.push(`${key}: bulk.before needs bulk.maxItems, the route's array limit`);
+    }
     if (spec.after === 'reload' && !capturesBefore(spec)) {
       problems.push(`${key}: after "reload" needs a before snapshot to know which target to read again`);
     }

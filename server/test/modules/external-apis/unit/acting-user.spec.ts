@@ -7,8 +7,8 @@ import { GroupPermissionsRepository } from '@modules/group-permissions/repositor
 import { actingUser } from '@modules/external-apis/helpers/acting-user';
 
 const repositoryReturning = (admin: User | null) =>
-  ({ getAdminUserForOrg: jest.fn().mockResolvedValue(admin) }) as unknown as GroupPermissionsRepository & {
-    getAdminUserForOrg: jest.Mock;
+  ({ findActiveAdminForOrg: jest.fn().mockResolvedValue(admin) }) as unknown as GroupPermissionsRepository & {
+    findActiveAdminForOrg: jest.Mock;
   };
 
 const userIn = (organizationId: string): User =>
@@ -20,7 +20,7 @@ describe('External API v2 acting user', () => {
     const repository = repositoryReturning(null);
 
     await expect(actingUser(owner, 'ws-1', repository)).resolves.toBe(owner);
-    expect(repository.getAdminUserForOrg).not.toHaveBeenCalled();
+    expect(repository.findActiveAdminForOrg).not.toHaveBeenCalled();
   });
 
   it('should act as the PAT owner in another workspace without changing the original user', async () => {
@@ -34,7 +34,7 @@ describe('External API v2 acting user', () => {
     expect(owner.organizationId).toBe('ws-1');
   });
 
-  it('should act as the workspace admin for the shared secret', async () => {
+  it("should act as the workspace's longest-standing active admin for the shared secret", async () => {
     const admin = Object.assign(new User(), { id: 'admin-1' });
     const repository = repositoryReturning(admin);
     const manager = {} as EntityManager;
@@ -42,7 +42,7 @@ describe('External API v2 acting user', () => {
     const acting = await actingUser(undefined, 'ws-2', repository, manager);
 
     expect(acting).toMatchObject({ id: 'admin-1', organizationId: 'ws-2' });
-    expect(repository.getAdminUserForOrg).toHaveBeenCalledWith('ws-2', manager);
+    expect(repository.findActiveAdminForOrg).toHaveBeenCalledWith('ws-2', {}, manager);
   });
 
   it('should fall back to the oldest active super admin when the workspace has no admin', async () => {

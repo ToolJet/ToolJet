@@ -443,4 +443,27 @@ export class GroupPermissionsRepository extends Repository<GroupPermissions> {
       .getOne();
     return result ?? null;
   }
+
+  // The workspace's longest-standing active admin: active account and active membership.
+  async findActiveAdminForOrg(
+    organizationId: string,
+    options: { excludeUserId?: string } = {},
+    manager?: EntityManager
+  ): Promise<User | null> {
+    const query = (manager ?? this.manager)
+      .createQueryBuilder(User, 'user')
+      .innerJoin('user.userGroups', 'groupUser')
+      .innerJoin('groupUser.group', 'group')
+      .innerJoin(
+        'user.organizationUsers',
+        'membership',
+        'membership.organizationId = :organizationId AND membership.status = :active',
+        { organizationId, active: WORKSPACE_USER_STATUS.ACTIVE }
+      )
+      .where('group.name = :name', { name: 'admin' })
+      .andWhere('group.organizationId = :organizationId', { organizationId })
+      .andWhere('user.status = :userActive', { userActive: USER_STATUS.ACTIVE });
+    if (options.excludeUserId) query.andWhere('user.id != :excludeUserId', { excludeUserId: options.excludeUserId });
+    return (await query.orderBy('membership.createdAt', 'ASC').addOrderBy('user.id', 'ASC').getOne()) ?? null;
+  }
 }

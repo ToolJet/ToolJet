@@ -23,9 +23,6 @@ export const VALIDATION_MODE_BY_SOURCE: Record<WriteSource, ValidationMode> = {
 // Matches /api/ext routes with or without SUB_PATH.
 export const EXT_API_ROUTE_PATTERN = /\/api\/ext(\/|\?|$)/;
 
-// External API v2 bodies follow strict response DTOs, so recorded warnings are not added to them.
-export const EXT_API_V2_ROUTE_PATTERN = /\/api\/v2\/ext(\/|\?|$)/;
-
 export const VALIDATION_WARNINGS_LOCALS_KEY = 'tj_app_validation_warnings';
 export const VALIDATION_WARNINGS_HEADER = 'x-tooljet-validation-warnings';
 export const VALIDATION_WARNINGS_BODY_KEY = 'validationWarnings';

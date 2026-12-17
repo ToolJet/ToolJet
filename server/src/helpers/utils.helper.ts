@@ -17,6 +17,12 @@ import { escapeLiteral } from 'pg';
 
 const PASSWORD_REGEX = /^(?=.{12,24}$)[A-Za-z0-9!@#$%^&*()_+\-={}[\]:;"',.?/\\|]+$/;
 
+// When a newly set password expires under PASSWORD_EXPIRY_DAYS; null when expiry is off.
+export function passwordExpiryFromNow(): Date | null {
+  const days = parseInt(process.env.PASSWORD_EXPIRY_DAYS || '0', 10);
+  return !isNaN(days) && days > 0 ? new Date(Date.now() + days * 24 * 60 * 60 * 1000) : null;
+}
+
 export function validatePasswordServer(password: string | undefined | null) {
   if (!password) {
     return;

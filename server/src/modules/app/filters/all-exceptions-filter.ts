@@ -3,6 +3,7 @@ import { ExceptionFilter, Catch, ArgumentsHost, HttpException, HttpStatus } from
 import { SentryExceptionCaptured } from '@sentry/nestjs';
 import { Logger } from 'nestjs-pino';
 import { QueryFailedError } from 'typeorm';
+import { EXT_API_V2_ROUTE_PATTERN } from '@modules/external-apis/constants';
 
 interface ErrorResponse {
   message: string;
@@ -56,7 +57,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
       let errorResponse: ErrorResponse;
       const message = exception?.response?.message || exception.message;
       // v2 External API errors carry a machine-readable code in the response body; the dashboard's never did.
-      const v2Code = request.url?.startsWith('/api/v2/ext/') ? exception?.response?.code : undefined;
+      const v2Code = EXT_API_V2_ROUTE_PATTERN.test(request.originalUrl ?? request.url ?? '')
+        ? exception?.response?.code
+        : undefined;
       const code = exception?.code ?? (typeof v2Code === 'string' ? v2Code : undefined);
       // Some HttpExceptions (e.g. promote's toPostgresError) put a `statement` alongside `message`
       // on the response body — the failing SQL, useful only to the caller who can act on it.

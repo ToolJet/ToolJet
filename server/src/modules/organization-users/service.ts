@@ -22,7 +22,7 @@ import { dbTransactionWrap } from '@helpers/database.helper';
 import { USER_ROLE } from '@modules/group-permissions/constants';
 import { GroupPermissionsUtilService } from '@modules/group-permissions/util.service';
 import { OrganizationUsersRepository } from '@modules/organization-users/repository';
-import { isSuperAdmin } from '@helpers/utils.helper';
+import { isPlural, isSuperAdmin, validatePasswordServer } from '@helpers/utils.helper';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InviteNewUserDto } from '@modules/organization-users/dto/invite-new-user.dto';
 import * as uuid from 'uuid';
@@ -33,7 +33,6 @@ import { LicenseOrganizationService } from '@modules/licensing/services/organiza
 import { OrganizationUsersUtilService } from './util.service';
 import { UserRepository } from '@modules/users/repositories/repository';
 import { MAX_ROW_COUNT, MAX_WORKSPACE_USERS_BULK_ENTRIES, USER_ARCHIVED_IN_INSTANCE_MESSAGE } from './constants';
-import { isPlural } from '@helpers/utils.helper';
 import { Response } from 'express';
 import { UserCsvRow } from './interfaces';
 import { IOrganizationUsersService } from './interfaces/IService';
@@ -480,6 +479,7 @@ export class OrganizationUsersService implements IOrganizationUsersService {
     const inviteNewUserDto = toInviteNewUserDto(dto);
     const invalid = validationMessages(await validate(inviteNewUserDto));
     if (invalid.length) throw new BadRequestException(invalid);
+    validatePasswordServer(dto.password);
 
     return dbTransactionWrap(async (manager: EntityManager) => {
       const actor = await actingUser(requestUser, workspace.id, this.groupPermissionsRepository, manager);
@@ -556,9 +556,6 @@ export class OrganizationUsersService implements IOrganizationUsersService {
     dto: UpdateWorkspaceUserV2Dto,
     requestUser?: User
   ): Promise<WorkspaceUserV2ResponseDto> {
-    if (dto.role === undefined && dto.userDetails === undefined) {
-      throw new BadRequestException('Provide role or userDetails');
-    }
     return dbTransactionWrap(async (manager: EntityManager) => {
       const current = await this.organizationUsersUtilService.getWorkspaceUserV2(
         organizationUser.userId,
@@ -567,14 +564,13 @@ export class OrganizationUsersService implements IOrganizationUsersService {
       );
       // Re-applying the same role would still run the dashboard's role-change side effects.
       const role = dto.role !== current.role ? dto.role : undefined;
-      if (role !== undefined || dto.userDetails !== undefined) {
-        const actor = await actingUser(requestUser, workspace.id, this.groupPermissionsRepository, manager);
-        await this.updateOrgUser(
-          organizationUser.id,
-          actor,
-          { role, ...(dto.userDetails && { userMetadata: toUserMetadata(dto.userDetails) }) },
-          manager
-        );
+      // An empty or missing userDetails leaves the stored details alone; `{}` answers the member unchanged.
+      const userMetadata = dto.userDetails?.length ? toUserMetadata(dto.userDetails) : undefined;
+      if (role !== undefined || userMetadata !== undefined) {
+        const actor = await actingUser(requestUser, workspace.id, this.groupPermissionsRepository, manager, {
+          excludeUserId: role !== undefined ? organizationUser.userId : undefined,
+        });
+        await this.updateOrgUser(organizationUser.id, actor, { role, userMetadata }, manager);
       }
       return this.organizationUsersUtilService.getWorkspaceUserV2(organizationUser.userId, workspace.id, manager);
     });

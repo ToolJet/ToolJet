@@ -43,6 +43,7 @@ import { TooljetDbRelationResolverService } from '@modules/tooljet-db/services/r
 import { AppValidationService } from '@modules/app-validation/service';
 import { VersionSettingsWrite } from '@modules/app-validation/types';
 import { decamelizeKeysKeepingVariableMaps } from '@helpers/variable-map-keys.helper';
+import { VERSION_RULE, withVersionRule } from '@modules/versions/helpers/version-rule';
 
 /**
  * A table that resolves in the target environment but hasn't caught up on all its migrations yet.
@@ -452,7 +453,10 @@ export class VersionUtilService implements IVersionUtilService {
         // synced, at which point isSynced propagates to future drafts and this reverts
         // to enforcing one draft at a time.
         if (existingDraftVersion && existingDraftVersion.isSynced !== false) {
-          throw new BadRequestException('Only one draft version is allowed when branching is enabled.');
+          throw withVersionRule(
+            new BadRequestException('Only one draft version is allowed when branching is enabled.'),
+            VERSION_RULE.ONLY_ONE_DRAFT
+          );
         }
       }
     }
@@ -732,7 +736,10 @@ export class VersionUtilService implements IVersionUtilService {
       if (results.length > 0) {
         const appNames = results.map((r) => r.appName).filter(Boolean);
         const nameList = appNames.length > 0 ? appNames.join('\n') : 'one or more apps';
-        throw new BadRequestException(`Cannot delete this version.\nUsed by:\n${nameList}`);
+        throw withVersionRule(
+          new BadRequestException(`Cannot delete this version.\nUsed by:\n${nameList}`),
+          VERSION_RULE.MODULE_VERSION_IN_USE
+        );
       }
     } catch (error) {
       if (error instanceof BadRequestException) throw error;
@@ -843,16 +850,19 @@ export class VersionUtilService implements IVersionUtilService {
               workflows: offenders.map(({ name }) => ({ name })),
             }
           : {};
-      throw new BadRequestException({
-        message: {
-          error:
-            offenders.length === 1
-              ? `Save blocked - ${formatEntry(offenders[0])}`
-              : `Save blocked - ${offenders.length} workflows need saving. ${workflowList}`,
-          details: workflowList,
-          ...blockedDialog,
-        },
-      });
+      throw withVersionRule(
+        new BadRequestException({
+          message: {
+            error:
+              offenders.length === 1
+                ? `Save blocked - ${formatEntry(offenders[0])}`
+                : `Save blocked - ${offenders.length} workflows need saving. ${workflowList}`,
+            details: workflowList,
+            ...blockedDialog,
+          },
+        }),
+        VERSION_RULE.DEPENDENCY_BLOCKED
+      );
     } catch (error) {
       if (error instanceof BadRequestException) throw error;
       this.logger.error('Failed to check draft workflows in app', error?.stack || error);
@@ -907,9 +917,12 @@ export class VersionUtilService implements IVersionUtilService {
           unique.length === 1
             ? `Save blocked - ${formatEntry(unique[0])}`
             : `Save blocked - ${unique.length} modules need saving. ${moduleList}`;
-        throw new BadRequestException({
-          message: { error: message, details: moduleList },
-        });
+        throw withVersionRule(
+          new BadRequestException({
+            message: { error: message, details: moduleList },
+          }),
+          VERSION_RULE.DRAFT_MODULE_DEPENDENCY
+        );
       }
     } catch (error) {
       if (error instanceof BadRequestException) throw error;
@@ -974,9 +987,12 @@ export class VersionUtilService implements IVersionUtilService {
           unique.length === 1
             ? `Promote blocked - ${formatEntry(unique[0])}`
             : `Promote blocked - ${unique.length} dependent modules need attention. ${moduleList}`;
-        throw new BadRequestException({
-          message: { error: message, details: moduleList },
-        });
+        throw withVersionRule(
+          new BadRequestException({
+            message: { error: message, details: moduleList },
+          }),
+          VERSION_RULE.DEPENDENCY_BLOCKED
+        );
       }
     } catch (error) {
       if (error instanceof BadRequestException) throw error;
@@ -1125,14 +1141,17 @@ export class VersionUtilService implements IVersionUtilService {
           names.length === 1
             ? `Promote blocked - table "${names[0]}" not available in ${targetEnvironmentName}. Promote the table first.`
             : `Promote blocked - ${names.length} tables not available in ${targetEnvironmentName}: ${tableList}. Promote the tables first.`;
-        throw new BadRequestException({
-          message: {
-            error: message,
-            details: tableList,
-            code: 'TABLES_NOT_IN_TARGET_ENVIRONMENT',
-            tables: promotableTablesPayload(promotable),
-          },
-        });
+        throw withVersionRule(
+          new BadRequestException({
+            message: {
+              error: message,
+              details: tableList,
+              code: 'TABLES_NOT_IN_TARGET_ENVIRONMENT',
+              tables: promotableTablesPayload(promotable),
+            },
+          }),
+          VERSION_RULE.DEPENDENCY_BLOCKED
+        );
       }
 
       const warnings = await this.findTablesBehindTarget(organizationId, sourceEnvironmentId, resolved, manager);
@@ -1317,9 +1336,12 @@ export class VersionUtilService implements IVersionUtilService {
               workflows: offenders.map(({ name, versionName }) => ({ name, versionName })),
             }
           : {};
-      throw new BadRequestException({
-        message: { error: message, details: workflowList, ...blockedDialog },
-      });
+      throw withVersionRule(
+        new BadRequestException({
+          message: { error: message, details: workflowList, ...blockedDialog },
+        }),
+        VERSION_RULE.DEPENDENCY_BLOCKED
+      );
     } catch (error) {
       if (error instanceof BadRequestException) throw error;
       this.logger.error('Failed to check workflow environment availability', error?.stack || error);
@@ -1336,7 +1358,10 @@ export class VersionUtilService implements IVersionUtilService {
 
       // A released/current version can never be deleted, regardless of git state.
       if (app.currentVersionId === versionId || versionToDelete.status === AppVersionStatus.RELEASED) {
-        throw new BadRequestException('You cannot delete a released version');
+        throw withVersionRule(
+          new BadRequestException('You cannot delete a released version'),
+          VERSION_RULE.RELEASED_VERSION
+        );
       }
 
       // For platform git sync apps, count only versions on the same branch so that
@@ -1352,11 +1377,17 @@ export class VersionUtilService implements IVersionUtilService {
         if (branchId) {
           const branch = await manager.findOne(WorkspaceBranch, { where: { id: branchId } });
           const branchName = branch?.name ?? 'this';
-          throw new ForbiddenException(
-            `${branchName} (Draft) version is the head of the ${branchName} branch and cannot be deleted`
+          throw withVersionRule(
+            new ForbiddenException(
+              `${branchName} (Draft) version is the head of the ${branchName} branch and cannot be deleted`
+            ),
+            VERSION_RULE.LAST_VERSION
           );
         }
-        throw new ForbiddenException(`Cannot delete only version of ${resourceLabel}`);
+        throw withVersionRule(
+          new ForbiddenException(`Cannot delete only version of ${resourceLabel}`),
+          VERSION_RULE.LAST_VERSION
+        );
       }
 
       // getDetails().isEnabled = git sync configured AND licensed. options.defaultBranch is always
@@ -1373,7 +1404,10 @@ export class VersionUtilService implements IVersionUtilService {
       if (isGitSyncEnabled && !isUnsyncedDraft) {
         // Versions on a feature branch cannot be deleted from here — only default-branch versions.
         if (versionToDelete.branchId && defaultBranchId && versionToDelete.branchId !== defaultBranchId) {
-          throw new ForbiddenException('Cannot delete a version on a feature branch');
+          throw withVersionRule(
+            new ForbiddenException('Cannot delete a version on a feature branch'),
+            VERSION_RULE.GIT_DELETE_BLOCKED
+          );
         }
 
         // On the default branch, git sync needs a draft to push to. Block deleting the draft unless
@@ -1388,8 +1422,11 @@ export class VersionUtilService implements IVersionUtilService {
             },
           });
           if (otherDraftCount === 0) {
-            throw new ForbiddenException(
-              `Cannot delete the last draft version of ${resourceLabel} while git sync is enabled`
+            throw withVersionRule(
+              new ForbiddenException(
+                `Cannot delete the last draft version of ${resourceLabel} while git sync is enabled`
+              ),
+              VERSION_RULE.GIT_DELETE_BLOCKED
             );
           }
         }
@@ -1397,7 +1434,10 @@ export class VersionUtilService implements IVersionUtilService {
         // Git off: only guard against removing the sole version of the app/module.
         const numVersions = await this.versionRepository.getCount(app.id);
         if (numVersions <= 1) {
-          throw new ForbiddenException(`Cannot delete only version of ${resourceLabel}`);
+          throw withVersionRule(
+            new ForbiddenException(`Cannot delete only version of ${resourceLabel}`),
+            VERSION_RULE.LAST_VERSION
+          );
         }
       }
 
@@ -1413,7 +1453,10 @@ export class VersionUtilService implements IVersionUtilService {
   async deleteVersionGit(app: App, version: AppVersion, manager?: EntityManager): Promise<void> {
     return await dbTransactionWrap(async (manager: EntityManager) => {
       if (app.currentVersionId && app.currentVersionId === version.id) {
-        throw new BadRequestException('You cannot delete a released version');
+        throw withVersionRule(
+          new BadRequestException('You cannot delete a released version'),
+          VERSION_RULE.RELEASED_VERSION
+        );
       }
       if (app.type === 'module') {
         await this.checkModuleVersionInUse(version.id, manager);

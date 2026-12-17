@@ -110,6 +110,7 @@ import { MenuAppsResponseDto } from './dto/menu-apps';
 import { AppFolderRow, canOpenReleasedApp, ListedApp, toMenuApps } from './menu-apps.helper';
 import { decamelizeKeysKeepingVariableMaps } from '@helpers/variable-map-keys.helper';
 import { CodeModeSourceService } from '@modules/code-mode-source/service';
+import { VERSION_RULE, withVersionRule } from '@modules/versions/helpers/version-rule';
 
 // App type → the UserPermissions bucket holding its folder's resolved access.
 // Add an entry here (not another ternary arm) when a new folder-owning app type is introduced.
@@ -628,7 +629,8 @@ export class AppsService implements IAppsService {
       await manager.delete(App, { id, organizationId });
     }, manager);
 
-    await this.eventEmitter.emitAsync('ai.conversations.deleted', { organizationId });
+    // The listener writes on its own connection, so a caller holding the transaction emits after its commit.
+    if (!manager) await this.eventEmitter.emitAsync('ai.conversations.deleted', { organizationId });
 
     //APP_DELETE audit
     RequestContext.setLocals(AUDIT_LOGS_REQUEST_CONTEXT_KEY, {
@@ -1294,7 +1296,10 @@ export class AppsService implements IAppsService {
           */
 
       if (isMultiEnvironmentEnabled && !currentEnvironment?.isDefault) {
-        throw new BadRequestException('You can only release when the version is promoted to production');
+        throw withVersionRule(
+          new BadRequestException('You can only release when the version is promoted to production'),
+          VERSION_RULE.NOT_IN_PRODUCTION
+        );
       }
 
       await this.appsUtilService.checkModulesReleasedInApp(versionToBeReleased, user.organizationId, manager);
@@ -1334,7 +1339,10 @@ export class AppsService implements IAppsService {
             .andWhere('av.is_stub = false')
             .getOne();
           if (conflictingReleasedApp) {
-            throw new BadRequestException('Cannot release — slug conflicts with another released app.');
+            throw withVersionRule(
+              new BadRequestException('Cannot release — slug conflicts with another released app.'),
+              VERSION_RULE.SLUG_CONFLICT
+            );
           }
         }
       }
@@ -1545,6 +1553,7 @@ export class AppsService implements IAppsService {
           : this.delete(app, actor, branchId ?? undefined, manager)
       );
     });
+    await this.eventEmitter.emitAsync('ai.conversations.deleted', { organizationId: workspace.id });
   }
 
   private async updateAppMetadataV2(

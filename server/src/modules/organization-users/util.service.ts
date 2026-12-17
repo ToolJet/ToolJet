@@ -1,7 +1,7 @@
 import { updateSecurityEntity } from '@modules/mcp-oauth/revocation';
 import { User } from '@entities/user.entity';
 import { dbTransactionWrap } from '@helpers/database.helper';
-import { fullName, generateNextNameAndSlug, getTooljetEdition } from '@helpers/utils.helper';
+import { fullName, generateNextNameAndSlug, getTooljetEdition, passwordExpiryFromNow } from '@helpers/utils.helper';
 import { EntityManager, In } from 'typeorm';
 import {
   getUserStatusAndSource,
@@ -230,6 +230,21 @@ export class OrganizationUsersUtilService implements IOrganizationUsersUtilServi
     activate = false
   ): Promise<User> {
     if (existingUser) {
+      // A pending invite has no password yet; activating takes it over. An active account keeps its own.
+      if (activate && existingUser.invitationToken) {
+        await this.userRepository.updateOne(
+          existingUser.id,
+          {
+            password: userParams.password,
+            passwordExpiry: passwordExpiryFromNow(),
+            status: USER_STATUS.ACTIVE,
+            invitationToken: null,
+            invitationTokenExpiry: null,
+          },
+          manager
+        );
+        return manager.findOneOrFail(User, { where: { id: existingUser.id } });
+      }
       return existingUser;
     }
     const { email, firstName, lastName, password, source, status, onboardingStatus } = userParams;
@@ -254,6 +269,7 @@ export class OrganizationUsersUtilService implements IOrganizationUsersUtilServi
           status,
           userType,
           invitationToken: activate ? null : uuid.v4(),
+          ...(activate && password && { passwordExpiry: passwordExpiryFromNow() }),
           ...(expiresInvitation && { invitationTokenExpiry }),
           defaultOrganizationId: defaultOrganizationId || null,
           createdAt: new Date(),

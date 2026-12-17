@@ -15,7 +15,7 @@ Records who did what to which resource. Two systems live here while routes migra
 - **Actor**: who called. `pat` (token owner plus token), `user` (session), or `api_key` (External API shared secret, no user).
 - **Route spec**: `FeatureConfig.audit` on a feature: `{ action, target: { type, id } }` or `{ skip: reason }`.
 - **Subject adapter**: one class per subject that loads a before snapshot and reads the after state from the response, or reloads it by id (`after: 'reload'`) for routes that answer with an empty body. Registered under its `key`, else its `targetType`; a spec picks it with `subject` (Workspace Users v2 uses `subject: 'workspace_user'` with target type `user`).
-- **Bulk spec**: `bulk: { items: 'response.x', before?: 'body.x' }` writes one event per response item (`bulk: true`), matched to the before snapshot of the request item with the same `id`. Creates need no `before`. Workspace Users v2 bulk create and bulk PATCH use it.
+- **Bulk spec**: `bulk: { items: 'response.x', before?: 'body.x', maxItems? }` writes one event per response item (`bulk: true`), matched to the before snapshot of the request item with the same `id`. Creates need no `before`. The before snapshot runs before validation, so `before` needs `maxItems` (the route's array limit): a longer body gets no snapshot and identical ids are loaded once. Workspace Users v2 bulk create and bulk PATCH use it.
 
 ## Key files
 

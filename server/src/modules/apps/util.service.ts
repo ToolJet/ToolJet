@@ -65,6 +65,7 @@ import {
 } from '@modules/versions/workflow-ref.util';
 import { readWorkflowQueryRefs } from '@helpers/workflow_query_options.helper';
 import { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
+import { VERSION_RULE, withVersionRule } from '@modules/versions/helpers/version-rule';
 
 // Permission resource that gates access to each app type. Workflows have their own
 // permission resource; everything else (front-end apps, modules) shares the APP resource.
@@ -566,7 +567,10 @@ export class AppsUtilService implements IAppsUtilService {
         */
 
         if (isMultiEnvironmentEnabled && !currentEnvironment?.isDefault) {
-          throw new BadRequestException('You can only release when the version is promoted to production');
+          throw withVersionRule(
+            new BadRequestException('You can only release when the version is promoted to production'),
+            VERSION_RULE.NOT_IN_PRODUCTION
+          );
         }
 
         let promotedFromQuery: string;
@@ -848,7 +852,10 @@ export class AppsUtilService implements IAppsUtilService {
     //check if the user is trying to promote the environment & raise an error if the currentEnvironmentId is not correct
     if (currentEnvironmentId) {
       if (!(await this.licenseTermsService.getLicenseTerms(LICENSE_FIELD.MULTI_ENVIRONMENT, organizationId))) {
-        throw new BadRequestException('You do not have permissions to perform this action');
+        throw withVersionRule(
+          new BadRequestException('You do not have permissions to perform this action'),
+          VERSION_RULE.MULTI_ENVIRONMENT_NOT_LICENSED
+        );
       }
 
       if (version.currentEnvironmentId !== currentEnvironmentId) {
@@ -1885,9 +1892,12 @@ export class AppsUtilService implements IAppsUtilService {
           unique.length === 1
             ? `Release blocked - ${formatEntry(unique[0])}`
             : `Release blocked - ${unique.length} modules need attention. ${moduleList}`;
-        throw new BadRequestException({
-          message: { error: message, details: moduleList },
-        });
+        throw withVersionRule(
+          new BadRequestException({
+            message: { error: message, details: moduleList },
+          }),
+          VERSION_RULE.MODULE_NOT_RELEASED
+        );
       }
     } catch (error) {
       if (error instanceof BadRequestException) throw error;
@@ -2024,20 +2034,23 @@ export class AppsUtilService implements IAppsUtilService {
         `SELECT a.type FROM apps a JOIN app_versions av ON av.app_id = a.id WHERE av.id = $1`,
         [versionId]
       );
-      throw new BadRequestException({
-        message: {
-          error:
-            workflows.length === 1
-              ? `Release blocked - ${formatEntry(workflows[0])}`
-              : `Release blocked - ${workflows.length} workflows need attention. ${workflowList}`,
-          details: workflowList,
-          ...(consumer?.type === APP_TYPES.WORKFLOW && {
-            code: 'NESTED_WORKFLOW_PINS_BLOCKED',
-            action: 'release',
-            workflows,
-          }),
-        },
-      });
+      throw withVersionRule(
+        new BadRequestException({
+          message: {
+            error:
+              workflows.length === 1
+                ? `Release blocked - ${formatEntry(workflows[0])}`
+                : `Release blocked - ${workflows.length} workflows need attention. ${workflowList}`,
+            details: workflowList,
+            ...(consumer?.type === APP_TYPES.WORKFLOW && {
+              code: 'NESTED_WORKFLOW_PINS_BLOCKED',
+              action: 'release',
+              workflows,
+            }),
+          },
+        }),
+        VERSION_RULE.DEPENDENCY_BLOCKED
+      );
     } catch (error) {
       if (error instanceof BadRequestException) throw error;
       console.error('Failed to check workflow release state', error?.stack || error);

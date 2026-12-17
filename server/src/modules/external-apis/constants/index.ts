@@ -1,3 +1,6 @@
+// Matches External API v2 routes with or without SUB_PATH.
+export const EXT_API_V2_ROUTE_PATTERN = /\/api\/v2\/ext(\/|\?|$)/;
+
 export enum FEATURE_KEY {
   GET_ALL_USERS = 'GET_ALL_USERS',
   GET_USER = 'GET_USER',

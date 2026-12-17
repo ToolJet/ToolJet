@@ -7,9 +7,10 @@ import { AbilityService } from '@modules/ability/interfaces/IService';
 
 type Role = 'superAdmin' | 'admin' | 'builder' | 'endUser';
 
-const buildAbility = (role: Role) => {
+const buildAbility = (role: Role, caller: { tj_auth?: 'pat' | 'api_key'; body?: object } = {}) => {
   const factory = new FeatureAbilityFactory({} as AbilityService);
   const request = {
+    ...caller,
     // Pre-computed permissions skip the DB lookup in AbilityFactory.createAbility.
     tj_user_permissions: {
       isSuperAdmin: role === 'superAdmin',
@@ -77,6 +78,14 @@ describe('Organization users ability | dashboard and External API v2 rules in on
           if (dashboardKey) expect(ability.can(dashboardKey, OrganizationUser)).toBe(superAdmin);
         }
       }
+    });
+
+    it("should refuse a super admin's PAT that sets a password on PATCH, and allow its other changes", async () => {
+      const withPassword = await buildAbility('superAdmin', { tj_auth: 'pat', body: { password: 'new-password' } });
+      expect(withPassword.can(FEATURE_KEY.UPDATE_USER_V2, OrganizationUser)).toBe(false);
+
+      const nameOnly = await buildAbility('superAdmin', { tj_auth: 'pat', body: { name: 'New Name' } });
+      expect(nameOnly.can(FEATURE_KEY.UPDATE_USER_V2, OrganizationUser)).toBe(true);
     });
   });
 });

@@ -66,6 +66,7 @@ import {
   toVersionV2Response,
 } from './dto/v2';
 import { asV2VersionError, v2VersionError } from './helpers/v2-errors';
+import { VERSION_RULE, withVersionRule } from '@modules/versions/helpers/version-rule';
 
 export interface PromoteVersionOptions {
   // An environment above the current one; the dashboard always promotes to the next one.
@@ -81,7 +82,10 @@ export async function promotionTarget(
 ): Promise<AppEnvironment> {
   const target = await manager.findOne(AppEnvironment, { where: { id: targetEnvironmentId, organizationId } });
   if (!target || target.priority <= currentEnvironment.priority) {
-    throw new BadRequestException('Promotion target must be an environment above the current one.');
+    throw withVersionRule(
+      new BadRequestException('Promotion target must be an environment above the current one.'),
+      VERSION_RULE.INVALID_PROMOTION_TARGET
+    );
   }
   return target;
 }
@@ -553,7 +557,10 @@ export class VersionService implements IVersionService {
         const descChanging =
           appVersionUpdateDto.description !== undefined && appVersionUpdateDto.description !== appVersion.description;
         if (nameChanging || descChanging) {
-          throw new BadRequestException('Cannot edit name or description of a saved version.');
+          throw withVersionRule(
+            new BadRequestException('Cannot edit name or description of a saved version.'),
+            VERSION_RULE.VERSION_IMMUTABLE
+          );
         }
       }
 
@@ -663,11 +670,15 @@ export class VersionService implements IVersionService {
         }
 
         if (!(await this.licenseTermsService.getLicenseTerms(LICENSE_FIELD.MULTI_ENVIRONMENT, user.organizationId))) {
-          throw new BadRequestException('You do not have permissions to perform this action');
+          throw withVersionRule(
+            new BadRequestException('You do not have permissions to perform this action'),
+            VERSION_RULE.MULTI_ENVIRONMENT_NOT_LICENSED
+          );
         }
         if (version?.status === AppVersionStatus.DRAFT) {
-          throw new BadRequestException(
-            'You cannot promote a draft version. \nPlease save the version before promoting.'
+          throw withVersionRule(
+            new BadRequestException('You cannot promote a draft version. \nPlease save the version before promoting.'),
+            VERSION_RULE.CANNOT_PROMOTE_DRAFT
           );
         }
 
@@ -781,23 +792,23 @@ export class VersionService implements IVersionService {
     dto: CreateVersionV2Dto,
     requestUser?: User
   ): Promise<VersionV2ResponseDto> {
-    const createdId = await dbTransactionWrap(async (manager: EntityManager) => {
-      const actor = await actingUser(requestUser, workspace.id, this.groupPermissionsRepository, manager);
+    const actor = await dbTransactionWrap(async (manager: EntityManager) => {
       const source = await manager.findOne(AppVersion, {
         where: { id: dto.version_from_id, appId: app.id, isStub: false },
         select: ['id'],
       });
       if (!source) throw new UnprocessableEntityException('version_from_id is not a version of this resource');
       await this.assertVersionNameFreeV2(app.id, dto.name, null, manager);
-      const versionCreateDto = Object.assign(new VersionCreateDto(), {
-        versionName: dto.name,
-        versionFromId: dto.version_from_id,
-        versionDescription: dto.description,
-      });
-      const created = await asV2VersionError(() => this.createVersion(app, actor, versionCreateDto, manager));
-      return (created as { id: string }).id;
+      return actingUser(requestUser, workspace.id, this.groupPermissionsRepository, manager);
     });
-    return this.reloadVersionV2(app, createdId);
+    const versionCreateDto = Object.assign(new VersionCreateDto(), {
+      versionName: dto.name,
+      versionFromId: dto.version_from_id,
+      versionDescription: dto.description,
+    });
+    // No outer transaction: afterVersionCreate reads the new version on its own connection, as on the dashboard.
+    const created = await asV2VersionError(() => this.createVersion(app, actor, versionCreateDto));
+    return this.reloadVersionV2(app, (created as { id: string }).id);
   }
 
   async saveVersionV2(

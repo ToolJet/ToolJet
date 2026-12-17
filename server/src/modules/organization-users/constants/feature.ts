@@ -1,4 +1,4 @@
-import { FEATURE_KEY } from '.';
+import { FEATURE_KEY, MAX_WORKSPACE_USERS_BULK_ENTRIES } from '.';
 import { MODULES } from '@modules/app/constants/modules';
 import { FeaturesConfig } from '../types';
 import { LICENSE_FIELD } from '@modules/licensing/constants';
@@ -92,7 +92,7 @@ export const FEATURES: FeaturesConfig = {
         action: 'workspace_user.updated',
         subject: 'workspace_user',
         target: { type: 'user', id: 'params.userIdentifier' },
-        bulk: { items: 'response.updated', before: 'body.users' },
+        bulk: { items: 'response.updated', before: 'body.users', maxItems: MAX_WORKSPACE_USERS_BULK_ENTRIES },
       },
     },
     [FEATURE_KEY.ARCHIVE_WORKSPACE_USER_V2]: {
