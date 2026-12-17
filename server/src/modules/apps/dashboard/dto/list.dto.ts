@@ -86,6 +86,7 @@ export class DashboardEntryDto {
   @Expose({ name: 'created_at' }) createdAt?: Date | null;
   @Expose() git?: AppGitState | null;
   // Modules only: the apps and modules that embed this module on the listed branch.
+  // Absent (not null) when the count does not apply to this entry.
   @Expose({ name: 'used_in_count' }) usedInCount?: number;
 }
 

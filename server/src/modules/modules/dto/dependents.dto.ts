@@ -58,6 +58,7 @@ export class ModuleDependentOwnerDto {
 @Exclude()
 export class ModuleDependentUsesVersionDto {
   @Expose() kind: 'version' | 'draft' | 'unpinned';
+  // Null for draft and unpinned embeds, which have no version name.
   @Expose() name: string | null;
 }
 
@@ -67,7 +68,9 @@ export class ModuleDependentItemDto {
   @Expose() slug: string;
   @Expose() name: string;
   @Expose() type: ModuleDependentType;
+  // Under scope=all: the default branch if the app is on it, else its lowest branch id.
   @Expose() branch_id: string;
+  // Null when the owner is unknown or the user no longer exists.
   @Expose() @Type(() => ModuleDependentOwnerDto) owner: ModuleDependentOwnerDto | null;
   @Expose() has_access: boolean;
   @Expose() in_released_version: boolean;

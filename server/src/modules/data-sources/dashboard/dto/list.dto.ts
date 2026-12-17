@@ -69,6 +69,7 @@ export class DataSourceDashboardEntryDto {
   @Expose({ name: 'is_dummy' }) isDummy?: boolean;
   @Expose({ name: 'co_relation_id' }) coRelationId?: string | null;
   @Expose() folder?: RefDto | null;
+  // Absent (not null) when the count does not apply to this entry.
   @Expose({ name: 'used_in_count' }) usedInCount?: number;
   @Expose({ name: 'data_source_count' }) dataSourceCount?: number;
   @Expose({ name: 'last_modified_at' }) lastModifiedAt: Date;

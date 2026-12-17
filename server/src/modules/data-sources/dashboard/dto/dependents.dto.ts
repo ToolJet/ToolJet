@@ -51,7 +51,9 @@ export class DependentItemDto {
   @Expose() slug: string;
   @Expose() name: string;
   @Expose() type: DependentType;
+  // Under scope=all: the default branch if the app is on it, else its lowest branch id.
   @Expose() branch_id: string;
+  // Null when the owner is unknown or the user no longer exists.
   @Expose() @Type(() => DependentOwnerDto) owner: DependentOwnerDto | null;
   @Expose() has_access: boolean;
   @Expose() in_released_version: boolean;
