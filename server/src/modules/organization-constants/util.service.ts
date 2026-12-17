@@ -9,6 +9,7 @@ import { Injectable } from '@nestjs/common';
 import { OrganizationConstant } from '@entities/organization_constants.entity';
 import { OrganizationConstantType, SECRET_VALUE_MASK } from './constants';
 import { ConstantWithEnvironmentValues } from './types';
+import { assertConstantUnused } from './delete-guard';
 
 @Injectable()
 export class OrganizationConstantsUtilService implements IOrganizationConstantsUtilService {
@@ -116,6 +117,7 @@ export class OrganizationConstantsUtilService implements IOrganizationConstantsU
       }
 
       if (constantToDelete.orgEnvironmentConstantValues.length === 1) {
+        await assertConstantUnused(this.organizationConstantRepository, organizationId, constantToDelete);
         return this.organizationConstantRepository.deleteOneById(constantId);
       } else {
         const environmentValueToDelete = constantToDelete.orgEnvironmentConstantValues.find(

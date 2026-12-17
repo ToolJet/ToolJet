@@ -68,6 +68,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
       // A machine-readable reason a client can act on, when the exception carries one.
       const reason = typeof exception?.response?.reason === 'string' ? exception.response.reason : undefined;
 
+      // A bulk delete refused for the ids in use: the client marks them.
+      const blockedIds = Array.isArray(exception?.response?.blocked_ids) ? exception.response.blocked_ids : undefined;
+
       if (exception instanceof HttpException) {
         errorResponse = { status: exception.getStatus(), message };
       } else if (exception instanceof TooljetDatabaseError) {
@@ -90,6 +93,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         // AI parallel-run refusal: app of the running action
         ...(exception?.runningApp && { runningApp: exception.runningApp }),
         ...(reason && { reason }),
+        ...(blockedIds && { blocked_ids: blockedIds }),
       });
     } catch (error) {
       this.logger.error('Error while processing uncaught exception', (error as any).stack);
