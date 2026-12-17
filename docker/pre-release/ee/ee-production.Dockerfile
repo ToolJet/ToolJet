@@ -197,10 +197,14 @@ RUN apt-get update && \
     && apt-get autoremove -y \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 
-# Install Redis 7.x from official Redis repository (Debian's bundled package is stale)
-RUN curl -fsSL https://packages.redis.io/gpg | gpg --dearmor -o /usr/share/keyrings/redis-archive-keyring.gpg \
-    && echo "deb [signed-by=/usr/share/keyrings/redis-archive-keyring.gpg] https://packages.redis.io/deb trixie main" | tee /etc/apt/sources.list.d/redis.list \
-    && apt-get update && apt-get install -y redis-server
+# Redis binaries come from the official Docker image, not packages.redis.io:
+# that apt repo was re-signed with a key it does not publish, so its packages cannot be verified.
+COPY --from=redis:8.12.2-trixie /usr/local/bin/redis-server /usr/local/bin/redis-cli /usr/bin/
+# The apt package used to ship this file; ee-entrypoint.sh includes it.
+# Same settings, minus the bundled search/JSON/bloom/timeseries modules, which ToolJet does not use.
+RUN mkdir -p /etc/redis \
+    && printf 'bind 127.0.0.1 -::1\nprotected-mode yes\nport 6379\nlogfile /var/log/redis/redis-server.log\ndir /var/lib/redis\n' > /etc/redis/redis.conf \
+    && redis-server --version
 
 # Oracle Instant Client needs libaio.so.1; trixie ships it as .so.1t64 (amd64 path).
 RUN ln -sf /usr/lib/x86_64-linux-gnu/libaio.so.1t64 /usr/lib/x86_64-linux-gnu/libaio.so.1

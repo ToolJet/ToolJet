@@ -99,6 +99,19 @@ Cypress.Commands.add("apiReleaseAppVersion", (appId, versionId, { failOnStatusCo
 );
 
 /**
+ * @tjCmd   api · promote a saved app version on a workspace branch one environment up (development → staging → production)
+ * @tjUsage cy.apiPromoteBranchAppVersion(appId, versionId, currentEnvironmentId, branch.id).then((res) => res.body.editorEnvironment)
+ */
+Cypress.Commands.add("apiPromoteBranchAppVersion", (appId, versionId, currentEnvironmentId, branchId) =>
+  tjRequest("PUT", `/v2/apps/${appId}/versions/${versionId}/promote`, {
+    qs: { branch_id: branchId },
+    body: { currentEnvironmentId },
+    ok: [200],
+    label: `promote app ${appId} version ${versionId}`,
+  }),
+);
+
+/**
  * @tjCmd   api · export one app version on a workspace branch (definition.appV2 is the git source of truth)
  * @tjUsage cy.apiExportBranchApp(appId, versionId, branch.id).then((res) => res.body.app[0].definition.appV2)
  */
