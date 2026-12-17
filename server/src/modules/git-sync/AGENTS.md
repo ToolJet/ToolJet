@@ -1,7 +1,7 @@
 # git-sync module
 
 Workspace-level Git connection for Git Sync (EE feature): configure, test, finalize, and delete a
-workspace's git provider (GitHub SSH / GitHub HTTPS / GitLab), plus the serialization machinery that
+workspace's git provider (GitHub HTTPS / GitLab; the SSH provider was removed), plus the serialization machinery that
 turns an app into a distributed file tree in the repo and back. App push/pull endpoints live in
 `app-git`; branch lifecycle lives in `workspace-branches`. CE ships stubs/empty shells; all real
 logic is in `server/ee/git-sync/`.
@@ -11,10 +11,10 @@ logic is in `server/ee/git-sync/`.
 - **Organization git**: per-workspace connection config — `OrganizationGitSync` entity
   (`src/entities/organization_git_sync.entity.ts`, has `autoCommit`, `isBranchingEnabled`,
   `useEnvConfig`) with one-to-one provider rows in `src/entities/gitsync_entities/`
-  (`OrganizationGitSsh`, `OrganizationGitHttps`, `OrganizationGitLab`).
-- **Provider / source-control strategy**: `SSHGitSyncService` | `HTTPSGitSyncService` |
-  `GitLabGitSyncService`. Chosen per org by `SourceControlProviderService.getSourceControlService()`:
-  explicit `gitType` arg > `useEnvConfig`+`envGitProvider` > first enabled provider row > SSH default.
+  (`OrganizationGitHttps`, `OrganizationGitLab`; `GITConnectionType` is `github_https | gitlab | disabled`).
+- **Provider / source-control strategy**: `HTTPSGitSyncService` | `GitLabGitSyncService`. Chosen per org by
+  `SourceControlProviderService.getSourceControlService()`: explicit `gitType` arg > the provider
+  `GitSyncConfigsUtilService.getDetails` resolves (env config or the enabled provider row).
 - **Finalize**: two-step setup — save provider config (`POST /git-sync/configs`), then
   `PUT /git-sync/finalize/:id` after connection test marks it usable.
 - **git id / co_relation_id**: portable stable id written into repo files in place of DB UUIDs;
@@ -32,7 +32,7 @@ logic is in `server/ee/git-sync/`.
 | `base-git.service.ts` | abstract stub (`BaseGitSyncService`) | version lookup helpers shared by providers |
 | `base-git-util.service.ts` | stub | `findOrgGitByOrganizationId`, `readAppFromDistributedStructure`, `findMatchingVersion`, `deleteMatchingVersionIfExists` |
 | `source-control-provider.ts` | base class | provider-selection logic |
-| `providers/{github-ssh,github-https,gitlab}/service.ts` | stubs | per-provider config CRUD + `testConnection` (simple-git; SSH keygen ed25519/rsa for github-ssh) |
+| `providers/{github-https,gitlab}/service.ts` | stubs | per-provider config CRUD + `testConnection` |
 | `git-sync-adapter.ts` | empty class | 800-line app<->files serializer: git-id generation, UUID->git-id rewrite (incl. UUIDs embedded in strings), entity cleanup |
 | `workspace-git-sync-adapter.ts` | empty class | workspace resources: serialize/deserialize, `reconcileDummyDataSources`, `ensureMarketplacePluginsInstalled` |
 | `remote-branch-cache.service.ts` | empty | Redis cache of remote branch list per org (TTL `GIT_REMOTE_BRANCHES_CACHE_TTL_SECONDS`, default 300s) |
@@ -75,7 +75,6 @@ logic is in `server/ee/git-sync/`.
   swallowed. Multi-node eviction relies on Redis pub/sub channel `tj:git-cache:evict`.
 - Version rename/match on pull: `findMatchingVersion(appId, gitVersionName)` +
   `deleteMatchingVersionIfExists` in EE `base-git-util.service.ts` — pulls replace the matching version.
-- SSH keys are written to temp files per operation and cleaned up (`writeSSHKeyToFile`/`cleanupSSHKeys`).
 - **Slug-uniqueness triggers must exclude BOTH `av.app_id <> NEW.app_id` AND `av.id <> NEW.id`.**
   `enforce_app_versions_default_branch_slug_unique` fires on `UPDATE OF slug, branch_id, app_id`.
   Hydration re-parents a version row between apps (`UPDATE app_versions SET app_id = ...` in
@@ -115,10 +114,52 @@ logic is in `server/ee/git-sync/`.
   call. Called per row (e.g. `AppsSubscriber.afterLoad`), that exhausts the pool. The rare
   missing-default-branch fallback still writes in its own transaction, never on the caller's manager.
 - **The app-git import lane creates referenced workflow rows, and gates them.** `createGitApp` (and the two tag-import helpers) pre-create + hydrate embedded **workflows** as well as modules, via `pullAndHydrateWorkflowRefs` → `hydrateReferencedWorkflowStubs`. Creating them requires `workflowCreate` (`assertWorkflowCreatePermission`), asserted **before** hydration — after it, the check would always see zero missing. Workflows reached through a module are handled by `hydrateStubApp` step 6b during that module's hydration, so this lane must not walk into modules.
+- **Apps open at the workspace pull commit, not HEAD.** The workspace pull worker records the cloned
+  commit as `organization_git_sync_branches.workspace_pull_commit_sha` (X); `executeCreateBranch`
+  records it too, from its own clone, so a new branch knows X before it is ever pulled. `AppsService.getOne`
+  runs its hydration inside `runPinnedToWorkspacePull`, an `AsyncLocalStorage` pin
+  (`pinnedHydrationCommit`) that `hydrateStubApp` and every module/workflow cascade inherit; tag
+  hydrations ignore it, and pull inside an app never sets it (it pulls HEAD). A real draft is pulled
+  at X only when `isDraftBehindWorkspacePull` says so: compared by `app_versions.synced_commit_sha`
+  and mirror ancestry, never by time; drafts edited since the pull, or whose ancestry is unknown, are
+  kept. So is a draft with a null `synced_commit_sha` (last synced before the upgrade that added it,
+  or copied from a saved version): its edits may be untracked, so it is never pulled on open until a
+  push or explicit pull records its commit. When a kept draft is known to be behind X, the open response carries `workspace_pull_skipped`
+  (the builder's AppBehindWorkspacePullModal). Push, pull and hydration write `synced_commit_sha`/`_message`/`synced_at`; the export
+  blacklist keeps them out of git. A push (workspace push of data sources or deletions, or a
+  single-app push from the builder) becomes X, and the branch's `last_synced_commit`, only when its
+  commit's parent is X (`advanceWorkspacePullCommitAfterPush`, one conditional UPDATE): otherwise it
+  includes commits this workspace never pulled, so both stay put and the next pull, not skipped by
+  the HEAD check, brings them in. A workspace push then stamps the pushed data sources' `git_tree_sha`.
+  A workspace push onto another branch (data source Sync from the default branch) moves the target
+  branch's X, not the source's. A new branch is listed before its create job finishes and records X
+  last, so the Sync modal waits for X before pushing (`isCreatedBranchReady`). Re-applying data sources from git never overwrites one flagged
+  `has_uncommitted_changes`. A workspace push with nothing to commit (an edit to an encrypted value
+  only, which git never stores) still clears the flag on the data sources it wrote. A workspace
+  pull or a pull inside an app is blocked (409 `UNCOMMITTED_CHANGES`) while what it would overwrite
+  has uncommitted changes. A saved version (tag) pull is not: it only adds the version, and skips
+  the HEAD update of any app, module or workflow draft that has them. The draft "Save version"
+  creates (`handleDefaultBranchPublish`) copies the saved version's commit, tree SHA and flag, so an
+  open after a later pull compares it like any other draft.
+  The builder header's git status tag shows that version's `synced_commit_*`; the dashboard's shows
+  the branch's `workspace_pull_commit_*`, and its "Uncommitted changes" state comes from
+  `GET /workspace-branches/:id/uncommitted-status` (one answer per branch, same on every page) (`frontend/src/_ui/GitCommitStatusTag`).
+  That response also returns X (`workspacePullCommit`), so the tag follows a push or pull on the next
+  status refresh (every page change, and after a push) without a branch refetch. A null SHA has
+  nothing to show, so the tag's dropdown does not open. No tag at all while the status is unknown:
+  a synced version with no recorded commit (`isGitStatusUnknown`), or a branch with no pull commit.
 - Pull / create-branch clone the default `organization_git_sync_branches` row's `branch_name`, not the
   configured branch. Env config keeps it in sync via `reconcileDefaultBranchName` (`ee/git-sync/default-branch.util.ts`)
   on restart hydration and on toggle; renames must also invalidate `RemoteBranchCacheService`.
 - Testing: don't extend the monolithic git-sync lifecycle `it()` block in the e2e suite — write standalone specs instead (see `server/docs/testing.md`, Determinism).
+- **Workspace pull reports where its time went.** `POST /workspace-branches/pull` returns `diagnostics`
+  (stage `request`; also on the 409/400 error body of a blocked or failed pull) and the `git-pull-branch` job puts the same shape (stage `job`) in its notification
+  `metadata.diagnostics`; both also log `[pull-diagnostics] {json}`. Type: `PullDiagnostics`
+  (`workspace-branches/types`). Collected through an AsyncLocalStorage in
+  `ee/platform-git-sync/pull-diagnostics.util.ts`, so deep code records with `phase()` /
+  `recordCategorySkip()` and stays a no-op outside a pull. Phase prefixes are listed on
+  `PullDiagnostics.phases`. `pod` is a hashed hostname — the git mirror cache is per-pod disk. Webhook
+  auto-sync pulls call `pullWorkspace` too, so they log `stage: "request"` with no HTTP request behind it.
 
 ## Related modules
 

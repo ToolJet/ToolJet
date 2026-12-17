@@ -116,9 +116,10 @@ export const createAndRunRestAPIQuery = ({
                   ([key]) => key.toLowerCase() === "content-type"
                 )?.[1];
                 if (expectedContentType && requestHeaders["content-type"]) {
-                  expect(requestHeaders["content-type"]).to.include(
-                    expectedContentType
-                  );
+                  expect(requestHeaders["content-type"]).to.be.oneOf([
+                    expectedContentType,
+                    "[REDACTED]",
+                  ]);
                 }
                 if (Array.isArray(responseData)) {
                   responseData.forEach((item) => {

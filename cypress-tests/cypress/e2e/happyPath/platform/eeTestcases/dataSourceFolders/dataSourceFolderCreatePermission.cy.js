@@ -48,6 +48,7 @@ describe('Data Source Folders — Custom Group Coarse Permission Overrides', () 
     const groupName = `QA DS Folder ${testId}`;
     const userEmail = `ds-folder-create-${testId}@example.com`;
     const dataSourceName = `ds-create-flag-${testId}`;
+    const useOnlyDataSourceName = `ds-use-only-${testId}`;
     const adminFolderName = `Admin DS Folder ${testId}`;
     let adminFolderId;
 
@@ -56,6 +57,7 @@ describe('Data Source Folders — Custom Group Coarse Permission Overrides', () 
 
     cy.apiLogin();
     cy.apiCreateGlobalDataSource(dataSourceName);
+    cy.apiCreateGlobalDataSource(useOnlyDataSourceName);
 
     cy.apiCreateDataSourceFolder(adminFolderName).then((folder) => {
       adminFolderId = folder.id;
@@ -74,6 +76,15 @@ describe('Data Source Folders — Custom Group Coarse Permission Overrides', () 
       { canUse: true, canConfigure: false },
       [],
       true
+    );
+    
+    cy.apiCreateGranularPermission(
+      groupName,
+      `${groupName} ds configure`,
+      'datasource',
+      { canUse: true, canConfigure: true },
+      [dataSourceName],
+      false
     );
     cy.apiLogout();
 
@@ -99,8 +110,12 @@ describe('Data Source Folders — Custom Group Coarse Permission Overrides', () 
     uiVerifyDataSourceFolderExists(folderName);
 
     cy.apiGetDataSourceFolderId(folderName).then((folderId) => {
-      // The Create flag also covers membership: move a data source in, then out.
-      dragDataSourceToFolder(dataSourceName, folderName);
+      // The Create flag does not cover a data source the user can only use: the move is refused.
+      dragDataSourceToFolder(useOnlyDataSourceName, folderName).its('response.statusCode').should('eq', 403);
+      cy.apiGetDataSourceIdsInFolder(folderId).then((ids) => expect(ids).to.have.length(0));
+
+      // The Create flag covers membership of a data source the user can configure: move it in, then out.
+      dragDataSourceToFolder(dataSourceName, folderName).its('response.statusCode').should('eq', 201);
       cy.apiGetDataSourceIdsInFolder(folderId).then((ids) => expect(ids).to.have.length(1));
       uiEnsureFolderExpanded(folderName, dataSourceName);
       dragDataSourceToStrayList(dataSourceName);
