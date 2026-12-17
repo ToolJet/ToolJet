@@ -24,7 +24,7 @@ const toastClassNames = {
     // Visual
     'tw-bg-background-surface-layer-01',
     'tw-border-solid tw-border tw-border-border-weak',
-    'tw-shadow-elevation-300',
+    'tw-shadow-[shadow:var(--elevation-300-box-shadow)]',
     'tw-rounded-md'
   ),
   title: 'tw-font-title-large tw-text-text-default',
@@ -60,7 +60,11 @@ function Toaster({
       richColors={richColors}
       duration={duration}
       icons={toastIcons}
-      className={cn('tw-toaster tw-group', className)}
+      className={cn(
+        'tw-toaster tw-group',
+        localStorage.getItem('darkMode') === 'true' && 'dark-theme theme-dark',
+        className
+      )}
       toastOptions={{
         unstyled: true,
         classNames: toastClassNames,

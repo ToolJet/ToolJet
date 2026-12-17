@@ -40,7 +40,7 @@ DialogOverlay.displayName = 'DialogOverlay';
 const dialogContentVariants = cva(
   [
     'tw-bg-background-surface-layer-01',
-    'tw-shadow-elevation-400',
+    'tw-shadow-[shadow:var(--elevation-400-box-shadow)]',
     'tw-rounded-lg',
     'tw-border-solid tw-border tw-border-border-weak',
     'tw-flex tw-flex-col tw-p-0',

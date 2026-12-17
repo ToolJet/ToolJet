@@ -189,7 +189,8 @@ const ComboboxContent = forwardRef(function ComboboxContent(
           data-chips={!!resolvedAnchor}
           className={cn(
             'tw-group/combobox-content tw-relative tw-max-h-96 tw-w-[var(--anchor-width)] tw-max-w-[var(--available-width)] tw-min-w-[calc(var(--anchor-width)+1.75rem)] tw-origin-[var(--transform-origin)] tw-overflow-hidden tw-rounded-md tw-bg-popover tw-text-popover-foreground tw-shadow-md tw-ring-1 tw-ring-foreground/10 tw-duration-100 data-[chips=true]:tw-min-w-[var(--anchor-width)] data-[side=bottom]:tw-slide-in-from-top-2 data-[side=left]:tw-slide-in-from-right-2 data-[side=right]:tw-slide-in-from-left-2 data-[side=top]:tw-slide-in-from-bottom-2 *:data-[slot=input-group]:tw-m-1 *:data-[slot=input-group]:tw-mb-0 *:data-[slot=input-group]:tw-h-8 *:data-[slot=input-group]:tw-border-input/30 *:data-[slot=input-group]:tw-bg-input/30 *:data-[slot=input-group]:tw-shadow-none data-[open]:tw-animate-in data-[open]:tw-fade-in-0 data-[open]:tw-zoom-in-95 data-[closed]:tw-animate-out data-[closed]:tw-fade-out-0 data-[closed]:tw-zoom-out-95',
-            'tw-ring-interactive-weak tw-bg-background-surface-layer-01 tw-rounded-lg tw-shadow-elevation-300 tw-p-2',
+            'tw-ring-interactive-weak tw-bg-background-surface-layer-01 tw-rounded-lg tw-shadow-[shadow:var(--elevation-300-box-shadow)] tw-p-2',
+            localStorage.getItem('darkMode') === 'true' && 'dark-theme theme-dark',
             className
           )}
           {...props}

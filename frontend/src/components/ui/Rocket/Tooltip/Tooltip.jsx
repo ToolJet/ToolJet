@@ -19,7 +19,7 @@ const tooltipContentClasses = [
   'tw-z-50 tw-rounded-lg',
   'tw-bg-background-inverse tw-text-text-on-solid',
   'tw-px-3 tw-py-2.5 tw-text-xs tw-font-medium tw-leading-[18px]',
-  'tw-shadow-elevation-300',
+  'tw-shadow-[shadow:var(--elevation-300-box-shadow)]',
   // Grows out of the trigger (Radix publishes the origin), from a subtler 0.97 than a menu.
   'tw-origin-[var(--radix-tooltip-content-transform-origin)]',
   'tw-animate-in tw-fade-in-0 tw-zoom-in-[0.97]',
