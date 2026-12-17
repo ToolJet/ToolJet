@@ -161,6 +161,7 @@ describe('AppsUtilService — picker-context module filtering', () => {
     const user = makeUser();
 
     service.callViewableAppsQueryUsingPermissions(user, perms, manager, '', undefined, APP_TYPES.MODULE, 'picker');
+    expect(qb.leftJoinAndSelect).toHaveBeenCalledWith('apps.appVersions', 'versions', 'versions.isStub = false');
 
     // picker path calls addPickerModulesFilter which uses id IN (:...viewableModules)
     const pickerFilterCall = calls.find((c) => c.sql.includes('apps.id IN (:...viewableModules)'));
