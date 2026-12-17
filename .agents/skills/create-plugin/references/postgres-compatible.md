@@ -206,8 +206,9 @@ With Database override `<db>2`, SSH on and SSL with the CA, expect
 `db = <db>2`, `client =` the SSH container's IP, `ssl = true`.
 
 **SSRF.** The server checks database kinds on test connection and on every query run
-(`validateSourceOptionsForSSRF`):
-- CE and Cloud check `host`/`port`, the SSH host and the connection string host for every kind.
+(`hostsToCheck` in `server/src/modules/ssrf/outbound-hosts.ts`), and checks the address of every
+connection the driver opens (`outbound-guard.ts`):
+- CE and Cloud check `host`, the connection string hosts and, behind an SSH tunnel, only the SSH host.
 - EE with the runtime config skips kinds in `SSRF_UNCHECKED_DATABASE_KINDS`.
 - A request with a marketplace `plugin_id` is always checked.
 

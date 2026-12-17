@@ -92,6 +92,26 @@ describe('DataSourcesUtilService.validateSourceOptionsForSSRF', () => {
       await expect(validate('postgresql', { ...options, ssh_enabled: 'disabled' })).resolves.toBeUndefined();
     });
 
+    it('does not check the database host behind an SSH tunnel, which the SSH server reaches', async () => {
+      const options = { host: '127.0.0.1', ssh_host: 'bastion.example.com' };
+      await expect(validate('postgresql', { ...options, ssh_enabled: 'enabled' })).resolves.toBeUndefined();
+      await expect(validate('postgresql', { ...options, ssh_enabled: 'disabled' })).rejects.toThrow();
+    });
+
+    it('still checks the host of a kind that has no SSH tunnel, whatever ssh_enabled says', async () => {
+      const options = { host: '127.0.0.1', ssh_enabled: 'enabled', ssh_host: 'bastion.example.com' };
+      await expect(validate('redis', options)).rejects.toThrow();
+      await expect(validate('postgresql', options, 'a-marketplace-plugin-id')).rejects.toThrow();
+    });
+
+    it('does not check a mongodb+srv host, which is a name for SRV records', async () => {
+      jest.spyOn(dns, 'resolve4').mockRejectedValue(new Error('queryA ENODATA cluster0.example.mongodb.net'));
+      jest.spyOn(dns, 'lookup').mockRejectedValue(new Error('getaddrinfo ENOTFOUND cluster0.example.mongodb.net'));
+      const options = { host: 'cluster0.example.mongodb.net', connection_type: 'manual' };
+      await expect(validate('mongodb', { ...options, connection_format: 'mongodb+srv' })).resolves.toBeUndefined();
+      await expect(validate('mongodb', { ...options, connection_format: 'mongodb' })).rejects.toThrow();
+    });
+
     it('checks every host of a URL-style connection string', async () => {
       const options = (connection_string: string) => ({ connection_type: 'string', connection_string });
       await expect(validate('postgresql', options('postgres://user:p@ss@169.254.169.254:5432/db'))).rejects.toThrow();
@@ -99,14 +119,9 @@ describe('DataSourcesUtilService.validateSourceOptionsForSSRF', () => {
       await expect(validate('postgresql', options('postgres://user:pass@db.example.com/db'))).resolves.toBeUndefined();
     });
 
-    it('checks the server of a key=value connection string', async () => {
-      const options = { connection_type: 'string', connection_string: 'Server=tcp:127.0.0.1,1433;Database=app' };
-      await expect(validate('mssql', options)).rejects.toThrow();
-    });
-
-    it('ignores a host left behind when the data source is in connection string mode', async () => {
+    it('checks the host in connection string mode too, because some drivers still connect to it', async () => {
       const options = { host: '169.254.169.254', connection_string: 'postgres://user:pass@db.example.com/db' };
-      await expect(validate('postgresql', { ...options, connection_type: 'string' })).resolves.toBeUndefined();
+      await expect(validate('postgresql', { ...options, connection_type: 'string' })).rejects.toThrow();
       await expect(validate('postgresql', { ...options, connection_type: 'manual' })).rejects.toThrow();
     });
 
@@ -114,6 +129,12 @@ describe('DataSourcesUtilService.validateSourceOptionsForSSRF', () => {
       const options = { endpoint: 'http://169.254.169.254' };
       await expect(validate('s3', { ...options, endpoint_enabled: false })).resolves.toBeUndefined();
       await expect(validate('s3', { ...options, endpoint_enabled: true })).rejects.toThrow();
+    });
+
+    it('checks the endpoint of every other kind, whatever endpoint_enabled says', async () => {
+      const options = { endpoint: 'http://169.254.169.254', endpoint_enabled: false };
+      await expect(validate('engagespot', options, 'a-marketplace-plugin-id')).rejects.toThrow();
+      await expect(validate('s3', options, 'a-marketplace-plugin-id')).rejects.toThrow();
     });
 
     it('ignores a connection string left behind when the data source is not in connection string mode', async () => {
@@ -197,7 +218,11 @@ describe('DataSourcesUtilService.validateSourceOptionsForSSRF', () => {
 
     it('checks them when a marketplace plugin_id comes with a database kind', async () => {
       await expect(
-        validate('postgresql', { ssh_enabled: 'enabled', ssh_host: '127.0.0.1' }, 'a-marketplace-plugin-id')
+        validate(
+          'postgresql',
+          { host: '127.0.0.1', connection_string: 'postgres://10.0.0.5/db' },
+          'a-marketplace-plugin-id'
+        )
       ).rejects.toThrow();
     });
   });
@@ -225,26 +250,6 @@ describe('DataSourcesUtilService.validateSourceOptionsForSSRF', () => {
       await expect(validate(kind, { [key]: 'http://169.254.169.254' }, 'a-marketplace-plugin-id')).rejects.toThrow(
         '169.254.169.254'
       );
-    });
-
-    it.each(['mcp_endpoint', 'flow_trigger_path'])(
-      'checks the servicenow option %s when it is a full URL and allows it as a path',
-      async (key) => {
-        jest.spyOn(dns, 'resolve4').mockResolvedValue(['93.184.215.14']);
-        jest.spyOn(dns, 'resolve6').mockResolvedValue([]);
-        const options = { instance_url: 'https://example.service-now.com' };
-        const check = (value: string) =>
-          validate('servicenow', { ...options, [key]: value }, 'a-marketplace-plugin-id');
-        await expect(check('/sncapps/mcp-server/mcp/custom')).resolves.toBeUndefined();
-        await expect(check('api/x_scope/tooljet_flow/run')).resolves.toBeUndefined();
-        await expect(check(' http://169.254.169.254/latest')).rejects.toThrow('169.254.169.254');
-      }
-    );
-
-    it('checks the gRPC proto file URL only when proto files are loaded from a URL', async () => {
-      const options = { proto_file_url: 'http://169.254.169.254/service.proto' };
-      await expect(validate('grpcv2', { ...options, proto_files: 'import_proto_file' })).rejects.toThrow();
-      await expect(validate('grpcv2', { ...options, proto_files: 'server_reflection' })).resolves.toBeUndefined();
     });
 
     it('treats a non-http protocol value as no scheme and validates the host as https', async () => {

@@ -38,6 +38,7 @@ import {
   getSSRFConfig,
   getSSRFProtectionOptions,
   queryErrorMessage,
+  assertSameApiHost,
 } from './ssrf-protection';
 import { QueryBuilder, QueryBuilderError, createQueryBuilder } from './queryBuilder';
 
@@ -77,6 +78,7 @@ export {
   getSSRFConfig,
   getSSRFProtectionOptions,
   queryErrorMessage,
+  assertSameApiHost,
   getTooljetEdition,
   QueryBuilder,
   QueryBuilderError,

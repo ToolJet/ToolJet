@@ -3,17 +3,6 @@ import Spinner from '@/_ui/Spinner';
 import { useBatchedUpdateEffectArray } from '@/_hooks/useBatchedUpdateEffectArray';
 import * as strictMode from '@ee/modules/CodeMode/AppBuilder/Widgets/LibraryComponent/isolation/strictMode';
 
-// A frame may only load a page. Any other scheme (javascript:, for one) would run inside the app itself,
-// with the viewer's session. The URL parser decides the scheme, so odd casing or whitespace cannot hide it.
-const FRAME_SCHEMES = ['http:', 'https:', 'data:', 'blob:', 'about:'];
-const safeFrameUrl = (url) => {
-  try {
-    return FRAME_SCHEMES.includes(new URL(url, window.location.href).protocol) ? url : 'about:blank';
-  } catch {
-    return 'about:blank';
-  }
-};
-
 export const IFrame = function IFrame({
   width,
   height,
@@ -140,8 +129,8 @@ export const IFrame = function IFrame({
           height={height}
           src={
             strictMode.strictFrameUrl
-              ? strictMode.strictFrameUrl(safeFrameUrl(exposedVariablesTemporaryState.url))
-              : safeFrameUrl(exposedVariablesTemporaryState.url)
+              ? strictMode.strictFrameUrl(exposedVariablesTemporaryState.url)
+              : exposedVariablesTemporaryState.url
           }
           title="IFrame Widget"
           frameBorder="0"

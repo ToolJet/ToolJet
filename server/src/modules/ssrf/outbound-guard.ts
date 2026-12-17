@@ -1,0 +1,174 @@
+import { AsyncLocalStorage } from 'async_hooks';
+import * as dns from 'dns';
+import * as net from 'net';
+import { connectionBlockReason } from '@helpers/ssrf-protection.helper';
+import { isUncheckedDatabaseSource, OutboundSource } from './outbound-hosts';
+
+/**
+ * Checks the real address of every connection that data source plugin code opens.
+ *
+ * Two parts:
+ * 1. `guardPlugin` wraps each plugin method, so all the async work a plugin starts is marked as plugin code.
+ * 2. `net.Socket.prototype.connect`, which every Node socket goes through (http, https, http2, TLS, fetch, database
+ *    drivers written in JavaScript), checks the address when the mark is present. ToolJet's own connections carry
+ *    no mark and are not touched.
+ *
+ * The address checked is the one the socket connects to, after DNS, so the option a plugin keeps its host in does
+ * not matter. A driver with native code opens its connections outside Node and is not seen here: the host check in
+ * `outbound-hosts.ts` covers it.
+ */
+
+type PluginCall = OutboundSource & { awsCredentials: boolean };
+
+// The socket patch is put on once per process, so its state lives on a process-wide key: a second copy of this
+// module (a test runner loads one per spec file) must mark plugin code in the store that the patch reads.
+type GuardState = { pluginCall: AsyncLocalStorage<PluginCall>; listenPorts: Set<number>; installed: boolean };
+const STATE_KEY = Symbol.for('tooljet.outboundGuard');
+const globals = globalThis as { [STATE_KEY]?: GuardState };
+const state = (globals[STATE_KEY] ??= {
+  pluginCall: new AsyncLocalStorage<PluginCall>(),
+  listenPorts: new Set<number>(), // local ports that plugin code is listening on: the local end of an SSH tunnel
+  installed: false,
+});
+const { pluginCall, listenPorts: pluginListenPorts } = state;
+
+// AWS kinds that can sign requests with the role of the server. The SDK reads that role from these addresses.
+const AWS_ROLE_KINDS = new Set(['s3', 'dynamodb', 'amazonses', 'awsredshift']);
+const AWS_CREDENTIAL_ADDRESSES = new Set(['169.254.169.254', '169.254.170.2', 'fd00:ec2::254']);
+
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
+
+/** Wraps a plugin so that every connection its methods open is checked. */
+export function guardPlugin<T extends object>(service: T, source: OutboundSource): T {
+  return new Proxy(service, {
+    get(target, property) {
+      const value = Reflect.get(target, property, target);
+      if (typeof value !== 'function' || property === 'constructor') return value;
+      return (...args: unknown[]) => {
+        const credentials = (args[0] as Record<string, unknown> | undefined)?.instance_metadata_credentials;
+        const awsCredentials =
+          AWS_ROLE_KINDS.has(source.kind) && typeof credentials === 'string' && credentials !== 'iam_access_keys';
+        return pluginCall.run({ ...source, awsCredentials }, () => value.apply(target, args));
+      };
+    },
+  });
+}
+
+// The proxy that TOOLJET_HTTP_PROXY sets for the whole server. Requests through it connect to the proxy itself.
+function isServerProxy(host: string, port: number): boolean {
+  const proxy = process.env.GLOBAL_AGENT_HTTP_PROXY || process.env.TOOLJET_HTTP_PROXY;
+  if (!proxy) return false;
+  try {
+    const url = new URL(proxy);
+    return url.hostname === host && Number(url.port || (url.protocol === 'https:' ? 443 : 80)) === port;
+  } catch {
+    return false;
+  }
+}
+
+function blockReason(call: PluginCall, ip: string, hostname?: string): string | null {
+  if (call.awsCredentials && AWS_CREDENTIAL_ADDRESSES.has(ip)) return null;
+  return connectionBlockReason(ip, hostname);
+}
+
+function blockedError(message: string): NodeJS.ErrnoException {
+  const error: NodeJS.ErrnoException = new Error(message);
+  error.code = 'SSRF_BLOCKED';
+  return error;
+}
+
+type LookupFunction = NonNullable<net.TcpSocketConnectOpts['lookup']>;
+
+// A lookup that refuses a name when any address it resolves to is blocked. It wraps the caller's own lookup.
+function checkedLookup(call: PluginCall, lookup: LookupFunction): LookupFunction {
+  return ((hostname: string, options: unknown, callback?: (...results: unknown[]) => void) => {
+    const done = (typeof options === 'function' ? options : callback) as (...results: unknown[]) => void;
+    const lookupOptions = typeof options === 'function' ? {} : options;
+    (lookup as (...lookupArgs: unknown[]) => void)(
+      hostname,
+      lookupOptions,
+      (error: Error | null, address: string | dns.LookupAddress[], family?: number) => {
+        if (error) return done(error);
+        const addresses = Array.isArray(address) ? address.map((entry) => entry.address) : [address];
+        for (const ip of addresses) {
+          const reason = blockReason(call, ip, hostname);
+          if (reason) return done(blockedError(reason));
+        }
+        return done(null, address, family);
+      }
+    );
+  }) as LookupFunction;
+}
+
+// `connect` takes (options, cb), (port, host, cb), (path, cb), or the array Node builds from those.
+function connectOptions(args: unknown[]): net.TcpSocketConnectOpts | null {
+  const first = Array.isArray(args[0]) ? args[0][0] : args[0];
+  if (first !== null && typeof first === 'object') {
+    const options = first as net.TcpSocketConnectOpts & { path?: string };
+    return options.path ? null : options;
+  }
+  const port = Number(first);
+  if (typeof first === 'string' && !(port >= 0)) return null; // a pipe name
+  return { port, host: typeof args[1] === 'string' ? args[1] : undefined };
+}
+
+/**
+ * The arguments to connect with, or an error when the address is blocked. A name is checked when it resolves, by
+ * the lookup put on the options.
+ */
+function checkedConnectArgs(call: PluginCall, args: unknown[]): unknown[] | NodeJS.ErrnoException {
+  const options = connectOptions(args);
+  if (!options || isUncheckedDatabaseSource(call)) return args;
+
+  const host = (options.host || 'localhost').replace(/^\[|\]$/g, '');
+  const port = Number(options.port);
+  if (isServerProxy(host, port)) return args;
+  if (LOOPBACK_HOSTS.has(host.toLowerCase()) && pluginListenPorts.has(port)) return args;
+
+  if (net.isIP(host)) {
+    const reason = blockReason(call, host);
+    return reason ? blockedError(reason) : args;
+  }
+
+  const checked = { ...options, lookup: checkedLookup(call, options.lookup || (dns.lookup as LookupFunction)) };
+  if (Array.isArray(args[0])) {
+    args[0][0] = checked; // Node's own array form: keep the array, it carries a marker
+    return args;
+  }
+  if (typeof args[0] === 'object') return [checked, ...args.slice(1)];
+  return [checked, ...args.slice(typeof args[1] === 'string' ? 2 : 1)];
+}
+
+/** Puts the check on Node's sockets. Safe to call more than once. `SSRF_OUTBOUND_GUARD=off` leaves it out. */
+export function installOutboundGuard(): void {
+  if (state.installed || process.env.SSRF_OUTBOUND_GUARD === 'off') return;
+  state.installed = true;
+
+  const connect = net.Socket.prototype.connect;
+  net.Socket.prototype.connect = function (this: net.Socket, ...args: unknown[]) {
+    const call = pluginCall.getStore();
+    if (!call) return connect.apply(this, args);
+    const checked = checkedConnectArgs(call, args);
+    if (checked instanceof Error) {
+      // Fail the way a refused connection does: an 'error' event after the caller has attached its listeners.
+      process.nextTick(() => this.destroy(checked));
+      return this;
+    }
+    return connect.apply(this, checked);
+  } as typeof net.Socket.prototype.connect;
+
+  const listen = net.Server.prototype.listen;
+  net.Server.prototype.listen = function (this: net.Server, ...args: unknown[]) {
+    if (pluginCall.getStore()) {
+      this.once('listening', () => {
+        const address = this.address();
+        if (address === null || typeof address === 'string') return;
+        pluginListenPorts.add(address.port);
+        this.once('close', () => pluginListenPorts.delete(address.port));
+      });
+    }
+    return listen.apply(this, args);
+  } as typeof net.Server.prototype.listen;
+}
+
+installOutboundGuard();

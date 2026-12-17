@@ -935,3 +935,19 @@ export function validateUrlForSSRFSync(urlString: string, options?: SSRFProtecti
     );
   }
 }
+
+/**
+ * Refuses a request URL that has left the API host. A plugin that builds its URL from a base and a path the
+ * builder types calls this before sending: a crafted path could move the request, and its credentials, elsewhere.
+ */
+export function assertSameApiHost(url: string, baseUrl: string): void {
+  let sameHost = false;
+  try {
+    sameHost = new URL(url).origin === new URL(baseUrl).origin;
+  } catch {
+    // unparseable URL: refused below
+  }
+  if (!sameHost) {
+    throw new QueryError('Query could not be completed', 'The request path leads outside the API host', {});
+  }
+}

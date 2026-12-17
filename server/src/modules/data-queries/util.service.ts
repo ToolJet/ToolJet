@@ -644,7 +644,11 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
 
     await this.dataSourceUtilService.validateQueryHostsForSSRF(dataSource, sourceOptions, parsedQueryOptions?.['host']);
 
-    const service = await this.pluginsSelectorService.getService(dataSource.pluginId, dataSource.kind);
+    const service = await this.pluginsSelectorService.getService(
+      dataSource.pluginId,
+      dataSource.kind,
+      dataSource.type === DataSourceTypes.SAMPLE
+    );
 
     return { service, sourceOptions, parsedQueryOptions };
   }

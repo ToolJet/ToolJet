@@ -4,6 +4,7 @@ import allPlugins from '@tooljet/plugins/dist/server';
 import { PluginsRepository } from '@modules/plugins/repository';
 import { TooljetDbDataOperationsService } from '@modules/tooljet-db/services/tooljet-db-data-operations.service';
 import { runInNewContext, createContext } from 'vm';
+import { guardPlugin } from '@modules/ssrf/outbound-guard';
 
 @Injectable()
 export class PluginsServiceSelector {
@@ -22,15 +23,18 @@ export class PluginsServiceSelector {
     return PluginsServiceSelector.instance;
   }
 
-  async getService(pluginId: string, kind: string) {
+  /**
+   * Every plugin comes back guarded: the address of each connection it opens is checked (`ssrf/outbound-guard.ts`).
+   * `serverManaged` is for a data source whose address the server sets, not a user (the sample data source).
+   */
+  async getService(pluginId: string, kind: string, serverManaged = false) {
     const isToolJetDatabaseKind = kind === 'tooljetdb';
     const isMarketplacePlugin = !!pluginId;
 
     try {
-      if (isToolJetDatabaseKind) return this.tooljetDbDataOperationsService;
-      if (isMarketplacePlugin) return await this.findMarketplacePluginService(pluginId);
-
-      return new allPlugins[kind]();
+      if (isToolJetDatabaseKind) return this.tooljetDbDataOperationsService; // our own database, no guard
+      const service = isMarketplacePlugin ? await this.findMarketplacePluginService(pluginId) : new allPlugins[kind]();
+      return serverManaged ? service : guardPlugin(service, { kind, pluginId });
     } catch (error) {
       throw new InternalServerErrorException(error);
     }

@@ -1,4 +1,4 @@
-import { QueryError, QueryResult, QueryService } from '@tooljet-plugins/common';
+import { QueryError, QueryResult, QueryService, assertSameApiHost } from '@tooljet-plugins/common';
 import got, { Headers } from 'got';
 import { SourceOptions } from './types';
 
@@ -25,16 +25,7 @@ export default class StripeQueryService implements QueryService {
       url = url.replace(`{${param}}`, pathParams[param]);
     }
 
-    // A crafted path could move the request, and its credentials, to another host.
-    let sameHost = false;
-    try {
-      sameHost = new URL(url).origin === new URL(baseUrl).origin;
-    } catch {
-      // unparseable URL: refused below
-    }
-    if (!sameHost) {
-      throw new QueryError('Query could not be completed', 'The request path leads outside the API host', {});
-    }
+    assertSameApiHost(url, baseUrl);
 
     let response = null;
 

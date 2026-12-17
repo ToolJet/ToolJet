@@ -24,12 +24,8 @@ import { DataSourcesRepository } from './repository';
 import { LICENSE_FIELD } from '@modules/licensing/constants';
 import { LicenseTermsService } from '@modules/licensing/interfaces/IService';
 import { cleanObject, resolveOptionsArrayForOAuth, resolveSourceOptionsForOAuth } from '@helpers/utils.helper';
-import {
-  validateUrlForSSRF,
-  validateHostForSSRF,
-  createSSRFSafeLookup,
-  SSRF_RUNTIME_CONFIG_KEY,
-} from '@helpers/ssrf-protection.helper';
+import { validateUrlForSSRF, validateHostForSSRF, createSSRFSafeLookup } from '@helpers/ssrf-protection.helper';
+import { hostsToCheck } from '@modules/ssrf/outbound-hosts';
 import { decode } from 'js-base64';
 import { EncryptionService } from '@modules/encryption/service';
 import { OrganizationConstantType } from '@modules/organization-constants/constants';
@@ -1470,115 +1466,21 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
     return params;
   }
 
-  // Field names observed across data-source plugin `sourceOptions` shapes that carry
-  // a raw, user-controlled destination — kept as a flat list rather than a per-kind
-  // map since testConnection() only has `kind` as a string, no compile-time plugin
-  // type to switch on. ponytail: heuristic, not exhaustive — new plugins should also
-  // add their own validateUrlForSSRF() call at the point they build a request, same
-  // as the plugins fixed alongside this change.
-  private static readonly SSRF_SENSITIVE_OPTION_KEYS = [
-    'url',
-    'base_url',
-    'view_url',
-    'access_token_url',
-    'endpoint',
-    'node',
-    'workspaceHost',
-    'server_url',
-    'site_url',
-    'data_api_url',
-    'baseUrl',
-    'gatewayUrl',
-    'instance_url',
-    'project_url',
-    'instanceUrl',
-  ];
-
-  // Built-in database drivers: `host` is a socket hostname, not an HTTP endpoint, so on EE (runtime
-  // config present) the host/port/protocol check is skipped for them. CE and Cloud check every kind, as
-  // does any request carrying a marketplace `plugin_id` (which picks the plugin whatever `kind` says).
-  private static readonly SSRF_UNCHECKED_DATABASE_KINDS = new Set([
-    'postgresql',
-    'fujitsupostgres',
-    'mysql',
-    'mariadb',
-    'mssql',
-    'oracledb',
-    'mongodb',
-    'ibmdb',
-    'redis',
-    'saphana',
-    'rethinkdb',
-  ]);
-
-  // URL-style strings may list several hosts; key=value strings name one server.
-  private static hostsFromConnectionString(connectionString: string): string[] {
-    const url = connectionString.trim().match(/^([a-z][a-z0-9+.-]*):\/\/([^/?#;]*)/i);
-    if (url) {
-      // ponytail: a +srv name resolves through SRV records, which the address check cannot follow; add an SRV
-      // lookup here if that gap matters.
-      if (/\+srv$/i.test(url[1])) return [];
-      return url[2]
-        .slice(url[2].lastIndexOf('@') + 1)
-        .split(',')
-        .filter(Boolean);
-    }
-    const server = connectionString.match(
-      /(?:^|;)\s*(?:server|data source|host|address|addr|network address)\s*=\s*(?:tcp:)?([^;,\\]+)/i
-    );
-    return server ? [server[1].trim()] : [];
-  }
-
-  // `queryHost` replaces the saved host only when the data source allows dynamic connection parameters.
+  // The early host check, for a clear error before the plugin runs. The rules for which options hold a host are in
+  // `ssrf/outbound-hosts.ts`; the connection guard in `ssrf/outbound-guard.ts` is the protection itself.
   async validateSourceOptionsForSSRF(
     kind: string,
     pluginId: string | null | undefined,
     sourceOptions: Record<string, any>,
     queryHost?: unknown
   ): Promise<void> {
-    // `protocol` is only a scheme when it is http/https; other values (e.g. 'hostname') are not.
-    const rawProtocol = typeof sourceOptions?.protocol === 'string' ? sourceOptions.protocol.replace(/:$/, '') : '';
-    const protocol = rawProtocol === 'http' || rawProtocol === 'https' ? rawProtocol : 'https';
-    const checkHost = async (value: unknown, port = ''): Promise<void> => {
-      if (typeof value !== 'string' || value.length === 0) return;
-      // gRPC address: a host with a grpc scheme or none.
+    for (const value of hostsToCheck({ kind, pluginId }, sourceOptions ?? {}, queryHost)) {
+      // A gRPC address is a host with a grpc scheme or none.
       const host = value.replace(/^grpcs?:\/\//i, '');
-      // Some kinds keep a whole URL in `host` (a store URL, say); it carries its own scheme and port.
+      // Some kinds keep a whole URL in `host` (a store URL, say).
       if (/^[a-z][a-z0-9+.-]*:\/\//i.test(host)) await validateUrlForSSRF(host);
-      // Bare IPv6 address needs brackets before a port can follow it.
-      else await validateHostForSSRF(`${net.isIP(host) === 6 ? `[${host}]` : host}${port}`, protocol);
-    };
-
-    // Options the plugin is not using are skipped, so a value left behind cannot block the data source.
-    const connectionType = sourceOptions?.connection_type;
-    const stringMode = typeof connectionType === 'string' && connectionType.includes('string');
-    const manualMode = typeof connectionType === 'string' && !stringMode;
-
-    for (const key of DataSourcesUtilService.SSRF_SENSITIVE_OPTION_KEYS) {
-      if (key === 'endpoint' && sourceOptions?.endpoint_enabled === false) continue;
-      await checkHost(sourceOptions?.[key]);
-    }
-    if (sourceOptions?.proto_files === 'import_proto_file') await checkHost(sourceOptions?.proto_file_url);
-    // ServiceNow: these hold a path under instance_url, which is checked above, or a full URL.
-    for (const key of ['mcp_endpoint', 'flow_trigger_path']) {
-      const value = typeof sourceOptions?.[key] === 'string' ? sourceOptions[key].trim() : '';
-      if (/^https?:\/\//i.test(value)) await checkHost(value);
-    }
-
-    // The database-kind skip is EE-only (runtime config present); CE and Cloud check the host for every kind.
-    const isUncheckedDatabaseKind =
-      !!(globalThis as Record<string, unknown>)[SSRF_RUNTIME_CONFIG_KEY] &&
-      !pluginId &&
-      DataSourcesUtilService.SSRF_UNCHECKED_DATABASE_KINDS.has(kind);
-    if (isUncheckedDatabaseKind) return;
-
-    if (!stringMode) await checkHost(sourceOptions?.host, sourceOptions?.port ? `:${sourceOptions.port}` : '');
-    if (sourceOptions?.allow_dynamic_connection_parameters) await checkHost(queryHost);
-    if (sourceOptions?.ssh_enabled === 'enabled') await checkHost(sourceOptions?.ssh_host);
-    if (!manualMode && typeof sourceOptions?.connection_string === 'string') {
-      for (const host of DataSourcesUtilService.hostsFromConnectionString(sourceOptions.connection_string)) {
-        await checkHost(host);
-      }
+      // A bare IPv6 address needs brackets to stand in a URL.
+      else await validateHostForSSRF(net.isIP(host) === 6 ? `[${host}]` : host);
     }
   }
 

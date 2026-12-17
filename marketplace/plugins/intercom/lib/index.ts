@@ -1,4 +1,10 @@
-import { QueryError, QueryResult, QueryService, ConnectionTestResult } from '@tooljet-marketplace/common';
+import {
+  QueryError,
+  QueryResult,
+  QueryService,
+  ConnectionTestResult,
+  assertSameApiHost,
+} from '@tooljet-marketplace/common';
 import got, { HTTPError } from 'got';
 import { SourceOptions, QueryOptions } from './types';
 
@@ -43,16 +49,7 @@ export default class Intercom implements QueryService {
       url = url.replace(`{${param}}`, encodeURIComponent(String(value)));
     }
 
-    // A crafted path could move the request, and its credentials, to another host.
-    let sameHost = false;
-    try {
-      sameHost = new URL(url).origin === new URL(this.BASE_URL).origin;
-    } catch {
-      // unparseable URL: refused below
-    }
-    if (!sameHost) {
-      throw new QueryError('Query could not be completed', 'The request path leads outside the API host', {});
-    }
+    assertSameApiHost(url, this.BASE_URL);
 
     const requestOptions: Record<string, unknown> = {
       method: operation,

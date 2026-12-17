@@ -33,7 +33,8 @@ the right plugin, per-Environment credentials, and `{{ }}` templates before invo
 2. `fetchServiceAndParsedParams` — `DataSourcesUtilService.parseSourceOptions` (decrypt credentials,
    resolve constants) + `parseQueryOptions` + the SSRF check on the resolved hosts
    (`DataSourcesUtilService.validateQueryHostsForSSRF`; a blocked host fails the query with a
-   `QueryError` before the plugin loads) + `PluginsServiceSelector.getService(pluginId, kind)`
+   `QueryError` before the plugin loads) + `PluginsServiceSelector.getService(pluginId, kind)`,
+   which returns the plugin guarded: each connection it opens is checked (`ssrf/outbound-guard.ts`)
    (`@modules/data-sources/services/plugin-selector.service.ts`): `tooljetdb` →
    `TooljetDbDataOperationsService`; `pluginId` set → marketplace plugin eval'd from DB `indexFile`
    in a `vm` context (cached); else built-in `new allPlugins[kind]()` from `@tooljet/plugins/dist/server`.

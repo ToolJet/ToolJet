@@ -6,6 +6,7 @@ import {
   validateAndSetRequestOptionsBasedOnAuthType,
   OAuthUnauthorizedClientError,
   getCurrentToken,
+  assertSameApiHost,
 } from '@tooljet-marketplace/common';
 import { SourceOptions, ConvertedFormat, QueryResult } from './types';
 import got, { OptionsOfTextResponseBody } from 'got';
@@ -333,16 +334,7 @@ export default class Xero implements QueryService {
       url = url.replace(`{${param}}`, encodeURIComponent(pathParams[param]));
     }
 
-    // A crafted path could move the request, and its credentials, to another host.
-    let sameHost = false;
-    try {
-      sameHost = new URL(url).origin === new URL(baseUrl).origin;
-    } catch {
-      // unparseable URL: refused below
-    }
-    if (!sameHost) {
-      throw new QueryError('Query could not be completed', 'The request path leads outside the API host', {});
-    }
+    assertSameApiHost(url, baseUrl);
 
     let requestOptions;
     if (sourceOptions['multiple_auth_enabled']) {
