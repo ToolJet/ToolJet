@@ -18,7 +18,7 @@ export interface BlockedConstant {
   total: number;
 }
 
-// The requested constants that something references. One count scan for all of them; names only for the blocked ones.
+// The requested constants that something references. One count scan for all of them; names only for the first few blocked ones.
 export async function findBlockedConstants(
   repository: OrganizationConstantRepository,
   organizationId: string,
@@ -35,14 +35,20 @@ export async function findBlockedConstants(
   const counts = await repository.countDependents(scope);
   const used = keyed.filter(({ constant, prefix }) => (counts.get(`${prefix}:${constant.constantName}`) ?? 0) > 0);
 
+  // The message names at most BULK_CONSTANT_LIMIT constants, so only those get a names scan; the rest are known blocked
+  // from the count scan alone.
   return Promise.all(
-    used.map(async ({ constant, prefix }) => {
-      const found = await repository.findDependents(scope, { prefix, name: constant.constantName }, {}, NAME_LIMIT, 0);
+    used.map(async ({ constant, prefix }, index) => {
+      const total = counts.get(`${prefix}:${constant.constantName}`) ?? 0;
+      const found =
+        index < BULK_CONSTANT_LIMIT
+          ? await repository.findDependents(scope, { prefix, name: constant.constantName }, {}, NAME_LIMIT, 0)
+          : null;
       return {
         id: constant.id,
         name: constant.constantName,
-        names: found.rows.map((row) => row.name ?? 'Unnamed'),
-        total: found.total,
+        names: found ? found.rows.map((row) => row.name ?? 'Unnamed') : [],
+        total,
       };
     })
   );
