@@ -288,6 +288,17 @@ jobs:
           ref: ${{ github.event.inputs.branch_name }}
           fetch-depth: 0
       
+      - name: Use the selected ToolJet commit and its pinned EE revisions
+        id: source
+        env:
+          DOCKERFILE: ${{ github.event.inputs.dockerfile_path }}
+        run: |
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          # Both EE Dockerfiles switch to matching branches after submodule update.
+          # Release 11's EE branches trail the commits recorded in ToolJet.
+          sed -i '/^    git submodule update --init --recursive && \\$/,/^$/c\    git submodule update --init --recursive --checkout' "$DOCKERFILE"
+          grep -Fxq '    git submodule update --init --recursive --checkout' "$DOCKERFILE"
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
       
@@ -318,7 +329,8 @@ jobs:
           secrets: |
             github_token=${{ secrets.CUSTOM_GITHUB_TOKEN }}
           build-args: |
-            BRANCH_NAME=${{ github.event.inputs.branch_name }}
+            BRANCH_NAME=${{ steps.source.outputs.sha }}
+            TOOLJET_MCP_REF=fd9127de0f9e346466401b58e06df9eac66fbd15
       
       - name: Show the full Docker tag
         run: echo "✅ Docker image built and pushed:${{ steps.taggen.outputs.tag }}"
