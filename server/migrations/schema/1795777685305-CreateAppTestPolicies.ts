@@ -1,7 +1,7 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
 // A workspace's App tests setting: whether Build with tests is offered, and whether Publish anyway may override failing
-// tests. No row means the edition's default (on for cloud, off for self-hosted; override allowed).
+// tests. No row means the default: off in every edition, with override allowed.
 export class CreateAppTestPolicies1795777685305 implements MigrationInterface {
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`
