@@ -100,6 +100,7 @@ Owns Data Source connections: creating/configuring connectors (Postgres, REST AP
 - `summary.unhydrated` counts git-sync stub apps (distinct, any app type) in the same branch scope and workspace, not only those using this data source: a stub has no queries to match. Stubs are never items; delete guards are unchanged.
 - A foreign-workspace `branch_id` gets 400 from the session strategy before the route runs; a `branch_id` that is no branch at all gets 404. `page` is capped at 100000 (400 above). Item `branch_id` = the branch the use was found on: the default branch when the use exists there, else the lowest branch id.
 - This lookup reads no `json` columns; any future read of `components.properties` / `data_queries.options` goes through `readableJson`.
+- The per-row `use_branch_id` subquery reads `data_queries` by `app_version_id` and relies on `idx_data_queries_app_version_id` (data migration `AddVersionLoadIndexes`, in releases from 4.0.12). Without it the dependents lookup of a data source with thousands of apps is slow on deep pages (measured on 100k queries: p95 18 s at offset 5000, 140 ms with the index). The list count (`usage_counts`) aggregates all queries and does not use it.
 
 ## Data source suggestions
 
