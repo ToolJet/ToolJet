@@ -62,7 +62,7 @@ Owns **Workspace Constants** and **Workspace Secrets**: named values that apps r
 - Dependents are distinct apps, modules, workflows and data sources across all environments. Stubs are never items or in `total`; `summary.unhydrated` counts stub apps of the branch scope.
 - Environments: an app, module or workflow is per version, so `['All']`. A data source lists the environment names whose options hold the reference. `summary.environments` = every workspace environment once any app, module or workflow uses it, else the distinct data source environments.
 - `has_access`: `canEditInBuilder` for apps, modules and workflows; `canEditDataSource` for a data source. No-access rows are still listed.
-- List: `used_in_count` (null on `.env` rows), `used_in=used|unused` (`.env` rows match neither), `used_in_desc|asc` (null last), optional `branch_id` (default branch absent). The count equals the dependents total for that scope. Pin placement under a `used_in` sort ranks by name: the pins service has no counts.
+- List: `used_in_count` (null on `.env` rows), `used_in=used|unused` (`.env` rows match neither), `used_in_desc|asc` (null last), optional `branch_id`; absent = every branch (the delete scope), present = that branch. The count equals the dependents total for the same scope (`scope=all` when `branch_id` is absent). Pin placement under a `used_in` sort ranks by name: the pins service has no counts.
 
 ## Gotchas
 

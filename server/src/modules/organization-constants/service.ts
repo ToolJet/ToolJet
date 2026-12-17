@@ -92,8 +92,10 @@ export class OrganizationConstantsService implements IOrganizationConstantsServi
       throw new BadRequestException('environment_id is not an environment of this workspace');
     }
 
+    // Every branch unless the caller names one: a delete is workspace-wide, so the count matches what blocks it.
     const usageScope = await this.organizationConstantRepository.findUsageScope(organizationId, {
       branchId: query.branch_id,
+      allBranches: true,
     });
     if (!usageScope) throw new NotFoundException('Branch not found');
 
