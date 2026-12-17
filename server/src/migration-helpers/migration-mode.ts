@@ -10,9 +10,9 @@ export function isMigrationTrafficGateDisabled(env: Env = process.env): boolean 
 /** blocking: entrypoint migrates before boot. async: server migrates in the background. */
 export type MigrationMode = 'blocking' | 'async';
 
-/** Every edition, Cloud included: the deploy sets MIGRATION_MODE. */
+/** Every edition, Cloud included: the deploy sets MIGRATION_MODE. Case, spaces and a CRLF `\r` do not count. */
 export function getMigrationMode(env: Env = process.env): MigrationMode {
-  return env.MIGRATION_MODE === 'async' ? 'async' : 'blocking';
+  return env.MIGRATION_MODE?.trim().toLowerCase() === 'async' ? 'async' : 'blocking';
 }
 
 /** async: the server boots first and owns the migration run. */

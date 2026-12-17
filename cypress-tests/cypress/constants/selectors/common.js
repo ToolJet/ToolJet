@@ -430,7 +430,7 @@ export const commonWidgetSelector = {
 
   appHistoryButton: "[data-cy='left-sidebar-app-history-button']",
   appHistoryCloseButton: "[data-cy='left-sidebar-close-button']",
-  appHistoryHeaderTitle: ".app-history-header-title",
+  appHistoryHeaderTitle: ".app-history-header .tj-panel-header__title",
   historyTimeline: ".history-timeline",
   historyDateGroup: ".history-date",
   historyEntry: ".history-entry",

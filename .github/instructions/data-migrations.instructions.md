@@ -10,7 +10,8 @@ Full writing rules: the Migrations section of `server/AGENTS.md`.
 
 The data phase runs while old and new code serve. Flag:
 
-- Index builds, triggers, foreign keys `NOT VALID` or `VALIDATE` in `up()`. They go in `beforeCommit()`.
+- Triggers, foreign keys `NOT VALID` and index builds on small tables in `up()`. They go in `beforeCommit()`.
+- `VALIDATE`, an index on a big table, or a backfill the new code can do without. They go in a cleanup migration.
 - `DROP`, `RENAME`, `SET NOT NULL`, `ADD CHECK` or `LOCK TABLE`. They go in a cleanup migration.
 - Schema changes (new tables or columns). They go in a schema migration.
 

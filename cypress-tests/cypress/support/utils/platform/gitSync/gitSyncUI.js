@@ -1,5 +1,6 @@
 import { gitSyncSelectors as GS } from "Selectors/platform/gitSyncSelectors";
 import { gitSyncText } from "Texts/platform/gitSync";
+import { openQueriesPanel } from "Support/utils/appBuilder/querymanager/queries";
 
 // The header git controls render only on /<ws>, /data-sources, /modules and /workflows, for admins and builders.
 
@@ -204,9 +205,61 @@ export const openAppFromDashboardViaUI = (ctx, branch, appName, { page = "" } = 
  * @tjUsage saveVersionViaUI("v1") / saveVersionViaUI("v1", { via: "versionMenu" })
  * @tjDom [data-cy="branch-dropdown-header"] → [data-cy="save-version-btn"] → [data-cy="create-version-save-button"]
  */
-export const saveVersionViaUI = (name, { via = "branchMenu" } = {}) => {
+// Passes once the alias sees no new request for `quietMs`; fails after `maxChecks` if they keep coming.
+const waitForRequestsToSettle = (alias, { quietMs = 1500, maxChecks = 10 } = {}, checks = 0, seen = -1) =>
+  cy.get(`${alias}.all`, { log: false }).then((calls) => {
+    if (calls.length === seen) {
+      Cypress.log({ name: "settled", message: `${alias}: ${calls.length} request(s)` });
+      return;
+    }
+    expect(checks, `${alias} still refetching after ${calls.length} requests`).to.be.lessThan(maxChecks);
+    cy.wait(quietMs, { log: false });
+    waitForRequestsToSettle(alias, { quietMs, maxChecks }, checks + 1, calls.length);
+  });
+
+/**
+ * Open the editor's version menu and wait for its version list to load.
+ *
+ * @tjType gitSyncUI.openVersionMenu
+ * @tjBlock gitSync
+ * Opening the menu fetches its version list, and each response re-renders the rows; a row clicked
+ * before the fetches end is detached. This waits for them to go quiet.
+ *
+ * @tjUsage openVersionMenuViaUI()
+ * @tjDom [data-cy="version-switcher-button"]
+ */
+export const openVersionMenuViaUI = () => {
+  cy.intercept("GET", "**/api/app-environments/**/versions*").as("menuVersions");
+  cy.get(GS.versionSwitcherButton).should("be.visible").click();
+  cy.wait("@menuVersions");
+  waitForRequestsToSettle("@menuVersions");
+};
+
+/**
+ * Switch the open editor to its draft from the version menu, when it is on a saved version.
+ *
+ * @tjType gitSyncUI.switchToDraft
+ * @tjBlock gitSync
+ * After Save version in single-branch mode the editor stays on the saved version (last active) and a
+ * new draft is made next to it.
+ *
+ * @tjUsage switchToDraftViaUI()
+ * @tjDom [data-cy="version-switcher-button"] → [data-cy$="-draft-tag"]
+ */
+export const switchToDraftViaUI = () => {
+  cy.get(GS.versionSwitcherButton, { timeout: 30000 })
+    .should("be.visible")
+    .then(($button) => {
+      if ($button.text().includes("Draft")) return;
+      openVersionMenuViaUI();
+      cy.get(GS.versionRowDraftTag).filter(":visible").first().click();
+      cy.get(GS.versionSwitcherButton, { timeout: 30000 }).should("contain.text", "Draft");
+    });
+};
+
+export const saveVersionViaUI = (name,{ via = "branchMenu" } = {}) => {
   if (via === "versionMenu") {
-    cy.get(GS.versionSwitcherButton).should("be.visible").click();
+    openVersionMenuViaUI();
     cy.get(GS.versionRowSaveButton).filter(":visible").first().should("be.enabled").click();
   } else {
     cy.get(GS.editorBranchHeader).should("be.visible").click();
@@ -350,9 +403,11 @@ export const verifyModuleViewerVersion = (widgetName, version) => {
  * @tjType gitSyncUI.pinWorkflowVersion
  * @tjBlock gitSync
  * @tjUsage pinWorkflowQueryVersionViaUI("runWf", "v1")
- * @tjDom [data-cy="list-query-<query>"] → [data-cy="workflow-version-select"] → option "<version>"
+ * @tjDom [data-cy="left-sidebar-queries-button"] → [data-cy="list-query-<query>"] → [data-cy="workflow-version-select"] → option "<version>"
  */
 export const pinWorkflowQueryVersionViaUI = (queryName, version) => {
+  // The query list is in the left sidebar Queries panel.
+  openQueriesPanel();
   cy.get(`[data-cy="list-query-${queryName.toLowerCase()}"]`).should("be.visible").click();
   cy.get(GS.workflowVersionSelect).should("be.visible").children().first().click();
   cy.get(GS.workflowVersionSelect).contains(new RegExp(`^${version}$`)).click();
@@ -365,6 +420,8 @@ export const pinWorkflowQueryVersionViaUI = (queryName, version) => {
  * @tjUsage verifyWorkflowQueryVersion("runWf", "v1")
  */
 export const verifyWorkflowQueryVersion = (queryName, version) => {
+  // The query list is in the left sidebar Queries panel.
+  openQueriesPanel();
   cy.get(`[data-cy="list-query-${queryName.toLowerCase()}"]`).should("be.visible").click();
   cy.get(GS.workflowVersionSelect).children().first().should("contain.text", version);
 };
