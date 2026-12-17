@@ -76,6 +76,10 @@ the credentials.
 - The address check runs on every path that connects: run, test, refresh, preview, background job.
   It covers the address actually connected to, each redirect, and IPv6 and alternate number forms.
 - Non-HTTP clients count: databases, RPC, SSH, mail, queues.
+- Each connector (`plugins/packages/`, `marketplace/plugins/`) checks every address it connects to, in
+  its own code. The server also checks options it knows by name, but it cannot know each connector's
+  option names, so that check is an extra and not the proof. Recipe: Outbound addresses in
+  `.agents/skills/create-plugin/references/backend.md`.
 - Credentials, cookies and custom headers are dropped when the host changes. Response headers from
   the other side are filtered before they reach our users.
 - ToolJet's own credentials (managed OAuth secrets, cloud roles) go only to hosts fixed in code, or
