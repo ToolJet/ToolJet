@@ -26,6 +26,7 @@ In an application, you add a library query the same way you add any other query,
 
 1. On the ToolJet dashboard, go to **Applications**.
 2. Select the **Query library** tab.
+    <img className="screenshot-full img-full" style={{ marginTop: '15px' }} src="/img/app-builder/query-library/dashboard-query-library-tab.png" alt="ToolJet dashboard with the Query library tab highlighted" />
 
 The page has three columns: the list of library queries and folders on the left, the query editor in the middle, and the **Used by** panel on the right.
 
