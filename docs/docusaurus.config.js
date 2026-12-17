@@ -540,6 +540,10 @@ module.exports = {
             to: '/docs/data-sources/gcs/upload-files-gcs/',
           },
           {
+            from: '/docs/app-builder/left-sidebar/pages',
+            to: '/docs/app-builder/building-ui/pages/',
+          },
+          {
             from: '/docs/how-to/use-url-params-on-load',
             to: '/docs/app-builder/building-ui/pages/',
           },
