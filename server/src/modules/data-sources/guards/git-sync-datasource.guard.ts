@@ -7,6 +7,7 @@ import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { DataSourceScopes } from '@modules/data-sources/constants';
 import { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
 import { AppEnvironmentUtilService } from '@modules/app-environments/util.service';
+import { pluginEncryptedKeys, withEncryptedFlags } from '@modules/data-sources/util.service';
 import {
   assertGitSyncEditAllowedForOrg,
   assertGitSyncCreateAllowedForOrg,
@@ -19,7 +20,7 @@ const OAUTH_FLOW_KEYS = new Set(['code', 'oauth2', 'provider', 'plugin_id']);
 
 /**
  * True when every option in the incoming payload that actually differs from what's stored is
- * either an OAuth handshake key or explicitly marked encrypted. Encrypted fields (client_secret,
+ * either an OAuth handshake key or encrypted (by the request, the plugin manifest or the stored option). Encrypted fields (client_secret,
  * password, ...) can never survive git sync's export/restore round trip in the first place
  * (sanitizeOptionsForGit drops any encrypted value without a workspace_constant), so allowing
  * their edit on a synced default branch doesn't let anything git-tracked drift — it just lets
@@ -122,12 +123,16 @@ export class GitSyncDataSourceEditGuard implements CanActivate {
         dbTransactionWrap((manager: EntityManager) =>
           manager.findOne(DataSource, {
             where: { id: dataSourceId },
-            select: ['id', 'name'],
+            select: ['id', 'name', 'pluginId'],
           })
         ),
       ]);
       const nameUnchanged = request.body?.name === undefined || request.body.name === dataSource?.name;
-      secretsOnly = nameUnchanged && isSecretsOnlyEdit(request.body.options, storedOptions?.options);
+      const encryptedKeys = await dbTransactionWrap((manager: EntityManager) =>
+        pluginEncryptedKeys(dataSource?.pluginId, manager)
+      );
+      const options = withEncryptedFlags(request.body.options, encryptedKeys, storedOptions?.options);
+      secretsOnly = nameUnchanged && isSecretsOnlyEdit(options, storedOptions?.options);
     }
 
     await assertGitSyncEditAllowedForOrg(

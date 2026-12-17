@@ -10,6 +10,7 @@ type PluginManifest = {
   'tj:encrypted'?: string[];
   options?: ManifestOptions;
   source?: { options?: ManifestOptions };
+  properties?: unknown;
 };
 type StoredOption = { value?: unknown; encrypted?: boolean; credential_id?: string };
 type OptionsRow = { id: string; plugin_id: string; options: Record<string, StoredOption> | null };
@@ -27,9 +28,21 @@ function parseManifest(data: Buffer): PluginManifest | null {
   return null;
 }
 
-// Same fields the data source form encrypts: `tj:encrypted` (tj:version manifests) or `options.<key>.encrypted`.
+// Form fields can be nested, e.g. under a dropdown. `key` is the option key; the property name is the fallback.
+function passwordFieldKeys(node: unknown, name?: string): string[] {
+  if (!node || typeof node !== 'object') return [];
+  const { type, key } = node as { type?: unknown; key?: unknown };
+  const own = type === 'password' ? (typeof key === 'string' ? key : name) : undefined;
+  const nested = Object.entries(node).flatMap(([childName, child]) => passwordFieldKeys(child, childName));
+  return own ? [own, ...nested] : nested;
+}
+
+// `tj:encrypted` (tj:version manifests), `options.<key>.encrypted`, or a form field of type `password`.
 function encryptedKeys(manifest: PluginManifest): string[] {
-  const keys = new Set(manifest['tj:encrypted'] ?? []);
+  const keys = new Set([
+    ...(Array.isArray(manifest['tj:encrypted']) ? manifest['tj:encrypted'] : []),
+    ...passwordFieldKeys(manifest.properties),
+  ]);
   for (const options of [manifest.options, manifest.source?.options]) {
     for (const [key, meta] of Object.entries(options ?? {})) {
       if (meta?.encrypted) keys.add(key);
