@@ -30,6 +30,7 @@ export const routes = {
   modules: '/modules',
   subscription: '/settings/subscription',
   license: '/settings/license',
+  query_library: '/query-library',
 };
 
 export const getPrivateRoute = (page, params = {}) => {

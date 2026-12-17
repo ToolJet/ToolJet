@@ -1,7 +1,9 @@
 import React from 'react';
 import cx from 'classnames';
+import { ArrowLeft } from 'lucide-react';
+import { Link, useLocation } from 'react-router-dom';
+
 import { Breadcrumbs } from '../Breadcrumbs';
-import { useLocation } from 'react-router-dom';
 import LicenseBanner from '@/modules/common/components/LicenseBanner';
 import { generateCypressDataCy } from '@/modules/common/helpers/cypressHelpers';
 
@@ -50,6 +52,15 @@ function Header({ featureAccess, collapseSidebar = false, showNewHeader = false 
               className="app-header-label tw-flex tw-items-center "
               data-cy={generateCypressDataCy(`breadcrumb-header-${pathname}`)}
             >
+              {pathname === 'Query library' && (
+                <Link
+                  to={location.pathname.replace(/\/query-library\/?$/, '')}
+                  aria-label="Back to dashboard"
+                  className="tw-mr-3 tw-flex tw-items-center tw-text-default"
+                >
+                  <ArrowLeft size={16} aria-hidden="true" />
+                </Link>
+              )}
               <Breadcrumbs darkMode={darkMode} />
             </div>
             <div

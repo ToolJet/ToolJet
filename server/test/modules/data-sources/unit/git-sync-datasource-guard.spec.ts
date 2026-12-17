@@ -54,7 +54,11 @@ describe('GitSyncDataSourceEditGuard | default-branch lock when branch_id is omi
       return Promise.resolve(null);
     });
 
-    const guard = new GitSyncDataSourceEditGuard({} as any, {} as any);
+    // Git sync on; the data source is not a global one (none is found), so branch_id is not required.
+    const guard = new GitSyncDataSourceEditGuard(
+      { getDetails: jest.fn().mockResolvedValue({ isEnabled: true }) } as any,
+      {} as any
+    );
     await guard.canActivate(makeContext());
 
     expect(assertGitSyncEditAllowedForOrg).toHaveBeenCalledWith(

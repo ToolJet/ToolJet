@@ -133,7 +133,7 @@ export function resolveCode(codeContext: any): any {
     // try {
     result = script.runSync(context, {
       release: true,
-      timeout: parseInt(process.env?.WORKFLOW_JS_TIMEOUT_MS) || 100,
+      timeout: getWorkflowJsTimeoutMs(),
       copy: true,
     });
     //   const stats = isolate.getHeapStatisticsSync();
@@ -148,6 +148,11 @@ export function resolveCode(codeContext: any): any {
 
   if (withError) return [result, error];
   return result;
+}
+
+/** Time limit for one JavaScript evaluation in a workflow (a JavaScript step or a `{{ }}` expression). */
+export function getWorkflowJsTimeoutMs(): number {
+  return parseInt(process.env?.WORKFLOW_JS_TIMEOUT_MS) || 100;
 }
 
 export function getDynamicVariables(text: string): string[] | null {

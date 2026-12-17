@@ -66,6 +66,7 @@ export interface IWorkspaceBranchesActions {
   resetDeleteState: () => void;
   clearActiveBranchContext: () => void;
   reset: () => void;
+  refreshUncommittedStatus: () => void;
 }
 
 // Partial: only the state read from TypeScript files is typed so far (the store is still JS).
@@ -77,4 +78,5 @@ export interface IWorkspaceBranchesStore {
   orgGitConfig: IOrgGitConfig | null;
   currentBranch: ICurrentBranch | null;
   actions: IWorkspaceBranchesActions;
+  branchHasUncommittedChanges: boolean;
 }

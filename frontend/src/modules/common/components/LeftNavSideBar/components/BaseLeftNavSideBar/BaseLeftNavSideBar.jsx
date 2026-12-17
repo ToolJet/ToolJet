@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Home, Blocks, ToyBrick, Workflow, Table2, Puzzle, KeyRound, Moon, Sun } from 'lucide-react';
+import { Home, Blocks, ToyBrick, Workflow, Table2, Puzzle, KeyRound, Moon, Sun, Library } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 import { ToolTip, HOVER_TOOLTIP_DELAY } from '@/_components/ToolTip';
@@ -12,6 +12,7 @@ import { appendBranchName } from '@/_helpers/active-branch';
 import { authenticationService } from '@/_services/authentication.service';
 import { canAccessModules } from '@/modules/common/helpers/utils';
 import { SettingsMenu } from '@/modules/dashboard/components';
+import { isQueryLibraryEnabled } from '@/AppBuilder/QueryLibrary/queryLibraryApp';
 import ProfileMenu from '@/modules/common/components/ProfileMenu/ProfileMenu';
 
 const routeLinkClassName = (isRouteActive) => cn('tj-leftsidebar-icon-items', { active: isRouteActive });
@@ -31,6 +32,8 @@ const BaseLeftNavSideBar = ({
   // Prefix match: dashboard tabs keep the icon active.
   const workflowsRoute = getPrivateRoute('workflows');
   const isWorkflowsRoute = router.pathname === workflowsRoute || router.pathname.startsWith(`${workflowsRoute}/`);
+  const showQueryLibraryNavItem =
+    isQueryLibraryEnabled(featureAccess) && authenticationService.currentSessionValue?.role?.name !== 'end-user';
 
   return (
     <div>
@@ -93,6 +96,22 @@ const BaseLeftNavSideBar = ({
                 data-cy="icon-workflows"
               >
                 <Workflow size={16} />
+              </Link>
+            </ToolTip>
+          </li>
+        )}
+
+        {showQueryLibraryNavItem && (
+          <li className="text-center">
+            <ToolTip delay={HOVER_TOOLTIP_DELAY} message="Query library" placement="right">
+              <Link
+                to={appendBranchName(getPrivateRoute('query_library'))}
+                onClick={(event) => checkForUnsavedChanges(getPrivateRoute('query_library'), event)}
+                className={routeLinkClassName(router.pathname === getPrivateRoute('query_library'))}
+                aria-label="Query library"
+                data-cy="icon-query-library"
+              >
+                <Library size={16} />
               </Link>
             </ToolTip>
           </li>

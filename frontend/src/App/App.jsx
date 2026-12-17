@@ -8,6 +8,8 @@ import { editorOrViewerFromPath } from './editorOrViewerFromPath';
 import { PrivateRoute, AppsRoute, SwitchWorkspaceRoute, MarketplaceRoute, SuperAdminRoute } from '@/Routes';
 import { WorkspaceRedirect } from '@/Routes/WorkspaceRedirect';
 import { DesktopOnlyPrivateRoute, DesktopOnlyAdminRoute } from '@/Routes/ComposedGuards';
+import { HomePage } from '@/HomePage';
+import { isQueryLibraryEditionSupported } from '@/AppBuilder/QueryLibrary/queryLibraryApp';
 import './lazyPageStyles';
 import { Authorize } from '@/Oauth2';
 import { Authorize as Oauth } from '@/Oauth';
@@ -428,6 +430,25 @@ class AppComponent extends React.Component {
                           <MigrationsPage switchDarkMode={this.switchDarkMode} darkMode={darkMode} />
                         </SuperAdminRoute>
                       </DesktopOnlyPrivateRoute>
+                    }
+                  />
+                )}
+
+                {isQueryLibraryEditionSupported() && (
+                  <Route
+                    exact
+                    path="/:workspaceId/query-library"
+                    element={
+                      <DesktopOnlyRoute darkMode={darkMode}>
+                        <PrivateRoute darkMode={darkMode}>
+                          <HomePage
+                            key="query-library"
+                            appType="query_library"
+                            darkMode={darkMode}
+                            switchDarkMode={this.switchDarkMode}
+                          />
+                        </PrivateRoute>
+                      </DesktopOnlyRoute>
                     }
                   />
                 )}
