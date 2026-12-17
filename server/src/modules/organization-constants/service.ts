@@ -509,8 +509,8 @@ export class OrganizationConstantsService implements IOrganizationConstantsServi
     userId: string,
     environmentId?: string
   ): Promise<DeleteResult> {
-    // Without an environment the constant goes whole. With one, the util guards the case where it is the last value.
-    if (!environmentId) await this.assertUnused(constantId, organizationId);
+    // The CE route never passes an environment, so every CE delete removes the constant whole.
+    await this.assertUnused(constantId, organizationId);
     return await this.organizationConstantsUtilService.deleteOrgEnvironmentConstant(
       constantId,
       organizationId,

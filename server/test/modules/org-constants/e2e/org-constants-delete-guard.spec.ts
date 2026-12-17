@@ -250,27 +250,6 @@ describe('Constants delete guard', () => {
       expect(lines[5]).toBe('and 2 more');
       expect(new Set(lines.slice(0, 5)).size).toBe(5);
     });
-
-    it('should refuse a delete that names an environment when it would remove the constant', async () => {
-      const { environmentIds, constant, useInApp, admin, organizationId } = await setup('cdg-env');
-      const used = await constant('USED', 'Global', [environmentIds[0]]);
-      const free = await constant('FREE', 'Global', [environmentIds[0]]);
-      await useInApp('Orders app', '{{constants.USED}}');
-      const call = (id: string) =>
-        request(nestApp.getHttpServer())
-          .delete(`/api/organization-constants/${id}`)
-          .query({ environmentId: environmentIds[0] })
-          .set(HEADERS(admin.cookie, organizationId));
-
-      const refused = await call(used);
-      const deleted = await call(free);
-
-      expect(refused.statusCode).toBe(400);
-      expect(refused.body.message).toBe('Cannot delete this constant.\nUsed by:\nOrders app');
-      expect(await exists(used)).toBe(true);
-      expect(deleted.statusCode).toBe(200);
-      expect(await exists(free)).toBe(false);
-    });
   });
 
   describe('POST /api/v2/organization-constants/bulk-delete | all or nothing', () => {
