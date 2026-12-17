@@ -144,9 +144,10 @@ describe('OrgConstantsControllerV2 | Used in', () => {
       expect(countsByName(res)).toEqual({ API: 1 });
     });
 
-    it('should follow branch_id: a use on a feature branch counts only for that branch', async () => {
-      const { organizationId, constant, list, useInApp } = await setup('cused-branch');
-      await constant('API');
+    it('should count every branch by default and follow an explicit branch_id', async () => {
+      const { organizationId, constant, list, useInApp, dependentsTotal } = await setup('cused-branch');
+      const apiId = await constant('API');
+      const defaultBranch = await resolveOrSeedDefaultBranch(organizationId);
       const feature = await saveEntity(WorkspaceBranch, {
         organizationId,
         name: 'feature-used-in',
@@ -154,11 +155,16 @@ describe('OrgConstantsControllerV2 | Used in', () => {
       } as WorkspaceBranch);
       await useInApp('Feature app', '{{constants.API}}', { branchId: feature.id });
 
-      const onDefault = await list();
+      const byDefault = await list();
+      const onDefaultBranch = await list({ branch_id: defaultBranch.id });
       const onFeature = await list({ branch_id: feature.id });
 
-      expect(countsByName(onDefault)).toEqual({ API: 0 });
+      expect(countsByName(byDefault)).toEqual({ API: 1 });
+      expect(countsByName(byDefault)).toEqual({ API: await dependentsTotal(apiId, { scope: 'all' }) });
+      expect(countsByName(onDefaultBranch)).toEqual({ API: 0 });
       expect(countsByName(onFeature)).toEqual({ API: 1 });
+      expect((await list({ used_in: 'used' })).body.items).toHaveLength(1);
+      expect((await list({ used_in: 'unused' })).body.items).toHaveLength(0);
     });
 
     it('should answer 400 for a branch of another workspace', async () => {
