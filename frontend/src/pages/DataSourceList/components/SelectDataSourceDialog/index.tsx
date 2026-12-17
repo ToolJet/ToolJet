@@ -10,7 +10,6 @@ import DataSourceIcon from '@/pages/components/DataSourceIcon';
 import EmptyState from '@/pages/components/EmptyState';
 import { Tag } from '@/components/ui/Rocket/Tag/Tag';
 import HoverActionCard from '@/_ui/HoverActionCard/HoverActionCard';
-import { WorkspaceSwitchBranchModal } from '@/_ui/WorkspaceBranchDropdown/SwitchBranchModal';
 
 import { filterSections, type CatalogItem, type SectionId } from './catalog';
 import { SECTION_META, type PillId } from './sectionMeta';
@@ -65,7 +64,6 @@ function SelectDataSourceContent({ onClose, onCreated, onRequestDataSource }: Se
   const [query, setQuery] = useState('');
   const [activePill, setActivePill] = useState<PillId>('all');
   const [pendingItem, setPendingItem] = useState<CatalogItem | null>(null);
-  const [showSwitchBranchModal, setShowSwitchBranchModal] = useState(false);
 
   const listRef = useRef<HTMLDivElement>(null);
   const sectionRefs = useRef<Partial<Record<SectionId, HTMLElement | null>>>({});
@@ -81,8 +79,9 @@ function SelectDataSourceContent({ onClose, onCreated, onRequestDataSource }: Se
     },
     [onClose, onCreated]
   );
-  const { createDataSource, isCreating, hasCreatePermission, isGitLicenseLocked, isWorkspaceBranchLocked } =
-    useDataSourceCreation({ onCreated: handleCreated });
+  const { createDataSource, isCreating, hasCreatePermission, isGitLicenseLocked } = useDataSourceCreation({
+    onCreated: handleCreated,
+  });
 
   const visibleSections = useMemo(() => filterSections(sections, query), [sections, query]);
   const visibleIds = useMemo(() => new Set(visibleSections.map((section) => section.id)), [visibleSections]);
@@ -90,10 +89,6 @@ function SelectDataSourceContent({ onClose, onCreated, onRequestDataSource }: Se
   const handleConnect = (item: CatalogItem) => {
     if (isGitLicenseLocked) return;
     setPendingItem(item);
-    if (isWorkspaceBranchLocked) {
-      setShowSwitchBranchModal(true);
-      return;
-    }
     createDataSource(item.source);
   };
 
@@ -326,20 +321,6 @@ function SelectDataSourceContent({ onClose, onCreated, onRequestDataSource }: Se
           )}
         </div>
       </div>
-
-      {showSwitchBranchModal && (
-        <WorkspaceSwitchBranchModal
-          show={showSwitchBranchModal}
-          onClose={() => {
-            setShowSwitchBranchModal(false);
-            setPendingItem(null);
-          }}
-          onBranchSwitch={() => {
-            setShowSwitchBranchModal(false);
-            if (pendingItem) createDataSource(pendingItem.source);
-          }}
-        />
-      )}
     </>
   );
 }

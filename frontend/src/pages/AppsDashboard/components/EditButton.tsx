@@ -1,7 +1,9 @@
 import React from 'react';
 import { toast } from 'react-hot-toast';
 import { useNavigate } from 'react-router-dom';
+import { SquarePen } from 'lucide-react';
 
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/Button/Button';
 import { getPrivateRoute } from '@/_helpers/routes';
 import { validateName } from '@/_helpers/utils';
@@ -10,17 +12,27 @@ import { authenticationService } from '@/_services/authentication.service';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import posthogHelper from '@/modules/common/helpers/posthogHelper';
 
+import { useIsModulesLocked } from '../hooks/useIsModulesLocked';
+import { useIsWorkspaceBranchLocked } from '../hooks/useIsWorkspaceBranchLocked';
+
+import type { TAppType } from '../helper';
 import type { AppItem } from '../dummyData/types';
 import type { IWorkspaceBranchesStore } from '@/_stores/types/workspaceBranchesStore';
 
 interface EditButtonProps {
   appDetails: AppItem;
+  appType: TAppType;
   className?: string;
 }
 
-export default function EditButton({ appDetails, className }: EditButtonProps) {
+export default function EditButton({ appDetails, appType, className }: EditButtonProps) {
   const { slug, id, folder } = appDetails;
   const navigate = useNavigate();
+
+  const isModulesLocked = useIsModulesLocked(appType);
+  // An expired git-sync license makes apps read-only.
+  const { isGitSyncLicenseLocked } = useIsWorkspaceBranchLocked();
+  const isEditLocked = isModulesLocked || isGitSyncLicenseLocked;
 
   const wsCurrentBranch = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => state.currentBranch);
   const wsActions = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => state.actions);
@@ -34,6 +46,9 @@ export default function EditButton({ appDetails, className }: EditButtonProps) {
   };
 
   const handleEditItem = () => {
+    // The button is disabled, but the DOM can be edited, so the handler refuses too.
+    if (isEditLocked) return;
+
     // When workspace branching is active, verify current branch still exists on remote
     if (wsCurrentBranch) {
       // e.preventDefault();
@@ -71,14 +86,14 @@ export default function EditButton({ appDetails, className }: EditButtonProps) {
 
   return (
     <Button
-      isLucid
       variant="secondary"
       size="medium"
-      leadingIcon="square-pen"
       className={className}
       aria-label={`Edit ${appDetails.name}`}
       onClick={handleEditItem}
+      disabled={isEditLocked}
     >
+      <SquarePen size={14} className={cn('tw-text-icon-accent', { 'tw-text-icon-disabled': isEditLocked })} />
       Edit
     </Button>
   );

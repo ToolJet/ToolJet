@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { getWorkspaceId } from '@/_helpers/utils';
 import { authenticationService } from '@/_services/authentication.service';
+import { canAccessModules } from '@/modules/common/helpers/utils';
 
 import { canUserPerformWorkflowAction, type TAppType } from '../helper';
 
@@ -11,17 +12,17 @@ import { canUserPerformWorkflowAction, type TAppType } from '../helper';
 export function useAppTypeAccessGuard(appType: TAppType) {
   const navigate = useNavigate();
 
-  const { role } = authenticationService.currentSessionValue;
+  const session = authenticationService.currentSessionValue;
   const { hasViewPermission } = canUserPerformWorkflowAction();
   const canViewWorkflows = hasViewPermission;
 
   const shouldRedirect =
-    (appType === 'module' && role?.name === 'end-user') || (appType === 'workflow' && !canViewWorkflows);
+    (appType === 'module' && !canAccessModules(session)) || (appType === 'workflow' && !canViewWorkflows);
 
   useEffect(() => {
     if (!shouldRedirect) return;
 
-    // Only workflows explain the redirect; end users are sent away from modules silently.
+    // Only workflows explain the redirect; users without module access are sent away silently.
     if (appType === 'workflow') toast.error('You do not have permission to view workflows');
 
     navigate(`/${getWorkspaceId()}/home`);

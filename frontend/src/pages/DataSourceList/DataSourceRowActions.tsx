@@ -10,12 +10,13 @@ import {
 } from '@/_services/globalDatasource.mutations';
 import { useDataSourcesDashboardStore } from '@/_stores/dataSourcesDashboardStore';
 import { useLicenseStore } from '@/_stores/licenseStore';
+import { isDataSourceBranchLocked } from '@/_helpers/dataSourceBranchLock';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { appendBranchName } from '@/_helpers/active-branch';
 import { isGitSyncLicenseInvalid } from '@/_helpers/gitSyncLicense';
+import { cn } from '@/lib/utils';
 import { getWorkspaceId } from '@/_helpers/utils';
 import { DATA_SOURCE_TYPE } from '@/_helpers/constants';
-import { useIsWorkspaceBranchLocked } from '@/pages/AppsDashboard/hooks/useIsWorkspaceBranchLocked';
 import DropdownMenu from '@/components/ui/Rocket/DropdownMenu';
 
 import type { ILicenseStore } from '@/_stores/types/licenseStore';
@@ -40,14 +41,10 @@ export default function DataSourceRowActions({ item }: DataSourceRowActionsProps
   const navigate = useNavigate();
 
   const setFolderDialogState = useDataSourcesDashboardStore((state) => state.setFolderDialogState);
-  const setDataSourceDeleteTarget = useDataSourcesDashboardStore((state) => state.setDataSourceDeleteTarget);
-  const setDataSourceRemoveTarget = useDataSourcesDashboardStore((state) => state.setDataSourceRemoveTarget);
-  const setDataSourceMoveTarget = useDataSourcesDashboardStore((state) => state.setDataSourceMoveTarget);
+  const requestDataSourceAction = useDataSourcesDashboardStore((state) => state.requestDataSourceAction);
 
   const featureAccess = useLicenseStore((state: ILicenseStore) => state.featureAccess);
   const isGitSyncConfigured = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => state.isGitSyncConfigured);
-
-  const { isBranchLocked } = useIsWorkspaceBranchLocked();
 
   const { mutate: pinResources } = usePinDataSourceResources();
   const { mutate: unpinResource } = useUnpinDataSourceResource();
@@ -64,35 +61,45 @@ export default function DataSourceRowActions({ item }: DataSourceRowActionsProps
   const openFolderDialog = (type: 'rename-folder' | 'delete-folder') => () =>
     setFolderDialogState({ type, folderDetails: { id: item.id, name: item.name } });
 
+  // Only an explicit `false` counts as unsynced, as in the old list.
+  const isSynced = item.kind === 'data_source' && item.is_synced !== false;
+
   const openDataSourceDeleteFlow = () => {
     if (item.kind !== 'data_source') return;
-    // Only an explicit `false` counts as unsynced, as in the old list.
-    setDataSourceDeleteTarget({ id: item.id, name: item.name, isSynced: item.is_synced !== false });
+    requestDataSourceAction({ type: 'delete', target: { id: item.id, name: item.name, isSynced } });
   };
 
   const folderOfDataSource = item.kind === 'data_source' ? item.folder : null;
   // As the selection bar: folder moves are refused on a locked default branch, and read-only under an invalid git license.
-  const isFolderActionDisabled = isBranchLocked || isGitLicenseLocked;
+  const isFolderActionDisabled = isGitLicenseLocked;
 
   const openMoveDialog = () => {
     if (item.kind !== 'data_source') return;
 
-    setDataSourceMoveTarget({
-      id: item.id,
-      name: item.name,
-      folderId: folderOfDataSource?.id ?? null,
-      folderName: folderOfDataSource?.name ?? null,
+    requestDataSourceAction({
+      type: 'move',
+      target: {
+        id: item.id,
+        name: item.name,
+        folderId: folderOfDataSource?.id ?? null,
+        folderName: folderOfDataSource?.name ?? null,
+        isSynced,
+      },
     });
   };
 
   const openRemoveFromFolderDialog = () => {
     if (!folderOfDataSource) return;
 
-    setDataSourceRemoveTarget({
-      id: item.id,
-      name: item.name,
-      folderId: folderOfDataSource.id,
-      folderName: folderOfDataSource.name,
+    requestDataSourceAction({
+      type: 'remove',
+      target: {
+        id: item.id,
+        name: item.name,
+        folderId: folderOfDataSource.id,
+        folderName: folderOfDataSource.name,
+        isSynced,
+      },
     });
   };
 
@@ -103,7 +110,11 @@ export default function DataSourceRowActions({ item }: DataSourceRowActionsProps
 
   const canRenameFolder = item.kind === 'folder' && item.actions.rename;
 
-  const canEditDataSource = item.kind === 'data_source' && item.actions.edit;
+  // A synced data source is read-only on a locked default branch, so it opens as View there.
+  const isLockedOnDefaultBranch = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) =>
+    isDataSourceBranchLocked(state, { isUnsynced: !isSynced })
+  );
+  const canEditDataSource = item.kind === 'data_source' && item.actions.edit && !isLockedOnDefaultBranch;
 
   const canPinItem = item.actions.pin;
   const canDeleteItem = item.actions.delete;
@@ -145,6 +156,8 @@ export default function DataSourceRowActions({ item }: DataSourceRowActionsProps
       label: `Delete ${noun}`,
       icon: <Trash2 size={MENU_ICON_SIZE} />,
       destructive: true,
+      // Folders stay deletable: only data sources are read-only under an expired license.
+      disabled: !isFolder && isGitLicenseLocked,
       onSelect: isFolder ? openFolderDialog('delete-folder') : openDataSourceDeleteFlow,
     },
   ];
@@ -154,40 +167,55 @@ export default function DataSourceRowActions({ item }: DataSourceRowActionsProps
     Boolean(menuItem);
   const menuItems = allMenuItems.filter(isVisibleMenuItem);
 
+  // An expired git-sync license makes data sources read-only; folders aren't git-synced, so they keep their menu.
+  const isMenuLocked = !isFolder && isGitLicenseLocked;
+
+  const menuTrigger = (
+    <Button
+      iconOnly
+      size="medium"
+      variant="outline"
+      aria-label={`More actions for ${item.name}`}
+      disabled={isMenuLocked}
+      className={`tw-hidden ${REVEAL_ON_ROW_HOVER_CLASS}`}
+    >
+      <EllipsisVertical size={14} className={cn('tw-text-icon-strong', { 'tw-text-icon-disabled': isMenuLocked })} />
+    </Button>
+  );
+
   return (
     <div className="tw-ml-auto tw-flex tw-shrink-0 tw-items-center tw-gap-2 tw-pl-2">
       {!isFolder && (
         <Button
           variant="secondary"
           size="medium"
-          aria-label={`Edit ${item.name}`}
+          aria-label={`${canEditDataSource ? 'Edit' : 'View'} ${item.name}`}
           className={`tw-hidden ${REVEAL_ON_ROW_HOVER_CLASS}`}
           disabled={isGitLicenseLocked}
           onClick={openDataSource}
-          {...(canEditDataSource && { isLucid: true, leadingIcon: 'square-pen' })}
         >
+          {canEditDataSource && (
+            <SquarePen
+              size={14}
+              className={cn('tw-text-icon-accent', { 'tw-text-icon-disabled': isGitLicenseLocked })}
+            />
+          )}
           {canEditDataSource ? 'Edit' : 'View'}
         </Button>
       )}
 
-      {menuItems.length > 0 && (
-        <DropdownMenu
-          align="end"
-          classes={ROW_MENU_CLASSES}
-          sections={[{ id: 'actions', items: menuItems }]}
-          trigger={
-            <Button
-              iconOnly
-              size="medium"
-              variant="outline"
-              aria-label={`More actions for ${item.name}`}
-              className={`tw-hidden ${REVEAL_ON_ROW_HOVER_CLASS}`}
-            >
-              <EllipsisVertical size={14} className="tw-text-icon-strong" />
-            </Button>
-          }
-        />
-      )}
+      {menuItems.length > 0 &&
+        // Not mounting the menu keeps it closed even if `disabled` is removed from the DOM.
+        (isMenuLocked ? (
+          menuTrigger
+        ) : (
+          <DropdownMenu
+            align="end"
+            classes={ROW_MENU_CLASSES}
+            sections={[{ id: 'actions', items: menuItems }]}
+            trigger={menuTrigger}
+          />
+        ))}
     </div>
   );
 }

@@ -9,7 +9,8 @@ import ReviewInbox from '../../ReviewInbox';
 import { getPrivateRoute } from '@/_helpers/routes';
 import { canAccessTooljetDbDashboard } from '@/_helpers/utils';
 import { appendBranchName } from '@/_helpers/active-branch';
-import { useLicenseStore } from '@/_stores/licenseStore';
+import { authenticationService } from '@/_services/authentication.service';
+import { canAccessModules } from '@/modules/common/helpers/utils';
 import { SettingsMenu } from '@/modules/dashboard/components';
 import ProfileMenu from '@/modules/common/components/ProfileMenu/ProfileMenu';
 
@@ -26,7 +27,7 @@ const BaseLeftNavSideBar = ({
   canCreateVariableOrConstant,
   featureAccess,
 }) => {
-  const hasModuleAccess = useLicenseStore((state) => state.hasModuleAccess);
+  const hasModuleAccess = canAccessModules(authenticationService.currentSessionValue);
   // Prefix match: dashboard tabs keep the icon active.
   const workflowsRoute = getPrivateRoute('workflows');
   const isWorkflowsRoute = router.pathname === workflowsRoute || router.pathname.startsWith(`${workflowsRoute}/`);
