@@ -26,11 +26,11 @@ RUN /opt/python-runtime/bin/pip install --no-cache-dir --upgrade pip setuptools 
 
 
 # tooljet-mcp, for the self-hosted MCP-over-socket relay (ee-server#827).
-# Use tooljet-mcp main by default; TOOLJET_MCP_REF can override the ref.
+# Default to the Release 11 worker for this test image.
 # The GitHub token is a BuildKit secret (github_token), so it stays out of the layers and the build cache.
 FROM node:22.23.4 AS mcp-builder
 WORKDIR /mcp
-ARG TOOLJET_MCP_REF=main
+ARG TOOLJET_MCP_REF=fd9127de0f9e346466401b58e06df9eac66fbd15
 RUN --mount=type=secret,id=github_token \
     TOKEN=$(cat /run/secrets/github_token) && \
     export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.https://x-access-token:${TOKEN}@github.com/.insteadOf" GIT_CONFIG_VALUE_0="https://github.com/" && \
@@ -93,18 +93,14 @@ ARG BRANCH_NAME
 
 RUN git config --global http.version HTTP/1.1
 RUN git config --global http.postBuffer 524288000
-RUN git clone https://github.com/ToolJet/ToolJet.git .
+# Use the tested Release 11 commit and its recorded EE submodule revisions.
+RUN git clone --branch "${BRANCH_NAME}" https://github.com/ToolJet/ToolJet.git . && \
+    git checkout --detach 582a4d5560f452709a67ed88adfa94b94ce2fa5f
 
-# The branch name needs to be changed the branch with modularisation in CE repo
-RUN git checkout ${BRANCH_NAME}
-
-# Checkout the same branch in submodules if it exists, otherwise the branch .gitmodules tracks
-COPY ./docker/LTS/submodule-checkout.sh /tmp/submodule-checkout.sh
 RUN --mount=type=secret,id=github_token \
     TOKEN=$(cat /run/secrets/github_token) && \
     export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.https://x-access-token:${TOKEN}@github.com/.insteadOf" GIT_CONFIG_VALUE_0="https://github.com/" && \
-    git submodule update --init --recursive && \
-    git submodule foreach 'sh /tmp/submodule-checkout.sh'
+    git submodule update --init --recursive --checkout
 
 # Scripts for building
 COPY ./package.json ./package.json
