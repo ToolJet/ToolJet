@@ -203,16 +203,15 @@ describe("Manage Groups", () => {
                 cy.intercept({ method: "GET", pathname: /^\/api\/apps\/[0-9a-f-]{36}$/ }).as("getApp");
 
                 cy.get(importSelectors.dropDownMenu).should("be.visible").click();
+                // the More actions item closes the menu before the file is picked
+                cy.get(importSelectors.importOptionLabel).click();
                 cy.get(importSelectors.importOptionInput)
                     .eq(0)
                     .selectFile(appImportFile, { force: true });
                 cy.wait(2000);
 
                 cy.get(importSelectors.importAppButton).click();
-                cy.verifyToastMessage(
-                    commonSelectors.toastMessage,
-                    importText.appImportedToastMessage
-                );
+                cy.contains(commonSelectors.toastMessage, importText.appImportedToastPattern).should("be.visible");
                 cy.wait(2000);
 
                 cy.wait("@getApp").then((interception) => {

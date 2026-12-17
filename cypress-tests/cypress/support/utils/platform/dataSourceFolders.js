@@ -5,6 +5,13 @@ import {
   dataSourceFolderSelectors as dsFolder,
 } from "Selectors/platform/dataSourceFolders";
 import { groupsSelector } from "Selectors/platform/manageGroups";
+import {
+  chooseRowAction,
+  dashboardRow,
+  expandDashboardFolder,
+  itemsDashboardSelector,
+  pickDashboardFolder,
+} from "Support/utils/platform/itemsDashboard";
 import { openQueriesPanel } from "Support/utils/appBuilder/querymanager/queries";
 
 /**
@@ -13,11 +20,15 @@ import { openQueriesPanel } from "Support/utils/appBuilder/querymanager/queries"
  * @tjUsage  openDataSourcesList()
  */
 export const openDataSourcesList = () => {
-  cy.intercept("GET", "/api/folder-data-sources*").as("dataSourceFolders");
+  cy.intercept({ method: "GET", pathname: "/api/v2/data-sources" }).as("dataSourceList");
   cy.visit(`/${Cypress.env("workspaceSlug")}`);
   cy.get(commonSelectors.globalDataSourceIcon, { timeout: 50000 }).click();
-  cy.wait("@dataSourceFolders");
-  cy.get(dsFolder.sidebarContainer, { timeout: 50000 }).should("be.visible");
+  cy.wait("@dataSourceList").its("response.statusCode").should("eq", 200);
+  cy.contains(commonSelectors.pageSectionHeader, "Data sources", { timeout: 50000 }).should("be.visible");
+  cy.get("main").should(($main) => {
+    const rows = [...$main.find('[role="row"]')];
+    expect(rows.every((row) => row.innerText.trim().length > 0), "no skeleton rows left").to.equal(true);
+  });
 };
 
 /**
@@ -29,58 +40,34 @@ export const uiCreateDataSourceFolder = (folderName) => {
   cy.get(dsFolder.createFolderIcon).click();
   cy.clearAndType(dsFolder.folderNameInput, folderName);
   cy.get(dsFolder.createFolderButton).click();
-  cy.verifyToastMessage(
-    commonSelectors.toastMessage,
-    "Folder created successfully!"
-  );
+  cy.verifyToastMessage(commonSelectors.toastMessage, "Folder created successfully!");
 };
-
-/**
- * @tjType   folderMenu.open
- * @tjBlock  access
- * @tjUsage  uiOpenFolderMenu(folderId)
- */
-export const uiOpenFolderMenu = (folderId) =>
-  cy.get(dsFolder.folderMenuButton(folderId)).click({ force: true });
 
 /**
  * @tjType   dataSourceFolder.rename
  * @tjBlock  access
- * @tjUsage  uiRenameDataSourceFolder(folderId, renamed)
+ * @tjUsage  uiRenameDataSourceFolder(folderName, renamed)
  */
-export const uiRenameDataSourceFolder = (folderId, newName) => {
-  uiOpenFolderMenu(folderId);
-  cy.get(dsFolder.folderRenameOption(folderId)).click();
+export const uiRenameDataSourceFolder = (folderName, newName) => {
+  chooseRowAction(folderName, "Rename folder");
   cy.clearAndType(dsFolder.folderNameInput, newName);
   cy.get(dsFolder.renameFolderButton).click();
-  cy.verifyToastMessage(
-    commonSelectors.toastMessage,
-    "Folder renamed successfully!"
-  );
+  cy.verifyToastMessage(commonSelectors.toastMessage, "Folder renamed successfully!");
 };
 
 /**
  * @tjType   dataSourceFolder.delete
  * @tjBlock  access
- * @tjUsage  uiDeleteDataSourceFolder(folderId)
+ * @tjUsage  uiDeleteDataSourceFolder(folderName)
  */
-export const uiDeleteDataSourceFolder = (folderId) => {
-  uiOpenFolderMenu(folderId);
-  cy.get(dsFolder.folderDeleteOption(folderId)).click();
-  cy.get(commonSelectors.modalMessage).should(
+export const uiDeleteDataSourceFolder = (folderName) => {
+  chooseRowAction(folderName, "Delete folder");
+  cy.get(itemsDashboardSelector.dialogMessage).should(
     "have.text",
     "Deleting this folder will only delete the folder and not the data sources in it. This action is irreversible. Are you sure you want to continue?"
   );
-  cy.get(commonSelectors.modalMessage).should(
-    "have.text",
-    "Deleting this folder will only delete the folder and not the data sources in it. This action is irreversible. Are you sure you want to continue?"
-  );
-  // ConfirmDialog's confirm control is data-cy="yes-button" regardless of its label.
-  cy.get(dsFolder.confirmDialogYesButton).click();
-  cy.verifyToastMessage(
-    commonSelectors.toastMessage,
-    "Folder deleted successfully!"
-  );
+  cy.get(itemsDashboardSelector.deleteFolderButton).click();
+  cy.verifyToastMessage(commonSelectors.toastMessage, "Folder deleted successfully!");
 };
 
 /**
@@ -89,83 +76,34 @@ export const uiDeleteDataSourceFolder = (folderId) => {
  * @tjUsage  uiVerifyDataSourceFolderExists(folderName)
  */
 export const uiVerifyDataSourceFolderExists = (folderName, shouldExist = true) =>
-  cy
-    .get(dsFolder.folderRow(folderName))
-    .should(shouldExist ? "exist" : "not.exist");
-
-// Asserts the folder's ⋮ menu is absent — it only renders when the viewer can rename or delete.
-/**
- * @tjType   folderMenuAbsent.verify
- * @tjBlock  access
- * @tjUsage  uiVerifyFolderMenuAbsent(adminFolderId)
- */
-export const uiVerifyFolderMenuAbsent = (folderId) =>
-  cy.get(dsFolder.folderMenuButton(folderId)).should("not.exist");
+  cy.get(dsFolder.folderRow(folderName)).should(shouldExist ? "exist" : "not.exist");
 
 /**
- * @tjType   dataSourceToFolder.drag
+ * @tjType   folderExpanded.ensure
  * @tjBlock  access
- * @tjUsage  dragDataSourceToFolder(one, beta)
+ * @tjUsage  uiEnsureFolderExpanded(folderName, dataSourceName)
  */
-export const dragDataSourceToFolder = (dataSourceName, folderName, { expectDragLabel } = {}) => {
-  cy.get(dsFolder.dataSourceRow(dataSourceName)).realMouseDown({
-    position: "center",
-  });
-  // Clear the 8px activation threshold, then step onto the target.
-  cy.get(dsFolder.dataSourceRow(dataSourceName)).realMouseMove(0, 20);
-  cy.get(dsFolder.folderRow(folderName)).realMouseMove(5, 5, {
-    position: "center",
-  });
-  cy.get(dsFolder.folderRow(folderName)).realMouseMove(0, 2, {
-    position: "center",
-  });
+export const uiEnsureFolderExpanded = (folderName) => expandDashboardFolder(folderName);
 
-  // Release only once dnd-kit reports the folder as the active droppable.
-  cy.get(dsFolder.folderRow(folderName))
-    .closest(".datasource-folder")
-    .should("have.class", "is-drop-over");
-
-  // Assert the overlay label only after is-drop-over confirms the drag is active.
-  if (expectDragLabel) {
-    cy.get(dsFolder.dragOverlay).should("be.visible").and("have.text", expectDragLabel);
-  }
-
-  // Wait for the membership call so a later read cannot race the write.
-  cy.intercept("POST", "/api/folder-data-sources*").as("dropIntoFolder");
-  cy.get(dsFolder.folderRow(folderName)).realMouseUp({ position: "center" });
-  return cy.wait("@dropIntoFolder");
+/**
+ * @tjType   dataSourceFolderEmpty.verify
+ * @tjBlock  access
+ * @tjUsage  uiVerifyFolderEmpty(folderName)
+ */
+export const uiVerifyFolderEmpty = (folderName) => {
+  expandDashboardFolder(folderName);
+  cy.get(dsFolder.folderMembers(folderName)).should("have.text", "No data sources in this folder");
 };
 
+// Opens a listed data source through its row's Edit (or, when read-only, View) button.
 /**
- * @tjType   dataSourceToStrayList.drag
+ * @tjType   dataSource.open
  * @tjBlock  access
- * @tjUsage  dragDataSourceToStrayList(dataSourceName)
+ * @tjUsage  uiOpenDataSource(dataSourceName)
  */
-export const dragDataSourceToStrayList = (dataSourceName) => {
-  cy.get(dsFolder.dataSourceRow(dataSourceName)).realMouseDown({ position: "center" });
-  cy.get(dsFolder.dataSourceRow(dataSourceName)).realMouseMove(0, 20);
-  cy.get(dsFolder.strayDropZone).realMouseMove(5, 5, { position: "center" });
-  cy.get(dsFolder.strayDropZone).realMouseMove(0, 2, { position: "center" });
-
-  // Same release gate as dragDataSourceToFolder: wait for is-drop-over on the stray drop zone.
-  cy.get(dsFolder.strayDropZone).should("have.class", "is-drop-over");
-
-  cy.intercept("PUT", "/api/folder-data-sources/*").as("dropOutOfFolder");
-  cy.get(dsFolder.strayDropZone).realMouseUp({ position: "center" });
-  return cy.wait("@dropOutOfFolder");
-};
-
-/**
- * @tjBlock  access
- * @tjUsage  multiSelectDataSources([two, three])
- */
-export const multiSelectDataSources = (dataSourceNames = []) => {
-  dataSourceNames.forEach((name) => {
-    cy.get(dsFolder.dataSourceRow(name)).click({ shiftKey: true });
-    cy.get(dsFolder.dataSourceRow(name))
-      .parents('.datasource-draggable')
-      .should('have.class', 'is-selected');
-  });
+export const uiOpenDataSource = (dataSourceName) => {
+  dashboardRow(dataSourceName).realHover();
+  cy.get(itemsDashboardSelector.rowViewButton(dataSourceName)).should("be.visible").click();
 };
 
 /**
@@ -174,38 +112,37 @@ export const multiSelectDataSources = (dataSourceNames = []) => {
  * @tjUsage  uiOpenMoveDataSourceModal(two)
  */
 export const uiOpenMoveDataSourceModal = (dataSourceName) => {
-  cy.get(dsFolder.dataSourceRow(dataSourceName)).realHover();
-  cy.get(dsFolder.dataSourceMenuButton(dataSourceName)).click({ force: true });
-  cy.get(dsFolder.dataSourceMenuItem(dataSourceName, "Move folder")).click({
-    force: true,
-  });
+  chooseRowAction(dataSourceName, "Move to folder");
+  cy.get(itemsDashboardSelector.folderPicker).should("be.visible");
 };
 
+// Submits the move and yields the membership call, so a caller can assert a refusal too.
 /**
- * @tjType   folderExpanded.ensure
+ * @tjType   dataSourceToFolder.move
  * @tjBlock  access
- * @tjUsage  uiEnsureFolderExpanded(folderName, dataSourceName)
+ * @tjUsage  uiMoveDataSourceToFolder(dataSourceName, folderName)
  */
-export const uiEnsureFolderExpanded = (folderName, dataSourceName) => {
-  cy.get(dsFolder.folderRow(folderName)).should("exist");
-  return cy.get("body").then(($body) => {
-    if ($body.find(dsFolder.dataSourceRow(dataSourceName)).length === 0) {
-      cy.get(dsFolder.folderRow(folderName)).click();
-    }
-  });
+export const uiMoveDataSourceToFolder = (dataSourceName, folderName) => {
+  uiOpenMoveDataSourceModal(dataSourceName);
+  pickDashboardFolder(folderName);
+  cy.intercept("POST", "/api/folder-data-sources*").as("moveIntoFolder");
+  cy.get(dsFolder.moveToFolderButton).should("be.enabled").click();
+  return cy.wait("@moveIntoFolder");
 };
 
-export const uiExpandDataSourceFolder = (folderName) =>
-  cy.get(dsFolder.folderRow(folderName)).click();
-
-export const uiVerifyDragPreview = (dataSourceName, expectedLabel) => {
-  cy.get(dsFolder.dataSourceRow(dataSourceName)).realMouseDown({ position: "center" });
-  cy.get(dsFolder.dataSourceRow(dataSourceName)).realMouseMove(0, 20);
-  cy.get(dsFolder.dataSourceRow(dataSourceName)).realMouseMove(30, -60);
-  cy.get(dsFolder.dragOverlay).should("be.visible").and("have.text", expectedLabel);
-  cy.realPress("Escape");
-  cy.get(dsFolder.dataSourceRow(dataSourceName)).realMouseUp({ position: "center" });
-  cy.get(dsFolder.dragOverlay).should("not.exist");
+// The data source's folder must be expanded.
+/**
+ * @tjType   dataSourceFromFolder.remove
+ * @tjBlock  access
+ * @tjUsage  uiRemoveDataSourceFromFolder(dataSourceName)
+ */
+export const uiRemoveDataSourceFromFolder = (dataSourceName) => {
+  chooseRowAction(dataSourceName, "Remove from folder");
+  cy.intercept("PUT", "/api/folder-data-sources/*").as("moveOutOfFolder");
+  cy.get(dsFolder.removeFromFolderButton).click();
+  cy.wait("@moveOutOfFolder").its("response.statusCode").should("eq", 200);
+  cy.verifyToastMessage(commonSelectors.toastMessage, "Datasource removed from folder.");
+  cy.get(dsFolder.dialog).should("not.exist");
 };
 
 export const QUERY_RUN_BLOCKED_MESSAGE =

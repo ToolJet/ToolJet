@@ -1,16 +1,17 @@
-import { commonSelectors } from "Selectors/common";
 import { workflowSelector } from "Selectors/platform/workflows";
-import { viewAppCardOptions } from "Support/utils/common";
-import { navigateBackToWorkflowsDashboard } from "Support/utils/workflows/workFlows";
+import { chooseRowAction } from "Support/utils/platform/itemsDashboard";
+import {
+  createWorkflowFromDashboard,
+  deleteWorkflowFromDashboard,
+  navigateBackToWorkflowsDashboard,
+  openWorkflowsDashboard,
+} from "Support/utils/workflows/workFlows";
 import { openQueriesPanel } from "Support/utils/appBuilder/querymanager/queries";
-import { commonText } from "Texts/common";
 import { workflowsText } from "Texts/platform/workflows";
 
 Cypress.Commands.add("createWorkflowApp", (workflowName) => {
-  cy.get(workflowSelector.globalWorkFlowsIcon).click();
-  cy.get(workflowSelector.workflowsCreateButton).click();
-  cy.get(workflowSelector.workFlowNameInputField).type(workflowName);
-  cy.get(workflowSelector.createWorkFlowsButton).click();
+  openWorkflowsDashboard();
+  createWorkflowFromDashboard(workflowName);
 });
 
 /**
@@ -143,28 +144,12 @@ Cypress.Commands.add(
 );
 
 Cypress.Commands.add("deleteWorkflow", (workflowName) => {
-  cy.intercept("DELETE", "/api/apps/*").as("appDeleted");
   navigateBackToWorkflowsDashboard();
-  cy.get(commonSelectors.appCard(workflowName))
-    .realHover()
-    .find(commonSelectors.appCardOptionsButton)
-    .realHover()
-    .click();
-  cy.get(workflowSelector.deleteWorkFlowOption).click();
-  cy.get(commonSelectors.buttonSelector(commonText.modalYesButton)).click();
-  cy.wait("@appDeleted");
+  deleteWorkflowFromDashboard(workflowName);
 });
 
 Cypress.Commands.add("deleteWorkflowfromDashboard", (workflowName) => {
-  cy.intercept("DELETE", "/api/apps/*").as("appDeleted");
-  cy.get(commonSelectors.appCard(workflowName))
-    .realHover()
-    .find(commonSelectors.appCardOptionsButton)
-    .realHover()
-    .click();
-  cy.get(workflowSelector.deleteWorkFlowOption).click();
-  cy.get(commonSelectors.buttonSelector(commonText.modalYesButton)).click();
-  cy.wait("@appDeleted");
+  deleteWorkflowFromDashboard(workflowName);
 });
 
 /**
@@ -176,10 +161,7 @@ Cypress.Commands.add(
   "exportWorkflowApp",
   (workflowName, fixtureFile = "cypress/fixtures/exportedApp.json") => {
     navigateBackToWorkflowsDashboard();
-    viewAppCardOptions(workflowName);
-
-    cy.get(commonSelectors.appCardOptions(workflowsText.exportWFOption))
-      .click();
+    chooseRowAction(workflowName, workflowsText.exportWorkflowOption);
 
     cy.get('[data-cy="modal-component"]').should("be.visible");
     cy.get('[data-cy="export-selected-version-button"]').click();

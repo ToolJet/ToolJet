@@ -10,6 +10,7 @@ import {
   openDataSourcesList,
   openGroupGranularAccess,
   uiEnsureFolderExpanded,
+  uiOpenDataSource,
   uiOpenEditDataSourceFolderGrant,
   uiRunQueryInBuilder,
   uiRunQueryInBuilderUntilBlocked,
@@ -138,8 +139,8 @@ describe('Data Source Folders — Restrict Query Run', () => {
       apiCreateAppWithQuery(`restricted-app-${testId}`, dataSourceId, queryName).then(({ appId }) => {
         cy.apiLogin(email, 'password');
         openDataSourcesList();
-        uiEnsureFolderExpanded(folderName, dataSourceName);
-        cy.get(dsFolder.dataSourceRow(dataSourceName)).click();
+        uiEnsureFolderExpanded(folderName);
+        uiOpenDataSource(dataSourceName);
         cy.get(dataSourceSelector.dsNameInputField).should('be.enabled');
 
         cy.openApp('', workspaceId, appId);

@@ -8,8 +8,8 @@ import {
   apiCreateItem,
   apiGetItemIdsInFolder,
   apiGrantFolderTier,
-  expectFolderMenuAbsent,
   expectFolderMenuOptions,
+  expectFolderNotManageable,
   loginAs,
   openAll,
   openFolder,
@@ -111,7 +111,7 @@ describe('Workflows — Folder Granular Access', { retries: 0 }, () => {
     // A folder is listed when it holds a workflow the viewer can see, even without a folder grant.
     loginAs(userEmail);
     openList(R);
-    expectFolderMenuAbsent(folderName);
+    expectFolderNotManageable(folderName);
     openFolder(folderName);
     cy.get(commonSelectors.appCard(workflowName)).should('be.visible');
   });

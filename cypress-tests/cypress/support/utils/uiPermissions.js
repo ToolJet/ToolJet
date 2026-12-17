@@ -6,6 +6,8 @@ import {
   deleteConstant,
 } from "Support/utils/workspaceConstants";
 import { commonText } from "Texts/common";
+import { dashboardRow, itemsDashboardSelector } from "Support/utils/platform/itemsDashboard";
+import { deleteWorkflowFromDashboard } from "Support/utils/workflows/workFlows";
 
 export const uiCreateApp = (appName) => {
   cy.createApp(appName);
@@ -103,23 +105,15 @@ export const uiCreateWorkflow = (workflowName) => {
 
 export const uiVerifyWorkflowCreated = (workflowName) => {
   cy.get(commonSelectors.globalWorkFlowsIcon).click();
-  cy.get(`[data-cy="${workflowName.toLowerCase()}-card"]`)
-    .contains(workflowName)
-    .should("exist");
+  dashboardRow(workflowName).should("contain.text", workflowName);
 };
 
-export const uiDeleteWorkflow = () => {
-  cy.get(".homepage-app-card .home-app-card-header .menu-ico").then(($el) => {
-    $el[0].style.setProperty("visibility", "visible", "important");
-  });
-  cy.get(".homepage-app-card").realHover();
-  cy.get('[data-cy="app-card-menu-icon"]').click();
-  cy.get(workflowSelector.deleteWorkFlowOption).click();
-  cy.get(commonSelectors.buttonSelector(commonText.modalYesButton)).click();
+export const uiDeleteWorkflow = (workflowName) => {
+  deleteWorkflowFromDashboard(workflowName);
 };
 
 export const uiVerifyWorkflowDeleted = (workflowName) => {
-  cy.get(`[data-cy="${workflowName.toLowerCase()}-card"]`).should("not.exist");
+  cy.get(itemsDashboardSelector.rowCheckbox(workflowName)).should("not.exist");
 };
 
 export const uiVerifyWorkflowCreatePrivilege = (hasPrivilege = true) => {
@@ -202,7 +196,7 @@ export const uiWorkflowCRUDWorkflow = (workflowName) => {
     uiCreateWorkflow(workflowName);
     uiVerifyWorkflowCreated(workflowName);
 
-    uiDeleteWorkflow();
+    uiDeleteWorkflow(workflowName);
     uiVerifyWorkflowDeleted(workflowName);
   });
 };

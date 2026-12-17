@@ -6,15 +6,18 @@ export const moduleSelectors = {
   appCardMenuIcon: '[data-cy="app-card-menu-icon"]',
 
   allModulesLink: '[data-cy="all-modules-link"]',
+  modulesEmptyState: '[data-cy="dashboard-no-apps"]',
+  buildWithAiButton: '[data-cy="build-with-ai-button"]',
 
 
   moduleNameInput: '[data-cy="module-name-input"]',
   moduleNameLabel: '[data-cy="module-name-label"]',
-  moduleNameInfoLabel: '[data-cy="module-name-info-label"]',
+  moduleNameInfoLabel: '[data-cy="module-name-description-label"]',
   moduleNameErrorLabel: '[data-cy="module-name-error-label"]',
-  createModuleSubmitButton: 'button[data-cy="create-module"]',
-  renameModuleSubmitButton: 'button[data-cy="rename-module"]',
-  cloneModuleButton: '[data-cy="clone-module"]',
+  createModuleSubmitButton: '[data-cy="create-module-button"]',
+  renameModuleSubmitButton: '[data-cy="rename-module-button"]',
+  deleteModuleSubmitButton: '[data-cy="delete-module-button"]',
+  cloneModuleButton: '[data-cy="duplicate-module-button"]',
 
   // ─── Module editor (module-mode app builder) ──────────────────────────────
   editAppNameButton: '[data-cy="edit-app-name-button"]', // pencil icon -> opens Rename module modal

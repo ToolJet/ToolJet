@@ -69,6 +69,8 @@ describe("Module Import", () => {
   it("should verify a module imports successfully with valid file", () => {
     openModulesList();
     cy.get(importSelectors.dropDownMenu).should("be.visible").click();
+    // the More actions item closes the menu before the file is picked
+    cy.get(importSelectors.importOptionLabel).click();
     cy.get(importSelectors.importOptionInput)
       .eq(0)
       .selectFile(TEST_DATA.moduleFile, { force: true });
@@ -85,19 +87,19 @@ describe("Module Import", () => {
     cy.get('[data-cy="module-name-input"]')
       .should("be.visible")
       .and("have.value", moduleFileName);
-    cy.get('[data-cy="module-name-info-label"]').verifyVisibleElement(
+    cy.get('[data-cy="module-name-description-label"]').verifyVisibleElement(
       "have.text",
       "Module name must be unique and max 100 characters"
     );
     cy.get(commonSelectors.cancelButton)
       .should("be.visible")
       .and("have.text", "Cancel");
-    cy.get('[data-cy="import-module"]').verifyVisibleElement(
+    cy.get('[data-cy="import-module-button"]').verifyVisibleElement(
       "have.text",
       "Import module"
     );
 
-    cy.get('[data-cy="import-module"]').click();
+    cy.get('[data-cy="import-module-button"]').click();
     cy.verifyToastMessage(commonSelectors.toastMessage, "Module imported successfully.");
 
     cy.url({ timeout: 15000 }).should("include", "/apps/");
@@ -109,12 +111,14 @@ describe("Module Import", () => {
   it("should reject cross-type import — an app file imported into the modules section", () => {
     openModulesList();
     cy.get(importSelectors.dropDownMenu).should("be.visible").click();
+    // the More actions item closes the menu before the file is picked
+    cy.get(importSelectors.importOptionLabel).click();
     cy.get(importSelectors.importOptionInput)
       .eq(0)
       .selectFile(TEST_DATA.appFile, { force: true });
     cy.wait(2000);
 
-    // The type check (frontend/src/HomePage/HomePage.jsx:importFile) only runs on
+    // The type check only runs on
     // submit, not on file-select — the modal opens first, always titled for the
     // current section ("Import module"), regardless of the imported file's own type.
     cy.get('[data-cy="import-module-title"]').verifyVisibleElement(
@@ -125,7 +129,7 @@ describe("Module Import", () => {
       .should("be.visible")
       .and("have.value", appFileName);
 
-    cy.get('[data-cy="import-module"]').click();
+    cy.get('[data-cy="import-module-button"]').click();
     cy.verifyToastMessage(
       commonSelectors.toastMessage,
       "App could not be imported in modules section. Switch to apps section and try again."

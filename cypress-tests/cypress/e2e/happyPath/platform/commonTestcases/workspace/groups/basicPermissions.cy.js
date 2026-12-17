@@ -1,3 +1,4 @@
+import { itemsDashboardSelector } from "Support/utils/platform/itemsDashboard";
 import { fake } from "Fixtures/fake";
 import { commonSelectors } from "Selectors/common";
 import { groupsSelector } from "Selectors/platform/manageGroups";
@@ -225,7 +226,7 @@ describe("Basic Permissions", () => {
         cy.get(commonSelectors.appCard(`${data.appName}_builder`))
             .trigger("mouseover")
             .trigger("mouseenter")
-            .find(commonSelectors.editButton)
+            .find(itemsDashboardSelector.rowEditButton)
             .should("not.exist");
     });
 });

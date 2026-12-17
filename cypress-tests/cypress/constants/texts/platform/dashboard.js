@@ -96,3 +96,11 @@ export const dashboardText = {
   byoaDocsLinkText: "Read setup guide",
   byoaNotNowButtonText: "Not now",
 };
+
+// Modules list empty state (redesigned dashboard).
+export const moduleText = {
+  emptyStateTitle: "Create your first module",
+  emptyStateDescription: "Reuse UI and logic across your apps.",
+  emptyStateHint: "Create a module from scratch or with AI.",
+  addNewModule: "Add new module",
+};

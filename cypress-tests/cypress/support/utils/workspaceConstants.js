@@ -2,6 +2,7 @@ import { commonSelectors, commonWidgetSelector } from "Selectors/common";
 import { dataSourceSelector } from "Selectors/marketplace/dataSource";
 import { importSelectors } from "Selectors/platform/exportImport";
 import { workflowSelector } from "Selectors/platform/workflows";
+import { importItemFromDevice } from "Support/utils/platform/itemsDashboard";
 import { workspaceConstantsSelectors } from "Selectors/platform/workspaceConstants";
 import { openQueriesPanel } from "Support/utils/appBuilder/querymanager/queries";
 import { appPromote } from "Support/utils/platform/multiEnv";
@@ -142,7 +143,7 @@ export const verifySearch = (data) => {
 
   addAndVerifyConstants("globalconst", "globalvalue");
 
-  cy.get('[data-cy="home-page-icon"]').click();
+  cy.get(commonSelectors.homePageIcon).click();
   cy.wait(500);
   cy.get(commonSelectors.workspaceConstantsIcon).click();
 
@@ -173,7 +174,7 @@ export const verifySearch = (data) => {
   cy.get(workspaceConstantsSelectors.searchField).clear();
   deleteConstant("globalconst");
 
-  cy.get('[data-cy="home-page-icon"]').click();
+  cy.get(commonSelectors.homePageIcon).click();
   cy.wait(500);
   cy.get(commonSelectors.workspaceConstantsIcon).click();
   switchToConstantTab("Secrets");
@@ -250,7 +251,7 @@ export const VerifyConstantsFormInputValidation = () => {
  * @tjBlock  shared
  */
 export const constantsCRUDAndValidations = (data) => {
-  cy.get('[data-cy="home-page-icon"]').click();
+  cy.get(commonSelectors.homePageIcon).click();
   cy.wait(500);
   cy.get(commonSelectors.workspaceConstantsIcon).click();
   selectEnv(data.envName);
@@ -442,12 +443,7 @@ export const verifyInputValues = (
  * @tjUsage  importConstantsApp("cypress/fixtures/templates/workspace_constants.json")
  */
 export const importConstantsApp = (filePath, app = true) => {
-  cy.get(importSelectors.dropDownMenu)
-    .should("be.visible")
-    .click({ force: true });
-  cy.get(importSelectors.importOptionInput).eq(0).selectFile(filePath, {
-    force: true,
-  });
+  importItemFromDevice(filePath);
   if (app) {
     cy.intercept({ method: "GET", pathname: /^\/api\/apps\/[0-9a-f-]{36}$/ }).as("getAppData");
     cy.get(importSelectors.importAppButton).click();
@@ -463,7 +459,7 @@ export const importConstantsApp = (filePath, app = true) => {
     cy.wait(3000);
   } else {
     cy.get(workflowSelector.importWorkFlowsButton).click();
-    cy.wait(3000);
+    cy.get(workflowSelector.startNode, { timeout: 30000 }).should("be.visible");
   }
 };
 

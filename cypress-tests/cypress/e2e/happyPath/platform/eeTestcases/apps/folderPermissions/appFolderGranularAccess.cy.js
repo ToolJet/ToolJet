@@ -4,8 +4,8 @@ import { apiCreateGroup } from 'Support/utils/manageGroups';
 import {
   TIERS,
   apiGetItemIdsInFolder,
-  expectFolderMenuAbsent,
   expectFolderMenuOptions,
+  expectFolderNotManageable,
   loginAs,
   openAllApps,
   openAppEditor,
@@ -16,6 +16,7 @@ import {
   uiRemoveItemFromFolder,
   uiRenameFolder,
 } from 'Support/utils/platform/folderPermissions';
+import { searchDashboard } from 'Support/utils/platform/itemsDashboard';
 
 describe('Apps — Folder Granular Access', { retries: 0 }, () => {
   let workspaceId, wsName, wsSlug;
@@ -125,10 +126,12 @@ describe('Apps — Folder Granular Access', { retries: 0 }, () => {
     openAppsDashboard();
 
     // A folder is listed when it holds an app the viewer can see, even without a folder grant.
-    expectFolderMenuAbsent(folderName);
+    expectFolderNotManageable(folderName);
     openFolder(folderName);
     cy.get(commonSelectors.appCard(appName)).should('be.visible');
+    // the root list shows a foldered item through search only
     openAllApps();
+    searchDashboard(appName);
     cy.get(commonSelectors.appCard(appName)).should('be.visible');
   });
 });

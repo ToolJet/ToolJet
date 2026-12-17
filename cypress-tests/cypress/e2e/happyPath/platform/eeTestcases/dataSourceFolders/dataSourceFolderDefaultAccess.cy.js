@@ -3,9 +3,12 @@ import {
   openDataSourcesList,
   uiCreateDataSourceFolder,
   uiDeleteDataSourceFolder,
+  uiEnsureFolderExpanded,
   uiRenameDataSourceFolder,
   uiVerifyDataSourceFolderExists,
+  uiVerifyFolderEmpty,
 } from 'Support/utils/platform/dataSourceFolders';
+import { searchDashboard } from 'Support/utils/platform/itemsDashboard';
 
 describe('Data Source Folders — Default Role Access', () => {
   let workspaceId, testId, wsName, wsSlug;
@@ -36,20 +39,18 @@ describe('Data Source Folders — Default Role Access', () => {
     uiCreateDataSourceFolder(folderName);
     uiVerifyDataSourceFolderExists(folderName);
 
-    cy.apiGetDataSourceFolderId(folderName).then((folderId) => {
-      uiRenameDataSourceFolder(folderId, renamedFolderName);
-      uiVerifyDataSourceFolderExists(renamedFolderName);
-      uiVerifyDataSourceFolderExists(folderName, false);
+    uiRenameDataSourceFolder(folderName, renamedFolderName);
+    uiVerifyDataSourceFolderExists(renamedFolderName);
+    uiVerifyDataSourceFolderExists(folderName, false);
 
-      uiDeleteDataSourceFolder(folderId);
-      uiVerifyDataSourceFolderExists(renamedFolderName, false);
-    });
+    uiDeleteDataSourceFolder(renamedFolderName);
+    uiVerifyDataSourceFolderExists(renamedFolderName, false);
   };
 
   it('admin and builder can create, rename and delete a data source folder by default', () => {
     openDataSourcesList();
     cy.get(dsFolder.createFolderIcon).should('be.visible');
-    cy.get('[data-cy^="datasource-folder-"]').should('not.exist');
+    cy.get('[role="row"][aria-expanded]').should('not.exist');
 
     const adminEmail = `ds-folder-admin-${testId}@example.com`;
     cy.apiFullUserOnboarding('QA', adminEmail, 'admin', 'password', wsName);
@@ -96,7 +97,7 @@ describe('Data Source Folders — Default Role Access', () => {
             });
 
             openDataSourcesList();
-            uiDeleteDataSourceFolder(folder.id);
+            uiDeleteDataSourceFolder(folderName);
             uiVerifyDataSourceFolderExists(folderName, false);
 
             cy.get(dsFolder.dataSourceRow(keptName)).should('be.visible');
@@ -107,7 +108,7 @@ describe('Data Source Folders — Default Role Access', () => {
     });
   });
 
-  it('sidebar search reaches data sources inside collapsed folders and keeps folder rows in view', () => {
+  it('search reaches data sources inside collapsed folders and shows which folder holds them', () => {
     const folderName = `Searchable Folder ${testId}`;
     const unmatchedFolderName = `Untouched Folder ${testId}`;
     const folderedDataSource = `ds-inside-${testId}`;
@@ -121,20 +122,17 @@ describe('Data Source Folders — Default Role Access', () => {
 
         openDataSourcesList();
 
-        // handleSearch filters the already-loaded array, so there is no second request to wait on.
-        cy.get(dsFolder.searchIcon).click();
-        cy.get(dsFolder.searchBar).type(folderedDataSource);
+        searchDashboard(folderedDataSource);
 
-        cy.get(dsFolder.dataSourceRow(folderedDataSource)).should('be.visible');
         cy.get(dsFolder.dataSourceRow(strayDataSource)).should('not.exist');
-        uiVerifyDataSourceFolderExists(folderName);
-        // A folder the search leaves with nothing to show is hidden, not rendered empty.
+        // A match inside a folder is listed on its own, tagged with the folder's name.
+        cy.get(dsFolder.dataSourceRow(folderedDataSource)).should('be.visible').and('contain.text', folderName);
         uiVerifyDataSourceFolderExists(unmatchedFolderName, false);
       });
     });
   });
 
-  it('sidebar search matches folder names, showing a matched folder with all of its data sources', () => {
+  it('search matches folder names, showing a matched folder with all of its data sources', () => {
     const folderName = `Ledger Folder ${testId}`;
     const folderedDataSource = `ds-ledgered-${testId}`;
     const strayDataSource = `ds-loose-${testId}`;
@@ -146,13 +144,13 @@ describe('Data Source Folders — Default Role Access', () => {
 
         openDataSourcesList();
 
-        cy.get(dsFolder.searchIcon).click();
         // Matches the folder's name only — no data source name contains "Ledger Folder".
-        cy.get(dsFolder.searchBar).type(folderName);
+        searchDashboard(folderName);
 
-        uiVerifyDataSourceFolderExists(folderName);
-        cy.get(dsFolder.dataSourceRow(folderedDataSource)).should('be.visible');
         cy.get(dsFolder.dataSourceRow(strayDataSource)).should('not.exist');
+        uiVerifyDataSourceFolderExists(folderName);
+        uiEnsureFolderExpanded(folderName);
+        cy.get(dsFolder.dataSourceRow(folderedDataSource)).should('be.visible');
       });
     });
   });
@@ -163,25 +161,21 @@ describe('Data Source Folders — Default Role Access', () => {
 
     openDataSourcesList();
 
-    cy.get('[data-cy^="datasource-folder-"]')
-      .filter((_, el) => /^datasource-folder-(alpha|beta|charlie)-/.test(el.dataset.cy))
-      .then(($rows) => {
-        const shown = [...$rows].map((el) => el.innerText.split('\n')[0].trim());
-        expect(shown).to.deep.equal([`Alpha ${testId}`, `beta ${testId}`, `charlie ${testId}`]);
-      });
+    cy.get('[role="row"][aria-expanded]').then(($rows) => {
+      const shown = [...$rows].map((el) => el.innerText.split('\n')[0].trim());
+      expect(shown).to.deep.equal([`Alpha ${testId}`, `beta ${testId}`, `charlie ${testId}`]);
+    });
 
     cy.apiGetDataSourceFolderId(`beta ${testId}`).then((firstId) => {
-      cy.get(dsFolder.folderRow(`beta ${testId}`)).click();
-      cy.get(dsFolder.folderEmptyText(firstId)).should('have.text', 'This folder is empty');
+      uiVerifyFolderEmpty(`beta ${testId}`);
 
-      uiDeleteDataSourceFolder(firstId);
+      uiDeleteDataSourceFolder(`beta ${testId}`);
       uiVerifyDataSourceFolderExists(`beta ${testId}`, false);
       uiCreateDataSourceFolder(`beta ${testId}`);
 
       cy.apiGetDataSourceFolderId(`beta ${testId}`).then((secondId) => {
         expect(secondId, 're-created folder is a new folder').to.not.equal(firstId);
-        cy.get(dsFolder.folderRow(`beta ${testId}`)).click();
-        cy.get(dsFolder.folderEmptyText(secondId)).should('be.visible');
+        uiVerifyFolderEmpty(`beta ${testId}`);
       });
     });
   });

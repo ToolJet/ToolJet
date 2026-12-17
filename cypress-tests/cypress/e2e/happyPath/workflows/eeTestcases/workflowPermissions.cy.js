@@ -1,5 +1,4 @@
 import { fake } from "Fixtures/fake";
-import { commonSelectors } from "Selectors/common";
 import { workflowSelector } from "Selectors/platform/workflows";
 import {
   wfStartNode,
@@ -9,6 +8,7 @@ import {
   createRunjsQueries,
   cleanupWorkflows,
 } from "Support/utils/workflows/workFlows";
+import { dashboardRow } from "Support/utils/platform/itemsDashboard";
 
 const data = {};
 
@@ -94,7 +94,7 @@ describe("Workflows - role permissions", () => {
 
     // The dashboard lists the workflow for the end user, without a Create button.
     cy.then(() => cy.visit(`/${Cypress.env("workspaceId")}/workflows`));
-    cy.get(commonSelectors.appCard(data.workflowName)).should("be.visible");
+    dashboardRow(data.workflowName).should("be.visible");
     cy.get(workflowSelector.workflowsCreateButton).should("not.exist");
   });
 

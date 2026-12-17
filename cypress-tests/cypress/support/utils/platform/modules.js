@@ -1,5 +1,6 @@
 import { commonSelectors, commonWidgetSelector, cyParamName } from 'Selectors/common';
 import { moduleSelectors } from 'Selectors/platform/modules';
+import { chooseRowAction } from 'Support/utils/platform/itemsDashboard';
 import { versionModalSelector } from 'Selectors/platform/eeCommon';
 
 /**
@@ -34,7 +35,7 @@ export const createModuleViaAPI = (moduleName) => {
 export const createModuleViaUI = (moduleName) => {
   openModulesList();
 
-  cy.get(commonSelectors.buttonSelector('create new modules')).first().click();
+  cy.get(commonSelectors.appCreateButton).click();
   cy.get(moduleSelectors.moduleNameInput).type(moduleName);
   cy.get(moduleSelectors.createModuleSubmitButton).click();
   cy.verifyToastMessage(commonSelectors.toastMessage, 'Module created successfully!');
@@ -143,12 +144,7 @@ export const switchModuleEditorVersion = (versionName) => {
  * @tjUsage  renameModuleFromList(lifecycleModuleName, lifecycleRenamedModuleName)
  */
 export const renameModuleFromList = (currentModuleName, newModuleName) => {
-  cy.get(commonSelectors.appCard(currentModuleName))
-    .trigger('mousehover')
-    .trigger('mouseenter')
-    .find(moduleSelectors.appCardMenuIcon)
-    .click({ force: true });
-  cy.get(commonSelectors.appCardOptions('rename module')).click();
+  chooseRowAction(currentModuleName, 'Rename module');
   cy.get(moduleSelectors.moduleNameInput).clear().type(newModuleName);
   cy.get(moduleSelectors.renameModuleSubmitButton).click();
 };
@@ -159,13 +155,8 @@ export const renameModuleFromList = (currentModuleName, newModuleName) => {
  * @tjUsage  attemptDeleteModuleFromList(lifecycleClonedModuleName)
  */
 export const attemptDeleteModuleFromList = (moduleName) => {
-  cy.get(commonSelectors.appCard(moduleName))
-    .trigger('mousehover')
-    .trigger('mouseenter')
-    .find(moduleSelectors.appCardMenuIcon)
-    .click({ force: true });
-  cy.get(commonSelectors.appCardOptions('delete module')).click();
-  cy.get(commonSelectors.yesButton).should('be.visible').click();
+  chooseRowAction(moduleName, 'Delete module');
+  cy.get(moduleSelectors.deleteModuleSubmitButton).should('be.visible').click();
 };
 
 export const attemptDeleteModuleVersion = (versionName) => {

@@ -1,5 +1,4 @@
 import { commonSelectors } from 'Selectors/common';
-import { dashboardSelector } from 'Selectors/platform/dashboard';
 import { apiCreateGroup } from 'Support/utils/manageGroups';
 import {
   RESOURCES,
@@ -9,17 +8,19 @@ import {
   apiCreateItem,
   apiGetItemIdsInFolder,
   apiGrantFolderTier,
+  expectFolderEmpty,
   loginAs,
   openAll,
   openFolder,
   openList,
-  pickItem,
-  stubCardIntersection,
-  toggleItemsPicker,
   uiAddItemToFolder,
+  uiExpectFolderOptions,
   uiOpenAddToFolder,
+  uiOpenBulkMove,
   uiPickFolder,
+  uiSelectItems,
   uiSubmitAddToFolder,
+  uiSubmitBulkMove,
 } from 'Support/utils/platform/folderPermissions';
 
 describe('Workflows — Moving Workflows Between Folders', { retries: 0 }, () => {
@@ -45,9 +46,6 @@ describe('Workflows — Moving Workflows Between Folders', { retries: 0 }, () =>
   beforeEach(() => {
     wsName = `wf-folder-move-${Date.now()}`;
     wsSlug = wsName;
-    // The workflow card menu only mounts when the whole card is in view, which the default viewport cuts off.
-    cy.viewport(1800, 1400);
-    stubCardIntersection();
 
     cy.apiLogin();
     cy.apiCreateWorkspace(wsName, wsSlug).then((res) => {
@@ -72,11 +70,9 @@ describe('Workflows — Moving Workflows Between Folders', { retries: 0 }, () =>
 
         openList(R);
         uiOpenAddToFolder(workflowName);
-        cy.get(dashboardSelector.selectFolder).click();
-        cy.get(commonSelectors.folderList).should('contain.text', editableName);
-        cy.get(commonSelectors.folderList).should('not.contain.text', inaccessibleName);
-        cy.get(commonSelectors.folderList).contains(editableName).click();
-        uiSubmitAddToFolder(editableName);
+        uiExpectFolderOptions({ offered: editableName, hidden: inaccessibleName });
+        uiPickFolder(editableName);
+        uiSubmitAddToFolder();
 
         openFolder(editableName);
         cy.get(commonSelectors.appCard(workflowName)).should('be.visible');
@@ -93,16 +89,14 @@ describe('Workflows — Moving Workflows Between Folders', { retries: 0 }, () =>
       setupEditor('Bulk', [folder.id]).then((userEmail) => {
         loginAs(userEmail);
         names.forEach((name) => apiCreateItem(R, name));
+        // left unselected: with every row selected the bar has no Folder menu
+        apiCreateItem(R, `Bulk Unselected Workflow ${attemptId}`);
 
         openList(R);
-        uiOpenAddToFolder(names[0]);
-        toggleItemsPicker();
-        pickItem(names[1]);
-        pickItem(names[2]);
-        toggleItemsPicker();
-        cy.get(dashboardSelector.bulkMoveSelectedValue).should('contain.text', '3 apps selected');
+        uiSelectItems(names, '3 workflows selected');
+        uiOpenBulkMove();
         uiPickFolder(folderName);
-        uiSubmitAddToFolder(folderName);
+        uiSubmitBulkMove(3, folderName);
 
         apiGetItemIdsInFolder(folder.id, R.folderType).then((ids) => expect(ids).to.have.length(3));
         openFolder(folderName);
@@ -111,7 +105,7 @@ describe('Workflows — Moving Workflows Between Folders', { retries: 0 }, () =>
     });
   });
 
-  it('should bulk move every workflow the user can see with the "All" option', () => {
+  it('should bulk move every workflow the user can see by selecting them all', () => {
     const attemptId = Date.now();
     const folderName = `Bulk All Workflow Folder ${attemptId}`;
     const names = [`Bulk All Workflow A ${attemptId}`, `Bulk All Workflow B ${attemptId}`];
@@ -122,12 +116,10 @@ describe('Workflows — Moving Workflows Between Folders', { retries: 0 }, () =>
         names.forEach((name) => apiCreateItem(R, name));
 
         openList(R);
-        uiOpenAddToFolder(names[0]);
-        toggleItemsPicker();
-        cy.contains(dashboardSelector.bulkMoveAppOption, 'All apps').click();
-        toggleItemsPicker();
+        uiSelectItems(names, 'All 2 workflows on this page selected');
+        uiOpenBulkMove();
         uiPickFolder(folderName);
-        uiSubmitAddToFolder(folderName);
+        uiSubmitBulkMove(2, folderName);
 
         apiGetItemIdsInFolder(folder.id, R.folderType).then((ids) => expect(ids).to.have.length(names.length));
       });
@@ -170,7 +162,7 @@ describe('Workflows — Moving Workflows Between Folders', { retries: 0 }, () =>
           openList(R);
           openAll(R);
           openFolder(sourceName);
-          cy.get(commonSelectors.empytyFolderImage).should('be.visible');
+          expectFolderEmpty(sourceName);
         });
       });
     });

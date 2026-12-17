@@ -25,23 +25,26 @@ export const exportAppModalSelectors = {
   exportAllButton: '[data-cy="export-all-button"]',
   exportSelectedVersionButton: '[data-cy="export-selected-version-button"]',
   modalCloseButton: '[data-cy="modal-close-button"]',
+  exportTableSchemaCheckbox: '[data-cy="export-tooljet-table-schema-checkbox"]',
   otherVersionSection: '[data-cy="other-version-section"]',
   versionText: (versionText) => {
-    return `[data-cy="${cyParamName(versionText)}-text"]`;
+    return `[data-cy$="version-section"] label:contains("${versionText}")`;
   },
   versionRadioButton: (versionText) => {
     return `[data-cy="${cyParamName(versionText)}-radio-button"]`;
   },
   versionCreatedTime: (versionText) => {
-    return `[data-cy="${versionText}-version-wrapper"] > .d-flex > [data-cy="created-date-label"]`;
+    return `div:has(> [data-cy="${cyParamName(versionText)}-radio-button"]) :contains("Created on"):last`;
   }
 };
 
 export const importSelectors = {
-  dropDownMenu: '[data-cy="import-dropdown-menu"]',
+  // Import sits in the page header's More actions menu on the redesigned dashboards.
+  dropDownMenu: '[data-cy="page-header-more-actions"]',
   importAnApplication: '[data-cy="import-an-application"]',
-  importOptionLabel: '[data-cy="import-option-label"]',
+  importOptionLabel: '[data-cy="more-actions-import-from-device"]',
   importOptionInput: '[data-cy="import-option-input"]',
   importAppTitle: '[data-cy="import-app-title"]',
-  importAppButton: '[data-cy="import-app"]',
+  // Import dialog submit on the Apps dashboard (`import-<app type>-button`).
+  importAppButton: '[data-cy="import-front-end-button"]',
 };

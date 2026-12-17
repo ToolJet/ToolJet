@@ -15,6 +15,8 @@ export const databaseText = {
   editTableHeader: "Edit table",
   idColumnHeader: "id",
   noRecordsText: "You don't have any records yet.",
+  emptyTableTitle: "No records yet",
+  tableNameTakenError: "A table with this name already exists",
   deleteRecordButton: "Delete records",
   idColumnName: "id",
 

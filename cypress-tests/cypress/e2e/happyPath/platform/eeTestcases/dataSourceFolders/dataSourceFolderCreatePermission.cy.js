@@ -6,18 +6,20 @@ import {
 import { groupsSelector } from 'Selectors/platform/manageGroups';
 import { apiAddUserToGroup, apiCreateGroup } from 'Support/utils/manageGroups';
 import {
-  dragDataSourceToFolder,
-  dragDataSourceToStrayList,
   openDataSourcesList,
   uiCreateDataSourceFolder,
   uiDeleteDataSourceFolder,
   uiEnsureFolderExpanded,
-  uiOpenFolderMenu,
+  uiMoveDataSourceToFolder,
+  uiRemoveDataSourceFromFolder,
   uiVerifyDataSourceFolderExists,
-  uiVerifyFolderMenuAbsent,
 } from 'Support/utils/platform/dataSourceFolders';
 import { getGroupPermissionInput } from 'Support/utils/userPermissions';
 import { groupsText } from 'Texts/platform/manageGroups';
+import {
+  expectFolderMenuOptions,
+  expectFolderNotManageable,
+} from 'Support/utils/platform/folderPermissions';
 
 describe('Data Source Folders — Custom Group Coarse Permission Overrides', () => {
   let workspaceId, groupId1, testId, wsName, wsSlug;
@@ -111,29 +113,22 @@ describe('Data Source Folders — Custom Group Coarse Permission Overrides', () 
 
     cy.apiGetDataSourceFolderId(folderName).then((folderId) => {
       // The Create flag does not cover a data source the user can only use: the move is refused.
-      dragDataSourceToFolder(useOnlyDataSourceName, folderName).its('response.statusCode').should('eq', 403);
+      uiMoveDataSourceToFolder(useOnlyDataSourceName, folderName).its('response.statusCode').should('eq', 403);
+      cy.get(dsFolder.cancelButton).click();
       cy.apiGetDataSourceIdsInFolder(folderId).then((ids) => expect(ids).to.have.length(0));
 
       // The Create flag covers membership of a data source the user can configure: move it in, then out.
-      dragDataSourceToFolder(dataSourceName, folderName).its('response.statusCode').should('eq', 201);
+      uiMoveDataSourceToFolder(dataSourceName, folderName).its('response.statusCode').should('eq', 201);
       cy.apiGetDataSourceIdsInFolder(folderId).then((ids) => expect(ids).to.have.length(1));
-      uiEnsureFolderExpanded(folderName, dataSourceName);
-      dragDataSourceToStrayList(dataSourceName);
+      uiEnsureFolderExpanded(folderName);
+      uiRemoveDataSourceFromFolder(dataSourceName);
       cy.apiGetDataSourceIdsInFolder(folderId).then((ids) => expect(ids).to.have.length(0));
 
-      // Move the mouse off the sample data source row so its tooltip does not cover the folder menu.
-      cy.get(dsFolder.folderRow(folderName)).realHover();
-      cy.contains('.tooltip', 'Sample data source').should('not.exist');
-
       // Ownership covers delete: the creator can delete their own folder without the delete flag.
-      uiOpenFolderMenu(folderId);
-      cy.get(dsFolder.folderRenameOption(folderId)).should('exist');
-      cy.get(dsFolder.folderDeleteOption(folderId)).should('exist');
-      cy.get('body').type('{esc}');
-      uiDeleteDataSourceFolder(folderId);
+      expectFolderMenuOptions(folderName, { rename: true, remove: true });
+      uiDeleteDataSourceFolder(folderName);
       uiVerifyDataSourceFolderExists(folderName, false);
-      uiVerifyDataSourceFolderExists(adminFolderName);
-      uiVerifyFolderMenuAbsent(adminFolderId);
+      expectFolderNotManageable(adminFolderName);
       cy.apiLogout();
 
       cy.apiLogin();
@@ -146,9 +141,7 @@ describe('Data Source Folders — Custom Group Coarse Permission Overrides', () 
 
       cy.apiLogin(userEmail, 'password');
       openDataSourcesList();
-      cy.get(dsFolder.folderRow(adminFolderName)).realHover();
-      cy.contains('.tooltip', 'Sample data source').should('not.exist');
-      uiDeleteDataSourceFolder(adminFolderId);
+      uiDeleteDataSourceFolder(adminFolderName);
       uiVerifyDataSourceFolderExists(adminFolderName, false);
     });
   });

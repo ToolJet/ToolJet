@@ -1,3 +1,4 @@
+import { itemsDashboardSelector } from "Support/utils/platform/itemsDashboard";
 import { commonSelectors } from "Selectors/common";
 import { dataSourceSelector } from "Selectors/marketplace/dataSource";
 import { groupsSelector } from "Selectors/platform/manageGroups";
@@ -242,11 +243,11 @@ export const verifyBuilderAccessAsPerTheConfig = ({
     //Verify app edit button number
     cy.get(commonSelectors.dashboardIcon).click();
     cy.get(commonSelectors.appCreateButton).should("not.exist");
-    cy.get('.appcard-buttons-wrap [data-cy="edit-button"]').should(
+    cy.get(`[role="row"] ${itemsDashboardSelector.rowEditButton}`).should(
         "have.lengthOf",
         1,
     );
-    cy.get('.appcard-buttons-wrap [data-cy="launch-button"]').should(
+    cy.get(`[role="row"] ${itemsDashboardSelector.rowLaunchButton}`).should(
         "have.lengthOf",
         2,
     );
@@ -255,11 +256,11 @@ export const verifyBuilderAccessAsPerTheConfig = ({
         //Verify workflow edit button number
         cy.get(commonSelectors.globalWorkFlowsIcon).click();
         cy.get('[data-cy="create-new-workflows-button"]').should("not.exist");
-        cy.get('.appcard-buttons-wrap [data-cy="edit-button"]').should(
+        cy.get(`[role="row"] ${itemsDashboardSelector.rowEditButton}`).should(
             "have.lengthOf",
             1,
         );
-        cy.get('.appcard-buttons-wrap [data-cy="launch-button"]').should(
+        cy.get(`[role="row"] ${itemsDashboardSelector.rowLaunchButton}`).should(
             "have.lengthOf",
             2,
         );
@@ -398,13 +399,13 @@ export const expectRestrictedModal = () => {
 export const validateAppCardCTAs = (appName, edit, preview, launch, launchEnabled = true) => {
     cy.get(commonSelectors.appCard(appName)).within(() => {
         if (edit)
-            cy.get(commonSelectors.appEditButton).should("exist").and("be.enabled");
+            cy.get(itemsDashboardSelector.rowEditButton).should("exist").and("be.enabled");
         else
-            cy.get(commonSelectors.appPreviewButton)
+            cy.get(itemsDashboardSelector.rowPreviewButton)
                 .should(preview ? "exist" : "not.exist")
                 .and(preview ? "be.enabled" : "not.exist");
 
-        cy.get(commonSelectors.applaunchButton)
+        cy.get(itemsDashboardSelector.rowLaunchButton)
             .should(launch ? "exist" : "not.exist")
             .and(launch ? (launchEnabled ? "be.enabled" : "be.disabled") : "not.exist");
     });

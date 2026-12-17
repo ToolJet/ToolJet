@@ -1,3 +1,4 @@
+import { itemsDashboardSelector } from 'Support/utils/platform/itemsDashboard';
 import { Environments } from 'Constants/constants/multiEnv';
 import { commonSelectors, commonWidgetSelector } from 'Selectors/common';
 import { commonEeSelectors, multiEnvSelector } from 'Selectors/platform/eeCommon';
@@ -55,9 +56,11 @@ describe('Modules — Workspace Constants Across Environments', () => {
     cy.then(() => openModulesList());
 
     cy.get(importSelectors.dropDownMenu).should('be.visible').click();
+    // the More actions item closes the menu before the file is picked
+    cy.get(importSelectors.importOptionLabel).click();
     cy.get(importSelectors.importOptionInput).eq(0).selectFile(moduleFile, { force: true });
     cy.wait(2000);
-    cy.get('[data-cy="import-module"]').click();
+    cy.get('[data-cy="import-module-button"]').click();
     cy.verifyToastMessage(commonSelectors.toastMessage, 'Module imported successfully.');
     cy.url({ timeout: 15000 }).should('include', '/apps/');
 
@@ -129,7 +132,7 @@ describe('Modules — Workspace Constants Across Environments', () => {
     cy.get(commonSelectors.appCard(consumerAppName))
       .trigger('mousehover')
       .trigger('mouseenter')
-      .find(commonSelectors.editButton)
+      .find(itemsDashboardSelector.rowEditButton)
       .click({ force: true });
     cy.wait(2000);
 

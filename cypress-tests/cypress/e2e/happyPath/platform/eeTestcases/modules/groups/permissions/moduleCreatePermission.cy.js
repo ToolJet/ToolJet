@@ -40,7 +40,7 @@ describe('Modules — Coarse Permissions: Custom Group Create Override', () => {
 
     cy.apiLogin(userEmail, 'password');
     openModulesList();
-    cy.get(commonSelectors.buttonSelector('create new modules')).should('not.exist');
+    cy.get(commonSelectors.appCreateButton).should('not.exist');
     cy.apiLogout();
 
     cy.apiLogin();
@@ -56,6 +56,6 @@ describe('Modules — Coarse Permissions: Custom Group Create Override', () => {
 
     cy.apiLogin(userEmail, 'password');
     openModulesList();
-    cy.get(commonSelectors.buttonSelector('create new modules')).first().should('be.visible').and('be.enabled');
+    cy.get(commonSelectors.appCreateButton).should('be.visible').and('be.enabled');
   });
 });

@@ -353,11 +353,10 @@ Cypress.Commands.add("verifyFromClipboard", (value, delay = 0) => {
 
 Cypress.Commands.add("importApp", (appFile) => {
   cy.get(importSelectors.dropDownMenu).should("be.visible").click();
+  // the More actions item closes the menu before the file is picked
+  cy.get(importSelectors.importOptionLabel).click();
   cy.get(importSelectors.importOptionInput).eq(0).selectFile(appFile, {
     force: true,
   });
-  cy.verifyToastMessage(
-    commonSelectors.toastMessage,
-    importText.appImportedToastMessage
-  );
+  cy.contains(commonSelectors.toastMessage, importText.appImportedToastPattern).should("be.visible");
 });

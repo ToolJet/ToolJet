@@ -101,6 +101,8 @@ describe("App Import", () => {
     cy.intercept("POST", "/api/v2/resources/import").as("importApp");
 
     cy.get(importSelectors.dropDownMenu).should("be.visible").click();
+    // the More actions item closes the menu before the file is picked
+    cy.get(importSelectors.importOptionLabel).click();
     cy.get(importSelectors.importOptionInput)
       .eq(0)
       .selectFile(TEST_DATA.appFiles.multiVersion, { force: true });
@@ -108,9 +110,7 @@ describe("App Import", () => {
     verifyImportModalElements("three-versions");
 
     cy.get(importSelectors.importAppButton).click();
-    cy.get(commonSelectors.toastMessage)
-      .should("be.visible")
-      .and("have.text", importText.appImportedToastMessage);
+    cy.contains(commonSelectors.toastMessage, importText.appImportedToastPattern).should("be.visible");
 
     cy.get(commonSelectors.toastCloseButton).click();
     verifyAppNameInEditor("three-versions");
