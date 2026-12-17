@@ -12,6 +12,9 @@ Owns **Workspace Constants** and **Workspace Secrets**: named values that apps r
 | `util.service.ts` | Value writes (`updateOrgEnvironmentConstant`, `touchConstant`), encrypt/decrypt, run-time resolution (`getOrgEnvironmentConstant`). |
 | `helpers/constants-list.ts` | Pure: merge, filter, count, sort and page the list. Pinned rows lead the sequence. |
 | `helpers/pin-order.ts` | Pure: `planPinInsert`, where a new pin lands in the pinned group. |
+| `dependents.controller.ts`, `dependents.service.ts` | `GET /api/v2/organization-constants/:id/dependents`: what references one constant. Registered in `module.ts` directly, so EE needs no counterpart. Gated on `FEATURE_KEY.LIST`. |
+| `dependents.queries.ts` | SQL builders for the reference scan; run by `OrganizationConstantRepository` (`findUsageScope`, `findDependents`, `countDependents`). |
+| `helpers/constant-references.ts` | Pure: `CONSTANT_REFERENCE_PATTERN` (one pattern for Postgres and JS, pinned by a unit spec), `referencePrefix`. |
 | `pins.controller.ts`, `pins.service.ts` | Per-user pins: `POST /pins`, `PUT /pins/order`, `DELETE /pins/:constant_id` under `/api/v2/organization-constants`. Registered in `module.ts` directly, so EE needs no counterpart. Gated on `FEATURE_KEY.LIST`. |
 | `helpers/constant-values.ts` | Pure: which environments a write touches, the keep-one-value check, duplicate-name error detection. |
 | `dto/v2/` | v2 request and response DTOs. Responses are strict `@Exclude` classes; build them with `plainToInstance`. |
@@ -51,7 +54,19 @@ Owns **Workspace Constants** and **Workspace Secrets**: named values that apps r
 - Every write takes `pg_advisory_xact_lock` on user and type, so two tabs cannot compute positions from the same snapshot.
 - `.env` constants have no row, so they cannot be pinned on the server; the client keeps those pins on the device.
 
+## Dependents ("Used in")
+
+- `GET /api/v2/organization-constants/:id/dependents?branch_id&scope=all&type&search&page&page_size`: the data source dependents contract, with `type` gaining `data_source`, `summary.environments` and `items[].environments`. No `branch_id` = default branch; `scope=all` = every branch. 400 malformed id (`.env` ids too: never scanned) or foreign `branch_id`; 404 unknown id or unknown branch.
+- One scan serves the endpoint and the list: one `regexp_matches` pass per text, keyed on (prefix, name), so a Global and a Secret of one name stay apart and `API` never matches `API_URL`. Scanned: components (every json column), pages, event handlers, data queries, `app_versions` definition/global_settings/page_settings (workflow nodes live in `definition`), global data source options per environment (`workspace_constant` holds the reference of an encrypted field). Json reads go through `readableJson`.
+- Accepted false negatives: a bare read (`constants.X` outside `{{ }}`), computed access (`constants['X']`), a name followed by a property or call (`constants.X.length`), and any reference not directly before `}}` (`{{ constants.A + constants.B }}` finds only `B`). Names are identifiers, as create enforces.
+- Dependents are distinct apps, modules, workflows and data sources across all environments. Stubs are never items or in `total`; `summary.unhydrated` counts stub apps of the branch scope.
+- Environments: an app, module or workflow is per version, so `['All']`. A data source lists the environment names whose options hold the reference. `summary.environments` = every workspace environment once any app, module or workflow uses it, else the distinct data source environments.
+- `has_access`: `canEditInBuilder` for apps, modules and workflows; `canEditDataSource` for a data source. No-access rows are still listed.
+- List: `used_in_count` (null on `.env` rows), `used_in=used|unused` (`.env` rows match neither), `used_in_desc|asc` (null last), optional `branch_id` (default branch absent). The count equals the dependents total for that scope. Pin placement under a `used_in` sort ranks by name: the pins service has no counts.
+
 ## Gotchas
+
+- The scan reads every text of every saved version in the workspace once per list request (the count column needs all constants). Past a few hundred thousand components, cache the counts or move them to a maintained table.
 
 - The list is built in memory because `.env` constants live in process memory. This is fine up to a few thousand constants per Workspace. Past that, move filter, sort and paging into SQL for database rows and merge `.env` rows after.
 - The v1 controller declares `GET :appId`, which shadows any static GET path added after it. That is why v2 is a separate controller with its own version prefix.
