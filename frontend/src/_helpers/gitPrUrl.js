@@ -9,7 +9,7 @@
 // Turn a clone URL into an https web base (no trailing .git). Handles scp-style ssh remotes:
 //   git@host:owner/repo.git      → https://host/owner/repo
 //   https://host/owner/repo.git  → https://host/owner/repo
-function toWebBase(url) {
+export function toWebBase(url) {
   const base = String(url)
     .trim()
     .replace(/\.git$/, '');
@@ -57,3 +57,12 @@ export function buildGitPrUrl({ repoUrl, gitType, sourceBranch, defaultBranch })
 
   return null;
 }
+
+// Repo URL of the active provider. A disabled provider keeps its saved config, so an enabled GitLab
+// must win over a stale GitHub one.
+export const getActiveRepoUrl = (orgGit) =>
+  (orgGit?.git_lab?.is_enabled && orgGit.git_lab.gitlab_url) ||
+  orgGit?.git_https?.https_url ||
+  orgGit?.git_https?.repository ||
+  orgGit?.git_lab?.gitlab_url ||
+  '';
