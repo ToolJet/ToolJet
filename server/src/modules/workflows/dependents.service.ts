@@ -8,6 +8,7 @@ import type { AbilityService } from '@modules/ability/interfaces/IService';
 import { MODULES } from '@modules/app/constants/modules';
 import { APP_TYPES } from '@modules/apps/constants';
 import { canEditInBuilder } from '@modules/apps/dashboard/actions';
+import { groupDependentsByApp } from '@modules/apps/dashboard/dependent-grouping';
 import { skipAppEditingVersionHydration } from '@modules/apps/subscribers/hydration-context';
 import type { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
 import { isFloatingPin, ResolvedWorkflowPin, resolveWorkflowPins } from './dependents.pin';
@@ -113,7 +114,7 @@ export class WorkflowsDependentsService {
     const uses: Use[] = rows.map((row) => ({ row, ...resolved.get(row.pin) }));
 
     const versionOptions = this.versionOptions(uses, releasedName);
-    const apps = this.groupByApp(uses, defaultBranchId, query.version);
+    const apps = groupDependentsByApp(uses, defaultBranchId, (use) => !query.version || use.name === query.version);
     const start = (query.page - 1) * query.page_size;
     return plainToInstance(ListWorkflowDependentsResponseDto, {
       resource: { id: workflow.id, name: workflow.name ?? (await findWorkflowName(manager, workflow.id)) },
@@ -182,28 +183,5 @@ export class WorkflowsDependentsService {
     return [...options.entries()]
       .map(([version, apps]) => ({ version, released: version === releasedName, count: apps.size }))
       .sort((a, b) => a.version.localeCompare(b.version, undefined, { numeric: true }));
-  }
-
-  // One entry per app in the SQL order. With a version filter an app stays when any of its pins uses that version
-  // (a floating pin uses the released one) and shows that pin.
-  private groupByApp(uses: Use[], defaultBranchId: string, version?: string) {
-    const apps = new Map<string, Use[]>();
-    for (const use of uses) {
-      if (version && use.name !== version) continue;
-      apps.set(use.row.id, [...(apps.get(use.row.id) ?? []), use]);
-    }
-    return [...apps.values()].map((list) => {
-      // The default branch first, then the lowest branch id; the pin on it, then the lowest pin.
-      const byBranch = (x: string, y: string) =>
-        Number(y === defaultBranchId) - Number(x === defaultBranchId) || x.localeCompare(y);
-      const shown = [...list].sort(
-        (a, b) => byBranch(a.row.use_branch_id, b.row.use_branch_id) || a.row.pin.localeCompare(b.row.pin)
-      )[0];
-      return {
-        shown,
-        branchId: shown.row.use_branch_id,
-        released: list.some((u) => u.row.in_released_version),
-      };
-    });
   }
 }

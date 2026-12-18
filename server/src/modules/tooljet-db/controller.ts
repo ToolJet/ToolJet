@@ -65,6 +65,7 @@ import { FeatureAbilityGuard } from './ability/guard';
 @Controller('tooljet-db')
 @UseFilters(TooljetDbExceptionFilter)
 @InitModule(MODULES.TOOLJET_DATABASE)
+@UseInterceptors(ClassSerializerInterceptor)
 export class TooljetDbController {
   protected readonly pinoLogger: Logger;
   protected MAX_CSV_FILE_SIZE;
@@ -364,7 +365,6 @@ export class TooljetDbController {
   @InitFeature(FEATURE_KEY.TABLE_DEPENDENTS)
   @Get('/organizations/:organizationId/table/:tableId/dependents')
   @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard)
-  @UseInterceptors(ClassSerializerInterceptor)
   async tableDependents(
     @User() user: UserEntity,
     @Param('tableId', ParseUUIDPipe) tableId: string,
