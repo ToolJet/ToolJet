@@ -8,6 +8,7 @@ import { CANVAS_WIDTHS, PAGE_CANVAS_HEADER_HEIGHT } from './appCanvasConstants';
 import { computeViewerBackgroundColor } from './appCanvasUtils';
 import MobileNavigationHeader from './PageMenu/MobileNavigationHeader';
 import { CanvasContentTail } from './CanvasContentTail';
+import { isToolJetMobileApp } from '@/AppBuilder/Viewer/isForcedMobileViewer';
 
 const PageCanvasHeader = lazy(() => import('./PageCanvasHeader'));
 const PageCanvasFooter = lazy(() => import('./PageCanvasFooter'));
@@ -48,7 +49,8 @@ export const MobileLayout = ({
       style={{
         position: 'relative',
         transform: 'translateZ(0)',
-        maxWidth: CANVAS_WIDTHS.deviceWindowWidth,
+        // In the ToolJet mobile app, fill the screen, also on tablets. In other places, show a phone-width frame.
+        maxWidth: isToolJetMobileApp(navigator.userAgent) ? 'none' : CANVAS_WIDTHS.deviceWindowWidth,
         // Edit mode: pin the frame so only its canvas region scrolls, not the frame itself.
         ...(currentMode === 'edit'
           ? { height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }

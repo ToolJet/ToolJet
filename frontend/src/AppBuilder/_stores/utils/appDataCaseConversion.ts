@@ -42,13 +42,16 @@ const OPAQUE_VALUE_KEYS: readonly string[] = ['pages', 'events', 'dataQueries', 
  * other keys named `variables` are converted as before.
  */
 const SETTINGS_KEYS: readonly string[] = ['globalSettings', 'global_settings'];
+// Keep these top-level keys and their values as the server sends them. "Go to app" reads `linkedApps[id].slug`.
+const VERBATIM_TOP_LEVEL_KEYS: readonly string[] = ['linkedApps'];
+
 const isOpaqueValue = (key: string, parentKey?: string): boolean =>
   OPAQUE_VALUE_KEYS.includes(key) || (key === 'variables' && SETTINGS_KEYS.includes(parentKey ?? ''));
 
 export function convertAllKeysToSnakeCase(o: JsonValue, parentKey?: string): JsonValue {
   if (Array.isArray(o)) {
     return o.map((value: JsonValue): JsonValue =>
-      typeof value === 'object' && value !== null ? convertAllKeysToSnakeCase(value) : value
+      typeof value === 'object' && value !== null ? convertAllKeysToSnakeCase(value, parentKey ?? '') : value
     );
   } else if (typeof o === 'object' && o !== null) {
     const source = o as JsonObject;
@@ -63,6 +66,10 @@ export function convertAllKeysToSnakeCase(o: JsonValue, parentKey?: string): Jso
          *
          * For OPAQUE_VALUE_KEYS only the recursion INTO the value is skipped
          */
+        if (parentKey === undefined && VERBATIM_TOP_LEVEL_KEYS.includes(origKey)) {
+          newO[origKey] = source[origKey];
+          continue;
+        }
         const newKey = origKey
           .split(/(?=[A-Z])/)
           .join('_')

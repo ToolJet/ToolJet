@@ -39,3 +39,25 @@ describe('convertAllKeysToSnakeCase and declared app variables', () => {
     });
   });
 });
+
+describe('convertAllKeysToSnakeCase and go-to-app link targets', () => {
+  const linkedApps = {
+    '0298e546-e41b-42fa-a422-fb179fe7b0ea': { slug: 'orders', currentVersionId: 'v-released' },
+  };
+
+  it('keeps the top-level linkedApps map exactly as the server sends it', () => {
+    const result = convertAllKeysToSnakeCase({ linkedApps, editingVersion: { id: 'v1' } });
+
+    expect(result.linkedApps).toEqual(linkedApps);
+    expect(result.editing_version.id).toBe('v1');
+  });
+
+  it('still converts keys named linkedApps below the top level, including inside arrays', () => {
+    expect(
+      convertAllKeysToSnakeCase({ other: { linkedApps: { someKey: 1 } }, list: [{ linkedApps: { someKey: 1 } }] })
+    ).toEqual({
+      other: { linked_apps: { some_key: 1 } },
+      list: [{ linked_apps: { some_key: 1 } }],
+    });
+  });
+});
