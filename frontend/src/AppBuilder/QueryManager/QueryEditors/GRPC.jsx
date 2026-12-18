@@ -5,7 +5,17 @@ import { Tab, ListGroup, Row } from 'react-bootstrap';
 import CodeHinter from '@/AppBuilder/CodeEditor';
 
 const GRPCComponent = ({ darkMode, selectedDataSource, ...restProps }) => {
-  const protobufDefintion = JSON.parse(selectedDataSource?.options?.protobuf?.value);
+  const protobufDefintion = React.useMemo(() => {
+    const rawProtobuf = selectedDataSource?.options?.protobuf?.value;
+    if (typeof rawProtobuf !== 'string' || !rawProtobuf.trim()) {
+      return null;
+    }
+    try {
+      return JSON.parse(rawProtobuf);
+    } catch {
+      return null;
+    }
+  }, [selectedDataSource?.options?.protobuf?.value]);
 
   const { options, optionsChanged, queryName } = restProps;
 
