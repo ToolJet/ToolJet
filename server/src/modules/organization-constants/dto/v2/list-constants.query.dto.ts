@@ -58,7 +58,7 @@ export class ListConstantsQueryDto {
   @IsIn(['used', 'unused'])
   used_in?: ConstantUsedInFilter;
 
-  // The branch whose apps count toward `used_in_count`; the workspace default branch when absent.
+  // Limits `used_in_count` to one branch; absent counts every branch.
   @IsOptional()
   @IsUUID()
   branch_id?: string;

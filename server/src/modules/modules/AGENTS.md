@@ -21,7 +21,7 @@ Routes and permissions for **Modules** (reusable app building blocks; `apps.type
 
 ## Edition split
 
-- EE: `server/ee/modules/modules.controller.ts` implements the routes. The dependents route calls `ModulesDependentsService` (shared code in CE, so the CE delete check can reuse the scan).
+- The routes sit behind `IModulesController`: CE ships a stub that denies them, EE implements them. The dependents scan (`ModulesDependentsService`) is shared code, so the CE delete check can reuse it.
 - Every feature in `constants/feature.ts` is gated by `LICENSE_FIELD.MODULES`. A CE or unlicensed caller gets the denial `POST /modules` gets.
 
 ## Invariants & gotchas
@@ -33,8 +33,8 @@ Routes and permissions for **Modules** (reusable app building blocks; `apps.type
 - A reference or legacy id that matches no version is `kind: 'version'` with `name: null`.
 - `in_released_version`: an in-scope version that is the app's `current_version_id` embeds the module; always false for a feature branch. Item `branch_id` is where the use was found (default branch first, else the lowest id).
 - `has_access` is `canEditInBuilder` (`apps/dashboard/actions.ts`); no-access rows are still returned.
-- Every module delete guard reads this lookup (`delete-guard.ts`), so a delete refuses exactly when the list is non-empty in the same scope. Scope = what the delete removes: a branch-scoped git delete checks that branch (`EE AppsService.deleteBranchScope`), any other delete checks every branch (`scope=all`). A version delete refuses on consumers whose pin resolves to that version (`scope=all&version=` items with `uses_version.kind='version'`); draft and unpinned embeds never block. Stub consumers never block.
-- The git re-import path (`deleteVersionGit`) keeps the older unscoped check (`checkModuleVersionInUseForReimport`), and the git pull orphan check (`findModulesInUse`, EE) has its own query; neither reads this lookup.
+- Every module delete guard reads this lookup (`delete-guard.ts`), so a delete refuses exactly when the list is non-empty in the same scope. Scope = what the delete removes: a branch-scoped git delete checks that branch, any other delete checks every branch (`scope=all`). A version delete refuses on consumers whose pin resolves to that version (`scope=all&version=` items with `uses_version.kind='version'`); draft and unpinned embeds never block. Stub consumers never block.
+- The git re-import and git pull orphan checks are separate and do not read this lookup.
 
 ## Related modules
 
