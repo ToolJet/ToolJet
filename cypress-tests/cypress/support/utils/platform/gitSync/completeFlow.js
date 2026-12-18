@@ -3,6 +3,7 @@ import {
   pullCommitInEditorViaUI,
   pullCommitInWorkflowViaUI,
   runWorkflowAndReadNodeOutputViaUI,
+  switchToDraftViaUI,
 } from "Support/utils/platform/gitSync/gitSyncUI";
 
 export const todoTitles = {
@@ -67,6 +68,7 @@ export const verifyReleasedPages = (slug, overrides = {}) => {
  */
 export const verifyModuleDraftViaUI = (ctx, branch, moduleName, text, oldText) => {
   openAppFromDashboardViaUI(ctx, branch, moduleName, { page: "modules" });
+  switchToDraftViaUI();
   cy.get("#real-canvas", { timeout: 60000 })
     .should(($canvas) => expect($canvas.text()).to.match(new RegExp(`${oldText}|${text}`)))
     .then(($canvas) => {
@@ -87,6 +89,7 @@ export const verifyModuleDraftViaUI = (ctx, branch, moduleName, text, oldText) =
  */
 export const verifyWorkflowDraftViaUI = (ctx, branch, workflowName, nodeName, text) => {
   openAppFromDashboardViaUI(ctx, branch, workflowName, { page: "workflows" });
+  switchToDraftViaUI();
   runWorkflowAndReadNodeOutputViaUI(nodeName).then((output) => {
     if (output.includes(text)) return;
     pullCommitInWorkflowViaUI();

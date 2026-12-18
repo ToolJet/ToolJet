@@ -491,4 +491,23 @@ export class AbilityUtilService {
 
     return appSpecificAccess || defaultAccess;
   }
+
+  static canAccessAnyEnabledEnvironment(
+    permissions: UserAppsPermissions | undefined,
+    appId: string,
+    environments: { name: string; enabled: boolean }[]
+  ): boolean {
+    return (
+      !!permissions &&
+      environments.some(
+        (env) =>
+          env.enabled &&
+          AbilityUtilService.canAccessAppInEnvironment(
+            permissions,
+            appId,
+            env.name.toLowerCase() as keyof EnvironmentPermissionSet
+          )
+      )
+    );
+  }
 }
