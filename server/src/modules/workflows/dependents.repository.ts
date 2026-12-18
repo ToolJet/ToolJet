@@ -61,6 +61,7 @@ export function workflowCallsSql(o: WorkflowCallsSqlOptions): string {
            ${PIN} AS pin
     FROM data_queries dq
     JOIN data_sources ds ON ds.id = dq.data_source_id AND ds.kind = 'workflows'
+      AND (ds.organization_id = ${o.organizationId} OR ds.organization_id IS NULL)
     JOIN app_versions av ON av.id = dq.app_version_id
     JOIN apps ca ON ca.id = av.app_id
     CROSS JOIN LATERAL (SELECT ${readableJson('dq.options', 'jsonb')} AS o) j

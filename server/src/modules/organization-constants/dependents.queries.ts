@@ -197,7 +197,8 @@ export function dependentsQueries(
              (SELECT v.name FROM data_source_versions v WHERE v.data_source_id = ds.id AND v.branch_id = du.use_branch_id),
              u.id, u.first_name, u.last_name, NULL::uuid, du.use_branch_id, FALSE,
              (SELECT COALESCE(array_agg(e.name ORDER BY e.priority), ARRAY[]::text[]) FROM app_environments e
-              WHERE e.id IN (SELECT x.environment_id FROM ds_refs x WHERE x.data_source_id = ds.id))
+              WHERE e.organization_id = ${p.add(s.organizationId)}
+                AND e.id IN (SELECT x.environment_id FROM ds_refs x WHERE x.data_source_id = ds.id))
       FROM ds_use du
       JOIN data_sources ds ON ds.id = du.data_source_id
       LEFT JOIN users u ON u.id = ds.created_by

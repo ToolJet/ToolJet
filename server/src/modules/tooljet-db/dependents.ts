@@ -137,7 +137,7 @@ export async function findForeignKeyConsumers(
        JOIN pg_class rt ON rt.oid = c.confrelid
        JOIN pg_namespace n ON n.oid = rt.relnamespace
        JOIN pg_class t ON t.oid = c.conrelid
-       WHERE c.contype = 'f' AND n.nspname = $1 AND rt.relname::text = ANY($2::text[]) AND c.conrelid <> c.confrelid
+       WHERE c.contype = 'f' AND n.nspname = $1 AND t.relnamespace = n.oid AND rt.relname::text = ANY($2::text[]) AND c.conrelid <> c.confrelid
        ORDER BY c.oid`,
       [findTenantSchema(organizationId), parentRelationIds]
     );
