@@ -47,11 +47,15 @@ const addApprovalQueryToApp = (queryName, options) =>
 const addWorkflowsQuery = () => {
   openQueriesPanel();
   cy.get(workflowSelector.showDSPopoverButton).should("be.visible").click();
+  // Picking the data source creates the query; the query panel re-renders when that save
+  // returns, which can swallow a click on the Operation select made before it.
+  cy.intercept("POST", "/api/data-queries/data-sources/*/versions/*").as("workflowsQueryCreated");
   // The picker slides in; click once the option has settled in view.
   cy.get(workflowSelector.workflowDataSourceOption)
     .should("be.visible")
     .scrollIntoView()
     .click();
+  cy.wait("@workflowsQueryCreated").its("response.statusCode").should("be.oneOf", [200, 201]);
   cy.get(approvalQuerySelector.operationControl).should("be.visible");
 };
 
@@ -95,7 +99,8 @@ describe("Workflows - approval queries in an app", SLOW_API, () => {
     cy.get(workflowSelector.workflowDropdown).should("exist");
 
     cy.get(approvalQuerySelector.operationControl).click();
-    cy.get(approvalQuerySelector.operationOption).then(($options) => {
+    // Retried until the menu has rendered all three options.
+    cy.get(approvalQuerySelector.operationOption).should(($options) => {
       expect([...$options].map((option) => option.innerText.trim())).to.deep.equal([
         "Execute",
         "List approvals",
