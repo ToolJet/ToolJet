@@ -1,3 +1,4 @@
+import { QueryError } from '@tooljet/plugins';
 import { DataSource } from '@entities/data_source.entity';
 import {
   BadRequestException,
@@ -22,12 +23,8 @@ import { DataSourcesRepository } from './repository';
 import { LICENSE_FIELD } from '@modules/licensing/constants';
 import { LicenseTermsService } from '@modules/licensing/interfaces/IService';
 import { cleanObject, resolveOptionsArrayForOAuth, resolveSourceOptionsForOAuth } from '@helpers/utils.helper';
-import {
-  validateUrlForSSRF,
-  validateHostForSSRF,
-  createSSRFSafeLookup,
-  SSRF_RUNTIME_CONFIG_KEY,
-} from '@helpers/ssrf-protection.helper';
+import { validateUrlForSSRF, createSSRFSafeLookup } from '@helpers/ssrf-protection.helper';
+import { assertHostAllowed, hostsToCheck } from '@modules/ssrf/outbound-hosts';
 import { decode } from 'js-base64';
 import { EncryptionService } from '@modules/encryption/service';
 import { OrganizationConstantType } from '@modules/organization-constants/constants';
@@ -1284,7 +1281,7 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
       // know about; this is a blanket check across every plugin kind reachable here,
       // covering the ones that haven't had a plugin-level fix applied yet.
       // GHSA-v64h-hqhj-2h7r.
-      await this.validateTestConnectionOptionsForSSRF(kind, plugin_id, sourceOptions);
+      await this.validateSourceOptionsForSSRF(kind, plugin_id, sourceOptions);
 
       const service = await this.pluginsServiceSelector.getService(plugin_id, kind);
       if (!service?.testConnection) {
@@ -1471,64 +1468,31 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
     return params;
   }
 
-  // Field names observed across data-source plugin `sourceOptions` shapes that carry
-  // a raw, user-controlled destination — kept as a flat list rather than a per-kind
-  // map since testConnection() only has `kind` as a string, no compile-time plugin
-  // type to switch on. ponytail: heuristic, not exhaustive — new plugins should also
-  // add their own validateUrlForSSRF() call at the point they build a request, same
-  // as the plugins fixed alongside this change.
-  private static readonly SSRF_SENSITIVE_OPTION_KEYS = [
-    'url',
-    'base_url',
-    'view_url',
-    'access_token_url',
-    'endpoint',
-    'node',
-    'workspaceHost',
-  ];
-
-  // Built-in database drivers: `host` is a socket hostname, not an HTTP endpoint, so on EE (runtime
-  // config present) the host/port/protocol check is skipped for them. CE and Cloud check every kind, as
-  // does any request carrying a marketplace `plugin_id` (which picks the plugin whatever `kind` says).
-  private static readonly SSRF_UNCHECKED_DATABASE_KINDS = new Set([
-    'postgresql',
-    'fujitsupostgres',
-    'mysql',
-    'mariadb',
-    'mssql',
-    'oracledb',
-    'mongodb',
-    'ibmdb',
-    'redis',
-    'saphana',
-    'rethinkdb',
-  ]);
-
-  private async validateTestConnectionOptionsForSSRF(
+  // The early host check, for a clear error before the plugin runs. The rules for which options hold a host are in
+  // `ssrf/outbound-hosts.ts`; the connection guard in `ssrf/outbound-guard.ts` is the protection itself.
+  async validateSourceOptionsForSSRF(
     kind: string,
     pluginId: string | null | undefined,
-    sourceOptions: Record<string, any>
+    sourceOptions: Record<string, any>,
+    queryHost?: unknown
   ): Promise<void> {
-    for (const key of DataSourcesUtilService.SSRF_SENSITIVE_OPTION_KEYS) {
-      const value = sourceOptions?.[key];
-      if (typeof value === 'string' && value.length > 0) {
-        await validateUrlForSSRF(value);
-      }
+    for (const value of hostsToCheck({ kind, pluginId }, sourceOptions ?? {}, queryHost)) {
+      await assertHostAllowed(value);
     }
+  }
 
-    // host/port/protocol travel as separate fields on most plugins rather than one
-    // URL string — validate the same way the fixed connectors do.
-    // The database-kind skip is EE-only (runtime config present); CE and Cloud check the host for every kind.
-    const isUncheckedDatabaseKind =
-      !!(globalThis as Record<string, unknown>)[SSRF_RUNTIME_CONFIG_KEY] &&
-      !pluginId &&
-      DataSourcesUtilService.SSRF_UNCHECKED_DATABASE_KINDS.has(kind);
-    if (!isUncheckedDatabaseKind && typeof sourceOptions?.host === 'string' && sourceOptions.host.length > 0) {
-      // `protocol` is only a scheme when it is http/https; other values (e.g. 'hostname') are not.
-      const rawProtocol = typeof sourceOptions?.protocol === 'string' ? sourceOptions.protocol.replace(/:$/, '') : '';
-      const protocol = rawProtocol === 'http' || rawProtocol === 'https' ? rawProtocol : 'https';
-      const port = sourceOptions?.port ? `:${sourceOptions.port}` : '';
-      await validateHostForSSRF(`${sourceOptions.host}${port}`, protocol);
+  // The check as a query sees it: a blocked host fails the query like any other query error.
+  async validateQueryHostsForSSRF(
+    dataSource: Pick<DataSource, 'kind' | 'pluginId' | 'type'>,
+    sourceOptions: Record<string, any>,
+    queryHost?: unknown
+  ): Promise<void> {
+    // Sample data source: the server sets its host, not a user.
+    if (dataSource.type === DataSourceTypes.SAMPLE) return;
+    try {
+      await this.validateSourceOptionsForSSRF(dataSource.kind, dataSource.pluginId, sourceOptions, queryHost);
+    } catch (error) {
+      throw new QueryError('Query could not be completed', error.message, {});
     }
   }
 

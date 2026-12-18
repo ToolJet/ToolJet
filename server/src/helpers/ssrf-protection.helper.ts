@@ -60,7 +60,7 @@ function isAllowlisted(hostOrIp: string, config: SSRFRuntimeConfig | undefined):
 // 127.0.0.1 — same gap the plugin side has, kept for parity rather than guessed at.
 const LOOPBACK_HOSTNAME_ALLOWLIST = new Set(['localhost', 'ip6-localhost', 'ip6-loopback']);
 
-function isSSRFProtectionEnabled(): boolean {
+export function isSSRFProtectionEnabled(): boolean {
   const runtime = getRuntimeConfig();
   if (runtime) return runtime.enabled;
   const edition = getTooljetEdition();
@@ -158,34 +158,19 @@ function isDangerousPrivateIP(ip: string): boolean {
   return ipv4 !== null && isDangerousPrivateIP(ipv4);
 }
 
-// Shared host resolution and block messages (keep identical in all three SSRF copies).
+// Host resolution and block messages (the plugin copies keep their own resolution: they let an unresolved name
+// through outside the EE runtime config and Cloud).
 /**
- * Every address a hostname resolves to. dns.resolve4/resolve6 query DNS servers only and never see /etc/hosts, so
- * under the EE runtime config, when they return nothing, dns.lookup (which reads the hosts file) is asked as well.
- * With no addresses, `failure` is the resolver's own error (e.g. "getaddrinfo ENOTFOUND host") for the block message.
+ * Every address a hostname resolves to, asked the way the connection itself asks: dns.lookup, which reads the hosts
+ * file and the resolver's search domains. dns.resolve4/resolve6 see neither, and wait many seconds on a DNS server
+ * that does not answer. With no addresses, `failure` is the resolver's error (e.g. "getaddrinfo ENOTFOUND host").
  */
 async function resolveHostAddresses(hostname: string): Promise<{ addresses: string[]; failure?: string }> {
-  const addresses: string[] = [];
-  let failure: string | undefined;
-  const collect = (answer: Promise<string[]>) =>
-    answer.then(
-      (found) => {
-        addresses.push(...found);
-      },
-      (error) => {
-        failure = failure || (error as Error)?.message;
-      }
-    );
-  await Promise.all([collect(dns.resolve4(hostname)), collect(dns.resolve6(hostname))]);
-  const runtimeKey = '__TOOLJET_SSRF_RUNTIME_CONFIG__';
-  if (addresses.length > 0 || !(globalThis as unknown as Record<string, unknown>)[runtimeKey]) {
-    return { addresses, failure };
-  }
   try {
     const answers = await dns.lookup(hostname, { all: true });
-    return { addresses: answers.map((answer) => answer.address), failure };
+    return { addresses: answers.map((answer) => answer.address) };
   } catch (error) {
-    return { addresses: [], failure: (error as Error)?.message || failure };
+    return { addresses: [], failure: (error as Error)?.message };
   }
 }
 
@@ -280,6 +265,22 @@ export async function validateHostForSSRF(host: string, protocol?: string): Prom
   if (!host) return;
   const scheme = protocol ? `${protocol.replace(/:$/, '')}:` : 'https:';
   await validateUrlForSSRF(`${scheme}//${host}`);
+}
+
+/**
+ * Why a connection to `ip` must be refused, or null. `hostname` is the name the caller asked for, when there was one.
+ * Same switch, allowlist and edition policy as validateUrlForSSRF, for a check made when the socket opens.
+ */
+export function connectionBlockReason(ip: string, hostname?: string): string | null {
+  if (!isSSRFProtectionEnabled()) return null;
+  const runtime = getRuntimeConfig();
+  const host = hostname?.toLowerCase();
+  if (host && isAllowlisted(host, runtime)) return null;
+  if (host && !runtime && getTooljetEdition() !== 'cloud' && LOOPBACK_HOSTNAME_ALLOWLIST.has(host)) return null;
+  if (!isDangerousPrivateIP(ip) || isAllowlisted(ip, runtime)) return null;
+  return host && host !== ip
+    ? privateNetworkBlockedMessage(host, `resolves to a private network address (${ip})`)
+    : privateNetworkBlockedMessage(ip, 'is a private network address');
 }
 
 type LookupCallback = (err: NodeJS.ErrnoException | null, address?: string | LookupAddress[], family?: number) => void;

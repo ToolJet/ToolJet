@@ -7,6 +7,7 @@ import {
   User,
   App,
   validateAndSetRequestOptionsBasedOnAuthType,
+  assertSameApiHost,
 } from '@tooljet-marketplace/common';
 
 import { SourceOptions, QueryOptions, ConvertedFormat, AccessDetailsFromParams } from './types';
@@ -245,6 +246,8 @@ export default class Gmail implements QueryService {
       for (const param of Object.keys(pathParams)) {
         url = url.replace(`{${param}}`, encodeURIComponent(pathParams[param]));
       }
+
+      assertSameApiHost(url, baseUrl);
 
       let requestOptions;
 
