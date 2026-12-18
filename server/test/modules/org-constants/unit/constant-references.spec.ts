@@ -44,6 +44,15 @@ describe('constant references', () => {
       ['{{ [constants.A][0] }}', ['constants.A']],
       ['{{ (constants.A) }}', ['constants.A']],
       ['{{ constants.A ? secrets.A : constants.B }}', ['constants.A', 'secrets.A', 'constants.B']],
+      ['{{ constants . API }}', ['constants.API']],
+      ['{{ secrets . KEY }}', ['secrets.KEY']],
+      ['{{constants .API}}', ['constants.API']],
+      ['{{constants. API}}', ['constants.API']],
+      ['{{ constants?.API }}', ['constants.API']],
+      ['{{ secrets?.KEY.trim() }}', ['secrets.KEY']],
+      ['{{ constants ?. API + 1 }}', ['constants.API']],
+      ['{{constants\\n.API}}', ['constants.API']],
+      ['{{constants.\\n  API}}', ['constants.API']],
     ])('should find the references in %j', (text, expected) => {
       expect(referencesIn(text)).toEqual(expected);
     });
@@ -60,6 +69,11 @@ describe('constant references', () => {
       ['server globals', '{{globals.server.API}}'],
       ['an unclosed reference', '{{constants.API'],
       ['a different prefix', '{{variables.API}}'],
+      ['a spaced property of another object', '{{ globals.constants . API }}'],
+      ['an optional chain on another object', '{{ x?.constants?.API }}'],
+      ['a spaced name that continues an identifier', '{{ constants . API$x }}'],
+      ['a prefix with no property access', '{{ constants API }}'],
+      ['a ternary question mark with no dot', '{{ constants ? API : 1 }}'],
     ])('should not find %s', (_label, text) => {
       expect(referencesIn(text)).toEqual([]);
     });
@@ -67,6 +81,17 @@ describe('constant references', () => {
     it('should capture the whole name, so API never matches API_URL or API2', () => {
       expect(referencesIn('{{constants.API_URL}}')).toEqual(['constants.API_URL']);
       expect(referencesIn('{{constants.API2 + constants.API}}')).toEqual(['constants.API2', 'constants.API']);
+      expect(referencesIn('{{ constants . API_URL }}')).toEqual(['constants.API_URL']);
+      expect(referencesIn('{{ constants?.API2 + constants . API }}')).toEqual(['constants.API2', 'constants.API']);
+    });
+
+    it('should stay linear on pathological input', () => {
+      const long = `{{${' '.repeat(50000)}constants${' \t'.repeat(25000)}x}}`;
+      const lots = `{{${'constants'.repeat(5000)}${' '.repeat(5000)}?${'.'.repeat(5000)}}}`;
+      const start = Date.now();
+      expect(referencesIn(long)).toEqual([]);
+      expect(referencesIn(lots)).toEqual([]);
+      expect(Date.now() - start).toBeLessThan(1000);
     });
   });
 
