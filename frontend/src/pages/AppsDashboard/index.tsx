@@ -1,8 +1,6 @@
 import React, { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 
-import { fetchAndSetWindowTitle, pageTitles } from '@white-label/whiteLabelling';
-
 import { useHeaderSearchConfig } from '@/_hooks/useHeaderSearchConfig';
 import { authenticationService } from '@/_services/authentication.service';
 
@@ -13,6 +11,7 @@ import { useIsWorkspaceBranchLocked } from '@/pages/AppsDashboard/hooks/useIsWor
 import { useRootAppsQuery } from '@/pages/AppsDashboard/hooks/useRootAppsQuery';
 import { useAppTypeAccessGuard } from '@/pages/AppsDashboard/hooks/useAppTypeAccessGuard';
 import { useAiOnboarding } from '@/pages/AppsDashboard/hooks/useAiOnboarding';
+import { useFaviconAndTitle } from '@/pages/AppsDashboard/hooks/useFaviconAndTitle';
 import { useGitSyncNotifications } from '@/pages/AppsDashboard/hooks/useGitSyncNotifications';
 import { usePendingGitSyncToast } from '@/pages/AppsDashboard/hooks/usePendingGitSyncToast';
 import { useRefreshBranchesOnMount } from '@/pages/AppsDashboard/hooks/useRefreshBranchesOnMount';
@@ -59,6 +58,7 @@ export default function AppsDashboard({ appType }: IAppsDashboardProps) {
   const { showPermissionDenied, closePermissionDenied } = useAiOnboarding(appType);
 
   useAppTypeAccessGuard(appType);
+  useFaviconAndTitle();
 
   usePendingGitSyncToast();
   useGitSyncNotifications();

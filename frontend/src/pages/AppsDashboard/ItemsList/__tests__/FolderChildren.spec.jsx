@@ -5,7 +5,11 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 
 import FolderChildren from '../FolderChildren';
 
-jest.mock('@tanstack/react-query', () => ({ useInfiniteQuery: jest.fn() }));
+// The rest stays real: importing the dashboard helpers pulls in `queryClient`, which needs `QueryClient`.
+jest.mock('@tanstack/react-query', () => ({
+  ...jest.requireActual('@tanstack/react-query'),
+  useInfiniteQuery: jest.fn(),
+}));
 jest.mock('@/_services/hooks/appsServiceHooks', () => ({ appsV2InfiniteQueryOptions: jest.fn(() => ({})) }));
 jest.mock('@/_stores/searchStore', () => ({ useSearchStore: (selector) => selector({ debouncedSearchQuery: '' }) }));
 jest.mock('@/_stores/workspaceBranchesStore', () => ({

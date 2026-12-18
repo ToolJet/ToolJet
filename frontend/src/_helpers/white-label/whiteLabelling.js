@@ -85,6 +85,7 @@ export async function setFaviconAndTitle(location) {
     setup: '',
     home: 'Home',
     '/': 'Dashboard',
+    modules: 'Modules',
   };
 
   const pageTitleKey = Object.keys(pageTitles)
