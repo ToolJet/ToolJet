@@ -8,6 +8,7 @@ import { DataSource as DataSourceEntity } from '@entities/data_source.entity';
 import { Organization } from '@entities/organization.entity';
 import { User } from '@entities/user.entity';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
+import * as dependentsModule from '@modules/tooljet-db/dependents';
 import {
   closeTestApp,
   createAdmin,
@@ -778,7 +779,7 @@ describe('TooljetDbController table dependents', () => {
     it('should add used_in_count to each table, equal to its dependents total over every branch', async () => {
       const { ws, used, parent, unused } = await fleet();
 
-      const res = await listTables(ws.admin.cookie, ws.orgId);
+      const res = await listTables(ws.admin.cookie, ws.orgId, { include: 'used_in' });
       const totals = await Promise.all(
         [used, parent, unused].map(
           async (id) => (await dependents(ws.admin.cookie, ws.orgId, id, { scope: 'all' })).body.summary.total as number
@@ -828,8 +829,8 @@ describe('TooljetDbController table dependents', () => {
       const feature = await featureBranch(ws.orgId);
       await seedConsumer(ws, { name: 'Feature use', branchId: feature.id, queries: [listRows(used)] });
 
-      const everywhere = await listTables(ws.admin.cookie, ws.orgId);
-      const onFeature = await listTables(ws.admin.cookie, ws.orgId, { branch_id: feature.id });
+      const everywhere = await listTables(ws.admin.cookie, ws.orgId, { include: 'used_in' });
+      const onFeature = await listTables(ws.admin.cookie, ws.orgId, { include: 'used_in', branch_id: feature.id });
 
       expect(countsByName(everywhere.body)).toMatchObject({ list_used: 2, list_parent: 2 });
       // the foreign key belongs to no branch, so it counts on any
@@ -842,15 +843,55 @@ describe('TooljetDbController table dependents', () => {
       ]);
     });
 
-    it('should answer 400 for an unknown used_in or sort value and 404 for an unknown branch', async () => {
+    it('should not scan usage nor add used_in_count unless the request asks for it', async () => {
+      const { ws } = await fleet();
+      const scan = jest.spyOn(dependentsModule, 'countTableUses');
+
+      try {
+        const plain = await listTables(ws.admin.cookie, ws.orgId);
+        expect(plain.statusCode).toBe(200);
+        expect(plain.body.result).toHaveLength(4);
+        expect(plain.body.result.every((t: object) => !('used_in_count' in t))).toBe(true);
+        expect(scan).not.toHaveBeenCalled();
+
+        const included = await listTables(ws.admin.cookie, ws.orgId, { include: 'used_in' });
+        expect(included.body.result.every((t: object) => 'used_in_count' in t)).toBe(true);
+        const filtered = await listTables(ws.admin.cookie, ws.orgId, { used_in: 'used' });
+        const sorted = await listTables(ws.admin.cookie, ws.orgId, { sort: 'used_in_asc' });
+        expect(scan).toHaveBeenCalledTimes(3);
+        expect(filtered.body.result.every((t: object) => 'used_in_count' in t)).toBe(true);
+        expect(sorted.body.result.every((t: object) => 'used_in_count' in t)).toBe(true);
+      } finally {
+        scan.mockRestore();
+      }
+    });
+
+    it('should still count when a query of the list holds an escaped NUL', async () => {
+      const ws = await setup('tjdep-list-poison');
+      const tableId = await createTable(ws, 'list_poison_tbl');
+      await seedConsumer(ws, { name: 'Healthy app', queries: [listRows(tableId)] });
+      const { queryIds } = await seedConsumer(ws, { name: 'Poisoned app', queries: [{ operation: 'list_rows' }] });
+      await sql(`UPDATE data_queries SET options = $2::json WHERE id = $1`, [
+        queryIds[0],
+        '{"operation":"list_rows","note":"a\\u0000b"}',
+      ]);
+
+      const res = await listTables(ws.admin.cookie, ws.orgId, { include: 'used_in' });
+
+      expect(res.statusCode).toBe(200);
+      expect(countsByName(res.body)).toEqual({ list_poison_tbl: 1 });
+    });
+
+    it('should answer 400 for an unknown used_in, sort or include value and 404 for an unknown branch', async () => {
       const ws = await setup('tjdep-list-400');
       await createTable(ws, 'list_400_tbl');
 
       const filter = await listTables(ws.admin.cookie, ws.orgId, { used_in: 'maybe' });
       const sort = await listTables(ws.admin.cookie, ws.orgId, { sort: 'name_desc' });
-      const branch = await listTables(ws.admin.cookie, ws.orgId, { branch_id: randomUUID() });
+      const include = await listTables(ws.admin.cookie, ws.orgId, { include: 'everything' });
+      const branch = await listTables(ws.admin.cookie, ws.orgId, { include: 'used_in', branch_id: randomUUID() });
 
-      expect([filter.statusCode, sort.statusCode, branch.statusCode]).toEqual([400, 400, 404]);
+      expect([filter.statusCode, sort.statusCode, include.statusCode, branch.statusCode]).toEqual([400, 400, 400, 404]);
     });
   });
 });

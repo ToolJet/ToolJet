@@ -40,6 +40,7 @@ export class ListTableDependentsQueryDto {
 }
 
 export const TABLE_USED_IN_FILTERS = ['used', 'unused'] as const;
+export const TABLE_LIST_INCLUDES = ['used_in'] as const;
 export const TABLE_LIST_SORTS = ['used_in_desc', 'used_in_asc'] as const;
 
 export class ListTablesQueryDto {
@@ -52,6 +53,11 @@ export class ListTablesQueryDto {
   @IsOptional()
   @IsIn(TABLE_LIST_SORTS)
   sort?: (typeof TABLE_LIST_SORTS)[number];
+
+  // `used_in` adds `used_in_count` to each table; the usage scan runs only for it, the `used_in` filter or a usage sort.
+  @IsOptional()
+  @IsIn(TABLE_LIST_INCLUDES)
+  include?: (typeof TABLE_LIST_INCLUDES)[number];
 
   // The branch whose apps count toward `used_in_count`; every branch when absent.
   @IsOptional()
