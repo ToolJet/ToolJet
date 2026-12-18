@@ -27,6 +27,17 @@ const httpGet = (url: string): Promise<Outcome> =>
       .once('error', (error: NodeJS.ErrnoException) => resolve(error.code ?? error.message));
   });
 
+// Through the default agent, which keeps idle sockets and hands them to the next request for the same host and port.
+const httpGetPooled = (url: string): Promise<Outcome> =>
+  new Promise((resolve) => {
+    http
+      .get(url, (response) => {
+        response.resume();
+        response.once('end', () => resolve('connected'));
+      })
+      .once('error', (error: NodeJS.ErrnoException) => resolve(error.code ?? error.message));
+  });
+
 const fetchUrl = (url: string): Promise<Outcome> =>
   fetch(url).then(
     () => 'connected',
@@ -52,6 +63,7 @@ const plugin = {
   runWithOptions: (_sourceOptions: Record<string, unknown>, port: number, host: string) => dial({ port, host }),
   runHttp: (_sourceOptions: Record<string, unknown>, url: string) => httpGet(url),
   runFetch: (_sourceOptions: Record<string, unknown>, url: string) => fetchUrl(url),
+  runHttpPooled: (_sourceOptions: Record<string, unknown>, url: string) => httpGetPooled(url),
   runLater: (_sourceOptions: Record<string, unknown>, port: number) =>
     new Promise<Outcome>((resolve) => setTimeout(() => dial(port, '127.0.0.1').then(resolve), 5)),
   runThroughTunnel: async (_sourceOptions: Record<string, unknown>) => {
@@ -168,6 +180,43 @@ describe('outbound guard', () => {
       process.off('uncaughtException', uncaught);
       await new Promise((resolve) => redirector.close(resolve));
       expect({ outcome, uncaught: uncaught.mock.calls.length }).toEqual({ outcome: 'SSRF_BLOCKED', uncaught: 0 });
+    });
+
+    describe('idle connections', () => {
+      it('are not handed to a plugin when the server opened them', async () => {
+        const url = `http://127.0.0.1:${port}/`;
+        expect({ http: await httpGetPooled(url), fetch: await fetchUrl(url) }).toEqual({
+          http: 'connected',
+          fetch: 'connected',
+        });
+        expect({
+          http: await guarded().runHttpPooled({}, url),
+          fetch: await guarded().runFetch({}, url),
+        }).toEqual({ http: 'SSRF_BLOCKED', fetch: 'SSRF_BLOCKED' });
+      });
+
+      it('are not handed to a plugin when a plugin with other rights opened them', async () => {
+        const url = `http://127.0.0.1:${port}/`;
+        allow(); // built-in database kinds are not checked under the EE runtime config
+        expect({
+          http: await guarded('postgresql').runHttpPooled({}, url),
+          fetch: await guarded('postgresql').runFetch({}, url),
+        }).toEqual({ http: 'connected', fetch: 'connected' });
+        expect({
+          http: await guarded('restapi').runHttpPooled({}, url),
+          fetch: await guarded('restapi').runFetch({}, url),
+        }).toEqual({ http: 'SSRF_BLOCKED', fetch: 'SSRF_BLOCKED' });
+      });
+
+      it('are still reused by the same plugin', async () => {
+        const url = `http://127.0.0.1:${port}/`;
+        allow('127.0.0.1');
+        const opened = () => new Promise<number>((resolve) => server.getConnections((_error, count) => resolve(count)));
+        await guarded().runHttpPooled({}, url);
+        const before = await opened();
+        await guarded().runHttpPooled({}, url);
+        expect(await opened()).toBe(before);
+      });
     });
 
     it('checks database kinds too', async () => {

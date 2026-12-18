@@ -10,6 +10,7 @@ import {
   createQueryBuilder,
   User,
   App,
+  withoutAddressOptions,
 } from '@tooljet-plugins/common';
 import { SourceOptions, QueryOptions } from './types';
 import { isEmpty } from '@tooljet-plugins/common';
@@ -502,7 +503,8 @@ export default class MysqlQueryService implements QueryService {
     Object.keys(connectionOptions).forEach((key) =>
       connectionOptions[key] === '' ? delete connectionOptions[key] : {}
     );
-    return connectionOptions;
+    // The address and the driver come from the data source's own fields, never from these options.
+    return withoutAddressOptions(connectionOptions);
   }
 
   private parseConnectionString(connectionString: string): Partial<SourceOptions> {

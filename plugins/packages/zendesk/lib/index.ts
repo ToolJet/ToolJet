@@ -6,6 +6,15 @@ interface ISanitizeObject {
   [key: string]: string;
 }
 
+// The host of a Zendesk account. Anything but letters, numbers and hyphens in the subdomain could move the
+// request, and its token, to another host.
+function zendeskHost(subdomain: unknown): string {
+  if (typeof subdomain !== 'string' || !/^[a-z0-9-]+$/i.test(subdomain)) {
+    throw new QueryError('Invalid subdomain', 'Subdomain can contain only letters, numbers and hyphens', {});
+  }
+  return `${subdomain}.zendesk.com`;
+}
+
 export default class Zendesk implements QueryService {
   private sanitizeOptions(options: any): ISanitizeObject {
     if (Array.isArray(options)) {
@@ -38,7 +47,9 @@ export default class Zendesk implements QueryService {
 
   authUrl(options: any): string {
     const tooljetHost = options?.tj_redirect_host || process.env.TOOLJET_HOST;
-    return `https://${options?.subdomain}.zendesk.com/oauth/authorizations/new?response_type=code&client_id=${options?.client_id}&redirect_uri=${tooljetHost}/oauth2/authorize`;
+    return `https://${zendeskHost(options?.subdomain)}/oauth/authorizations/new?response_type=code&client_id=${
+      options?.client_id
+    }&redirect_uri=${tooljetHost}/oauth2/authorize`;
   }
 
   async accessDetailsFrom(authCode: string, options: Array<object>, resetSecureData = false): Promise<object> {
@@ -51,7 +62,7 @@ export default class Zendesk implements QueryService {
 
     const { clientId, clientSecret, subdomain, scope, redirectHost } = this.sanitizeOptions(options);
 
-    const accessTokenUrl = `https://${subdomain}.zendesk.com/oauth/tokens`;
+    const accessTokenUrl = `https://${zendeskHost(subdomain)}/oauth/tokens`;
     const host = redirectHost || process.env.TOOLJET_HOST;
     const subpath = process.env.SUB_PATH;
     const fullUrl = `${host}${subpath ? subpath : '/'}`;
@@ -103,7 +114,7 @@ export default class Zendesk implements QueryService {
     const operation = queryOptions.operation;
     const subdomain = sourceOptions['subdomain'];
     const accessToken = sourceOptions['access_token'];
-    const url = `https://${subdomain}.zendesk.com/api/v2`;
+    const url = `https://${zendeskHost(subdomain)}/api/v2`;
 
     try {
       switch (operation) {

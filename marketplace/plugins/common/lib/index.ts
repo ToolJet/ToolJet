@@ -27,7 +27,13 @@ import {
   validateAndSetRequestOptionsBasedOnAuthType,
   initializeOAuth,
 } from './oauth';
-import { validateUrlForSSRF, getSSRFProtectionOptions, queryErrorMessage, assertSameApiHost } from './ssrf-protection';
+import {
+  validateUrlForSSRF,
+  getSSRFProtectionOptions,
+  queryErrorMessage,
+  assertSameApiHost,
+  withoutAddressOptions,
+} from './ssrf-protection';
 
 export {
   QueryError,
@@ -61,4 +67,5 @@ export {
   getSSRFProtectionOptions,
   queryErrorMessage,
   assertSameApiHost,
+  withoutAddressOptions,
 };

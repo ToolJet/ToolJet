@@ -1,4 +1,10 @@
-import { QueryError, QueryResult, QueryService, ConnectionTestResult } from '@tooljet-marketplace/common';
+import {
+  QueryError,
+  QueryResult,
+  QueryService,
+  ConnectionTestResult,
+  assertSameApiHost,
+} from '@tooljet-marketplace/common';
 import { SourceOptions, QueryOptions, CustomerType, BaseURL } from './types';
 import got, { HTTPError, Method } from 'got';
 
@@ -8,7 +14,6 @@ export default class Fedex implements QueryService {
       this.validateSourceOptions(sourceOptions);
       this.validateQueryOptions(queryOptions);
 
-      const { accessToken } = await this.generateOAuthToken(sourceOptions);
       const { operation, path, params } = queryOptions;
       const { base_url } = sourceOptions;
 
@@ -18,6 +23,9 @@ export default class Fedex implements QueryService {
         resolvedPath = resolvedPath.replace(`{${key}}`, encodeURIComponent(value));
       }
 
+      // The base URL has no path, so a crafted path could move the request, and its token, to another host.
+      assertSameApiHost(`${base_url}${resolvedPath}`, base_url);
+      const { accessToken } = await this.generateOAuthToken(sourceOptions);
       const fullUrl = new URL(`${base_url}${resolvedPath}`);
 
       // Append query parameters

@@ -144,3 +144,7 @@ needs no code for it. Two rules remain:
   `server/src/modules/ssrf/outbound-hosts.ts`.
 - A plugin that joins a fixed API address with a path from the query calls `assertSameApiHost(url, baseUrl)`
   before sending, so a crafted path cannot move the request and its credentials to another host.
+- A host built from an option (a subdomain, an account name) is checked against the characters a host label can
+  hold before it goes into the URL (`plugins/packages/zendesk/lib/index.ts`).
+- Free-form connection options go through `withoutAddressOptions` before they reach the driver, so they can
+  tune a connection but not say where it goes.

@@ -951,3 +951,39 @@ export function assertSameApiHost(url: string, baseUrl: string): void {
     throw new QueryError('Query could not be completed', 'The request path leads outside the API host', {});
   }
 }
+
+// Keys of `connection_options` that say where a connection goes or which driver makes it. A data source sets
+// those through its own fields, which are checked; the free-form options may only tune the connection.
+const ADDRESS_OPTION_KEYS = new Set([
+  'host',
+  'hostname',
+  'hosts',
+  'port',
+  'server',
+  'socketpath',
+  'socket_path',
+  'path',
+  'uri',
+  'url',
+  'connection',
+  'connectionstring',
+  'connection_string',
+  'connectstring',
+  'client',
+  'dialect',
+  'pool',
+  'stream',
+  'lookup',
+  'proxyhost',
+  'proxyport',
+  'proxyusername',
+  'proxypassword',
+]);
+
+/** `connection_options` without the keys that could send the connection somewhere else. Keys match in any case. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function withoutAddressOptions<T extends Record<string, any>>(options: T): T {
+  return Object.fromEntries(
+    Object.entries(options || {}).filter(([key]) => !ADDRESS_OPTION_KEYS.has(key.toLowerCase()))
+  ) as T;
+}

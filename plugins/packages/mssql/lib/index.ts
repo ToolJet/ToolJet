@@ -10,6 +10,7 @@ import {
   createQueryBuilder,
   User,
   App,
+  withoutAddressOptions,
 } from '@tooljet-plugins/common';
 import { SourceOptions, QueryOptions } from './types';
 import { isEmpty } from '@tooljet-plugins/common';
@@ -109,7 +110,8 @@ export default class MssqlQueryService implements QueryService {
       .filter((o) => o.every((e) => !!e))
       .map(([key, value]) => [key, interpretValue(value)]);
 
-    return Object.fromEntries(_connectionOptions);
+    // The address comes from the data source's own fields, never from these options.
+    return withoutAddressOptions(Object.fromEntries(_connectionOptions));
   }
 
   async run(

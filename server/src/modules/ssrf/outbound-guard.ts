@@ -1,6 +1,8 @@
 import { AsyncLocalStorage } from 'async_hooks';
 import * as dns from 'dns';
+import * as http from 'http';
 import * as net from 'net';
+import { runInThisContext } from 'vm';
 import { connectionBlockReason } from '@helpers/ssrf-protection.helper';
 import { isUncheckedDatabaseSource, OutboundSource } from './outbound-hosts';
 
@@ -14,7 +16,9 @@ import { isUncheckedDatabaseSource, OutboundSource } from './outbound-hosts';
  *    no mark and are not touched.
  *
  * The address checked is the one the socket connects to, after DNS, so the option a plugin keeps its host in does
- * not matter. A driver with native code opens its connections outside Node and is not seen here: the host check in
+ * not matter. A connection is checked when it opens, not each time it is used, so plugin code also gets connection
+ * pools of its own (`poolKey`): it can never be handed an idle connection that the server, or a plugin with other
+ * rights, opened. A driver with native code opens its connections outside Node and is not seen here: the host check in
  * `outbound-hosts.ts` covers it.
  */
 
@@ -56,6 +60,46 @@ function usesServerAwsRole(source: OutboundSource, options: Record<string, unkno
 }
 
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
+
+// Calls with the same key are checked by the same rules, so they may share idle connections.
+const poolKey = (call: PluginCall) => `plugin:${call.pluginId || call.kind}${call.awsCredentials ? ':role' : ''}`;
+
+type Dispatcher = { dispatch(options: unknown, handler: unknown): boolean };
+const FETCH_DISPATCHER = Symbol.for('undici.globalDispatcher.1');
+
+/**
+ * Gives plugin code its own pools in `fetch`. Node keeps the dispatcher that `fetch` uses on a global key; this puts
+ * one in its place that sends a plugin call to a dispatcher kept for its pool key, and everything else to the
+ * original. A client library that bundles its own undici reads the same key, so it is covered too.
+ */
+function separateFetchPools(): void {
+  // Node keeps the key on the global object of its own realm. That is `globalThis` here, except under a test
+  // runner, which gives each spec file a global object of its own.
+  const fetchGlobals = runInThisContext('globalThis') as { [FETCH_DISPATCHER]?: Dispatcher };
+  // Node sets the dispatcher on the first fetch call. This call opens no connection.
+  if (!fetchGlobals[FETCH_DISPATCHER]) void fetch('data:,').catch(() => undefined);
+  const serverDispatcher = fetchGlobals[FETCH_DISPATCHER];
+  if (!serverDispatcher) return;
+
+  const PluginDispatcher = serverDispatcher.constructor as new () => Dispatcher;
+  const pluginDispatchers = new Map<string, Dispatcher>();
+  const dispatcherFor = (call: PluginCall | undefined): Dispatcher => {
+    if (!call) return serverDispatcher;
+    const key = poolKey(call);
+    if (!pluginDispatchers.has(key)) pluginDispatchers.set(key, new PluginDispatcher());
+    return pluginDispatchers.get(key);
+  };
+
+  fetchGlobals[FETCH_DISPATCHER] = new Proxy(serverDispatcher, {
+    get(target, property) {
+      if (property === 'dispatch') {
+        return (options: unknown, handler: unknown) => dispatcherFor(pluginCall.getStore()).dispatch(options, handler);
+      }
+      const value = Reflect.get(target, property, target);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+}
 
 /** Wraps a plugin so that every connection its methods open is checked. */
 export function guardPlugin<T extends object>(service: T, source: OutboundSource): T {
@@ -179,6 +223,15 @@ export function installOutboundGuard(): void {
     if (!call) return connect.apply(this, args);
     return connect.apply(this, checkedConnectArgs(call, args));
   } as typeof net.Socket.prototype.connect;
+
+  // http and https agents pool idle sockets by this name. https builds its name from this one.
+  const getName = http.Agent.prototype.getName;
+  http.Agent.prototype.getName = function (this: http.Agent, ...args: Parameters<typeof getName>) {
+    const name = getName.apply(this, args);
+    const call = pluginCall.getStore();
+    return call ? `${name}:${poolKey(call)}` : name;
+  };
+  separateFetchPools();
 
   const listen = net.Server.prototype.listen;
   net.Server.prototype.listen = function (this: net.Server, ...args: unknown[]) {

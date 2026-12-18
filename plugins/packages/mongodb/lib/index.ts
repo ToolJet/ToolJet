@@ -1,4 +1,10 @@
-import { QueryResult, QueryService, QueryError, ConnectionTestResult } from '@tooljet-plugins/common';
+import {
+  QueryResult,
+  QueryService,
+  QueryError,
+  ConnectionTestResult,
+  withoutAddressOptions,
+} from '@tooljet-plugins/common';
 const { MongoClient } = require('mongodb');
 const JSON5 = require('json5');
 import { EJSON } from 'bson';
@@ -405,7 +411,8 @@ export default class MongodbService implements QueryService {
     Object.keys(connectionOptions).forEach((key) =>
       connectionOptions[key] === '' ? delete connectionOptions[key] : {}
     );
-    return connectionOptions;
+    // The address and the driver come from the data source's own fields, never from these options.
+    return withoutAddressOptions(connectionOptions);
   }
 
   async getConnection(sourceOptions: SourceOptions): Promise<any> {
