@@ -1,4 +1,4 @@
-import React, { forwardRef, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { forwardRef, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import cx from 'classnames';
 import { AlertTriangle, ArrowRight, Copy, Lock, Trash } from 'lucide-react';
 import { isLinkedAppValid } from '@/AppBuilder/_stores/utils';
@@ -164,6 +164,17 @@ export const AddEditPagePopup = forwardRef(
       linkedAppsMap
     );
     const isInvalid = type === 'app' && !isLinkValid;
+    // The closed "Select app" control truncates long names; its tooltip (same ToolTip as the left rail) shows
+    // the full name, and only while the name is actually cut off and the menu is closed.
+    const appSelectRef = useRef(null);
+    const [isAppNameCutOff, setIsAppNameCutOff] = useState(false);
+    const [isAppMenuOpen, setIsAppMenuOpen] = useState(false);
+    const selectedAppLabel = appOptions.find((opt) => opt.value === page?.targetCorelationId)?.label ?? '';
+    const measureAppName = useCallback(() => {
+      const el = appSelectRef.current?.querySelector('[class*="singleValue"]');
+      setIsAppNameCutOff(!!el && el.scrollWidth > el.clientWidth);
+    }, []);
+    useLayoutEffect(measureAppName, [measureAppName, selectedAppLabel, type]);
     const isTargetMissing =
       page?.targetCorelationId && !appOptions.some((opt) => opt.value === page?.targetCorelationId);
 
@@ -578,36 +589,47 @@ export const AddEditPagePopup = forwardRef(
           )}
           {type === 'app' && (
             <div className="pb-2">
-              <div className="col d-flex justify-content-between align-items-center">
+              <div className="col position-relative d-flex justify-content-between align-items-center">
                 <label className="form-label">Select app</label>
-                <Select
-                  options={appOptions}
-                  search={true}
-                  value={
-                    isTargetMissing
-                      ? { label: 'Undefined app', value: page?.targetCorelationId }
-                      : page?.targetCorelationId
-                  }
-                  onChange={(value) => {
-                    const selected = appOptions.find((opt) => opt.value === value);
-                    updatePageTargetApp(
-                      page?.id,
-                      value,
-                      selected?.slug ?? null,
-                      selected?.currentVersionId ?? null,
-                      moduleId
-                    );
-                  }}
-                  isLoading={appOptionsLoading}
-                  placeholder={'Select...'}
-                  useMenuPortal={false}
-                  width={'168px'}
-                  borderRadius="6px"
-                  styles={{
-                    border: `1px solid ${isInvalid ? 'var(--border-danger-strong)' : 'var(--border-default)'} !important`,
-                  }}
-                  className={`app-select ${darkMode ? 'select-search-dark' : 'select-search'}`}
-                />
+                <LicenseTooltip
+                  message={selectedAppLabel}
+                  placement="top"
+                  maxWidth="240px"
+                  tooltipClassName={isAppNameCutOff && !isAppMenuOpen ? 'tw-break-all' : '!tw-hidden'}
+                >
+                  <div ref={appSelectRef} onMouseEnter={measureAppName}>
+                    <Select
+                      onMenuOpen={() => setIsAppMenuOpen(true)}
+                      onMenuClose={() => setIsAppMenuOpen(false)}
+                      options={appOptions}
+                      search={true}
+                      value={
+                        isTargetMissing
+                          ? { label: 'Undefined app', value: page?.targetCorelationId }
+                          : page?.targetCorelationId
+                      }
+                      onChange={(value) => {
+                        const selected = appOptions.find((opt) => opt.value === value);
+                        updatePageTargetApp(
+                          page?.id,
+                          value,
+                          selected?.slug ?? null,
+                          selected?.currentVersionId ?? null,
+                          moduleId
+                        );
+                      }}
+                      isLoading={appOptionsLoading}
+                      placeholder={'Select...'}
+                      useMenuPortal={false}
+                      width={'168px'}
+                      borderRadius="6px"
+                      styles={{
+                        border: `1px solid ${isInvalid ? 'var(--border-danger-strong)' : 'var(--border-default)'} !important`,
+                      }}
+                      className={`app-select ${darkMode ? 'select-search-dark' : 'select-search'}`}
+                    />
+                  </div>
+                </LicenseTooltip>
               </div>
               {isInvalid && (
                 <div className="tw-mt-1 tw-flex tw-items-center tw-gap-1">
