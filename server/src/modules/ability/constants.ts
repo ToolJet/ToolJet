@@ -21,6 +21,8 @@ export const DEFAULT_USER_PERMISSIONS: UserPermissions = {
   moduleDelete: false,
   appPromote: false,
   appRelease: false,
+  modulePromote: false,
+  moduleRelease: false,
   patCreate: false,
   patRevoke: false,
   dataSourceCreate: false,

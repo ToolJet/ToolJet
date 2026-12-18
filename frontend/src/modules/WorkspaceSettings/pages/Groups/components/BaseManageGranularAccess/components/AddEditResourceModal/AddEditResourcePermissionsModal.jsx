@@ -210,6 +210,13 @@ function AddEditResourcePermissionsModal({
             }}
             disableBuilderLevelUpdate={disableBuilderLevelUpdate}
             initialPermissionState={initialPermissionState}
+            selectedEnvironments={selectedEnvironments}
+            setSelectedEnvironments={setSelectedEnvironments}
+            environmentOptions={getEnvironmentOptions(currentState?.environments)}
+            groupName={groupName}
+            isBuilderLevel={isBuilderLevel}
+            hasEndUsers={hasEndUsers}
+            isBasicPlan={isBasicPlan}
           />
         );
 

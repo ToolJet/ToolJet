@@ -38,3 +38,12 @@ describe('dataqueryService.run — cache refresh', () => {
     expect(sentBody().cacheControl).toBe('refresh');
   });
 });
+
+describe('dataqueryService.run — module inside an app', () => {
+  test('names the parent app so the server checks the app environment access', async () => {
+    await dataqueryService.run('q1', {}, {}, 'v1', 'env1', 'edit', undefined, false, 'app-1');
+    expect(fetch.mock.calls[0][0]).toBe(
+      'http://localhost:3000/data-queries/q1/versions/v1/run/env1?mode=edit&parentAppId=app-1'
+    );
+  });
+});

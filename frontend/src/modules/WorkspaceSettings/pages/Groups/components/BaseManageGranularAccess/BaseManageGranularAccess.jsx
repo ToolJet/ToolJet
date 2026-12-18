@@ -699,6 +699,7 @@ class BaseManageGranularAccess extends React.Component {
             openEditPermissionModal={this.openEditPermissionModal}
             isEditable={isEditable}
             hideUnavailableEnvironments={!isMultiEnvLicensed(this.props.featureAccess)}
+            environmentOptions={this.getEnvironmentOptions()}
             key={permissions.id}
           />
         );

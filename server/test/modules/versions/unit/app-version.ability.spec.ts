@@ -26,6 +26,7 @@ const buildPermissions = (
     viewableAppsId?: string[];
     resourceType?: MODULES;
     appPromote?: boolean;
+    modulePromote?: boolean;
   } = {}
 ): UserAllPermissions => {
   const {
@@ -39,6 +40,7 @@ const buildPermissions = (
     viewableAppsId = [],
     resourceType = MODULES.APP,
     appPromote = false,
+    modulePromote = false,
   } = overrides;
 
   return {
@@ -51,6 +53,7 @@ const buildPermissions = (
     userPermission: {
       ...DEFAULT_USER_PERMISSIONS,
       appPromote,
+      modulePromote,
       [resourceType]: {
         ...DEFAULT_USER_APPS_PERMISSIONS,
         isAllEditable,
@@ -94,8 +97,13 @@ describe('defineAppVersionAbility', () => {
   const VIEW_ACTIONS = [FEATURE_KEY.GET, FEATURE_KEY.GET_ONE, FEATURE_KEY.GET_EVENTS];
 
   describe('MODULES resource type', () => {
-    it('grants all edit actions + PROMOTE when isAllEditable is true (module editor, Builder role)', () => {
-      const perms = buildPermissions({ isBuilder: true, isAllEditable: true, resourceType: MODULES.MODULES });
+    it('grants all edit actions + PROMOTE when isAllEditable is true (module editor with modulePromote)', () => {
+      const perms = buildPermissions({
+        isBuilder: true,
+        isAllEditable: true,
+        modulePromote: true,
+        resourceType: MODULES.MODULES,
+      });
       const { can, build } = makeBuilder();
       defineAppVersionAbility(can, perms);
       const ability = build();
@@ -105,9 +113,14 @@ describe('defineAppVersionAbility', () => {
       });
     });
 
-    it('grants all edit actions + PROMOTE when resourceId is in editableAppsId (module editor, Builder role)', () => {
+    it('grants all edit actions + PROMOTE when resourceId is in editableAppsId (module editor with modulePromote)', () => {
       const resourceId = 'module-uuid-1';
-      const perms = buildPermissions({ isBuilder: true, editableAppsId: [resourceId], resourceType: MODULES.MODULES });
+      const perms = buildPermissions({
+        isBuilder: true,
+        editableAppsId: [resourceId],
+        modulePromote: true,
+        resourceType: MODULES.MODULES,
+      });
       const { can, build } = makeBuilder();
       defineAppVersionAbility(can, perms, resourceId);
       const ability = build();
@@ -174,7 +187,7 @@ describe('defineAppVersionAbility', () => {
       });
     });
 
-    it('grants edit actions + PROMOTE to isBuilder role when also per-module editable', () => {
+    it('grants edit actions to isBuilder role when also per-module editable', () => {
       const resourceId = 'module-uuid-builder-editor';
       const perms = buildPermissions({
         isBuilder: true,
@@ -185,7 +198,7 @@ describe('defineAppVersionAbility', () => {
       defineAppVersionAbility(can, perms, resourceId);
       const ability = build();
 
-      [...ALL_ACTIONS, FEATURE_KEY.PROMOTE].forEach((action) => {
+      ALL_ACTIONS.forEach((action) => {
         expect(ability.can(action, App)).toBe(true);
       });
     });
@@ -200,6 +213,40 @@ describe('defineAppVersionAbility', () => {
       editOnlyActions.forEach((action) => {
         expect(ability.can(action, App)).toBe(false);
       });
+    });
+
+    it('should deny PROMOTE to a module editor without modulePromote', () => {
+      const perms = buildPermissions({ isBuilder: true, isAllEditable: true, resourceType: MODULES.MODULES });
+      const { can, build } = makeBuilder();
+      defineAppVersionAbility(can, perms);
+
+      expect(build().can(FEATURE_KEY.PROMOTE, App)).toBe(false);
+    });
+
+    it('should allow PROMOTE to a module editor with modulePromote', () => {
+      const perms = buildPermissions({
+        isBuilder: true,
+        isAllEditable: true,
+        modulePromote: true,
+        resourceType: MODULES.MODULES,
+      });
+      const { can, build } = makeBuilder();
+      defineAppVersionAbility(can, perms);
+
+      expect(build().can(FEATURE_KEY.PROMOTE, App)).toBe(true);
+    });
+
+    it('should deny PROMOTE with modulePromote but Build-with only', () => {
+      const perms = buildPermissions({
+        isBuilder: true,
+        isAllViewable: true,
+        modulePromote: true,
+        resourceType: MODULES.MODULES,
+      });
+      const { can, build } = makeBuilder();
+      defineAppVersionAbility(can, perms);
+
+      expect(build().can(FEATURE_KEY.PROMOTE, App)).toBe(false);
     });
 
     it('ignores generic appPromote flag for modules — per-module edit access is the only gate', () => {
@@ -256,7 +303,12 @@ describe('defineAppVersionAbility', () => {
 
     it('direct editableAppsId grant still wins full edit access even when isEmbeddedInEditableParentApp is also true', () => {
       const resourceId = 'module-uuid-both';
-      const perms = buildPermissions({ isBuilder: true, editableAppsId: [resourceId], resourceType: MODULES.MODULES });
+      const perms = buildPermissions({
+        isBuilder: true,
+        editableAppsId: [resourceId],
+        modulePromote: true,
+        resourceType: MODULES.MODULES,
+      });
       const { can, build } = makeBuilder();
       defineAppVersionAbility(can, perms, resourceId, true);
       const ability = build();

@@ -76,10 +76,6 @@ describe('defineAppAbility — MODULES.MODULES resource', () => {
     it('can(VALIDATE_PRIVATE_APP_ACCESS, App, appId) = true', () => {
       expect(ability.can(FEATURE_KEY.VALIDATE_PRIVATE_APP_ACCESS, App, MODULE_APP_ID)).toBe(true);
     });
-
-    it('can(RELEASE, App, appId) = true — module editor can release', () => {
-      expect(ability.can(FEATURE_KEY.RELEASE, App, MODULE_APP_ID)).toBe(true);
-    });
   });
 
   describe('Case 2: viewable-only (viewableAppsId includes appId, not in editable)', () => {
@@ -302,6 +298,39 @@ describe('defineAppAbility — MODULES.MODULES resource', () => {
     it('can(VALIDATE_PRIVATE_APP_ACCESS, App, appId) = false — no env access, old behavior', () => {
       expect(ability.can(FEATURE_KEY.VALIDATE_PRIVATE_APP_ACCESS, App, MODULE_APP_ID)).toBe(false);
     });
+  });
+});
+
+describe('defineAppAbility — PUT /apps/:id/release | RELEASE on a module', () => {
+  const canRelease = ({ moduleRelease = false, editable = false }: { moduleRelease?: boolean; editable?: boolean }) =>
+    buildAbility(
+      makeModulePermissions({
+        userPermission: {
+          ...makeModulePermissions().userPermission,
+          moduleRelease,
+          [MODULES.MODULES]: {
+            editableAppsId: editable ? [MODULE_APP_ID] : [],
+            isAllEditable: false,
+            viewableAppsId: editable ? [] : [MODULE_APP_ID],
+            isAllViewable: false,
+            hiddenAppsId: [],
+            hideAll: false,
+          },
+        } as any,
+      }),
+      MODULE_APP_ID
+    ).can(FEATURE_KEY.RELEASE, App);
+
+  it('should deny RELEASE to a module editor without moduleRelease', () => {
+    expect(canRelease({ editable: true })).toBe(false);
+  });
+
+  it('should allow RELEASE to a module editor with moduleRelease', () => {
+    expect(canRelease({ editable: true, moduleRelease: true })).toBe(true);
+  });
+
+  it('should deny RELEASE with moduleRelease but Build-with only', () => {
+    expect(canRelease({ moduleRelease: true })).toBe(false);
   });
 });
 
