@@ -19,7 +19,13 @@ import {
   IsObject,
   IsIn,
 } from 'class-validator';
-import { sanitizeInput, formatTimestamp, validateDefaultValue, formatJSONB } from 'src/helpers/utils.helper';
+import {
+  sanitizeInput,
+  formatTimestamp,
+  validateDefaultValue,
+  formatJSONB,
+  stringifyBoolean,
+} from 'src/helpers/utils.helper';
 import { TooljetDatabaseDataTypes, TJDB } from '../types';
 
 export function Match(property: string, validationOptions?: ValidationOptions) {
@@ -206,7 +212,7 @@ export class PostgrestTableColumnDto {
   @IsOptional()
   @Transform(({ value, obj }) => {
     const transformedJsonbData = formatJSONB(value, obj);
-    const sanitizedValue = sanitizeInput(transformedJsonbData);
+    const sanitizedValue = sanitizeInput(stringifyBoolean(transformedJsonbData));
     const transformedData = formatTimestamp(sanitizedValue, obj);
 
     return validateDefaultValue(transformedData, obj);
@@ -350,7 +356,7 @@ export class EditColumnTableDto {
   @IsOptional()
   @Transform(({ value, obj }) => {
     const transformedJsonbData = formatJSONB(value, obj);
-    const sanitizedValue = sanitizeInput(transformedJsonbData);
+    const sanitizedValue = sanitizeInput(stringifyBoolean(transformedJsonbData));
     const transformedData = formatTimestamp(sanitizedValue, obj);
     return validateDefaultValue(transformedData, obj);
   })
