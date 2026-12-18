@@ -335,6 +335,14 @@ Good to know:
 - Below the Pro plan, nothing waits for a review.
 - A review needs exactly one approval.
 
+#### Usage Analytics
+
+Turn off [Usage Analytics](../../security/analytics.md) for the instance. When it's turned off, no app opens are recorded.
+
+| **Variable** | **Description** | **Default** |
+|:--- |:--- |:--- |
+| `ANALYTICS_ENABLED` | Set to `false` to stop recording app opens. | `true` |
+
 ### React Builder
 
 These variables configure apps built in [React Builder](../../app-builder/react-builder/overview.md).

@@ -1570,6 +1570,7 @@
             "security/audit-logs/setup-rsyslog"
           ]
         },
+        "security/analytics",
         {
           "type": "category",
           "label": "Compliance",
