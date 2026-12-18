@@ -9,7 +9,8 @@ import { InitFeature } from '@modules/app/decorators/init-feature.decorator';
 import { FEATURE_KEY } from '@modules/modules/constants';
 import { AppDecorator as App } from '@modules/app/decorators/app.decorator';
 import { App as AppEntity } from '@entities/app.entity';
-import { ListModuleDependentsQueryDto } from './dto/dependents.dto';
+import { User as UserEntity } from '@entities/user.entity';
+import { ListModuleDependentsQueryDto, ListModuleDependentsResponseDto } from './dto/dependents.dto';
 
 @InitModule(MODULES.MODULES)
 @Controller('modules')
@@ -24,7 +25,11 @@ export class ModulesController implements IModulesController {
   @InitFeature(FEATURE_KEY.LIST_MODULE_DEPENDENTS)
   @UseGuards(JwtAuthGuard)
   @Get(':id/dependents')
-  async dependents(@User() user, @App() app: AppEntity, @Query() query: ListModuleDependentsQueryDto): Promise<any> {
+  async dependents(
+    @User() user: UserEntity,
+    @App() app: AppEntity,
+    @Query() query: ListModuleDependentsQueryDto
+  ): Promise<ListModuleDependentsResponseDto> {
     throw new NotImplementedException('Not available in the community edition');
   }
 }

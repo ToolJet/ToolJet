@@ -92,7 +92,7 @@ describe('DataSourcesDashboardController | used in', () => {
 
       expect(res.statusCode).toBe(200);
       const counts = Object.fromEntries(
-        res.body.items.map((i: { name: string }) => [i.name, (i as any).used_in_count])
+        res.body.items.map((i: { name: string; used_in_count: number }) => [i.name, i.used_in_count])
       );
       expect(counts).toEqual({ Heavy: 3, Light: 1, Idle: 0 });
     });
@@ -119,7 +119,9 @@ describe('DataSourcesDashboardController | used in', () => {
       await seedUse(featureOnly, admin.user, { name: 'Feature app', branchId: feature.id });
       await seedUse(defaultOnly, admin.user, { name: 'Default app' });
       const countsOf = (res: request.Response) =>
-        Object.fromEntries(res.body.items.map((i: any) => [i.name, i.used_in_count]));
+        Object.fromEntries(
+          res.body.items.map((i: { name: string; used_in_count: number }) => [i.name, i.used_in_count])
+        );
 
       const onDefault = await list(admin);
       const onFeature = await list(admin, { branch_id: feature.id });
@@ -180,7 +182,7 @@ describe('DataSourcesDashboardController | used in', () => {
       const root = await list(admin, { sort: 'used_in_desc' });
       const inFolder = await list(admin, { folder_id: folder.id });
 
-      const byName = Object.fromEntries(root.body.items.map((i: any) => [i.name, i]));
+      const byName = Object.fromEntries(root.body.items.map((i: { name: string }) => [i.name, i]));
       expect(byName['A folder'].kind).toBe('folder');
       expect(byName['A folder']).not.toHaveProperty('used_in_count');
       expect(byName['Sample DB']).toBeDefined();
@@ -227,7 +229,7 @@ describe('DataSourcesDashboardController | used in', () => {
         try {
           const res = await list(admin, { page_size: 50 });
           expect(res.body.items).toHaveLength(size);
-          expect(res.body.items.every((i: any) => i.used_in_count === 1)).toBe(true);
+          expect(res.body.items.every((i: { used_in_count: number }) => i.used_in_count === 1)).toBe(true);
           return spy.mock.calls.length;
         } finally {
           spy.mockRestore();

@@ -1,4 +1,5 @@
 import { INestApplication } from '@nestjs/common';
+import { User } from '@entities/user.entity';
 import { v4 as uuidv4 } from 'uuid';
 import {
   initTestApp,
@@ -36,7 +37,7 @@ describe('Module delete-in-use guard — branch scoping and current name', () =>
   let nestApp: INestApplication;
   let service: AppsUtilService;
 
-  let owner: any;
+  let owner: User;
   let defaultBranchId: string; // "master"
   let featureBranchId: string; // "edge"
 
