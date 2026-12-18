@@ -48,11 +48,11 @@ function ListAndGridTabs({ appType }: { appType: TAppType }) {
     <Tabs value={selectedView} onValueChange={handleChangeView} className="tw-min-h-0 tw-flex-1 tw-gap-2.5">
       <div className="tw-mx-[4.375rem] tw-flex tw-items-center tw-justify-between tw-border-0 tw-border-b tw-border-solid tw-border-border-weak">
         {/* The row owns the full-width border; the active indicator overlaps it. */}
-        <TabsList aria-label="View" className="tw-border-b-0 tw-pl-0">
-          <TabsTrigger value="list" leadingVisual={<ListTodo />}>
+        <TabsList aria-label="View" data-cy="view-tabs" className="tw-border-b-0 tw-pl-0">
+          <TabsTrigger value="list" data-cy="view-tab-list" leadingVisual={<ListTodo />}>
             List view
           </TabsTrigger>
-          <TabsTrigger value="grid" leadingVisual={<Grid2x2 />}>
+          <TabsTrigger value="grid" data-cy="view-tab-grid" leadingVisual={<Grid2x2 />}>
             Grid view
           </TabsTrigger>
         </TabsList>

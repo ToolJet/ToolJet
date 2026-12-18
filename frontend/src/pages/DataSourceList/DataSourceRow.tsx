@@ -1,4 +1,5 @@
 import React from 'react';
+import { generateCypressDataCy } from '@/modules/common/helpers/cypressHelpers';
 import type { CSSProperties } from 'react';
 import type { DraggableAttributes, DraggableSyntheticListeners } from '@dnd-kit/core';
 import { flexRender, type Row } from '@tanstack/react-table';
@@ -63,6 +64,7 @@ export default function DataSourceRow({
     <div
       ref={rowRef}
       role="row"
+      data-cy={`${generateCypressDataCy(row.original.name)}-row`}
       aria-level={level}
       aria-expanded={row.getCanExpand() ? row.getIsExpanded() : undefined}
       aria-selected={isSelected}
@@ -102,6 +104,7 @@ export default function DataSourceRow({
             disabled={!row.getCanSelect()}
             onCheckedChange={(checked) => row.toggleSelected(checked === true)}
             aria-label={`Select ${row.original.name}`}
+            data-cy={`${generateCypressDataCy(row.original.name)}-select-checkbox`}
             className={cn(!hasSelection && 'tw-opacity-0 focus-visible:tw-opacity-100 group-hover:tw-opacity-100')}
           />
         </span>

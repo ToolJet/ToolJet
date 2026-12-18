@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { generateCypressDataCy } from '@/modules/common/helpers/cypressHelpers';
 import { toast } from 'react-hot-toast';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Folder, FolderInput, FolderOutput, X } from 'lucide-react';
@@ -139,16 +140,22 @@ export default function DataSourceBulkFolderActionDialog({
                 itemToStringLabel={(item: DataSourceFolderOption) => item.label}
                 onValueChange={setTargetFolder}
               >
-                <ComboboxInput placeholder="Select folder" />
+                <ComboboxInput placeholder="Select folder" data-cy="folder-picker-input" />
                 <ComboboxContent positionerClassName="!tw-z-[9999]">
                   <ComboboxList>
                     {(item: DataSourceFolderOption) => (
-                      <ComboboxItem key={item.value} value={item}>
+                      <ComboboxItem
+                        key={item.value}
+                        value={item}
+                        data-cy={`folder-option-${generateCypressDataCy(item.label)}`}
+                      >
                         {item.label}
                       </ComboboxItem>
                     )}
                   </ComboboxList>
-                  <ComboboxEmpty>{folders.length ? 'No folders found' : 'No folders yet'}</ComboboxEmpty>
+                  <ComboboxEmpty data-cy="folder-picker-empty">
+                    {folders.length ? 'No folders found' : 'No folders yet'}
+                  </ComboboxEmpty>
                 </ComboboxContent>
               </Combobox>
             </Field>

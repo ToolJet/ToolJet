@@ -1,4 +1,5 @@
 import React from 'react';
+import { generateCypressDataCy } from '@/modules/common/helpers/cypressHelpers';
 import { Pin } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
@@ -46,6 +47,7 @@ export default function PinUnpinButton({
           className
         )}
         aria-label={`${pinned ? 'Unpin' : 'Pin'} ${itemDetails.name} ${itemNoun}`}
+        data-cy={`${generateCypressDataCy(itemDetails.name)}-pin-button`}
         disabled={!itemDetails.actions?.pin || isPinning}
         onClick={handleClick}
       >

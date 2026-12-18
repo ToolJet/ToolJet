@@ -19,6 +19,7 @@ const getFolderMenuItems = ({ onSelect, disabled }) => [
   {
     id: 'move',
     label: 'Move to folder',
+    'data-cy': 'selection-bar-folder-move',
     icon: <FolderInput size={MENU_ICON_SIZE} />,
     disabled,
     onSelect: () => onSelect('move'),
@@ -26,6 +27,7 @@ const getFolderMenuItems = ({ onSelect, disabled }) => [
   {
     id: 'remove',
     label: 'Remove from folder',
+    'data-cy': 'selection-bar-folder-remove',
     icon: <FolderOutput size={MENU_ICON_SIZE} />,
     disabled,
     onSelect: () => onSelect('remove'),
@@ -73,7 +75,7 @@ export default function SelectionBar({ kind, selectedRowIds, pageState, onClear,
   };
 
   const folderTrigger = (
-    <Button variant="outline" size="small" disabled={isBulkActionLocked}>
+    <Button variant="outline" size="small" disabled={isBulkActionLocked} data-cy="selection-bar-folder-button">
       <FolderInput size={12} className={cn('tw-text-icon-strong', { 'tw-text-icon-disabled': isBulkActionLocked })} />
       Folder
     </Button>
@@ -83,6 +85,7 @@ export default function SelectionBar({ kind, selectedRowIds, pageState, onClear,
     <div
       role="toolbar"
       aria-label="Selection actions"
+      data-cy="selection-bar"
       className={cn(
         'tw-flex tw-items-center tw-gap-2.5 tw-rounded-lg tw-border tw-border-solid tw-border-border-weak tw-bg-background-surface-layer-02 tw-px-3 tw-py-1.5 tw-h-10 tw-shadow-[shadow:var(--elevation-300-box-shadow)]',
         className
@@ -90,13 +93,25 @@ export default function SelectionBar({ kind, selectedRowIds, pageState, onClear,
     >
       <span className="tw-whitespace-nowrap tw-font-body-default tw-text-text-default">{label}</span>
 
-      <Button variant="ghostBrand" size="small" className="tw-underline tw-px-1" onClick={onClear}>
+      <Button
+        variant="ghostBrand"
+        size="small"
+        className="tw-underline tw-px-1"
+        onClick={onClear}
+        data-cy="selection-bar-clear-button"
+      >
         Clear
       </Button>
 
       <Separator decorative orientation="vertical" className="tw-h-5 tw-bg-border-default" />
       {selectedRowCount <= MAX_BULK_PIN_COUNT && (
-        <Button variant="outline" size="small" disabled={isPinning} onClick={handlePin}>
+        <Button
+          variant="outline"
+          size="small"
+          disabled={isPinning}
+          onClick={handlePin}
+          data-cy="selection-bar-pin-button"
+        >
           <Pin size={12} className="tw-text-icon-strong" />
           Pin
         </Button>
@@ -124,7 +139,13 @@ export default function SelectionBar({ kind, selectedRowIds, pageState, onClear,
         ))}
 
       {!isModulesLocked && (
-        <Button variant="dangerSecondary" size="small" disabled={isBulkActionLocked} onClick={handleOpenDeleteDialog}>
+        <Button
+          variant="dangerSecondary"
+          size="small"
+          disabled={isBulkActionLocked}
+          onClick={handleOpenDeleteDialog}
+          data-cy="selection-bar-delete-button"
+        >
           <Trash size={12} className={cn('tw-text-icon-danger', { 'tw-text-icon-disabled': isBulkActionLocked })} />
           Delete
         </Button>

@@ -15,7 +15,10 @@ export default function PageHeader({ title, description, actions, className }: P
   return (
     <header className={cn('tw-flex tw-items-center tw-justify-between tw-gap-4 tw-mx-[4.375rem]', className)}>
       <div className="tw-min-w-0">
-        <h1 className="tw-m-0 tw-truncate tw-font-inter tw-font-medium tw-text-[1.375rem] tw-leading-relaxed tw-tracking-[var(--letter-spacing-display-medium)] tw-text-text-medium">
+        <h1
+          data-cy="page-title"
+          className="tw-m-0 tw-truncate tw-font-inter tw-font-medium tw-text-[1.375rem] tw-leading-relaxed tw-tracking-[var(--letter-spacing-display-medium)] tw-text-text-medium"
+        >
           {title}
         </h1>
 

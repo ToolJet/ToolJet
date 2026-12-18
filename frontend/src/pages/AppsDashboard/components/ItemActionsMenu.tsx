@@ -1,4 +1,5 @@
 import React from 'react';
+import { generateCypressDataCy } from '@/modules/common/helpers/cypressHelpers';
 import {
   AppWindow,
   ChartColumn,
@@ -269,7 +270,9 @@ export default function ItemActionsMenu({ appType, itemKind, itemDetails }: Item
   };
 
   // `filter(Boolean)` doesn't narrow away `false`, so the guard does.
-  const items = MENU_ITEMS[itemKind].filter((item): item is Exclude<typeof item, false> => Boolean(item));
+  const items = MENU_ITEMS[itemKind]
+    .filter((item): item is Exclude<typeof item, false> => Boolean(item))
+    .map((item) => ({ ...item, 'data-cy': `${itemKind}-menu-${item.id}` }));
   // An app the user can't act on has nothing to open, so the trigger is dropped too.
   if (items.length === 0) return null;
 
@@ -279,6 +282,7 @@ export default function ItemActionsMenu({ appType, itemKind, itemDetails }: Item
       size="medium"
       variant="outline"
       aria-label={`More actions for ${itemDetails.name}`}
+      data-cy={`${generateCypressDataCy(itemDetails.name)}-row-menu-button`}
       disabled={isMenuLocked}
       className={`tw-hidden ${REVEAL_ON_ROW_HOVER_CLASS}`}
     >

@@ -1,4 +1,5 @@
 import React from 'react';
+import { generateCypressDataCy } from '@/modules/common/helpers/cypressHelpers';
 import urlJoin from 'url-join';
 import { isNil } from 'lodash';
 import { useTranslation } from 'react-i18next';
@@ -36,7 +37,15 @@ export default function LaunchButton({ appDetails, className }: LaunchButtonProp
 
   if (actions.launch.enabled) {
     return (
-      <Button isLucid variant="outline" size="medium" leadingIcon="play" className={className} onClick={handleLaunch}>
+      <Button
+        isLucid
+        variant="outline"
+        size="medium"
+        leadingIcon="play"
+        className={className}
+        onClick={handleLaunch}
+        data-cy={`${generateCypressDataCy(appDetails.name)}-launch-button`}
+      >
         Launch
       </Button>
     );
@@ -52,6 +61,7 @@ export default function LaunchButton({ appDetails, className }: LaunchButtonProp
         leadingIcon="play"
         className={className}
         disabled={!actions.launch.enabled}
+        data-cy={`${generateCypressDataCy(appDetails.name)}-launch-button`}
       >
         {actions.launch.reason === 'maintenance'
           ? t('homePage.appCard.maintenance', 'Maintenance')

@@ -71,7 +71,7 @@ export default function DataSourceSelectionBar({
     );
 
   const folderTrigger = (
-    <Button variant="outline" size="small" disabled={isBulkActionLocked}>
+    <Button variant="outline" size="small" disabled={isBulkActionLocked} data-cy="selection-bar-folder-button">
       <FolderInput size={12} className={cn('tw-text-icon-strong', { 'tw-text-icon-disabled': isBulkActionLocked })} />
       Folder
     </Button>
@@ -87,12 +87,14 @@ export default function DataSourceSelectionBar({
     {
       id: 'move',
       label: 'Move to folder',
+      'data-cy': 'selection-bar-folder-move',
       icon: <FolderInput size={MENU_ICON_SIZE} />,
       onSelect: () => !isBulkActionLocked && setFolderAction('move'),
     },
     {
       id: 'remove',
       label: 'Remove from folder',
+      'data-cy': 'selection-bar-folder-remove',
       icon: <FolderOutput size={MENU_ICON_SIZE} />,
       onSelect: () => !isBulkActionLocked && setFolderAction('remove'),
     },
@@ -102,6 +104,7 @@ export default function DataSourceSelectionBar({
     <div
       role="toolbar"
       aria-label="Selection actions"
+      data-cy="selection-bar"
       className={cn(
         'tw-flex tw-h-10 tw-items-center tw-gap-2.5 tw-rounded-lg tw-border tw-border-solid tw-border-border-weak tw-bg-background-surface-layer-02 tw-px-3 tw-py-1.5 tw-shadow-[shadow:var(--elevation-300-box-shadow)]',
         className
@@ -109,14 +112,26 @@ export default function DataSourceSelectionBar({
     >
       <span className="tw-whitespace-nowrap tw-font-body-default tw-text-text-default">{label}</span>
 
-      <Button variant="ghostBrand" size="small" className="tw-px-1 tw-underline" onClick={clearSelection}>
+      <Button
+        variant="ghostBrand"
+        size="small"
+        className="tw-px-1 tw-underline"
+        onClick={clearSelection}
+        data-cy="selection-bar-clear-button"
+      >
         Clear
       </Button>
 
       <Separator decorative orientation="vertical" className="tw-h-5 tw-bg-border-default" />
       {/* Hidden above the bulk pin limit. */}
       {selectedRowCount <= MAX_BULK_PIN_COUNT && (
-        <Button variant="outline" size="small" disabled={isPinning} onClick={handlePin}>
+        <Button
+          variant="outline"
+          size="small"
+          disabled={isPinning}
+          onClick={handlePin}
+          data-cy="selection-bar-pin-button"
+        >
           <Pin size={12} className="tw-text-icon-strong" />
           Pin
         </Button>
@@ -138,7 +153,13 @@ export default function DataSourceSelectionBar({
         ))}
 
       {canBulkDelete && (
-        <Button variant="dangerSecondary" size="small" disabled={isBulkActionLocked} onClick={handleOpenDeleteDialog}>
+        <Button
+          variant="dangerSecondary"
+          size="small"
+          disabled={isBulkActionLocked}
+          onClick={handleOpenDeleteDialog}
+          data-cy="selection-bar-delete-button"
+        >
           <Trash size={12} className={cn('tw-text-icon-danger', { 'tw-text-icon-disabled': isBulkActionLocked })} />
           Delete
         </Button>

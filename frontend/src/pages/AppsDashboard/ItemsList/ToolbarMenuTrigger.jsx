@@ -1,4 +1,5 @@
 import React, { forwardRef } from 'react';
+import { generateCypressDataCy } from '@/modules/common/helpers/cypressHelpers';
 
 import { Button } from '@/components/ui/Button/Button';
 
@@ -11,6 +12,7 @@ const ToolbarMenuTrigger = forwardRef(function ToolbarMenuTrigger({ icon: Icon, 
       size="medium"
       iconOnly
       aria-label={label}
+      data-cy={`${generateCypressDataCy(label)}-menu-button`}
       className="data-[state=open]:tw-bg-button-outline-pressed"
       {...props}
     >

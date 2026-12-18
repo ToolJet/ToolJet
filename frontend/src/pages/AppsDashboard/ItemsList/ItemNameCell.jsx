@@ -1,4 +1,5 @@
 import React from 'react';
+import { generateCypressDataCy } from '@/modules/common/helpers/cypressHelpers';
 import { ChevronDown, ChevronRight, Folder, FolderOpen } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
@@ -33,6 +34,7 @@ export default function ItemNameCell({ row, depth, appType }) {
             type="button"
             aria-expanded={isExpanded}
             aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${item.name}`}
+            data-cy={`${generateCypressDataCy(item.name)}-expand-toggle`}
             onClick={row.getToggleExpandedHandler()}
             className={cn(
               ICON_SLOT_CLASS,
