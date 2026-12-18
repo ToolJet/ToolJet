@@ -11,6 +11,11 @@ export class BackfillModulePromoteReleaseForModuleEditors1797514771000 implement
       JOIN apps_group_permissions agp ON agp.granular_permission_id = gp.id
       WHERE gp.type = 'module' AND agp.can_edit = true
       UNION
+      SELECT gp.group_id
+      FROM granular_permissions gp
+      JOIN folders_group_permissions fgp ON fgp.granular_permission_id = gp.id
+      WHERE gp.type = 'module_folder' AND (fgp.can_edit_apps = true OR fgp.can_edit_folder = true)
+      UNION
       SELECT id FROM permission_groups WHERE name = 'admin' AND type = 'default'
     `;
     const [{ total }] = await queryRunner.query(
