@@ -14,7 +14,7 @@ RUN service postgresql start && \
     psql -c "create role tooljet with login superuser password 'postgres';"
 USER root
 
-RUN apt update && apt -y install redis
+RUN redis-server --version
 
 # Create appuser home & ensure permission for supervisord and services
 RUN mkdir -p /var/log/supervisor /var/run/postgresql /var/lib/postgresql /var/lib/redis && \
