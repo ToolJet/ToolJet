@@ -27,3 +27,11 @@ To open the Properties Panel, click on the **[component handle](/docs/app-builde
 
 </div>
 
+
+### Bindings in component fields
+
+Use `{{ }}` bindings to read app values in properties and styles. Start an empty binding to browse namespaces such as `components` and `queries`. As you type, the suggestion list shows matching names and their current values or item counts. Select a row with a chevron to browse its keys.
+
+After you focus a field, CodeHinter underlines certain errors in red and warnings in amber. Warnings can point out unknown component keys and action arguments with the wrong type. The warning menu lets you ignore a warning across this app. In the Runtime Drawer's **Debugger**, use **Reset** to restore the current app's ignored warnings, or use **Binding warnings** to toggle all warnings in this browser. Errors stay visible. Hover over the underline to see the message. When there is one close match, **Change to …** replaces just the flagged name. Use Undo to restore the previous value.
+
+The preview appears beside a focused binding and hides while the suggestion list is open. It shows the resolved value or the top error. **What the app said** reveals the original evaluation error when one is available. Hover over a reference to inspect that part of the path. **Open in Inspector** opens the matching value in the Runtime Drawer.

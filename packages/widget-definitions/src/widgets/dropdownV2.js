@@ -374,7 +374,7 @@ export const dropdownV2Config = {
     {
       handle: 'selectOption',
       displayName: 'Select option',
-      params: [{ handle: 'select', displayName: 'Select' }],
+      params: [{ handle: 'select', argName: 'value', displayName: 'Select' }],
     },
     {
       handle: 'setVisibility',
