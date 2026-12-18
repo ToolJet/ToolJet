@@ -90,8 +90,8 @@ function refsCte(p: SqlParams, s: TableUsageScope, only?: { id: string; tableNam
     SELECT av.app_id, COALESCE(av.branch_id, ${def}) AS branch_id, (av.id = ca.current_version_id) AS is_released,
            r.table_id, r.may_use
     FROM data_queries dq
-    JOIN data_sources dsrc ON dsrc.id = dq.data_source_id AND dsrc.kind = 'tooljetdb'
-      AND (dsrc.organization_id = ${org} OR dsrc.organization_id IS NULL)
+    JOIN data_sources data_source ON data_source.id = dq.data_source_id AND data_source.kind = 'tooljetdb'
+      AND (data_source.organization_id = ${org} OR data_source.organization_id IS NULL)
     JOIN app_versions av ON av.id = dq.app_version_id
     JOIN apps ca ON ca.id = av.app_id
     CROSS JOIN LATERAL (SELECT ${readableJson('dq.options', 'jsonb')} AS o) j

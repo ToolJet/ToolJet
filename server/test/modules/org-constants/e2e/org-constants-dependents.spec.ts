@@ -294,7 +294,7 @@ describe('OrgConstantsDependentsController', () => {
 
   describe('GET /api/v2/organization-constants/:id/dependents | Data sources and environments', () => {
     it('should list a data source with only the environment whose option references the constant', async () => {
-      const { admin, organizationId, envId, constant } = await setup('cdep-ds-env');
+      const { admin, organizationId, envId, constant } = await setup('cdep-data-source-env');
       const id = await constant('API_HOST');
       await seedDataSource(organizationId, admin.user.id, 'Orders DB', [
         { environmentId: envId('development'), text: 'localhost' },
@@ -321,7 +321,7 @@ describe('OrgConstantsDependentsController', () => {
     });
 
     it('should list every environment of a data source that references the constant in several', async () => {
-      const { admin, organizationId, envId, constant } = await setup('cdep-ds-envs');
+      const { admin, organizationId, envId, constant } = await setup('cdep-data-source-envs');
       const id = await constant('API_HOST');
       await seedDataSource(organizationId, admin.user.id, 'Orders DB', [
         { environmentId: envId('production'), text: '{{constants.API_HOST}}' },
@@ -335,8 +335,8 @@ describe('OrgConstantsDependentsController', () => {
     });
 
     it('should not list an environment of another workspace that an option row points at', async () => {
-      const { admin, organizationId, envId, constant } = await setup('cdep-ds-foreign-env');
-      const other = await createAdmin(nestApp, uniqueEmail('cdep-ds-foreign-env-other'));
+      const { admin, organizationId, envId, constant } = await setup('cdep-data-source-foreign-env');
+      const other = await createAdmin(nestApp, uniqueEmail('cdep-data-source-foreign-env-other'));
       const foreignEnvironments = await ensureAppEnvironments(nestApp, other.workspace.id);
       const foreignProduction = foreignEnvironments.find((e) => e.name === 'production').id;
       const id = await constant('API_HOST');
@@ -352,7 +352,7 @@ describe('OrgConstantsDependentsController', () => {
     });
 
     it('should read a reference kept beside an encrypted option', async () => {
-      const { admin, organizationId, envId, constant } = await setup('cdep-ds-encrypted');
+      const { admin, organizationId, envId, constant } = await setup('cdep-data-source-encrypted');
       const id = await constant('DB_PASSWORD', 'Secret');
       const { dataSource } = await seedDashboardDataSource(nestApp, {
         organizationId,
@@ -614,7 +614,7 @@ describe('OrgConstantsDependentsController', () => {
     });
 
     it('should set has_access for a data source from the data source edit ability', async () => {
-      const { admin, organizationId, envId, constant } = await setup('cdep-ds-access');
+      const { admin, organizationId, envId, constant } = await setup('cdep-data-source-access');
       const id = await constant('API_HOST');
       await seedDataSource(organizationId, admin.user.id, 'Orders DB', [
         { environmentId: envId('development'), text: '{{constants.API_HOST}}' },

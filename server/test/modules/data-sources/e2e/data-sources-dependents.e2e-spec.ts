@@ -90,7 +90,7 @@ describe('DataSourcesDashboardController', () => {
   /** A workspace member with only the data source delete permission, so every app grant is explicit. */
   async function restrictedMember(workspace: Organization) {
     const group = await createGroupPermission(nestApp, {
-      name: `ds-deleters-${randomUUID()}`,
+      name: `deleters-${randomUUID()}`,
       organizationId: workspace.id,
       dataSourceDelete: true,
     });

@@ -40,7 +40,7 @@ const bindBranch = (predicate: string, param: string, placeholder: string) =>
 /**
  * `eligible`: saved, hydrated versions of the workspace's apps, modules and workflows on the branch scope.
  * `app_refs`: the (version, prefix, name) of every constant reference in them (components, pages, event handlers,
- * data queries and the version's own settings and workflow definition). `ds_refs`: the same for global data
+ * data queries and the version's own settings and workflow definition). `data_source_refs`: the same for global data
  * source options, one row per branch version and environment. With `only`, both keep a single constant.
  * Reference matching is one regexp pass per text for its `{{ }}` blocks and one per block, so a list of every constant costs one scan, not one per row.
  */
@@ -105,12 +105,12 @@ function usageRefsCtes(p: SqlParams, s: UsageScope, only?: ConstantKey): string 
       CROSS JOIN ${refsIn('b.g[1]')}
       WHERE TRUE ${filter}
     ),
-    ds_refs AS (
+    data_source_refs AS (
       SELECT DISTINCT dsv.data_source_id, dsv.branch_id, o.environment_id, m.g[2] AS prefix, m.g[3] AS name
       FROM data_source_version_options o
       JOIN data_source_versions dsv ON dsv.id = o.data_source_version_id AND dsv.is_active
-      JOIN data_sources ds ON ds.id = dsv.data_source_id
-        AND ds.organization_id = ${org} AND ds.scope = 'global' AND ds.type <> 'static'
+      JOIN data_sources data_source ON data_source.id = dsv.data_source_id
+        AND data_source.organization_id = ${org} AND data_source.scope = 'global' AND data_source.type <> 'static'
       CROSS JOIN LATERAL regexp_matches(o.options::text, ${blockPattern}, 'g') AS b(g)
       CROSS JOIN ${refsIn('b.g[1]')}
       WHERE TRUE ${sourceScope} ${filter}
@@ -176,10 +176,10 @@ export function dependentsQueries(
       WHERE mv.app_id IN (SELECT app_id FROM app_use)
       ORDER BY mv.app_id, (NOT ${onBranch('mv')}) ASC, mv.is_stub ASC, mv.updated_at DESC
     ),
-    ds_use AS (
+    data_source_use AS (
       SELECT r.data_source_id,
              (array_agg(r.branch_id ORDER BY (r.branch_id = ${def}) DESC, r.branch_id))[1] AS use_branch_id
-      FROM ds_refs r GROUP BY r.data_source_id
+      FROM data_source_refs r GROUP BY r.data_source_id
     ),
     entities AS (
       SELECT a.id, CASE a.type WHEN 'front-end' THEN 'app' ELSE a.type END AS type,
@@ -193,15 +193,15 @@ export function dependentsQueries(
       LEFT JOIN users u ON u.id = a.user_id
       LEFT JOIN folder_apps fa ON fa.app_id = a.id AND fa.branch_id = ${branch}
       UNION ALL
-      SELECT ds.id, 'data_source', NULL::text,
-             (SELECT v.name FROM data_source_versions v WHERE v.data_source_id = ds.id AND v.branch_id = du.use_branch_id),
+      SELECT data_source.id, 'data_source', NULL::text,
+             (SELECT v.name FROM data_source_versions v WHERE v.data_source_id = data_source.id AND v.branch_id = du.use_branch_id),
              u.id, u.first_name, u.last_name, NULL::uuid, du.use_branch_id, FALSE,
              (SELECT COALESCE(array_agg(e.name ORDER BY e.priority), ARRAY[]::text[]) FROM app_environments e
               WHERE e.organization_id = ${p.add(s.organizationId)}
-                AND e.id IN (SELECT x.environment_id FROM ds_refs x WHERE x.data_source_id = ds.id))
-      FROM ds_use du
-      JOIN data_sources ds ON ds.id = du.data_source_id
-      LEFT JOIN users u ON u.id = ds.created_by
+                AND e.id IN (SELECT x.environment_id FROM data_source_refs x WHERE x.data_source_id = data_source.id))
+      FROM data_source_use du
+      JOIN data_sources data_source ON data_source.id = du.data_source_id
+      LEFT JOIN users u ON u.id = data_source.created_by
     ),
     scoped AS (SELECT * FROM entities WHERE TRUE ${types} ${search})
     ${finish(p)}`;
@@ -241,7 +241,7 @@ export function usageCountsQuery(s: UsageScope): SqlQuery {
     SELECT prefix, name, COUNT(*)::int AS count FROM (
       SELECT DISTINCT ev.app_id AS id, r.prefix, r.name FROM app_refs r JOIN eligible ev ON ev.id = r.version_id
       UNION
-      SELECT DISTINCT data_source_id, prefix, name FROM ds_refs
+      SELECT DISTINCT data_source_id, prefix, name FROM data_source_refs
     ) uses GROUP BY prefix, name`;
   return { sql, params: p.values };
 }
