@@ -4,8 +4,9 @@ import { ToolTip } from '@/_components/ToolTip';
 import { SIDEBAR_ITEMS } from '@/AppBuilder/panelLayout';
 
 // A left rail item. `panel` keys its entry in SIDEBAR_ITEMS: the accessible name is the panel's name,
-// the short label sits under the icon, and when the label is shorter than the name a tooltip shows
-// the name. `tip` replaces that tooltip, e.g. to say why the item is disabled or what it needs.
+// the short label sits under the icon, and every item shows a tooltip with the name, even when the label
+// already matches it, so the rail behaves the same on every item. `tip` replaces that tooltip, e.g. to say
+// why the item is disabled or what it needs.
 export const SidebarItem = forwardRef(
   (
     {
@@ -51,7 +52,6 @@ export const SidebarItem = forwardRef(
       </Button>
     );
 
-    if (!tip && label === name) return button;
     return (
       <ToolTip message={tip ?? name} placement="right">
         {button}
