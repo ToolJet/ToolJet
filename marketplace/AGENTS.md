@@ -61,6 +61,7 @@ ESLINT_USE_FLAT_CONFIG=false npm run lint   # as CI does
 
 - **OAuth widget:** new plugins use `"type": "react-component-oauth"` in `manifest.json` properties. marketplace plugins use it; none use `react-component-oauth-authentication`. That older name is used only by built-in connectors in `plugins/packages/` (restapi, graphql, grpc, grpcv2) and is not handled by `frontend/src/_components/DynamicFormV2.jsx`, which handles only `react-component-oauth`.
 - **`customTesting`:** in `DataSourceManager.jsx`, `false`/absent renders the default footer with the test-connection button; `true` renders a footer without it. Existing OAuth plugins are mixed (`true`, `false`, and unset all occur), so set it deliberately and implement `testConnection` in `lib/index.ts` when it is `false`.
+- **OAuth token expiry:** the server refreshes a token or prompts the user to reconnect only when `run()` throws `OAuthUnauthorizedClientError` (`server/src/modules/data-queries/util.service.ts`). An OAuth plugin must throw it on a 401 and when no access token is present, and implement `refreshToken(sourceOptions, dataSourceId, userId, isAppPublic)`, which throws the same error on a 4xx. Post refreshes to the provider's fixed token URL, never the editable `access_token_url` option. Reference: `hubspot`, `xero`.
 - Do not edit `dist/`; it is a build artifact.
 - `source.kind` is the plugin's identity across `plugins.json`, spec lookup, and stored data sources. Never rename it after release.
 
