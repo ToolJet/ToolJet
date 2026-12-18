@@ -419,6 +419,8 @@ article h1 {
 
 /* Tables */
 .theme-doc-markdown table {
+  width: fit-content;
+  max-width: 100%;
   border-radius: var(--tj-r-md);
   overflow: auto;
   border-collapse: separate;
@@ -526,7 +528,7 @@ a.card:hover,
 }
 .pagination-nav__link {
   border-radius: var(--tj-r-md);
-  border-color: var(--tj-hairline-strong);
+  border-color: var(--tj-hairline);
   background-color: var(--tj-surface);
   transition: transform var(--tj-dur-base) var(--tj-ease-out),
     box-shadow var(--tj-dur-base) var(--tj-ease-out),

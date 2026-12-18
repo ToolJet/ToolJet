@@ -49,7 +49,26 @@ function ProgressFallback() {
     return <m.div aria-hidden="true" className="tj-progress" style={{ scaleX }} />;
 }
 
+/**
+ * Feeds --mx / --my to the prev/next page links, which Docusaurus renders,
+ * so their hover glow (see .tj-spot in motion.css) follows the cursor.
+ */
+function usePaginationSpotlight() {
+    React.useEffect(() => {
+        const onMove = (event) => {
+            const el = event.target.closest?.('.pagination-nav__link');
+            if (!el) return;
+            const r = el.getBoundingClientRect();
+            el.style.setProperty('--mx', `${event.clientX - r.left}px`);
+            el.style.setProperty('--my', `${event.clientY - r.top}px`);
+        };
+        document.addEventListener('pointermove', onMove, { passive: true });
+        return () => document.removeEventListener('pointermove', onMove);
+    }, []);
+}
+
 export default function RouteEffects() {
     usePageTransition();
+    usePaginationSpotlight();
     return <ReadingProgress />;
 }

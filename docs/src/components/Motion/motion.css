@@ -6,11 +6,13 @@
 }
 
 /* Cursor-following spotlight: set --mx/--my with useSpotlight(). */
-.tj-spot {
+.tj-spot,
+.pagination-nav__link {
   position: relative;
   isolation: isolate;
 }
-.tj-spot::before {
+.tj-spot::before,
+.pagination-nav__link::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -25,10 +27,12 @@
   );
   transition: opacity var(--tj-dur-base) var(--tj-ease-out);
 }
-.tj-spot:hover::before {
+.tj-spot:hover::before,
+.pagination-nav__link:hover::before {
   opacity: 1;
 }
-.tj-spot > * {
+.tj-spot > *,
+.pagination-nav__link > * {
   position: relative;
   z-index: 1;
 }
