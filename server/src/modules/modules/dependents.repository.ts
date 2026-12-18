@@ -1,6 +1,7 @@
 import { EntityManager } from 'typeorm';
 import { appVersionOnBranch } from '@helpers/branch_scope.helper';
 import { readableJson } from '@helpers/readable-json.helper';
+import { DRAFT_SENTINEL } from '@modules/versions/ref-sentinels';
 
 // One consumer app and one stored pin: an app that embeds several versions of the module yields one row per pin.
 export interface ModuleUseRow {
@@ -23,6 +24,8 @@ export interface ModuleVersionRow {
   module_reference_id: string | null;
   branch_id: string | null;
   version_type: string;
+  status: string;
+  is_synced: boolean;
 }
 
 export interface ModuleUsesParams {
@@ -49,8 +52,8 @@ export interface ModuleViewersSqlOptions {
 }
 
 // Every ModuleViewer in saved, hydrated versions of apps and modules of the workspace: one row per component with its
-// consumer app, the module it points at (`co_relation_id`) and the stored pin (`versionName`, else `value`, the one
-// runtime reads). The module list count and the dependents lookup share it, so they cannot disagree. Callers pass
+// consumer app, the module it points at (`co_relation_id`) and the stored pin (the draft sentinel in `value`, else `versionName`, else `value`: the
+// one the ModuleViewer reads). The module list count and the dependents lookup share it, so they cannot disagree. Callers pass
 // their own placeholders (named for the query builder, positional for raw SQL).
 export function moduleViewersSql(o: ModuleViewersSqlOptions): string {
   const props = readableJson('c.properties', 'jsonb');
@@ -58,7 +61,9 @@ export function moduleViewersSql(o: ModuleViewersSqlOptions): string {
     SELECT av.app_id, COALESCE(av.branch_id, ${o.defaultBranchId}) AS branch_id,
            (av.id = ca.current_version_id) AS is_released,
            j.p -> 'moduleAppId' ->> 'value' AS co_relation_id,
-           COALESCE(NULLIF(j.p -> 'moduleVersionId' ->> 'versionName', ''), j.p -> 'moduleVersionId' ->> 'value', '') AS pin
+           CASE WHEN j.p -> 'moduleVersionId' ->> 'value' = '${DRAFT_SENTINEL}' THEN '${DRAFT_SENTINEL}'
+                ELSE COALESCE(NULLIF(j.p -> 'moduleVersionId' ->> 'versionName', ''), j.p -> 'moduleVersionId' ->> 'value', '')
+           END AS pin
     FROM components c
     JOIN pages pg ON pg.id = c.page_id
     JOIN app_versions av ON av.id = pg.app_version_id
@@ -75,7 +80,7 @@ export function moduleViewersSql(o: ModuleViewersSqlOptions): string {
 
 // Every ModuleViewer pointing at the module (by co_relation_id) in saved, hydrated versions of apps and modules in
 // the workspace, grouped to one row per app and stored pin, sorted by name then id. The pin is the one runtime reads
-// (`versionName`, else `value`). Branch scope matches the delete guard; `allBranches` is the scope of a delete that
+// (see above). Branch scope matches the delete guard; `allBranches` is the scope of a delete that
 // removes every branch. On the default branch, a consumer on a branch where the module has no saved version of its
 // own also counts: it falls back to the default-branch module.
 export async function findModuleUses(manager: EntityManager, p: ModuleUsesParams): Promise<ModuleUseRow[]> {
@@ -175,7 +180,7 @@ export async function findModuleVersionsForPins(
 ): Promise<ModuleVersionRow[]> {
   if (pins.length === 0) return [];
   return manager.query(
-    `SELECT id, name, module_reference_id, branch_id, version_type
+    `SELECT id, name, module_reference_id, branch_id, version_type, status, is_synced
      FROM app_versions
      WHERE app_id = $1 AND is_stub = false
        AND (name = ANY($2::text[]) OR module_reference_id::text = ANY($2::text[]) OR id::text = ANY($2::text[]))`,

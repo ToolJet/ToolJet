@@ -4,7 +4,7 @@ Routes and permissions for **Modules** (reusable app building blocks; `apps.type
 
 ## Domain terms
 
-- **Module Pin** — the version a `ModuleViewer` stores: `moduleVersionId.versionName` if non-empty, else `moduleVersionId.value` (a `module_reference_id`, a legacy version id, a legacy name, the draft sentinel, or empty). Read as stored; never resolved at runtime by the dependents lookup.
+- **Module Pin** — the version a `ModuleViewer` stores: the draft sentinel when `moduleVersionId.value` is the sentinel (a stale `versionName` beside it is ignored, as the ModuleViewer does), else `moduleVersionId.versionName` if non-empty, else `moduleVersionId.value` (a `module_reference_id`, a legacy version id, a legacy name, the draft sentinel, or empty). Read as stored; never resolved at runtime by the dependents lookup.
 - **Dependent** — an app or module with a non-stub version holding a `ModuleViewer` whose `moduleAppId.value` is the module's `co_relation_id`.
 
 ## Key files
@@ -15,7 +15,7 @@ Routes and permissions for **Modules** (reusable app building blocks; `apps.type
 | `ability/index.ts` | `FeatureAbilityFactory`: create/import/clone, delete, update, export, list-dependents rules |
 | `dependents.service.ts` | `GET :id/dependents`: scope, pin resolution, grouping, version options, paging |
 | `dependents.repository.ts` | `moduleViewersSql` (the shared `ModuleViewer` scan, also used by the module list's Used in count in `apps/dashboard/queries.ts`), the per-module scan (one row per app and pin), stub count, pin-to-version lookup |
-| `dependents.pin.ts` | `classifyPin` (version / draft / unpinned) and `resolvePins` (branch-aware pin-to-version match) |
+| `dependents.pin.ts` | `classifyPin` (version / draft / unpinned) and `resolvePins` (pin-to-version match: a version runtime serves from the default branch first, then the requested branch, then the default branch, then any) |
 | `delete-guard.ts` | `findModuleConsumerNames` / `findModuleVersionConsumerNames`: the module and module-version delete guards, on the dependents lookup |
 | `dto/dependents.dto.ts` | Query (`type` is `app` or `module`; `workflow` is a 400) and response DTOs |
 

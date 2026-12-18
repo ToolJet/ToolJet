@@ -36,8 +36,11 @@ export function versionRefs(pins: string[]): string[] {
     .map((c) => c.ref);
 }
 
-// Resolves each distinct pin against the module's saved versions; branch-aware: a version of `branchId` wins, then
-// the default branch, then any, so a version copied to a branch keeps its name.
+// Resolves each distinct pin against the module's saved versions. Runtime serves a pin from the default branch first,
+// and only a version it can serve: published, or a draft not yet synced to git (module-ref.util.ts). Such a version
+// wins here too, so a same-named version on another branch is not taken for the used one. Otherwise: a version of
+// `branchId`, then the default branch, then any, so a version copied to a branch keeps its name; that stays the
+// conservative pick when runtime would not serve the default-branch version.
 export function resolvePins(
   pins: string[],
   versions: ModuleVersionRow[],
@@ -45,8 +48,12 @@ export function resolvePins(
   branchId: string,
   defaultBranchId: string
 ): Map<string, ResolvedPin> {
+  const onDefault = (v: ModuleVersionRow) => v.branch_id === defaultBranchId || v.branch_id === null;
+  const served = (v: ModuleVersionRow) =>
+    onDefault(v) && v.version_type === 'version' && (v.status === 'PUBLISHED' || !v.is_synced);
   const rank = (v: ModuleVersionRow) =>
-    (v.branch_id === branchId ? 0 : v.branch_id === defaultBranchId || v.branch_id === null ? 1 : 2) * 2 +
+    (served(v) ? 0 : 10) +
+    (v.branch_id === branchId ? 0 : onDefault(v) ? 1 : 2) * 2 +
     (v.version_type === 'version' ? 0 : 1);
   const best = (matches: ModuleVersionRow[]) =>
     [...matches].sort((a, b) => rank(a) - rank(b) || a.id.localeCompare(b.id))[0];
