@@ -1,6 +1,5 @@
 import { commonSelectors, commonWidgetSelector } from "Selectors/common";
-import { workspaceConstantsSelectors } from "Selectors/platform/workspaceConstants";
-import { addAndVerifyConstants } from "Support/utils/workspaceConstants";
+import { addAndVerifyConstants, deleteConstant } from "Support/utils/workspaceConstants";
 import { groupsSelector } from "Constants/selectors/platform/manageGroups";
 import { navigateToManageGroups } from "Support/utils/common";
 import { versionSwitcherSelectors } from "Constants/selectors/platform/version";
@@ -15,8 +14,7 @@ export const constantsOperations = {
   },
 
   deleteConstant: (name) => {
-    cy.get(workspaceConstantsSelectors.constDeleteButton(name)).click();
-    cy.get(commonSelectors.yesButton).click();
+    deleteConstant(name);
   },
 };
 
@@ -108,8 +106,7 @@ export const verifyBuilderPermissions = (
   // Constants management
   cy.get(commonSelectors.workspaceConstantsIcon).click();
   addAndVerifyConstants(constName, constValue);
-  cy.get(workspaceConstantsSelectors.constDeleteButton(constName)).click();
-  cy.get(commonSelectors.yesButton).click();
+  deleteConstant(constName);
 
   cy.ifEnv("Enterprise", () => {
     cy.apiCreateDataSource(

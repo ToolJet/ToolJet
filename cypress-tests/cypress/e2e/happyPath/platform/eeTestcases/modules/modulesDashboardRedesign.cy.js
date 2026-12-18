@@ -97,24 +97,30 @@ describe("Modules dashboard - pins, bulk delete and folders (Redesign 2.0)", () 
     cy.get('[role="dialog"]').contains(/Move modules to folder/i).should("be.visible");
     pickDashboardFolder(folder);
     cy.get('[role="dialog"]').contains(/Modules to move\s*2/i).should("be.visible");
+    cy.intercept("POST", "/api/v2/folder-apps/bulk-move*").as("bulkMove");
     cy.get('[role="dialog"]').contains("button", /^Move modules$/i).click();
+    cy.wait("@bulkMove").its("response.statusCode").should("be.oneOf", [200, 201]);
     cy.get('[role="dialog"]').should("not.exist");
 
     cy.get(`[aria-label="Expand ${folder}"]`).click();
     cy.contains('[role="row"]', a).should("be.visible");
     cy.contains('[role="row"]', b).should("be.visible");
     listDashboardItems("module", RUN).then((items) => {
-      const rootNames = items.filter((item) => item.kind !== "folder").map((item) => item.name);
+      // The list is flat: a module inside a folder carries its folder.
+      const rootNames = items.filter((item) => item.kind !== "folder" && !item.folder).map((item) => item.name);
       expect(rootNames, "moved modules are not at the root").not.to.include.members([a, b]);
     });
 
     selectDashboardRow(a);
     cy.get(itemsDashboardSelector.selectionBar).contains("button", "Folder").click();
     cy.contains('[role="menuitem"]', "Remove from folder").click();
+    cy.intercept("POST", "/api/v2/folder-apps/bulk-remove*").as("bulkRemove");
     cy.get('[role="dialog"]').contains("button", "Remove from folder").click();
+    cy.wait("@bulkRemove").its("response.statusCode").should("be.oneOf", [200, 201]);
     cy.get('[role="dialog"]').should("not.exist");
     listDashboardItems("module", RUN).then((items) => {
-      const rootNames = items.filter((item) => item.kind !== "folder").map((item) => item.name);
+      // The list is flat: a module inside a folder carries its folder.
+      const rootNames = items.filter((item) => item.kind !== "folder" && !item.folder).map((item) => item.name);
       expect(rootNames, "removed module is back at the root").to.include(a);
       expect(rootNames, "the other stays in the folder").not.to.include(b);
     });

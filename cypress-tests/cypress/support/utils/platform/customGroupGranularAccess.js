@@ -1,5 +1,6 @@
 import { itemsDashboardSelector } from "Support/utils/platform/itemsDashboard";
 import { commonSelectors } from "Selectors/common";
+import { uiOpenDataSource } from "Support/utils/platform/dataSourceFolders";
 import { dataSourceSelector } from "Selectors/marketplace/dataSource";
 import { groupsSelector } from "Selectors/platform/manageGroups";
 import { navigateToManageGroups } from "Support/utils/common";
@@ -255,29 +256,27 @@ export const verifyBuilderAccessAsPerTheConfig = ({
     cy.ifEnv("Enterprise", () => {
         //Verify workflow edit button number
         cy.get(commonSelectors.globalWorkFlowsIcon).click();
-        cy.get('[data-cy="create-new-workflows-button"]').should("not.exist");
+        cy.get(commonSelectors.appCreateButton).should("not.exist");
         cy.get(`[role="row"] ${itemsDashboardSelector.rowEditButton}`).should(
             "have.lengthOf",
             1,
         );
+        // Workflow rows have no Launch button in the redesign.
         cy.get(`[role="row"] ${itemsDashboardSelector.rowLaunchButton}`).should(
-            "have.lengthOf",
-            2,
+            "not.exist",
         );
 
         //Verify datasource access
         cy.get(commonSelectors.globalDataSourceIcon).click();
-        cy.get(
-            dataSourceSelector.dataSourceNameButton(datasourceName1.toLowerCase()),
-        ).click();
+        uiOpenDataSource(datasourceName1);
         cy.get(dataSourceSelector.dsNameInputField).should("be.enabled");
-        cy.get(
-            dataSourceSelector.dataSourceNameButton(datasourceName2.toLowerCase()),
-        ).click();
+        cy.get(commonSelectors.globalDataSourceIcon).click();
+        uiOpenDataSource(datasourceName2);
         cy.get(dataSourceSelector.dsNameInputField).should("be.disabled");
 
-        cy.get(dataSourceSelector.commonDsLabelAndCount).click();
-        cy.get('[data-cy="rest-api-add-button"]').should("be.disabled");
+        // Without create access the redesigned page hides the Add new data source button.
+        cy.get(commonSelectors.globalDataSourceIcon).click();
+        cy.get(commonSelectors.appCreateButton).should("not.exist");
     });
     //Verify the released app
     cy.visitSlug({

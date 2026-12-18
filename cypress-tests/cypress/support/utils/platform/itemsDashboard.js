@@ -135,7 +135,8 @@ export const openFolderPicker = () =>
 export const pickDashboardFolder = (folder) => {
   openFolderPicker();
   // Typed text is cut when the folder list refetches, so the listed option is clicked instead of filtered for.
-  cy.contains('[role="option"]', folder, { timeout: 20000 }).scrollIntoView().click();
+  // The option list re-renders while the popup opens, so the click does not wait for the option to settle.
+  cy.contains('[role="option"]', folder, { timeout: 20000 }).should("be.visible").click({ force: true });
   cy.get(itemsDashboardSelector.folderPicker).should("have.value", folder);
 };
 
