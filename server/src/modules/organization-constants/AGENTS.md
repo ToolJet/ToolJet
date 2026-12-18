@@ -13,7 +13,7 @@ Owns **Workspace Constants** and **Workspace Secrets**: named values that apps r
 | `helpers/constants-list.ts` | Pure: merge, filter, count, sort and page the list. Pinned rows lead the sequence. |
 | `helpers/pin-order.ts` | Pure: `planPinInsert`, where a new pin lands in the pinned group. |
 | `dependents.controller.ts`, `dependents.service.ts` | `GET /api/v2/organization-constants/:id/dependents`: what references one constant. Registered in `module.ts` directly, so EE needs no counterpart. Gated on `FEATURE_KEY.LIST`. |
-| `delete-guard.ts` | The delete guard: `findBlockedConstants`, `assertConstantUnused` (single), `assertConstantsUnused` (bulk). See "Delete guard". |
+| `delete-guard.ts` | The delete and rename guard: `findBlockedConstants`, `assertConstantUnused` (single), `assertConstantsUnused` (bulk). See "Delete and rename guard". |
 | `dependents.queries.ts` | SQL builders for the reference scan; run by `OrganizationConstantRepository` (`findUsageScope`, `findDependents`, `countDependents`). |
 | `helpers/constant-references.ts` | Pure: `CONSTANT_REFERENCE_PATTERN` (one pattern for Postgres and JS, pinned by a unit spec), `referencePrefix`. |
 | `pins.controller.ts`, `pins.service.ts` | Per-user pins: `POST /pins`, `PUT /pins/order`, `DELETE /pins/:constant_id` under `/api/v2/organization-constants`. Registered in `module.ts` directly, so EE needs no counterpart. Gated on `FEATURE_KEY.LIST`. |
@@ -23,8 +23,7 @@ Owns **Workspace Constants** and **Workspace Secrets**: named values that apps r
 
 ## Edition split
 
-- EE: `server/ee/organization-constants/` extends the CE classes. `controller.v2.ts` only re-declares the constructor.
-- Edition seams in CE `service.ts`. EE overrides both:
+- Edition seams in CE `service.ts`:
   - `listEnvironmentConstants`: the `.env` constants. CE returns `[]`.
   - `isMultiEnvironmentEnabled`: whether each environment may hold its own value. CE returns `false`.
 - Keep license checks behind the seam. Do not put license logic in the v2 write paths.
@@ -66,13 +65,14 @@ Owns **Workspace Constants** and **Workspace Secrets**: named values that apps r
 - `has_access`: `canEditInBuilder` for apps, modules and workflows; `canEditDataSource` for a data source. No-access rows are still listed.
 - List: `used_in_count` (null on `.env` rows), `used_in=used|unused` (`.env` rows match neither), `used_in_desc|asc` (null last), optional `branch_id`; absent = every branch (the delete scope), present = that branch. The count equals the dependents total for the same scope (`scope=all` when `branch_id` is absent). Pin placement under a `used_in` sort ranks by name: the pins service has no counts.
 
-## Delete guard
+## Delete and rename guard
 
-- A delete of a used constant is refused with 400. "Used" = the dependents lookup at `scope=all` (every branch) lists someone; a delete is workspace-wide, so a use on any branch blocks it. Stub-only use does not block (stubs are never listed). The guard and `GET /:id/dependents?scope=all` read the same scan, so they cannot drift; a spec pins the parity.
+- A delete or rename of a used constant is refused with 400. "Used" = the dependents lookup at `scope=all` (every branch and environment) lists someone; a use anywhere in the workspace blocks either operation. Stub-only use does not block (stubs are never listed). The guard and `GET /:id/dependents?scope=all` read the same scan, so they cannot drift; a spec pins the parity.
 - One count scan for all requested constants, then names (up to 5) only for the blocked ones. `.env` constants have no row and never block.
 - v1 `DELETE /:id`: `Cannot delete this constant.\nUsed by:\n<name>...\nand N more`. Bulk `POST /bulk-delete`: all or nothing, 400 with `message` (`Cannot delete these constants.` then `NAME: dependents` for up to 5 constants) and `blocked_ids` (every blocked id, in the caller's spelling) in the body; nothing is deleted. The global exception filter forwards `blocked_ids`. Unused ids, `.env` ids and malformed ids behave as before (`skipped_ids`); a batch mixing a used id with an unknown one is refused.
-- Guarded deletes: the v1 `DELETE /:id`, bulk `POST /bulk-delete`, and in EE removing a constant from every environment (the whole-constant delete). Blanking one environment of several, and v2 PATCH, are not deletes and are not guarded. Rename (v1 PATCH) is not guarded.
-- A reference saved between the check and the delete is not prevented (no lock); runtime leaves unresolved `{{constants.X}}` text as it is.
+- Guarded deletes: the v1 `DELETE /:id`, bulk `POST /bulk-delete`, and removing a constant from every environment (the whole-constant delete). Blanking one environment of several and v2 PATCH are value changes.
+- v1 `PATCH /:id` locks the stored constant row and checks usage of its old name and type before writing a changed name or any accompanying value. The refusal uses the single-delete format with `Cannot rename this constant.` as its first line. Same-name and value-only updates bypass the guard.
+- A reference saved between the check and the delete or rename is not prevented; runtime leaves unresolved `{{constants.X}}` text as it is.
 
 ## Gotchas
 

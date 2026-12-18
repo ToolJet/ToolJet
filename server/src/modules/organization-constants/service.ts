@@ -462,12 +462,17 @@ export class OrganizationConstantsService implements IOrganizationConstantsServi
     }
 
     return await dbTransactionWrap(async (manager: EntityManager) => {
-      const constantToUpdate = await this.organizationConstantRepository.findOne({
+      const constantToUpdate = await manager.findOne(OrganizationConstant, {
         where: { id: constantId, organizationId },
+        lock: { mode: 'pessimistic_write' },
       });
 
       if (!constantToUpdate) {
         throw new Error('Constant not found');
+      }
+
+      if (constant_name && constant_name !== constantToUpdate.constantName) {
+        await assertConstantUnused(this.organizationConstantRepository, organizationId, constantToUpdate, 'rename');
       }
 
       if (constant_name) {

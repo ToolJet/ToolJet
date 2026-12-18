@@ -3,7 +3,7 @@ import { OrganizationConstant } from '@entities/organization_constants.entity';
 import { referencePrefix } from './helpers/constant-references';
 import { OrganizationConstantRepository } from './repository';
 
-// A delete removes the constant for the whole workspace, so the guard reads the dependents lookup at `scope=all`: it
+// A delete or rename affects the whole workspace, so the guard reads the dependents lookup at `scope=all`: it
 // refuses exactly when that lookup lists someone. Stubs are never listed, so a constant only a stub uses can go.
 
 const NAME_LIMIT = 5;
@@ -56,16 +56,17 @@ export async function findBlockedConstants(
 
 const more = (shown: number, total: number) => (total > shown ? `and ${total - shown} more` : null);
 
-// Refuses a single-constant delete (400) naming up to five dependents.
+// Refuses a single-constant delete or rename (400) naming up to five dependents.
 export async function assertConstantUnused(
   repository: OrganizationConstantRepository,
   organizationId: string,
-  constant: ConstantRef
+  constant: ConstantRef,
+  action: 'delete' | 'rename' = 'delete'
 ): Promise<void> {
   const [blocked] = await findBlockedConstants(repository, organizationId, [constant]);
   if (!blocked) return;
   const lines = [...blocked.names, more(blocked.names.length, blocked.total)].filter(Boolean);
-  throw new BadRequestException(`Cannot delete this constant.\nUsed by:\n${lines.join('\n')}`);
+  throw new BadRequestException(`Cannot ${action} this constant.\nUsed by:\n${lines.join('\n')}`);
 }
 
 // Refuses a bulk delete (400) when any constant is in use: the body lists every blocked id, and the message up to five
