@@ -78,18 +78,23 @@ export function moduleViewersSql(o: ModuleViewersSqlOptions): string {
   )`;
 }
 
+// A consumer on a branch where the module has no saved version of its own falls back to the default-branch module.
+// `consumerBranch` is a SQL expression; the module is bound as `:moduleId`.
+function fallsBackToDefaultBranch(consumerBranch: string): string {
+  return `NOT EXISTS (
+    SELECT 1 FROM app_versions own WHERE own.app_id = :moduleId AND own.branch_id = ${consumerBranch} AND own.is_stub = false
+  )`;
+}
+
 // Every ModuleViewer pointing at the module (by co_relation_id) in saved, hydrated versions of apps and modules in
 // the workspace, grouped to one row per app and stored pin, sorted by name then id. The pin is the one runtime reads
 // (see above). Branch scope matches the delete guard; `allBranches` is the scope of a delete that
 // removes every branch. On the default branch, a consumer on a branch where the module has no saved version of its
 // own also counts: it falls back to the default-branch module.
 export async function findModuleUses(manager: EntityManager, p: ModuleUsesParams): Promise<ModuleUseRow[]> {
-  const fallsBackToDefault = `NOT EXISTS (
-    SELECT 1 FROM app_versions own WHERE own.app_id = :moduleId AND own.branch_id = av.branch_id AND own.is_stub = false
-  )`;
   const onScope =
     p.branchId === p.defaultBranchId
-      ? `(${appVersionOnBranch('av', 'branchId')} OR ${fallsBackToDefault})`
+      ? `(${appVersionOnBranch('av', 'branchId')} OR ${fallsBackToDefaultBranch('av.branch_id')})`
       : appVersionOnBranch('av', 'branchId');
   const viewers = moduleViewersSql({
     organizationId: ':organizationId',
@@ -152,11 +157,15 @@ export async function findModuleUses(manager: EntityManager, p: ModuleUsesParams
   return qb.getRawMany<ModuleUseRow>();
 }
 
-// Git-sync stub apps (a version with no content in the database yet) that could embed the module, in the same scope.
+// Git-sync stub apps (a version with no content in the database yet) that could embed the module, in the same scope:
+// on the default branch, a stub on a branch where the module has no version of its own counts too.
 export async function countUnhydratedConsumers(
   manager: EntityManager,
-  p: Pick<ModuleUsesParams, 'moduleId' | 'organizationId' | 'branchId' | 'allBranches'>
+  p: Pick<ModuleUsesParams, 'moduleId' | 'organizationId' | 'branchId' | 'defaultBranchId' | 'allBranches'>
 ): Promise<number> {
+  const onBranch = appVersionOnBranch('sv', 'branchId');
+  const scope =
+    p.branchId === p.defaultBranchId ? `(${onBranch} OR ${fallsBackToDefaultBranch('sv.branch_id')})` : onBranch;
   const row = await manager
     .createQueryBuilder()
     .select('COUNT(DISTINCT sv.app_id)::int', 'unhydrated')
@@ -166,7 +175,7 @@ export async function countUnhydratedConsumers(
     .andWhere('sa.type IN (:...types)', { types: ['front-end', 'module'] })
     .andWhere('sa.id <> :moduleId', { moduleId: p.moduleId })
     .andWhere('sv.is_stub = true')
-    .andWhere(p.allBranches ? 'TRUE' : appVersionOnBranch('sv', 'branchId'), { branchId: p.branchId })
+    .andWhere(p.allBranches ? 'TRUE' : scope, { branchId: p.branchId })
     .getRawOne<{ unhydrated: number }>();
   return row?.unhydrated ?? 0;
 }

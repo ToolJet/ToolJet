@@ -152,11 +152,17 @@ export async function findWorkflowUses(manager: EntityManager, p: WorkflowUsesPa
   return qb.getRawMany<WorkflowUseRow>();
 }
 
-// Git-sync stub apps (a version with no content in the database yet) that could call the workflow, in the same scope.
+// Git-sync stub apps (a version with no content in the database yet) that could call the workflow, in the same scope:
+// on the default branch, a stub on a branch where the workflow has no version of its own counts too.
 export async function countUnhydratedConsumers(
   manager: EntityManager,
-  p: Pick<WorkflowUsesParams, 'workflowId' | 'organizationId' | 'branchId' | 'allBranches'>
+  p: Pick<WorkflowUsesParams, 'workflowId' | 'organizationId' | 'branchId' | 'defaultBranchId' | 'allBranches'>
 ): Promise<number> {
+  const onBranch = appVersionOnBranch('sv', 'branchId');
+  const scope =
+    p.branchId === p.defaultBranchId
+      ? `(${onBranch} OR ${fallsBackToDefaultBranch('sv.branch_id', ':workflowId')})`
+      : onBranch;
   const row = await manager
     .createQueryBuilder()
     .select('COUNT(DISTINCT sv.app_id)::int', 'unhydrated')
@@ -166,7 +172,7 @@ export async function countUnhydratedConsumers(
     .andWhere('sa.type IN (:...types)', { types: ['front-end', 'module', 'workflow'] })
     .andWhere('sa.id <> :workflowId', { workflowId: p.workflowId })
     .andWhere('sv.is_stub = true')
-    .andWhere(p.allBranches ? 'TRUE' : appVersionOnBranch('sv', 'branchId'), { branchId: p.branchId })
+    .andWhere(p.allBranches ? 'TRUE' : scope, { branchId: p.branchId })
     .getRawOne<{ unhydrated: number }>();
   return row?.unhydrated ?? 0;
 }
