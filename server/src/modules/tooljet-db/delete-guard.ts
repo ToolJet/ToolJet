@@ -15,13 +15,13 @@ type Named = Pick<TableDependentItem, 'name' | 'type' | 'mayUse'>;
 const rank = (item: Named) => (item.mayUse ? 2 : item.type === 'table' ? 1 : 0);
 const byRankThenName = (a: Named, b: Named) => rank(a) - rank(b) || (a.name ?? '').localeCompare(b.name ?? '');
 
-export function refusalMessage(dependents: Named[]): string {
+export function refusalMessage(dependents: Named[], total: number): string {
   const ordered = [...dependents].sort(byRankThenName);
   const lines = ordered.slice(0, NAME_LIMIT).map((item) => {
     const name = item.name ?? 'Unnamed app';
     return item.mayUse ? `${name} (may use)` : item.type === 'table' ? `${name} (foreign key)` : name;
   });
-  if (ordered.length > NAME_LIMIT) lines.push(`and ${ordered.length - NAME_LIMIT} more`);
+  if (total > NAME_LIMIT) lines.push(`and ${total - NAME_LIMIT} more`);
   return `Cannot delete this table.\nUsed by:\n${lines.join('\n')}`;
 }
 
@@ -32,9 +32,9 @@ export async function assertTableNotInUse(
   organizationId: string,
   table: { id: string; tableName: string }
 ): Promise<void> {
-  const scope = await findTableUsageScope(manager, organizationId, { allBranches: true });
-  if (!scope) throw new Error('Workspace has no default branch');
+  // Null only for an unknown `branchId`, which an every-branch scope never names.
+  const scope = (await findTableUsageScope(manager, organizationId, { allBranches: true }))!;
   const { items, summary } = await findTableDependents(manager, tooljetDbManager, { table, scope });
   if (!summary.total) return;
-  throw new BadRequestException(refusalMessage(items));
+  throw new BadRequestException(refusalMessage(items, summary.total));
 }

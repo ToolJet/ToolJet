@@ -13,12 +13,15 @@ const dependent = (name: string | null, kind: 'app' | 'table' | 'sql' = 'app'): 
 describe('table delete guard', () => {
   describe('refusalMessage', () => {
     it('should list exact dependents, then foreign key tables, then may use ones, each by name', () => {
-      const message = refusalMessage([
-        dependent('Billing', 'sql'),
-        dependent('order_items', 'table'),
-        dependent('Orders'),
-        dependent('Accounts', 'sql'),
-      ]);
+      const message = refusalMessage(
+        [
+          dependent('Billing', 'sql'),
+          dependent('order_items', 'table'),
+          dependent('Orders'),
+          dependent('Accounts', 'sql'),
+        ],
+        4
+      );
 
       expect(message).toBe(
         'Cannot delete this table.\nUsed by:\nOrders\norder_items (foreign key)\nAccounts (may use)\nBilling (may use)'
@@ -26,19 +29,25 @@ describe('table delete guard', () => {
     });
 
     it('should name five dependents and count the rest', () => {
-      const message = refusalMessage(Array.from({ length: 8 }, (_, i) => dependent(`App ${i + 1}`)));
+      const message = refusalMessage(
+        Array.from({ length: 5 }, (_, i) => dependent(`App ${i + 1}`)),
+        8
+      );
 
       expect(message).toBe('Cannot delete this table.\nUsed by:\nApp 1\nApp 2\nApp 3\nApp 4\nApp 5\nand 3 more');
     });
 
     it('should not add a count line for exactly five dependents', () => {
-      const message = refusalMessage(Array.from({ length: 5 }, (_, i) => dependent(`App ${i + 1}`)));
+      const message = refusalMessage(
+        Array.from({ length: 5 }, (_, i) => dependent(`App ${i + 1}`)),
+        5
+      );
 
       expect(message).not.toContain('more');
     });
 
     it('should call a dependent with no name an unnamed app', () => {
-      expect(refusalMessage([dependent(null)])).toBe('Cannot delete this table.\nUsed by:\nUnnamed app');
+      expect(refusalMessage([dependent(null)], 1)).toBe('Cannot delete this table.\nUsed by:\nUnnamed app');
     });
   });
 

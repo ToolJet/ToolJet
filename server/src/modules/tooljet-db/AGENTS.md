@@ -115,8 +115,8 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   evaluates it once at DDL time, so every row gets the table's creation instant instead of the insert time.
 - `drop_table` soft-deletes `internal_tables` and drops the physical table of **every** environment's
   relation, not just development's — once the registry row is soft-deleted nothing can reach a
-  survivor again. Its foreign-key blocker checks inbound keys into all of those relations
-  (`findRelationIds` → `findForeignKeyDependents`); the migration is still recorded against development.
+  survivor again. Its drop guard (below) checks inbound foreign keys into all of those relations
+  (`findRelationIds` → `findForeignKeyConsumers`); the migration is still recorded against development.
   The resolver's raw joins add `deleted_at IS NULL` by hand since raw SQL skips TypeORM's automatic
   filter. The `(organization_id, table_name)` unique index is partial, so a dropped name is
   immediately reusable.
