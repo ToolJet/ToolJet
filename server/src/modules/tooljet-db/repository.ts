@@ -2,10 +2,9 @@ import { App } from '@entities/app.entity';
 import { InternalTable } from '@entities/internal_table.entity';
 import { Injectable } from '@nestjs/common';
 import { isEmpty } from 'lodash';
-import { Brackets, DataSource, EntityManager, In, Repository } from 'typeorm';
-import { findTenantSchema, tableNamesInSqlQuery } from 'src/helpers/tooljet_db.helper';
+import { DataSource, EntityManager, In, Repository } from 'typeorm';
 
-// Shared between findTables and findDependents - a join_tables query references a table through
+// Shared by findTables and apps/util.service.ts - a join_tables query references a table through
 // the joined table itself and through either side of each join condition, three depths plus
 // arrays. Duplicated at apps/util.service.ts:1496; do not add a third copy.
 export function addTablesInJoinOperation(uniqTableIds: Set<string>, joinOptions: Record<string, any>[]): void {
@@ -21,20 +20,6 @@ export function addTablesInJoinOperation(uniqTableIds: Set<string>, joinOptions:
       if (rightField?.table) uniqTableIds.add(rightField.table);
     });
   });
-}
-
-export const MAX_DEPENDENTS = 50;
-
-export interface TableDependent {
-  id: string;
-  name: string;
-  type: string;
-  queries: { id: string; name: string }[];
-}
-
-export interface ForeignKeyDependent {
-  id: string;
-  name: string;
 }
 
 @Injectable()
@@ -72,90 +57,10 @@ export class InternalTableRepository extends Repository<InternalTable> {
   }
 
   /**
-   * Apps (front-end, workflow, or module - same `apps` table, same query) with a query in any
-   * version referencing `tableId`, org-wide. A floor, not a ceiling:
-   * only finds *query* references (`options.table_id`, a join condition, or a SQL-mode query naming
-   * the table), so a table id hardcoded in a RunJS query is invisible here.
-   *
-   * `data_queries.options` is `json`, not `jsonb` - no containment operator, no GIN index - so this
-   * prefilters in SQL with a `LIKE` on the id's text form (a v4 uuid substring cannot collide
-   * accidentally) and verifies the exact reference in JS with the same walker `findTables` uses,
-   * rather than re-deriving the join-condition-scraping logic against SQL. SQL-mode queries name
-   * the table instead of holding its id, so they are prefiltered by a case-insensitive `LIKE` on the
-   * name (over-matches, then `tableNamesInSqlQuery` verifies) and matched exactly, as the query
-   * runner resolves them.
-   */
-  async findDependents(
-    tableId: string,
-    organizationId: string
-  ): Promise<{ count: number; dependents: TableDependent[] }> {
-    const table = await this.dataSource
-      .getRepository(InternalTable)
-      .findOne({ where: { id: tableId, organizationId }, select: ['tableName'] });
-    const tableName = table?.tableName;
-
-    const rows = await this.dataSource
-      .getRepository('data_queries')
-      .createQueryBuilder('dq')
-      .innerJoin('data_sources', 'ds', 'dq.data_source_id = ds.id')
-      .innerJoin('app_versions', 'av', 'av.id = dq.app_version_id')
-      .innerJoin('apps', 'a', 'a.id = av.app_id')
-      .where('ds.kind = :kind', { kind: 'tooljetdb' })
-      .andWhere('a.organization_id = :organizationId', { organizationId })
-      .andWhere(
-        new Brackets((qb) => {
-          qb.where('dq.options::text LIKE :tableIdLike', { tableIdLike: `%${tableId}%` });
-          if (tableName)
-            qb.orWhere("dq.options->>'operation' = 'sql_execution' AND dq.options::text ILIKE :tableNameLike", {
-              tableNameLike: `%${tableName}%`,
-            });
-        })
-      )
-      .andWhere('av.is_stub = false')
-      .select([
-        'dq.id AS dq_id',
-        'dq.name AS dq_name',
-        'dq.options AS dq_options',
-        'a.id AS app_id',
-        // apps.name is NULL for front-end apps and modules (metadata lives on app_versions);
-        // workflows still keep it on apps.
-        `COALESCE(a.name, (
-          SELECT av_name.app_name FROM app_versions av_name
-          WHERE av_name.app_id = a.id AND av_name.app_name IS NOT NULL
-          ORDER BY av_name.created_at DESC LIMIT 1
-        )) AS app_name`,
-        'a.type AS app_type',
-      ])
-      .getRawMany();
-
-    const byApp = new Map<string, TableDependent>();
-    for (const row of rows) {
-      const options = typeof row.dq_options === 'string' ? JSON.parse(row.dq_options) : row.dq_options;
-      const referencedTableIds = new Set<string>();
-      if (options?.table_id) referencedTableIds.add(options.table_id);
-      if (options?.operation === 'join_tables') {
-        // The primary table is only in join_table.from.name - join queries have no top-level table_id.
-        if (options?.join_table?.from?.name) referencedTableIds.add(options.join_table.from.name);
-        addTablesInJoinOperation(referencedTableIds, options?.join_table?.joins || []);
-      }
-      if (!referencedTableIds.has(tableId) && !(tableName && tableNamesInSqlQuery(options).includes(tableName)))
-        continue;
-
-      if (!byApp.has(row.app_id)) {
-        byApp.set(row.app_id, { id: row.app_id, name: row.app_name, type: row.app_type, queries: [] });
-      }
-      byApp.get(row.app_id).queries.push({ id: row.dq_id, name: row.dq_name });
-    }
-
-    const dependents = [...byApp.values()];
-    return { count: dependents.length, dependents: dependents.slice(0, MAX_DEPENDENTS) };
-  }
-
-  /**
    * Every environment's relation of a table on the default branch - one physical table each. A
    * table promoted past development has several, and a foreign key into any of them blocks its drop.
    * Duplicated here rather than depending on the resolver service so this repository - and every
-   * caller of `getDependents` - stays free of a constructor dependency on it; the branch predicate
+   * caller of the drop - stays free of a constructor dependency on it; the branch predicate
    * is the same one `resolveBranch` applies. Empty if the table has no relation yet.
    */
   async findRelationIds(organizationId: string, internalTableId: string, manager?: EntityManager): Promise<string[]> {
@@ -169,53 +74,5 @@ export class InternalTableRepository extends Repository<InternalTable> {
       [internalTableId, organizationId]
     );
     return rows.map((row) => row.id);
-  }
-
-  /**
-   * TJDB tables holding a live Postgres foreign key into any of `relationIds` (this table's
-   * physical relations, one per environment) - the case this repository's own `findDependents` cannot see,
-   * since it lives in `pg_constraint`, not `data_queries`. A physical table is named by relation
-   * uuid, never the logical table name, so
-   * each `pg_constraint` hit is mapped back through `internal_table_relations` -> `internal_tables`
-   * to a human-readable `{ id, name }`. Self-references (`conrelid = confrelid`) are excluded - a
-   * table's own foreign key onto itself must never block its own drop.
-   *
-   * `tooljetDbManager` is required: the physical tables and `pg_constraint` this introspects live in
-   * the tooljetDb Postgres connection, a different database entirely from the one this repository's
-   * own `dataSource` (App-side entities) talks to. Both callers already hold this manager (`this.
-   * tooljetDbManager`, injected via `@InjectEntityManager('tooljetDb')`); it is not repeated here.
-   */
-  async findForeignKeyDependents(
-    organizationId: string,
-    relationIds: string[],
-    tooljetDbManager: EntityManager
-  ): Promise<ForeignKeyDependent[]> {
-    if (!relationIds.length) return [];
-    const schema = findTenantSchema(organizationId);
-    const referencing: { relname: string }[] = await tooljetDbManager.query(
-      `SELECT DISTINCT t.relname
-       FROM pg_constraint c
-       INNER JOIN pg_class rt ON rt.oid = c.confrelid
-       INNER JOIN pg_namespace n ON n.oid = rt.relnamespace
-       INNER JOIN pg_class t ON t.oid = c.conrelid
-       WHERE c.contype = 'f' AND n.nspname = $1 AND rt.relname = ANY($2) AND c.conrelid <> c.confrelid`,
-      [schema, relationIds]
-    );
-    if (!referencing.length) return [];
-
-    const referencingRelationIds = referencing.map((row) => row.relname);
-    const rows = await this.dataSource
-      .createQueryBuilder()
-      .select(['it.id AS id', 'it.table_name AS name'])
-      .from('internal_table_relations', 'relation')
-      .innerJoin('internal_tables', 'it', 'it.id = relation.internal_table_id')
-      .where('relation.id::text IN (:...referencingRelationIds)', { referencingRelationIds })
-      .andWhere('it.organization_id = :organizationId', { organizationId })
-      .andWhere('it.deleted_at IS NULL')
-      .getRawMany();
-
-    const byId = new Map<string, ForeignKeyDependent>();
-    for (const row of rows) byId.set(row.id, { id: row.id, name: row.name });
-    return [...byId.values()];
   }
 }

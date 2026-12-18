@@ -1,8 +1,8 @@
 /**
- * `InternalTableRepository.findDependents` is the single check behind both the drop-table blocker and
- * the `/dependents` warning. It must see a table referenced from any non-stub version of any app type -
- * a never-released draft included - because `apps.current_version_id` only points at a *released* version.
- * SQL-mode queries name the table instead of holding its id, so they are matched by name.
+ * `findTableDependents` is the single check behind the drop-table guard, the `/dependents` route and the list's
+ * used-in count. It must see a table referenced from any non-stub version of any app type - a never-released
+ * draft included - because `apps.current_version_id` only points at a *released* version. SQL-mode queries name the
+ * table instead of holding its id, so they are matched by name and flagged `mayUse`.
  *
  * @group database
  */
@@ -14,6 +14,8 @@ import {
   closeTestApp,
   createApplication,
   createApplicationVersion,
+  getDefaultDataSource,
+  getTooljetDbDataSource,
   saveEntity,
   updateEntity,
 } from 'test-helper';
@@ -22,14 +24,29 @@ import { AppVersion } from '@entities/app_version.entity';
 import { DataSource as DataSourceEntity } from '@entities/data_source.entity';
 import { DataQuery } from '@entities/data_query.entity';
 import { InternalTable } from '@entities/internal_table.entity';
-import { InternalTableRepository } from '@modules/tooljet-db/repository';
+import { findTableDependents, findTableUsageScope } from '@modules/tooljet-db/dependents';
 
-describe('InternalTableRepository.findDependents', () => {
+describe('findTableDependents', () => {
   let app: INestApplication;
-  let repository: InternalTableRepository;
   let orgId: string;
   let admin: Awaited<ReturnType<typeof createUser>>['user'];
   let tooljetDbSourceId: string;
+
+  async function createTable(tableName: string): Promise<string> {
+    const table = await saveEntity(InternalTable, {
+      organizationId: orgId,
+      tableName,
+      co_relation_id: uuidv4(),
+    } as Partial<InternalTable>);
+    return table.id;
+  }
+
+  async function lookup(tableId: string) {
+    const manager = getDefaultDataSource().manager;
+    const table = await manager.findOneOrFail(InternalTable, { where: { id: tableId } });
+    const scope = await findTableUsageScope(manager, orgId, { allBranches: true });
+    return findTableDependents(manager, getTooljetDbDataSource().manager, { table, scope });
+  }
 
   async function createAppWithQuery(
     name: string,
@@ -49,7 +66,6 @@ describe('InternalTableRepository.findDependents', () => {
 
   beforeAll(async () => {
     ({ app } = await initTestApp());
-    repository = app.get(InternalTableRepository, { strict: false });
 
     const { user } = await createUser(app, {
       email: 'find-dependents-admin@tooljet.io',
@@ -75,23 +91,21 @@ describe('InternalTableRepository.findDependents', () => {
   it.each(['front-end', 'workflow', 'module'] as const)(
     'should find a %s whose only version is an unreleased draft',
     async (type) => {
-      const tableId = uuidv4();
+      const tableId = await createTable(`t_${uuidv4().replace(/-/g, '')}`);
       const { app: dependent } = await createAppWithQuery(`draft-${type}`, type, {
         table_id: tableId,
         operation: 'list_rows',
       });
 
-      const { count, dependents } = await repository.findDependents(tableId, orgId);
+      const { items, summary } = await lookup(tableId);
 
-      expect(count).toBe(1);
-      expect(dependents).toMatchObject([
-        { id: dependent.id, name: `draft-${type}`, type, queries: [{ name: 'tjdbQuery' }] },
-      ]);
+      expect(summary.total).toBe(1);
+      expect(items).toMatchObject([{ id: dependent.id, name: `draft-${type}`, appType: type, mayUse: false }]);
     }
   );
 
   it('should find a reference that only an older, superseded version holds', async () => {
-    const tableId = uuidv4();
+    const tableId = await createTable(`t_${uuidv4().replace(/-/g, '')}`);
     const { app: dependent, version: oldVersion } = await createAppWithQuery('superseded-version', 'front-end', {
       table_id: tableId,
       operation: 'list_rows',
@@ -99,34 +113,25 @@ describe('InternalTableRepository.findDependents', () => {
     const newerVersion = await createApplicationVersion(app, dependent as App & { organizationId: string });
     await updateEntity(App, dependent.id, { currentVersionId: newerVersion.id });
 
-    const { count } = await repository.findDependents(tableId, orgId);
+    const { summary } = await lookup(tableId);
 
     expect(oldVersion.id).not.toBe(newerVersion.id);
-    expect(count).toBe(1);
+    expect(summary.total).toBe(1);
   });
 
   it('should find a table used only as the primary table of a join', async () => {
-    const tableId = uuidv4();
+    const tableId = await createTable(`t_${uuidv4().replace(/-/g, '')}`);
     await createAppWithQuery('join-primary-table', 'front-end', {
       operation: 'join_tables',
       join_table: { from: { name: tableId }, joins: [] },
     });
 
-    const { count } = await repository.findDependents(tableId, orgId);
+    const { summary } = await lookup(tableId);
 
-    expect(count).toBe(1);
+    expect(summary.total).toBe(1);
   });
 
   describe('SQL-mode queries', () => {
-    async function createTable(tableName: string): Promise<string> {
-      const table = await saveEntity(InternalTable, {
-        organizationId: orgId,
-        tableName,
-        co_relation_id: uuidv4(),
-      } as Partial<InternalTable>);
-      return table.id;
-    }
-
     it.each(['front-end', 'workflow', 'module'] as const)(
       'should find a %s whose draft names the table in raw SQL',
       async (type) => {
@@ -137,10 +142,10 @@ describe('InternalTableRepository.findDependents', () => {
           sql_execution: { sqlQuery: `SELECT * FROM ${tableName} WHERE id = {{components.input1.value}}` },
         });
 
-        const { count, dependents } = await repository.findDependents(tableId, orgId);
+        const { items, summary } = await lookup(tableId);
 
-        expect(count).toBe(1);
-        expect(dependents).toMatchObject([{ id: dependent.id, type }]);
+        expect(summary.total).toBe(1);
+        expect(items).toMatchObject([{ id: dependent.id, appType: type, mayUse: true }]);
       }
     );
 
@@ -151,29 +156,31 @@ describe('InternalTableRepository.findDependents', () => {
         sql_execution: { sqlQuery: 'SELECT * FROM sql_short_archive' },
       });
 
-      const { count } = await repository.findDependents(tableId, orgId);
+      const { summary } = await lookup(tableId);
 
-      expect(count).toBe(0);
+      expect(summary.total).toBe(0);
     });
   });
 
   it('should not find a stub version', async () => {
-    const tableId = uuidv4();
+    const tableId = await createTable(`t_${uuidv4().replace(/-/g, '')}`);
     const { version } = await createAppWithQuery('stub-version', 'front-end', {
       table_id: tableId,
       operation: 'list_rows',
     });
     await updateEntity(AppVersion, version.id, { isStub: true });
 
-    const { count } = await repository.findDependents(tableId, orgId);
+    const { summary } = await lookup(tableId);
 
-    expect(count).toBe(0);
+    expect(summary.total).toBe(0);
   });
 
   it('should report no dependents for an unreferenced table', async () => {
-    const { count, dependents } = await repository.findDependents(uuidv4(), orgId);
+    const tableId = await createTable('unreferenced_tbl');
 
-    expect(count).toBe(0);
-    expect(dependents).toEqual([]);
+    const { items, summary } = await lookup(tableId);
+
+    expect(summary.total).toBe(0);
+    expect(items).toEqual([]);
   });
 });

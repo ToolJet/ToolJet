@@ -6,6 +6,7 @@ import {
   NotFoundException,
   ForbiddenException,
 } from '@nestjs/common';
+import { isUUID } from 'class-validator';
 import { User } from '@entities/user.entity';
 import { DataSourcesRepository } from '@modules/data-sources/repository';
 
@@ -19,7 +20,7 @@ export class ValidateDataSourceGuard implements CanActivate {
     const user: User = request.user;
 
     // id is mandatory
-    if (!id) {
+    if (!id || !isUUID(id)) {
       throw new BadRequestException();
     }
 

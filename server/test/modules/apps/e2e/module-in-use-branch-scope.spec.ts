@@ -1,4 +1,5 @@
-import { BadRequestException, INestApplication } from '@nestjs/common';
+import { INestApplication } from '@nestjs/common';
+import { User } from '@entities/user.entity';
 import { v4 as uuidv4 } from 'uuid';
 import {
   initTestApp,
@@ -6,7 +7,6 @@ import {
   createUser,
   createApplication,
   createApplicationVersion,
-  createWorkflowDataQuery,
   findEntityOrFail,
   saveEntity,
   updateEntity,
@@ -17,7 +17,6 @@ import { Page } from '@entities/page.entity';
 import { Component } from '@entities/component.entity';
 import { AppVersion } from '@entities/app_version.entity';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
-import { DataSource as DataSourceEntity } from '@entities/data_source.entity';
 import { APP_TYPES } from '@modules/apps/constants';
 import { AppsUtilService } from '@modules/apps/util.service';
 
@@ -38,6 +37,7 @@ describe('Module delete-in-use guard — branch scoping and current name', () =>
   let nestApp: INestApplication;
   let service: AppsUtilService;
 
+  let owner: User;
   let defaultBranchId: string; // "master"
   let featureBranchId: string; // "edge"
 
@@ -100,6 +100,7 @@ describe('Module delete-in-use guard — branch scoping and current name', () =>
       email: 'branchscope@tooljet.com',
       organizationName: 'Branch scope WS',
     });
+    owner = user;
 
     const branchRepo = getDefaultDataSource().getRepository(WorkspaceBranch);
     // createApplicationVersion seeds the org's default branch; grab it, then add a feature branch.
@@ -144,73 +145,27 @@ describe('Module delete-in-use guard — branch scoping and current name', () =>
       service.checkModuleInUseByApps(moduleUsedOnDefaultBranch, getDefaultDataSource().manager, defaultBranchId)
     ).rejects.toThrow('master-consumer-old');
   });
-});
 
-/**
- * checkWorkflowInUseByApps is checkModuleInUseByApps's twin for workflow-node DataQuery
- * references: it must name the consuming app instead of a generic message, same as the
- * module guard above.
- */
-describe('Workflow delete-in-use guard — names the consuming app', () => {
-  let nestApp: INestApplication;
-  let service: AppsUtilService;
+  it('does NOT block a default-branch delete when the feature-branch consumer has its own module version there', async () => {
+    const module = await seedModuleAndConsumer(owner, featureBranchId, 'own-row-consumer', false);
+    const own = await createApplicationVersion(nestApp, module as App & { organizationId: string });
+    await updateEntity(AppVersion, own.id, { branchId: featureBranchId });
 
-  beforeAll(async () => {
-    ({ app: nestApp } = await initTestApp());
-    service = nestApp.get(AppsUtilService);
+    await expect(
+      service.checkModuleInUseByApps(module, getDefaultDataSource().manager, defaultBranchId)
+    ).resolves.toBeUndefined();
   });
 
-  afterAll(async () => {
-    await closeTestApp(nestApp);
-  }, 60_000);
+  it('blocks a default-branch delete when a feature-branch consumer falls back to the default-branch module', async () => {
+    // The module has no version on the feature branch, so its consumer there renders the default-branch module.
+    await expect(
+      service.checkModuleInUseByApps(moduleUsedOnFeatureBranch, getDefaultDataSource().manager, defaultBranchId)
+    ).rejects.toThrow('edge-consumer-current');
+  });
 
-  it('blocks the delete and names the consumer when a workflow query on the branch references the workflow by co_relation_id', async () => {
-    const { user } = await createUser(nestApp, {
-      email: 'workflow-in-use@tooljet.com',
-      organizationName: 'Workflow in-use WS',
-    });
-
-    const workflowCoRelationId = uuidv4();
-    const workflow = await createApplication(nestApp, { name: 'Shared workflow', user, type: APP_TYPES.WORKFLOW });
-    await updateEntity(App, workflow.id, { co_relation_id: workflowCoRelationId });
-    workflow.co_relation_id = workflowCoRelationId;
-
-    const consumer = await createApplication(nestApp, { name: 'Consumer App', user, type: APP_TYPES.FRONT_END });
-    const consumerVersion = await createApplicationVersion(nestApp, consumer as App & { organizationId: string });
-
-    const branchRepo = getDefaultDataSource().getRepository(WorkspaceBranch);
-    const branch = await branchRepo.save(
-      branchRepo.create({ organizationId: user.organizationId, name: 'workflow-feature', isDefault: false })
-    );
-    await updateEntity(AppVersion, consumerVersion.id, { branchId: branch.id, appName: 'Consumer App' });
-
-    const dataSourceRepo = getDefaultDataSource().getRepository(DataSourceEntity);
-    const workflowDataSource = await dataSourceRepo.save(
-      dataSourceRepo.create({
-        id: uuidv4(),
-        name: 'workflows',
-        kind: 'workflows',
-        type: 'default',
-        scope: 'global',
-        appVersionId: null,
-        organizationId: user.organizationId,
-      })
-    );
-    await createWorkflowDataQuery(nestApp, consumerVersion, workflowDataSource, {
-      name: 'call-workflow',
-      options: { workflowId: workflowCoRelationId },
-    });
-
-    let thrown: BadRequestException;
-    try {
-      await service.checkWorkflowInUseByApps(workflow, getDefaultDataSource().manager, branch.id);
-    } catch (error) {
-      thrown = error;
-    }
-
-    expect(thrown).toBeInstanceOf(BadRequestException);
-    expect(thrown.message).toBe(
-      'Cannot delete workflow "Shared workflow" — it is referenced by: Consumer App. Remove the workflow queries before deleting.'
-    );
+  it('blocks a delete of every branch (no branch) on a consumer of any branch', async () => {
+    await expect(
+      service.checkModuleInUseByApps(moduleUsedOnFeatureBranch, getDefaultDataSource().manager)
+    ).rejects.toThrow('edge-consumer-current');
   });
 });

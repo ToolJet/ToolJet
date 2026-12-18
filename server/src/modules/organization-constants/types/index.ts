@@ -58,6 +58,7 @@ export interface ConstantListItemPayload {
   actions: { edit: boolean; delete: boolean };
   pinned: boolean;
   pin_position: number | null;
+  used_in_count: number | null;
 }
 
 export interface ConstantListPayload {

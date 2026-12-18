@@ -42,6 +42,7 @@ import { TooljetDbRelationResolverService } from '@modules/tooljet-db/services/r
 import { AppValidationService } from '@modules/app-validation/service';
 import { VersionSettingsWrite } from '@modules/app-validation/types';
 import { decamelizeKeysKeepingVariableMaps } from '@helpers/variable-map-keys.helper';
+import { capNames, findModuleVersionConsumerNames } from '@modules/modules/delete-guard';
 
 /**
  * A table that resolves in the target environment but hasn't caught up on all its migrations yet.
@@ -708,7 +709,23 @@ export class VersionUtilService implements IVersionUtilService {
     return result;
   }
 
-  protected async checkModuleVersionInUse(versionId: string, manager: EntityManager): Promise<void> {
+  // A consumer blocks when its stored pin resolves to this version, within the module and workspace (the dependents
+  // lookup): a default-branch version is checked on every branch, another branch's version on that branch.
+  protected async checkModuleVersionInUse(module: App, version: AppVersion, manager: EntityManager): Promise<void> {
+    try {
+      const appNames = await findModuleVersionConsumerNames(manager, module, version);
+      if (appNames.length > 0) {
+        throw new BadRequestException(`Cannot delete this version.\nUsed by:\n${capNames(appNames).join('\n')}`);
+      }
+    } catch (error) {
+      if (error instanceof BadRequestException) throw error;
+      this.logger.error('Failed to check if module version is in use', error?.stack || error);
+      throw new BadRequestException('Failed to check if module version is in use');
+    }
+  }
+
+  // The git re-import path's check (delete then re-create a version): unchanged, not scoped to the module or workspace.
+  protected async checkModuleVersionInUseForReimport(versionId: string, manager: EntityManager): Promise<void> {
     try {
       // moduleVersionId.value stores the module_reference_id (current), the app_version id (legacy), or version name (legacy)
       const results = await manager
@@ -1399,7 +1416,7 @@ export class VersionUtilService implements IVersionUtilService {
       }
 
       if (app.type === 'module') {
-        await this.checkModuleVersionInUse(versionId, manager);
+        await this.checkModuleVersionInUse(app, versionToDelete, manager);
       }
 
       await this.cleanupQueryFolderData(manager, versionId);
@@ -1413,7 +1430,7 @@ export class VersionUtilService implements IVersionUtilService {
         throw new BadRequestException('You cannot delete a released version');
       }
       if (app.type === 'module') {
-        await this.checkModuleVersionInUse(version.id, manager);
+        await this.checkModuleVersionInUseForReimport(version.id, manager);
       }
 
       await this.cleanupQueryFolderData(manager, version.id);

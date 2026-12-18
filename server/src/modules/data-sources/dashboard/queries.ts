@@ -1,10 +1,13 @@
-import { DashboardSort, entryOrder, groupOrder } from '@modules/apps/dashboard/sort';
+import { entryOrder, groupOrder } from '@modules/apps/dashboard/sort';
+import { APP_TYPES } from '@modules/apps/constants';
+import { appVersionOnBranch } from '@helpers/branch_scope.helper';
 import { BuiltQuery, PIN_ORDER } from '@modules/apps/dashboard/queries';
 import { likePattern } from '@modules/apps/dashboard/actions';
 import { SqlParams } from '@modules/apps/dashboard/sql-params';
 import { DATA_SOURCE_FOLDER_TYPE } from '@modules/folders/constants';
 import { DataSourceScopes, DataSourceTypes } from '../constants';
 import { DataSourceFolderAccess, DataSourceGitState, folderVisibilityPredicate } from './actions';
+import type { DataSourceSort, UsedInFilter } from './dto/list.dto';
 
 export type { BuiltQuery };
 
@@ -14,8 +17,9 @@ export interface DataSourceDashboardScope {
   branchId: string;
   defaultBranchId: string;
   visibleDataSourceIds: string[] | null; // null = all
-  sort?: DashboardSort;
+  sort?: DataSourceSort;
   kind?: string[];
+  usedIn?: UsedInFilter;
   folderAccess: DataSourceFolderAccess;
   git: DataSourceGitState;
 }
@@ -32,6 +36,7 @@ export interface DataSourceEntryRow {
   co_relation_id: string | null;
   owner_id: string | null;
   folder_id: string | null;
+  used_in_count: number | null;
   data_source_count: number | null;
   has_data_sources_on_any_branch: boolean | null;
   last_modified_at: Date;
@@ -43,12 +48,32 @@ export interface DataSourceEntryRow {
 
 // Same column list for both kinds so root / search can UNION them.
 const DATA_SOURCE_COLUMNS = `'data_source' AS kind, vd.id, vd.name, vd.data_source_kind, vd.plugin_id, vd.data_source_type,
-  vd.is_synced, vd.is_dummy, vd.co_relation_id, vd.owner_id, vd.folder_id, NULL::int AS data_source_count, NULL::boolean AS has_data_sources_on_any_branch,
+  vd.is_synced, vd.is_dummy, vd.co_relation_id, vd.owner_id, vd.folder_id, vd.used_in_count, NULL::int AS data_source_count, NULL::boolean AS has_data_sources_on_any_branch,
   vd.last_modified_at, vd.modified_by_id, vd.last_viewed_at, vd.activity_at, false AS sunk`;
 const FOLDER_COLUMNS = `'folder' AS kind, vf.id, vf.name, NULL::varchar AS data_source_kind, NULL::uuid AS plugin_id,
   NULL::text AS data_source_type, NULL::boolean AS is_synced, NULL::boolean AS is_dummy,
-  NULL::uuid AS co_relation_id, vf.owner_id, NULL::uuid AS folder_id, vf.data_source_count, vf.has_data_sources_on_any_branch,
+  NULL::uuid AS co_relation_id, vf.owner_id, NULL::uuid AS folder_id, NULL::int AS used_in_count, vf.data_source_count, vf.has_data_sources_on_any_branch,
   vf.last_modified_at, vf.modified_by_id, vf.last_viewed_at, vf.activity_at, vf.sunk`;
+
+// Apps, modules and workflows with a query on the data source, counted once per app: the delete guard's branch
+// scope (a NULL branch counts as default), stub versions ignored, own workspace only. Same rule as
+// DataSourcesRepository.findDependents, so the count equals the dependents summary total.
+const USED_IN_APP_TYPES = [APP_TYPES.FRONT_END, APP_TYPES.MODULE, APP_TYPES.WORKFLOW];
+const usedInOrders = {
+  used_in_desc: 'used_in_count DESC NULLS LAST, LOWER(name), id',
+  used_in_asc: 'used_in_count ASC NULLS LAST, LOWER(name), id',
+};
+
+const isUsedInSort = (sort?: DataSourceSort): sort is keyof typeof usedInOrders => !!sort && sort in usedInOrders;
+
+export function dataSourceEntryOrder(sort?: DataSourceSort): string {
+  return isUsedInSort(sort) ? usedInOrders[sort] : entryOrder(sort);
+}
+
+// Search ranks folder groups by name when the rows are sorted by use.
+function dataSourceGroupOrder(sort?: DataSourceSort): string {
+  return groupOrder(isUsedInSort(sort) ? 'name_asc' : sort);
+}
 
 // visible_data_sources: one row per visible data source on the branch — its active row on the branch,
 // else (no row at all there) the default branch's active row, as DataSourcesRepository.allGlobalDS.
@@ -62,9 +87,20 @@ export function dashboardCtes(s: DataSourceDashboardScope, p: SqlParams): string
   const visibleFilter = s.visibleDataSourceIds
     ? `AND (source.type = ${p.add(DataSourceTypes.SAMPLE)} OR source.id = ANY(${p.add(s.visibleDataSourceIds)}::uuid[]))`
     : '';
-  return `WITH accessible_data_sources AS (
+  const onBranch = appVersionOnBranch('av', 'usedInBranch').split(':usedInBranch').join(branch);
+  return `WITH usage_counts AS (
+    SELECT dq.data_source_id, COUNT(DISTINCT av.app_id)::int AS used_in_count
+    FROM data_queries dq
+    JOIN app_versions av ON av.id = dq.app_version_id
+    JOIN apps a ON a.id = av.app_id
+    WHERE a.organization_id = ${org} AND a.type = ANY(${p.add(USED_IN_APP_TYPES)}::text[])
+      AND av.is_stub = false AND ${onBranch}
+    GROUP BY dq.data_source_id
+  ),
+  accessible_data_sources AS (
     SELECT source.id, source.kind AS data_source_kind, source.plugin_id, source.type::text AS data_source_type, dsv.is_synced,
            source.is_dummy, source.co_relation_id, source.created_by AS owner_id, dsv.name,
+           CASE WHEN source.type = ${p.add(DataSourceTypes.SAMPLE)} THEN NULL ELSE COALESCE(uc.used_in_count, 0) END AS used_in_count,
            COALESCE(editor.last_edited_at, dsv.updated_at, source.updated_at) AS last_modified_at,
            editor.user_id AS modified_by_id,
            fds.folder_id, ua.last_viewed_at, ua.last_viewed_at AS activity_at
@@ -87,6 +123,7 @@ export function dashboardCtes(s: DataSourceDashboardScope, p: SqlParams): string
       ORDER BY ue.last_edited_at DESC, ue.user_id
       LIMIT 1
     ) editor ON true
+    LEFT JOIN usage_counts uc ON uc.data_source_id = source.id
     LEFT JOIN folder_data_sources fds ON fds.data_source_id = source.id AND fds.branch_id = ${branch}
     LEFT JOIN user_data_source_activity ua
       ON ua.user_id = ${user} AND ua.data_source_id = source.id AND ua.branch_id = ${branch}
@@ -97,7 +134,9 @@ export function dashboardCtes(s: DataSourceDashboardScope, p: SqlParams): string
   ),
   visible_data_sources AS (
     SELECT * FROM accessible_data_sources
-    ${s.kind?.length ? `WHERE data_source_kind = ANY(${p.add(s.kind)}::text[])` : ''}
+    WHERE TRUE
+    ${s.kind?.length ? `AND data_source_kind = ANY(${p.add(s.kind)}::text[])` : ''}
+    ${s.usedIn ? `AND used_in_count ${s.usedIn === 'used' ? '> 0' : '= 0'}` : ''}
   ),
   accessible_counts AS (
     SELECT folder_id, COUNT(*)::int AS total FROM accessible_data_sources GROUP BY folder_id
@@ -152,7 +191,7 @@ export function rootPageQuery(s: DataSourceDashboardScope, limit: number, offset
   const p = new SqlParams();
   const sql = `${dashboardCtes(s, p)}, ${ROOT_ENTRIES}
     SELECT *, pin_position IS NOT NULL AS pinned FROM root_entries
-    ORDER BY ${PIN_ORDER}, kind_order, sunk, ${entryOrder(s.sort)}
+    ORDER BY ${PIN_ORDER}, kind_order, sunk, ${dataSourceEntryOrder(s.sort)}
     LIMIT ${p.add(limit)} OFFSET ${p.add(offset)}`;
   return { sql, params: p.values };
 }
@@ -194,7 +233,7 @@ export function folderPageQuery(
       FROM visible_data_sources vd LEFT JOIN pins ON pins.data_source_id = vd.id
       WHERE vd.folder_id = ${p.add(folderId)}
     ) e
-    ORDER BY ${PIN_ORDER}, ${entryOrder(s.sort)}
+    ORDER BY ${PIN_ORDER}, ${dataSourceEntryOrder(s.sort)}
     LIMIT ${p.add(limit)} OFFSET ${p.add(offset)}`;
   return { sql, params: p.values };
 }
@@ -226,7 +265,7 @@ export function searchPageQuery(
   const p = new SqlParams();
   const sql = `${dashboardCtes(s, p)}, ${searchMatchesCte(search, p)}
     SELECT *, pin_position IS NOT NULL AS pinned FROM matches
-    ORDER BY ${PIN_ORDER}, kind_order, sunk, (folder_id IS NULL), ${groupOrder(s.sort)}, ${entryOrder(s.sort)}
+    ORDER BY ${PIN_ORDER}, kind_order, sunk, (folder_id IS NULL), ${dataSourceGroupOrder(s.sort)}, ${dataSourceEntryOrder(s.sort)}
     LIMIT ${p.add(limit)} OFFSET ${p.add(offset)}`;
   return { sql, params: p.values };
 }

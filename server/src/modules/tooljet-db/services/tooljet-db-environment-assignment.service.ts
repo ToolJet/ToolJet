@@ -20,7 +20,7 @@ import { TooljetDbMigrationSqlCompilerService } from './tooljet-db-migration-sql
 import { computeMissingMigrations } from './tooljet-db-promote.service';
 import { LICENSE_FIELD } from '@modules/licensing/constants';
 import { LicenseTermsService } from '@modules/licensing/interfaces/IService';
-import { ForeignKeyDependent, InternalTableRepository, TableDependent } from '../repository';
+import { InternalTableRepository } from '../repository';
 
 type AssignmentResult = { productionRelationId: string; developmentRelationId: string };
 
@@ -349,38 +349,6 @@ export class TooljetDbEnvironmentAssignmentService {
       .where('relation.id IN (:...relationIds)', { relationIds: [...relationIds] })
       .getRawMany();
     return new Map(rows.map((row) => [row.relationId, row.tableName]));
-  }
-
-  /**
-   * Wraps `InternalTableRepository.findDependents` (app queries) and `.findForeignKeyDependents`
-   * (inbound Postgres FKs from other TJDB tables) behind the same `internalTableId` →
-   * `organizationId` NotFoundException guard every other table-scoped read in this service uses.
-   * This is the one dependents check - `TooljetDbTableOperationsService.dropTable`'s blocker and
-   * this route's soft warning both key off exactly this response, so they can never disagree.
-   * `count` keeps its pre-existing meaning (number of dependent apps); `foreignKeyTables` is empty
-   * when the table has no relation yet.
-   */
-  async getDependents(
-    internalTableId: string,
-    organizationId: string
-  ): Promise<{ count: number; dependents: TableDependent[]; foreignKeyTables: ForeignKeyDependent[] }> {
-    const internalTable = await this.manager.findOne(InternalTable, {
-      where: { id: internalTableId, organizationId },
-    });
-    if (!internalTable) throw new NotFoundException('Table not found');
-
-    const [{ count, dependents }, relationIds] = await Promise.all([
-      this.internalTableRepository.findDependents(internalTableId, organizationId),
-      this.internalTableRepository.findRelationIds(organizationId, internalTableId),
-    ]);
-
-    const foreignKeyTables = await this.internalTableRepository.findForeignKeyDependents(
-      organizationId,
-      relationIds,
-      this.tooljetDbManager
-    );
-
-    return { count, dependents, foreignKeyTables };
   }
 
   /**

@@ -49,13 +49,15 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
     // No tjApp → no fallback (class-level CREATE-style calls without an app stay denied)
 
     // UPDATE: all-editable OR per-ID/owner check resolved against tjApp
+    // LIST_MODULE_DEPENDENTS follows the same rule: whoever may change a module may see what embeds it.
+    const editFeatures = [FEATURE_KEY.UPDATE_MODULE, FEATURE_KEY.LIST_MODULE_DEPENDENTS];
     if (superAdmin || isAdmin || isAllEditable) {
-      can(FEATURE_KEY.UPDATE_MODULE, App);
+      can(editFeatures, App);
     } else if (tjApp) {
       if (editableAppsId.includes(tjApp.id)) {
-        can(FEATURE_KEY.UPDATE_MODULE, App);
+        can(editFeatures, App);
       } else if (tjApp.userId === userAllPermissions.user.id) {
-        can(FEATURE_KEY.UPDATE_MODULE, App);
+        can(editFeatures, App);
       }
     }
 

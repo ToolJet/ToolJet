@@ -12,7 +12,7 @@ import {
   Min,
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
-import { ConstantListSort, ConstantSource, OrganizationConstantType } from '../../constants';
+import { ConstantListSort, ConstantSource, ConstantUsedInFilter, OrganizationConstantType } from '../../constants';
 
 // Accepts `source=workspace,env` as well as a repeated `source=workspace&source=env`.
 const splitCommaList = ({ value }: { value: unknown }): unknown =>
@@ -52,6 +52,16 @@ export class ListConstantsQueryDto {
   @IsString({ each: true })
   @MaxLength(200, { each: true })
   local_pins: string[] = [];
+
+  // Keeps constants with (`used`) or without (`unused`) dependents. `.env` constants match neither.
+  @IsOptional()
+  @IsIn(['used', 'unused'])
+  used_in?: ConstantUsedInFilter;
+
+  // Limits `used_in_count` to one branch; absent counts every branch.
+  @IsOptional()
+  @IsUUID()
+  branch_id?: string;
 
   @IsOptional()
   @IsEnum(ConstantListSort)

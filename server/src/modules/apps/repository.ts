@@ -458,58 +458,6 @@ export class AppsRepository extends Repository<App> {
     return await qb.addSelect('app.type AS type').andWhere('app.id IN (:...appIds)', { appIds }).getRawMany();
   }
 
-  // Apps, modules and workflows with a Workflow query calling this workflow, in any version.
-  async findWorkflowConsumers(
-    organizationId: string,
-    workflowId: string,
-    branchId?: string
-  ): Promise<{ id: string; name: string; type: string }[]> {
-    // Queries store the workflow's co_relation_id (git identity); older ones its id. Match both, as
-    // resolveWorkflowRef does at run time, under either option key readWorkflowQueryRefs reads.
-    const workflow = await this.manager.findOne(App, {
-      where: { id: workflowId, organizationId },
-      select: ['id', 'co_relation_id'],
-    });
-    const refs = [workflowId, workflow?.co_relation_id].filter(Boolean);
-    const qb = await this.canonicalAppNamesQuery(organizationId);
-    if (branchId) {
-      qb.select(['app.id AS id'])
-        .addSelect('COALESCE(av_branch.app_name, av_meta.app_name, app.name) AS name')
-        .innerJoin(
-          'app_versions',
-          'av_branch',
-          `av_branch.app_id = app.id AND ${appVersionOnBranch('av_branch', 'activeBranchId')}
-             AND av_branch.id = (
-               SELECT av_pick.id FROM app_versions av_pick
-               WHERE av_pick.app_id = app.id AND ${appVersionOnBranch('av_pick', 'activeBranchId')}
-               ORDER BY ${nullBranchLast('av_pick.branch_id')}, av_pick.is_stub ASC, av_pick.updated_at DESC
-               LIMIT 1
-             )`,
-          { activeBranchId: branchId }
-        );
-    }
-    return await qb
-      .addSelect('app.type AS type')
-      .andWhere('app.id != :workflowId', { workflowId })
-      .andWhere(
-        `EXISTS (
-          SELECT 1 FROM data_queries dq
-          JOIN data_sources ds ON ds.id = dq.data_source_id
-          JOIN app_versions av ON av.id = dq.app_version_id
-          WHERE av.app_id = app.id
-            AND ds.kind = 'workflows'
-            AND COALESCE(dq.options::jsonb ->> 'workflowId', dq.options::jsonb ->> 'workflow_id') IN (:...workflowRefs)
-        )`,
-        // Separate binding: a shared one is typed uuid and fails against JSON text.
-        { workflowRefs: refs }
-      )
-      .orderBy(
-        branchId ? 'COALESCE(av_branch.app_name, av_meta.app_name, app.name)' : 'COALESCE(av_meta.app_name, app.name)',
-        'ASC'
-      )
-      .getRawMany();
-  }
-
   // apps.name is NULL; the name lives on app_versions.app_name.
   private async canonicalAppNamesQuery(organizationId: string) {
     const defaultBranchId = await this.getDefaultBranchId(this.manager, organizationId);

@@ -8,6 +8,7 @@ interface Features {
   [FEATURE_KEY.IMPORT_MODULE]: FeatureConfig;
   [FEATURE_KEY.EXPORT_MODULE]: FeatureConfig;
   [FEATURE_KEY.CLONE_MODULE]: FeatureConfig;
+  [FEATURE_KEY.LIST_MODULE_DEPENDENTS]: FeatureConfig;
 }
 
 export interface FeaturesConfig {

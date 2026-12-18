@@ -3,10 +3,19 @@ import { Exclude, Expose, Transform, Type } from 'class-transformer';
 import { IsIn, IsArray, IsInt, IsOptional, IsString, IsUUID, Length, Max, Min } from 'class-validator';
 import { DataSourceActions, FolderActions } from '../actions';
 
+export const USED_IN_FILTERS = ['used', 'unused'] as const;
+export type UsedInFilter = (typeof USED_IN_FILTERS)[number];
+export const DATA_SOURCE_SORTS = [...DASHBOARD_SORTS, 'used_in_desc', 'used_in_asc'];
+export type DataSourceSort = DashboardSort | 'used_in_desc' | 'used_in_asc';
+
 export class ListDataSourcesV2QueryDto {
   @IsOptional()
-  @IsIn(DASHBOARD_SORTS)
-  sort?: DashboardSort;
+  @IsIn(DATA_SOURCE_SORTS)
+  sort?: DataSourceSort;
+
+  @IsOptional()
+  @IsIn(USED_IN_FILTERS)
+  used_in?: UsedInFilter;
 
   @IsOptional()
   @Transform(({ value }) => multiSelect(value))
@@ -60,6 +69,8 @@ export class DataSourceDashboardEntryDto {
   @Expose({ name: 'is_dummy' }) isDummy?: boolean;
   @Expose({ name: 'co_relation_id' }) coRelationId?: string | null;
   @Expose() folder?: RefDto | null;
+  // Absent (not null) when the count does not apply to this entry.
+  @Expose({ name: 'used_in_count' }) usedInCount?: number;
   @Expose({ name: 'data_source_count' }) dataSourceCount?: number;
   @Expose({ name: 'last_modified_at' }) lastModifiedAt: Date;
   @Expose({ name: 'modified_by' }) modifiedBy: RefDto | null;

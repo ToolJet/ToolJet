@@ -11,6 +11,19 @@ import { DataSourceVersion } from '@entities/data_source_version.entity';
 import { decode } from 'js-base64';
 import { appVersionOnBranch, nullBranchLast, onBranch } from '@helpers/branch_scope.helper';
 
+export interface DependentRow {
+  id: string;
+  type: string;
+  slug: string;
+  name: string | null;
+  owner_id: string | null;
+  owner_first_name: string | null;
+  owner_last_name: string | null;
+  folder_id: string | null;
+  use_branch_id: string;
+  in_released_version: boolean;
+}
+
 @Injectable()
 export class DataSourcesRepository extends Repository<DataSource> {
   constructor(private dataSource: typeOrmDS) {
@@ -399,6 +412,109 @@ export class DataSourcesRepository extends Repository<DataSource> {
 
   getDatasourceByPluginId(pluginId: string) {
     return this.manager.find(DataSource, { where: { pluginId }, relations: ['dataQueries'] });
+  }
+
+  // Apps, modules and workflows with a query on the data source, one row per app, sorted by name then id.
+  // Branch scope matches getQueriesByDatasourceId; `allBranches` is the delete-without-branch scope.
+  static async findDependents(
+    manager: EntityManager,
+    params: {
+      dataSourceId: string;
+      organizationId: string;
+      branchId: string;
+      defaultBranchId: string;
+      allBranches: boolean;
+      checkReleased: boolean;
+      types: string[];
+      search?: string;
+      limit: number;
+      offset: number;
+    }
+  ): Promise<{ total: number; unhydrated: number; rows: DependentRow[] }> {
+    const { allBranches, checkReleased, search } = params;
+    const name = 'COALESCE(meta.app_name, a.name)';
+    const usesDataSource = `EXISTS (
+      SELECT 1 FROM data_queries dq JOIN app_versions av ON av.id = dq.app_version_id
+      WHERE dq.data_source_id = :dataSourceId AND av.app_id = a.id AND av.is_stub = false
+        ${allBranches ? '' : `AND ${appVersionOnBranch('av', 'branchId')}`}
+    )`;
+    // Name source: the version on the branch first, then any version; stubs last.
+    const meta = `(
+      SELECT DISTINCT ON (mv.app_id) mv.app_id, mv.app_name, mv.slug FROM app_versions mv
+      WHERE mv.app_id IN (
+        SELECT mq.app_id FROM data_queries dq2 JOIN app_versions mq ON mq.id = dq2.app_version_id
+        WHERE dq2.data_source_id = :dataSourceId
+      )
+      ORDER BY mv.app_id, (NOT ${appVersionOnBranch('mv', 'branchId')}) ASC, mv.is_stub ASC, mv.updated_at DESC
+    )`;
+    const base = () => {
+      const qb = manager
+        .createQueryBuilder()
+        .from('apps', 'a')
+        .leftJoin(meta, 'meta', 'meta.app_id = a.id')
+        .leftJoin('users', 'u', 'u.id = a.user_id')
+        .leftJoin('folder_apps', 'fa', 'fa.app_id = a.id AND fa.branch_id = :branchId')
+        .where('a.organization_id = :organizationId')
+        .andWhere('a.type IN (:...types)')
+        .andWhere(usesDataSource)
+        .setParameters({
+          dataSourceId: params.dataSourceId,
+          organizationId: params.organizationId,
+          branchId: params.branchId,
+          defaultBranchId: params.defaultBranchId,
+          types: params.types,
+        });
+      if (search) {
+        qb.andWhere(`${name} ILIKE :search`, { search: `%${search.replace(/[\\%_]/g, '\\$&')}%` });
+      }
+      return qb;
+    };
+    // Git-sync stubs have no queries to match, so they are counted for the whole branch scope, not this data source.
+    const unhydratedRow = await manager
+      .createQueryBuilder()
+      .select('COUNT(DISTINCT sv.app_id)::int', 'unhydrated')
+      .from('app_versions', 'sv')
+      .innerJoin('apps', 'sa', 'sa.id = sv.app_id')
+      .where('sa.organization_id = :organizationId', { organizationId: params.organizationId })
+      .andWhere('sa.type IN (:...types)', { types: ['front-end', 'module', 'workflow'] })
+      .andWhere('sv.is_stub = true')
+      .andWhere(allBranches ? 'TRUE' : appVersionOnBranch('sv', 'branchId'), { branchId: params.branchId })
+      .getRawOne<{ unhydrated: number }>();
+    const count = await base().select('COUNT(*)::int', 'total').getRawOne<{ total: number }>();
+    const rows = await base()
+      .select([
+        'a.id AS id',
+        'a.type AS type',
+        'COALESCE(meta.slug, a.slug) AS slug',
+        `${name} AS name`,
+        'u.id AS owner_id',
+        'u.first_name AS owner_first_name',
+        'u.last_name AS owner_last_name',
+        'fa.folder_id AS folder_id',
+      ])
+      // The branch the use was found on: the default branch when it is there, else the lowest branch id.
+      .addSelect(
+        `(SELECT COALESCE(bv.branch_id, :defaultBranchId) FROM data_queries bq
+          JOIN app_versions bv ON bv.id = bq.app_version_id
+          WHERE bq.data_source_id = :dataSourceId AND bv.app_id = a.id AND bv.is_stub = false
+            ${allBranches ? '' : `AND ${appVersionOnBranch('bv', 'branchId')}`}
+          ORDER BY (COALESCE(bv.branch_id, :defaultBranchId) = :defaultBranchId) DESC,
+                   COALESCE(bv.branch_id, :defaultBranchId) ASC
+          LIMIT 1)`,
+        'use_branch_id'
+      )
+      .addSelect(
+        checkReleased
+          ? `EXISTS (SELECT 1 FROM data_queries rq WHERE rq.app_version_id = a.current_version_id AND rq.data_source_id = :dataSourceId)`
+          : 'FALSE',
+        'in_released_version'
+      )
+      .orderBy(name, 'ASC')
+      .addOrderBy('a.id', 'ASC')
+      .limit(params.limit)
+      .offset(params.offset)
+      .getRawMany<DependentRow>();
+    return { total: count?.total ?? 0, unhydrated: unhydratedRow?.unhydrated ?? 0, rows };
   }
 
   getQueriesByDatasourceId(datasourceId: string, organizationId: string, branchId?: string | null) {
