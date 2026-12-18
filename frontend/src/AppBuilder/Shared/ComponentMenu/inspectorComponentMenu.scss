@@ -1,0 +1,60 @@
+// Disabled explanations are visible and described by the rows. Retain a reachable
+// pointer surface/cursor; Radix still prevents disabled selection and activation.
+.component-options-menu [role='menuitem'][data-disabled] {
+  pointer-events: auto;
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.component-menu-explanations {
+  width: 0;
+  min-width: 100%;
+  white-space: normal;
+}
+
+// The Inspector uses the historical Bootstrap popover shell (theme.scss) and
+// list row rhythm (ToolJetUI/List/list.scss). Canvas menus retain Rocket styling.
+body.app-builder-chrome .inspector-component-options.popover {
+  --component-menu-icon: var(--icon-weak);
+  position: relative;
+  padding: 0;
+  min-width: 170px;
+  border: 1px solid var(--slate3);
+  border-radius: 6px;
+  background: var(--slate1);
+  color: var(--slate12);
+  font-size: 12px;
+  line-height: 1.4285714;
+
+  > [role='group'] {
+    min-width: 170px;
+    padding: 4px;
+    background: var(--base);
+    border-radius: 6px;
+  }
+
+  [role='menuitem'] {
+    padding: 10px 14px;
+    gap: 6px;
+    border-radius: 6px;
+    font-size: inherit;
+    line-height: inherit;
+    cursor: pointer;
+
+    .component-menu-label {
+      margin-top: 2px;
+    }
+    &:not(.tw-text-editor-text-danger) {
+      color: var(--slate12);
+    }
+    &:not([data-disabled]):hover,
+    &:not([data-disabled])[data-highlighted] {
+      background: var(--slate3);
+    }
+    &[data-disabled] {
+      cursor: not-allowed;
+      opacity: 0.5;
+      background: transparent;
+    }
+  }
+}

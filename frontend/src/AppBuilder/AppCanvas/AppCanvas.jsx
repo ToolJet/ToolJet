@@ -33,6 +33,9 @@ import useCanvasResizing from './Hooks/useCanvasResizing';
 import { EDITOR_CANVAS_WIDTH, getRightPanelReservedWidth } from '@/AppBuilder/panelLayout';
 import { CodeCanvasViewport, useCodePage, useRoutePageRedirect } from '@/AppBuilder/_helpers/codeModeHooks';
 import { useIsAppPreview } from '@/AppBuilder/_hooks/useIsAppPreview';
+import { useComponentContextMenu } from '@/AppBuilder/Shared/ComponentMenu/useComponentContextMenu';
+const ComponentMenuOverlay = lazy(() => import('@/AppBuilder/Shared/ComponentMenu/ComponentMenuOverlay'));
+const ComponentMenu = lazy(() => import('@/AppBuilder/Shared/ComponentMenu/ComponentMenu'));
 
 export const AppCanvas = ({ appId, switchDarkMode, darkMode }) => {
   const { moduleId, isModuleMode, appType } = useModuleContext();
@@ -49,6 +52,11 @@ export const AppCanvas = ({ appId, switchDarkMode, darkMode }) => {
   const [canvasWidth, setCanvasWidth] = useState(getCanvasWidth(moduleId));
   const gridWidth = canvasWidth / NO_OF_GRIDS;
   const currentMode = useStore((state) => state.modeStore.modules[moduleId].currentMode, shallow);
+  const componentMenu = useComponentContextMenu({
+    enabled: currentMode === 'edit',
+    moduleId,
+    canvasRef: canvasContainerRef,
+  });
   const pageSidebarStyle = useStore((state) => state?.pageSettings?.definition?.properties?.style, shallow);
   const currentLayout = useStore((state) => state.currentLayout, shallow);
   const queryPanelHeight = useStore((state) => state?.queryPanel?.queryPanelHeight || 0);
@@ -249,6 +257,8 @@ export const AppCanvas = ({ appId, switchDarkMode, darkMode }) => {
         <div id="sidebar-page-navigation" className="areas d-flex flex-rows">
           <div
             ref={canvasContainerRef}
+            {...componentMenu.canvasHandlers}
+            tabIndex={currentMode === 'edit' ? -1 : undefined}
             className={cx(
               'canvas-container page-container',
               {
@@ -382,6 +392,17 @@ export const AppCanvas = ({ appId, switchDarkMode, darkMode }) => {
             </div>
           </div>
         </div>
+        {componentMenu.target && (
+          <Suspense fallback={null}>
+            <ComponentMenuOverlay position={componentMenu.position} onClose={componentMenu.close} darkMode={darkMode}>
+              <ComponentMenu
+                key={`${componentMenu.target.componentId}:${componentMenu.target.pageId}:${componentMenu.target.versionId}`}
+                target={componentMenu.target}
+                onClose={componentMenu.close}
+              />
+            </ComponentMenuOverlay>
+          </Suspense>
+        )}
         {currentMode === 'edit' && (
           <Suspense fallback={null}>
             <EditorSelecto />

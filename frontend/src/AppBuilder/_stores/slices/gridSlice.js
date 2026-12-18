@@ -30,6 +30,7 @@ const INSPECTOR_POPOVER_SELECTOR = [
   '.inspector-select.react-select__menu-list',
   '.icon-widget-popover',
   '.inspector-header-actions-menu',
+  '[data-inspector-popover]',
   '.nav-item-popover',
   '.nav-item-actions-popover',
   '.nav-add-menu-popover',
