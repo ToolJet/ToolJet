@@ -3,21 +3,16 @@ import { HttpException } from '@nestjs/common';
 import { PostgrestProxyService } from '@modules/tooljet-db/services/postgrest-proxy.service';
 import { TooljetDatabaseError } from '@modules/tooljet-db/types';
 
-type ProxyOptions = { userResDecorator: (...args: unknown[]) => unknown };
-let options: ProxyOptions;
-jest.mock('express-http-proxy', () => (_url: string, config: ProxyOptions) => {
-  options = config;
-  return jest.fn();
-});
+jest.mock('express-http-proxy', () => () => jest.fn());
 
 const config = { get: () => 'http://localhost:3002' };
 
 describe('PostgREST proxy', () => {
   describe('schema cache rejection', () => {
     it('returns a retryable explicit rejection instead of hanging when PostgREST returns an empty error', () => {
-      new PostgrestProxyService({} as never, config as never, {} as never, {} as never, {} as never);
+      const service = new PostgrestProxyService({} as never, config as never, {} as never, {} as never, {} as never);
       try {
-        options.userResDecorator(
+        service['decorateProxyResponse'](
           { statusCode: 404 },
           Buffer.from('{}'),
           { headers: { tableInfo: { garden: 'garden' } } },

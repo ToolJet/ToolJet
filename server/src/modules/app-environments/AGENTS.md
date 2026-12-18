@@ -19,7 +19,7 @@ Owns `AppEnvironment` (development → staging → production, priority-ordered,
 
 ## Edition split
 
-- EE override: `server/ee/app-environments/` — controller/service/util extend CE. EE `init` adds the per-environment access fallback; EE `processActions` adds environment access checks.
+- EE override: `server/ee/app-environments/` — controller/service/util extend CE. EE `init` adds the per-environment access fallback; a builder with no access to any enabled environment gets 403 `restricted-preview` from `init` with `editor=true` and from `validate-private-app-access` (the released-app viewer calls `init` without `editor` and keeps working); EE `processActions` adds environment access checks.
 - `getVersionsByEnvironment` is inherited by EE unchanged.
 
 ## Invariants & gotchas
@@ -31,6 +31,9 @@ Owns `AppEnvironment` (development → staging → production, priority-ordered,
 - The frontend reads `response.editorVersion.app.id` from EE `init`; keep the `app` relation loaded.
 - Partial `App` reads must retain `organizationId`: `AppsSubscriber.afterLoad` uses it to resolve workspace git configuration, including when calculating environment button visibility.
 - `GET :id` / `GET default` are already workspace-scoped through `get(organizationId, …)`.
+- `getVersionsByEnvironment` selects an explicit column list. The builder header's git status tag
+  reads `hasUncommittedChanges` and `syncedCommitSha`/`_message`/`syncedAt` from it, so dropping one
+  of those columns silently empties the tag rather than failing.
 
 ## Effective-setup resolver
 

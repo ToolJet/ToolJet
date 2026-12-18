@@ -990,6 +990,11 @@ class BaseManageGranularAccess extends React.Component {
       environmentOptions.length === 1
         ? environmentOptions
         : environmentOptions.filter((env) => defaultKeys.includes(env.value));
+    const dataSourceOptions = this.getDataSourceEnvironmentOptions();
+    const dataSourceDefaultEnvironments =
+      dataSourceOptions.length === 1
+        ? dataSourceOptions
+        : dataSourceOptions.filter((env) => defaultKeys.includes(env.value));
 
     // Groups with end-users cannot hold builder-level data source access; only query-run restriction
     const isEndUserGroup = this.props?.groupPermission?.name === 'end-user' || hasEndUsers;
@@ -1004,9 +1009,7 @@ class BaseManageGranularAccess extends React.Component {
       initialPermissionStateModuleFolder: { ...prevState.initialPermissionStateModuleFolder, canViewApps: true },
       isAll: true,
       selectedEnvironments:
-        resourceType === RESOURCE_TYPE.DATA_SOURCES
-          ? defaultEnvironments.filter((env) => env.value !== 'canAccessReleased')
-          : defaultEnvironments,
+        resourceType === RESOURCE_TYPE.DATA_SOURCES ? dataSourceDefaultEnvironments : defaultEnvironments,
     }));
   };
 
