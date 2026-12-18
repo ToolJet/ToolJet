@@ -280,6 +280,25 @@ describe("Workflows - schedules firing", SLOW_API, () => {
       return waitForRunOf(scheduleName, attempt + 1);
     });
 
+  // A run shows in the list as soon as it starts; its inputs are written as it runs.
+  // Read it again until it has finished, so the check does not race the run.
+  const waitForFinishedRun = (executionId, attempt = 0) =>
+    cy.getAuthHeaders().then((headers) =>
+      cy
+        .request({
+          url: `${Cypress.env("server_host")}/api/workflow_executions/${executionId}`,
+          headers,
+          log: false,
+        })
+        .its("body")
+        .then((run) => {
+          if (run.finishedAt || run.finished_at) return run;
+          if (attempt >= 15) throw new Error(`Timed out waiting for run ${executionId} to finish`);
+          cy.wait(2000, { log: false });
+          return waitForFinishedRun(executionId, attempt + 1);
+        })
+    );
+
   beforeEach(() => {
     cy.apiLogin();
     cy.visit("/");
@@ -313,19 +332,10 @@ describe("Workflows - schedules firing", SLOW_API, () => {
         expect(run.appVersionId || run.app_version_id).to.equal(Cypress.env("editingVersionId"));
       });
       expect(runs.filter((run) => JSON.stringify(run).includes(inactiveName))).to.have.length(0);
-      cy.getAuthHeaders().then((headers) =>
-        cy
-          .request({
-            url: `${Cypress.env("server_host")}/api/workflow_executions/${mine[0].id}`,
-            headers,
-            log: false,
-          })
-          .its("body")
-          .then((run) => {
-            expect(JSON.stringify(run)).to.include("42");
-            expect(JSON.stringify(run)).to.not.include('"limit":7');
-          })
-      );
+      waitForFinishedRun(mine[0].id).then((run) => {
+        expect(JSON.stringify(run)).to.include("42");
+        expect(JSON.stringify(run)).to.not.include('"limit":7');
+      });
     });
   });
 });
