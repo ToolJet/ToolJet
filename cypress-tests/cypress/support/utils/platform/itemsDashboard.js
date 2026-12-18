@@ -122,11 +122,9 @@ export const selectDashboardRow = (name) => {
  */
 export const pickDashboardFolder = (folder) => {
   cy.get(itemsDashboardSelector.folderPicker).click();
-  // The input resets when the folder list refetches, so wait until the target folder is listed before typing.
-  cy.contains('[role="option"]', folder, { timeout: 20000 }).should("exist");
-  cy.get(itemsDashboardSelector.folderPicker).type(folder);
+  // Typed text is cut when the folder list refetches, so the listed option is clicked instead of filtered for.
+  cy.contains('[role="option"]', folder, { timeout: 20000 }).scrollIntoView().click();
   cy.get(itemsDashboardSelector.folderPicker).should("have.value", folder);
-  cy.contains('[role="option"]', folder).click();
 };
 
 // v2 apps list read through the API (saved state behind a UI step)

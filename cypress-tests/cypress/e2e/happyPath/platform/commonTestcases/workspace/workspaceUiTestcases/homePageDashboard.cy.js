@@ -52,17 +52,8 @@ describe("Home Page Dashboard Testcases", () => {
     openHomePage();
     cy.wait("@aiCreditsBalance");
 
-    cy.get(commonSelectors.breadcrumbHeaderTitle("applications")).should(
-      ($el) => {
-        expect($el.contents().first().text().trim()).to.eq(
-          commonText.breadcrumbHome,
-        );
-      },
-    );
-    cy.get(commonSelectors.breadcrumbPageTitle).verifyVisibleElement(
-      "have.text",
-      commonText.breadcrumbHome,
-    );
+    // The redesigned Home page has no breadcrumb; the window title names the page.
+    cy.title().should("eq", `${commonText.breadcrumbHome} | ToolJet`);
 
     cy.get(dashboardSelector.aiIcon).should("be.visible");
     cy.get(dashboardSelector.homePagePromptHeader).verifyVisibleElement(

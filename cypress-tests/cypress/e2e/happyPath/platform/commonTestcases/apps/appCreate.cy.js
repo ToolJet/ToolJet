@@ -34,10 +34,8 @@ describe("App creation", () => {
         data.cloneAppName = `cloned-${data.appName}`;
 
         cy.get(commonSelectors.appCreateButton).click();
-        cy.get(commonSelectors.createAppTitle).verifyVisibleElement(
-            "have.text",
-            commonText.createApp
-        );
+        // The dialog title renders "{icon} {title}", so its text starts with a space.
+        cy.get(commonSelectors.createAppTitle).should("be.visible").invoke("text").invoke("trim").should("eq", commonText.createApp);
         cy.get(commonSelectors.appNameLabel).verifyVisibleElement(
             "have.text",
             commonText.appName
@@ -203,10 +201,7 @@ describe("App creation", () => {
             force: true,
         });
 
-        cy.get(importSelectors.importAppTitle).verifyVisibleElement(
-            "have.text",
-            "Import app"
-        );
+        cy.get(importSelectors.importAppTitle).should("be.visible").invoke("text").invoke("trim").should("eq", "Import app");
         cy.get(commonSelectors.appNameLabel).verifyVisibleElement(
             "have.text",
             commonText.appName
@@ -266,10 +261,7 @@ describe("App creation", () => {
         pickTemplate();
 
         cy.wait(1000);
-        cy.get(commonSelectors.CreateAppFromTemplateButton).verifyVisibleElement(
-            "have.text",
-            "Create from template"
-        );
+        cy.get(commonSelectors.CreateAppFromTemplateButton).should("be.visible").invoke("text").invoke("trim").should("eq", "Create from template");
         cy.get(commonSelectors.appNameLabel).verifyVisibleElement(
             "have.text",
             commonText.appName

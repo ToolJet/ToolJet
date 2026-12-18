@@ -1,5 +1,5 @@
 import { fake } from "Fixtures/fake";
-import { dsCommonSelector } from "Selectors/marketplace/common";
+import { uiOpenDataSource } from "Support/utils/platform/dataSourceFolders";
 import { commonSelectors } from "Selectors/common";
 import { verifyConnectionFormUI } from "Support/utils/marketplace/dataSource/dataSourceFormUIHelpers";
 import { fillDSConnectionForm } from "Support/utils/marketplace/dataSource/dataSourceFormFillHelpers";
@@ -35,8 +35,7 @@ describe("Google Sheets", () => {
             googlesheetsApiOptions
         );
         cy.visit('/my-workspace/data-sources');
-        cy.waitForElement(dsCommonSelector.dataSourceNameButton(googlesheetsDataSourceName));
-        cy.get(dsCommonSelector.dataSourceNameButton(googlesheetsDataSourceName)).click();
+        uiOpenDataSource(googlesheetsDataSourceName);
 
         verifyConnectionFormUI(googlesheetsUIConfig.defaultFields);
 
@@ -59,8 +58,7 @@ describe("Google Sheets", () => {
             googlesheetsApiOptionsServiceAccount
         );
         cy.visit('/my-workspace/data-sources');
-        cy.waitForElement(dsCommonSelector.dataSourceNameButton(googlesheetsDataSourceName));
-        cy.get(dsCommonSelector.dataSourceNameButton(googlesheetsDataSourceName)).click();
+        uiOpenDataSource(googlesheetsDataSourceName);
 
         fillDSConnectionForm(googlesheetsFormConfig, []);
 
@@ -79,8 +77,7 @@ describe("Google Sheets", () => {
             googlesheetsApiOptionsServiceAccount
         );
         cy.visit('/my-workspace/data-sources');
-        cy.waitForElement(dsCommonSelector.dataSourceNameButton(googlesheetsDataSourceName));
-        cy.get(dsCommonSelector.dataSourceNameButton(googlesheetsDataSourceName)).click();
+        uiOpenDataSource(googlesheetsDataSourceName);
 
         verifyConnectionFormUI(googlesheetsUIConfig.serviceAccountFields);
 

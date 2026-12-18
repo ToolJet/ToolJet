@@ -7,6 +7,7 @@ import { postgreSqlText } from "Texts/marketplace/postgreSql";
 import {
   chooseRowAction,
   dashboardRow,
+  importItemFromDevice,
   itemsDashboardSelector,
   moveItemToFolder,
   removeItemFromFolder,

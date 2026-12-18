@@ -169,11 +169,11 @@ Cypress.Commands.add("visitSlug", ({ actualUrl }) => {
  * @tjUsage  cy.backToApps()
  */
 Cypress.Commands.add("backToApps", () => {
-  cy.intercept({ method: "GET", pathname: "/api/apps" }).as("homeApps");
+  cy.intercept({ method: "GET", pathname: "/api/v2/apps" }).as("homeApps");
   cy.get(commonSelectors.editorPageLogo).click();
   cy.get(commonSelectors.backToAppOption).click();
   cy.get(commonSelectors.homePageLogo);
-  cy.wait("@homeApps");
+  cy.wait("@homeApps", { timeout: 90000 });
   cy.wait(2000);
 });
 

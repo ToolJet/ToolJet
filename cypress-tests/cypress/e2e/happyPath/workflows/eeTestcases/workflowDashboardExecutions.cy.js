@@ -198,9 +198,8 @@ describe("Workflows dashboard - Executions tab (Redesign 2.0)", SLOW_API, () => 
         .should(($name) => {
           expect($name[0].scrollWidth, "name is cut").to.be.greaterThan($name[0].clientWidth);
         })
-        .trigger("pointerover", { pointerType: "mouse" })
-        .trigger("pointermove", { pointerType: "mouse" });
-      // The tooltip opens on pointer events; role=tooltip carries the full name.
+        .realHover();
+      // The tooltip opens on a real pointer hover; role=tooltip carries the full name.
       cy.get('[role="tooltip"]').should("contain.text", longName);
     });
   });

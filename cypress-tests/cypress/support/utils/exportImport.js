@@ -22,7 +22,7 @@ export const verifyElementsOfExportModal = (
 ) => {
   cy.get(
     commonSelectors.modalTitle(exportAppModalText.selectVersionTitle)
-  ).verifyVisibleElement("have.text", exportAppModalText.selectVersionTitle);
+  ).should("be.visible").invoke("text").invoke("trim").should("eq", exportAppModalText.selectVersionTitle);
   cy.get(exportAppModalSelectors.currentVersionLabel).verifyVisibleElement(
     "have.text",
     exportAppModalText.currentVersionLabel
@@ -170,10 +170,8 @@ export const importAndVerifyApp = (filePath, expectedToast) => {
  * @tjUsage  verifyImportModalElements("three-versions")
  */
 export const verifyImportModalElements = (expectedAppName) => {
-  cy.get(importSelectors.importAppTitle).verifyVisibleElement(
-    "have.text",
-    "Import app"
-  );
+  // The dialog title renders "{icon} {title}", so its text starts with a space.
+  cy.get(importSelectors.importAppTitle).should("be.visible").invoke("text").invoke("trim").should("eq", "Import app");
   cy.get(commonSelectors.appNameLabel).verifyVisibleElement(
     "have.text",
     "App name"

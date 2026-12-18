@@ -142,7 +142,7 @@ describe('Data Source Folders — Permission and Modal UI', () => {
     cy.get(dsFolder.createFolderIcon).click();
     cy.clearAndType(dsFolder.folderNameInput, folderName);
     cy.get(dsFolder.createFolderButton).click();
-    cy.verifyToastMessage(commonSelectors.toastMessage, 'This folder name is already taken.');
+    cy.verifyToastMessage(commonSelectors.toastMessage, 'This folder name is already taken.', false);
     cy.get(dsFolder.cancelButton).click();
 
     cy.apiGetDataSourceFolderId(folderName).then(() => {

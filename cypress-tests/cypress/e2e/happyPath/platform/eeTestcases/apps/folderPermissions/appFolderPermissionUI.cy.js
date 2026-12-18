@@ -197,7 +197,7 @@ describe('Apps — Folder Permission and Modal UI', { retries: 0 }, () => {
     cy.get(commonSelectors.createNewFolderButton).click();
     cy.clearAndType(commonSelectors.folderNameInput, folderName);
     cy.get(commonSelectors.createFolderButton).click();
-    cy.verifyToastMessage(commonSelectors.toastMessage, 'This folder name is already taken.');
+    cy.verifyToastMessage(commonSelectors.toastMessage, 'This folder name is already taken.', false);
     cy.get(commonSelectors.cancelButton).click();
 
     chooseRowAction(folderName, 'Rename folder');

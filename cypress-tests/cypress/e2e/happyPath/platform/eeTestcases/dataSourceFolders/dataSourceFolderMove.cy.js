@@ -162,7 +162,7 @@ describe('Data Source Folders — Moving Data Sources Between Folders', () => {
         cy.get(dsFolder.moveToFolderButton).click();
         cy.wait('@refusedMove');
 
-        cy.verifyToastMessage(commonSelectors.toastMessage, serverMessage);
+        cy.verifyToastMessage(commonSelectors.toastMessage, serverMessage, false);
         cy.get(dsFolder.moveToFolderButton).should('be.visible');
         cy.get(dsFolder.cancelButton).click();
 

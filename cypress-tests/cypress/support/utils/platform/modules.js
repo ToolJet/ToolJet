@@ -9,9 +9,10 @@ import { versionModalSelector } from 'Selectors/platform/eeCommon';
  * @tjUsage  openModulesList()
  */
 export const openModulesList = () => {
-  cy.intercept({ method: 'GET', pathname: '/api/apps', query: { type: 'module' } }).as('moduleApps');
+  cy.intercept({ method: 'GET', pathname: '/api/v2/apps', query: { type: 'module' } }).as('moduleApps');
   cy.visit(`/${Cypress.env('workspaceSlug')}/modules`);
-  cy.wait('@moduleApps');
+  // A fresh workspace builds the modules list slowly on CI; the same wait as visitItemsDashboard.
+  cy.wait('@moduleApps', { timeout: 90000 });
   cy.get(commonSelectors.pageSectionHeader, { timeout: 50000 }).should('contain.text', 'Modules');
 };
 
