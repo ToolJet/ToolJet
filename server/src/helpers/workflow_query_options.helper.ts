@@ -23,3 +23,9 @@ export function readWorkflowQueryRefs(options: Record<string, any>): WorkflowQue
     workflowVersionName: o.workflowVersionName ?? o.workflow_version_name,
   };
 }
+
+// List approvals / Resolve request queries keep a leftover workflowId from Execute; it is not a dependency.
+export function isExecuteWorkflowQuery(options: Record<string, any>): boolean {
+  const operation = options?.operation;
+  return !operation || operation === 'execute';
+}

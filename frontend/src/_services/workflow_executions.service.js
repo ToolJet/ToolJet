@@ -171,14 +171,10 @@ function terminate(executionId) {
   return fetch(`${config.apiUrl}/workflow_executions/${executionId}/terminate`, requestOptions).then(handleResponse);
 }
 
-function streamSSE(workflowExecutionId) {
-  // EventSource sends the auth cookie (withCredentials) but cannot set the tj-workspace-id header,
-  // so the active workspace rides as a query param; WorkflowSseAuthGuard promotes it to the header.
-  const currentSession = authenticationService.currentSessionValue;
-  const workspaceId = currentSession?.current_organization_id;
-  const url = new URL(`${config.apiUrl}/workflow_executions/${workflowExecutionId}/stream`, window.location.origin);
-  if (workspaceId) url.searchParams.set('tj-workspace-id', workspaceId);
-  return new EventSource(url.toString(), {
+// streamToken comes from the trigger response; the stream accepts no other credential.
+function streamSSE(workflowExecutionId, streamToken) {
+  const query = streamToken ? `?token=${encodeURIComponent(streamToken)}` : '';
+  return new EventSource(`${config.apiUrl}/workflow_executions/${workflowExecutionId}/stream${query}`, {
     withCredentials: true,
   });
 }
