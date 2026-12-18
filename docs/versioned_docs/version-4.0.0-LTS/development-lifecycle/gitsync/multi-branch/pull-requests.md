@@ -67,12 +67,3 @@ Two builders working on different features at the same time:
 4. In Git, both open pull requests against the default branch, resolve any merge conflicts, and the reviewer merges them.
 5. In ToolJet, switch to the default branch and click **Pull** to bring in the merged changes.
 6. Save the result as a version, then promote and release it.
-
-<br/>
----
-
-## Need Help?
-
-- Reach out via our [Slack Community](https://join.slack.com/t/tooljet/shared_invite/zt-2rk4w42t0-ZV_KJcWU9VL1BBEjnSHLCA)
-- Or email us at [support@tooljet.com](mailto:support@tooljet.com)
-- Found a bug? Please report it via [GitHub Issues](https://github.com/ToolJet/ToolJet/issues)

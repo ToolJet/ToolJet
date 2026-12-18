@@ -24,6 +24,8 @@ GitSync allows multiple builders to work on the same applications without overwr
 
 ## Resources Synced to Git
 
-Applications, modules, datasources, and their folder assignments are synced to Git. Workflows and ToolJet Database tables are not synced yet.
+Applications, modules, workflows, datasources, and their folder assignments are synced to Git.
+
+ToolJet Database tables are not synced on their own. When you push an application, the schema of each table its queries use is committed with it, but the rows are not. Refer to [ToolJet Database Tables](./single-branch/push-and-pull.md#tooljet-database-tables).
 
 A [React Builder](../../app-builder/react-builder/overview.md) app's code is committed too, in a `code/` folder beside the app definition. See [Move an App](../../app-builder/react-builder/versions-and-history.md#move-an-app).

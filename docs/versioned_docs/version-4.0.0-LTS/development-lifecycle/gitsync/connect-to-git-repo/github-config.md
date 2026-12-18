@@ -80,12 +80,3 @@ Once you've entered the necessary configurations, click **Save changes**. Your w
 :::note
 You can use the same credentials to configure a specific repository across multiple instances or workspaces.
 :::
-
-<br/>
----
-
-## Need Help?
-
-- Reach out via our [Slack Community](https://join.slack.com/t/tooljet/shared_invite/zt-2rk4w42t0-ZV_KJcWU9VL1BBEjnSHLCA)
-- Or email us at [support@tooljet.com](mailto:support@tooljet.com)
-- Found a bug? Please report it via [GitHub Issues](https://github.com/ToolJet/ToolJet/issues)

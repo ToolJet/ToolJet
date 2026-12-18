@@ -17,7 +17,7 @@ Branching lets several builders work on the same applications at the same time w
 
 ## What a Branch Contains
 
-A branch in ToolJet is not tied to a single application. Each branch holds its own copy of every application, module, datasource, and folder, so switching branches changes what you see across all of them at once.
+A branch in ToolJet is not tied to a single application. Each branch holds its own copy of every application, module, workflow, datasource, and folder, so switching branches changes what you see across all of them at once.
 
 All branches live inside the same workspace. You do not need a separate workspace for each branch, for each builder, or for each feature. Everyone works in one workspace and switches between branches in it.
 
@@ -38,7 +38,7 @@ GitSync starts in single-branch mode. Multiple branches are opted into per works
 
 When branching is enabled and you are **on the default branch**, ToolJet blocks these actions:
 
-- Creating or editing applications and modules
+- Creating or editing applications, modules, and workflows
 - Creating or deleting datasources
 - Creating applications from templates
 - Using any AI features
@@ -74,9 +74,19 @@ Refer to [Pull Requests](./pull-requests.md) for the full flow, including how to
 
 ## Resources Covered by a Branch
 
-Applications, modules, datasources and their folder assignments are branch-scoped. On a feature branch, changes to a module or datasource stay on that branch and reach the rest of the workspace only once they are committed and merged. In single-branch mode there is nothing to isolate them from, so those changes apply across the workspace immediately.
+Applications, modules, workflows, datasources, and their folder assignments are branch-scoped. On a feature branch, changes to a module, workflow, or datasource stay on that branch and reach the rest of the workspace only once they are committed and merged. In single-branch mode there is nothing to isolate them from, so those changes apply across the workspace immediately.
 
-Workflows and ToolJet Database tables are not branch-scoped yet. They behave the same on every branch.
+ToolJet Database tables are not branch-scoped. They are the same on every branch. When you push an application, the schema of each table its queries use is committed with it. Refer to [ToolJet Database Tables](./push-and-pull.md#tooljet-database-tables).
+
+### Workflows
+
+A workflow on a feature branch can run from a schedule or a webhook before the branch is merged. On a feature branch, you can pick a version for a schedule, a webhook, or a Run Workflow query. The list includes the current branch's draft, the default branch's draft, and saved versions.
+
+If you enable the webhook trigger on a feature branch, the default branch gets the same setting. It is applied after the pull request is merged and the default branch is pulled. Schedules are not written to Git, so merging the pull request does not add or change them.
+
+:::info
+On the default branch, you can still create and edit schedules. You can also turn the workflow on or off with the **Enable** toggle in the workflow editor header. These settings are not written to Git. The webhook trigger is written to Git, so you can change it only on a feature branch.
+:::
 
 ### Folders
 
@@ -93,7 +103,9 @@ Folders are also workspace-level rather than branch-scoped, so a folder created 
 
 ## Where Branch Controls Appear
 
-The branch dropdown and the **Pull** button appear in the header on the **Applications**, **Data sources**, and **Modules** pages. The header **Commit** button appears only on the **Data sources** page. Applications and modules are committed from inside the App Builder, see [Push and Pull Commit](./push-and-pull.md).
+The branch dropdown and the **Pull** button appear in the header on the **Applications**, **Workflows**, **Data sources**, and **Modules** pages. The header **Commit** button appears only on the **Data sources** page. Applications and modules are committed from inside the App Builder, and workflows from inside the workflow editor, see [Push and Pull Commit](./push-and-pull.md).
+
+<img className="screenshot-full img-full" src="/img/development-lifecycle/branching/shared/workflows-dashboard-controls.png" alt="Workflows page on the locked default branch, with the branch dropdown and the Pull button highlighted in the header" />
 
 ## Using GitSync Across Multiple Instances
 
@@ -115,14 +127,4 @@ To decide whether a single or multi-instance setup suits your organization, see 
 - Pull requests must be created and merged in your Git provider. ToolJet cannot merge branches.
 - Branches cannot be renamed once created.
 - Merge conflicts must be resolved in Git before merging.
-- Workflows are not branch-scoped.
 - Only one draft version is allowed per application per branch.
-
-<br/>
----
-
-## Need Help?
-
-- Reach out via our [Slack Community](https://join.slack.com/t/tooljet/shared_invite/zt-2rk4w42t0-ZV_KJcWU9VL1BBEjnSHLCA)
-- Or email us at [support@tooljet.com](mailto:support@tooljet.com)
-- Found a bug? Please report it via [GitHub Issues](https://github.com/ToolJet/ToolJet/issues)
