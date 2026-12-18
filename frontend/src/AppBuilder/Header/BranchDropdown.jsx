@@ -38,6 +38,9 @@ export function BranchDropdown({ appId, organizationId }) {
   const [hasFetchedPRs, setHasFetchedPRs] = useState(false); // Track if PRs have been fetched
   const [hasFetchedBranchInfo, setHasFetchedBranchInfo] = useState(false); // Track if branch info has been fetched
   const [isLoadingPRs, setIsLoadingPRs] = useState(false); // Track PR loading state
+  // The first branches/PRs fetch (handleRefresh on mount). Until it settles the popover has no
+  // branch list, so anything derived from it — the Switch branch button — would pop in late.
+  const [hasLoadedBranchData, setHasLoadedBranchData] = useState(false);
   // The branch's pull request and its apps' reviews: Create pull request waits for every committed app's approval.
   const [reviewStatus, setReviewStatus] = useState(null);
   // Whether this branch draft may be saved as a version: Save version waits for its approved review.
@@ -152,6 +155,13 @@ export function BranchDropdown({ appId, organizationId }) {
 
   const darkMode = localStorage.getItem('darkMode') === 'true' || false;
 
+  // Git data (branches + PRs) still in flight. Mirrors the mount effect's condition — a
+  // workspace that never fetches (single-branch, or no app/org yet) is never "loading", so the
+  // popover can't get stuck on a spinner. Drives the same loading treatment on the default
+  // branch and on a feature branch.
+  const isBranchDataLoading =
+    Boolean(branchingEnabled && appId && organizationId) && (isLoadingPRs || !hasLoadedBranchData);
+
   // Handle click outside to close dropdown
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -224,6 +234,10 @@ export function BranchDropdown({ appId, organizationId }) {
   useEffect(() => {
     if (initialBranchSwitchDone.current) return;
     if (!branchingEnabled || !appId) return;
+    // Before the workspace store initializes it has no branches: switchBranch would no-op on it,
+    // this effect would spend its one shot, and initialize() would then seed the header from the
+    // tab's previous branch instead of the one the version belongs to.
+    if (!isWsBranchStoreInitialized) return;
     if (!developmentVersions?.length) return;
 
     const isBranchTypeVersionForSwitch =
@@ -297,7 +311,16 @@ export function BranchDropdown({ appId, organizationId }) {
     initialBranchSwitchDone.current = true;
     switchBranch(appId, targetBranchName).catch((err) => console.error('Branch switch failed:', err?.message || err));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [branchingEnabled, appId, workspaceActiveBranch, developmentVersions, selectedVersion, orgGit, allBranches]);
+  }, [
+    branchingEnabled,
+    appId,
+    isWsBranchStoreInitialized,
+    workspaceActiveBranch,
+    developmentVersions,
+    selectedVersion,
+    orgGit,
+    allBranches,
+  ]);
 
   // Manual fetch last commit function
   const fetchLastCommit = async () => {
@@ -354,6 +377,7 @@ export function BranchDropdown({ appId, organizationId }) {
       toast.error('Failed to refresh branches');
     } finally {
       setIsLoadingPRs(false);
+      setHasLoadedBranchData(true);
     }
   };
 
@@ -612,12 +636,12 @@ export function BranchDropdown({ appId, organizationId }) {
                   {!hasFetchedPRs && (
                     <div className="fetch-prs-section">
                       <button
-                        className={`fetch-prs-btn ${isLoadingPRs ? 'loading' : ''}`}
+                        className={`fetch-prs-btn ${isBranchDataLoading ? 'loading' : ''}`}
                         onClick={handleRefresh}
-                        disabled={isLoadingPRs}
+                        disabled={isBranchDataLoading}
                         data-cy="fetch-prs-btn"
                       >
-                        {isLoadingPRs ? (
+                        {isBranchDataLoading ? (
                           <>
                             <div className="spinner-small"></div>
                             <span>Loading...</span>
@@ -698,8 +722,17 @@ export function BranchDropdown({ appId, organizationId }) {
                 </>
               ) : (
                 <>
+                  {/* Git data still loading — mirrors the default branch, which shows its own
+                      loading state on the Fetch PRs button while the same fetch is in flight. */}
+                  {isBranchDataLoading && (
+                    <div className="loading-commit-state" data-cy="branch-info-loading">
+                      <div className="spinner"></div>
+                      <span>Loading branch info...</span>
+                    </div>
+                  )}
+
                   {/* Fetch Branch Info Button - Only show when not fetched yet */}
-                  {!hasFetchedBranchInfo && (
+                  {!isBranchDataLoading && !hasFetchedBranchInfo && (
                     <div className="fetch-branch-info-section">
                       <button
                         className="fetch-branch-info-btn"
@@ -714,7 +747,7 @@ export function BranchDropdown({ appId, organizationId }) {
                   )}
 
                   {/* Latest Commit Section & Empty State - Only show after fetching */}
-                  {hasFetchedBranchInfo && (
+                  {!isBranchDataLoading && hasFetchedBranchInfo && (
                     <>
                       {/* Latest Commit Section - for non-default branches with commits */}
                       {lastCommit && !isLoadingCommit && (
@@ -779,14 +812,14 @@ export function BranchDropdown({ appId, organizationId }) {
                       <SolidIcon name="plus" width="14" fill="var(--indigo9)" />
                       <span>Create new branch</span>
                     </button>
-                    {allBranches.length > 0 && (
+                    {(allBranches.length > 0 || isBranchDataLoading) && (
                       <button
                         className="switch-branch-btn"
                         onClick={() => {
                           setShowDropdown(false);
                           setShowSwitchModal(true);
                         }}
-                        disabled={!branchingEnabled}
+                        disabled={!branchingEnabled || isBranchDataLoading}
                         title={!branchingEnabled ? 'Single-branch mode: branching is disabled' : undefined}
                         data-cy="switch-branch-btn"
                       >
@@ -843,7 +876,7 @@ export function BranchDropdown({ appId, organizationId }) {
                           <span>Save version</span>
                         </button>
                       </span>
-                      {allBranches.length > 0 && (
+                      {(allBranches.length > 0 || isBranchDataLoading) && (
                         <>
                           <div className="branch-dropdown-split-divider" />
                           <button
@@ -852,6 +885,7 @@ export function BranchDropdown({ appId, organizationId }) {
                               setShowDropdown(false);
                               setShowSwitchModal(true);
                             }}
+                            disabled={isBranchDataLoading}
                             data-cy="switch-branch-btn"
                           >
                             <SolidIcon name="refresh" width="14" />

@@ -225,10 +225,14 @@ RUN node -e "if (process.versions.tz < '2026e') throw new Error('stale tz data: 
 ENV NODE_ENV=production
 ENV TOOLJET_EDITION=ee
 ENV NODE_OPTIONS="--max-old-space-size=4096"
-# Install Redis (7.2+) from official Redis repository for BullMQ compatibility
-RUN curl -fsSL https://packages.redis.io/gpg | gpg --dearmor -o /usr/share/keyrings/redis-archive-keyring.gpg \
-    && echo "deb [signed-by=/usr/share/keyrings/redis-archive-keyring.gpg] https://packages.redis.io/deb bookworm main" | tee /etc/apt/sources.list.d/redis.list \
-    && apt-get update && apt-get install -y freetds-dev libaio1 libxml2 wget supervisor redis-server libprotobuf32 libnl-route-3-200 python3 python3-pip
+# Redis binaries come from the official Docker image, not packages.redis.io:
+# that apt repo was re-signed with a key it does not publish, so its packages cannot be verified.
+# 8.2 is the newest line the official image builds for bookworm.
+COPY --from=redis:8.2.13-bookworm /usr/local/bin/redis-server /usr/local/bin/redis-cli /usr/bin/
+# preview.sh runs Redis as this user; the apt package used to create it
+RUN useradd --system --user-group --home-dir /var/lib/redis --shell /usr/sbin/nologin redis \
+    && redis-server --version \
+    && apt-get update && apt-get install -y freetds-dev libaio1 libxml2 wget supervisor libprotobuf32 libnl-route-3-200 python3 python3-pip
 # Install Instantclient Basic Light Oracle and Dependencies
 WORKDIR /opt/oracle
 RUN wget https://tooljet-plugins-production.s3.us-east-2.amazonaws.com/marketplace-assets/oracledb/instantclients/instantclient-basiclite-linuxx64.zip && \

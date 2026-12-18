@@ -1,3 +1,4 @@
+import { IdempotencyInterceptor } from '@modules/idempotency/interceptor';
 import { App } from '@entities/app.entity';
 import { AppVersion, AppVersionStatus } from '@entities/app_version.entity';
 import { User } from '@entities/user.entity';
@@ -101,6 +102,8 @@ describe('Version inventory release preflight', () => {
       .useValue({ canActivate: () => true })
       .overrideGuard(FeatureAbilityGuard)
       .useValue({ canActivate: () => true })
+      .overrideInterceptor(IdempotencyInterceptor)
+      .useValue({ intercept: (_context, next) => next.handle() })
       .compile();
     const nest = module.createNestApplication();
     nest.use((req, _res, next) => {

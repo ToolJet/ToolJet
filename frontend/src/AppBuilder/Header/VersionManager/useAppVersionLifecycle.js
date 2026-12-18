@@ -13,6 +13,8 @@ import { getEnvironmentAccessFromPermissions } from '@/_helpers/environmentAcces
 import { getEnvironmentOptions } from './environmentOptions';
 import { isQueryLibraryEnabled } from '@/AppBuilder/QueryLibrary/queryLibraryApp';
 import { fetchEdition } from '@/modules/common/helpers/utils';
+import { versionJobKey, waitForJob } from '@/_helpers/backgroundJobs';
+import { parseUncommittedChangesConflict } from '@/_ui/WorkspaceGitSyncModal/UncommittedChangesPullModal';
 import config from 'config';
 
 const callbackPromise = (invoke) => new Promise((resolve, reject) => invoke(resolve, reject));
@@ -95,6 +97,9 @@ export function useAppVersionLifecycle({
   const [gitVersionStatus, setGitVersionStatus] = useState(new Map());
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isPullingVersion, setIsPullingVersion] = useState(null);
+  // Resources a version pull was blocked on (uncommitted changes), listed in the same modal as
+  // a workspace pull or a pull inside the app.
+  const [pullBlockedResources, setPullBlockedResources] = useState(null);
   useEffect(() => {
     browsingEnvironment.current = currentEnvironment;
     if (loadVersions && appId && currentEnvironment?.id) fetchVersionsForEnvironment(appId, currentEnvironment.id);
@@ -159,7 +164,8 @@ export function useAppVersionLifecycle({
           resolve();
         },
         reject,
-        moduleId
+        moduleId,
+        { keepSelectedEnvironment: target?.id !== currentEnvironment?.id }
       )
     );
   };
@@ -231,31 +237,50 @@ export function useAppVersionLifecycle({
     (v) => v.versionType === 'version' && v.status === 'DRAFT' && v.isSynced !== false
   );
   const isReplaceFlow = isGitSyncEnabled && !isMultiBranchingEnabled && hasSyncedDraft;
-  const createDraft = async ({ name, fromVersionId }) => {
-    const source = allVersions.find((v) => v.id === fromVersionId);
-    const gitName = (isGitSyncEnabled && source?.isSynced !== false) || isReplaceFlow;
-    const created = await callbackPromise((resolve, reject) =>
-      state.createNewVersionAction(
-        appId,
-        gitName ? defaultBranch : name.trim(),
-        fromVersionId,
-        gitName ? `Latest commit to ${defaultBranch} will appear here` : '',
-        resolve,
-        reject,
-        'version',
-        isReplaceFlow
-      )
-    );
+  const openNewDraft = async (id) => {
     fetchDevelopmentVersions(appId);
     refreshVersions(appId, currentEnvironment?.id);
     try {
-      await callbackPromise((resolve, reject) =>
-        changeEditorVersionAction(appId, created.id, resolve, reject, moduleId)
-      );
+      await callbackPromise((resolve, reject) => changeEditorVersionAction(appId, id, resolve, reject, moduleId));
     } catch (error) {
       console.error('Error switching to new draft version:', error);
       toast.error('Draft created but failed to switch to it');
     }
+  };
+  // EE creates a draft from a saved version in a background job when a worker is attached: the request answers
+  // { enqueued: true } and the draft arrives with the job's notification, when `onQueuedSettled` is called and the
+  // editor opens it. The returned `stopWaiting` hands that over to the notification toast instead.
+  const createDraft = async ({ name, fromVersionId, idempotencyKey, onQueuedSettled }) => {
+    const source = allVersions.find((v) => v.id === fromVersionId);
+    const gitName = (isGitSyncEnabled && source?.isSynced !== false) || isReplaceFlow;
+    const draftName = gitName ? defaultBranch : name.trim();
+    // Registered before the request: a fast worker can finish before the response arrives.
+    const stopWaiting = waitForJob(versionJobKey(appId, draftName), (notification) => {
+      onQueuedSettled?.(notification);
+      if (notification.type === 'success') openNewDraft(notification.metadata.versionId);
+    });
+    let created;
+    try {
+      created = await callbackPromise((resolve, reject) =>
+        state.createNewVersionAction(
+          appId,
+          draftName,
+          fromVersionId,
+          gitName ? `Latest commit to ${defaultBranch} will appear here` : '',
+          resolve,
+          reject,
+          'version',
+          isReplaceFlow,
+          idempotencyKey
+        )
+      );
+    } catch (error) {
+      stopWaiting();
+      throw error;
+    }
+    if (created?.enqueued) return { ...created, stopWaiting };
+    stopWaiting();
+    await openNewDraft(created.id);
     return created;
   };
   const editDraft = (id, { name, description }) =>
@@ -375,6 +400,11 @@ export function useAppVersionLifecycle({
         return updated;
       });
     } catch (error) {
+      const uncommittedResources = parseUncommittedChangesConflict(error);
+      if (uncommittedResources?.length) {
+        setPullBlockedResources(uncommittedResources);
+        return;
+      }
       toast.error(error?.message || `Failed to pull ${version.name}`);
     } finally {
       setIsPullingVersion(null);
@@ -439,6 +469,7 @@ export function useAppVersionLifecycle({
         status: gitVersionStatus,
         isRefreshing,
         isPullingVersion,
+        pullBlockedResources,
         isReplaceFlow,
         fetchingOrgGit: state.isGitSyncConfigured && !state.orgGit,
       },
@@ -460,6 +491,7 @@ export function useAppVersionLifecycle({
       deleteVersion,
       refreshFromGit: handleRefreshFromGit,
       pullVersion: handlePullVersion,
+      dismissPullBlocked: () => setPullBlockedResources(null),
       reportError,
       loadReleaseNotices,
     },

@@ -1,7 +1,7 @@
 import { useVersionLifecycle } from './VersionManager/VersionLifecycleContext';
 import { withAppVersionLifecycle } from './VersionManager/AppVersionLifecycleProvider';
 import { validateVersionName } from './VersionManager/versionValidation';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import AlertDialog from '@/_ui/AlertDialog';
 import { Alert } from '@/_ui/Alert';
 import { toast } from 'react-hot-toast';
@@ -10,6 +10,9 @@ import Select from '@/_ui/Select';
 import { ButtonSolid } from '@/_ui/AppButton/AppButton';
 import '../../_styles/version-modal.scss';
 import { saveErrorMessage } from '@/AppBuilder/_helpers/codeModeHooks';
+import { v4 as uuidv4 } from 'uuid';
+import { JOB_COPY } from '@/_helpers/backgroundJobs';
+import { showActionToast } from '@/_components/NotificationCenter/NotificationToast';
 
 const CreateDraftVersionModal = ({ showCreateAppVersion, setShowCreateAppVersion, fetchingOrgGit }) => {
   const { versions, selectedVersionId, capabilities = {}, actions } = useVersionLifecycle();
@@ -25,6 +28,19 @@ const CreateDraftVersionModal = ({ showCreateAppVersion, setShowCreateAppVersion
   const { enabled: isGitSyncEnabled = false, defaultBranch, isMultiBranchingEnabled = false } = capabilities.git || {};
   const [isCreatingVersion, setIsCreatingVersion] = useState(false);
   const [createError, setCreateError] = useState(null);
+  const idempotencyKeyRef = useRef(uuidv4());
+  // Regenerate per open so a retry after a failed/aborted create doesn't replay the same key.
+  // A background create still running when the modal closes hands its switch to the toast.
+  const stopWaitingRef = useRef(null);
+  useEffect(() => {
+    if (showCreateAppVersion) {
+      idempotencyKeyRef.current = uuidv4();
+      return;
+    }
+    stopWaitingRef.current?.();
+    setIsCreatingVersion(false);
+  }, [showCreateAppVersion]);
+  useEffect(() => () => stopWaitingRef.current?.(), []);
   fetchingOrgGit = fetchingOrgGit ?? capabilities.git?.fetchingOrgGit;
 
   // Filter out draft versions - show all saved versions (PUBLISHED + any released)
@@ -117,9 +133,29 @@ const CreateDraftVersionModal = ({ showCreateAppVersion, setShowCreateAppVersion
     setCreateError(null);
 
     actions
-      .createDraft({ name: versionName.trim(), fromVersionId: selectedVersionForCreation.id })
-      .then(() => {
-        toast.success(isReplaceFlow ? 'Draft replaced' : 'Version Created');
+      .createDraft({
+        name: versionName.trim(),
+        fromVersionId: selectedVersionForCreation.id,
+        idempotencyKey: idempotencyKeyRef.current,
+        onQueuedSettled: (notification) => {
+          setIsCreatingVersion(false);
+          if (notification.type !== 'success') return;
+          showActionToast({ type: 'success', message: JOB_COPY.versionCreated });
+          setShowCreateAppVersion(false);
+        },
+      })
+      .then((created) => {
+        idempotencyKeyRef.current = uuidv4();
+        if (created?.enqueued) {
+          stopWaitingRef.current = created.stopWaiting;
+          showActionToast({ type: 'info', message: JOB_COPY.versionStarted });
+          return;
+        }
+        // created inline (CE, workflows, replace)
+        showActionToast({
+          type: 'success',
+          message: isReplaceFlow ? 'Draft replaced. Commit it to save it to git.' : JOB_COPY.versionCreated,
+        });
         setIsCreatingVersion(false);
         setShowCreateAppVersion(false);
       })
@@ -217,7 +253,7 @@ const CreateDraftVersionModal = ({ showCreateAppVersion, setShowCreateAppVersion
                   data-cy="create-draft-version-helper-text"
                 >
                   {isReplaceFlow
-                    ? `This app uses git, which keeps a single draft tied to the ${defaultBranch} branch at all times. Creating a new draft will replace your current one.`
+                    ? `This app uses git, which keeps a single draft tied to the ${defaultBranch} branch at all times. Creating a new draft will replace your current one, and it stays uncommitted until you commit it to git.`
                     : 'Draft version can only be created from saved versions.'}{' '}
                 </div>
               </div>
