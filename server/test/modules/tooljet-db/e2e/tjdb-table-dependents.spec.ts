@@ -592,6 +592,19 @@ describe('TooljetDbController table dependents', () => {
       }
     });
 
+    it('should not list an app whose query runs on a ToolJet Database source of another workspace', async () => {
+      const ws = await setup('tjdep-foreign-source');
+      const tableId = await createTable(ws, 'foreign_source_tbl');
+      const other = await setup('tjdep-foreign-source-other');
+      const { queryIds } = await seedConsumer(ws, { name: 'Misattached app', queries: [listRows(tableId)] });
+      await updateEntity(DataQuery, queryIds[0], { dataSourceId: other.sourceId } as Partial<DataQuery>);
+      await seedConsumer(ws, { name: 'Own app', queries: [listRows(tableId)] });
+
+      const res = await dependents(ws.admin.cookie, ws.orgId, tableId, { scope: 'all' });
+
+      expect(res.body.items.map((i) => i.name)).toEqual(['Own app']);
+    });
+
     it('should return a row the caller cannot open with its name, owner and type and has_access=false', async () => {
       const ws = await setup('tjdep-noaccess');
       const tableId = await createTable(ws, 'access_tbl');

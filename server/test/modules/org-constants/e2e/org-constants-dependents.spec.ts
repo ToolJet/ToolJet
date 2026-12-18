@@ -334,6 +334,23 @@ describe('OrgConstantsDependentsController', () => {
       expect(res.body.summary.environments).toBe(2);
     });
 
+    it('should not list an environment of another workspace that an option row points at', async () => {
+      const { admin, organizationId, envId, constant } = await setup('cdep-ds-foreign-env');
+      const other = await createAdmin(nestApp, uniqueEmail('cdep-ds-foreign-env-other'));
+      const foreignEnvironments = await ensureAppEnvironments(nestApp, other.workspace.id);
+      const foreignProduction = foreignEnvironments.find((e) => e.name === 'production').id;
+      const id = await constant('API_HOST');
+      await seedDataSource(organizationId, admin.user.id, 'Orders DB', [
+        { environmentId: envId('development'), text: '{{constants.API_HOST}}' },
+        { environmentId: foreignProduction, text: '{{constants.API_HOST}}' },
+      ]);
+
+      const res = await dependents(admin.cookie, organizationId, id);
+
+      expect(res.body.items).toMatchObject([{ name: 'Orders DB', environments: ['development'] }]);
+      expect(res.body.summary.environments).toBe(1);
+    });
+
     it('should read a reference kept beside an encrypted option', async () => {
       const { admin, organizationId, envId, constant } = await setup('cdep-ds-encrypted');
       const id = await constant('DB_PASSWORD', 'Secret');
