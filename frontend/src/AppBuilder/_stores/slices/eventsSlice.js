@@ -628,7 +628,10 @@ export const createEventsSlice = (set, get) => ({
               }
               return Promise.resolve();
             }
-            case 'log-info': {
+            // Custom logs are neutral notes, so they are `info`. `success` is reserved for a query run completing.
+            case 'log-info':
+            case 'log':
+            case 'log-warning': {
               get().eventsSlice.logError(
                 'Custom Log',
                 'Custom-log',
@@ -637,20 +640,7 @@ export const createEventsSlice = (set, get) => ({
                 {
                   eventId: event.eventId,
                 },
-                'success'
-              );
-              break;
-            }
-            case 'log': {
-              get().eventsSlice.logError(
-                'Custom Log',
-                'Custom-log',
-                '',
-                eventObj,
-                {
-                  eventId: event.eventId,
-                },
-                'success'
+                event.actionId === 'log-warning' ? 'warning' : 'info'
               );
               break;
             }
@@ -1467,6 +1457,22 @@ export const createEventsSlice = (set, get) => ({
         return executeAction(event, mode, {}, moduleId);
       };
 
+      const logWarning = (log, isFromTransformation = false) => {
+        const query = dataQuery.queries.modules['canvas'].find((query) => query.id == queryId);
+        const error = new Error();
+        const stackLine = error.stack.split('\n')[isFromTransformation ? 3 : 2];
+        const lineNumberMatch = stackLine.match(/:(\d+):\d+\)$/);
+        const lineNumber = lineNumberMatch ? lineNumberMatch[1] : 'unknown';
+        const event = {
+          actionId: 'log-warning',
+          key: `${query.name}${isFromTransformation ? ', transformation' : ''}, line ${lineNumber - 2}`,
+          description: log,
+          eventType: 'customLog',
+          query,
+        };
+        return executeAction(event, mode, {}, moduleId);
+      };
+
       const logError = (log, isFromTransformation = false) => {
         const query = dataQuery.queries.modules['canvas'].find((query) => query.id == queryId);
         const error = new Error();
@@ -1556,6 +1562,7 @@ export const createEventsSlice = (set, get) => ({
         switchPage,
         logInfo,
         log,
+        logWarning,
         logError,
         toggleAppMode,
         resetQuery,
