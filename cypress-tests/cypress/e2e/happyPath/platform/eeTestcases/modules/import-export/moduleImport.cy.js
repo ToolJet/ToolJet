@@ -100,9 +100,8 @@ describe("Module Import", () => {
     );
 
     cy.get('[data-cy="import-module-button"]').click();
-    cy.verifyToastMessage(commonSelectors.toastMessage, "Module imported successfully.");
-
-    cy.url({ timeout: 15000 }).should("include", "/apps/");
+    // The toast can expire before the editor loads, so the editor URL and module name confirm the import.
+    cy.url({ timeout: 30000 }).should("include", "/apps/");
     cy.get('[data-cy="editor-app-name-input"]')
       .should("be.visible")
       .verifyVisibleElement("have.text", moduleFileName);

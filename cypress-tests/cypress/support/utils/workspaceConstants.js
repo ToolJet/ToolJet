@@ -29,20 +29,23 @@ export const contantsNameValidation = (
  * @tjUsage  addAndVerifyConstants("rest_api_url_global", "http://130.131.160.149:4000")
  */
 export const addAndVerifyConstants = (name, value, type = "global") => {
+  const kind = /^secret/i.test(type) ? "Secret" : "Global";
   switchToConstantTab(type);
-  cy.get(workspaceConstantsSelectors.addNewConstantButton).click();
-  cy.clearAndType(commonSelectors.workspaceConstantNameInput, name);
-  cy.get(commonSelectors.workspaceConstantValueInput).click();
-  cy.clearAndType(commonSelectors.workspaceConstantValueInput, value);
-  cy.get(workspaceConstantsSelectors.constantsType(type)).check();
-  cy.get(workspaceConstantsSelectors.addConstantButton).click();
-  cy.get(workspaceConstantsSelectors.constantName(name)).should("exist");
+  cy.contains("button", "Create constant").click();
+  cy.clearAndType(workspaceConstantsSelectors.constantNameInput, name);
+  cy.get(workspaceConstantsSelectors.constantTypeRadio(kind)).click();
+  cy.contains('[role="dialog"] button', "Development").click();
+  cy.get(workspaceConstantsSelectors.constantValueInput("Development")).type(value);
+  cy.get(workspaceConstantsSelectors.saveConstantButton).should("be.enabled").click();
+  cy.get(workspaceConstantsSelectors.constantRow(name)).should("exist");
 };
 
 export const deleteConstant = (name, constType = "Global") => {
   switchToConstantTab(constType);
-  cy.get(workspaceConstantsSelectors.constDeleteButton(name)).click();
-  cy.get(commonSelectors.yesButton).click();
+  cy.get(workspaceConstantsSelectors.constantRowMenuButton(name)).click({ force: true });
+  cy.contains('[role="menuitem"]', /^Delete/).click();
+  cy.get(workspaceConstantsSelectors.deleteConstantButton).click();
+  cy.get(workspaceConstantsSelectors.constantRow(name)).should("not.exist");
 };
 
 export const existingNameValidation = (
@@ -117,7 +120,8 @@ export const verifyConstantFormUI = () => {
  * @tjUsage  switchToConstantTab("Secrets")
  */
 export const switchToConstantTab = (constantType) => {
-  cy.get(`[data-cy="${constantType.toLowerCase()}-constants-button"]`).click();
+  const label = /^secret/i.test(constantType) ? "Secrets" : "Globals";
+  cy.contains('[role="tab"]', new RegExp(`^${label}`)).click();
 };
 
 /**

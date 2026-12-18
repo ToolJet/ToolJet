@@ -61,8 +61,8 @@ describe('Modules — Workspace Constants Across Environments', () => {
     cy.get(importSelectors.importOptionInput).eq(0).selectFile(moduleFile, { force: true });
     cy.wait(2000);
     cy.get('[data-cy="import-module-button"]').click();
-    cy.verifyToastMessage(commonSelectors.toastMessage, 'Module imported successfully.');
-    cy.url({ timeout: 15000 }).should('include', '/apps/');
+    // The toast can expire before the editor loads, so the editor URL confirms the import.
+    cy.url({ timeout: 30000 }).should('include', '/apps/');
 
     cy.url().then((url) => {
       moduleAppId = url.split('/apps/')[1].split(/[/?#]/)[0];

@@ -36,11 +36,12 @@ export const createModuleViaAPI = (moduleName) => {
 export const createModuleViaUI = (moduleName) => {
   openModulesList();
 
-  cy.wait(2000);
   cy.get(commonSelectors.appCreateButton).click();
   cy.get(moduleSelectors.moduleNameInput).type(moduleName);
   cy.get(moduleSelectors.createModuleSubmitButton).click();
-  cy.verifyToastMessage(commonSelectors.toastMessage, 'Module created successfully!');
+  // The toast shows after the editor route loads and can expire first, so the editor opening confirms the module was created.
+  cy.url({ timeout: 30000 }).should('match', /\/apps\/[0-9a-f-]{36}/);
+  cy.get(moduleSelectors.blankModuleContent, { timeout: 30000 }).should('be.visible');
 };
 
 /**
