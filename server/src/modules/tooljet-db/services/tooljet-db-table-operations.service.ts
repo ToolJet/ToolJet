@@ -72,7 +72,7 @@ import { InternalTableMigration } from 'src/entities/internal_table_migration.en
 import { InternalTableMigrationApplication } from 'src/entities/internal_table_migration_application.entity';
 import { computeMigrationSync } from '../helpers/migration-sync';
 import { InternalTableRepository } from '../repository';
-import { assertTableNotInUse } from '../delete-guard';
+import { assertSqlDropTargetsNotInUse, assertTableNotInUse } from '../delete-guard';
 
 enum AggregateFunctions {
   sum = 'SUM',
@@ -862,6 +862,21 @@ export class TooljetDbTableOperationsService {
       relation.configurations = { columns: { column_names: {}, configurations: {} } };
       await appManager.save(relation);
     }
+  }
+
+  async assertSqlDropTargetsNotInUse(
+    organizationId: string,
+    sql: string,
+    tablesByRelationId: ReadonlyMap<string, { id: string; tableName: string }>
+  ): Promise<void> {
+    await assertSqlDropTargetsNotInUse(
+      this.manager,
+      this.tooljetDbManager,
+      organizationId,
+      findTenantSchema(organizationId),
+      sql,
+      tablesByRelationId
+    );
   }
 
   protected async dropTable(organizationId: string, params) {

@@ -1,0 +1,44 @@
+import { findSqlDropTargets } from '@modules/tooljet-db/helpers/sql-drop-targets';
+
+describe('SQL drop targets', () => {
+  it('should scan standalone statements and every target in a qualified, quoted list', () => {
+    expect(
+      findSqlDropTargets(
+        'SELECT 1; DrOp /* comment */ TABLE IF EXISTS "workspace"."Order Items", OTHER, "a;""b" CASCADE;'
+      )
+    ).toEqual([
+      { schema: 'workspace', name: 'Order Items' },
+      { schema: undefined, name: 'other' },
+      { schema: undefined, name: 'a;"b' },
+    ]);
+  });
+
+  it('should ignore comments, strings, dollar-quoted bodies and quoted identifiers outside a drop', () => {
+    expect(
+      findSqlDropTargets(`-- DROP TABLE ignored\nSELECT 'text; DROP TABLE ignored', E'escaped\\'; DROP TABLE ignored',
+        $$; DROP TABLE ignored;$$, "column; DROP TABLE ignored";
+        /* outer /* inner */ DROP TABLE ignored; */ DO $body$ BEGIN EXECUTE 'DROP TABLE ignored'; END $body$;
+        DROP VIEW ignored; DROP TABLE actual;`)
+    ).toEqual([{ schema: undefined, name: 'actual' }]);
+  });
+
+  it('should not mistake dollar signs in unquoted identifiers for a dollar-quoted string', () => {
+    expect(findSqlDropTargets('SELECT column$tag$; DROP TABLE actual; SELECT column$tag$;')).toEqual([
+      { schema: undefined, name: 'actual' },
+    ]);
+  });
+
+  it('should find targets in multiple drop statements', () => {
+    expect(findSqlDropTargets('DROP TABLE first; DROP TABLE second;')).toEqual([
+      { schema: undefined, name: 'first' },
+      { schema: undefined, name: 'second' },
+    ]);
+  });
+
+  it('should recognize raw migration placeholders as identifiers', () => {
+    expect(findSqlDropTargets('DROP TABLE "{{self}}", "tenant".{{table.sibling}};')).toEqual([
+      { schema: undefined, name: '{{self}}' },
+      { schema: 'tenant', name: '{{table.sibling}}' },
+    ]);
+  });
+});

@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { EntityManager } from 'typeorm';
 import * as dependents from '@modules/tooljet-db/dependents';
-import { assertTableNotInUse, refusalMessage } from '@modules/tooljet-db/delete-guard';
+import { assertSqlDropTargetsNotInUse, assertTableNotInUse, refusalMessage } from '@modules/tooljet-db/delete-guard';
 
 type Dependent = Parameters<typeof refusalMessage>[0][number];
 const dependent = (name: string | null, kind: 'app' | 'table' | 'sql' = 'app'): Dependent => ({
@@ -48,6 +48,49 @@ describe('table delete guard', () => {
 
     it('should call a dependent with no name an unnamed app', () => {
       expect(refusalMessage([dependent(null)], 1)).toBe('Cannot delete this table.\nUsed by:\nUnnamed app');
+    });
+  });
+
+  describe('assertSqlDropTargetsNotInUse', () => {
+    const manager = {} as EntityManager;
+    const freeTable = { id: 'free-id', tableName: 'free' };
+    const usedTable = { id: 'used-id', tableName: 'used' };
+    const tables = new Map([
+      ['free-relation', freeTable],
+      ['used-relation', usedTable],
+    ]);
+    const guard = (sql: string) => assertSqlDropTargetsNotInUse(manager, manager, 'org-id', 'tenant', sql, tables);
+
+    afterEach(() => jest.restoreAllMocks());
+
+    it('should refuse a used second target with the shared message', async () => {
+      jest.spyOn(dependents, 'findTableUsageScope').mockResolvedValue({} as never);
+      const lookup = jest
+        .spyOn(dependents, 'findTableDependents')
+        .mockResolvedValueOnce({ items: [], summary: { total: 0, exact: 0, mayUse: 0, unhydrated: 0 } })
+        .mockResolvedValueOnce({
+          items: [dependent('Consumer') as dependents.TableDependentItem],
+          summary: { total: 1, exact: 1, mayUse: 0, unhydrated: 0 },
+        });
+      await expect(guard('DROP TABLE "free-relation", tenant."used-relation"')).rejects.toThrow(
+        'Cannot delete this table.\nUsed by:\nConsumer'
+      );
+      expect(lookup).toHaveBeenNthCalledWith(2, manager, manager, { table: usedTable, scope: {} });
+    });
+
+    it('should skip dependency lookups for SQL without a drop', async () => {
+      const lookup = jest.spyOn(dependents, 'findTableUsageScope');
+      await expect(guard("SELECT 'DROP TABLE used'; -- DROP TABLE used")).resolves.toBeUndefined();
+      expect(lookup).not.toHaveBeenCalled();
+    });
+
+    it('should fail closed if a drop target cannot be resolved', async () => {
+      await expect(guard('DROP TABLE unknown')).rejects.toThrow();
+    });
+
+    it('should propagate a dependency lookup failure', async () => {
+      jest.spyOn(dependents, 'findTableUsageScope').mockRejectedValue(new Error('lookup failed'));
+      await expect(guard('DROP TABLE "free-relation"')).rejects.toThrow('lookup failed');
     });
   });
 

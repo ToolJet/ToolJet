@@ -401,7 +401,7 @@ export class TooljetDbController {
   }
 
   // Naming mirrors the sibling migrations/sql route, minus "migrations" — this isn't one: it's a
-  // one-off DML action against whatever environment is currently open, not a tracked schema
+  // one-off SQL action against whatever environment is currently open, not a tracked schema
   // migration step. Unlike Query Manager's SQL mode (also sqlExecution, unrestricted), this route
   // is locked to the table named in the URL — the SQL must address it as "{{self}}"; any other
   // table reference is rejected by seedDataSqlExecution.
