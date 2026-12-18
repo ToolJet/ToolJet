@@ -1,5 +1,5 @@
 import { App } from '@entities/app.entity';
-import { AppVersion, AppVersionType } from '@entities/app_version.entity';
+import { AppVersion, AppVersionStatus, AppVersionType } from '@entities/app_version.entity';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { Page } from '@entities/page.entity';
 import { Component } from '@entities/component.entity';
@@ -27,7 +27,8 @@ export class AppsRepository extends Repository<App> {
    * IS a branch-type row, so excluding it here (as fetchModules' unrelated
    * editingVersion tier does, for a different need — matching a MODULE against
    * a specific consumer branch) would make a genuinely-current embed invisible.
-   * A since-removed embed in a superseded version still no longer counts. The
+   * Open DRAFT versions count too: a builder may add the module in a draft made
+   * after release. A since-removed embed in a superseded version still no longer counts. The
    * requester's right to edit `parentAppId` at all is checked separately by
    * the caller. `anyVersion` counts every non-stub version instead, for a check
    * that only proves the app uses the module (a draft may add it after release).
@@ -53,7 +54,7 @@ export class AppsRepository extends Repository<App> {
       .andWhere(
         anyVersion
           ? 'app_version.is_stub = false'
-          : `app_version.id = COALESCE(
+          : `(app_version.id = COALESCE(
            app.current_version_id,
            (
              SELECT av.id FROM app_versions av
@@ -62,7 +63,8 @@ export class AppsRepository extends Repository<App> {
              ORDER BY av.updated_at DESC
              LIMIT 1
            )
-         )`
+         ) OR (app_version.status = :draftStatus AND app_version.is_stub = false))`,
+        { draftStatus: AppVersionStatus.DRAFT }
       );
     if (organizationId) query.andWhere('app.organization_id = :organizationId', { organizationId });
     return (await query.getCount()) > 0;
