@@ -38,6 +38,10 @@ export const workflowSelector = {
   workflowSelectInput: 'input[id*="react-select"]',
   workflowSelectControl: '[class*="__control"]',
   workflowSelectOption: '[class*="__option"]',
+  // The Workflows query now also has an Operation select next to the Workflow select,
+  // so the generic __control / __option selectors match both. These match only the Workflow select.
+  workflowQuerySelectControl: '.workflow-select[class*="__control"]',
+  workflowQuerySelectOption: '.workflow-select[class*="__option"]',
   allWorkflowsLink: '[data-cy="all-workflows-link"]',
 
   nodeName: (nodeName) => `[data-cy="${cyParamName(nodeName)}-node"]`,

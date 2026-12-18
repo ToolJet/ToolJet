@@ -208,16 +208,14 @@ Cypress.Commands.add("addWorkflowInApp", (workflowName) => {
   cy.get(workflowSelector.showDSPopoverButton).click();
   cy.get(workflowSelector.workflowDataSourceOption).click();
   cy.get(workflowSelector.queryRenameInput).clear().type(workflowName);
-  cy.get(workflowSelector.workflowDropdown).parent()
-  .find(workflowSelector.workflowSelectControl)
-  .click();
+  cy.get(workflowSelector.workflowQuerySelectControl).click();
   cy.get(workflowSelector.workflowSelectInput).realType(workflowName);
   // The trigger is authorized against the saved query, so callers must not run it
   // until the selected workflow has been saved.
   cy.intercept("PATCH", "/api/data-queries/**", (req) => {
     if (req.body?.options?.workflowId) req.alias = "workflowQuerySaved";
   });
-  cy.get(workflowSelector.workflowSelectOption)
+  cy.get(workflowSelector.workflowQuerySelectOption)
     .contains(new RegExp(`^${workflowName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`))
     .click();
   cy.wait("@workflowQuerySaved").its("response.statusCode").should("eq", 200);
