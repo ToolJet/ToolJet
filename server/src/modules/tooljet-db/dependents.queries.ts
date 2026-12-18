@@ -37,7 +37,8 @@ const APP_TYPES_SQL = `('front-end', 'module', 'workflow')`;
 const bindBranch = (predicate: string, param: string, placeholder: string) =>
   predicate.split(`:${param}`).join(placeholder);
 
-// Where a visual-builder query holds a table id. `operation == "join_tables"` guards the join paths so join options
+// Where a visual-builder query holds a table id. A query in SQL mode keeps the options of its previous visual
+// operation, but runs only its SQL text, so these paths are read for every operation except `sql_execution`. `operation == "join_tables"` guards the join paths so join options
 // left behind on a query that is no longer a join are not read. A join keeps its aggregates as a map keyed by name
 // or, on older rows, a list: `.*` reads the first and `[*]` the second.
 const JOIN = `$ ? (@.operation == "join_tables").join_table`;
@@ -103,6 +104,7 @@ function refsCte(p: SqlParams, s: TableUsageScope, only?: { id: string; tableNam
           ${exact}
       ) x) ex
       JOIN internal_tables it ON it.id = ex.table_id AND it.organization_id = ${org} AND it.deleted_at IS NULL ${onlyTable}
+      WHERE j.o ->> 'operation' IS DISTINCT FROM 'sql_execution'
       UNION ALL
       SELECT it.id, TRUE
       FROM unnest(sqltext.tokens) token
