@@ -1,5 +1,5 @@
 import * as ivm from 'isolated-vm';
-import { resolveCode } from 'lib/utils';
+import type { resolveCode as ResolveCode } from 'lib/utils';
 
 // Records every isolate created, so a test can see whether resolveCode freed the ones it made
 jest.mock('isolated-vm', () => {
@@ -19,6 +19,12 @@ jest.mock('isolated-vm', () => {
 });
 
 const created = (ivm as unknown as { __created: ivm.Isolate[] }).__created;
+
+// The shared test setup may already hold the real module; load a fresh copy that sees the wrapper.
+let resolveCode: typeof ResolveCode;
+jest.isolateModules(() => {
+  ({ resolveCode } = jest.requireActual('lib/utils'));
+});
 
 /** @group workflows */
 describe('resolveCode | sandbox isolates', () => {

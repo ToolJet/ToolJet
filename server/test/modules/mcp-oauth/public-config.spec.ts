@@ -21,11 +21,11 @@ test('publishes only the enabled Cloud resource, preserving its subpath', () => 
   });
 });
 
-test.each(['Cloud', 'CLOUD'])('matches the app edition normalization for %s', (edition) => {
+test.each(['Cloud', 'CLOUD', 'ee', 'EE'])('matches the app edition normalization for %s', (edition) => {
   expect(getMcpOAuthPublicConfig({ ...enabled, TOOLJET_EDITION: edition })).toEqual(getMcpOAuthPublicConfig(enabled));
 });
 
-test.each(['ee', 'ce', undefined])('hides OAuth connection information for edition %s', (edition) => {
+test.each(['ce', 'unknown', undefined])('hides OAuth connection information for edition %s', (edition) => {
   expect(getMcpOAuthPublicConfig({ ...enabled, TOOLJET_EDITION: edition })).toEqual(disabled);
 });
 
@@ -94,8 +94,8 @@ describe('public config integration', () => {
     expect(result.MCP_OAUTH_RESOURCE_URL).toBe('https://mcp.example.test/tools/mcp');
   });
 
-  test('does not let raw allowlisted OAuth flags bypass Cloud-only gating', async () => {
-    process.env.TOOLJET_EDITION = 'ee';
+  test('does not let raw allowlisted OAuth flags bypass edition gating', async () => {
+    process.env.TOOLJET_EDITION = 'ce';
     process.env.ALLOWED_CLIENT_CONFIG_VARS = 'MCP_OAUTH_ENABLED,MCP_OAUTH_RESOURCE_URL';
     expect(await new ConfigService(settings as any, cache).public_config()).toMatchObject(disabled);
   });

@@ -1,6 +1,7 @@
 import { LICENSE_TYPE } from '../constants';
 
 export interface Terms {
+  queryLibrary?: { enabled: boolean };
   expiry: string; // YYYY-MM-DD
   apps?: number | string;
   workspaces?: number | string;
@@ -38,6 +39,7 @@ export interface Terms {
     mfa?: boolean;
     aiCreditLimits?: boolean;
     customDomains?: boolean;
+    appUsageAnalytics?: boolean;
     google?: boolean;
     github?: boolean;
     observability?: boolean;

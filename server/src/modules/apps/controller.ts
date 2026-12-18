@@ -4,6 +4,7 @@ import { MODULES } from '@modules/app/constants/modules';
 import { JwtAuthGuard } from '@modules/session/guards/jwt-auth.guard';
 import {
   Body,
+  ClassSerializerInterceptor,
   Controller,
   Delete,
   Get,
@@ -15,11 +16,14 @@ import {
   Query,
   Res,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { plainToInstance } from 'class-transformer';
 import { AppCountGuard } from '@modules/licensing/guards/app.guard';
 import { User } from '@modules/app/decorators/user.decorator';
 import { User as UserEntity } from '@entities/user.entity';
 import { AppCreateDto, AppListDto, AppUpdateDto, VersionReleaseDto } from './dto';
+import { MenuAppsResponseDto } from './dto/menu-apps';
 import { FeatureAbilityGuard } from './ability/guard';
 import { InitFeature } from '@modules/app/decorators/init-feature.decorator';
 import { FEATURE_KEY } from './constants';
@@ -30,7 +34,9 @@ import { skipAppEditingVersionHydration } from './subscribers/apps.subscriber';
 import { AppAuthGuard } from './guards/app-auth.guard';
 import { ValidAppGuard } from './guards/valid-app.guard';
 import { ValidatePublicAppGuard } from './guards/validate-public-app.guard';
+import { PublicAppViewer, PublicAppViewerGuard } from '@modules/apps/guards/public-app-viewer.guard';
 import { PrivateAppAuthGuard } from './guards/private-app-auth.guard';
+import { MenuAppsViewerGuard } from './guards/menu-apps-viewer.guard';
 import { IAppsController } from './interfaces/IController';
 import { AiCookies } from '@modules/auth/decorators/ai-cookie.decorator';
 import { Response } from 'express';
@@ -100,7 +106,8 @@ export class AppsController implements IAppsController {
     @Ability() ability: AppAbility,
     @App() app: AppEntity,
     @User() user: UserEntity,
-    // PrivateAppAuthGuard path — not the JWT strategy — so user.branchId isn't populated; read the query param directly.
+    // The branch the link named. user.branchId also carries the remembered/default branch when the link names none,
+    // so read the query param directly to tell the two apart.
     @Query('branch_id') branchId?: string
   ) {
     return this.appsService.validatePrivateAppAccess(app, ability, user, {
@@ -114,10 +121,15 @@ export class AppsController implements IAppsController {
   }
 
   @InitFeature(FEATURE_KEY.VALIDATE_RELEASED_APP_ACCESS)
-  @UseGuards(AppAuthGuard, ValidatePublicAppGuard, FeatureAbilityGuard)
+  @UseGuards(AppAuthGuard, ValidatePublicAppGuard, FeatureAbilityGuard, PublicAppViewerGuard)
   @Get('validate-released-app-access/:slug')
-  validateReleasedAppAccess(@Ability() ability: AppAbility, @App() app: AppEntity, @User() user: UserEntity) {
-    return this.appsService.validateReleasedApp(ability, app, user);
+  validateReleasedAppAccess(
+    @Ability() ability: AppAbility,
+    @App() app: AppEntity,
+    @User() user: UserEntity,
+    @PublicAppViewer() publicAppViewer?: UserEntity
+  ) {
+    return this.appsService.validateReleasedApp(ability, app, user, publicAppViewer);
   }
 
   @InitFeature(FEATURE_KEY.UPDATE)
@@ -178,6 +190,26 @@ export class AppsController implements IAppsController {
     );
   }
 
+  // Declared before `:id` so the literal path is matched first.
+  @InitFeature(FEATURE_KEY.GET)
+  @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
+  @UseInterceptors(ClassSerializerInterceptor)
+  @Get('/menu-apps')
+  async indexMenuApps(@User() user: UserEntity): Promise<MenuAppsResponseDto> {
+    return plainToInstance(MenuAppsResponseDto, await this.appsService.getMenuApps(user));
+  }
+
+  // The page menu at a released app's own link. The app's slug decides the workspace: a signed-in
+  // member gets the same list as above, anyone else the workspace's public released apps.
+  @InitFeature(FEATURE_KEY.GET)
+  @UseGuards(MenuAppsViewerGuard)
+  @UseInterceptors(ClassSerializerInterceptor)
+  @Get('/menu-apps/:slug')
+  async indexMenuAppsForApp(@App() app: AppEntity, @User() user?: UserEntity): Promise<MenuAppsResponseDto> {
+    const result = user ? await this.appsService.getMenuApps(user) : await this.appsService.getPublicMenuApps(app);
+    return plainToInstance(MenuAppsResponseDto, result);
+  }
+
   @InitFeature(FEATURE_KEY.UPDATE_ICON)
   @UseGuards(JwtAuthGuard, ValidAppGuard, FeatureAbilityGuard)
   @Put(':id/icons')
@@ -200,8 +232,10 @@ export class AppsController implements IAppsController {
   @InitFeature(FEATURE_KEY.GET_ONE)
   @UseGuards(JwtAuthGuard, ValidAppGuard, FeatureAbilityGuard)
   @Get(':id')
-  show(@User() user: UserEntity, @App() app: AppEntity) {
-    return skipAppEditingVersionHydration.run(true, () => this.appsService.getOne(app, user, user.branchId));
+  show(@User() user: UserEntity, @App() app: AppEntity, @Query('version') versionName?: string) {
+    return skipAppEditingVersionHydration.run(true, () =>
+      this.appsService.getOne(app, user, user.branchId, versionName)
+    );
   }
 
   @InitFeature(FEATURE_KEY.GET_BY_SLUG)

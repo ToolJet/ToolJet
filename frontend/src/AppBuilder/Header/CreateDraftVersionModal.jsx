@@ -1,52 +1,47 @@
-import React, { useEffect, useState } from 'react';
+import { useVersionLifecycle } from './VersionManager/VersionLifecycleContext';
+import { withAppVersionLifecycle } from './VersionManager/AppVersionLifecycleProvider';
+import { validateVersionName } from './VersionManager/versionValidation';
+import React, { useEffect, useRef, useState } from 'react';
 import AlertDialog from '@/_ui/AlertDialog';
 import { Alert } from '@/_ui/Alert';
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import Select from '@/_ui/Select';
-import { shallow } from 'zustand/shallow';
-import useStore from '@/AppBuilder/_stores/store';
-import { useModuleContext } from '@/AppBuilder/_contexts/ModuleContext';
-import { useGitSyncConfig } from '@/AppBuilder/_hooks/useGitSyncConfig';
 import { ButtonSolid } from '@/_ui/AppButton/AppButton';
 import '../../_styles/version-modal.scss';
-import { useVersionManagerStore } from '@/_stores/versionManagerStore';
-import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { saveErrorMessage } from '@/AppBuilder/_helpers/codeModeHooks';
+import { v4 as uuidv4 } from 'uuid';
+import { JOB_COPY } from '@/_helpers/backgroundJobs';
+import { showActionToast } from '@/_components/NotificationCenter/NotificationToast';
 
 const CreateDraftVersionModal = ({ showCreateAppVersion, setShowCreateAppVersion, fetchingOrgGit }) => {
-  const { moduleId } = useModuleContext();
+  const { versions, selectedVersionId, capabilities = {}, actions } = useVersionLifecycle();
+  const developmentVersions = React.useMemo(
+    () =>
+      capabilities.developmentVersionIds
+        ? versions.filter((v) => capabilities.developmentVersionIds.includes(v.id))
+        : versions,
+    [versions, capabilities.developmentVersionIds]
+  );
+  const selectedVersion = developmentVersions.find((v) => v.id === selectedVersionId);
+  const isEditorReadOnly = capabilities.readOnly;
+  const { enabled: isGitSyncEnabled = false, defaultBranch, isMultiBranchingEnabled = false } = capabilities.git || {};
   const [isCreatingVersion, setIsCreatingVersion] = useState(false);
   const [createError, setCreateError] = useState(null);
-  const { isGitSyncEnabled, defaultBranch } = useGitSyncConfig();
-  const refreshVersions = useVersionManagerStore((state) => state.refreshVersions);
-  const {
-    createNewVersionAction,
-    changeEditorVersionAction,
-    fetchDevelopmentVersions,
-    developmentVersions,
-    appId,
-    selectedVersion,
-    selectedEnvironment,
-    isEditorReadOnly,
-  } = useStore(
-    (state) => ({
-      createNewVersionAction: state.createNewVersionAction,
-      changeEditorVersionAction: state.changeEditorVersionAction,
-      selectedEnvironment: state.selectedEnvironment,
-      fetchDevelopmentVersions: state.fetchDevelopmentVersions,
-      developmentVersions: state.developmentVersions,
-      featureAccess: state.license.featureAccess,
-      editingVersion: state.currentVersionId,
-      appId: state.appStore.modules[moduleId].app.appId,
-      currentVersionId: state.currentVersionId,
-      selectedVersion: state.selectedVersion,
-      isEditorReadOnly: state.isEditorReadOnly,
-    }),
-    shallow
-  );
-
-  const isMultiBranchingEnabled = useWorkspaceBranchesStore((state) => state.isMultiBranchingEnabled);
+  const idempotencyKeyRef = useRef(uuidv4());
+  // Regenerate per open so a retry after a failed/aborted create doesn't replay the same key.
+  // A background create still running when the modal closes hands its switch to the toast.
+  const stopWaitingRef = useRef(null);
+  useEffect(() => {
+    if (showCreateAppVersion) {
+      idempotencyKeyRef.current = uuidv4();
+      return;
+    }
+    stopWaitingRef.current?.();
+    setIsCreatingVersion(false);
+  }, [showCreateAppVersion]);
+  useEffect(() => () => stopWaitingRef.current?.(), []);
+  fetchingOrgGit = fetchingOrgGit ?? capabilities.git?.fetchingOrgGit;
 
   // Filter out draft versions - show all saved versions (PUBLISHED + any released)
   const savedVersions = developmentVersions.filter((version) => version.status !== 'DRAFT');
@@ -63,7 +58,7 @@ const CreateDraftVersionModal = ({ showCreateAppVersion, setShowCreateAppVersion
   // atomically via `replace: true`). Unsynced apps (is_synced=false) are exempt from the single-draft
   // rule — they behave like git-off (unlimited drafts) and use the normal create flow below.
   const hasSyncedDraft = developmentVersions.some(
-    (v) => v.versionType === 'version' && v.status === 'DRAFT' && v.isSynced !== false
+    (v) => (v.versionType || 'version') === 'version' && v.status === 'DRAFT' && v.isSynced !== false
   );
   const isReplaceFlow = isGitSyncEnabled && !isMultiBranchingEnabled && hasSyncedDraft;
 
@@ -71,12 +66,6 @@ const CreateDraftVersionModal = ({ showCreateAppVersion, setShowCreateAppVersion
   // resulting draft is git-tracked: either the source version is synced, or this is the single-branch
   // replace flow (the draft is the default-branch working draft regardless of the source's own flag).
   const useGitDraftName = isAppGitTracked || isReplaceFlow;
-
-  useEffect(() => {
-    if (appId) {
-      fetchDevelopmentVersions(appId);
-    }
-  }, [appId, fetchDevelopmentVersions]);
 
   useEffect(() => {
     if (selectedVersionForCreation) {
@@ -129,16 +118,13 @@ const CreateDraftVersionModal = ({ showCreateAppVersion, setShowCreateAppVersion
     }
 
     if (!useGitDraftName) {
-      if (!versionName || versionName.trim() === '') {
-        toast.error('Version name should not be empty');
-        return;
-      }
-      if (versionName.trim().length > 25) {
-        toast.error('Version name should not be longer than 25 characters');
-        return;
-      }
-      if (/[\s~^:?*[\]\\@{]/.test(versionName.trim())) {
-        toast.error('Version name cannot contain spaces or special characters (~ ^ : ? * [ \\ @ {).');
+      const nameError = validateVersionName(versionName.trim());
+      if (nameError) {
+        toast.error(
+          nameError === 'Version name cannot exceed 25 characters'
+            ? 'Version name should not be longer than 25 characters'
+            : nameError
+        );
         return;
       }
     }
@@ -146,44 +132,39 @@ const CreateDraftVersionModal = ({ showCreateAppVersion, setShowCreateAppVersion
     setIsCreatingVersion(true);
     setCreateError(null);
 
-    const draftName = useGitDraftName ? defaultBranch : versionName.trim();
-    const draftDescription = useGitDraftName ? 'Latest commit to main will appear here' : '';
-
-    //TODO: pass environmentId to the func
-    createNewVersionAction(
-      appId,
-      draftName,
-      selectedVersionForCreation.id,
-      draftDescription,
-      (newVersion) => {
-        toast.success(isReplaceFlow ? 'Draft replaced' : 'Version Created');
+    actions
+      .createDraft({
+        name: versionName.trim(),
+        fromVersionId: selectedVersionForCreation.id,
+        idempotencyKey: idempotencyKeyRef.current,
+        onQueuedSettled: (notification) => {
+          setIsCreatingVersion(false);
+          if (notification.type !== 'success') return;
+          showActionToast({ type: 'success', message: JOB_COPY.versionCreated });
+          setShowCreateAppVersion(false);
+        },
+      })
+      .then((created) => {
+        idempotencyKeyRef.current = uuidv4();
+        if (created?.enqueued) {
+          stopWaitingRef.current = created.stopWaiting;
+          showActionToast({ type: 'info', message: JOB_COPY.versionStarted });
+          return;
+        }
+        // created inline (CE, workflows, replace)
+        showActionToast({
+          type: 'success',
+          message: isReplaceFlow ? 'Draft replaced. Commit it to save it to git.' : JOB_COPY.versionCreated,
+        });
         setIsCreatingVersion(false);
         setShowCreateAppVersion(false);
-        // Refresh development versions to update the list with the new draft
-        fetchDevelopmentVersions(appId);
-        refreshVersions(appId, selectedEnvironment?.id);
-        // Use changeEditorVersionAction to properly switch to the new draft version
-        // This will update selectedVersion with all fields including status
-        changeEditorVersionAction(
-          appId,
-          newVersion.id,
-          () => {},
-          (error) => {
-            console.error('Error switching to new draft version:', error);
-            toast.error('Draft created but failed to switch to it');
-          },
-          null // Don't pass env - use the draft's own currentEnvironmentId (development)
-        );
-      },
-      (error) => {
+      })
+      .catch((error) => {
         const message = error?.data?.code === '23505' ? 'Version name already exists.' : saveErrorMessage(error);
         toast.error(message);
         setCreateError(message);
         setIsCreatingVersion(false);
-      },
-      'version',
-      isReplaceFlow
-    );
+      });
   };
 
   return (
@@ -272,7 +253,7 @@ const CreateDraftVersionModal = ({ showCreateAppVersion, setShowCreateAppVersion
                   data-cy="create-draft-version-helper-text"
                 >
                   {isReplaceFlow
-                    ? `This app uses git, which keeps a single draft tied to the ${defaultBranch} branch at all times. Creating a new draft will replace your current one.`
+                    ? `This app uses git, which keeps a single draft tied to the ${defaultBranch} branch at all times. Creating a new draft will replace your current one, and it stays uncommitted until you commit it to git.`
                     : 'Draft version can only be created from saved versions.'}{' '}
                 </div>
               </div>
@@ -321,4 +302,4 @@ const CreateDraftVersionModal = ({ showCreateAppVersion, setShowCreateAppVersion
   );
 };
 
-export default CreateDraftVersionModal;
+export default withAppVersionLifecycle(CreateDraftVersionModal, { loadDevelopment: true });

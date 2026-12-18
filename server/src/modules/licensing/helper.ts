@@ -146,6 +146,8 @@ export function getLicenseFieldValue(type: LICENSE_FIELD, licenseInstance: Licen
 
     case LICENSE_FIELD.PLAN:
       return licenseInstance.plan;
+    case LICENSE_FIELD.QUERY_LIBRARY:
+      return licenseInstance.queryLibraryEnabled;
     case LICENSE_FIELD.MODULES:
       return licenseInstance.moduleEnabled;
     case LICENSE_FIELD.CUSTOM_GROUPS:
@@ -169,6 +171,9 @@ export function getLicenseFieldValue(type: LICENSE_FIELD, licenseInstance: Licen
 
     case LICENSE_FIELD.CUSTOM_DOMAINS:
       return licenseInstance.customDomains;
+
+    case LICENSE_FIELD.APP_USAGE_ANALYTICS:
+      return licenseInstance.appUsageAnalytics;
 
     case LICENSE_FIELD.GOOGLE:
       return licenseInstance.google;
