@@ -1,5 +1,5 @@
 diff --git a/node_modules/moment/moment.js b/node_modules/moment/moment.js
-index 6b922fc..bc853de 100644
+index 6b922fc..2682309 100644
 --- a/node_modules/moment/moment.js
 +++ b/node_modules/moment/moment.js
 @@ -472,7 +472,7 @@
@@ -83,3 +83,38 @@ index 6b922fc..bc853de 100644
          return minutes === 0 ? 0 : parts[0] === '+' ? minutes : -minutes;
      }
  
+@@ -5254,8 +5230,8 @@
+     proto$1.ordinal = ordinal;
+     proto$1.preparse = preParsePostFormat;
+     proto$1.postformat = preParsePostFormat;
+-    proto$1.relativeTime = relativeTime$1;
+-    proto$1.pastFuture = pastFuture;
++    proto$1.relativeTime = relativeTimeWithoutPostformat;
++    proto$1.pastFuture = pastFutureWithoutPostformat;
+     proto$1.set = set;
+     proto$1.eras = localeEras;
+     proto$1.erasParse = localeErasParse;
+@@ -5634,13 +5610,7 @@
+ 
+     // helper function for moment.fn.from, moment.fn.fromNow, and moment.duration.fn.humanize
+     function substituteTimeAgo(string, number, withoutSuffix, isFuture, locale) {
+-        return relativeTimeWithoutPostformat.call(
+-            locale,
+-            number || 1,
+-            !!withoutSuffix,
+-            string,
+-            isFuture
+-        );
++        return locale.relativeTime(number || 1, !!withoutSuffix, string, isFuture);
+     }
+ 
+     function relativeTime(posNegDuration, withoutSuffix, thresholds, locale) {
+@@ -5734,7 +5704,7 @@
+         output = relativeTime(this, !withSuffix, th, locale);
+ 
+         if (withSuffix) {
+-            output = pastFutureWithoutPostformat.call(locale, +this, output);
++            output = locale.pastFuture(+this, output);
+         }
+ 
+         return locale.postformat(output);
