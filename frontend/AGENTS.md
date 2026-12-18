@@ -207,6 +207,7 @@ A user-authored className (or space-separated classNames) applied to a single wi
 
 - No API keys or secrets in client-side code
 - `resolveCode` uses `new Function()` — be careful with what reaches evaluated expressions
+- Rendering HTML, links, frames, redirects or `postMessage`: follow section 10 of `.agents/context/security.md`
 
 ## Module context files
 

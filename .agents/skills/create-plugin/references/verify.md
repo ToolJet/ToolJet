@@ -53,6 +53,8 @@ The validator cannot see `plugin-spec.json` or the PRD. Check by reading:
 - Every spec operation is in `operations.json` (or in the shipped OpenAPI spec for
   `api-endpoint`) and handled in `index.ts`.
 - Every PRD requirement maps to an operation or field; list any that do not.
+- Every option that can change the address is checked in the plugin (`backend.md`, Outbound
+  addresses). List each option with the line that checks it; no validator covers this.
 - `source.kind` equals the id; secrets are encrypted; `customTesting` matches whether
   `testConnection` exists.
 - For `api-endpoint`, every shipped spec still passes `npx @apidevtools/swagger-cli validate`
@@ -100,6 +102,7 @@ nothing unless asked:
 - `customTesting` against `testConnection`: `false` or absent without `testConnection` means the
   button fails with "testConnection method not implemented" (an OAuth code flow hides the button,
   so there it is only inconsistent); `true` with a `testConnection` leaves it unused.
+- Options that can change the address, each with the line that checks it or "not checked".
 - Secrets without `encrypted: true`, and `required` keys missing from `properties`.
 - Older spellings: `specUrl` instead of `spec_url` (the server accepts both; templates use
   `spec_url`), `react-component-oauth-authentication` (`marketplace/AGENTS.md`).

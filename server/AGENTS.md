@@ -118,6 +118,7 @@ Widget configs live in the shared `packages/widget-definitions` package and are 
 ### Security
 
 - Parameterized queries only. Never concatenate user input into SQL.
+- Standards: `.agents/context/security.md`. Read the sections its table names before you change routes, outbound requests, auth, secrets, error handling or defaults.
 
 ### Language
 
