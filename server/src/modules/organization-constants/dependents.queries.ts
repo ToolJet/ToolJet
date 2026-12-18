@@ -1,7 +1,12 @@
 import { appVersionOnBranch } from '@helpers/branch_scope.helper';
 import { readableJson } from '@helpers/readable-json.helper';
 import { SqlParams } from '@modules/apps/dashboard/sql-params';
-import { CONSTANT_BLOCK_PATTERN, CONSTANT_REFERENCE_PATTERN, ReferencePrefix } from './helpers/constant-references';
+import {
+  CONSTANT_BLOCK_PATTERN,
+  CONSTANT_REFERENCE_PATTERN,
+  CONSTANT_STORED_NAME_PATTERN,
+  ReferencePrefix,
+} from './helpers/constant-references';
 
 export interface UsageScope {
   organizationId: string;
@@ -50,6 +55,11 @@ function usageRefsCtes(p: SqlParams, s: UsageScope, only?: ConstantKey): string 
   const defOf = lazy(s.defaultBranchId);
   const blockPattern = p.add(CONSTANT_BLOCK_PATTERN);
   const pattern = p.add(CONSTANT_REFERENCE_PATTERN);
+  const storedName = p.add(CONSTANT_STORED_NAME_PATTERN);
+  // Both passes on one block's expression, as one set of (prefix, name) matches.
+  const refsIn = (expression: string) =>
+    `LATERAL (SELECT regexp_matches(${expression}, ${pattern}, 'g') AS g
+              UNION ALL SELECT regexp_matches(${expression}, ${storedName}) AS g) AS m`;
   const filter = only ? `AND m.g[2] = ${p.add(only.prefix)} AND m.g[3] = ${p.add(only.name)}` : '';
   const versionScope = s.allBranches ? '' : `AND ${bindBranch(appVersionOnBranch('av', 'b'), 'b', branchOf())}`;
   const sourceScope = s.allBranches
@@ -92,7 +102,7 @@ function usageRefsCtes(p: SqlParams, s: UsageScope, only?: ConstantKey): string 
       SELECT DISTINCT vt.version_id, m.g[2] AS prefix, m.g[3] AS name
       FROM version_texts vt
       CROSS JOIN LATERAL regexp_matches(vt.t, ${blockPattern}, 'g') AS b(g)
-      CROSS JOIN LATERAL regexp_matches(b.g[1], ${pattern}, 'g') AS m(g)
+      CROSS JOIN ${refsIn('b.g[1]')}
       WHERE TRUE ${filter}
     ),
     ds_refs AS (
@@ -102,7 +112,7 @@ function usageRefsCtes(p: SqlParams, s: UsageScope, only?: ConstantKey): string 
       JOIN data_sources ds ON ds.id = dsv.data_source_id
         AND ds.organization_id = ${org} AND ds.scope = 'global' AND ds.type <> 'static'
       CROSS JOIN LATERAL regexp_matches(o.options::text, ${blockPattern}, 'g') AS b(g)
-      CROSS JOIN LATERAL regexp_matches(b.g[1], ${pattern}, 'g') AS m(g)
+      CROSS JOIN ${refsIn('b.g[1]')}
       WHERE TRUE ${sourceScope} ${filter}
     )`;
 }

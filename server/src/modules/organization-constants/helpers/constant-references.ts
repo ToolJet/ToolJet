@@ -26,6 +26,15 @@ export const CONSTANT_BLOCK_PATTERN = '\\{\\{([\\s\\S]*?)\\}\\}';
 export const CONSTANT_REFERENCE_PATTERN =
   '(^|[^A-Za-z0-9_$.]|\\\\[nrt])(constants|secrets)(?:\\s|\\\\[nrt])*\\??\\.(?:\\s|\\\\[nrt])*([A-Za-z0-9_]+)(?=$|[^A-Za-z0-9_$])';
 
+/**
+ * The key the backend resolver reads: a block that is exactly `{{constants.<key>}}` (nothing between the braces and the
+ * prefix), the key being everything up to `}}`. A rename may leave a name outside the identifier set (`API-HOST`) that
+ * only this resolver can read, so the scan runs this pattern on each block's expression as well as
+ * CONSTANT_REFERENCE_PATTERN. Same groups: 1 = empty, 2 = prefix, 3 = name. `[^\n]` because the resolver's `.` stops
+ * at a newline while a Postgres `.` does not.
+ */
+export const CONSTANT_STORED_NAME_PATTERN = '(^)(constants|secrets)\\.([^\\n]+)$';
+
 // Server constants come from the environment, not the database, and are never scanned.
 export function referencePrefix(type: OrganizationConstantType): ReferencePrefix | null {
   if (type === OrganizationConstantType.GLOBAL) return 'constants';

@@ -232,12 +232,14 @@ describe('Constants delete guard', () => {
     });
 
     it('should refuse a constant renamed to a name create refuses while a data source option references it', async () => {
-      const { admin, organizationId, development, constant, remove } = await setup(`cdg-renamed-${route}`);
+      const { admin, organizationId, development, environmentIds, constant, remove } = await setup(
+        `cdg-renamed-${route}`
+      );
       const id = await constant('API');
       await request(nestApp.getHttpServer())
         .patch(`/api/organization-constants/${id}`)
         .set(HEADERS(admin.cookie, organizationId))
-        .send({ constant_name: 'API-HOST' })
+        .send({ constant_name: 'API-HOST', value: 'v', environment_id: environmentIds[0] })
         .expect(200);
       const { dataSource } = await seedDashboardDataSource(nestApp, {
         organizationId,
