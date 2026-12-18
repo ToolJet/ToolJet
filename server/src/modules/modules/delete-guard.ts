@@ -33,6 +33,13 @@ function findUses(
   });
 }
 
+const NAME_LIMIT = 5;
+
+// The first five consumer names, then `and N more` for the rest, so a refusal message stays short.
+export function capNames(names: string[]): string[] {
+  return names.length > NAME_LIMIT ? [...names.slice(0, NAME_LIMIT), `and ${names.length - NAME_LIMIT} more`] : names;
+}
+
 // One name per consumer app.
 function appNames(rows: ModuleUseRow[]): string[] {
   const names = new Map(rows.map((r) => [r.id, r.name ?? 'Unnamed app']));

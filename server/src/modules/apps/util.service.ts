@@ -2,7 +2,7 @@ import { App } from '@entities/app.entity';
 import { Page } from '@entities/page.entity';
 import { User } from '@entities/user.entity';
 import { dbTransactionWrap, getConnectionInstance } from '@helpers/database.helper';
-import { findModuleConsumerNames } from '@modules/modules/delete-guard';
+import { capNames, findModuleConsumerNames } from '@modules/modules/delete-guard';
 import { skipAppEditingVersionHydration } from './subscribers/apps.subscriber';
 import { DataBaseConstraints } from '@helpers/db_constraints.constants';
 import { appVersionOnBranch, nullBranchLast, onBranch } from '@helpers/branch_scope.helper';
@@ -1760,7 +1760,7 @@ export class AppsUtilService implements IAppsUtilService {
     try {
       const appNames = await findModuleConsumerNames(manager, moduleApp, branchId);
       if (appNames.length > 0) {
-        throw new BadRequestException(`Cannot delete this module.\nUsed by:\n${appNames.join('\n')}`);
+        throw new BadRequestException(`Cannot delete this module.\nUsed by:\n${capNames(appNames).join('\n')}`);
       }
     } catch (error) {
       if (error instanceof BadRequestException) throw error;

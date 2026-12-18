@@ -42,7 +42,7 @@ import { TooljetDbRelationResolverService } from '@modules/tooljet-db/services/r
 import { AppValidationService } from '@modules/app-validation/service';
 import { VersionSettingsWrite } from '@modules/app-validation/types';
 import { decamelizeKeysKeepingVariableMaps } from '@helpers/variable-map-keys.helper';
-import { findModuleVersionConsumerNames } from '@modules/modules/delete-guard';
+import { capNames, findModuleVersionConsumerNames } from '@modules/modules/delete-guard';
 
 /**
  * A table that resolves in the target environment but hasn't caught up on all its migrations yet.
@@ -715,7 +715,7 @@ export class VersionUtilService implements IVersionUtilService {
     try {
       const appNames = await findModuleVersionConsumerNames(manager, module, version);
       if (appNames.length > 0) {
-        throw new BadRequestException(`Cannot delete this version.\nUsed by:\n${appNames.join('\n')}`);
+        throw new BadRequestException(`Cannot delete this version.\nUsed by:\n${capNames(appNames).join('\n')}`);
       }
     } catch (error) {
       if (error instanceof BadRequestException) throw error;
