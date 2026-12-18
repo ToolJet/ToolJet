@@ -2,6 +2,7 @@
 import {
   CONSTANT_BLOCK_PATTERN,
   CONSTANT_REFERENCE_PATTERN,
+  CONSTANT_STORED_NAME_PATTERN,
   referencePrefix,
 } from '@modules/organization-constants/helpers/constant-references';
 import { OrganizationConstantType } from '@modules/organization-constants/constants';
@@ -11,6 +12,13 @@ import { OrganizationConstantType } from '@modules/organization-constants/consta
 const referencesIn = (text: string): string[] =>
   [...text.matchAll(new RegExp(CONSTANT_BLOCK_PATTERN, 'g'))].flatMap((block) =>
     [...block[1].matchAll(new RegExp(CONSTANT_REFERENCE_PATTERN, 'g'))].map((m) => `${m[2]}.${m[3]}`)
+  );
+
+// The backend resolver reads a whole block `{{constants.<name>}}` as one key, so a name outside the identifier set that
+// a rename allowed (`API-HOST`) is still found by this second pass.
+const storedNamesIn = (text: string): string[] =>
+  [...text.matchAll(new RegExp(CONSTANT_BLOCK_PATTERN, 'g'))].flatMap((block) =>
+    [...block[1].matchAll(new RegExp(CONSTANT_STORED_NAME_PATTERN, 'g'))].map((m) => `${m[2]}.${m[3]}`)
   );
 
 /** @group platform */
@@ -92,6 +100,25 @@ describe('constant references', () => {
       expect(referencesIn(long)).toEqual([]);
       expect(referencesIn(lots)).toEqual([]);
       expect(Date.now() - start).toBeLessThan(1000);
+    });
+  });
+
+  describe('CONSTANT_STORED_NAME_PATTERN', () => {
+    it.each([
+      ['{{constants.API-HOST}}', ['constants.API-HOST']],
+      ['{{secrets.my key.v2}}', ['secrets.my key.v2']],
+      ['{{constants.API}}', ['constants.API']],
+      ['a {{constants.A-B}} b {{secrets.C-D}}', ['constants.A-B', 'secrets.C-D']],
+    ])('should read the whole key of %j', (text, expected) => {
+      expect(storedNamesIn(text)).toEqual(expected);
+    });
+
+    it.each([
+      ['whitespace after the braces, which the resolver does not read', '{{ constants.API-HOST }}'],
+      ['text outside a block', 'constants.API-HOST'],
+      ['another object', '{{globals.constants.API-HOST}}'],
+    ])('should not read %s', (_label, text) => {
+      expect(storedNamesIn(text)).toEqual([]);
     });
   });
 

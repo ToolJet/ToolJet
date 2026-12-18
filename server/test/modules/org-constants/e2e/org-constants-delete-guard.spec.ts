@@ -231,6 +231,32 @@ describe('Constants delete guard', () => {
       expect(results[2].body.message).toContain('Orders DB');
     });
 
+    it('should refuse a constant renamed to a name create refuses while a data source option references it', async () => {
+      const { admin, organizationId, development, constant, remove } = await setup(`cdg-renamed-${route}`);
+      const id = await constant('API');
+      await request(nestApp.getHttpServer())
+        .patch(`/api/organization-constants/${id}`)
+        .set(HEADERS(admin.cookie, organizationId))
+        .send({ constant_name: 'API-HOST' })
+        .expect(200);
+      const { dataSource } = await seedDashboardDataSource(nestApp, {
+        organizationId,
+        name: 'Renamed DB',
+        createdBy: admin.user.id,
+      });
+      await createDataSourceOption(nestApp, {
+        dataSource,
+        environmentId: development.id,
+        options: { host: { value: '{{constants.API-HOST}}', encrypted: false } },
+      });
+
+      const res = await remove(route, id);
+
+      expect(res.statusCode).toBe(400);
+      expect(res.body.message).toContain('Renamed DB');
+      expect(await exists(id)).toBe(true);
+    });
+
     it('should refuse a user without constant permission before any scan', async () => {
       const { admin, organizationId, constant, useInApp, remove } = await setup(`cdg-perm-${route}`);
       const id = await constant('API');
