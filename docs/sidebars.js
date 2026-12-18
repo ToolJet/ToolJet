@@ -399,6 +399,7 @@ const sidebars = {
                 'marketplace/plugins/marketplace-plugin-plivo',
                 'marketplace/plugins/marketplace-plugin-salesforce',
                 'marketplace/plugins/marketplace-plugin-supabase',
+                'marketplace/plugins/marketplace-plugin-foxapis',
                 'marketplace/plugins/marketplace-plugin-pocketbase',
                 'marketplace/plugins/marketplace-plugin-portkey',
                 'marketplace/plugins/marketplace-plugin-Presto',
