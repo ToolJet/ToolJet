@@ -126,3 +126,38 @@ describe('the All apps list', () => {
     unmount();
   });
 });
+
+describe('a Dynamic nav items item', () => {
+  const dynamicItem = (items) => ({ id: 'nav-dyn', name: 'Regions', type: 'dynamic', items, components: {} });
+  const setVariable = (key, value) => act(() => useStore.getState().setVariable(key, value, 'canvas'));
+
+  test('expands into its entries and follows the values its expression reads', () => {
+    seedApp([HOME, dynamicItem('{{variables.regions}}')]);
+    const { result, unmount } = renderMenuPages();
+
+    setVariable('regions', [{ type: 'url', label: 'North', url: 'north.com' }]);
+    expect(result.current.map((page) => page.name)).toEqual(['Home', 'North']);
+
+    setVariable('regions', [
+      { type: 'url', label: 'North', url: 'north.com' },
+      { type: 'default', label: 'South', pageHandle: 'home' },
+    ]);
+    expect(result.current.map((page) => page.name)).toEqual(['Home', 'North', 'South']);
+    unmount();
+  });
+
+  test('leaves out the entries hidden on the device the menu is for', () => {
+    seedApp([
+      HOME,
+      dynamicItem(JSON.stringify([{ type: 'url', label: 'Desktop only', url: 'd.com', showOnMobile: false }])),
+    ]);
+
+    const desktop = renderHook(() => useMenuPages('canvas', { isMobile: false }));
+    const mobile = renderHook(() => useMenuPages('canvas', { isMobile: true }));
+
+    expect(desktop.result.current.map((page) => page.name)).toEqual(['Home', 'Desktop only']);
+    expect(mobile.result.current.map((page) => page.name)).toEqual(['Home']);
+    desktop.unmount();
+    mobile.unmount();
+  });
+});

@@ -19,6 +19,7 @@ const NAV_ITEM_OPTIONS = [
   { type: 'url', icon: 'link-2', label: 'Add nav item with URL' },
   { type: 'app', icon: 'app-window', label: 'Add ToolJet app' },
   { type: 'custom', icon: 'mouse-pointer-click', label: 'Add custom nav item' },
+  { type: 'dynamic', icon: 'braces', label: 'Add dynamic nav items' },
 ];
 
 export function AddNewPageMenu({ darkMode }) {

@@ -45,7 +45,9 @@ const eventProblem = (event, { queryIds, componentIds, componentActions, pageIdB
     case 'controlComponent': {
       const componentId = componentIds?.[event.component];
       if (!componentId) return `controlComponent "${event.component}": no component with this name.`;
-      return componentActions?.(componentId)?.includes(event.method)
+      // `undefined`: the component's actions load later (pack and library components), so the name can't be checked yet.
+      const actions = componentActions?.(componentId);
+      return !actions || actions.includes(event.method)
         ? null
         : `controlComponent "${event.component}": it has no "${event.method}" action.`;
     }
@@ -134,7 +136,7 @@ const entriesForItem = (item, list, context, warnings) => {
 /**
  * Replaces every dynamic item in `pages` with its entries. Returns `{ pages, warnings }`;
  * warnings are `{ sourceItemId, label, message }`, for the panel preview and the Debugger.
- * `componentActions(componentId)` lists the action handles a component has.
+ * `componentActions(componentId)` lists the action handles a component has, or `undefined` when unknown.
  */
 export const expandDynamicNavItems = (pages, { exposedValues, componentIds, queryIds, componentActions, isMobile }) => {
   if (!pages.some((page) => page?.type === DYNAMIC_TYPE)) return { pages, warnings: [] };
@@ -163,3 +165,31 @@ export const expandDynamicNavItems = (pages, { exposedValues, componentIds, quer
 
   return { pages: expanded, warnings };
 };
+
+/**
+ * A custom entry's events as Event Manager actions, for `executeAction`. Names become ids here;
+ * the events were already checked when the menu expanded, so each name is known.
+ */
+export const toEventActions = (events, { queryIds, componentIds }) =>
+  events.map((event) => {
+    switch (event.action) {
+      case 'setVariable':
+        return { actionId: 'set-custom-variable', key: event.key, value: event.value };
+      case 'runQuery':
+        return {
+          actionId: 'run-query',
+          queryId: queryIds?.[event.query],
+          queryName: event.query,
+          parameters: event.parameters,
+        };
+      case 'switchPage':
+        return { actionId: 'switch-page', pageHandle: event.pageHandle };
+      case 'controlComponent':
+        return {
+          actionId: 'control-component',
+          componentId: componentIds?.[event.component],
+          componentSpecificActionHandle: event.method,
+          componentSpecificActionParams: (event.params ?? []).map((value) => ({ value })),
+        };
+    }
+  });

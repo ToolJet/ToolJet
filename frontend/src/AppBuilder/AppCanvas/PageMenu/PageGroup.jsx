@@ -14,6 +14,7 @@ import {
   NavigationMenuTrigger,
 } from '@/components/ui/navigation-menu';
 import { generateCypressDataCy } from '@/modules/common/helpers/cypressHelpers.js';
+import { RIGHT_SIDE_BAR_TAB } from '@/AppBuilder/RightSideBar/rightSidebarConstants';
 
 const RenderPage = ({
   page,
@@ -29,7 +30,17 @@ const RenderPage = ({
   const isPageHidden = useStore((state) => state.getPagesVisibility('canvas', page?.id)); // TODO: rename the getPagesVisibility to getIsPageHidden in state since purpose of the function is to check if the page is hidden
   const isHomePage = page.id === homePageId;
   const iconName = isHomePage && !page.icon ? 'IconHome2' : (page.icon ?? 'IconFile');
-  const isActive = page?.id === currentPageId;
+  // A page entry from a "Dynamic nav items" item is active while the page it points at is open.
+  const isActive = (page?.targetPageId ?? page?.id) === currentPageId;
+  // While the builder edits a "Dynamic nav items" item, its entries are outlined on the canvas.
+  const isFromEditedDynamicItem = useStore(
+    (state) =>
+      !!page?.sourceItemId &&
+      currentMode === 'edit' &&
+      state.isRightSidebarOpen &&
+      state.activeRightSideBarTab === RIGHT_SIDE_BAR_TAB.PAGE_CONFIGURATION &&
+      state.editingPage?.id === page.sourceItemId
+  );
 
   if (isPageHidden || page.disabled || (page?.restricted && currentMode !== 'edit')) return null;
 
@@ -56,7 +67,11 @@ const RenderPage = ({
       <button
         key={page.id}
         data-id={page.id}
-        className={`tj-list-item ${isActive && 'tj-list-item-selected'}`}
+        className={cx('tj-list-item', {
+          'tj-list-item-selected': isActive,
+          'tj-list-item-dynamic-source tw-outline-dashed tw-outline-1 tw-outline-offset-[-1px] tw-outline-[var(--border-accent-strong)]':
+            isFromEditedDynamicItem,
+        })}
         onClick={() => {
           switchPageWrapper(page, currentPageId);
         }}

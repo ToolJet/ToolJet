@@ -1,5 +1,5 @@
 /** @jest-environment node */
-import { expandDynamicNavItems } from '../dynamicNavItems';
+import { expandDynamicNavItems, toEventActions } from '../dynamicNavItems';
 
 const home = { id: 'p-home', handle: 'home', name: 'Home', type: 'default' };
 const sales = { id: 'p-sales', handle: 'sales', name: 'Sales', type: 'default' };
@@ -8,7 +8,7 @@ const dynamicItem = (items, extra = {}) => ({ id: 'd1', name: 'Sales regions', t
 const scope = {
   exposedValues: { queries: { 'q-1': { data: [{ name: 'North' }, { name: 'South' }] } }, variables: {} },
   queryIds: { getRegions: 'q-1' },
-  componentIds: { salesTable: 'c-1' },
+  componentIds: { salesTable: 'c-1', mapPack: 'c-2' },
   componentActions: (componentId) => (componentId === 'c-1' ? ['setPage', 'selectRow'] : undefined),
 };
 
@@ -100,6 +100,15 @@ describe('expandDynamicNavItems', () => {
     });
   });
 
+  it('does not check the action name of a component whose actions load later, such as a pack component', () => {
+    const event = { action: 'controlComponent', component: 'mapPack', method: 'zoomTo', params: [3] };
+
+    const { pages, warnings } = expand([{ type: 'custom', label: 'Zoom', events: [event] }]);
+
+    expect(warnings).toEqual([]);
+    expect(pages[2].dynamicEvents).toEqual([event]);
+  });
+
   it('skips an invalid entry with a warning and still renders the rest', () => {
     const { pages, warnings } = expand([
       { label: 'No type', url: 'x.com' },
@@ -170,5 +179,35 @@ describe('expandDynamicNavItems', () => {
       expect(pages).toEqual([]);
       expect(warnings).toEqual([expect.objectContaining({ sourceItemId: 'd1', label: 'Sales regions' })]);
     }
+  });
+});
+
+describe('toEventActions', () => {
+  it('maps each event onto the Event Manager action it runs as, looking names up to ids', () => {
+    const events = [
+      { action: 'setVariable', key: 'region', value: 'south' },
+      { action: 'runQuery', query: 'getRegions', parameters: { region: 'south' } },
+      { action: 'controlComponent', component: 'salesTable', method: 'setPage', params: [1, 'x'] },
+      { action: 'controlComponent', component: 'salesTable', method: 'selectRow' },
+      { action: 'switchPage', pageHandle: 'sales' },
+    ];
+
+    expect(toEventActions(events, scope)).toEqual([
+      { actionId: 'set-custom-variable', key: 'region', value: 'south' },
+      { actionId: 'run-query', queryId: 'q-1', queryName: 'getRegions', parameters: { region: 'south' } },
+      {
+        actionId: 'control-component',
+        componentId: 'c-1',
+        componentSpecificActionHandle: 'setPage',
+        componentSpecificActionParams: [{ value: 1 }, { value: 'x' }],
+      },
+      {
+        actionId: 'control-component',
+        componentId: 'c-1',
+        componentSpecificActionHandle: 'selectRow',
+        componentSpecificActionParams: [],
+      },
+      { actionId: 'switch-page', pageHandle: 'sales' },
+    ]);
   });
 });

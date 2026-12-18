@@ -4,26 +4,41 @@ import { shallow } from 'zustand/shallow';
 import useStore from '@/AppBuilder/_stores/store';
 import { fetchMenuApps } from './menuAppsRequest';
 import { ALL_APPS_TYPE, evaluateAllAppsHidden, expandAllAppsNavItems } from '@/AppBuilder/_helpers/allAppsNavItems';
+import { DYNAMIC_TYPE, expandDynamicNavItems } from '@/AppBuilder/_helpers/dynamicNavItems';
+import { isSdkComponentType } from '@/AppBuilder/_helpers/sdkComponentTypes';
+import { componentTypes } from '@/AppBuilder/WidgetManager';
 
 const NO_PAGES = [];
 
+// A component's action handles, as the Event Manager lists them. `undefined` for pack and library
+// components, whose actions arrive with their manifest, so a dynamic item can't check them yet.
+export const getComponentActions = (componentId, moduleId) => {
+  const type = useStore.getState().getComponentDefinition(componentId, moduleId)?.component?.component;
+  if (isSdkComponentType(type)) return undefined;
+  return (componentTypes.find((componentType) => componentType.component === type)?.actions ?? []).map(
+    (action) => action.handle
+  );
+};
+
 /**
  * The page menu's items, with every "All apps" item expanded into links to the released
- * apps the viewer can open. The editor asks for the signed-in user's list. Viewing the app
+ * apps the viewer can open, and every "Dynamic nav items" item into its entries for this device. The editor asks for the signed-in user's list. Viewing the app
  * asks by its slug, so a visitor who is not signed in to its workspace still gets its public apps.
  */
-export const useMenuPages = (moduleId = 'canvas') => {
+export const useMenuPages = (moduleId = 'canvas', { isMobile = false } = {}) => {
   const pages = useStore((state) => state.modules[moduleId]?.pages ?? NO_PAGES, shallow);
   const hasAllAppsItem = pages.some((page) => page?.type === ALL_APPS_TYPE);
+  const hasDynamicItem = pages.some((page) => page?.type === DYNAMIC_TYPE);
+  const readsValues = hasAllAppsItem || hasDynamicItem;
   const currentAppId = useStore((state) => state.appStore.modules[moduleId]?.app?.appId);
   const currentMode = useStore((state) => state.modeStore.modules[moduleId]?.currentMode);
-  // Only an "All apps" item's hide expression reads these. Without one, subscribing would
-  // re-render the menu on every component value change (each keystroke in an input).
+  // Only an "All apps" item's hide expression and a dynamic item's items read these. Without
+  // one, subscribing would re-render the menu on every component value change (each keystroke).
   const exposedValues = useStore((state) =>
-    hasAllAppsItem ? state.resolvedStore.modules[moduleId]?.exposedValues : null
+    readsValues ? state.resolvedStore.modules[moduleId]?.exposedValues : null
   );
-  const componentIds = useStore((state) => (hasAllAppsItem ? state.modules[moduleId]?.componentNameIdMapping : null));
-  const queryIds = useStore((state) => (hasAllAppsItem ? state.modules[moduleId]?.queryNameIdMapping : null));
+  const componentIds = useStore((state) => (readsValues ? state.modules[moduleId]?.componentNameIdMapping : null));
+  const queryIds = useStore((state) => (readsValues ? state.modules[moduleId]?.queryNameIdMapping : null));
   const [menuApps, setMenuApps] = useState([]);
   const loggedErrors = useRef(new Set());
 
@@ -42,7 +57,7 @@ export const useMenuPages = (moduleId = 'canvas') => {
   }, [hasAllAppsItem, currentAppId, currentMode, listSlug]);
 
   return useMemo(() => {
-    if (!hasAllAppsItem) return pages;
+    if (!readsValues) return pages;
 
     const errors = [];
     const isHidden = (item, appContext) => {
@@ -55,32 +70,48 @@ export const useMenuPages = (moduleId = 'canvas') => {
       return hidden;
     };
 
-    const expanded = expandAllAppsNavItems(pages, menuApps, { currentAppId, currentAppSlug, isHidden });
+    const withApps = expandAllAppsNavItems(pages, menuApps, { currentAppId, currentAppSlug, isHidden });
+    const { pages: expanded, warnings } = expandDynamicNavItems(withApps, {
+      exposedValues,
+      componentIds,
+      queryIds,
+      componentActions: (componentId) => getComponentActions(componentId, moduleId),
+      isMobile,
+    });
 
     if (currentMode !== 'view') {
-      for (const { item, error } of errors) {
-        const key = `${item.id}:${item.hidden?.value}:${error?.message}`;
-        if (loggedErrors.current.has(key)) continue;
+      const logOnce = (key, name, message) => {
+        if (loggedErrors.current.has(key)) return;
         loggedErrors.current.add(key);
         useStore.getState().debugger?.log?.({
           logLevel: 'error',
           type: 'navigation',
           kind: 'page-nav',
-          key: `[Page ${item.name.replace(/ /g, '_')}]`,
+          key: `[Page ${name.replace(/ /g, '_')}]`,
           errorTarget: 'Pages',
-          error: {
-            message: `Hide expression failed, so the affected apps are hidden: ${error?.message ?? error}`,
-            description: JSON.stringify(String(error?.message ?? error), null, 2),
-          },
+          error: { message, description: JSON.stringify(String(message), null, 2) },
           strace: 'app_level',
           timestamp: moment().toISOString(),
         });
+      };
+      for (const { item, error } of errors) {
+        logOnce(
+          `${item.id}:${item.hidden?.value}:${error?.message}`,
+          item.name,
+          `Hide expression failed, so the affected apps are hidden: ${error?.message ?? error}`
+        );
+      }
+      for (const { sourceItemId, label, message } of warnings) {
+        const item = pages.find((page) => page?.id === sourceItemId);
+        logOnce(`${sourceItemId}:${label}:${message}`, item?.name ?? label, `${label}: ${message} Skipped.`);
       }
     }
 
     return expanded;
   }, [
-    hasAllAppsItem,
+    moduleId,
+    readsValues,
+    isMobile,
     pages,
     menuApps,
     currentAppId,

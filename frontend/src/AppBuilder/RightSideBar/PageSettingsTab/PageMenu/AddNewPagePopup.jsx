@@ -35,6 +35,8 @@ import PanelIconButton from '@/AppBuilder/Shared/Panel/PanelIconButton';
 import PanelDocumentationLink from '@/AppBuilder/Shared/Panel/PanelDocumentationLink';
 import SolidIcon from '@/_ui/Icon/SolidIcons';
 import { getPanelCloseLabel, getPastPanelOffset } from '@/AppBuilder/panelLayout';
+import { DYNAMIC_TYPE } from '@/AppBuilder/_helpers/dynamicNavItems';
+import { DynamicItemsSettings } from './DynamicItemsSettings';
 
 const POPOVER_TITLES = {
   add: {
@@ -43,6 +45,7 @@ const POPOVER_TITLES = {
     url: 'New nav item with URL',
     custom: 'New custom nav item',
     all_apps: 'New nav item with app',
+    dynamic: 'New dynamic nav items',
     group: 'New nav group',
   },
   edit: {
@@ -51,6 +54,7 @@ const POPOVER_TITLES = {
     url: 'Edit nav item',
     custom: 'Edit nav item',
     all_apps: 'Edit nav item',
+    dynamic: 'Edit nav item',
     group: 'Edit nav group',
   },
 };
@@ -275,18 +279,19 @@ export const AddEditPagePopup = forwardRef(
       }
     }, [mode, pages, editingPage, addNewPage, isPageGroup, type, appId, popupConfig]);
 
-    //Custom nav item
+    //Custom nav item, and dynamic nav items (one item that expands into the entries of its Items)
     useEffect(() => {
-      if (mode === 'add' && type === 'custom' && !hasAutoSavedRef.current) {
+      if (mode === 'add' && ['custom', DYNAMIC_TYPE].includes(type) && !hasAutoSavedRef.current) {
         hasAutoSavedRef.current = true;
+        const prefix = type === DYNAMIC_TYPE ? 'Dynamic' : 'Custom';
         const existingNames = pages.map((p) => p.name.toLowerCase());
         let index = 1;
-        let newName = `Custom ${index}`;
+        let newName = `${prefix} ${index}`;
         while (existingNames.includes(newName.toLowerCase())) {
           index++;
-          newName = `Custom ${index}`;
+          newName = `${prefix} ${index}`;
         }
-        const pageObj = { type: 'custom' };
+        const pageObj = type === DYNAMIC_TYPE ? { type, items: '[]' } : { type: 'custom' };
         addNewPage(newName, kebabCase(newName.toLowerCase()), isPageGroup, pageObj).then((data) => {
           setPage(data);
           setPageName(newName);
@@ -357,13 +362,15 @@ export const AddEditPagePopup = forwardRef(
 
     // An All released apps item is not a page: it cannot be opened, duplicated or restricted on its own.
     const isAllApps = type === ALL_APPS_TYPE;
-    const entity = type === 'group' ? 'group' : isAllApps ? 'item' : 'page';
+    // A dynamic item is not a page either: it expands into entries, each with its own label, icon and target.
+    const isDynamic = type === DYNAMIC_TYPE;
+    const entity = type === 'group' ? 'group' : isAllApps || isDynamic ? 'item' : 'page';
     const deleteDisabledReason = isHomePage ? "Home page can't be deleted" : undefined;
     const permissionDisabledReason = !hasAppPermissionPages
       ? "You don't have access to page permissions. Upgrade your plan to access this feature."
       : undefined;
     const actions = [
-      ...(!['group', 'custom', ALL_APPS_TYPE].includes(type)
+      ...(!['group', 'custom', ALL_APPS_TYPE, DYNAMIC_TYPE].includes(type)
         ? [{ label: 'Go to page', icon: 'arrowright01', menuIcon: ArrowRight, onSelect: handlePageSwitch }]
         : []),
       ...(!isAllApps
@@ -376,7 +383,7 @@ export const AddEditPagePopup = forwardRef(
             },
           ]
         : []),
-      ...(!['group', ALL_APPS_TYPE].includes(type)
+      ...(!['group', ALL_APPS_TYPE, DYNAMIC_TYPE].includes(type)
         ? [
             {
               label: 'Page permission',
@@ -540,9 +547,15 @@ export const AddEditPagePopup = forwardRef(
                   minLength="1"
                   maxLength="32"
                 />
+                {isDynamic && (
+                  <div className="tj-text-xxsm tw-mt-1 tw-text-[var(--text-placeholder)]">
+                    Shown in the Pages panel only. Each entry uses its own label.
+                  </div>
+                )}
               </div>
             </div>
           )}
+          {isDynamic && <DynamicItemsSettings key={page?.id} page={savedPage} />}
           {type === 'default' && (
             <div className="pb-2">
               <div className="col">
@@ -644,7 +657,7 @@ export const AddEditPagePopup = forwardRef(
               </div>
             </div>
           )}
-          {!isAllApps && (
+          {!isAllApps && !isDynamic && (
             <div className="pb-3">
               <div className="d-flex justify-content-between align-items-center">
                 <label className="form-label font-weight-400 mb-0">Icon</label>
@@ -672,17 +685,19 @@ export const AddEditPagePopup = forwardRef(
                 </label>
               </div>
             )}
-            <HidePageOnNavigation
-              // One instance per page: its fx state and code editor are read once, so a reused instance carried one
-              // page's setting into the next page the panel edits.
-              key={page?.id}
-              hidden={page?.hidden}
-              disabled={['default', 'custom'].includes(type) ? page?.disabled : false}
-              page={page}
-              updatePageVisibility={updatePageVisibility}
-              darkMode={darkMode}
-              isHomePage={isHomePage}
-            />
+            {!isDynamic && (
+              <HidePageOnNavigation
+                // One instance per page: its fx state and code editor are read once, so a reused instance carried one
+                // page's setting into the next page the panel edits.
+                key={page?.id}
+                hidden={page?.hidden}
+                disabled={['default', 'custom'].includes(type) ? page?.disabled : false}
+                page={page}
+                updatePageVisibility={updatePageVisibility}
+                darkMode={darkMode}
+                isHomePage={isHomePage}
+              />
+            )}
             {type === 'default' && (
               <div className=" d-flex justify-content-between align-items-center pb-2">
                 <label className="form-label font-weight-400 mb-0">Disable page</label>

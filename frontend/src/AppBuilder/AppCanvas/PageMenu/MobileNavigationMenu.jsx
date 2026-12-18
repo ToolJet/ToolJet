@@ -32,7 +32,7 @@ const MobileNavigationMenu = ({
   const isMobilePreviewMode = selectedVersion?.id && currentLayout === 'mobile' && currentMode === 'view';
   const isPreviewInEditor = useStore((state) => state.isPreviewInEditor && currentMode === 'view', shallow);
   const showDarkModeToggle = useStore((state) => state.globalSettings.appMode === 'auto');
-  const pages = useMenuPages(moduleId);
+  const pages = useMenuPages(moduleId, { isMobile: true });
   const appName = useStore((state) => state.appStore.modules[moduleId].app.appName);
   const switchToHomePage = useStore((state) => state.switchToHomePage);
   const switchPage = useStore((state) => state.switchPageWrapper);

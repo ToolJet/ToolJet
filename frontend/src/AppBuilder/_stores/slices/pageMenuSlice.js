@@ -9,6 +9,7 @@ import { decimalToHex } from '@/AppBuilder/AppCanvas/appCanvasConstants';
 import { RIGHT_SIDE_BAR_TAB } from '@/AppBuilder/RightSideBar/rightSidebarConstants';
 import { isLinkedAppValid } from '../utils';
 import { ALL_APPS_TYPE, canSwitchAppNavItemScope } from '@/AppBuilder/_helpers/allAppsNavItems';
+import { DYNAMIC_TYPE, toEventActions } from '@/AppBuilder/_helpers/dynamicNavItems';
 import moment from 'moment';
 
 const createUpdateObject = (appId, versionId, pageId, diff, operation = 'update', type = 'pages') => ({
@@ -110,6 +111,7 @@ export const createPageMenuSlice = (set, get) => {
   const updatePageURL = createPageUpdateCommand(['url']);
   const updatePageTarget = createPageUpdateCommand(['openIn']);
   const updatePageGroupByFolder = createPageUpdateCommand(['groupByFolder']);
+  const updatePageItems = createPageUpdateCommand(['items']);
   // Local only: changeAppNavItemScope saves the type itself, through a per-item queue.
   const setPageTypeLocally = createPageUpdateCommand(['type'], () => {}, false);
 
@@ -313,6 +315,7 @@ export const createPageMenuSlice = (set, get) => {
     updatePageURL: (pageId, value) => updatePageURL(pageId, [value])(set, get),
     updatePageTarget: (pageId, value) => updatePageTarget(pageId, [value])(set, get),
     updatePageGroupByFolder: (pageId, value) => updatePageGroupByFolder(pageId, [value])(set, get),
+    updatePageItems: (pageId, value) => updatePageItems(pageId, [value])(set, get),
     // Switches an "Add ToolJet app" item between one app (type 'app') and all released apps
     // (type 'all_apps'). Only `type` changes, so one request saves it; label, hide setting, target
     // and open-in carry across. Returns false when nothing changed (same scope, or a second
@@ -757,8 +760,8 @@ export const createPageMenuSlice = (set, get) => {
         return true;
       }
 
-      // An "All apps" item is a placeholder for the links it generates; it is not a page.
-      if (page?.type === 'all_apps') return false;
+      // An "All apps" or "Dynamic nav items" item is a placeholder for the entries it generates; it is not a page.
+      if (page?.type === 'all_apps' || page?.type === DYNAMIC_TYPE) return false;
 
       // Links generated from an "All apps" item carry their target's slug directly; the
       // server already limited them to released apps this viewer can open.
@@ -814,12 +817,26 @@ export const createPageMenuSlice = (set, get) => {
         return true;
       }
 
+      // A custom entry from a "Dynamic nav items" item carries its own events, not saved ones.
+      if (page?.dynamicEvents) {
+        const { queryNameIdMapping: queryIds, componentNameIdMapping: componentIds } = modules[moduleId];
+        (async () => {
+          for (const event of toEventActions(page.dynamicEvents, { queryIds, componentIds })) {
+            await eventsSlice.executeAction({ event }, currentMode, {}, moduleId);
+          }
+        })();
+        return;
+      }
+
       if (page?.type === 'custom') {
         fireEvent('onClick', page?.id, moduleId, {}, {});
         return;
       }
 
-      if (currentPageId === page?.id) {
+      // A page entry from a "Dynamic nav items" item opens the page it points at.
+      const target = page?.targetPageId ? pages.find((p) => p?.id === page.targetPageId) : page;
+
+      if (currentPageId === target?.id) {
         return false;
       }
 
@@ -829,12 +846,12 @@ export const createPageMenuSlice = (set, get) => {
       };
 
       switchPage(
-        page?.id,
-        pages.find((p) => page.id === p?.id)?.handle,
+        target?.id,
+        pages.find((p) => target?.id === p?.id)?.handle,
         currentMode === 'view' && !isPreviewInEditor ? Object.entries(queryParams) : [],
         moduleId
       );
-      currentMode !== 'view' && setCurrentPageHandle(page.handle);
+      currentMode !== 'view' && setCurrentPageHandle(target?.handle);
       return true;
     },
   };

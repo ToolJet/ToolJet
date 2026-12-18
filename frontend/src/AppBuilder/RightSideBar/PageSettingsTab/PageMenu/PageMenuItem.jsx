@@ -1,7 +1,7 @@
 import React, { memo, useRef, useState, useCallback } from 'react';
 import cx from 'classnames';
 import * as Icons from '@tabler/icons-react';
-import { AlertTriangle, Grid2x2 } from 'lucide-react';
+import { AlertTriangle, Braces, Grid2x2 } from 'lucide-react';
 import { isLinkedAppValid } from '@/AppBuilder/_stores/utils';
 import SolidIcon from '@/_ui/Icon/SolidIcons';
 import EyeDisable from '@/_ui/Icon/solidIcons/EyeDisable';
@@ -19,6 +19,14 @@ import Skip from '@/_ui/Icon/solidIcons/Skip';
 import { generateCypressDataCy } from '@/modules/common/helpers/cypressHelpers.js';
 import { RIGHT_SIDE_BAR_TAB } from '@/AppBuilder/RightSideBar/rightSidebarConstants';
 import { ALL_APPS_ITEM_NAME } from '@/AppBuilder/_helpers/allAppsNavItems';
+import { DYNAMIC_TYPE } from '@/AppBuilder/_helpers/dynamicNavItems';
+import { entryCountLabel, useDynamicItemPreview } from './DynamicItemsSettings';
+
+// The live entry count is its own component, so only a dynamic item's row follows component values.
+const DynamicEntryCount = ({ page }) => {
+  const { entries } = useDynamicItemPreview(page);
+  return <span className="page-type-text">{`Dynamic · ${entryCountLabel(entries.length)}`}</span>;
+};
 
 export const PAGE_TYPES = {
   default: '',
@@ -47,6 +55,7 @@ export const PageMenuItem = withRouter(
     const isDisabled = page?.disabled ?? false;
     // One "All apps" item per app: it is not a page you can open, duplicate or restrict on its own.
     const isAllApps = page?.type === 'all_apps';
+    const isDynamic = page?.type === DYNAMIC_TYPE;
     const linkedAppsMap = useStore((state) => state.appStore.modules[moduleId]?.linkedApps);
     const linkedAppValidation = page?.type === 'app' ? isLinkedAppValid(page?.targetCorelationId, linkedAppsMap) : null;
     const linkedAppErrorMessage =
@@ -76,6 +85,14 @@ export const PageMenuItem = withRouter(
     const moreBtnRef = useRef(null);
 
     const icon = (props) => {
+      if (isDynamic) {
+        return (
+          <Braces
+            {...props}
+            className="tw-h-[16px] tw-w-[16px] tw-mr-[6px] tw-shrink-0 tw-text-[var(--icons-default)]"
+          />
+        );
+      }
       if (isAllApps) {
         return (
           <Grid2x2
@@ -250,6 +267,7 @@ export const PageMenuItem = withRouter(
                   </div>
                 </ToolTip>
               )}
+              {isDynamic && <DynamicEntryCount page={page} />}
               {PAGE_TYPES[page?.type] && ( // If 'page' object has a 'type' property like 'URL'
                 <span className="page-type-text">{PAGE_TYPES[page?.type]}</span>
               )}
@@ -295,7 +313,7 @@ export const PageMenuItem = withRouter(
                   'options-opened': showPageOptions,
                 })}
               >
-                {!isAllApps && (
+                {!isAllApps && !isDynamic && (
                   <div onClick={handlePageSwitch} className="icon-btn">
                     <ToolTip message="Go to page" placement="bottom">
                       <div className=" d-flex align-items-center justify-content-center">
