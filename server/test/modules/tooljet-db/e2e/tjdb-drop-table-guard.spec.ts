@@ -38,6 +38,9 @@ const plainColumn = (column_name: string) => ({
   constraints_type: { is_not_null: false, is_primary_key: false, is_unique: false },
 });
 
+// The edit route compares the key column with what the table holds.
+const renameKey = { ...idColumn, constraints_type: { ...idColumn.constraints_type, is_unique: false } };
+
 const refusal = (...lines: string[]) => `Cannot delete this table.\nUsed by:\n${lines.join('\n')}`;
 
 /** @group database */
@@ -169,14 +172,20 @@ describe('TooljetDbController drop table | refused while the table is in use', (
     });
 
     it.each([
-      ['the primary table of a join', (target: string, other: string) => ({
-        operation: 'join_tables',
-        join_table: { from: { name: target }, joins: [{ table: other }] },
-      })],
-      ['the joined table of a join', (target: string, other: string) => ({
-        operation: 'join_tables',
-        join_table: { from: { name: other }, joins: [{ table: target }] },
-      })],
+      [
+        'the primary table of a join',
+        (target: string, other: string) => ({
+          operation: 'join_tables',
+          join_table: { from: { name: target }, joins: [{ table: other }] },
+        }),
+      ],
+      [
+        'the joined table of a join',
+        (target: string, other: string) => ({
+          operation: 'join_tables',
+          join_table: { from: { name: other }, joins: [{ table: target }] },
+        }),
+      ],
     ])('should refuse the drop of a table used as %s', async (_label, shape) => {
       const ws = await setup('tjguard-join');
       const tableId = await createTable(ws, 'join_tbl');
@@ -346,7 +355,7 @@ describe('TooljetDbController drop table | refused while the table is in use', (
         await request(nestApp.getHttpServer())
           .patch(`/api/tooljet-db/organizations/${ws.orgId}/table/${from}`)
           .set(HEADERS(ws.admin.cookie, ws.orgId))
-          .send({ table_name: from, new_table_name: to, columns: [{ old_column: idColumn, new_column: idColumn }] })
+          .send({ table_name: from, new_table_name: to, columns: [{ old_column: renameKey, new_column: renameKey }] })
           .expect(200);
       }
 
