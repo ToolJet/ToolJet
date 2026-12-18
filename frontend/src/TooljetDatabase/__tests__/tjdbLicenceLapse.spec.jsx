@@ -42,7 +42,7 @@ const STALE_ENVIRONMENTS = [
 const ALL_HAVE_RELATION = LAPSED_ENVIRONMENTS.map((env) => ({ environment_id: env.id, has_relation: true }));
 
 // The sparkle the App Builder's environment toggle puts on a plan-locked environment.
-const UPGRADE_ICON = '[data-cy="enterprise-gradient-sm-icon"]';
+const UPGRADE_ICON = '[data-cy="locked-environment-icon"]';
 
 const serveLapsedLicence = () =>
   server.use(

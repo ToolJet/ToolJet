@@ -129,12 +129,12 @@ describe(
     verifyExposedValue("files", "Array", "[1]", widget);
     clickButton("button1");
     expectCleared();
-    verifyExposedValue("files", "Array", "[0]", widget);
+    verifyExposedValue("files", "Array", "[]", widget);
 
     holdFile();
     clickButton("button2");
     expectCleared();
-    verifyExposedValue("files", "Array", "[0]", widget);
+    verifyExposedValue("files", "Array", "[]", widget);
 
     // ── preview ── (reload drops `files`, so preview starts empty)
     cy.openPreview(fileButtonSelector.button(widget));

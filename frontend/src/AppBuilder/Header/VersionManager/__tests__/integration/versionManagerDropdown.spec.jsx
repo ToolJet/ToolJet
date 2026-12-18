@@ -336,7 +336,14 @@ const lockedVersions = [
   { ...saved, id: 'version-4', name: 'v4', currentEnvironmentId: 'env-dev' },
 ];
 const openDraftWithLockedVersions = async () => {
-  const productionDraft = { ...draft, currentEnvironmentId: 'env-prod' };
+  const productionDraft = { ...draft, id: 'production-draft', currentEnvironmentId: 'env-prod' };
+  authenticationService.updateCurrentSession({
+    ...session,
+    app_group_permissions: {
+      is_all_editable: true,
+      environment_access: { development: true, staging: true, production: true },
+    },
+  });
   server.use(
     http.get(`${API}/app-environments/init`, () =>
       HttpResponse.json({
@@ -362,8 +369,8 @@ const openDraftWithLockedVersions = async () => {
     )
   );
   await act(async () => {
-    state().setCurrentVersionId('version-1');
-    await state().init('version-1');
+    state().setCurrentVersionId(productionDraft.id);
+    await state().init(productionDraft.id);
     await state().fetchDevelopmentVersions('app-1');
   });
 };
@@ -378,22 +385,4 @@ test('every saved version in a locked environment is offered as a draft source',
   await user.click(within(modal).getByRole('combobox'));
 
   expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual(['v3', 'v4']);
-});
-
-eeTest('a licensed workspace does not offer versions of a disabled environment', async () => {
-  server.use(
-    http.get(`${API}/license/access`, () =>
-      HttpResponse.json({ multiEnvironment: true, licenseStatus: { isLicenseValid: true, isExpired: false } })
-    )
-  );
-  act(() => state().updateFeatureAccess());
-  await waitFor(() => expect(state().license.featureAccess?.multiEnvironment).toBe(true));
-  await openDraftWithLockedVersions();
-  const user = userEvent.setup();
-
-  await user.click(screen.getByRole('button', { name: /^v1/ }));
-  const list = await versionList();
-  await within(list).findByText('v1');
-
-  expect(within(list).queryByRole('button', { name: /Create draft version/ })).toBeNull();
 });

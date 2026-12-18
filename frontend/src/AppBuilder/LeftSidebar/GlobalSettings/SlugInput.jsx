@@ -72,6 +72,7 @@ const SlugInput = () => {
           setSlugUpdatedState(true);
           replaceEditorURL(value, currentPage?.handle);
           setApp({ ...app, slug: value });
+          useStore.getState().refreshDraftGitStatus?.();
         })
         .catch(({ error }) => {
           setSlug({

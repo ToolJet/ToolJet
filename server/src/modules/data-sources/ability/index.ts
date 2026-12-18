@@ -200,7 +200,7 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
     organizationId: string | undefined
   ): Promise<boolean> {
     // No environment access set (CE, or no multi-environment license) means no environment limit.
-    if (!environmentId || !permissions?.environmentAccess) return true;
+    if (!permissions?.environmentAccess) return true;
     const environment = await this.findEnvironment(environmentId, organizationId);
     if (!environment) return false;
     const key = environmentKey(environment);
@@ -209,9 +209,10 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
     );
   }
 
-  protected findEnvironment(id: string, organizationId: string): Promise<AppEnvironment | null> {
+  // No id: the default environment, where the save lands.
+  protected findEnvironment(id: string | undefined, organizationId: string): Promise<AppEnvironment | null> {
     return dbTransactionWrap((manager: EntityManager) =>
-      manager.findOne(AppEnvironment, { where: { id, organizationId } })
+      manager.findOne(AppEnvironment, { where: id ? { id, organizationId } : { organizationId, isDefault: true } })
     );
   }
 }

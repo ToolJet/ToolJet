@@ -98,7 +98,8 @@ export const GlobalDataSources = ({ darkMode = false, updateSelectedDatasource }
     pluginsService
       .findAll()
       .then(({ data = [] }) => {
-        setPlugins([...data].sort((a, b) => a.name.localeCompare(b.name)));
+        // Unreadable manifest = no form schema; the plugin stays reloadable from the marketplace
+        setPlugins(data.filter((plugin) => plugin.manifestFile?.data).sort((a, b) => a.name.localeCompare(b.name)));
       })
       .catch((error) => {
         toast.error(error?.message || 'Failed to fetch plugins');
