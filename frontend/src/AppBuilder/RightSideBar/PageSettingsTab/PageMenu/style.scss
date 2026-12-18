@@ -437,6 +437,10 @@
     }
     
     .app-select {
+        // The menu is positioned against the whole "Select app" row (not the 168px control), so it can grow
+        // to fit long app names but never past the row, i.e. the edge of the details panel.
+        position: static;
+
         .react-select__control--is-focused {
             border-color: var(--border-accent-strong) !important;
             outline: 1px solid var(--border-accent-strong) !important;
@@ -444,12 +448,25 @@
 
         .react-select__menu {
             top: 106% !important;
+            left: auto;
+            right: 0;
+            width: max-content;
+            min-width: 168px;
+            max-width: 100%;
             border: none !important;
             box-shadow: 0px 8px 16px 0px var(--dropshadow100-400Layer2, #3032331A), 0px 0px 1px 0px var(--dropshadow100-700Layer1, #3032330D) !important;
             border-radius: 10px !important;
 
             .react-select__menu-list {
                 border-radius: 10px;
+                // App names can be long single tokens (e.g. "Membership%20Dashboard_tooljet"); once the menu
+                // reaches its max width they wrap instead of adding a horizontal scrollbar.
+                overflow-x: hidden;
+            }
+
+            .react-select__option {
+                overflow-wrap: anywhere;
+                word-break: break-word;
             }
         }
     }
