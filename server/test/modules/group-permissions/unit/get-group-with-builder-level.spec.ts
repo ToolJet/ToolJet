@@ -48,3 +48,20 @@ describe('GroupPermissionsUtilService.getGroupWithBuilderLevel | PAT flags', () 
     expect(isBuilderLevel).toBe(true);
   });
 });
+
+describe('GroupPermissionsUtilService.getGroupWithBuilderLevel | module promote and release', () => {
+  it('should report module promote and release on when the plan has no promote/release', async () => {
+    const service = makeService(
+      { name: 'builder', modulePromote: false, moduleRelease: false },
+      { customGroupsEnabled: true }
+    );
+    (service as any).licenseUtilService.isPromoteAndReleaseEnabled.mockResolvedValue({
+      promote: false,
+      release: false,
+    });
+
+    const { group } = await service.getGroupWithBuilderLevel('g1', 'org1', {} as any);
+
+    expect(group).toMatchObject({ modulePromote: true, moduleRelease: true });
+  });
+});
