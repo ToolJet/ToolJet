@@ -136,6 +136,21 @@ describe('Constants delete guard', () => {
       expect(await valueCount(id)).toBeGreaterThan(0);
     });
 
+    it.each(['{{ constants . API }}', '{{ constants?.API }}'])(
+      'should refuse a constant an app reads as %s',
+      async (ref) => {
+        const { constant, useInApp, remove } = await setup(`cdg-spaced-${route}`);
+        const id = await constant('API');
+        await useInApp('Spaced reader', ref);
+
+        const res = await remove(route, id);
+
+        expect(res.statusCode).toBe(400);
+        expect(res.body.message).toContain('Spaced reader');
+        expect(await exists(id)).toBe(true);
+      }
+    );
+
     it('should refuse a constant only an app on a non-default branch references', async () => {
       const { constant, useInApp, featureBranch, remove } = await setup(`cdg-branch-${route}`);
       const id = await constant('API');

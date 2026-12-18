@@ -10,7 +10,7 @@ export const CONSTANT_BLOCK_PATTERN = '\\{\\{([\\s\\S]*?)\\}\\}';
 
 /**
  * One workspace constant reference inside a block's expression: `constants.NAME` or `secrets.NAME`, anywhere in the
- * expression (`constants.A + '/v1'`, `constants.A + constants.B`, `secrets.KEY.trim()`). Names are identifiers
+ * expression, with optional whitespace around the dot and optional chaining (`constants . NAME`, `constants?.NAME`) (`constants.A + '/v1'`, `constants.A + constants.B`, `secrets.KEY.trim()`). Names are identifiers
  * (`[A-Za-z0-9_]`, as create enforces), so nothing needs escaping.
  * The name is captured whole and must end at a character that cannot continue an identifier (`[A-Za-z0-9_$]`) or at
  * the end of the expression, so `API` never matches `API_URL` or `API2` but does match `API.length` and `API + 'x'`.
@@ -24,7 +24,7 @@ export const CONSTANT_BLOCK_PATTERN = '\\{\\{([\\s\\S]*?)\\}\\}';
  * reads outside a block and computed access (`constants['X']`).
  */
 export const CONSTANT_REFERENCE_PATTERN =
-  '(^|[^A-Za-z0-9_$.]|\\\\[nrt])(constants|secrets)\\.([A-Za-z0-9_]+)(?=$|[^A-Za-z0-9_$])';
+  '(^|[^A-Za-z0-9_$.]|\\\\[nrt])(constants|secrets)(?:\\s|\\\\[nrt])*\\??\\.(?:\\s|\\\\[nrt])*([A-Za-z0-9_]+)(?=$|[^A-Za-z0-9_$])';
 
 // Server constants come from the environment, not the database, and are never scanned.
 export function referencePrefix(type: OrganizationConstantType): ReferencePrefix | null {
