@@ -494,14 +494,12 @@ jobs:
       - name: Runner resources
         run: nproc && grep -E 'MemTotal|MemAvailable' /proc/meminfo
       - name: Unit tests
-        # A smaller heap than the job default turns a runaway process into a named
-        # "heap out of memory" instead of a silent SIGKILL (exit 137). The jest parent
-        # also lives under this cap: with --coverage it holds every worker's coverage
-        # and result payloads, and a shard with ~210 specs outgrew 3 GB near the end.
-        # Workers are recycled at 1.5 GB idle (workerIdleMemoryLimit), so the 16 GB runner
-        # has room for this.
+        # A smaller heap than the job default turns a runaway worker into a named
+        # "heap out of memory" instead of a silent SIGKILL (exit 137).
+        # The cap also applies to the Jest parent, which holds every suite's coverage
+        # and JSON result until the shard ends and reaches about 3 GB on its own.
         env:
-          NODE_OPTIONS: '--max-old-space-size=6144'
+          NODE_OPTIONS: '--max-old-space-size=4096'
         # --group=-gitsync excludes the git-sync unit specs (they run in the test-gitsync job).
         # --shard splits the file list before the groups runner filters it, so every
         # spec runs in exactly one shard.
