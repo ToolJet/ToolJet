@@ -43,7 +43,9 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
   handleConnection(client: EventsClient, request: http.IncomingMessage): Promise<void> {
     client.authenticated = (async () => {
       try {
-        const principal = await authenticateSocketSession(this.sessionUtilService, client, request);
+        const principal = await authenticateSocketSession(this.sessionUtilService, client, request, (current) =>
+          this.recheckSubscription(client, current)
+        );
         if (!principal) return client.close(SOCKET_AUTH_FAILED);
         client.principal = principal;
         client.isAuthenticated = true;
@@ -55,6 +57,17 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
   }
 
   handleDisconnect(_client: EventsClient): void {}
+
+  // At each periodic check: a subscriber who lost the app permission is closed (4000); one whose access moved
+  // between edit and read-only keeps receiving, and may send only while it can edit.
+  private async recheckSubscription(client: EventsClient, current: SocketPrincipal): Promise<number | undefined> {
+    client.principal = current;
+    if (!client.appId) return undefined;
+    const access = await this.collaborationAccess.getAccess(current, client.appId);
+    if (!access) return SOCKET_AUTH_FAILED;
+    client.canEdit = access === 'edit';
+    return undefined;
+  }
 
   // To every other socket subscribed to the app (the sender, matched by identity, already has it).
   broadcast(data: { appId: string; message: unknown }, sender?: EventsClient) {

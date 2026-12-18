@@ -52,17 +52,10 @@ interface SSRFProtectionOptions {
   allowedHostnames?: Set<string>;
   allowPrivateNetworks?: boolean;
   allowedRanges?: net.BlockList;
-  // Loopback (127.0.0.0/8, ::1) counts as allowed. Set only by getSSRFConfigAllowingSelfHostedLoopback.
-  allowLoopback?: boolean;
 }
 
-const LOOPBACK_RANGES = new net.BlockList();
-LOOPBACK_RANGES.addSubnet('127.0.0.0', 8, 'ipv4');
-LOOPBACK_RANGES.addAddress('::1', 'ipv6');
-
 /**
- * True if the IP is inside an admin-allowed IP/CIDR range (only when the server published a runtime
- * config), or is a loopback address under a config that allows loopback.
+ * True if the IP is inside an admin-allowed IP/CIDR range (only when the server published a runtime config).
  */
 function isInAllowedRanges(ip: string, config: SSRFProtectionOptions): boolean {
   if (!ip) return false;
@@ -70,7 +63,6 @@ function isInAllowedRanges(ip: string, config: SSRFProtectionOptions): boolean {
   const family = net.isIP(host);
   if (family === 0) return false;
   const type = family === 6 ? 'ipv6' : 'ipv4';
-  if (config.allowLoopback && LOOPBACK_RANGES.check(host, type)) return true;
   return !!config.allowedRanges && config.allowedRanges.check(host, type);
 }
 
@@ -137,16 +129,6 @@ export function getSSRFConfig(): SSRFProtectionOptions {
   const allowedHostnames = isCloud ? new Set<string>() : new Set(['localhost', 'ip6-localhost', 'ip6-loopback', '::1']);
 
   return { enabled, dnsResolutionCheck, blockedSchemes, allowPrivateNetworks, allowedHostnames };
-}
-
-/**
- * The config for connectors that often run next to ToolJet (Prometheus, gRPC):
- * on self-hosted, loopback (127.0.0.0/8, ::1) stays reachable; cloud metadata, link-local and every other rule
- * still apply. Cloud gets the plain config.
- */
-export function getSSRFConfigAllowingSelfHostedLoopback(): SSRFProtectionOptions {
-  const config = getSSRFConfig();
-  return process.env.TOOLJET_EDITION?.toLowerCase() === 'cloud' ? config : { ...config, allowLoopback: true };
 }
 
 function hasRuntimeConfig(): boolean {
@@ -962,4 +944,63 @@ export function validateUrlForSSRFSync(urlString: string, options?: SSRFProtecti
       { hostname }
     );
   }
+}
+
+/** Where a gRPC channel dials, and the channel options that keep the configured host name on the wire. */
+export interface SSRFSafeGrpcTarget {
+  address: string;
+  channelOptions: Record<string, string>;
+}
+
+/**
+ * The SSRF policy for a gRPC `host:port` target. gRPC resolves the name itself when it connects, so checking
+ * the name alone leaves a window for DNS rebinding (public during the check, internal at connect time). The
+ * name is checked, then resolved once through the checked lookup, and the channel dials that address. TLS
+ * still verifies the configured host name and the `:authority` header keeps it. With the policy off, or for
+ * an IP literal, the target is dialled as given; with it on, anything but host[:port] is refused.
+ */
+export async function resolveSSRFSafeGrpcTarget(
+  target: string,
+  tls: boolean,
+  options?: SSRFProtectionOptions
+): Promise<SSRFSafeGrpcTarget> {
+  const config = options || getSSRFConfig();
+  const lookup = createSSRFSafeLookup(config); // undefined when the policy is off
+  if (!lookup) return { address: target, channelOptions: {} };
+
+  // Only host[:port]: a gRPC URI scheme (unix:, dns:) or a path would let the channel dial something else.
+  const url = `${tls ? 'https' : 'http'}://${target}`;
+  const parsed = URL.canParse(url) ? new URL(url) : undefined;
+  if (
+    !parsed?.hostname ||
+    parsed.username ||
+    parsed.password ||
+    parsed.pathname !== '/' ||
+    parsed.search ||
+    parsed.hash
+  ) {
+    throw new QueryError('Invalid gRPC server address', 'The gRPC server address must be host:port', { target });
+  }
+  await validateUrlForSSRF(url, config);
+  const host = parsed.hostname.replace(/^\[|\]$/g, '');
+  const port = parsed.port || '443'; // grpc-js's default port
+  if (net.isIP(host)) return { address: target, channelOptions: {} };
+
+  const address = await new Promise<string>((resolve, reject) =>
+    lookup(host, {}, (error, resolved) => {
+      if (!error) return resolve(resolved);
+      if (error.code !== 'SSRF_BLOCKED') return reject(error);
+      reject(
+        new QueryError(
+          error.message,
+          'This hostname resolves to a private network address and is blocked for security reasons',
+          { hostname: host }
+        )
+      );
+    })
+  );
+  return {
+    address: net.isIP(address) === 6 ? `[${address}]:${port}` : `${address}:${port}`,
+    channelOptions: { 'grpc.default_authority': target, 'grpc.ssl_target_name_override': host },
+  };
 }

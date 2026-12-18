@@ -94,6 +94,19 @@ export class PageService implements IPageService {
   }
 
   /**
+   * A create takes the page id from the request, and `save` updates a row whose id already exists: an id used
+   * in another app version would move that page, with its components, into this one. Such an id is refused.
+   */
+  protected async assertPageIdFree(manager: EntityManager, appVersionId: string, pageId: string): Promise<void> {
+    if (!pageId) return;
+    if (await manager.existsBy(Page, { id: pageId, appVersionId: Not(appVersionId) })) {
+      const exc = new BadRequestException({ message: `Page ${pageId} already exists`, code: 'PAGE_ID_IN_USE' });
+      (exc as BadRequestException & { code: string }).code = 'PAGE_ID_IN_USE';
+      throw exc;
+    }
+  }
+
+  /**
    * An "Add ToolJet app" nav item may not link to the app it sits in. Targets are stored as the
    * app's co_relation_id, which every branch row of one app shares, so this also catches a link
    * to another branch's copy of the same app.
@@ -272,6 +285,7 @@ export class PageService implements IPageService {
 
     const result = await dbTransactionWrap(async (manager) => {
       const newPage = await this.pageHelperService.preparePageObject(page, appVersionId, organizationId);
+      await this.assertPageIdFree(manager, appVersionId, newPage.id);
       await this.assertNotLinkedToOwnApp(manager, appVersionId, newPage);
       await this.assertSingleAllAppsItem(manager, appVersionId, newPage);
       await lockForValidation(manager, 'page_handle', appVersionId);

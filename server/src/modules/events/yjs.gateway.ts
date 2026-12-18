@@ -4,10 +4,16 @@ import { WebSocketGateway, WebSocketServer, OnGatewayConnection, OnGatewayDiscon
 import { Server, WebSocket } from 'ws';
 import { setupWSConnection } from 'y-websocket/bin/utils';
 import { maybeSetSubPath } from '../../helpers/utils.helper';
-import { SessionUtilService } from '@modules/session/util.service';
+import { SessionUtilService, SocketPrincipal } from '@modules/session/util.service';
 import { TransactionLogger } from '@modules/logging/service';
-import { CollaborationAccessService } from './collaboration-access.service';
-import { authenticateSocketSession, closeAfterAuthError, readCookie, SOCKET_AUTH_FAILED } from './socket-session';
+import { CollaborationAccess, CollaborationAccessService } from './collaboration-access.service';
+import {
+  authenticateSocketSession,
+  closeAfterAuthError,
+  readCookie,
+  SOCKET_AUTH_FAILED,
+  SOCKET_RETRY_LATER,
+} from './socket-session';
 
 type MessageListener = (...frame: unknown[]) => void;
 
@@ -52,8 +58,17 @@ export class YjsGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
     try {
       const appId = readCookie(request, 'app_id');
-      const principal = await authenticateSocketSession(this.sessionUtilService, connection, request);
+      const joined: { access?: CollaborationAccess } = {};
+      // Each periodic check also re-reads the app permission: losing it ends the socket (4000); a change
+      // between edit and read-only reconnects it (1011), so it rejoins with what it may do now.
+      const recheckAccess = async (current: SocketPrincipal) => {
+        const now = await this.collaborationAccess.getAccess(current, appId);
+        if (!now) return SOCKET_AUTH_FAILED;
+        return now === joined.access ? undefined : SOCKET_RETRY_LATER;
+      };
+      const principal = await authenticateSocketSession(this.sessionUtilService, connection, request, recheckAccess);
       const access = principal && (await this.collaborationAccess.getAccess(principal, appId));
+      joined.access = access || undefined;
       if (!access) {
         connection.close(SOCKET_AUTH_FAILED);
         return;

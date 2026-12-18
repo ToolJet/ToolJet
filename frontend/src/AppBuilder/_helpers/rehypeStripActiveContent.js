@@ -62,11 +62,16 @@ const cleanProperties = (properties) => {
   }
 };
 
+const isRemovedElement = (tagName) => {
+  const name = String(tagName).toLowerCase();
+  // Inside an SVG, React creates `x:script` with createElementNS, which splits off the prefix and makes a
+  // real SVG <script>. No Markdown needs a prefixed element, so every one is removed.
+  return name.includes(':') || REMOVED_ELEMENTS.has(name);
+};
+
 const cleanChildren = (node) => {
   if (!Array.isArray(node.children)) return;
-  node.children = node.children.filter(
-    (child) => !(child.type === 'element' && REMOVED_ELEMENTS.has(String(child.tagName).toLowerCase()))
-  );
+  node.children = node.children.filter((child) => !(child.type === 'element' && isRemovedElement(child.tagName)));
   for (const child of node.children) {
     if (child.type === 'element') cleanProperties(child.properties);
     cleanChildren(child);

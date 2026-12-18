@@ -21,15 +21,23 @@ interface ClosableSocket {
 }
 
 /**
+ * Re-checks what a socket may still do, with the principal of its still-live session. Returns the code to
+ * close the socket with, or nothing to keep it open.
+ */
+export type SocketAccessRecheck = (principal: SocketPrincipal) => Promise<number | undefined>;
+
+/**
  * Authenticates a socket from its handshake cookie against the live session, then keeps re-checking it
  * while the socket is open and closes the socket once the session is gone (4000), or with 1011 when a
- * re-check fails temporarily. Null when the session is refused up front or the socket closed meanwhile;
- * a temporary failure up front is thrown, for the gateway to close with 1011.
+ * re-check fails temporarily. A gateway that admits sockets to an app passes `recheckAccess`, so losing the
+ * app permission also ends the socket at the same check. Null when the session is refused up front or the
+ * socket closed meanwhile; a temporary failure up front is thrown, for the gateway to close with 1011.
  */
 export async function authenticateSocketSession(
   sessionUtilService: SessionUtilService,
   socket: ClosableSocket,
-  request: http.IncomingMessage | undefined
+  request: http.IncomingMessage | undefined,
+  recheckAccess?: SocketAccessRecheck
 ): Promise<SocketPrincipal | null> {
   // Listen before the first await: a tab closed during the check must not leave a timer behind.
   const state: { closed: boolean; recheck?: ReturnType<typeof setInterval> } = { closed: false };
@@ -44,7 +52,10 @@ export async function authenticateSocketSession(
 
   state.recheck = setInterval(async () => {
     try {
-      if (!(await sessionUtilService.authenticateSocket(token, { readOnly: true }))) socket.close(SOCKET_AUTH_FAILED);
+      const current = await sessionUtilService.authenticateSocket(token, { readOnly: true });
+      if (!current) return socket.close(SOCKET_AUTH_FAILED);
+      const closeWith = recheckAccess && (await recheckAccess(current));
+      if (closeWith && !state.closed) socket.close(closeWith);
     } catch {
       socket.close(SOCKET_RETRY_LATER);
     }

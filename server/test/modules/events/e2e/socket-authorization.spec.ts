@@ -25,8 +25,12 @@ import {
   login,
   logout,
 } from 'test-helper';
+import { DataSource } from 'typeorm';
+import { getDataSourceToken } from '@nestjs/typeorm';
 import { App } from 'src/entities/app.entity';
 import { GroupPermissions } from 'src/entities/group_permissions.entity';
+import { GroupUsers } from 'src/entities/group_users.entity';
+import { Organization } from 'src/entities/organization.entity';
 import { APP_TYPES } from '@modules/apps/constants';
 import { ResourceType } from '@modules/group-permissions/constants';
 import { SessionModule } from '@modules/session/module';
@@ -64,6 +68,7 @@ describe('WebSocket gateways | session and app authorization', () => {
   let editorApp: App;
   let folderApp: App;
   let sharedModule: App;
+  let workspace: Organization;
   let workspaceId: string;
   let folderEditorCookie: string;
   let moduleViewerCookie: string;
@@ -99,6 +104,7 @@ describe('WebSocket gateways | session and app authorization', () => {
     baseUrl = `ws://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
     const admin = await createUser(app, { email: 'socket-admin@tooljet.io', groups: ['all_users', 'admin'] });
+    workspace = admin.organization;
     workspaceId = admin.organization.id;
     await createUser(app, {
       email: 'socket-viewer@tooljet.io',
@@ -214,6 +220,38 @@ describe('WebSocket gateways | session and app authorization', () => {
 
       expect(outcome.closedWith).not.toBe(4000);
       expect(outcome.messages.length).toBeGreaterThan(0);
+    });
+
+    it('should close an open editor socket at its next check once the user loses the app permission', async () => {
+      // A user who edits one app only through a folder grant, removed from that group while connected.
+      const revokedEditor = await createUser(app, {
+        email: 'socket-revoked-editor@tooljet.io',
+        groups: ['end-user'],
+        organization: workspace,
+      });
+      const [membership] = await createUserGroupPermissions(app, revokedEditor.user, ['folder-editors']);
+      const { tokenCookie } = await login(app, 'socket-revoked-editor@tooljet.io');
+      expect(await editorAccessStatus(authCookie(tokenCookie), folderApp.id)).toBe(200);
+
+      // The five-minute re-check is captured from setInterval and run by hand, as in the session test below.
+      const setIntervalSpy = jest.spyOn(global, 'setInterval');
+      const socket = new WebSocket(`${baseUrl}/yjs`, {
+        headers: { cookie: `${authCookie(tokenCookie)}; app_id=${folderApp.id}` },
+      });
+      const closed = new Promise<number>((resolve) => socket.on('close', (code) => resolve(code)));
+      await new Promise((resolve) => socket.on('message', resolve)); // joined: the sync handshake arrived
+      const recheckCall = setIntervalSpy.mock.calls.findIndex(([, ms]) => ms === SOCKET_SESSION_RECHECK_MS);
+      const recheck = setIntervalSpy.mock.calls[recheckCall][0] as () => Promise<void>;
+      setIntervalSpy.mockRestore();
+
+      await recheck(); // still allowed: stays open
+      expect(socket.readyState).toBe(WebSocket.OPEN);
+
+      await app.get<DataSource>(getDataSourceToken('default')).getRepository(GroupUsers).delete(membership.id);
+      expect(await editorAccessStatus(authCookie(tokenCookie), folderApp.id)).toBe(403);
+      await recheck(); // the next check after the permission is gone
+
+      expect(await closed).toBe(4000);
     });
 
     it("should relay an editor's document changes but drop a read-only participant's", async () => {

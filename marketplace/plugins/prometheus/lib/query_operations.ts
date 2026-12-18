@@ -1,17 +1,12 @@
-import {
-  QueryResult,
-  validateUrlForSSRF,
-  getSSRFProtectionOptions,
-  getSSRFConfigAllowingSelfHostedLoopback,
-} from '@tooljet-marketplace/common';
+import { QueryResult, validateUrlForSSRF, getSSRFProtectionOptions, getSSRFConfig } from '@tooljet-marketplace/common';
 import { SourceOptions, QueryOptions } from './types';
 import got, { OptionsOfTextResponseBody } from 'got';
 
 // Every request to the user-configured server_url goes through ToolJet's SSRF policy: the URL first,
-// then each redirect and the address DNS returns at connect time (the shared got options). Self-hosted
-// installs can reach a Prometheus on the same host (loopback).
+// then each redirect and the address DNS returns at connect time (the shared got options). Loopback is reachable
+// only as the policy allows it: `localhost` on CE, the administrator allowlist on EE.
 export async function send(endpoint: string, requestOptions: OptionsOfTextResponseBody) {
-  const ssrfConfig = getSSRFConfigAllowingSelfHostedLoopback();
+  const ssrfConfig = getSSRFConfig();
   await validateUrlForSSRF(endpoint, ssrfConfig);
   return got(endpoint, getSSRFProtectionOptions(ssrfConfig, requestOptions));
 }

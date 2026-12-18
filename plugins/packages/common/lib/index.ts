@@ -34,13 +34,13 @@ import {
   validateAndSetRequestOptionsBasedOnAuthType,
 } from './oauth';
 import {
+  resolveSSRFSafeGrpcTarget,
   validateUrlForSSRF,
   validateUrlForSSRFSync,
   isPrivateIP,
   getSSRFConfig,
   getSSRFProtectionOptions,
   getSSRFProtectionOptionsForGot12,
-  getSSRFConfigAllowingSelfHostedLoopback,
   queryErrorMessage,
 } from './ssrf-protection';
 import { QueryBuilder, QueryBuilderError, createQueryBuilder } from './queryBuilder';
@@ -77,16 +77,17 @@ export {
   keysChangedByAuth,
   cookiesToString,
   sanitizeSortPairs,
+  resolveSSRFSafeGrpcTarget,
   validateUrlForSSRF,
   validateUrlForSSRFSync,
   isPrivateIP,
   getSSRFConfig,
   getSSRFProtectionOptions,
   getSSRFProtectionOptionsForGot12,
-  getSSRFConfigAllowingSelfHostedLoopback,
   queryErrorMessage,
   getTooljetEdition,
   QueryBuilder,
   QueryBuilderError,
   createQueryBuilder,
 };
+export type { SSRFSafeGrpcTarget } from './ssrf-protection';

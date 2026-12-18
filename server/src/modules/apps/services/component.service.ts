@@ -682,6 +682,34 @@ export class ComponentsService implements IComponentsService {
     return match ? match[1] : parentId;
   }
 
+  // A create takes component ids from the request, and `save` updates a row whose id already exists: an id
+  // used in another app version would move that component (and its layouts) into this one. Such an id is
+  // refused. An id already in this version is left to the save as before (a retried create), since the
+  // builder can edit this version anyway.
+  protected async assertNewComponentIdsFree(
+    ids: string[],
+    appVersionId: string,
+    manager: EntityManager
+  ): Promise<void> {
+    const uuids = _.uniq(ids.filter((id) => isUUID(id)));
+    if (!uuids.length) return;
+    const taken = await manager
+      .createQueryBuilder(Component, 'component')
+      .leftJoin('component.page', 'page')
+      .where('component.id IN (:...uuids)', { uuids })
+      .andWhere('(page.id IS NULL OR page.appVersionId != :appVersionId)', { appVersionId })
+      .select('component.id', 'id')
+      .getRawOne<{ id: string }>();
+    if (taken) {
+      const exc = new BadRequestException({
+        message: `Component ${taken.id} already exists`,
+        code: 'COMPONENT_ID_IN_USE',
+      });
+      (exc as BadRequestException & { code: string }).code = 'COMPONENT_ID_IN_USE';
+      throw exc;
+    }
+  }
+
   // A parent a write sets must be a component of the version being edited. Values that are not
   // component ids (no UUID base) are left as they are.
   protected async assertParentsInVersion(
@@ -902,6 +930,11 @@ export class ComponentsService implements IComponentsService {
     });
 
     const newComponents = this.transformComponentData(diff);
+    await this.assertNewComponentIdsFree(
+      newComponents.map((component) => component.id),
+      appVersionId,
+      manager
+    );
 
     // For module apps, enforce that components are parented to the ModuleContainer
     // instead of being placed on the root canvas (parent: null).

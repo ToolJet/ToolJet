@@ -76,6 +76,23 @@ describe('rehypeStripActiveContent', () => {
     expect(tree.children[0].children[0].children).toEqual([el('text', { y: '20' }, [text('Open')])]);
   });
 
+  test('[MD-SAFE-007] removes elements with a prefixed name, such as x:script and x:set inside an SVG', () => {
+    // Break this catches: React creating `x:script` / `x:set` inside an SVG with createElementNS, which
+    // splits off the prefix, so the browser gets a real SVG <script> (runs on render) or <set> (runs on click).
+    const tree = run(
+      root(
+        el('svg', {}, [
+          el('x:script', {}, [text('alert(document.domain)')]),
+          el('a', {}, [
+            el('X:Set', { attributeName: 'href', to: 'javascript:alert(1)' }),
+            el('text', {}, [text('Go')]),
+          ]),
+        ])
+      )
+    );
+    expect(tree.children[0].children).toEqual([el('a', {}, [el('text', {}, [text('Go')])])]);
+  });
+
   test('[MD-SAFE-005] keeps formatting markup, styles, classes, ids, data attributes and safe links', () => {
     // Break this catches: a stricter-than-HTML-mode policy that strips attributes saved apps
     // rely on (D-02: no stricter than the HTML format's DOMPurify policy for these).

@@ -273,4 +273,68 @@ describe('ComponentsController | writable component fields', () => {
       expect(await stored(id)).toMatchObject({ parent: null });
     });
   });
+
+  describe('POST /api/v2/apps/:id/versions/:versionId/components | Create components', () => {
+    const createWithId = (id: string, route: 'create' | 'batch' = 'create') => {
+      const diff = { [id]: newComponent() };
+      return asAdmin(
+        route === 'create'
+          ? agent()
+              .post(base(appId, version))
+              .send({ is_user_switched_version: false, pageId: version.homePageId, diff })
+          : agent()
+              .put(`${base(appId, version)}/batch`)
+              .send({
+                is_user_switched_version: false,
+                pageId: version.homePageId,
+                diff: { create: { diff, pageId: version.homePageId } },
+              })
+      );
+    };
+
+    it.each(['create', 'batch'] as const)(
+      'should refuse (%s) a component id that exists in another app version, and leave that component in place',
+      async (route) => {
+        const res = await createWithId(foreignComponentId, route);
+
+        expect(res.status).toBe(400);
+        expect(res.body).toMatchObject({ code: 'COMPONENT_ID_IN_USE' });
+        expect(await stored(foreignComponentId)).toMatchObject({ page_id: foreignVersion.homePageId });
+        expect(await desktopLayout(foreignComponentId)).toMatchObject({ component_id: foreignComponentId });
+      }
+    );
+
+    it('should still accept a create retried with an id already in this version', async () => {
+      const id = await create(appId, version);
+
+      expect((await createWithId(id)).status).toBe(201);
+      expect(await stored(id)).toMatchObject({ page_id: version.homePageId });
+    });
+  });
+
+  describe('POST /api/v2/apps/:id/versions/:versionId/pages | Create a page', () => {
+    const createPage = (id: string) =>
+      asAdmin(
+        agent()
+          .post(`/api/v2/apps/${appId}/versions/${version.id}/pages`)
+          .send({ id, name: 'Moved', handle: `moved-${uuidv4().slice(0, 8)}`, index: 9 })
+      );
+    const pageVersion = async (id: string) =>
+      (await getDefaultDataSource().manager.query('SELECT app_version_id FROM pages WHERE id = $1', [id]))[0];
+
+    it('should refuse a page id that exists in another app version, and leave that page in place', async () => {
+      const res = await createPage(foreignVersion.homePageId);
+
+      expect(res.status).toBe(400);
+      expect(res.body).toMatchObject({ code: 'PAGE_ID_IN_USE' });
+      expect(await pageVersion(foreignVersion.homePageId)).toEqual({ app_version_id: foreignVersion.id });
+    });
+
+    it('should create a page with a new id', async () => {
+      const id = uuidv4();
+
+      expect((await createPage(id)).status).toBe(201);
+      expect(await pageVersion(id)).toEqual({ app_version_id: version.id });
+    });
+  });
 });

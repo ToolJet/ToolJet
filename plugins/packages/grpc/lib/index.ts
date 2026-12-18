@@ -1,4 +1,4 @@
-import { QueryError, QueryResult, QueryService } from '@tooljet-plugins/common';
+import { QueryError, QueryResult, QueryService, resolveSSRFSafeGrpcTarget } from '@tooljet-plugins/common';
 import { SourceOptions, QueryOptions } from './types';
 
 import * as grpc from '@grpc/grpc-js';
@@ -11,6 +11,9 @@ export default class GRPC implements QueryService {
     if (!sourceOptions.url) {
       throw new QueryError('Missing URL', {}, {});
     }
+
+    // The SSRF policy: the channel dials the address the policy checked, never the raw URL.
+    const target = await resolveSSRFSafeGrpcTarget(sourceOptions.url, false);
 
     const cwd = process.cwd();
     const rootDir = cwd.split('/').slice(0, -1).join('/');
@@ -29,7 +32,7 @@ export default class GRPC implements QueryService {
     const grpcObj: any = protoLoader.loadSync(protoFilePath, options);
     const Service: any = grpc.loadPackageDefinition(grpcObj)[serviceName];
 
-    const clientStub: any = new Service(sourceOptions.url, grpc.credentials.createInsecure());
+    const clientStub: any = new Service(target.address, grpc.credentials.createInsecure(), target.channelOptions);
 
     const metadata = new grpc.Metadata();
 

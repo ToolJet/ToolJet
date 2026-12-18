@@ -29,4 +29,21 @@ describe('Chat MarkdownMessage (real Markdown pipeline)', () => {
     expect(container.querySelector('set')).toBeNull();
     expect(container.innerHTML).not.toContain('javascript:');
   });
+
+  test('[CHAT-MD-002] prefixed elements inside an SVG HTML block never become SVG script or animation', () => {
+    // Break this catches: `x:script` / `x:set` passing the name check, then React creating them in the SVG
+    // namespace, where the prefix is split off and they become a real <script> / <set>.
+    const content = [
+      '<svg>',
+      '<x:script>parent.__chatMarkdownRan = true</x:script>',
+      '<a><x:set attributeName="href" to="javascript:alert(1)"/><text y="20">Open</text></a>',
+      '</svg>',
+    ].join('\n');
+    const { container } = render(<MarkdownMessage content={content} />);
+
+    expect(container.querySelector('svg')).not.toBeNull();
+    expect(container.getElementsByTagNameNS('*', 'script')).toHaveLength(0);
+    expect(container.getElementsByTagNameNS('*', 'set')).toHaveLength(0);
+    expect(container.innerHTML).not.toContain('javascript:');
+  });
 });

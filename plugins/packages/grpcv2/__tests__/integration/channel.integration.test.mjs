@@ -3,7 +3,8 @@
  *
  * Runs under Node's test runner (`npm run test:integration`), not Jest: the connector's got 14 is ESM-only and
  * Jest swaps in got 11 for the unit tests. Here the production HTTP client fetches the proto and grpc-js opens a
- * real channel, so the SSRF policy is exercised where it actually runs. Requires `npm run build` first.
+ * real channel, so the SSRF policy is exercised where it actually runs: the channel dials the address the
+ * policy checked, under the configured name. Requires `npm run build` first.
  */
 import { test, before, after, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
@@ -43,18 +44,18 @@ before(async () => {
     Get: (call, callback) => callback(null, { value: `hello ${call.request.name}` }),
   });
   const port = await new Promise((resolve, reject) =>
-    grpcServer.bindAsync('127.0.0.1:0', grpc.ServerCredentials.createInsecure(), (error, bound) =>
+    grpcServer.bindAsync('localhost:0', grpc.ServerCredentials.createInsecure(), (error, bound) =>
       error ? reject(error) : resolve(bound)
     )
   );
-  grpcTarget = `127.0.0.1:${port}`;
+  grpcTarget = `localhost:${port}`;
 
   protoServer = http.createServer((_req, res) => {
     res.writeHead(200, { 'content-type': 'text/plain' });
     res.end(PROTO);
   });
-  await new Promise((resolve) => protoServer.listen(0, '127.0.0.1', resolve));
-  protoUrl = `http://127.0.0.1:${protoServer.address().port}/internal.proto`;
+  await new Promise((resolve) => protoServer.listen(0, 'localhost', resolve));
+  protoUrl = `http://localhost:${protoServer.address().port}/internal.proto`;
 });
 
 after(async () => {
@@ -83,7 +84,7 @@ const call = () =>
     'updated-at'
   );
 
-test('self-hosted: fetches the proto with the production HTTP client and calls the loopback server', async () => {
+test('self-hosted: fetches the proto with the production HTTP client and calls the server on localhost through the checked address', async () => {
   delete process.env.TOOLJET_EDITION;
 
   const result = await call();
@@ -92,7 +93,7 @@ test('self-hosted: fetches the proto with the production HTTP client and calls t
   assert.deepEqual(result.data, { value: 'hello tooljet' });
 });
 
-test('Cloud: refuses the loopback proto URL and channel before connecting', async () => {
+test('Cloud: refuses the localhost proto URL and channel before connecting', async () => {
   process.env.TOOLJET_EDITION = 'cloud';
 
   await assert.rejects(call(), (error) => {

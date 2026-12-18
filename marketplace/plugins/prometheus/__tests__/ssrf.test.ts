@@ -1,14 +1,14 @@
 /**
  * The Prometheus connector requests a user-configured server_url. It goes through ToolJet's SSRF policy:
- * the URL itself, every redirect and the DNS answer it connects to. Self-hosted installs can reach a
- * Prometheus on the same host (loopback); Cloud cannot.
+ * the URL itself, every redirect and the DNS answer it connects to. A Prometheus on the same host (loopback) is
+ * reachable as `localhost` on CE, and on EE only when the administrator allowlists it; Cloud never reaches it.
  *
  * The policy is switched on explicitly here, every refusal is asserted by the policy's own message (a timeout or
  * an unreachable host would fail differently), and the only server contacted is the local one below: a blocked
  * address is refused before any connection is opened.
  */
 import * as http from 'http';
-import { AddressInfo } from 'net';
+import { AddressInfo, BlockList } from 'net';
 import { QueryError } from '@tooljet-marketplace/common';
 import Prometheus from '../lib';
 
@@ -17,6 +17,7 @@ const METADATA = 'http://169.254.169.254';
 
 const BLOCKED_METADATA = /Requests to 169\.254\.169\.254 are blocked because it/;
 const BLOCKED_LOOPBACK = /Requests to 127\.0\.0\.1 are blocked because it/;
+const BLOCKED_LOCALHOST = /Requests to localhost are blocked because it/;
 const BLOCKED_REDIRECT = /Redirect to http:\/\/169\.254\.169\.254\/latest\/meta-data\/ was blocked/;
 
 describe('Prometheus connector SSRF protection', () => {
@@ -36,6 +37,7 @@ describe('Prometheus connector SSRF protection', () => {
   let server: http.Server;
   let port: number;
   let loopbackUrl: string;
+  let localhostUrl: string;
 
   beforeAll(async () => {
     server = http.createServer((req, res) => {
@@ -50,6 +52,7 @@ describe('Prometheus connector SSRF protection', () => {
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     port = (server.address() as AddressInfo).port;
     loopbackUrl = `http://127.0.0.1:${port}`;
+    localhostUrl = `http://localhost:${port}`;
   });
 
   afterAll(() => new Promise((resolve) => server.close(resolve)));
@@ -61,24 +64,30 @@ describe('Prometheus connector SSRF protection', () => {
       'data-source-id'
     );
 
-  describe('on a self-hosted install', () => {
-    it.each(['get', 'post'])('still queries a Prometheus on a loopback address (%s)', async (method) => {
-      await expect(instantQuery(loopbackUrl, method)).resolves.toMatchObject({ status: 'ok', data: METRICS });
+  describe('on a self-hosted CE install', () => {
+    it.each(['get', 'post'])('still queries a Prometheus on localhost (%s)', async (method) => {
+      await expect(instantQuery(localhostUrl, method)).resolves.toMatchObject({ status: 'ok', data: METRICS });
     });
 
-    it('still runs a range query against a loopback address', async () => {
+    it('still runs a range query against localhost', async () => {
       const query = new Prometheus().run(
-        { server_url: loopbackUrl } as any,
+        { server_url: localhostUrl } as any,
         { operation: 'range_query', rq_query: 'up', rq_start: '1', rq_end: '2', rq_step: '1' } as any,
         'data-source-id'
       );
       await expect(query).resolves.toMatchObject({ status: 'ok' });
     });
 
-    it('still passes the connection test for a loopback address', async () => {
-      await expect(new Prometheus().testConnection({ server_url: loopbackUrl } as any)).resolves.toMatchObject({
+    it('still passes the connection test for localhost', async () => {
+      await expect(new Prometheus().testConnection({ server_url: localhostUrl } as any)).resolves.toMatchObject({
         status: 'ok',
       });
+    });
+
+    it('refuses a 127.0.0.1 literal, which is not on the default allowlist', async () => {
+      const query = instantQuery(loopbackUrl);
+      await expect(query).rejects.toBeInstanceOf(QueryError);
+      await expect(query).rejects.toMatchObject({ message: expect.stringMatching(BLOCKED_LOOPBACK) });
     });
 
     it('refuses the cloud metadata address', async () => {
@@ -88,7 +97,7 @@ describe('Prometheus connector SSRF protection', () => {
     });
 
     it('refuses a redirect to the cloud metadata address', async () => {
-      const query = instantQuery(`${loopbackUrl}/redirect`);
+      const query = instantQuery(`${localhostUrl}/redirect`);
       await expect(query).rejects.toBeInstanceOf(QueryError);
       // The connector's message is generic here; the policy's reason is the QueryError description.
       await expect(query).rejects.toMatchObject({ description: expect.stringMatching(BLOCKED_REDIRECT) });
@@ -99,6 +108,31 @@ describe('Prometheus connector SSRF protection', () => {
         status: 'failed',
         message: expect.stringMatching(BLOCKED_METADATA),
       });
+    });
+  });
+
+  describe('on EE with the protection on (the administrator runtime config)', () => {
+    const KEY = '__TOOLJET_SSRF_RUNTIME_CONFIG__';
+    const allowlist = (...ranges: string[]) => {
+      const allowedRanges = new BlockList();
+      ranges.forEach((cidr) => allowedRanges.addSubnet(cidr.split('/')[0], Number(cidr.split('/')[1]), 'ipv4'));
+      (globalThis as any)[KEY] = { enabled: true, allowedHostnames: new Set<string>(), allowedRanges };
+    };
+    afterEach(() => delete (globalThis as any)[KEY]);
+
+    it('refuses loopback that the administrator did not allowlist', async () => {
+      allowlist('10.0.4.0/24');
+      await expect(instantQuery(loopbackUrl)).rejects.toMatchObject({
+        message: expect.stringMatching(BLOCKED_LOOPBACK),
+      });
+      await expect(instantQuery(localhostUrl)).rejects.toMatchObject({
+        message: expect.stringMatching(BLOCKED_LOCALHOST),
+      });
+    });
+
+    it('queries a loopback Prometheus once the administrator allowlists it', async () => {
+      allowlist('127.0.0.0/8');
+      await expect(instantQuery(loopbackUrl)).resolves.toMatchObject({ status: 'ok', data: METRICS });
     });
   });
 

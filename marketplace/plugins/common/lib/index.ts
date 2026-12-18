@@ -28,10 +28,10 @@ import {
   initializeOAuth,
 } from './oauth';
 import {
+  getSSRFConfig,
   validateUrlForSSRF,
   getSSRFProtectionOptions,
   getSSRFProtectionOptionsForGot12,
-  getSSRFConfigAllowingSelfHostedLoopback,
   queryErrorMessage,
 } from './ssrf-protection';
 
@@ -63,9 +63,9 @@ export {
   sanitizeSortPairs,
   fromEntries,
   initializeOAuth,
+  getSSRFConfig,
   validateUrlForSSRF,
   getSSRFProtectionOptions,
   getSSRFProtectionOptionsForGot12,
-  getSSRFConfigAllowingSelfHostedLoopback,
   queryErrorMessage,
 };

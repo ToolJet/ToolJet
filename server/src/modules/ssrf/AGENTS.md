@@ -38,6 +38,8 @@ The settings are rows in `instance_settings` (`type: system`), seeded by a migra
 - Not loaded in the migration app context (`IS_GET_CONTEXT`): AppModule skips the module, and `module.ts` also drops the publisher there. Its boot read of `instance_settings` would otherwise wait on the migration transaction's own lock, and `db:reset` / fresh installs hang.
 - When the key is present, env vars are ignored: DNS resolution check always on, fixed blocked-scheme list, private ranges (10/8, 172.16/12, 192.168/16) blocked, no `localhost` exemption.
 - An allowlist match skips every check, including the SSRF-safe `lookup` hook.
+- Loopback has no connector-specific exemption: `localhost` on CE (default allowed names), the admin allowlist on EE.
+- gRPC dials what it resolves itself, so `resolveSSRFSafeGrpcTarget` (plugins common) checks the target, resolves it once through the checked lookup and returns that address plus channel options that keep the host name (`grpc.default_authority`, `grpc.ssl_target_name_override`). Both gRPC connectors build every channel from it. With protection on, only `host[:port]` targets are accepted.
 - Allowlisted addresses are reachable by anyone who can run a query, including through public apps; the settings UI says so.
 - Fail closed: before the first successful read the publisher sets `{ enabled: true, empty allowlist }`. A change takes up to 30 s to apply.
 - Allowlist: max 200 entries, trimmed and lowercased, CIDR `/0` rejected.

@@ -1,7 +1,9 @@
 import {
   validateUrlForSSRF,
   getSSRFProtectionOptionsForGot12,
-  getSSRFConfigAllowingSelfHostedLoopback,
+  getSSRFConfig,
+  resolveSSRFSafeGrpcTarget,
+  SSRFSafeGrpcTarget,
 } from '@tooljet-plugins/common';
 import {
   SourceOptions,
@@ -115,9 +117,13 @@ export const buildReflectionClient = async (sourceOptions: SourceOptions, servic
     }
 
     const credentials = buildChannelCredentials(sourceOptions);
-    const cleanUrl = await resolveGrpcTarget(sourceOptions);
-    const ServiceConstructor = service as new (url: string, credentials: any) => GrpcClient;
-    const grpcClient = new ServiceConstructor(cleanUrl, credentials);
+    const target = await resolveGrpcTarget(sourceOptions);
+    const ServiceConstructor = service as new (
+      url: string,
+      credentials: any,
+      options?: grpc.ChannelOptions
+    ) => GrpcClient;
+    const grpcClient = new ServiceConstructor(target.address, credentials, target.channelOptions);
 
     return grpcClient;
   } catch (error: unknown) {
@@ -144,14 +150,18 @@ export const buildProtoFileClient = async (sourceOptions: SourceOptions, service
     }
 
     const credentials = buildChannelCredentials(sourceOptions);
-    const cleanUrl = await resolveGrpcTarget(sourceOptions);
+    const target = await resolveGrpcTarget(sourceOptions);
 
     if (typeof service !== 'function') {
       throw new GrpcOperationError(`Service ${serviceName} is not a valid constructor function`);
     }
     // Type assertion necessary for constructor function interface
-    const ServiceConstructor = service as new (url: string, credentials: any) => GrpcClient;
-    const client = new ServiceConstructor(cleanUrl, credentials);
+    const ServiceConstructor = service as new (
+      url: string,
+      credentials: any,
+      options?: grpc.ChannelOptions
+    ) => GrpcClient;
+    const client = new ServiceConstructor(target.address, credentials, target.channelOptions);
     return client;
   } catch (error: unknown) {
     if (error instanceof GrpcOperationError) {
@@ -243,14 +253,18 @@ export const buildFilesystemClient = async (sourceOptions: SourceOptions, servic
     }
 
     const credentials = buildChannelCredentials(sourceOptions);
-    const cleanUrl = await resolveGrpcTarget(sourceOptions);
+    const target = await resolveGrpcTarget(sourceOptions);
 
     if (typeof service !== 'function') {
       throw new GrpcOperationError(`Service ${serviceName} is not a valid constructor function`);
     }
 
-    const ServiceConstructor = service as new (url: string, credentials: any) => GrpcClient;
-    const client = new ServiceConstructor(cleanUrl, credentials);
+    const ServiceConstructor = service as new (
+      url: string,
+      credentials: any,
+      options?: grpc.ChannelOptions
+    ) => GrpcClient;
+    const client = new ServiceConstructor(target.address, credentials, target.channelOptions);
     return client;
   } catch (error: unknown) {
     if (error instanceof GrpcOperationError) {
@@ -326,16 +340,13 @@ export const sanitizeGrpcServerUrl = (url: string, sslEnabled = false): string =
   return cleanUrl;
 };
 
-// The SSRF policy, checked each time a channel is built: every channel dials this, never the raw URL.
-// Self-hosted installs can reach a gRPC server on the same host (loopback).
-export const resolveGrpcTarget = async (sourceOptions: SourceOptions): Promise<string> => {
-  const target = sanitizeGrpcServerUrl(sourceOptions.url, sourceOptions.ssl_enabled);
-  await validateUrlForSSRF(
-    `${sourceOptions.ssl_enabled ? 'https' : 'http'}://${target}`,
-    getSSRFConfigAllowingSelfHostedLoopback()
+// The SSRF policy, checked each time a channel is built: every channel dials the checked address (with its
+// channel options), never the raw URL, so DNS that answers differently at connect time cannot redirect it.
+export const resolveGrpcTarget = async (sourceOptions: SourceOptions): Promise<SSRFSafeGrpcTarget> =>
+  resolveSSRFSafeGrpcTarget(
+    sanitizeGrpcServerUrl(sourceOptions.url, sourceOptions.ssl_enabled),
+    !!sourceOptions.ssl_enabled
   );
-  return target;
-};
 
 export const discoverServicesUsingReflection = async (sourceOptions: SourceOptions): Promise<GrpcService[]> => {
   try {
@@ -642,8 +653,8 @@ export const extractMethodsFromService = (
 };
 
 export const loadProtoFromRemoteUrl = async (url: string): Promise<protoLoader.PackageDefinition> => {
-  // SSRF Protection: Validate URL before fetching the proto file (loopback stays reachable on self-hosted).
-  const ssrfConfig = getSSRFConfigAllowingSelfHostedLoopback();
+  // SSRF Protection: Validate URL before fetching the proto file.
+  const ssrfConfig = getSSRFConfig();
   await validateUrlForSSRF(url, ssrfConfig);
 
   try {
@@ -721,7 +732,7 @@ export const findServiceInPackage = (
 
   if (typeof current === 'function') {
     // Type assertion necessary: grpc.GrpcObject can contain constructor functions
-    return current as new (url: string, credentials: any) => GrpcClient;
+    return current as new (url: string, credentials: any, options?: grpc.ChannelOptions) => GrpcClient;
   }
 
   return recursiveServiceSearch(grpcObject, serviceName);
@@ -1027,8 +1038,8 @@ const createReflectionClient = async (sourceOptions: SourceOptions): Promise<Grp
     }
 
     const credentials = buildChannelCredentials(sourceOptions);
-    const cleanUrl = await resolveGrpcTarget(sourceOptions);
-    const reflectionClient = new GrpcReflection(cleanUrl, credentials);
+    const target = await resolveGrpcTarget(sourceOptions);
+    const reflectionClient = new GrpcReflection(target.address, credentials, target.channelOptions);
 
     return reflectionClient;
   } catch (error: unknown) {
@@ -1048,7 +1059,7 @@ const recursiveServiceSearch = (
     const value = grpcObject[key];
     if (key === serviceName && typeof value === 'function') {
       // Type assertion necessary: grpc.GrpcObject can contain constructor functions
-      return value as new (url: string, credentials: any) => GrpcClient;
+      return value as new (url: string, credentials: any, options?: grpc.ChannelOptions) => GrpcClient;
     }
     if (isRecord(value)) {
       const found = recursiveServiceSearch(value as grpc.GrpcObject, serviceName);

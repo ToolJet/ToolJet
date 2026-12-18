@@ -96,8 +96,8 @@ export default class Grpcv2QueryService implements QueryService {
 
           // TCP connectivity via raw gRPC channel (no proto loading)
           const credentials = buildChannelCredentials(sourceOptions);
-          const cleanUrl = await resolveGrpcTarget(sourceOptions);
-          const rawClient = new grpc.Client(cleanUrl, credentials);
+          const target = await resolveGrpcTarget(sourceOptions);
+          const rawClient = new grpc.Client(target.address, credentials, target.channelOptions);
           const deadline = new Date();
           deadline.setSeconds(deadline.getSeconds() + 60);
 

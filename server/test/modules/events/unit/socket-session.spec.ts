@@ -106,4 +106,54 @@ describe('authenticateSocketSession', () => {
     await tick();
     expect(authenticateSocket).toHaveBeenCalledTimes(2);
   });
+
+  describe('with an access re-check (the app channels)', () => {
+    const FRESH: SocketPrincipal = { userId: 'u1', organizationIds: ['o1', 'o2'] };
+
+    it('should re-check access with the fresh principal at each check while the session is live', async () => {
+      authenticateSocket.mockResolvedValueOnce(PRINCIPAL).mockResolvedValue(FRESH);
+      const recheckAccess = jest.fn().mockResolvedValue(undefined);
+      await authenticateSocketSession(service(), socket, request, recheckAccess);
+
+      await tick();
+      await tick();
+
+      expect(recheckAccess).toHaveBeenCalledTimes(2);
+      expect(recheckAccess).toHaveBeenCalledWith(FRESH);
+      expect(socket.closedWith).toEqual([]);
+    });
+
+    it('should close with the code the access re-check returns, then stop checking', async () => {
+      authenticateSocket.mockResolvedValue(PRINCIPAL);
+      const recheckAccess = jest.fn().mockResolvedValue(SOCKET_AUTH_FAILED);
+      await authenticateSocketSession(service(), socket, request, recheckAccess);
+
+      await tick();
+      await tick();
+
+      expect(socket.closedWith).toEqual([SOCKET_AUTH_FAILED]);
+      expect(recheckAccess).toHaveBeenCalledTimes(1);
+    });
+
+    it('should close with 1011 when the access re-check fails temporarily', async () => {
+      authenticateSocket.mockResolvedValue(PRINCIPAL);
+      const recheckAccess = jest.fn().mockRejectedValue(new Error('connection terminated'));
+      await authenticateSocketSession(service(), socket, request, recheckAccess);
+
+      await tick();
+
+      expect(socket.closedWith).toEqual([SOCKET_RETRY_LATER]);
+    });
+
+    it('should not re-check access once the session is gone', async () => {
+      authenticateSocket.mockResolvedValueOnce(PRINCIPAL).mockResolvedValue(null);
+      const recheckAccess = jest.fn();
+      await authenticateSocketSession(service(), socket, request, recheckAccess);
+
+      await tick();
+
+      expect(socket.closedWith).toEqual([SOCKET_AUTH_FAILED]);
+      expect(recheckAccess).not.toHaveBeenCalled();
+    });
+  });
 });
