@@ -2,6 +2,7 @@ export const getDefaultIconFillColor = (variant, iconOnly = false) => {
   switch (variant) {
     case 'primary':
     case 'dangerPrimary':
+    case 'warningPrimary':
       return 'var(--icon-on-solid)';
     case 'secondary':
     case 'ghostBrand':
