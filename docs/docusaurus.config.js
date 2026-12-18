@@ -133,16 +133,17 @@ module.exports = {
             { label: 'Slack', href: 'https://tooljet.com/slack' },
           ],
         },
-        {
-          title: 'Templates',
-          items: [
-            { label: 'Lead management', to: 'https://www.tooljet.com/templates/lead-management-system' },
-            { label: 'KPI management', to: 'https://www.tooljet.com/templates/kpi-management-dashboard' },
-            { label: 'Inventory management', to: 'https://www.tooljet.com/templates/inventory-management-system' },
-            { label: 'Leave management', to: 'https://www.tooljet.com/templates/leave-management-portal' },
-            { label: 'Applicant tracking', to: 'https://www.tooljet.com/templates/applicant-tracking-system' },
-          ],
-        },
+        // Templates column hidden from the footer.
+        // {
+        //   title: 'Templates',
+        //   items: [
+        //     { label: 'Lead management', to: 'https://www.tooljet.com/templates/lead-management-system' },
+        //     { label: 'KPI management', to: 'https://www.tooljet.com/templates/kpi-management-dashboard' },
+        //     { label: 'Inventory management', to: 'https://www.tooljet.com/templates/inventory-management-system' },
+        //     { label: 'Leave management', to: 'https://www.tooljet.com/templates/leave-management-portal' },
+        //     { label: 'Applicant tracking', to: 'https://www.tooljet.com/templates/applicant-tracking-system' },
+        //   ],
+        // },
         {
           title: 'Contact us',
           items: [
