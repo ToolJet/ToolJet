@@ -62,7 +62,7 @@ Owns **Workspace Constants** and **Workspace Secrets**: named values that apps r
 - Known false positive, accepted: `{{ "constants.API" }}` (a string literal inside a block) counts as a use, so it can block a delete; telling it apart from a real read needs a JavaScript tokenizer.
 - Dependents are distinct apps, modules, workflows and data sources across all environments. A data source's environment names come only from the workspace's own `app_environments` (an option row pointing at another workspace's environment id adds nothing). Stubs are never items or in `total`; `summary.unhydrated` counts stub apps of the branch scope.
 - Environments: an app, module or workflow is per version, so `['All']`. A data source lists the environment names whose options hold the reference. `summary.environments` = every workspace environment once any app, module or workflow uses it, else the distinct data source environments.
-- `has_access`: `canEditInBuilder` for apps, modules and workflows; `canEditDataSource` for a data source. No-access rows are still listed.
+- `has_access`: `canEditInBuilder` for apps, modules and workflows with deferred folder membership, joined on `app_use.use_branch_id`; `canEditDataSource` for a data source. No-access rows are still listed.
 - List: `used_in_count` (null on `.env` rows), `used_in=used|unused` (`.env` rows match neither), `used_in_desc|asc` (null last), optional `branch_id`; absent = every branch (the delete scope), present = that branch. The count equals the dependents total for the same scope (`scope=all` when `branch_id` is absent). Pin placement under a `used_in` sort ranks by name: the pins service has no counts.
 
 ## Delete and rename guard

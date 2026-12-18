@@ -46,6 +46,7 @@ export class ConstantDependentsService {
       // Resolving permissions loads workspace apps; skip their version hydration as the dashboards do.
       skipAppEditingVersionHydration.run(true, () =>
         this.abilityService.resourceActionsPermission(user, {
+          deferFolderAppPermissions: true,
           resources: [
             { resource: MODULES.APP },
             { resource: MODULES.MODULES },

@@ -105,6 +105,12 @@ export async function findWorkflowUses(manager: EntityManager, p: WorkflowUsesPa
     ORDER BY mv.app_id, (NOT ${appVersionOnBranch('mv', 'branchId')}) ASC, mv.is_stub ASC, mv.updated_at DESC
   )`;
   const name = 'COALESCE(meta.app_name, a.name)';
+  const uses = `(
+    SELECT v.app_id, v.pin,
+           (array_agg(v.branch_id ORDER BY (v.branch_id = :defaultBranchId) DESC, v.branch_id))[1] AS use_branch_id,
+           ${p.checkReleased ? 'bool_or(v.is_released)' : 'FALSE'} AS in_released_version
+    FROM ${calls} v GROUP BY v.app_id, v.pin
+  )`;
   const qb = manager
     .createQueryBuilder()
     .select([
@@ -118,23 +124,13 @@ export async function findWorkflowUses(manager: EntityManager, p: WorkflowUsesPa
       'fa.folder_id AS folder_id',
       'v.pin AS pin',
     ])
-    // The branch the use was found on: the default branch when it is there, else the lowest branch id.
-    .addSelect(
-      '(array_agg(v.branch_id ORDER BY (v.branch_id = :defaultBranchId) DESC, v.branch_id))[1]',
-      'use_branch_id'
-    )
-    .addSelect(p.checkReleased ? 'bool_or(v.is_released)' : 'FALSE', 'in_released_version')
-    .from(calls, 'v')
+    .addSelect('v.use_branch_id', 'use_branch_id')
+    .addSelect('v.in_released_version', 'in_released_version')
+    .from(uses, 'v')
     .innerJoin('apps', 'a', 'a.id = v.app_id')
     .leftJoin(meta, 'meta', 'meta.app_id = a.id')
     .leftJoin('users', 'u', 'u.id = a.user_id')
-    .leftJoin('folder_apps', 'fa', 'fa.app_id = a.id AND fa.branch_id = :branchId')
-    .groupBy('a.id')
-    .addGroupBy('meta.app_name')
-    .addGroupBy('meta.slug')
-    .addGroupBy('u.id')
-    .addGroupBy('fa.folder_id')
-    .addGroupBy('v.pin')
+    .leftJoin('folder_apps', 'fa', 'fa.app_id = a.id AND fa.branch_id = v.use_branch_id')
     .orderBy(name, 'ASC')
     .addOrderBy('a.id', 'ASC')
     .addOrderBy('v.pin', 'ASC')

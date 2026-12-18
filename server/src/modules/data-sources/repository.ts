@@ -447,13 +447,20 @@ export class DataSourcesRepository extends Repository<DataSource> {
       )
       ORDER BY mv.app_id, (NOT ${appVersionOnBranch('mv', 'branchId')}) ASC, mv.is_stub ASC, mv.updated_at DESC
     )`;
+    // The branch the use was found on: the default branch when it is there, else the lowest branch id.
+    const useBranch = `(SELECT COALESCE(bv.branch_id, :defaultBranchId) FROM data_queries bq
+      JOIN app_versions bv ON bv.id = bq.app_version_id
+      WHERE bq.data_source_id = :dataSourceId AND bv.app_id = a.id AND bv.is_stub = false
+        ${allBranches ? '' : `AND ${appVersionOnBranch('bv', 'branchId')}`}
+      ORDER BY (COALESCE(bv.branch_id, :defaultBranchId) = :defaultBranchId) DESC,
+               COALESCE(bv.branch_id, :defaultBranchId) ASC
+      LIMIT 1)`;
     const base = () => {
       const qb = manager
         .createQueryBuilder()
         .from('apps', 'a')
         .leftJoin(meta, 'meta', 'meta.app_id = a.id')
         .leftJoin('users', 'u', 'u.id = a.user_id')
-        .leftJoin('folder_apps', 'fa', 'fa.app_id = a.id AND fa.branch_id = :branchId')
         .where('a.organization_id = :organizationId')
         .andWhere('a.type IN (:...types)')
         .andWhere(usesDataSource)
@@ -481,7 +488,7 @@ export class DataSourcesRepository extends Repository<DataSource> {
       .andWhere(allBranches ? 'TRUE' : appVersionOnBranch('sv', 'branchId'), { branchId: params.branchId })
       .getRawOne<{ unhydrated: number }>();
     const count = await base().select('COUNT(*)::int', 'total').getRawOne<{ total: number }>();
-    const rows = await base()
+    const page = base()
       .select([
         'a.id AS id',
         'a.type AS type',
@@ -490,19 +497,8 @@ export class DataSourcesRepository extends Repository<DataSource> {
         'u.id AS owner_id',
         'u.first_name AS owner_first_name',
         'u.last_name AS owner_last_name',
-        'fa.folder_id AS folder_id',
       ])
-      // The branch the use was found on: the default branch when it is there, else the lowest branch id.
-      .addSelect(
-        `(SELECT COALESCE(bv.branch_id, :defaultBranchId) FROM data_queries bq
-          JOIN app_versions bv ON bv.id = bq.app_version_id
-          WHERE bq.data_source_id = :dataSourceId AND bv.app_id = a.id AND bv.is_stub = false
-            ${allBranches ? '' : `AND ${appVersionOnBranch('bv', 'branchId')}`}
-          ORDER BY (COALESCE(bv.branch_id, :defaultBranchId) = :defaultBranchId) DESC,
-                   COALESCE(bv.branch_id, :defaultBranchId) ASC
-          LIMIT 1)`,
-        'use_branch_id'
-      )
+      .addSelect(useBranch, 'use_branch_id')
       .addSelect(
         checkReleased
           ? `EXISTS (SELECT 1 FROM data_queries rq WHERE rq.app_version_id = a.current_version_id AND rq.data_source_id = :dataSourceId)`
@@ -512,7 +508,15 @@ export class DataSourcesRepository extends Repository<DataSource> {
       .orderBy(name, 'ASC')
       .addOrderBy('a.id', 'ASC')
       .limit(params.limit)
-      .offset(params.offset)
+      .offset(params.offset);
+    const rows = await manager
+      .createQueryBuilder()
+      .select(['dependent.*', 'fa.folder_id AS folder_id'])
+      .from(`(${page.getQuery()})`, 'dependent')
+      .leftJoin('folder_apps', 'fa', 'fa.app_id = dependent.id AND fa.branch_id = dependent.use_branch_id')
+      .setParameters(page.getParameters())
+      .orderBy('dependent.name', 'ASC')
+      .addOrderBy('dependent.id', 'ASC')
       .getRawMany<DependentRow>();
     return { total: count?.total ?? 0, unhydrated: unhydratedRow?.unhydrated ?? 0, rows };
   }

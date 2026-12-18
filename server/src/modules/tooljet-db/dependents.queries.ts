@@ -153,7 +153,7 @@ export function tableUsesQuery(
     JOIN apps a ON a.id = au.app_id
     LEFT JOIN meta ON meta.app_id = a.id
     LEFT JOIN users u ON u.id = a.user_id
-    LEFT JOIN folder_apps fa ON fa.app_id = a.id AND fa.branch_id = ${branch}
+    LEFT JOIN folder_apps fa ON fa.app_id = a.id AND fa.branch_id = au.use_branch_id
     WHERE TRUE ${types} ${search}`;
   return { sql, params: p.values };
 }

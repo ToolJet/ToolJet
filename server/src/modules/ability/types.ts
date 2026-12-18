@@ -2,6 +2,8 @@ import { MODULES } from '@modules/app/constants/modules';
 
 export interface ResourcePermissionQueryObject {
   resources?: ResourcesItem[];
+  // Dependents can span branches, so resolve folder membership from each selected use.
+  deferFolderAppPermissions?: boolean;
   organizationId: string;
 }
 

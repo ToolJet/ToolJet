@@ -19,6 +19,7 @@ import { MODULES } from '@modules/app/constants/modules';
 import { ResourceType, USER_ROLE } from '@modules/group-permissions/constants';
 import { AbilityUtilService } from './util.service';
 import { AbilityService as IAbilityService } from './interfaces/IService';
+import { APP_TYPES } from '@modules/apps/constants';
 import { skipAppEditingVersionHydration } from '@modules/apps/subscribers/apps.subscriber';
 
 @Injectable()
@@ -98,7 +99,7 @@ export class AbilityService extends IAbilityService {
         }
       }
 
-      const { resources } = resourcePermissionsObject;
+      const { resources, deferFolderAppPermissions } = resourcePermissionsObject;
       if (resources) {
         if (resources.some((item) => item.resource === MODULES.APP)) {
           const appsGranularPermissions = allGranularPermissions.filter((perm) => perm.type === ResourceType.APP);
@@ -107,7 +108,10 @@ export class AbilityService extends IAbilityService {
             appsGranularPermissions,
             foldersGranularPermissions,
             user,
-            m
+            m,
+            APP_TYPES.FRONT_END,
+            false,
+            deferFolderAppPermissions
           );
         }
         // Modules resolve via their own granular permissions (app_type='module'), kept separate
@@ -121,7 +125,8 @@ export class AbilityService extends IAbilityService {
             moduleGranularPermissions,
             moduleFolderGranularPermissions,
             user,
-            manager
+            manager,
+            deferFolderAppPermissions
           );
         }
         if (resources.some((item) => item.resource === MODULES.GLOBAL_DATA_SOURCE)) {
@@ -162,6 +167,10 @@ export class AbilityService extends IAbilityService {
             userPermissions.isEndUser
           );
         }
+      }
+
+      if (deferFolderAppPermissions) {
+        await this.abilityUtilService.addOwnedFolderEditPermissions(userPermissions, user, m);
       }
 
       return userPermissions;

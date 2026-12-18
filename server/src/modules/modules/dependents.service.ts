@@ -81,6 +81,7 @@ export class ModulesDependentsService {
     };
     const permissions = await skipAppEditingVersionHydration.run(true, () =>
       this.abilityService.resourceActionsPermission(user, {
+        deferFolderAppPermissions: true,
         resources: [
           { resource: MODULES.APP },
           { resource: MODULES.MODULES },

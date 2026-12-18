@@ -191,7 +191,7 @@ export function dependentsQueries(
       JOIN apps a ON a.id = au.app_id
       LEFT JOIN meta ON meta.app_id = a.id
       LEFT JOIN users u ON u.id = a.user_id
-      LEFT JOIN folder_apps fa ON fa.app_id = a.id AND fa.branch_id = ${branch}
+      LEFT JOIN folder_apps fa ON fa.app_id = a.id AND fa.branch_id = au.use_branch_id
       UNION ALL
       SELECT data_source.id, 'data_source', NULL::text,
              (SELECT v.name FROM data_source_versions v WHERE v.data_source_id = data_source.id AND v.branch_id = du.use_branch_id),

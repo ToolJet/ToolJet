@@ -2,14 +2,17 @@ import { INestApplication } from '@nestjs/common';
 import * as request from 'supertest';
 import { randomUUID } from 'crypto';
 import { App } from '@entities/app.entity';
+import { FolderApp } from '@entities/folder_app.entity';
 import { AppVersion } from '@entities/app_version.entity';
 import { DataSource } from '@entities/data_source.entity';
 import { Organization } from '@entities/organization.entity';
 import { User } from '@entities/user.entity';
+import { ResourceType } from '@modules/group-permissions/constants';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import {
   closeTestApp,
   createAdmin,
+  createFolder,
   createBuilder,
   createDataSourceOption,
   createEndUser,
@@ -18,6 +21,7 @@ import {
   ensureAppEnvironments,
   getDefaultDataSource,
   grantAppPermission,
+  grantFolderPermission,
   initTestApp,
   login,
   resolveOrSeedDefaultBranch,
@@ -584,6 +588,36 @@ describe('OrgConstantsDependentsController', () => {
       const res = await dependents(admin.cookie, organizationId, foreign);
 
       expect(res.statusCode).toBe(404);
+    });
+
+    it('should use the folder grant on the branch of each dependent', async () => {
+      const { admin, organizationId, defaultBranch, constant } = await setup('cdep-branch-folder');
+      const id = await constant('API_HOST');
+      const member = await restrictedMember(admin.workspace);
+      const feature = await saveEntity(WorkspaceBranch, { organizationId, name: 'feature-access', isDefault: false });
+      const { app: openable } = await seedApp(admin.user, { name: 'Openable', branchId: feature.id }, [
+        { ref: '{{constants.API_HOST}}' },
+      ]);
+      const { app: locked } = await seedApp(admin.user, { name: 'Locked', branchId: feature.id }, [
+        { ref: '{{constants.API_HOST}}' },
+      ]);
+      const folder = await createFolder(nestApp, { name: 'Shared', organizationId });
+      await saveEntity(FolderApp, { appId: openable.id, folderId: folder.id, branchId: feature.id });
+      await saveEntity(FolderApp, { appId: locked.id, folderId: folder.id, branchId: defaultBranch.id });
+      await grantFolderPermission(nestApp, member.group.id, ResourceType.FOLDER, {
+        folderId: folder.id,
+        canEditApps: true,
+      });
+
+      const res = await dependents(member.cookie, organizationId, id, { scope: 'all' });
+      expect(res.statusCode).toBe(200);
+      expect(res.body).toMatchObject({
+        summary: { total: 2 },
+        items: [
+          { name: 'Locked', branch_id: feature.id, has_access: false },
+          { name: 'Openable', branch_id: feature.id, has_access: true },
+        ],
+      });
     });
 
     it('should return a row the caller cannot open with its name, owner, type and has_access=false', async () => {

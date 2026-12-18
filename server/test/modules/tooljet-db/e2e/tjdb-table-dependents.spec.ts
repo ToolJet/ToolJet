@@ -2,16 +2,19 @@ import { INestApplication } from '@nestjs/common';
 import * as request from 'supertest';
 import { randomUUID } from 'crypto';
 import { App } from '@entities/app.entity';
+import { FolderApp } from '@entities/folder_app.entity';
 import { AppVersion } from '@entities/app_version.entity';
 import { DataQuery } from '@entities/data_query.entity';
 import { DataSource as DataSourceEntity } from '@entities/data_source.entity';
 import { Organization } from '@entities/organization.entity';
 import { User } from '@entities/user.entity';
+import { ResourceType } from '@modules/group-permissions/constants';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import * as dependentsModule from '@modules/tooljet-db/dependents';
 import {
   closeTestApp,
   createAdmin,
+  createFolder,
   createApplicationVersion,
   createGroupPermission,
   createUser,
@@ -19,6 +22,7 @@ import {
   getDefaultDataSource,
   getTooljetDbDataSource,
   grantAppPermission,
+  grantFolderPermission,
   initTestApp,
   login,
   resolveOrSeedDefaultBranch,
@@ -632,6 +636,45 @@ describe('TooljetDbController table dependents', () => {
       const res = await dependents(ws.admin.cookie, ws.orgId, tableId, { scope: 'all' });
 
       expect(res.body.items.map((i) => i.name)).toEqual(['Own app']);
+    });
+
+    it('should use the folder grant on the branch of each dependent', async () => {
+      const ws = await setup('tjdep-branch-folder');
+      const { orgId: organizationId, defaultBranch } = ws;
+      const tableId = await createTable(ws, 'branch_access_tbl');
+      const group = await createGroupPermission(nestApp, {
+        name: `tjdb-readers-${randomUUID().slice(0, 8)}`,
+        organizationId,
+        tjdbCRUD: true,
+      });
+      const email = uniqueEmail('tjdep-member');
+      await createUser(nestApp, { email, groups: ['end-user', group.name], organization: ws.admin.workspace });
+      const { tokenCookie } = await login(nestApp, email, 'password');
+      const feature = await saveEntity(WorkspaceBranch, { organizationId, name: 'feature-access', isDefault: false });
+      const { app: openable } = await seedConsumer(ws, {
+        name: 'Openable',
+        branchId: feature.id,
+        queries: [listRows(tableId)],
+      });
+      const { app: locked } = await seedConsumer(ws, {
+        name: 'Locked',
+        branchId: feature.id,
+        queries: [listRows(tableId)],
+      });
+      const folder = await createFolder(nestApp, { name: 'Shared', organizationId });
+      await saveEntity(FolderApp, { appId: openable.id, folderId: folder.id, branchId: feature.id });
+      await saveEntity(FolderApp, { appId: locked.id, folderId: folder.id, branchId: defaultBranch.id });
+      await grantFolderPermission(nestApp, group.id, ResourceType.FOLDER, { folderId: folder.id, canEditApps: true });
+
+      const res = await dependents(tokenCookie, organizationId, tableId, { scope: 'all' });
+      expect(res.statusCode).toBe(200);
+      expect(res.body).toMatchObject({
+        summary: { total: 2 },
+        items: [
+          { name: 'Locked', branch_id: feature.id, has_access: false },
+          { name: 'Openable', branch_id: feature.id, has_access: true },
+        ],
+      });
     });
 
     it('should return a row the caller cannot open with its name, owner and type and has_access=false', async () => {

@@ -2,6 +2,8 @@ import { INestApplication } from '@nestjs/common';
 import * as request from 'supertest';
 import { randomUUID } from 'crypto';
 import { App } from '@entities/app.entity';
+import { FolderApp } from '@entities/folder_app.entity';
+import { Folder } from '@entities/folder.entity';
 import { AppVersion } from '@entities/app_version.entity';
 import { DataSource } from '@entities/data_source.entity';
 import { Organization } from '@entities/organization.entity';
@@ -365,6 +367,38 @@ describe('DataSourcesDashboardController', () => {
   });
 
   describe('GET /api/v2/data-sources/:id/dependents | Access flag', () => {
+    it.each(['explicit grant', 'all folders grant', 'folder ownership'])(
+      'should use %s on the branch of each dependent',
+      async (grant) => {
+        const { admin, organizationId, defaultBranch, dataSource } = await setup('dependents-branch-folder');
+        const member = await restrictedMember(admin.workspace);
+        const feature = await saveEntity(WorkspaceBranch, { organizationId, name: 'feature-access', isDefault: false });
+        const { app: openable } = await seedUse(dataSource, admin.user, { name: 'Openable', branchId: feature.id });
+        const { app: locked } = await seedUse(dataSource, admin.user, { name: 'Locked', branchId: feature.id });
+        const folder = await createFolder(nestApp, { name: 'Shared', organizationId });
+        await saveEntity(FolderApp, { appId: openable.id, folderId: folder.id, branchId: feature.id });
+        await saveEntity(FolderApp, { appId: locked.id, folderId: folder.id, branchId: defaultBranch.id });
+        if (grant === 'folder ownership') {
+          await updateEntity(Folder, folder.id, { createdBy: member.user.id });
+        } else {
+          await grantFolderPermission(nestApp, member.group.id, ResourceType.FOLDER, {
+            ...(grant === 'explicit grant' && { folderId: folder.id }),
+            canEditApps: true,
+          });
+        }
+
+        const res = await dependents(member.cookie, organizationId, dataSource.id, { scope: 'all' });
+        expect(res.statusCode).toBe(200);
+        expect(res.body).toMatchObject({
+          summary: { total: 2 },
+          items: [
+            { name: 'Locked', branch_id: feature.id, has_access: false },
+            { name: 'Openable', branch_id: feature.id, has_access: true },
+          ],
+        });
+      }
+    );
+
     it('should return a row the caller cannot open with its name, owner, type and has_access=false', async () => {
       const { admin, organizationId, dataSource } = await setup('dependents-noaccess');
       const member = await restrictedMember(admin.workspace);
