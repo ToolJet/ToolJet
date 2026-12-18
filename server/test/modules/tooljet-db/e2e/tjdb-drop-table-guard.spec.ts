@@ -256,6 +256,20 @@ describe('TooljetDbController drop table | refused while the table is in use', (
       expect(res.statusCode).toBe(200);
     });
 
+    it('should let the drop through when a query switched to raw SQL keeps visual options for the table', async () => {
+      const ws = await setup('tjguard-visual-stale');
+      const tableId = await createTable(ws, 'visual_stale_tbl');
+      await createTable(ws, 'visual_stale_other');
+      await seedConsumer(ws, {
+        name: 'Switched app',
+        queries: [{ ...listRows(tableId), ...rawSql('SELECT * FROM visual_stale_other') }],
+      });
+
+      const res = await dropTable(ws, 'visual_stale_tbl');
+
+      expect(res.statusCode).toBe(200);
+    });
+
     it('should drop an unused table in every way the drop always did', async () => {
       const ws = await setup('tjguard-unused');
       const tableId = await createTable(ws, 'unused_tbl');

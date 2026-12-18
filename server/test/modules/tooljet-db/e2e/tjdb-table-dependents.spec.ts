@@ -381,6 +381,20 @@ describe('TooljetDbController table dependents', () => {
       expect(res.body).toMatchObject({ summary: { total: 0 } });
     });
 
+    it('should not read visual table options left on a query switched to raw SQL', async () => {
+      const ws = await setup('tjdep-visual-stale');
+      const tableId = await createTable(ws, 'visual_stale_tbl');
+      await createTable(ws, 'visual_stale_other');
+      await seedConsumer(ws, {
+        name: 'Switched to SQL app',
+        queries: [{ ...listRows(tableId), ...rawSql('SELECT * FROM visual_stale_other') }],
+      });
+
+      const res = await dependents(ws.admin.cookie, ws.orgId, tableId);
+
+      expect(res.body).toMatchObject({ summary: { total: 0 }, items: [] });
+    });
+
     it('should report an app with both a visual and a raw SQL use as exact', async () => {
       const ws = await setup('tjdep-mixed');
       const tableId = await createTable(ws, 'mixed_tbl');
