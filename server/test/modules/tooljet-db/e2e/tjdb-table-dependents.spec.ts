@@ -444,6 +444,35 @@ describe('TooljetDbController table dependents', () => {
       });
     });
 
+    it('should not read a foreign key held by a table outside the workspace schema', async () => {
+      const ws = await setup('tjdep-fk-schema');
+      const parentId = await createTable(ws, 'fkschema_parent');
+      const childId = await createTable(ws, 'fkschema_child', [idColumn, plainColumn('parent_id')]);
+      const [{ relation_id: parentRelation }] = await sql(
+        `SELECT id AS relation_id FROM internal_table_relations WHERE internal_table_id = $1`,
+        [parentId]
+      );
+      const [{ relation_id: childRelation }] = await sql(
+        `SELECT id AS relation_id FROM internal_table_relations WHERE internal_table_id = $1`,
+        [childId]
+      );
+      const tjdb = getTooljetDbDataSource();
+      const outside = `outside_${randomUUID().slice(0, 8)}`;
+      await tjdb.query(`CREATE SCHEMA "${outside}"`);
+      try {
+        await tjdb.query(`CREATE TABLE "${outside}"."${childRelation}" (parent_id integer)`);
+        await tjdb.query(
+          `ALTER TABLE "${outside}"."${childRelation}" ADD FOREIGN KEY (parent_id) REFERENCES "workspace_${ws.orgId}"."${parentRelation}" (id)`
+        );
+
+        const res = await dependents(ws.admin.cookie, ws.orgId, parentId);
+
+        expect(res.body).toMatchObject({ summary: { total: 0 }, items: [] });
+      } finally {
+        await tjdb.query(`DROP SCHEMA "${outside}" CASCADE`);
+      }
+    });
+
     it('should list a table once when it holds two foreign keys into the table', async () => {
       const ws = await setup('tjdep-fk-two');
       const parentId = await createTable(ws, 'two_parent');
