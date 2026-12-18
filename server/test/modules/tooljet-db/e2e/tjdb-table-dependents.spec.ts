@@ -276,7 +276,11 @@ describe('TooljetDbController table dependents', () => {
       }),
       'an aggregate keyed by id': ({ target, other }) => ({
         operation: 'join_tables',
-        join_table: { from: { name: other }, joins: [], aggregates: { a1: { aggFx: 'sum', column: 'x', table_id: target } } },
+        join_table: {
+          from: { name: other },
+          joins: [],
+          aggregates: { a1: { aggFx: 'sum', column: 'x', table_id: target } },
+        },
       }),
       'an aggregate in a list': ({ target, other }) => ({
         operation: 'join_tables',
@@ -676,7 +680,12 @@ describe('TooljetDbController table dependents', () => {
         'Beta module',
         'crowd_child',
       ]);
-      expect(second.body).toMatchObject({ page: 2, page_size: 3, summary: { total: 4 }, items: [{ name: 'Gamma flow' }] });
+      expect(second.body).toMatchObject({
+        page: 2,
+        page_size: 3,
+        summary: { total: 4 },
+        items: [{ name: 'Gamma flow' }],
+      });
       expect(beyond.body).toMatchObject({ summary: { total: 4 }, items: [] });
     });
 
@@ -766,13 +775,13 @@ describe('TooljetDbController table dependents', () => {
     const countsByName = (body: { result: { table_name: string; used_in_count: number }[] }) =>
       Object.fromEntries(body.result.map((table) => [table.table_name, table.used_in_count]));
 
-    it('should add used_in_count to each table, equal to its dependents total', async () => {
+    it('should add used_in_count to each table, equal to its dependents total over every branch', async () => {
       const { ws, used, parent, unused } = await fleet();
 
       const res = await listTables(ws.admin.cookie, ws.orgId);
       const totals = await Promise.all(
         [used, parent, unused].map(
-          async (id) => (await dependents(ws.admin.cookie, ws.orgId, id)).body.summary.total as number
+          async (id) => (await dependents(ws.admin.cookie, ws.orgId, id, { scope: 'all' })).body.summary.total as number
         )
       );
 
@@ -787,7 +796,10 @@ describe('TooljetDbController table dependents', () => {
       const unused = await listTables(ws.admin.cookie, ws.orgId, { used_in: 'unused' });
       const used = await listTables(ws.admin.cookie, ws.orgId, { used_in: 'used' });
 
-      expect(unused.body.result.map((t: { table_name: string }) => t.table_name)).toEqual(['list_child', 'list_unused']);
+      expect(unused.body.result.map((t: { table_name: string }) => t.table_name)).toEqual([
+        'list_child',
+        'list_unused',
+      ]);
       expect(used.body.result.map((t: { table_name: string }) => t.table_name)).toEqual(['list_parent', 'list_used']);
     });
 
@@ -811,16 +823,18 @@ describe('TooljetDbController table dependents', () => {
       ]);
     });
 
-    it('should count the branch asked for, and keep name order with no sort', async () => {
+    it('should count every branch unless one is asked for, and keep name order with no sort', async () => {
       const { ws, used } = await fleet();
       const feature = await featureBranch(ws.orgId);
       await seedConsumer(ws, { name: 'Feature use', branchId: feature.id, queries: [listRows(used)] });
 
+      const everywhere = await listTables(ws.admin.cookie, ws.orgId);
       const onFeature = await listTables(ws.admin.cookie, ws.orgId, { branch_id: feature.id });
-      const byDefault = await listTables(ws.admin.cookie, ws.orgId);
 
-      expect(countsByName(onFeature.body)).toMatchObject({ list_used: 1, list_parent: 0 });
-      expect(byDefault.body.result.map((t: { table_name: string }) => t.table_name)).toEqual([
+      expect(countsByName(everywhere.body)).toMatchObject({ list_used: 2, list_parent: 2 });
+      // the foreign key belongs to no branch, so it counts on any
+      expect(countsByName(onFeature.body)).toMatchObject({ list_used: 1, list_parent: 1 });
+      expect(everywhere.body.result.map((t: { table_name: string }) => t.table_name)).toEqual([
         'list_child',
         'list_parent',
         'list_unused',
