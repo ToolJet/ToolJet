@@ -1,5 +1,6 @@
 import { fake } from "Fixtures/fake";
 import { commonSelectors, commonWidgetSelector } from "Selectors/common";
+import { dataSourceFolderSelectors } from "Selectors/platform/dataSourceFolders";
 import { importSelectors } from "Selectors/platform/exportImport";
 import { versionSwitcherSelectors } from "Selectors/platform/version";
 import { renameApp } from "Support/utils/appBuilder/editorHeader";
@@ -131,9 +132,8 @@ describe("App Import", () => {
     }).verifyVisibleElement("have.text", "student");
 
     cy.visit(`${data.workspaceSlug}/data-sources`);
-    cy.get('[data-cy="postgresql-button"]', { timeout: 20000 }).should(
-      "be.visible"
-    );
+    // Data sources are listed as rows, found by their "Select <name>" checkbox.
+    cy.get(dataSourceFolderSelectors.dataSourceRow("postgresql"), { timeout: 20000 }).should("be.visible");
     setupCommunityOrEnterpriseDataSource();
 
     cy.wait("@importApp").then((interception) => {

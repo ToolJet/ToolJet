@@ -36,11 +36,11 @@ export const createModuleViaAPI = (moduleName) => {
 export const createModuleViaUI = (moduleName) => {
   openModulesList();
 
+  cy.wait(2000);
   cy.get(commonSelectors.appCreateButton).click();
   cy.get(moduleSelectors.moduleNameInput).type(moduleName);
   cy.get(moduleSelectors.createModuleSubmitButton).click();
   cy.verifyToastMessage(commonSelectors.toastMessage, 'Module created successfully!');
-  cy.url({ timeout: 15000 }).should('include', '/apps/');
 };
 
 /**

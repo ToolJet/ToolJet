@@ -2,6 +2,7 @@ import { commonSelectors } from "Selectors/common";
 import { toggleSsoViaUI, updateSsoId, cleanupTestUser } from "Support/utils/manageSSO";
 import { fillInputField } from "Support/utils/common";
 import { fetchAndVisitInviteLink } from "Support/utils/manageUsers";
+import { commonText } from "Texts/common";
 
 describe('Google SSO Tests', () => {
     const TEST_USER_EMAIL = 'qatooljet@gmail.com';

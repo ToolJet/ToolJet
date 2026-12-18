@@ -114,6 +114,18 @@ export const selectDashboardRow = (name) => {
   cy.get(itemsDashboardSelector.rowCheckbox(name)).should("have.attr", "aria-checked", "true");
 };
 
+// items dashboard: open the Move dialog's folder combobox
+/**
+ * @tjType   folderPicker.open
+ * @tjBlock  shared
+ * @tjUsage  openFolderPicker()
+ */
+export const openFolderPicker = () =>
+  cy.get(itemsDashboardSelector.folderPicker).then(($input) => {
+    // A second click on an open combobox closes it.
+    if ($input.attr("aria-expanded") !== "true") cy.wrap($input).click();
+  });
+
 // items dashboard: pick a folder in the Move dialog's combobox
 /**
  * @tjType   dashboardFolder.pick
@@ -121,7 +133,7 @@ export const selectDashboardRow = (name) => {
  * @tjUsage  pickDashboardFolder(folderName)
  */
 export const pickDashboardFolder = (folder) => {
-  cy.get(itemsDashboardSelector.folderPicker).click();
+  openFolderPicker();
   // Typed text is cut when the folder list refetches, so the listed option is clicked instead of filtered for.
   cy.contains('[role="option"]', folder, { timeout: 20000 }).scrollIntoView().click();
   cy.get(itemsDashboardSelector.folderPicker).should("have.value", folder);

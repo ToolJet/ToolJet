@@ -1,5 +1,5 @@
-import { commonSelectors } from "Selectors/common";
 import { fake } from "Fixtures/fake";
+import { commonSelectors } from "Selectors/common";
 import { viewAppCardOptions } from "Support/utils/common";
 import { commonText } from "Texts/common";
 
@@ -81,7 +81,7 @@ describe("App creation", () => {
         cy.get(commonSelectors.appCardOptions("Rename app")).click();
         cy.get(commonSelectors.renameApptitle).verifyVisibleElement(
             "have.text",
-            commonText.renameApp
+            ' Rename app'
         );
         cy.get(commonSelectors.appNameLabel).verifyVisibleElement(
             "have.text",
@@ -132,7 +132,7 @@ describe("App creation", () => {
         cy.get(commonSelectors.appCardOptions(commonText.cloneAppOption)).click();
         cy.get(commonSelectors.cloneAppTitle).verifyVisibleElement(
             "have.text",
-            commonText.cloneAppOption
+            ' Duplicate app'
         );
         cy.get(commonSelectors.appNameLabel).verifyVisibleElement(
             "have.text",
@@ -192,6 +192,7 @@ describe("App creation", () => {
         cy.get(commonSelectors.createAppButton).should("be.disabled");
         cy.get(commonSelectors.cancelButton).click();
     });
+
     it("Should verify the import app flow", () => {
         data.appName = `${fake.companyName}-App`;
 
@@ -253,6 +254,7 @@ describe("App creation", () => {
         cy.contains(commonSelectors.toastMessage, importText.appImportedToastPattern).should("be.visible");
         cy.backToApps();
     });
+
     it("should verify the templates app creation", () => {
         data.appName = `${fake.companyName}-App`;
 

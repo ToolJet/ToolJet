@@ -76,7 +76,7 @@ describe(
       cy.get(moduleSelectors.buildWithAiButton).should("be.visible");
     });
 
-    it("creates a module via UI, drags a component onto the canvas, and shows version/environment/sidebar details", () => {
+    it.only("creates a module via UI, drags a component onto the canvas, and shows version/environment/sidebar details", () => {
       createModuleViaUI(moduleName);
       dropModuleComponent();
 

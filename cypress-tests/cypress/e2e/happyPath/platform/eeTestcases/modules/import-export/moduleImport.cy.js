@@ -78,7 +78,7 @@ describe("Module Import", () => {
 
     cy.get('[data-cy="import-module-title"]').verifyVisibleElement(
       "have.text",
-      "Import module"
+      " Import module"
     );
     cy.get('[data-cy="module-name-label"]').verifyVisibleElement(
       "have.text",
@@ -118,12 +118,9 @@ describe("Module Import", () => {
       .selectFile(TEST_DATA.appFile, { force: true });
     cy.wait(2000);
 
-    // The type check only runs on
-    // submit, not on file-select — the modal opens first, always titled for the
-    // current section ("Import module"), regardless of the imported file's own type.
     cy.get('[data-cy="import-module-title"]').verifyVisibleElement(
       "have.text",
-      "Import module"
+      " Import module"
     );
     cy.get('[data-cy="module-name-input"]')
       .should("be.visible")

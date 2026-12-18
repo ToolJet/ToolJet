@@ -10,6 +10,7 @@ import {
   deleteDashboardFolder,
   expandDashboardFolder,
   itemsDashboardSelector,
+  openFolderPicker,
   pickDashboardFolder,
   removeItemFromFolder,
   rowMenuLabels,
@@ -351,7 +352,7 @@ export const uiPickFolder = (folderName) => pickDashboardFolder(folderName);
  * @tjUsage  uiExpectFolderOptions({ offered: ownFolder, hidden: otherFolder })
  */
 export const uiExpectFolderOptions = ({ offered, hidden }) => {
-  cy.get(itemsDashboardSelector.folderPicker).click();
+  openFolderPicker();
   cy.contains(itemsDashboardSelector.folderOption, offered).should('be.visible');
   if (hidden) cy.contains(itemsDashboardSelector.folderOption, hidden).should('not.exist');
 };
