@@ -176,6 +176,30 @@ describe('BaseManageGranularAccess environments', () => {
       'environment-check-canAccessReleased',
     ]);
   });
+
+  test('production-only workspace: a new data source Configure permission starts on Production and stays editable', async () => {
+    const user = userEvent.setup();
+    serveEnvironments({ development: false, staging: false });
+    render(
+      <ManageGranularAccess
+        groupPermissionId="group-1"
+        groupPermission={{ id: 'group-1', name: 'builder', type: 'default', isBuilderLevel: true }}
+        resourcesOptions={['app', 'data_source']}
+        isBasicPlan={false}
+        isFeatureEnabled={true}
+        featureAccess={LICENSED}
+      />
+    );
+    await screen.findByTestId('env-tag-prod');
+
+    await user.click(screen.getByTestId('add-permission-button'));
+    await user.click(await screen.findByTestId('add-data_source-button'));
+    await user.click(await screen.findByTestId('configure-permission-radio'));
+
+    const container = await screen.findByTestId('environment-selection-container');
+    expect(container.querySelector('[aria-disabled="true"]')).not.toBeInTheDocument();
+    expect(within(container).getByText('Production')).toBeInTheDocument();
+  });
 });
 
 describe('getEnvironmentPermissions', () => {

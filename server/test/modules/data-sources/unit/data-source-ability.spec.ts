@@ -159,7 +159,7 @@ describe('FeatureAbilityFactory — data-sources ability | UPDATE needs access t
   /** Builds the ability for a PUT /data-sources/:id?environment_id=... request, with the environment lookup stubbed. */
   async function canUpdate(
     permissions: UserAllPermissions,
-    environmentId: string,
+    environmentId: string | undefined,
     environments: Array<typeof DEV> = [DEV, PROD],
     routeFeature: FEATURE_KEY = FEATURE_KEY.UPDATE
   ): Promise<{ allowed: boolean; lookups: number }> {
@@ -167,7 +167,9 @@ describe('FeatureAbilityFactory — data-sources ability | UPDATE needs access t
     const factory = new FeatureAbilityFactory({} as any);
     const findEnvironment = jest
       .spyOn(factory as any, 'findEnvironment')
-      .mockImplementation(async (id: string) => environments.find((env) => env.id === id) ?? null);
+      .mockImplementation(
+        async (id?: string) => environments.find((env) => (id ? env.id === id : env.isDefault)) ?? null
+      );
     await (factory as any).defineAbilityFor(
       can,
       permissions,
@@ -189,6 +191,11 @@ describe('FeatureAbilityFactory — data-sources ability | UPDATE needs access t
 
   it('should refuse saving in an environment the user has no access to', async () => {
     expect((await canUpdate(configureAll(devOnly, {}), PROD.id)).allowed).toBe(false);
+  });
+
+  it('should check the default environment when the save sends no environment id', async () => {
+    expect((await canUpdate(configureAll(devOnly, {}), undefined)).allowed).toBe(false);
+    expect((await canUpdate(configureAll({ ...devOnly, production: true }, {}), undefined)).allowed).toBe(true);
   });
 
   it('should allow saving in an environment granted for that data source only', async () => {

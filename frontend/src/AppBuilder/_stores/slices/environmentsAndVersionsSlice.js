@@ -872,20 +872,11 @@ export const createEnvironmentsAndVersionsSlice = (set, get) => ({
     // (view-only) module users must still be blocked — isEditorReadOnly carries that signal.
     const isModuleApp = get().appStore?.modules?.canvas?.app?.appType === 'module';
     const isEditorReadOnly = get().isEditorReadOnly;
-    const session = authenticationService.currentSessionValue;
-    const appId = get().appStore?.modules?.canvas?.app?.appId;
-    const appPerms = session?.app_group_permissions;
-    const canEditApp = !!(
-      session?.admin ||
-      session?.super_admin ||
-      appPerms?.is_all_editable ||
-      (appId && appPerms?.editable_apps_id?.includes(appId))
-    );
     return {
       canPromote: hasMultiEnvironmentAccess && !isLastEnvironment && !isVersionReleased && hasNextEnvironment,
       canRelease: !hasMultiEnvironmentAccess || canReleaseHere || isVersionReleased,
-      isPromoteVersionEnabled: !isEditorReadOnly && (isModuleApp || (hasPromotePermission && canEditApp)),
-      isReleaseVersionEnabled: !isEditorReadOnly && (isModuleApp || (hasReleasePermission && canEditApp)),
+      isPromoteVersionEnabled: !isEditorReadOnly && (isModuleApp || hasPromotePermission),
+      isReleaseVersionEnabled: !isEditorReadOnly && (isModuleApp || hasReleasePermission),
     };
   },
   createDraftVersionAction: async (appId, selectedVersionId, onSuccess, onFailure, replace = false) => {
