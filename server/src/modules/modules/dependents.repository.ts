@@ -1,7 +1,9 @@
 import { EntityManager } from 'typeorm';
+import { DependentPagination, pageDependentUses } from '@modules/apps/dashboard/dependent-grouping';
 import { appVersionOnBranch } from '@helpers/branch_scope.helper';
 import { readableJson } from '@helpers/readable-json.helper';
 import { DRAFT_SENTINEL } from '@modules/versions/ref-sentinels';
+import { modulePinResolutionSql } from './dependents.pin';
 
 // One consumer app and one stored pin: an app that embeds several versions of the module yields one row per pin.
 export interface ModuleUseRow {
@@ -91,7 +93,7 @@ function fallsBackToDefaultBranch(consumerBranch: string): string {
 // (see above). Branch scope matches the delete guard; `allBranches` is the scope of a delete that
 // removes every branch. On the default branch, a consumer on a branch where the module has no saved version of its
 // own also counts: it falls back to the default-branch module.
-export async function findModuleUses(manager: EntityManager, p: ModuleUsesParams): Promise<ModuleUseRow[]> {
+function moduleUsesQuery(manager: EntityManager, p: ModuleUsesParams) {
   const onScope =
     p.branchId === p.defaultBranchId
       ? `(${appVersionOnBranch('av', 'branchId')} OR ${fallsBackToDefaultBranch('av.branch_id')})`
@@ -150,7 +152,24 @@ export async function findModuleUses(manager: EntityManager, p: ModuleUsesParams
   if (p.search) {
     qb.where(`${name} ILIKE :search`, { search: `%${p.search.replace(/[\\%_]/g, '\\$&')}%` });
   }
-  return qb.getRawMany<ModuleUseRow>();
+  return qb;
+}
+
+export async function findModuleUses(manager: EntityManager, p: ModuleUsesParams): Promise<ModuleUseRow[]> {
+  return moduleUsesQuery(manager, p).getRawMany<ModuleUseRow>();
+}
+
+export function findModuleDependents(
+  manager: EntityManager,
+  p: ModuleUsesParams & DependentPagination & { currentVersionId: string | null; version?: string }
+) {
+  return pageDependentUses<ModuleUseRow>(
+    manager,
+    moduleUsesQuery(manager, p).orderBy(),
+    p.defaultBranchId,
+    p,
+    (params) => modulePinResolutionSql(params, p, p.version)
+  );
 }
 
 // Git-sync stub apps (a version with no content in the database yet) that could embed the module, in the same scope:

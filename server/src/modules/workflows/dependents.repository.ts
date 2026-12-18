@@ -1,7 +1,8 @@
 import { EntityManager } from 'typeorm';
+import { DependentPagination, pageDependentUses } from '@modules/apps/dashboard/dependent-grouping';
 import { appVersionOnBranch } from '@helpers/branch_scope.helper';
 import { readableJson } from '@helpers/readable-json.helper';
-import { WorkflowVersionRow } from './dependents.pin';
+import { WorkflowVersionRow, workflowPinResolutionSql } from './dependents.pin';
 
 // One consumer app and one stored pin: an app that calls the workflow from several queries yields one row per pin.
 export interface WorkflowUseRow {
@@ -85,7 +86,7 @@ export function fallsBackToDefaultBranch(consumerBranch: string, workflowId: str
 // workflows of the workspace, grouped to one row per app and stored pin, sorted by name then id. The workflow itself
 // never counts. Branch scope is the caller's; `allBranches` is the scope of a delete that removes every branch. On the
 // default branch, a consumer on a branch where the workflow has no saved version of its own also counts.
-export async function findWorkflowUses(manager: EntityManager, p: WorkflowUsesParams): Promise<WorkflowUseRow[]> {
+function workflowUsesQuery(manager: EntityManager, p: WorkflowUsesParams) {
   const refs = [p.workflowId, p.coRelationId].filter(Boolean);
   const onScope =
     p.branchId === p.defaultBranchId && !p.exactBranch
@@ -145,7 +146,24 @@ export async function findWorkflowUses(manager: EntityManager, p: WorkflowUsesPa
   if (p.search) {
     qb.where(`${name} ILIKE :search`, { search: `%${p.search.replace(/[\\%_]/g, '\\$&')}%` });
   }
-  return qb.getRawMany<WorkflowUseRow>();
+  return qb;
+}
+
+export async function findWorkflowUses(manager: EntityManager, p: WorkflowUsesParams): Promise<WorkflowUseRow[]> {
+  return workflowUsesQuery(manager, p).getRawMany<WorkflowUseRow>();
+}
+
+export function findWorkflowDependents(
+  manager: EntityManager,
+  p: WorkflowUsesParams & DependentPagination & { currentVersionId: string | null; version?: string }
+) {
+  return pageDependentUses<WorkflowUseRow>(
+    manager,
+    workflowUsesQuery(manager, p).orderBy(),
+    p.defaultBranchId,
+    p,
+    (params) => workflowPinResolutionSql(params, p, p.version)
+  );
 }
 
 // Git-sync stub apps (a version with no content in the database yet) that could call the workflow, in the same scope:

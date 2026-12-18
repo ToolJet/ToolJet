@@ -1,4 +1,5 @@
 import { EntityManager } from 'typeorm';
+import { DependentPagination } from '@modules/apps/dashboard/dependent-grouping';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { findDefaultBranch } from '@modules/git-sync-configs/util.service';
 import { findTenantSchema } from 'src/helpers/tooljet_db.helper';
@@ -6,6 +7,8 @@ import {
   TableUsageScope,
   TableUseRow,
   tableUseCountsQuery,
+  tableDependentsPageQuery,
+  SqlQuery,
   tableUsesQuery,
   unhydratedQuery,
 } from './dependents.queries';
@@ -42,7 +45,7 @@ export interface TableDependentItem {
 }
 
 export interface TableDependents {
-  // Every dependent, sorted by name then id.
+  // Dependents sorted by name then id, either a page or the full guard lookup.
   items: TableDependentItem[];
   summary: { total: number; exact: number; mayUse: number; unhydrated: number };
 }
@@ -107,6 +110,19 @@ async function findRelationOwners(manager: EntityManager, organizationId: string
   );
 }
 
+function parentRelations(owners: Map<string, RelationOwner>, onlyTableId?: string): string[] {
+  return [...owners]
+    .filter(([, owner]) => owner.onDefaultBranch && (!onlyTableId || owner.tableId === onlyTableId))
+    .map(([relationId]) => relationId);
+}
+
+const foreignKeyConstraints = `FROM pg_constraint c
+  JOIN pg_class rt ON rt.oid = c.confrelid
+  JOIN pg_namespace n ON n.oid = rt.relnamespace
+  JOIN pg_class t ON t.oid = c.conrelid
+  WHERE c.contype = 'f' AND n.nspname = $1 AND t.relnamespace = n.oid
+    AND rt.relname::text = ANY($2::text[]) AND c.conrelid <> c.confrelid`;
+
 /**
  * The tables holding a live Postgres foreign key into a table, keyed by the referenced table (or just `onlyTableId`).
  * The keys live in `pg_constraint` of the tenant schema on the ToolJet Database connection, where a physical table is
@@ -121,11 +137,23 @@ export async function findForeignKeyConsumers(
   onlyTableId?: string
 ): Promise<Map<string, ForeignKeyConsumer[]>> {
   const owners = await findRelationOwners(manager, organizationId);
-  const parentRelationIds = [...owners]
-    .filter(([, owner]) => owner.onDefaultBranch && (!onlyTableId || owner.tableId === onlyTableId))
-    .map(([relationId]) => relationId);
-  if (!parentRelationIds.length) return new Map();
+  return readForeignKeyConsumers(tooljetDbManager, organizationId, owners, parentRelations(owners, onlyTableId));
+}
 
+async function readForeignKeyConsumers(
+  tooljetDbManager: EntityManager,
+  organizationId: string,
+  owners: Map<string, RelationOwner>,
+  parentRelationIds: string[],
+  childTableIds?: string[]
+): Promise<Map<string, ForeignKeyConsumer[]>> {
+  if (!parentRelationIds.length || childTableIds?.length === 0) return new Map();
+
+  const childRelationIds =
+    childTableIds &&
+    [...owners].filter(([, owner]) => childTableIds.includes(owner.tableId)).map(([relationId]) => relationId);
+  if (childRelationIds?.length === 0) return new Map();
+  const params = [findTenantSchema(organizationId), parentRelationIds];
   const keys: { child_relation: string; parent_relation: string; columns: string[]; referenced_columns: string[] }[] =
     await tooljetDbManager.query(
       `SELECT t.relname::text AS child_relation, rt.relname::text AS parent_relation,
@@ -133,13 +161,10 @@ export async function findForeignKeyConsumers(
                     JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.attnum ORDER BY k.ord) AS columns,
               ARRAY(SELECT a.attname::text FROM unnest(c.confkey) WITH ORDINALITY k(attnum, ord)
                     JOIN pg_attribute a ON a.attrelid = c.confrelid AND a.attnum = k.attnum ORDER BY k.ord) AS referenced_columns
-       FROM pg_constraint c
-       JOIN pg_class rt ON rt.oid = c.confrelid
-       JOIN pg_namespace n ON n.oid = rt.relnamespace
-       JOIN pg_class t ON t.oid = c.conrelid
-       WHERE c.contype = 'f' AND n.nspname = $1 AND t.relnamespace = n.oid AND rt.relname::text = ANY($2::text[]) AND c.conrelid <> c.confrelid
+       ${foreignKeyConstraints}
+       ${childRelationIds ? 'AND t.relname::text = ANY($3::text[])' : ''}
        ORDER BY c.oid`,
-      [findTenantSchema(organizationId), parentRelationIds]
+      childRelationIds ? [...params, childRelationIds] : params
     );
 
   const details = new Map<string, Map<string, Set<string>>>();
@@ -167,6 +192,111 @@ export async function findForeignKeyConsumers(
   );
 }
 
+async function findForeignKeyIdentities(
+  tooljetDbManager: EntityManager,
+  organizationId: string,
+  owners: Map<string, RelationOwner>,
+  tableId: string,
+  parentRelationIds: string[],
+  search?: string
+): Promise<{ id: string; name: string }[]> {
+  if (!parentRelationIds.length) return [];
+  const rows: { child_relation: string }[] = await tooljetDbManager.query(
+    `SELECT DISTINCT t.relname::text AS child_relation ${foreignKeyConstraints}`,
+    [findTenantSchema(organizationId), parentRelationIds]
+  );
+  const needle = search?.toLowerCase();
+  const children = new Map<string, { id: string; name: string }>();
+  for (const row of rows) {
+    const child = owners.get(row.child_relation);
+    if (!child || child.tableId === tableId || (needle && !child.tableName.toLowerCase().includes(needle))) continue;
+    children.set(child.tableId, { id: child.tableId, name: child.tableName });
+  }
+  return [...children.values()];
+}
+
+const appItem = (row: TableUseRow): TableDependentItem => ({
+  id: row.id,
+  type: DEPENDENT_BY_APP_TYPE[row.type],
+  slug: row.slug,
+  name: row.name,
+  appType: row.type,
+  ownerId: row.owner_id,
+  ownerFirstName: row.owner_first_name,
+  ownerLastName: row.owner_last_name,
+  folderId: row.folder_id,
+  branchId: row.use_branch_id,
+  inReleasedVersion: row.in_released_version,
+  mayUse: row.may_use,
+  detail: null,
+});
+
+const tableItem = (
+  table: Pick<ForeignKeyConsumer, 'id' | 'name'>,
+  branchId: string | null,
+  detail: string | null
+): TableDependentItem => ({
+  id: table.id,
+  type: 'table',
+  slug: null,
+  name: table.name,
+  appType: null,
+  ownerId: null,
+  ownerFirstName: null,
+  ownerLastName: null,
+  folderId: null,
+  branchId,
+  inReleasedVersion: false,
+  mayUse: false,
+  detail,
+});
+
+async function findTableDependentsPage(
+  manager: EntityManager,
+  tooljetDbManager: EntityManager,
+  p: {
+    table: { id: string; tableName: string };
+    scope: TableUsageScope;
+    search?: string;
+    pagination: DependentPagination;
+  },
+  uses: SqlQuery | null,
+  wantsTables: boolean
+): Promise<TableDependents> {
+  const { organizationId, defaultBranchId } = p.scope;
+  const owners = wantsTables ? await findRelationOwners(manager, organizationId) : new Map<string, RelationOwner>();
+  const parents = parentRelations(owners, p.table.id);
+  const foreignKeys = await findForeignKeyIdentities(
+    tooljetDbManager,
+    organizationId,
+    owners,
+    p.table.id,
+    parents,
+    p.search
+  );
+  const page = tableDependentsPageQuery(uses, foreignKeys, defaultBranchId, p.pagination);
+  const stubs = unhydratedQuery(p.scope);
+  const [[found], [stubRow]] = await Promise.all([
+    manager.query<{ total: number; may_use: number; items: TableUseRow[] }[]>(page.sql, page.params),
+    manager.query<{ unhydrated: number }[]>(stubs.sql, stubs.params),
+  ]);
+  const childTableIds = found.items.filter((row) => row.type === 'table').map((row) => row.id);
+  const details = await readForeignKeyConsumers(tooljetDbManager, organizationId, owners, parents, childTableIds);
+  const detailById = new Map((details.get(p.table.id) ?? []).map((child) => [child.id, child.detail]));
+  const items = found.items.map((row) =>
+    row.type === 'table' ? tableItem(row, defaultBranchId, detailById.get(row.id) ?? null) : appItem(row)
+  );
+  return {
+    items,
+    summary: {
+      total: found.total,
+      exact: found.total - found.may_use,
+      mayUse: found.may_use,
+      unhydrated: stubRow?.unhydrated ?? 0,
+    },
+  };
+}
+
 const byNameThenId = (a: TableDependentItem, b: TableDependentItem) =>
   (a.name ?? '').localeCompare(b.name ?? '') || a.id.localeCompare(b.id);
 
@@ -184,6 +314,7 @@ export async function findTableDependents(
     scope: TableUsageScope;
     types?: TableDependentType[];
     search?: string;
+    pagination?: DependentPagination;
   }
 ): Promise<TableDependents> {
   const wantsTables = !p.types?.length || p.types.includes('table');
@@ -193,6 +324,9 @@ export async function findTableDependents(
   const needle = p.search?.toLowerCase();
 
   const uses = appTypes.length ? tableUsesQuery(p.scope, p.table, { types: appTypes, search: p.search }) : null;
+  if (p.pagination) {
+    return findTableDependentsPage(manager, tooljetDbManager, { ...p, pagination: p.pagination }, uses, wantsTables);
+  }
   const stubs = unhydratedQuery(p.scope);
   const [useRows, [stubRow], foreignKeys] = await Promise.all([
     uses ? manager.query(uses.sql, uses.params) : [],
@@ -202,38 +336,10 @@ export async function findTableDependents(
       : new Map<string, ForeignKeyConsumer[]>(),
   ]);
 
-  const apps: TableDependentItem[] = (useRows as TableUseRow[]).map((row) => ({
-    id: row.id,
-    type: DEPENDENT_BY_APP_TYPE[row.type],
-    slug: row.slug,
-    name: row.name,
-    appType: row.type,
-    ownerId: row.owner_id,
-    ownerFirstName: row.owner_first_name,
-    ownerLastName: row.owner_last_name,
-    folderId: row.folder_id,
-    branchId: row.use_branch_id,
-    inReleasedVersion: row.in_released_version,
-    mayUse: row.may_use,
-    detail: null,
-  }));
-  const tables: TableDependentItem[] = (foreignKeys.get(p.table.id) ?? [])
+  const apps = (useRows as TableUseRow[]).map(appItem);
+  const tables = (foreignKeys.get(p.table.id) ?? [])
     .filter((table) => !needle || table.name.toLowerCase().includes(needle))
-    .map((table) => ({
-      id: table.id,
-      type: 'table',
-      slug: null,
-      name: table.name,
-      appType: null,
-      ownerId: null,
-      ownerFirstName: null,
-      ownerLastName: null,
-      folderId: null,
-      branchId: p.scope.defaultBranchId,
-      inReleasedVersion: false,
-      mayUse: false,
-      detail: table.detail,
-    }));
+    .map((table) => tableItem(table, p.scope.defaultBranchId, table.detail));
 
   const items = [...apps, ...tables].sort(byNameThenId);
   const mayUse = items.filter((item) => item.mayUse).length;

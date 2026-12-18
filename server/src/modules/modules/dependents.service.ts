@@ -8,22 +8,14 @@ import type { AbilityService } from '@modules/ability/interfaces/IService';
 import { MODULES } from '@modules/app/constants/modules';
 import { APP_TYPES } from '@modules/apps/constants';
 import { canEditInBuilder } from '@modules/apps/dashboard/actions';
-import { groupDependentsByApp } from '@modules/apps/dashboard/dependent-grouping';
 import { skipAppEditingVersionHydration } from '@modules/apps/subscribers/hydration-context';
 import type { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
-import { ResolvedPin, resolvePins, versionRefs } from './dependents.pin';
-import {
-  countUnhydratedConsumers,
-  findModuleName,
-  findModuleUses,
-  findModuleVersionsForPins,
-  ModuleUseRow,
-} from './dependents.repository';
+import { PinKind } from './dependents.pin';
+import { countUnhydratedConsumers, findModuleName, findModuleDependents } from './dependents.repository';
 import {
   ListModuleDependentsQueryDto,
   ListModuleDependentsResponseDto,
   ModuleDependentType,
-  ModuleVersionOptionDto,
 } from './dto/dependents.dto';
 
 const APP_TYPE_BY_DEPENDENT: Record<ModuleDependentType, APP_TYPES> = {
@@ -36,10 +28,6 @@ const DEPENDENT_BY_APP_TYPE: Record<string, ModuleDependentType> = {
 };
 
 const displayName = (first: string | null, last: string | null) => [first, last].filter(Boolean).join(' ');
-
-interface Use extends ResolvedPin {
-  row: ModuleUseRow;
-}
 
 export class ModulesDependentsService {
   constructor(
@@ -94,78 +82,51 @@ export class ModulesDependentsService {
       })
     );
 
-    const [rows, unhydrated] = await Promise.all([
+    const [found, unhydrated] = await Promise.all([
       module.co_relation_id
-        ? findModuleUses(manager, {
+        ? findModuleDependents(manager, {
             ...scopeParams,
             types: (query.type ? [query.type] : (['app', 'module'] as ModuleDependentType[])).map(
               (t) => APP_TYPE_BY_DEPENDENT[t]
             ),
             search: query.search,
+            version: query.version,
+            currentVersionId: module.currentVersionId,
+            page: query.page,
+            page_size: query.page_size,
           })
-        : Promise.resolve([] as ModuleUseRow[]),
+        : Promise.resolve({ items: [], total: 0, options: [] }),
       countUnhydratedConsumers(manager, scopeParams),
     ]);
-    const pins = [...new Set(rows.map((r) => r.pin))];
-    const versions = await findModuleVersionsForPins(manager, module.id, versionRefs(pins));
-    const resolved = resolvePins(pins, versions, module.currentVersionId, branchId, defaultBranchId);
-    const uses: Use[] = rows.map((row) => ({ row, ...resolved.get(row.pin) }));
-
-    const versionOptions = this.versionOptions(uses);
-    const version = query.version;
-    const apps = groupDependentsByApp(
-      uses,
-      defaultBranchId,
-      (use) =>
-        !version ||
-        use.kind !== 'version' ||
-        use.name === version ||
-        use.referenceId === version ||
-        use.row.pin === version
-    );
-    const start = (query.page - 1) * query.page_size;
+    const versionOptions = found.options
+      .map((option) => ({
+        name: option.version_name,
+        reference_id: option.reference_id,
+        released: option.released,
+        count: option.count,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }) || a.count - b.count);
     return plainToInstance(ListModuleDependentsResponseDto, {
       resource: { id: module.id, name: module.name ?? (await findModuleName(manager, module.id)) },
-      summary: { total: apps.length, versions: versionOptions.length, unhydrated },
+      summary: { total: found.total, versions: versionOptions.length, unhydrated },
       version_options: versionOptions,
-      items: apps.slice(start, start + query.page_size).map((app) => {
-        const { row } = app.shown;
+      items: found.items.map((row) => {
         return {
           id: row.id,
           slug: row.slug,
           name: row.name,
           type: DEPENDENT_BY_APP_TYPE[row.type],
-          branch_id: app.branchId,
+          branch_id: row.use_branch_id,
           owner: row.owner_id
             ? { id: row.owner_id, name: displayName(row.owner_first_name, row.owner_last_name) }
             : null,
           has_access: canEditInBuilder(permissions, row.type as APP_TYPES, row.id, row.folder_id),
-          in_released_version: app.released,
-          uses_version: { kind: app.shown.kind, name: app.shown.name },
+          in_released_version: row.in_released_version,
+          uses_version: { kind: row.version_kind as PinKind, name: row.version_name },
         };
       }),
       page: query.page,
       page_size: query.page_size,
     });
-  }
-
-  // Distinct stored pins in use with the number of apps on each (an app on two pins counts on both). A name, a reference
-  // id and a legacy id of one version merge. A legacy name that matches no version stays, with a null reference id; only
-  // a reference or legacy id that matches nothing has no name to show and is left out.
-  private versionOptions(uses: Use[]): ModuleVersionOptionDto[] {
-    const options = new Map<string, { option: ModuleVersionOptionDto; apps: Set<string> }>();
-    for (const use of uses) {
-      if (use.kind !== 'version' || use.name === null) continue;
-      const entry = options.get(use.key) ?? {
-        option: { name: use.name, reference_id: use.referenceId, released: use.released, count: 0 },
-        apps: new Set<string>(),
-      };
-      entry.apps.add(use.row.id);
-      entry.option.count = entry.apps.size;
-      options.set(use.key, entry);
-    }
-    return [...options.values()]
-      .map((e) => e.option)
-      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }) || a.count - b.count);
   }
 }

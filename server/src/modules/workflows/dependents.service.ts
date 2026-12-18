@@ -8,25 +8,21 @@ import type { AbilityService } from '@modules/ability/interfaces/IService';
 import { MODULES } from '@modules/app/constants/modules';
 import { APP_TYPES } from '@modules/apps/constants';
 import { canEditInBuilder } from '@modules/apps/dashboard/actions';
-import { groupDependentsByApp } from '@modules/apps/dashboard/dependent-grouping';
 import { skipAppEditingVersionHydration } from '@modules/apps/subscribers/hydration-context';
 import type { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
-import { isFloatingPin, ResolvedWorkflowPin, resolveWorkflowPins } from './dependents.pin';
+import { WorkflowPinKind } from './dependents.pin';
 import {
   countUnhydratedConsumers,
   countWorkflowTriggers,
-  findVersionName,
   findWorkflowName,
+  findWorkflowDependents,
   findWorkflowUses,
-  findWorkflowVersionsForPins,
-  WorkflowUseRow,
 } from './dependents.repository';
 import {
   ListWorkflowDependentsQueryDto,
   ListWorkflowDependentsResponseDto,
   WORKFLOW_DEPENDENT_TYPES,
   WorkflowDependentType,
-  WorkflowVersionOptionDto,
 } from './dto/dependents.dto';
 
 const APP_TYPE_BY_DEPENDENT: Record<WorkflowDependentType, APP_TYPES> = {
@@ -41,10 +37,6 @@ const DEPENDENT_BY_APP_TYPE: Record<string, WorkflowDependentType> = {
 };
 
 const displayName = (first: string | null, last: string | null) => [first, last].filter(Boolean).join(' ');
-
-interface Use extends ResolvedWorkflowPin {
-  row: WorkflowUseRow;
-}
 
 export class WorkflowsDependentsService {
   constructor(
@@ -94,47 +86,39 @@ export class WorkflowsDependentsService {
       })
     );
 
-    const [rows, unhydrated, triggers, releasedName] = await Promise.all([
-      findWorkflowUses(manager, {
+    const [found, unhydrated, triggers] = await Promise.all([
+      findWorkflowDependents(manager, {
         ...scopeParams,
         types: (query.type ? [query.type] : [...WORKFLOW_DEPENDENT_TYPES]).map((t) => APP_TYPE_BY_DEPENDENT[t]),
         search: query.search,
+        version: query.version,
+        currentVersionId: workflow.currentVersionId,
+        page: query.page,
+        page_size: query.page_size,
       }),
       countUnhydratedConsumers(manager, scopeParams),
       countWorkflowTriggers(manager, workflow.id, defaultBranchId),
-      findVersionName(manager, workflow.currentVersionId),
     ]);
-    const pins = [...new Set(rows.map((r) => r.pin))];
-    const versions = await findWorkflowVersionsForPins(
-      manager,
-      workflow.id,
-      defaultBranchId,
-      pins.filter((pin) => !isFloatingPin(pin))
-    );
-    const resolved = resolveWorkflowPins(pins, versions, releasedName);
-    const uses: Use[] = rows.map((row) => ({ row, ...resolved.get(row.pin) }));
-
-    const versionOptions = this.versionOptions(uses, releasedName);
-    const apps = groupDependentsByApp(uses, defaultBranchId, (use) => !query.version || use.name === query.version);
-    const start = (query.page - 1) * query.page_size;
+    const versionOptions = found.options
+      .map((option) => ({ version: option.version_name, released: option.released, count: option.count }))
+      .sort((a, b) => a.version.localeCompare(b.version, undefined, { numeric: true }));
     return plainToInstance(ListWorkflowDependentsResponseDto, {
       resource: { id: workflow.id, name: workflow.name ?? (await findWorkflowName(manager, workflow.id)) },
-      summary: { total: apps.length, versions: versionOptions.length, unhydrated, ...triggers },
+      summary: { total: found.total, versions: versionOptions.length, unhydrated, ...triggers },
       version_options: versionOptions,
-      items: apps.slice(start, start + query.page_size).map((app) => {
-        const { row } = app.shown;
+      items: found.items.map((row) => {
         return {
           id: row.id,
           slug: row.slug,
           name: row.name,
           type: DEPENDENT_BY_APP_TYPE[row.type],
-          branch_id: app.branchId,
+          branch_id: row.use_branch_id,
           owner: row.owner_id
             ? { id: row.owner_id, name: displayName(row.owner_first_name, row.owner_last_name) }
             : null,
           has_access: canEditInBuilder(permissions, row.type as APP_TYPES, row.id, row.folder_id),
-          in_released_version: app.released,
-          uses_version: { kind: app.shown.kind, name: app.shown.name },
+          in_released_version: row.in_released_version,
+          uses_version: { kind: row.version_kind as WorkflowPinKind, name: row.version_name },
         };
       }),
       page: query.page,
@@ -171,18 +155,5 @@ export class WorkflowsDependentsService {
     });
     if (!workflow) throw new NotFoundException('Workflow not found');
     return workflow;
-  }
-
-  // Distinct version names in use with the number of apps on each (an app on two versions counts on both). A consumer
-  // that follows the released version counts under the released version's name; with nothing released it has none.
-  private versionOptions(uses: Use[], releasedName: string | null): WorkflowVersionOptionDto[] {
-    const options = new Map<string, Set<string>>();
-    for (const use of uses) {
-      if (use.name === null) continue;
-      options.set(use.name, (options.get(use.name) ?? new Set()).add(use.row.id));
-    }
-    return [...options.entries()]
-      .map(([version, apps]) => ({ version, released: version === releasedName, count: apps.size }))
-      .sort((a, b) => a.version.localeCompare(b.version, undefined, { numeric: true }));
   }
 }

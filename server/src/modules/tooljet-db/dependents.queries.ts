@@ -1,5 +1,6 @@
 import { appVersionOnBranch } from '@helpers/branch_scope.helper';
 import { readableJson } from '@helpers/readable-json.helper';
+import { DependentPagination } from '@modules/apps/dashboard/dependent-grouping';
 import { SqlParams } from '@modules/apps/dashboard/sql-params';
 
 export interface TableUsageScope {
@@ -146,7 +147,7 @@ export function tableUsesQuery(
       WHERE mv.app_id IN (SELECT app_id FROM app_use)
       ORDER BY mv.app_id, (NOT ${bindBranch(appVersionOnBranch('mv', 'b'), 'b', branch)}) ASC, mv.is_stub ASC, mv.updated_at DESC
     )
-    SELECT a.id, a.type, COALESCE(meta.slug, a.slug) AS slug, COALESCE(meta.app_name, a.name) AS name,
+    SELECT a.id, a.type::text AS type, COALESCE(meta.slug, a.slug) AS slug, COALESCE(meta.app_name, a.name) AS name,
            u.id AS owner_id, u.first_name AS owner_first_name, u.last_name AS owner_last_name,
            fa.folder_id AS folder_id, au.use_branch_id, au.in_released_version, au.may_use
     FROM app_use au
@@ -156,6 +157,39 @@ export function tableUsesQuery(
     LEFT JOIN folder_apps fa ON fa.app_id = a.id AND fa.branch_id = au.use_branch_id
     WHERE TRUE ${types} ${search}`;
   return { sql, params: p.values };
+}
+
+// The foreign-key identities come from the tenant database; the combined count and page live in the main database.
+export function tableDependentsPageQuery(
+  uses: SqlQuery | null,
+  foreignKeys: { id: string; name: string }[],
+  defaultBranchId: string | null,
+  pagination: DependentPagination
+): SqlQuery {
+  const p = new SqlParams();
+  if (uses) p.values.push(...uses.params);
+  const keys = p.add(JSON.stringify(foreignKeys));
+  const branch = p.add(defaultBranchId);
+  const limit = p.add(pagination.page_size);
+  const offset = p.add((pagination.page - 1) * pagination.page_size);
+  // The full lookup uses localeCompare, including equality of canonically equivalent names.
+  const order = `normalize(COALESCE(name, '')) COLLATE "und-x-icu", id`;
+  return {
+    sql: `WITH consumers AS (
+       ${uses ? `SELECT * FROM (${uses.sql}) app_consumers UNION ALL` : ''}
+       SELECT fk.id, 'table'::text AS type, NULL::text AS slug, fk.name,
+              NULL::uuid AS owner_id, NULL::text AS owner_first_name, NULL::text AS owner_last_name,
+              NULL::uuid AS folder_id, ${branch}::uuid AS use_branch_id, FALSE AS in_released_version, FALSE AS may_use
+       FROM jsonb_to_recordset(${keys}::jsonb) AS fk(id uuid, name text)
+     ), page AS (
+       SELECT * FROM consumers ORDER BY ${order}
+       LIMIT ${limit} OFFSET ${offset}
+     )
+     SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE may_use)::int AS may_use,
+            COALESCE((SELECT jsonb_agg(page ORDER BY ${order}) FROM page), '[]') AS items
+     FROM consumers`,
+    params: p.values,
+  };
 }
 
 /** How many apps, modules and workflows use each table of the workspace, keyed by table id; absent means none. */

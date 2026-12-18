@@ -59,10 +59,10 @@ export class TooljetDbDependentsService {
         scope,
         types: query.type ? [query.type] : undefined,
         search: query.search,
+        pagination: query,
       }),
     ]);
 
-    const start = (query.page - 1) * query.page_size;
     return plainToInstance(ListTableDependentsResponseDto, {
       resource: { id: table.id, name: table.tableName },
       summary: {
@@ -71,7 +71,7 @@ export class TooljetDbDependentsService {
         may_use: found.summary.mayUse,
         unhydrated: found.summary.unhydrated,
       },
-      items: found.items.slice(start, start + query.page_size).map((item) => ({
+      items: found.items.map((item) => ({
         id: item.id,
         slug: item.slug,
         name: item.name,
