@@ -182,6 +182,88 @@ describe('expandDynamicNavItems', () => {
   });
 });
 
+// The app list is the menu-apps response: released apps this viewer can open (the server filters it).
+describe('an app entry', () => {
+  const menuApps = [
+    { id: 'app-crm', name: 'CRM', slug: 'crm', folder: null },
+    { id: 'app-self', name: 'Portal', slug: 'portal', folder: null },
+  ];
+  const expandApps = (items, options = {}) =>
+    expand(items, { menuApps, currentAppId: 'app-self', currentAppSlug: 'portal', ...options });
+
+  it('links to a released app the viewer can open, in a new tab unless newTab is false', () => {
+    const { pages, warnings } = expandApps([
+      { type: 'app', label: 'Customers', appSlug: 'crm' },
+      { type: 'app', label: 'Same tab', appSlug: 'crm', newTab: false },
+    ]);
+
+    expect(warnings).toEqual([]);
+    expect(pages.slice(2)).toEqual([
+      expect.objectContaining({
+        name: 'Customers',
+        type: 'app',
+        targetSlug: 'crm',
+        openIn: 'new_tab',
+        isGeneratedAppLink: true,
+        sourceItemId: 'd1',
+      }),
+      expect.objectContaining({ name: 'Same tab', type: 'app', targetSlug: 'crm', openIn: 'same_tab' }),
+    ]);
+  });
+
+  it('skips an app that is not released or that the viewer cannot open, with a warning', () => {
+    const { pages, warnings } = expandApps([{ type: 'app', label: 'Billing', appSlug: 'billing' }]);
+
+    expect(pages.map((page) => page.name)).toEqual(['Home', 'Sales']);
+    expect(warnings).toEqual([
+      { sourceItemId: 'd1', label: 'Billing', message: 'No released app with the slug "billing" that you can open.' },
+    ]);
+  });
+
+  it('finds the app by its name with appName, since a slug is often just the app id', () => {
+    const { pages, warnings } = expandApps([{ type: 'app', label: 'Customers', appName: 'CRM' }]);
+
+    expect(warnings).toEqual([]);
+    expect(pages[2]).toMatchObject({ name: 'Customers', type: 'app', targetSlug: 'crm', openIn: 'new_tab' });
+  });
+
+  it('skips an app name that is not in the list, saying what it looked for', () => {
+    const { pages, warnings } = expandApps([{ type: 'app', label: 'Billing', appName: 'Billing app' }]);
+
+    expect(pages.map((page) => page.name)).toEqual(['Home', 'Sales']);
+    expect(warnings).toEqual([
+      { sourceItemId: 'd1', label: 'Billing', message: 'No released app named "Billing app" that you can open.' },
+    ]);
+  });
+
+  it('skips an app entry that names no app', () => {
+    const { warnings } = expandApps([{ type: 'app', label: 'Nowhere' }]);
+
+    expect(warnings).toEqual([
+      { sourceItemId: 'd1', label: 'Nowhere', message: 'An app entry needs appName or appSlug.' },
+    ]);
+  });
+
+  it('skips a link to the app itself, matched by id or by slug', () => {
+    const byId = expandApps([{ type: 'app', label: 'Me', appSlug: 'portal' }]);
+    const bySlug = expandApps([{ type: 'app', label: 'Me', appSlug: 'portal' }], { currentAppId: undefined });
+    const byName = expandApps([{ type: 'app', label: 'Me', appName: 'Portal' }]);
+
+    for (const { pages, warnings } of [byId, bySlug]) {
+      expect(pages.map((page) => page.name)).toEqual(['Home', 'Sales']);
+      expect(warnings).toEqual([{ sourceItemId: 'd1', label: 'Me', message: '"portal" is this app.' }]);
+    }
+    expect(byName.warnings).toEqual([{ sourceItemId: 'd1', label: 'Me', message: '"Portal" is this app.' }]);
+  });
+
+  it('shows nothing and does not warn while the app list is still loading', () => {
+    const { pages, warnings } = expandApps([{ type: 'app', label: 'Customers', appSlug: 'crm' }], { menuApps: null });
+
+    expect(pages.map((page) => page.name)).toEqual(['Home', 'Sales']);
+    expect(warnings).toEqual([]);
+  });
+});
+
 describe('toEventActions', () => {
   it('maps each event onto the Event Manager action it runs as, looking names up to ids', () => {
     const events = [

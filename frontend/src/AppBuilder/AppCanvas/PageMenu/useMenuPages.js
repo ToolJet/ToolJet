@@ -21,6 +21,31 @@ export const getComponentActions = (componentId, moduleId) => {
 };
 
 /**
+ * The menu-apps list (released apps the viewer can open) when `enabled`, else `null`; also `null`
+ * until it loads. The editor asks for the signed-in user's list; viewing the app asks by its slug.
+ */
+export const useMenuApps = (moduleId, enabled) => {
+  const currentAppId = useStore((state) => state.appStore.modules[moduleId]?.app?.appId);
+  const currentAppSlug = useStore((state) => state.appStore.modules[moduleId]?.app?.slug);
+  const currentMode = useStore((state) => state.modeStore.modules[moduleId]?.currentMode);
+  const listSlug = currentMode === 'view' ? currentAppSlug : undefined;
+  const [menuApps, setMenuApps] = useState(null);
+
+  useEffect(() => {
+    if (!enabled || !currentMode) return;
+    let cancelled = false;
+    fetchMenuApps(currentAppId, { slug: listSlug }).then((apps) => {
+      if (!cancelled) setMenuApps(apps);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, currentAppId, currentMode, listSlug]);
+
+  return menuApps;
+};
+
+/**
  * The page menu's items, with every "All apps" item expanded into links to the released
  * apps the viewer can open, and every "Dynamic nav items" item into its entries for this device. The editor asks for the signed-in user's list. Viewing the app
  * asks by its slug, so a visitor who is not signed in to its workspace still gets its public apps.
@@ -39,22 +64,10 @@ export const useMenuPages = (moduleId = 'canvas', { isMobile = false } = {}) => 
   );
   const componentIds = useStore((state) => (readsValues ? state.modules[moduleId]?.componentNameIdMapping : null));
   const queryIds = useStore((state) => (readsValues ? state.modules[moduleId]?.queryNameIdMapping : null));
-  const [menuApps, setMenuApps] = useState([]);
-  const loggedErrors = useRef(new Set());
-
   const currentAppSlug = useStore((state) => state.appStore.modules[moduleId]?.app?.slug);
-  const listSlug = currentMode === 'view' ? currentAppSlug : undefined;
-
-  useEffect(() => {
-    if (!hasAllAppsItem || !currentMode) return;
-    let cancelled = false;
-    fetchMenuApps(currentAppId, { slug: listSlug }).then((apps) => {
-      if (!cancelled) setMenuApps(apps);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [hasAllAppsItem, currentAppId, currentMode, listSlug]);
+  // Dynamic items need it for their `app` entries.
+  const menuApps = useMenuApps(moduleId, readsValues);
+  const loggedErrors = useRef(new Set());
 
   return useMemo(() => {
     if (!readsValues) return pages;
@@ -77,6 +90,9 @@ export const useMenuPages = (moduleId = 'canvas', { isMobile = false } = {}) => 
       queryIds,
       componentActions: (componentId) => getComponentActions(componentId, moduleId),
       isMobile,
+      menuApps,
+      currentAppId,
+      currentAppSlug,
     });
 
     if (currentMode !== 'view') {

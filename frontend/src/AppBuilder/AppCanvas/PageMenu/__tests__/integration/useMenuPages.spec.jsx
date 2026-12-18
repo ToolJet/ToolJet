@@ -146,6 +146,22 @@ describe('a Dynamic nav items item', () => {
     unmount();
   });
 
+  test('an app entry links to an app from the menu-apps list once it loads', async () => {
+    resetMenuAppsRequest();
+    server.use(
+      http.get('http://localhost:3000/api/apps/menu-apps', () =>
+        HttpResponse.json({ apps: [{ id: 'crm-1', name: 'CRM', slug: 'crm', folder: null }] })
+      )
+    );
+    act(() => useStore.getState().setCurrentMode('edit', 'canvas'));
+    seedApp([HOME, dynamicItem(JSON.stringify([{ type: 'app', label: 'Customers', appSlug: 'crm' }]))]);
+    const { result, unmount } = renderMenuPages();
+
+    await waitFor(() => expect(result.current.map((page) => page.name)).toEqual(['Home', 'Customers']));
+    expect(result.current[1]).toMatchObject({ type: 'app', targetSlug: 'crm', openIn: 'new_tab' });
+    unmount();
+  });
+
   test('leaves out the entries hidden on the device the menu is for', () => {
     seedApp([
       HOME,

@@ -4,7 +4,7 @@ import useStore from '@/AppBuilder/_stores/store';
 import { useModuleContext } from '@/AppBuilder/_contexts/ModuleContext';
 import CodeHinter from '@/AppBuilder/CodeEditor';
 import { DYNAMIC_TYPE, expandDynamicNavItems } from '@/AppBuilder/_helpers/dynamicNavItems';
-import { getComponentActions } from '@/AppBuilder/AppCanvas/PageMenu/useMenuPages';
+import { getComponentActions, useMenuApps } from '@/AppBuilder/AppCanvas/PageMenu/useMenuPages';
 
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 export const entryCountLabel = (count) => (count === 1 ? '1 entry' : `${count} entries`);
@@ -19,6 +19,8 @@ export const useDynamicItemPreview = (page, items = page?.items) => {
   const exposedValues = useStore((state) => state.resolvedStore.modules[moduleId]?.exposedValues);
   const componentIds = useStore((state) => state.modules[moduleId]?.componentNameIdMapping);
   const queryIds = useStore((state) => state.modules[moduleId]?.queryNameIdMapping);
+  const app = useStore((state) => state.appStore.modules[moduleId]?.app);
+  const menuApps = useMenuApps(moduleId, true);
 
   return useMemo(() => {
     // Right after Add, the panel renders once before the item exists. Ordinary pages have no
@@ -32,15 +34,20 @@ export const useDynamicItemPreview = (page, items = page?.items) => {
       queryIds,
       componentActions: (componentId) => getComponentActions(componentId, moduleId),
       isMobile: false,
+      menuApps,
+      currentAppId: app?.appId,
+      currentAppSlug: app?.slug,
     });
     return { entries: expanded.filter((entry) => entry?.sourceItemId === page?.id), warnings, pages };
-  }, [page, items, pages, exposedValues, componentIds, queryIds, moduleId]);
+  }, [page, items, pages, exposedValues, componentIds, queryIds, moduleId, menuApps, app]);
 };
 
 const entrySummary = (entry, entries, pages) => {
   switch (entry.type) {
     case 'default':
       return `Page · ${pages.find((p) => p.id === entry.targetPageId)?.handle}`;
+    case 'app':
+      return `App · ${entry.targetSlug}`;
     case 'url':
       return `URL · ${entry.openIn === 'new_tab' ? 'new tab' : 'same tab'}`;
     case 'group':

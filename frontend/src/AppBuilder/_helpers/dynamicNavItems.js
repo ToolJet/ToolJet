@@ -5,9 +5,10 @@ import {
   removeNestedDoubleCurlyBraces,
   resolveCode,
 } from '@/AppBuilder/_stores/utils';
+import { isCurrentApp } from './allAppsNavItems';
 
 export const DYNAMIC_TYPE = 'dynamic';
-const ENTRY_TYPES = ['default', 'url', 'group', 'custom'];
+const ENTRY_TYPES = ['default', 'url', 'app', 'group', 'custom'];
 
 /**
  * The `items` value as an array. Saved as text: JSON, or one `{{ }}` expression whose names
@@ -75,7 +76,7 @@ const entriesForItem = (item, list, context, warnings) => {
         .map((part) => Number(part) + 1)
         .join('.')}`;
     if (!entry || typeof entry !== 'object' || !ENTRY_TYPES.includes(entry.type) || !label) {
-      warn(name, 'Each entry needs a label and a type of default, url, group or custom.');
+      warn(name, 'Each entry needs a label and a type of default, url, app, group or custom.');
       return [];
     }
     if (!visible(entry)) return [];
@@ -106,6 +107,32 @@ const entriesForItem = (item, list, context, warnings) => {
       }
       case 'url':
         return [{ ...base, type: 'url', url: entry.url, openIn: entry.newTab === false ? 'same_tab' : 'new_tab' }];
+      case 'app': {
+        // Not loaded yet: nothing to show, and nothing to warn about.
+        if (!entry.appName && !entry.appSlug) {
+          warn(label, 'An app entry needs appName or appSlug.');
+          return [];
+        }
+        if (!context.menuApps) return [];
+        // By name (unique per branch) or slug. A slug is the app id until the builder sets one.
+        const byName = !entry.appSlug;
+        const wanted = byName ? entry.appName : entry.appSlug;
+        const menuApp = context.menuApps.find((app) => (byName ? app.name : app.slug) === wanted);
+        if (menuApp && isCurrentApp(menuApp, context)) {
+          warn(label, `"${wanted}" is this app.`);
+          return [];
+        }
+        // The server lists only released apps this viewer can open, so a missing app may be
+        // unreleased, out of reach, or misspelled; the warning can't tell which.
+        if (!menuApp) {
+          warn(label, `No released app ${byName ? 'named' : 'with the slug'} "${wanted}" that you can open.`);
+          return [];
+        }
+        // The same link "All apps" generates, so a click takes the same path (pageMenuSlice).
+        return [
+          { ...base, type: 'app', targetSlug: menuApp.slug, openIn: entry.newTab === false ? 'same_tab' : 'new_tab' },
+        ];
+      }
       case 'custom': {
         const dynamicEvents = (Array.isArray(entry.events) ? entry.events : []).filter((event) => {
           const problem = eventProblem(event, context);
@@ -137,8 +164,12 @@ const entriesForItem = (item, list, context, warnings) => {
  * Replaces every dynamic item in `pages` with its entries. Returns `{ pages, warnings }`;
  * warnings are `{ sourceItemId, label, message }`, for the panel preview and the Debugger.
  * `componentActions(componentId)` lists the action handles a component has, or `undefined` when unknown.
+ * `menuApps` is the menu-apps list for `app` entries; `null` while it loads.
  */
-export const expandDynamicNavItems = (pages, { exposedValues, componentIds, queryIds, componentActions, isMobile }) => {
+export const expandDynamicNavItems = (
+  pages,
+  { exposedValues, componentIds, queryIds, componentActions, isMobile, menuApps, currentAppId, currentAppSlug }
+) => {
   if (!pages.some((page) => page?.type === DYNAMIC_TYPE)) return { pages, warnings: [] };
 
   const pageIdByHandle = new Map(
@@ -146,7 +177,16 @@ export const expandDynamicNavItems = (pages, { exposedValues, componentIds, quer
       .filter((page) => page && !page.isPageGroup && (page.type ?? 'default') === 'default')
       .map((page) => [page.handle, page.id])
   );
-  const context = { queryIds, componentIds, componentActions, pageIdByHandle, isMobile };
+  const context = {
+    queryIds,
+    componentIds,
+    componentActions,
+    pageIdByHandle,
+    isMobile,
+    menuApps,
+    currentAppId,
+    currentAppSlug,
+  };
   const warnings = [];
 
   const expanded = pages.flatMap((page) => {
