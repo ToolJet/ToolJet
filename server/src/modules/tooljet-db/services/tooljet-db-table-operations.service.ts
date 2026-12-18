@@ -72,6 +72,7 @@ import { InternalTableMigration } from 'src/entities/internal_table_migration.en
 import { InternalTableMigrationApplication } from 'src/entities/internal_table_migration_application.entity';
 import { computeMigrationSync } from '../helpers/migration-sync';
 import { InternalTableRepository } from '../repository';
+import { assertTableNotInUse } from '../delete-guard';
 
 enum AggregateFunctions {
   sum = 'SUM',
@@ -867,32 +868,14 @@ export class TooljetDbTableOperationsService {
     const { table_name: tableName } = params;
     const { internalTable, relation } = await this.normalizeDropTable(organizationId, tableName);
 
-    // A promoted table owns one physical table per environment; the drop removes all of them, so a
-    // foreign key into any of them blocks it. Same check the /dependents route reports as a soft
-    // warning. The migration itself is still recorded against `relation` (development).
+    // A promoted table owns one physical table per environment and the drop removes all of them, so anything using
+    // the table on any branch or environment refuses it. Nothing is recorded or dropped before this passes.
+    await assertTableNotInUse(this.manager, this.tooljetDbManager, organizationId, internalTable);
+
     const relationIds = await this.internalTableRepository.findRelationIds(organizationId, internalTable.id);
     const otherRelations = await this.manager.findBy(InternalTableRelation, {
       id: In(relationIds.filter((id) => id !== relation.id)),
     });
-    const [{ count: dependentCount }, foreignKeyTables] = await Promise.all([
-      this.internalTableRepository.findDependents(internalTable.id, organizationId),
-      this.internalTableRepository.findForeignKeyDependents(organizationId, relationIds, this.tooljetDbManager),
-    ]);
-
-    if (dependentCount) {
-      throw new BadRequestException(
-        `Table can't be deleted, ${dependentCount} resource${dependentCount === 1 ? '' : 's'} ${
-          dependentCount === 1 ? 'depends' : 'depend'
-        } on this table. Remove those references first.`
-      );
-    }
-    if (foreignKeyTables.length) {
-      throw new BadRequestException(
-        `Table can't be deleted, it has a foreign key referencing it from: ${foreignKeyTables
-          .map((table) => table.name)
-          .join(', ')}. Remove those foreign keys first.`
-      );
-    }
 
     await this.migrationRecorderService.adjudicatePending(internalTable, relation);
     const migration = await this.migrationRecorderService.record(
