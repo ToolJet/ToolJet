@@ -32,9 +32,28 @@ const state = (globals[STATE_KEY] ??= {
 });
 const { pluginCall, listenPorts: pluginListenPorts } = state;
 
-// AWS kinds that can sign requests with the role of the server. The SDK reads that role from these addresses.
-const AWS_ROLE_KINDS = new Set(['s3', 'dynamodb', 'amazonses', 'awsredshift']);
-const AWS_CREDENTIAL_ADDRESSES = new Set(['169.254.169.254', '169.254.170.2', 'fd00:ec2::254']);
+// The AWS SDK reads the role of the server from these addresses: EC2 instance metadata, ECS task credentials and
+// EKS Pod Identity, each over IPv4 and IPv6.
+const AWS_CREDENTIAL_ADDRESSES = new Set([
+  '169.254.169.254',
+  'fd00:ec2::254',
+  '169.254.170.2',
+  '169.254.170.23',
+  'fd00:ec2::23',
+]);
+// Built-in kinds with a credentials setting, where every value but access keys means the role of the server.
+const AWS_ROLE_KINDS = new Set(['s3', 'dynamodb', 'amazonses']);
+
+/**
+ * True when a data source is set to sign requests with the role of the server. Built-in plugins only: a marketplace
+ * `pluginId` picks the plugin whatever `kind` says.
+ */
+function usesServerAwsRole(source: OutboundSource, options: Record<string, unknown>): boolean {
+  if (source.pluginId) return false;
+  if (source.kind === 'restapi') return !!options.use_credential_provider_chain;
+  const credentials = options.instance_metadata_credentials;
+  return AWS_ROLE_KINDS.has(source.kind) && typeof credentials === 'string' && credentials !== 'iam_access_keys';
+}
 
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
 
@@ -45,9 +64,10 @@ export function guardPlugin<T extends object>(service: T, source: OutboundSource
       const value = Reflect.get(target, property, target);
       if (typeof value !== 'function' || property === 'constructor') return value;
       return (...args: unknown[]) => {
-        const credentials = (args[0] as Record<string, unknown> | undefined)?.instance_metadata_credentials;
-        const awsCredentials =
-          AWS_ROLE_KINDS.has(source.kind) && typeof credentials === 'string' && credentials !== 'iam_access_keys';
+        // The source options are the first argument of most methods and the third of `invokeMethod`.
+        const awsCredentials = args.some(
+          (arg) => !!arg && typeof arg === 'object' && usesServerAwsRole(source, arg as Record<string, unknown>)
+        );
         return pluginCall.run({ ...source, awsCredentials }, () => value.apply(target, args));
       };
     },

@@ -60,7 +60,7 @@ function isAllowlisted(hostOrIp: string, config: SSRFRuntimeConfig | undefined):
 // 127.0.0.1 — same gap the plugin side has, kept for parity rather than guessed at.
 const LOOPBACK_HOSTNAME_ALLOWLIST = new Set(['localhost', 'ip6-localhost', 'ip6-loopback']);
 
-function isSSRFProtectionEnabled(): boolean {
+export function isSSRFProtectionEnabled(): boolean {
   const runtime = getRuntimeConfig();
   if (runtime) return runtime.enabled;
   const edition = getTooljetEdition();
@@ -158,32 +158,19 @@ function isDangerousPrivateIP(ip: string): boolean {
   return ipv4 !== null && isDangerousPrivateIP(ipv4);
 }
 
-// Shared host resolution and block messages. The plugin copies ask dns.lookup only under the EE runtime config,
-// because they let an unresolved name through elsewhere; this copy refuses it, so it asks on every edition.
+// Host resolution and block messages (the plugin copies keep their own resolution: they let an unresolved name
+// through outside the EE runtime config and Cloud).
 /**
- * Every address a hostname resolves to. dns.resolve4/resolve6 query DNS servers only and never see /etc/hosts or
- * the resolver's search domains, so when they return nothing dns.lookup, which the connection itself uses, is asked.
- * With no addresses, `failure` is the resolver's own error (e.g. "getaddrinfo ENOTFOUND host") for the block message.
+ * Every address a hostname resolves to, asked the way the connection itself asks: dns.lookup, which reads the hosts
+ * file and the resolver's search domains. dns.resolve4/resolve6 see neither, and wait many seconds on a DNS server
+ * that does not answer. With no addresses, `failure` is the resolver's error (e.g. "getaddrinfo ENOTFOUND host").
  */
 async function resolveHostAddresses(hostname: string): Promise<{ addresses: string[]; failure?: string }> {
-  const addresses: string[] = [];
-  let failure: string | undefined;
-  const collect = (answer: Promise<string[]>) =>
-    answer.then(
-      (found) => {
-        addresses.push(...found);
-      },
-      (error) => {
-        failure = failure || (error as Error)?.message;
-      }
-    );
-  await Promise.all([collect(dns.resolve4(hostname)), collect(dns.resolve6(hostname))]);
-  if (addresses.length > 0) return { addresses, failure };
   try {
     const answers = await dns.lookup(hostname, { all: true });
-    return { addresses: answers.map((answer) => answer.address), failure };
+    return { addresses: answers.map((answer) => answer.address) };
   } catch (error) {
-    return { addresses: [], failure: (error as Error)?.message || failure };
+    return { addresses: [], failure: (error as Error)?.message };
   }
 }
 

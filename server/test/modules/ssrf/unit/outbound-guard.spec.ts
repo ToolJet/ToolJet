@@ -33,6 +33,19 @@ const fetchUrl = (url: string): Promise<Outcome> =>
     (error: { cause?: NodeJS.ErrnoException }) => error.cause?.code ?? 'failed'
   );
 
+// Says only whether the guard refused: what the network answers for these addresses differs by machine.
+const dialMetadata = (address = '169.254.169.254'): Promise<Outcome> =>
+  new Promise((resolve) => {
+    const socket = net.connect(80, address);
+    const answer = (code?: string) => {
+      socket.destroy();
+      resolve(code === 'SSRF_BLOCKED' ? 'SSRF_BLOCKED' : 'not blocked');
+    };
+    socket.once('error', (error: NodeJS.ErrnoException) => answer(error.code));
+    socket.once('connect', () => answer());
+    setTimeout(answer, 500);
+  });
+
 // A stand-in plugin: each method opens a connection the way a real plugin's client library would.
 const plugin = {
   run: (_sourceOptions: Record<string, unknown>, port: number, host = '127.0.0.1') => dial(port, host),
@@ -48,18 +61,9 @@ const plugin = {
     await new Promise((resolve) => tunnel.close(resolve));
     return outcome;
   },
-  // Says only whether the guard refused: what the network answers for this address differs by machine.
-  runMetadata: (_sourceOptions: Record<string, unknown>) =>
-    new Promise<Outcome>((resolve) => {
-      const socket = net.connect(80, '169.254.169.254');
-      const answer = (code?: string) => {
-        socket.destroy();
-        resolve(code === 'SSRF_BLOCKED' ? 'SSRF_BLOCKED' : 'not blocked');
-      };
-      socket.once('error', (error: NodeJS.ErrnoException) => answer(error.code));
-      socket.once('connect', () => answer());
-      setTimeout(answer, 500);
-    }),
+  runMetadata: (_sourceOptions: Record<string, unknown>, address?: string) => dialMetadata(address),
+  // `invokeMethod` takes the source options as its third argument.
+  invokeMethod: (_methodName: string, _context: unknown, _sourceOptions: Record<string, unknown>) => dialMetadata(),
   kind: 'restapi',
 };
 
@@ -179,12 +183,44 @@ describe('outbound guard', () => {
       expect(await guarded().run({}, port)).toBe('connected');
     });
 
-    it('lets an AWS kind read the role of the server only when the data source is set to use it', async () => {
-      expect({
-        role: await guarded('s3').runMetadata({ instance_metadata_credentials: 'aws_instance_credentials' }),
-        keys: await guarded('s3').runMetadata({ instance_metadata_credentials: 'iam_access_keys' }),
-        otherKind: await guarded().runMetadata({ instance_metadata_credentials: 'aws_instance_credentials' }),
-      }).toEqual({ role: 'not blocked', keys: 'SSRF_BLOCKED', otherKind: 'SSRF_BLOCKED' });
+    describe('the AWS addresses that hold the role of the server', () => {
+      const role = { instance_metadata_credentials: 'aws_instance_credentials' };
+      const keys = { instance_metadata_credentials: 'iam_access_keys' };
+
+      it('are open to a built-in AWS kind only when the data source is set to use the role', async () => {
+        expect({
+          role: await guarded('s3').runMetadata(role),
+          roleByArn: await guarded('dynamodb').runMetadata({ instance_metadata_credentials: 'aws_arn_role' }),
+          keys: await guarded('s3').runMetadata(keys),
+          otherKind: await guarded('graphql').runMetadata(role),
+        }).toEqual({ role: 'not blocked', roleByArn: 'not blocked', keys: 'SSRF_BLOCKED', otherKind: 'SSRF_BLOCKED' });
+      });
+
+      it('are open to REST API only with the AWS credential provider chain', async () => {
+        expect({
+          chain: await guarded('restapi').runMetadata({ use_credential_provider_chain: true }),
+          keys: await guarded('restapi').runMetadata({ use_credential_provider_chain: false }),
+        }).toEqual({ chain: 'not blocked', keys: 'SSRF_BLOCKED' });
+      });
+
+      it('are open in a plugin method, which takes the source options as its third argument', async () => {
+        expect({
+          role: await guarded('dynamodb').invokeMethod('listTables', {}, role),
+          keys: await guarded('dynamodb').invokeMethod('listTables', {}, keys),
+        }).toEqual({ role: 'not blocked', keys: 'SSRF_BLOCKED' });
+      });
+
+      it('are never open to a marketplace plugin, whatever kind it gives', async () => {
+        expect(await guarded('s3', 'a-marketplace-plugin-id').runMetadata(role)).toBe('SSRF_BLOCKED');
+      });
+
+      it.each(['169.254.169.254', '169.254.170.2', '169.254.170.23', 'fd00:ec2::254', 'fd00:ec2::23'])(
+        'include %s, and no other link-local address',
+        async (address) => {
+          expect(await guarded('s3').runMetadata(role, address)).toBe('not blocked');
+          expect(await guarded('s3').runMetadata(role, '169.254.1.1')).toBe('SSRF_BLOCKED');
+        }
+      );
     });
 
     it('does not guard a property that is not a method', () => {

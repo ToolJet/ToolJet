@@ -1,5 +1,6 @@
+import * as dns from 'dns/promises';
 import * as net from 'net';
-import { hostsToCheck } from '../../../../src/modules/ssrf/outbound-hosts';
+import { assertHostAllowed, hostsToCheck } from '../../../../src/modules/ssrf/outbound-hosts';
 import { SSRF_RUNTIME_CONFIG_KEY } from '../../../../src/helpers/ssrf-protection.helper';
 
 /** @group platform */
@@ -145,5 +146,66 @@ describe('hostsToCheck', () => {
         '10.0.0.7',
       ]);
     });
+  });
+});
+
+/** @group platform */
+describe('assertHostAllowed', () => {
+  const originalEnv = { ...process.env };
+  const addresses: Record<string, string> = {
+    'db.example.com': '93.184.215.14',
+    'internal.example.com': '127.0.0.1',
+    h1: '93.184.215.14',
+    h2: '127.0.0.1',
+  };
+
+  beforeEach(() => {
+    jest.spyOn(dns, 'lookup').mockImplementation((async (hostname: string) => {
+      if (!addresses[hostname]) throw new Error(`getaddrinfo ENOTFOUND ${hostname}`);
+      return [{ address: addresses[hostname], family: 4 }];
+    }) as never);
+  });
+
+  afterEach(() => {
+    process.env = { ...originalEnv };
+    jest.restoreAllMocks();
+  });
+
+  describe.each(['ce', 'cloud'])('on %s', (edition) => {
+    beforeEach(() => {
+      process.env.TOOLJET_EDITION = edition;
+    });
+
+    it.each([
+      ['a blocked address', '127.0.0.1'],
+      ['a blocked address with a port', '169.254.169.254:5432'],
+      ['a URL to a blocked address', 'http://169.254.169.254/latest'],
+      ['a gRPC address that is blocked', 'grpc://169.254.169.254:50051'],
+      ['a name that resolves to a blocked address', 'internal.example.com'],
+      ['a list of hosts when one of them is blocked', 'h1:27017,h2'],
+      ['a URL with a scheme that is not for the web', 'file:///etc/passwd'],
+      ['a Unix socket URL', 'http://unix:/var/run/docker.sock:/containers/json'],
+    ])('refuses %s', async (_name, value) => {
+      await expect(assertHostAllowed(value)).rejects.toThrow();
+    });
+
+    it.each([
+      ['a public address', '93.184.215.14'],
+      ['a public IPv6 address', '2606:4700:4700::1111'],
+      ['a name that resolves to a public address', 'db.example.com:5432'],
+      ['a URL to a public name', 'https://db.example.com/v1'],
+      ['a list of public hosts', 'h1:27017,db.example.com'],
+      ['a name it cannot resolve, which the guard decides', 'only-the-proxy-knows.example.com'],
+      ['a socket path', '/var/run/postgresql'],
+      ['a value it cannot read as a host', 'not a host!'],
+    ])('lets through %s', async (_name, value) => {
+      await expect(assertHostAllowed(value)).resolves.toBeUndefined();
+    });
+  });
+
+  it('lets everything through when the protection is switched off', async () => {
+    process.env.TOOLJET_EDITION = 'ce';
+    process.env.SSRF_PROTECTION_ENABLED = 'false';
+    await expect(assertHostAllowed('http://169.254.169.254/latest')).resolves.toBeUndefined();
   });
 });

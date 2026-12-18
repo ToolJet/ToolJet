@@ -77,8 +77,7 @@ describe('DataSourcesUtilService.validateSourceOptionsForSSRF', () => {
     beforeEach(() => {
       delete (globalThis as Record<string, unknown>)[SSRF_RUNTIME_CONFIG_KEY];
       process.env.TOOLJET_EDITION = 'ce';
-      jest.spyOn(dns, 'resolve4').mockResolvedValue(['93.184.215.14']);
-      jest.spyOn(dns, 'resolve6').mockResolvedValue([]);
+      jest.spyOn(dns, 'lookup').mockResolvedValue([{ address: '93.184.215.14', family: 4 }] as never);
     });
 
     afterEach(() => {
@@ -105,8 +104,7 @@ describe('DataSourcesUtilService.validateSourceOptionsForSSRF', () => {
     });
 
     it('does not check a mongodb+srv host, which is a name for SRV records', async () => {
-      jest.spyOn(dns, 'resolve4').mockRejectedValue(new Error('queryA ENODATA cluster0.example.mongodb.net'));
-      jest.spyOn(dns, 'lookup').mockRejectedValue(new Error('getaddrinfo ENOTFOUND cluster0.example.mongodb.net'));
+      jest.spyOn(dns, 'lookup').mockResolvedValue([{ address: '127.0.0.1', family: 4 }] as never);
       const options = { host: 'cluster0.example.mongodb.net', connection_type: 'manual' };
       await expect(validate('mongodb', { ...options, connection_format: 'mongodb+srv' })).resolves.toBeUndefined();
       await expect(validate('mongodb', { ...options, connection_format: 'mongodb' })).rejects.toThrow();
@@ -253,8 +251,7 @@ describe('DataSourcesUtilService.validateSourceOptionsForSSRF', () => {
     });
 
     it('treats a non-http protocol value as no scheme and validates the host as https', async () => {
-      jest.spyOn(dns, 'resolve4').mockResolvedValue(['93.184.215.14']);
-      jest.spyOn(dns, 'resolve6').mockResolvedValue([]);
+      jest.spyOn(dns, 'lookup').mockResolvedValue([{ address: '93.184.215.14', family: 4 }] as never);
       await expect(validate('couchdb', { host: 'example.com', protocol: 'hostname' })).resolves.toBeUndefined();
     });
   });

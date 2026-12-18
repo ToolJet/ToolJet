@@ -1,4 +1,11 @@
-import { SSRF_RUNTIME_CONFIG_KEY } from '@helpers/ssrf-protection.helper';
+import * as dns from 'dns/promises';
+import * as net from 'net';
+import { BadRequestException } from '@nestjs/common';
+import {
+  connectionBlockReason,
+  isSSRFProtectionEnabled,
+  SSRF_RUNTIME_CONFIG_KEY,
+} from '@helpers/ssrf-protection.helper';
 
 export type OutboundSource = { kind: string; pluginId?: string | null };
 
@@ -100,4 +107,52 @@ export function hostsToCheck(source: OutboundSource, options: Record<string, unk
     connectionStringHosts(text(options?.connection_string)).forEach(add);
   }
   return [...hosts];
+}
+
+// The host names in one value from `hostsToCheck`: a URL, or a host with an optional port, or several of those
+// separated by commas. What cannot be read as a host (a socket path, say) is left out.
+function hostNames(value: string): string[] {
+  // A gRPC address is a host with a grpc scheme or none.
+  const address = value.replace(/^grpcs?:\/\//i, '');
+  const parts = /^[a-z][a-z0-9+.-]*:\/\//i.test(address) ? [address] : address.split(',').map((part) => part.trim());
+  return parts.flatMap((part) => {
+    if (net.isIP(part)) return [part];
+    try {
+      const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(part) ? part : `tcp://${part}`);
+      return url.hostname ? [url.hostname.replace(/^\[|\]$/g, '').toLowerCase()] : [];
+    } catch {
+      return [];
+    }
+  });
+}
+
+/**
+ * Refuses one value from `hostsToCheck` when it is known to be not allowed: a URL with a scheme that is not for the
+ * web, a Unix socket URL, a blocked address, or a name that resolves to one.
+ *
+ * It does not refuse what it cannot read or resolve. The connection guard decides those when the plugin connects,
+ * so a host this server cannot resolve itself (one behind the proxy, a list of hosts, a socket path) keeps working.
+ */
+export async function assertHostAllowed(value: string): Promise<void> {
+  if (!isSSRFProtectionEnabled()) return;
+
+  const scheme = value.match(/^([a-z][a-z0-9+.-]*):\/\//i)?.[1].toLowerCase();
+  if (scheme && !['http', 'https', 'grpc', 'grpcs'].includes(scheme)) {
+    throw new BadRequestException(`URL scheme '${scheme}:' is not allowed`);
+  }
+
+  for (const host of hostNames(value)) {
+    // got reads http://unix:/path as a Unix socket, which the guard does not check.
+    if (scheme && host === 'unix') throw new BadRequestException('Unix socket URLs are not allowed');
+
+    let addresses = [host];
+    if (!net.isIP(host)) {
+      const answers = await dns.lookup(host, { all: true }).catch(() => []);
+      addresses = answers.map((answer) => answer.address);
+    }
+    for (const address of addresses) {
+      const reason = connectionBlockReason(address, host);
+      if (reason) throw new BadRequestException(reason);
+    }
+  }
 }

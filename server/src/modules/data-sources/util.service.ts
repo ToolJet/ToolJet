@@ -1,4 +1,3 @@
-import * as net from 'net';
 import { QueryError } from '@tooljet/plugins';
 import { DataSource } from '@entities/data_source.entity';
 import {
@@ -24,8 +23,8 @@ import { DataSourcesRepository } from './repository';
 import { LICENSE_FIELD } from '@modules/licensing/constants';
 import { LicenseTermsService } from '@modules/licensing/interfaces/IService';
 import { cleanObject, resolveOptionsArrayForOAuth, resolveSourceOptionsForOAuth } from '@helpers/utils.helper';
-import { validateUrlForSSRF, validateHostForSSRF, createSSRFSafeLookup } from '@helpers/ssrf-protection.helper';
-import { hostsToCheck } from '@modules/ssrf/outbound-hosts';
+import { validateUrlForSSRF, createSSRFSafeLookup } from '@helpers/ssrf-protection.helper';
+import { assertHostAllowed, hostsToCheck } from '@modules/ssrf/outbound-hosts';
 import { decode } from 'js-base64';
 import { EncryptionService } from '@modules/encryption/service';
 import { OrganizationConstantType } from '@modules/organization-constants/constants';
@@ -1478,12 +1477,7 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
     queryHost?: unknown
   ): Promise<void> {
     for (const value of hostsToCheck({ kind, pluginId }, sourceOptions ?? {}, queryHost)) {
-      // A gRPC address is a host with a grpc scheme or none.
-      const host = value.replace(/^grpcs?:\/\//i, '');
-      // Some kinds keep a whole URL in `host` (a store URL, say).
-      if (/^[a-z][a-z0-9+.-]*:\/\//i.test(host)) await validateUrlForSSRF(host);
-      // A bare IPv6 address needs brackets to stand in a URL.
-      else await validateHostForSSRF(net.isIP(host) === 6 ? `[${host}]` : host);
+      await assertHostAllowed(value);
     }
   }
 
