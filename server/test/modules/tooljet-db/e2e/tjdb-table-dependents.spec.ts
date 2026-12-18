@@ -889,7 +889,7 @@ describe('TooljetDbController table dependents', () => {
       const filter = await listTables(ws.admin.cookie, ws.orgId, { used_in: 'maybe' });
       const sort = await listTables(ws.admin.cookie, ws.orgId, { sort: 'name_desc' });
       const include = await listTables(ws.admin.cookie, ws.orgId, { include: 'everything' });
-      const branch = await listTables(ws.admin.cookie, ws.orgId, { branch_id: randomUUID() });
+      const branch = await listTables(ws.admin.cookie, ws.orgId, { include: 'used_in', branch_id: randomUUID() });
 
       expect([filter.statusCode, sort.statusCode, include.statusCode, branch.statusCode]).toEqual([400, 400, 400, 404]);
     });

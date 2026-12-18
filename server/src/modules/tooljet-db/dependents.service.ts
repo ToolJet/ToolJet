@@ -89,13 +89,15 @@ export class TooljetDbDependentsService {
     });
   }
 
-  // The tables of the workspace with `usedInCount`, filtered and sorted by usage when asked. Every branch counts unless
-  // one is named, so a table is unused exactly when a drop would not be blocked.
+  // The tables of the workspace, with `usedInCount` and filtered or sorted by usage only when the request asks for it
+  // (`include=used_in`, `used_in` or a usage sort); otherwise no usage is scanned. Every branch counts unless one is
+  // named, so a table is unused exactly when a drop would not be blocked.
   async withUsedIn<T extends { id: string; tableName: string }>(
     organizationId: string,
     tables: T[],
     query: ListTablesQueryDto
-  ): Promise<(T & { usedInCount: number })[]> {
+  ): Promise<(T | (T & { usedInCount: number }))[]> {
+    if (!query.include && !query.used_in && !query.sort) return tables;
     const scope = await findTableUsageScope(this.manager, organizationId, {
       branchId: query.branch_id,
       allBranches: true,
