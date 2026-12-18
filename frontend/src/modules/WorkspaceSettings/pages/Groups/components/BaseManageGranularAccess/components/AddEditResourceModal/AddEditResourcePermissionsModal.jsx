@@ -210,6 +210,13 @@ function AddEditResourcePermissionsModal({
             }}
             disableBuilderLevelUpdate={disableBuilderLevelUpdate}
             initialPermissionState={initialPermissionState}
+            selectedEnvironments={selectedEnvironments}
+            setSelectedEnvironments={setSelectedEnvironments}
+            environmentOptions={getEnvironmentOptions(currentState?.environments)}
+            groupName={groupName}
+            isBuilderLevel={isBuilderLevel}
+            hasEndUsers={hasEndUsers}
+            isBasicPlan={isBasicPlan}
           />
         );
 
@@ -219,6 +226,14 @@ function AddEditResourcePermissionsModal({
             updateParentState={updateParentState}
             disableBuilderLevelUpdate={disableBuilderLevelUpdate}
             initialPermissionStateDs={initialPermissionStateDs}
+            selectedEnvironments={selectedEnvironments}
+            setSelectedEnvironments={setSelectedEnvironments}
+            environmentOptions={getEnvironmentOptions(currentState?.environments).filter(
+              (env) => env.value !== 'canAccessReleased'
+            )}
+            groupName={groupName}
+            isBuilderLevel={isBuilderLevel}
+            hasEndUsers={hasEndUsers}
           />
         );
 

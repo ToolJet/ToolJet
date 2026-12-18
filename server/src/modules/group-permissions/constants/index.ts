@@ -57,6 +57,8 @@ export const DEFAULT_GROUP_PERMISSIONS = {
     isBuilderLevel: true,
     appPromote: true,
     appRelease: true,
+    modulePromote: true,
+    moduleRelease: true,
     patCreate: true,
     patRevoke: true,
   },
@@ -84,6 +86,8 @@ export const DEFAULT_GROUP_PERMISSIONS = {
     isBuilderLevel: true,
     appPromote: true,
     appRelease: true,
+    modulePromote: true,
+    moduleRelease: true,
     patCreate: true,
     patRevoke: true,
   },
@@ -105,6 +109,8 @@ export const DEFAULT_GROUP_PERMISSIONS = {
     isBuilderLevel: false,
     appPromote: false,
     appRelease: false,
+    modulePromote: false,
+    moduleRelease: false,
     patCreate: false,
     patRevoke: false,
   },
@@ -199,6 +205,9 @@ export const DEFAULT_RESOURCE_PERMISSIONS = {
       action: {
         canConfigure: true,
         canUse: false,
+        canAccessDevelopment: true,
+        canAccessStaging: true,
+        canAccessProduction: false,
       },
     },
     [ResourceType.WORKFLOWS]: {
@@ -213,6 +222,10 @@ export const DEFAULT_RESOURCE_PERMISSIONS = {
     [ResourceType.MODULE]: {
       canEdit: true,
       canView: false,
+      canAccessDevelopment: true,
+      canAccessStaging: true,
+      canAccessProduction: false,
+      canAccessReleased: true,
     },
     [ResourceType.WORKFLOW_FOLDER]: {
       canEditFolder: true,

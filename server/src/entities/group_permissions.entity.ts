@@ -91,6 +91,12 @@ export class GroupPermissions extends BaseEntity {
   @Column({ name: 'app_release', default: false })
   appRelease: boolean;
 
+  @Column({ name: 'module_promote', default: false })
+  modulePromote: boolean;
+
+  @Column({ name: 'module_release', default: false })
+  moduleRelease: boolean;
+
   @Column({ name: 'pat_create', default: false })
   patCreate: boolean;
 

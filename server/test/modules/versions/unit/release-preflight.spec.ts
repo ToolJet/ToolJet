@@ -57,10 +57,10 @@ describe('Release permission preflight', () => {
   it('checks release permission before preparing a draft', async () => {
     await expect(fixture({ appRelease: false })()).rejects.toThrow('permission to release');
   });
-  it('requires edit access to this app to save a draft', async () => {
+  it('requires edit access to this app to release it, even holding the release permission', async () => {
     const check = fixture({ [MODULES.APP]: { editableAppsId: ['another-app'] } });
-    await expect(check()).rejects.toThrow('permission to save');
-    await expect(check(AppVersionStatus.PUBLISHED)).resolves.toHaveProperty('version_id', 'harvest');
+    await expect(check()).rejects.toThrow('permission to release');
+    await expect(check(AppVersionStatus.PUBLISHED)).rejects.toThrow('permission to release');
   });
   it('requires promotion permission only when there is another environment to reach', async () => {
     const check = fixture({ appPromote: false });

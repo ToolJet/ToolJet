@@ -161,6 +161,9 @@ export class AbilityUtilService {
         'groupDataSources.dataSourceId',
         'dataSourcesGroupPermission.canConfigure',
         'dataSourcesGroupPermission.canUse',
+        'dataSourcesGroupPermission.canAccessDevelopment',
+        'dataSourcesGroupPermission.canAccessStaging',
+        'dataSourcesGroupPermission.canAccessProduction',
       ]);
 
     const dataSourcesIdList = Array.from(
@@ -443,6 +446,15 @@ export class AbilityUtilService {
 
     userAppsPermissions.ownedAppsId = ownedAppsId;
     userAppsPermissions.editableAppsId = Array.from(new Set([...userAppsPermissions.editableAppsId, ...ownedAppsId]));
+    // The creator keeps all environments, whatever their groups give.
+    for (const appId of ownedAppsId) {
+      userAppsPermissions.appSpecificEnvironmentAccess![appId] = {
+        development: true,
+        staging: true,
+        production: true,
+        released: true,
+      };
+    }
     // Modules: the creator irrevocably gets Build-with (view) in addition to Edit.
     if (ownerGetsViewAccess) {
       userAppsPermissions.viewableAppsId = Array.from(new Set([...userAppsPermissions.viewableAppsId, ...ownedAppsId]));

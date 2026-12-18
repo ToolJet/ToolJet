@@ -114,8 +114,8 @@ export function useAppVersionLifecycle({
 
   const allVersions = useMemo(() => {
     const rows = new Map();
-    [...developmentVersions, ...(state.lockedVersions ?? []), ...(state.promotedVersions ?? []), ...versions].forEach((v) =>
-      rows.set(v.id, normalizeVersion(v))
+    [...developmentVersions, ...(state.lockedVersions ?? []), ...(state.promotedVersions ?? []), ...versions].forEach(
+      (v) => rows.set(v.id, normalizeVersion(v))
     );
     if (state.selectedVersion) {
       const previous = rows.get(state.selectedVersion.id);

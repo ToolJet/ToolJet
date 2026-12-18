@@ -47,3 +47,18 @@ export const canReadDataSource = (id) => {
 export const canUpdateDataSource = (id) => {
   return canAnyGroupPerformAction('update', id);
 };
+
+const environmentKey = (environment) =>
+  environment?.is_default ? 'production' : environment?.priority === 1 ? 'development' : 'staging';
+
+export const canConfigureDataSourceInEnvironment = (id, environment) => {
+  if (!canUpdateDataSource(id)) return false;
+  const { data_source_group_permissions, super_admin, admin, user_permissions } =
+    authenticationService.currentSessionValue;
+  const environmentAccess = data_source_group_permissions?.environment_access;
+  if (super_admin || admin || user_permissions?.data_source_create || !environmentAccess || !environment) return true;
+  const key = environmentKey(environment);
+  return !!(
+    environmentAccess[key] || data_source_group_permissions?.data_source_specific_environment_access?.[id]?.[key]
+  );
+};

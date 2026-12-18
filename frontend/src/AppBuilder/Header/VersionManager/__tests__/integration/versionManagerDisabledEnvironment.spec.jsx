@@ -7,7 +7,14 @@ import { ModuleProvider } from '@/AppBuilder/_contexts/ModuleContext';
 import VersionManagerDropdown from '../../VersionManagerDropdown';
 
 const API = config.apiUrl;
-const production = { id: 'env-prod', name: 'production', priority: 3, isDefault: true, enabled: true, allowEdit: false };
+const production = {
+  id: 'env-prod',
+  name: 'production',
+  priority: 3,
+  isDefault: true,
+  enabled: true,
+  allowEdit: false,
+};
 const development = { id: 'env-dev', name: 'development', priority: 1, enabled: true, allowEdit: true };
 const staging = { id: 'env-staging', name: 'staging', priority: 2, enabled: false, allowEdit: false };
 
@@ -61,7 +68,10 @@ licensedTest('hides versions from an environment disabled in paid workspace sett
         network: [
           {
             url: `${API}/license/access`,
-            json: { multiEnvironment: true, licenseStatus: { isLicenseValid: true, isExpired: false, licenseType: 'enterprise' } },
+            json: {
+              multiEnvironment: true,
+              licenseStatus: { isLicenseValid: true, isExpired: false, licenseType: 'enterprise' },
+            },
           },
           {
             url: `${API}/app-environments/init`,
@@ -89,12 +99,16 @@ licensedTest('hides versions from an environment disabled in paid workspace sett
     },
   });
 
-  await testSession.store.act('setApp', {
-    appId: 'app-1',
-    appName: 'Environment visibility',
-    slug: 'environment-visibility',
-    organizationId: 'org-1',
-  }, 'canvas');
+  await testSession.store.act(
+    'setApp',
+    {
+      appId: 'app-1',
+      appName: 'Environment visibility',
+      slug: 'environment-visibility',
+      organizationId: 'org-1',
+    },
+    'canvas'
+  );
   await testSession.store.act('updateFeatureAccess');
   await waitFor(() =>
     expect(testSession.store.read((state) => state.license.featureAccess?.multiEnvironment)).toBe(true)

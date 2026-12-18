@@ -18,6 +18,11 @@ jest.mock('../../../../src/helpers/database.helper', () => ({
 
 import { GranularPermissionsUtilService } from '../../../../src/modules/group-permissions/util-services/granular-permissions.util.service';
 import { ERROR_HANDLER } from '../../../../src/modules/group-permissions/constants/error';
+import {
+  DEFAULT_RESOURCE_PERMISSIONS,
+  ResourceType,
+  USER_ROLE,
+} from '../../../../src/modules/group-permissions/constants';
 import { LICENSE_FIELD } from '../../../../src/modules/licensing/constants';
 
 function makeService(opts: { getUsersInGroup?: jest.Mock; getRoleUsersList?: jest.Mock; getLicenseTerms?: jest.Mock }) {
@@ -96,5 +101,17 @@ describe('GranularPermissionsUtilService.getBasicPlanGranularPermissions', () =>
   it('shows builders Production and Released app, the free plan environments', () => {
     const [app] = makeService({}).getBasicPlanGranularPermissions('builder' as any);
     expect(app.appsGroupPermissions).toMatchObject({ canAccessProduction: true, canAccessReleased: true });
+  });
+});
+
+describe('DEFAULT_RESOURCE_PERMISSIONS | builder module row', () => {
+  it('should create the builder module row without production on a paid plan', () => {
+    expect(DEFAULT_RESOURCE_PERMISSIONS[USER_ROLE.BUILDER][ResourceType.MODULE]).toMatchObject({
+      canEdit: true,
+      canAccessDevelopment: true,
+      canAccessStaging: true,
+      canAccessProduction: false,
+      canAccessReleased: true,
+    });
   });
 });

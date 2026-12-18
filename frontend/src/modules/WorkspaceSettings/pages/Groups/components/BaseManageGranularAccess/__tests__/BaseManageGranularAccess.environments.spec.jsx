@@ -99,13 +99,19 @@ describe('BaseManageGranularAccess environments', () => {
     ['expired', 'workflow', EXPIRED, ['Production', 'Released workflow']],
     ['expired', 'module', EXPIRED, ['Production', 'Released module']],
     ['licensed', 'workflow', LICENSED, ['All environments']],
-    ['licensed', 'module', LICENSED, ['All environments']],
+    ['licensed', 'module', LICENSED, ['Development', 'Released module']],
     ['expired', 'data_source', EXPIRED, ['Production']],
     ['licensed', 'data_source', LICENSED, ['All environments']],
   ])('%s plan: %s row environment column', async (_, type, featureAccess, expected) => {
     serveEnvironments({});
     groupPermissionV2Service.fetchGranularPermissions.mockResolvedValueOnce([
-      { id: `permission-${type}`, name: type, type, isAll: true, appsGroupPermissions: { groupApps: [] } },
+      {
+        id: `permission-${type}`,
+        name: type,
+        type,
+        isAll: true,
+        appsGroupPermissions: { groupApps: [], canAccessDevelopment: true, canAccessReleased: true },
+      },
     ]);
     mount(featureAccess);
     await screen.findByText(expected[0]);
@@ -175,6 +181,30 @@ describe('BaseManageGranularAccess environments', () => {
       'environment-check-canAccessProduction',
       'environment-check-canAccessReleased',
     ]);
+  });
+
+  test('production-only workspace: a new data source Configure permission starts on Production and stays editable', async () => {
+    const user = userEvent.setup();
+    serveEnvironments({ development: false, staging: false });
+    render(
+      <ManageGranularAccess
+        groupPermissionId="group-1"
+        groupPermission={{ id: 'group-1', name: 'builder', type: 'default', isBuilderLevel: true }}
+        resourcesOptions={['app', 'data_source']}
+        isBasicPlan={false}
+        isFeatureEnabled={true}
+        featureAccess={LICENSED}
+      />
+    );
+    await screen.findByTestId('env-tag-prod');
+
+    await user.click(screen.getByTestId('add-permission-button'));
+    await user.click(await screen.findByTestId('add-data_source-button'));
+    await user.click(await screen.findByTestId('configure-permission-radio'));
+
+    const container = await screen.findByTestId('environment-selection-container');
+    expect(container.querySelector('[aria-disabled="true"]')).not.toBeInTheDocument();
+    expect(within(container).getByText('Production')).toBeInTheDocument();
   });
 });
 

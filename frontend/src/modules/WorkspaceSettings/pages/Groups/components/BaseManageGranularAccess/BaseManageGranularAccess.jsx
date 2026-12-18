@@ -173,6 +173,22 @@ class BaseManageGranularAccess extends React.Component {
   };
 
   getEnvironmentOptions = () => getEnvironmentOptions(this.state.environments);
+  getDataSourceEnvironmentOptions = () =>
+    this.getEnvironmentOptions().filter((env) => env.value !== 'canAccessReleased');
+
+  getDataSourceEnvironmentPermissions = (permissionState, stored) => {
+    // A locked picker saves every environment, so stale picks never apply.
+    if (!permissionState?.canConfigure && permissionState?.canRunQuery !== false) {
+      return { canAccessDevelopment: true, canAccessStaging: true, canAccessProduction: true };
+    }
+    // eslint-disable-next-line no-unused-vars
+    const { canAccessReleased, ...flags } = getEnvironmentPermissions(
+      this.state.selectedEnvironments,
+      this.getDataSourceEnvironmentOptions(),
+      stored
+    );
+    return flags;
+  };
 
   fetchAppsCanBeAdded = () => {
     // Addable apps need custom groups (the endpoint 451s without them) and only feed the add-permission modal
@@ -317,7 +333,12 @@ class BaseManageGranularAccess extends React.Component {
           ...initialPermissionState,
           ...environmentPermissions,
         }),
-        ...(type == RESOURCE_TYPE.DATA_SOURCES && { action: initialPermissionStateDs }),
+        ...(type == RESOURCE_TYPE.DATA_SOURCES && {
+          action: {
+            ...initialPermissionStateDs,
+            ...this.getDataSourceEnvironmentPermissions(initialPermissionStateDs),
+          },
+        }),
         ...(type == RESOURCE_TYPE.FOLDERS && { ...initialPermissionStateFolder }),
         ...(type == RESOURCE_TYPE.WORKFLOW_FOLDERS && { ...initialPermissionStateWorkflowFolder }),
         ...(type == RESOURCE_TYPE.MODULE_FOLDERS && { ...initialPermissionStateModuleFolder }),
@@ -373,6 +394,9 @@ class BaseManageGranularAccess extends React.Component {
     if (granularPermission.type === 'data_source') {
       const currentDs = granularPermission?.dataSourcesGroupPermission?.groupDataSources;
       const dataSourcesGroupPermission = granularPermission?.dataSourcesGroupPermission;
+      const selectedEnvironments = this.getDataSourceEnvironmentOptions().filter(
+        (env) => dataSourcesGroupPermission?.[env.key] !== false
+      );
       this.setState({
         ...fixedState,
         modalTitle: `Edit data source permissions`,
@@ -382,6 +406,7 @@ class BaseManageGranularAccess extends React.Component {
           canRunQuery: dataSourcesGroupPermission?.canRunQuery ?? true,
         },
         resourceType: RESOURCE_TYPE.DATA_SOURCES,
+        selectedEnvironments,
         selectedResources:
           currentDs?.length > 0
             ? currentDs?.map(({ dataSource }) => {
@@ -401,6 +426,7 @@ class BaseManageGranularAccess extends React.Component {
           },
           isAll: !!granularPermission.isAll,
           newPermissionName: granularPermission?.name,
+          selectedEnvironments,
           selectedResources:
             currentDs?.length > 0
               ? currentDs?.map(({ dataSource }) => {
@@ -636,6 +662,8 @@ class BaseManageGranularAccess extends React.Component {
             openEditPermissionModal={this.openEditPermissionModal}
             isEditable={isEditable}
             environmentLabel={isMultiEnvLicenseInvalid(this.props.featureAccess) ? 'Production' : undefined}
+            environmentOptions={this.getDataSourceEnvironmentOptions()}
+            hideUnavailableEnvironments={!isMultiEnvLicensed(this.props.featureAccess)}
             key={permissions.id}
           />
         );
@@ -671,6 +699,7 @@ class BaseManageGranularAccess extends React.Component {
             openEditPermissionModal={this.openEditPermissionModal}
             isEditable={isEditable}
             hideUnavailableEnvironments={!isMultiEnvLicensed(this.props.featureAccess)}
+            environmentOptions={this.getEnvironmentOptions()}
             key={permissions.id}
           />
         );
@@ -874,7 +903,13 @@ class BaseManageGranularAccess extends React.Component {
     } else if (type === RESOURCE_TYPE.DATA_SOURCE_FOLDERS) {
       actions = initialPermissionStateDataSourceFolder;
     } else {
-      actions = initialPermissionStateDs;
+      actions = {
+        ...initialPermissionStateDs,
+        ...this.getDataSourceEnvironmentPermissions(
+          initialPermissionStateDs,
+          currentEditingPermissions?.dataSourcesGroupPermission
+        ),
+      };
     }
 
     const body = {
@@ -955,6 +990,11 @@ class BaseManageGranularAccess extends React.Component {
       environmentOptions.length === 1
         ? environmentOptions
         : environmentOptions.filter((env) => defaultKeys.includes(env.value));
+    const dataSourceOptions = this.getDataSourceEnvironmentOptions();
+    const dataSourceDefaultEnvironments =
+      dataSourceOptions.length === 1
+        ? dataSourceOptions
+        : dataSourceOptions.filter((env) => defaultKeys.includes(env.value));
 
     // Groups with end-users cannot hold builder-level data source access; only query-run restriction
     const isEndUserGroup = this.props?.groupPermission?.name === 'end-user' || hasEndUsers;
@@ -968,7 +1008,8 @@ class BaseManageGranularAccess extends React.Component {
       initialPermissionStateWorkflowFolder: { ...prevState.initialPermissionStateWorkflowFolder, canViewApps: true },
       initialPermissionStateModuleFolder: { ...prevState.initialPermissionStateModuleFolder, canViewApps: true },
       isAll: true,
-      selectedEnvironments: defaultEnvironments,
+      selectedEnvironments:
+        resourceType === RESOURCE_TYPE.DATA_SOURCES ? dataSourceDefaultEnvironments : defaultEnvironments,
     }));
   };
 

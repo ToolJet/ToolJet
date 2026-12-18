@@ -23,6 +23,8 @@ export interface UserPermissions {
   moduleDelete?: boolean;
   appPromote: boolean;
   appRelease: boolean;
+  modulePromote: boolean;
+  moduleRelease: boolean;
   patCreate: boolean;
   patRevoke: boolean;
   dataSourceCreate: boolean;
@@ -78,11 +80,15 @@ export interface UserAppsPermissions {
   appSpecificEnvironmentAccess?: Record<string, EnvironmentPermissionSet>;
 }
 
+export type DataSourceEnvironmentAccess = Omit<EnvironmentPermissionSet, 'released'>;
+
 export interface UserDataSourcePermissions {
   usableDataSourcesId: string[];
   isAllUsable: boolean;
   configurableDataSourceId: string[];
   isAllConfigurable: boolean;
+  environmentAccess?: DataSourceEnvironmentAccess;
+  dataSourceSpecificEnvironmentAccess?: Record<string, DataSourceEnvironmentAccess>;
 }
 
 export interface UserFolderPermissions {
