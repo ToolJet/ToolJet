@@ -10,8 +10,8 @@ import {
   apiCreateItem,
   apiGetItemIdsInFolder,
   apiGrantFolderTier,
-  expectFolderMenuAbsent,
   expectFolderMenuOptions,
+  expectFolderNotManageable,
   loginAs,
   openAll,
   openAppEditor,
@@ -118,7 +118,7 @@ describe('Modules — Folder Granular Access', { retries: 0 }, () => {
     // A folder is listed when it holds a module the viewer can see, even without a folder grant.
     loginAs(userEmail);
     openList(R);
-    expectFolderMenuAbsent(folderName);
+    expectFolderNotManageable(folderName);
     openFolder(folderName);
     cy.get(commonSelectors.appCard(moduleName)).should('be.visible');
   });

@@ -15,6 +15,7 @@ import {
   uiWatchGranularPermissions,
 } from 'Support/utils/platform/dataSourceFolders';
 import { verifyGranularPermissionModalUI } from 'Support/utils/platform/groupsUI';
+import { chooseRowAction } from 'Support/utils/platform/itemsDashboard';
 
 describe('Data Source Folders — Permission and Modal UI', () => {
   let workspaceId, testId, wsName, wsSlug;
@@ -114,7 +115,7 @@ describe('Data Source Folders — Permission and Modal UI', () => {
     openDataSourcesList();
 
     cy.get(dsFolder.createFolderIcon).click();
-    cy.get(dsFolder.folderModalTitle('Create folder')).should('have.text', 'Create folder');
+    cy.get(dsFolder.dialog).should('contain.text', 'Create folder');
     cy.get(dsFolder.folderNameInput)
       .should('be.visible')
       .and('have.attr', 'placeholder', dsFolder.folderNamePlaceholder);
@@ -141,13 +142,12 @@ describe('Data Source Folders — Permission and Modal UI', () => {
     cy.get(dsFolder.createFolderIcon).click();
     cy.clearAndType(dsFolder.folderNameInput, folderName);
     cy.get(dsFolder.createFolderButton).click();
-    cy.verifyToastMessage(commonSelectors.toastMessage, 'This folder name is already taken.');
+    cy.verifyToastMessage(commonSelectors.toastMessage, 'This folder name is already taken.', false);
     cy.get(dsFolder.cancelButton).click();
 
-    cy.apiGetDataSourceFolderId(folderName).then((folderId) => {
-      cy.get(dsFolder.folderMenuButton(folderId)).click({ force: true });
-      cy.get(dsFolder.folderRenameOption(folderId)).click();
-      cy.get(dsFolder.folderModalTitle('Rename folder')).should('have.text', 'Rename folder');
+    cy.apiGetDataSourceFolderId(folderName).then(() => {
+      chooseRowAction(folderName, 'Rename folder');
+      cy.get(dsFolder.dialog).should('contain.text', 'Rename folder');
       cy.get(dsFolder.folderNameInput).should('have.value', folderName);
       cy.get(dsFolder.renameFolderButton).should('be.disabled');
 

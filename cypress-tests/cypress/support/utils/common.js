@@ -1,3 +1,8 @@
+import {
+  deleteDashboardFolder,
+  itemsDashboardSelector,
+  openRowMenu,
+} from "Support/utils/platform/itemsDashboard";
 import moment from "moment";
 import {
   commonSelectors,
@@ -10,7 +15,7 @@ import { appPromote } from "Support/utils/platform/multiEnv";
 import { commonText, path } from "Texts/common";
 
 export const navigateToProfile = () => {
-  cy.get(commonSelectors.settingsIcon).click();
+  cy.get(commonSelectors.profileMenuTrigger).click();
   cy.get(commonSelectors.profileSettings).click();
   cy.url().should("include", "settings");
 };
@@ -20,7 +25,7 @@ export const navigateToProfile = () => {
  * @tjUsage  logout()
  */
 export const logout = () => {
-  cy.get(commonSelectors.settingsIcon).click();
+  cy.get(commonSelectors.profileMenuTrigger).click();
   cy.get(commonSelectors.logoutLink).click();
   cy.wait(1000);
 };
@@ -97,10 +102,7 @@ export const createFolder = (folderName) => {
  * @tjUsage  deleteFolder(data.folderName)
  */
 export const deleteFolder = (folderName) => {
-  viewFolderCardOptions(folderName);
-  cy.get(commonSelectors.deleteFolderOption(folderName)).click();
-  cy.get(commonSelectors.buttonSelector(commonText.modalYesButton)).click();
-  cy.wait("@folderDeleted");
+  deleteDashboardFolder(folderName);
   cy.verifyToastMessage(
     commonSelectors.toastMessage,
     commonText.folderDeletedToast
@@ -127,7 +129,7 @@ export const navigateToAppEditor = (appName) => {
   cy.get(commonSelectors.appCard(appName))
     .trigger("mousehover")
     .trigger("mouseenter")
-    .find(commonSelectors.editButton)
+    .find(itemsDashboardSelector.rowEditButton)
     .click({ force: true });
   if (Cypress.env("environment") === "Community") {
     cy.intercept("GET", "/api/data-sources").as("appDs");
@@ -144,35 +146,13 @@ export const navigateToAppEditor = (appName) => {
  * @tjBlock  shared
  * @tjUsage  viewAppCardOptions(data.rename)
  */
-export const viewAppCardOptions = (appName) => {
-  if (Cypress.env("environment") !== "Community") {
-    // waitForElement's 2nd arg is a plain number, not an options object —
-    // passing { timeout } nests it and Cypress rejects `[object Object]`.
-    cy.waitForElement('[data-cy="icon-home"]', 10000);
-  }
-  const cardSelector = `[data-cy="${cyParamName(appName)}-card"]`;
-  cy.contains(".homepage-app-card", appName, { timeout: 20000 }).within(() => {
-    cy.get(cardSelector).parent().realHover();
-    cy.get('[data-cy="app-card-menu-icon"]')
-      .should("be.visible")
-      .should("not.be.disabled");
-    // .click({ timeout: 10000 });
-    cy.get(cardSelector).click().realHover();
-    cy.get('[data-cy="app-card-menu-icon"]').click();
-  });
-};
+export const viewAppCardOptions = (appName) => openRowMenu(appName);
 
 /**
  * @tjBlock  shared
  * @tjUsage  viewFolderCardOptions(data.folderName)
  */
-export const viewFolderCardOptions = (folderName) => {
-  cy.get(commonSelectors.folderListcard(folderName))
-    .parent()
-    .within(() => {
-      cy.get(commonSelectors.folderCardOptions(folderName)).invoke("click");
-    });
-};
+export const viewFolderCardOptions = (folderName) => openRowMenu(folderName);
 
 /**
  * @tjType   modal.verify

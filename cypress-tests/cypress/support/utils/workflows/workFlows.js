@@ -1,12 +1,17 @@
 import { commonSelectors } from "Selectors/common";
-import { commonText } from "Texts/common";
 import { workflowsText } from "Texts/platform/workflows";
 import { workflowSelector, cyParamName } from "Selectors/platform/workflows";
-import { dashboardSelector } from "Selectors/platform/dashboard";
 import { dataSourceSelector } from "Selectors/marketplace/dataSource";
 import { postgreSqlSelector } from "Selectors/marketplace/postgreSql";
 import { postgreSqlText } from "Texts/marketplace/postgreSql";
-import { viewAppCardOptions } from "Support/utils/common";
+import {
+  chooseRowAction,
+  dashboardRow,
+  importItemFromDevice,
+  itemsDashboardSelector,
+  moveItemToFolder,
+  removeItemFromFolder,
+} from "Support/utils/platform/itemsDashboard";
 
 /**
  * @tjBlock  workflows
@@ -69,11 +74,8 @@ export const importWorkflowApp = (
   fixture = "cypress/fixtures/exportedApp.json",
   { beforeImport } = {}
 ) => {
-  cy.get(workflowSelector.importWorkFlowsOption).click();
-  cy.get(workflowSelector.importWorkFlowsLabel).click();
-  cy.get('input[type="file"]').first().selectFile(fixture, { force: true });
-  cy.wait(2000);
-  cy.get(workflowSelector.workFlowNameInputField).clear().type(workflowName);
+  importItemFromDevice(fixture);
+  cy.get(workflowSelector.workFlowNameInputField).should("be.visible").clear().type(workflowName);
   if (beforeImport) beforeImport();
 
   // Import navigates into the editor client-side, so nothing otherwise waits
@@ -90,17 +92,12 @@ export const importWorkflowApp = (
 
 export const deleteAppandWorkflowAfterExecution = (workflowName, appName) => {
   cy.backToApps();
-  cy.deleteApp(appName);
-  cy.get(workflowSelector.globalWorkFlowsIcon).click();
   cy.intercept("DELETE", "/api/apps/*").as("appDeleted");
-  cy.get(commonSelectors.appCard(workflowName))
-    .realHover()
-    .find(commonSelectors.appCardOptionsButton)
-    .realHover()
-    .click();
-  cy.get(workflowSelector.deleteWorkFlowOption).click();
-  cy.get(commonSelectors.buttonSelector(commonText.modalYesButton)).click();
+  chooseRowAction(appName, "Delete app");
+  cy.get('[data-cy="delete-front-end-button"]').click();
   cy.wait("@appDeleted");
+  openWorkflowsDashboard();
+  deleteWorkflowFromDashboard(workflowName);
 };
 
 /**
@@ -130,24 +127,25 @@ export const verifyPreviewOutputText = (expectedOutput) => {
 // ---------------------------------------------------------------------------
 // Workflows dashboard
 //
-// The workflows dashboard renders the same dashboard surface as apps, in a
-// workflow mode. Observable consequence: the apps dashboard helpers in
-// Support/utils/common.js (createFolder, deleteFolder, viewAppCardOptions,
-// viewFolderCardOptions, verifyModal, cancelModal, closeModal) and their
-// data-cy hooks all apply here unchanged. Only the route, the create flow and
-// the card-menu copy differ.
+// The workflows dashboard is the shared items list (Support/utils/platform/itemsDashboard) in workflow mode: rows
+// and folders in one tree, a "More actions for <name>" menu per row, and dialogs whose submit is
+// `<action>-workflow-button`.
 // ---------------------------------------------------------------------------
 
+// workflows: open the Workflows tab from the sidebar and wait for its list request
 /**
  * @tjType   workflowsDashboard.open
  * @tjBlock  workflows
  * @tjUsage  openWorkflowsDashboard()
  */
 export const openWorkflowsDashboard = () => {
+  cy.intercept({ method: "GET", pathname: "/api/v2/apps", query: { type: "workflow" } }).as("workflowsList");
   cy.get(workflowSelector.globalWorkFlowsIcon).click();
-  cy.wait(2000);
+  cy.wait("@workflowsList", { timeout: 30000 });
+  cy.get('[data-cy="workflows-tab"]').should("have.attr", "aria-selected", "true");
 };
 
+// workflows: create a workflow through "Add new workflow" and land in its editor
 /**
  * @tjType   workflow.create
  * @tjBlock  workflows
@@ -156,62 +154,53 @@ export const openWorkflowsDashboard = () => {
 export const createWorkflowFromDashboard = (workflowName) => {
   cy.get(workflowSelector.workflowsCreateButton).click();
   cy.get(workflowSelector.workFlowNameInputField).clear().type(workflowName);
-  cy.get(workflowSelector.createWorkFlowsButton).click();
-  cy.wait(3000);
+  cy.get(workflowSelector.createWorkFlowsButton).should("be.enabled").click();
+  cy.get(workflowSelector.startNode, { timeout: 30000 }).should("be.visible");
 };
 
-// Rename from the card menu. The shared rename modal derives its hooks from the
-// app type, so on the workflows dashboard the input is `workflow-name-input` and
-// the submit is `rename-workflow` — not the app-typed `app-name-input` /
-// `rename-app`. The submit stays disabled until the name actually changes.
+// workflows: rename from the row menu; the submit stays disabled until the name changes
 /**
  * @tjType   workflow.rename
  * @tjBlock  workflows
  * @tjUsage  renameWorkflowFromCard(data.workflowName, data.renamedWorkflow)
  */
 export const renameWorkflowFromCard = (currentName, newName) => {
-  viewAppCardOptions(currentName);
-  cy.get(commonSelectors.appCardOptions(workflowsText.renameWorkflowOption)).click();
-  cy.get(commonSelectors.modalComponent).should("be.visible");
-  cy.get(workflowSelector.workFlowNameInputField).type(
-    `{selectAll}{backspace}${newName}`,
-    { force: true }
-  );
+  chooseRowAction(currentName, workflowsText.renameWorkflowOption);
+  cy.get(workflowSelector.workFlowNameInputField).type(`{selectAll}{backspace}${newName}`);
   cy.get(workflowSelector.renameWorkflowButton).should("be.enabled").click();
-  cy.get(commonSelectors.modalComponent).should("not.exist");
+  cy.get('[role="dialog"]').should("not.exist");
+  dashboardRow(newName).should("be.visible");
 };
 
-// Moves a workflow into a folder through the shared Add-to-folder modal, the
-// same flow the apps dashboard spec exercises.
+// workflows: delete from the row menu and confirm
+/**
+ * @tjType   workflow.delete
+ * @tjBlock  workflows
+ * @tjUsage  deleteWorkflowFromDashboard(data.workflowName)
+ */
+export const deleteWorkflowFromDashboard = (workflowName) => {
+  cy.intercept("DELETE", "/api/apps/*").as("workflowDeleted");
+  chooseRowAction(workflowName, workflowsText.deleteWorkflowOption);
+  cy.get(workflowSelector.deleteWorkflowButton).click();
+  cy.wait("@workflowDeleted");
+  cy.get('[role="dialog"]').should("not.exist");
+};
+
+// workflows: move a workflow into a folder from its row menu
 /**
  * @tjType   workflowToFolder.move
  * @tjBlock  workflows
  * @tjUsage  moveWorkflowToFolder(data.workflowName, data.folderName)
  */
-export const moveWorkflowToFolder = (workflowName, folderName) => {
-  viewAppCardOptions(workflowName);
-  cy.get(commonSelectors.appCardOptions(commonText.addToFolderOption)).click();
-  cy.get(dashboardSelector.selectFolder).click();
-  cy.get(commonSelectors.folderList).contains(folderName).click();
-  cy.get(dashboardSelector.addToFolderButton).click();
-  cy.wait(2000);
-};
+export const moveWorkflowToFolder = (workflowName, folderName) => moveItemToFolder(workflowName, folderName);
 
-// Remove from folder only renders while a folder is open, so the caller must
-// already be inside the folder.
+// workflows: take a workflow out of its folder; the folder row must be expanded
 /**
  * @tjType   workflow.remove
  * @tjBlock  workflows
  * @tjUsage  removeWorkflowFromFolder(data.workflowName)
  */
-export const removeWorkflowFromFolder = (workflowName) => {
-  viewAppCardOptions(workflowName);
-  cy.get(
-    commonSelectors.appCardOptions(commonText.removeFromFolderOption)
-  ).click();
-  cy.get(commonSelectors.buttonSelector(commonText.modalYesButton)).click();
-  cy.wait(2000);
-};
+export const removeWorkflowFromFolder = (workflowName) => removeItemFromFolder(workflowName);
 
 // ---------------------------------------------------------------------------
 // Teardown
@@ -461,11 +450,10 @@ export const createRestApiDataSource = (dataSourceName) => {
 // workflow is built on it — otherwise a connection failure surfaces later as a
 // confusing empty query result.
 export const verifyDataSourceConnection = (dataSourceName) => {
-  // The data source list scrolls, so a new entry can sit below its fold.
-  cy.get(dataSourceSelector.dataSourceNameButton(dataSourceName))
-    .scrollIntoView()
-    .should("be.visible")
-    .click();
+  // The list was loaded before the API created the data source, so reload it; View shows on row hover.
+  cy.reload();
+  dashboardRow(dataSourceName).scrollIntoView().realHover();
+  cy.get(itemsDashboardSelector.rowViewButton(dataSourceName)).should("be.visible").click();
   testDataSourceConnection();
   cy.reload();
 };

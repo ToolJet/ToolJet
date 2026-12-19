@@ -758,6 +758,8 @@ export const openInviteUserModal = (name, email, role) => {
  */
 export const multiEnvAppSetup = (appName) => {
   cy.get(importSelectors.dropDownMenu).should("be.visible").click();
+  // the More actions item closes the menu before the file is picked
+  cy.get(importSelectors.importOptionLabel).click();
   cy.get(importSelectors.importOptionInput)
     .eq(0)
     .selectFile(

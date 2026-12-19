@@ -1,5 +1,4 @@
 import { commonSelectors } from 'Selectors/common';
-import { dashboardSelector } from 'Selectors/platform/dashboard';
 import { groupsSelector } from 'Selectors/platform/manageGroups';
 import { apiAddUserToGroup, apiCreateGroup } from 'Support/utils/manageGroups';
 import {
@@ -71,7 +70,7 @@ describe('Apps — Folder Permissions: Default Role Access', { retries: 0 }, () 
     cy.apiFullUserOnboarding('QA', endUserEmail, 'end-user', 'password', wsName);
     loginAs(endUserEmail);
     openAppsDashboard();
-    cy.get(dashboardSelector.folderLabel).should('be.visible');
+    cy.get(commonSelectors.pageSectionHeader).should('be.visible');
     cy.get(commonSelectors.createNewFolderButton).should('not.exist');
 
     phase('removing an app from a folder, or deleting the folder, keeps the app');
@@ -114,10 +113,10 @@ describe('Apps — Folder Permissions: Default Role Access', { retries: 0 }, () 
     loginAsAdmin();
     apiCreateGroup(groupName).then((groupId) => apiAddUserToGroup(groupId, userEmail));
 
-    phase('builder role without create and delete: no create button, no delete on a folder they do not own');
+    phase('builder role without create and delete: create button disabled, no delete on a folder they do not own');
     loginAs(userEmail);
     openAppsDashboard();
-    cy.get(commonSelectors.createNewFolderButton).should('not.exist');
+    cy.get(commonSelectors.createNewFolderButton).should('be.disabled');
     // The builder role's default Edit-folder grant still offers Rename; Delete is absent.
     expectFolderMenuOptions(adminFolderName, { rename: true, remove: false });
 
@@ -131,7 +130,7 @@ describe('Apps — Folder Permissions: Default Role Access', { retries: 0 }, () 
 
     loginAs(userEmail);
     openAppsDashboard();
-    cy.get(commonSelectors.createNewFolderButton).should('be.visible');
+    cy.get(commonSelectors.createNewFolderButton).should('be.visible').and('be.enabled');
 
     phase('ownership overrides the missing delete flag');
     uiCreateFolder(builderFolderName);

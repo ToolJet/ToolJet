@@ -8,8 +8,9 @@ import {
   apiCreateItem,
   apiGrantFolderTier,
   apiRemoveItemFromFolder,
+  expectFolderEmpty,
   expectFolderListed,
-  expectFolderMenuAbsent,
+  expectFolderNotManageable,
   loginAs,
   loginAsAdmin,
   openAll,
@@ -110,7 +111,7 @@ describe('Workflows — Folder Permission Tiers', { retries: 0 }, () => {
 
         phase('Execute workflows: listed, editor restricted, folder not manageable');
         expectListedInFolder(ctx.folderName, ctx.insideName);
-        expectFolderMenuAbsent(ctx.folderName);
+        expectFolderNotManageable(ctx.folderName);
         expectRestricted(ctx.insideId);
         expectNotListed(ctx.outsideName);
 
@@ -118,7 +119,7 @@ describe('Workflows — Folder Permission Tiers', { retries: 0 }, () => {
         adminChangesTierTo(ctx, TIERS.editItems);
         expectEditable(ctx.insideId);
         openList(R);
-        expectFolderMenuAbsent(ctx.folderName);
+        expectFolderNotManageable(ctx.folderName);
         expectRestricted(ctx.outsideId);
 
         phase('Edit folder: cascades Edit workflows');
@@ -146,7 +147,7 @@ describe('Workflows — Folder Permission Tiers', { retries: 0 }, () => {
       expectFolderListed(authorizedName);
       expectFolderListed(unauthorizedName, false);
       openFolder(authorizedName);
-      cy.get(commonSelectors.empytyFolderImage).should('be.visible');
+      expectFolderEmpty(authorizedName);
     });
   });
 

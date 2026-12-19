@@ -4,6 +4,7 @@ import { apiAddUserToGroup, apiCreateGroup } from 'Support/utils/manageGroups';
 import {
   openDataSourcesList,
   uiEnsureFolderExpanded,
+  uiOpenDataSource,
 } from 'Support/utils/platform/dataSourceFolders';
 import { getGroupPermissionInput } from 'Support/utils/userPermissions';
 import { openQueriesPanel } from 'Support/utils/appBuilder/querymanager/queries';
@@ -102,8 +103,8 @@ describe('Data Source Folders — Permission Tiers', () => {
 
   const openConnectionOf = (folderName, dataSourceName) => {
     openDataSourcesList();
-    uiEnsureFolderExpanded(folderName, dataSourceName);
-    cy.get(dsFolder.dataSourceRow(dataSourceName)).click();
+    uiEnsureFolderExpanded(folderName);
+    uiOpenDataSource(dataSourceName);
   };
 
   const expectConnectionEditable = (folderName, dataSourceName) => {
@@ -118,7 +119,7 @@ describe('Data Source Folders — Permission Tiers', () => {
 
   const expectListedInFolder = (folderName, dataSourceName) => {
     openDataSourcesList();
-    uiEnsureFolderExpanded(folderName, dataSourceName);
+    uiEnsureFolderExpanded(folderName);
     cy.get(dsFolder.dataSourceRow(dataSourceName)).should('be.visible');
   };
 

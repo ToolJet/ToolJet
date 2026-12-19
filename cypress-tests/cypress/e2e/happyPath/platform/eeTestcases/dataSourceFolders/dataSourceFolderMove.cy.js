@@ -1,13 +1,23 @@
 import { commonSelectors } from 'Selectors/common';
 import { dataSourceFolderSelectors as dsFolder } from 'Selectors/platform/dataSourceFolders';
 import {
-  dragDataSourceToFolder,
-  dragDataSourceToStrayList,
-  multiSelectDataSources,
   openDataSourcesList,
   uiEnsureFolderExpanded,
+  uiMoveDataSourceToFolder,
   uiOpenMoveDataSourceModal,
+  uiRemoveDataSourceFromFolder,
+  uiVerifyFolderEmpty,
 } from 'Support/utils/platform/dataSourceFolders';
+import {
+  uiExpectFolderOptions,
+  uiOpenBulkMove,
+  uiSelectItems,
+} from 'Support/utils/platform/folderPermissions';
+import {
+  itemsDashboardSelector,
+  pickDashboardFolder,
+  selectDashboardRow,
+} from 'Support/utils/platform/itemsDashboard';
 
 describe('Data Source Folders — Moving Data Sources Between Folders', () => {
   let workspaceId, wsName, wsSlug;
@@ -30,32 +40,20 @@ describe('Data Source Folders — Moving Data Sources Between Folders', () => {
   });
 
   const expectInsideFolder = (folderName, dataSourceName) => {
-    uiEnsureFolderExpanded(folderName, dataSourceName);
-    cy.get(dsFolder.folderRow(folderName))
-      .closest('.datasource-folder')
-      .find(dsFolder.folderContents)
-      .find(dsFolder.dataSourceRow(dataSourceName))
-      .should('be.visible');
-    cy.get(dsFolder.strayDropZone)
-      .find(dsFolder.dataSourceRow(dataSourceName))
-      .should('not.exist');
+    uiEnsureFolderExpanded(folderName);
+    cy.get(dsFolder.folderMembers(folderName)).find(dsFolder.dataSourceRow(dataSourceName)).should('be.visible');
+    cy.get(dsFolder.strayDataSourceRow(dataSourceName)).should('not.exist');
   };
 
   const expectUnFoldered = (dataSourceName) => {
-    cy.get(dsFolder.strayDropZone).find(dsFolder.dataSourceRow(dataSourceName)).should('be.visible');
-    cy.get(`${dsFolder.folderContents} ${dsFolder.dataSourceRow(dataSourceName)}`).should('not.exist');
+    cy.get(dsFolder.strayDataSourceRow(dataSourceName)).should('be.visible');
+    cy.get(`[role="rowgroup"] ${dsFolder.dataSourceRow(dataSourceName)}`).should('not.exist');
   };
 
-  const expectFolderEmpty = (folderName, folderId) => {
-    cy.get('body').then(($body) => {
-      if ($body.find(dsFolder.folderEmptyText(folderId)).length === 0) {
-        cy.get(dsFolder.folderRow(folderName)).click();
-      }
-    });
-    cy.get(dsFolder.folderEmptyText(folderId)).should('have.text', 'This folder is empty');
-  };
+  const expectRowChecked = (dataSourceName, checked) =>
+    cy.get(itemsDashboardSelector.rowCheckbox(dataSourceName)).should('have.attr', 'aria-checked', String(checked));
 
-  it('moves data sources in, across and out of folders — by drag, by multi-select and through the move modal', () => {
+  it('moves data sources in, across and out of folders — through the row menu, by multi-select and with a refused move', () => {
     const attemptId = Date.now();
     const one = `ds-one-${attemptId}`;
     const two = `ds-two-${attemptId}`;
@@ -73,15 +71,16 @@ describe('Data Source Folders — Moving Data Sources Between Folders', () => {
         openDataSourcesList();
 
         [one, two, three].forEach(expectUnFoldered);
-        expectFolderEmpty(alpha, alphaFolder.id);
+        uiVerifyFolderEmpty(alpha);
 
-        dragDataSourceToFolder(one, alpha, { expectDragLabel: one });
+        uiMoveDataSourceToFolder(one, alpha);
+        cy.verifyToastMessage(commonSelectors.toastMessage, `${one} moved to ${alpha}.`);
         cy.apiGetDataSourceIdsInFolder(alphaFolder.id).then((inFolder) => {
           expect(inFolder, 'landed in the first folder').to.deep.equal([ids.one]);
         });
         expectInsideFolder(alpha, one);
 
-        dragDataSourceToFolder(one, beta);
+        uiMoveDataSourceToFolder(one, beta);
         cy.apiGetDataSourceIdsInFolder(betaFolder.id).then((inFolder) => {
           expect(inFolder, 're-homed into the second folder').to.deep.equal([ids.one]);
         });
@@ -89,26 +88,30 @@ describe('Data Source Folders — Moving Data Sources Between Folders', () => {
           expect(inFolder, 'the first folder no longer holds it').to.be.empty;
         });
         expectInsideFolder(beta, one);
-        expectFolderEmpty(alpha, alphaFolder.id);
+        uiVerifyFolderEmpty(alpha);
 
-        uiEnsureFolderExpanded(beta, one);
-        dragDataSourceToStrayList(one);
+        uiRemoveDataSourceFromFolder(one);
         cy.apiGetDataSourceIdsInFolder(betaFolder.id).then((inFolder) => {
           expect(inFolder, 'removed from the folder').to.be.empty;
         });
         expectUnFoldered(one);
 
-        multiSelectDataSources([two]);
-        cy.get(dsFolder.dataSourceRow(two)).click({ shiftKey: true });
-        cy.get(dsFolder.dataSourceRow(two)).parents('.datasource-draggable').should('not.have.class', 'is-selected');
+        selectDashboardRow(two);
+        cy.get(itemsDashboardSelector.rowCheckbox(two)).click({ force: true });
+        expectRowChecked(two, false);
+        cy.get(itemsDashboardSelector.selectionBar).should('not.exist');
 
-        multiSelectDataSources([two, three]);
-        cy.get(dsFolder.dataSourceRow(one)).click(); // a plain click clears everything
-        cy.get('.datasource-draggable.is-selected').should('not.exist');
-        openDataSourcesList();
+        [two, three].forEach((name) => selectDashboardRow(name));
+        cy.get(itemsDashboardSelector.selectionBar).contains('button', 'Clear').click();
+        [two, three].forEach((name) => expectRowChecked(name, false));
 
-        multiSelectDataSources([two, three]);
-        dragDataSourceToFolder(three, alpha, { expectDragLabel: '2 data sources' });
+        uiSelectItems([two, three], '2 datasources selected');
+        uiOpenBulkMove();
+        pickDashboardFolder(alpha);
+        cy.intercept('POST', '/api/v2/data-sources/bulk-move*').as('bulkMove');
+        cy.get(itemsDashboardSelector.bulkMoveButton).should('be.enabled').click();
+        cy.wait('@bulkMove').its('response.statusCode').should('be.oneOf', [200, 201]);
+        cy.verifyToastMessage(commonSelectors.toastMessage, `2 datasources moved to ${alpha}.`);
         cy.apiGetDataSourceIdsInFolder(alphaFolder.id).then((inFolder) => {
           expect(inFolder, 'both selected data sources moved together').to.have.length(2);
           expect(inFolder).to.include(ids.two);
@@ -120,32 +123,23 @@ describe('Data Source Folders — Moving Data Sources Between Folders', () => {
         cy.apiAddDataSourceToFolder(ids.one, betaFolder.id);
         openDataSourcesList();
 
-        uiEnsureFolderExpanded(alpha, two);
+        uiEnsureFolderExpanded(alpha);
         uiOpenMoveDataSourceModal(two);
-
-        cy.get('.modal-content').should('contain.text', 'Update folder');
-        cy.contains('.move-ds-label', 'Move selected data sources').should('be.visible');
-        cy.contains('.move-ds-label', 'Folder name').should('be.visible');
-        cy.get(dsFolder.moveModalSelectedDataSource).should('have.length', 1).and('have.text', two);
-        cy.get(dsFolder.moveToFolderButton).should('have.text', 'Add to folder').and('be.disabled');
-
-        // No data-cy on either react-select; scope by field label and click the control.
-        cy.contains('.move-ds-field', 'Folder name').find(dsFolder.moveModalControl).click();
-        cy.get('.move-ds-select__menu').should('have.length', 1).and('not.contain.text', alpha);
-        cy.contains(dsFolder.moveModalOption, beta).click();
+        cy.get(dsFolder.dialog).should('contain.text', 'Move to folder').and('contain.text', two).and('contain.text', alpha);
+        cy.get(dsFolder.moveToFolderButton).should('have.text', 'Move to folder').and('be.disabled');
+        // the folder it is already in is not offered
+        uiExpectFolderOptions({ offered: beta, hidden: alpha });
+        pickDashboardFolder(beta);
         cy.get(dsFolder.moveToFolderButton).should('not.be.disabled');
+        cy.get(dsFolder.cancelButton).click();
+        cy.get(dsFolder.dialog).should('not.exist');
 
-        cy.get(dsFolder.moveModalRemoveDataSource).first().click();
-        cy.contains('.move-ds-field', 'Move selected data sources').find(dsFolder.moveModalControl).click();
-        cy.contains(dsFolder.moveModalOption, one).click();
-        cy.get(dsFolder.moveModalSelectedFolder).should('not.exist');
-        cy.get(dsFolder.moveToFolderButton).should('be.disabled');
-
-        cy.contains('.move-ds-field', 'Folder name').find(dsFolder.moveModalControl).click();
-        cy.get('.move-ds-select__menu').should('not.contain.text', beta);
-        cy.contains(dsFolder.moveModalOption, alpha).click();
+        uiEnsureFolderExpanded(beta);
+        uiOpenMoveDataSourceModal(one);
+        uiExpectFolderOptions({ offered: alpha, hidden: beta });
+        pickDashboardFolder(alpha);
         cy.get(dsFolder.moveToFolderButton).should('not.be.disabled').click();
-        cy.verifyToastMessage(commonSelectors.toastMessage, 'Data sources moved successfully!');
+        cy.verifyToastMessage(commonSelectors.toastMessage, `${one} moved to ${alpha}.`);
 
         cy.apiGetDataSourceIdsInFolder(alphaFolder.id).then((inFolder) => {
           expect(inFolder, 'the modal move landed it in the destination').to.have.length(3);
@@ -162,14 +156,13 @@ describe('Data Source Folders — Moving Data Sources Between Folders', () => {
           body: { statusCode: 403, message: serverMessage },
         }).as('refusedMove');
 
-        uiEnsureFolderExpanded(alpha, three);
+        uiEnsureFolderExpanded(alpha);
         uiOpenMoveDataSourceModal(three);
-        cy.contains('.move-ds-field', 'Folder name').find(dsFolder.moveModalControl).click();
-        cy.contains(dsFolder.moveModalOption, beta).click();
+        pickDashboardFolder(beta);
         cy.get(dsFolder.moveToFolderButton).click();
         cy.wait('@refusedMove');
 
-        cy.verifyToastMessage(commonSelectors.toastMessage, serverMessage);
+        cy.verifyToastMessage(commonSelectors.toastMessage, serverMessage, false);
         cy.get(dsFolder.moveToFolderButton).should('be.visible');
         cy.get(dsFolder.cancelButton).click();
 

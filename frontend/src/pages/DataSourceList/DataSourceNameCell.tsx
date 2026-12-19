@@ -1,4 +1,5 @@
 import React from 'react';
+import { generateCypressDataCy } from '@/modules/common/helpers/cypressHelpers';
 import type { Row } from '@tanstack/react-table';
 import { ChevronDown, ChevronRight, Folder, FolderOpen, TriangleAlert } from 'lucide-react';
 
@@ -51,6 +52,7 @@ export default function DataSourceNameCell({ row, depth }: DataSourceNameCellPro
             type="button"
             aria-expanded={isExpanded}
             aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${dsName}`}
+            data-cy={`${generateCypressDataCy(dsName)}-expand-toggle`}
             onClick={row.getToggleExpandedHandler()}
             className={cn(
               ICON_SLOT_CLASS,

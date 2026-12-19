@@ -6,7 +6,7 @@ import { openGroupGranularAccess, uiAddUserToGroup } from 'Support/utils/platfor
 import {
   TIERS,
   expectFolderListed,
-  expectFolderMenuAbsent,
+  expectFolderNotManageable,
   loginAs,
   loginAsAdmin,
   openAppsDashboard,
@@ -71,7 +71,7 @@ describe('Apps — Folder Permissions: End User Role', { retries: 0 }, () => {
 
     loginAs(email);
     openAppsDashboard();
-    expectFolderMenuAbsent(folderName);
+    expectFolderNotManageable(folderName);
     expectFolderListed(otherFolderName, false);
     openFolder(folderName);
     cy.get(commonSelectors.appCard(appName)).should('be.visible');

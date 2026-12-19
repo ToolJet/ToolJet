@@ -3,7 +3,6 @@ import {
   dataSourceFolderSelectors as dsFolder,
   dataSourceFolderPermissionSelectors as dsFolderPerm,
 } from 'Selectors/platform/dataSourceFolders';
-import { dashboardSelector } from 'Selectors/platform/dashboard';
 import { commonEeSelectors } from 'Selectors/platform/eeCommon';
 import { groupsSelector } from 'Selectors/platform/manageGroups';
 import { apiCreateGroup } from 'Support/utils/manageGroups';
@@ -12,12 +11,14 @@ import { openGroupGranularAccess, uiSelectGrantFolders } from 'Support/utils/pla
 import {
   TIERS,
   apiGetGranularPermissions,
+  expectFolderEmpty,
   expectFolderListed,
   openAppsDashboard,
   openFolder,
   uiCreateFolder,
   uiDeleteFolder,
 } from 'Support/utils/platform/folderPermissions';
+import { chooseRowAction, itemsDashboardSelector, searchDashboard } from 'Support/utils/platform/itemsDashboard';
 import { verifyGranularPermissionModalUI } from 'Support/utils/platform/groupsUI';
 
 describe('Apps — Folder Permission and Modal UI', { retries: 0 }, () => {
@@ -148,22 +149,19 @@ describe('Apps — Folder Permission and Modal UI', { retries: 0 }, () => {
 
     openAppsDashboard();
 
-    cy.get(dashboardSelector.anyFolderRow)
-      .filter((_, el) => /^(alpha|beta|charlie)-/.test(el.dataset.cy))
-      .then(($rows) => {
-        const shown = [...$rows].map((el) => el.innerText.trim());
-        expect(shown).to.deep.equal([`Alpha ${testId}`, `beta ${testId}`, `charlie ${testId}`]);
-      });
+    cy.get(itemsDashboardSelector.anyRowCheckbox).then(($boxes) => {
+      const shown = [...$boxes].map((box) => box.getAttribute('aria-label').replace('Select ', ''));
+      expect(shown).to.deep.equal([`Alpha ${testId}`, `beta ${testId}`, `charlie ${testId}`]);
+    });
 
-    cy.get(dashboardSelector.folderSearchIcon).click();
-    cy.get(dashboardSelector.folderSearchInput).type('charlie');
+    searchDashboard('charlie');
     expectFolderListed(`charlie ${testId}`);
     expectFolderListed(`Alpha ${testId}`, false);
     expectFolderListed(`beta ${testId}`, false);
 
     openAppsDashboard();
     openFolder(`beta ${testId}`);
-    cy.get(commonSelectors.empytyFolderImage).should('be.visible');
+    expectFolderEmpty(`beta ${testId}`);
 
     cy.apiGetAppFolderId(`beta ${testId}`).then((firstId) => {
       uiDeleteFolder(`beta ${testId}`);
@@ -199,17 +197,14 @@ describe('Apps — Folder Permission and Modal UI', { retries: 0 }, () => {
     cy.get(commonSelectors.createNewFolderButton).click();
     cy.clearAndType(commonSelectors.folderNameInput, folderName);
     cy.get(commonSelectors.createFolderButton).click();
-    cy.verifyToastMessage(commonSelectors.toastMessage, 'This folder name is already taken.');
+    cy.verifyToastMessage(commonSelectors.toastMessage, 'This folder name is already taken.', false);
     cy.get(commonSelectors.cancelButton).click();
 
-    cy.get(commonSelectors.folderListcard(folderName)).parent().within(() => {
-      cy.get(commonSelectors.folderCardOptions(folderName)).invoke('click');
-    });
-    cy.get(commonSelectors.editFolderOption(folderName)).click();
+    chooseRowAction(folderName, 'Rename folder');
     cy.get(commonSelectors.folderNameInput).should('have.value', folderName);
-    cy.get(commonSelectors.buttonSelector('update folder')).should('be.disabled');
+    cy.get(itemsDashboardSelector.renameFolderButton).should('be.disabled');
     cy.clearAndType(commonSelectors.folderNameInput, `${folderName} Edited`);
-    cy.get(commonSelectors.buttonSelector('update folder')).should('not.be.disabled');
+    cy.get(itemsDashboardSelector.renameFolderButton).should('not.be.disabled');
 
     cy.get(commonSelectors.cancelButton).click();
     expectFolderListed(folderName);

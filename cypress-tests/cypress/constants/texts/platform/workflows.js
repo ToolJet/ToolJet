@@ -9,7 +9,6 @@ export const workflowsText = {
   harperdbInputField: "sql_query-input-field",
   restapiUrlInputField: "url-input-field",
   workflowNameInputField: "workflow-name-input",
-  exportWFOption: "export-workflow",
   jsonKeyPlaceholder: "key",
   jsonValuePlaceholder: "your value",
   workflowRunhelperText: "A few seconds ago",
@@ -53,23 +52,25 @@ export const workflowsText = {
   exportFixturePath: "cypress/fixtures/exportedApp.json",
   workflowLabel: "Workflow",
 
-  // Workflow card menu copy. Workflow-specific — do NOT substitute the app
-  // strings in Texts/common ("Delete app", "Clone app"): they do not render on a
-  // workflow card.
+  // Workflow row menu copy. Workflow-specific: the app strings in Texts/common do not render on a workflow row.
+  pinWorkflowOption: "Pin workflow",
   renameWorkflowOption: "Rename workflow",
-  changeIconOption: "Change Icon",
+  changeIconOption: "Customize icon",
+  moveToFolderOption: "Move to folder",
+  removeFromFolderOption: "Remove from folder",
   exportWorkflowOption: "Export workflow",
   deleteWorkflowOption: "Delete workflow",
-  // No clone control renders on a workflow card. Both possible spellings are
-  // asserted absent.
+  // Copying is an app-only action; every spelling it has had is asserted absent.
   cloneAppOption: "Clone app",
   cloneWorkflowOption: "Clone workflow",
+  duplicateWorkflowOption: "Duplicate workflow",
+  emptyWorkflowFolderText: "No workflows in this folder",
+  workflowDeleteMessage: (workflowName) =>
+    `The workflow ${workflowName} and the associated data will be permanently deleted, do you want to continue?`,
 
-  // lts-3.16 still says "Apps" in this sentence; this is the main/release wording.
-  folderDeletePrefix: (folderName) =>
-    `Are you sure you want to delete the folder ${folderName}?`,
-  folderDeleteMessage: (folderName) =>
-    `Are you sure you want to delete the folder ${folderName}? Workflows within the folder will not be deleted.`,
+  // Redesigned folder delete dialog: the name sits in the title, the body is generic.
+  folderDeleteTitle: (folderName) => `Delete folder "${folderName}"`,
+  folderDeleteBody: "The folder will be permanently deleted, do you want to continue?",
 
   nodeDeleteConfirmMessage: "Do you really want to delete this node?",
   duplicatedRunjsNodeName: "runjs1-copy",
@@ -113,13 +114,14 @@ export const humanText = {
   statusFailed: "Failed",
   statusStopped: "Stopped",
   notApprover: "You are not an approver for this request, so you cannot resolve it.",
-  noApprovalsMatch: "No approval requests match these filters.",
+  noApprovalsMatch: "No approval requests match these filters",
+  noApproversListed: "None listed",
   removeOutcomeConfirm: (label, edges) =>
     `Removing outcome "${label}" will also delete ${edges} connected edge(s). Continue?`,
   requiredInputToast: (label) => `"${label}" is required`,
   resolvedToast: (label) => `Resolved as "${label}"`,
   requestCancelledToast: "Request cancelled",
-  cancelConfirmPrompt: "Cancel this request? The run will fail.",
+  cancelConfirmPrompt: "Cancel? The run will fail.",
   notPendingError: "Approval request is not pending",
   notFoundError: "Approval request not found",
   unknownOutcomeError: (key) => `Unknown outcome "${key}"`,
@@ -188,11 +190,14 @@ export const schedulesText = {
 };
 
 export const executionsText = {
-  noMatch: "No executions match these filters.",
-  noSchedules: "No active schedules in this workspace.",
-  noSchedulesScoped: "No active schedules match this view.",
+  noMatch: "No runs match these filters",
+  noSchedules: "No upcoming runs",
+  noSchedulesScoped: "No upcoming runs",
   notScheduled: "Not scheduled",
   unresolvable: "Unresolvable",
+  viewAllScheduled: (count) => `View all ${count} scheduled`,
+  // Next run as the list formats it: "Today, 5:23 PM", "Tomorrow, …" or "Dec 18, …".
+  nextRunTime: /(Today|Tomorrow|[A-Z][a-z]{2} \d{1,2}), \d{1,2}:\d{2}/,
   columns: [
     "Name",
     "Status",
@@ -202,7 +207,6 @@ export const executionsText = {
     "Duration",
     "Version",
     "Environment",
-    "Actions",
   ],
   statusWaiting: "Waiting",
   statusStopped: "Stopped",
@@ -211,4 +215,23 @@ export const executionsText = {
   allWorkflows: "All workflows",
   usedByEmpty: "No app or workflow in this workspace calls this workflow yet.",
   usedByLoadFailed: "Couldn't load where this workflow is used",
+};
+
+// Redesign 2.0 workflows dashboard copy (strings as rendered by the build).
+export const workflowDashboardText = {
+  workflowsColumns: ["Name", "Last modified", "Modified by", "Owner", "Released version"],
+  notReleased: "-",
+  workflowsEmptyTitle: "Create your first workflow",
+  workflowsEmptyDescriptionStart: "Automate tasks and connect your tools.",
+  workflowsEmptyDescriptionEnd: "Start from scratch or build with AI.",
+  addNewWorkflow: "Add new workflow",
+  nothingRunTitle: "Nothing has run yet",
+  nothingRunDescription:
+    "Run a workflow manually or put it on a schedule. Every run will show up here with its status and how long it took.",
+  upcomingDrawerTitle: "Upcoming runs",
+  noUpcomingInEnvironment: "No upcoming runs in this environment.",
+  everyMinute: "Every minute",
+  statusRunning: "Running",
+  statusWaiting: "Waiting",
+  statusFailed: "Failed",
 };

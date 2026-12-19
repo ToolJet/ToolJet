@@ -1,4 +1,5 @@
 import React from 'react';
+import { generateCypressDataCy } from '@/modules/common/helpers/cypressHelpers';
 import { useNavigate } from 'react-router-dom';
 import { EllipsisVertical, FolderInput, FolderOutput, Pin, PinOff, SquarePen, Trash2 } from 'lucide-react';
 
@@ -165,7 +166,9 @@ export default function DataSourceRowActions({ item }: DataSourceRowActionsProps
   // Drop hidden entries; the type guard narrows the array to real items only.
   const isVisibleMenuItem = (menuItem: (typeof allMenuItems)[number]): menuItem is Exclude<typeof menuItem, false> =>
     Boolean(menuItem);
-  const menuItems = allMenuItems.filter(isVisibleMenuItem);
+  const menuItems = allMenuItems
+    .filter(isVisibleMenuItem)
+    .map((menuItem) => ({ ...menuItem, 'data-cy': `${isFolder ? 'folder' : 'row'}-menu-${menuItem.id}` }));
 
   // An expired git-sync license makes data sources read-only; folders aren't git-synced, so they keep their menu.
   const isMenuLocked = !isFolder && isGitLicenseLocked;
@@ -176,6 +179,7 @@ export default function DataSourceRowActions({ item }: DataSourceRowActionsProps
       size="medium"
       variant="outline"
       aria-label={`More actions for ${item.name}`}
+      data-cy={`${generateCypressDataCy(item.name)}-row-menu-button`}
       disabled={isMenuLocked}
       className={`tw-hidden ${REVEAL_ON_ROW_HOVER_CLASS}`}
     >
@@ -190,6 +194,7 @@ export default function DataSourceRowActions({ item }: DataSourceRowActionsProps
           variant="secondary"
           size="medium"
           aria-label={`${canEditDataSource ? 'Edit' : 'View'} ${item.name}`}
+          data-cy={`${generateCypressDataCy(item.name)}-open-button`}
           className={`tw-hidden ${REVEAL_ON_ROW_HOVER_CLASS}`}
           disabled={isGitLicenseLocked}
           onClick={openDataSource}

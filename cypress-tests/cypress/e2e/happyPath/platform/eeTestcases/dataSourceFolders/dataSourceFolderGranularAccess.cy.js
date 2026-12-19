@@ -1,16 +1,18 @@
 import { dataSourceFolderSelectors as dsFolder } from 'Selectors/platform/dataSourceFolders';
 import { openQueriesPanel } from 'Support/utils/appBuilder/querymanager/queries';
 import { apiCreateGroup } from 'Support/utils/manageGroups';
-import { holdModuleListUntilAppLoads } from 'Support/utils/platform/folderPermissions';
 import {
-  dragDataSourceToFolder,
-  dragDataSourceToStrayList,
+  expectFolderMenuOptions,
+  holdModuleListUntilAppLoads,
+} from 'Support/utils/platform/folderPermissions';
+import {
   openDataSourcesList,
   uiEnsureFolderExpanded,
-  uiOpenFolderMenu,
+  uiMoveDataSourceToFolder,
+  uiRemoveDataSourceFromFolder,
   uiRenameDataSourceFolder,
   uiVerifyDataSourceFolderExists,
-  uiVerifyFolderMenuAbsent,
+  uiVerifyFolderEmpty,
 } from 'Support/utils/platform/dataSourceFolders';
 
 // NOT COVERED HERE — the folder -> data source Configure cascade.
@@ -96,20 +98,17 @@ describe('Data Source Folders — Folder Granular Access', () => {
         cy.apiLogin(userEmail, 'password');
         openDataSourcesList();
 
-        uiOpenFolderMenu(folderId);
-        cy.get(dsFolder.folderRenameOption(folderId)).should('exist');
-        cy.get(dsFolder.folderDeleteOption(folderId)).should('not.exist');
-        cy.get('body').type('{esc}');
-        uiRenameDataSourceFolder(folderId, renamed);
+        expectFolderMenuOptions(folderName, { rename: true, remove: false });
+        uiRenameDataSourceFolder(folderName, renamed);
         uiVerifyDataSourceFolderExists(renamed);
 
-        uiEnsureFolderExpanded(renamed, dataSourceName);
-        dragDataSourceToStrayList(dataSourceName);
+        uiEnsureFolderExpanded(renamed);
+        uiRemoveDataSourceFromFolder(dataSourceName);
         cy.apiGetDataSourceIdsInFolder(folderId).then((ids) => expect(ids).to.be.empty);
         uiVerifyDataSourceFolderExists(renamed);
-        cy.get(dsFolder.folderEmptyText(folderId)).should('have.text', 'This folder is empty');
+        uiVerifyFolderEmpty(renamed);
 
-        dragDataSourceToFolder(strayName, renamed);
+        uiMoveDataSourceToFolder(strayName, renamed).its('response.statusCode').should('eq', 201);
         cy.apiGetDataSourceIdsInFolder(folderId).then((ids) => expect(ids).to.have.length(1));
       });
     });
@@ -147,7 +146,7 @@ describe('Data Source Folders — Folder Granular Access', () => {
       // Expected to match app, workflow and module folders: the folder is listed because it holds a data source the user can see.
       // uiVerifyDataSourceFolderExists(folderName);
       // uiVerifyFolderMenuAbsent(folder.id);
-      // uiEnsureFolderExpanded(folderName, dataSourceName);
+      // uiEnsureFolderExpanded(folderName);
       // cy.get(dsFolder.dataSourceRow(dataSourceName)).should('be.visible');
 
       // For now the editor's data source picker is the check: it shows the folder and the granted data source inside it.
