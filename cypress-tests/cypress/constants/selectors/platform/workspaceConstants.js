@@ -45,6 +45,13 @@ export const workspaceConstantsSelectors = {
     },
     // Redesigned page: the drawer has data-cy; rows, tabs and the create button are found by their labels.
     constantNameInput: '[data-cy="constant-name-input"]',
+    createConstantTitle: '[data-cy="create-constant-title"]',
+    editConstantTitle: '[data-cy="edit-constant-title"]',
+    addEnvironmentButton: '[data-cy="add-environment-button"]',
+    constantSearchInput: '[data-cy="search-input"][aria-label="Search constants"]',
+    constantTableRow: (constName) => `tr:has([aria-label="Select ${constName}"])`,
+    constantEditButton: (constName) => `[aria-label="Edit ${constName}"]`,
+    constantRevealButton: (constName) => `[aria-label$=" value of ${constName}"]`,
     constantTypeRadio: (kind) => `#constant-type-${kind}`,
     constantValueInput: (env) => `textarea[aria-label="${env} value"]`,
     saveConstantButton: '[data-cy="save-constant-button"]',

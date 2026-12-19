@@ -13,6 +13,7 @@ import {
     verifyStaticQueryPreview,
 } from "Support/utils/workspaceConstants";
 import { workspaceConstantsText } from "Texts/platform/workspaceConstants";
+import { uiOpenDataSource } from "Support/utils/platform/dataSourceFolders";
 
 import { dataSourceSelector } from "Selectors/marketplace/dataSource";
 import { setUpSlug } from "Support/utils/apps";
@@ -96,7 +97,7 @@ describe("Workspace constants", () => {
             "gconstEndpoint",
             "development",
             ["Global"],
-            ["development"],
+            ["development", "staging", "production"],
             {
                 staging: "staging",
                 production: "production",
@@ -113,7 +114,7 @@ describe("Workspace constants", () => {
             "sconstEndpoint",
             "development",
             ["Secret"],
-            ["development"],
+            ["development", "staging", "production"],
             {
                 staging: "staging",
                 production: "production",
@@ -183,7 +184,7 @@ describe("Workspace constants", () => {
 
         // Verify constants/secrets visibility in datasource form
         cy.get(commonSelectors.globalDataSourceIcon).click();
-        cy.get('[data-cy="constants-button"]').click();
+        uiOpenDataSource("constants");
         verifyConstantValueVisibility(
             dataSourceSelector.baseUrlTextField,
             "http://130.131.160.149:4000/development"
@@ -196,7 +197,8 @@ describe("Workspace constants", () => {
             '[value="{{constants.restapiHeaderValue}}"]',
             "key=value"
         );
-        cy.get('[data-cy="secret-button"]').click();
+        cy.get(commonSelectors.globalDataSourceIcon).click();
+        uiOpenDataSource("secret");
         verifyConstantValueVisibility(
             dataSourceSelector.baseUrlTextField,
             workspaceConstantsText.secretsHiddenText
@@ -209,7 +211,8 @@ describe("Workspace constants", () => {
             '[value="{{secrets.restapiHeaderValue}}"]',
             workspaceConstantsText.secretsHiddenText
         );
-        cy.get('[data-cy="constants_secret_combination-button"]').click();
+        cy.get(commonSelectors.globalDataSourceIcon).click();
+        uiOpenDataSource("constants_secret_combination");
         verifyConstantValueVisibility(
             dataSourceSelector.baseUrlTextField,
             workspaceConstantsText.secretsHiddenText
