@@ -31,6 +31,8 @@ import { ResourceType } from '@modules/group-permissions/constants';
 import { AbilityService } from '@modules/ability/interfaces/IService';
 import { MODULES } from '@modules/app/constants/modules';
 import { AppsGroupPermissions } from '@entities/apps_group_permissions.entity';
+import { Organization } from '@entities/organization.entity';
+import { User } from '@entities/user.entity';
 
 const FOLDER_TYPE = 'front-end';
 
@@ -871,6 +873,12 @@ describe('FoldersController', () => {
         canEditApps?: boolean;
         canEditFolder?: boolean;
         isAll?: boolean;
+        environments?: Partial<
+          Pick<
+            FoldersGroupPermissions,
+            'canAccessDevelopment' | 'canAccessStaging' | 'canAccessProduction' | 'canAccessReleased'
+          >
+        >;
       }
     ): Promise<void> {
       const isAll = options.isAll ?? !options.folder;
@@ -885,6 +893,7 @@ describe('FoldersController', () => {
         canViewApps: options.canViewApps ?? false,
         canEditApps: options.canEditApps ?? false,
         canEditFolder: options.canEditFolder ?? false,
+        ...options.environments,
       });
       if (options.folder && !isAll) {
         await saveEntity(GroupFolders, {
@@ -1619,6 +1628,78 @@ describe('FoldersController', () => {
       expect(envAccess?.released).toBe(true);
       expect(perms[MODULES.APP]?.editableAppsId).toContain(app.id);
       expect(perms[MODULES.APP]?.viewableAppsId).toContain(app.id);
+    });
+    describe('folder environment flags', () => {
+      const devAndStagingOnly = {
+        canAccessDevelopment: true,
+        canAccessStaging: true,
+        canAccessProduction: false,
+        canAccessReleased: false,
+      };
+
+      async function setUpBuilderWithFolderApp(email: string) {
+        const adminData = await createUser(nestApp, { email: 'admin@tooljet.io' });
+        const builderData = await createUser(nestApp, { email, organization: adminData.organization, groups: [] });
+        const folder = await createFolder(nestApp, {
+          name: `${email}-folder`,
+          type: FOLDER_TYPE,
+          organizationId: adminData.organization.id,
+        });
+        const app = await createApplication(nestApp, { name: `${email}-app`, user: adminData.user });
+        await addAppToFolder(nestApp, app, folder);
+        return { adminData, builderData, folder, app };
+      }
+
+      async function addGroup(name: string, organization: Organization, user: User) {
+        await createGroupPermission(nestApp, { group: name, organization });
+        await createUserGroupPermissions(nestApp, user, [name]);
+        return findEntityOrFail(GroupPermissions, { name, organizationId: organization.id });
+      }
+
+      async function environmentsFor(user: User, organizationId: string, appId: string) {
+        const perms = await nestApp.get(AbilityService).resourceActionsPermission(user, {
+          resources: [{ resource: MODULES.APP }, { resource: MODULES.FOLDER }],
+          organizationId,
+        });
+        return perms[MODULES.APP]?.appSpecificEnvironmentAccess?.[appId];
+      }
+
+      it('should give the apps of a picked folder only the environments the grant ticks', async () => {
+        const { adminData, builderData, folder, app } = await setUpBuilderWithFolderApp('env-custom@tooljet.io');
+        const group = await addGroup('env-custom-group', adminData.organization, builderData.user);
+        await grantFolderPermission(group, { folder, canEditApps: true, environments: devAndStagingOnly });
+
+        expect(await environmentsFor(builderData.user, adminData.organization.id, app.id)).toEqual({
+          development: true,
+          staging: true,
+          production: false,
+          released: false,
+        });
+      });
+
+      it('should OR-merge an all-folders grant with a picked-folder grant on the same app', async () => {
+        const { adminData, builderData, folder, app } = await setUpBuilderWithFolderApp('env-merge@tooljet.io');
+        const customGroup = await addGroup('env-merge-custom', adminData.organization, builderData.user);
+        await grantFolderPermission(customGroup, { folder, canEditApps: true, environments: devAndStagingOnly });
+        const allGroup = await addGroup('env-merge-all', adminData.organization, builderData.user);
+        await grantFolderPermission(allGroup, {
+          canViewApps: true,
+          isAll: true,
+          environments: {
+            canAccessDevelopment: false,
+            canAccessStaging: false,
+            canAccessProduction: false,
+            canAccessReleased: true,
+          },
+        });
+
+        expect(await environmentsFor(builderData.user, adminData.organization.id, app.id)).toEqual({
+          development: true,
+          staging: true,
+          production: false,
+          released: true,
+        });
+      });
     });
   });
 });

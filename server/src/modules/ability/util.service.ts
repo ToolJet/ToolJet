@@ -12,6 +12,39 @@ import { USER_ROLE } from '@modules/group-permissions/constants';
 import { RESOURCE_TO_APP_TYPE_MAP } from './constants';
 import { RolesRepository } from '@modules/roles/repository';
 import { APP_TYPES } from '@modules/apps/constants';
+import { FoldersGroupPermissions } from '@entities/folders_group_permissions.entity';
+
+const ALL_ENVIRONMENTS: EnvironmentPermissionSet = {
+  development: true,
+  staging: true,
+  production: true,
+  released: true,
+};
+const NO_ENVIRONMENTS: EnvironmentPermissionSet = {
+  development: false,
+  staging: false,
+  production: false,
+  released: false,
+};
+
+// Basic-plan grants have no flags: every environment.
+const folderEnvironmentAccess = (p: FoldersGroupPermissions): EnvironmentPermissionSet => ({
+  development: p.canAccessDevelopment ?? true,
+  staging: p.canAccessStaging ?? true,
+  production: p.canAccessProduction ?? true,
+  released: p.canAccessReleased ?? true,
+});
+
+// Grants are OR-merged.
+const mergeEnvironmentAccess = (
+  a: EnvironmentPermissionSet,
+  b: EnvironmentPermissionSet
+): EnvironmentPermissionSet => ({
+  development: a.development || b.development,
+  staging: a.staging || b.staging,
+  production: a.production || b.production,
+  released: a.released || b.released,
+});
 
 @Injectable()
 export class AbilityUtilService {
@@ -143,6 +176,10 @@ export class AbilityUtilService {
         'foldersGroupPermissions.canEditFolder',
         'foldersGroupPermissions.canEditApps',
         'foldersGroupPermissions.canViewApps',
+        'foldersGroupPermissions.canAccessDevelopment',
+        'foldersGroupPermissions.canAccessStaging',
+        'foldersGroupPermissions.canAccessProduction',
+        'foldersGroupPermissions.canAccessReleased',
         'groupFolders.id',
         'groupFolders.folderId',
       ]);
@@ -211,15 +248,14 @@ export class AbilityUtilService {
       ownerGetsViewAccess
     );
 
-    // Resolve folder-level permissions (owned folders + granular folder permissions) into app IDs.
-    // Folders are environment-agnostic: any folder-derived access — edit or view — grants full
-    // environment access (see the grant loop below). editableFolderDerivedAppIds and
-    // viewableFolderDerivedAppIds are still tracked separately because they also drive
-    // editableAppsId/viewableAppsId (app management UI), which does distinguish edit vs. view.
+    // Folder grants give their apps Edit/View in the grant's environments.
     {
       const manager = getConnectionInstance().manager;
-      const editableFolderDerivedAppIds = new Set<string>();
-      const viewableFolderDerivedAppIds = new Set<string>();
+      const folderEnvironments = new Map<string, EnvironmentPermissionSet>(); // appId → merged folder grants
+      const grantEnvironments = (appIds: string[], env: EnvironmentPermissionSet) =>
+        appIds.forEach((id) =>
+          folderEnvironments.set(id, mergeEnvironmentAccess(folderEnvironments.get(id) ?? NO_ENVIRONMENTS, env))
+        );
 
       // 1. Apps in folders owned (created) by this user → always editable
       if (!userAppsPermissions.isAllEditable) {
@@ -240,7 +276,7 @@ export class AbilityUtilService {
         userAppsPermissions.editableAppsId = Array.from(
           new Set([...userAppsPermissions.editableAppsId, ...ownedFolderAppIds])
         );
-        ownedFolderAppIds.forEach((id) => editableFolderDerivedAppIds.add(id));
+        grantEnvironments(ownedFolderAppIds, ALL_ENVIRONMENTS); // the folder creator keeps every environment
       }
 
       // 2. Apps in folders the user has explicit granular folder permissions on
@@ -248,10 +284,13 @@ export class AbilityUtilService {
       const viewableFolderIds: string[] = [];
       let allFoldersEditable = false;
       let allFoldersViewable = false;
+      let allFoldersEnvironment = NO_ENVIRONMENTS;
+      const environmentByFolderId = new Map<string, EnvironmentPermissionSet>();
 
       for (const permission of foldersGranularPermissions) {
         const folderPermission = permission?.foldersGroupPermissions;
         if (!folderPermission) continue;
+        const env = folderEnvironmentAccess(folderPermission);
 
         if (permission.isAll) {
           if (folderPermission.canEditApps || folderPermission.canEditFolder) {
@@ -260,10 +299,14 @@ export class AbilityUtilService {
           if (folderPermission.canViewApps) {
             allFoldersViewable = true;
           }
+          allFoldersEnvironment = mergeEnvironmentAccess(allFoldersEnvironment, env);
           continue;
         }
 
         const folderIds = folderPermission.groupFolders?.map((gf) => gf.folderId) ?? [];
+        folderIds.forEach((id) =>
+          environmentByFolderId.set(id, mergeEnvironmentAccess(environmentByFolderId.get(id) ?? NO_ENVIRONMENTS, env))
+        );
         if (folderPermission.canEditApps || folderPermission.canEditFolder) {
           editableFolderIds.push(...folderIds);
         }
@@ -284,6 +327,7 @@ export class AbilityUtilService {
           .distinct(true)
           .getRawMany();
         const allFolderAppIds = allFolderApps.map((row) => row.appId);
+        grantEnvironments(allFolderAppIds, allFoldersEnvironment);
 
         if (allFoldersEditable) {
           if (!userAppsPermissions.isAllEditable) {
@@ -291,7 +335,6 @@ export class AbilityUtilService {
               new Set([...userAppsPermissions.editableAppsId, ...allFolderAppIds])
             );
           }
-          allFolderAppIds.forEach((id) => editableFolderDerivedAppIds.add(id));
         }
         if (allFoldersViewable) {
           if (!userAppsPermissions.isAllViewable) {
@@ -299,7 +342,6 @@ export class AbilityUtilService {
               new Set([...userAppsPermissions.viewableAppsId, ...allFolderAppIds])
             );
           }
-          allFolderAppIds.forEach((id) => viewableFolderDerivedAppIds.add(id));
         }
       }
 
@@ -311,15 +353,17 @@ export class AbilityUtilService {
             folderIds: editableFolderIds,
           })
           .select('folderApp.appId', 'appId')
+          .addSelect('folderApp.folderId', 'folderId')
           .distinct(true)
           .getRawMany();
         const folderAppIds = folderApps.map((row) => row.appId);
+        folderApps.forEach((row) =>
+          grantEnvironments([row.appId], environmentByFolderId.get(row.folderId) ?? NO_ENVIRONMENTS)
+        );
 
         userAppsPermissions.editableAppsId = Array.from(
           new Set([...userAppsPermissions.editableAppsId, ...folderAppIds])
         );
-
-        folderAppIds.forEach((id) => editableFolderDerivedAppIds.add(id));
       }
 
       // Resolve viewable folder IDs → app IDs
@@ -330,26 +374,23 @@ export class AbilityUtilService {
             folderIds: viewableFolderIds,
           })
           .select('folderApp.appId', 'appId')
+          .addSelect('folderApp.folderId', 'folderId')
           .distinct(true)
           .getRawMany();
         const folderAppIds = folderApps.map((row) => row.appId);
+        folderApps.forEach((row) =>
+          grantEnvironments([row.appId], environmentByFolderId.get(row.folderId) ?? NO_ENVIRONMENTS)
+        );
 
         userAppsPermissions.viewableAppsId = Array.from(
           new Set([...userAppsPermissions.viewableAppsId, ...folderAppIds])
         );
-
-        folderAppIds.forEach((id) => viewableFolderDerivedAppIds.add(id));
       }
 
-      // Folders are environment-agnostic: any folder-derived access — edit or view — grants
-      // full environment access. This only ever widens access, never narrows an explicit grant.
-      for (const appId of new Set([...editableFolderDerivedAppIds, ...viewableFolderDerivedAppIds])) {
-        userAppsPermissions.appSpecificEnvironmentAccess![appId] = {
-          development: true,
-          staging: true,
-          production: true,
-          released: true,
-        };
+      // OR-merged with the app's own grants.
+      for (const [appId, env] of folderEnvironments) {
+        const existing = userAppsPermissions.appSpecificEnvironmentAccess![appId] ?? NO_ENVIRONMENTS;
+        userAppsPermissions.appSpecificEnvironmentAccess![appId] = mergeEnvironmentAccess(existing, env);
       }
     }
 

@@ -30,6 +30,14 @@ function ContainerFolderPermissionActionContainer({
   viewItemsLabel,
   viewItemsHelperText,
   environmentTooltipText,
+  // No options: "Coming soon" (workflow folders).
+  selectedEnvironments,
+  setSelectedEnvironments,
+  environmentOptions,
+  groupName,
+  isBuilderLevel,
+  hasEndUsers,
+  isBasicPlan,
 }) {
   // Permission hierarchy: canEditFolder > canEditApps > canViewApps
   // Radio button approach: only the selected permission is stored as true
@@ -204,56 +212,75 @@ function ContainerFolderPermissionActionContainer({
         </div>
       </div>
 
-      <div className="form-group mt-3" data-cy="environment-selection-container">
-        <div
-          className="coming-soon-wrapper"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexDirection: 'row',
-            width: '100%',
-          }}
-        >
-          <label className="form-label disabled bold-text" data-cy="environment-label">
+      {environmentOptions ? (
+        <div className="form-group mt-3" data-cy="environment-selection-container">
+          <label className="form-label bold-text" data-cy="environment-label">
             Environment
           </label>
-          <span
-            className="coming-soon-text"
-            data-cy="coming-soon-chip"
+          <EnvironmentSelect
+            value={selectedEnvironments}
+            onChange={setSelectedEnvironments}
+            options={environmentOptions}
+            allowSelectAll={true}
+            groupName={groupName}
+            isBuilderLevel={isBuilderLevel}
+            hasEndUsers={hasEndUsers}
+            isBasicPlan={isBasicPlan}
+            data-cy="environment-select"
+          />
+        </div>
+      ) : (
+        <div className="form-group mt-3" data-cy="environment-selection-container">
+          <div
+            className="coming-soon-wrapper"
             style={{
-              fontSize: '10px',
-              lineHeight: '12px',
-              color: 'var(--text-accent, #4368E3)',
-              background: 'var(--background-accent-weak)',
-              padding: '0px 6px',
-              borderRadius: '12px',
-              display: 'inline-block',
-              marginBottom: '4px !important',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexDirection: 'row',
+              width: '100%',
             }}
           >
-            Coming Soon
-          </span>
-        </div>
-        <OverlayTrigger
-          overlay={
-            <Tooltip id="tooltip-folder-env-coming-soon" style={{ maxWidth: '200px' }}>
-              {environmentTooltipText}
-            </Tooltip>
-          }
-          placement="left"
-        >
-          <div>
-            <EnvironmentSelect
-              value={ALL_ENVIRONMENTS_VALUE}
-              onChange={() => {}}
-              disabled={true}
-              components={{ MultiValue: AllEnvironmentsMultiValue }}
-              data-cy="environment-select"
-            />
+            <label className="form-label disabled bold-text" data-cy="environment-label">
+              Environment
+            </label>
+            <span
+              className="coming-soon-text"
+              data-cy="coming-soon-chip"
+              style={{
+                fontSize: '10px',
+                lineHeight: '12px',
+                color: 'var(--text-accent, #4368E3)',
+                background: 'var(--background-accent-weak)',
+                padding: '0px 6px',
+                borderRadius: '12px',
+                display: 'inline-block',
+                marginBottom: '4px !important',
+              }}
+            >
+              Coming Soon
+            </span>
           </div>
-        </OverlayTrigger>
-      </div>
+          <OverlayTrigger
+            overlay={
+              <Tooltip id="tooltip-folder-env-coming-soon" style={{ maxWidth: '200px' }}>
+                {environmentTooltipText}
+              </Tooltip>
+            }
+            placement="left"
+          >
+            <div>
+              <EnvironmentSelect
+                value={ALL_ENVIRONMENTS_VALUE}
+                onChange={() => {}}
+                disabled={true}
+                components={{ MultiValue: AllEnvironmentsMultiValue }}
+                data-cy="environment-select"
+              />
+            </div>
+          </OverlayTrigger>
+        </div>
+      )}
     </>
   );
 }

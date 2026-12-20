@@ -190,6 +190,21 @@ class BaseManageGranularAccess extends React.Component {
     return flags;
   };
 
+  // Workflow folders: no environment access yet.
+  getFolderEnvironmentPermissions = (type, permissionState, stored) => {
+    if (type === RESOURCE_TYPE.FOLDERS || type === RESOURCE_TYPE.MODULE_FOLDERS) {
+      return getEnvironmentPermissions(this.state.selectedEnvironments, this.getEnvironmentOptions(), stored);
+    }
+    if (type === RESOURCE_TYPE.DATA_SOURCE_FOLDERS) {
+      const canConfigure = !!(permissionState?.canEditFolder || permissionState?.canEditApps);
+      return this.getDataSourceEnvironmentPermissions(
+        { canConfigure, canRunQuery: permissionState?.canRunQuery },
+        stored
+      );
+    }
+    return {};
+  };
+
   fetchAppsCanBeAdded = () => {
     // Addable apps need custom groups (the endpoint 451s without them) and only feed the add-permission modal
     if (this.props.isBasicPlan || !this.props.isFeatureEnabled || this.isGroupAdminReadOnly()) {
@@ -339,10 +354,19 @@ class BaseManageGranularAccess extends React.Component {
             ...this.getDataSourceEnvironmentPermissions(initialPermissionStateDs),
           },
         }),
-        ...(type == RESOURCE_TYPE.FOLDERS && { ...initialPermissionStateFolder }),
+        ...(type == RESOURCE_TYPE.FOLDERS && {
+          ...initialPermissionStateFolder,
+          ...this.getFolderEnvironmentPermissions(type),
+        }),
         ...(type == RESOURCE_TYPE.WORKFLOW_FOLDERS && { ...initialPermissionStateWorkflowFolder }),
-        ...(type == RESOURCE_TYPE.MODULE_FOLDERS && { ...initialPermissionStateModuleFolder }),
-        ...(type == RESOURCE_TYPE.DATA_SOURCE_FOLDERS && { ...initialPermissionStateDataSourceFolder }),
+        ...(type == RESOURCE_TYPE.MODULE_FOLDERS && {
+          ...initialPermissionStateModuleFolder,
+          ...this.getFolderEnvironmentPermissions(type),
+        }),
+        ...(type == RESOURCE_TYPE.DATA_SOURCE_FOLDERS && {
+          ...initialPermissionStateDataSourceFolder,
+          ...this.getFolderEnvironmentPermissions(type, initialPermissionStateDataSourceFolder),
+        }),
         resourcesToAdd: resourcesToAdd,
       },
     };
@@ -500,10 +524,14 @@ class BaseManageGranularAccess extends React.Component {
             })
           : [];
 
+      const selectedEnvironments = this.getEnvironmentOptions().filter(
+        (env) => foldersGroupPermission?.[env.key] !== false
+      );
       this.setState({
         ...fixedState,
         modalTitle: `Edit folder permissions`,
         resourceType: RESOURCE_TYPE.FOLDERS,
+        selectedEnvironments,
         initialPermissionStateFolder: {
           canEditFolder: foldersGroupPermission?.canEditFolder,
           canEditApps: foldersGroupPermission?.canEditApps,
@@ -512,6 +540,7 @@ class BaseManageGranularAccess extends React.Component {
         selectedResources: selectedResources,
         initialState: {
           type: RESOURCE_TYPE.FOLDERS,
+          selectedEnvironments,
           initialPermissionStateFolder: {
             canEditFolder: foldersGroupPermission?.canEditFolder,
             canEditApps: foldersGroupPermission?.canEditApps,
@@ -572,10 +601,14 @@ class BaseManageGranularAccess extends React.Component {
             })
           : [];
 
+      const selectedEnvironments = this.getEnvironmentOptions().filter(
+        (env) => foldersGroupPermission?.[env.key] !== false
+      );
       this.setState({
         ...fixedState,
         modalTitle: `Edit module folder permissions`,
         resourceType: RESOURCE_TYPE.MODULE_FOLDERS,
+        selectedEnvironments,
         initialPermissionStateModuleFolder: {
           canEditFolder: foldersGroupPermission?.canEditFolder,
           canEditApps: foldersGroupPermission?.canEditApps,
@@ -584,6 +617,7 @@ class BaseManageGranularAccess extends React.Component {
         selectedResources: selectedResources,
         initialState: {
           type: RESOURCE_TYPE.MODULE_FOLDERS,
+          selectedEnvironments,
           initialPermissionStateModuleFolder: {
             canEditFolder: foldersGroupPermission?.canEditFolder,
             canEditApps: foldersGroupPermission?.canEditApps,
@@ -608,10 +642,14 @@ class BaseManageGranularAccess extends React.Component {
             })
           : [];
 
+      const selectedEnvironments = this.getDataSourceEnvironmentOptions().filter(
+        (env) => foldersGroupPermission?.[env.key] !== false
+      );
       this.setState({
         ...fixedState,
         modalTitle: `Edit data source folder permissions`,
         resourceType: RESOURCE_TYPE.DATA_SOURCE_FOLDERS,
+        selectedEnvironments,
         initialPermissionStateDataSourceFolder: {
           canEditFolder: foldersGroupPermission?.canEditFolder,
           canEditApps: foldersGroupPermission?.canEditApps,
@@ -621,6 +659,7 @@ class BaseManageGranularAccess extends React.Component {
         selectedResources: selectedResources,
         initialState: {
           type: RESOURCE_TYPE.DATA_SOURCE_FOLDERS,
+          selectedEnvironments,
           initialPermissionStateDataSourceFolder: {
             canEditFolder: foldersGroupPermission?.canEditFolder,
             canEditApps: foldersGroupPermission?.canEditApps,
@@ -687,6 +726,8 @@ class BaseManageGranularAccess extends React.Component {
             currentGroupPermission={currentGroupPermission}
             openEditPermissionModal={this.openEditPermissionModal}
             isEditable={isEditable}
+            environmentOptions={this.getEnvironmentOptions()}
+            hideUnavailableEnvironments={!isMultiEnvLicensed(this.props.featureAccess)}
             key={permissions.id}
           />
         );
@@ -722,6 +763,8 @@ class BaseManageGranularAccess extends React.Component {
             currentGroupPermission={currentGroupPermission}
             openEditPermissionModal={this.openEditPermissionModal}
             isEditable={isEditable}
+            environmentOptions={this.getEnvironmentOptions()}
+            hideUnavailableEnvironments={!isMultiEnvLicensed(this.props.featureAccess)}
             key={permissions.id}
           />
         );
@@ -733,6 +776,8 @@ class BaseManageGranularAccess extends React.Component {
             currentGroupPermission={currentGroupPermission}
             openEditPermissionModal={this.openEditPermissionModal}
             isEditable={isEditable}
+            environmentOptions={this.getDataSourceEnvironmentOptions()}
+            hideUnavailableEnvironments={!isMultiEnvLicensed(this.props.featureAccess)}
             key={permissions.id}
           />
         );
@@ -895,13 +940,26 @@ class BaseManageGranularAccess extends React.Component {
     if (type === RESOURCE_TYPE.APPS || type === RESOURCE_TYPE.WORKFLOWS || type === RESOURCE_TYPE.MODULES) {
       actions = { ...initialPermissionState, ...environmentPermissions };
     } else if (type === RESOURCE_TYPE.FOLDERS) {
-      actions = initialPermissionStateFolder;
+      actions = {
+        ...initialPermissionStateFolder,
+        ...this.getFolderEnvironmentPermissions(type, null, currentEditingPermissions?.foldersGroupPermissions),
+      };
     } else if (type === RESOURCE_TYPE.WORKFLOW_FOLDERS) {
       actions = initialPermissionStateWorkflowFolder;
     } else if (type === RESOURCE_TYPE.MODULE_FOLDERS) {
-      actions = initialPermissionStateModuleFolder;
+      actions = {
+        ...initialPermissionStateModuleFolder,
+        ...this.getFolderEnvironmentPermissions(type, null, currentEditingPermissions?.foldersGroupPermissions),
+      };
     } else if (type === RESOURCE_TYPE.DATA_SOURCE_FOLDERS) {
-      actions = initialPermissionStateDataSourceFolder;
+      actions = {
+        ...initialPermissionStateDataSourceFolder,
+        ...this.getFolderEnvironmentPermissions(
+          type,
+          initialPermissionStateDataSourceFolder,
+          currentEditingPermissions?.foldersGroupPermissions
+        ),
+      };
     } else {
       actions = {
         ...initialPermissionStateDs,
@@ -1009,7 +1067,9 @@ class BaseManageGranularAccess extends React.Component {
       initialPermissionStateModuleFolder: { ...prevState.initialPermissionStateModuleFolder, canViewApps: true },
       isAll: true,
       selectedEnvironments:
-        resourceType === RESOURCE_TYPE.DATA_SOURCES ? dataSourceDefaultEnvironments : defaultEnvironments,
+        resourceType === RESOURCE_TYPE.DATA_SOURCES || resourceType === RESOURCE_TYPE.DATA_SOURCE_FOLDERS
+          ? dataSourceDefaultEnvironments
+          : defaultEnvironments,
     }));
   };
 

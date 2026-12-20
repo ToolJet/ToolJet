@@ -15,6 +15,7 @@ global.ResizeObserver = class {
 jest.mock('@/_services', () => ({
   groupPermissionV2Service: {
     fetchAddableApps: jest.fn(() => Promise.resolve([])),
+    createGranularPermission: jest.fn(() => Promise.resolve()),
     fetchGranularPermissions: jest.fn(() =>
       Promise.resolve([
         {
@@ -205,6 +206,40 @@ describe('BaseManageGranularAccess environments', () => {
     const container = await screen.findByTestId('environment-selection-container');
     expect(container.querySelector('[aria-disabled="true"]')).not.toBeInTheDocument();
     expect(within(container).getByText('Production')).toBeInTheDocument();
+  });
+
+  test('a new app folder permission saves the environments picked on it', async () => {
+    const user = userEvent.setup();
+    serveEnvironments({});
+    render(
+      <ManageGranularAccess
+        groupPermissionId="group-1"
+        groupPermission={{ id: 'group-1', name: 'builder', type: 'default', isBuilderLevel: true }}
+        resourcesOptions={['app', 'folder']}
+        isBasicPlan={false}
+        isFeatureEnabled={true}
+        featureAccess={LICENSED}
+      />
+    );
+    await screen.findByTestId('env-tag-dev');
+
+    await user.click(screen.getByTestId('add-permission-button'));
+    await user.click(await screen.findByTestId('add-folder-button'));
+    const container = await screen.findByTestId('environment-selection-container');
+    expect(container.querySelector('[aria-disabled="true"]')).not.toBeInTheDocument();
+    await user.type(screen.getByTestId('permission-name-input'), 'HR folders');
+    await user.click(screen.getByTestId('confirm-button'));
+
+    await waitFor(() => expect(groupPermissionV2Service.createGranularPermission).toHaveBeenCalled());
+    expect(
+      groupPermissionV2Service.createGranularPermission.mock.calls[0][1].createResourcePermissionObject
+    ).toMatchObject({
+      canViewApps: true,
+      canAccessDevelopment: true,
+      canAccessStaging: true,
+      canAccessProduction: false,
+      canAccessReleased: true,
+    });
   });
 });
 
