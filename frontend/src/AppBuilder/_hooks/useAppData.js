@@ -6,7 +6,6 @@ import {
   markAppLoaded,
 } from '@/_services/frontend-metrics.service';
 import {
-  appEnvironmentService,
   appService,
   appsService,
   appVersionService,
@@ -20,9 +19,15 @@ import useStore from '@/AppBuilder/_stores/store';
 import { camelCase, isEmpty, mapKeys, noop } from 'lodash';
 import { usePrevious } from '@dnd-kit/utilities';
 import { deepCamelCase } from '@/_helpers/appUtils';
+import { getWorkspaceId } from '@/_helpers/utils';
 import { useEventActions } from '../_stores/slices/eventsSlice';
-import { setSuppressQueryRerun } from '@/AppBuilder/_stores/slices/componentsSlice';
+import {
+  setSuppressQueryRerun,
+  clearAllPeriodicTimers,
+  clearModulePeriodicTimers,
+} from '@/AppBuilder/_stores/slices/componentsSlice';
 import { discardInFlightQueries } from '@/AppBuilder/_utils/queryAbort';
+import { useStopPeriodicRunsOnContextChange } from './useStopPeriodicRunsOnContextChange';
 import useRouter from '@/_hooks/use-router';
 import { canEditModule } from '@/modules/Modules/helpers/modulePermissions';
 import { extractEnvironmentConstantsFromConstantsList } from '../_utils/misc';
@@ -37,12 +42,21 @@ import { convertAllKeysToSnakeCase, normalizeQueryTransformationOptions } from '
 import { getPreviewQueryParams, redirectToErrorPage, getSubpath, replaceEditorURL } from '@/_helpers/routes';
 import { ERROR_TYPES } from '@/_helpers/constants';
 import { useLocation, useParams } from 'react-router-dom';
-import { whenBranchResolved } from '@/_helpers/active-branch';
+import { whenBranchResolved, getActiveBranchId, setActiveBranch, setVersionInUrl } from '@/_helpers/active-branch';
+import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
+import { isAppMissingOnBranch, redirectAppMissingOnBranch } from '@/AppBuilder/_helpers/appMissingOnBranch';
 import { useMounted } from '@/_hooks/use-mount';
 import useThemeAccess from './useThemeAccess';
+import { appliedThemeDefinition } from '../_utils/themeAccess';
+import { waitForCompareTurn } from '../_utils/compareFrame';
+import { createViewerReads } from './viewerReads';
 import toast from 'react-hot-toast';
 import { initializeLibraries, executePreloadedJS } from '@/AppBuilder/_helpers/libraryLoader';
+import * as strictMode from '@ee/modules/CodeMode/AppBuilder/Widgets/LibraryComponent/isolation/strictMode';
+import * as isolationConfig from '@ee/modules/CodeMode/AppBuilder/Widgets/LibraryComponent/isolation/isolationConfig';
 import { getCachedAppDefinition, setCachedAppDefinition } from '@/AppBuilder/_helpers/appDefinitionCache';
+import { prefetchPacksForPages } from '@/_stores/builtinPacksStore';
+import { setOnBrandColors } from '@/AppBuilder/_helpers/onBrandText';
 
 const useAppData = (
   appId,
@@ -97,7 +111,6 @@ const useAppData = (
   const setIsEditorReadOnly = useStore((state) => state.setIsEditorReadOnly);
   const setAppHomePageId = useStore((state) => state.setAppHomePageId);
   const setPreviewData = useStore((state) => state.queryPanel.setPreviewData);
-  const setIsQueryPaneExpanded = useStore((state) => state.queryPanel.setIsQueryPaneExpanded);
   // const fetchDataSources = useStore((state) => state.fetchDataSources);
   const fetchGlobalDataSources = useStore((state) => state.fetchGlobalDataSources);
   const getAllGlobalDataSourceList = useStore((state) => state.getAllGlobalDataSourceList);
@@ -168,8 +181,7 @@ const useAppData = (
   const setDocsConversation = useStore((state) => state.ai?.setDocsConversation);
   const sendMessage = useStore((state) => state.ai?.sendMessage);
   const getCreditBalance = useStore((state) => state.ai?.getCreditBalance);
-  const setSelectedSidebarItem = useStore((state) => state.setSelectedSidebarItem);
-  const toggleLeftSidebar = useStore((state) => state.toggleLeftSidebar);
+  const setAiChatOpen = useStore((state) => state.setAiChatOpen);
   const pathParams = useParams();
   // A module instance has its own app slug, distinct from the parent app's route slug.
   let slug = appSlug ?? pathParams?.slug;
@@ -191,10 +203,28 @@ const useAppData = (
     return list.find((m) => (m.co_relation_id ?? m.id) === appId)?.name ?? null;
   });
 
+  // Strict mode belongs to the app on screen; pages outside an app evaluate bindings as they always did.
+  useEffect(
+    () => () => {
+      if (!moduleMode) strictMode.setStrictForApp?.(false);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+
   useEffect(() => {
     setCurrentAppName(appName || '');
     return () => setCurrentAppName('');
   }, [appName]);
+
+  // Periodic query timers live outside the store and survive the app's own page switches; stop them
+  // when leaving the app (and on environment / version / restore changes, further down). A placed module
+  // instance stops only its own timers when it unmounts (deleted, or its page left), since its
+  // queries stay in the store after it's gone. Its on-load queries restart polling if it mounts again.
+  useEffect(() => {
+    if (moduleMode && moduleId !== 'canvas') return () => clearModulePeriodicTimers(moduleId);
+    return () => clearAllPeriodicTimers();
+  }, [moduleMode, moduleId]);
 
   useEffect(() => {
     setCurrentAppMeta({
@@ -223,6 +253,15 @@ const useAppData = (
   const previousHotReloadTimestamp = usePrevious(hotReloadTimestamp);
   const setCanvasReloading = useStore((state) => state.setCanvasReloading);
   const setIsComponentLayoutReady = useStore((state) => state.setIsComponentLayoutReady);
+
+  useStopPeriodicRunsOnContextChange({
+    moduleMode,
+    moduleId,
+    environmentId: selectedEnvironment?.id,
+    versionId: currentVersionId,
+    selectedVersionId: selectedVersion?.id,
+    restoreTimestamp,
+  });
 
   const location = useRouter().location;
 
@@ -410,15 +449,38 @@ const useAppData = (
         // branch_id. The branch is resolved async (URL name -> id) by AppsRoute; without this
         // gate the load can race ahead with no branch_id and hydrate on the default branch.
         appDataPromise = whenBranchResolved().then(() =>
-          isPreviewForVersion ? appVersionService.getAppVersionData(appId, versionId, mode) : appService.fetchApp(appId)
+          isPreviewForVersion && queryParams.snapshot && mode !== 'edit'
+            ? appVersionService.getSnapshotDefinition(appId, versionId, queryParams.snapshot)
+            : isPreviewForVersion
+              ? appVersionService.getAppVersionData(appId, versionId, mode)
+              : appService.fetchApp(appId)
         );
       }
     }
+
+    // A signed-in viewer of a version knows its environment and version already, so their reads start with the app
+    // definition instead of one after another after it (viewerReads).
+    const reads = createViewerReads({
+      early:
+        !moduleMode &&
+        mode !== 'edit' &&
+        !isPublicAccess &&
+        !!queryParams.version &&
+        !queryParams.snapshot &&
+        !!environmentId &&
+        !!versionId,
+      environmentId,
+      versionId,
+      slug,
+      mode,
+    });
 
     // const appDataPromise = appService.fetchApp(appId);
     appDataPromise
       .then(async (result) => {
         if (cancelled) return;
+        // Start the pack list (and the used packs' manifests) now, not when the first pack widget renders.
+        prefetchPacksForPages(result?.pages);
         // Reset the AppBuilder store before populating the new app. The dependency graph and
         // resolvedStore are module-level singletons that are NOT reset between apps; on clone -> open
         // the graph still holds the previous app's edges, so setResolvedGlobals below fires a
@@ -429,21 +491,68 @@ const useAppData = (
         // their own. Standalone module editor (moduleId === 'canvas') is its own canvas mount too.
         const isFreshCanvasMount = !moduleMode || moduleId === 'canvas';
         if (isFreshCanvasMount) cleanUpStore();
-        let appData = { ...result };
+        const loaded = normalizeLoadedApp(result, isPreviewForVersion);
+        let appData = loaded.appData;
         // The module-by-name endpoint returns the module alone, without `editorEnvironment`
         // (that field is only populated by the parent app's fetchApp response). Fall back to
         // the environmentId prop so downstream `.id` access doesn't throw and surface a
         // misleading "Error fetching module data" toast.
         let editorEnvironment = result.editorEnvironment ?? (moduleMode ? { id: environmentId } : undefined);
         let editingVersion = result.editing_version;
+        if (
+          isAppMissingOnBranch(result, {
+            mode,
+            moduleMode,
+            isPreviewForVersion,
+          })
+        ) {
+          redirectAppMissingOnBranch(getWorkspaceId(), result);
+          return;
+        }
+        // Git-off workspaces deliberately keep the active-branch cache null (see
+        // workspaceBranchesStore) even though every org has a hidden default-branch row —
+        // only reflect a resolved branch here when git sync is actually on for this org.
+        if (
+          (!moduleMode || moduleId === 'canvas') &&
+          !isPreviewForVersion &&
+          editingVersion &&
+          useWorkspaceBranchesStore.getState().isGitSyncConfigured
+        ) {
+          const resolvedBranchId = editingVersion.branchId ?? editingVersion.branch_id;
+          const resolvedBranchName = editingVersion.branch?.name;
+          if (resolvedBranchId && resolvedBranchName && resolvedBranchId !== getActiveBranchId()) {
+            // Closes the write/read-drift window: any query/autosave fired after this line targets
+            // the branch the server actually resolved, not whatever the URL had (or didn't have).
+            setActiveBranch({ id: resolvedBranchId, name: resolvedBranchName });
+          }
+        }
+        // Editor only — on the viewer, isPreviewForVersion above reads `?version=` as an explicit
+        // preview request, so stamping a resolved-not-requested version here would flip the
+        // viewer's own next load into preview mode.
+        if (mode === 'edit' && (!moduleMode || moduleId === 'canvas') && !isPreviewForVersion) {
+          // The open-time pull to the workspace pull commit was skipped for uncommitted changes.
+          const skipped = result.workspace_pull_skipped;
+          useWorkspaceBranchesStore
+            .getState()
+            .actions.setAppOpenPullSkipped(
+              skipped
+                ? { appId: appData.id, commitSha: skipped.commit_sha, commitMessage: skipped.commit_message }
+                : null
+            );
+          const isBranchType = (editingVersion?.versionType ?? editingVersion?.version_type) === 'branch';
+          // Branch-type versions store an internal UUID in `name` — the human name lives on the
+          // branch, already covered by ?branch= above — so clear rather than leak the UUID.
+          setVersionInUrl(isBranchType ? null : (editingVersion?.name ?? null));
+        }
         if (isPreviewForVersion) {
-          // `convertAllKeysToSnakeCase` normalises the metadata envelope.
-          appData = convertAllKeysToSnakeCase(appData);
-
           editorEnvironment = {
             id: environmentId,
             name: queryParams.env,
           };
+        }
+        if (isFreshCanvasMount) {
+          const codeApp = (appData.build_mode ?? appData.buildMode) === 'code';
+          strictMode.setStrictForApp?.(codeApp && !!isolationConfig.strictInMode?.(mode));
         }
 
         let constantsResp;
@@ -471,7 +580,7 @@ const useAppData = (
             try {
               const queryParams = { slug: slug };
 
-              const viewerEnvironment = await appEnvironmentService.getEnvironment(environmentId, queryParams);
+              const viewerEnvironment = await reads.environment(environmentId, queryParams);
 
               editorEnvironment = {
                 id: viewerEnvironment?.environment?.id,
@@ -483,7 +592,7 @@ const useAppData = (
                       slug,
                       viewerEnvironment?.environment?.id
                     )
-                  : await orgEnvironmentConstantService.getConstantsFromEnvironment(viewerEnvironment?.environment?.id);
+                  : await reads.constants(viewerEnvironment?.environment?.id);
             } catch (error) {
               console.error('Error fetching viewer environment:', error);
             }
@@ -505,6 +614,10 @@ const useAppData = (
         !moduleMode && setIsPublicAccess(isPublicAccess && mode !== 'edit' && appData.is_public);
 
         fetchAndInjectCustomStyles(isPublicAccess && mode !== 'edit' && appData.is_public);
+
+        // In the compare view, the other version may be building its app: wait for this frame's turn.
+        await waitForCompareTurn({ embedded: moduleMode });
+        if (cancelled) return;
 
         const pages = appData.pages.map((page) => {
           return page;
@@ -558,6 +671,7 @@ const useAppData = (
             appGeneratedFromPrompt: appData.app_generated_from_prompt,
             aiGenerationMetadata: appData.ai_generation_metadata || {},
             appBuilderMode: appData.app_builder_mode || 'visual',
+            buildMode: appData.build_mode ?? appData.buildMode ?? 'visual',
             isReleasedApp: isReleasedApp,
             appType: appData.type,
             currentVersionId: appData.editing_version?.id || appData.current_version_id,
@@ -577,8 +691,7 @@ const useAppData = (
           (liveMessages || []).length === 0
         ) {
           promptSentRef.current = true;
-          setSelectedSidebarItem('tooljetai');
-          toggleLeftSidebar(true);
+          setAiChatOpen(true);
           // Structured datasources/tables the user tagged via "@mentions" in the create prompt. Sent
           // alongside the kickoff message so the backend can auto-complete the data-clarification /
           // datasource-selection / table-mapping steps for what was already referenced.
@@ -590,6 +703,7 @@ const useAppData = (
               prompt: _prompt,
               taggedResources: _taggedResources,
               attachments: _attachments,
+              allowDesignModelUpgrade: _allowDesignModelUpgrade,
               kickoffAttempted: _kickoffAttempted,
               ...restUsrState
             } = window.history.state?.usr || {};
@@ -610,19 +724,37 @@ const useAppData = (
               '',
               window.location.href
             );
-            sendMessage(
-              state.prompt,
-              {},
-              {
-                ...(hasTaggedResources ? { taggedResources } : {}),
-                attachments: state.attachments,
-                restoreDraftOnFailure: true,
-                onAccepted: clearKickoffDraft,
-              },
-              moduleId
-            );
+            const submitKickoff = (decision = {}) =>
+              sendMessage(
+                state.prompt,
+                {},
+                {
+                  ...(hasTaggedResources ? { taggedResources } : {}),
+                  // The version store still holds the previously opened app's version at this point.
+                  ...(appData.editing_version?.id ? { versionId: appData.editing_version.id } : {}),
+                  attachments: state.attachments,
+                  ...decision,
+                  restoreDraftOnFailure: true,
+                  onAccepted: clearKickoffDraft,
+                },
+                moduleId
+              );
+            if (state.attachments?.length) {
+              // Only the editor can ask for a model change, using this conversation's preference.
+              useStore.setState((draft) => {
+                draft.ai.currentConversation = 'generate';
+                draft.ai.attachmentKickoff = {
+                  conversationId: conversation.id,
+                  content: state.prompt,
+                  attachments: state.attachments,
+                  taggedResources,
+                  submit: submitKickoff,
+                };
+              });
+            } else {
+              submitKickoff();
+            }
           }
-          setIsQueryPaneExpanded(false);
         }
 
         if (initialLoadRef.current && !isPublicAccess && mode === 'edit') {
@@ -630,26 +762,25 @@ const useAppData = (
           getAllGlobalDataSourceList(appData.organizationId || appData.organization_id);
         }
 
-        if (appData.app_builder_mode === 'ai') {
-          setSelectedSidebarItem('tooljetai');
-          toggleLeftSidebar(true);
-          setIsQueryPaneExpanded(false);
+        if (appData.app_builder_mode === 'ai' || (appData.build_mode ?? appData.buildMode) === 'code') {
+          setAiChatOpen(true);
         }
 
         if (!moduleMode) {
           setIsEditorFreezed(appData.should_freeze_editor);
         }
-        // Skip overriding global settings so an embedded module's own settings never overwrite the app's.
-        if (!isEmbeddedModuleInstance(mode, moduleMode)) {
-          const global_settings = mapKeys(
-            appData.editing_version?.global_settings || appData.global_settings,
-            (value, key) => camelCase(key)
-          );
-          if (!global_settings?.theme) {
-            global_settings.theme = baseTheme;
-          }
-          setGlobalSettings(global_settings);
+        // Retain each instance's declarations without replacing the parent app's theme/settings.
+        const global_settings = mapKeys(
+          appData.editing_version?.global_settings ||
+            appData.editing_version?.globalSettings ||
+            appData.global_settings ||
+            appData.globalSettings,
+          (value, key) => camelCase(key)
+        );
+        if (!global_settings?.theme) {
+          global_settings.theme = baseTheme;
         }
+        setGlobalSettings(global_settings, isEmbeddedModuleInstance(mode, moduleMode) ? moduleId : 'canvas');
 
         setPages(pages, moduleId);
         if (!moduleMode || moduleId === 'canvas') {
@@ -726,7 +857,7 @@ const useAppData = (
         );
         setComponentNameIdMapping(moduleId);
         updateEventsField('events', appData.events, moduleId);
-        setLinkedApps(appData.linkedApps ?? {}, moduleId);
+        setLinkedApps(loaded.linkedApps, moduleId);
         if (!moduleMode) {
           updateFeatureAccess();
           setCurrentVersionId(appData.editing_version?.id || appData.current_version_id);
@@ -753,16 +884,17 @@ const useAppData = (
           setModuleDefinition(appData.modules);
         }
 
+        // A stored snapshot's queries come with its definition; the version's own may differ.
         const queryData =
-          isPublicAccess || (mode !== 'edit' && appData.is_public)
+          isPublicAccess || (mode !== 'edit' && appData.is_public) || (mode !== 'edit' && queryParams.snapshot)
             ? appData
-            : await dataqueryService.getAll(appData.editing_version?.id || appData.current_version_id, mode);
+            : await reads.queries(appData.editing_version?.id || appData.current_version_id, mode);
 
         const dataQueries = (queryData.data_queries || []).map((query) => normalizeQueryTransformationOptions(query));
         setQueries(dataQueries, moduleId);
 
         if (dataQueries?.length > 0) {
-          !moduleMode && setSelectedQuery(dataQueries[0]?.id);
+          !moduleMode && setSelectedQuery(dataQueries[0]?.id, 'canvas', { reveal: false });
           initialiseResolvedQuery(
             dataQueries.map((query) => query.id),
             moduleId
@@ -950,7 +1082,7 @@ const useAppData = (
         const jsLibraries = globalSettings?.libraries?.javascript || [];
         const preloadedJS = globalSettings?.preloadedScript?.javascript || '';
 
-        if (jsLibraries.length > 0 || preloadedJS) {
+        if ((jsLibraries.length > 0 || preloadedJS) && !strictMode.isStrict?.()) {
           setJsLibraryLoading(true);
           try {
             const registry = jsLibraries.length > 0 ? await initializeLibraries(jsLibraries) : {};
@@ -1002,7 +1134,7 @@ const useAppData = (
   useEffect(() => {
     const root = document.documentElement;
     const mode = appMode && appMode !== 'auto' ? appMode : darkMode ? 'dark' : 'light';
-    const themeObj = !themeAccess ? baseTheme?.definition : selectedTheme?.definition || {};
+    const themeObj = appliedThemeDefinition(selectedTheme, themeAccess);
     Object.keys(themeObj).forEach((category) => {
       const categoryObj = themeObj[category];
       Object.keys(categoryObj).forEach((property) => {
@@ -1022,29 +1154,36 @@ const useAppData = (
         });
       });
     });
+    // Values the loop above does not set as variables: the radius scale (numbers, not light/dark pairs), a text colour
+    // readable on the brand colour and the brand fill that colour reads on at 4.5:1 (component packs draw primary
+    // buttons and chips with them).
+    const radius = themeObj?.border?.radius;
+    ['default', 'small', 'large'].forEach((size) => {
+      const value = Number(radius?.[size]);
+      if (Number.isFinite(value)) root.style.setProperty(`--cc-radius-${size}`, `${value}px`);
+      else root.style.removeProperty(`--cc-radius-${size}`);
+    });
+    setOnBrandColors(root, themeObj?.brand?.colors?.primary?.[mode]);
+    // The theme's font, for component packs (their shadow roots read --cc-font-family, else the page font).
+    const font = typeof themeObj?.text?.font === 'string' ? themeObj.text.font.trim() : '';
+    if (font)
+      root.style.setProperty('--cc-font-family', `'${font.replace(/'/g, '')}', ui-sans-serif, system-ui, sans-serif`);
+    else root.style.removeProperty('--cc-font-family');
     detectThemeChange();
   }, [darkMode, appMode, selectedTheme, !!themeAccess]);
 
   useEffect(() => {
-    // Tried extending this to the standalone module editor (isModuleEditor) too, since it
-    // used to run unconditionally here before AppBuilder.jsx started passing moduleMode for
-    // direct module edits. Reverted: changeEditorVersionAction's onSuccess callers set
-    // currentVersionId a beat after changeEditorVersionAction's own atomic state update
-    // (mirroring the non-module VersionManagerDropdown pattern) — for modules that second
-    // write re-triggers this effect on top of the refresh changeEditorVersionAction already
-    // did, racing cleanUpStore/setApp/initDependencyGraph against themselves. The targeted
-    // fix lives in changeEditorVersionAction itself (pages/freeze/environment sync in one
-    // pass) instead of relying on this effect for modules.
-    if (moduleMode) return;
+    // A hot reload runs this same pipeline but swaps only the canvas, so the editor chrome
+    // (and the AI chat mid-conversation) stays mounted and we stay on the current page.
+    const isHotReload = hotReloadTimestamp != previousHotReloadTimestamp;
+    // The standalone module editor ('canvas') hot-reloads too; embedded module instances never do.
+    if (moduleMode && !(isHotReload && moduleId === 'canvas')) return;
     const exposedTheme =
       appMode && appMode !== 'auto' ? appMode : localStorage.getItem('darkMode') === 'true' ? 'dark' : 'light';
     const isEnvChanged =
       selectedEnvironment?.id && previousEnvironmentId && previousEnvironmentId != selectedEnvironment?.id;
     const isVersionChanged = currentVersionId && previousVersion && currentVersionId != previousVersion;
     const isForceRefreshTriggered = restoreTimestamp != previousRestoreTimestamp;
-    // A hot reload runs this same pipeline but swaps only the canvas, so the editor chrome
-    // (and the AI chat mid-conversation) stays mounted and we stay on the current page.
-    const isHotReload = hotReloadTimestamp != previousHotReloadTimestamp;
 
     // currentVersionId (set by fetchApp -> setApp) and selectedVersion (set by the
     // env-dropdown init) are written by two independent async flows. On clone -> editor
@@ -1055,6 +1194,8 @@ const useAppData = (
     const isVersionConsistent = selectedVersion?.id && selectedVersion.id === currentVersionId;
 
     if (isEnvChanged || (isVersionChanged && isVersionConsistent) || isForceRefreshTriggered || isHotReload) {
+      // Periodic polling was already stopped for environment / version / restore by
+      // useStopPeriodicRunsOnContextChange; run-on-page-load queries restart it after this reload.
       // Environment / version / restore reload the app's data context: drop in-flight results so they
       // don't land in the new context. A hot reload only swaps the canvas, so runs carry on.
       if (!isHotReload) discardInFlightQueries();
@@ -1104,11 +1245,13 @@ const useAppData = (
           appGeneratedFromPrompt: appData.appGeneratedFromPrompt,
           aiGenerationMetadata: appData.ai_generation_metadata || {},
           appBuilderMode: appData.appBuilderMode || 'visual',
+          buildMode: appData.build_mode ?? appData.buildMode ?? 'visual',
           co_relation_id: appData.co_relation_id,
         });
 
         setGlobalSettings(
-          mapKeys(appData.editing_version?.globalSettings || appData.globalSettings, (value, key) => camelCase(key))
+          mapKeys(appData.editing_version?.globalSettings || appData.globalSettings, (value, key) => camelCase(key)),
+          moduleId
         );
 
         setPages(pages, moduleId);
@@ -1179,7 +1322,7 @@ const useAppData = (
         setQueries(dataQueries, moduleId);
 
         if (dataQueries?.length > 0) {
-          setSelectedQuery(dataQueries[0]?.id);
+          setSelectedQuery(dataQueries[0]?.id, 'canvas', { reveal: false });
           initialiseResolvedQuery(dataQueries.map((query) => query.id));
         }
 
@@ -1218,6 +1361,10 @@ const useAppData = (
           },
           moduleId
         );
+        // Fires for switch, create, and delete alike — all three change currentVersionId.
+        if (mode === 'edit') {
+          setVersionInUrl(selectedVersion?.versionType === 'branch' ? null : (selectedVersion?.name ?? null));
+        }
         setResolvedGlobals('mode', { value: mode });
         setResolvedGlobals('currentUser', {
           ...user,
@@ -1276,4 +1423,12 @@ export function isEmbeddedModuleInstance(mode, moduleMode) {
   // As of now this would be True only when Viewer is mounted by ModuleViewer for an embedded module (module
   // preview uses the same Viewer path but with moduleMode false, so it's unaffected).
   return mode === 'view' && moduleMode;
+}
+
+// The viewer and version-preview loads snake_case the whole payload, which would turn `linkedApps`
+// into `linked_apps` and `currentVersionId` into `current_version_id`. Go-to-app lookups read the
+// camelCase map, so it comes from the response as the server sent it.
+export function normalizeLoadedApp(result, isPreviewForVersion) {
+  const appData = isPreviewForVersion ? convertAllKeysToSnakeCase({ ...result }) : { ...result };
+  return { appData, linkedApps: result?.linkedApps ?? {} };
 }

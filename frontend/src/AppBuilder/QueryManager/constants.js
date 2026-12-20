@@ -7,7 +7,11 @@ const allStaticDataSources = [
   { kind: 'runpy', id: 'runpy', name: 'Run Python code', shortName: 'Python' },
   { kind: 'tooljetdb', id: 'null', name: 'ToolJet Database', shortName: 'ToolJet DB' },
   { kind: 'workflows', id: 'null', name: 'Run Workflow', shortName: 'Workflows' },
+  { kind: 'library', id: 'null', name: 'Query library', shortName: 'Query library' },
 ];
+
+// A query library can't contain these: libraries nest nothing, and Python/workflows have no library runtime.
+export const LIBRARY_UNSUPPORTED_KINDS = ['library', 'runpy', 'workflows'];
 
 export const staticDataSources = allStaticDataSources.filter(
   (source) => source.kind !== 'workflows' || isWorkflowsFeatureEnabled()
@@ -50,6 +54,14 @@ export const customToggles = {
     action: 'runOnDependencyChange',
     label: 'Run this query on dependency change',
     translatedLabel: 'editor.queryManager.runOnDependencyChange',
+  },
+  runPeriodically: {
+    dataCy: 'run-query-periodically',
+    action: 'runPeriodically',
+    label: 'Run this query periodically',
+    translatedLabel: 'editor.queryManager.runQueryPeriodically',
+    fx: true,
+    fxKey: 'runPeriodicallyFx',
   },
   requestConfirmation: {
     dataCy: 'confirmation-before-run',
@@ -109,14 +121,16 @@ export const schemaUnavailableOptions = {
   },
   runpy: {},
   workflows: {},
+  library: { inputs: {} },
 };
 
 const allDefaultSources = {
   restapi: { kind: 'restapi', id: 'null', name: 'REST API' },
   runjs: { kind: 'runjs', id: 'runjs', name: 'Run JavaScript code' },
-  tooljetdb: { kind: 'tooljetdb', id: 'null', name: 'Tooljet Database' },
+  tooljetdb: { kind: 'tooljetdb', id: 'null', name: 'ToolJet Database' },
   runpy: { kind: 'runpy', id: 'runpy', name: 'Run Python code' },
   workflows: { kind: 'workflows', id: 'null', name: 'Run Workflow' },
+  library: { kind: 'library', id: 'null', name: 'Query library' },
 };
 
 export const defaultSources = isWorkflowsFeatureEnabled()
@@ -145,6 +159,7 @@ export const TRANSFORMATION_DISABLED_KINDS = new Set(['runjs', 'runpy', 'workflo
 
 export const AI_QUERY_SUPPORTED_KINDS = [
   'postgresql',
+  'fujitsupostgres',
   'openapi',
   'gmail',
   'googlecalendar',

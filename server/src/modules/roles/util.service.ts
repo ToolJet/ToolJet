@@ -2,10 +2,11 @@ import { GroupPermissions } from '@entities/group_permissions.entity';
 import { GroupUsers } from '@entities/group_users.entity';
 import { User } from '@entities/user.entity';
 import { dbTransactionWrap } from '@helpers/database.helper';
-import { USER_STATUS } from '@modules/users/constants/lifecycle';
+import { BUILDER_ACCESS_LOST, USER_STATUS } from '@modules/users/constants/lifecycle';
 import { GROUP_PERMISSIONS_TYPE, ResourceType, USER_ROLE } from '@modules/group-permissions/constants';
 import { GroupPermissionsRepository } from '@modules/group-permissions/repository';
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { EntityManager, In } from 'typeorm';
 import { EditUserRoleDto } from './dto';
 import { App } from '@entities/app.entity';
@@ -20,25 +21,25 @@ import { LICENSE_FIELD } from '@modules/licensing/constants';
 
 @Injectable()
 export class RolesUtilService implements IRolesUtilService {
+  // Property injection: keeps the constructor (and the EE subclass) unchanged.
+  @Inject(EventEmitter2) protected eventEmitter: EventEmitter2;
+
   constructor(
     protected groupPermissionsRepository: GroupPermissionsRepository,
     protected roleRepository: RolesRepository,
     protected licenseTermsService: LicenseTermsService
   ) {}
 
-  async changeEndUserToEditor(
-    organizationId: string,
-    userIds: string[],
-    endUserGroupId: string,
-    manager?: EntityManager
-  ): Promise<void> {
+  async changeEndUserToEditor(organizationId: string, userIds: string[], manager?: EntityManager): Promise<void> {
     if (!userIds?.length) {
       return;
     }
     return await dbTransactionWrap(async (manager: EntityManager) => {
-      // Delete all users from end user group
+      // The end-user group is resolved from the workspace here, never taken from the caller,
+      // so this can only ever remove rows from the workspace's own end-user group.
+      const endUserGroup = await this.roleRepository.getRole(USER_ROLE.END_USER, organizationId, manager);
       await manager.delete(GroupUsers, {
-        groupId: endUserGroupId,
+        groupId: endUserGroup.id,
         userId: In(userIds),
       });
 
@@ -54,6 +55,37 @@ export class RolesUtilService implements IRolesUtilService {
     }, manager);
   }
 
+  async assertActiveAdminRemains(
+    organizationId: string,
+    adminGroupId: string,
+    removedUserIds: string[],
+    manager?: EntityManager
+  ): Promise<void> {
+    const groupUsers = await this.groupPermissionsRepository.getUsersInGroup(
+      adminGroupId,
+      organizationId,
+      null,
+      manager
+    );
+
+    // Filtering active admins
+    const admins = groupUsers
+      .map((group) => group.user)
+      .filter((user) => user.organizationUsers[0].status === USER_STATUS.ACTIVE);
+
+    const removedAdmins = admins.filter((admin) => removedUserIds.includes(admin.id));
+
+    if (removedAdmins.length && removedAdmins.length === admins.length) {
+      // Every active admin would be removed
+      throw new BadRequestException({
+        message: {
+          error: ERROR_HANDLER.EDITING_LAST_ADMIN_ROLE_NOT_ALLOWED,
+          title: 'Can not remove last active admin',
+        },
+      });
+    }
+  }
+
   async editDefaultGroupUserRole(
     organizationId: string,
     editRoleDto: EditUserRoleDto,
@@ -63,30 +95,7 @@ export class RolesUtilService implements IRolesUtilService {
     return await dbTransactionWrap(async (manager: EntityManager) => {
       // Removing an admin
       if (userRole.name == USER_ROLE.ADMIN) {
-        const groupUsers = await this.groupPermissionsRepository.getUsersInGroup(
-          userRole.id,
-          organizationId,
-          null,
-          manager
-        );
-
-        // Filtering active admins
-        const admins = groupUsers
-          .map((group) => group.user)
-          .filter((user) => user.organizationUsers[0].status === USER_STATUS.ACTIVE);
-
-        // Check if user to change role is admin
-        const isAdmin = admins.find((admin) => admin.id === userId);
-
-        if (isAdmin && admins.length < 2) {
-          // If the user is admin and there is only one admin left
-          throw new BadRequestException({
-            message: {
-              error: ERROR_HANDLER.EDITING_LAST_ADMIN_ROLE_NOT_ALLOWED,
-              title: 'Can not remove last active admin',
-            },
-          });
-        }
+        await this.assertActiveAdminRemains(organizationId, userRole.id, [userId], manager);
       }
 
       // Moving from admin/builder to end user
@@ -154,6 +163,9 @@ export class RolesUtilService implements IRolesUtilService {
 
       // Add to new Role
       await this.addUserRole(organizationId, { role: newRole, userId }, manager);
+      if (newRole === USER_ROLE.END_USER) {
+        await this.eventEmitter.emitAsync(BUILDER_ACCESS_LOST, { userId, organizationId, manager });
+      }
     }, manager);
   }
 

@@ -38,17 +38,17 @@ export const Pagination = function Pagination({
   const canGoToPreviousPage = serverSidePagination ? enablePrevButton : table.getCanPreviousPage();
 
   function goToNextPage() {
-    paginationBtnClicked.current = true;
+    paginationBtnClicked.current = 'nextPage';
     table.nextPage();
   }
 
   function goToPreviousPage() {
-    paginationBtnClicked.current = true;
+    paginationBtnClicked.current = 'previousPage';
     table.previousPage();
   }
 
   function goToPage(targetPage) {
-    paginationBtnClicked.current = true;
+    paginationBtnClicked.current = 'goToPage';
     table.setPageIndex(targetPage - 1);
   }
 
@@ -146,7 +146,7 @@ export const Pagination = function Pagination({
       <Popover
         id="popover-basic"
         data-cy="popover-card"
-        className={`table-widget-popup pagination-popup ${darkMode && 'dark-theme'}`}
+        className={`table-widget-popup pagination-popup tj-widget-overlay ${darkMode && 'dark-theme'}`}
         style={{
           maxHeight: height - 79 > 128 ? `${height - 79}px` : '128px',
         }}

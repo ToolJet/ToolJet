@@ -19,8 +19,7 @@ import FxButton from '../CodeBuilder/Elements/FxButton';
 import cx from 'classnames';
 import { DynamicFxTypeRenderer } from './DynamicFxTypeRenderer';
 import { isInsideParent, resolveReferences } from './utils';
-import { okaidia } from '@uiw/codemirror-theme-okaidia';
-import { githubLight } from '@uiw/codemirror-theme-github';
+import { getCodeTheme } from './codeTheme';
 import { getAutocompletion, getSuggestionsForMultiLine } from './autocompleteExtensionConfig';
 import ErrorBoundary from '@/_ui/ErrorBoundary';
 import CodeHinter from './CodeHinter';
@@ -35,8 +34,10 @@ import { useQueryPanelKeyHooks } from './useQueryPanelKeyHooks';
 import Icon from '@/_ui/Icon/solidIcons/index';
 import useWorkflowStore from '@/_stores/workflowStore';
 import { TableColumnContext } from '@/AppBuilder/RightSideBar/Inspector/Components/Table/ColumnManager/TableColumnContext';
+import { ScopedVariablesContext, scopedVariableHints } from './ScopedVariablesContext';
 import { useStableCallback } from '@/AppBuilder/_hooks/useStableCallback';
 import { completionLabelTooltip } from './completionLabelTooltip';
+import { CHOICE_FIELDS, holdsExpression } from './heldExpression';
 import { codeSearchHighlight } from './codeSearchHighlight';
 
 // Hoisted to module scope so their identity never changes: anything fed into the
@@ -84,15 +85,18 @@ const SingleLineCodeEditor = ({ componentName, fieldMeta = {}, componentId, modu
     return state.resolvedStore.modules[moduleId]?.exposedValues?.components?.[tableColumnContext.tableId]?.currentData;
   }, shallow);
 
+  const scopedVariables = useContext(ScopedVariablesContext);
+
   const customVariables = useMemo(() => {
-    if (!Array.isArray(tableCurrentData) || tableCurrentData.length === 0) return baseCustomVariables;
+    const withScoped = scopedVariables ? { ...baseCustomVariables, ...scopedVariables } : baseCustomVariables;
+    if (!Array.isArray(tableCurrentData) || tableCurrentData.length === 0) return withScoped;
     const firstRow = tableCurrentData[0];
     return {
-      ...baseCustomVariables,
+      ...withScoped,
       rowData: firstRow,
       cellValue: tableColumnContext?.columnKey != null ? firstRow?.[tableColumnContext.columnKey] : undefined,
     };
-  }, [baseCustomVariables, tableCurrentData, tableColumnContext?.columnKey]);
+  }, [baseCustomVariables, scopedVariables, tableCurrentData, tableColumnContext?.columnKey]);
 
   useEffect(() => {
     const observer = new IntersectionObserver(
@@ -123,6 +127,11 @@ const SingleLineCodeEditor = ({ componentName, fieldMeta = {}, componentId, modu
 
   const isInsideQueryManager = useMemo(
     () => isInsideParent(wrapperRef?.current, 'query-manager'),
+    [wrapperRef?.current]
+  );
+  // The Query library card's Cancel/Create query sit right under its inputs; a preview below would cover them (QL-11).
+  const previewAbove = useMemo(
+    () => isInsideParent(wrapperRef?.current, 'library-consumer-picker'),
     [wrapperRef?.current]
   );
 
@@ -218,6 +227,7 @@ const SingleLineCodeEditor = ({ componentName, fieldMeta = {}, componentId, modu
         {...(isInsideQueryManager && { wrapperWidth: wrapperWidth })}
         overlayKey={overlayKey}
         isInsideQueryManager={isInsideQueryManager}
+        previewAbove={previewAbove}
         showPreview={showPreview}
         customVariables={customVariables}
         enablePreview={enablePreview}
@@ -234,7 +244,9 @@ const SingleLineCodeEditor = ({ componentName, fieldMeta = {}, componentId, modu
         paramName={paramName}
         isWorkspaceVariable={isWorkspaceVariable}
         errorStateActive={errorStateActive}
-        previewPlacement={restProps?.cyLabel === 'canvas-bg-colour' ? 'top' : 'left-start'}
+        previewPlacement={
+          restProps?.previewPlacement ?? (restProps?.cyLabel === 'canvas-bg-colour' ? 'top' : 'left-start')
+        }
         isPortalOpen={restProps?.portalProps?.isOpen}
         validationFn={validationFn}
         onAiSuggestionAccept={(newValue) => {
@@ -260,6 +272,7 @@ const SingleLineCodeEditor = ({ componentName, fieldMeta = {}, componentId, modu
               setShowPreview={setShowPreview}
               showPreview={showPreview}
               wrapperRef={wrapperRef}
+              hintsAbove={previewAbove}
               showSuggestions={showSuggestions}
               cursorInsidePreview={cursorInsidePreview}
               moduleId={moduleId}
@@ -298,6 +311,7 @@ const EditorInput = ({
   setShowPreview,
   onInputChange,
   wrapperRef,
+  hintsAbove = false,
   showSuggestions,
   setCodeEditorView = null, // Function to set the CodeMirror view
   cursorInsidePreview = false,
@@ -308,6 +322,7 @@ const EditorInput = ({
   // Set once at ColumnPopover level, consumed automatically by all nested CodeHinters.
   const tableColumnContext = useContext(TableColumnContext);
   const tableColumnComponentId = tableColumnContext?.tableId;
+  const scopedHints = scopedVariableHints(useContext(ScopedVariablesContext));
   const { suggestionList: paramHints } = createReferencesLookup(codeHinterContext, true);
   const { handleTogglePopupExapand, isOpen, setIsOpen, forceUpdate } = portalProps;
 
@@ -345,6 +360,7 @@ const EditorInput = ({
     const hints = {
       ...hintsWithoutParamHints,
       appHints: [
+        ...scopedHints,
         ...tableContextHints,
         ...contextHints,
         ...hintsWithoutParamHints.appHints,
@@ -408,7 +424,7 @@ const EditorInput = ({
         compareCompletions: (a, b) => {
           return a.section.rank - b.section.rank && a.label.localeCompare(b.label);
         },
-        aboveCursor: false,
+        aboveCursor: hintsAbove,
         defaultKeymap: true,
         positionInfo: () => {
           return {
@@ -417,7 +433,7 @@ const EditorInput = ({
         },
         maxRenderedOptions: 10,
       }),
-    [overRideFunction]
+    [overRideFunction, hintsAbove]
   );
 
   const handleTabKey = useStableCallback((view) => {
@@ -468,7 +484,7 @@ const EditorInput = ({
   };
 
   const darkMode = localStorage.getItem('darkMode') === 'true';
-  const theme = darkMode ? okaidia : githubLight;
+  const theme = getCodeTheme(darkMode);
 
   // when full screen editor is closed, show the preview box
   useEffect(() => {
@@ -667,11 +683,23 @@ const DynamicEditorBridge = (props) => {
     iconVisibility,
     componentId,
   } = props;
+  const { fieldActions, ...propsForEditor } = props;
 
   const [forceCodeBox, setForceCodeBox] = React.useState(fxActive);
-  const codeShow = paramType === 'code' || forceCodeBox;
+  // A choice field whose stored value is an expression (not a literal such as {{true}} or {{'text'}}) shows it in code,
+  // even when fx is off or the field is a fixed choice: its control could only show what it resolves to, as if that
+  // were the choice made (a Button Variant bound to a slider said "Default" while the button was red). It stays in code
+  // while it is drawn, so editing it into a literal does not swap the editor away mid-edit; on a field with fx, turning
+  // fx off shows the control.
+  const heldExpression = CHOICE_FIELDS.includes(paramType) && holdsExpression(initialValue);
+  const [heldCode, setHeldCode] = React.useState(heldExpression);
+  const [controlChosen, setControlChosen] = React.useState(false);
+  if (heldExpression && !heldCode && !controlChosen) setHeldCode(true);
+  const codeShow = paramType === 'code' || forceCodeBox || heldCode;
   const HIDDEN_CODE_HINTER_LABELS = ['Table data', 'Column data', 'Text Format', 'Slider type'];
-  const { isFxNotRequired, newLine = false, section = '' } = fieldMeta;
+  const [segmentedFullRow, setSegmentedFullRow] = React.useState(false);
+  const { isFxNotRequired, newLine: explicitNewLine = false, section = '' } = fieldMeta;
+  const newLine = explicitNewLine || (paramType === 'switch' && segmentedFullRow);
   const isDeprecated = section === 'deprecated';
   const { t } = useTranslation();
   const replaceIdsWithName = useStore((state) => state.replaceIdsWithName, shallow);
@@ -721,12 +749,15 @@ const DynamicEditorBridge = (props) => {
           onPress={() => {
             if (codeShow) {
               setForceCodeBox(false);
+              setHeldCode(false);
+              setControlChosen(true);
               onFxPress(false);
               if (paramType === 'colorSwatches') {
                 onChange(modifiedValue);
               }
             } else {
               setForceCodeBox(true);
+              setControlChosen(false);
               onFxPress(true);
             }
           }}
@@ -778,6 +809,7 @@ const DynamicEditorBridge = (props) => {
           onFxPress(true);
         }}
         meta={fieldMeta}
+        onLayoutChange={setSegmentedFullRow}
         cyLabel={cyLabel}
         styleDefinition={styleDefinition}
         component={component}
@@ -795,6 +827,7 @@ const DynamicEditorBridge = (props) => {
         {renderedLabel()}
         <div className={`${(paramType ?? 'code') === 'code' ? 'd-none' : ''} flex-grow-1`}>
           <div style={{ marginBottom: codeShow ? '0.5rem' : '0px' }} className={`d-flex align-items-center ${fxClass}`}>
+            {fieldActions && <div className="fx-button-container show-on-focus-within">{fieldActions}</div>}
             {renderFx()}
           </div>
         </div>
@@ -805,7 +838,7 @@ const DynamicEditorBridge = (props) => {
         <div className={`row custom-row`} style={{ display: codeShow ? 'flex' : 'none' }}>
           <div className={`col code-hinter-col`}>
             <div className="d-flex">
-              <SingleLineCodeEditor {...props} initialValue={modifiedValue} />
+              <SingleLineCodeEditor {...propsForEditor} initialValue={modifiedValue} />
             </div>
           </div>
         </div>

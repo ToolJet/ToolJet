@@ -14,13 +14,15 @@ Cypress.Commands.add(
   "dragAndDropWidget",
   (
     widgetName,
-    positionX = 100,
+    // The left Components panel overlays the canvas's left ~290px while dragging,
+    // so the default drop point sits just right of it.
+    positionX = 350,
     positionY = 100,
     widgetName2 = widgetName,
     canvas = null // null = auto-detect: #real-canvas, or ModuleContainer's sub-canvas if in module editor
   ) => {
     // Open widget panel and search
-    cy.get('[data-cy="right-sidebar-components-button"]').click();
+    cy.openComponentSidebar();
     cy.get(commonSelectors.searchField)
       .should("be.visible")
       .first()
@@ -61,6 +63,10 @@ Cypress.Commands.add(
         targetY: positionY,
       });
       cy.waitForAutoSave();
+      // The left Components panel stays open after a drop and overlays the canvas's
+      // left edge; close it (and wait out its exit animation) so the canvas is clear.
+      cy.get('[data-cy="components-close-button"]').click();
+      cy.get(commonSelectors.searchField).should("not.exist");
     });
   }
 );
@@ -128,11 +134,36 @@ Cypress.Commands.add("forceClickOnCanvas", () => {
 // have is the query panel, the Inspector, and the autosave indicator — so `cy.waitForAutoSave()`
 // after this will hang for its full timeout and fail.
 //
-// Pass `waitForSelector` to block until the app has actually rendered; navigation alone
-// resolves before the widgets mount.
+// Widgets render before the viewer is ready to act on them. Until both the lazy widget
+// chunks and GET /license/access have settled, the viewer buffers every exposed value —
+// including each widget's CSA registration (useAppData.js flushExposedValueBatch). A
+// click or hover in that window is lost: a control-component action finds no target and
+// is dropped, a bound tooltip resolves to "". So wait for the license response and the
+// suspense overlay, then a short settle for the flush, before the first action.
+// The editor calls /license/access too (e.g. reloading after cy.go("back")), so only a
+// response that lands after the URL reaches the viewer counts.
+//
+// Pass `waitForSelector` to block until that element is visible (default: any widget).
 Cypress.Commands.add("openPreview", (waitForSelector) => {
+  let licenseSettledAt = 0;
+  let viewerAt = Infinity;
+  cy.intercept("GET", "**/api/license/access", (req) => {
+    req.on("after:response", () => {
+      licenseSettledAt = Date.now();
+    });
+  });
   cy.openInCurrentTab(commonWidgetSelector.previewButton);
-  if (waitForSelector) cy.waitForElement(waitForSelector);
+  cy.location("pathname")
+    .should("include", "/applications/")
+    .then(() => {
+      viewerAt = Date.now();
+    });
+  cy.waitForElement(waitForSelector || '[data-cy^="draggable-widget-"]');
+  cy.wrap(null, { log: false, timeout: 30000 }).should(() => {
+    expect(licenseSettledAt, "viewer /license/access settled").to.be.greaterThan(viewerAt);
+  });
+  cy.get(".suspense-loading-overlay").should("not.exist");
+  cy.wait(500);
 });
 
 /**
@@ -341,7 +372,7 @@ Cypress.Commands.add("openComponentSidebar", (selector, value) => {
       .is(":visible");
 
     if (!isSearchVisible) {
-      cy.get('[data-cy="right-sidebar-components-button"]').click();
+      cy.get('[data-cy="left-sidebar-components-button"]').click();
     }
   });
 });

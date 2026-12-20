@@ -3,6 +3,7 @@ import { DiscoveryService } from '@nestjs/core';
 import { WorkerHost } from '@nestjs/bullmq';
 import { ChildProcess, spawn } from 'child_process';
 import { createInterface } from 'readline';
+import { Readable } from 'stream';
 import { Pool } from 'pg';
 import * as semver from 'semver';
 import {
@@ -10,6 +11,7 @@ import {
   emptyRunProgress,
   errorSummary,
   markFailed,
+  markRolledBack,
   MigrationStep,
   RunProgress,
 } from '../../../migration-helpers/migration-run-log';
@@ -24,8 +26,6 @@ export interface MigrationStatus {
   state: MigrationState;
   startedAt?: string;
   toVersion?: string;
-  /** While running: data migrations finished out of those pending. Counts only, the endpoint is public. */
-  progress?: { done: number; total: number };
 }
 
 export interface MigrationRun {
@@ -112,10 +112,7 @@ function owningMigration(run: RunProgress): string | null {
 type StatusRow = Pick<
   MigrationRunRow,
   'status' | 'to_version' | 'started_at' | 'error' | 'heartbeat_age_ms' | 'lock_held'
-> & { done_count: number; total_count: number };
-
-const PROGRESS_COLUMNS = `(SELECT count(*) FROM jsonb_array_elements(r.migrations) m WHERE m->>'status' = 'done')::int AS done_count,
-  COALESCE(jsonb_array_length(r.migrations), 0) AS total_count`;
+>;
 
 const latestRunsSql = (columns: string) =>
   `SELECT ${columns}, EXTRACT(EPOCH FROM now() - r.heartbeat_at) * 1000 AS heartbeat_age_ms, held.running AS lock_held
@@ -162,6 +159,28 @@ const currentVersion = (): string => globalThis.TOOLJET_VERSION ?? 'unknown';
 const isNewerRelease = (version: string): boolean =>
   !!semver.valid(version) && !!semver.valid(currentVersion()) && semver.gt(version, currentVersion());
 
+/** One migration phase in a detached runner process; `exit` settles when it closes. */
+function spawnRunner(output: 'pipe' | 'inherit', env: NodeJS.ProcessEnv): { child: ChildProcess; exit: Promise<void> } {
+  const child = spawn(setupCommand(process.env), {
+    shell: true,
+    detached: true,
+    stdio: ['ignore', output, output],
+    env: { ...process.env, ...env },
+  });
+  return { child, exit: new Promise((resolve) => child.once('close', () => resolve())) };
+}
+
+/** Detached group: kills npm and the runner under it, so its open transaction rolls back. */
+async function stopChild(child: ChildProcess | null, exit: Promise<void> | null): Promise<void> {
+  if (!child?.pid) return;
+  try {
+    process.kill(-child.pid, 'SIGTERM');
+  } catch {
+    // Already gone (ESRCH): its exit handler records the result.
+  }
+  await Promise.race([exit, new Promise((resolve) => setTimeout(resolve, SHUTDOWN_WAIT_MS))]);
+}
+
 /**
  * MIGRATION_MODE=async: runs the migration runner as a child of the serving process and
  * tracks it in `migration_runs`. `status()` also reports a migration another server runs, from its
@@ -177,6 +196,9 @@ export class MigrationRunsService implements OnApplicationShutdown {
   private statusRead: Promise<MigrationStatus> | null = null;
   private pool: Pool | null = null;
   private childExit: Promise<void> | null = null;
+  /** Separate from `child`: a cleanup run never blocks a migration run. */
+  private cleanupChild: ChildProcess | null = null;
+  private cleanupExit: Promise<void> | null = null;
   private finalWrite: Promise<void> | null = null;
   private shuttingDown = false;
   private jobsTimer: NodeJS.Timeout | null = null;
@@ -188,6 +210,8 @@ export class MigrationRunsService implements OnApplicationShutdown {
   private started = false;
   /** Async boot: this pod's own writes wait until its data run takes the active lock or ends. */
   private bootHold = this.enabled;
+  /** Boot time, then each runner's start: shown while this server's run has no row yet. */
+  private ownRunStartedAt = new Date().toISOString();
 
   constructor(@Optional() private readonly discovery?: DiscoveryService) {}
 
@@ -258,10 +282,7 @@ export class MigrationRunsService implements OnApplicationShutdown {
       const [{ migrating }] = await this.query<{ migrating: boolean }>(HELD_MIGRATION_LOCKS_SQL);
       // Read every second on every server: only the columns the state needs, not the log tail.
       const [latest] = this.enabled
-        ? await this.query<StatusRow>(
-            latestRunsSql(`r.status, r.to_version, r.started_at, r.error, ${PROGRESS_COLUMNS}`),
-            [1]
-          )
+        ? await this.query<StatusRow>(latestRunsSql('r.status, r.to_version, r.started_at, r.error'), [1])
         : [];
       if (latest) {
         const state = effectiveStatus(latest);
@@ -273,14 +294,21 @@ export class MigrationRunsService implements OnApplicationShutdown {
             state: stopped ? 'running' : state,
             startedAt: new Date(latest.started_at).toISOString(),
             toVersion: latest.to_version,
-            ...((stopped || state === 'running') &&
-              latest.total_count > 0 && { progress: { done: latest.done_count, total: latest.total_count } }),
           };
         }
       }
-      if (migrating) value = { ...value, state: 'running' };
+      // Forced running before this run's row exists: a finished row's details belong to an older run.
+      // This server's own run has no row yet, but its version and start are known.
+      const ownRun = this.bootHold || !!this.child;
+      const running: MigrationStatus =
+        latest?.status === 'running'
+          ? { ...value, state: 'running' }
+          : ownRun
+            ? { state: 'running', startedAt: this.ownRunStartedAt, toVersion: currentVersion() }
+            : { state: 'running' };
+      if (migrating) value = running;
       if (this.bootHold && migrating) this.bootHold = false;
-      else if (this.bootHold) value = { ...value, state: 'running' };
+      else if (this.bootHold) value = running;
     } catch (error) {
       console.warn(`[migrations] Could not read the migration status: ${(error as Error).message}`);
     }
@@ -308,16 +336,8 @@ export class MigrationRunsService implements OnApplicationShutdown {
     this.shuttingDown = true;
     if (this.jobsTimer) clearInterval(this.jobsTimer);
     if (this.deadRunTimer) clearInterval(this.deadRunTimer);
-    if (this.child?.pid) {
-      try {
-        // Detached group: kill npm and the runner under it. The open transaction rolls back.
-        process.kill(-this.child.pid, 'SIGTERM');
-      } catch {
-        // Already gone (ESRCH): its exit handler records the result.
-      }
-      // Let the exit handler record "failed" before the pool closes, so the row does not wait out the stale rule.
-      await Promise.race([this.childExit, new Promise((resolve) => setTimeout(resolve, SHUTDOWN_WAIT_MS))]);
-    }
+    // Let the exit handler record "failed" before the pool closes, so the row does not wait out the stale rule.
+    await Promise.all([stopChild(this.child, this.childExit), stopChild(this.cleanupChild, this.cleanupExit)]);
     await this.finalWrite;
     await this.pool?.end().catch(() => undefined);
   }
@@ -328,20 +348,15 @@ export class MigrationRunsService implements OnApplicationShutdown {
    * a run that finishes before this one re-reads what is pending.
    */
   private runChild(triggeredBy: string, { runId: claimedRunId }: { runId?: string } = {}): void {
-    const child = spawn(setupCommand(process.env), {
-      shell: true,
-      detached: true,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      env: {
-        ...process.env,
-        MIGRATION_SKIP_IF_LOCKED: String(!claimedRunId),
-        // Schema already applied at boot (migrateSchemaBeforeBoot); data rolls back on its own.
-        MIGRATION_PHASE: 'data',
-      },
+    const { child, exit } = spawnRunner('pipe', {
+      MIGRATION_SKIP_IF_LOCKED: String(!claimedRunId),
+      // Schema already applied at boot (migrateSchemaBeforeBoot); data rolls back on its own.
+      MIGRATION_PHASE: 'data',
     });
     this.child = child;
-    this.childExit = new Promise((resolve) => child.once('close', () => resolve()));
+    this.childExit = exit;
     this.cachedStatus = null;
+    this.ownRunStartedAt = new Date().toISOString();
     const keepQueries = !!process.env.ORM_LOGGING && process.env.ORM_LOGGING !== 'false';
     let run = emptyRunProgress();
     let runId: string | null = claimedRunId ?? null;
@@ -394,8 +409,8 @@ export class MigrationRunsService implements OnApplicationShutdown {
       run = next;
       if (!hadWork && run.hasPendingWork) record();
     };
-    createInterface({ input: child.stdout }).on('line', onLine(process.stdout));
-    createInterface({ input: child.stderr }).on('line', onLine(process.stderr));
+    createInterface({ input: child.stdout as Readable }).on('line', onLine(process.stdout));
+    createInterface({ input: child.stderr as Readable }).on('line', onLine(process.stderr));
 
     const heartbeat = setInterval(() => {
       if (!runId || (!dirty && Date.now() - lastWriteAt < IDLE_WRITE_MS)) return;
@@ -428,18 +443,43 @@ export class MigrationRunsService implements OnApplicationShutdown {
         if (!runId && run.hasPendingWork) runId = await this.insertRun(triggeredBy);
         // Nothing pending, yet the latest run failed: the database is current (a run that committed just
         // before its server died, or a db:migrate run by hand). Recorded, or writes stay refused.
-        if (!runId && succeeded && (await this.runs(1))[0]?.status === 'failed') {
+        // Or the latest run is for another version: this release's migrations ran before boot (db:setup:prod
+        // in a custom entrypoint) or it has none. Recorded, so the history shows the upgrade.
+        const [latest] = !runId && succeeded ? await this.runs(1) : [];
+        const otherVersion = latest && latest.toVersion !== currentVersion() && !isNewerRelease(latest.toVersion);
+        if (latest && (latest.status === 'failed' || otherVersion)) {
           runId = await this.insertRun(triggeredBy);
         }
         if (!runId) return;
         await saveLines();
         // Stopped by shutdown: DEAD_RUN_ERROR lets the dead-run check on another server restart it.
         if (!succeeded) {
+          // Best effort: a failed lookup must not stop the failed status from being written.
+          const applied = await this.query<{ name: string }>('SELECT name FROM migrations WHERE name = ANY($1)', [
+            run.migrations.map(({ name }) => name),
+          ]).catch(() => null);
+          if (applied) run = markRolledBack(run, new Set(applied.map(({ name }) => name)));
           await this.updateRun(runId, run, 'failed', this.shuttingDown ? DEAD_RUN_ERROR : errorSummary(run));
           return;
         }
         if (await this.updateRun(runId, run, 'succeeded')) await this.dropEarlierLogs(runId);
       });
+      // After the status write, so writes have reopened before cleanup starts.
+      if (succeeded) void this.finalWrite.then(() => this.runCleanupChild());
+    });
+  }
+
+  /** Output goes to the pod log only. A failed step stays pending for the next boot; the run stays succeeded. */
+  private runCleanupChild(): void {
+    if (this.shuttingDown || this.cleanupChild) return;
+    const { child, exit } = spawnRunner('inherit', { MIGRATION_PHASE: 'cleanup' });
+    this.cleanupChild = child;
+    this.cleanupExit = exit;
+    child.on('close', (code) => {
+      this.cleanupChild = null;
+      if (code && code !== SKIPPED_EXIT_CODE) {
+        console.warn(`[migrations] Cleanup migrations stopped (exit ${code}); the rest run on the next boot.`);
+      }
     });
   }
 

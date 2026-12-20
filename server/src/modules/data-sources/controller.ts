@@ -1,7 +1,7 @@
 import { InitModule } from '@modules/app/decorators/init-module';
 import { DataSourcesService } from './service';
 import { MODULES } from '@modules/app/constants/modules';
-import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FeatureAbilityGuard } from './ability/guard';
 import { JwtAuthGuard } from '@modules/session/guards/jwt-auth.guard';
 import { InitFeature } from '@modules/app/decorators/init-feature.decorator';
@@ -25,9 +25,13 @@ import { ValidateAppVersionGuard } from '@modules/versions/guards/validate-app-v
 import { IDataSourcesController } from './interfaces/IController';
 import { ValidateDataSourceGuard } from './guards/validate-query-source.guard';
 import { GitSyncDataSourceCreateGuard, GitSyncDataSourceEditGuard } from './guards/git-sync-datasource.guard';
+import { GitDirtyFlagInterceptor } from '@modules/git-sync-configs/interceptors/git-dirty-flag.interceptor';
+import { MarksDataSourceDirty } from '@modules/git-sync-configs/decorators/marks-git-dirty.decorator';
 import { WhitelistPluginGuard } from './guards/whitelist-plugin.guard';
 import { UserPermissionsDecorator } from '@modules/app/decorators/user-permission.decorator';
 import { UserPermissions } from '@modules/ability/types';
+import { AbilityDecorator } from '@modules/app/decorators/ability.decorator';
+import { FeatureAbility } from './ability';
 import { DataSource, DataSourceEntity } from '@modules/app/decorators/data-source.decorator';
 import { QueryResult } from '@tooljet/plugins/dist/packages/common/lib';
 
@@ -62,10 +66,11 @@ export class DataSourcesController implements IDataSourcesController {
     @Query('branch_id') branchId?: string
   ) {
     const shouldIncludeWorkflows = getTooljetEdition() === TOOLJET_EDITIONS.EE;
+    const shouldIncludeLibrary = getTooljetEdition() !== TOOLJET_EDITIONS.CE;
     // appVersionId kept in route URL for backwards compatibility; no longer forwarded to service
     // (released versions now use is_default DSV instead of version-specific DSV).
     return this.dataSourcesService.getForApp(
-      { environmentId, shouldIncludeWorkflows, branchId },
+      { environmentId, shouldIncludeWorkflows, shouldIncludeLibrary, branchId },
       user,
       userPermissions
     );
@@ -84,6 +89,8 @@ export class DataSourcesController implements IDataSourcesController {
 
   @InitFeature(FEATURE_KEY.UPDATE)
   @UseGuards(ValidateDataSourceGuard, FeatureAbilityGuard, GitSyncDataSourceEditGuard)
+  @UseInterceptors(GitDirtyFlagInterceptor)
+  @MarksDataSourceDirty()
   @Put(':id')
   async update(
     @User() user,
@@ -98,6 +105,8 @@ export class DataSourcesController implements IDataSourcesController {
 
   @InitFeature(FEATURE_KEY.DELETE)
   @UseGuards(ValidateDataSourceGuard, FeatureAbilityGuard, GitSyncDataSourceEditGuard)
+  @UseInterceptors(GitDirtyFlagInterceptor)
+  @MarksDataSourceDirty()
   @Delete(':id')
   async delete(@User() user: UserEntity, @Param('id') dataSourceId, @Query('branch_id') branchId?: string) {
     await this.dataSourcesService.delete(dataSourceId, user, branchId);
@@ -138,16 +147,30 @@ export class DataSourcesController implements IDataSourcesController {
     @User() user,
     @Param('id') dataSourceId: string,
     @Body() testDataSourceDto: TestDataSourceDto,
+    @DataSource() dataSource: DataSourceEntity,
+    @UserPermissionsDecorator() userPermissions: UserPermissions,
     @Query('branch_id') branchId?: string
   ) {
-    return this.dataSourcesService.testConnection(testDataSourceDto, user.organizationId, dataSourceId, branchId);
+    // return this.dataSourcesService.testConnection(testDataSourceDto, user.organizationId, dataSourceId, branchId);
+    const dsPermissions = userPermissions?.[MODULES.GLOBAL_DATA_SOURCE];
+    const canEditDataSource =
+      !!userPermissions?.isSuperAdmin ||
+      !!userPermissions?.isAdmin ||
+      !!userPermissions?.dataSourceCreate ||
+      !!userPermissions?.dataSourceDelete ||
+      !!dsPermissions?.isAllConfigurable ||
+      !!dsPermissions?.configurableDataSourceId?.includes(dataSourceId);
+    return this.dataSourcesService.testConnection(testDataSourceDto, user.organizationId, dataSourceId, branchId, {
+      dataSource,
+      canEditDataSource,
+    });
   }
 
   @InitFeature(FEATURE_KEY.GET_OAUTH2_BASE_URL)
   @UseGuards(FeatureAbilityGuard)
   @Post('fetch-oauth2-base-url')
-  getAuthUrl(@Body() getDataSourceOauthUrlDto: GetDataSourceOauthUrlDto) {
-    return this.dataSourcesService.getAuthUrl(getDataSourceOauthUrlDto);
+  getAuthUrl(@User() user: UserEntity, @Body() getDataSourceOauthUrlDto: GetDataSourceOauthUrlDto) {
+    return this.dataSourcesService.getAuthUrl(getDataSourceOauthUrlDto, user);
   }
 
   @InitFeature(FEATURE_KEY.AUTHORIZE)
@@ -157,9 +180,18 @@ export class DataSourcesController implements IDataSourcesController {
     @User() user: UserEntity,
     @Param('id') id: string,
     @Query('environment_id') environmentId,
-    @Body() authorizeDataSourceOauthDto: AuthorizeDataSourceOauthDto
+    @Body() authorizeDataSourceOauthDto: AuthorizeDataSourceOauthDto,
+    @AbilityDecorator() ability: FeatureAbility
   ) {
-    await this.dataSourcesService.authorizeOauth2(id, environmentId, authorizeDataSourceOauthDto, user);
+    // Object-level UPDATE here (ability built after ValidateDataSourceGuard sets tj_resource_id).
+    const canConfigureDataSource = ability.can(FEATURE_KEY.UPDATE, DataSourceEntity);
+    await this.dataSourcesService.authorizeOauth2(
+      id,
+      environmentId,
+      authorizeDataSourceOauthDto,
+      user,
+      canConfigureDataSource
+    );
     return;
   }
 
@@ -171,11 +203,11 @@ export class DataSourcesController implements IDataSourcesController {
   }
 
   @InitFeature(FEATURE_KEY.QUERIES_LINKED_TO_DATASOURCE)
-  @UseGuards(FeatureAbilityGuard)
-  @Get('dependent-queries/:datasource_id')
+  @UseGuards(ValidateDataSourceGuard, FeatureAbilityGuard)
+  @Get('dependent-queries/:id')
   async findQueriesLinkedToDatasource(
     @User() user: UserEntity,
-    @Param('datasource_id') datasourceId: string,
+    @Param('id') datasourceId: string,
     @Query('branch_id') branchId?: string
   ) {
     return await this.dataSourcesService.findQueriesLinkedToDatasource(datasourceId, user.organizationId, branchId);

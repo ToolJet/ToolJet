@@ -1,6 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { EntityManager } from 'typeorm';
-import { Page } from '@entities/page.entity';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { randomUUID } from 'crypto';
+import { EntityManager, Not } from 'typeorm';
+import { Page, PageType } from '@entities/page.entity';
+import { App } from '@entities/app.entity';
 import { ComponentsService } from './component.service';
 import { CreatePageDto, UpdatePageDto } from '../dto/page';
 import { dbTransactionWrap } from 'src/helpers/database.helper';
@@ -11,7 +13,10 @@ import { Layout } from 'src/entities/layout.entity';
 import { deduplicateLayoutsByType } from 'src/helpers/layout.helper';
 import { EventHandler } from 'src/entities/event_handler.entity';
 import { updateEntityReferences } from 'src/helpers/import_export.helpers';
-import { remapFlexContainerChildOrder } from '@modules/versions/helpers/version-copy-parent.helper';
+import {
+  isChildOfSlottedParent,
+  remapFlexContainerChildOrder,
+} from '@modules/versions/helpers/version-copy-parent.helper';
 import { PageHelperService } from './page.util.service';
 import * as _ from 'lodash';
 import * as uuid from 'uuid';
@@ -26,9 +31,11 @@ import {
 } from '../interfaces/services/IPageService';
 import { RequestContext } from '@modules/request-context/service';
 import { TransactionLogger } from '@modules/logging/service';
+import { LicensePageService } from '@modules/licensing/interfaces/IService';
 import { AppValidationService } from '@modules/app-validation/service';
 import { lockForValidation } from '@modules/app-validation/lock';
 import { PageWrite } from '@modules/app-validation/types';
+import { assertVariableDefinitionMap } from '@helpers/variable-definition-map.helper';
 
 @Injectable()
 export class PageService implements IPageService {
@@ -37,7 +44,8 @@ export class PageService implements IPageService {
     protected pageHelperService: PageHelperService,
     protected eventHandlerService: EventsService,
     protected readonly transactionLogger: TransactionLogger,
-    protected readonly appValidationService: AppValidationService
+    protected readonly appValidationService: AppValidationService,
+    protected readonly licensePageService: LicensePageService
   ) {}
 
   protected toPageWrite(op: 'create' | 'update', page: Page): PageWrite {
@@ -55,6 +63,50 @@ export class PageService implements IPageService {
         type: page.type,
       },
     };
+  }
+
+  /**
+   * An "Add ToolJet app" nav item may not link to the app it sits in. Targets are stored as the
+   * app's co_relation_id, which every branch row of one app shares, so this also catches a link
+   * to another branch's copy of the same app.
+   */
+  protected async assertNotLinkedToOwnApp(
+    manager: EntityManager,
+    appVersionId: string,
+    page: Pick<Page, 'type' | 'targetCorelationId'>
+  ): Promise<void> {
+    if (page.type !== PageType.APP || !page.targetCorelationId) return;
+    const host = await manager
+      .createQueryBuilder(App, 'app')
+      .innerJoin(AppVersion, 'av', 'av.app_id = app.id')
+      .where('av.id = :appVersionId', { appVersionId })
+      .andWhere('app.co_relation_id = :targetCorelationId', { targetCorelationId: page.targetCorelationId })
+      .select('app.id', 'id')
+      .getRawOne<{ id: string }>();
+    if (host) {
+      throw new BadRequestException('A navigation item cannot link to the app it is in');
+    }
+  }
+
+  protected async assertSingleAllAppsItem(
+    manager: EntityManager,
+    appVersionId: string,
+    page: Pick<Page, 'type'> & Partial<Pick<Page, 'id'>>
+  ): Promise<void> {
+    if (page.type !== PageType.ALL_APPS) return;
+    // Share the page-write lock so concurrent creates and scope changes cannot both pass.
+    await lockForValidation(manager, 'page_handle', appVersionId);
+    const duplicate = await manager.findOne(Page, {
+      where: {
+        appVersionId,
+        type: PageType.ALL_APPS,
+        ...(page.id ? { id: Not(page.id) } : {}),
+      },
+      select: ['id'],
+    });
+    if (duplicate) {
+      throw new BadRequestException('Only one All released apps navigation item is allowed per app version');
+    }
   }
 
   /**
@@ -186,18 +238,23 @@ export class PageService implements IPageService {
   }
 
   async createPage(page: CreatePageDto, appVersionId: string, organizationId: string): Promise<Page> {
+    assertVariableDefinitionMap(page?.variables, 'variables');
     const historyUserId = (RequestContext.currentContext?.req as any)?.user?.id;
     const context = await this.beforePageCreate(page, appVersionId, organizationId);
 
     const result = await dbTransactionWrap(async (manager) => {
       const newPage = await this.pageHelperService.preparePageObject(page, appVersionId, organizationId);
+      await this.assertNotLinkedToOwnApp(manager, appVersionId, newPage);
+      await this.assertSingleAllAppsItem(manager, appVersionId, newPage);
       await lockForValidation(manager, 'page_handle', appVersionId);
       await this.appValidationService.check('pages', [this.toPageWrite('create', newPage)], {
         appVersionId,
         organizationId,
         manager,
       });
-      return await manager.save(Page, newPage);
+      const savedPage = await manager.save(Page, newPage);
+      await this.licensePageService.validatePages(manager, appVersionId, organizationId, !!savedPage.isPageGroup);
+      return savedPage;
     });
 
     const operationTimestamp = Date.now();
@@ -242,17 +299,19 @@ export class PageService implements IPageService {
       newPage.handle = pageHandle;
       newPage.index = pageToClone.index + 1;
       newPage.appVersionId = appVersionId;
-      newPage.autoComputeLayout = true;
+      newPage.autoComputeLayout = pageToClone.autoComputeLayout;
       newPage.type = pageToClone.type;
       newPage.icon = pageToClone.icon || 'IconFile';
       newPage.openIn = pageToClone.openIn;
       newPage.appId = pageToClone.appId;
       newPage.targetCorelationId = pageToClone.targetCorelationId;
+      newPage.groupByFolder = pageToClone.groupByFolder;
       newPage.url = pageToClone.url;
       newPage.disabled = pageToClone.disabled;
       newPage.hidden = pageToClone.hidden;
       newPage.pageHeader = pageToClone.pageHeader;
       newPage.pageFooter = pageToClone.pageFooter;
+      newPage.variables = pageToClone.variables;
 
       await lockForValidation(manager, 'page_handle', appVersionId);
       await this.appValidationService.check('pages', [this.toPageWrite('create', newPage)], {
@@ -261,7 +320,9 @@ export class PageService implements IPageService {
         manager,
       });
 
+      await this.assertSingleAllAppsItem(manager, appVersionId, newPage);
       clonedPage = await manager.save(newPage);
+      await this.licensePageService.validatePages(manager, appVersionId, organizationId, false);
 
       await this.clonePageEventsAndComponents(pageId, clonedPage.id, manager);
 
@@ -311,8 +372,7 @@ export class PageService implements IPageService {
 
         if (parentComponent) {
           return (
-            parentComponent.type === 'Tabs' ||
-            parentComponent.type === 'Calendar' ||
+            isChildOfSlottedParent(componentParentId, allOriginalComponents) ||
             parentComponent.type === 'Kanban' ||
             isChildOfHeaderOrFooter(componentParentId)
           );
@@ -358,7 +418,7 @@ export class PageService implements IPageService {
             id: newComponentId,
             pageId: clonePageId,
             parent: null,
-            co_relation_id: undefined,
+            co_relation_id: randomUUID(),
             createdAt: undefined,
             updatedAt: undefined,
           });
@@ -510,6 +570,20 @@ export class PageService implements IPageService {
 
       await manager.save(clonedComponents);
       await manager.save(newComponentLayouts);
+
+      const [clonedPage] = await manager.find(Page, {
+        where: { id: clonePageId },
+        select: ['id', 'variables'],
+      });
+      if (clonedPage?.variables && Object.keys(clonedPage.variables).length > 0) {
+        await manager.update(
+          Page,
+          { id: clonePageId },
+          {
+            variables: updateEntityReferences(clonedPage.variables, componentsIdMap),
+          }
+        );
+      }
     }, manager);
   }
 
@@ -539,6 +613,7 @@ export class PageService implements IPageService {
     if (Object.keys(pageUpdates.diff).length > 1) {
       throw new Error('Can not update multiple pages');
     }
+    assertVariableDefinitionMap(pageUpdates.diff?.variables, 'diff.variables');
 
     const historyUserId = (RequestContext.currentContext?.req as any)?.user?.id;
     const context = await this.beforePageUpdate(pageUpdates.pageId, pageUpdates.diff, appVersionId);
@@ -553,6 +628,12 @@ export class PageService implements IPageService {
         throw new NotFoundException('Page not found');
       }
       const touched = Object.keys(pageUpdates.diff);
+      if (touched.includes('targetCorelationId') || touched.includes('type')) {
+        await this.assertNotLinkedToOwnApp(manager, appVersionId, { ...currentPage, ...pageUpdates.diff });
+      }
+      if (touched.includes('type')) {
+        await this.assertSingleAllAppsItem(manager, appVersionId, { ...currentPage, ...pageUpdates.diff });
+      }
       if (touched.includes('handle')) await lockForValidation(manager, 'page_handle', appVersionId);
       await this.appValidationService.check(
         'pages',

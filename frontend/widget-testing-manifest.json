@@ -32,7 +32,8 @@
     },
     {
       "componentType": "KeyValuePair",
-      "status": "not-started"
+      "status": "approved",
+      "contract": "ee/test/app-builder/widgets/KeyValuePair/TESTING.md"
     },
     {
       "componentType": "Form",
@@ -40,7 +41,7 @@
     },
     {
       "componentType": "ModalV2",
-      "status": "verified",
+      "status": "approved",
       "contract": "ee/test/app-builder/widgets/ModalV2/TESTING.md"
     },
     {
@@ -115,11 +116,13 @@
     },
     {
       "componentType": "RangeSliderV2",
-      "status": "not-started"
+      "status": "verified",
+      "contract": "ee/test/app-builder/widgets/RangeSliderV2/TESTING.md"
     },
     {
       "componentType": "StarRating",
-      "status": "not-started"
+      "status": "verified",
+      "contract": "ee/test/app-builder/widgets/StarRating/TESTING.md"
     },
     {
       "componentType": "DropdownV2",
@@ -146,7 +149,8 @@
     },
     {
       "componentType": "RadioButtonV2",
-      "status": "not-started"
+      "status": "verified",
+      "contract": "ee/test/app-builder/widgets/RadioButtonV2/TESTING.md"
     },
     {
       "componentType": "FileInput",
@@ -210,7 +214,8 @@
     },
     {
       "componentType": "Image",
-      "status": "not-started"
+      "status": "verified",
+      "contract": "ee/test/app-builder/widgets/Image/TESTING.md"
     },
     {
       "componentType": "SvgImage",
@@ -269,7 +274,8 @@
     },
     {
       "componentType": "Statistics",
-      "status": "not-started"
+      "status": "verified",
+      "contract": "ee/test/app-builder/widgets/Statistics/TESTING.md"
     },
     {
       "componentType": "Timeline",
@@ -292,12 +298,17 @@
     },
     {
       "componentType": "CustomComponent",
-      "status": "not-started"
+      "status": "verified",
+      "contract": "ee/test/app-builder/widgets/CustomComponent/TESTING.md"
     },
     {
       "componentType": "LibraryComponent",
-      "status": "verified",
+      "status": "approved",
       "contract": "ee/test/app-builder/widgets/LibraryComponent/TESTING.md"
+    },
+    {
+      "componentType": "PackComponent",
+      "status": "not-started"
     },
     {
       "componentType": "Html",
@@ -320,7 +331,8 @@
     },
     {
       "componentType": "ColorPicker",
-      "status": "not-started"
+      "status": "verified",
+      "contract": "ee/test/app-builder/widgets/ColorPicker/TESTING.md"
     },
     {
       "componentType": "BoundedBox",

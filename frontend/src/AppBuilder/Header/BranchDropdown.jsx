@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import cx from 'classnames';
 import moment from 'moment';
 import { Overlay, Popover } from 'react-bootstrap';
@@ -15,21 +16,15 @@ import { getSubpath } from '@/_helpers/routes';
 import OverflowTooltip from '@/_components/OverflowTooltip';
 import { AlertTriangle, Tag, Info, ExternalLink } from 'lucide-react';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
-import { buildGitPrUrl } from '@/_helpers/gitPrUrl';
-
-// Provider-neutral git config reads. orgGit carries whichever provider is active — git_https for
-// GitHub, git_lab for GitLab — so reading only git_https broke Create PR / default-branch detection
-// on GitLab workspaces (repoUrl came back empty → "Unable to determine repository URL").
-const resolveRepoUrl = (orgGit) =>
-  orgGit?.git_https?.https_url || orgGit?.git_https?.repository || orgGit?.git_lab?.gitlab_url || '';
-const resolveDefaultBranchName = (orgGit) =>
-  orgGit?.git_https?.github_branch || orgGit?.git_lab?.gitlab_branch || 'main';
-// Only assert a provider when one is actually known/enabled; otherwise leave it undefined so
-// buildGitPrUrl falls back to host detection instead of mislabeling the repo as GitHub.
-const resolveGitType = (orgGit) =>
-  orgGit?.git_type ||
-  orgGit?.gitType ||
-  (orgGit?.git_lab?.is_enabled ? 'gitlab' : orgGit?.git_https?.is_enabled ? 'github_https' : undefined);
+import { workspaceBranchesService } from '@/_services/workspace_branches.service';
+import {
+  pullRequestAction,
+  pullRequestUrl,
+  requestTerms,
+  resolveDefaultBranchName,
+  statusErrorNote,
+} from './branchPullRequest';
+import { saveVersionAction, useSaveGate } from './branchSaveVersion';
 
 export function BranchDropdown({ appId, organizationId }) {
   const [showDropdown, setShowDropdown] = useState(false);
@@ -43,6 +38,12 @@ export function BranchDropdown({ appId, organizationId }) {
   const [hasFetchedPRs, setHasFetchedPRs] = useState(false); // Track if PRs have been fetched
   const [hasFetchedBranchInfo, setHasFetchedBranchInfo] = useState(false); // Track if branch info has been fetched
   const [isLoadingPRs, setIsLoadingPRs] = useState(false); // Track PR loading state
+  // The first branches/PRs fetch (handleRefresh on mount). Until it settles the popover has no
+  // branch list, so anything derived from it — the Switch branch button — would pop in late.
+  const [hasLoadedBranchData, setHasLoadedBranchData] = useState(false);
+  // The branch's pull request and its apps' reviews: Create pull request waits for every committed app's approval.
+  const [reviewStatus, setReviewStatus] = useState(null);
+  // Whether this branch draft may be saved as a version: Save version waits for its approved review.
   const dropdownRef = useRef(null);
   const buttonRef = useRef(null);
   const popoverRef = useRef(null);
@@ -83,22 +84,14 @@ export function BranchDropdown({ appId, organizationId }) {
   };
 
   // Helper function to build PR creation URL
-  const buildPRCreationURL = () =>
-    buildGitPrUrl({
-      repoUrl: resolveRepoUrl(orgGit),
-      gitType: resolveGitType(orgGit),
-      sourceBranch: currentBranchName,
-      defaultBranch: resolveDefaultBranchName(orgGit),
-    });
-
   // Handle Create PR action
   const _handleCreatePR = () => {
-    const prUrl = buildPRCreationURL();
+    const prUrl = pullRequestUrl(reviewStatus, orgGit, currentBranchName);
     if (prUrl) {
       window.open(prUrl, '_blank', 'noopener,noreferrer');
       setShowDropdown(false);
     } else {
-      toast.error('Unable to determine repository URL for PR creation');
+      toast.error(`Unable to determine repository URL for ${terms.short} creation`);
     }
   };
 
@@ -162,6 +155,13 @@ export function BranchDropdown({ appId, organizationId }) {
 
   const darkMode = localStorage.getItem('darkMode') === 'true' || false;
 
+  // Git data (branches + PRs) still in flight. Mirrors the mount effect's condition — a
+  // workspace that never fetches (single-branch, or no app/org yet) is never "loading", so the
+  // popover can't get stuck on a spinner. Drives the same loading treatment on the default
+  // branch and on a feature branch.
+  const isBranchDataLoading =
+    Boolean(branchingEnabled && appId && organizationId) && (isLoadingPRs || !hasLoadedBranchData);
+
   // Handle click outside to close dropdown
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -176,6 +176,38 @@ export function BranchDropdown({ appId, organizationId }) {
       document.removeEventListener('mousedown', handleClickOutside);
     };
   }, []);
+
+  const activeBranchId = workspaceActiveBranch?.id;
+  const activeBranchIsDefault = !!(workspaceActiveBranch?.is_default || workspaceActiveBranch?.isDefault);
+  // Bumped by the status warning's Try again, to read the branch's review status anew.
+  const [reviewStatusReads, setReviewStatusReads] = useState(0);
+  const [retryingStatus, setRetryingStatus] = useState(false);
+  const retryReviewStatus = () => {
+    setRetryingStatus(true);
+    workspaceBranchesService
+      .retryReviewStatus(activeBranchId)
+      .then(() => setReviewStatusReads((count) => count + 1))
+      .catch(() => toast.error("ToolJet's approval status could not be posted again"))
+      .finally(() => setRetryingStatus(false));
+  };
+  useEffect(() => {
+    if (!showDropdown || !isMultiBranchingEnabled || !activeBranchId || activeBranchIsDefault) return;
+    let cancelled = false;
+    setReviewStatus(null);
+    workspaceBranchesService
+      .getBranchReviewStatus(activeBranchId)
+      .then((status) => !cancelled && setReviewStatus(status))
+      .catch(() => !cancelled && setReviewStatus(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [showDropdown, isMultiBranchingEnabled, activeBranchId, activeBranchIsDefault, reviewStatusReads]);
+  const prAction = pullRequestAction(reviewStatus, orgGit);
+  const terms = requestTerms(orgGit);
+
+  const draftId = selectedVersion?.id;
+  const saveGate = useSaveGate(appId, draftId, showDropdown && isMultiBranchingEnabled && !activeBranchIsDefault);
+  const saveAction = saveVersionAction(saveGate);
 
   // Reset commit state when dropdown closes
   useEffect(() => {
@@ -202,6 +234,10 @@ export function BranchDropdown({ appId, organizationId }) {
   useEffect(() => {
     if (initialBranchSwitchDone.current) return;
     if (!branchingEnabled || !appId) return;
+    // Before the workspace store initializes it has no branches: switchBranch would no-op on it,
+    // this effect would spend its one shot, and initialize() would then seed the header from the
+    // tab's previous branch instead of the one the version belongs to.
+    if (!isWsBranchStoreInitialized) return;
     if (!developmentVersions?.length) return;
 
     const isBranchTypeVersionForSwitch =
@@ -275,7 +311,16 @@ export function BranchDropdown({ appId, organizationId }) {
     initialBranchSwitchDone.current = true;
     switchBranch(appId, targetBranchName).catch((err) => console.error('Branch switch failed:', err?.message || err));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [branchingEnabled, appId, workspaceActiveBranch, developmentVersions, selectedVersion, orgGit, allBranches]);
+  }, [
+    branchingEnabled,
+    appId,
+    isWsBranchStoreInitialized,
+    workspaceActiveBranch,
+    developmentVersions,
+    selectedVersion,
+    orgGit,
+    allBranches,
+  ]);
 
   // Manual fetch last commit function
   const fetchLastCommit = async () => {
@@ -332,6 +377,7 @@ export function BranchDropdown({ appId, organizationId }) {
       toast.error('Failed to refresh branches');
     } finally {
       setIsLoadingPRs(false);
+      setHasLoadedBranchData(true);
     }
   };
 
@@ -590,12 +636,12 @@ export function BranchDropdown({ appId, organizationId }) {
                   {!hasFetchedPRs && (
                     <div className="fetch-prs-section">
                       <button
-                        className={`fetch-prs-btn ${isLoadingPRs ? 'loading' : ''}`}
+                        className={`fetch-prs-btn ${isBranchDataLoading ? 'loading' : ''}`}
                         onClick={handleRefresh}
-                        disabled={isLoadingPRs}
+                        disabled={isBranchDataLoading}
                         data-cy="fetch-prs-btn"
                       >
-                        {isLoadingPRs ? (
+                        {isBranchDataLoading ? (
                           <>
                             <div className="spinner-small"></div>
                             <span>Loading...</span>
@@ -636,12 +682,14 @@ export function BranchDropdown({ appId, organizationId }) {
                             <AlertTriangle width="18" height="18" />
                             <div className="empty-pr-content">
                               <div className="empty-pr-title">
-                                {activeTab === 'open' ? 'There are no open PRs' : 'There are no closed PRs'}
+                                {activeTab === 'open'
+                                  ? `There are no open ${terms.short}s`
+                                  : `There are no closed ${terms.short}s`}
                               </div>
                               <div className="empty-pr-description">
                                 {activeTab === 'open'
-                                  ? 'Create a pull request to contribute your changes'
-                                  : 'Merge a pull request to contribute your changes'}
+                                  ? `Create a ${terms.noun} to contribute your changes`
+                                  : `Merge a ${terms.noun} to contribute your changes`}
                               </div>
                             </div>
                           </div>
@@ -674,8 +722,17 @@ export function BranchDropdown({ appId, organizationId }) {
                 </>
               ) : (
                 <>
+                  {/* Git data still loading — mirrors the default branch, which shows its own
+                      loading state on the Fetch PRs button while the same fetch is in flight. */}
+                  {isBranchDataLoading && (
+                    <div className="loading-commit-state" data-cy="branch-info-loading">
+                      <div className="spinner"></div>
+                      <span>Loading branch info...</span>
+                    </div>
+                  )}
+
                   {/* Fetch Branch Info Button - Only show when not fetched yet */}
-                  {!hasFetchedBranchInfo && (
+                  {!isBranchDataLoading && !hasFetchedBranchInfo && (
                     <div className="fetch-branch-info-section">
                       <button
                         className="fetch-branch-info-btn"
@@ -690,7 +747,7 @@ export function BranchDropdown({ appId, organizationId }) {
                   )}
 
                   {/* Latest Commit Section & Empty State - Only show after fetching */}
-                  {hasFetchedBranchInfo && (
+                  {!isBranchDataLoading && hasFetchedBranchInfo && (
                     <>
                       {/* Latest Commit Section - for non-default branches with commits */}
                       {lastCommit && !isLoadingCommit && (
@@ -719,7 +776,7 @@ export function BranchDropdown({ appId, organizationId }) {
                           <div className="empty-state-content">
                             <div className="empty-state-title">There are no commits yet</div>
                             <div className="empty-state-description">
-                              Commit your changes to create a pull request to contribute them
+                              Commit your changes to create a {terms.noun} to contribute them
                             </div>
                           </div>
                         </div>
@@ -755,14 +812,14 @@ export function BranchDropdown({ appId, organizationId }) {
                       <SolidIcon name="plus" width="14" fill="var(--indigo9)" />
                       <span>Create new branch</span>
                     </button>
-                    {allBranches.length > 0 && (
+                    {(allBranches.length > 0 || isBranchDataLoading) && (
                       <button
                         className="switch-branch-btn"
                         onClick={() => {
                           setShowDropdown(false);
                           setShowSwitchModal(true);
                         }}
-                        disabled={!branchingEnabled}
+                        disabled={!branchingEnabled || isBranchDataLoading}
                         title={!branchingEnabled ? 'Single-branch mode: branching is disabled' : undefined}
                         data-cy="switch-branch-btn"
                       >
@@ -777,21 +834,49 @@ export function BranchDropdown({ appId, organizationId }) {
                     {/* Always show Create PR button when on sub-branch */}
                     <button className="create-pr-btn" onClick={_handleCreatePR} data-cy="create-pr-btn">
                       <SolidIcon name="gitmerge" width="14" fill="var(--indigo9)" />
-                      <span>Create pull request</span>
+                      <span>{prAction.label}</span>
                     </button>
-                    <div className="branch-dropdown-split-row">
-                      <button
-                        className="save-version-btn"
-                        onClick={() => {
-                          setShowDropdown(false);
-                          setShowSaveVersionModal(true);
-                        }}
-                        data-cy="save-version-btn"
+                    {statusErrorNote(reviewStatus, orgGit) && (
+                      <div
+                        role="alert"
+                        className="tw-flex tw-flex-col tw-items-start tw-gap-1.5 tw-mx-2 tw-mb-2 tw-px-2 tw-py-1.5 tw-rounded-md tw-bg-background-warning-weak"
+                        data-cy="branch-status-error"
                       >
-                        <Tag size="14" />
-                        <span>Save version</span>
-                      </button>
-                      {allBranches.length > 0 && (
+                        <p className="tw-m-0 tw-font-body-small tw-text-text-default">
+                          {statusErrorNote(reviewStatus, orgGit)}
+                        </p>
+                        <button
+                          type="button"
+                          className="tw-font-title-small tw-text-text-accent tw-bg-transparent tw-border-0 tw-p-0"
+                          onClick={retryReviewStatus}
+                          disabled={retryingStatus}
+                          data-cy="branch-status-retry"
+                        >
+                          {retryingStatus ? 'Trying…' : 'Try again'}
+                        </button>
+                      </div>
+                    )}
+                    <div className="branch-dropdown-split-row">
+                      {/* The reason shows on the wrapper: a disabled button gets no hover events in every browser. */}
+                      <span
+                        className="branch-action-anchor save-version-anchor"
+                        data-tooltip-id={saveAction.reason ? 'branch-dropdown-tooltip' : undefined}
+                        data-tooltip-content={saveAction.reason ?? undefined}
+                      >
+                        <button
+                          className="save-version-btn"
+                          onClick={() => {
+                            setShowDropdown(false);
+                            setShowSaveVersionModal(true);
+                          }}
+                          disabled={saveAction.disabled}
+                          data-cy="save-version-btn"
+                        >
+                          <Tag size="14" />
+                          <span>Save version</span>
+                        </button>
+                      </span>
+                      {(allBranches.length > 0 || isBranchDataLoading) && (
                         <>
                           <div className="branch-dropdown-split-divider" />
                           <button
@@ -800,6 +885,7 @@ export function BranchDropdown({ appId, organizationId }) {
                               setShowDropdown(false);
                               setShowSwitchModal(true);
                             }}
+                            disabled={isBranchDataLoading}
                             data-cy="switch-branch-btn"
                           >
                             <SolidIcon name="refresh" width="14" />
@@ -920,22 +1006,25 @@ export function BranchDropdown({ appId, organizationId }) {
         }
       />
 
-      {/* Tooltip for PR details */}
-      {/* Tooltip for PR details */}
-      <Tooltip
-        id="branch-dropdown-tooltip"
-        className="branch-pr-tooltip"
-        style={{
-          backgroundColor: 'var(--slate12)',
-          color: 'var(--slate1)',
-          padding: '8px 12px',
-          borderRadius: '6px',
-          fontSize: '12px',
-          maxWidth: '300px',
-          whiteSpace: 'pre-line',
-          zIndex: 10000,
-        }}
-      />
+      {/* Tooltip for PR details and the footer buttons' reasons. Rendered in <body>, like the dropdown's popover, so it
+          stacks above it rather than inside the header. */}
+      {createPortal(
+        <Tooltip
+          id="branch-dropdown-tooltip"
+          className="branch-pr-tooltip"
+          style={{
+            backgroundColor: 'var(--slate12)',
+            color: 'var(--slate1)',
+            padding: '8px 12px',
+            borderRadius: '6px',
+            fontSize: '12px',
+            maxWidth: '300px',
+            whiteSpace: 'pre-line',
+            zIndex: 10000,
+          }}
+        />,
+        document.body
+      )}
     </>
   );
 }

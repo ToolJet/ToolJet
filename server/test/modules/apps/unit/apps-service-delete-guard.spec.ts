@@ -1,3 +1,4 @@
+/** @group platform */
 /**
  * Unit tests for the module delete-in-use guard in AppsService.delete (H3 — DEV-64).
  *
@@ -112,7 +113,8 @@ function makeService(): AppsService {
     {
       isGitEditLocked: jest.fn().mockResolvedValue(false),
       getDetails: jest.fn().mockResolvedValue({ isEnabled: false, options: {} }),
-    } as any // gitSyncConfigsUtilService
+    } as any, // gitSyncConfigsUtilService
+    null as any // userAppVersionStateRepository
   );
 }
 

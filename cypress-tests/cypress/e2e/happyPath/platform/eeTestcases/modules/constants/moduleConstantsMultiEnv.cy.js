@@ -4,6 +4,7 @@ import { commonEeSelectors, multiEnvSelector } from 'Selectors/platform/eeCommon
 import { importSelectors } from 'Selectors/platform/exportImport';
 import { moduleSelectors } from 'Selectors/platform/modules';
 import { dragModuleIntoCanvas, openModulesList } from 'Support/utils/platform/modules';
+import { closeVersionMenu } from 'Support/utils/platform/multiEnv';
 
 describe('Modules — Workspace Constants Across Environments', () => {
   const testId = Date.now();
@@ -61,9 +62,9 @@ describe('Modules — Workspace Constants Across Environments', () => {
     cy.url({ timeout: 15000 }).should('include', '/apps/');
 
     cy.url().then((url) => {
-      moduleAppId = url.split('/apps/')[1].split('/')[0];
+      moduleAppId = url.split('/apps/')[1].split(/[/?#]/)[0];
       Cypress.env('appId', moduleAppId);
-      cy.intercept('GET', `/api/apps/${moduleAppId}`).as('getModuleData');
+      cy.intercept({ method: 'GET', pathname: `/api/apps/${moduleAppId}` }).as('getModuleData');
       cy.reload();
       cy.wait('@getModuleData').then((interception) => {
         moduleEditingVersionId = interception.response.body.editing_version.id;
@@ -84,6 +85,7 @@ describe('Modules — Workspace Constants Across Environments', () => {
     cy.get(commonEeSelectors.promoteVersionButton, { timeout: 10000 }).click();
     cy.get(commonEeSelectors.promoteButton, { timeout: 10000 }).click();
     cy.wait(2000);
+    closeVersionMenu();
   };
 
   const verifyResolvedForEnv = (envLabel) => {

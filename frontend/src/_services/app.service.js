@@ -1,6 +1,6 @@
 import config from 'config';
-import { authHeader, handleResponse } from '@/_helpers';
-import { getActiveBranchId, appendBranchParam } from '@/_helpers/active-branch';
+import { authHeader, handleResponse, handleResponseWithoutValidation } from '@/_helpers';
+import { getActiveBranchId, appendBranchParam, getVersionNameFromUrl } from '@/_helpers/active-branch';
 
 export const appService = {
   getConfig,
@@ -15,6 +15,7 @@ export const appService = {
   cloneResource,
   changeIcon,
   deleteApp,
+  clearQueryCache,
   getApp,
   fetchApp,
   fetchAppBySlug,
@@ -145,7 +146,20 @@ function getApp(id, accessType) {
 // v2 api for fetching app
 function fetchApp(id) {
   const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
-  return fetch(appendBranchParam(`${config.apiUrl}/apps/${id}`), requestOptions).then(handleResponse);
+  const versionName = getVersionNameFromUrl();
+  const url = versionName
+    ? `${config.apiUrl}/apps/${id}?version=${encodeURIComponent(versionName)}`
+    : `${config.apiUrl}/apps/${id}`;
+  return fetch(appendBranchParam(url), requestOptions).then(handleResponse);
+}
+
+// EE only: starts clearing the cached query responses of every version of the app. Resolves once the
+// server has accepted the request; the clear itself finishes in the background.
+function clearQueryCache(appId) {
+  const requestOptions = { method: 'POST', headers: authHeader(), credentials: 'include' };
+  return fetch(appendBranchParam(`${config.apiUrl}/apps/${appId}/query-cache/clear`), requestOptions).then(
+    handleResponse
+  );
 }
 
 function deleteApp(id) {

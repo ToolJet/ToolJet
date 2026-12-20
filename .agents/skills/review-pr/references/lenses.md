@@ -20,7 +20,7 @@ For every changed path:
   when the EE service overrides the CE one is a CE bug.
 - Failure path: rollback, partial write, retry, stale cache?
 - Concurrency: two builders, two requests, a queue worker and a request at once.
-- Migrations: reversible, safe on a populated table, matched by an entity change.
+- Migrations: see the Migrations lens.
 
 Phrase as the consequence for a user or operator, then the trace that gets there.
 
@@ -118,12 +118,36 @@ DTO, missing `ClassSerializerInterceptor`, missing `toMatchObject` shape test, d
 consumer grep across `frontend/src` and `frontend/ee`. Anything under `external-apis/` is the public
 contract; a removed field needs a deprecation path.
 
-## Merge impact and evidence
+## Migrations
 
-- **Honest reversible verdict.** A PR that drops or rewrites data, changes a public API or
-  contract, or triggers a release or other external side effect is not reversible, whatever its
-  description says. A "🟢 reversible" on such a change, or a folded block on an irreversible one,
-  is a finding.
+Authority: `server/AGENTS.md` Migrations (writing rules) and `server/docs/MIGRATION_FLOW.md` (how phases run).
+Only when `server/migrations/**` or `server/src/migration-helpers/**` is touched. The authoring spec and the CI lock
+probe catch the mechanical cases; this lens covers what they cannot judge.
+
+- **Same-release cleanup.** A cleanup migration for something the code in this same release still reads breaks
+  the release still serving and blocks rollback; it belongs a release later.
+- **Reads during the data phase.** Code in this PR serves while data migrations run and after they fail. A new read
+  that assumes rows the data phase fills (a new non-null column, a moved value) returns wrong data until then; it must read both
+  shapes.
+- **Rollback.** The previous image must run on the database after the schema phase, and after a failed data phase.
+- **Entities.** A schema change matched by its entity; an entity field no released code can read yet is fine.
+- **Write pause** (`server/AGENTS.md` Migrations, locks while writes are paused). The data phase length is the write
+  outage, and allowlisted flows (sign-in, query runs, workflow runs) must never wait on it. Findings:
+  - a foreign key referencing `users`, `organizations` or `apps`, an index build or a trigger on a big or allowlisted
+    table in `up()` instead of `beforeCommit()` or cleanup;
+  - a row update in `up()` on a table sign-in, sessions or workflow runs write;
+  - unbounded work on a growing table with no timing number in the PR;
+  - a conversion that throws on one malformed row (JSON cast in SQL, unchecked null) and so fails the whole data phase.
+
+Phrase as what an upgrading instance sees: the phase, the lock or the read, and who is stalled or misread.
+
+## Impact and evidence
+
+- **Honest verdicts** (create-pr's Impact rules). A 🟢 Merge on a change that overwrites or deletes
+  data, breaks a public contract after revert, or triggers a release or external side effect is a
+  finding; so is a 🟢 Regression when existing setups change unasked.
+- **Settings.** An env var or setting the diff adds, changes or removes that is missing from the
+  Configuration table is a finding.
 - **Stated Reach vs the diff:** editions, tenants, modules, contract consumers, existing saved apps.
 - **Irreversible PR with no Rollback plan or no Evidence section** (before → after proof) is a
   finding.

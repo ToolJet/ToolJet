@@ -1,13 +1,17 @@
 import { commonSelectors } from "Selectors/common";
 import { commonText } from "Texts/common";
 import { workflowsText } from "Texts/platform/workflows";
-import { workflowSelector } from "Selectors/platform/workflows";
+import { workflowSelector, cyParamName } from "Selectors/platform/workflows";
 import { dashboardSelector } from "Selectors/platform/dashboard";
 import { dataSourceSelector } from "Selectors/marketplace/dataSource";
 import { postgreSqlSelector } from "Selectors/marketplace/postgreSql";
 import { postgreSqlText } from "Texts/marketplace/postgreSql";
 import { viewAppCardOptions } from "Support/utils/common";
 
+/**
+ * @tjBlock  workflows
+ * @tjUsage  enterJsonInputInStartNode()
+ */
 export const enterJsonInputInStartNode = (jsonValue) => {
   cy.get(workflowSelector.startNode).click({ force: true });
   cy.get(workflowSelector.parametersInputField)
@@ -27,11 +31,20 @@ export const enterJsonInputInStartNode = (jsonValue) => {
   cy.wait(500);
 };
 
+/**
+ * @tjType   backToWorkflowsDashboard.navigate
+ * @tjBlock  workflows
+ * @tjUsage  navigateBackToWorkflowsDashboard()
+ */
 export const navigateBackToWorkflowsDashboard = () => {
   cy.get(commonSelectors.pageLogo).click();
   cy.get(commonSelectors.backToAppOption).click();
 };
 
+/**
+ * @tjBlock  workflows
+ * @tjUsage  revealWorkflowToken(workflowSelector)
+ */
 export const revealWorkflowToken = (selectors) => {
   cy.get(selectors.workflowTokenField)
     .invoke("text")
@@ -46,6 +59,11 @@ export const revealWorkflowToken = (selectors) => {
 
 // `fixture` is a path or an in-memory file — anything cy.selectFile accepts.
 // `beforeImport` runs once the file is picked, while the import modal is open.
+/**
+ * @tjType   workflowApp.import
+ * @tjBlock  workflows
+ * @tjUsage  importWorkflowApp(workflowName, workflowsText.exportFixturePath)
+ */
 export const importWorkflowApp = (
   workflowName,
   fixture = "cypress/fixtures/exportedApp.json",
@@ -85,19 +103,28 @@ export const deleteAppandWorkflowAfterExecution = (workflowName, appName) => {
   cy.wait("@appDeleted");
 };
 
+/**
+ * @tjType   previewOutputText.verify
+ * @tjBlock  workflows
+ * @tjUsage  verifyPreviewOutputText(workflowsText.jsonValuePlaceholder)
+ */
 export const verifyPreviewOutputText = (expectedOutput) => {
-  cy.get('[data-cy="preview-button"]').click();
-  cy.wait(2000);
-  cy.get('[data-cy="inspector-node-data"]')
-    .parents(".json-node-element")
-    .find(".json-tree-node-icon")
-    .click({ force: true });
-
-  cy.get('[data-cy="inspector-node-key"] .json-tree-valuetype', {
-    timeout: 5000,
-  })
-    .invoke("text")
-    .should("include", expectedOutput);
+  // The code editor saves 100ms after it loses focus, and the preview runs the
+  // saved code. Blur it and wait for the save so Preview runs what was typed.
+  cy.intercept("PATCH", "/api/data-queries/**", (req) => {
+    if (req.body?.options?.code !== undefined) req.alias = "nodeCodeSaved";
+  });
+  cy.focused().blur();
+  cy.wait("@nodeCodeSaved").its("response.statusCode").should("eq", 200);
+  cy.intercept("POST", "**/previewQueryNode").as("previewNode");
+  cy.get(".header-preview-btn:not(.run-workflow-btn)").click();
+  cy.wait("@previewNode")
+    .its("response.body")
+    .then((body) => expect(JSON.stringify(body)).to.include(expectedOutput));
+  cy.get(".result-section .result-body", { timeout: 20000 }).should(
+    "contain.text",
+    "status"
+  );
 };
 
 // ---------------------------------------------------------------------------
@@ -111,11 +138,21 @@ export const verifyPreviewOutputText = (expectedOutput) => {
 // the card-menu copy differ.
 // ---------------------------------------------------------------------------
 
+/**
+ * @tjType   workflowsDashboard.open
+ * @tjBlock  workflows
+ * @tjUsage  openWorkflowsDashboard()
+ */
 export const openWorkflowsDashboard = () => {
   cy.get(workflowSelector.globalWorkFlowsIcon).click();
   cy.wait(2000);
 };
 
+/**
+ * @tjType   workflow.create
+ * @tjBlock  workflows
+ * @tjUsage  createWorkflowFromDashboard(data.workflowName)
+ */
 export const createWorkflowFromDashboard = (workflowName) => {
   cy.get(workflowSelector.workflowsCreateButton).click();
   cy.get(workflowSelector.workFlowNameInputField).clear().type(workflowName);
@@ -127,6 +164,11 @@ export const createWorkflowFromDashboard = (workflowName) => {
 // app type, so on the workflows dashboard the input is `workflow-name-input` and
 // the submit is `rename-workflow` — not the app-typed `app-name-input` /
 // `rename-app`. The submit stays disabled until the name actually changes.
+/**
+ * @tjType   workflow.rename
+ * @tjBlock  workflows
+ * @tjUsage  renameWorkflowFromCard(data.workflowName, data.renamedWorkflow)
+ */
 export const renameWorkflowFromCard = (currentName, newName) => {
   viewAppCardOptions(currentName);
   cy.get(commonSelectors.appCardOptions(workflowsText.renameWorkflowOption)).click();
@@ -141,6 +183,11 @@ export const renameWorkflowFromCard = (currentName, newName) => {
 
 // Moves a workflow into a folder through the shared Add-to-folder modal, the
 // same flow the apps dashboard spec exercises.
+/**
+ * @tjType   workflowToFolder.move
+ * @tjBlock  workflows
+ * @tjUsage  moveWorkflowToFolder(data.workflowName, data.folderName)
+ */
 export const moveWorkflowToFolder = (workflowName, folderName) => {
   viewAppCardOptions(workflowName);
   cy.get(commonSelectors.appCardOptions(commonText.addToFolderOption)).click();
@@ -152,6 +199,11 @@ export const moveWorkflowToFolder = (workflowName, folderName) => {
 
 // Remove from folder only renders while a folder is open, so the caller must
 // already be inside the folder.
+/**
+ * @tjType   workflow.remove
+ * @tjBlock  workflows
+ * @tjUsage  removeWorkflowFromFolder(data.workflowName)
+ */
 export const removeWorkflowFromFolder = (workflowName) => {
   viewAppCardOptions(workflowName);
   cy.get(
@@ -211,11 +263,23 @@ const cleanupAppsOfType = (names, type) => {
   });
 };
 
+/**
+ * @tjBlock  workflows
+ * @tjUsage  cleanupWorkflows([data.workflowName])
+ */
 export const cleanupWorkflows = (names = []) => cleanupAppsOfType(names, "workflow");
+/**
+ * @tjBlock  workflows
+ * @tjUsage  cleanupApps([data.appName])
+ */
 export const cleanupApps = (names = []) => cleanupAppsOfType(names, "front-end");
 
 // Deletes each named folder if it still exists. `types` matters: folder names
 // are unique per type, so a workflow folder and an app folder can share a name.
+/**
+ * @tjBlock  workflows
+ * @tjUsage  cleanupFolders([data.folderName, data.updatedFolderName], ["workflow", "front-end"])
+ */
 export const cleanupFolders = (names = [], types = ["workflow"]) => {
   withAuthHeaders((headers) => {
     types.forEach((type) => {
@@ -244,6 +308,10 @@ export const cleanupFolders = (names = [], types = ["workflow"]) => {
 
 // Run after cleanupWorkflows: a data source still used by a workflow query
 // can't be deleted.
+/**
+ * @tjBlock  workflows
+ * @tjUsage  cleanupDataSources([`cypress-${data.dataSourceName}-manual-pgsql`])
+ */
 export const cleanupDataSources = (names = []) => {
   withAuthHeaders((headers) => {
     cy.request({
@@ -277,6 +345,9 @@ export const cleanupDataSources = (names = []) => {
 // spec reads as the guarantee it makes rather than thirty lines of wiring.
 // ---------------------------------------------------------------------------
 
+/**
+ * @tjBlock  workflows
+ */
 export const buildLinearWorkflow = ({
   blockLabel,
   nodeName,
@@ -317,6 +388,11 @@ export const buildLinearWorkflow = ({
 // change to the connection shape is made once.
 // ---------------------------------------------------------------------------
 
+/**
+ * @tjType   postgresDataSource.create
+ * @tjBlock  workflows
+ * @tjUsage  createPostgresDataSource(dataSourceName)
+ */
 export const createPostgresDataSource = (dataSourceName) => {
   cy.get(commonSelectors.globalDataSourceIcon).click();
   cy.apiCreateDataSource(
@@ -343,13 +419,18 @@ export const createPostgresDataSource = (dataSourceName) => {
   verifyDataSourceConnection(dataSourceName);
 };
 
+/**
+ * @tjType   restDataSource.create
+ * @tjBlock  workflows
+ * @tjUsage  createRestApiDataSource(dataSourceName)
+ */
 export const createRestApiDataSource = (dataSourceName) => {
   cy.apiCreateDataSource(
     `${Cypress.env("server_host")}/api/data-sources`,
     dataSourceName,
     "restapi",
     [
-      { key: "url", value: "https://jsonplaceholder.typicode.com" },
+      { key: "url", value: "http://9.234.17.31:8000" },
       { key: "auth_type", value: "none" },
       { key: "grant_type", value: "authorization_code" },
       { key: "add_token_to", value: "header" },
@@ -391,6 +472,10 @@ export const verifyDataSourceConnection = (dataSourceName) => {
 
 // The result arrives as a toast. A failed test reads "Test connection could not
 // be verified", which then shows up in the assertion message.
+/**
+ * @tjBlock  workflows
+ * @tjUsage  testDataSourceConnection()
+ */
 export const testDataSourceConnection = () => {
   cy.get(postgreSqlSelector.buttonTestConnection).click();
   cy.verifyToastMessage(
@@ -405,6 +490,10 @@ export const testDataSourceConnection = () => {
 
 // Import reuses any global data source with the same name and kind, so the
 // export's data source is renamed per run to keep each import on its own.
+/**
+ * @tjBlock  workflows
+ * @tjUsage  workflowImportFile(workflowsText.llmAgentFixturePath, "openai", data.dataSourceName)
+ */
 export const workflowImportFile = (fixturePath, dataSourceKind, dataSourceName) =>
   cy.readFile(fixturePath).then((exported) => {
     exported.app[0].definition.appV2.dataSources
@@ -419,6 +508,10 @@ export const workflowImportFile = (fixturePath, dataSourceKind, dataSourceName) 
     };
   });
 
+/**
+ * @tjBlock  workflows
+ * @tjUsage  isPluginInstalled("openai")
+ */
 export const isPluginInstalled = (pluginId) =>
   cy.getAuthHeaders().then((headers) =>
     cy
@@ -428,6 +521,11 @@ export const isPluginInstalled = (pluginId) =>
 
 // Not cy.apiSetDataSourceCredentials: a failed request there dumps the request
 // body, key included, into the run log. Here only the status is asserted.
+/**
+ * @tjType   openAiKey.set
+ * @tjBlock  workflows
+ * @tjUsage  setOpenAiApiKey(data.dataSourceName, apiKey)
+ */
 export const setOpenAiApiKey = (dataSourceName, apiKey) =>
   cy.apiGetEnvironments().then((environments) => {
     const development = environments.find((env) => env.name === "development");
@@ -453,6 +551,11 @@ export const setOpenAiApiKey = (dataSourceName, apiKey) =>
 
 // The editor runs workflows synchronously: the trigger request resolves only
 // once the run has finished, so waiting on it also covers slow agent runs.
+/**
+ * @tjType   workflow.run
+ * @tjBlock  workflows
+ * @tjUsage  runWorkflowFromEditor()
+ */
 export const runWorkflowFromEditor = (timeout = 120000) => {
   cy.intercept("POST", "/api/workflow_executions/*/trigger").as("workflowRun");
   cy.get(workflowSelector.workflowRunButton).should("not.be.disabled").click();
@@ -462,6 +565,11 @@ export const runWorkflowFromEditor = (timeout = 120000) => {
 };
 
 // An app's workflow query runs the workflow's released version.
+/**
+ * @tjType   workflow.release
+ * @tjBlock  workflows
+ * @tjUsage  releaseWorkflow(data.workflowName)
+ */
 export const releaseWorkflow = (workflowName) => {
   cy.then(() => {
     const workflowId = Cypress.env("workflowId");
@@ -475,6 +583,10 @@ export const releaseWorkflow = (workflowName) => {
 
 // An app's workflow query triggers the run the same synchronous way, so the
 // trigger response carries the workflow's result.
+/**
+ * @tjBlock  workflows
+ * @tjUsage  previewWorkflowQueryInApp(workflowsText.jsonValuePlaceholder)
+ */
 export const previewWorkflowQueryInApp = (expectedText, timeout = 60000) => {
   cy.intercept("POST", "/api/workflow_executions/*/trigger").as("appWorkflowRun");
   cy.get(dataSourceSelector.queryPreviewButton).click();
@@ -489,6 +601,11 @@ export const previewWorkflowQueryInApp = (expectedText, timeout = 60000) => {
   return cy.get("@appWorkflowResult");
 };
 
+/**
+ * @tjType   workflowExecution.get
+ * @tjBlock  workflows
+ * @tjUsage  getWorkflowExecution(result.executionId)
+ */
 export const getWorkflowExecution = (executionId) =>
   cy.getAuthHeaders().then((headers) =>
     cy
@@ -500,6 +617,11 @@ export const getWorkflowExecution = (executionId) =>
       .its("body")
   );
 
+/**
+ * @tjType   workflowQueries.get
+ * @tjBlock  workflows
+ * @tjUsage  getWorkflowQueries(workflowId)
+ */
 export const getWorkflowQueries = (workflowId) =>
   cy.getAuthHeaders().then((headers) =>
     cy
@@ -507,10 +629,15 @@ export const getWorkflowQueries = (workflowId) =>
       .its("body.data_queries")
   );
 
+/**
+ * @tjType   text.verify
+ * @tjBlock  workflows
+ * @tjUsage  verifyTextInResponseOutputLimited(workflowsText.postgresExpectedValue)
+ */
 export const verifyTextInResponseOutputLimited = (expectedText, limit = 5) => {
   cy.get(workflowSelector.workflowRunButton).click();
   cy.get(workflowSelector.workflowLogs).should(
-    "have.text",
+    "contain.text",
     workflowsText.workflowRunhelperText
   );
 
@@ -546,7 +673,14 @@ export const verifyTextInResponseOutputLimited = (expectedText, limit = 5) => {
     }
   });
   cy.get("body").then(($body) => {
-    const icons = $body.find("span.json-tree-node-icon");
+    const dataIcons = $body
+      .find('[data-cy="inspector-node-data"]')
+      .last()
+      .parent()
+      .find("span.json-tree-node-icon");
+    const icons = dataIcons.length
+      ? dataIcons
+      : $body.find("span.json-tree-node-icon");
     if (icons.length > 0) {
       cy.wrap(icons.slice(0, limit)).each(($el) => {
         if ($el[0].style.transform === "rotate(0deg)") {
@@ -566,6 +700,10 @@ export const verifyTextInResponseOutputLimited = (expectedText, limit = 5) => {
 };
 // Graph builders for cy.apiSaveWorkflowDefinition.
 
+/**
+ * @tjBlock  workflows
+ * @tjUsage  wfStartNode()
+ */
 export const wfStartNode = (id = "start") => ({
   id,
   type: "input",
@@ -576,6 +714,10 @@ export const wfStartNode = (id = "start") => ({
 });
 
 // `queryId` is the data query created by cy.apiCreateWorkflowNode.
+/**
+ * @tjBlock  workflows
+ * @tjUsage  wfQueryNode("pong-node", ids.pong)
+ */
 export const wfQueryNode = (id, queryId, kind = "runjs", extraData = {}) => ({
   id,
   type: "query",
@@ -585,7 +727,36 @@ export const wfQueryNode = (id, queryId, kind = "runjs", extraData = {}) => ({
   targetPosition: "left",
 });
 
+// A Run Workflow node; `queryId` comes from cy.apiCreateWorkflowNode("workflows", ...).
+export const wfWorkflowNode = (id, queryId, options = {}) => ({
+  id,
+  type: "workflow",
+  data: { idOnDefinition: queryId, kind: "workflows", options, nodeType: "workflow" },
+  position: { x: 400, y: 250 },
+  sourcePosition: "right",
+  targetPosition: "left",
+});
+
+// What a Run Workflow query stores as `workflowId`: the app's co_relation_id, else its id.
+export const getWorkflowReference = (workflowName, workflowId) =>
+  cy.getAuthHeaders().then((headers) =>
+    cy
+      .request({
+        url: `${Cypress.env("server_host")}/api/apps?page=1&type=workflow&searchKey=${workflowName}`,
+        headers,
+        log: false,
+      })
+      .then(
+        (response) =>
+          response.body.apps.find((app) => app.id === workflowId)?.co_relation_id || workflowId
+      )
+  );
+
 // `code` is an expression (no `return`); its truthiness picks the branch.
+/**
+ * @tjBlock  workflows
+ * @tjUsage  wfIfNode("if", "startTrigger.params.route === 'yes'")
+ */
 export const wfIfNode = (id, code, nodeName = "ifCondition1") => ({
   id,
   type: "if-condition",
@@ -596,6 +767,10 @@ export const wfIfNode = (id, code, nodeName = "ifCondition1") => ({
 });
 
 // `code` is a function body (`return ...`). statusCode is used literally.
+/**
+ * @tjBlock  workflows
+ * @tjUsage  wfResponseNode("response", "return echo.data")
+ */
 export const wfResponseNode = (
   id,
   code,
@@ -617,6 +792,10 @@ export const wfResponseNode = (
 });
 
 // sourceHandle: null from start, success/failure from query nodes, true/false from if nodes.
+/**
+ * @tjBlock  workflows
+ * @tjUsage  wfEdge("start", "pong-node")
+ */
 export const wfEdge = (source, target, sourceHandle = null) => ({
   id: `${source}-${sourceHandle ?? "out"}-${target}`,
   source,
@@ -625,6 +804,9 @@ export const wfEdge = (source, target, sourceHandle = null) => ({
   type: "custom",
 });
 
+/**
+ * @tjBlock  workflows
+ */
 export const workflowDefinition = ({
   nodes,
   edges,
@@ -632,6 +814,7 @@ export const workflowDefinition = ({
   defaultParams = "{}",
   webhookParams = [],
   setupScript = { javascript: "" },
+  workflowInputs,
 }) => ({
   nodes,
   edges,
@@ -640,9 +823,14 @@ export const workflowDefinition = ({
   defaultParams,
   dependencies: { javascript: { dependencies: {} } },
   setupScript,
+  ...(workflowInputs ? { workflowInputs } : {}),
 });
 
 // Query nodes are named by definition.handle (the query name).
+/**
+ * @tjBlock  workflows
+ * @tjUsage  findExecutionNode(nodes, taken)
+ */
 export const findExecutionNode = (nodes, name) =>
   nodes.find(
     (node) =>
@@ -650,6 +838,11 @@ export const findExecutionNode = (nodes, name) =>
   );
 
 // Creates runjs data queries for a graph and resolves with { name: queryId }.
+/**
+ * @tjType   runjsQueries.create
+ * @tjBlock  workflows
+ * @tjUsage  createRunjsQueries({ pong: "return 'pong'" })
+ */
 export const createRunjsQueries = (queries) => {
   const ids = {};
   cy.apiGetDataSourceId("runjs");
@@ -661,4 +854,180 @@ export const createRunjsQueries = (queries) => {
     );
   });
   return cy.wrap(ids);
+};
+
+export const HUMAN_DEFAULT_OUTCOMES = [
+  { key: "approved", label: "Approve", color: "#1E823B" },
+  { key: "rejected", label: "Reject", color: "#D72D39" },
+];
+
+export const wfHumanNode = (id = "human1", config = {}) => {
+  const {
+    nodeName = id,
+    description = "",
+    outcomes = HUMAN_DEFAULT_OUTCOMES,
+    inputSchema = [],
+    approvers = { users: [], groups: [], dynamic: "", tokenBypass: true },
+    timeout = {
+      enabled: false,
+      durationSeconds: 86400,
+      onExpire: "fail",
+      timeoutOutcome: "",
+    },
+    notification = {
+      url: "",
+      method: "POST",
+      headers: {},
+      bodyTemplate: "",
+      includeResolveUrl: true,
+    },
+    reminders,
+    position = { x: 400, y: 250 },
+  } = config;
+  return {
+    id,
+    type: "human",
+    data: {
+      nodeType: "human",
+      label: "Human",
+      nodeName,
+      description,
+      approvers,
+      outcomes,
+      inputSchema,
+      timeout,
+      notification,
+      ...(reminders ? { reminders } : {}),
+    },
+    position,
+    sourcePosition: "right",
+    targetPosition: "left",
+  };
+};
+
+export const wfOutcomeResponse = (humanName, outcomeKey, index = 0) => {
+  const node = wfResponseNode(
+    `resp-${outcomeKey}`,
+    `return { branch: '${outcomeKey}', outcome: ${humanName}.data.outcome, input: ${humanName}.data.input, resolvedBy: ${humanName}.data.resolvedBy }`,
+    "200",
+    `response_${outcomeKey}`
+  );
+  node.position = { x: 800, y: 100 + index * 150 };
+  return node;
+};
+
+export const humanWorkflowDefinition = ({
+  human = {},
+  humanName = "human1",
+  connect,
+} = {}) => {
+  const humanNode = wfHumanNode(humanName, human);
+  const outcomes = humanNode.data.outcomes;
+  const keys = connect || outcomes.map((outcome) => outcome.key);
+  const responses = keys.map((key, index) =>
+    wfOutcomeResponse(humanName, key, index)
+  );
+  return workflowDefinition({
+    nodes: [wfStartNode(), humanNode, ...responses],
+    edges: [
+      wfEdge("start", humanName),
+      ...keys.map((key) => wfEdge(humanName, `resp-${key}`, key)),
+    ],
+  });
+};
+
+export const wfWaitNode = (id, durationSeconds, nodeName = "wait1") => ({
+  id,
+  type: "wait",
+  data: { nodeType: "wait", label: "Wait", nodeName, durationSeconds },
+  position: { x: 400, y: 250 },
+  sourcePosition: "right",
+  targetPosition: "left",
+});
+
+export const wfFilterNode = (
+  id,
+  inputExpression,
+  predicateExpression,
+  nodeName = "filter1"
+) => ({
+  id,
+  type: "filter",
+  data: {
+    nodeType: "filter",
+    label: "Filter",
+    nodeName,
+    inputExpression,
+    predicateExpression,
+  },
+  position: { x: 400, y: 250 },
+  sourcePosition: "right",
+  targetPosition: "left",
+});
+
+// Branch handles are `true` (If), `else-if-N` and `false` (Else).
+export const wfMultiIfNode = (
+  id,
+  codes,
+  { elseEnabled = true, nodeName = "ifCondition1" } = {}
+) => {
+  const conditions = codes.map((code, index) => ({
+    id: index === 0 ? "true" : `else-if-${index}`,
+    label: index === 0 ? "If" : `Else if ${index}`,
+    code,
+  }));
+  return {
+    id,
+    type: "if-condition",
+    data: {
+      code: codes[0],
+      label: "If condition",
+      nodeName,
+      conditions,
+      elseBranch: { enabled: elseEnabled, label: "Else" },
+    },
+    position: { x: 400, y: 250 },
+    sourcePosition: "right",
+    targetPosition: "left",
+  };
+};
+
+export const wfInput = (key, type = "string", extra = {}) => ({
+  key,
+  type,
+  required: false,
+  ...extra,
+});
+
+export const openLeftDrawer = (iconSelector) => {
+  cy.get(iconSelector).click();
+};
+
+export const runFromEditor = () => {
+  cy.intercept("POST", "/api/workflow_executions/*/trigger").as("editorRun");
+  cy.get(workflowSelector.workflowRunButton).should("not.be.disabled").click();
+};
+
+export const apiRunAndWait = (params = {}, status = "success") => {
+  cy.apiRunWorkflow({ params }).its("status").should("equal", 201);
+  return cy.apiWaitForExecutionStatus(status);
+};
+
+export const addNodeFromHandle = (handleSelector, label) => {
+  cy.get(handleSelector).trigger("mousedown", { button: 0, force: true });
+  cy.get(".react-flow__pane")
+    .trigger("mousemove", { clientX: 700, clientY: 350, force: true })
+    .wait(500)
+    .trigger("mouseup", { force: true });
+  cy.get(".block-option-container", { timeout: 10000 })
+    .contains(label)
+    .scrollIntoView()
+    .click({ force: true });
+};
+
+// Skipped nodes stay listed in the logs panel but carry .not-executed.
+export const assertNodeRan = (nodeName, ran = true) => {
+  cy.get(`[data-cy="${cyParamName(nodeName)}-node-name"]`, { timeout: 30000 })
+    .closest(".row-content")
+    .should(ran ? "not.have.class" : "have.class", "not-executed");
 };

@@ -1,3 +1,4 @@
+import { isValidSSODomain as allowsSSODomain, isValidPasswordDomain as allowsPasswordDomain } from './login-domain';
 import { QueryError } from '@modules/data-sources/types';
 import * as sanitizeHtml from 'sanitize-html';
 import { isEmpty } from 'lodash';
@@ -12,6 +13,7 @@ import { INSTANCE_SYSTEM_SETTINGS } from '@modules/instance-settings/constants';
 import { EntityManager } from 'typeorm';
 import { AppEnvironment } from '@entities/app_environments.entity';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
+import { escapeLiteral } from 'pg';
 
 const PASSWORD_REGEX = /^(?=.{12,24}$)[A-Za-z0-9!@#$%^&*()_+\-={}[\]:;"',.?/\\|]+$/;
 
@@ -117,6 +119,15 @@ export function sanitizeInput(value: string) {
   });
 }
 
+/**
+ * Turns a boolean into 'true' / 'false' and leaves anything else as is.
+ * sanitize-html throws on a boolean since 2.18 (htmlparser2 12; older versions turned it into ''),
+ * so a JSON boolean column default becomes the string the default-value pipeline already handles.
+ */
+export function stringifyBoolean<T>(value: T): T | string {
+  return typeof value === 'boolean' ? String(value) : value;
+}
+
 export function isJSONString(value: string): boolean {
   try {
     JSON.parse(value);
@@ -129,27 +140,9 @@ export function isJSONString(value: string): boolean {
 export function formatTimestamp(value: any, params: any) {
   const { data_type } = params;
   if (data_type === 'timestamp with time zone' && value) {
-    return `'${value}'`;
+    return escapeLiteral(String(value));
   }
   return value;
-}
-
-/**
- * Since for JSONB column the default value must be in stringify format, if the input has single quotes we would need to escape the single quotes.
- * @param input - Default value of JSONB column.
- * @returns - Sanitized input by escaping single quotes in the input.
- */
-function escapeSingleQuotesInDefaultValueForJSONB(input) {
-  if (typeof input === 'string') {
-    return input.replace(/'/g, "''");
-  } else if (input.length && Array.isArray(input)) {
-    return input.map(escapeSingleQuotesInDefaultValueForJSONB);
-  } else if (!Array.isArray(input) && typeof input === 'object') {
-    return Object.fromEntries(
-      Object.entries(input).map(([key, value]) => [key, escapeSingleQuotesInDefaultValueForJSONB(value)])
-    );
-  }
-  return input;
 }
 
 /**
@@ -160,13 +153,20 @@ function escapeSingleQuotesInDefaultValueForJSONB(input) {
 export function formatJSONB(value: any, params: any) {
   const { data_type } = params;
   if (data_type === 'jsonb' && value) {
-    const jsonString = JSON.stringify(escapeSingleQuotesInDefaultValueForJSONB(value));
-    return `'${jsonString}'`;
+    // Escape the whole JSON text so quotes in keys are escaped too.
+    return escapeLiteral(JSON.stringify(value));
   }
   return value;
 }
 
+// One or more -> / ->> steps, each followed by a word or single-quoted key.
+const JOINS_JSONB_PATH = /^(\s*(->>|->)\s*('[^']*'|\w+))+\s*$/;
+
 export function formatJoinsJSONBPath(jsonpath: string): string {
+  // The path is pasted into join SQL, so refuse anything outside the grammar.
+  if (typeof jsonpath !== 'string' || !JOINS_JSONB_PATH.test(jsonpath)) {
+    throw new BadRequestException('Invalid JSON path. Use -> or ->> followed by a key, e.g. ->>key');
+  }
   const addedQuotesToColumnName = jsonpath.replace(/(->>|->|'[^']*'|\w+)/g, (match) => {
     return /->/.test(match) || /^'.*'$/.test(match) ? match : `'${match}'`;
   });
@@ -503,115 +503,11 @@ export const isValidDomain = (email: string, restrictedDomain: string): boolean 
  * @param instanceAllowedDomains - Instance level SSO allowed domains
  * @returns true if domain is valid, false otherwise
  */
-export const isValidSSODomain = (
-  email: string,
-  orgDomain: string | null | undefined,
-  instanceAllowedDomains: string | null | undefined
-): boolean => {
-  // Skip validation for CE edition, validate for EE edition
-  if (getTooljetEdition() === 'ce') {
-    return true;
-  }
+export const isValidSSODomain = (...args: Parameters<typeof allowsSSODomain>): boolean =>
+  getTooljetEdition() === 'ce' || allowsSSODomain(...args);
 
-  if (!email) {
-    return false;
-  }
-
-  // Use organization domain if present (overrides instance), otherwise use instance setting
-  const allowedDomains = orgDomain || instanceAllowedDomains;
-
-  // If no domain restriction, allow all
-  if (!allowedDomains || !allowedDomains.trim()) {
-    return true;
-  }
-
-  const domain = email.substring(email.lastIndexOf('@') + 1);
-  if (!domain) {
-    return false;
-  }
-
-  // Check if domain is in allowed list
-  const allowedDomainList = allowedDomains
-    .split(',')
-    .map((e) => e && e.trim())
-    .filter((e) => !!e);
-
-  return allowedDomainList.includes(domain);
-};
-
-/**
- * Validates email domain for password sign-in with organization/instance hierarchy.
- * Organization domain settings override instance settings.
- * Supports both allowed domains (whitelist) and restricted domains (blacklist).
- * This feature is only available in EE edition. For CE edition, always returns true.
- * @param email - User email address
- * @param orgAllowedDomains - Organization level password allowed domains
- * @param orgRestrictedDomains - Organization level password restricted domains
- * @param instanceAllowedDomains - Instance level password allowed domains
- * @param instanceRestrictedDomains - Instance level password restricted domains
- * @returns true if domain is valid, false otherwise
- */
-export const isValidPasswordDomain = (
-  email: string,
-  orgAllowedDomains: string | null | undefined,
-  orgRestrictedDomains: string | null | undefined,
-  instanceAllowedDomains: string | null | undefined,
-  instanceRestrictedDomains: string | null | undefined
-): boolean => {
-  // Skip validation for CE edition, validate for EE edition
-  if (getTooljetEdition() === 'ce') {
-    return true;
-  }
-
-  if (!email) {
-    return false;
-  }
-
-  const domain = email.substring(email.lastIndexOf('@') + 1);
-  if (!domain) {
-    return false;
-  }
-
-  // Use organization settings if present (overrides instance), otherwise use instance settings
-  const allowedDomains = orgAllowedDomains || instanceAllowedDomains;
-
-  // Check restricted domains from both org and instance (blacklist takes precedence)
-  // If domain is restricted in either org or instance, deny access
-  if (orgRestrictedDomains && orgRestrictedDomains.trim()) {
-    const orgRestrictedDomainList = orgRestrictedDomains
-      .split(',')
-      .map((e) => e && e.trim())
-      .filter((e) => !!e);
-
-    if (orgRestrictedDomainList.includes(domain)) {
-      return false;
-    }
-  }
-
-  if (instanceRestrictedDomains && instanceRestrictedDomains.trim()) {
-    const instanceRestrictedDomainList = instanceRestrictedDomains
-      .split(',')
-      .map((e) => e && e.trim())
-      .filter((e) => !!e);
-
-    if (instanceRestrictedDomainList.includes(domain)) {
-      return false;
-    }
-  }
-
-  // Check allowed domains (whitelist)
-  if (allowedDomains && allowedDomains.trim()) {
-    const allowedDomainList = allowedDomains
-      .split(',')
-      .map((e) => e && e.trim())
-      .filter((e) => !!e);
-
-    return allowedDomainList.includes(domain);
-  }
-
-  // If no restrictions configured, allow all
-  return true;
-};
+export const isValidPasswordDomain = (...args: Parameters<typeof allowsPasswordDomain>): boolean =>
+  getTooljetEdition() === 'ce' || allowsPasswordDomain(...args);
 
 export const isHttpsEnabled = () => {
   return !!process.env.TOOLJET_HOST?.startsWith('https');
@@ -915,4 +811,33 @@ export async function resolveSourceOptionsForOAuth(
   }
 
   return resolvedOptions;
+}
+
+// Scrubs resolved secret values by value anywhere in a tree (metadata headers, URL params, resolved URL).
+export function redactSecretValues<T>(value: T, secretValues: string[] = []): T {
+  // A secret also shows up URL-encoded when it is part of a request URL.
+  const valuesToRedact = [
+    ...new Set(
+      (secretValues || [])
+        .filter((secret): secret is string => typeof secret === 'string' && secret.length > 0)
+        .flatMap((secret) => [secret, encodeURIComponent(secret)])
+    ),
+  ];
+  if (valuesToRedact.length === 0 || value === undefined || value === null) return value;
+
+  let serialized: string;
+  try {
+    serialized = JSON.stringify(value);
+  } catch {
+    return value;
+  }
+  if (serialized === undefined) return value;
+
+  const redacted = valuesToRedact.reduce((acc, secret) => acc.split(secret).join('[REDACTED]'), serialized);
+
+  try {
+    return JSON.parse(redacted) as T;
+  } catch {
+    return value;
+  }
 }

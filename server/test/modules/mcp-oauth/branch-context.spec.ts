@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { ExecutionContext } from '@nestjs/common';
+import { BadRequestException, ExecutionContext } from '@nestjs/common';
 import { Request } from 'express';
 import { User } from '@entities/user.entity';
 import { AppsRepository } from '@modules/apps/repository';
@@ -26,7 +26,10 @@ describe.each(['delegation', 'viewer'] as const)('OAuth %s branch context', (kin
         oauthGrantId: 'review-grant',
         ...(kind === 'viewer' ? { oauthAppId: appId } : {}),
       });
-      const session = { getDefaultBranchId: jest.fn().mockResolvedValue('default-branch') };
+      const session = {
+        getActiveOrDefaultBranchId: jest.fn().mockResolvedValue('default-branch'),
+        isForeignBranch: jest.fn().mockResolvedValue(false),
+      };
       const identity = {
         validateDelegation: jest.fn().mockResolvedValue(user),
         validateViewer: jest.fn().mockResolvedValue(user),
@@ -61,6 +64,7 @@ describe.each(['delegation', 'viewer'] as const)('OAuth %s branch context', (kin
         expected: 'feature-branch',
       },
       { query: {}, headers: { 'x-branch-id': ' legacy-branch ' }, expected: 'legacy-branch' },
+      { query: { branch_id: 'null' }, headers: { 'x-branch-id': 'legacy-branch' }, expected: 'legacy-branch' },
       { query: {}, headers: {}, expected: 'default-branch' },
       { query: { branch_id: 'null' }, headers: {}, expected: 'default-branch' },
       { query: { branch_id: 'undefined' }, headers: {}, expected: 'default-branch' },
@@ -70,11 +74,31 @@ describe.each(['delegation', 'viewer'] as const)('OAuth %s branch context', (kin
       const { user, session, identity, strategy, request, payload } = setup(query, headers);
       expect(await strategy.validate(request, payload)).toBe(user);
       expect(user.branchId).toBe(expected);
-      if (expected === 'default-branch') expect(session.getDefaultBranchId).toHaveBeenCalledWith(workspaceId);
-      else expect(session.getDefaultBranchId).not.toHaveBeenCalled();
+      if (expected === 'default-branch') {
+        expect(user.branchIdExplicit).toBe(false);
+        expect(session.getActiveOrDefaultBranchId).toHaveBeenCalledTimes(1);
+        expect(session.getActiveOrDefaultBranchId).toHaveBeenCalledWith(workspaceId, undefined);
+        expect(session.isForeignBranch).not.toHaveBeenCalled();
+      } else {
+        expect(user.branchIdExplicit).toBe(true);
+        expect(session.getActiveOrDefaultBranchId).not.toHaveBeenCalled();
+        expect(session.isForeignBranch).toHaveBeenCalledTimes(1);
+        expect(session.isForeignBranch).toHaveBeenCalledWith(expected, workspaceId);
+      }
       expect(identity[kind === 'viewer' ? 'validateViewer' : 'validateDelegation']).toHaveBeenCalledTimes(
         cached ? 0 : 1
       );
+    });
+
+    test.each([
+      { query: { branch_id: 'foreign-branch' }, headers: {} },
+      { query: {}, headers: { 'x-branch-id': 'foreign-branch' } },
+    ])('rejects a branch outside the workspace for query=$query and headers=$headers', async ({ query, headers }) => {
+      const { session, strategy, request, payload } = setup(query, headers);
+      session.isForeignBranch.mockResolvedValue(true);
+      await expect(strategy.validate(request, payload)).rejects.toBeInstanceOf(BadRequestException);
+      expect(session.isForeignBranch).toHaveBeenCalledWith('foreign-branch', workspaceId);
+      expect(session.getActiveOrDefaultBranchId).not.toHaveBeenCalled();
     });
 
     test('passes the selected branch into the app lookup used by branch-aware routes', async () => {
@@ -96,7 +120,8 @@ describe.each(['delegation', 'viewer'] as const)('OAuth %s branch context', (kin
       }
       if (cached) expect(await strategy.validate(request, payload)).toBe(false);
       else await expect(strategy.validate(request, payload)).rejects.toThrow('Synthetic rejected credential');
-      expect(session.getDefaultBranchId).not.toHaveBeenCalled();
+      expect(session.getActiveOrDefaultBranchId).not.toHaveBeenCalled();
+      expect(session.isForeignBranch).not.toHaveBeenCalled();
     });
 
     if (kind === 'viewer' && cached) {
@@ -105,7 +130,8 @@ describe.each(['delegation', 'viewer'] as const)('OAuth %s branch context', (kin
         payload.oauthAppId = 'bdac9c4a-28b4-46a3-9d98-339dbe3636c6';
         expect(await strategy.validate(request, payload)).toBe(false);
         expect(identity.validateViewer).not.toHaveBeenCalled();
-        expect(session.getDefaultBranchId).not.toHaveBeenCalled();
+        expect(session.getActiveOrDefaultBranchId).not.toHaveBeenCalled();
+        expect(session.isForeignBranch).not.toHaveBeenCalled();
       });
     }
   });

@@ -34,6 +34,11 @@ process.env.PYODIDE_BASE_URL = process.env.PYODIDE_BASE_URL || '/assets/libs/pyo
 // Suites can opt out of jsdom with a `@jest-environment node` docblock,
 // so everything DOM-related must stay behind this guard.
 if (typeof window !== 'undefined') {
+  // findBy* and waitFor give up after 1s by default. A screen that renders only after several mocked requests needs
+  // longer on a busy machine: QueryLibraryPage.spec.jsx took 74s instead of 24s and failed its first findBy. 3s stays
+  // under jest's 5s test timeout, so a wait that never succeeds still fails with RTL's DOM dump.
+  require('@testing-library/react').configure({ asyncUtilTimeout: 3000 });
+
   // Production Zustand connects to the optional Redux DevTools browser
   // extension. Provide only that external boundary; App Builder code remains real.
   if (!window.__REDUX_DEVTOOLS_EXTENSION__) {
@@ -72,6 +77,23 @@ if (typeof window !== 'undefined') {
   // stderr. Stubbing the method is cheaper than mapping plotly to a stub,
   // and keeps the real chart component under test.
   HTMLCanvasElement.prototype.getContext = jest.fn(() => null);
+
+  // Radix primitives (select, popover, slider, menu) open on pointer events and call pointer capture and
+  // scrollIntoView, none of which jsdom implements: without PointerEvent a fired pointerdown carries no pointerType or
+  // button and Radix ignores it, and without the others a press throws inside the component.
+  if (!window.PointerEvent) {
+    window.PointerEvent = class PointerEvent extends MouseEvent {
+      constructor(type, init = {}) {
+        super(type, init);
+        this.pointerId = init.pointerId ?? 1;
+        this.pointerType = init.pointerType ?? 'mouse';
+      }
+    };
+  }
+  Element.prototype.hasPointerCapture = Element.prototype.hasPointerCapture || (() => false);
+  Element.prototype.setPointerCapture = Element.prototype.setPointerCapture || (() => {});
+  Element.prototype.releasePointerCapture = Element.prototype.releasePointerCapture || (() => {});
+  Element.prototype.scrollIntoView = Element.prototype.scrollIntoView || (() => {});
 }
 
 afterEach(async () => {

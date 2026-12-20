@@ -15,6 +15,7 @@ import * as express from 'express';
 import { AppModule } from '@modules/app/module';
 import { GuardValidator } from '@modules/app/validators/feature-guard.validator';
 import { validateEdition } from '@helpers/edition.helper';
+import { sampleSecretProblems } from '@helpers/sample-secrets.helper';
 import { ResponseInterceptor } from '@modules/app/interceptors/response.interceptor';
 import { SsoInfoUpdatedInterceptor } from '@modules/session/interceptors/sso-info-updated.interceptor';
 import { shutdownOtelLogs, initializeOtelLogs } from '@otel/logs';
@@ -26,9 +27,12 @@ import { MigrationRunsService } from '@modules/app/migration-runs/service';
 // Import helper functions
 import {
   handleLicensingInit,
+  handleSampleDataSourceSync,
+  warnIfDatabaseSuperuser,
   replaceSubpathPlaceHoldersInStaticAssets,
   setupCsrfOriginCheck,
   setSecurityHeaders,
+  setupEditionEarlyRoutes,
   buildVersion,
   rawBodyBuffer,
   setupGlobalAgent,
@@ -60,6 +64,14 @@ async function bootstrap() {
     const appLogger = app.get<Logger>(Logger);
     appLogger.log('✅ NestJS application created successfully');
 
+    const secretProblems = sampleSecretProblems({
+      NODE_ENV: configService.get<string>('NODE_ENV'),
+      SECRET_KEY_BASE: configService.get<string>('SECRET_KEY_BASE'),
+      LOCKBOX_MASTER_KEY: configService.get<string>('LOCKBOX_MASTER_KEY'),
+    });
+    if (secretProblems.fatal) throw new Error(secretProblems.fatal);
+    if (secretProblems.warning) appLogger.warn(secretProblems.warning);
+
     // Validate edition
     appLogger.log('Validating ToolJet edition...');
     await validateEdition(app);
@@ -88,6 +100,8 @@ async function bootstrap() {
     appLogger.log('Initializing licensing...');
     await handleLicensingInit(app, appLogger);
     appLogger.log('✅ Licensing initialization completed');
+
+    await warnIfDatabaseSuperuser(app, appLogger);
 
     // Initialize OTEL
     await initializeOtel(app, appLogger);
@@ -124,6 +138,8 @@ async function bootstrap() {
       defaultVersion: VERSION_NEUTRAL,
     });
     appLogger.log('✅ API versioning enabled');
+
+    await setupEditionEarlyRoutes(app, configService, appLogger);
 
     // Setup security headers
     appLogger.log('Setting up security headers...');
@@ -168,6 +184,10 @@ async function bootstrap() {
     await app.listen(port, listen_addr, async function () {
       logStartupInfo(configService, appLogger);
     });
+
+    // Off the readiness path: first sync after upgrade rewrites every workspace's sample source.
+    void handleSampleDataSourceSync(app, appLogger);
+
     // Tracking is best-effort: a failure here must not take down a serving process.
     await app
       .get(MigrationRunsService)

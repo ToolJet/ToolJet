@@ -4,15 +4,16 @@ import { CustomDomainsModule } from '@modules/custom-domains/module';
 import { DynamicModule, Global, Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { McpOAuthThrottleGuard } from './throttle.guard';
+import { McpOAuthAccountGuard } from './account.guard';
 import { UserRepository } from '@modules/users/repositories/repository';
 import { McpOAuthService } from './service';
 import { McpOAuthController, McpOAuthMetadataController } from './controller';
 
-/** Shared module registration keeps login/session injection stable; OAuth is gated to Cloud at runtime. */
+/** Shared module registration keeps login/session injection stable; OAuth is enabled per installation at runtime. */
 @Global()
 @Module({
   imports: [JwtModule.register({})],
-  providers: [McpOAuthThrottleGuard, McpOAuthService, McpOAuthIdentityService, UserRepository],
+  providers: [McpOAuthThrottleGuard, McpOAuthAccountGuard, McpOAuthService, McpOAuthIdentityService, UserRepository],
   controllers: [McpOAuthController, McpOAuthMetadataController],
   exports: [McpOAuthService, McpOAuthIdentityService],
 })

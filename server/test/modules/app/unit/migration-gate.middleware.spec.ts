@@ -2,6 +2,7 @@
 import { NextFunction, Request, Response } from 'express';
 import { Logger } from 'nestjs-pino';
 import {
+  ASYNC_MODE_WRITE_ALLOWLIST,
   buildApiPrefix,
   MigrationGateMiddleware,
   MIGRATION_IN_PROGRESS_MESSAGE,
@@ -23,6 +24,7 @@ function buildResponse() {
     setHeader: jest.fn(),
     status: jest.fn().mockReturnThis(),
     json: jest.fn().mockReturnThis(),
+    locals: {} as Record<string, unknown>,
   };
   return res as unknown as Response & typeof res;
 }
@@ -193,6 +195,18 @@ describe('MigrationGateMiddleware', () => {
       expect(next).toHaveBeenCalled();
     });
 
+    it("should still refuse writes during a migration when DISABLE_MIGRATION_TRAFFIC_GATE is 'false'", async () => {
+      process.env.DISABLE_MIGRATION_TRAFFIC_GATE = 'false';
+      const { middleware } = buildMiddleware('running');
+      const res = buildResponse();
+      const next = jest.fn() as NextFunction;
+
+      await middleware.use(buildRequest('/api/apps', 'POST'), res, next);
+
+      expect(res.status).toHaveBeenCalledWith(503);
+      expect(next).not.toHaveBeenCalled();
+    });
+
     it('should not read the status for a path it would never gate', async () => {
       const { middleware, status } = buildMiddleware('running');
 
@@ -217,23 +231,62 @@ describe('MigrationGateMiddleware', () => {
       expect(status).not.toHaveBeenCalled();
     });
 
-    it.each([
-      ['GET', '/api/apps'],
+    /** Every write the gate lets through. A new allowlist route needs its case here. */
+    const ALLOWED_WRITES = [
       ['POST', '/api/authenticate'],
       ['POST', '/api/authenticate/w1'],
-      ['GET', '/api/session'],
       ['POST', '/api/session/invited-user-session'],
       ['POST', '/api/oauth/sign-in/c1'],
       ['POST', '/api/data-queries/q1/run'],
       ['POST', '/api/data-queries/q1/versions/v1/run/e1'],
       ['POST', '/api/sso/saml/c1'],
-    ])('should let %s %s through', async (method, path) => {
+      ['POST', '/api/workflow_executions'],
+      ['POST', '/api/workflow_executions/w1/trigger'],
+      ['POST', '/api/workflow_executions/states?appVersionId=v1'],
+      ['POST', '/api/v2/webhooks/workflows/w1/trigger'],
+      ['POST', '/api/v2/webhooks/workflows/w1/trigger-async'],
+      ['POST', '/api/v2/resources/export'],
+      ['PUT', '/api/workspace-branches/b1/activate'],
+      ['POST', '/api/app-environments/post-action/environment_changed'],
+    ];
+
+    it.each([['GET', '/api/apps'], ['GET', '/api/session'], ...ALLOWED_WRITES])(
+      'should let %s %s through',
+      async (method, path) => {
+        const { middleware } = buildMiddleware('running');
+        const next = jest.fn() as NextFunction;
+
+        await middleware.use(buildRequest(path, method), buildResponse(), next);
+
+        expect(next).toHaveBeenCalled();
+      }
+    );
+
+    it.each(ASYNC_MODE_WRITE_ALLOWLIST.map((pattern) => [pattern.source, pattern]))(
+      'should list a case for the allowlisted route %s',
+      (_source, pattern) => {
+        const paths = ALLOWED_WRITES.map(([, path]) => path.replace(/^\/api/, '').split('?')[0]);
+
+        expect(paths.some((path) => pattern.test(path))).toBe(true);
+      }
+    );
+
+    it('should tell a write it lets through that writes are paused, so the query run skips its save', async () => {
       const { middleware } = buildMiddleware('running');
-      const next = jest.fn() as NextFunction;
+      const res = buildResponse();
 
-      await middleware.use(buildRequest(path, method), buildResponse(), next);
+      await middleware.use(buildRequest('/api/data-queries/q1/versions/v1/run/e1', 'POST'), res, jest.fn());
 
-      expect(next).toHaveBeenCalled();
+      expect(res.locals.writesPaused).toBe(true);
+    });
+
+    it('should not mark writes as paused once the migrations succeeded', async () => {
+      const { middleware } = buildMiddleware('idle');
+      const res = buildResponse();
+
+      await middleware.use(buildRequest('/api/data-queries/q1/versions/v1/run/e1', 'POST'), res, jest.fn());
+
+      expect(res.locals.writesPaused).toBeUndefined();
     });
 
     it.each([
@@ -243,6 +296,12 @@ describe('MigrationGateMiddleware', () => {
       ['POST', '/API/apps'],
       ['POST', '/api/sessions'],
       ['POST', '/api/data-queries/q1/run/extra'],
+      ['PATCH', '/api/v2/webhooks/workflows/w1'],
+      ['POST', '/api/workflow_executions/previewQueryNode'],
+      ['POST', '/api/v2/resources/import'],
+      ['POST', '/api/workspace-branches/pull'],
+      ['PUT', '/api/workspace-branches/b1/activate/extra'],
+      ['POST', '/api/app-environments/post-action/version_deleted'],
     ])('should answer %s %s with 503', async (method, path) => {
       const { middleware } = buildMiddleware('running');
       const res = buildResponse();

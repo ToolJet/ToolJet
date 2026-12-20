@@ -1,3 +1,4 @@
+import { ImportVariablesGuard } from '@modules/import-export-resources/guards/import-variables.guard';
 import { Controller, Post, UseGuards, Body, BadRequestException } from '@nestjs/common';
 import { User } from '@modules/app/decorators/user.decorator';
 import { ExportResourcesDto } from '@dto/export-resources.dto';
@@ -27,7 +28,10 @@ export class ImportExportResourcesController {
   @UseGuards(JwtAuthGuard, AppFeatureAbilityGuard)
   @Post('/export')
   async export(@User() user, @Body() exportResourcesDto: ExportResourcesDto) {
-    const result = await this.importExportResourcesService.export(user, exportResourcesDto, user.branchId);
+    // Resolve the export workspace from the session, not the body (prevents cross-workspace
+    // export of ToolJet-DB schema). Internal callers like git-sync invoke the service directly.
+    exportResourcesDto.organization_id = user.organizationId;
+    const result = await this.importExportResourcesService.export(user, exportResourcesDto, user.branchId, 'file');
     return {
       ...result,
       tooljet_version: globalThis.TOOLJET_VERSION,
@@ -35,7 +39,13 @@ export class ImportExportResourcesController {
   }
 
   @InitFeature(FEATURE_KEY.APP_RESOURCE_IMPORT)
-  @UseGuards(JwtAuthGuard, ResourceCountGuard, AppFeatureAbilityGuard, DataSourceFeatureAbilityGuard)
+  @UseGuards(
+    JwtAuthGuard,
+    ResourceCountGuard,
+    AppFeatureAbilityGuard,
+    DataSourceFeatureAbilityGuard,
+    ImportVariablesGuard
+  )
   @Post('/import')
   async import(@User() user, @Body() importResourcesDto: ImportResourcesDto) {
     const isNotCompatibleVersion = isVersionGreaterThan(importResourcesDto.tooljet_version, globalThis.TOOLJET_VERSION);

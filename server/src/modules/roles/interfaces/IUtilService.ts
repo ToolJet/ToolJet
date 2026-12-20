@@ -4,10 +4,12 @@ import { GroupPermissions } from '@entities/group_permissions.entity';
 import { AddUserRoleObject } from '@modules/group-permissions/types';
 
 export interface IRolesUtilService {
-  changeEndUserToEditor(
+  changeEndUserToEditor(organizationId: string, userIds: string[], manager?: EntityManager): Promise<void>;
+
+  assertActiveAdminRemains(
     organizationId: string,
-    userIds: string[],
-    endUserGroupId: string,
+    adminGroupId: string,
+    removedUserIds: string[],
     manager?: EntityManager
   ): Promise<void>;
 

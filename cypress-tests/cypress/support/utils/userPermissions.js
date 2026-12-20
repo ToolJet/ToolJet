@@ -45,6 +45,11 @@ export const verifyPermissions = {
   },
 };
 
+/**
+ * @tjType   groupPermissionInput.get
+ * @tjBlock  shared
+ * @tjUsage  getGroupPermissionInput(true, false)
+ */
 export const getGroupPermissionInput = (isEnterprise, flag) => {
   return isEnterprise
     ? {
@@ -78,6 +83,11 @@ export const getGroupPermissionInput = (isEnterprise, flag) => {
     };
 };
 
+/**
+ * @tjType   builderPermissions.verify
+ * @tjBlock  shared
+ * @tjUsage  verifyBuilderPermissions(data.appName, data.folderName, data.firstName, data.appName, true)
+ */
 export const verifyBuilderPermissions = (
   appName,
   folderName,
@@ -119,6 +129,11 @@ export const verifyBuilderPermissions = (
   cy.get(commonSelectors.manageSSOOption).should("not.exist");
 };
 
+/**
+ * @tjType   basicPermissions.verify
+ * @tjBlock  shared
+ * @tjUsage  verifyBasicPermissions(false)
+ */
 export const verifyBasicPermissions = (canCreate = true) => {
   cy.get(commonSelectors.appCreateButton).should(
     canCreate ? "be.enabled" : "not.exist"
@@ -138,6 +153,11 @@ export const verifyBasicPermissions = (canCreate = true) => {
   });
 };
 
+/**
+ * @tjType   settingsAccess.verify
+ * @tjBlock  shared
+ * @tjUsage  verifySettingsAccess(false)
+ */
 export const verifySettingsAccess = (shouldExist = true) => {
   cy.get(commonSelectors.settingsIcon).click();
   cy.get(commonSelectors.workspaceSettings).should(
@@ -145,6 +165,11 @@ export const verifySettingsAccess = (shouldExist = true) => {
   );
 };
 
+/**
+ * @tjType   environmentTags.verify
+ * @tjBlock  shared
+ * @tjUsage  verifyEnvironmentTagsInGranularUI("Admin", envTags)
+ */
 export const verifyEnvironmentTagsInGranularUI = (groupName, environmentTags) => {
   navigateToManageGroups();
   cy.get(groupsSelector.groupLink(groupName)).click();
@@ -161,6 +186,11 @@ export const verifyEnvironmentTagsInGranularUI = (groupName, environmentTags) =>
 };
 
 
+/**
+ * @tjType   environmentAccess.verify
+ * @tjBlock  shared
+ * @tjUsage  verifyEnvironmentAccess(environments, { appName: data.appName, canEdit: true, appId: appId1 })
+ */
 export const verifyEnvironmentAccess = (environments, options = {}) => {
   const defaults = {
     // Specs that run in their own workspace set workspaceSlug (createSpecWorkspace)
@@ -190,13 +220,48 @@ export const verifyEnvironmentAccess = (environments, options = {}) => {
   verifyPreviewAccess(environments, opts);
   verifyPreviewURLAccess(environments, opts);
 };
+// Polls the Radix trigger's data-state for up to 1.5s and yields whether it opened, without failing.
+const tooltipOpened = (selector) =>
+  cy.get(selector).parent().then(
+    ($trigger) =>
+      new Cypress.Promise((resolve) => {
+        const start = Date.now();
+        const check = () => {
+          if (/open/.test($trigger.attr("data-state") || "")) resolve(true);
+          else if (Date.now() - start > 1500) resolve(false);
+          else setTimeout(check, 100);
+        };
+        check();
+      })
+  );
+
+// A hoverable Radix tooltip closes only on a pointer move after the one that leaves its trigger, so move twice.
+const moveMouseAway = () => {
+  cy.get("body").realMouseMove(5, 5, { position: "topLeft" });
+  cy.get("body").realMouseMove(10, 10, { position: "topLeft" });
+};
+
+// In the editor the tooltip is the Radix app-builder tooltip, opened by a real pointer on the button's wrapper.
+// Hover twice: a Radix tooltip that just closed ignores the first move onto the next trigger. The version
+// popover re-renders when its versions request returns, which closes the tooltip, so hover again until it opens.
+const hoverUntilTooltip = (selector, tries = 4) => {
+  cy.get(selector).parent().realHover({ position: "center" });
+  cy.get(selector).parent().realHover({ position: "left" });
+  tooltipOpened(selector).then((opened) => {
+    if (!opened && tries > 1) {
+      moveMouseAway();
+      hoverUntilTooltip(selector, tries - 1);
+    }
+  });
+};
+
 const assertRestrictedTooltip = (selector, env) => {
-  cy.get(selector).should("be.disabled").trigger("mouseover", { force: true });
-  cy.get("div.tooltip-inner")
-    .should("be.visible")
-    .and("contain", `Access to ${env} environment is restricted. Contact admin to know more.`);
-  cy.get(selector).trigger("mouseout", { force: true });
-  cy.get("div.tooltip-inner").should("not.exist");
+  const message = `Access to ${env} environment is restricted. Contact admin to know more.`;
+  cy.get(selector).should("be.disabled");
+  hoverUntilTooltip(selector);
+  cy.get(".app-builder-tooltip").should("be.visible").and("contain", message);
+  moveMouseAway();
+  cy.contains(".app-builder-tooltip", message).should("not.exist");
 };
 
 
@@ -303,6 +368,10 @@ export const verifyPreviewURLAccess = (envNames, { appId, componentName, version
 
 };
 
+/**
+ * @tjBlock  shared
+ * @tjUsage  signup(user1, email1)
+ */
 export const signup = (name, email) => {
   cy.get(commonSelectors.createAnAccountLink, { timout: 10000 }).click();
   cy.wait(2000);

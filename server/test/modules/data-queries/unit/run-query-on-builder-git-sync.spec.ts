@@ -6,6 +6,7 @@ import { DataQueriesUtilService } from '@modules/data-queries/util.service';
 import { DataSourcesRepository } from '@modules/data-sources/repository';
 import { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
 import { AppValidationService } from '@modules/app-validation/service';
+import { QueryLibraryService } from '@modules/query-library/service';
 import { AppVersionStatus } from '@entities/app_version.entity';
 
 // Builder runs persist options, except on read-only versions (synced default-branch draft under branching).
@@ -21,18 +22,23 @@ describe('DataQueriesService', () => {
     let getDetails: jest.Mock;
     let runAndGetResult: jest.SpyInstance;
 
-    async function run(appVersion: { branchId: string; isSynced: boolean; status: AppVersionStatus }) {
+    async function run(
+      appVersion: { branchId: string; isSynced: boolean; status: AppVersionStatus },
+      user: object = {}
+    ) {
       const repository = module.get(DataQueryRepository) as unknown as { getOneById: jest.Mock };
       repository.getOneById.mockResolvedValue({ id: 'query-1', options: {}, appVersion });
       await service.runQueryOnBuilder(
-        { organizationId: 'org-1' } as never,
+        { organizationId: 'org-1', ...user } as never,
         'query-1',
         'env-1',
         { options: OPTIONS, resolvedOptions: {} } as never,
         { can: () => true } as never,
         { id: 'data-source-1' } as never,
         {} as never,
-        'edit'
+        'edit',
+        undefined,
+        { can: () => true } as never
       );
     }
 
@@ -51,6 +57,7 @@ describe('DataQueriesService', () => {
           { provide: DataQueriesUtilService, useValue: {} },
           { provide: DataSourcesRepository, useValue: {} },
           { provide: AppValidationService, useValue: {} },
+          { provide: QueryLibraryService, useValue: {} },
           {
             provide: GitSyncConfigsUtilService,
             useValue: { getDetails, isGitEditLocked: jest.fn().mockResolvedValue(false) },
@@ -67,6 +74,23 @@ describe('DataQueriesService', () => {
 
     it('should run without saving options on a synced draft on the default branch', async () => {
       await run({ branchId: DEFAULT_BRANCH_ID, isSynced: true, status: AppVersionStatus.DRAFT });
+
+      expect(updateOne).not.toHaveBeenCalled();
+      expect(runAndGetResult).toHaveBeenCalled();
+    });
+
+    it('should run without saving options on an app-pinned session', async () => {
+      await run({ branchId: FEATURE_BRANCH_ID, isSynced: true, status: AppVersionStatus.DRAFT }, { patAppId: 'app-1' });
+
+      expect(updateOne).not.toHaveBeenCalled();
+      expect(runAndGetResult).toHaveBeenCalled();
+    });
+
+    it('should run without saving options on an AI connection session made for one app', async () => {
+      await run(
+        { branchId: FEATURE_BRANCH_ID, isSynced: true, status: AppVersionStatus.DRAFT },
+        { oauthAppId: 'app-1' }
+      );
 
       expect(updateOne).not.toHaveBeenCalled();
       expect(runAndGetResult).toHaveBeenCalled();

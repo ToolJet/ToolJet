@@ -1,27 +1,25 @@
-import React, { useRef, useState, useEffect, useMemo } from 'react';
+import { useVersionLifecycle } from './VersionLifecycleContext';
+import { withAppVersionLifecycle } from './AppVersionLifecycleProvider';
+import React, { useRef, useState, useEffect } from 'react';
 import cx from 'classnames';
-import { OverlayTrigger, Popover } from 'react-bootstrap';
+import { OverlayTrigger, Popover, Tooltip } from 'react-bootstrap';
 import SolidIcon from '@/_ui/Icon/SolidIcons';
 import {
   PromoteVersionButton,
   ReleaseVersionButton,
 } from '@/modules/common/components/BasePromoteReleaseButton/components';
-import useStore from '@/AppBuilder/_stores/store';
-import { useVersionManagerStore } from '@/_stores/versionManagerStore';
-import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
-import { useGitSyncConfig } from '@/AppBuilder/_hooks/useGitSyncConfig';
-import { normalizePin } from '@/AppBuilder/Widgets/libraryComponentRevision';
 import { ToolTip } from '@/_components/ToolTip';
 import { Button } from '@/components/ui/Button/Button';
 import { IconArrowBarToDown } from '@tabler/icons-react';
-import { useModuleContext } from '@/AppBuilder/_contexts/ModuleContext';
+import { useCodeMode } from '@/AppBuilder/_helpers/codeModeHooks';
+import { useVersionActionRequest } from '@/AppBuilder/_utils/versionActions';
+import { saveVersionAction, useSaveGate } from '@/AppBuilder/Header/branchSaveVersion';
 
 const VersionDropdownItem = ({
   version,
   isSelected,
   isViewingCurrentEnvironment = true, // Default to true for backward compatibility
   onSelect,
-  onRelease,
   onDelete,
   onEdit,
   onCreateVersion,
@@ -34,16 +32,16 @@ const VersionDropdownItem = ({
   gitStatus,
   onPull,
   isPulling = false,
+  appId,
 }) => {
-  const releasedVersionId = useStore((state) => state.releasedVersionId);
-  const versions = useVersionManagerStore((state) => state.versions);
-  const developmentVersions = useStore((state) => state.developmentVersions);
-  const featureAccess = useStore((state) => state.license.featureAccess);
-  const isEditorReadOnly = useStore((state) => state.isEditorReadOnly);
-  const { appType } = useModuleContext();
-  const { isGitSyncEnabled, defaultBranch } = useGitSyncConfig();
-  const customComponentLibraries = useStore((state) => state.globalSettings?.customComponentLibraries);
-
+  const { releasedVersionId, versions, resourceType, capabilities = {} } = useVersionLifecycle();
+  const developmentVersions = capabilities.developmentVersionIds
+    ? versions.filter((v) => capabilities.developmentVersionIds.includes(v.id))
+    : versions;
+  const featureAccess = { multiEnvironment: capabilities.multiEnvironment };
+  const isEditorReadOnly = capabilities.readOnly;
+  const appType = resourceType;
+  const { enabled: isGitSyncEnabled = false, defaultBranch, branches: workspaceBranches = [] } = capabilities.git || {};
   const isDraft = version.status === 'DRAFT';
   const isPublished = version.status === 'PUBLISHED';
   // Unsynced apps (never pushed to git) behave like a non-git workspace — show the real
@@ -58,10 +56,12 @@ const VersionDropdownItem = ({
       (v.isSynced === true || v.is_synced === true) && (v.versionType === 'version' || v.version_type === 'version')
   );
   const displayName = isGitSyncDraft ? defaultBranch : version.name;
-  const effectiveDescription = isGitSyncDraft ? 'Latest commit to main will appear here' : version.description;
+  const effectiveDescription = isGitSyncDraft
+    ? `Latest commit to ${defaultBranch} will appear here`
+    : version.description;
   // A version is released when it matches the releasedVersionId
   const isReleased = version.id === releasedVersionId;
-  const isEditDisabled = appType === 'module' && !isDraft;
+  const isEditDisabled = ['module', 'query-library'].includes(appType) && !isDraft;
 
   // Get parent version name - search in both current environment versions and development versions
   // This ensures we can find the parent even if it's in a different environment
@@ -76,7 +76,6 @@ const VersionDropdownItem = ({
   // UUID, not a human name — the real branch name lives on WorkspaceBranch. Surface
   // that as a tag instead of the generic "created from <uuid>" line.
   const parentIsBranchVersion = parentVersion?.versionType === 'branch' || parentVersion?.version_type === 'branch';
-  const workspaceBranches = useWorkspaceBranchesStore((state) => state.branches);
   const sourceBranchId = parentVersion?.branchId || parentVersion?.branch_id;
   const sourceBranchName = parentIsBranchVersion
     ? (workspaceBranches.find((b) => b.id === sourceBranchId)?.name ?? 'feature-branch')
@@ -138,18 +137,24 @@ const VersionDropdownItem = ({
   const canCreateVersion = isDraft; // Show create version button for drafts
   const canOpenMoreMenu = !isEditorReadOnly; // Build-with: no-op edit/delete actions, hide entirely
 
-  const devPinnedLibrariesCount = useMemo(() => {
-    const pins = customComponentLibraries ?? {};
-    // normalizePin handles legacy pins stored as { revisionId: 'dev:...' } — without it,
-    // an imported/older object-shaped dev pin slips past this check and can be saved
-    // into an app version, defeating the dev-build guard below.
-    return Object.values(pins).filter((value) => {
-      const pin = normalizePin(value);
-      return typeof pin === 'string' && pin.startsWith('dev:');
-    }).length;
-  }, [customComponentLibraries]);
+  const devPinnedLibrariesCount = capabilities.devPinnedLibrariesCount || 0;
 
-  const isSaveVersionBlockedByDevPin = canCreateVersion && devPinnedLibrariesCount > 0;
+  const isCodeApp = useCodeMode();
+  const isSaveVersionBlockedByDevPin = canCreateVersion && devPinnedLibrariesCount > 0 && !isCodeApp;
+  // Where the workspace needs reviewers, only an approved draft is saved: the button says so before the modal opens.
+  const saveGate = useSaveGate(appId, version.id, canCreateVersion && showActions && !isEditorReadOnly);
+  const saveAction = saveVersionAction(saveGate);
+  const saveBlockedReason = isSaveVersionBlockedByDevPin
+    ? `Cannot save: ${devPinnedLibrariesCount} custom component librar${
+        devPinnedLibrariesCount === 1 ? 'y is' : 'ies are'
+      } pinned to a developer preview build. Select a published revision before saving this version.`
+    : saveAction.reason;
+  // The review panel's next step after an approval of a draft: the same Save version this row's button does.
+  useVersionActionRequest(
+    'save',
+    version.id,
+    () => canCreateVersion && !isEditorReadOnly && !saveBlockedReason && onCreateVersion?.(version)
+  );
 
   const renderMenu = (
     <Popover
@@ -281,10 +286,11 @@ const VersionDropdownItem = ({
           <div className="d-flex align-items-center justify-content-between" style={{ gap: '8px' }}>
             <div className="d-flex align-items-center" style={{ gap: '8px', minWidth: 0 }}>
               <div
-                className="tj-text-sm"
                 style={{
                   color: isDisabled ? 'var(--text-disabled)' : 'var(--text-default)',
-                  fontWeight: 500,
+                  fontSize: '13px',
+                  lineHeight: '18px',
+                  fontWeight: 400,
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
                   whiteSpace: 'nowrap',
@@ -304,7 +310,7 @@ const VersionDropdownItem = ({
                       color: 'var(--slate11)',
                       padding: '0 8px',
                       borderRadius: '4px',
-                      fontWeight: 500,
+                      fontWeight: 400,
                       lineHeight: '18px',
                       flexShrink: 0,
                       display: 'inline-block',
@@ -326,11 +332,11 @@ const VersionDropdownItem = ({
                 <span
                   className="tj-text-xsm"
                   style={{
-                    backgroundColor: 'var(--background-warning-weak)',
-                    color: 'var(--text-warning)',
+                    backgroundColor: 'var(--orange3)',
+                    color: 'var(--orange11)',
                     padding: '0 8px',
                     borderRadius: '4px',
-                    fontWeight: 500,
+                    fontWeight: 400,
                     lineHeight: '18px',
                     flexShrink: 0,
                   }}
@@ -345,11 +351,11 @@ const VersionDropdownItem = ({
                 <span
                   className="tj-text-xsm"
                   style={{
-                    backgroundColor: 'var(--background-success-weak)',
-                    color: 'var(--text-success)',
+                    backgroundColor: 'var(--grass3)',
+                    color: 'var(--grass11)',
                     padding: '0 8px',
                     borderRadius: '4px',
-                    fontWeight: 500,
+                    fontWeight: 400,
                     lineHeight: '18px',
                     flexShrink: 0,
                   }}
@@ -405,7 +411,7 @@ const VersionDropdownItem = ({
                       fontSize: '11px',
                       height: 'auto',
                       color: 'var(--text-default)',
-                      fontWeight: 500,
+                      fontWeight: 400,
                       borderRadius: '4px',
                       visibility: isHoveringItem || isPulling ? 'visible' : 'hidden',
                     }}
@@ -428,26 +434,20 @@ const VersionDropdownItem = ({
                     {/* Create version button - shown for drafts */}
                     {canCreateVersion && (
                       <ToolTip
-                        message={
-                          isSaveVersionBlockedByDevPin
-                            ? `Cannot save: ${devPinnedLibrariesCount} custom component librar${
-                                devPinnedLibrariesCount === 1 ? 'y is' : 'ies are'
-                              } pinned to a developer preview build. Select a published revision before saving this version.`
-                            : ''
-                        }
+                        message={saveBlockedReason ?? ''}
                         placement="bottom"
-                        show={isSaveVersionBlockedByDevPin}
+                        show={!!saveBlockedReason}
                         width="280px"
                       >
                         <span>
                           <Button
                             variant="outline"
                             size="small"
-                            disabled={isEditorReadOnly || isSaveVersionBlockedByDevPin}
+                            disabled={isEditorReadOnly || !!saveBlockedReason}
                             className={cx('version-action-btn', { 'dark-theme theme-dark': darkMode })}
                             onClick={(e) => {
                               e.stopPropagation();
-                              if (isSaveVersionBlockedByDevPin) return;
+                              if (saveBlockedReason) return;
                               setOpenMenuVersionId?.(null);
                               onCreateVersion?.(version);
                             }}
@@ -477,6 +477,7 @@ const VersionDropdownItem = ({
                           size="small"
                           iconOnly
                           leadingIcon="morevertical01"
+                          aria-label={`${version.name} options`}
                           className={cx({ 'dark-theme theme-dark': darkMode })}
                           onClick={(e) => e.stopPropagation()}
                           data-cy={`${version.name.toLowerCase().replace(/\s+/g, '-')}-version-more-menu-button`}
@@ -497,7 +498,7 @@ const VersionDropdownItem = ({
               style={{
                 color: isDisabled ? 'var(--text-disabled)' : 'var(--text-placeholder)',
                 marginTop: '2px',
-                fontSize: '11px',
+                fontSize: '12px',
                 lineHeight: '16px',
                 maxWidth: '95%',
                 minWidth: '95%',
@@ -520,22 +521,23 @@ const VersionDropdownItem = ({
     </div>
   );
 
-  // Wrap with tooltip if there's overflow metadata and not hovering action buttons or menu open
-  if (showMetadataTooltip && tooltipContent && !isHoveringActionButtons && !isMoreMenuOpen && !isPulling) {
+  if (showMetadataTooltip && tooltipContent) {
     return (
-      <ToolTip
-        message={tooltipContent}
+      <OverlayTrigger
         placement="left-start"
-        show={true}
-        tooltipClassName="version-tooltip"
-        width="300px"
+        show={isHoveringItem && !isHoveringActionButtons && !isMoreMenuOpen && !isPulling}
+        overlay={
+          <Tooltip className="version-tooltip" style={{ width: '300px' }}>
+            {tooltipContent}
+          </Tooltip>
+        }
       >
         {versionItem}
-      </ToolTip>
+      </OverlayTrigger>
     );
   }
 
   return versionItem;
 };
 
-export default VersionDropdownItem;
+export default withAppVersionLifecycle(VersionDropdownItem);

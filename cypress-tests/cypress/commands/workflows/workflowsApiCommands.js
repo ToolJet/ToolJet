@@ -17,6 +17,11 @@ const optionsFallback = (kind = "runjs", nodeName = "runjs1") => {
   return {};
 };
 
+/**
+ * @tjType   workflow.create
+ * @tjBlock  shared
+ * @tjUsage  cy.apiCreateWorkflow(data.workflowName)
+ */
 Cypress.Commands.add("apiCreateWorkflow", (workflowName, reuseSession = false) => {
   cy.getAuthHeaders(reuseSession).then((headers) => {
     cy.request({
@@ -78,6 +83,11 @@ Cypress.Commands.add(
   }
 );
 
+/**
+ * @tjType   workflow.delete
+ * @tjBlock  shared
+ * @tjUsage  cy.apiDeleteWorkflow(data.workflowName)
+ */
 Cypress.Commands.add("apiDeleteWorkflow", (workflowName, reuseSession = false) => {
   cy.getAuthHeaders(reuseSession).then((headers) => {
     cy.request({
@@ -106,6 +116,11 @@ Cypress.Commands.add("apiDeleteWorkflow", (workflowName, reuseSession = false) =
   });
 });
 
+/**
+ * @tjType   workflowApp.create
+ * @tjBlock  workflows
+ * @tjUsage  cy.apiCreateWorkflowApp(data.workflowName)
+ */
 Cypress.Commands.add("apiCreateWorkflowApp", (workflowName, reuseSession = false) => {
   cy.getAuthHeaders(reuseSession).then((headers) => {
     cy.request({
@@ -121,6 +136,11 @@ Cypress.Commands.add("apiCreateWorkflowApp", (workflowName, reuseSession = false
   });
 });
 
+/**
+ * @tjType   workflowContext.fetch
+ * @tjBlock  workflows
+ * @tjUsage  cy.apiFetchWorkflowContext()
+ */
 Cypress.Commands.add("apiFetchWorkflowContext", (reuseSession = false) => {
   cy.getAuthHeaders(reuseSession).then((headers) => {
     const workflowId = Cypress.env("workflowId");
@@ -138,6 +158,11 @@ Cypress.Commands.add("apiFetchWorkflowContext", (reuseSession = false) => {
   });
 });
 
+/**
+ * @tjType   dataSourceId.get
+ * @tjBlock  workflows
+ * @tjUsage  cy.apiGetDataSourceId("runjs")
+ */
 Cypress.Commands.add("apiGetDataSourceId", (kindOrName = "runjs", reuseSession = false) => {
   cy.getAuthHeaders(reuseSession).then((headers) => {
     const versionId = Cypress.env("editingVersionId");
@@ -158,6 +183,11 @@ Cypress.Commands.add("apiGetDataSourceId", (kindOrName = "runjs", reuseSession =
   });
 });
 
+/**
+ * @tjType   workflowNode.create
+ * @tjBlock  workflows
+ * @tjUsage  cy.apiCreateWorkflowNode("runjs", "runjs1", { code: workflowsText.runjsNodeCode, parameters: [] })
+ */
 Cypress.Commands.add("apiCreateWorkflowNode", (kind = "runjs", name = "node1", options = {}, reuseSession = false) => {
   cy.getAuthHeaders(reuseSession).then((headers) => {
     const workflowId = Cypress.env("workflowId");
@@ -187,6 +217,9 @@ Cypress.Commands.add("apiCreateWorkflowNode", (kind = "runjs", name = "node1", o
   });
 });
 
+/**
+ * @tjBlock  workflows
+ */
 Cypress.Commands.add(
   "apiWireWorkflowDefinition",
   (
@@ -272,6 +305,10 @@ Cypress.Commands.add(
   }
 );
 
+/**
+ * @tjBlock  workflows
+ * @tjUsage  cy.apiExecuteWorkflow(workflowsText.jsonValuePlaceholder)
+ */
 Cypress.Commands.add("apiExecuteWorkflow", (paramValue = "your value", reuseSession = false) => {
   cy.getAuthHeaders(reuseSession).then((headers) => {
     const appVersionId = Cypress.env("editingVersionId");
@@ -305,6 +342,10 @@ Cypress.Commands.add("apiExecuteWorkflow", (paramValue = "your value", reuseSess
   });
 });
 
+/**
+ * @tjBlock  workflows
+ * @tjUsage  cy.apiValidateLogs()
+ */
 Cypress.Commands.add("apiValidateLogs", (reuseSession = false) => {
   cy.getAuthHeaders(reuseSession).then((headers) => {
     const executionId = Cypress.env("executionId");
@@ -324,6 +365,10 @@ Cypress.Commands.add("apiValidateLogs", (reuseSession = false) => {
   });
 });
 
+/**
+ * @tjBlock  workflows
+ * @tjUsage  cy.apiValidateLogsWithData(workflowsText.jsonValuePlaceholder)
+ */
 Cypress.Commands.add("apiValidateLogsWithData", (expectedValue, reuseSession = false) => {
   cy.getAuthHeaders(reuseSession).then((headers) => {
     const executionId = Cypress.env("executionId");
@@ -345,6 +390,11 @@ Cypress.Commands.add("apiValidateLogsWithData", (expectedValue, reuseSession = f
 });
 // Graph-level API commands.
 
+/**
+ * @tjType   workflowDefinition.save
+ * @tjBlock  workflows
+ * @tjUsage  cy.apiSaveWorkflowDefinition(data.definition)
+ */
 Cypress.Commands.add(
   "apiSaveWorkflowDefinition",
   (
@@ -366,6 +416,11 @@ Cypress.Commands.add(
 );
 
 // Runs the editing version synchronously.
+/**
+ * @tjType   workflow.run
+ * @tjBlock  workflows
+ * @tjUsage  cy.apiRunWorkflow()
+ */
 Cypress.Commands.add(
   "apiRunWorkflow",
   ({
@@ -402,6 +457,11 @@ Cypress.Commands.add(
   }
 );
 
+/**
+ * @tjType   workflowExecution.get
+ * @tjBlock  workflows
+ * @tjUsage  cy.apiGetWorkflowExecution()
+ */
 Cypress.Commands.add(
   "apiGetWorkflowExecution",
   (executionId = Cypress.env("executionId")) => {
@@ -436,6 +496,11 @@ const parseFlatted = (text) => {
 };
 
 // Resolves with the execution's node rows.
+/**
+ * @tjType   workflowExecutionNodes.get
+ * @tjBlock  workflows
+ * @tjUsage  cy.apiGetWorkflowExecutionNodes()
+ */
 Cypress.Commands.add(
   "apiGetWorkflowExecutionNodes",
   (executionId = Cypress.env("executionId")) => {
@@ -456,6 +521,11 @@ Cypress.Commands.add(
 );
 
 // The editor's "Enable" toggle: runs and webhooks are refused while off.
+/**
+ * @tjType   workflowEnabled.set
+ * @tjBlock  workflows
+ * @tjUsage  cy.apiSetWorkflowEnabled(true)
+ */
 Cypress.Commands.add(
   "apiSetWorkflowEnabled",
   (enabled, workflowId = Cypress.env("workflowId")) => {
@@ -473,6 +543,11 @@ Cypress.Commands.add(
 );
 
 // Writes `workflow_enabled` on the editable version.
+/**
+ * @tjType   workflowWebhookEnabled.set
+ * @tjBlock  workflows
+ * @tjUsage  cy.apiSetWorkflowWebhookEnabled(true)
+ */
 Cypress.Commands.add(
   "apiSetWorkflowWebhookEnabled",
   (enabled, workflowId = Cypress.env("workflowId")) => {
@@ -489,6 +564,11 @@ Cypress.Commands.add(
   }
 );
 
+/**
+ * @tjType   workflowToken.get
+ * @tjBlock  workflows
+ * @tjUsage  cy.apiGetWorkflowToken()
+ */
 Cypress.Commands.add(
   "apiGetWorkflowToken",
   (workflowId = Cypress.env("workflowId")) => {
@@ -504,6 +584,10 @@ Cypress.Commands.add(
 );
 
 // Calls the public webhook endpoint without session cookies.
+/**
+ * @tjBlock  workflows
+ * @tjUsage  cy .apiTriggerWorkflowWebhook({ token: data.token, qs: draftQuery() })
+ */
 Cypress.Commands.add(
   "apiTriggerWorkflowWebhook",
   ({
@@ -524,6 +608,11 @@ Cypress.Commands.add(
   }
 );
 
+/**
+ * @tjType   workflowWebhookStatus.get
+ * @tjBlock  workflows
+ * @tjUsage  cy.apiGetWorkflowWebhookStatus({ token: data.token, executionId: res.body.workflow_execution_id })
+ */
 Cypress.Commands.add(
   "apiGetWorkflowWebhookStatus",
   ({ idOrName = Cypress.env("workflowId"), token, executionId }) => {
@@ -536,14 +625,21 @@ Cypress.Commands.add(
 );
 
 // `workflowId` in the schedule body is the APP VERSION id.
+/**
+ * @tjType   workflowSchedule.create
+ * @tjBlock  workflows
+ * @tjUsage  cy.apiCreateWorkflowSchedule({ type: "interval", details: { frequency: "hour", minutes: 15 } })
+ */
 Cypress.Commands.add(
   "apiCreateWorkflowSchedule",
   ({
     type = "interval",
     details = { frequency: "hour", minutes: 15 },
+    name = `schedule-${Cypress._.uniqueId()}-${Date.now()}`,
     timezone = "Asia/Calcutta",
     appVersionId = Cypress.env("editingVersionId"),
     environmentId = Cypress.env("environmentId"),
+    params,
   } = {}) => {
     return cy.getAuthHeaders().then((headers) =>
       cy.request({
@@ -552,11 +648,13 @@ Cypress.Commands.add(
         headers,
         body: {
           workflowId: appVersionId,
+          name,
           active: false,
           environmentId,
           type,
           timezone,
           details,
+          ...(params ? { params } : {}),
         },
         failOnStatusCode: false,
       })
@@ -564,6 +662,11 @@ Cypress.Commands.add(
   }
 );
 
+/**
+ * @tjType   workflowSchedules.list
+ * @tjBlock  workflows
+ * @tjUsage  cy.apiListWorkflowSchedules()
+ */
 Cypress.Commands.add(
   "apiListWorkflowSchedules",
   (workflowId = Cypress.env("workflowId")) => {
@@ -578,6 +681,10 @@ Cypress.Commands.add(
   }
 );
 
+/**
+ * @tjBlock  workflows
+ * @tjUsage  cy.apiActivateWorkflowSchedule(data.intervalId, true)
+ */
 Cypress.Commands.add("apiActivateWorkflowSchedule", (scheduleId, active) => {
   cy.getAuthHeaders().then((headers) => {
     cy.request({
@@ -591,6 +698,11 @@ Cypress.Commands.add("apiActivateWorkflowSchedule", (scheduleId, active) => {
   });
 });
 
+/**
+ * @tjType   workflowSchedule.delete
+ * @tjBlock  workflows
+ * @tjUsage  cy.apiDeleteWorkflowSchedule(data.cronId)
+ */
 Cypress.Commands.add("apiDeleteWorkflowSchedule", (scheduleId) => {
   cy.getAuthHeaders().then((headers) => {
     cy.request({
@@ -602,3 +714,213 @@ Cypress.Commands.add("apiDeleteWorkflowSchedule", (scheduleId) => {
       .should("equal", 204);
   });
 });
+
+const pollUntil = (read, isDone, description, retries = 120, intervalMs = 500) => {
+  let accepted;
+  const attempt = (count) =>
+    read().then((value) => {
+      if (isDone(value)) {
+        accepted = value;
+        return;
+      }
+      if (count >= retries) {
+        throw new Error(`Timed out waiting for ${description}`);
+      }
+      return cy
+        .wrap(null, { log: false })
+        .then(() => Cypress.Promise.delay(intervalMs))
+        .then(() => attempt(count + 1));
+    });
+  return attempt(0).then(() => accepted);
+};
+
+const jsonHeaders = (headers) => ({
+  ...headers,
+  "Content-Type": "application/json",
+  "tj-workspace-id": Cypress.env("workspaceId"),
+});
+
+Cypress.Commands.add(
+  "apiGetWorkflowDefinition",
+  (
+    workflowId = Cypress.env("workflowId"),
+    versionId = Cypress.env("editingVersionId")
+  ) =>
+    cy.getAuthHeaders().then((headers) =>
+      cy
+        .request({
+          url: `${Cypress.env("server_host")}/api/v2/apps/${workflowId}/versions/${versionId}`,
+          headers,
+          log: false,
+        })
+        .then((res) => res.body.editing_version?.definition ?? null)
+    )
+);
+
+Cypress.Commands.add("apiListApprovals", (query = {}) =>
+  cy.getAuthHeaders().then((headers) =>
+    cy
+      .request({
+        url: `${Cypress.env("server_host")}/api/workflow-approvals`,
+        headers,
+        qs: { page: 1, per_page: 50, ...query },
+        failOnStatusCode: false,
+        log: false,
+      })
+  )
+);
+
+Cypress.Commands.add(
+  "apiWaitForApproval",
+  ({
+    executionId = Cypress.env("executionId"),
+    workflowId = Cypress.env("workflowId"),
+    status = "pending",
+    nodeName,
+  } = {}) =>
+    pollUntil(
+      () =>
+        cy
+          .apiListApprovals({ status, app_id: workflowId })
+          .then(
+            (res) =>
+              (res.body.requests || []).find(
+                (request) =>
+                  request.executionId === executionId &&
+                  (!nodeName || request.nodeName === nodeName)
+              ) ?? null
+          ),
+      (request) => !!request,
+      `a ${status} approval request for execution ${executionId}`
+    )
+);
+
+Cypress.Commands.add(
+  "apiResolveApproval",
+  (requestId, outcome, input = {}) =>
+    cy.getAuthHeaders().then((headers) =>
+      cy.request({
+        method: "POST",
+        url: `${Cypress.env("server_host")}/api/workflow-approvals/by-id/${requestId}/resolve`,
+        headers: jsonHeaders(headers),
+        body: { outcome, input },
+        failOnStatusCode: false,
+      })
+    )
+);
+
+Cypress.Commands.add("apiCancelApproval", (requestId) =>
+  cy.getAuthHeaders().then((headers) =>
+    cy.request({
+      method: "POST",
+      url: `${Cypress.env("server_host")}/api/workflow-approvals/${requestId}/cancel`,
+      headers: jsonHeaders(headers),
+      failOnStatusCode: false,
+    })
+  )
+);
+
+// The list API never returns the token, so it is read from the approvals table.
+Cypress.Commands.add("apiGetApprovalToken", (requestId) =>
+  cy
+    .task("dbConnection", {
+      dbconfig: Cypress.env("app_db"),
+      sql: `SELECT token FROM workflow_approval_requests WHERE id = '${requestId}'`,
+    })
+    .then((result) => result.rows[0].token)
+);
+
+// Clear cookies first so cy.request does not send the logged-in session.
+Cypress.Commands.add("apiGetApprovalByToken", (token) => {
+  cy.clearCookies({ log: false });
+  return cy.request({
+    url: `${Cypress.env("server_host")}/api/workflow-approvals/${token}`,
+    failOnStatusCode: false,
+  });
+});
+
+Cypress.Commands.add("apiResolveApprovalByToken", (token, body) => {
+  cy.clearCookies({ log: false });
+  return cy.request({
+    method: "POST",
+    url: `${Cypress.env("server_host")}/api/workflow-approvals/${token}/resolve`,
+    body,
+    failOnStatusCode: false,
+  });
+});
+
+Cypress.Commands.add(
+  "apiWaitForExecutionStatus",
+  (status, executionId = Cypress.env("executionId")) =>
+    pollUntil(
+      () => cy.apiGetWorkflowExecution(executionId),
+      (execution) => execution.status === status,
+      `execution ${executionId} to reach ${status}`
+    )
+);
+
+Cypress.Commands.add(
+  "apiGetExecutionNode",
+  (nodeName, executionId = Cypress.env("executionId")) =>
+    cy
+      .apiGetWorkflowExecutionNodes(executionId)
+      .then((nodes) =>
+        nodes.find((node) => node.definition?.nodeName === nodeName)
+      )
+);
+
+Cypress.Commands.add(
+  "apiWaitForHumanNodeData",
+  (isDone, nodeId = "human1", description = "the Human node to be saved") =>
+    pollUntil(
+      () =>
+        cy
+          .apiGetWorkflowDefinition()
+          .then(
+            (definition) =>
+              (definition?.nodes || []).find((node) => node.id === nodeId || node.data?.nodeName === nodeId)?.data ?? null
+          ),
+      (data) => !!data && isDone(data),
+      description
+    )
+);
+
+Cypress.Commands.add(
+  "apiWaitForVersionExecutions",
+  (versionId, count = 1) =>
+    pollUntil(
+      () =>
+        cy.getAuthHeaders().then((headers) =>
+          cy
+            .request({
+              url: `${Cypress.env("server_host")}/api/workflow_executions?appVersionId=${versionId}&page=1&per_page=10`,
+              headers,
+              log: false,
+            })
+            .then((res) => res.body.data || res.body.executions || [])
+        ),
+      (executions) => executions.length >= count,
+      `${count} run(s) of version ${versionId}`
+    )
+);
+
+Cypress.Commands.add(
+  "apiWaitForWorkflowDefinition",
+  (isDone, description = "the workflow definition to be saved") =>
+    pollUntil(
+      () => cy.apiGetWorkflowDefinition(),
+      (definition) => !!definition && isDone(definition),
+      description
+    )
+);
+
+Cypress.Commands.add("apiTerminateExecution", (executionId = Cypress.env("executionId")) =>
+  cy.getAuthHeaders().then((headers) =>
+    cy.request({
+      method: "DELETE",
+      url: `${Cypress.env("server_host")}/api/workflow_executions/${executionId}/terminate`,
+      headers,
+      failOnStatusCode: false,
+    })
+  )
+);

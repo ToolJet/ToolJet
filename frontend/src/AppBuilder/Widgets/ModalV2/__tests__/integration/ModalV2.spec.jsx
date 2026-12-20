@@ -31,6 +31,9 @@ import useKeyHooks from '@/_hooks/useKeyHooks';
 import RenderWidget from '@/AppBuilder/AppCanvas/RenderWidget';
 import { getModalBodyHeight } from '@/AppBuilder/Widgets/ModalV2/helpers/utils';
 import { onShowSideEffects } from '@/AppBuilder/Widgets/ModalV2/helpers/sideEffects';
+import { getModifiedColor } from '@/AppBuilder/Widgets/utils';
+import { ModalV2 } from '@/AppBuilder/Widgets/ModalV2/ModalV2';
+import { ModuleProvider } from '@/AppBuilder/_contexts/ModuleContext';
 import { componentDefinition, seedApp, binding as rawBinding } from '@/test/app-builder';
 import {
   createWidgetHarness,
@@ -39,6 +42,7 @@ import {
   MODULE_ID,
   widgetProps,
   setVariableOn,
+  recordNativeSubmits,
 } from '@/AppBuilder/Widgets/__tests__/integration/widgetHarness';
 
 const ID = 'modal1';
@@ -66,6 +70,8 @@ const DEFAULT_PROPERTIES = {
   footerHeight: { value: 80 },
   tooltipFormat: binding('plainText'),
   tooltip: binding(''),
+  variant: binding('dialog'),
+  side: binding('right'),
 };
 
 const DEFAULT_STYLES = {
@@ -324,6 +330,30 @@ describe('ModalV2: Escape key', () => {
     rtlFireEvent.keyDown(modalBody(), { key: 'Escape', code: 'Escape' });
 
     await waitFor(() => expect(exposed()).toBe(false));
+  });
+
+  test('[ModalV2-ESC-004] Escape pressed inside an editor overlay does not close the modal or fire On close', async () => {
+    // Break this catches: the modal's document-level Escape listener reacting to a keypress that
+    // started in the editor's review/compare overlay (a portaled `[data-editor-overlay]` the modal
+    // knows nothing about), closing the modal behind it and running its On close actions.
+    renderModal({ properties: { hideOnEsc: binding('{{true}}') } });
+    await openModal();
+    const overlay = document.createElement('div');
+    overlay.setAttribute('data-editor-overlay', '');
+    const comment = document.createElement('textarea');
+    overlay.appendChild(comment);
+    document.body.appendChild(overlay);
+
+    try {
+      const notPrevented = rtlFireEvent.keyDown(comment, { key: 'Escape', code: 'Escape' });
+
+      // Left untouched, so the overlay's own Escape handling still sees a live event.
+      expect(notPrevented).toBe(true);
+      expect(exposed()).toBe(true);
+      expect(modalBody()).toBeInTheDocument();
+    } finally {
+      overlay.remove();
+    }
   });
 
   test('[ModalV2-ESC-002] hideOnEsc: false keeps the modal open on Escape', async () => {
@@ -641,6 +671,115 @@ describe('ModalV2: styles', () => {
   });
 });
 
+describe('ModalV2: non-text trigger colours and label', () => {
+  beforeEach(widget.setup);
+  afterEach(widget.teardown);
+
+  // The store's resolver turns a non-string colour into '', but paths that apply the schema's
+  // `validation.defaultValue` (Form child validation, the shadcn Dialog's direct props) used to hand ModalV2 `false`,
+  // and getModifiedColor then crashed calling `.startsWith` on it. These render ModalV2 itself with the raw values.
+  function renderModalDirect({ properties = {}, styles = {} } = {}) {
+    const definition = componentDefinition(ID, NAME, 'ModalV2', DEFAULT_PROPERTIES);
+    seedApp({ [ID]: definition }, { moduleId: MODULE_ID });
+    store().setEditorLoading(false, MODULE_ID);
+    store().setCurrentMode('edit', MODULE_ID);
+    const plain = (values) => Object.fromEntries(Object.entries(values).map(([key, { value }]) => [key, value]));
+    return widget.session.render(
+      <PageWrapper>
+        <ModuleProvider moduleId={MODULE_ID}>
+          <ModalV2
+            id={ID}
+            component={definition.component}
+            properties={{ ...plain(DEFAULT_PROPERTIES), visibility: true, useDefaultButton: true, ...properties }}
+            styles={{ ...plain(DEFAULT_STYLES), ...styles }}
+            setExposedVariable={() => {}}
+            setExposedVariables={() => {}}
+            fireEvent={() => {}}
+            dataCy={NAME}
+            height={40}
+            currentMode="edit"
+            componentType="ModalV2"
+          />
+        </ModuleProvider>
+      </PageWrapper>
+    );
+  }
+
+  test('a `false` trigger colour renders the button instead of crashing', async () => {
+    renderModalDirect({
+      styles: {
+        triggerButtonBackgroundColor: false,
+        triggerButtonHoverBackgroundColor: false,
+        triggerButtonTextColor: false,
+      },
+    });
+
+    await waitFor(() => expect(triggerButton()).toBeInTheDocument());
+    expect(triggerButton()).toHaveTextContent('Launch Modal');
+    expect(triggerButton().style.getPropertyValue('--tblr-btn-color-darker')).not.toBe('');
+  });
+
+  test('a numeric trigger colour renders the button instead of crashing', async () => {
+    renderModalDirect({
+      styles: {
+        triggerButtonBackgroundColor: 12,
+        triggerButtonTextColor: 12,
+      },
+    });
+
+    await waitFor(() => expect(triggerButton()).toBeInTheDocument());
+    expect(triggerButton()).toHaveTextContent('Launch Modal');
+    expect(triggerButton().style.getPropertyValue('--tblr-btn-color-darker')).not.toBe('');
+  });
+
+  test('a numeric manual hover colour falls back to the definition colour', async () => {
+    renderModalDirect({
+      styles: { triggerButtonHoverBackgroundMode: 'manual', triggerButtonHoverBackgroundColor: 12 },
+    });
+
+    await waitFor(() => expect(triggerButton()).toBeInTheDocument());
+    expect(triggerButton().style.getPropertyValue('--tblr-btn-color-darker')).toBe('var(--cc-primary-brand)');
+  });
+
+  test('a numeric trigger label renders as text', async () => {
+    renderModalDirect({ properties: { triggerButtonLabel: 42 } });
+
+    await waitFor(() => expect(triggerButton()).toHaveTextContent('42'));
+  });
+
+  test('an object trigger label renders the fallback label instead of throwing', async () => {
+    renderModalDirect({ properties: { triggerButtonLabel: { text: 'Open' } } });
+
+    await waitFor(() => expect(triggerButton()).toBeInTheDocument());
+    expect(triggerButton()).toHaveTextContent('Show Modal');
+  });
+
+  test('a numeric colour binding through the store still renders the trigger button', async () => {
+    renderModal({
+      styles: {
+        triggerButtonBackgroundColor: { value: '{{12}}' },
+        triggerButtonTextColor: { value: '{{12}}' },
+      },
+    });
+
+    await waitFor(() => expect(triggerButton()).toBeInTheDocument());
+    expect(triggerButton()).toHaveTextContent('Launch Modal');
+  });
+});
+
+describe('getModifiedColor', () => {
+  test('returns a colour for non-string input instead of throwing', () => {
+    for (const input of [false, 12, null, undefined, { r: 1 }, ['#fff']]) {
+      expect(() => getModifiedColor(input, 'hover')).not.toThrow();
+      expect(typeof getModifiedColor(input, 'hover')).toBe('string');
+    }
+  });
+
+  test('still darkens a real colour', () => {
+    expect(getModifiedColor('#ffffff', 'hover')).not.toBe('#ffffff');
+  });
+});
+
 describe('ModalV2: saved-app compatibility', () => {
   beforeEach(widget.setup);
   afterEach(widget.teardown);
@@ -746,6 +885,52 @@ describe('ModalV2: size', () => {
     renderModal({ properties: { size: binding('lg') } });
     await openModal();
     expect(bodyCanvas()).toHaveAttribute('canvas-height', '240px');
+  });
+});
+
+describe('ModalV2: sheet', () => {
+  beforeEach(widget.setup);
+  afterEach(widget.teardown);
+
+  const dialog = () => document.querySelector('.modal-dialog');
+
+  test('[ModalV2-SHEET-001] the default kind opens a centred dialog', async () => {
+    renderModal();
+    await openModal();
+    expect(dialog()).not.toHaveClass('tj-modal-sheet');
+  });
+
+  test('[ModalV2-SHEET-002] kind sheet opens against the chosen side, the right by default', async () => {
+    renderModal({ properties: { variant: binding('sheet') } });
+    await openModal();
+    expect(dialog()).toHaveClass('tj-modal-sheet', 'tj-modal-sheet--right');
+
+    for (const side of ['left', 'top', 'bottom']) {
+      renderModal({ properties: { variant: binding('sheet'), side: binding(side) } });
+      await openModal();
+      expect(dialog()).toHaveClass('tj-modal-sheet', `tj-modal-sheet--${side}`);
+    }
+  });
+
+  test('[ModalV2-SHEET-003] a sheet keeps its header, body and footer, and closes from its close button', async () => {
+    renderModal({ properties: { variant: binding('sheet'), side: binding('left') } });
+    await openModal();
+    expect(dialog().querySelector('.modal-header')).toBeInTheDocument();
+    expect(dialog().querySelector('.modal-footer')).toBeInTheDocument();
+    rtlFireEvent.click(closeButton());
+    await waitFor(() => expect(exposed()).toBe(false));
+  });
+
+  test('[ModalV2-SHEET-004] an unknown side falls back to the right', async () => {
+    renderModal({ properties: { variant: binding('sheet'), side: binding('middle') } });
+    await openModal();
+    expect(dialog()).toHaveClass('tj-modal-sheet--right');
+  });
+
+  test('[ModalV2-SHEET-005] a side without kind sheet changes nothing', async () => {
+    renderModal({ properties: { side: binding('left') } });
+    await openModal();
+    expect(dialog()).not.toHaveClass('tj-modal-sheet');
   });
 });
 
@@ -1076,5 +1261,41 @@ describe('ModalV2: tooltip scoping', () => {
     await waitFor(() => expect(document.querySelector('[data-cy="widget-tooltip"]')).toHaveTextContent(TOOLTIP_TEXT), {
       timeout: 2000,
     });
+  });
+});
+
+describe('ModalV2: inside a form', () => {
+  beforeEach(widget.setup);
+  afterEach(widget.teardown);
+
+  test('[ModalV2-FORM-001] clicking the trigger button inside a form opens the modal without submitting the browser form', async () => {
+    // Break this catches: the trigger <button> (ModalV2.jsx:327) losing `type="button"`. Without it the
+    // trigger is a submit button, so opening the modal inside a Form starts a native form submission,
+    // which reloads the page when the Form is nested in another Form.
+    // A plain <form> stands in for the Form widget's own: the modal's portal target (.tj-canvas-area)
+    // must stay its ancestor, which the Form-widget seam does not provide.
+    const definition = componentDefinition(ID, NAME, 'ModalV2', { ...DEFAULT_PROPERTIES });
+    definition.component.definition.styles = { ...DEFAULT_STYLES };
+    seedApp({ [ID]: definition }, { moduleId: MODULE_ID });
+    store().setEditorLoading(false, MODULE_ID);
+    store().setCurrentMode('edit', MODULE_ID);
+    widget.session.render(
+      <PageWrapper>
+        <form id="host-form">
+          <RenderWidget {...widgetProps(ID, 'ModalV2')} />
+        </form>
+      </PageWrapper>
+    );
+    await waitFor(() => expect(triggerButton()).toBeInTheDocument(), { timeout: 5000 });
+    const form = document.querySelector('form#host-form');
+    const nativeSubmits = recordNativeSubmits(form);
+    // jsdom does not implement navigation; stop a submission here so a regression fails on the
+    // assertion below instead of a jsdom "not implemented" error.
+    form.addEventListener('submit', (e) => e.preventDefault());
+
+    await widget.session.user.click(triggerButton());
+
+    await waitFor(() => expect(exposed()).toBe(true));
+    expect(nativeSubmits).toEqual([]);
   });
 });

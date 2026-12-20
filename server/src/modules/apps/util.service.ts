@@ -4,6 +4,7 @@ import { User } from '@entities/user.entity';
 import { dbTransactionWrap, getConnectionInstance } from '@helpers/database.helper';
 import { skipAppEditingVersionHydration } from './subscribers/apps.subscriber';
 import { DataBaseConstraints } from '@helpers/db_constraints.constants';
+import { appVersionOnBranch, nullBranchLast, onBranch } from '@helpers/branch_scope.helper';
 import { catchDbException, cleanObject } from '@helpers/utils.helper';
 import {
   BadRequestException,
@@ -14,7 +15,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { DataSource } from '@entities/data_source.entity';
-import { Brackets, EntityManager, MoreThan, Not, SelectQueryBuilder } from 'typeorm';
+import { Brackets, EntityManager, In, MoreThan, SelectQueryBuilder } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
 import { AppsRepository } from './repository';
 import { AppVersion, AppVersionStatus, AppVersionType } from '@entities/app_version.entity';
@@ -30,12 +31,24 @@ import { LICENSE_FIELD } from '@modules/licensing/constants';
 import { AppBase } from '@entities/app_base.entity';
 import { MODULES } from '@modules/app/constants/modules';
 import { componentTypes } from './services/widget-config';
+import { dropNewContainerDefaults } from '@tooljet/widget-definitions';
 import { cloneDeep, isArray, isPlainObject, merge, mergeWith } from 'lodash';
-import { UserAppsPermissions, UserWorkflowPermissions } from '@modules/ability/types';
+import { UserAppsPermissions, UserPermissions, UserWorkflowPermissions } from '@modules/ability/types';
 import { AbilityService } from '@modules/ability/interfaces/IService';
 import { IAppsUtilService } from './interfaces/IUtilService';
 import { AppVersionUpdateDto } from '@dto/app-version-update.dto';
 import { APP_TYPES, APPS_PAGE_SIZE } from './constants';
+import {
+  consumerOptionUuidSql,
+  LIBRARY_KIND,
+  LibraryPin,
+  LibraryPinRow,
+  LibraryGateBlock,
+  libraryReleaseBlock,
+  libraryPromoteBlock,
+  toLibraryPins,
+  versionHasLibraryQueries,
+} from '@modules/data-queries/library/library-query.util';
 import { Component } from 'src/entities/component.entity';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { Layout } from 'src/entities/layout.entity';
@@ -45,6 +58,12 @@ import { InternalTable } from '@entities/internal_table.entity';
 import { tableNamesInSqlQuery } from '@helpers/tooljet_db.helper';
 import { isUUID } from 'class-validator';
 import { resolveAllModuleViewersForVersion, ResolvedModuleViewer } from '@modules/versions/module-ref.util';
+import {
+  pinIsDraftSentinel,
+  resolveAllWorkflowRefsForVersion,
+  resolveWorkflowRef,
+} from '@modules/versions/workflow-ref.util';
+import { readWorkflowQueryRefs } from '@helpers/workflow_query_options.helper';
 import { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
 
 // Permission resource that gates access to each app type. Workflows have their own
@@ -87,7 +106,7 @@ export class AppsUtilService implements IAppsUtilService {
       //
       // Git-sync OFF → the new non-workflow row lands on the org's default branch
       //                (branch_id is NOT NULL now). Pre-flight against other apps'
-      //                default-branch rows so a clash returns a clean BadRequest
+      //                default-branch rows so a clash returns a clean 409
       //                before the app_name uniqueness trigger fires. Type-scoped so
       //                a front-end app "Foo" doesn't collide with a module "Foo" —
       //                apps and modules share the table but live in separate
@@ -105,12 +124,12 @@ export class AppsUtilService implements IAppsUtilService {
             .andWhere('app.type = :type', { type })
             .getOne();
           if (conflictingNameVersion) {
-            throw new BadRequestException('This app name is already taken.');
+            throw new ConflictException('This app name is already taken.');
           }
         } else if (branchId) {
           // Git-sync ON + targeting a specific branch — mirror the
           // enforce_app_versions_app_name_branch_unique trigger BEFORE the
-          // INSERT so a name clash returns a clean BadRequest instead of a
+          // INSERT so a name clash returns a clean 409 instead of a
           // mid-INSERT trigger abort (which poisons the surrounding TX).
           const conflictingBranchVersion = await manager
             .createQueryBuilder(AppVersion, 'av')
@@ -122,7 +141,7 @@ export class AppsUtilService implements IAppsUtilService {
             .andWhere('app.type = :type', { type })
             .getOne();
           if (conflictingBranchVersion) {
-            throw new BadRequestException('This app name is already taken.');
+            throw new ConflictException('This app name is already taken.');
           }
         }
       }
@@ -131,8 +150,9 @@ export class AppsUtilService implements IAppsUtilService {
         return manager.save(
           manager.create(App, {
             type,
-            // Workflows still carry name/icon on apps.*; non-workflows store metadata
-            // on app_versions and leave apps.* fields null/placeholder.
+            // Every app type — workflows included — stores name/icon on app_versions and
+            // leaves apps.* null/placeholder. Resolve a workflow's name via
+            // AppsRepository.findAllOrganizationWorkflows, never apps.name.
             name: null,
             createdAt: new Date(),
             updatedAt: new Date(),
@@ -198,6 +218,8 @@ export class AppsUtilService implements IAppsUtilService {
                 // it must start unsynced so it's treated as new content until its first push
                 // (which flips is_synced=true). Explicit so it doesn't depend on the column default.
                 isSynced: false,
+                // Multi-branch: a feature-branch draft is uncommitted from creation, regardless of isSynced.
+                hasUncommittedChanges: true,
                 showViewerNavigation: type === 'module' ? false : true,
                 globalSettings: defaultSettings,
                 pageSettings: {},
@@ -527,7 +549,10 @@ export class AppsUtilService implements IAppsUtilService {
     cleanObject(versionParams);
 
     return await dbTransactionWrap(async (manager: EntityManager) => {
+      // Setting current_version_id releases a version, so it passes the same release hooks.
+      const isNewRelease = !!appParams.currentVersionId && currentVersionId !== lastReleasedVersion;
       if (appParams.currentVersionId) {
+        if (isNewRelease) await this.beforeVersionRelease(manager, appId, currentVersionId);
         //check if the app version is eligible for release
         const currentEnvironment: AppEnvironment = await this.getEnvironmentOfVersion(currentVersionId, manager);
 
@@ -595,13 +620,15 @@ export class AppsUtilService implements IAppsUtilService {
         // workspaces should never see "branch" in an error they have no context
         // for.
         if (branchId) {
-          const conflictingVersion = await manager.findOne(AppVersion, {
-            where: {
-              slug: versionParams.slug,
-              branchId,
-              appId: Not(appId),
-            },
-          });
+          // Slug namespaces are per apps.type, so an app and a module may share a slug.
+          const conflictingVersion = await manager
+            .createQueryBuilder(AppVersion, 'av')
+            .innerJoin(App, 'a', 'a.id = av.app_id')
+            .where('av.slug = :slug', { slug: versionParams.slug })
+            .andWhere('av.branch_id = :branchId', { branchId })
+            .andWhere('av.app_id <> :appId', { appId })
+            .andWhere('a.type = :appType', { appType: app.type })
+            .getOne();
           if (conflictingVersion) {
             const { isEnabled: isGitEnabled } = await this.gitSyncConfigsUtilService.getDetails(organizationId);
             throw new BadRequestException(
@@ -711,6 +738,20 @@ export class AppsUtilService implements IAppsUtilService {
               message: 'This slug is already taken.',
             },
           ]);
+          // name/slug/icon/is_public/workflow_enabled all travel through git, so a synced
+          // draft now differs from its last push. Draft only: a push clears the flag on the
+          // version it pushes, so flagging a published row here would block pulls for good.
+          // Mirrors GitDirtyFlagInterceptor (guarded, so it's a no-op once already flagged).
+          await manager.update(
+            AppVersion,
+            {
+              ...canonicalCondition,
+              status: AppVersionStatus.DRAFT,
+              isSynced: true,
+              hasUncommittedChanges: false,
+            },
+            { hasUncommittedChanges: true }
+          );
         } else {
           // Non-git-sync flow: write metadata to the canonical default-branch DRAFT
           // version row. The DB metadata trigger (propagate_app_version_metadata) then
@@ -773,11 +814,32 @@ export class AppsUtilService implements IAppsUtilService {
 
       // Write app-level fields to apps table
       if (Object.keys(appParams).length > 0) {
-        return await catchDbException(async () => {
+        const result = await catchDbException(async () => {
           return await manager.update(App, appId, appParams);
         }, [{ dbConstraint: DataBaseConstraints.APP_NAME_UNIQUE, message: 'This app name is already taken.' }]);
+        if (isNewRelease) await this.afterVersionRelease(manager, appId, currentVersionId);
+        return result;
       }
     }, manager);
+  }
+
+  /**
+   * Hook called before a version becomes the released version - override in EE
+   */
+  protected async beforeVersionRelease(manager: EntityManager, appId: string, versionId: string): Promise<void> {
+    // No-op in CE, EE overrides
+  }
+
+  /**
+   * Hook called after a version becomes the released version - override in EE
+   */
+  protected async afterVersionRelease(
+    manager: EntityManager,
+    appId: string,
+    versionId: string,
+    userId?: string
+  ): Promise<void> {
+    // No-op in CE, EE overrides
   }
 
   async updateWorflowVersion(version: AppVersion, body: AppVersionUpdateDto, app: App) {
@@ -853,7 +915,9 @@ export class AppsUtilService implements IAppsUtilService {
     type: string,
     isGetAll: boolean,
     branchId?: string,
-    context?: string
+    context?: string,
+    // A caller that already built the user's permissions passes them, so they are not built twice.
+    userPermission?: UserPermissions
   ): Promise<AppBase[]> {
     const qb = await this.buildViewableAppsQuery(
       user,
@@ -862,7 +926,8 @@ export class AppsUtilService implements IAppsUtilService {
       isGetAll,
       branchId,
       this.appRepository.manager,
-      context
+      context,
+      userPermission
     );
     if (isGetAll) return qb.getMany();
     const apps = await qb
@@ -925,6 +990,38 @@ export class AppsUtilService implements IAppsUtilService {
     );
     const syncedIds = new Set(rows.map((r) => r.app_id));
     apps.forEach((a) => ((a as any).isAppSynced = syncedIds.has(a.id)));
+    await this.stampHasUncommittedChanges(apps, branchId);
+  }
+
+  // Batch-check whether the draft has been edited since its last push (hasUncommittedChanges=true),
+  // or is a feature-branch draft that was never pushed.
+  // Same shape as stampIsAppSynced above, minus its version_type='version' filter — that scopes
+  // it to the default branch only, but this needs to work on feature branches too (branchId
+  // already disambiguates, so the type filter would just make this always false there).
+  async stampHasUncommittedChanges(apps: AppBase[], branchId?: string): Promise<void> {
+    if (!branchId || !apps.length) return;
+    const rows: { app_id: string }[] = await this.appRepository.manager.query(
+      `SELECT DISTINCT av.app_id FROM app_versions av
+       WHERE av.app_id = ANY($1::uuid[]) AND av.branch_id = $2::uuid
+         AND (
+           av.has_uncommitted_changes = true
+           -- A never-pushed feature-branch draft is uncommitted by definition. Branch drafts built
+           -- through createVersion copy is_synced but not the flag, so derive it here. Pull stubs
+           -- are placeholders, not content. The default branch is left out on purpose: apps made
+           -- before git sync was enabled are unsynced there too, and would all light up.
+           OR (av.version_type = 'branch' AND av.is_synced = false AND av.is_stub = false)
+         )
+         AND (
+           av.status = 'DRAFT'
+           OR NOT EXISTS (
+             SELECT 1 FROM app_versions av_draft
+             WHERE av_draft.app_id = av.app_id AND av_draft.branch_id = $2::uuid AND av_draft.status = 'DRAFT'
+           )
+         )`,
+      [apps.map((a) => a.id), branchId]
+    );
+    const dirtyIds = new Set(rows.map((r) => r.app_id));
+    apps.forEach((a) => ((a as any).hasUncommittedChanges = dirtyIds.has(a.id)));
   }
 
   private async buildViewableAppsQuery(
@@ -934,13 +1031,16 @@ export class AppsUtilService implements IAppsUtilService {
     isGetAll: boolean,
     branchId: string | undefined,
     manager: EntityManager,
-    context?: string
+    context?: string,
+    prebuiltPermission?: UserPermissions
   ) {
     const resourceType = PERMISSION_RESOURCE_BY_APP_TYPE[type] ?? DEFAULT_PERMISSION_RESOURCE;
-    const userPermission = await this.abilityService.resourceActionsPermission(user, {
-      resources: [{ resource: resourceType }, { resource: MODULES.FOLDER }],
-      organizationId: user.organizationId,
-    });
+    const userPermission =
+      prebuiltPermission ??
+      (await this.abilityService.resourceActionsPermission(user, {
+        resources: [{ resource: resourceType }, { resource: MODULES.FOLDER }],
+        organizationId: user.organizationId,
+      }));
     // INNER JOIN enforces branch scope; skip EE NOT EXISTS predicate (~600x subplan cost)
     const willInnerJoinOnBranch = !!branchId;
     const qb = this.viewableAppsQueryUsingPermissions(
@@ -966,10 +1066,10 @@ export class AppsUtilService implements IAppsUtilService {
     branchId: string | undefined,
     isGetAll: boolean
   ): void {
-    const branchPick = `appVersions.branchId = :branchId AND appVersions.id = (
+    const branchPick = `appVersions.id = (
       SELECT av_pick.id FROM app_versions av_pick
-      WHERE av_pick.app_id = apps.id AND av_pick.branch_id = :branchId
-      ORDER BY av_pick.is_stub ASC, av_pick.updated_at DESC
+      WHERE av_pick.app_id = apps.id AND ${onBranch('av_pick.branch_id', 'branchId')}
+      ORDER BY ${nullBranchLast('av_pick.branch_id')}, av_pick.is_stub ASC, av_pick.updated_at DESC
       LIMIT 1
     )`;
     if (type === APP_TYPES.MODULE) {
@@ -1265,36 +1365,40 @@ export class AppsUtilService implements IAppsUtilService {
 
       const mergedDefinition = {
         // ...componentMeta.definition,
-        properties: mergeWith(
-          componentMeta.definition.properties,
-          currentComponentData?.component?.definition?.properties,
-          (objValue, srcValue) => {
-            if (['Table', 'KeyValuePair'].includes(currentComponentData?.component?.component) && isArray(objValue)) {
-              // Stored array wins: merging it with the widget defaults leaks default entries back in
-              if (isArray(srcValue)) return srcValue;
-              // Older apps can persist the array as an object keyed by index
-              if (isPlainObject(srcValue)) return Object.values(srcValue);
-              // Anything else (an fx expression, for instance) is left to lodash, which replaces it wholesale
-            } else if (
-              [
-                'DropdownV2',
-                'MultiselectV2',
-                'PopoverMenu',
-                'Steps',
-                'Tabs',
-                'RadioButtonV2',
-                'Tags',
-                'TagsInput',
-                'TreeSelect',
-                'Cascader',
-                'Navigation',
-                'ButtonGroupV2',
-              ].includes(currentComponentData?.component?.component) &&
-              isArray(objValue)
-            ) {
-              return isArray(srcValue) ? srcValue : Object.values(srcValue);
+        properties: dropNewContainerDefaults(
+          currentComponentData?.component?.component,
+          mergeWith(
+            componentMeta.definition.properties,
+            currentComponentData?.component?.definition?.properties,
+            (objValue, srcValue) => {
+              if (['Table', 'KeyValuePair'].includes(currentComponentData?.component?.component) && isArray(objValue)) {
+                // Stored array wins: merging it with the widget defaults leaks default entries back in
+                if (isArray(srcValue)) return srcValue;
+                // Older apps can persist the array as an object keyed by index
+                if (isPlainObject(srcValue)) return Object.values(srcValue);
+                // Anything else (an fx expression, for instance) is left to lodash, which replaces it wholesale
+              } else if (
+                [
+                  'DropdownV2',
+                  'MultiselectV2',
+                  'PopoverMenu',
+                  'Steps',
+                  'Tabs',
+                  'RadioButtonV2',
+                  'Tags',
+                  'TagsInput',
+                  'TreeSelect',
+                  'Cascader',
+                  'Navigation',
+                  'ButtonGroupV2',
+                ].includes(currentComponentData?.component?.component) &&
+                isArray(objValue)
+              ) {
+                return isArray(srcValue) ? srcValue : Object.values(srcValue);
+              }
             }
-          }
+          ),
+          currentComponentData?.component?.definition?.properties
         ),
         styles: merge(componentMeta.definition.styles, currentComponentData?.component.definition.styles),
         generalStyles: merge(
@@ -1347,7 +1451,11 @@ export class AppsUtilService implements IAppsUtilService {
         )
         .getMany();
 
-      const moduleAppIds = moduleComponents.map((moduleComponent) => moduleComponent.properties.moduleAppId.value);
+      // A ModuleViewer saved without a module (properties {}) has nothing to load; reading its moduleAppId failed the
+      // whole app load with a 500 (QA DVRL-1).
+      const moduleAppIds = moduleComponents
+        .map((moduleComponent) => moduleComponent.properties?.moduleAppId?.value)
+        .filter(Boolean);
       if (moduleAppIds.length === 0) return [];
 
       const modules = await manager
@@ -1410,15 +1518,17 @@ export class AppsUtilService implements IAppsUtilService {
         .distinctOn(['av.appId'])
         .where('av.appId IN (:...moduleIds)', { moduleIds })
         .andWhere('av.isStub = false')
-        .orderBy('av.appId', 'ASC')
-        .addOrderBy('av.updatedAt', 'DESC');
+        .orderBy('av.appId', 'ASC');
       // A branch in scope → that branch's row; otherwise the default branch, where every
       // non-stub row carries the same metadata. Read from any non-stub row — no status /
       // git-on-off branching.
       const metaTargetBranchId = parentBranchId ?? defaultBranchId;
       if (metaTargetBranchId) {
-        metaQb.andWhere('av.branchId = :metaTargetBranchId', { metaTargetBranchId });
+        metaQb
+          .andWhere(onBranch('av.branch_id', 'metaTargetBranchId'), { metaTargetBranchId })
+          .addOrderBy(nullBranchLast('av.branch_id'), 'ASC');
       }
+      metaQb.addOrderBy('av.updatedAt', 'DESC');
       const metaRows = await metaQb.getMany();
       const metaMap = new Map(metaRows.map((v) => [v.appId, v]));
 
@@ -1556,10 +1666,10 @@ export class AppsUtilService implements IAppsUtilService {
     const mgr = manager ?? getConnectionInstance().manager;
 
     const releasedJoin = branchId
-      ? 'released.id = app.currentVersionId AND released.branch_id = :branchId'
+      ? `released.id = app.currentVersionId AND ${appVersionOnBranch('released', 'branchId')}`
       : 'released.id = app.currentVersionId';
     const avJoin = branchId
-      ? 'av.appId = app.id AND av.slug IS NOT NULL AND av.branch_id = :branchId'
+      ? `av.appId = app.id AND av.slug IS NOT NULL AND ${appVersionOnBranch('av', 'branchId')}`
       : 'av.appId = app.id AND av.slug IS NOT NULL';
 
     const qb = mgr
@@ -1588,7 +1698,7 @@ export class AppsUtilService implements IAppsUtilService {
           .select('1')
           .from(AppVersion, 'scope')
           .where('scope.appId = app.id')
-          .andWhere('scope.branch_id = :branchId', { branchId })
+          .andWhere(appVersionOnBranch('scope', 'branchId'), { branchId })
           .getQuery();
         return 'EXISTS ' + exists;
       });
@@ -1829,6 +1939,155 @@ export class AppsUtilService implements IAppsUtilService {
       if (error instanceof BadRequestException) throw error;
       console.error('Failed to check module release state', error?.stack || error);
       throw new BadRequestException('Failed to validate module versions for release');
+    }
+  }
+
+  // The gates and the library-pins endpoint read the same rows, so the dialog warns about exactly what the gates block.
+  async getLibraryPinsForAppVersion(
+    versionId: string,
+    organizationId: string,
+    manager: EntityManager
+  ): Promise<LibraryPin[]> {
+    // A malformed pin id matches nothing (consumerOptionUuidSql). Another workspace's library queries read as gone.
+    const rows: LibraryPinRow[] = await manager.query(
+      `SELECT dq.name AS "consumerQueryName",
+              lq.name AS "libraryQueryName",
+              lv.name AS "pinnedVersionName",
+              lv.id AS "pinnedVersionId",
+              ld.id AS "draftId", ld.name AS "draftName",
+              rv.name AS "releasedVersionName", rv.id AS "releasedVersionId",
+              pe.name AS "pinnedEnvironmentName",
+              pe.priority AS "pinnedEnvironmentPriority"
+         FROM data_queries dq
+         JOIN data_sources ds ON ds.id = dq.data_source_id AND ds.kind = $3
+         LEFT JOIN library_queries lq ON lq.id = ${consumerOptionUuidSql('libraryQueryId')} AND lq.organization_id = $2
+         LEFT JOIN library_query_versions lv ON lv.id = ${consumerOptionUuidSql('libraryQueryVersionId')}
+                                            AND lv.library_query_id = lq.id AND lv.deleted_at IS NULL
+         LEFT JOIN library_query_drafts ld ON ld.id = ${consumerOptionUuidSql('libraryQueryVersionId')}
+                                          AND ld.library_query_id = lq.id AND ld.deleted_at IS NULL
+         LEFT JOIN app_environments pe ON pe.id = lv.current_environment_id
+         LEFT JOIN library_query_states st ON st.library_query_id = lq.id
+         LEFT JOIN library_query_versions rv ON rv.id = st.released_version_id AND rv.deleted_at IS NULL
+        WHERE dq.app_version_id = $1
+        ORDER BY dq.name`,
+      [versionId, organizationId, LIBRARY_KIND]
+    );
+    return toLibraryPins(rows);
+  }
+
+  async checkLibraryQueriesReleasedInApp(
+    versionId: string,
+    organizationId: string,
+    manager: EntityManager
+  ): Promise<void> {
+    // Every pin must be its query's Released version. Modules go through the same gate. A failed read is a server
+    // error, not a block.
+    if (!(await versionHasLibraryQueries(manager, versionId))) return;
+    const block = libraryReleaseBlock(await this.getLibraryPinsForAppVersion(versionId, organizationId, manager));
+    if (block) throw new BadRequestException({ message: block });
+  }
+
+  // Promote gate for apps and modules (direct pins only): every pinned library version must already be in the target
+  // environment. Mirrors VersionUtilService.checkModulesPromotableToEnvironment.
+  async checkLibraryQueriesPromotableToEnvironment(
+    versionId: string,
+    targetEnvironmentName: string,
+    targetPriority: number,
+    organizationId: string,
+    manager: EntityManager
+  ): Promise<void> {
+    if (!(await versionHasLibraryQueries(manager, versionId))) return;
+    const block = libraryPromoteBlock(
+      await this.getLibraryPinsForAppVersion(versionId, organizationId, manager),
+      targetEnvironmentName,
+      targetPriority
+    );
+    if (block) throw new BadRequestException({ message: block });
+  }
+
+  // Auto-deploy runs both gates: one probe, one pin fetch.
+  async getLibraryReleaseAndPromoteBlocks(
+    versionId: string,
+    organizationId: string,
+    targetEnvironmentName: string,
+    targetPriority: number,
+    manager: EntityManager
+  ): Promise<{ releaseBlock: LibraryGateBlock; promoteBlock: LibraryGateBlock }> {
+    if (!(await versionHasLibraryQueries(manager, versionId))) return { releaseBlock: null, promoteBlock: null };
+    const pins = await this.getLibraryPinsForAppVersion(versionId, organizationId, manager);
+    return {
+      releaseBlock: libraryReleaseBlock(pins),
+      promoteBlock: libraryPromoteBlock(pins, targetEnvironmentName, targetPriority),
+    };
+  }
+
+  // A pinned nested workflow must be released at that version. Unpinned queries run whatever is
+  // released, so they pass; a sentinel can't survive the save gate and degrades to unpinned at run time.
+  async checkWorkflowsReleasedInApp(versionId: string, organizationId: string, manager: EntityManager): Promise<void> {
+    try {
+      const defaultBranchId =
+        (await this.gitSyncConfigsUtilService.getDetails(organizationId)).options.defaultBranch?.id ?? null;
+      const refs = await resolveAllWorkflowRefsForVersion(manager, versionId, organizationId, defaultBranchId);
+      if (refs.length === 0) return;
+
+      const dataQueries = await manager.find(DataQuery, {
+        where: { id: In(refs.map((r) => r.dataQueryId)) },
+        select: ['id', 'options'],
+      });
+      const optionsByDataQueryId = new Map(dataQueries.map((dq) => [dq.id, dq.options]));
+
+      const offenders = new Map<string, { name: string; versionName: string }>();
+      for (const ref of refs) {
+        const options = optionsByDataQueryId.get(ref.dataQueryId) ?? {};
+        const { workflowVersionId: pin } = readWorkflowQueryRefs(options);
+        if (!pin || pinIsDraftSentinel(pin)) continue;
+
+        const resolved = await resolveWorkflowRef(manager, options, organizationId, defaultBranchId).catch(() => null);
+        const [workflow] = await manager.query(
+          `SELECT a.current_version_id AS "currentVersionId",
+                  COALESCE(a.name, (
+                    SELECT av.app_name FROM app_versions av
+                    WHERE av.app_id = a.id AND av.app_name IS NOT NULL
+                    ORDER BY av.created_at DESC LIMIT 1
+                  )) AS "name"
+           FROM apps a
+           WHERE a.co_relation_id::text = $1 AND a.type = $2 AND a.organization_id = $3
+           ORDER BY a.created_at ASC LIMIT 1`,
+          [ref.workflowCoRel, APP_TYPES.WORKFLOW, organizationId]
+        );
+        if (resolved?.appVersionId && resolved.appVersionId === workflow?.currentVersionId) continue;
+
+        const name = workflow?.name ?? 'unknown workflow';
+        offenders.set(`${ref.workflowCoRel}:${pin}`, { name, versionName: pin });
+      }
+      if (offenders.size === 0) return;
+
+      const workflows = [...offenders.values()];
+      const formatEntry = ({ name, versionName }: { name: string; versionName: string }) =>
+        `Workflow "${name}" version "${versionName}" is not released. Release the workflow first.`;
+      const workflowList = workflows.map(formatEntry).join(' ');
+      const [consumer] = await manager.query(
+        `SELECT a.type FROM apps a JOIN app_versions av ON av.app_id = a.id WHERE av.id = $1`,
+        [versionId]
+      );
+      throw new BadRequestException({
+        message: {
+          error:
+            workflows.length === 1
+              ? `Release blocked - ${formatEntry(workflows[0])}`
+              : `Release blocked - ${workflows.length} workflows need attention. ${workflowList}`,
+          details: workflowList,
+          ...(consumer?.type === APP_TYPES.WORKFLOW && {
+            code: 'NESTED_WORKFLOW_PINS_BLOCKED',
+            action: 'release',
+            workflows,
+          }),
+        },
+      });
+    } catch (error) {
+      if (error instanceof BadRequestException) throw error;
+      console.error('Failed to check workflow release state', error?.stack || error);
+      throw new BadRequestException('Failed to validate workflow versions for release');
     }
   }
 

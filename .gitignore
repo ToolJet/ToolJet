@@ -51,9 +51,12 @@ ti-*
 taskfile.*
 .serena/
 docs/superpowers/
+.superpowers/
 .codegraph/
 contexts/
 server/test/AUDIT_LEDGER.md
+SECURITY_AUDIT_LEDGER.md
 memory/
 server/scripts/tjdb-*
 frontend/assets/custom-components/vendor/
+frontend/assets/code-frame/

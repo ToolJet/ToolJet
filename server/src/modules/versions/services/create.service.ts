@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { lockCarriedLibraryPins } from '@modules/query-library/locking';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { AppEnvironment } from '@entities/app_environments.entity';
 import { AppVersion } from '@entities/app_version.entity';
 import { DataQuery } from '@entities/data_query.entity';
@@ -14,6 +15,7 @@ import { Page } from '@entities/page.entity';
 import { Component } from '@entities/component.entity';
 import { Layout } from '@entities/layout.entity';
 import { deduplicateLayoutsByType } from 'src/helpers/layout.helper';
+import { assignMissingComponentCoRelationIds } from 'src/helpers/co_relation_id.helper';
 import { isEmpty, set } from 'lodash';
 import { updateEntityReferences } from 'src/helpers/import_export.helpers';
 import { AppResourceMappings } from '@modules/apps/types';
@@ -29,8 +31,10 @@ import { APP_TYPES } from '@modules/apps/constants';
 import { IVersionsCreateService } from '../interfaces/services/ICreateService';
 import { DatasourceUserTokenData } from '@entities/data_source_user_token.entity';
 import { EncryptionService } from '@modules/encryption/service';
+import { CodeModeSourceService } from '@modules/code-mode-source/service';
 import {
   parseParentIdAndSuffix,
+  SLOTTED_PARENT_TYPES,
   remapFlexContainerChildOrder,
   remapParentIdForVersionCopy,
   shouldSkipComponentOnVersionCopy,
@@ -38,6 +42,9 @@ import {
 
 @Injectable()
 export class VersionsCreateService implements IVersionsCreateService {
+  // Property injection, so the edition subclass keeps its constructor.
+  @Optional() @Inject(CodeModeSourceService) protected readonly codeModeSourceService?: CodeModeSourceService;
+
   constructor(
     protected readonly appEnvironmentUtilService: AppEnvironmentUtilService,
     protected readonly dataSourceUtilService: DataSourcesUtilService,
@@ -87,6 +94,24 @@ export class VersionsCreateService implements IVersionsCreateService {
         await manager.update(AppVersion, { id: appVersion.id }, { globalSettings: updatedGlobalSettings });
       }
 
+      // All pages' component ids must exist before rewriting cross-page variable references.
+      const copiedPages = await manager.find(Page, {
+        where: { appVersionId: appVersion.id },
+        select: ['id', 'variables'],
+      });
+      const variableReferenceMapping = { ...oldDataQueryToNewMapping, ...oldComponentToNewComponentMapping };
+      for (const page of copiedPages) {
+        if (page.variables && Object.keys(page.variables).length > 0) {
+          await manager.update(
+            Page,
+            { id: page.id },
+            {
+              variables: updateEntityReferences(page.variables, variableReferenceMapping),
+            }
+          );
+        }
+      }
+
       await this.updateEventActionsForNewVersionWithNewMappingIds(
         manager,
         appVersion.id,
@@ -99,6 +124,12 @@ export class VersionsCreateService implements IVersionsCreateService {
       if (app?.type === APP_TYPES.WORKFLOW) {
         await this.copyWorkflowBundlesForVersion(manager, appVersion.id, versionFrom.id);
       }
+      await this.codeModeSourceService?.afterVersionCopied(
+        manager,
+        versionFrom.id,
+        appVersion.id,
+        oldPageToNewPageMapping ?? {}
+      );
     }, manager);
   }
 
@@ -123,6 +154,12 @@ export class VersionsCreateService implements IVersionsCreateService {
     );
     const dataSources = versionFrom?.dataSources.filter((ds) => ds.scope == DataSourceScopes.LOCAL); //Local data sources
     const globalDataSources = [...new Map(globalQueries.map((gq) => [gq.dataSource.id, gq.dataSource])).values()];
+    await lockCarriedLibraryPins(manager, organizationId, [
+      ...globalQueries,
+      ...(dataSources ?? []).flatMap((source) =>
+        (source.dataQueries ?? []).map((query) => ({ ...query, kind: source.kind }))
+      ),
+    ]);
 
     const dataSourceMapping = {};
     const newDataQueries = [];
@@ -134,11 +171,13 @@ export class VersionsCreateService implements IVersionsCreateService {
       if (dataSources?.length > 0) {
         for (const dataSource of dataSources) {
           const dataSourceParams: Partial<DataSource> = {
-            name: dataSource.name,
+            // The copy's default DSV takes this name, and (name, branch_id) is unique per workspace.
+            name: await this.dataSourceUtilService.generateUniqueName(dataSource.name, organizationId, manager),
             kind: dataSource.kind,
             type: dataSource.type,
             co_relation_id: dataSource?.co_relation_id,
             appVersionId: appVersion.id,
+            organizationId,
           };
           const newDataSource = await manager.save(manager.create(DataSource, dataSourceParams));
           dataSourceMapping[dataSource.id] = newDataSource.id;
@@ -445,7 +484,7 @@ export class VersionsCreateService implements IVersionsCreateService {
         const parentComponent = allComponents.find((comp) => comp.id === baseId);
 
         if (parentComponent) {
-          return parentComponent.type === 'Tabs' || parentComponent.type === 'Calendar';
+          return SLOTTED_PARENT_TYPES.includes(parentComponent.type);
         }
       }
       return false;
@@ -479,15 +518,18 @@ export class VersionsCreateService implements IVersionsCreateService {
           hidden: page.hidden,
           pageHeader: page.pageHeader,
           pageFooter: page.pageFooter,
+          variables: page.variables,
           icon: page.icon,
           type: page.type,
           openIn: page.openIn,
           appId: page.appId,
           targetCorelationId: page.targetCorelationId,
+          groupByFolder: page.groupByFolder,
           url: page.url,
           pageGroupId: page.pageGroupId,
           pageGroupIndex: page.pageGroupIndex,
           isPageGroup: page.isPageGroup,
+          autoComputeLayout: page.autoComputeLayout,
           appVersionId: appVersion.id,
           co_relation_id: page.co_relation_id,
         })
@@ -518,6 +560,8 @@ export class VersionsCreateService implements IVersionsCreateService {
         (component) => !shouldSkipComponentOnVersionCopy(component)
       );
       const validComponentIds = new Set(page.components.map((component) => component.id));
+
+      await assignMissingComponentCoRelationIds(originalPageComponents, manager);
 
       const tempNewComponents: Component[] = [];
       for (const component of originalPageComponents) {
@@ -608,6 +652,8 @@ export class VersionsCreateService implements IVersionsCreateService {
           newLayout.height = layout.height;
           if (layout.widthPx != null) newLayout.widthPx = layout.widthPx;
           if (layout.fillWidth != null) newLayout.fillWidth = layout.fillWidth;
+          if (layout.grow != null) newLayout.grow = layout.grow;
+          if (layout.minWidthPx != null) newLayout.minWidthPx = layout.minWidthPx;
           newLayout.componentId = newComponent.id;
           newLayout.dimensionUnit = LayoutDimensionUnits.COUNT;
 
@@ -711,6 +757,7 @@ export class VersionsCreateService implements IVersionsCreateService {
 
       if (
         eventDefinition?.actionId === 'run-query' ||
+        eventDefinition?.actionId === 'refresh-query-cache' ||
         eventDefinition?.actionId === 'reset-query' ||
         eventDefinition?.actionId === 'abort-query'
       ) {

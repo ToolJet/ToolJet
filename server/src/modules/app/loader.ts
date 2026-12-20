@@ -70,6 +70,11 @@ export class AppModuleLoader {
       // transaction long enough to be killed. See AppModule.register conditional providers.
       ...(isTest || configs.IS_GET_CONTEXT ? [] : [ScheduleModule.forRoot()]),
       BullModule.forRoot({
+        // Fallback for queues and jobs that set no retention; finished jobs otherwise stay in Redis forever
+        defaultJobOptions: {
+          removeOnComplete: { age: 3600, count: 100 },
+          removeOnFail: { age: 86400, count: 500 },
+        },
         connection: {
           host: process.env.REDIS_HOST || 'localhost',
           port: parseInt(process.env.REDIS_PORT) || 6379,
@@ -120,6 +125,13 @@ export class AppModuleLoader {
               paths: [
                 'req.headers.authorization',
                 'req.headers.cookie',
+                // Second layer for log calls that pass raw headers under a top-level `headers` key.
+                'headers.authorization',
+                'headers.cookie',
+                'headers["x-api-key"]',
+                'headers["tj-admin-api-key"]',
+                'headers["x-tooljet-delegation"]',
+                'headers["proxy-authorization"]',
                 'res.headers.authorization',
                 'res.headers["set-cookie"]',
                 'req.headers["proxy-authorization"]',

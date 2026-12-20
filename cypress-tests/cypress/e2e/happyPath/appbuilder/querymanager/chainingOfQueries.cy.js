@@ -11,7 +11,6 @@ import {
   selectRunQueryEvent,
 } from "Support/utils/appBuilder/querymanager/queries";
 
-import { resizeQueryPanel } from "Support/utils/appBuilder/querymanager/queryPanel";
 
 describe("Chaining of queries", () => {
   beforeEach(() => {
@@ -21,7 +20,6 @@ describe("Chaining of queries", () => {
     cy.apiFetchDataSourcesIdFromApp();
     cy.viewport(1800, 1800);
     cy.dragAndDropWidget("Button");
-    resizeQueryPanel("80");
   });
 
   // FIXED & re-enabled. Three fixes, all in-scope (this spec + queries.js):
@@ -134,7 +132,6 @@ describe("Chaining of queries", () => {
       dsKind: "postgresql",
     });
     cy.reload();
-    resizeQueryPanel("80");
     chainQuery("psql", "runjs");
     addSuccessNotification("psql");
     chainQuery("runjs", "runpy");
@@ -175,11 +172,12 @@ describe("Chaining of queries", () => {
     cy.forceClickOnCanvas();
     cy.wait(2500);
     cy.get(commonWidgetSelector.draggableWidget("button1")).click();
-    cy.verifyToastMessage(commonSelectors.toastMessage, "psql");
-    cy.verifyToastMessage(commonSelectors.toastMessage, "runjs");
-    cy.verifyToastMessage(commonSelectors.toastMessage, "runpy");
-    cy.wait(500);
-    cy.verifyToastMessage(commonSelectors.toastMessage, "restapi");
+    // The chained queries finish almost together, so their success toasts are on
+    // screen at the same time. Don't close toasts between checks — closing the
+    // first toast can dismiss a later query's toast before it is asserted.
+    ["psql", "runjs", "runpy", "restapi"].forEach((message) =>
+      cy.verifyToastMessage(commonSelectors.toastMessage, message, false)
+    );
     // cy.verifyToastMessage(commonSelectors.toastMessage, "Hello World");
   });
 
@@ -201,7 +199,6 @@ describe("Chaining of queries", () => {
     );
 
     cy.reload();
-    resizeQueryPanel("80");
     addSuccessNotification("runpy");
     chainQuery("runjs", "runpy");
     addSuccessNotification("runjs");

@@ -4,12 +4,15 @@ import { useNewEventAutoPopoverOpen } from './hooks/useNewEventAutoPopoverOpen';
 import { AlertTriangle, ArrowRight, Copy, MousePointerClick, Plus, Trash2 } from 'lucide-react';
 import { ToolTip } from '@/_components';
 import { isLinkedAppValid } from '@/AppBuilder/_stores/utils';
-import { ActionTypes } from './ActionTypes';
+import { ActionTypes, getAvailableActionTypes, getDisplayedActionId, getEventActionChanges } from './ActionTypes';
+import { canRefreshQueryCache } from '@/AppBuilder/_utils/queryResponseCache';
 import {
   mergeStaticAndDynamicActions,
   resolveLibraryComponentActions,
+  resolveManifestActions,
 } from '@/AppBuilder/Widgets/libraryComponentRevision';
 import { useCustomComponentLibrariesStore } from '@/_stores/customComponentLibrariesStore';
+import { useBuiltinPacksStore } from '@/_stores/builtinPacksStore';
 import {
   Popover,
   PopoverTrigger,
@@ -61,6 +64,7 @@ import { useModuleContext } from '@/AppBuilder/_contexts/ModuleContext';
 import posthogHelper from '@/modules/common/helpers/posthogHelper';
 import toast from 'react-hot-toast';
 import './EventManager.scss';
+import { isModalType } from '@/AppBuilder/AppCanvas/appCanvasConstants';
 
 export const EventManager = ({
   sourceId,
@@ -80,6 +84,7 @@ export const EventManager = ({
   const components = useStore((state) => state.getCurrentPageComponents());
   const libraryPins = useStore((state) => state.globalSettings?.customComponentLibraries);
   const libraryManifests = useCustomComponentLibrariesStore((state) => state.manifests);
+  const packManifests = useBuiltinPacksStore((state) => state.manifests);
   const pages = useStore((state) => _.get(state, 'modules.canvas.pages', []), shallow).filter(
     (page) => !page.disabled && !page.isPageGroup
   );
@@ -144,7 +149,13 @@ export const EventManager = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [JSON.stringify(currentEvents), moduleId]);
 
-  let groupedOptions = ActionTypes.reduce((acc, action) => {
+  // Refresh Query Cache is offered only while a query of this module has caching on, with the license.
+  const refreshAvailable = useStore((state) =>
+    (state.dataQuery.queries.modules?.[moduleId] ?? []).some((query) => canRefreshQueryCache(state, query))
+  );
+  const actionIdOf = (event) => getDisplayedActionId(event, refreshAvailable);
+
+  let groupedOptions = getAvailableActionTypes(refreshAvailable).reduce((acc, action) => {
     const groupName = action.group;
 
     if (!acc[groupName]) {
@@ -220,7 +231,7 @@ export const EventManager = ({
     if (!parentId) return false;
     const parentComponent = components[parentId];
     if (!parentComponent) return false;
-    if (parentComponent.component.component === 'Modal' || parentComponent.component.component === 'ModalV2') {
+    if (parentComponent.component.component === 'Modal' || isModalType(parentComponent.component.component)) {
       return true;
     }
     return isChildOfModal(parentId);
@@ -249,6 +260,13 @@ export const EventManager = ({
       // libraryManifests is real Zustand state, so this re-evaluates (and the open action
       // picker re-renders) once an in-flight manifest fetch resolves elsewhere.
       const dynamicActions = resolveLibraryComponentActions(componentDef, libraryManifests, libraryPins);
+      return mergeStaticAndDynamicActions(staticActions, dynamicActions);
+    }
+    if (componentDef?.component?.component === 'PackComponent') {
+      // The pack's manifest is fetched once its component draws on the canvas; packManifests is Zustand state, so
+      // the action picker re-renders when it arrives.
+      const { pack, componentName } = componentDef.component.definition?.properties ?? {};
+      const dynamicActions = resolveManifestActions(packManifests[pack?.value], componentName?.value);
       return mergeStaticAndDynamicActions(staticActions, dynamicActions);
     }
     return staticActions;
@@ -622,10 +640,10 @@ export const EventManager = ({
               <FieldRow label={t('editor.inspector.eventManager.action', 'Action')} dataCy="action-label">
                 <div data-cy="action-selection">
                   <RocketSelect
-                    value={event.actionId}
+                    value={actionIdOf(event)}
                     onValueChange={(value) => {
                       dismissEventPopoverAutoOpen();
-                      handlerChanged(index, 'actionId', value);
+                      handlerChanged(index, getEventActionChanges(value));
                     }}
                     open={autoOpenActionSelect && index === focusedEventIndex ? true : undefined}
                     onOpenChange={(open) => {
@@ -756,7 +774,11 @@ export const EventManager = ({
             {event.actionId === 'show-modal' && (
               <FieldRow label={t('editor.inspector.eventManager.modal', 'Modal')} dataCy="modal-label">
                 <OptionCombobox
-                  options={[...getComponentOptions('Modal'), ...getComponentOptions('ModalV2')]}
+                  options={[
+                    ...getComponentOptions('Modal'),
+                    ...getComponentOptions('ModalV2'),
+                    ...getComponentOptions('ShadDialog'),
+                  ]}
                   value={event.modal?.id ?? event.modal}
                   onChange={(value) => handlerChanged(index, 'modal', value)}
                 />
@@ -766,7 +788,11 @@ export const EventManager = ({
             {event.actionId === 'close-modal' && (
               <FieldRow label={t('editor.inspector.eventManager.modal', 'Modal')} dataCy="modal-label">
                 <OptionCombobox
-                  options={[...getComponentOptions('Modal'), ...getComponentOptions('ModalV2')]}
+                  options={[
+                    ...getComponentOptions('Modal'),
+                    ...getComponentOptions('ModalV2'),
+                    ...getComponentOptions('ShadDialog'),
+                  ]}
                   value={event.modal?.id ?? event.modal}
                   onChange={(value) => handlerChanged(index, 'modal', value)}
                 />
@@ -1199,7 +1225,7 @@ export const EventManager = ({
             {({ innerRef, droppableProps, placeholder }) => (
               <div {...droppableProps} ref={innerRef}>
                 {events.map((event, index) => {
-                  const actionMeta = ActionTypes.find((action) => action.id === event.event.actionId);
+                  const actionMeta = ActionTypes.find((action) => action.id === actionIdOf(event.event));
                   const goToAppValidation =
                     event.event.actionId === 'go-to-app'
                       ? isLinkedAppValid(event.event.correlationId, linkedAppsMap)
@@ -1362,7 +1388,7 @@ export const EventManager = ({
             variant="outline"
             size="default"
             leadingVisual={<Plus className="tw-h-4 tw-w-4" />}
-            className="tw-shadow-elevation-100 tw-mt-1"
+            className="tw-shadow-elevation-100 tw-mt-1 tw-border-border-default"
             data-cy="add-event-handler"
           >
             {t('editor.inspector.eventManager.addHandler', 'Add new event handler')}
@@ -1412,7 +1438,7 @@ export const EventManager = ({
           <EmptyMedia variant="icon">
             <MousePointerClick />
           </EmptyMedia>
-          <EmptyTitle>{t('editor.inspector.eventManager.emptyTitle', 'No events added yet.')}</EmptyTitle>
+          <EmptyTitle>{t('editor.inspector.eventManager.emptyTitle', 'No events added yet')}</EmptyTitle>
           <EmptyDescription>
             {t(
               'editor.inspector.eventManager.emptyDescription',

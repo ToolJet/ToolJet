@@ -12,6 +12,12 @@ export interface WorkflowExecutionOptions {
 
 export interface DataQueryExecutionOptions {
   workflow?: WorkflowExecutionOptions;
+  library?: {
+    standalone?: { organizationId: string; name: string; id?: never; isPublic?: false };
+  };
+  // EE query response cache. refresh: skip lookup and replace this run's entry (editor Preview).
+  // clearAll (with refresh): first invalidate every cached variant of the query (run refresh).
+  responseCache?: { refresh?: boolean; clearAll?: boolean };
 }
 
 export interface IDataQueriesUtilService {
@@ -39,7 +45,9 @@ export interface IDataQueriesUtilService {
     organization_id: string,
     environmentId?: string,
     user?: User,
-    opts?: DataQueryExecutionOptions
+    opts?: DataQueryExecutionOptions,
+    dataSourceOptionId?: string,
+    collectedSecretValues?: string[]
   ): Promise<{
     service: any;
     sourceOptions: object;
@@ -54,6 +62,8 @@ export interface IDataQueriesUtilService {
     organization_id: string,
     environmentId?: string,
     user?: User,
-    opts?: DataQueryExecutionOptions
+    opts?: DataQueryExecutionOptions,
+    collectedSecretValues?: string[],
+    pluginKind?: string
   ): Promise<object>;
 }

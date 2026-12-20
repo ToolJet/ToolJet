@@ -40,6 +40,12 @@ RUN npm install -g @nestjs/cli
 RUN npm install -g copyfiles
 RUN npm --prefix server run build
 
+# Built-in component packs: each pack in packs/builtin.json is built with the custom component CLI (cli/) into
+# server/builtin-packs, which the server serves to every workspace like native widgets.
+COPY ./cli/ ./cli/
+COPY ./packs/ ./packs/
+RUN npm --prefix cli ci --include=dev && npm --prefix cli run build && node packs/build-builtin.mjs --install
+
 FROM debian:12
 
 RUN apt-get update -yq \
@@ -69,10 +75,11 @@ RUN apt-get update && \
     apt-get -y autoremove && \
     apt-get -y autoclean
 
-# Install Redis 7.x from official Redis repository (Debian's bundled package is stale)
-RUN curl -fsSL https://packages.redis.io/gpg | gpg --dearmor -o /usr/share/keyrings/redis-archive-keyring.gpg \
-    && echo "deb [signed-by=/usr/share/keyrings/redis-archive-keyring.gpg] https://packages.redis.io/deb bookworm main" | tee /etc/apt/sources.list.d/redis.list \
-    && apt-get update && apt-get install -y redis-server
+# Redis binaries come from the official Docker image, not packages.redis.io:
+# that apt repo was re-signed with a key it does not publish, so its packages cannot be verified.
+# 8.2 is the newest line the official image builds for bookworm.
+COPY --from=redis:8.2.13-bookworm /usr/local/bin/redis-server /usr/local/bin/redis-cli /usr/bin/
+RUN redis-server --version
 
 # Install Instantclient Basic Light Oracle and Dependencies
 WORKDIR /opt/oracle
@@ -111,6 +118,7 @@ COPY --from=builder /app/server/node_modules ./app/server/node_modules
 COPY --from=builder /app/server/templates ./app/server/templates
 COPY --from=builder /app/server/scripts ./app/server/scripts
 COPY --from=builder /app/server/dist ./app/server/dist
+COPY --from=builder /app/server/builtin-packs ./app/server/builtin-packs
 
 COPY ./docker/ce-entrypoint.sh ./app/server/entrypoint.sh
 
@@ -136,6 +144,6 @@ USER appuser
 
 WORKDIR /app
 # Dependencies for scripts outside nestjs
-RUN npm install dotenv@10.0.0 joi@17.4.1
+RUN npm install dotenv@10.0.0 joi@17.13.8
 
 ENTRYPOINT ["/usr/bin/tini", "-g", "--", "./server/entrypoint.sh"]

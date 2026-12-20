@@ -36,8 +36,7 @@ describe('Toggle Switch — properties facet', { testIsolation: false }, () => {
                 cy.get(commonWidgetSelector.buttonCloseEditorSideBar).click({ force: true });
             }
         });
-        cy.openInCurrentTab(commonWidgetSelector.previewButton);
-        cy.wait(2500);
+        cy.openPreview();
         cy.get(commonWidgetSelector.draggableWidget(W)).scrollIntoView().realHover();
         cy.get('[data-cy="widget-tooltip"]').should(($t) => {
             // Radix renders the body twice (a visually-hidden copy for screen readers),
@@ -57,7 +56,6 @@ describe('Toggle Switch — properties facet', { testIsolation: false }, () => {
         cy.apiCreateApp(`${fake.companyName}-ToggleSwitch-Properties-App-${Date.now().toString().slice(-6)}`);
         cy.openApp();
         cy.dragAndDropWidget('Toggle Switch', 500, 100); // source: toggleswitchv2.js:3
-        cy.get('[data-cy="query-manager-toggle-button"]').click();
     });
 
     // ── General ───────────────────────────────────────────────────────────────
@@ -122,9 +120,7 @@ describe('Toggle Switch — properties facet', { testIsolation: false }, () => {
         // collapse up into the gap (dynamicHeightReflow.js:45-47, 75-78).
         // Place a Text widget directly below the switch to observe that.
         // source: toggleswitchv2.js:56 (default toggleswitchv2.js:217)
-        cy.get('[data-cy="right-sidebar-components-button"]').click();
         cy.dragAndDropWidget('Text', 500, 300); // source: text.js:3
-        cy.get('[data-cy="query-manager-toggle-button"]').click();
 
         // hide the switch, leaving collapseWhenHidden at its '{{false}}' default
         openEditorSidebar(W);
@@ -140,8 +136,7 @@ describe('Toggle Switch — properties facet', { testIsolation: false }, () => {
                 cy.get(commonWidgetSelector.buttonCloseEditorSideBar).click({ force: true });
             }
         });
-        cy.openInCurrentTab(commonWidgetSelector.previewButton);
-        cy.wait(2500);
+        cy.openPreview();
         getWidgetRect('text1').as('beforeCollapse');
         cy.go('back');
         cy.wait(2500);
@@ -159,8 +154,7 @@ describe('Toggle Switch — properties facet', { testIsolation: false }, () => {
                 cy.get(commonWidgetSelector.buttonCloseEditorSideBar).click({ force: true });
             }
         });
-        cy.openInCurrentTab(commonWidgetSelector.previewButton);
-        cy.wait(2500);
+        cy.openPreview();
         cy.get('@beforeCollapse').then((before) => {
             cy.get(commonWidgetSelector.draggableWidget('text1')).should(($t) => {
                 const y = Math.round($t[0].getBoundingClientRect().y);

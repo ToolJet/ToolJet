@@ -1,52 +1,44 @@
-import SolidIcon from '@/_ui/Icon/SolidIcons';
 import React, { forwardRef } from 'react';
-import OverlayTrigger from 'react-bootstrap/OverlayTrigger';
-import Tooltip from 'react-bootstrap/Tooltip';
-import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button/Button';
-import { generateCypressDataCy } from '../../../modules/common/helpers/cypressHelpers';
+import { ToolTip } from '@/_components/ToolTip';
+import { SIDEBAR_ITEMS } from '@/AppBuilder/panelLayout';
 
-// TODO: remove refs and related dependancies
+// A left rail item. `panel` keys its entry in SIDEBAR_ITEMS: the accessible name is the panel's name,
+// the short label sits under the icon, and when the label is shorter than the name a tooltip shows
+// the name. `tip` replaces that tooltip, e.g. to say why the item is disabled or what it needs.
 export const SidebarItem = forwardRef(
   (
     {
-      tip = '',
+      panel,
+      tip,
+      disabled,
       selectedSidebarItem,
       className,
-      icon,
-      IconComponent,
-      iconFill = 'var(--icon-strong)',
       commentBadge,
-      text,
       onClick,
       badge = false,
       count,
       children,
-      keepTooltipOpen,
-      classes,
-      trigger = ['click', 'hover', 'focus'],
-      show = undefined,
       ...rest
     },
     ref
   ) => {
-    const { t } = useTranslation();
-    let displayIcon = icon;
-    if (icon == 'page') displayIcon = 'file01';
-    const content = (
+    const { name, label, cy } = SIDEBAR_ITEMS[panel];
+    const button = (
       <Button
         {...rest}
-        className={`${className} ${
-          selectedSidebarItem === icon && selectedSidebarItem !== 'comments' && 'sidebar-item--active'
-        } ${icon}-icon`}
-        onClick={onClick && onClick}
+        className={`${className} ${selectedSidebarItem === panel && 'sidebar-item--active'} ${panel}-icon`}
+        // aria-disabled, not native disabled: a disabled button fires no hover or focus events, and its tooltip
+        // says why it is disabled (as page menu rows do, PG-31).
+        aria-disabled={disabled ? true : rest['aria-disabled']}
+        onClick={disabled ? undefined : onClick}
         ref={ref}
         type="button"
-        aria-label={tip}
+        aria-label={name}
         variant="ghost"
         size="default"
         iconOnly
-        data-cy={`left-sidebar-${generateCypressDataCy(typeof tip === 'object' ? icon : tip) || 'unknown'}-button`}
+        data-cy={`left-sidebar-${cy}-button`}
       >
         {children && (
           <div className={'sidebar-svg-icon  position-relative'}>
@@ -55,25 +47,15 @@ export const SidebarItem = forwardRef(
           </div>
         )}
         {badge && <SidebarItem.Badge count={count} />}
-        <p>{text && t(`leftSidebar.${text}.text`, text)}</p>
+        <span className="left-sidebar-item-label">{label}</span>
       </Button>
     );
 
-    if (!tip) return content;
+    if (!tip && label === name) return button;
     return (
-      <OverlayTrigger
-        trigger={trigger}
-        placement="right"
-        delay={{ show: 250, hide: 200 }}
-        overlay={
-          <Tooltip id="button-tooltip" className={classes?.tooltip}>
-            {typeof tip === 'string' ? t(`leftSidebar.${tip}.tip`, tip) : tip}
-          </Tooltip>
-        }
-        show={show}
-      >
-        {content}
-      </OverlayTrigger>
+      <ToolTip message={tip ?? name} placement="right">
+        {button}
+      </ToolTip>
     );
   }
 );

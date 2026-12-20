@@ -4,6 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import { McpOAuthThrottleGuard } from '@modules/mcp-oauth/throttle.guard';
+import { McpOAuthAccountGuard } from '@modules/mcp-oauth/account.guard';
 import * as supertest from 'supertest';
 import { JwtAuthGuard } from '@modules/session/guards/jwt-auth.guard';
 import { McpOAuthService } from '@modules/mcp-oauth/service';
@@ -21,20 +22,25 @@ const settings = {
 };
 const config = (values) => ({ get: (key) => values[key] }) as ConfigService;
 
-test.each(['ce', 'ee', 'unknown', '', undefined])('edition %s fails closed even with the flag enabled', (edition) => {
+test.each(['ce', 'unknown', '', undefined])('edition %s fails closed even with the flag enabled', (edition) => {
   expect(isMcpOAuthEnabled(edition, 'true')).toBe(false);
   expect(() => parseOAuthSettings(config({ ...settings, TOOLJET_EDITION: edition }))).toThrow('Not Found');
 });
-test.each(['cloud', 'Cloud', 'CLOUD'])('%s requires the explicit flag and valid deployment settings', (edition) => {
-  const cloudSettings = { ...settings, TOOLJET_EDITION: edition };
-  expect(parseOAuthSettings(config(cloudSettings)).issuer).toBe('https://tooljet.synthetic.example/api/mcp-oauth');
-  expect(() => parseOAuthSettings(config({ ...cloudSettings, MCP_OAUTH_ENABLED: 'false' }))).toThrow('Not Found');
-  expect(() => parseOAuthSettings(config({ ...cloudSettings, MCP_OAUTH_RESOURCE_URL: undefined }))).toThrow('requires');
-});
+test.each(['cloud', 'Cloud', 'CLOUD', 'ee', 'EE'])(
+  '%s requires the explicit flag and valid deployment settings',
+  (edition) => {
+    const cloudSettings = { ...settings, TOOLJET_EDITION: edition };
+    expect(parseOAuthSettings(config(cloudSettings)).issuer).toBe('https://tooljet.synthetic.example/api/mcp-oauth');
+    expect(() => parseOAuthSettings(config({ ...cloudSettings, MCP_OAUTH_ENABLED: 'false' }))).toThrow('Not Found');
+    expect(() => parseOAuthSettings(config({ ...cloudSettings, MCP_OAUTH_RESOURCE_URL: undefined }))).toThrow(
+      'requires'
+    );
+  }
+);
 
 test.each([
   { deploymentEdition: 'ce', enabled: 'true' },
-  { deploymentEdition: 'ee', enabled: 'true' },
+  { deploymentEdition: 'ee', enabled: 'false' },
   { deploymentEdition: 'cloud', enabled: 'false' },
 ])('OAuth stays disabled for $deploymentEdition enabled=$enabled', async ({ deploymentEdition, enabled }) => {
   const values = { ...settings, TOOLJET_EDITION: deploymentEdition, MCP_OAUTH_ENABLED: enabled };
@@ -50,6 +56,13 @@ test.each([
   })
     .overrideGuard(McpOAuthThrottleGuard)
     .useValue({ canActivate: () => true })
+    .overrideGuard(McpOAuthAccountGuard)
+    .useValue({
+      canActivate: (context) => {
+        context.switchToHttp().getRequest().user = { id: 'synthetic-user' };
+        return true;
+      },
+    })
     .overrideGuard(JwtAuthGuard)
     .useValue({
       canActivate: (context) => {
@@ -68,6 +81,7 @@ test.each([
       '/api/mcp-oauth/authorize',
       '/api/mcp-oauth/interactions/synthetic',
       '/api/mcp-oauth/interactions/synthetic/session',
+      '/api/mcp-oauth/interactions/synthetic/workspaces',
       '/api/mcp-oauth/connections',
     ]) {
       await http.get(path).expect(404);
@@ -78,6 +92,8 @@ test.each([
       'viewer',
       'interactions/synthetic/bootstrap',
       'interactions/synthetic',
+      'interactions/synthetic/workspace',
+      'interactions/synthetic/cancel',
       'connections/synthetic/revoke',
     ]) {
       await http
@@ -101,8 +117,8 @@ test.each([
     expect(db.transaction).not.toHaveBeenCalled();
     expect(db.manager.query).not.toHaveBeenCalled();
     expect(login.fetchOrganizationDetails).not.toHaveBeenCalled();
-    // The same registered controllers remain functional when configured for Cloud.
-    values.TOOLJET_EDITION = 'cloud';
+    // The same registered controllers remain functional when configured for self-hosted Enterprise.
+    values.TOOLJET_EDITION = 'ee';
     values.MCP_OAUTH_ENABLED = 'true';
     await http.get('/.well-known/oauth-authorization-server/api/mcp-oauth').expect(200);
   } finally {

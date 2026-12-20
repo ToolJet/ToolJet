@@ -3,6 +3,8 @@ import { commonSelectors, commonWidgetSelector } from "Selectors/common";
 import { commonEeSelectors, multiEnvSelector, versionModalSelector } from "Selectors/platform/eeCommon";
 import { appVersionSelectors } from "Selectors/platform/exportImport";
 import { appEditorSelector } from "Selectors/platform/multiEnv";
+import { openInspector, openSubNode } from "Support/utils/appBuilder/inspectorTree";
+import { closeQueriesPanel } from "Support/utils/appBuilder/querymanager/queries";
 import { appVersionText } from "Texts/platform/exportImport";
 
 export const promoteApp = () => {
@@ -12,6 +14,11 @@ export const promoteApp = () => {
   cy.wait(3000);
 };
 
+/**
+ * @tjType   app.release
+ * @tjBlock  access
+ * @tjUsage  releaseApp()
+ */
 export const releaseApp = () => {
   cy.get(multiEnvSelector.environmentsTag("production")).click();
 
@@ -30,6 +37,11 @@ export const launchApp = () => {
   });
 };
 
+/**
+ * @tjType   version.create
+ * @tjBlock  shared
+ * @tjUsage  createVersionFromDraft("v1")
+ */
 export const createVersionFromDraft = (version) => {
   cy.get(multiEnvSelector.environmentsTag("development")).click();
   cy.get(versionModalSelector.saveVersionButton(version)).click();
@@ -40,6 +52,11 @@ export const createVersionFromDraft = (version) => {
   );
 
 };
+/**
+ * @tjType   env.promote
+ * @tjBlock  access
+ * @tjUsage  promoteEnv("staging")
+ */
 export const promoteEnv = (fromEnv) => {
   cy.get(multiEnvSelector.environmentsTag(fromEnv)).click();
   cy.waitForElement(commonEeSelectors.promoteVersionButton);
@@ -48,6 +65,18 @@ export const promoteEnv = (fromEnv) => {
   cy.reload();
 };
 
+// The version menu stays open after a promote; while open, its env toggle duplicates the header pill's env data-cy.
+export const closeVersionMenu = () => {
+  cy.get("body").then(($body) => {
+    if ($body.find(multiEnvSelector.versionMenuEnvToggle).length) cy.get("body").type("{esc}");
+  });
+  cy.get(multiEnvSelector.versionMenuEnvToggle).should("not.exist");
+};
+
+/**
+ * @tjBlock  shared
+ * @tjUsage  appPromote(Environments.development, Environments.staging)
+ */
 export const appPromote = (fromEnv, toEnv) => {
   const commonActions = () => {
     cy.get(multiEnvSelector.environmentsTag(fromEnv)).click();
@@ -63,6 +92,7 @@ export const appPromote = (fromEnv, toEnv) => {
     cy.get(commonEeSelectors.promoteButton, { timeout: 10000 }).click();
     cy.wait("@promoteApi", { timeout: 15000 });
     cy.wait(2000);
+    closeVersionMenu();
   };
 
   const transitions = {
@@ -145,6 +175,10 @@ export const selectEnv = (envName) => {
   }
 };
 
+/**
+ * @tjBlock  workspace
+ * @tjUsage  setupPostgreSQLDataSource(names.dsName, names.secretConstantName, names.dbNameConstant)
+ */
 export const setupPostgreSQLDataSource = (
   dsName,
   secretConstantName,
@@ -180,6 +214,10 @@ export const setupPostgreSQLDataSource = (
   );
 };
 
+/**
+ * @tjType   appWithComponents.create
+ * @tjBlock  workspace
+ */
 export const createAppWithComponents = (
   appName,
   dsName,
@@ -218,7 +256,20 @@ export const createAppWithComponents = (
   });
 };
 
+// The editor canvas is position: fixed, so Cypress counts a Text component under the open
+// query editor as hidden. Close the editor and the Queries list first; neither is open in preview.
+/**
+ * @tjType   environmentData.verify
+ * @tjBlock  workspace
+ * @tjUsage  verifyEnvironmentData(DBValues.production, EnvironmentValues.production)
+ */
 export const verifyEnvironmentData = (expectedDbValue, expectedQueryValue) => {
+  cy.get("body").then(($body) => {
+    if ($body.find('[data-cy="query-configuration-close-button"]').length) {
+      cy.get('[data-cy="query-configuration-close-button"]').click();
+    }
+  });
+  closeQueriesPanel();
   cy.get(commonWidgetSelector.draggableWidget("constant_data"))
     .should("be.visible")
     .should("contain.text", expectedDbValue);
@@ -228,6 +279,11 @@ export const verifyEnvironmentData = (expectedDbValue, expectedQueryValue) => {
   );
 };
 
+/**
+ * @tjType   environment.select
+ * @tjBlock  workspace
+ * @tjUsage  selectEnvironment("Staging")
+ */
 export const selectEnvironment = (envName) => {
   cy.get(multiEnvSelector.previewSettings).click({ timeout: 10000 });
   cy.forceClickOnCanvas();
@@ -240,6 +296,11 @@ export const selectEnvironment = (envName) => {
     .click({ timeout: 10000 });
 };
 
+/**
+ * @tjType   andVisitApp.release
+ * @tjBlock  workspace
+ * @tjUsage  releaseAndVisitApp(testData.appSlug)
+ */
 export const releaseAndVisitApp = (appSlug) => {
   cy.get(multiEnvSelector.environmentsTag("production")).click();
   cy.get(commonSelectors.releaseButton).click();
@@ -260,6 +321,11 @@ export const releaseAndVisitApp = (appSlug) => {
   });
 };
 
+/**
+ * @tjType   queryEditorDisabled.verify
+ * @tjBlock  workspace
+ * @tjUsage  verifyQueryEditorDisabled()
+ */
 export const verifyQueryEditorDisabled = () => {
   cy.get(appEditorSelector.editor.queryDetailsContainer).should(
     "have.class",
@@ -267,6 +333,11 @@ export const verifyQueryEditorDisabled = () => {
   );
 };
 
+/**
+ * @tjType   globalSettingsDisabled.verify
+ * @tjBlock  workspace
+ * @tjUsage  verifyGlobalSettingsDisabled()
+ */
 export const verifyGlobalSettingsDisabled = () => {
   cy.get(versionModalSelector.versionLockInfoText, { timeout: 10000 }).verifyVisibleElement(
     "have.text",
@@ -280,32 +351,39 @@ export const verifyGlobalSettingsDisabled = () => {
   cy.get(appEditorSelector.settings.appSlugInput).should("not.be.disabled");
 };
 
-export const verifyInspectorMenuHasNoDeleteOption = () => {
-  cy.get(appEditorSelector.editor.inspector.buttonAria).click({
-    timeout: 1000,
-  });
-  cy.get(appEditorSelector.editor.inspector.componentsNode)
+// A locked version's runtime Inspector shows a component's details without the Delete Component action.
+/**
+ * @tjType   inspectorMenuHasNoDeleteOption.verify
+ * @tjBlock  workspace
+ * @tjUsage  verifyInspectorMenuHasNoDeleteOption()
+ */
+export const verifyInspectorMenuHasNoDeleteOption = (componentName = "constant_data") => {
+  openInspector();
+  cy.get(appEditorSelector.editor.inspector.componentsExpandButton).should("be.visible");
+  openSubNode(componentName, "components");
+  cy.get(appEditorSelector.editor.inspector.detailPath)
     .should("be.visible")
-    .click({ timeout: 1000 });
-  cy.get(appEditorSelector.editor.inspector.componentsNode)
-    .eq(2)
-    .should("be.visible")
-    .click({ timeout: 1000 });
-  cy.get(appEditorSelector.editor.inspector.menuIcon).click({ force: true });
-  cy.get(appEditorSelector.editor.inspector.popoverBody).should("be.visible");
-  cy.notVisible(appEditorSelector.editor.inspector.anyDeleteInPopover);
-  cy.get(appEditorSelector.editor.inspector.popoverBody).should(
-    "not.contain.text",
-    "Delete"
-  );
+    .and("contain.text", componentName);
+  cy.get(appEditorSelector.editor.inspector.deleteComponentAction).should("not.exist");
+  cy.get(appEditorSelector.editor.inspector.anyDeleteInDetailActions).should("not.exist");
   cy.forceClickOnCanvas();
 };
 
+/**
+ * @tjType   componentsManagerDisabled.verify
+ * @tjBlock  workspace
+ * @tjUsage  verifyComponentsManagerDisabled()
+ */
 export const verifyComponentsManagerDisabled = () => {
   //cy.get(".widgets-list").should("have.css", "pointer-events", "none");
   cy.get(appEditorSelector.editor.components.componentsPlusButton).click();
 };
 
+/**
+ * @tjType   pageSettingsDisabled.verify
+ * @tjBlock  workspace
+ * @tjUsage  verifyPageSettingsDisabled()
+ */
 export const verifyPageSettingsDisabled = () => {
   cy.get(appEditorSelector.editor.pages.pagesTabButton).click();
   cy.get(versionModalSelector.versionLockInfoText).verifyVisibleElement(
@@ -330,6 +408,10 @@ export const verifyComponentInspectorDisabled = () => {
   cy.forceClickOnCanvas();
 };
 
+/**
+ * @tjBlock  workspace
+ * @tjUsage  setupWorkspaceConstant(names.dbNameConstant, DBValues, "Global")
+ */
 export const setupWorkspaceConstant = (
   constantName,
   values,

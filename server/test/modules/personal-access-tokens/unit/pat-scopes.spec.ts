@@ -1,3 +1,5 @@
+import { lastValueFrom, of } from 'rxjs';
+import { FEATURE_KEY as BRANCH_FEATURE } from '@modules/workspace-branches/constants';
 import { FEATURE_KEY as GROUP_FEATURE } from '@modules/group-permissions/constants';
 import { ForbiddenException } from '@nestjs/common';
 import { MODULES } from '@modules/app/constants/modules';
@@ -32,6 +34,11 @@ import { FEATURE_KEY as DATA_QUERY_FOLDER_FEATURE } from '@modules/data-query-fo
 const allBundledModules = () => Object.values(PAT_BUNDLE_MODULES).flat();
 
 describe('PAT scope definition', () => {
+  it('keeps standalone Query Library management unassigned for workspace and viewer tokens', () => {
+    expect(PAT_UNASSIGNED_MODULES).toContain(MODULES.QUERY_LIBRARY);
+    expect(patCanAccess(MODULES.QUERY_LIBRARY)).toBe(false);
+    expect(patAppViewerCanAccess(MODULES.QUERY_LIBRARY)).toBe(false);
+  });
   it('never places the credential surface in a grantable bundle', () => {
     // If PERSONAL_ACCESS_TOKENS were ever grantable, a token could mint further tokens — a
     // persistence mechanism that survives revoking the original.
@@ -106,6 +113,15 @@ describe('PAT scope definition', () => {
       expect(patCanAccess(MODULES.GROUP_PERMISSIONS, feature)).toBe(allowed.has(feature));
     }
     expect(patCanAccess(MODULES.GROUP_PERMISSIONS)).toBe(false);
+  });
+
+  it('allows branch discovery without granting branch or Git administration', () => {
+    for (const feature of Object.values(BRANCH_FEATURE)) {
+      expect(patCanAccess(MODULES.WORKSPACE_BRANCHES, feature)).toBe(feature === BRANCH_FEATURE.LIST_BRANCHES);
+      expect(patAppViewerCanAccess(MODULES.WORKSPACE_BRANCHES, feature)).toBe(false);
+    }
+    expect(patCanAccess(MODULES.WORKSPACE_BRANCHES)).toBe(false);
+    expect(patCanAccess(MODULES.GIT_SYNC_CONFIGS)).toBe(false);
   });
 
   it('denies workspace and instance administration', () => {
@@ -270,6 +286,99 @@ describe('PatScopeInterceptor', () => {
       if (feature === GROUP_FEATURE.USER_ROLE_CHANGE) expect(invoke).toThrow(ForbiddenException);
       else expect(invoke()).toBe('HANDLED');
     }
+  });
+
+  describe('AI builder session on the library routes', () => {
+    const WS = 'ws-1';
+    const AI_APP = 'app-ai';
+    // apps: AI_APP in WS, 'app-other-ws' elsewhere; library 'lib-other' is used by 'app-other' in WS.
+    const dataSource = {
+      query: async (sql: string, params: any[]) => {
+        if (sql.includes('FROM apps WHERE id')) {
+          const orgs = { [AI_APP]: WS, 'app-other-ws': 'ws-2' };
+          return orgs[params[0]] ? [{ organization_id: orgs[params[0]] }] : [];
+        }
+        // library-ownership.ts: owners (stored code links) and references (components, pins) answer alike here.
+        return params[1] === 'lib-other'
+          ? [{ appId: 'app-other' }]
+          : params[1] === 'lib-own'
+            ? [{ appId: AI_APP }]
+            : [];
+      },
+    };
+    const libraryInterceptor = (feature: string) =>
+      new PatScopeInterceptor(
+        { get: (key: string) => (key === 'tjModuleId' ? MODULES.CUSTOM_COMPONENT_LIBRARIES : feature) } as any,
+        dataSource as any
+      );
+    const handled = { handle: () => of('HANDLED') } as any;
+    const aiSession = (extra: any = {}) => ({
+      isPATLogin: true,
+      tjApiSource: 'ai_builder',
+      organizationId: WS,
+      aiAppId: AI_APP,
+      ...extra,
+    });
+    const run = (feature: string, user: any, request: any = {}) =>
+      lastValueFrom(libraryInterceptor(feature).intercept(contextFor(user, 'http', request), handled) as any);
+
+    it('lets it create and publish its own app library', async () => {
+      await expect(run('FIND_OR_CREATE_LIBRARY', aiSession(), { body: { correlationId: 'lib-new' } })).resolves.toBe(
+        'HANDLED'
+      );
+      await expect(run('UPLOAD_DEV_BUNDLE', aiSession(), { params: { correlationId: 'lib-own' } })).resolves.toBe(
+        'HANDLED'
+      );
+      await expect(run('LIST_LIBRARIES', aiSession())).resolves.toBe('HANDLED');
+    });
+
+    it("refuses another app's library", async () => {
+      await expect(run('PUBLISH_REVISION', aiSession(), { params: { correlationId: 'lib-other' } })).rejects.toThrow(
+        /library of the app it is building/
+      );
+    });
+
+    it('refuses another workspace', async () => {
+      await expect(
+        run('FIND_OR_CREATE_LIBRARY', aiSession(), {
+          headers: { 'tj-workspace-id': 'ws-2' },
+          body: { correlationId: 'lib-new' },
+        })
+      ).rejects.toThrow(/its own workspace/);
+      await expect(
+        run('FIND_OR_CREATE_LIBRARY', aiSession({ aiAppId: 'app-other-ws' }), { body: { correlationId: 'lib-new' } })
+      ).rejects.toThrow(/not in this workspace/);
+    });
+
+    it('refuses a session with no app, and routes it does not need', async () => {
+      await expect(
+        run('FIND_OR_CREATE_LIBRARY', aiSession({ aiAppId: undefined }), { body: { correlationId: 'lib-new' } })
+      ).rejects.toThrow(/not tied to an app/);
+      await expect(run('DELETE_LIBRARY', aiSession())).rejects.toThrow(ForbiddenException);
+    });
+
+    it('holds every other workspace token to the library features a token may use (the routes check the owning app)', () => {
+      for (const feature of [
+        'CREATE_LIBRARY',
+        'FIND_OR_CREATE_LIBRARY',
+        'GET_LIBRARY',
+        'UPLOAD_DEV_BUNDLE',
+        'PUBLISH_REVISION',
+      ]) {
+        expect(libraryInterceptor(feature).intercept(contextFor({ isPATLogin: true }), handled)).toBeDefined();
+      }
+      for (const feature of ['DELETE_LIBRARY', 'STREAM_DEV_BUNDLE']) {
+        expect(() => libraryInterceptor(feature).intercept(contextFor({ isPATLogin: true }), handled)).toThrow(
+          ForbiddenException
+        );
+        expect(() =>
+          libraryInterceptor(feature).intercept(
+            contextFor({ isPATLogin: true, tjApiSource: 'pat', aiAppId: AI_APP, organizationId: WS }),
+            handled
+          )
+        ).toThrow(ForbiddenException);
+      }
+    });
   });
 
   it('blocks a workspace PAT on a module outside the allowlist', () => {
@@ -456,6 +565,18 @@ describe('PatScopeInterceptor — app-pinned render session', () => {
     expect(() => run(MODULES.DATA_QUERY, undefined, { method: 'POST', originalUrl: '/api/data-queries' })).toThrow(
       ForbiddenException
     );
+  });
+
+  it('denies library conversion and library execution endpoints to app-pinned sessions', () => {
+    for (const path of [
+      '/api/data-queries/q/versions/v/add-to-library',
+      '/api/data-queries/q/library-definition',
+      '/api/data-queries/q/run-library',
+    ]) {
+      expect(() => run(MODULES.DATA_QUERY, undefined, { method: 'POST', originalUrl: path })).toThrow(
+        ForbiddenException
+      );
+    }
   });
 
   it('fails closed on a route with no module metadata', () => {

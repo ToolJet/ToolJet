@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { EntityManager, FindOptionsOrderValue } from 'typeorm';
 import { AppEnvironment } from 'src/entities/app_environments.entity';
 import { dbTransactionWrap, getConnectionInstance } from 'src/helpers/database.helper';
@@ -7,7 +7,7 @@ import { AppVersion, AppVersionType } from '@entities/app_version.entity';
 import { App } from '@entities/app.entity';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { FindOneOptions } from 'typeorm';
-import { LICENSE_FIELD } from '@modules/licensing/constants';
+import { LICENSE_FIELD, MULTI_ENV_LICENSE_REQUIRED } from '@modules/licensing/constants';
 import { LicenseTermsService } from '@modules/licensing/interfaces/IService';
 import { IAppEnvironmentResponse } from './interfaces/IAppEnvironmentResponse';
 import { DataSourceVersion } from '@entities/data_source_version.entity';
@@ -113,7 +113,7 @@ export class AppEnvironmentUtilService implements IAppEnvironmentUtilService {
       };
     }
     const appDetails = await manager.findOneOrFail(App, {
-      select: ['id', 'currentVersionId'],
+      select: ['id', 'currentVersionId', 'organizationId'],
       where: { id: appId },
     });
     const isVersionReleased = appDetails.currentVersionId && appDetails.currentVersionId === versionId;
@@ -121,6 +121,23 @@ export class AppEnvironmentUtilService implements IAppEnvironmentUtilService {
     const shouldRenderPromoteButton = !isCurrentVersionInProduction && !isVersionReleased;
     const shouldRenderReleaseButton = isCurrentVersionInProduction || isVersionReleased;
     return { shouldRenderPromoteButton, shouldRenderReleaseButton };
+  }
+
+  /**
+   * Client-supplied ids are untrusted. Throws 404 (not 403) when an id belongs to another
+   * workspace, so the response does not confirm that it exists.
+   */
+  async assertOwnedByOrganization(
+    organizationId: string,
+    { appId, environmentId }: { appId?: string; environmentId?: string },
+    manager: EntityManager
+  ): Promise<void> {
+    if (appId && !(await manager.exists(App, { where: { id: appId, organizationId } }))) {
+      throw new NotFoundException();
+    }
+    if (environmentId && !(await manager.exists(AppEnvironment, { where: { id: environmentId, organizationId } }))) {
+      throw new NotFoundException();
+    }
   }
 
   async getSelectedVersion(selectedEnvironmentId: string, appId: string, manager?: EntityManager): Promise<any> {
@@ -192,9 +209,7 @@ export class AppEnvironmentUtilService implements IAppEnvironmentUtilService {
     const devEnv = await this.getByPriority(organizationId, true, manager);
 
     if (!isMultiEnvEnabled && requestedEnvironmentId && requestedEnvironmentId !== devEnv.id) {
-      throw new ForbiddenException(
-        'Multi-environment is not enabled for this organization. Please contact the super admin.'
-      );
+      throw new ForbiddenException(MULTI_ENV_LICENSE_REQUIRED);
     }
 
     return requestedEnvironmentId || devEnv.id;

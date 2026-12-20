@@ -1,5 +1,14 @@
 import { App } from '@entities/app.entity';
-import { BadRequestException, Injectable, NotAcceptableException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  NotAcceptableException,
+  NotFoundException,
+  NotImplementedException,
+  Optional,
+} from '@nestjs/common';
+import { isUUID } from 'class-validator';
 import { APP_TYPES } from '@modules/apps/constants';
 import { VersionRepository } from './repository';
 import { AppVersion, AppVersionStatus, AppVersionType } from '@entities/app_version.entity';
@@ -8,8 +17,9 @@ import { User } from '@entities/user.entity';
 import { AppEnvironmentUtilService } from '@modules/app-environments/util.service';
 import { EntityManager, MoreThan } from 'typeorm';
 import { dbTransactionWrap } from '@helpers/database.helper';
+import { assertVariableDefinitionMap } from '@helpers/variable-definition-map.helper';
+import { WorkflowSchedule } from '@entities/workflow_schedule.entity';
 import { VersionsCreateService } from './services/create.service';
-import { camelizeKeys } from 'humps';
 import { serializeDataQueries } from '@modules/data-queries/serialization.helper';
 import { PageService } from '@modules/apps/services/page.service';
 import { EventsService } from '@modules/apps/services/event.service';
@@ -19,7 +29,7 @@ import { VIEWER_LICENSE_FIELDS } from '@modules/apps/app-data-revision';
 import { LICENSE_FIELD } from '@modules/licensing/constants';
 import { OrganizationThemesUtilService } from '@modules/organization-themes/util.service';
 import { AppVersionUpdateDto } from '@dto/app-version-update.dto';
-import { VersionUtilService } from './util.service';
+import { VersionUtilService, promotableTablesPayload } from './util.service';
 import { listModuleVersions, resolveModuleRef } from './module-ref.util';
 import { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
 import { AppEnvironment } from '@entities/app_environments.entity';
@@ -36,9 +46,17 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AppHistoryUtilService } from '@modules/app-history/util.service';
 import { OrganizationGitSyncRepository } from '@modules/git-sync/repository';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
+import { LibraryPin, versionHasLibraryQueries } from '@modules/data-queries/library/library-query.util';
+import { CodeModeSourceService } from '@modules/code-mode-source/service';
+import { draftVersionName } from './helpers/draft-version-name.helper';
+import { camelizeEditingVersion } from './helpers/camelize-editing-version.helper';
+import { UserAppVersionStateRepository } from '@modules/apps/repositories/user-app-version-state.repository';
 
 @Injectable()
 export class VersionService implements IVersionService {
+  // Property injection, so the enterprise subclass's constructor stays as it is. Hooks around a version update.
+  @Optional() @Inject(CodeModeSourceService) protected readonly codeModeSourceService?: CodeModeSourceService;
+
   constructor(
     protected readonly versionRepository: VersionRepository,
     protected readonly appEnvironmentUtilService: AppEnvironmentUtilService,
@@ -52,7 +70,8 @@ export class VersionService implements IVersionService {
     protected readonly eventEmitter: EventEmitter2,
     protected readonly appHistoryUtilService: AppHistoryUtilService,
     protected readonly organizationGitRepository: OrganizationGitSyncRepository,
-    protected readonly gitSyncConfigsUtilService: GitSyncConfigsUtilService
+    protected readonly gitSyncConfigsUtilService: GitSyncConfigsUtilService,
+    protected readonly userAppVersionStateRepository: UserAppVersionStateRepository
   ) {}
 
   /**
@@ -127,10 +146,30 @@ export class VersionService implements IVersionService {
   ): Promise<void> {
     // No-op in CE, EE overrides to capture history
   }
+
+  /** Enterprise editions also check review and security policy before the first release write. */
+  async checkReleasePolicies(_app: App, _version: AppVersion, _promotionCount: number): Promise<void> {}
+
+  // Every branch's rows, the current branch's first, for a read-only comparison between branches. A branch pulled but
+  // not opened yet has only a placeholder (`isStub`); it is listed last, for the compare view to fill from git when
+  // picked (POST /workspace-branches/ensure-draft).
+  private async getVersionsOfEveryBranch(appId: string, currentBranchId?: string): Promise<AppVersion[]> {
+    const rows = [
+      ...(await this.versionRepository.getVersionsInApp(appId)),
+      ...(await this.versionRepository.getStubsInApp(appId)),
+    ];
+    if (!currentBranchId) return rows;
+    return [
+      ...rows.filter((v) => v.branchId === currentBranchId),
+      ...rows.filter((v) => v.branchId !== currentBranchId),
+    ];
+  }
+
   async getAllVersions(
     app: App,
     branchId?: string,
-    includeDefaultBranchVersions = false
+    includeDefaultBranchVersions = false,
+    includeAllBranchVersions = false
   ): Promise<{ versions: Array<AppVersion> }> {
     const effectiveBranchId = branchId;
     const details = await this.gitSyncConfigsUtilService.getDetails(app.organizationId);
@@ -139,7 +178,9 @@ export class VersionService implements IVersionService {
     let result =
       app.type === APP_TYPES.MODULE
         ? await listModuleVersions(this.versionRepository.manager, app, branchId, defaultBranchId)
-        : await this.versionRepository.getVersionsInApp(app.id, effectiveBranchId);
+        : includeAllBranchVersions
+          ? await this.getVersionsOfEveryBranch(app.id, effectiveBranchId)
+          : await this.versionRepository.getVersionsInApp(app.id, effectiveBranchId);
 
     // The fetch above is already branch-scoped, so skipping the filter below is not enough to
     // surface default-branch rows — fetch them explicitly. Appended, so `result[0]` stays the
@@ -161,7 +202,12 @@ export class VersionService implements IVersionService {
     // NOT for modules: listModuleVersions intentionally returns saved versions on
     // all branches so the ModuleViewer inspector can detect pinned states and avoid
     // showing "Current branch" when the pin is valid.
-    if (effectiveBranchId && app.type !== APP_TYPES.MODULE && !includeDefaultBranchVersions) {
+    if (
+      effectiveBranchId &&
+      app.type !== APP_TYPES.MODULE &&
+      !includeDefaultBranchVersions &&
+      !includeAllBranchVersions
+    ) {
       const branch = await this.versionRepository.manager.findOne(WorkspaceBranch, {
         where: { id: effectiveBranchId },
         select: ['id', 'isDefault'],
@@ -190,7 +236,7 @@ export class VersionService implements IVersionService {
       }
     }
 
-    if (result?.length) {
+    if (result?.length && !includeAllBranchVersions) {
       result[0].isCurrentEditingVersion = true;
     }
     return { versions: result };
@@ -216,9 +262,46 @@ export class VersionService implements IVersionService {
     return result;
   }
 
+  // HTTP entry point for version creation. createVersion() stays the synchronous primitive used by
+  // other flows (draft creation, the background worker).
+  async createOrEnqueueVersion(
+    app: App,
+    user: User,
+    versionCreateDto: VersionCreateDto
+  ): Promise<{ enqueued: boolean } & Record<string, unknown>> {
+    if (await this.shouldRunInBackground(app, user, versionCreateDto)) {
+      await this.versionsUtilService.validateVersionCreate(app, user, versionCreateDto);
+      await this.enqueueCreateVersion(app, user, versionCreateDto);
+      return { enqueued: true };
+    }
+    const version = await this.createVersion(app, user, versionCreateDto);
+    return { enqueued: false, ...version };
+  }
+
+  protected async shouldRunInBackground(_app: App, _user: User, _dto: VersionCreateDto): Promise<boolean> {
+    return false;
+  }
+
+  protected async enqueueCreateVersion(_app: App, _user: User, _dto: VersionCreateDto): Promise<void> {
+    throw new NotImplementedException();
+  }
+
   async deleteVersion(app: App, user: User, manager?: EntityManager): Promise<void> {
     const versionToDelete = app.appVersions[0];
+    const scheduleIds =
+      app.type === APP_TYPES.WORKFLOW
+        ? await dbTransactionWrap(
+            (m: EntityManager) =>
+              m
+                .find(WorkflowSchedule, { where: { workflowId: versionToDelete.id }, select: ['id'] })
+                .then((schedules) => schedules.map(({ id }) => id)),
+            manager
+          )
+        : [];
     await this.versionsUtilService.deleteVersion(app, user, manager);
+    if (scheduleIds.length) {
+      this.eventEmitter.emit('app.deleted', { appId: app.id, scheduleIds });
+    }
     RequestContext.setLocals(AUDIT_LOGS_REQUEST_CONTEXT_KEY, {
       userId: user.id,
       organizationId: user.organizationId,
@@ -239,7 +322,24 @@ export class VersionService implements IVersionService {
     return this.licenseTermsService.getLicenseTerms(VIEWER_LICENSE_FIELDS, organizationId);
   }
 
-  async getVersion(app: App, user: User, mode?: string): Promise<any> {
+  // ValidAppGuard ignores versionId when the URL names the app by slug, so tie the version to this workspace's app
+  // here: another workspace's version must not leak its query names.
+  async getLibraryPins(app: App, versionId: string, user: User): Promise<{ pins: LibraryPin[] }> {
+    const owned =
+      app.organizationId === user.organizationId &&
+      isUUID(versionId) &&
+      (await this.versionRepository.exists({ where: { id: versionId, appId: app.id } }));
+    if (!owned) throw new NotFoundException('App version not found');
+    if (!(await versionHasLibraryQueries(this.versionRepository.manager, versionId))) return { pins: [] };
+    const pins = await this.appUtilService.getLibraryPinsForAppVersion(
+      versionId,
+      user.organizationId,
+      this.versionRepository.manager
+    );
+    return { pins };
+  }
+
+  async getVersion(app: App, user: User, mode?: string, options?: { persistActive?: boolean }): Promise<any> {
     const prepareResponse = async (app: App, versionId: string) => {
       let appVersion,
         updatedVersionId = versionId;
@@ -299,7 +399,7 @@ export class VersionService implements IVersionService {
 
       delete appData['editingVersion'];
 
-      const editingVersion = camelizeKeys(appCurrentEditingVersion);
+      const editingVersion = camelizeEditingVersion(appCurrentEditingVersion);
 
       // For branch-type versions, expose the human-readable branch name so
       // globals.appVersion.name resolves correctly on the frontend.
@@ -344,6 +444,8 @@ export class VersionService implements IVersionService {
     };
 
     const response = await prepareResponse(app, app.appVersions?.[0]?.id);
+    if (options?.persistActive !== false)
+      this.persistActiveVersion(user, app, response.editing_version as { id?: string; versionType?: string });
     const modules = await this.appUtilService.fetchModules(app, false, app.appVersions?.[0]?.id);
 
     response['modules'] = await Promise.all(
@@ -362,6 +464,16 @@ export class VersionService implements IVersionService {
     );
 
     return response;
+  }
+
+  // Fire-and-forget. Only for a real version-only row -- a feature-branch draft (BRANCH type)
+  // has no version dimension to remember, and getVersion is also called once per embedded
+  // module, whose version is resolved by ModuleViewer pinning, not personal browsing state.
+  protected persistActiveVersion(user: User, app: App, editingVersion?: { id?: string; versionType?: string }): void {
+    if (!editingVersion?.id || editingVersion.versionType === AppVersionType.BRANCH) return;
+    void this.userAppVersionStateRepository
+      .upsertLastActiveVersion(user.id, app.id, editingVersion.id)
+      .catch((err) => console.error('Failed to persist last-active version:', err));
   }
 
   async getVersionByStableIds(
@@ -394,11 +506,13 @@ export class VersionService implements IVersionService {
       throw new NotFoundException('Module version not found');
     }
     moduleApp.appVersions = [version];
-    return this.getVersion(moduleApp, user, mode);
+    // An embedded module's version is the host's pin, not the user's own browsing state.
+    return this.getVersion(moduleApp, user, mode, { persistActive: false });
   }
 
   async update(app: App, user: User, appVersionUpdateDto: AppVersionUpdateDto) {
     const context = await this.beforeVersionUpdate(app, user, appVersionUpdateDto);
+    const hookState = await this.codeModeSourceService?.beforeVersionUpdate(app, user, appVersionUpdateDto);
 
     const appVersion = await dbTransactionWrap(async (manager: EntityManager) => {
       const appVersion = await this.versionRepository.findById(app.appVersions[0].id, app.id, undefined, manager);
@@ -463,6 +577,8 @@ export class VersionService implements IVersionService {
       await this.eventEmitter.emit('version-rename-commit', versionRenameDto);
     }
 
+    if (hookState) this.codeModeSourceService.afterVersionUpdate(app, user, appVersion.id, hookState);
+
     const operationTimestamp = Date.now();
     this.afterVersionUpdate(context, app, user, appVersionUpdateDto, user.id, operationTimestamp).catch((err) =>
       console.error('[AppHistory] Fire-and-forget afterVersionUpdate failed:', err.message)
@@ -480,6 +596,7 @@ export class VersionService implements IVersionService {
   }
 
   async updateSettings(app: App, user: User, appVersionUpdateDto: AppVersionUpdateDto) {
+    assertVariableDefinitionMap(appVersionUpdateDto?.globalSettings?.variables, 'globalSettings.variables');
     const context = await this.beforeVersionSettingsUpdate(app, user, appVersionUpdateDto);
 
     const appVersion = await this.versionRepository.findById(app.appVersions[0].id, app.id);
@@ -499,6 +616,34 @@ export class VersionService implements IVersionService {
       metadata: { data: { updatedGlobalSettings: appVersion } },
     });
     return;
+  }
+
+  // Read-only: the ToolJet Database tables the version uses that the next environment does not have yet,
+  // so the promote dialog can offer to promote them before the first click.
+  async missingTablesForPromote(app: App, user: User) {
+    const version = app.appVersions[0];
+    return dbTransactionWrap(async (manager: EntityManager) => {
+      const currentEnvironment = await manager.findOne(AppEnvironment, { where: { id: version.currentEnvironmentId } });
+      const nextEnvironment =
+        currentEnvironment &&
+        (await manager.findOne(AppEnvironment, {
+          where: { priority: MoreThan(currentEnvironment.priority), organizationId: user.organizationId },
+          order: { priority: 'ASC' },
+        }));
+      if (!nextEnvironment) return { tables: [] };
+      const { promotable } = await this.versionsUtilService.findTablesMissingInEnvironment(
+        app.id,
+        version.id,
+        nextEnvironment.id,
+        currentEnvironment.id,
+        user.organizationId,
+        manager
+      );
+      return {
+        target_environment: { id: nextEnvironment.id, name: nextEnvironment.name },
+        tables: promotableTablesPayload(promotable),
+      };
+    });
   }
 
   promoteVersion(app: App, user: User, promoteVersionDto: PromoteVersionDto) {
@@ -580,9 +725,12 @@ export class VersionService implements IVersionService {
     const parentVersion = await this.versionRepository.findVersion(versionFromId);
     const childVersionApps = await this.versionRepository.findParentVersionApps(versionFromId);
     const childVersionAppsCount = childVersionApps.length;
+    const appVersionNames = parentVersion?.appId
+      ? (await this.versionRepository.getAllVersions(parentVersion.appId, manager)).map((v) => v.name)
+      : [];
     const createVersionDto: VersionCreateDto = {
       ...draftVersionDto,
-      versionName: `${parentVersion?.name}_${childVersionAppsCount + 1}`,
+      versionName: draftVersionName(parentVersion?.name, childVersionAppsCount, appVersionNames),
       versionDescription: '',
       versionType: versionType,
     };

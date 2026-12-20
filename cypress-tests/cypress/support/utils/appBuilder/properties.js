@@ -34,6 +34,10 @@
 import { commonWidgetSelector } from "Selectors/common";
 import { commonWidgetText } from "Texts/common";
 
+// Accordion titles are sentence case ("Additional actions"); specs may still pass Title Case.
+const expectAccordionTitle = ($accordion, accordionName) =>
+  expect($accordion.text().toLowerCase()).to.equal(accordionName.toLowerCase());
+
 /**
  * @tjBlock  common
  * @tjUsage  closeAccordions(['General', 'Properties'], '0')
@@ -46,7 +50,7 @@ export const closeAccordions = (accordionNames = [], index = "0") => {
         .click()
         .scrollIntoView()
         .should("be.visible")
-        .and("have.text", accordionName)
+        .and(($accordion) => expectAccordionTitle($accordion, accordionName))
         .then(($accordion) => {
           if (!$accordion.hasClass("collapsed")) {
             cy.get(
@@ -72,7 +76,7 @@ export const openAccordion = (
   cy.get(commonWidgetSelector.accordion(accordionName, index))
     .scrollIntoView()
     .should("be.visible")
-    .and("have.text", accordionName)
+    .and(($accordion) => expectAccordionTitle($accordion, accordionName))
     .then(($accordion) => {
       if ($accordion.hasClass("collapsed")) {
         cy.get(commonWidgetSelector.accordion(accordionName, index)).click();
@@ -243,8 +247,8 @@ export const selectReactSelectOption = (wrapperSelector, option) => {
  * @tjDom    preview, then realHover on the given element past Radix's delay
  */
 export const hoverInPreview = (selector) => {
-  cy.openPreview();
-  cy.get(selector).should("be.visible").realHover();
+  cy.openPreview(selector);
+  cy.get(selector).realHover();
   // Radix mounts the content only after 500ms of sustained hover.
   cy.wait(900);
 };
