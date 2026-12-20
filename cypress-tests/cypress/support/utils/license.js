@@ -857,3 +857,103 @@ export const closeUpgradePlanModal = () => {
  */
 export const navBarLicenseButton = (text) =>
   cy.get(cloudLicenseSelectors.navBarActions).contains("button", text);
+
+// Redesign 2.0 shows a resource limit inside the create dialog, not as a page banner:
+// near the limit the dialog carries a "<current>/<total> • Upgrade" indicator,
+// at the limit the create, duplicate and import actions open an alert dialog instead.
+/**
+ * @tjType   limitIndicator.verify
+ * @tjBlock  licensing
+ * @tjUsage  verifyLimitIndicator("2/3")
+ */
+export const verifyLimitIndicator = (usage) => {
+  cy.get('[role="dialog"]')
+    .should("contain.text", usage)
+    .and("contain.text", "Upgrade");
+};
+
+/**
+ * @tjType   limitReachedDialog.verify
+ * @tjBlock  licensing
+ * @tjUsage  verifyLimitReachedDialog("app", "3/3")
+ */
+export const verifyLimitReachedDialog = (resource, usage) => {
+  const label = resource.charAt(0).toUpperCase() + resource.slice(1);
+  const reached = `reached your limit for ${resource}s (${usage})`;
+
+  if (resource === "workspace") {
+    cy.get('[data-cy="modal-header"]').should("contain.text", `${label} limit reached`);
+    cy.get('[data-cy="modal-description"]').should("contain.text", reached);
+  } else {
+    cy.contains('[role="dialog"] h6', `${label} limit reached`).should("be.visible");
+    cy.get('[data-cy="modal-message"]').should("contain.text", reached);
+  }
+  cy.get('[data-cy="upgrade-button"]').should("be.visible");
+  cy.get('[data-cy="not-now-button"]').should("be.visible");
+};
+
+// the usage indicator takes the Cancel slot, so the dialog is closed with the icon-only X in its header
+/**
+ * @tjType   usageDialog.close
+ * @tjBlock  licensing
+ * @tjUsage  closeUsageDialog()
+ */
+export const closeUsageDialog = () => {
+  cy.get('[role="dialog"] button:has(svg.lucide-x)').click();
+  cy.get('[role="dialog"]').should("not.exist");
+};
+
+// opens a resource's create dialog and expects the state the Limits tab numbers imply:
+// limit reached, nearing the limit (usage indicator) or below it (no indicator)
+/**
+ * @tjType   resourceLimitDialog.verify
+ * @tjBlock  licensing
+ * @tjUsage  verifyResourceLimitDialog("apps", "basic", () => cy.get(commonSelectors.appCreateButton).click())
+ */
+export const verifyResourceLimitDialog = (
+  resourceType,
+  planName,
+  openCreateDialog,
+  outputFile = "currentLimits.json"
+) => {
+  const type = resourceType.toLowerCase().trim();
+  const resource = type.replace(/s$/, "");
+  const resourceKey = getResourceKey(type);
+
+  cy.fixture(`license/${outputFile}`).then((currentLimits) => {
+    cy.fixture("license/license.json").then((licenseData) => {
+      const current = Number(currentLimits[resourceKey]);
+      const planLimit = licenseData[planName.toLowerCase()]?.[resourceKey];
+      const total = planLimit === "Unlimited" ? Infinity : Number(planLimit);
+      const usage = `${current}/${total}`;
+
+      openCreateDialog();
+
+      if (current >= total) {
+        verifyLimitReachedDialog(resource, usage);
+        dismissLimitDialog();
+        return;
+      }
+
+      cy.get(`[data-cy="create-${resource}-title"]`).should("be.visible");
+      if ((current / total) * 100 >= 90 || (total <= 10 && current === total - 1)) {
+        verifyLimitIndicator(usage);
+        closeUsageDialog();
+      } else {
+        cy.get('[role="dialog"]').should("not.contain.text", "Upgrade");
+        cy.get('[role="dialog"] [data-cy="cancel-button"]').click();
+        cy.get('[role="dialog"]').should("not.exist");
+      }
+    });
+  });
+};
+
+/**
+ * @tjType   limitDialog.dismiss
+ * @tjBlock  licensing
+ * @tjUsage  dismissLimitDialog()
+ */
+export const dismissLimitDialog = () => {
+  cy.get('[data-cy="not-now-button"]').click();
+  cy.get('[role="dialog"]').should("not.exist");
+};

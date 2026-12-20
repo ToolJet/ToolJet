@@ -18,13 +18,15 @@ import {
   verifyDomainTab,
   verifyLicenseTab,
   verifyResourceLimit,
+  verifyResourceLimitDialog,
   verifySubTabsAndStoreCurrentLimits,
   verifyTotalLimitsWithPlan,
 } from "Support/utils/license";
 import { settingsText, workspaceSettingsText } from "Texts/common";
 import { licenseText } from "Texts/platform/license";
-import { dashboardSelector } from "Selectors/platform/dashboard";
 import { workflowSelector } from "Selectors/platform/workflows";
+import { visitItemsDashboard } from "Support/utils/platform/itemsDashboard";
+import { visitWorkflowsList } from "Support/utils/workflows/workflowDashboard";
 
 describe("License Page", () => {
   const data = {
@@ -92,17 +94,20 @@ describe("License Page", () => {
 
   it("Should verify banners and tooltips with the paid plan", () => {
     const planName = "Enterprise";
-    cy.get(commonSelectors.workspaceName).click();
+    verifyResourceLimitDialog("workspaces", planName, () => {
+      cy.get(commonSelectors.workspaceName).click();
+      cy.get(commonSelectors.addWorkspaceButton).should("be.visible").click();
+    });
 
-    cy.get(licenseSelectors.workspaceCount).should("be.visible");
-    cy.get(commonSelectors.addWorkspaceButton).should("be.visible");
-    verifyResourceLimit("workspace", planName);
+    visitItemsDashboard("front-end");
+    verifyResourceLimitDialog("apps", planName, () => {
+      cy.get(commonSelectors.appCreateButton).click();
+    });
 
-    cy.get(dashboardSelector.homePageContent).click();
-    verifyResourceLimit("app", planName);
-
-    cy.get(workflowSelector.globalWorkFlowsIcon).click();
-    verifyResourceLimit("workflow", planName);
+    visitWorkflowsList();
+    verifyResourceLimitDialog("workflows", planName, () => {
+      cy.get(workflowSelector.workflowsCreateButton).click();
+    });
 
     common.navigateToManageUsers();
     cy.get(usersSelector.buttonAddUsers).click();

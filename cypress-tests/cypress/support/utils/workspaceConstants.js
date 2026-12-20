@@ -51,6 +51,11 @@ export const addAndVerifyConstants = (name, value, type = "global", env = "Devel
 };
 
 // The row actions only appear on hover; a plain click keeps the menu's focus handling intact, which a forced one does not.
+/**
+ * @tjType   constantRowMenu.open
+ * @tjBlock  shared
+ * @tjUsage  openConstantRowMenu(constantName)
+ */
 export const openConstantRowMenu = (name) => {
   cy.get(workspaceConstantsSelectors.constantTableRow(name)).realHover();
   cy.get(workspaceConstantsSelectors.constantRowMenuButton(name)).realClick();
