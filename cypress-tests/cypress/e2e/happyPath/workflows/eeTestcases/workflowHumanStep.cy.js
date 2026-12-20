@@ -254,7 +254,7 @@ describe("Workflows - Human step in the editor", SLOW_API, () => {
         cy.get(approvalSelector.input("reason")).should("have.value", "n/a");
         cy.get(approvalSelector.input("amount")).should("have.value", "5");
         cy.get(approvalSelector.input("urgent")).should("have.attr", "aria-checked", "true");
-        cy.get(approvalSelector.input("priority")).should("have.value", "Low");
+        cy.get(approvalSelector.input("priority")).should("contain.text", "Low");
       });
     });
 
