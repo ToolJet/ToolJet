@@ -60,11 +60,20 @@ export class VersionControllerV2 implements IVersionControllerV2 {
     @User() user: UserEntity,
     @Param('coRelationId') coRelationId: string,
     @Query('ref') ref?: string,
-    @Query('mode') mode?: string
+    @Query('mode') mode?: string,
+    // Sent by the released-app viewer only: an unpinned module then loads its released version.
+    @Query('releasedOnly') releasedOnly?: string
   ) {
     // `ref` is the version's module_reference_id (uuid). Empty/missing → unpinned;
-    // resolver returns the latest non-stub version on the consumer's branch.
-    return this.versionService.getVersionByStableIds(coRelationId, ref, user, mode, user.branchId);
+    // resolver returns the latest non-stub version on the consumer's branch, unless `releasedOnly`.
+    return this.versionService.getVersionByStableIds(
+      coRelationId,
+      ref,
+      user,
+      mode,
+      user.branchId,
+      releasedOnly === 'true'
+    );
   }
 
   @InitFeature(FEATURE_KEY.GET_ONE)

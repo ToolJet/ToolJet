@@ -1002,6 +1002,7 @@ export const createQueryPanelSlice = (set, get) => ({
 
         queryExecutionPromise
           .then(async (data) => {
+            // The app reloaded into another environment/version/restore meanwhile, or the run is obsolete.
             if (isStaleQueryRun(runContext) || obsolete()) {
               resolve({ status: 'aborted' });
               return;
@@ -1120,6 +1121,7 @@ export const createQueryPanelSlice = (set, get) => ({
             }
           })
           .catch((e) => {
+            // The app reloaded into another environment/version/restore meanwhile, or the run is obsolete.
             if (isStaleQueryRun(runContext) || obsolete()) {
               resolve({ status: 'aborted' });
               return;
@@ -1329,6 +1331,7 @@ export const createQueryPanelSlice = (set, get) => ({
 
         queryExecutionPromise
           .then(async (data) => {
+            // The app reloaded into another environment/version/restore meanwhile, or the run is obsolete.
             if (isStaleQueryRun(runContext) || obsolete()) {
               resolve({ status: 'aborted' });
               return;
@@ -1555,6 +1558,7 @@ export const createQueryPanelSlice = (set, get) => ({
             resolve({ status: data.status, data: finalData });
           })
           .catch((err) => {
+            // The app reloaded into another environment/version/restore meanwhile, or the run is obsolete.
             if (isStaleQueryRun(runContext) || obsolete()) {
               resolve({ status: 'aborted' });
               return;

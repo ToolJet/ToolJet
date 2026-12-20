@@ -81,15 +81,18 @@ function getAppVersionData(appId, versionId, mode) {
   ).then(handleResponse);
 }
 
-function getModuleVersionData(coRelationId, moduleReferenceId, mode, parentAppId) {
+// `releasedOnly`: the released-app viewer asks an unpinned module for its released version, which is the one its
+// queries are authorized for. An explicit pin, the editor and previews leave it off.
+function getModuleVersionData(coRelationId, moduleReferenceId, mode, parentAppId, releasedOnly = false) {
   const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
   // `ref` is the version's module_reference_id (uuid). Empty/missing → unpinned;
   // server resolver returns the latest non-stub on the consumer's branch.
   const refParam = moduleReferenceId ? `&ref=${encodeURIComponent(moduleReferenceId)}` : '';
   const parentAppParam = parentAppId ? `&parentAppId=${encodeURIComponent(parentAppId)}` : '';
+  const releasedOnlyParam = releasedOnly ? '&releasedOnly=true' : '';
   return fetch(
     appendBranchParam(
-      `${config.apiUrl}/v2/apps/module/by-correlation/${coRelationId}/version?mode=${mode}${refParam}${parentAppParam}`
+      `${config.apiUrl}/v2/apps/module/by-correlation/${coRelationId}/version?mode=${mode}${refParam}${parentAppParam}${releasedOnlyParam}`
     ),
     requestOptions
   ).then(handleResponse);

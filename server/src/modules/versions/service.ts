@@ -31,6 +31,7 @@ import { OrganizationThemesUtilService } from '@modules/organization-themes/util
 import { AppVersionUpdateDto } from '@dto/app-version-update.dto';
 import { VersionUtilService, promotableTablesPayload } from './util.service';
 import { listModuleVersions, resolveModuleRef } from './module-ref.util';
+import { DRAFT_SENTINEL } from './ref-sentinels';
 import { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
 import { AppEnvironment } from '@entities/app_environments.entity';
 import {
@@ -481,7 +482,8 @@ export class VersionService implements IVersionService {
     moduleReferenceId: string | undefined,
     user: User,
     mode?: string,
-    branchId?: string
+    branchId?: string,
+    releasedOnly = false
   ): Promise<any> {
     // co_relation_id is only unique per-org — multiple orgs can share one after a git-origin clone.
     const moduleApp = await this.versionRepository.manager.findOne(App, {
@@ -493,14 +495,27 @@ export class VersionService implements IVersionService {
     }
 
     const gitDetails = await this.gitSyncConfigsUtilService.getDetails(user.organizationId);
-    const version = await resolveModuleRef(
-      this.versionRepository.manager,
-      moduleApp,
-      moduleReferenceId,
-      branchId,
-      user.organizationId,
-      gitDetails.isEnabled
-    );
+    // The released-app viewer runs a module's queries only for its released version (the data-queries viewer
+    // authorization). So a parent with no pin ("latest", or the default-branch draft) loads that version too;
+    // it would otherwise load the newest one, which can be an unreleased draft whose queries the viewer refuses.
+    // An explicit pin, and a module that was never released, resolve as before.
+    const unpinned = !moduleReferenceId || moduleReferenceId === DRAFT_SENTINEL;
+    const releasedVersion =
+      releasedOnly && unpinned && moduleApp.currentVersionId
+        ? await this.versionRepository.manager.findOne(AppVersion, {
+            where: { id: moduleApp.currentVersionId, appId: moduleApp.id, isStub: false },
+          })
+        : null;
+    const version =
+      releasedVersion ??
+      (await resolveModuleRef(
+        this.versionRepository.manager,
+        moduleApp,
+        moduleReferenceId,
+        branchId,
+        user.organizationId,
+        gitDetails.isEnabled
+      ));
     if (!version) {
       // NotFoundException (not findOneOrFail) so drift surfaces as 404, not 500.
       throw new NotFoundException('Module version not found');

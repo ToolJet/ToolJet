@@ -1,4 +1,4 @@
-import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
+import { ExecutionContext, ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import { QueryAuthGuard } from '@modules/data-queries/guards/query-auth.guard';
 import { APP_TYPES } from '@modules/apps/constants';
 import { WORKSPACE_STATUS } from '@modules/users/constants/lifecycle';
@@ -52,7 +52,10 @@ describe('QueryAuthGuard: workspace boundary', () => {
   afterEach(() => jest.restoreAllMocks());
 
   describe('private app', () => {
-    beforeEach(() => appRepository.findByDataQuery.mockResolvedValue(app()));
+    beforeEach(() => {
+      appRepository.findByDataQuery.mockResolvedValue(app());
+      dataQueryRepository.isQueryInVersion.mockResolvedValue(true);
+    });
 
     it('refuses a user of another workspace', async () => {
       await expect(guard.canActivate(signedIn(OTHER_WORKSPACE))).rejects.toBeInstanceOf(UnauthorizedException);
@@ -73,8 +76,8 @@ describe('QueryAuthGuard: workspace boundary', () => {
       await expect(guard.canActivate(signedIn(OTHER_WORKSPACE))).rejects.toBeInstanceOf(UnauthorizedException);
     });
 
-    it('lets a user of the same workspace preview it', async () => {
-      await expect(guard.canActivate(signedIn(APP_WORKSPACE))).resolves.toBe(true);
+    it('refuses a user of the same workspace too (403): the viewer route never serves a draft', async () => {
+      await expect(guard.canActivate(signedIn(APP_WORKSPACE))).rejects.toBeInstanceOf(ForbiddenException);
     });
   });
 });

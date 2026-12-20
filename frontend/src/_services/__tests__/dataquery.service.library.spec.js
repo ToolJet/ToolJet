@@ -44,6 +44,35 @@ describe('dataqueryService library calls', () => {
     expect(seen).toEqual({});
   });
 
+  it('getLibraryDefinition uses the editor route in the selected environment', async () => {
+    let seen;
+    server.use(
+      http.post(`${config.apiUrl}/data-queries/q1/versions/v1/library-definition/e1`, async ({ request }) => {
+        seen = await request.json();
+        return HttpResponse.json({ kind: 'runjs' });
+      })
+    );
+    await expect(dataqueryService.getLibraryDefinition('q1', undefined, 'v1', 'e1')).resolves.toEqual({
+      kind: 'runjs',
+    });
+    expect(seen).toEqual({});
+  });
+
+  it.each([[undefined], ['undefined']])(
+    'getLibraryDefinition falls back to the viewer route for environment %s',
+    async (env) => {
+      let hit = false;
+      server.use(
+        http.post(`${config.apiUrl}/data-queries/q1/library-definition`, () => {
+          hit = true;
+          return HttpResponse.json({ kind: 'runjs' });
+        })
+      );
+      await dataqueryService.getLibraryDefinition('q1', undefined, 'v1', env);
+      expect(hit).toBe(true);
+    }
+  );
+
   it.each([
     'getLibraryUsage',
     'getLibraryVersions',

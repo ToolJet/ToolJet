@@ -29,7 +29,9 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
       request?.tj_app as App,
       request?.tj_resource_id,
       // Set by QueryAuthGuard on viewer runs of a module query (released apps embedding the module).
-      request?.tj_module_parent_apps as ModuleParentApp[] | undefined
+      request?.tj_module_parent_apps as ModuleParentApp[] | undefined,
+      // Set by ValidateQueryAppGuard on the versioned builder routes.
+      request?.tj_version_is_saved === true
     );
   }
 }
@@ -41,16 +43,17 @@ export function defineAppQueryAbility(
   UserAllPermissions: UserAllPermissions,
   app: App,
   resourceId?: string,
-  moduleParentApps?: ModuleParentApp[]
+  moduleParentApps?: ModuleParentApp[],
+  versionIsSaved = false
 ): void {
   const resourceType = UserAllPermissions.resource[0].resourceType;
 
   switch (resourceType) {
     case MODULES.APP:
-      defineDataQueryAppAbility(can, UserAllPermissions, app);
+      defineDataQueryAppAbility(can, UserAllPermissions, app, [], versionIsSaved);
       break;
     case MODULES.MODULES:
-      defineDataQueryAppAbility(can, UserAllPermissions, app, moduleParentApps);
+      defineDataQueryAppAbility(can, UserAllPermissions, app, moduleParentApps, versionIsSaved);
       break;
     case MODULES.WORKFLOWS:
       defineDataQueryWorkflowAbility(can, UserAllPermissions, resourceId);

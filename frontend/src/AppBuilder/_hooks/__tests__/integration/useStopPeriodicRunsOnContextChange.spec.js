@@ -14,6 +14,7 @@ import { resetAllStores } from '@/AppBuilder/_stores/utils';
 import { reconcileQueryPeriodicRun, clearAllPeriodicTimers } from '@/AppBuilder/_stores/slices/componentsSlice';
 import { useStopPeriodicRunsOnContextChange } from '@/AppBuilder/_hooks/useStopPeriodicRunsOnContextChange';
 import { seedApp } from '@/test/app-builder';
+import { getQueryRunContext, isStaleQueryRun } from '@/AppBuilder/_utils/queryAbort';
 
 const state = () => useStore.getState();
 const INTERVAL = 1000;
@@ -124,6 +125,42 @@ describe('periodic polling stops when the editor data context changes', () => {
       expect(runRequests).toBe(1);
     });
 
+    test.each([
+      ['an environment switch', { environmentId: 'env-staging' }],
+      ['a version switch', { versionId: 'v2', selectedVersionId: 'v2' }],
+      ['a restore', { restoreTimestamp: 1 }],
+    ])('%s drops runs and previews still in flight', (_, change) => {
+      seedPolledQuery();
+      const { rerender } = renderEditor(moduleEditor);
+      const startedBefore = getQueryRunContext();
+
+      rerender({ ...context, ...moduleEditor, ...change });
+
+      // A response of a run started before the switch is discarded; one started after it is kept.
+      expect(isStaleQueryRun(startedBefore)).toBe(true);
+      expect(isStaleQueryRun(getQueryRunContext())).toBe(false);
+    });
+
+    test('a re-render in the same context keeps runs in flight', () => {
+      seedPolledQuery();
+      const { rerender } = renderEditor(moduleEditor);
+      const startedBefore = getQueryRunContext();
+
+      rerender({ ...context, ...moduleEditor });
+
+      expect(isStaleQueryRun(startedBefore)).toBe(false);
+    });
+
+    test('a version id selectedVersion has not caught up with (clone) keeps runs in flight', () => {
+      seedPolledQuery();
+      const { rerender } = renderEditor(moduleEditor);
+      const startedBefore = getQueryRunContext();
+
+      rerender({ ...context, ...moduleEditor, versionId: 'v2' });
+
+      expect(isStaleQueryRun(startedBefore)).toBe(false);
+    });
+
     test('a re-render in the same context (e.g. a hot reload) keeps polling', async () => {
       seedPolledQuery();
       const { rerender } = renderEditor(moduleEditor);
@@ -150,6 +187,16 @@ describe('periodic polling stops when the editor data context changes', () => {
       rerender({ ...context, ...appEditor, ...change });
       await elapse(3 * INTERVAL);
       expect(runRequests).toBe(0);
+    });
+
+    test('the app editor leaves discarding runs in flight to its reload pipeline (once, not twice)', () => {
+      seedPolledQuery();
+      const { rerender } = renderEditor(appEditor);
+      const startedBefore = getQueryRunContext();
+
+      rerender({ ...context, ...appEditor, environmentId: 'env-staging' });
+
+      expect(isStaleQueryRun(startedBefore)).toBe(false);
     });
 
     test('a version id selectedVersion has not caught up with (clone) keeps polling', async () => {

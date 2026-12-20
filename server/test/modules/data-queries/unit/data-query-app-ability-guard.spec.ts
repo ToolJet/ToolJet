@@ -25,7 +25,7 @@ describe('data-queries app FeatureAbilityGuard', () => {
       ]);
     });
 
-    it('resolves a MODULE app to MODULES + GLOBAL_DATA_SOURCE + APP (the bucket of an embedding app)', () => {
+    it('resolves a MODULE app to MODULES + GLOBAL_DATA_SOURCE + APP (parent-app access)', () => {
       expect(withResource({ type: APP_TYPES.MODULE })).toEqual([
         { resourceType: MODULES.MODULES },
         { resourceType: MODULES.GLOBAL_DATA_SOURCE },

@@ -18,7 +18,8 @@ export interface IVersionControllerV2 {
     coRelationId: string,
     ref?: string,
     mode?: string,
-    branchId?: string
+    branchId?: string,
+    releasedOnly?: string
   ): Promise<any>;
   updateVersion(user: UserEntity, app: AppEntity, appVersionUpdateDto: AppVersionUpdateDto): Promise<any>;
   updateGlobalSettings(user: UserEntity, app: AppEntity, appVersionUpdateDto: AppVersionUpdateDto): Promise<any>;
