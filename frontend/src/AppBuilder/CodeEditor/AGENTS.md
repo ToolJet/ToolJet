@@ -48,3 +48,15 @@ Every suggestion row, info pane, hover card and preview card leads with a type m
 - A custom `positionInfo` must return a `style` offset as well as a class, or the info pane stays parked off-screen. The pane opens right of the list when the window has room, else left.
 - The compact preview card's Overlay has `transition: false`: with the fade, a card hidden and shown again keeps `opacity: 0`.
 - The legacy list rules above the new block in `styles.scss` use `!important`; the new list styles have to as well.
+
+## Hover card value tree
+
+The hover card lists a value's fields as a tree (`extensions/ValueTree.tsx`): a row holding an object or a list opens in place on click, to any depth.
+
+- What is open is component state, so every newly opened card starts closed. Do not persist it.
+- A level shows 6 rows, then "and N more", which shows the rest of that level (up to 100).
+- The rows scroll inside a fixed maximum height; the header and Open in Inspector stay put. The card widens one step per open level (`--codehinter-tree-depth`) up to the cap in `styles.scss`.
+- A query's card leads with `data`. Hovering a later segment opens the card at that segment.
+- Rows inside a secret path are masked through `isSecretPath`, the same check the card itself uses.
+- A click must not take focus from the editor (`onMouseDown` prevents it); the keyboard reaches the tree with Tab, then arrow keys.
+- The suggestion list's info pane stays read-only: it follows the keyboard selection.

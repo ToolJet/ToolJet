@@ -18,7 +18,9 @@ import { pathFor, walkReferences } from './references';
 import { getRuntimeValues, inspectorPathFor, isSecretPath, readReference } from './runtimeValues';
 import { signatureForReference, signatureLabel } from './signatures';
 import { DESCRIPTIONS, entityLabel } from './suggestions';
-import { describeValue, KIND_WORDS, previewEntries } from './values';
+import type { Reference } from './types';
+import { ValueTree } from './ValueTree';
+import { describeValue, KIND_WORDS } from './values';
 
 function referenceAt(text: string, position: number, context: FieldContext) {
   for (const reference of walkReferences(text, context.mode)) {
@@ -114,12 +116,16 @@ export function hoverAt(view: EditorView, position: number, context: FieldContex
       const notes = notesFor(reference, target.index, context, values);
       const summary = signature ? signatureLabel(signature) : description.short;
       const details = signature?.says ?? DESCRIPTIONS[pathFor(reference)];
-      const { entries, remaining } =
-        action || description.kind === 'secret' ? { entries: [], remaining: 0 } : previewEntries(value, 6);
+      const tree = !action && description.kind !== 'secret';
       const dom = owner.createElement('div');
       dom.className = 'codehinter-hover-card';
       const root = createRoot(dom);
       const close = () => view.dispatch({ effects: closeHoverTooltips });
+      // The card widens a step for every level that is open, up to the cap in styles.scss.
+      const widen = (depth: number) => {
+        dom.style.setProperty('--codehinter-tree-depth', String(depth));
+        view.requestMeasure();
+      };
       const primary = notes.find((note) => note.button)?.button;
       const kind = action ? 'action' : description.kind;
       const entity = entityLabel(reference, context);
@@ -174,20 +180,18 @@ export function hoverAt(view: EditorView, position: number, context: FieldContex
               <span className={'codehinter-value codehinter-value-' + kind}>{summary}</span>
             </div>
           )}
-          {entries.length > 0 && (
-            <div className="codehinter-card-rows">
-              {entries.map(([name, value]) => {
-                const item = describeValue(value);
-                return (
-                  <div key={name} className="codehinter-detail-row">
-                    <Mark kind={item.kind} small />
-                    <span>{name}</span>
-                    <span className={'codehinter-value-' + item.kind}>{item.short}</span>
-                  </div>
-                );
-              })}
-              {remaining > 0 && <div className="codehinter-card-more">and {remaining} more</div>}
-            </div>
+          {tree && (
+            <ValueTree
+              value={value}
+              lead={entity && reference.namespace === 'queries' ? 'data' : undefined}
+              isSecret={(path) =>
+                isSecretPath({
+                  ...reference,
+                  segments: [...reference.segments, ...path.map((name) => ({ name }))],
+                } as Reference)
+              }
+              onDepth={widen}
+            />
           )}
           <PreviewButtons inspectorPath={action ? undefined : inspectorPathFor(reference, context, owner)} />
         </div>
