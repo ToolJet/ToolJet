@@ -1747,7 +1747,8 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
         }
       }
 
-      if (constantMatcher.test(currentOption)) {
+      // test() stringifies a list, so a leftover template in a row would send the list here.
+      if (typeof currentOption === 'string' && constantMatcher.test(currentOption)) {
         const resolved = await this.resolveConstants(
           currentOption,
           organizationId,

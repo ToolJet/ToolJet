@@ -1,5 +1,5 @@
-import { HttpException, Injectable, Logger } from '@nestjs/common';
-import { EntityManager } from 'typeorm';
+import { HttpException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { EntityManager, QueryFailedError } from 'typeorm';
 import { RedisService } from '@modules/redis/service';
 import { LicenseTermsService } from '@modules/licensing/interfaces/IService';
 import { LICENSE_FIELD } from '@modules/licensing/constants';
@@ -83,10 +83,7 @@ export class ExecutionQuotaService {
     private readonly licenseTermsService: LicenseTermsService
   ) {}
 
-  /**
-   * @param manager the caller's transaction, so a counter seed doesn't take a second connection
-   * @throws ExecutionQuotaExceededError when a limit is reached or workflows aren't licensed.
-   */
+  /** manager: caller's transaction, so a seed takes no 2nd connection. Throws ExecutionQuotaExceededError. */
   async reserve(
     organizationId: string,
     manager: EntityManager = this.manager,
@@ -126,6 +123,11 @@ export class ExecutionQuotaService {
       }
     } catch (error) {
       if (error instanceof ExecutionQuotaExceededError) throw error;
+      // A failed seed count aborted the caller's transaction, so the DB fallback can't run on it
+      if (error instanceof QueryFailedError) {
+        this.logger.error(`Execution quota check failed on the database (${error.message})`);
+        throw new ServiceUnavailableException('Could not check the workflow run quota. Try again later.');
+      }
       this.logger.warn(`Execution quota falling back to a database check: Redis is unavailable (${error?.message})`);
       await this.checkWithoutRedis(manager, [...workspaceCounters, ...instanceCounters], organizationId);
       return { counters: [] };
