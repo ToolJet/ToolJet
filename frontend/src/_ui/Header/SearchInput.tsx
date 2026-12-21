@@ -37,7 +37,7 @@ export default function SearchInput({
   return (
     <div
       className={cn(
-        'tw-group tw-relative tw-h-8 tw-w-full tw-rounded-md tw-transition-colors hover:tw-bg-interactive-hover',
+        'tw-group tw-relative tw-h-8 tw-justify-self-center tw-rounded-md tw-w-50% md:tw-w-[70%] lg:tw-w-full tw-transition-colors hover:tw-bg-interactive-hover',
         motionClasses,
         isExpanded && 'tw-bg-interactive-hover',
         className

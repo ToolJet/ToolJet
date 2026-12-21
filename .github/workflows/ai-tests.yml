@@ -23,7 +23,8 @@ jobs:
           && github.event.pull_request.head.repo.full_name == github.repository
           && contains(github.event.pull_request.labels.*.name, 'run-ai-tests')
           && (github.event.action != 'labeled' || github.event.label.name == 'run-ai-tests'))
-    runs-on: ubuntu-latest
+    # The ibm_db driver loaded during migrations needs libxml2.so.2, provided by Ubuntu 24.04.
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     services:
       postgres:

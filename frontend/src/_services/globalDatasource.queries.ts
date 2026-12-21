@@ -2,6 +2,7 @@ import { infiniteQueryOptions, keepPreviousData, queryOptions } from '@tanstack/
 
 import { dataSourceFolderService } from '@/_services/dataSourceFolder.service';
 import { globalDatasourceService } from '@/_services/globalDatasource.service';
+import { ALL_DATA_SOURCES_QUERY_KEY } from '@/_services/globalDatasource.queryKeys';
 
 import type { DataSourceListResponse, DataSourcesQueryParams } from './types/globalDatasource.types';
 
@@ -41,6 +42,13 @@ export const dataSourcesInfiniteQueryOptions = ({
       lastPage.page * lastPage.page_size < lastPage.total ? lastPage.page + 1 : undefined,
   });
 };
+
+export const allDataSourcesQueryOptions = (organizationId: string, branchId: string | null) =>
+  queryOptions({
+    queryKey: [...ALL_DATA_SOURCES_QUERY_KEY, { organizationId, branchId }],
+    queryFn: (): Promise<{ data_sources?: { is_synced?: boolean; isSynced?: boolean }[] }> =>
+      globalDatasourceService.getAll(organizationId),
+  });
 
 export interface DataSourceFolderOption {
   label: string;

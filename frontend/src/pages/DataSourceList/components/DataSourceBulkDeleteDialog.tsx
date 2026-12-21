@@ -63,7 +63,7 @@ export default function DataSourceBulkDeleteDialog({
       handleOpenChange={(isOpen) => {
         if (!isOpen && !isDeleting) onClose();
       }}
-      // Everything blocked leaves nothing to delete, so only Cancel stays.
+      // Everything blocked leaves nothing to delete, so submit is disabled and only Cancel is usable.
       submitActions={[
         {
           label: submitLabel,

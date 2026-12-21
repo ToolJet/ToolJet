@@ -69,7 +69,7 @@ export default function BranchingActionButtons() {
     // When configured-but-unlicensed the controls stay visible but frozen (the whole
     // workspace is read-only until git is turned off).
     <div
-      className={cn('tw-flex tw-items-center tw-gap-1', {
+      className={cn('tw-flex tw-items-center tw-gap-0.5 lg:tw-gap-1', {
         'tw-pointer-events-none tw-opacity-50': gitLicenseLocked,
       })}
       aria-disabled={gitLicenseLocked || undefined}

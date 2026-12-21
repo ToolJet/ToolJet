@@ -84,14 +84,14 @@ describe('DataSourceBulkDeleteDialog', () => {
     });
   });
 
-  test('offers only Cancel when every data source is blocked', async () => {
+  test('disables the submit button when every data source is blocked', async () => {
     globalDatasourceService.bulkDeleteDataSources.mockResolvedValue({ blocked_ids: ['d-1'] });
     renderDialog({ selectedRowIds: ['data_source:d-1'] });
 
     await userEvent.click(screen.getByRole('button', { name: 'Delete datasource' }));
 
     expect(await screen.findByText("1 of 1 datasource can't be deleted")).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Delete remaining/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Delete remaining (0)' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
   });
 

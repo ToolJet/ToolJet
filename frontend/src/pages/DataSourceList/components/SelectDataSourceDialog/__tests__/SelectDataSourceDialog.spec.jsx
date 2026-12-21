@@ -127,7 +127,22 @@ describe('SelectDataSourceDialog', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
+  test('a created data source refreshes the cached lists', async () => {
+    const invalidate = jest.spyOn(QueryClient.prototype, 'invalidateQueries');
+    mockCreate.mockResolvedValue({ id: 'ds-1' });
+    const { onCreated } = renderDialog();
+    const section = (await screen.findByRole('heading', { name: 'Databases (2)' })).closest('section');
+
+    await userEvent.click(within(section).getByRole('button', { name: 'Connect MySQL' }));
+
+    await waitFor(() => expect(onCreated).toHaveBeenCalled());
+    const keys = invalidate.mock.calls.map(([filters]) => filters.queryKey[0]);
+    expect(keys).toEqual(expect.arrayContaining(['dataSourcesV2', 'dataSourcesAllLegacy']));
+    invalidate.mockRestore();
+  });
+
   test('a failed create keeps the dialog open', async () => {
+    const invalidate = jest.spyOn(QueryClient.prototype, 'invalidateQueries');
     mockCreate.mockRejectedValue({ error: 'nope' });
     const { onOpenChange, onCreated } = renderDialog();
     const section = (await screen.findByRole('heading', { name: 'Databases (2)' })).closest('section');
@@ -137,5 +152,7 @@ describe('SelectDataSourceDialog', () => {
     await waitFor(() => expect(mockCreate).toHaveBeenCalled());
     expect(onCreated).not.toHaveBeenCalled();
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    expect(invalidate).not.toHaveBeenCalled();
+    invalidate.mockRestore();
   });
 });

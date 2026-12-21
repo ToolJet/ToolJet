@@ -10,6 +10,8 @@ export const getDefaultIconFillColor = (variant, iconOnly = false) => {
     case 'outline':
     case 'ghost':
       return iconOnly ? 'var(--icon-strong)' : 'var(--icon-default)';
+    case 'warningSecondary':
+      return 'var(--icon-warning)';
     case 'dangerSecondary':
     case 'dangerGhost':
       return 'var(--icon-danger)';

@@ -102,6 +102,9 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   `formatTimestamp`/`formatJSONB`. `view_table` reverses it (outer quotes off, `''` → `'`) — change
   the two together. SQL mode's privilege checks bind their values, and refuse any schema that isn't
   the workspace's before querying (`validateSchemaAndTablePrivileges`).
+- The DTO's `column_default` transform runs `sanitizeInput` on every default, and sanitize-html throws
+  on a boolean (since 2.18, htmlparser2 12). A JSON boolean is turned into `'true'` / `'false'` first
+  (`stringifyBoolean`), the strings `validateDefaultValue` and the boolean `Match` expect.
 - DDL ops (`create_table`, `drop_table`, `edit_table`, `add_column`, `drop_column`, `edit_column`)
   split `normalize*`/`apply*`: `normalize` resolves names→ids and mints every column uuid (the only
   place `uuidv4()` happens outside raw SQL); `apply` only writes DDL/`configurations` for the one

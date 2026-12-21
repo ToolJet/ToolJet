@@ -1,23 +1,28 @@
 import { useCallback, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 
 import { canCreateDataSource } from '@/_helpers/global-datasources';
 import { isGitSyncLicenseInvalid } from '@/_helpers/gitSyncLicense';
 import { globalDatasourceService } from '@/_services/globalDatasource.service';
+import { ALL_DATA_SOURCES_QUERY_KEY, DATA_SOURCES_QUERY_KEY } from '@/_services/globalDatasource.queryKeys';
 import { useLicenseStore } from '@/_stores/licenseStore';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 
 import type { CatalogSource } from './catalog';
 
+// A manifest option is read both for its `encrypted` flag and, as a fallback, for its default value.
+type ManifestOption = DefaultOption & { encrypted?: boolean };
+
 interface ManifestSourceData {
   kind?: string;
-  options?: Record<string, { encrypted?: boolean }>;
+  options?: Record<string, ManifestOption>;
 }
 
 interface ManifestFile {
   data?: {
     'tj:source'?: ManifestSourceData;
-    source?: ManifestSourceData & { options?: Record<string, { encrypted?: boolean }> };
+    source?: ManifestSourceData;
     'tj:encrypted'?: string[];
     defaults?: Record<string, DefaultOption>;
   };
@@ -43,7 +48,8 @@ function toCreatePayload(dataSource: CreatableSource) {
   const manifest = dataSource.manifestFile?.data;
   const sourceMeta = (manifest?.['tj:source'] ?? manifest?.source ?? dataSource) as ManifestSourceData;
   const name = manifest?.['tj:source']?.kind ?? manifest?.source?.kind ?? dataSource.kind;
-  const defaults: Record<string, DefaultOption> = dataSource.defaults ?? dataSource.options ?? manifest?.defaults ?? {};
+  const defaults: Record<string, DefaultOption> =
+    dataSource.defaults ?? dataSource.options ?? manifest?.defaults ?? manifest?.source?.options ?? {};
   const encryptedKeys = new Set(manifest?.['tj:encrypted'] ?? []);
 
   const options = Object.keys(defaults).map((key) => {
@@ -69,6 +75,7 @@ interface UseDataSourceCreationOptions {
 }
 
 export function useDataSourceCreation({ onCreated }: UseDataSourceCreationOptions = {}) {
+  const queryClient = useQueryClient();
   const [isCreating, setIsCreating] = useState(false);
 
   const isGitSyncConfigured = useWorkspaceBranchesStore((state: BranchStoreState) => state.isGitSyncConfigured);
@@ -102,6 +109,9 @@ export function useDataSourceCreation({ onCreated }: UseDataSourceCreationOption
       try {
         const created = await globalDatasourceService.create(payload);
         toast.success('Data Source Added', { position: 'top-center' });
+        // The list pages are cached, so without this the new data source (and the header Sync button) can lag.
+        queryClient.invalidateQueries({ queryKey: DATA_SOURCES_QUERY_KEY });
+        queryClient.invalidateQueries({ queryKey: ALL_DATA_SOURCES_QUERY_KEY });
         onCreated?.(created);
       } catch (error) {
         const message = (error as { error?: string })?.error;
@@ -110,7 +120,7 @@ export function useDataSourceCreation({ onCreated }: UseDataSourceCreationOption
         setIsCreating(false);
       }
     },
-    [onCreated]
+    [onCreated, queryClient]
   );
 
   return { createDataSource, isCreating, hasCreatePermission, isGitLicenseLocked };

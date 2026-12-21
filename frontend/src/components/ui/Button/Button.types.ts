@@ -9,6 +9,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
     | 'ghostBrand'
     | 'dangerPrimary'
     | 'warningPrimary'
+    | 'warningSecondary'
     | 'dangerSecondary';
   size?: 'large' | 'default' | 'medium' | 'small';
   /** Name of the icon shown before the label: a SolidIcon name, or a Lucide name with `isLucid`. */

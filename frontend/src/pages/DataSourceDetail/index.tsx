@@ -21,6 +21,8 @@ import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { TJLoader } from '@/_ui/TJLoader/TJLoader';
 import { WorkspaceLockedBanner } from '@/_ui/WorkspaceLockedBanner';
 import { useDataSourceAccessGuard } from '@/_hooks/useDataSourceAccessGuard';
+import { useIsBranchReady } from '@/_hooks/useIsBranchReady';
+import { useOnDatasourcePush } from '@/_hooks/useOnDatasourcePush';
 import {
   DataSourceManager,
   type DataSourceEnvironment,
@@ -94,13 +96,19 @@ export default function DataSourceDetail({ darkMode, switchDarkMode }: DataSourc
   const [environmentLoading, setEnvironmentLoading] = useState(false);
   // Only the latest request may update the form, so a slow response can't overwrite a newer one.
   const latestRequestRef = useRef(0);
+  // Environment whose data the form holds; the tab returns to it if loading another one fails.
+  const shownEnvironmentIdRef = useRef<string | null>(null);
   // Header element that hosts the form's own save/connect buttons; state so the form re-renders once it exists.
   const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
 
   const activeBranchId = useWorkspaceBranchesStore((state: BranchStoreState) => state.activeBranchId);
   const isWorkspaceBranchLocked = useIsWorkspaceBranchLocked();
+  const isBranchReady = useIsBranchReady();
 
-  const hasAccess = Boolean(dataSourceId && (canReadDataSource(dataSourceId) || canUpdateDataSource(dataSourceId)));
+  // Same rule as the old page and the list: any data source permission, not one tied to this id.
+  const hasAccess = Boolean(
+    dataSourceId && (canReadDataSource() || canUpdateDataSource() || canCreateDataSource() || canDeleteDataSource())
+  );
   const { featureAccess } = useDataSourceAccessGuard(hasAccess);
   const developmentEnvironment = useMemo(
     () => returnDevelopmentEnv(environments) ?? environments[0] ?? null,
@@ -123,6 +131,8 @@ export default function DataSourceDetail({ darkMode, switchDarkMode }: DataSourc
         const { current_organization_id } = authenticationService.currentSessionValue;
         const { data_sources: dataSources = [] } = await globalDatasourceService.getAll(current_organization_id);
         if (isStale()) return;
+        // The header's git status tag is branch-wide; re-read it after the data source reloads (open, save, pull).
+        useWorkspaceBranchesStore.getState().actions.refreshUncommittedStatus();
 
         const listed = (dataSources as DataSourceManagerDataSource[]).find((ds) => ds.id === dataSourceId);
         if (!listed) {
@@ -140,6 +150,7 @@ export default function DataSourceDetail({ darkMode, switchDarkMode }: DataSourc
         if (isStale()) return;
         // The environment endpoint omits the sync flags, which lock credentials on the default branch.
         setDataSource({ ...scoped, isSynced: listed.isSynced, is_synced: listed.is_synced });
+        shownEnvironmentIdRef.current = environmentId;
       } catch (error) {
         if (!isStale()) toast.error((error as { error?: string })?.error ?? 'Failed to load data source');
       }
@@ -156,11 +167,14 @@ export default function DataSourceDetail({ darkMode, switchDarkMode }: DataSourc
 
   // Reload on open, on switching to another data source, and on a branch switch (the branch decides which
   // version of the data source the server returns). Each starts on the development environment.
+  // Waits for the branch: a load before it resolves reads the default branch, which can lack this data source
+  // and send the user back to the list with "Data source not found".
   useEffect(() => {
-    if (!hasAccess || !developmentEnvironment) return;
+    if (!hasAccess || !developmentEnvironment || !isBranchReady) return;
     setCurrentEnvironment(developmentEnvironment);
+    shownEnvironmentIdRef.current = developmentEnvironment.id;
     loadDataSource();
-  }, [hasAccess, developmentEnvironment, loadDataSource, activeBranchId]);
+  }, [hasAccess, developmentEnvironment, loadDataSource, activeBranchId, isBranchReady]);
 
   // A git pull only enqueues a job; reload once its completion notification arrives.
   useEffect(() => {
@@ -174,6 +188,8 @@ export default function DataSourceDetail({ darkMode, switchDarkMode }: DataSourc
       unsubscribe();
     };
   }, [loadDataSource, currentEnvironment?.id]);
+
+  useOnDatasourcePush(() => loadDataSource(currentEnvironment?.id));
 
   useEffect(() => {
     fetchAndSetWindowTitle({ page: dataSource?.name || pageTitles.DATA_SOURCES });
@@ -193,8 +209,15 @@ export default function DataSourceDetail({ darkMode, switchDarkMode }: DataSourc
         if (requestId !== latestRequestRef.current) return;
         // The environment endpoint omits the sync flags, which lock credentials on the default branch.
         setDataSource((prev) => ({ ...scoped, isSynced: prev?.isSynced, is_synced: prev?.is_synced }));
+        shownEnvironmentIdRef.current = environment.id;
       })
-      .catch((error: { error?: string }) => toast.error(error?.error ?? 'Failed to load data source'))
+      .catch(() => {
+        if (requestId !== latestRequestRef.current) return;
+        toast.error(`Could not load the ${environment.name} configuration. Please try again.`);
+        // The form still holds the previous environment's data, so the tab goes back to match it.
+        const shown = environments.find((env) => env.id === shownEnvironmentIdRef.current);
+        if (shown) setCurrentEnvironment(shown);
+      })
       .finally(() => setEnvironmentLoading(false));
   };
 
