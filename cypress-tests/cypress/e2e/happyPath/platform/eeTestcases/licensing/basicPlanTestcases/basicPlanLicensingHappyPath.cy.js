@@ -14,6 +14,7 @@ import * as common from "Support/utils/common";
 import {
   switchTabs,
   verifyAccessTab,
+  verifyConstantsEnvironmentLocked,
   verifyDomainTab,
   verifyLicenseTab,
   verifyResourceLimit,
@@ -186,16 +187,7 @@ describe("License Page", () => {
     cy.get(whiteLabellingSelectors.appLogoInput).should("be.disabled");
 
     cy.get(commonSelectors.workspaceConstantsIcon).click();
-    verifyTooltip(
-      licenseSelectors.listOfItems("staging"),
-      "Multi-environments are available only in paid plans",
-      true
-    );
-    verifyTooltip(
-      licenseSelectors.listOfItems("production"),
-      "Multi-environments are available only in paid plans",
-      true
-    );
+    verifyConstantsEnvironmentLocked(["staging", "production"], "Multi-environments are available only in paid plans");
 
     cy.get(commonSelectors.dashboardIcon).click();
     cy.get(commonSelectors.settingsIcon).click();

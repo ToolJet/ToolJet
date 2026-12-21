@@ -9,12 +9,12 @@ import {
 import { licenseSelectors } from "Selectors/platform/license";
 import { groupsSelector } from "Selectors/platform/manageGroups";
 import { usersSelector } from "Selectors/platform/manageUsers";
-import { workspaceConstantsSelectors } from "Selectors/platform/workspaceConstants";
 import * as common from "Support/utils/common";
 import {
   getLicenseExpiryDate,
   switchTabs,
   verifyAccessTab,
+  verifyConstantsEnvironmentOpens,
   verifyDomainTab,
   verifyLicenseTab,
   verifyResourceLimit,
@@ -159,21 +159,8 @@ describe("License Page", () => {
 
     cy.get(commonSelectors.workspaceConstantsIcon).click();
 
-    cy.get(licenseSelectors.listOfItems("staging"))
-      .should("be.visible")
-      .and("not.be.disabled");
-    cy.get(licenseSelectors.listOfItems("staging")).click();
-    cy.get(workspaceConstantsSelectors.addNewConstantButton).should(
-      "be.enabled"
-    );
-
-    cy.get(licenseSelectors.listOfItems("production"))
-      .should("be.visible")
-      .and("not.be.disabled");
-    cy.get(licenseSelectors.listOfItems("production")).click();
-    cy.get(workspaceConstantsSelectors.addNewConstantButton).should(
-      "be.enabled"
-    );
+    verifyConstantsEnvironmentOpens("staging");
+    verifyConstantsEnvironmentOpens("production");
 
     cy.get(commonSelectors.dashboardIcon).click();
     cy.get(commonSelectors.settingsIcon).click();

@@ -22,6 +22,7 @@ import {
   uiSubmitAddToFolder,
   uiSubmitBulkMove,
 } from 'Support/utils/platform/folderPermissions';
+import { itemsDashboardSelector } from 'Support/utils/platform/itemsDashboard';
 
 describe('Workflows — Moving Workflows Between Folders', { retries: 0 }, () => {
   const R = RESOURCES.workflow;
@@ -105,7 +106,7 @@ describe('Workflows — Moving Workflows Between Folders', { retries: 0 }, () =>
     });
   });
 
-  it('should bulk move every workflow the user can see by selecting them all', () => {
+  it('should show the select-all state without a Folder menu, so a move needs a partial selection', () => {
     const attemptId = Date.now();
     const folderName = `Bulk All Workflow Folder ${attemptId}`;
     const names = [`Bulk All Workflow A ${attemptId}`, `Bulk All Workflow B ${attemptId}`];
@@ -117,11 +118,9 @@ describe('Workflows — Moving Workflows Between Folders', { retries: 0 }, () =>
 
         openList(R);
         uiSelectItems(names, 'All 2 workflows on this page selected');
-        uiOpenBulkMove();
-        uiPickFolder(folderName);
-        uiSubmitBulkMove(2, folderName);
-
-        apiGetItemIdsInFolder(folder.id, R.folderType).then((ids) => expect(ids).to.have.length(names.length));
+        // With every row selected the bar drops its Folder menu (Figma 3373-744); the move itself is covered by the partial selection above.
+        cy.get(itemsDashboardSelector.selectionBar).contains('button', 'Folder').should('not.exist');
+        apiGetItemIdsInFolder(folder.id, R.folderType).then((ids) => expect(ids).to.be.empty);
       });
     });
   });

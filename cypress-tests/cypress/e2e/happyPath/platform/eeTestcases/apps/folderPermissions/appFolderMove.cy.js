@@ -17,6 +17,7 @@ import {
   uiSubmitAddToFolder,
   uiSubmitBulkMove,
 } from 'Support/utils/platform/folderPermissions';
+import { itemsDashboardSelector } from 'Support/utils/platform/itemsDashboard';
 
 describe('Apps — Moving Apps Between Folders', { retries: 0 }, () => {
   let workspaceId, wsName, wsSlug;
@@ -102,7 +103,7 @@ describe('Apps — Moving Apps Between Folders', { retries: 0 }, () => {
     });
   });
 
-  it('should bulk move every app the user can see by selecting them all', () => {
+  it('should show the select-all state without a Folder menu, so a move needs a partial selection', () => {
     const attemptId = Date.now();
     const folderName = `Bulk All Folder ${attemptId}`;
     const appNames = [`Bulk All App A ${attemptId}`, `Bulk All App B ${attemptId}`];
@@ -114,12 +115,9 @@ describe('Apps — Moving Apps Between Folders', { retries: 0 }, () => {
 
         openAppsDashboard();
         uiSelectItems(appNames, 'All 2 apps on this page selected');
-        uiOpenBulkMove();
-        uiPickFolder(folderName);
-        uiSubmitBulkMove(2, folderName);
-
-        openFolder(folderName);
-        appNames.forEach((appName) => cy.get(commonSelectors.appCard(appName)).should('be.visible'));
+        // With every row selected the bar drops its Folder menu (Figma 3373-744); the move itself is covered by the partial selections above.
+        cy.get(itemsDashboardSelector.selectionBar).contains('button', 'Folder').should('not.exist');
+        apiGetItemIdsInFolder(folder.id).then((ids) => expect(ids).to.be.empty);
       });
     });
   });

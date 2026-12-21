@@ -957,3 +957,34 @@ export const dismissLimitDialog = () => {
   cy.get('[data-cy="not-now-button"]').click();
   cy.get('[role="dialog"]').should("not.exist");
 };
+
+const constantsEnvSelect = 'button[aria-label$=" environment"]';
+const constantsEnvOption = (envName) => cy.contains('[role="menuitemcheckbox"]', new RegExp(envName, "i"));
+
+/**
+ * @tjType   constantsEnvironment.verifyLocked
+ * @tjBlock  licensing
+ * @tjUsage  verifyConstantsEnvironmentLocked(["staging", "production"], "Multi-environments are available only in paid plans")
+ */
+export const verifyConstantsEnvironmentLocked = (envNames, message) => {
+  cy.get(constantsEnvSelect).click({ force: true });
+  [].concat(envNames).forEach((envName) => {
+    constantsEnvOption(envName).should("have.attr", "aria-disabled", "true");
+    constantsEnvOption(envName).parent().trigger("pointermove", { force: true }).trigger("mouseover", { force: true });
+    cy.contains('[data-state="delayed-open"], [data-state="instant-open"]', message).should("be.visible");
+  });
+  cy.get("body").type("{esc}");
+};
+
+/**
+ * @tjType   constantsEnvironment.verifyOpens
+ * @tjBlock  licensing
+ * @tjUsage  verifyConstantsEnvironmentOpens("staging")
+ */
+export const verifyConstantsEnvironmentOpens = (envName) => {
+  cy.get(constantsEnvSelect).click({ force: true });
+  constantsEnvOption(envName).should("not.have.attr", "aria-disabled", "true").click({ force: true });
+  cy.get(constantsEnvSelect).invoke("text").should("match", new RegExp(envName, "i"));
+  cy.get('[role="menuitemcheckbox"]').should("not.exist");
+  cy.contains("button", "Create constant").should("be.enabled");
+};
