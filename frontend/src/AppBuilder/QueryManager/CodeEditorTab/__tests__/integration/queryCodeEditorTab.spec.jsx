@@ -133,6 +133,16 @@ describe('opening the code editor in a new tab', () => {
     expect(openButton()).toBeTruthy();
   });
 
+  // A run started in the tab shows its result in the app tab's preview, out of sight from the tab.
+  // In the React builder, which pops panels out, it isn't offered until results follow the tab.
+  test('is not offered in a React builder (Code mode) app', () => {
+    act(() => state().setApp({ ...state().appStore.modules.canvas.app, buildMode: 'code' }, 'canvas'));
+    render(<OpenCodeEditorTabButton />);
+    act(() => state().queryPanel.setSelectedQuery('q-js'));
+
+    expect(openButton()).toBeNull();
+  });
+
   test('opens a tab named after the query and renders its code there with the app styles', () => {
     openTab('q-js');
 

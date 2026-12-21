@@ -11,8 +11,11 @@ const OpenCodeEditorTabButton = () => {
   const queryId = useStore((state) => state.queryPanel.selectedQuery?.id);
   const kind = useStore((state) => state.queryPanel.selectedQuery?.kind);
   const openCodeEditorTab = useStore((state) => state.queryPanel.openCodeEditorTab);
+  // Hidden in the React builder: a run started in the tab shows its result back in this tab's
+  // preview, not in the tab. Offer it again once results follow the tab.
+  const isCodeApp = useStore((state) => state.appStore?.modules?.canvas?.app?.buildMode === 'code');
 
-  if (!queryId || !getQueryCodeField(kind)) return null;
+  if (!queryId || !getQueryCodeField(kind) || isCodeApp) return null;
 
   const onClick = () => {
     if (openCodeEditorTabWindow(queryId)) openCodeEditorTab(queryId);
