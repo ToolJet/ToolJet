@@ -66,10 +66,13 @@
 
 	.env-modal-footer {
 		border-top: 1px solid var(--slate5);
-		height: 72px;
+		min-height: 72px;
 		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
 		align-items: center;
-		padding-bottom: 0px;
+		row-gap: 8px;
+		padding-bottom: 12px;
 	}
 
 	.env-confirm-dialogue-body {
@@ -349,6 +352,12 @@
   &__names {
     margin-top: 2px;
     font-family: var(--font-mono, monospace);
+    word-break: break-word;
+  }
+
+  &__list {
+    margin: 2px 0 0;
+    padding-left: 16px;
     word-break: break-word;
   }
 

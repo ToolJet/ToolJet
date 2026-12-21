@@ -83,6 +83,16 @@ export class AiConversationRepository extends Repository<AiConversation> {
     }, manager || this.manager);
   }
 
+  /** Merges top-level keys into the stored metadata in one statement, so concurrent writers keep each other's keys. */
+  async mergeMetadata(id: string, patch: Record<string, unknown>, manager?: EntityManager): Promise<void> {
+    await dbTransactionWrap((manager: EntityManager) => {
+      return manager.query(
+        `UPDATE ai_conversations SET metadata = (COALESCE(metadata::jsonb, '{}'::jsonb) || $2::jsonb)::json WHERE id = $1`,
+        [id, JSON.stringify(patch)]
+      );
+    }, manager || this.manager);
+  }
+
   async updateOne(id: string, updatableData: Partial<AiConversation>, manager?: EntityManager): Promise<void> {
     await dbTransactionWrap((manager: EntityManager) => {
       return manager.update(AiConversation, id, updatableData);

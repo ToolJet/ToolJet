@@ -5,6 +5,7 @@ import {
   LICENSE_LIMIT,
   LICENSE_TYPE,
   PLANS_BELOW_PRO,
+  PLANS_BELOW_TEAM,
 } from '@modules/licensing/constants';
 import { Terms } from '@modules/licensing/interfaces/terms';
 import {
@@ -529,6 +530,19 @@ export default class LicenseBase {
     return !!this._app?.features?.customComponentLibraries;
   }
 
+  // App tests (Build with tests, test runs, the release gate): trial and Team and above. A licence can set it
+  // either way; without that term it follows the plan.
+  public get appTests(): boolean {
+    if (this.IsBasicPlan) {
+      return !!this.BASIC_PLAN_TERMS?.app?.features?.appTests;
+    }
+    const term = this._app?.features?.appTests;
+    if (term !== undefined) {
+      return !!term;
+    }
+    return !PLANS_BELOW_TEAM.includes(this._plan?.toLowerCase());
+  }
+
   // Version compare, AI-turn snapshots and reviews: trial and Pro and above. A licence can set it
   // either way; without that term it follows the plan, so existing licences need no reissue.
   public get versionReview(): boolean {
@@ -747,6 +761,7 @@ export default class LicenseBase {
       codeAppsDevTrack: isCodeModeAllowed(),
       codeModeApps: isCodeModeAllowed(),
       versionReview: this.versionReview,
+      appTests: this.appTests,
       aiPlan: this.aiPlan,
       aiCreditLimits: this.aiCreditLimits,
       publicApp: this.publicApp,

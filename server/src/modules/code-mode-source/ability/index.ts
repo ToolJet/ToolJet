@@ -36,13 +36,15 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
       FEATURE_KEY.PUBLISH_CODE,
     ];
     if (superAdmin || isAdmin) {
-      can(write, App);
+      can([...write, FEATURE_KEY.OVERRIDE_TESTS], App);
       return;
     }
     const apps = userPermission?.[MODULES.APP];
     const canEdit = !!apps?.isAllEditable || (!!appId && !!apps?.editableAppsId?.includes(appId));
     if (canEdit) {
       can(write, App);
+      // Publish anyway clears the release gate, so it needs the release permission too.
+      if (userPermission?.appRelease) can(FEATURE_KEY.OVERRIDE_TESTS, App);
       return;
     }
     const canView = !!apps?.isAllViewable || (!!appId && !!apps?.viewableAppsId?.includes(appId));

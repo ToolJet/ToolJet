@@ -160,6 +160,7 @@ export enum LICENSE_FIELD {
   CUSTOM_COMPONENT_LIBRARIES = 'customComponentLibrariesEnabled',
   AI_CREDIT_LIMITS = 'aiCreditLimitsEnabled',
   VERSION_REVIEW = 'versionReviewEnabled',
+  APP_TESTS = 'appTestsEnabled',
 }
 
 export enum LICENSE_LIMITS_LABEL {
@@ -196,6 +197,9 @@ export enum LICENSE_TYPE {
 // Plans below Pro. Features "on Pro and above" are off on these and on an expired or missing
 // licence (plan 'basic'); a trial has no plan name, so it gets them.
 export const PLANS_BELOW_PRO: readonly string[] = [LICENSE_TYPE.BASIC, 'starter', 'basicplus'];
+
+// Plans below Team, for features "on Team and above". A trial has no plan name, so it gets them.
+export const PLANS_BELOW_TEAM: readonly string[] = [...PLANS_BELOW_PRO, 'pro'];
 
 export enum LICENSE_LIMIT {
   UNLIMITED = 'UNLIMITED',
