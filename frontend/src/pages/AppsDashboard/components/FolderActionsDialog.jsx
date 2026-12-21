@@ -420,7 +420,8 @@ function MoveOrRemoveFromFolder({
 
     // Check if user has edit permissions for the folder
     const folderPermissions = currentSession?.user_permissions?.folder;
-    if (folderPermissions?.is_all_editable || folderPermissions?.editable_folders_id?.includes(folder.id)) return true;
+    if (folderPermissions?.is_all_editable || folderPermissions?.editable_folders_id?.includes(folder.value))
+      return true;
 
     // Allow folder owners to add apps to their own folders
     const currentUserId = currentSession?.current_user?.id;

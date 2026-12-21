@@ -75,7 +75,7 @@ export default function DataSourceList({ darkMode, switchDarkMode }: TDataSource
   const queryClient = useQueryClient();
   // Same gate as the detail page: a user with no data source permission is sent home.
   useDataSourceAccessGuard(
-    Boolean(canReadDataSource() || canUpdateDataSource() || canCreateDataSource() || canDeleteDataSource())
+    Boolean(canReadDataSource(null) || canUpdateDataSource(null) || canCreateDataSource() || canDeleteDataSource())
   );
 
   useEffect(() => {
