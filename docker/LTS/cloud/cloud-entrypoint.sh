@@ -13,6 +13,12 @@ if [ -f "./.env" ]; then
   declare $(grep -v '^#' ./.env | xargs)
 fi
 
+# Read the mode with the server's own parser, so the entrypoint and the server never disagree
+# (`MIGRATION_MODE = async` or a byte-order mark on line 1 fail the shell loader above, not dotenv).
+if [ -f server/dist/src/migration-helpers/migration-mode.js ]; then
+  mode=$(cd server && node -e "require('dotenv').config({ path: '../.env' }); process.stdout.write(require('./dist/src/migration-helpers/migration-mode').getMigrationMode())") && export MIGRATION_MODE="$mode"
+fi
+
 # MIGRATION_MODE=async: the server runs the data phase in the background with this command, so it holds no plugin steps.
 export MIGRATION_SETUP_COMMAND="npm run db:setup$SUFFIX"
 

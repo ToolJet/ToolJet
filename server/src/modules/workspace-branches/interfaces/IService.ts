@@ -1,6 +1,7 @@
 import { ReviewStatusError, WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { User } from '@entities/user.entity';
 import { CreateBranchDto, WorkspacePushDto, PullConflictResolutionDto } from '../dto';
+import { PullDiagnostics } from '../types';
 
 export interface WorkspaceBranchListResponse {
   branches: WorkspaceBranch[];
@@ -59,10 +60,24 @@ export interface CheckUpdatesResponse {
   } | null;
 }
 
+// Whether anything on the branch has content not yet in git: an app, module or workflow draft edited
+// since its last push or (feature branches) never pushed, or a data source edited since its last push.
+// `resources` lists what is edited since its last push — the same list a pull is blocked on. It can
+// be empty while hasUncommittedChanges is true: never-pushed feature-branch drafts are not in it.
+export interface BranchUncommittedStatus {
+  hasUncommittedChanges: boolean;
+  resources: { type: string; id: string; name: string; slug?: string }[];
+  // The branch's workspace pull commit (X), named by the dashboard git tag. Returned here so the
+  // header refreshes it with the status on every page and after a push or pull. Null until the
+  // branch has been pulled (or created) since the upgrade that added it.
+  workspacePullCommit: { sha: string; message: string | null; at: Date | null } | null;
+}
+
 // upToDate: the remote branch HEAD hasn't moved since the last full pull, so the pull was skipped
 export interface PullWorkspaceResponse {
   success: boolean;
   upToDate?: boolean;
+  diagnostics?: PullDiagnostics;
 }
 
 export interface IWorkspaceBranchService {
@@ -124,4 +139,5 @@ export interface IWorkspaceBranchService {
   getBranchReviewStatus(organizationId: string, branchId: string): Promise<BranchReviewStatusResponse>;
   retryReviewStatus(organizationId: string, branchId: string): Promise<void>;
   getEntityTags(organizationId: string, coRelationId: string): Promise<any[]>;
+  getUncommittedStatus(organizationId: string, branchId: string): Promise<BranchUncommittedStatus>;
 }

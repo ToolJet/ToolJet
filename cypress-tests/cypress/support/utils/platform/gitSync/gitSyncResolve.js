@@ -57,7 +57,7 @@ export const getAppSyncStateViaAPI = (appId, branchId) =>
 
 /**
  * Push an unsynced app from its dashboard card to a NEW branch through the
- * "Push unsynced apps to git" modal. Does not wait for the result — callers assert
+ * "Push unsynced apps to GitHub" modal. Does not wait for the result — callers assert
  * the toast. The modal creates the branch off the default branch, pushes the app's
  * default-branch draft, pulls the new branch and switches to it
  *

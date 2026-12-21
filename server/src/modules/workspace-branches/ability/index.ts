@@ -36,6 +36,7 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
           FEATURE_KEY.GET_ENTITY_TAGS,
           FEATURE_KEY.BRANCH_REVIEW_STATUS,
           FEATURE_KEY.RETRY_REVIEW_STATUS,
+          FEATURE_KEY.GET_UNCOMMITTED_STATUS,
         ],
         WorkspaceBranch
       );
@@ -59,6 +60,7 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
           FEATURE_KEY.GET_ENTITY_TAGS,
           FEATURE_KEY.BRANCH_REVIEW_STATUS,
           FEATURE_KEY.RETRY_REVIEW_STATUS,
+          FEATURE_KEY.GET_UNCOMMITTED_STATUS,
         ],
         WorkspaceBranch
       );

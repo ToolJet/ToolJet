@@ -96,20 +96,20 @@ function enableWebhook(appId, value) {
   );
 }
 
-function getPaginatedExecutions(appVersionId, page = 1, perPage = 10) {
+function getPaginatedExecutions(appVersionId, page = 1, perPage = 10, filter = null) {
   const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
-  return fetch(
-    `${config.apiUrl}/workflow_executions?appVersionId=${appVersionId}&page=${page}&per_page=${perPage}`,
-    requestOptions
-  ).then(handleResponse);
+  const params = new URLSearchParams({ appVersionId, page, per_page: perPage });
+  if (filter) params.set('filter', JSON.stringify(filter));
+  return fetch(`${config.apiUrl}/workflow_executions?${params}`, requestOptions).then(handleResponse);
 }
 
-function getPaginatedNodes(executionId, page = 1, perPage = 20) {
+function getPaginatedNodes(executionId, page = 1, perPage = 20, type = null) {
   const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
-  return fetch(
-    `${config.apiUrl}/workflow_executions/${executionId}/nodes?page=${page}&per_page=${perPage}`,
-    requestOptions
-  ).then(handleResponse);
+  const params = new URLSearchParams({ page, per_page: perPage });
+  if (type) params.set('type', type);
+  return fetch(`${config.apiUrl}/workflow_executions/${executionId}/nodes?${params}`, requestOptions).then(
+    handleResponse
+  );
 }
 
 // refreshCache (EE response cache): drop every cached response of the query, run, and cache this result.

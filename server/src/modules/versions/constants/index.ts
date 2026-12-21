@@ -49,3 +49,8 @@ export const REVIEW_AUDIT_KEYS = {
   // Written by git sync: the branch of a review's draft was deleted, so the review is invalid.
   INVALIDATED: 'REVIEW_INVALIDATED',
 } as const;
+
+// Background version-create queue. Lives in src so module registration can reference it.
+export const APP_VERSION_QUEUE = 'app-version';
+
+export const APP_VERSION_JOBS = { CREATE_VERSION: 'version-create' } as const;

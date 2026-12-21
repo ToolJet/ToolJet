@@ -121,7 +121,9 @@ describe('explicit lifecycle provider isolation', () => {
     fireEvent.change(cy('version-name-input-field'), { target: { value: 'another/draft' } });
     fireEvent.submit(cy('version-name-input-field').closest('form'));
     await waitFor(() =>
-      expect(lifecycle.actions.createDraft).toHaveBeenCalledWith({ name: 'another/draft', fromVersionId: saved.id })
+      expect(lifecycle.actions.createDraft).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'another/draft', fromVersionId: saved.id })
+      )
     );
   });
   it('the edition save form preserves loading and error recovery with a supplied action', async () => {
