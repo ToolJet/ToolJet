@@ -239,6 +239,7 @@ function SelectDataSourceContent({ onClose, onCreated, onRequestDataSource }: Se
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search"
               aria-label="Search data sources"
+              data-cy="add-data-source-search"
               className="tw-pl-8"
             />
           </div>
