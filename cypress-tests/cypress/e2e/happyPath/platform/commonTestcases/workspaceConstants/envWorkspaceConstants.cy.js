@@ -136,7 +136,8 @@ describe("Workspace constants", () => {
         //     "Development environment testing"
         // );
         cy.go("back");
-        // The editor reloads after going back; release only once it has settled
+        // Going back lands on the home page and reloads the editor; release only once that has happened
+        cy.url({ timeout: 30000 }).should("match", /\/home\?version=/);
         cy.get('[data-cy="draggable-widget-textinput1"]', { timeout: 30000 }).should("be.visible");
         releaseApp();
         setUpSlug(data.slug);
