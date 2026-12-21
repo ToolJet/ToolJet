@@ -25,7 +25,7 @@ import { TooljetDbBulkUploadService } from './tooljet-db-bulk-upload.service';
 import { TooljetDbRelationResolverService } from './relation-resolver.service';
 import { SELF_PLACEHOLDER, SELF_PLACEHOLDER_REGEX, containsTablePlaceholder } from '../helpers/sql-placeholders';
 
-// pg has no client-side cancel, so cancel this runner's backend from a second pooled connection.
+// QueryRunner exposes no cancel: pg_cancel_backend its pid from a second pooled connection.
 async function cancelStatementOnAbort(
   runner: QueryRunner,
   connection: DataSource,

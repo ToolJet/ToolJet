@@ -1,4 +1,4 @@
-// Defaults, then plan (run timeout only), then env; 0/''/NaN → fallback, never unbounded.
+// Defaults, then plan (run timeout only), then env; 0/''/NaN in env/plan → the default.
 
 export interface WorkflowLimits {
   run: {
@@ -120,7 +120,6 @@ export const DEFAULT_WORKFLOW_LIMITS: WorkflowLimits = Object.freeze({
 type Section = keyof WorkflowLimits;
 type LimitPath = { [S in Section]: `${S}.${Extract<keyof WorkflowLimits[S], string>}` }[Section];
 
-/** The env var that overrides each limit. The run timeout keeps its existing name. */
 export const WORKFLOW_LIMIT_ENV_VARS: Record<LimitPath, string> = {
   'run.timeoutSeconds': 'WORKFLOW_TIMEOUT_SECONDS',
   'run.maxNodes': 'WORKFLOW_MAX_NODES',

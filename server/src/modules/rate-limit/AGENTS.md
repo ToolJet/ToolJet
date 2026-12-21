@@ -26,11 +26,11 @@ Cluster-wide rate limiting on the shared Redis connection (`RedisService`). It b
 - Keys are `tj:rl:{<key>}:hits|block`: the `{}` hash tag keeps both keys in one Redis Cluster slot, as the Lua script requires.
 - `ThrottlerModule` only uses a custom `storage` in the **object** options form (`{ throttlers, storage }`). The array form silently ignores `storage` (`throttler.providers.js`).
 - Redis down means counting per pod (warning logged at most once a minute), never "allow everything".
-- Only the webhook throttles use Redis storage so far. Data-query run and frontend-metrics throttles are still per pod by decision (2026-11-18), until their limits are tuned for cluster-wide counting.
-- Don't key a new limit on `req.ip`: Express's `trust proxy` is not set, so behind a proxy `req.ip` is the proxy's address for every client. Key on a user, workflow, workspace or run; per-client limits belong at the operator's proxy (decision 2026-12-07).
+- Webhook throttles and workflow run limits (`RunRateLimitGuard`) use Redis storage; data-query run and frontend-metrics throttles are still per pod, until their limits are tuned for cluster-wide counting.
+- Don't key a new limit on `req.ip`: Express's `trust proxy` is not set, so behind a proxy `req.ip` is the proxy's address for every client. Key on a user, workflow, workspace or run; per-client limits belong at the operator's proxy.
 
 ## Related modules
 
 - `redis`: the shared client.
 - `workflows`, `git-sync-webhooks`: webhook throttles registered with `webhookThrottlerOptions`.
-- `workflows/limits`: `WorkflowLimits` policy (rates, concurrency, run caps) that later admission phases feed into this limiter.
+- `workflows/admission`: run-rate guard built on this limiter; numbers from `workflows/limits`.

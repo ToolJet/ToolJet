@@ -18,9 +18,7 @@ const storageWith = (client: Redis) => new RedisThrottlerStorage(new RedisRateLi
 let keyCounter = 0;
 const uniqueKey = () => `spec-${process.pid}-${Date.now()}-${keyCounter++}`;
 
-/**
- * @group platform
- */
+/** @group platform */
 describe('RedisThrottlerStorage', () => {
   let client: Redis;
   let storage: RedisThrottlerStorage;

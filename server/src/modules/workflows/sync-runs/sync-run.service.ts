@@ -1,6 +1,6 @@
 import { Injectable, NotImplementedException } from '@nestjs/common';
 
-/** CE stub: workflow runs are an EE feature (the implementation is in ee/workflows/sync-runs). */
+/** CE stub: workflow runs are EE-only. */
 @Injectable()
 export class SyncRunService {
   async execute(): Promise<never> {

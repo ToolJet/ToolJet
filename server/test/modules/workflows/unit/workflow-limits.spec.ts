@@ -5,9 +5,7 @@ import {
   resolveWorkflowLimits,
 } from '@modules/workflows/limits/workflow-limits';
 
-/**
- * @group workflows
- */
+/** @group workflows */
 describe('Workflow limits policy', () => {
   describe('positiveOr', () => {
     it.each([

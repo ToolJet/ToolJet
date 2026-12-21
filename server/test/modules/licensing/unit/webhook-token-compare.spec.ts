@@ -9,9 +9,7 @@ import { LicenseTermsService } from '@modules/licensing/interfaces/IService';
 const WORKFLOW_TOKEN = 'wf-token-0123456789abcdef';
 const EXTERNAL_TOKEN = 'ext-token-fedcba9876543210';
 
-/**
- * @group workflows
- */
+/** @group workflows */
 describe('Webhook token comparison', () => {
   describe('secretsMatch', () => {
     it('should match an identical secret', () => {

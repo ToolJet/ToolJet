@@ -1,9 +1,7 @@
 import { quotaPeriods, quotaLimitsFromPlan } from '@modules/workflows/admission/execution-quota.policy';
 import { DEFAULT_WORKFLOW_LIMITS, resolveWorkflowLimits } from '@modules/workflows/limits/workflow-limits';
 
-/**
- * @group workflows
- */
+/** @group workflows */
 describe('Execution quota policy', () => {
   describe('quotaPeriods | UTC day and month', () => {
     it('should cut days and months at 00:00 UTC', () => {

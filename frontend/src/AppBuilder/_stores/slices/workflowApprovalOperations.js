@@ -55,7 +55,6 @@ export const buildApprovalListRequest = (options = {}) => ({
     approver: trimmedOrUndefined(options.approver),
     from: trimmedOrUndefined(options.from),
     to: trimmedOrUndefined(options.to),
-    // The app's current environment, passed in at run time.
     environmentId: trimmedOrUndefined(options.environmentId),
   },
   page: positiveIntOr(options.page, DEFAULT_PAGE),

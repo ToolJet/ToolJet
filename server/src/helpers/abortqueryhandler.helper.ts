@@ -8,7 +8,7 @@ export interface IAbortControllerHandler {
   isAborted(): boolean;
 }
 
-// Outer signal (step deadline) is also handed to the plugin so it cancels its request.
+// Outer signal (step deadline) also aborts this controller; its signal goes to the plugin.
 export class AbortControllerHandler implements IAbortControllerHandler {
   public readonly timeoutMs: number;
   public readonly canAbort: boolean;
