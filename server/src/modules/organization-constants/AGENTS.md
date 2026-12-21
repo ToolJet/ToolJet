@@ -11,10 +11,9 @@ Owns **Workspace Constants**: named values referenced as `{{constants.x}}` (Glob
 
 | File | Role |
 |---|---|
-| `service.ts` | Create/update/delete (`manager` optional); CE writes every environment, EE decides by `MULTI_ENVIRONMENT` |
+| `service.ts` | Create/update/delete (`manager` optional); CE writes every environment, EE decides by `MULTI_ENVIRONMENT`. Also the External API v2 `*V2` methods |
 | `util.service.ts` | Encryption of every value (`org_environment_constant_values`), per-environment delete |
 | `services/environment-constants.service.ts` | CE stub; EE parses environment variables, cached per workspace for the process |
-| `services/constants-v2.service.ts` | External API v2 (factory provider in `module.ts`) |
 | `ability/index.ts` | Writes: admin, super admin or the `orgConstantCRUD` group flag; reads: every member |
 
 ## Edition split

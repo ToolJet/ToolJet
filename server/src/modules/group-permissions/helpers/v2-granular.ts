@@ -102,3 +102,37 @@ export const planGranularUpsertsV2 = (
   // An existing entry that already holds every resource needs no write.
   return plan.filter((step) => step.kind === 'create' || step.flags || step.resourcesToAdd.length);
 };
+
+const environmentFlags = (environments: string[]) => ({
+  canAccessDevelopment: environments.includes('development'),
+  canAccessStaging: environments.includes('staging'),
+  canAccessProduction: environments.includes('production'),
+  canAccessReleased: environments.includes('release'),
+});
+
+/** The dashboard's `actions` for a permission combination. */
+export const toDashboardActionsV2 = (flags: GranularFlagsV2) => {
+  switch (flags.type) {
+    case ResourceType.APP:
+      return {
+        canEdit: flags.canEdit,
+        canView: !flags.canEdit,
+        hideFromDashboard: flags.hideFromDashboard,
+        ...environmentFlags(flags.environments),
+      };
+    case ResourceType.WORKFLOWS:
+      return { canEdit: flags.canBuild, canView: !flags.canBuild };
+    case ResourceType.DATA_SOURCE:
+      return { canConfigure: flags.canConfigure, canUse: !flags.canConfigure };
+  }
+};
+
+export const toResourceItemsV2 = (type: ResourceType, ids: string[]) =>
+  type === ResourceType.DATA_SOURCE ? ids.map((dataSourceId) => ({ dataSourceId })) : ids.map((appId) => ({ appId }));
+
+export const toCreateResourcePermissionObjectV2 = (flags: GranularFlagsV2, resources: string[]) => {
+  const resourcesToAdd = toResourceItemsV2(flags.type, resources);
+  return flags.type === ResourceType.DATA_SOURCE
+    ? { action: toDashboardActionsV2(flags), resourcesToAdd }
+    : { ...toDashboardActionsV2(flags), resourcesToAdd };
+};

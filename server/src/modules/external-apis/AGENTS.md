@@ -85,9 +85,6 @@ reference: create in `setup-organization`, the rest in `organizations`.
   Data sources use `ee/data-sources/guards/v2-data-source.guard.ts` (`:dataSourceIdentifier` → `tj_data_source`).
   Groups use `ee/group-permissions/guards/v2-group.guard.ts` (`:groupId` → `tj_group`, plus the PAT owner's
   `tj_admin_groups`); constants use `ee/organization-constants/guards/v2-constant.guard.ts` (`:constantId` → `tj_constant`).
-- **v2 services outside the CE base service.** Groups v2 and Constants v2 keep their methods in their own
-  CE service (`services/groups-v2.service.ts`, `services/constants-v2.service.ts`), built by a factory provider
-  that injects the edition's own dashboard services; a CE class name would resolve to the CE class on EE.
 
 | v2 resource | Domain module | Dashboard keys it shares rules with |
 |---|---|---|

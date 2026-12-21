@@ -6,9 +6,7 @@ import { FeatureAbilityFactory } from './ability';
 import { OrganizationRepository } from '@modules/organizations/repository';
 import { AppsRepository } from '@modules/apps/repository';
 import { SubModule } from '@modules/app/sub-module';
-import { LicenseTermsService } from '@modules/licensing/interfaces/IService';
 import { GroupPermissionsRepository } from '@modules/group-permissions/repository';
-import { ConstantsV2Service } from './services/constants-v2.service';
 
 @Module({})
 export class OrganizationConstantModule extends SubModule {
@@ -44,19 +42,6 @@ export class OrganizationConstantModule extends SubModule {
         OrganizationConstantsService,
         FeatureAbilityFactory,
         GroupPermissionsRepository,
-        // The edition's own constants services (EE subclasses on EE), which the CE class names can't reach.
-        {
-          provide: ConstantsV2Service,
-          useFactory: (...dependencies: ConstructorParameters<typeof ConstantsV2Service>) =>
-            new ConstantsV2Service(...dependencies),
-          inject: [
-            OrganizationConstantsService,
-            OrganizationConstantsUtilService,
-            EnvironmentConstantsService,
-            OrganizationConstantRepository,
-            LicenseTermsService,
-          ],
-        },
       ],
       exports: [EnvironmentConstantsService, OrganizationConstantsUtilService],
     });

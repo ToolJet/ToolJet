@@ -8,7 +8,6 @@ import { GitSyncConfigsModule } from '@modules/git-sync-configs/module';
 import { FeatureAbilityFactory } from './ability';
 import { SubModule } from '@modules/app/sub-module';
 import { OrganizationRepository } from '@modules/organizations/repository';
-import { GroupsV2Service } from './services/groups-v2.service';
 
 export class GroupPermissionsModule extends SubModule {
   static async register(configs: { IS_GET_CONTEXT: boolean }, isMainImport?: boolean): Promise<DynamicModule> {
@@ -67,20 +66,6 @@ export class GroupPermissionsModule extends SubModule {
         GroupPermissionsRepository,
         FeatureAbilityFactory,
         OrganizationRepository,
-        // The edition's own group services (EE subclasses on EE), which the CE class names can't reach.
-        {
-          provide: GroupsV2Service,
-          useFactory: (...dependencies: ConstructorParameters<typeof GroupsV2Service>) =>
-            new GroupsV2Service(...dependencies),
-          inject: [
-            GroupPermissionsService,
-            GranularPermissionsService,
-            GroupPermissionsRepository,
-            GroupPermissionLicenseUtilService,
-            UserRepository,
-            OrganizationUsersRepository,
-          ],
-        },
       ],
       exports: [GroupPermissionsUtilService, GranularPermissionsUtilService, GroupAdminService],
     });
