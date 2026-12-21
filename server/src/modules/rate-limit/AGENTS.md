@@ -5,7 +5,7 @@ Cluster-wide rate limiting on the shared Redis connection (`RedisService`). It b
 ## Domain terms
 
 - **Hit**: one counted request against a key. Each hit expires `windowMs` after it was made (sliding window).
-- **Block**: once hits exceed `limit`, the key refuses for `blockMs` (defaults to the window). Hits while blocked aren't counted; the count restarts at zero after the block.
+- **Block**: once hits exceed `limit`, the key refuses for `blockMs` (defaults to the window). Hits while blocked aren't counted; the count restarts at zero after the block. The block key stores `limit:<n>`: a hit with a higher limit lifts it, an unreadable value holds it, and `blockedAtLimit` reports `<n>` for messages.
 
 ## Key files
 

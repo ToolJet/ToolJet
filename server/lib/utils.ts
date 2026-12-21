@@ -183,6 +183,15 @@ export function getDynamicVariables(text: string): string[] | null {
   return matchedParams;
 }
 
+// A plain read of a server global. The server resolver fills these; workflow JS state has no `globals`.
+const SERVER_GLOBAL_READ = String.raw`\{\{\s*(globals\.server\.[\w.[\]]+)\s*\}\}`;
+const SERVER_GLOBAL_READ_EXACT = new RegExp(`^${SERVER_GLOBAL_READ}$`);
+
+/** Rewrites `{{ globals.server.x }}` as `{{globals.server.x}}`, the form the server resolver matches. */
+export function normaliseServerGlobals(text: string): string {
+  return text.replace(new RegExp(SERVER_GLOBAL_READ, 'g'), '{{$1}}');
+}
+
 function resolveVariableReference(
   object: string,
   state: any,
@@ -214,6 +223,13 @@ export function getQueryVariables(
       const dynamicVariables = getDynamicVariables(options) || [];
 
       dynamicVariables.forEach((variable) => {
+        if (SERVER_GLOBAL_READ_EXACT.test(variable)) return;
+        // The server resolver only reads; anything more would otherwise end up empty.
+        if (/\bglobals\.server\b/.test(variable)) {
+          throw new Error(
+            `${variable}: globals.server values can only be read as they are, e.g. {{globals.server.currentUser.email}}`
+          );
+        }
         queryVariables[variable] = resolveVariableReference(variable, state, addLog, bundleContent, isolate, context);
       });
       break;

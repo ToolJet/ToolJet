@@ -1,6 +1,6 @@
 import Redis from 'ioredis';
 import { ThrottlerStorageService } from '@nestjs/throttler';
-import { RedisRateLimiter } from '@modules/rate-limit/redis-rate-limiter';
+import { RedisRateLimiter, rateLimitKeys } from '@modules/rate-limit/redis-rate-limiter';
 import { RedisThrottlerStorage } from '@modules/rate-limit/redis-throttler-storage';
 
 const THROTTLER = 'default';
@@ -82,6 +82,47 @@ describe('RedisThrottlerStorage', () => {
       await storage.increment(key, 60_000, 5, 60_000, 'short');
 
       expect((await storage.increment(key, 60_000, 5, 60_000, 'long')).totalHits).toBe(1);
+    });
+  });
+
+  describe('when the limit changes during a block', () => {
+    const blockAt = async (key: string, limit: number) => {
+      for (let i = 0; i <= limit; i++) await storage.increment(key, 60_000, limit, 60_000, THROTTLER);
+    };
+
+    it('should clear the block and count afresh once the limit is raised', async () => {
+      const key = uniqueKey();
+      await blockAt(key, 2);
+
+      expect(await storage.increment(key, 60_000, 5, 60_000, THROTTLER)).toMatchObject({
+        isBlocked: false,
+        totalHits: 1,
+      });
+    });
+
+    it('should keep the block when the limit stays the same or is lowered', async () => {
+      const key = uniqueKey();
+      await blockAt(key, 3);
+
+      expect((await storage.increment(key, 60_000, 3, 60_000, THROTTLER)).isBlocked).toBe(true);
+      expect((await storage.increment(key, 60_000, 1, 60_000, THROTTLER)).isBlocked).toBe(true);
+    });
+
+    it('should keep blocking on a block value it cannot read', async () => {
+      const key = uniqueKey();
+      await client.set(rateLimitKeys(`${key}:${THROTTLER}`).block, '1', 'PX', 60_000);
+
+      expect((await storage.increment(key, 60_000, 50, 60_000, THROTTLER)).isBlocked).toBe(true);
+    });
+
+    it('should report the limit that set the block, not the current one', async () => {
+      const key = uniqueKey();
+      await blockAt(key, 4);
+
+      expect(await storage.increment(key, 60_000, 2, 60_000, THROTTLER)).toMatchObject({
+        isBlocked: true,
+        blockedAtLimit: 4,
+      });
     });
   });
 
