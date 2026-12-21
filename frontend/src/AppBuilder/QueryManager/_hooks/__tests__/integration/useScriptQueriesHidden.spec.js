@@ -4,7 +4,7 @@
  */
 import { renderHook } from '@testing-library/react';
 import useStore from '@/AppBuilder/_stores/store';
-import { useScriptQueriesHidden } from '../useScriptQueriesHidden';
+import { useScriptQueriesHidden } from '../../useScriptQueriesHidden';
 
 const openApp = (buildMode, publicConfig = {}) => {
   window.public_config = publicConfig;
