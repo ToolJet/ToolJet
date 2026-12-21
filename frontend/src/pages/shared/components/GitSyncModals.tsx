@@ -8,7 +8,8 @@ export interface PushAppsModalProps {
   show: boolean;
   onClose: () => void;
   resourceType: string;
-  resourceName: string;
+  resourceName?: string;
+  fromEditor?: boolean;
   onSuccess: () => void;
   appName?: string;
   appGitId?: string;

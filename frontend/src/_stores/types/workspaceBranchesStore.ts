@@ -1,6 +1,9 @@
 interface IOrgGitConfig {
   id: string;
   git_type: string;
+  gitType?: string;
+  repoUrl?: string;
+  defaultGitBranch?: string;
   repo_url: string;
   default_git_branch: string;
   is_branching_enabled: boolean;
@@ -39,7 +42,8 @@ export interface IWorkspaceBranchesActions {
     commitSha?: string,
     appId?: string,
     versionId?: string,
-    confirmImport?: boolean
+    confirmImport?: boolean,
+    idempotencyKey?: string
   ) => Promise<unknown>;
   switchBranch: (branchId: string) => void;
   deleteBranch: (branchId: string) => Promise<void>;
@@ -52,7 +56,7 @@ export interface IWorkspaceBranchesActions {
     scope?: string
   ) => Promise<unknown>;
   /** Pulls into `targetBranchId`, or the active branch when omitted. */
-  pullWorkspace: (sourceBranch?: string, targetBranchId?: string) => Promise<unknown>;
+  pullWorkspace: (sourceBranch?: string, targetBranchId?: string) => Promise<{ upToDate?: boolean } | undefined>;
   resolveConflicts: (resolutions: unknown, targetBranchId?: string) => Promise<unknown>;
   pullApp: (appId: string, tagSha?: string, tagName?: string, tagDescription?: string) => Promise<unknown>;
   pullModule: (moduleId: string, tagSha?: string, tagName?: string, tagDescription?: string) => Promise<unknown>;
@@ -63,7 +67,7 @@ export interface IWorkspaceBranchesActions {
   refreshUncommittedStatus: () => Promise<void>;
   fetchRemoteBranches: () => Promise<{ name: string }[]>;
   loadMoreRemoteBranches: () => void;
-  checkForUpdates: (branch?: string) => Promise<unknown>;
+  checkForUpdates: (branch?: string) => Promise<{ latestCommit?: IWorkspaceCommit | null }>;
   /** Synchronous: answers from the branches already in the store (database first, then remote). */
   checkBranchExistsOnRemote: (branchName: string) => boolean;
   resetRemoteBranches: () => void;
@@ -75,12 +79,17 @@ export interface IWorkspaceBranchesActions {
 // Partial: only the state read from TypeScript files is typed so far (the store is still JS).
 // Add fields here as TS code needs them, and use this type for selectors in TS files.
 export interface IWorkspaceBranchesStore {
+  branches: ICurrentBranch[];
+  remoteBranches: { name: string }[];
+  isPushing: boolean;
+  isPulling: boolean;
   activeBranchId: string | null;
   isInitialized: boolean;
   isGitSyncConfigured: boolean;
   // False only when git is configured and its licence lapsed; true until the status loads.
   isGitSyncLicensed: boolean;
   isMultiBranchingEnabled: boolean;
+  hasUnsyncedDatasources: boolean;
   isActiveTableUnsynced: boolean;
   branchHasUncommittedChanges: boolean;
   appOpenPullSkipped: unknown;
@@ -88,4 +97,10 @@ export interface IWorkspaceBranchesStore {
   orgGitConfig: IOrgGitConfig | null;
   currentBranch: ICurrentBranch | null;
   actions: IWorkspaceBranchesActions;
+}
+
+export interface IWorkspaceCommit {
+  message?: string;
+  author?: string;
+  date?: string;
 }

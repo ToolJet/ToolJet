@@ -1,14 +1,59 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { Check, CircleCheck, Copy } from 'lucide-react';
+import {
+  Check,
+  CircleCheck,
+  Copy,
+  ChevronDown,
+  LayoutGrid,
+  Puzzle,
+  Workflow,
+  Database,
+  Folder,
+  Table,
+  AlertTriangle,
+  X,
+} from 'lucide-react';
 import cx from 'classnames';
-import { ButtonSolid } from '@/_ui/AppButton/AppButton';
-import SolidIcon from '@/_ui/Icon/SolidIcons';
-import { ToolTip } from '@/_components/ToolTip';
-import OverflowTooltip from '@/_components/OverflowTooltip';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { buildConflictReport } from './conflictReport';
-import '@/_styles/workspace-pull-conflict-modal.scss';
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/Rocket/Dialog/Dialog';
+import { Button } from '@/components/ui/Rocket/Button/Button';
+import { Checkbox } from '@/components/ui/Rocket/Checkbox/Checkbox';
+import { Tooltip, TooltipProvider, TooltipTrigger, TooltipContent } from '@/components/ui/Rocket/Tooltip/Tooltip';
+import { TruncatingText } from '@/components/ui/Rocket/TruncatingText/TruncatingText';
+import { Tag } from '@/components/ui/Rocket/Tag/Tag';
+
+const RESOURCE_ICONS = {
+  apps: LayoutGrid,
+  module: Puzzle,
+  workflows: Workflow,
+  datasource: Database,
+  folder: Folder,
+  table: Table,
+};
+
+function ResourceIcon({ type }: { type: keyof typeof TYPE_ICON_MAP }) {
+  const Icon = RESOURCE_ICONS[TYPE_ICON_MAP[type] as keyof typeof RESOURCE_ICONS] || LayoutGrid;
+  return <Icon size={16} className="tw-shrink-0 tw-text-icon-default" />;
+}
+
+type ConflictGroup = {
+  type: keyof typeof TYPE_ICON_MAP;
+  conflictField: string;
+  conflictKey?: string;
+  label?: string;
+  conflicts: any[];
+};
+type Resource = { type: keyof typeof TYPE_ICON_MAP; name: string; coRelationId?: string; id?: string };
+type Props = {
+  show: boolean;
+  onClose: () => void;
+  conflictGroups?: ConflictGroup[];
+  multiDraftResources?: Resource[];
+  context?: string;
+  onResolve?: (resolutions: any[]) => any;
+  branchName?: string;
+};
 
 const TYPE_ICON_MAP = {
   app: 'apps',
@@ -50,7 +95,7 @@ const REMOTE_STATUSES = ['incoming', 'remote'];
 // entries colliding with each other, neither one local), calling either "Remote"
 // would wrongly imply the other is local — pull's incoming-vs-incoming case keeps
 // "Incoming pull", and push/import's remote-vs-remote case shows plain "Incoming".
-function getConflictItemBadge(item, group) {
+function getConflictItemBadge(item: any, group: ConflictGroup) {
   const hasLocalCounterpart = group.conflicts.some((c) => LOCAL_STATUSES.includes(c.status));
 
   if (item.status === 'existing' || item.status === 'local') return { label: 'Local', variant: 'local' };
@@ -77,9 +122,15 @@ const TYPE_LABEL_MAP = {
 };
 
 // Modal row → report issue.
-function groupToReportIssue(group, { resolution, hideBadges }) {
+function groupToReportIssue(
+  group: ConflictGroup,
+  { resolution, hideBadges }: { resolution: string; hideBadges: boolean }
+) {
   const typeLabel = TYPE_LABEL_MAP[group.type] || group.type;
-  const fieldLabel = CONFLICT_SECTION_HEADER_MAP[`${group.type}-${group.conflictField}`] || group.label || typeLabel;
+  const fieldLabel =
+    CONFLICT_SECTION_HEADER_MAP[`${group.type}-${group.conflictField}` as keyof typeof CONFLICT_SECTION_HEADER_MAP] ||
+    group.label ||
+    typeLabel;
   const value = group.conflictKey || group.conflicts?.[0]?.name;
   const conflicts = group.conflicts || [];
 
@@ -109,40 +160,45 @@ function groupToReportIssue(group, { resolution, hideBadges }) {
 }
 
 // e.g. "Workflows with multiple draft versions"; mixed types read "Resources".
-function multiDraftTitle(resources) {
+function multiDraftTitle(resources: Resource[]) {
   const types = new Set(resources.map((r) => r.type));
   const label = types.size === 1 ? TYPE_LABEL_MAP[[...types][0]] : null;
   return `${label ? `${label}s` : 'Resources'} with multiple draft versions`;
 }
 
-function MultiDraftSection({ resources }) {
+function MultiDraftSection({ resources }: { resources: Resource[] }) {
   const [isExpanded, setIsExpanded] = useState(false);
 
   if (!resources?.length) return null;
 
   return (
-    <div className="conflict-category">
-      <div className="conflict-category-header">
-        <span className="conflict-category-title">{multiDraftTitle(resources)}</span>
-        <span className="conflict-count-badge conflict-count-badge--danger">{resources.length}</span>
+    <div className="tw-flex tw-flex-col tw-gap-2">
+      <div className="tw-flex tw-items-center tw-gap-2">
+        <span className="tw-font-title-medium">{multiDraftTitle(resources)}</span>
+        <Tag variant="warning">{resources.length}</Tag>
       </div>
-      <p className="conflict-category-subtext">All resources must have exactly one draft version to pull from git</p>
-      <div className="conflict-list-card">
-        <div className="conflict-row">
+      <p className="tw-m-0 tw-font-body-default tw-text-text-placeholder">
+        All resources must have exactly one draft version to pull from git
+      </p>
+      <div className="tw-rounded-md tw-border tw-border-solid tw-border-border-weak">
+        <div className="tw-border-b tw-border-border-weak last:tw-border-b-0">
           <button
             type="button"
-            className={cx('conflict-row-header', { 'is-open': isExpanded })}
+            className={cx(
+              'tw-flex tw-w-full tw-items-center tw-justify-between tw-gap-2 tw-border-0 tw-bg-transparent tw-p-3 tw-text-text-default',
+              { 'tw-bg-interactive-hover': isExpanded }
+            )}
             onClick={() => setIsExpanded((v) => !v)}
           >
-            <span className="conflict-row-left">Resources</span>
-            <SolidIcon name="cheverondown" width="14" fill="var(--slate9)" />
+            <span className="tw-flex tw-min-w-0 tw-flex-1 tw-items-center tw-gap-2">Resources</span>
+            <ChevronDown size={14} className="tw-text-icon-default" />
           </button>
           {isExpanded && (
-            <div className="conflict-section-body">
+            <div className="tw-flex tw-flex-col tw-gap-2 tw-p-3">
               {resources.map((resource, idx) => (
-                <div key={idx} className="conflict-item">
-                  <SolidIcon name={TYPE_ICON_MAP[resource.type] || 'apps'} width="16" fill="var(--slate9)" />
-                  <span className="conflict-item-name">{resource.name}</span>
+                <div key={idx} className="tw-flex tw-items-center tw-gap-2">
+                  <ResourceIcon type={resource.type} />
+                  <span className="tw-min-w-0 tw-flex-1 tw-break-all">{resource.name}</span>
                 </div>
               ))}
             </div>
@@ -162,54 +218,76 @@ function ConflictRow({
   onToggleExpanded,
   onToggleChecked,
   hideBadges,
+}: {
+  group: ConflictGroup;
+  isExpanded: boolean;
+  isSyncable: boolean;
+  isChecked?: boolean;
+  isCheckDisabled?: boolean;
+  onToggleExpanded: () => void;
+  onToggleChecked?: () => void;
+  hideBadges: boolean;
 }) {
   return (
-    <div className="conflict-row">
-      <button type="button" className={cx('conflict-row-header', { 'is-open': isExpanded })} onClick={onToggleExpanded}>
-        <span className="conflict-row-left">
+    <div className="tw-border-b tw-border-border-weak last:tw-border-b-0">
+      <div
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+            e.preventDefault();
+            onToggleExpanded();
+          }
+        }}
+        className={cx(
+          'tw-flex tw-w-full tw-items-center tw-justify-between tw-gap-2 tw-border-0 tw-bg-transparent tw-p-3 tw-text-text-default',
+          { 'tw-bg-interactive-hover': isExpanded }
+        )}
+        onClick={onToggleExpanded}
+      >
+        <span className="tw-flex tw-min-w-0 tw-flex-1 tw-items-center tw-gap-2">
           {isSyncable && (
-            <ToolTip
-              message={isCheckDisabled ? 'Resolve multiple drafts before syncing this resource' : ''}
-              show={isCheckDisabled}
-              placement="top"
-            >
-              <span
-                style={{ display: 'inline-flex', cursor: isCheckDisabled ? 'not-allowed' : undefined }}
-                onClick={(e) => e.stopPropagation()}
-              >
-                <input
-                  type="checkbox"
-                  className="conflict-row-checkbox"
-                  checked={isChecked}
-                  disabled={isCheckDisabled}
-                  onClick={(e) => e.stopPropagation()}
-                  onChange={isCheckDisabled ? undefined : onToggleChecked}
-                  style={isCheckDisabled ? { cursor: 'not-allowed', opacity: 0.4, pointerEvents: 'none' } : undefined}
-                />
-              </span>
-            </ToolTip>
+            <TooltipProvider>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span className="tw-inline-flex" onClick={(e) => e.stopPropagation()}>
+                    <Checkbox
+                      checked={isChecked}
+                      disabled={isCheckDisabled}
+                      onCheckedChange={isCheckDisabled ? undefined : onToggleChecked}
+                    />
+                  </span>
+                </TooltipTrigger>
+                {isCheckDisabled && (
+                  <TooltipContent>Resolve multiple drafts before syncing this resource</TooltipContent>
+                )}
+              </Tooltip>
+            </TooltipProvider>
           )}
-          <OverflowTooltip placement="top" style={{ flex: 1, minWidth: 0, maxWidth: 260, textAlign: 'left' }}>
+          <TruncatingText className="tw-flex-1 tw-min-w-0 tw-max-w-[260px] tw-text-left">
             {(() => {
-              const label = CONFLICT_SECTION_HEADER_MAP[`${group.type}-${group.conflictField}`] || group.label;
+              const label =
+                CONFLICT_SECTION_HEADER_MAP[
+                  `${group.type}-${group.conflictField}` as keyof typeof CONFLICT_SECTION_HEADER_MAP
+                ] || group.label;
               const name = group.conflictKey || group.conflicts?.[0]?.name;
               return name ? `${label} - '${name}'` : label;
             })()}
-          </OverflowTooltip>
+          </TruncatingText>
         </span>
-        <SolidIcon name="cheverondown" width="14" fill="var(--slate9)" />
-      </button>
+        <ChevronDown size={14} className="tw-text-icon-default" />
+      </div>
 
       {isExpanded && (
-        <div className="conflict-section-body">
+        <div className="tw-flex tw-flex-col tw-gap-2 tw-p-3">
           {group.conflictField === 'in_use'
             ? // In-use conflicts list *consuming apps*, not local/remote copies of the
               // same resource — spell out the relationship directly instead of the
               // generic name + Local/Remote badge used for name/slug conflicts.
               group.conflicts.map((item, itemIdx) => (
-                <div key={itemIdx} className="conflict-item">
-                  <SolidIcon name="apps" width="16" fill="var(--slate9)" />
-                  <span className="conflict-item-name">
+                <div key={itemIdx} className="tw-flex tw-items-center tw-gap-2">
+                  <LayoutGrid size={16} className="tw-text-icon-default" />
+                  <span className="tw-min-w-0 tw-flex-1 tw-break-all">
                     Used in <strong>{item.name}</strong>
                   </span>
                 </div>
@@ -217,10 +295,10 @@ function ConflictRow({
             : group.conflicts.map((item, itemIdx) => {
                 const badge = getConflictItemBadge(item, group);
                 return (
-                  <div key={itemIdx} className="conflict-item">
-                    <SolidIcon name={TYPE_ICON_MAP[group.type] || 'apps'} width="16" fill="var(--slate9)" />
+                  <div key={itemIdx} className="tw-flex tw-items-center tw-gap-2">
+                    <ResourceIcon type={group.type} />
 
-                    <span className="conflict-item-name">
+                    <span className="tw-min-w-0 tw-flex-1 tw-break-all">
                       {/* invalid_name: the whole point is showing the offending name itself, not an id. */}
                       {group.conflictField === 'slug' || group.conflictField === 'invalid_name'
                         ? item.name
@@ -231,7 +309,7 @@ function ConflictRow({
 
                     {/* invalid_name is one-sided — no counterpart for the badge to contrast against. */}
                     {!hideBadges && group.conflictField !== 'invalid_name' && (
-                      <span className={`conflict-badge conflict-badge--${badge.variant}`}>{badge.label}</span>
+                      <Tag variant={badge.variant === 'remote' ? 'background' : 'neutral'}>{badge.label}</Tag>
                     )}
                   </div>
                 );
@@ -251,18 +329,18 @@ export function PullConflictModal({
   onResolve,
   // Defaults to the active branch.
   branchName,
-}) {
-  const [expandedManual, setExpandedManual] = useState(() => new Set());
+}: Props) {
+  const [expandedManual, setExpandedManual] = useState(() => new Set<number>());
   const [expandedSyncable, setExpandedSyncable] = useState(() => new Set([0]));
-  const [selectedSyncable, setSelectedSyncable] = useState(() => new Set());
-  const currentBranchName = useWorkspaceBranchesStore((state) => state.currentBranch?.name);
+  const [selectedSyncable, setSelectedSyncable] = useState(() => new Set<number>());
+  const currentBranchName = useWorkspaceBranchesStore((state: any) => state.currentBranch?.name);
   // Copy error dialog state.
-  const [copiedReport, setCopiedReport] = useState(null);
-  const [reportFormat, setReportFormat] = useState('text');
-  const [copiedFormat, setCopiedFormat] = useState('text');
+  const [copiedReport, setCopiedReport] = useState<ReturnType<typeof buildConflictReport> | null>(null);
+  const [reportFormat, setReportFormat] = useState<'text' | 'json'>('text');
+  const [copiedFormat, setCopiedFormat] = useState<'text' | 'json'>('text');
   const [copyFailed, setCopyFailed] = useState(false);
   const [justCopied, setJustCopied] = useState(false);
-  const justCopiedTimerRef = useRef(null);
+  const justCopiedTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => () => clearTimeout(justCopiedTimerRef.current), []);
 
@@ -299,21 +377,13 @@ export function PullConflictModal({
     return 'Cannot pull branch';
   })();
 
-  const handleOverlayClick = (e) => {
-    if (e.target.classList.contains('pull-conflict-modal-overlay')) {
-      onClose();
-    }
-  };
-
-  const darkMode = localStorage.getItem('darkMode') === 'true';
-
   // A name conflict is only syncable when it's local-vs-remote (has a real local
   // row to merge identity with or deactivate). "Remote vs remote" — two entries in
   // the same git payload sharing a name, neither one local — has nothing on our
   // side to resolve; both items are on the remote side with no local counterpart,
   // so it must be renamed in git and stays in the manual-resolution bucket.
   // A table is never syncable: pull applies tables by identity, so a name clash is fixed by renaming one side.
-  const isSyncableGroup = (g) =>
+  const isSyncableGroup = (g: ConflictGroup) =>
     g.conflictField !== 'slug' &&
     g.type !== 'table' &&
     g.conflicts?.some((c) => LOCAL_STATUSES.includes(c.status)) &&
@@ -372,10 +442,10 @@ export function PullConflictModal({
         ),
       },
     ];
-    return buildConflictReport({ action, branchName: branchName || currentBranchName, sections });
+    return buildConflictReport({ action, branchName: branchName || currentBranchName, sections: sections as never[] });
   };
 
-  const writeToClipboard = async (text) => {
+  const writeToClipboard = async (text: string) => {
     try {
       await navigator.clipboard.writeText(text);
       setCopyFailed(false);
@@ -396,7 +466,7 @@ export function PullConflictModal({
   };
 
   const handleCopyAgain = async () => {
-    if (!(await writeToClipboard(copiedReport[reportFormat]))) return;
+    if (!(await writeToClipboard(copiedReport![reportFormat]))) return;
     setCopiedFormat(reportFormat);
     setJustCopied(true);
     clearTimeout(justCopiedTimerRef.current);
@@ -415,7 +485,7 @@ export function PullConflictModal({
     return reportFormat === 'json' ? 'Copy as JSON' : 'Copy as text';
   })();
 
-  const toggleInSet = (setState, idx) => {
+  const toggleInSet = (setState: React.Dispatch<React.SetStateAction<Set<number>>>, idx: number) => {
     setState((prev) => {
       const next = new Set(prev);
       if (next.has(idx)) {
@@ -446,24 +516,29 @@ export function PullConflictModal({
     await onResolve?.(resolutions);
   };
 
-  return createPortal(
-    <div className="pull-conflict-modal-overlay" onClick={handleOverlayClick}>
-      <div className={`pull-conflict-modal${darkMode ? ' theme-dark dark-theme' : ''}`}>
+  return (
+    <Dialog open={show} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent size="default" showCloseButton={false} onEscapeKeyDown={(event) => event.preventDefault()}>
         {/* HEADER */}
-        <div className="pull-conflict-modal-header">
-          <div className="conflict-warning-icon">
-            <SolidIcon name="warning" width="24" fill="var(--orange9)" />
+        <div className="tw-flex tw-items-center tw-justify-between tw-px-5 tw-pt-5">
+          <div className="tw-flex tw-items-center">
+            <AlertTriangle size={24} className="tw-text-icon-warning" />
           </div>
-          <button type="button" className="conflict-modal-close-btn" onClick={onClose} aria-label="Close modal">
-            <SolidIcon name="remove" width="16" fill="var(--slate11)" />
+          <button
+            type="button"
+            className="tw-border-0 tw-bg-transparent tw-p-1"
+            onClick={onClose}
+            aria-label="Close modal"
+          >
+            <X size={16} className="tw-text-icon-default" />
           </button>
         </div>
 
         {/* BODY */}
-        <div className="pull-conflict-modal-body">
-          <h3 className="conflict-title">{title}</h3>
+        <div className="tw-flex tw-max-h-[65vh] tw-flex-col tw-gap-3 tw-overflow-y-auto tw-px-5">
+          <DialogTitle className="tw-font-title-heavy-large">{title}</DialogTitle>
 
-          <p className="conflict-description">
+          <DialogDescription className="tw-font-body-default tw-text-text-placeholder">
             {/* Every category gets one generic line regardless of conflict type — always all-manual, nothing to differentiate. */}
             {describesPush
               ? 'The following resources have errors and cannot be pushed to git remote. Read docs to resolve the errors and try again.'
@@ -476,23 +551,23 @@ export function PullConflictModal({
                     return 'The following resources have errors and cannot be imported. Read docs to resolve the errors and try again.';
                   return 'The following resources have errors and cannot be pulled from git remote. Read docs to resolve the errors and try again.';
                 })()}
-          </p>
+          </DialogDescription>
           {/* Bulleted category summary removed — each category section below already carries its own
               header + subtext conveying the same thing, so the list was pure duplication. */}
 
-          <div className="conflict-categories-list">
+          <div className="tw-flex tw-flex-col tw-gap-4">
             {multiDraftResources.length > 0 && <MultiDraftSection resources={multiDraftResources} />}
 
             {manualDuplicateGroups.length > 0 && (
-              <div className="conflict-category">
-                <div className="conflict-category-header">
-                  <span className="conflict-category-title">Duplicate data (requires manual resolution)</span>
-                  <span className="conflict-count-badge conflict-count-badge--danger">
-                    {manualDuplicateGroups.length}
-                  </span>
+              <div className="tw-flex tw-flex-col tw-gap-2">
+                <div className="tw-flex tw-items-center tw-gap-2">
+                  <span className="tw-font-title-medium">Duplicate data (requires manual resolution)</span>
+                  <Tag variant="warning">{manualDuplicateGroups.length}</Tag>
                 </div>
-                <p className="conflict-category-subtext">Resource name &amp; slug must be unique</p>
-                <div className="conflict-list-card">
+                <p className="tw-m-0 tw-font-body-default tw-text-text-placeholder">
+                  Resource name &amp; slug must be unique
+                </p>
+                <div className="tw-rounded-md tw-border tw-border-solid tw-border-border-weak">
                   {manualDuplicateGroups.map((group) => {
                     const idx = manualGroups.indexOf(group);
                     return (
@@ -511,15 +586,15 @@ export function PullConflictModal({
             )}
 
             {manualInUseGroups.length > 0 && (
-              <div className="conflict-category">
-                <div className="conflict-category-header">
-                  <span className="conflict-category-title">Still in use (requires manual resolution)</span>
-                  <span className="conflict-count-badge conflict-count-badge--danger">{manualInUseGroups.length}</span>
+              <div className="tw-flex tw-flex-col tw-gap-2">
+                <div className="tw-flex tw-items-center tw-gap-2">
+                  <span className="tw-font-title-medium">Still in use (requires manual resolution)</span>
+                  <Tag variant="warning">{manualInUseGroups.length}</Tag>
                 </div>
-                <p className="conflict-category-subtext">
+                <p className="tw-m-0 tw-font-body-default tw-text-text-placeholder">
                   Remove the reference from the local app(s) listed below, then try again
                 </p>
-                <div className="conflict-list-card">
+                <div className="tw-rounded-md tw-border tw-border-solid tw-border-border-weak">
                   {manualInUseGroups.map((group) => {
                     const idx = manualGroups.indexOf(group);
                     return (
@@ -538,15 +613,15 @@ export function PullConflictModal({
             )}
 
             {manualInvalidNameGroups.length > 0 && (
-              <div className="conflict-category">
-                <div className="conflict-category-header">
-                  <span className="conflict-category-title">Invalid name (requires manual resolution)</span>
-                  <span className="conflict-count-badge conflict-count-badge--danger">
-                    {manualInvalidNameGroups.length}
-                  </span>
+              <div className="tw-flex tw-flex-col tw-gap-2">
+                <div className="tw-flex tw-items-center tw-gap-2">
+                  <span className="tw-font-title-medium">Invalid name (requires manual resolution)</span>
+                  <Tag variant="warning">{manualInvalidNameGroups.length}</Tag>
                 </div>
-                <p className="conflict-category-subtext">Resources cannot include &apos;/&apos; in the name</p>
-                <div className="conflict-list-card">
+                <p className="tw-m-0 tw-font-body-default tw-text-text-placeholder">
+                  Resources cannot include &apos;/&apos; in the name
+                </p>
+                <div className="tw-rounded-md tw-border tw-border-solid tw-border-border-weak">
                   {manualInvalidNameGroups.map((group) => {
                     const idx = manualGroups.indexOf(group);
                     return (
@@ -565,16 +640,16 @@ export function PullConflictModal({
             )}
 
             {syncableGroups.length > 0 && (
-              <div className="conflict-category">
-                <div className="conflict-category-header">
-                  <span className="conflict-category-title">Duplicate data: Sync from git remote</span>
-                  <span className="conflict-count-badge conflict-count-badge--primary">{syncableGroups.length}</span>
+              <div className="tw-flex tw-flex-col tw-gap-2">
+                <div className="tw-flex tw-items-center tw-gap-2">
+                  <span className="tw-font-title-medium">Duplicate data: Sync from git remote</span>
+                  <Tag variant="background">{syncableGroups.length}</Tag>
                 </div>
-                <p className="conflict-category-subtext">
+                <p className="tw-m-0 tw-font-body-default tw-text-text-placeholder">
                   Selected resources will be synced from git. Unselected ones will have to be resolved manually before
                   trying again
                 </p>
-                <div className="conflict-list-card">
+                <div className="tw-rounded-md tw-border tw-border-solid tw-border-border-weak">
                   {syncableGroups.map((group, idx) => (
                     <ConflictRow
                       key={idx}
@@ -597,119 +672,124 @@ export function PullConflictModal({
         </div>
 
         {/* FOOTER */}
-        <div className="pull-conflict-modal-footer">
-          <ButtonSolid
-            variant="tertiary"
-            size="md"
-            className="conflict-copy-error-btn"
+        <div className="tw-flex tw-justify-end tw-gap-2 tw-p-5">
+          <Button
+            variant="ghost"
+            size="medium"
+            className="tw-mr-auto"
             onClick={handleCopyError}
             data-cy="conflict-copy-error-button"
           >
-            <Copy size={14} color="var(--indigo9)" aria-hidden="true" />
+            <Copy size={14} className="tw-text-icon-brand" aria-hidden="true" />
             Copy error
-          </ButtonSolid>
+          </Button>
 
-          <ButtonSolid
-            variant="tertiary"
-            size="md"
-            as="a"
-            href="https://docs.tooljet.com/docs/beta/unique-constraint/"
-            target="_blank"
-            rel="noopener noreferrer"
-            data-cy="conflict-read-docs-button"
-          >
-            Read docs
-          </ButtonSolid>
+          <Button variant="ghost" size="medium" asChild>
+            <a
+              href="https://docs.tooljet.com/docs/beta/unique-constraint/"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-cy="conflict-read-docs-button"
+            >
+              Read docs
+            </a>
+          </Button>
 
           {(isSyncEligible || syncableGroups.length > 0) && (
-            <ButtonSolid
+            <Button
               variant="primary"
-              size="md"
+              size="medium"
               disabled={selectedSyncable.size === 0}
               onClick={handleSyncSelected}
               data-cy="conflict-sync-selected-button"
             >
               Sync selected ({selectedSyncable.size})
-            </ButtonSolid>
+            </Button>
           )}
         </div>
-      </div>
-
-      {copiedReport && (
-        <div className="conflict-report-overlay">
-          <div
-            className={`conflict-report-dialog${darkMode ? ' theme-dark dark-theme' : ''}`}
-            role="dialog"
-            aria-label="Copied error details"
-          >
-            <div className="conflict-report-header">
-              {copyFailed ? (
-                <SolidIcon name="warning" width="16" fill="var(--orange9)" />
-              ) : (
-                <CircleCheck size={16} color="var(--grass9)" aria-hidden="true" />
-              )}
-              <span className="conflict-report-title">
-                {copyFailed ? "Couldn't copy to clipboard" : 'Copied to clipboard'}
-              </span>
-              <button
-                type="button"
-                className="conflict-modal-close-btn"
-                onClick={closeCopiedReport}
-                aria-label="Close copied details"
-              >
-                <SolidIcon name="remove" width="16" fill="var(--slate11)" />
-              </button>
-            </div>
-
-            <div className="conflict-report-body">
-              <div className="conflict-report-toolbar">
-                <div className="conflict-report-format-toggle" role="group" aria-label="Format">
-                  {['text', 'json'].map((format) => (
-                    <button
-                      key={format}
-                      type="button"
-                      className={cx('conflict-report-format-btn', { 'is-active': reportFormat === format })}
-                      aria-pressed={reportFormat === format}
-                      onClick={() => setReportFormat(format)}
-                    >
-                      {format === 'json' ? 'JSON' : 'Text'}
-                    </button>
-                  ))}
-                </div>
-                <span className="conflict-report-note">
-                  {copyFailed
-                    ? 'Select the text below and copy it manually'
-                    : `Copied as ${copiedFormat === 'json' ? 'JSON' : 'text'}`}
-                </span>
-              </div>
-              <pre className="conflict-report-preview" tabIndex={0} data-cy="conflict-report-preview">
-                {copiedReport[reportFormat]}
-              </pre>
-            </div>
-
-            <div className="conflict-report-footer">
-              <ButtonSolid variant="tertiary" size="md" onClick={handleCopyAgain} data-cy="conflict-report-copy-button">
-                {justCopied ? (
-                  <Check size={14} color="var(--grass9)" aria-hidden="true" />
+        {copiedReport && (
+          <Dialog open={!!copiedReport} onOpenChange={(open) => !open && closeCopiedReport()}>
+            <DialogContent
+              showCloseButton={false}
+              aria-label="Copied error details"
+              aria-labelledby={undefined}
+              onInteractOutside={(event) => event.preventDefault()}
+              onEscapeKeyDown={(event) => event.preventDefault()}
+            >
+              <div className="tw-flex tw-items-center tw-gap-2 tw-p-4">
+                {copyFailed ? (
+                  <AlertTriangle size={16} className="tw-text-icon-warning" />
                 ) : (
-                  <Copy size={14} color="var(--indigo9)" aria-hidden="true" />
+                  <CircleCheck size={16} className="tw-text-icon-success" aria-hidden="true" />
                 )}
-                {copyAgainLabel}
-              </ButtonSolid>
-              <ButtonSolid
-                variant="primary"
-                size="md"
-                onClick={closeCopiedReport}
-                data-cy="conflict-report-done-button"
-              >
-                Done
-              </ButtonSolid>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>,
-    document.body
+                <DialogTitle className="tw-font-title-heavy-large">
+                  {copyFailed ? "Couldn't copy to clipboard" : 'Copied to clipboard'}
+                </DialogTitle>
+                <button
+                  type="button"
+                  className="tw-border-0 tw-bg-transparent tw-p-1"
+                  onClick={closeCopiedReport}
+                  aria-label="Close copied details"
+                >
+                  <X size={16} className="tw-text-icon-default" />
+                </button>
+              </div>
+
+              <div className="tw-flex tw-flex-col tw-gap-2 tw-px-4">
+                <div className="tw-flex tw-items-center tw-justify-between tw-gap-2">
+                  <div className="tw-flex tw-gap-1" role="group" aria-label="Format">
+                    {(['text', 'json'] as const).map((format) => (
+                      <button
+                        key={format}
+                        type="button"
+                        className={cx('tw-rounded tw-border-0 tw-px-2 tw-py-1', {
+                          'tw-bg-interactive-selected': reportFormat === format,
+                        })}
+                        aria-pressed={reportFormat === format}
+                        onClick={() => setReportFormat(format)}
+                      >
+                        {format === 'json' ? 'JSON' : 'Text'}
+                      </button>
+                    ))}
+                  </div>
+                  <DialogDescription className="tw-font-body-small tw-text-text-placeholder">
+                    {copyFailed
+                      ? 'Select the text below and copy it manually'
+                      : `Copied as ${copiedFormat === 'json' ? 'JSON' : 'text'}`}
+                  </DialogDescription>
+                </div>
+                <pre
+                  className="tw-max-h-[50vh] tw-overflow-auto tw-whitespace-pre-wrap tw-rounded-md tw-bg-background-surface-layer-02 tw-p-3 tw-text-text-default"
+                  tabIndex={0}
+                  data-cy="conflict-report-preview"
+                >
+                  {copiedReport![reportFormat]}
+                </pre>
+              </div>
+
+              <div className="tw-flex tw-justify-end tw-gap-2 tw-p-4">
+                <Button variant="ghost" size="medium" onClick={handleCopyAgain} data-cy="conflict-report-copy-button">
+                  {justCopied ? (
+                    <Check size={14} className="tw-text-icon-success" aria-hidden="true" />
+                  ) : (
+                    <Copy size={14} className="tw-text-icon-brand" aria-hidden="true" />
+                  )}
+                  {copyAgainLabel}
+                </Button>
+                <Button
+                  variant="primary"
+                  size="medium"
+                  onClick={closeCopiedReport}
+                  data-cy="conflict-report-done-button"
+                >
+                  Done
+                </Button>
+              </div>
+            </DialogContent>
+          </Dialog>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
 

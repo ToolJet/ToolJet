@@ -12,7 +12,7 @@ let mockBranchState: {
 jest.mock('@/_stores/workspaceBranchesStore', () => ({
   useWorkspaceBranchesStore: (selector: (state: unknown) => unknown) => selector(mockBranchState),
 }));
-jest.mock('@ee/modules/Appbuilder/components/GitSyncManager/PushAppsModal', () => ({
+jest.mock('@/pages/shared/components/GitSyncModals', () => ({
   PushAppsModal: ({ resourceType }: { resourceType: string }) => <div data-testid="push-modal">{resourceType}</div>,
 }));
 
@@ -116,17 +116,12 @@ describe('TableRow git push icon', () => {
     expect(screen.getByRole('button', { name: 'Push orders to git' })).toBeInTheDocument();
   });
 
-  test('should tint the icon only while hovered, as the apps dashboard icon does', () => {
+  test('should style the icon with design tokens, tinting on hover through CSS', () => {
     configure();
     renderRow({ is_synced: false });
     const icon = screen.getByRole('button', { name: 'Push orders to git' });
-    expect(icon).toHaveStyle({ width: '24px', height: '24px', backgroundColor: 'transparent' });
-
-    fireEvent.mouseEnter(icon);
-    expect(icon).toHaveStyle({ backgroundColor: '#FFEEF0' });
-
-    fireEvent.mouseLeave(icon);
-    expect(icon).toHaveStyle({ backgroundColor: 'transparent' });
+    expect(icon).toHaveClass('tw-size-6', 'hover:tw-bg-button-danger-secondary-hover');
+    expect(icon).not.toHaveAttribute('style');
   });
 
   test('should keep the push icon after the table name, which carries the sync dot', () => {

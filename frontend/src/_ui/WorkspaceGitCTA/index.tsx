@@ -1,21 +1,57 @@
 import React, { useState } from 'react';
-import { Button } from '@/components/ui/Button/Button';
-import SolidIcon from '@/_ui/Icon/SolidIcons';
-import { RefreshCw } from 'lucide-react';
+import { ArrowDownToLine, GitCommitHorizontal, RefreshCcw } from 'lucide-react';
+import { Button } from '@/components/ui/Rocket/Button/Button';
+import Tooltip from '@/components/ui/Rocket/Tooltip';
 import { getGitProviderName } from '@/_helpers/gitProviderConfig';
-import './style.scss';
-import { ToolTip } from '@/_components';
 import { Separator } from '@/components/ui/Rocket/Separator/Separator';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { useLicenseStore } from '@/_stores/licenseStore';
 import { WorkspaceGitSyncModal } from '@/_ui/WorkspaceGitSyncModal';
 import { toast } from 'react-hot-toast';
 import { isGitSyncLicenseInvalid } from '@/_helpers/gitSyncLicense';
-import { PushAppsModal } from '@ee/modules/Appbuilder/components/GitSyncManager/PushAppsModal';
+import { PushAppsModal } from '@/pages/shared/components/GitSyncModals';
+import type { IWorkspaceBranchesStore } from '@/_stores/types/workspaceBranchesStore';
 
 // Pull and Commit are separate buttons on the data-sources page (single-branch OR feature branch).
 // The database page shows Pull, plus Sync in single-branch mode. All other pages show only Pull. The multi-branch default branch datasource page is pull-only.
-export function WorkspaceGitCTA({ isDataSourcesPage = false, isTooljetDbPage = false }) {
+interface WorkspaceGitCTAProps {
+  isDataSourcesPage?: boolean;
+  isTooljetDbPage?: boolean;
+}
+
+// An unsynced resource: a danger-toned Sync, the same signal as the row icons on the dashboards. A disabled button
+// swallows pointer events, so the tooltip sits on a wrapper.
+function SyncButton({
+  tooltip,
+  disabled,
+  onClick,
+  'data-cy': dataCy,
+}: {
+  tooltip: string;
+  disabled: boolean;
+  onClick: () => void;
+  'data-cy': string;
+}) {
+  return (
+    <Tooltip content={tooltip}>
+      <span>
+        <Button
+          size="medium"
+          variant="secondary"
+          danger
+          leadingVisual={<RefreshCcw aria-hidden />}
+          disabled={disabled}
+          onClick={onClick}
+          data-cy={dataCy}
+        >
+          Sync
+        </Button>
+      </span>
+    </Tooltip>
+  );
+}
+
+export function WorkspaceGitCTA({ isDataSourcesPage = false, isTooljetDbPage = false }: WorkspaceGitCTAProps) {
   // const [showModal, setShowModal] = useState(false);
   const [showPullModal, setShowPullModal] = useState(false);
   const [showCommitModal, setShowCommitModal] = useState(false);
@@ -28,7 +64,7 @@ export function WorkspaceGitCTA({ isDataSourcesPage = false, isTooljetDbPage = f
     isGitSyncConfigured,
     hasUnsyncedDatasources,
     isActiveTableUnsynced,
-  } = useWorkspaceBranchesStore((state) => ({
+  } = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => ({
     currentBranch: state.currentBranch,
     orgGitConfig: state.orgGitConfig,
     actions: state.actions,
@@ -38,7 +74,7 @@ export function WorkspaceGitCTA({ isDataSourcesPage = false, isTooljetDbPage = f
     isActiveTableUnsynced: state.isActiveTableUnsynced,
   }));
 
-  const featureAccess = useLicenseStore((state) => state.featureAccess);
+  const featureAccess = useLicenseStore((state: { featureAccess?: Record<string, boolean> }) => state.featureAccess);
 
   // Render whenever git is licensed OR still configured (so a license-locked workspace keeps the
   // git-sync-enabled look — the button is shown but disabled by the Header's lock wrapper).
@@ -84,10 +120,9 @@ export function WorkspaceGitCTA({ isDataSourcesPage = false, isTooljetDbPage = f
     <>
       {/* Pull button — always visible */}
       <Button
-        isLucid
         size="medium"
         variant="ghost"
-        leadingIcon="arrow-down-to-line"
+        leadingVisual={<ArrowDownToLine aria-hidden />}
         data-cy="workspace-git-pull-button"
         disabled={gitLicenseLocked}
         onClick={() => setShowPullModal(true)}
@@ -101,10 +136,9 @@ export function WorkspaceGitCTA({ isDataSourcesPage = false, isTooljetDbPage = f
           <Separator orientation="vertical" className="tw-h-4" />
 
           <Button
-            isLucid
             size="medium"
             variant="ghost"
-            leadingIcon="git-commit-horizontal"
+            leadingVisual={<GitCommitHorizontal aria-hidden />}
             data-cy="workspace-git-commit-button"
             disabled={gitLicenseLocked}
             onClick={handleOpenCommit}
@@ -118,20 +152,12 @@ export function WorkspaceGitCTA({ isDataSourcesPage = false, isTooljetDbPage = f
         <>
           <Separator orientation="vertical" className="tw-h-4" />
 
-          <div className="lifecycle-cta-button">
-            <ToolTip message="There are data source which are not synced in remote git" placement="bottom">
-              <Button
-                variant="secondary"
-                onClick={() => setShowPushModal(true)}
-                disabled={gitLicenseLocked}
-                style={{ borderColor: '#E54D2E' }}
-                data-cy="workspace-git-sync-datasources-button"
-              >
-                <SolidIcon fill="#E54D2E" viewBox="0 0 16 16" name="refresh" width="16" />
-                <span>Sync</span>
-              </Button>
-            </ToolTip>
-          </div>
+          <SyncButton
+            tooltip="There are data sources which are not synced in remote git"
+            disabled={gitLicenseLocked}
+            onClick={() => setShowPushModal(true)}
+            data-cy="workspace-git-sync-datasources-button"
+          />
         </>
       )}
 
@@ -140,23 +166,12 @@ export function WorkspaceGitCTA({ isDataSourcesPage = false, isTooljetDbPage = f
         <>
           <Separator orientation="vertical" className="tw-h-4" />
 
-          <div className="lifecycle-cta-button">
-            <ToolTip
-              message={`Table not synced in ${getGitProviderName(orgGitConfig) ?? 'remote git'}`}
-              placement="bottom"
-            >
-              <Button
-                variant="secondary"
-                onClick={() => setShowPushModal(true)}
-                disabled={gitLicenseLocked}
-                data-cy="workspace-git-sync-tables-button"
-                data-unsynced="true"
-              >
-                <RefreshCw size={15} strokeWidth={1.8} aria-hidden="true" />
-                <span>Sync</span>
-              </Button>
-            </ToolTip>
-          </div>
+          <SyncButton
+            tooltip={`Table not synced in ${getGitProviderName(orgGitConfig) ?? 'remote git'}`}
+            disabled={gitLicenseLocked}
+            onClick={() => setShowPushModal(true)}
+            data-cy="workspace-git-sync-tables-button"
+          />
         </>
       )}
 

@@ -11,10 +11,9 @@ jest.mock('@/_stores/licenseStore', () => ({
   useLicenseStore: (selector: (state: unknown) => unknown) => selector({ featureAccess: { gitSync: true } }),
 }));
 jest.mock('@/_ui/WorkspaceGitSyncModal', () => ({ WorkspaceGitSyncModal: () => null }));
-jest.mock('@ee/modules/Appbuilder/components/GitSyncManager/PushAppsModal', () => ({
+jest.mock('@/pages/shared/components/GitSyncModals', () => ({
   PushAppsModal: ({ resourceType }: { resourceType: string }) => <div data-testid="push-modal">{resourceType}</div>,
 }));
-jest.mock('@/_components', () => ({ ToolTip: ({ children }: { children: React.ReactNode }) => children }));
 
 const cy = (id: string) => document.querySelector(`[data-cy="${id}"]`) as HTMLElement;
 
@@ -59,14 +58,13 @@ describe('WorkspaceGitCTA on the database page', () => {
     expect(cy('workspace-git-sync-tables-button')).toBeInTheDocument();
   });
 
-  test('should style Sync as the App Builder header button does', () => {
+  test('should render Sync as a danger-toned Rocket button', () => {
     setState({ isActiveTableUnsynced: true });
     render(<WorkspaceGitCTA isTooljetDbPage />);
 
     const button = cy('workspace-git-sync-tables-button');
-    expect(button).toHaveAttribute('data-unsynced', 'true');
     expect(button).toHaveTextContent('Sync');
-    expect(button.parentElement).toHaveClass('lifecycle-cta-button');
+    expect(button).not.toHaveAttribute('style');
   });
 
   test('should hide Sync when the workspace is not on the default branch or has no branch', () => {

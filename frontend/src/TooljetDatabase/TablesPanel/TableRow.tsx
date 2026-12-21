@@ -1,13 +1,12 @@
 import React, { useState } from 'react';
-import { Columns3, EllipsisVertical, FileDown, FileSpreadsheet, SquarePen, Table2, Trash2 } from 'lucide-react';
+import { Columns3, EllipsisVertical, FileDown, FileSpreadsheet, RefreshCcw, SquarePen, Table2, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import SolidIcon from '@/_ui/Icon/SolidIcons';
 import { Button } from '@/components/ui/Rocket/Button/Button';
 import DropdownMenu, { type DropdownMenuItem, type DropdownMenuSection } from '@/components/ui/Rocket/DropdownMenu';
 import Tooltip from '@/components/ui/Rocket/Tooltip';
 import { TruncatingText } from '@/components/ui/Rocket/TruncatingText/TruncatingText';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
-import { PushAppsModal as UntypedPushAppsModal } from '@ee/modules/Appbuilder/components/GitSyncManager/PushAppsModal';
+import { PushAppsModal } from '@/pages/shared/components/GitSyncModals';
 import type { IWorkspaceBranchesStore } from '@/_stores/types/workspaceBranchesStore';
 import { SCHEMA_ENV_TOOLTIP } from '../constants';
 import type { TjdbTable } from '../TooljetDatabaseContext';
@@ -23,18 +22,6 @@ export interface TableRowProps {
   canEditTjdb: boolean;
   canEditSchema: boolean;
 }
-
-interface PushTableModalProps {
-  show: boolean;
-  onClose: () => void;
-  resourceType: 'tooljetdb';
-  resourceName: string;
-  onSuccess: () => void;
-}
-
-// Untyped EE JS: TS infers every prop as required, but a table push uses only these. Undefined on CE, where `@ee/`
-// resolves to an empty module.
-const PushAppsModal = UntypedPushAppsModal as React.ComponentType<PushTableModalProps> | undefined;
 
 // Figma menu: 8px of padding round 32px rows, 180px wide. The group's 4px plus the content's 4px make the 8px.
 const MENU_CLASSES = { content: 'tw-w-[196px] tw-py-1', group: 'tw-px-2 tw-py-1' };
@@ -167,22 +154,9 @@ export function TableRow({ table, onSelect, onAction, canEditTjdb, canEditSchema
               event.stopPropagation();
               setPushModalOpen(true);
             }}
-            style={{
-              width: '24px',
-              height: '24px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              borderRadius: '4px',
-              border: 0,
-              padding: 0,
-              flexShrink: 0,
-              backgroundColor: syncIconHovered ? '#FFEEF0' : 'transparent',
-              transition: 'background-color 0.15s',
-              cursor: 'pointer',
-            }}
+            className="tw-flex tw-size-6 tw-shrink-0 tw-cursor-pointer tw-items-center tw-justify-center tw-rounded-sm tw-border-0 tw-bg-transparent tw-p-0 tw-transition-colors tw-duration-150 hover:tw-bg-button-danger-secondary-hover focus-visible:tw-outline-none focus-visible:tw-ring-2 focus-visible:tw-ring-interactive-focus-outline motion-reduce:tw-transition-none"
           >
-            <SolidIcon name="refresh" width="14" fill="#E54D2E" />
+            <RefreshCcw aria-hidden size={14} className="tw-text-icon-danger" />
           </button>
         </Tooltip>
       )}
@@ -218,7 +192,7 @@ export function TableRow({ table, onSelect, onAction, canEditTjdb, canEditSchema
           </Button>
         }
       />
-      {isUnsynced && pushModalOpen && PushAppsModal && (
+      {isUnsynced && pushModalOpen && (
         <PushAppsModal
           show={pushModalOpen}
           onClose={() => setPushModalOpen(false)}
