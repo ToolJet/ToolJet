@@ -235,6 +235,10 @@ export const handleFeatureBanner = (type, expectedHeading) => {
   });
 };
 
+// The Limits tab labels are stored lower-case; the committed capitalised keys are stale, so read the live one first.
+const readStoredLimit = (currentLimits, key) =>
+  currentLimits[key.toLowerCase()] ?? currentLimits[key];
+
 export const getResourceKey = (type) => {
   const map = {
     builders: "Builders",
@@ -348,7 +352,7 @@ export const verifyResourceLimit = (
   }
 
   cy.fixture(`license/${outputFile}`).then((currentLimits) => {
-    const currentValue = currentLimits[resourceKey];
+    const currentValue = readStoredLimit(currentLimits, resourceKey);
     cy.fixture("license/license.json").then((licenseData) => {
       const plan = licenseData[planName.toLowerCase()];
       const planLimit = plan?.[resourceKey];
@@ -408,7 +412,7 @@ export const verifyTotalLimitsWithPlan = (
       resources.forEach((resource) => {
         const lowerRes = resource.toLowerCase();
         const key = keyMap[lowerRes] || resource;
-        const current = currentLimits[key] ?? currentLimits[key.toLowerCase()];
+        const current = readStoredLimit(currentLimits, key);
         const limit = plan[key];
         const expectedLabel = labelMap[lowerRes] || resource.toUpperCase();
 
@@ -922,7 +926,7 @@ export const verifyResourceLimitDialog = (
 
   cy.fixture(`license/${outputFile}`).then((currentLimits) => {
     cy.fixture("license/license.json").then((licenseData) => {
-      const current = Number(currentLimits[resourceKey]);
+      const current = Number(readStoredLimit(currentLimits, resourceKey));
       const planLimit = licenseData[planName.toLowerCase()]?.[resourceKey];
       const total = planLimit === "Unlimited" ? Infinity : Number(planLimit);
       const usage = `${current}/${total}`;
@@ -973,7 +977,9 @@ export const verifyConstantsEnvironmentLocked = (envNames, message) => {
     constantsEnvOption(envName).parent().trigger("pointermove", { force: true }).trigger("mouseover", { force: true });
     cy.contains('[data-state="delayed-open"], [data-state="instant-open"]', message).should("be.visible");
   });
-  cy.get("body").type("{esc}");
+  cy.get(constantsEnvSelect).click({ force: true });
+  cy.get('[role="menuitemcheckbox"]').should("not.exist");
+  cy.get("body").should("not.have.attr", "data-scroll-locked");
 };
 
 /**
