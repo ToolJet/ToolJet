@@ -19,6 +19,7 @@ import { fetchAndSetWindowTitle, pageTitles } from '@white-label/whiteLabelling'
 import type { IWorkspaceBranchesStore } from '@/_stores/types/workspaceBranchesStore';
 import { useHeaderSearchConfig } from '@/_hooks/useHeaderSearchConfig';
 import { useIsBranchReady } from '@/_hooks/useIsBranchReady';
+import { useOnDatasourcePush } from '@/_hooks/useOnDatasourcePush';
 import { dataSourcesQueryOptions } from '@/_services/globalDatasource.queries';
 import type { DataSourceListItem } from '@/_services/types/globalDatasource.types';
 import { useDataSourcesDashboardStore } from '@/_stores/dataSourcesDashboardStore';
@@ -34,6 +35,7 @@ import { ROOT_PAGE_SIZE } from '@/pages/AppsDashboard/helper';
 
 import { dataSourceColumns, getDataSourceRowId } from './columns';
 import { useDataSourcePinReorder } from './hooks/useDataSourcePinReorder';
+import { useHasUnsyncedDatasources } from './hooks/useHasUnsyncedDatasources';
 import { useDataSourceRowSelection } from './hooks/useDataSourceRowSelection';
 import { countPageRowsOfKind, getSelectedKind } from './selection';
 import AddFolderButton from './components/AddFolderButton';
@@ -98,6 +100,11 @@ export default function DataSourceList({ darkMode, switchDarkMode }: TDataSource
     };
   }, [queryClient]);
 
+  useOnDatasourcePush(() => {
+    queryClient.invalidateQueries({ queryKey: ['dataSourcesV2'] });
+    queryClient.invalidateQueries({ queryKey: ['dataSourceFolders'] });
+  });
+
   // A new search or branch starts from the first page.
   useEffect(() => {
     setCurrentPage(1);
@@ -120,6 +127,8 @@ export default function DataSourceList({ darkMode, switchDarkMode }: TDataSource
   }, [dataUpdatedAt]);
 
   const items = data?.items ?? EMPTY_ITEMS;
+
+  useHasUnsyncedDatasources(dataUpdatedAt);
   const reorder = useDataSourcePinReorder({
     items,
     pinnedTotal: data?.counts.pinned ?? 0,

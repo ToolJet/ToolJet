@@ -101,6 +101,8 @@ module.exports = {
         'button-warning-primary-hover': 'var(--button-warning-primary-hover)',
         'button-warning-primary-pressed': 'var(--button-warning-primary-pressed)',
         'button-warning-primary-disabled': 'var(--button-warning-primary-disabled)',
+        'button-warning-secondary-hover': 'var(--button-warning-secondary-hover)',
+        'button-warning-secondary-pressed': 'var(--button-warning-secondary-pressed)',
         'button-secondary': 'var(--button-secondary)',
         'button-secondary-hover': 'var(--button-secondary-hover)',
         'button-secondary-pressed': 'var(--button-secondary-pressed)',

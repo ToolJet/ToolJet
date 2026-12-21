@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
+import { RefreshCw } from 'lucide-react';
+
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/Button/Button';
-import SolidIcon from '@/_ui/Icon/SolidIcons';
 import { ToolTip } from '@/_components';
 import { Separator } from '@/components/ui/Rocket/Separator/Separator';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
@@ -8,6 +10,7 @@ import { useLicenseStore } from '@/_stores/licenseStore';
 import { WorkspaceGitSyncModal } from '@/_ui/WorkspaceGitSyncModal';
 import { toast } from 'react-hot-toast';
 import { isGitSyncLicenseInvalid } from '@/_helpers/gitSyncLicense';
+import { isOnDefaultBranch as isOnDefaultBranchFor } from '@/_helpers/gitSyncBranch';
 import { PushAppsModal } from '@ee/modules/Appbuilder/components/GitSyncManager/PushAppsModal';
 
 // Pull and Commit are separate buttons on the data-sources page (single-branch OR feature branch).
@@ -36,9 +39,7 @@ export function WorkspaceGitCTA({ isDataSourcesPage = false }) {
   // Expired/invalid license with git still configured.
   const gitLicenseLocked = isGitSyncConfigured && isGitSyncLicenseInvalid(featureAccess);
 
-  const defaultGitBranch = orgGitConfig?.default_git_branch || orgGitConfig?.defaultGitBranch || 'main';
-  const isOnDefaultBranch =
-    !currentBranch || currentBranch.is_default || currentBranch.isDefault || currentBranch.name === defaultGitBranch;
+  const isOnDefaultBranch = isOnDefaultBranchFor(currentBranch, orgGitConfig);
   // Pushable everywhere except the multi-branch default branch.
   const allowPush = isDataSourcesPage && (!isMultiBranchingEnabled || !isOnDefaultBranch);
   // Data sources pushed locally but never committed to git — only surfaces on the default branch,
@@ -102,20 +103,21 @@ export function WorkspaceGitCTA({ isDataSourcesPage = false }) {
         <>
           <Separator orientation="vertical" className="tw-h-4" />
 
-          <div className="lifecycle-cta-button">
-            <ToolTip message="There are data source which are not synced in remote git" placement="bottom">
-              <Button
-                variant="secondary"
-                onClick={() => setShowPushModal(true)}
-                disabled={gitLicenseLocked}
-                style={{ borderColor: '#E54D2E' }}
-                data-cy="workspace-git-sync-datasources-button"
-              >
-                <SolidIcon fill="#E54D2E" viewBox="0 0 16 16" name="refresh" width="16" />
-                <span>Sync</span>
-              </Button>
-            </ToolTip>
-          </div>
+          <ToolTip message="There are data source which are not synced in remote git" placement="bottom">
+            <Button
+              size="medium"
+              variant="warningSecondary"
+              data-cy="workspace-git-sync-datasources-button"
+              disabled={gitLicenseLocked}
+              onClick={() => setShowPushModal(true)}
+            >
+              <RefreshCw
+                size={14}
+                className={cn('tw-text-icon-warning', { 'tw-text-icon-disabled': gitLicenseLocked })}
+              />
+              Sync
+            </Button>
+          </ToolTip>
         </>
       )}
 

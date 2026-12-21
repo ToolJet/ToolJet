@@ -6,6 +6,7 @@ import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import type { IWorkspaceBranchesStore } from '@/_stores/types/workspaceBranchesStore';
 import { dataSourceFolderService } from '@/_services/dataSourceFolder.service';
 import { globalDatasourceService } from '@/_services/globalDatasource.service';
+import { DATA_SOURCES_QUERY_KEY } from '@/_services/globalDatasource.queryKeys';
 
 import type {
   DataSourceBulkResponse,
@@ -21,8 +22,9 @@ export interface ServiceRejection {
   error: string;
 }
 
-// Every dashboard mutation should invalidate this prefix (see globalDatasource.queries.ts) so the list refetches.
-const DATA_SOURCES_QUERY_KEY = ['dataSourcesV2'];
+// Every dashboard mutation should invalidate `DATA_SOURCES_QUERY_KEY` (see globalDatasource.queries.ts) so the list refetches.
+// The folder picker's options list each folder's contents, so folder changes stale them too.
+const FOLDER_OPTIONS_QUERY_KEY = ['dataSourceFolders'];
 
 export function useCreateDataSourceFolder() {
   const queryClient = useQueryClient();
@@ -35,6 +37,7 @@ export function useCreateDataSourceFolder() {
     onSuccess: () => {
       toast.success('Folder created successfully!');
       queryClient.invalidateQueries({ queryKey: DATA_SOURCES_QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: FOLDER_OPTIONS_QUERY_KEY });
     },
   });
 }
@@ -50,6 +53,7 @@ export function useRenameDataSourceFolder() {
     onSuccess: () => {
       toast.success('Folder renamed successfully!');
       queryClient.invalidateQueries({ queryKey: DATA_SOURCES_QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: FOLDER_OPTIONS_QUERY_KEY });
     },
   });
 }
@@ -63,6 +67,7 @@ export function useDeleteDataSourceFolder() {
     onSuccess: () => {
       toast.success('Folder deleted successfully!');
       queryClient.invalidateQueries({ queryKey: DATA_SOURCES_QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: FOLDER_OPTIONS_QUERY_KEY });
     },
   });
 }
@@ -82,9 +87,6 @@ export function useDeleteDataSource() {
     },
   });
 }
-
-// Folder membership changes also stale the folder picker's options (they list each folder's contents).
-const FOLDER_OPTIONS_QUERY_KEY = ['dataSourceFolders'];
 
 // v1 add-to-folder: idempotent, and the backend moves the data source if it is already in another folder.
 export function useMoveDataSourceToFolder() {
@@ -226,6 +228,7 @@ function useBulkDataSourceMutation<TVariables>(
     onSuccess: (response) => {
       if (response?.blocked_ids?.length) return;
       queryClient.invalidateQueries({ queryKey: DATA_SOURCES_QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: FOLDER_OPTIONS_QUERY_KEY });
     },
   });
 }
