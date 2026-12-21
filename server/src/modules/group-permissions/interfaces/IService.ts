@@ -13,7 +13,7 @@ import { User } from '@entities/user.entity';
 import { AddableResourceItem } from '../types/granular_permissions';
 
 export interface IGranularPermissionsService {
-  create(user: User, createGranularPermissionsDto: CreateGranularPermissionDto): Promise<void>;
+  create(user: User, createGranularPermissionsDto: CreateGranularPermissionDto, manager?: EntityManager): Promise<void>;
   getAddableApps(organizationId: string): Promise<AddableResourceItem[]>;
   getAddableDataSources(organizationId: string): Promise<AddableResourceItem[]>;
   getAll(
@@ -21,7 +21,12 @@ export interface IGranularPermissionsService {
     organizationId: string,
     searchParam?: GranularPermissionQuerySearchParam
   ): Promise<GranularPermissions[]>;
-  update(id: string, user: User, updateGranularPermissionDto: UpdateGranularPermissionDto<any>): Promise<void>;
+  update(
+    id: string,
+    user: User,
+    updateGranularPermissionDto: UpdateGranularPermissionDto<any>,
+    manager?: EntityManager
+  ): Promise<void>;
   delete(id: string, user: User): Promise<void>;
 }
 
@@ -56,11 +61,16 @@ export interface IGroupPermissionsDuplicateService {
 }
 
 export interface IGroupPermissionsService {
-  create(user: User, name: string): Promise<GroupPermissions>;
+  create(user: User, name: string, manager?: EntityManager): Promise<GroupPermissions>;
   getGroup(organizationId: string, id: string): Promise<{ group: GroupPermissions; isBuilderLevel: boolean }>;
   getAllGroup(organizationId: string, user?: User): Promise<GetUsersResponse>;
-  updateGroup(id: string, user: User, updateGroupPermissionDto: UpdateGroupPermissionDto): Promise<void>;
-  deleteGroup(id: string, user: User): Promise<void>;
+  updateGroup(
+    id: string,
+    user: User,
+    updateGroupPermissionDto: UpdateGroupPermissionDto,
+    manager?: EntityManager
+  ): Promise<void>;
+  deleteGroup(id: string, user: User, manager?: EntityManager): Promise<void>;
   duplicateGroup(groupId: string, user: User, duplicateGroupDto: DuplicateGroupDto): Promise<GroupPermissions>;
   addGroupUsers(addGroupUserDto: AddGroupUserDto, user: User, manager?: EntityManager): Promise<void>;
   getAllGroupUsers(group: GroupPermissions, organizationId: string, searchInput?: string): Promise<GroupUsers[]>;

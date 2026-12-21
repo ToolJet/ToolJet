@@ -44,6 +44,9 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
           FEATURE_KEY.GET_FROM_APP,
           FEATURE_KEY.GET_FROM_ENVIRONMENT,
           FEATURE_KEY.GET_SECRETS,
+          FEATURE_KEY.CREATE_CONSTANT_V2,
+          FEATURE_KEY.UPDATE_CONSTANT_V2,
+          FEATURE_KEY.DELETE_CONSTANT_V2,
         ],
         OrganizationConstant
       );
@@ -61,7 +64,15 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
       can(FEATURE_KEY.GET_FROM_APP, OrganizationConstant);
     }
 
-    // All users can view constants
-    can([FEATURE_KEY.GET_FROM_APP, FEATURE_KEY.GET_FROM_ENVIRONMENT], OrganizationConstant);
+    // All users can view constants; secret values are masked on every read.
+    can(
+      [
+        FEATURE_KEY.GET_FROM_APP,
+        FEATURE_KEY.GET_FROM_ENVIRONMENT,
+        FEATURE_KEY.LIST_CONSTANTS_V2,
+        FEATURE_KEY.GET_CONSTANT_V2,
+      ],
+      OrganizationConstant
+    );
   }
 }

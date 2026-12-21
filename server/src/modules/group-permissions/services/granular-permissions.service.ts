@@ -30,13 +30,16 @@ export class GranularPermissionsService implements IGranularPermissionsService {
     protected readonly gitSyncConfigsUtilService: GitSyncConfigsUtilService
   ) {}
 
-  async create(user: User, createGranularPermissionsDto: CreateGranularPermissionDto) {
+  async create(user: User, createGranularPermissionsDto: CreateGranularPermissionDto, manager?: EntityManager) {
     const organizationId = user.organizationId;
     const { createResourcePermissionObject } = createGranularPermissionsDto;
-    const group = await this.groupPermissionRepository.getGroup({
-      id: createGranularPermissionsDto.groupId,
-      organizationId,
-    });
+    const group = await this.groupPermissionRepository.getGroup(
+      {
+        id: createGranularPermissionsDto.groupId,
+        organizationId,
+      },
+      manager
+    );
     this.granularPermissionUtilService.validateGranularPermissionCreateOperation(group);
     return await dbTransactionWrap(async (manager: EntityManager) => {
       const granularPermission = await this.granularPermissionUtilService.create(
@@ -57,7 +60,7 @@ export class GranularPermissionsService implements IGranularPermissionsService {
         resourceName: granularPermission.name,
       };
       RequestContext.setLocals(AUDIT_LOGS_REQUEST_CONTEXT_KEY, auditLogsData);
-    });
+    }, manager);
   }
 
   async getAddableApps(organizationId: string): Promise<AddableResourceItem[]> {
@@ -261,7 +264,12 @@ export class GranularPermissionsService implements IGranularPermissionsService {
     }
   }
 
-  async update(id: string, user: User, updateGranularPermissionDto: UpdateGranularPermissionDto<any>) {
+  async update(
+    id: string,
+    user: User,
+    updateGranularPermissionDto: UpdateGranularPermissionDto<any>,
+    manager?: EntityManager
+  ) {
     const organizationId = user.organizationId;
     await dbTransactionWrap(async (manager: EntityManager) => {
       const granularPermissions = await this.groupPermissionRepository.getGranularPermission(
@@ -292,7 +300,7 @@ export class GranularPermissionsService implements IGranularPermissionsService {
         resourceName: granularPermissions.name,
       };
       RequestContext.setLocals(AUDIT_LOGS_REQUEST_CONTEXT_KEY, auditLogsData);
-    });
+    }, manager);
   }
 
   async delete(id: string, user: User) {

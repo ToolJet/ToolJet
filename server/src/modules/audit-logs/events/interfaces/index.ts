@@ -46,6 +46,8 @@ export interface IAuditSubjectAdapter {
   // Registry key when several adapters share a target type; a spec picks it with `subject`.
   readonly key?: string;
   readonly fields: FieldSpec;
+  /** Fields for one event, when they depend on the resource (e.g. one per environment). Defaults to `fields`. */
+  fieldsFor?(before: Snapshot | null, after: Snapshot | null): FieldSpec;
   loadBefore(identifier: string, request: AuditableRequest): Promise<LoadedSubject | null>;
   fromResponse(body: unknown, request?: AuditableRequest): LoadedSubject | null;
   /** Current state by resolved id, for specs with `after: 'reload'`. */

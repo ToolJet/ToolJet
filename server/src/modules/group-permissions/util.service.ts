@@ -531,7 +531,7 @@ export class GroupPermissionsUtilService implements IGroupPermissionsUtilService
     await dbTransactionWrap(async (manager: EntityManager) => {
       const groupUser = await this.groupPermissionsRepository.getGroupUser(id, manager);
       this.validateDeleteGroupUserOperation(groupUser?.group, organizationId);
-      await this.groupPermissionsRepository.removeUserFromGroup(id);
+      await this.groupPermissionsRepository.removeUserFromGroup(id, undefined, undefined, manager);
       //USER_REMOVE_FROM_GROUP audit
       const auditLogsData = {
         userId: user.id,

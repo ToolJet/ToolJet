@@ -33,8 +33,8 @@ export class GroupPermissionsService implements IGroupPermissionsService {
     protected readonly licenseUtilService: GroupPermissionLicenseUtilService
   ) {}
 
-  async create(user: User, name: string): Promise<GroupPermissions> {
-    const groupPermissionResponse = await this.groupPermissionsUtilService.create(user, name);
+  async create(user: User, name: string, manager?: EntityManager): Promise<GroupPermissions> {
+    const groupPermissionResponse = await this.groupPermissionsUtilService.create(user, name, manager);
     //GROUP_PERMISSION_CREATE audit
     const auditLogsData = {
       userId: user.id,
@@ -59,14 +59,19 @@ export class GroupPermissionsService implements IGroupPermissionsService {
     return this.groupPermissionsUtilService.getAllGroupByOrganization(organizationId);
   }
 
-  async updateGroup(id: string, user: User, updateGroupPermissionDto: UpdateGroupPermissionDto) {
+  async updateGroup(
+    id: string,
+    user: User,
+    updateGroupPermissionDto: UpdateGroupPermissionDto,
+    manager?: EntityManager
+  ) {
     return await dbTransactionWrap(async (manager: EntityManager) => {
       return await this.groupPermissionsUtilService.updateGroup(id, user, updateGroupPermissionDto, manager);
-    });
+    }, manager);
   }
 
-  async deleteGroup(id: string, user: User): Promise<void> {
-    return await this.groupPermissionsUtilService.deleteGroup(id, user);
+  async deleteGroup(id: string, user: User, manager?: EntityManager): Promise<void> {
+    return await this.groupPermissionsUtilService.deleteGroup(id, user, manager);
   }
 
   async duplicateGroup(

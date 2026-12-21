@@ -11,6 +11,11 @@ interface Features {
   [FEATURE_KEY.DELETE]: FeatureConfig;
   [FEATURE_KEY.GET_SECRETS]: FeatureConfig;
   [FEATURE_KEY.GET_DECRYPTED_CONSTANTS]: FeatureConfig;
+  [FEATURE_KEY.CREATE_CONSTANT_V2]: FeatureConfig;
+  [FEATURE_KEY.LIST_CONSTANTS_V2]: FeatureConfig;
+  [FEATURE_KEY.GET_CONSTANT_V2]: FeatureConfig;
+  [FEATURE_KEY.UPDATE_CONSTANT_V2]: FeatureConfig;
+  [FEATURE_KEY.DELETE_CONSTANT_V2]: FeatureConfig;
 }
 
 export interface FeaturesConfig {

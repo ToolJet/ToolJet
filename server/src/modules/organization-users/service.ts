@@ -47,6 +47,7 @@ import { plainToInstance } from 'class-transformer';
 import { validate, ValidationError } from 'class-validator';
 import { GroupPermissionsRepository } from '@modules/group-permissions/repository';
 import { actingUser } from '@modules/external-apis/helpers/acting-user';
+import { httpErrorMessage } from '@modules/external-apis/helpers/http-error-message';
 import { ERROR_HANDLER } from '@modules/organizations/constants';
 import { DirectActivation } from './types';
 import {
@@ -119,16 +120,6 @@ const BULK_ERROR_CODES: Record<number, string> = {
 };
 const BULK_CREATE_ERROR_CODES: Record<number, string> = { ...BULK_ERROR_CODES, 409: 'DUPLICATE_EMAIL' };
 const BULK_UPDATE_ERROR_CODES: Record<number, string> = { ...BULK_ERROR_CODES, 404: 'NOT_IN_WORKSPACE' };
-
-const httpErrorMessage = (error: HttpException): string => {
-  const response = error.getResponse();
-  if (typeof response === 'string') return response;
-  const message = (response as { message?: unknown }).message;
-  if (typeof message === 'string') return message;
-  if (Array.isArray(message)) return message.join(', ');
-  const nested = (message as { error?: unknown } | undefined)?.error;
-  return typeof nested === 'string' ? nested : error.message;
-};
 
 // Only domain errors reach the caller; anything else is logged and replaced, so driver text never leaks.
 const bulkEntryError = (

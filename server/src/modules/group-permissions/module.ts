@@ -7,6 +7,8 @@ import { RolesModule } from '@modules/roles/module';
 import { GitSyncConfigsModule } from '@modules/git-sync-configs/module';
 import { FeatureAbilityFactory } from './ability';
 import { SubModule } from '@modules/app/sub-module';
+import { OrganizationRepository } from '@modules/organizations/repository';
+import { GroupsV2Service } from './services/groups-v2.service';
 
 export class GroupPermissionsModule extends SubModule {
   static async register(configs: { IS_GET_CONTEXT: boolean }, isMainImport?: boolean): Promise<DynamicModule> {
@@ -25,6 +27,7 @@ export class GroupPermissionsModule extends SubModule {
       GranularPermissionsController,
       GroupAdminService,
       GroupAdminController,
+      WorkspaceGroupsControllerV2,
     } = await this.getProviders(configs, 'group-permissions', [
       'service',
       'util.service',
@@ -36,13 +39,19 @@ export class GroupPermissionsModule extends SubModule {
       'controllers/granular-permissions.controller',
       'services/group-admin.service',
       'controllers/group-admin.controller',
+      'workspace-groups.controller.v2',
     ]);
 
     return this.cacheModule(cacheKey, {
       module: GroupPermissionsModule,
       imports: [await RolesModule.register(configs), await GitSyncConfigsModule.register(configs)],
       controllers: isMainImport
-        ? [GranularPermissionsController, GroupPermissionsControllerV2, GroupAdminController]
+        ? [
+            GranularPermissionsController,
+            GroupPermissionsControllerV2,
+            GroupAdminController,
+            WorkspaceGroupsControllerV2,
+          ]
         : [],
       providers: [
         GranularPermissionsService,
@@ -57,6 +66,21 @@ export class GroupPermissionsModule extends SubModule {
         UserRepository,
         GroupPermissionsRepository,
         FeatureAbilityFactory,
+        OrganizationRepository,
+        // The edition's own group services (EE subclasses on EE), which the CE class names can't reach.
+        {
+          provide: GroupsV2Service,
+          useFactory: (...dependencies: ConstructorParameters<typeof GroupsV2Service>) =>
+            new GroupsV2Service(...dependencies),
+          inject: [
+            GroupPermissionsService,
+            GranularPermissionsService,
+            GroupPermissionsRepository,
+            GroupPermissionLicenseUtilService,
+            UserRepository,
+            OrganizationUsersRepository,
+          ],
+        },
       ],
       exports: [GroupPermissionsUtilService, GranularPermissionsUtilService, GroupAdminService],
     });

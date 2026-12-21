@@ -92,6 +92,15 @@ interface Features {
   [FEATURE_KEY.REVOKE_GROUP_ADMIN]: FeatureConfig;
   [FEATURE_KEY.GET_GROUP_ADMINS]: FeatureConfig;
   [FEATURE_KEY.GET_ADDABLE_ADMINS]: FeatureConfig;
+  [FEATURE_KEY.CREATE_GROUP_V2]: FeatureConfig;
+  [FEATURE_KEY.LIST_GROUPS_V2]: FeatureConfig;
+  [FEATURE_KEY.GET_GROUP_V2]: FeatureConfig;
+  [FEATURE_KEY.UPDATE_GROUP_V2]: FeatureConfig;
+  [FEATURE_KEY.DELETE_GROUP_V2]: FeatureConfig;
+  [FEATURE_KEY.ADD_GROUP_USER_V2]: FeatureConfig;
+  [FEATURE_KEY.BULK_ADD_GROUP_USERS_V2]: FeatureConfig;
+  [FEATURE_KEY.LIST_GROUP_USERS_V2]: FeatureConfig;
+  [FEATURE_KEY.REMOVE_GROUP_USER_V2]: FeatureConfig;
 }
 
 export interface FeaturesConfig {

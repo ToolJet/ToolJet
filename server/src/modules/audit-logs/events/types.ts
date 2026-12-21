@@ -7,6 +7,9 @@ import { AppVersion } from '@entities/app_version.entity';
 import { Folder } from '@entities/folder.entity';
 import { DataSource } from '@entities/data_source.entity';
 import { UserPersonalAccessToken } from '@entities/user_personal_access_tokens.entity';
+import { GroupPermissions } from '@entities/group_permissions.entity';
+import { GroupUsers } from '@entities/group_users.entity';
+import { OrganizationConstantV2 } from '@modules/organization-constants/types/v2';
 import { AuditAction, AuditTargetType } from './catalog';
 
 export type AuditActorType = 'user' | 'pat' | 'api_key';
@@ -94,6 +97,9 @@ export type AuditableRequest = Request & {
   tj_data_source?: DataSource;
   tj_target_user?: User;
   tj_organization_user?: OrganizationUser;
+  tj_group?: GroupPermissions;
+  tj_group_user?: GroupUsers;
+  tj_constant?: OrganizationConstantV2;
 };
 
 export type ActiveAuditRouteSpec = Exclude<AuditRouteSpec, { skip: string }>;

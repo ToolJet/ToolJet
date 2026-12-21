@@ -1,7 +1,47 @@
-import { FEATURE_KEY } from './index';
+import { FEATURE_KEY, MAX_GROUP_USERS_BULK_ENTRIES } from './index';
 import { MODULES } from '@modules/app/constants/modules';
 import { FeaturesConfig } from '../types';
 import { LICENSE_FIELD } from '@modules/licensing/constants';
+import { FeatureConfig } from '@modules/app/types';
+
+const v2 = (audit: FeatureConfig['audit']): FeatureConfig => ({
+  license: LICENSE_FIELD.EXTERNAL_API,
+  skipAuditLogs: true,
+  audit,
+});
+
+// External API v2. Custom groups need their own licence too, which the v2 service checks (one licence per feature here).
+export const GROUPS_V2_FEATURES = {
+  [FEATURE_KEY.CREATE_GROUP_V2]: v2({ action: 'group.created', target: { type: 'group', id: 'response.id' } }),
+  [FEATURE_KEY.LIST_GROUPS_V2]: v2({ skip: 'read' }),
+  [FEATURE_KEY.GET_GROUP_V2]: v2({ skip: 'read' }),
+  [FEATURE_KEY.UPDATE_GROUP_V2]: v2({ action: 'group.updated', target: { type: 'group', id: 'params.groupId' } }),
+  [FEATURE_KEY.DELETE_GROUP_V2]: v2({
+    action: 'group.deleted',
+    target: { type: 'group', id: 'params.groupId' },
+    after: 'none',
+  }),
+  [FEATURE_KEY.ADD_GROUP_USER_V2]: v2({
+    action: 'group.member_added',
+    subject: 'group_member',
+    target: { type: 'group', id: 'params.groupId' },
+    captureBefore: false,
+  }),
+  [FEATURE_KEY.BULK_ADD_GROUP_USERS_V2]: v2({
+    action: 'group.member_added',
+    subject: 'group_member',
+    target: { type: 'group', id: 'params.groupId' },
+    captureBefore: false,
+    bulk: { items: 'response.added', maxItems: MAX_GROUP_USERS_BULK_ENTRIES },
+  }),
+  [FEATURE_KEY.LIST_GROUP_USERS_V2]: v2({ skip: 'read' }),
+  [FEATURE_KEY.REMOVE_GROUP_USER_V2]: v2({
+    action: 'group.member_removed',
+    subject: 'group_member',
+    target: { type: 'group', id: 'params.groupId' },
+    after: 'none',
+  }),
+};
 
 export const FEATURES_EE: FeaturesConfig = {
   [MODULES.GROUP_PERMISSIONS]: {
@@ -141,6 +181,7 @@ export const FEATURES_EE: FeaturesConfig = {
     [FEATURE_KEY.GET_ADDABLE_ADMINS]: {
       license: LICENSE_FIELD.CUSTOM_GROUPS,
     },
+    ...GROUPS_V2_FEATURES,
   },
 };
 
@@ -188,5 +229,6 @@ export const FEATURES: FeaturesConfig = {
     [FEATURE_KEY.REVOKE_GROUP_ADMIN]: {},
     [FEATURE_KEY.GET_GROUP_ADMINS]: {},
     [FEATURE_KEY.GET_ADDABLE_ADMINS]: {},
+    ...GROUPS_V2_FEATURES,
   },
 };

@@ -11,7 +11,7 @@ authenticated by a static bearer token rather than a user session.
   management, curated app import/export. v2 (`*ControllerV2`) is a newer, cleaner-contract surface
   under `/api/v2/ext/...`. Here: only the two app-access reads (`GET /workspaces/:w/users/:u/apps`,
   `GET /workspaces/:w/apps/:a/users`, `controllers/app-access.controller.v2.ts`). Workspaces v2,
-  Users v2, Workspace Users v2, Apps v2, Modules v2, Workflows v2, Folders v2, Versions v2, Environments v2 and Data Sources v2 live in their domain modules, see "Where v2 routes live". Mounted
+  Users v2, Workspace Users v2, Apps v2, Modules v2, Workflows v2, Folders v2, Workspace Groups v2, Workspace Constants v2, Versions v2, Environments v2 and Data Sources v2 live in their domain modules, see "Where v2 routes live". Mounted
   side by side with v1.
 - **Identifier resolution** — `:userIdentifier` accepts an id, then falls back to email
   (`UserRepository.findByIdentifier`); `:workspaceIdentifier` accepts an id, then slug, then name
@@ -48,7 +48,7 @@ Resource v2 controllers live in their domain modules (see the resource table) an
 older shape: the EE subclass adds the decorators, `ExternalApiSecurityGuard` and `InitFeature`, gated by
 `FeatureAbilityGuard` (licence — CE 404s, starter 451s) then `ExternalApiSecurityGuard` (bearer token).
 
-**PAT-enabled v2 routes** (Workspaces, Users, Workspace Users, Apps, app import/export, Modules, Workflows, Folders, Versions, Environments and Data Sources) use class-level `ExternalApiAuthGuard`, which accepts a
+**PAT-enabled v2 routes** (Workspaces, Users, Workspace Users, Apps, app import/export, Modules, Workflows, Folders, Workspace Groups, Workspace Constants, Versions, Environments and Data Sources) use class-level `ExternalApiAuthGuard`, which accepts a
 workspace PAT (`Bearer tj_pat_…`) or the shared secret (`Basic …`) and runs before the permission
 guard. Shared-secret callers get only the instance-licence check (`AbilityGuard`, `tj_auth === 'api_key'`);
 PAT callers go through the domain module's CASL rules. These routes write audit events (`audit-logs/AGENTS.md`).
@@ -83,6 +83,11 @@ reference: create in `setup-organization`, the rest in `organizations`.
   `ee/folders/guards/v2-folder.guard.ts` the same way, with `@V2FolderType(...)`. Versions add
   `ee/versions/guards/v2-version.guard.ts` after `V2AppGuard` (`:versionIdentifier` → `tj_app_version`).
   Data sources use `ee/data-sources/guards/v2-data-source.guard.ts` (`:dataSourceIdentifier` → `tj_data_source`).
+  Groups use `ee/group-permissions/guards/v2-group.guard.ts` (`:groupId` → `tj_group`, plus the PAT owner's
+  `tj_admin_groups`); constants use `ee/organization-constants/guards/v2-constant.guard.ts` (`:constantId` → `tj_constant`).
+- **v2 services outside the CE base service.** Groups v2 and Constants v2 keep their methods in their own
+  CE service (`services/groups-v2.service.ts`, `services/constants-v2.service.ts`), built by a factory provider
+  that injects the edition's own dashboard services; a CE class name would resolve to the CE class on EE.
 
 | v2 resource | Domain module | Dashboard keys it shares rules with |
 |---|---|---|
@@ -94,8 +99,8 @@ reference: create in `setup-organization`, the rest in `organizations`.
 | Modules, **built** | `MODULES` (`modules.controller.v2.ts`, all seven routes incl. import/export, `V2AppGuard`, modules licence via `FeatureGuard`) | `CREATE_MODULE`, `IMPORT_MODULE`, `UPDATE_MODULE`, `DELETE_MODULE`, `EXPORT_MODULE` |
 | Workflows, **built** | create → `WORKFLOWS` (`controllers/workflows.controller.v2.ts`, `WorkflowCountGuard`); list/get/PATCH/DELETE → `APP` (`apps/app-workflows.controller.v2.ts`, `V2AppGuard`); import/export → `IMPORT_EXPORT_RESOURCES` | `CREATE_WORKFLOW`; `GET`, `GET_ONE`, `UPDATE`, `DELETE` (workflow rules in `workflow.ability.ts`); `APP_RESOURCE_IMPORT`, `APP_RESOURCE_EXPORT` |
 | App / module / workflow folders, **built** | `FOLDER` (`folders.controller.v2.ts`: one controller per folder type, `V2FolderGuard`) | `CREATE_FOLDER`, `UPDATE_FOLDER`, `DELETE_FOLDER` |
-| Groups | `GROUP_PERMISSIONS` | group CRUD and member features |
-| Constants | `ORGANIZATION_CONSTANT` | `CREATE`, `UPDATE`, `DELETE`, `GET_SECRETS` |
+| Workspace groups + group users, **built** | `GROUP_PERMISSIONS` (`workspace-groups.controller.v2.ts`, `V2GroupGuard`) | `CREATE`, `UPDATE`, `DELETE`, `GET_ONE`, `GET_ALL`, `ADD_GROUP_USER`, `GET_ALL_GROUP_USER`, `DELETE_GROUP_USER` |
+| Workspace constants, **built** | `ORGANIZATION_CONSTANT` (`constants.controller.v2.ts`, `V2ConstantGuard`) | `CREATE`, `UPDATE`, `DELETE`; reads with `GET_FROM_ENVIRONMENT` |
 | App / module / workflow versions, **built** | `VERSION` (`versions.controller.v2.ts`: one controller per type, `V2AppGuard` + `V2VersionGuard`); release → `APP` (`apps/releases.controller.v2.ts`) | `GET`, `GET_ONE`, `APP_VERSION_CREATE`, `APP_VERSION_UPDATE` (PATCH and save), `APP_VERSION_DELETE`, `PROMOTE`; `RELEASE` |
 | Environments, **built** | `APP_ENVIRONMENTS` (`environments.controller.v2.ts`, read only) | `GET_ALL` |
 | Data sources, **built** | `GLOBAL_DATA_SOURCE` (`data-sources.controller.v2.ts`, `V2DataSourceGuard`) | `GET`, `TEST_CONNECTION`, `QUERIES_LINKED_TO_DATASOURCE` |
@@ -116,3 +121,4 @@ reference: create in `setup-organization`, the rest in `organizations`.
 - `audit-logs` — the `denied` hook and the `audit_events` table.
 - `personal-access-tokens` — `authenticatePatRequest` is shared with `PatAuthGuard`.
 - `users`, `organization-users` — own the Users v2 and Workspace Users v2 routes, rules and service methods.
+- `group-permissions`, `organization-constants` — own the Workspace Groups v2 and Workspace Constants v2 routes.

@@ -36,7 +36,7 @@ export function findAuditSpecProblems(
     if (!adapterKeys.includes(adapterKey)) {
       problems.push(`${key}: no audit subject adapter for "${adapterKey}"`);
     }
-    if (spec.bulk && !spec.action.endsWith('.created') && !spec.bulk.before) {
+    if (spec.bulk && capturesBefore(spec) && !spec.bulk.before) {
       problems.push(`${key}: a bulk change needs bulk.before to snapshot each item`);
     }
     if (spec.bulk?.before && !(spec.bulk.maxItems > 0)) {

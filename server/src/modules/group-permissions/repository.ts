@@ -29,6 +29,22 @@ import { GroupUsers } from '@entities/group_users.entity';
 import { USER_STATUS, WORKSPACE_USER_STATUS } from '@modules/users/constants/lifecycle';
 import { User } from '@entities/user.entity';
 import { DATA_BASE_CONSTRAINTS } from './constants/error';
+import { OrganizationUser } from '@entities/organization_user.entity';
+import { isUUID } from 'class-validator';
+
+export interface GroupQueryV2 {
+  organizationId: string;
+  search?: string;
+  page: number;
+  perPage: number;
+  // Limits the list to these groups (plus default groups when `includeDefault`); unset means every group.
+  visible?: { groupIds: string[]; includeDefault: boolean };
+}
+
+export interface GroupMemberV2 {
+  groupUser: GroupUsers;
+  organizationUser: OrganizationUser;
+}
 
 const GROUP_USERS_SAFE_SELECT: FindOptionsSelect<GroupUsers> = {
   id: true,
@@ -442,6 +458,86 @@ export class GroupPermissionsRepository extends Repository<GroupPermissions> {
       .limit(1)
       .getOne();
     return result ?? null;
+  }
+
+  // External API v2: a group of the workspace by id; anything else (including a non-uuid) isn't found.
+  findByIdentifierV2(identifier: string, organizationId: string, manager?: EntityManager): Promise<GroupPermissions> {
+    if (!isUUID(identifier)) return Promise.resolve(null);
+    return (manager ?? this.manager).findOne(GroupPermissions, { where: { id: identifier, organizationId } });
+  }
+
+  async queryGroupsV2(
+    { organizationId, search, page, perPage, visible }: GroupQueryV2,
+    manager?: EntityManager
+  ): Promise<{ groups: GroupPermissions[]; totalCount: number }> {
+    const qb = (manager ?? this.manager)
+      .createQueryBuilder(GroupPermissions, 'group')
+      .where('group.organizationId = :organizationId', { organizationId });
+    if (search) qb.andWhere('group.name ILIKE :search', { search: `%${search}%` });
+    if (visible) {
+      qb.andWhere(
+        new Brackets((visibility) => {
+          visibility.where(visible.groupIds.length ? 'group.id IN (:...groupIds)' : '1 = 0', {
+            groupIds: visible.groupIds,
+          });
+          if (visible.includeDefault) {
+            visibility.orWhere('group.type = :defaultType', { defaultType: GROUP_PERMISSIONS_TYPE.DEFAULT });
+          }
+        })
+      );
+    }
+    const [groups, totalCount] = await qb
+      .orderBy('group.type', 'DESC')
+      .addOrderBy('group.createdAt', 'ASC')
+      .addOrderBy('group.name', 'ASC')
+      .addOrderBy('group.id', 'ASC')
+      .skip((page - 1) * perPage)
+      .take(perPage)
+      .getManyAndCount();
+    return { groups, totalCount };
+  }
+
+  // Members as the dashboard lists them: archived accounts and archived memberships are left out.
+  async queryGroupUsersV2(
+    groupId: string,
+    organizationId: string,
+    { search, page, perPage }: { search?: string; page: number; perPage: number },
+    manager?: EntityManager
+  ): Promise<{ members: GroupMemberV2[]; totalCount: number }> {
+    const qb = (manager ?? this.manager)
+      .createQueryBuilder(GroupUsers, 'groupUser')
+      .innerJoinAndSelect('groupUser.user', 'user')
+      .innerJoinAndMapOne(
+        'groupUser.organizationUser',
+        OrganizationUser,
+        'membership',
+        'membership.userId = user.id AND membership.organizationId = :organizationId',
+        { organizationId }
+      )
+      .where('groupUser.groupId = :groupId', { groupId })
+      .andWhere('user.status != :archivedUser', { archivedUser: USER_STATUS.ARCHIVED })
+      .andWhere('membership.status != :archivedMembership', { archivedMembership: WORKSPACE_USER_STATUS.ARCHIVED });
+    if (search) {
+      qb.andWhere(
+        "(user.email ILIKE :search OR user.firstName ILIKE :search OR user.lastName ILIKE :search OR CONCAT(user.firstName, ' ', user.lastName) ILIKE :search)",
+        { search: `%${search}%` }
+      );
+    }
+    const [rows, totalCount] = await qb
+      .orderBy('groupUser.createdAt', 'ASC')
+      .addOrderBy('groupUser.id', 'ASC')
+      .skip((page - 1) * perPage)
+      .take(perPage)
+      .getManyAndCount();
+    const members = rows.map((groupUser) => {
+      const { organizationUser } = groupUser as GroupUsers & { organizationUser: OrganizationUser };
+      return { groupUser, organizationUser };
+    });
+    return { members, totalCount };
+  }
+
+  findGroupUserV2(groupId: string, userId: string, manager?: EntityManager): Promise<GroupUsers | null> {
+    return (manager ?? this.manager).findOne(GroupUsers, { where: { groupId, userId } });
   }
 
   // The workspace's longest-standing active admin: active account and active membership.

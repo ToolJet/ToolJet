@@ -1,4 +1,5 @@
-import { Repository, DataSource } from 'typeorm';
+import { Repository, DataSource, EntityManager, In } from 'typeorm';
+import { AppEnvironment } from '@entities/app_environments.entity';
 import { OrganizationConstant } from '@entities/organization_constants.entity';
 import { Injectable } from '@nestjs/common';
 import { OrganizationConstantType } from './constants';
@@ -64,6 +65,18 @@ export class OrganizationConstantRepository extends Repository<OrganizationConst
   ) {
     return this.findOne({
       where: { constantName, organizationId, type },
+      relations: ['orgEnvironmentConstantValues'],
+    });
+  }
+
+  // External API v2: every environment of the workspace, lowest priority first.
+  findWorkspaceEnvironmentsV2(organizationId: string, manager?: EntityManager): Promise<AppEnvironment[]> {
+    return (manager ?? this.manager).find(AppEnvironment, { where: { organizationId }, order: { priority: 'ASC' } });
+  }
+
+  findManagedConstantsV2(organizationId: string, manager?: EntityManager): Promise<OrganizationConstant[]> {
+    return (manager ?? this.manager).find(OrganizationConstant, {
+      where: { organizationId, type: In([OrganizationConstantType.GLOBAL, OrganizationConstantType.SECRET]) },
       relations: ['orgEnvironmentConstantValues'],
     });
   }

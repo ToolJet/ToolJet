@@ -105,7 +105,8 @@ export class OrganizationConstantsService implements IOrganizationConstantsServi
   async create(
     organizationConstant: CreateOrganizationConstantDto,
     organizationId: string,
-    isMultiEnvEnabled?: boolean
+    isMultiEnvEnabled?: boolean,
+    manager?: EntityManager
   ): Promise<OrganizationConstant | []> {
     return await dbTransactionWrap(async (manager: EntityManager) => {
       const newOrganizationConstant = this.organizationConstantRepository.create({
@@ -153,14 +154,15 @@ export class OrganizationConstantsService implements IOrganizationConstantsServi
       );
 
       return savedOrganizationConstant;
-    });
+    }, manager);
   }
 
   async update(
     constantId: string,
     organizationId: string,
     params: UpdateOrganizationConstantDto,
-    isMultiEnvironmentEnabled = false
+    isMultiEnvironmentEnabled = false,
+    manager?: EntityManager
   ): Promise<OrganizationConstant> {
     const { constant_name, environment_id, value } = params;
 
@@ -169,7 +171,7 @@ export class OrganizationConstantsService implements IOrganizationConstantsServi
     }
 
     return await dbTransactionWrap(async (manager: EntityManager) => {
-      const constantToUpdate = await this.organizationConstantRepository.findOne({
+      const constantToUpdate = await manager.findOne(OrganizationConstant, {
         where: { id: constantId, organizationId },
       });
 
@@ -205,7 +207,7 @@ export class OrganizationConstantsService implements IOrganizationConstantsServi
       }
 
       return constantToUpdate;
-    });
+    }, manager);
   }
 
   async delete(constantId: string, organizationId: string, environmentId?: string): Promise<DeleteResult> {

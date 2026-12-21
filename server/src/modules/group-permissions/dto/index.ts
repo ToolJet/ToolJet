@@ -1,10 +1,17 @@
+import { applyDecorators } from '@nestjs/common';
 import { Exclude, Expose, Transform, Type } from 'class-transformer';
 import { IsString, IsNotEmpty, IsBoolean, IsOptional, IsArray } from 'class-validator';
 
+/** A group name, as the dashboard and the External API both accept it. */
+export const GroupNameField = () =>
+  applyDecorators(
+    IsString(),
+    Transform(({ value }) => (typeof value === 'string' ? value.trim() : value)),
+    IsNotEmpty()
+  );
+
 export class CreateGroupPermissionDto {
-  @IsString()
-  @Transform(({ value }) => value.trim())
-  @IsNotEmpty()
+  @GroupNameField()
   name: string;
 }
 

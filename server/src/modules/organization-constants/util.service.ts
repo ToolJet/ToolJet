@@ -85,7 +85,8 @@ export class OrganizationConstantsUtilService implements IOrganizationConstantsU
   async deleteOrgEnvironmentConstant(
     constantId: string,
     organizationId: string,
-    environmentId?: string
+    environmentId?: string,
+    manager?: EntityManager
   ): Promise<DeleteResult> {
     return await dbTransactionWrap(async (manager: EntityManager) => {
       const constantToDelete = await this.organizationConstantRepository.findOneByIdAndOrganizationId(
@@ -116,7 +117,7 @@ export class OrganizationConstantsUtilService implements IOrganizationConstantsU
           { value: '', updatedAt: new Date() }
         );
       }
-    });
+    }, manager);
   }
 
   removeSecretValues(constants = []) {

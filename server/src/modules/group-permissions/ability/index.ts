@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Ability, AbilityBuilder, InferSubjects } from '@casl/ability';
 import { AbilityFactory } from '@modules/app/ability-factory';
 import { UserAllPermissions } from '@modules/app/types';
-import { FEATURE_KEY, GROUP_PERMISSIONS_TYPE } from '../constants';
+import { FEATURE_KEY, GROUP_PERMISSIONS_TYPE, GROUPS_V2_FEATURE_KEYS } from '../constants';
 import { GroupPermissions } from '@entities/group_permissions.entity';
 
 type Subjects = InferSubjects<typeof GroupPermissions> | 'all';
@@ -65,6 +65,7 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
           FEATURE_KEY.REVOKE_GROUP_ADMIN,
           FEATURE_KEY.GET_GROUP_ADMINS,
           FEATURE_KEY.GET_ADDABLE_ADMINS,
+          ...GROUPS_V2_FEATURE_KEYS,
         ],
         GroupPermissions
       );
@@ -77,7 +78,7 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
     const adminGroups: GroupPermissions[] = request?.tj_admin_groups || [];
     if (adminGroups.length === 0) return;
 
-    can(FEATURE_KEY.GET_ALL, GroupPermissions);
+    can([FEATURE_KEY.GET_ALL, FEATURE_KEY.LIST_GROUPS_V2], GroupPermissions);
 
     if (isBuilder) {
       can(
@@ -108,12 +109,23 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
           FEATURE_KEY.GET_ALL_GROUP_USER,
           FEATURE_KEY.GET_GROUP_ADMINS,
           FEATURE_KEY.GET_ALL_GRANULAR_PERMISSIONS,
+          FEATURE_KEY.GET_GROUP_V2,
+          FEATURE_KEY.ADD_GROUP_USER_V2,
+          FEATURE_KEY.BULK_ADD_GROUP_USERS_V2,
+          FEATURE_KEY.REMOVE_GROUP_USER_V2,
+          FEATURE_KEY.LIST_GROUP_USERS_V2,
         ],
         GroupPermissions
       );
     } else if (isBuilder && requestedGroup?.type === GROUP_PERMISSIONS_TYPE.DEFAULT) {
       can(
-        [FEATURE_KEY.GET_ONE, FEATURE_KEY.GET_ALL_GROUP_USER, FEATURE_KEY.GET_ALL_GRANULAR_PERMISSIONS],
+        [
+          FEATURE_KEY.GET_ONE,
+          FEATURE_KEY.GET_ALL_GROUP_USER,
+          FEATURE_KEY.GET_ALL_GRANULAR_PERMISSIONS,
+          FEATURE_KEY.GET_GROUP_V2,
+          FEATURE_KEY.LIST_GROUP_USERS_V2,
+        ],
         GroupPermissions
       );
     }
