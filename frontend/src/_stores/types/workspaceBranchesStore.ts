@@ -59,6 +59,8 @@ export interface IWorkspaceBranchesActions {
   setPullingModuleComponentId: (componentId?: string | null) => void;
   setHasUnsyncedDatasources: (value: boolean) => void;
   setIsActiveTableUnsynced: (value: boolean) => void;
+  setAppOpenPullSkipped: (value: unknown) => void;
+  refreshUncommittedStatus: () => Promise<void>;
   fetchRemoteBranches: () => Promise<{ name: string }[]>;
   loadMoreRemoteBranches: () => void;
   checkForUpdates: (branch?: string) => Promise<unknown>;
@@ -80,6 +82,8 @@ export interface IWorkspaceBranchesStore {
   isGitSyncLicensed: boolean;
   isMultiBranchingEnabled: boolean;
   isActiveTableUnsynced: boolean;
+  branchHasUncommittedChanges: boolean;
+  appOpenPullSkipped: unknown;
   lastPullAt: number | null;
   orgGitConfig: IOrgGitConfig | null;
   currentBranch: ICurrentBranch | null;

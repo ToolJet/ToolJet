@@ -1,6 +1,7 @@
 import { fake } from "Fixtures/fake";
 import { commonWidgetSelector, commonSelectors } from "Selectors/common";
 import { addSupportCSAData, selectEvent } from "Support/utils/appBuilder/events";
+import { openEditorSidebar } from "Support/utils/commonWidget";
 import { createNewVersion } from "Support/utils/exportImport";
 import {
   deleteComponentFromInspector,
@@ -64,6 +65,8 @@ describe("Editor- Inspector", { testIsolation: false }, () => {
   it("should verify dynamic items", () => {
     // Register a global variable via a component event.
     cy.dragAndDropWidget("Button", 500, 300);
+    // A bare drop no longer opens the right panel; open the button's config first.
+    openEditorSidebar("button1");
     selectEvent("On click", "Set variable");
     addSupportCSAData("event-key", "globalVar");
     cy.wait(500);

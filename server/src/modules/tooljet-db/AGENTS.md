@@ -75,7 +75,9 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
 - Fail-closed: a uuid this workspace doesn't own is always 404. An owned-but-unpromoted uuid is 404
   in the URL path (doesn't exist here), 400 in an embedded querystring reference (malformed request).
 - **Five independent resolution seams**, each wireable to `environmentId` — a miss silently resolves
-  to development:
+  to development in the standard path. When `TOOLJET_DB_PROXY_LEGACY_COMPAT=true`, the HTTP proxy
+  admits signed-in workspace members (and the table list, limits and single-table schema reads) and uses the workspace default for omitted `environment_id`
+  when multi-environment is licensed. Unlicensed workspaces resolve to development.
 
   | Seam | Where | Reached by |
   |---|---|---|
@@ -101,6 +103,9 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   `formatTimestamp`/`formatJSONB`. `view_table` reverses it (outer quotes off, `''` → `'`) — change
   the two together. SQL mode's privilege checks bind their values, and refuse any schema that isn't
   the workspace's before querying (`validateSchemaAndTablePrivileges`).
+- The DTO's `column_default` transform runs `sanitizeInput` on every default, and sanitize-html throws
+  on a boolean (since 2.18, htmlparser2 12). A JSON boolean is turned into `'true'` / `'false'` first
+  (`stringifyBoolean`), the strings `validateDefaultValue` and the boolean `Match` expect.
 - DDL ops (`create_table`, `drop_table`, `edit_table`, `add_column`, `drop_column`, `edit_column`)
   split `normalize*`/`apply*`: `normalize` resolves names→ids and mints every column uuid (the only
   place `uuidv4()` happens outside raw SQL); `apply` only writes DDL/`configurations` for the one
@@ -281,6 +286,11 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
 - CSV upload has one implementation, `TooljetDbUtilService.bulkUploadCsv`; `TooljetDbBulkUploadService`
   delegates to it with the environment and remaining row capacity. Don't fork it again — the two
   copies drifted once (missing CSV fixes on one side).
+
+- `reconfigurePostgrest*` (`helper.ts`) rewrites the tjdb role's `statement_timeout` on every boot from
+  `TOOLJET_DB_STATEMENT_TIMEOUT`. It is written as a bare integer of milliseconds (`TO 60000`), never
+  `'60s'`: Postgres stores the text verbatim, and tools that manage the role (e.g. Terraform) parse ms only.
+  The value is overwritten each boot, so externally managed roles must set the env var to match.
 
 ## Related modules
 

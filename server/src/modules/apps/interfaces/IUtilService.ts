@@ -5,6 +5,7 @@ import { EntityManager } from 'typeorm';
 import { AppUpdateDto } from '../dto';
 import { AppEnvironment } from '@entities/app_environments.entity';
 import { AppBase } from '@entities/app_base.entity';
+import { UserPermissions } from '@modules/ability/types';
 export interface IAppsUtilService {
   create(
     name: string,
@@ -29,7 +30,9 @@ export interface IAppsUtilService {
     searchKey: string,
     type: string,
     isGetAll: boolean,
-    branchId?: string
+    branchId?: string,
+    context?: string,
+    userPermission?: UserPermissions
   ): Promise<AppBase[]>;
   count(user: User, searchKey: string, type: string, branchId?: string): Promise<number>;
   mergeDefaultComponentData(pages: any[]): any[];

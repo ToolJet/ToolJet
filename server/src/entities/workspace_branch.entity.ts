@@ -11,6 +11,9 @@ import {
 } from 'typeorm';
 import { Organization } from './organization.entity';
 
+// Why ToolJet's approval status could not be posted: the git provider refused ToolJet's access, or anything else.
+export type ReviewStatusError = 'permission' | 'failed';
+
 @Entity({ name: 'organization_git_sync_branches' })
 @Unique(['organizationId', 'name'])
 export class WorkspaceBranch extends BaseEntity {
@@ -54,6 +57,22 @@ export class WorkspaceBranch extends BaseEntity {
 
   @Column({ name: 'tooljet_db_git_tree_sha', type: 'varchar', length: 64, nullable: true, default: null })
   tooljetDbGitTreeSha: string;
+
+  // Whether ToolJet could last post its approval status on the branch's pull request; null when it went through.
+  @Column({ name: 'review_status_error', type: 'varchar', length: 20, nullable: true, default: null })
+  reviewStatusError: ReviewStatusError | null;
+
+  // The commit the last workspace pull cloned (X). Opening an app, module or workflow loads
+  // this commit, not the branch HEAD. Separate from last_synced_commit, which a single-app
+  // push also moves. Message and time are for display only.
+  @Column({ name: 'workspace_pull_commit_sha', type: 'varchar', length: 40, nullable: true, default: null })
+  workspacePullCommitSha: string | null;
+
+  @Column({ name: 'workspace_pull_commit_message', type: 'text', nullable: true, default: null })
+  workspacePullCommitMessage: string | null;
+
+  @Column({ name: 'workspace_pull_at', type: 'timestamptz', nullable: true, default: null })
+  workspacePullAt: Date | null;
 
   @CreateDateColumn({ default: () => 'now()', name: 'created_at' })
   createdAt: Date;

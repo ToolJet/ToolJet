@@ -41,6 +41,8 @@ export const routes = (pathEnd: string, path: string) => {
       return 'Workspace constants';
     case 'modules':
       return 'Modules';
+    case 'query-library':
+      return 'Query library';
     default:
       return 'Applications';
   }
