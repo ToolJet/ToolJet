@@ -9,11 +9,20 @@ import _ from 'lodash';
 import moment from 'moment';
 import { componentSource } from '@/AppBuilder/_stores/utils/logSource';
 import { createTraceActions } from '@/AppBuilder/_stores/utils/traceActions';
+import { resetTraceRuntimes } from '@/AppBuilder/_stores/utils/trace';
 
 const initialState = {
   logs: [],
   unreadErrorCount: 0,
   pinned: false,
+};
+
+// The Debugger keeps the newest MAX_LOGS entries: every click and page load adds a trace, and a long session would
+// otherwise grow the list (and each trace step's lookup in it) without end.
+export const MAX_LOGS = 500;
+
+const dropOldest = (state) => {
+  if (state.debugger.logs.length > MAX_LOGS) state.debugger.logs.splice(MAX_LOGS);
 };
 
 export const createDebuggerSlice = (set, get) => ({
@@ -23,6 +32,8 @@ export const createDebuggerSlice = (set, get) => ({
     ...createTraceActions(set, get),
 
     clear: () => {
+      // Traces still running lose their entry: forget them, so later steps don't go to an entry that is gone.
+      resetTraceRuntimes();
       set(
         (state) => {
           state.debugger.logs = [];
@@ -41,6 +52,7 @@ export const createDebuggerSlice = (set, get) => ({
           log.page = get().getCurrentPageId('canvas');
           log.timestamp = log.timestamp ?? new Date().toISOString();
           state.debugger.logs.unshift(log);
+          dropOldest(state);
           if (log.logLevel === 'error') state.debugger.unreadErrorCount++;
         },
         false,
@@ -54,6 +66,7 @@ export const createDebuggerSlice = (set, get) => ({
           const page = get().getCurrentPageId('canvas');
           const timestamp = new Date().toISOString();
           state.debugger.logs.unshift(...logs.map((log) => ({ ...log, page, timestamp: log.timestamp ?? timestamp })));
+          dropOldest(state);
           state.debugger.unreadErrorCount += logs.filter((log) => log.logLevel === 'error').length;
         },
         false,

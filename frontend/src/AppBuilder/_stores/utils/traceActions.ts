@@ -114,7 +114,15 @@ export const createTraceActions = (set: Set, get: Get) => {
       );
   };
 
+  /** Whether traces are made: in the editor only, a viewer has no Debugger. */
+  const tracesOn = (moduleId = 'canvas') => {
+    const modes = get().modeStore?.modules;
+    return (modes?.[moduleId]?.currentMode ?? modes?.canvas?.currentMode) === 'edit';
+  };
+
   return {
+    tracesOn,
+
     /**
      * Starts a trace in the editor; null in a viewer, where there is no Debugger. Nothing is logged until the first
      * step, unless `showEmpty`: then the trace is logged when it ends, empty or not.
@@ -124,9 +132,8 @@ export const createTraceActions = (set: Set, get: Get) => {
       moduleId = 'canvas',
       { showEmpty = false }: { showEmpty?: boolean } = {}
     ): TraceContext | null => {
+      if (!tracesOn(moduleId)) return null;
       const state = get();
-      const mode = state.modeStore?.modules?.[moduleId]?.currentMode ?? state.modeStore?.modules?.canvas?.currentMode;
-      if (mode !== 'edit') return null;
       const traceId = newTraceId();
       addTraceRuntime(traceId, {
         moduleId,

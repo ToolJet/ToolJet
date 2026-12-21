@@ -8,6 +8,7 @@
  * query's step. The trace ends with the values the event changed. Real store, RunJS queries (no network).
  */
 import useStore from '@/AppBuilder/_stores/store';
+import { MAX_LOGS } from '@/AppBuilder/_stores/slices/debuggerSlice';
 import { seedApp, componentDefinition, drainExposedValueBatch } from '@/test/app-builder';
 
 const MODULE_ID = 'canvas';
@@ -192,6 +193,30 @@ describe('no trace', () => {
     await settle();
     expect(s().resolvedStore.modules[MODULE_ID].exposedValues.variables.a).toBe('1');
     expect(traces()).toEqual([]);
+  });
+
+  test('for the rest of a trace still running when the Debugger is cleared', () => {
+    boot();
+    const trace = s().debugger.startTrace({ kind: 'event', title: 'button1 clicked' }, MODULE_ID);
+    const release = s().debugger.holdTrace(trace);
+    s().debugger.beginTraceStep(trace, { label: 'first' });
+    expect(traces()).toHaveLength(1);
+
+    s().debugger.clear();
+    expect(s().debugger.beginTraceStep(trace, { label: 'after the clear' })).toBeNull();
+    release();
+    expect(traces()).toEqual([]);
+  });
+});
+
+describe('the Debugger list', () => {
+  test('keeps the newest entries only', () => {
+    boot();
+    for (let i = 0; i < MAX_LOGS + 10; i++) s().debugger.log({ logLevel: 'info', type: 'query', key: `entry ${i}` });
+    const { logs } = s().debugger;
+    expect(logs).toHaveLength(MAX_LOGS);
+    expect(logs[0].key).toBe(`entry ${MAX_LOGS + 9}`);
+    expect(logs[MAX_LOGS - 1].key).toBe('entry 10');
   });
 });
 

@@ -331,6 +331,8 @@ export const createEventsSlice = (set, get) => ({
      */
     traceForEvent: (eventName, events = [], options = {}, moduleId = 'canvas') => {
       if (options?.trace !== undefined) return options.trace;
+      // A viewer makes no traces: skip the work of naming one on every event.
+      if (!get().debugger?.tracesOn?.(moduleId)) return null;
       const handlers = handlersFor(eventName, events, options);
       if (!handlers.length) return null;
       const trigger = eventTraceTrigger(get(), eventName, handlers[0]?.event ? handlers[0] : undefined, moduleId);

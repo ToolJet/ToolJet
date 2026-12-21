@@ -49,9 +49,6 @@ const toastIfQueryRunRestricted = (errorData) => {
   if (errorData?.data?.type === TJ_QUERY_ERROR_TYPE.FORBIDDEN) toast.error(errorData.data.responseObject.responseBody);
 };
 
-// The result fields a failed or aborted run leaves on the query. A run start no longer blanks the
-// query (bound components keep the previous result while it loads), so a run that settles without
-// a result writes this blank itself: the query ends up exactly as it did when the start blanked it.
 // Why a run failed, in one line for its trace step: the error's description, else its message.
 const failureReason = (errorData) => {
   const text = [errorData?.description, errorData?.message, errorData?.data?.message].find(
@@ -61,6 +58,9 @@ const failureReason = (errorData) => {
   return text.length > 200 ? `${text.slice(0, 199)}…` : text;
 };
 
+// The result fields a failed or aborted run leaves on the query. A run start no longer blanks the
+// query (bound components keep the previous result while it loads), so a run that settles without
+// a result writes this blank itself: the query ends up exactly as it did when the start blanked it.
 const clearedQueryResult = () => ({
   data: [],
   rawData: [],
