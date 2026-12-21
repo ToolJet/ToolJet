@@ -16,6 +16,7 @@ const TYPE_ICON_MAP = {
   workflow: 'workflows',
   datasource: 'datasource',
   folder: 'folder',
+  table: 'table',
 };
 
 const CONFLICT_SECTION_HEADER_MAP = {
@@ -26,6 +27,7 @@ const CONFLICT_SECTION_HEADER_MAP = {
   'workflow-name': 'Workflow name',
   'folder-folder': 'Folder name',
   'datasource-name': 'Data source name',
+  'table-name': 'Table name',
   // Deleted/deactivated by git but still referenced locally — pull can't proceed
   // until the reference is removed, so these are always manual-resolution only.
   'module-in_use': 'Module in use',
@@ -71,6 +73,7 @@ const TYPE_LABEL_MAP = {
   workflow: 'Workflow',
   datasource: 'Data source',
   folder: 'Folder',
+  table: 'Table',
 };
 
 // Modal row → report issue.
@@ -309,8 +312,10 @@ export function PullConflictModal({
   // the same git payload sharing a name, neither one local — has nothing on our
   // side to resolve; both items are on the remote side with no local counterpart,
   // so it must be renamed in git and stays in the manual-resolution bucket.
+  // A table is never syncable: pull applies tables by identity, so a name clash is fixed by renaming one side.
   const isSyncableGroup = (g) =>
     g.conflictField !== 'slug' &&
+    g.type !== 'table' &&
     g.conflicts?.some((c) => LOCAL_STATUSES.includes(c.status)) &&
     g.conflicts?.some((c) => REMOTE_STATUSES.includes(c.status));
 
