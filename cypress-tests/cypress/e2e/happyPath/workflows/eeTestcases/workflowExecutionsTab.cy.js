@@ -6,7 +6,7 @@ import {
   usedBySelector,
   dashboardFilterSelector,
 } from "Selectors/platform/workflows";
-import { executionsText } from "Texts/platform/workflows";
+import { executionsText, workflowDashboardText } from "Texts/platform/workflows";
 import {
   wfStartNode,
   wfResponseNode,
@@ -325,6 +325,13 @@ describe("Workflows - Executions tab", SLOW_API, () => {
 
       reloadExecutionsOf(workflow);
       const waitForScheduledRow = (attempt = 0) => {
+        // The page shows loading placeholders until the list arrives: look only once rows or the empty state are there.
+        cy.get("body", { timeout: 30000 }).should(($page) => {
+          const loaded =
+            $page.find(executionsFilterSelector.anyRow).length > 0 ||
+            $page.text().includes(workflowDashboardText.nothingRunTitle);
+          expect(loaded, "list loaded").to.equal(true);
+        });
         cy.get("body").then(($body) => {
           const found = $body.find(`${executionsFilterSelector.anyRow}:contains("${scheduleName}")`).length;
           if (found) return;
