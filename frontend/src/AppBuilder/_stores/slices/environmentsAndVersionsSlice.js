@@ -945,13 +945,24 @@ export const createEnvironmentsAndVersionsSlice = (set, get) => ({
     );
     const isAdmin = !!(session?.admin || session?.super_admin);
     const canEditThisModule = isModuleApp && canEditModule(session, appId);
-    const canUse = (appFlag, moduleFlag) =>
-      isModuleApp ? canEditThisModule && (isAdmin || !!session?.user_permissions?.[moduleFlag]) : appFlag && canEditApp;
+    // Workflows need workflow Edit plus the workflow_promote / workflow_release flags.
+    const workflowId = get().appStore?.modules?.workflow?.app?.appId;
+    const isWorkflowApp = !!workflowId && workflowId === get().appId;
+    const workflowPerms = session?.workflow_group_permissions;
+    const canEditThisWorkflow =
+      isWorkflowApp &&
+      (isAdmin || !!workflowPerms?.is_all_editable || !!workflowPerms?.editable_workflows_id?.includes(workflowId));
+    const canUse = (appFlag, moduleFlag, workflowFlag) => {
+      if (isWorkflowApp) return canEditThisWorkflow && (isAdmin || !!session?.user_permissions?.[workflowFlag]);
+      return isModuleApp
+        ? canEditThisModule && (isAdmin || !!session?.user_permissions?.[moduleFlag])
+        : appFlag && canEditApp;
+    };
     return {
       canPromote: hasMultiEnvironmentAccess && !isLastEnvironment && !isVersionReleased && hasNextEnvironment,
       canRelease: !hasMultiEnvironmentAccess || canReleaseHere || isVersionReleased,
-      isPromoteVersionEnabled: !isEditorReadOnly && canUse(hasPromotePermission, 'module_promote'),
-      isReleaseVersionEnabled: !isEditorReadOnly && canUse(hasReleasePermission, 'module_release'),
+      isPromoteVersionEnabled: !isEditorReadOnly && canUse(hasPromotePermission, 'module_promote', 'workflow_promote'),
+      isReleaseVersionEnabled: !isEditorReadOnly && canUse(hasReleasePermission, 'module_release', 'workflow_release'),
     };
   },
   createDraftVersionAction: async (appId, selectedVersionId, onSuccess, onFailure, replace = false) => {

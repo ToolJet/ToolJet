@@ -25,6 +25,8 @@ export interface UserPermissions {
   appRelease: boolean;
   modulePromote: boolean;
   moduleRelease: boolean;
+  workflowPromote: boolean;
+  workflowRelease: boolean;
   patCreate: boolean;
   patRevoke: boolean;
   dataSourceCreate: boolean;

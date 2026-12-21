@@ -7,6 +7,7 @@
  * stored values are returned unchanged.
  */
 import { GroupPermissionsUtilService } from '../../../../src/modules/group-permissions/util.service';
+import { DEFAULT_GROUP_PERMISSIONS } from '../../../../src/modules/group-permissions/constants';
 
 function makeService(group: Record<string, unknown>, { customGroupsEnabled }: { customGroupsEnabled: boolean }) {
   const groupPermissionsRepository = { getGroup: jest.fn().mockResolvedValue(group) } as any;
@@ -49,10 +50,10 @@ describe('GroupPermissionsUtilService.getGroupWithBuilderLevel | PAT flags', () 
   });
 });
 
-describe('GroupPermissionsUtilService.getGroupWithBuilderLevel | module promote and release', () => {
-  it('should report module promote and release on when the plan has no promote/release', async () => {
+describe('GroupPermissionsUtilService.getGroupWithBuilderLevel | module and workflow promote and release', () => {
+  it('should report module and workflow promote and release on when the plan has no promote/release', async () => {
     const service = makeService(
-      { name: 'builder', modulePromote: false, moduleRelease: false },
+      { name: 'builder', modulePromote: false, moduleRelease: false, workflowPromote: false, workflowRelease: false },
       { customGroupsEnabled: true }
     );
     (service as any).licenseUtilService.isPromoteAndReleaseEnabled.mockResolvedValue({
@@ -62,6 +63,30 @@ describe('GroupPermissionsUtilService.getGroupWithBuilderLevel | module promote 
 
     const { group } = await service.getGroupWithBuilderLevel('g1', 'org1', {} as any);
 
-    expect(group).toMatchObject({ modulePromote: true, moduleRelease: true });
+    expect(group).toMatchObject({
+      modulePromote: true,
+      moduleRelease: true,
+      workflowPromote: true,
+      workflowRelease: true,
+    });
+  });
+
+  it('should keep the stored workflow promote and release values when custom groups are not licensed', async () => {
+    const service = makeService(
+      { name: 'builder', appCreate: false, workflowPromote: false, workflowRelease: false },
+      { customGroupsEnabled: false }
+    );
+
+    const { group } = await service.getGroupWithBuilderLevel('g1', 'org1', {} as any);
+
+    expect(group).toMatchObject({ appCreate: true, workflowPromote: false, workflowRelease: false });
+  });
+});
+
+describe('DEFAULT_GROUP_PERMISSIONS | workflow promote and release', () => {
+  it('should turn workflow promote and release on for admin and builder and off for end users', () => {
+    expect(DEFAULT_GROUP_PERMISSIONS.ADMIN).toMatchObject({ workflowPromote: true, workflowRelease: true });
+    expect(DEFAULT_GROUP_PERMISSIONS.BUILDER).toMatchObject({ workflowPromote: true, workflowRelease: true });
+    expect(DEFAULT_GROUP_PERMISSIONS.END_USER).toMatchObject({ workflowPromote: false, workflowRelease: false });
   });
 });

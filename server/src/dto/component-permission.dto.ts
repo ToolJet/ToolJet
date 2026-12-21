@@ -53,6 +53,8 @@ export interface GroupPermissionsData {
   appRelease: boolean;
   modulePromote: boolean;
   moduleRelease: boolean;
+  workflowPromote: boolean;
+  workflowRelease: boolean;
   createdAt: Date;
   updatedAt: Date;
   disabled?: boolean;

@@ -181,7 +181,14 @@ export class GroupPermissionsUtilService implements IGroupPermissionsUtilService
           Object.keys(group).forEach((key) => {
             if (
               typeof group[key] === 'boolean' &&
-              !['appPromote', 'appRelease', 'modulePromote', 'moduleRelease'].includes(key)
+              ![
+                'appPromote',
+                'appRelease',
+                'modulePromote',
+                'moduleRelease',
+                'workflowPromote',
+                'workflowRelease',
+              ].includes(key)
             ) {
               group[key] = true;
             }
@@ -190,10 +197,12 @@ export class GroupPermissionsUtilService implements IGroupPermissionsUtilService
         if (!canPromote) {
           group.appPromote = true;
           group.modulePromote = true;
+          group.workflowPromote = true;
         }
         if (!canRelease) {
           group.appRelease = true;
           group.moduleRelease = true;
+          group.workflowRelease = true;
         }
       }
 

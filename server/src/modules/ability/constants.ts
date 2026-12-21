@@ -23,6 +23,8 @@ export const DEFAULT_USER_PERMISSIONS: UserPermissions = {
   appRelease: false,
   modulePromote: false,
   moduleRelease: false,
+  workflowPromote: false,
+  workflowRelease: false,
   patCreate: false,
   patRevoke: false,
   dataSourceCreate: false,

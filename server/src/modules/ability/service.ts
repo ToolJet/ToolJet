@@ -65,6 +65,8 @@ export class AbilityService extends IAbilityService {
           appRelease: acc.appRelease || group.appRelease,
           modulePromote: acc.modulePromote || group.modulePromote,
           moduleRelease: acc.moduleRelease || group.moduleRelease,
+          workflowPromote: acc.workflowPromote || group.workflowPromote,
+          workflowRelease: acc.workflowRelease || group.workflowRelease,
           patCreate: acc.patCreate || group.patCreate,
           patRevoke: acc.patRevoke || group.patRevoke,
           dataSourceCreate: acc.dataSourceCreate || group.dataSourceCreate,

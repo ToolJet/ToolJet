@@ -54,13 +54,14 @@ export function defineWorkflowAbility(
         FEATURE_KEY.UPDATE,
         FEATURE_KEY.GET_ONE,
         FEATURE_KEY.GET_BY_SLUG,
-        FEATURE_KEY.RELEASE,
         FEATURE_KEY.VALIDATE_PRIVATE_APP_ACCESS,
         FEATURE_KEY.VALIDATE_RELEASED_APP_ACCESS,
         FEATURE_KEY.UPDATE_ICON,
       ],
       App
     );
+    // Release needs Edit on this workflow plus the workflow Release flag.
+    if (userPermission?.workflowRelease) can(FEATURE_KEY.RELEASE, App);
     if (isAllWorkflowsDeletable) {
       // Gives delete permission only for editable workflows
       can(FEATURE_KEY.DELETE, App);

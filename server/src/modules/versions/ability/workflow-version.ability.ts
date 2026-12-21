@@ -44,7 +44,6 @@ export function defineWorkflowVersionAbility(
         FEATURE_KEY.GET_ONE,
         FEATURE_KEY.UPDATE,
         FEATURE_KEY.UPDATE_SETTINGS,
-        FEATURE_KEY.PROMOTE,
         FEATURE_KEY.APP_VERSION_CREATE,
         FEATURE_KEY.APP_VERSION_DELETE,
         FEATURE_KEY.APP_VERSION_UPDATE,
@@ -65,7 +64,6 @@ export function defineWorkflowVersionAbility(
         FEATURE_KEY.GET_ONE,
         FEATURE_KEY.UPDATE,
         FEATURE_KEY.UPDATE_SETTINGS,
-        FEATURE_KEY.PROMOTE,
         FEATURE_KEY.APP_VERSION_CREATE,
         FEATURE_KEY.APP_VERSION_DELETE,
         FEATURE_KEY.APP_VERSION_UPDATE,
@@ -74,6 +72,11 @@ export function defineWorkflowVersionAbility(
       App
     );
   }
+
+  // Promote needs Edit on this workflow plus the workflow Promote flag.
+  const canEditThisWorkflow =
+    isAllEditable || (!!resourceId && !!userWorkflowPermissions?.editableWorkflowsId?.includes(resourceId));
+  if (canEditThisWorkflow && userPermission?.workflowPromote) can([FEATURE_KEY.PROMOTE], App);
 
   if (isAllExecutable) {
     can([FEATURE_KEY.GET_EVENTS], App);

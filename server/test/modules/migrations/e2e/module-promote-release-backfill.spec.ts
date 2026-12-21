@@ -1,6 +1,6 @@
 /**
- * Groups that can edit modules, directly or through module folders, keep promoting and releasing them
- * after the module Promote and Release flags arrive.
+ * Groups that can edit modules or workflows, directly or through their folders, keep promoting and
+ * releasing them after the module and workflow Promote and Release flags arrive.
  *
  * @group platform
  */
@@ -9,6 +9,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { initTestApp, closeTestApp, getDefaultDataSource } from 'test-helper';
 import { Organization } from '@entities/organization.entity';
 import { BackfillModulePromoteReleaseForModuleEditors1797514771000 } from '@migrations/data/1797514771000-BackfillModulePromoteReleaseForModuleEditors';
+import { BackfillWorkflowPromoteReleaseForWorkflowEditors1797836201000 } from '@migrations/data/1797836201000-BackfillWorkflowPromoteReleaseForWorkflowEditors';
 
 describe('Module promote and release backfill', () => {
   let app: INestApplication;
@@ -75,5 +76,92 @@ describe('Module promote and release backfill', () => {
     expect(await flagsOf(editsModules)).toEqual({ module_promote: true, module_release: true });
     expect(await flagsOf(editsFolder)).toEqual({ module_promote: true, module_release: true });
     expect(await flagsOf(viewsOnly)).toEqual({ module_promote: false, module_release: false });
+  });
+});
+
+describe('Workflow promote and release backfill', () => {
+  let app: INestApplication;
+
+  beforeAll(async () => {
+    ({ app } = await initTestApp());
+  });
+
+  afterAll(async () => {
+    await closeTestApp(app);
+  }, 60_000);
+
+  async function customGroup(workspaceId: string): Promise<string> {
+    const [{ id }] = await getDefaultDataSource().query(
+      `INSERT INTO permission_groups (organization_id, name, type) VALUES ($1, $2, 'custom') RETURNING id`,
+      [workspaceId, `group-${uuidv4().slice(0, 8)}`]
+    );
+    return id;
+  }
+
+  async function grantWorkflows(groupId: string, flags: { canEdit: boolean }) {
+    const [{ id }] = await getDefaultDataSource().query(
+      `INSERT INTO granular_permissions (group_id, name, type, is_all) VALUES ($1, 'Workflows', 'workflow', true) RETURNING id`,
+      [groupId]
+    );
+    await getDefaultDataSource().query(
+      `INSERT INTO apps_group_permissions (granular_permission_id, app_type, can_edit, can_view) VALUES ($1, 'workflow', $2, true)`,
+      [id, flags.canEdit]
+    );
+  }
+
+  async function grantWorkflowFolder(groupId: string, flags: { canEditApps: boolean; canEditFolder: boolean }) {
+    const [{ id }] = await getDefaultDataSource().query(
+      `INSERT INTO granular_permissions (group_id, name, type, is_all) VALUES ($1, 'Workflow folders', 'workflow_folder', true) RETURNING id`,
+      [groupId]
+    );
+    await getDefaultDataSource().query(
+      `INSERT INTO folders_group_permissions (granular_permission_id, can_edit_apps, can_edit_folder, can_view_apps)
+       VALUES ($1, $2, $3, true)`,
+      [id, flags.canEditApps, flags.canEditFolder]
+    );
+  }
+
+  async function flagsOf(groupId: string) {
+    const [row] = await getDefaultDataSource().query(
+      `SELECT workflow_promote, workflow_release FROM permission_groups WHERE id = $1`,
+      [groupId]
+    );
+    return row;
+  }
+
+  async function runBackfill() {
+    const queryRunner = getDefaultDataSource().createQueryRunner();
+    await queryRunner.connect();
+    try {
+      await new BackfillWorkflowPromoteReleaseForWorkflowEditors1797836201000().up(queryRunner);
+    } finally {
+      await queryRunner.release();
+    }
+  }
+
+  it('should enable the flags for workflow editors and workflow folder editors, and not for execute-only ones', async () => {
+    const slug = `workflow-backfill-${uuidv4().slice(0, 8)}`;
+    const ds = getDefaultDataSource();
+    const workspace = await ds.manager.save(ds.manager.create(Organization, { name: slug, slug }));
+    const editsWorkflows = await customGroup(workspace.id);
+    const executesOnly = await customGroup(workspace.id);
+    const editsFolderApps = await customGroup(workspace.id);
+    const editsFolder = await customGroup(workspace.id);
+    const viewsFolderOnly = await customGroup(workspace.id);
+    await grantWorkflows(editsWorkflows, { canEdit: true });
+    await grantWorkflows(executesOnly, { canEdit: false });
+    await grantWorkflowFolder(editsFolderApps, { canEditApps: true, canEditFolder: false });
+    await grantWorkflowFolder(editsFolder, { canEditApps: false, canEditFolder: true });
+    await grantWorkflowFolder(viewsFolderOnly, { canEditApps: false, canEditFolder: false });
+
+    await runBackfill();
+
+    const on = { workflow_promote: true, workflow_release: true };
+    const off = { workflow_promote: false, workflow_release: false };
+    expect(await flagsOf(editsWorkflows)).toEqual(on);
+    expect(await flagsOf(executesOnly)).toEqual(off);
+    expect(await flagsOf(editsFolderApps)).toEqual(on);
+    expect(await flagsOf(editsFolder)).toEqual(on);
+    expect(await flagsOf(viewsFolderOnly)).toEqual(off);
   });
 });
