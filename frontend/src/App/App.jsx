@@ -6,6 +6,7 @@ import { authenticationService, tooljetService, licenseService } from '@/_servic
 import { withRouter } from '@/_hoc/withRouter';
 import { editorOrViewerFromPath } from './editorOrViewerFromPath';
 import { PrivateRoute, AppsRoute, SwitchWorkspaceRoute, MarketplaceRoute, SuperAdminRoute } from '@/Routes';
+import { WorkspaceRedirect } from '@/Routes/WorkspaceRedirect';
 import { DesktopOnlyPrivateRoute, DesktopOnlyAdminRoute } from '@/Routes/ComposedGuards';
 import { HomePage } from '@/HomePage';
 import { isQueryLibraryEditionSupported } from '@/AppBuilder/QueryLibrary/queryLibraryApp';
@@ -537,6 +538,8 @@ class AppComponent extends React.Component {
                         path="/:workspaceId/workflows/executions"
                         element={<AppsDashboard key="workflow-executions" appType="workflow" />}
                       />
+                      {/* Ranks below the declared routes above, so only undeclared /workflows/* paths land here. */}
+                      <Route path="/:workspaceId/workflows/*" element={<WorkspaceRedirect to="workflows" />} />
                     </>
                   )}
                 </Route>

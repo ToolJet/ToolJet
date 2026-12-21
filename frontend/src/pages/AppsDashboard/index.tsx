@@ -1,22 +1,27 @@
 import React, { useEffect } from 'react';
-import { toast } from 'react-hot-toast';
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 
-import { getWorkspaceId } from '@/_helpers/utils';
 import { useHeaderSearchConfig } from '@/_hooks/useHeaderSearchConfig';
-import { isWorkflowsFeatureEnabled } from '@/modules/common/helpers/utils';
 import { authenticationService } from '@/_services/authentication.service';
 
 import { useAppsStore } from '@/_stores/appsStore';
+import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { useSearchStore } from '@/_stores/searchStore';
 import { useIsWorkspaceBranchLocked } from '@/pages/AppsDashboard/hooks/useIsWorkspaceBranchLocked';
 import { useRootAppsQuery } from '@/pages/AppsDashboard/hooks/useRootAppsQuery';
+import { useAppTypeAccessGuard } from '@/pages/AppsDashboard/hooks/useAppTypeAccessGuard';
 import { useAiOnboarding } from '@/pages/AppsDashboard/hooks/useAiOnboarding';
+import { useFaviconAndTitle } from '@/pages/AppsDashboard/hooks/useFaviconAndTitle';
 import { useGitSyncNotifications } from '@/pages/AppsDashboard/hooks/useGitSyncNotifications';
+import { usePendingGitSyncToast } from '@/pages/AppsDashboard/hooks/usePendingGitSyncToast';
+import { useRefreshBranchesOnMount } from '@/pages/AppsDashboard/hooks/useRefreshBranchesOnMount';
+import { useTemplateLibraryDeepLink } from '@/pages/AppsDashboard/hooks/useTemplateLibraryDeepLink';
 
 import { TJLoader } from '@/_ui/TJLoader/TJLoader';
 import { Separator } from '@/components/ui/Rocket/Separator/Separator';
 import PageHeader from '@/pages/components/PageHeader';
+import PlanTag from '@/pages/shared/components/PlanTag';
+import SsrfNoticeBanner from '@/pages/shared/components/SsrfNoticeBanner';
 import WorkspaceLockedBanner from '@/_ui/WorkspaceLockedBanner';
 
 import { DashboardEmptyState } from './components/EmptyStates';
@@ -29,7 +34,6 @@ import Dialogs from './components/Dialogs';
 
 import {
   appTypeToDisplayNameMapping,
-  canUserPerformWorkflowAction,
   hasCreatePermissionForAppType,
   isEndUser,
   searchPlaceholderByAppType,
@@ -37,15 +41,12 @@ import {
   type TAppType,
 } from './helper';
 import { getWorkflowTab, WORKFLOW_TABS } from './workflowTabs';
-import { useLicenseStore } from '@/_stores/licenseStore';
-import type { ILicenseStore } from '@/_stores/types/licenseStore';
 
 interface IAppsDashboardProps {
   appType: TAppType;
 }
 
 export default function AppsDashboard({ appType }: IAppsDashboardProps) {
-  const navigate = useNavigate();
   const { pathname } = useLocation();
   // Approvals/Executions guard their own access.
   const isWorkflowSubTab = appType === 'workflow' && getWorkflowTab(pathname) !== WORKFLOW_TABS.LIST;
@@ -56,78 +57,37 @@ export default function AppsDashboard({ appType }: IAppsDashboardProps) {
 
   const { showPermissionDenied, closePermissionDenied } = useAiOnboarding(appType);
 
-  useGitSyncNotifications();
+  useAppTypeAccessGuard(appType);
+  useFaviconAndTitle();
 
-  const checkModuleAccess = useLicenseStore((state: ILicenseStore) => state.actions.checkModuleAccess);
+  usePendingGitSyncToast();
+  useGitSyncNotifications();
+  useRefreshBranchesOnMount();
+
+  useTemplateLibraryDeepLink(appType);
 
   const searchQuery: string = useSearchStore((state) => state.debouncedSearchQuery);
   const setCurrentPage = useAppsStore((state) => state.setCurrentPage);
-  const setAppDialogState = useAppsStore((state) => state.setAppDialogState);
   const showAIOnboardingLoadingScreen = useAppsStore((state) => state.showAIOnboardingLoadingScreen);
 
-  const [searchParams, setSearchParams] = useSearchParams();
-
   // Approvals/Executions don't show the workflow list.
-  const { data: rootApps, isPending: isRootAppsLoading } = useRootAppsQuery(appType, { enabled: !isWorkflowSubTab });
+  const {
+    data: rootApps,
+    isPending: isRootAppsLoading,
+    dataUpdatedAt: rootAppsUpdatedAt,
+  } = useRootAppsQuery(appType, { enabled: !isWorkflowSubTab });
+
+  // The header's git status tag is branch-wide; app changes (icon, rename, import) land in the list refetch.
+  useEffect(() => {
+    if (rootAppsUpdatedAt) useWorkspaceBranchesStore.getState().actions.refreshUncommittedStatus();
+  }, [rootAppsUpdatedAt]);
 
   // A new search or app type starts from the first page.
   useEffect(() => {
     setCurrentPage(1);
   }, [searchQuery, appType, setCurrentPage]);
 
-  // Deep link (e.g. from Get Started): `?fromtemplate=true` opens the template library once, then drops the param.
-  useEffect(() => {
-    if (appType !== 'front-end' || !searchParams.get('fromtemplate')) return;
-
-    setAppDialogState({ type: 'choose-from-template', appDetails: null });
-
-    const nextParams = new URLSearchParams(searchParams);
-    nextParams.delete('fromtemplate');
-    setSearchParams(nextParams, { replace: true });
-  }, [appType, searchParams, setAppDialogState, setSearchParams]);
-
-  const { role } = authenticationService.currentSessionValue;
-
   const hasCreatePermission = hasCreatePermissionForAppType(appType);
-
-  useEffect(() => {
-    let timeoutId: number;
-
-    const gitSyncToast = sessionStorage.getItem('git_sync_toast');
-
-    if (gitSyncToast) {
-      sessionStorage.removeItem('git_sync_toast');
-      timeoutId = window.setTimeout(() => toast.error(gitSyncToast), 500);
-    }
-
-    return () => {
-      clearTimeout(timeoutId);
-    };
-  }, []);
-
-  useEffect(() => {
-    checkModuleAccess();
-  }, []);
-
-  useEffect(() => {
-    const workspaceId = getWorkspaceId();
-
-    if (appType === 'module') {
-      role?.name == 'end-user' && navigate(`/${workspaceId}/home`);
-    }
-
-    if (appType === 'workflow' && !isWorkflowSubTab) {
-      const { hasViewPermission } = canUserPerformWorkflowAction();
-
-      const canView = hasViewPermission && isWorkflowsFeatureEnabled();
-
-      if (!canView) {
-        toast.error('You do not have permission to view workflows');
-
-        navigate(`/${workspaceId}/home`);
-      }
-    }
-  }, [appType, navigate, isWorkflowSubTab]);
 
   // `isPending` (not `isLoading`) also covers the query waiting on the branch to resolve.
   // Loading keeps the tabs and skeleton up instead of flashing the empty state; an active search shows "No matches" instead.
@@ -147,19 +107,21 @@ export default function AppsDashboard({ appType }: IAppsDashboardProps) {
           title={content.title}
           description={endUserCopy?.description ?? content.description}
           actions={
-            hasCreatePermission ? (
-              <>
-                {hasItems && (
-                  <>
-                    <AddNewAppButton appType={appType} />
-                    <BuildWithAIButton appType={appType} />
-                  </>
-                )}
+            <PlanTag feature={appType} plan="team">
+              {hasCreatePermission ? (
+                <>
+                  {hasItems && (
+                    <>
+                      <AddNewAppButton appType={appType} />
+                      <BuildWithAIButton appType={appType} />
+                    </>
+                  )}
 
-                <AddFolderButton appType={appType} />
-                <MoreActionsMenu appType={appType} />
-              </>
-            ) : null
+                  <AddFolderButton appType={appType} />
+                  <MoreActionsMenu appType={appType} />
+                </>
+              ) : null}
+            </PlanTag>
           }
         />
 
@@ -173,6 +135,8 @@ export default function AppsDashboard({ appType }: IAppsDashboardProps) {
           </>
         )}
       </main>
+
+      <SsrfNoticeBanner />
 
       <Dialogs
         appType={appType}

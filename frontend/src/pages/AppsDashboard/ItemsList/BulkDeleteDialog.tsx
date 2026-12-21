@@ -59,6 +59,9 @@ export default function BulkDeleteDialog({ open, kind, appType, selectedRowIds, 
       open={open}
       classes={{ dialogContent: 'tw-max-w-[400px]' }}
       cancelBtnProps={{ 'data-cy': 'cancel-button', disabled: isDeleting, onClick: onClose }}
+      handleOpenChange={(isOpen) => {
+        if (!isOpen && !isDeleting) onClose();
+      }}
       // Everything blocked leaves nothing to delete, so only Cancel stays.
       submitActions={[
         {

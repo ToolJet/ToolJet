@@ -95,6 +95,9 @@ export default function DataSourceBulkFolderActionDialog({
       title={isBlocked ? null : `${isMove ? 'Move datasources to' : 'Remove datasources from'} folder`}
       classes={{ dialogContent: 'tw-max-w-[400px]' }}
       cancelBtnProps={{ 'data-cy': 'cancel-button', disabled: isSubmitting, onClick: onClose }}
+      handleOpenChange={(isOpen) => {
+        if (!isOpen && !isSubmitting) onClose();
+      }}
       submitActions={[
         {
           label: (

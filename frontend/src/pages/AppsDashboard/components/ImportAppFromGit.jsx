@@ -164,6 +164,9 @@ export default function ImportAppFromGit({ open, handleClose }) {
         title="Import app from git repository"
         open={open && !conflicts}
         cancelBtnProps={{ 'data-cy': 'cancel-button', disabled: isCancelBtnDisabled, onClick: handleClose }}
+        handleOpenChange={(isOpen) => {
+          if (!isOpen && !isCancelBtnDisabled) handleClose();
+        }}
         submitActions={[
           {
             label: 'Import app',

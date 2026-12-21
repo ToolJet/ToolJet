@@ -60,7 +60,10 @@ export default function DataSourceBulkDeleteDialog({
       open={open}
       classes={{ dialogContent: 'tw-max-w-[400px]' }}
       cancelBtnProps={{ 'data-cy': 'cancel-button', disabled: isDeleting, onClick: onClose }}
-      // Everything blocked leaves nothing to delete, so only Cancel stays.
+      handleOpenChange={(isOpen) => {
+        if (!isOpen && !isDeleting) onClose();
+      }}
+      // Everything blocked leaves nothing to delete, so submit is disabled and only Cancel is usable.
       submitActions={[
         {
           label: submitLabel,

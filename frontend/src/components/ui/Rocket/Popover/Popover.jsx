@@ -22,7 +22,8 @@ const PopoverContent = forwardRef(function PopoverContent(
         className={cn(
           'tw-z-50 tw-w-72 tw-flex tw-flex-col tw-gap-2.5',
           'tw-bg-background-surface-layer-01',
-          'tw-shadow-elevation-400',
+          'tw-shadow-[shadow:var(--elevation-400-box-shadow)]',
+          localStorage.getItem('darkMode') === 'true' && 'dark-theme theme-dark',
           'tw-rounded-lg',
           'tw-border-solid tw-border tw-border-border-weak',
           'tw-p-3',

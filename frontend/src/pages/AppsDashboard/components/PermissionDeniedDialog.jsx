@@ -57,6 +57,9 @@ export default function PermissionDeniedDialog({ open, onClose }) {
       open={open}
       classes={{ dialogContent: 'tw-max-w-[460px]', dialogBody: 'tw-p-0' }}
       cancelBtnProps={{ 'data-cy': 'cancel-button', disabled: isCancelBtnDisabled, onClick: onClose }}
+      handleOpenChange={(isOpen) => {
+        if (!isOpen && !isCancelBtnDisabled) onClose();
+      }}
       submitActions={[
         {
           label: 'Create app in new workspace',

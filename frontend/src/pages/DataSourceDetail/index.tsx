@@ -21,6 +21,7 @@ import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { TJLoader } from '@/_ui/TJLoader/TJLoader';
 import { WorkspaceLockedBanner } from '@/_ui/WorkspaceLockedBanner';
 import { useDataSourceAccessGuard } from '@/_hooks/useDataSourceAccessGuard';
+import { useIsBranchReady } from '@/_hooks/useIsBranchReady';
 import {
   DataSourceManager,
   type DataSourceEnvironment,
@@ -99,6 +100,7 @@ export default function DataSourceDetail({ darkMode, switchDarkMode }: DataSourc
 
   const activeBranchId = useWorkspaceBranchesStore((state: BranchStoreState) => state.activeBranchId);
   const isWorkspaceBranchLocked = useIsWorkspaceBranchLocked();
+  const isBranchReady = useIsBranchReady();
 
   const hasAccess = Boolean(dataSourceId && (canReadDataSource(dataSourceId) || canUpdateDataSource(dataSourceId)));
   const { featureAccess } = useDataSourceAccessGuard(hasAccess);
@@ -123,6 +125,8 @@ export default function DataSourceDetail({ darkMode, switchDarkMode }: DataSourc
         const { current_organization_id } = authenticationService.currentSessionValue;
         const { data_sources: dataSources = [] } = await globalDatasourceService.getAll(current_organization_id);
         if (isStale()) return;
+        // The header's git status tag is branch-wide; re-read it after the data source reloads (open, save, pull).
+        useWorkspaceBranchesStore.getState().actions.refreshUncommittedStatus();
 
         const listed = (dataSources as DataSourceManagerDataSource[]).find((ds) => ds.id === dataSourceId);
         if (!listed) {
@@ -156,11 +160,13 @@ export default function DataSourceDetail({ darkMode, switchDarkMode }: DataSourc
 
   // Reload on open, on switching to another data source, and on a branch switch (the branch decides which
   // version of the data source the server returns). Each starts on the development environment.
+  // Waits for the branch: a load before it resolves reads the default branch, which can lack this data source
+  // and send the user back to the list with "Data source not found".
   useEffect(() => {
-    if (!hasAccess || !developmentEnvironment) return;
+    if (!hasAccess || !developmentEnvironment || !isBranchReady) return;
     setCurrentEnvironment(developmentEnvironment);
     loadDataSource();
-  }, [hasAccess, developmentEnvironment, loadDataSource, activeBranchId]);
+  }, [hasAccess, developmentEnvironment, loadDataSource, activeBranchId, isBranchReady]);
 
   // A git pull only enqueues a job; reload once its completion notification arrives.
   useEffect(() => {

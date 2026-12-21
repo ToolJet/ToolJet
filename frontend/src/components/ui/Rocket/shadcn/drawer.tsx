@@ -106,6 +106,7 @@ function DrawerContent({ className, children, ...props }: DrawerPrimitive.Popup.
           data-swipe-axis={swipeAxis}
           data-snap-points={hasSnapPoints ? '' : undefined}
           className={cn(
+            localStorage.getItem('darkMode') === 'true' && 'dark-theme theme-dark',
             // Base.
             'tw-group/drawer-popup tw-pointer-events-auto tw-fixed tw-z-50 tw-m-[var(--drawer-inset,0px)] tw-flex tw-h-[var(--drawer-content-height)] tw-max-h-[var(--drawer-content-max-height,none)] tw-min-h-0 tw-w-[var(--drawer-content-width,auto)] [transform:translate3d(var(--translate-x,0px),var(--translate-y,0px),0)_scale(var(--stack-scale))] tw-flex-col tw-rounded-3xl tw-border tw-border-solid tw-border-border-weak tw-bg-background-surface-layer-01 tw-text-sm tw-text-text-default tw-shadow-xl tw-transition-[transform,height,opacity,filter] tw-duration-[450ms] tw-ease-[cubic-bezier(0.22,1,0.36,1)] tw-will-change-transform tw-outline-none tw-select-none [--drawer-bleed-background:transparent] [--drawer-inset:0px] [--drawer-stacked-shadow:0_-20px_25px_-5px_rgb(0_0_0/0.1),0_-8px_10px_-6px_rgb(0_0_0/0.1)] [interpolate-size:allow-keywords] data-[swipe-direction=down]:data-[nested-drawer-open]:tw-shadow-[shadow:var(--drawer-stacked-shadow)]',
             // Nested.

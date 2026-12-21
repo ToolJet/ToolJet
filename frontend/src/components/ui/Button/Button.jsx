@@ -12,6 +12,9 @@ import { DynamicIcon } from 'lucide-react/dynamic.mjs';
 import './Button.scss';
 import { getDefaultIconFillColor, defaultButtonFillColour, getIconSize, getLucideIconSize } from './ButtonUtils.jsx';
 
+/** @typedef {import('./Button.types').ButtonProps} ButtonProps */
+
+/** @type {import('./Button.types').ButtonVariantsFn} */
 const buttonVariants = cva(
   'tw-flex tw-justify-center tw-items-center tw-font-medium tw-whitespace-nowrap tw-transition-colors focus-visible:tw-outline-none tw-disabled:tw-pointer-events-none tw-disabled:tw-opacity-50',
   {
@@ -125,6 +128,7 @@ const buttonVariants = cva(
   }
 );
 
+/** @type {import('./Button.types').ButtonComponent} */
 const Button = forwardRef(
   (
     {

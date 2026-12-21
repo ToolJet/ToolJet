@@ -1,14 +1,12 @@
-// migration-lint: allow-destructive the new foreign keys and unique constraints are on new, empty
-// columns; the replaced pinned_items check only widens it to more columns, so every existing row passes.
+// migration-lint: allow-destructive the new unique constraints are on new, empty columns; the replaced pinned_items
+// check only widens it to more columns, so every existing row passes.
+// The foreign keys to data_sources, users, organization_git_sync_branches and organization_constants are added in the
+// data phase (AddDataSourceDashboardForeignKeys): each one locks a table old pods still write to.
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
 export class AddDataSourceDashboardSchema1793300000000 implements MigrationInterface {
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`ALTER TABLE data_sources ADD COLUMN IF NOT EXISTS created_by uuid`);
-    await queryRunner.query(`
-      ALTER TABLE data_sources
-      ADD CONSTRAINT fk_data_sources_created_by FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
-    `);
 
     await queryRunner.query(`
       CREATE TABLE IF NOT EXISTS user_data_source_activity (
@@ -18,13 +16,7 @@ export class AddDataSourceDashboardSchema1793300000000 implements MigrationInter
         last_viewed_at TIMESTAMP NULL,
         last_edited_at TIMESTAMP NULL,
 
-        PRIMARY KEY (user_id, data_source_id, branch_id),
-        CONSTRAINT fk_user_data_source_activity_user
-          FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-        CONSTRAINT fk_user_data_source_activity_data_source
-          FOREIGN KEY (data_source_id) REFERENCES data_sources(id) ON DELETE CASCADE,
-        CONSTRAINT fk_user_data_source_activity_branch
-          FOREIGN KEY (branch_id) REFERENCES organization_git_sync_branches(id) ON DELETE CASCADE
+        PRIMARY KEY (user_id, data_source_id, branch_id)
       )
     `);
     await queryRunner.query(`
@@ -34,14 +26,6 @@ export class AddDataSourceDashboardSchema1793300000000 implements MigrationInter
 
     await queryRunner.query(`ALTER TABLE pinned_items ADD COLUMN IF NOT EXISTS data_source_id uuid`);
     await queryRunner.query(`ALTER TABLE pinned_items ADD COLUMN IF NOT EXISTS constant_id uuid`);
-    await queryRunner.query(`
-      ALTER TABLE pinned_items
-      ADD CONSTRAINT fk_pinned_items_data_source FOREIGN KEY (data_source_id) REFERENCES data_sources(id) ON DELETE CASCADE
-    `);
-    await queryRunner.query(`
-      ALTER TABLE pinned_items
-      ADD CONSTRAINT fk_pinned_items_constant FOREIGN KEY (constant_id) REFERENCES organization_constants(id) ON DELETE CASCADE
-    `);
     await queryRunner.query(`ALTER TABLE pinned_items DROP CONSTRAINT IF EXISTS chk_pinned_items_one_resource`);
     await queryRunner.query(`
       ALTER TABLE pinned_items

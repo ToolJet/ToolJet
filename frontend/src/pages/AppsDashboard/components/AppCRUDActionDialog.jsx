@@ -34,13 +34,20 @@ import {
   useDeployTemplateApp,
   useFetchTemplateDependentPlugins,
 } from '@/_services/hooks/libraryAppServiceHooks';
-import CreateAppModeChoice from '@ee/modules/CodeMode/modules/AiBuilder/components/BuildModeChooser/CreateAppModeChoice';
+import { pickEditionSpecificComponent } from '@/modules/common/helpers/pickEditionSpecificComponent';
+import EECreateAppModeChoice from '@ee/modules/CodeMode/modules/AiBuilder/components/BuildModeChooser/CreateAppModeChoice';
 
 import { Button } from '@/components/ui/Button/Button';
 import { DialogDescription, DialogTitle } from '@/components/ui/Rocket/Dialog/Dialog';
 
 import ActionDialog from './ActionDialog';
 import { appTypeToDisplayNameMapping, MAX_APP_NAME_LENGTH } from '../helper';
+
+// The Code/Visual build mode toggle is enterprise only; community renders nothing.
+const CreateAppModeChoice = pickEditionSpecificComponent({
+  ee: EECreateAppModeChoice,
+  cloudSameAsEE: true,
+});
 
 // `defaultAppType` is the page's app type, used when the dialog's app doesn't carry its own.
 // `limit` is the `ResourceLimitState` of the page's app type (see `useAppTypeLimit`).
@@ -397,6 +404,9 @@ export default function AppCRUDActionDialog({ open, defaultAppType, limit }) {
         onClick: handleResetState,
         ...(isCreateLimitReached && { label: 'Not now' }),
         ...(isImportAnywayActionType && { label: 'Cancel import' }),
+      }}
+      handleOpenChange={(isOpen) => {
+        if (!isOpen && !isCancelBtnDisabled) handleResetState();
       }}
       submitActions={
         isCreateLimitReached

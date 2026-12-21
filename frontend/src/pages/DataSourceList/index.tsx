@@ -18,6 +18,7 @@ import { useDataSourceAccessGuard } from '@/_hooks/useDataSourceAccessGuard';
 import { fetchAndSetWindowTitle, pageTitles } from '@white-label/whiteLabelling';
 import type { IWorkspaceBranchesStore } from '@/_stores/types/workspaceBranchesStore';
 import { useHeaderSearchConfig } from '@/_hooks/useHeaderSearchConfig';
+import { useIsBranchReady } from '@/_hooks/useIsBranchReady';
 import { dataSourcesQueryOptions } from '@/_services/globalDatasource.queries';
 import type { DataSourceListItem } from '@/_services/types/globalDatasource.types';
 import { useDataSourcesDashboardStore } from '@/_stores/dataSourcesDashboardStore';
@@ -108,7 +109,16 @@ export default function DataSourceList({ darkMode, switchDarkMode }: TDataSource
   }, [search]);
 
   const rootQueryOptions = dataSourcesQueryOptions({ pageNo: currentPage, pageSize: ROOT_PAGE_SIZE, search, branchId });
-  const { data, isLoading } = useQuery(rootQueryOptions);
+  // A request sent before the branch resolves would load the default branch, flashing it on a feature-branch reload.
+  const isBranchReady = useIsBranchReady();
+  // `isPending` (not `isLoading`) also covers the query waiting on the branch, so the empty state doesn't flash meanwhile.
+  const { data, isPending: isLoading, dataUpdatedAt } = useQuery({ ...rootQueryOptions, enabled: isBranchReady });
+
+  // The header's git status tag is branch-wide; re-read it whenever the list reloads (create, edit, delete, pull).
+  useEffect(() => {
+    if (dataUpdatedAt) useWorkspaceBranchesStore.getState().actions.refreshUncommittedStatus();
+  }, [dataUpdatedAt]);
+
   const items = data?.items ?? EMPTY_ITEMS;
   const reorder = useDataSourcePinReorder({
     items,

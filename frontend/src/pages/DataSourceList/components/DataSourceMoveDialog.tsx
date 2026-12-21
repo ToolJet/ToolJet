@@ -54,6 +54,9 @@ function DataSourceMoveFlow({ target, onClose }: DataSourceMoveFlowProps) {
       title="Move to folder"
       classes={{ dialogContent: 'tw-max-w-[400px]' }}
       cancelBtnProps={{ 'data-cy': 'cancel-button', disabled: isMoving, onClick: onClose }}
+      handleOpenChange={(isOpen) => {
+        if (!isOpen && !isMoving) onClose();
+      }}
       submitActions={[
         {
           label: 'Move to folder',

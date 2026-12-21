@@ -60,6 +60,9 @@ export default function ChangeIconDialog({ open, onClose, appType, appDetails }:
       title="Customize Icon"
       open={open}
       cancelBtnProps={{ 'data-cy': 'cancel-button', disabled: isCancelBtnDisabled, onClick: onClose }}
+      handleOpenChange={(isOpen) => {
+        if (!isOpen && !isCancelBtnDisabled) onClose();
+      }}
       submitActions={[
         {
           label: 'Save changes',

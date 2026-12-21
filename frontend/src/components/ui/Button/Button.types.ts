@@ -25,7 +25,8 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   'data-cy'?: string;
 }
 
-export const Button: ForwardRefExoticComponent<ButtonProps & RefAttributes<HTMLButtonElement>>;
-export function buttonVariants(
+export type ButtonComponent = ForwardRefExoticComponent<ButtonProps & RefAttributes<HTMLButtonElement>>;
+
+export type ButtonVariantsFn = (
   props?: Pick<ButtonProps, 'variant' | 'size' | 'iconOnly'> & { className?: string }
-): string;
+) => string;

@@ -105,7 +105,8 @@ export default function ItemsList({ appType }) {
         getRowId={getRowId}
         ariaLabel="Apps and folders"
         tableMeta={tableMeta}
-        sort={{ field: sortField, direction: sortDirection }}
+        // Sort indicator hidden for now; re-pass `sort` to bring the header icon back.
+        // sort={{ field: sortField, direction: sortDirection }}
         scrollResetKey={currentPage}
         isLoading={isLoading}
         loadingState={<ListViewLoading />}

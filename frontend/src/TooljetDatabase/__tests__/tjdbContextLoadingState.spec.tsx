@@ -24,7 +24,10 @@ jest.mock('@/TooljetDatabase/TooljetDatabasePage', () => {
     ReactModule.useEffect(() => {
       if (!selectedTable?.id) return;
       // The real table page points the rows view at the open table; the read waits for it.
-      jest.requireActual('@/TooljetDatabase/_stores/tjdbStore').useTjdbStore.getState().actions.openTableView(selectedTable.id);
+      jest
+        .requireActual('@/TooljetDatabase/_stores/tjdbStore')
+        .useTjdbStore.getState()
+        .actions.openTableView(selectedTable.id);
       handleRefetchQuery();
       // A schema-state change while the row read is in flight, as a real table open causes.
       setConfigurations({});

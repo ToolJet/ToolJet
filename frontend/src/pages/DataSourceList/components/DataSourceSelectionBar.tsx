@@ -49,7 +49,9 @@ export default function DataSourceSelectionBar({
   const clearSelection = useDataSourcesDashboardStore((state) => state.clearSelection);
   const { mutate: pinResources, isPending: isPinning } = usePinDataSourceResources();
   // As in the apps list: delete, move and remove are disabled on a locked branch (the server refuses move/remove there).
-  const { isBranchLocked } = useIsWorkspaceBranchLocked();
+  const { isBranchLocked, isGitSyncLicenseLocked } = useIsWorkspaceBranchLocked();
+  // Bulk folder and delete actions are off on a locked branch and under an expired git-sync license.
+  const isBulkActionLocked = isBranchLocked || isGitSyncLicenseLocked;
 
   // Bulk delete is for builder role only.
   const role = authenticationService.currentSessionValue?.role ?? '';
@@ -68,20 +70,31 @@ export default function DataSourceSelectionBar({
       { onSuccess: clearSelection }
     );
 
+  const folderTrigger = (
+    <Button variant="outline" size="small" disabled={isBulkActionLocked}>
+      <FolderInput size={12} className={cn('tw-text-icon-strong', { 'tw-text-icon-disabled': isBulkActionLocked })} />
+      Folder
+    </Button>
+  );
+
+  const handleOpenDeleteDialog = () => {
+    // Guards against `disabled` being removed from the DOM.
+    if (isBulkActionLocked) return;
+    setIsDeleteDialogOpen(true);
+  };
+
   const folderMenuItems = [
     {
       id: 'move',
       label: 'Move to folder',
       icon: <FolderInput size={MENU_ICON_SIZE} />,
-      disabled: isBranchLocked,
-      onSelect: () => setFolderAction('move'),
+      onSelect: () => !isBulkActionLocked && setFolderAction('move'),
     },
     {
       id: 'remove',
       label: 'Remove from folder',
       icon: <FolderOutput size={MENU_ICON_SIZE} />,
-      disabled: isBranchLocked,
-      onSelect: () => setFolderAction('remove'),
+      onSelect: () => !isBulkActionLocked && setFolderAction('remove'),
     },
   ];
 
@@ -110,28 +123,23 @@ export default function DataSourceSelectionBar({
       )}
 
       {/* Only data sources move in or out of folders. */}
-      {kind === 'data_source' && pageState !== 'all' && (
-        <DropdownMenu
-          side="top"
-          classes={FOLDER_MENU_CLASSES}
-          sections={[{ id: 'folder-actions', items: folderMenuItems }]}
-          trigger={
-            <Button variant="outline" size="small">
-              <FolderInput size={12} className="tw-text-icon-strong" />
-              Folder
-            </Button>
-          }
-        />
-      )}
+      {kind === 'data_source' &&
+        pageState !== 'all' &&
+        // Not mounting the menu keeps it closed even if `disabled` is removed from the DOM.
+        (isBulkActionLocked ? (
+          folderTrigger
+        ) : (
+          <DropdownMenu
+            side="top"
+            classes={FOLDER_MENU_CLASSES}
+            sections={[{ id: 'folder-actions', items: folderMenuItems }]}
+            trigger={folderTrigger}
+          />
+        ))}
 
       {canBulkDelete && (
-        <Button
-          variant="dangerSecondary"
-          size="small"
-          disabled={isBranchLocked}
-          onClick={() => setIsDeleteDialogOpen(true)}
-        >
-          <Trash size={12} className="tw-text-icon-danger" />
+        <Button variant="dangerSecondary" size="small" disabled={isBulkActionLocked} onClick={handleOpenDeleteDialog}>
+          <Trash size={12} className={cn('tw-text-icon-danger', { 'tw-text-icon-disabled': isBulkActionLocked })} />
           Delete
         </Button>
       )}

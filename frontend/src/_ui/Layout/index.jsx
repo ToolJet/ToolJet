@@ -33,10 +33,10 @@ function Layout({
   hideHeader = false,
 }) {
   const [licenseValid, setLicenseValid] = useState(false);
+  const [licenseStatus, setLicenseStatus] = useState(null);
   const logo = useWhiteLabellingStore((state) => state.whiteLabelLogo);
   const isWhiteLabellingDataLoading = useWhiteLabellingStore((state) => state.loadingWhiteLabelDetails);
   const router = useRouter();
-  const [licenseStatus, setLicenseStatus] = useState(null);
   const { featureAccess } = useLicenseStore(
     (state) => ({
       featureAccess: state.featureAccess,

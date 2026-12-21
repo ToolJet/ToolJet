@@ -188,7 +188,7 @@ const MigrationHistoryDrawer = ({
                   data-cy={`migration-history-tab-${label.toLowerCase()}`}
                 >
                   {label}
-                  {locked && <Lock aria-hidden className="tw-size-4 tw-shrink-0" />}
+                  {locked && <Lock aria-hidden className="!tw-size-4 tw-shrink-0" />}
                 </ToggleGroupItem>
               );
               // Every tab sits in a cell of the same width, with or without the tooltip around it.

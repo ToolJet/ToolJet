@@ -137,6 +137,9 @@ export default function FolderActionsDialog({ open }: FolderActionsDialogProps) 
         onClick: resetFolderDialogState,
         disabled: isSubmitting,
       }}
+      handleOpenChange={(isOpen) => {
+        if (!isOpen && !isSubmitting) resetFolderDialogState();
+      }}
       submitActions={[
         {
           label: submitBtnLabel,
