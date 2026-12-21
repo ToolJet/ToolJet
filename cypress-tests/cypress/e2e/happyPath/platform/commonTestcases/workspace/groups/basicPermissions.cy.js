@@ -26,6 +26,11 @@ import {
     verifyBasicPermissions,
     verifySettingsAccess,
 } from "Support/utils/userPermissions";
+import {
+    apiReleaseV1,
+    loginAsAdmin,
+    openAppsDashboard,
+} from "Support/utils/platform/folderPermissions";
 import { commonText } from "Texts/common";
 import { dashboardText } from "Texts/platform/dashboard";
 import { groupsText } from "Texts/platform/manageGroups";
@@ -177,6 +182,8 @@ describe("Basic Permissions", () => {
     it("should verify role updates in custom groups", () => {
         const builderGroup = fake.firstName.replace(/[^A-Za-z]/g, "");
         const endUserGroup = fake.firstName.replace(/[^A-Za-z]/g, "");
+        const appName = `${data.appName}_builder`;
+        let appId;
 
         setupWorkspaceAndInviteUser(
             data.workspaceName,
@@ -186,10 +193,13 @@ describe("Basic Permissions", () => {
             "builder"
         );
 
+        Cypress.env("workspaceSlug", data.workspaceSlug);
         cy.apiLogout();
         cy.apiLogin();
         cy.visit(data.workspaceSlug);
-        cy.apiCreateApp(`${data.appName}_builder`);
+        cy.apiCreateApp(`${data.appName}_builder`).then(() => {
+            appId = Cypress.env("appId");
+        });
         navigateToManageGroups();
 
         [builderGroup, endUserGroup].forEach((group) => {
@@ -220,10 +230,18 @@ describe("Basic Permissions", () => {
         cy.get(groupsSelector.usersLink).click();
         cy.get(`[data-cy="${data.email}-user-row"]`).should("exist");
 
+        // An end user only sees released apps, so the app stays hidden until it is released.
         cy.apiLogout();
         cy.apiLogin(data.email, "password");
-        cy.visit(data.workspaceSlug);
-        cy.get(commonSelectors.appCard(`${data.appName}_builder`))
+        openAppsDashboard();
+        cy.get(commonSelectors.appCard(appName)).should("not.exist");
+
+        loginAsAdmin();
+        cy.then(() => apiReleaseV1(appId, appName));
+
+        cy.apiLogin(data.email, "password");
+        openAppsDashboard();
+        cy.get(commonSelectors.appCard(appName))
             .trigger("mouseover")
             .trigger("mouseenter")
             .find(itemsDashboardSelector.rowEditButton)

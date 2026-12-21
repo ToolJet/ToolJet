@@ -153,6 +153,28 @@ export const apiPublishV1 = (itemId) =>
   });
 
 /**
+ * @tjType   v1.release
+ * @tjBlock  shared
+ * @tjUsage  apiReleaseV1(appId, appName)
+ */
+export const apiReleaseV1 = (appId, appName) =>
+  cy.getAuthHeaders().then((headers) =>
+    cy
+      .request({ method: 'GET', url: `${Cypress.env('server_host')}/api/apps/${appId}`, headers })
+      .then(({ body }) => {
+        Cypress.env('appId', appId);
+        Cypress.env('editingVersionId', body.editing_version.id);
+        Cypress.env('environmentId', body.editorEnvironment.id);
+      })
+      .then(() => {
+        cy.apiPublishDraftVersion('v1');
+        cy.apiPromoteAppVersion(Cypress.env('environmentId'), appId);
+        cy.then(() => cy.apiPromoteAppVersion(Cypress.env('stagingEnvId'), appId));
+        cy.apiReleaseApp(appName);
+      })
+  );
+
+/**
  * @tjType   itemIds.get
  * @tjBlock  shared
  * @tjUsage  apiGetItemIdsInFolder(folder.id, R.folderType)
