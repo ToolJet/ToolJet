@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import cx from 'classnames';
 import { Breadcrumbs } from '../Breadcrumbs';
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { ArrowLeft } from 'lucide-react';
 import { ButtonSolid } from '@/_ui/AppButton/AppButton';
 import { ToolTip } from '@/_components';
 import LicenseBanner from '@/modules/common/components/LicenseBanner';
@@ -11,6 +12,8 @@ import { WorkspaceGitCTA } from '@/_ui/WorkspaceGitCTA';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { authenticationService } from '@/_services';
 import { isGitSyncLicenseInvalid } from '@/_helpers/gitSyncLicense';
+import { GitCommitStatusTag } from '@/_ui/GitCommitStatusTag';
+import { commitFromBranch } from '@/_helpers/gitCommitInfo';
 import { TJDB_HEADER_SLOT_ID } from '@/TooljetDatabase/HeaderSlotPortal';
 
 function Header({
@@ -22,6 +25,11 @@ function Header({
   const darkMode = localStorage.getItem('darkMode') === 'true';
   const isBranchStoreInitialized = useWorkspaceBranchesStore((s) => s.isInitialized);
   const isGitSyncConfigured = useWorkspaceBranchesStore((s) => s.isGitSyncConfigured);
+  const branchHasUncommittedChanges = useWorkspaceBranchesStore((s) => s.branchHasUncommittedChanges);
+  const activeBranchId = useWorkspaceBranchesStore((s) => s.activeBranchId);
+  const refreshUncommittedStatus = useWorkspaceBranchesStore((s) => s.actions.refreshUncommittedStatus);
+  const currentBranch = useWorkspaceBranchesStore((s) => s.currentBranch);
+  const branchPullCommit = commitFromBranch(currentBranch);
   // Git set up but the license is expired/invalid → keep the git-sync UI visible but frozen.
   const gitLicenseLocked = isGitSyncConfigured && isGitSyncLicenseInvalid(featureAccess);
   const currentSession = authenticationService.currentSessionValue;
@@ -36,6 +44,8 @@ function Header({
       if (['workspace-settings', 'settings'].includes(parentPath)) {
         return parentPath === 'workspace-settings' ? 'Workspace settings' : 'Settings';
       }
+      // The app view ends in an app id (/:workspaceId/usage-analytics/apps/:appId).
+      if (pathParts[2] === 'usage-analytics') return 'Analytics';
       // A selected data source's page ends in its id (/:workspaceId/data-sources/:selectedId).
       if (parentPath === 'data-sources') return 'Data sources';
     }
@@ -69,6 +79,8 @@ function Header({
         return 'Workspace constants';
       case 'modules':
         return 'Modules';
+      case 'query-library':
+        return 'Query library';
       default:
         return 'Applications';
     }
@@ -91,6 +103,20 @@ function Header({
   };
   const isGitSupportedPage = isWorkspaceGitPage(location.pathname);
   const isDatabasePage = location.pathname.split('/').filter(Boolean).includes('database');
+  const isDataSourcesPage = location.pathname.split('/').includes('data-sources');
+  const showsGitControls =
+    (featureAccess?.gitSync || isGitSyncConfigured) &&
+    canAccessGitControls &&
+    isBranchStoreInitialized &&
+    pathname !== 'Workspace constants' &&
+    isGitSupportedPage;
+
+  // Re-read the branch's status on every dashboard page visit and branch switch, so edits made in
+  // the builder or on another page show up here. Not while the license is locked: the endpoint is
+  // license-gated and the controls are frozen anyway.
+  useEffect(() => {
+    if (showsGitControls && !gitLicenseLocked && activeBranchId) refreshUncommittedStatus();
+  }, [showsGitControls, gitLicenseLocked, activeBranchId, location.pathname, refreshUncommittedStatus]);
   return (
     <header className="layout-header">
       <div className="row w-100 gx-0">
@@ -173,6 +199,15 @@ function Header({
               className="app-header-label tw-flex tw-items-center "
               data-cy={generateCypressDataCy(`breadcrumb-header-${pathname}`)}
             >
+              {pathname === 'Query library' && (
+                <Link
+                  to={location.pathname.replace(/\/query-library\/?$/, '')}
+                  aria-label="Back to dashboard"
+                  className="tw-mr-3 tw-flex tw-items-center tw-text-default"
+                >
+                  <ArrowLeft size={16} aria-hidden="true" />
+                </Link>
+              )}
               <Breadcrumbs darkMode={darkMode} />
             </div>
             <div
@@ -181,26 +216,30 @@ function Header({
                 'color-disabled': !darkMode,
               })}
             >
-              {(featureAccess?.gitSync || isGitSyncConfigured) &&
-                canAccessGitControls &&
-                isBranchStoreInitialized &&
-                pathname !== 'Workspace constants' &&
-                isGitSupportedPage && (
-                  // When configured-but-unlicensed the controls stay visible but frozen (the whole
-                  // workspace is read-only until git is turned off).
-                  <div
-                    className={cx('tw-flex tw-items-center tw-gap-3', {
-                      'tw-pointer-events-none tw-opacity-50': gitLicenseLocked,
-                    })}
-                    aria-disabled={gitLicenseLocked || undefined}
-                  >
-                    <WorkspaceBranchDropdown />
-                    {/* Single "Pull commit" button. WorkspaceGitCTA decides whether the modal
+              {showsGitControls && (
+                // When configured-but-unlicensed the controls stay visible but frozen (the whole
+                // workspace is read-only until git is turned off).
+                <div
+                  className={cx('tw-flex tw-items-center tw-gap-3', {
+                    'tw-pointer-events-none tw-opacity-50': gitLicenseLocked,
+                  })}
+                  aria-disabled={gitLicenseLocked || undefined}
+                >
+                  {/* Branch-wide: the same on every page, like the pull commit it sits over. A branch
+                      not pulled since the upgrade that started recording the pull commit shows no
+                      tag: its resources' commits are unknown, so neither state can be claimed. */}
+                  <GitCommitStatusTag
+                    hasUncommittedChanges={!!branchPullCommit && branchHasUncommittedChanges}
+                    commit={branchPullCommit}
+                    darkMode={darkMode}
+                  />
+                  <WorkspaceBranchDropdown />
+                  {/* Single "Pull commit" button. WorkspaceGitCTA decides whether the modal
                         offers push based on the page + branch state (push only on the data-sources
                         page, and never on the multi-branch default branch). */}
-                    <WorkspaceGitCTA isDataSourcesPage={location.pathname.split('/').includes('data-sources')} />
-                  </div>
-                )}
+                  <WorkspaceGitCTA isDataSourcesPage={isDataSourcesPage} />
+                </div>
+              )}
               {Object.keys(featureAccess).length > 0 && (
                 <LicenseBanner limits={featureAccess} showNavBarActions={true} />
               )}

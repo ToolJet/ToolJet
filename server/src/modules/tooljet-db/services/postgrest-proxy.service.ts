@@ -15,6 +15,7 @@ import { QueryError } from '@modules/data-sources/types';
 import { PostgrestError, TooljetDatabaseError, TooljetDbActions } from '../types';
 import { maybeSetSubPath } from '@helpers/utils.helper';
 import { extractTableRefs, rewriteTableRefs } from '../helpers/postgrest-url-refs';
+import { TJDB_NOTICE_DATA_IN_HIGHER_ENVIRONMENT, TJDB_NOTICE_HEADER } from '../constants';
 
 @Injectable()
 export class PostgrestProxyService {
@@ -32,8 +33,11 @@ export class PostgrestProxyService {
   async proxy(req, res, next) {
     const organizationId = req.headers['tj-workspace-id'] || req.dataQuery?.app?.organizationId;
 
-    if (req.method === 'POST' && (await this.tableOperationsService.isRowLimitReached(organizationId))) {
-      throw new HttpException("You've reached your limit of rows in ToolJet database tables. Upgrade for more.", 451);
+    if (req.method === 'POST') {
+      const rowsToAdd = Array.isArray(req.body) ? req.body.length : 1;
+      if ((await this.tableOperationsService.getRemainingRowCapacity(organizationId)) < rowsToAdd) {
+        throw new HttpException("You've reached your limit of rows in ToolJet database tables. Upgrade for more.", 451);
+      }
     }
 
     const { dbUser, dbSchema } = isSQLModeDisabled()
@@ -61,24 +65,32 @@ export class PostgrestProxyService {
     // passed through, so an arbitrary client Accept can't reshape the proxy's responses.
     if (requestedAccept === 'text/csv') req.headers['Accept'] = 'text/csv';
 
-    res.set('Access-Control-Expose-Headers', 'Content-Range');
+    res.set('Access-Control-Expose-Headers', `Content-Range, ${TJDB_NOTICE_HEADER}`);
 
     // environment_id rides the querystring on this route (the editor's direct /proxy/* passthrough
     // has no other channel for it) and must never reach PostgREST itself, or it's forwarded as a
     // column filter. Strip it before replaceUrlForPostgrest/resolveAndRewrite see the url.
-    const { url: strippedUrl, environmentId } = extractAndStripEnvironmentId(req.url);
+    const { url: strippedUrl, environmentId: requestedEnvironmentId } = extractAndStripEnvironmentId(req.url);
     req.url = strippedUrl;
+
+    // With compatibility enabled, use the licensed workspace default or development when the
+    // request omits environment_id.
+    const environmentId =
+      requestedEnvironmentId ??
+      (process.env.TOOLJET_DB_PROXY_LEGACY_COMPAT === 'true'
+        ? await this.relationResolverService.defaultEnvironmentIdFor(organizationId)
+        : undefined);
 
     // replaceUrlForPostgrest strips the /api/tooljet-db/proxy prefix — resolveAndRewrite is
     // written against the bare `/<uuid>?...` form (see its own doc comment).
-    const { url: rewrittenUrl, tableInfo } = await this.resolveAndRewrite(
-      replaceUrlForPostgrest(req.url),
-      organizationId,
-      environmentId,
-      isRead
-    );
+    const {
+      url: rewrittenUrl,
+      tableInfo,
+      dataAboveDevelopment,
+    } = await this.resolveAndRewrite(replaceUrlForPostgrest(req.url), organizationId, environmentId, isRead);
     req.url = rewrittenUrl;
     req.headers['tableInfo'] = tableInfo;
+    if (dataAboveDevelopment) res.set(TJDB_NOTICE_HEADER, TJDB_NOTICE_DATA_IN_HIGHER_ENVIRONMENT);
 
     if (['PATCH', 'POST'].includes(req.method)) {
       const { path: resolvedTableId } = extractTableRefs(rewrittenUrl);
@@ -201,11 +213,11 @@ export class PostgrestProxyService {
     organizationId: string,
     environmentId: string | undefined,
     readOnly = false
-  ): Promise<{ url: string; tableInfo: Record<string, string> }> {
+  ): Promise<{ url: string; tableInfo: Record<string, string>; dataAboveDevelopment: boolean }> {
     const { path, embedded } = extractTableRefs(url);
     if (!path) throw new NotFoundException('Table not found');
 
-    const resolved = await this.relationResolverService.resolve(
+    const { relations: resolved, dataAboveDevelopment } = await this.relationResolverService.resolveWithNotice(
       organizationId,
       [path, ...embedded],
       environmentId,
@@ -244,53 +256,59 @@ export class PostgrestProxyService {
       {}
     );
 
-    return { url: rewriteTableRefs(url, resolved), tableInfo };
+    return { url: rewriteTableRefs(url, resolved), tableInfo, dataAboveDevelopment };
+  }
+
+  protected decorateProxyResponse(proxyRes, proxyResData, userReq, _userRes) {
+    if (proxyRes.statusCode < 200 || proxyRes.statusCode >= 300) {
+      const postgrestResponse = Buffer.isBuffer(proxyResData)
+        ? JSON.parse(proxyResData.toString('utf8'))
+        : proxyResData;
+
+      // PostgREST can return an empty object while its schema cache reloads after CREATE TABLE.
+      // Keep the explicit rejection visible to clients; an undefined message crashes the error
+      // formatter and leaves the insert hanging with an ambiguous outcome.
+      const errorMessage =
+        postgrestResponse.message ||
+        (proxyRes.statusCode === 404
+          ? 'Could not find the table in the PostgREST schema cache. Please retry.'
+          : `PostgREST rejected this request (HTTP ${proxyRes.statusCode}).`);
+      postgrestResponse.message = errorMessage;
+      const errorContext: {
+        origin: TooljetDbActions;
+        internalTables: { id: string; tableName: string }[];
+      } = {
+        origin: 'proxy_postgrest',
+        internalTables: Object.entries(userReq.headers.tableInfo).map(([key, value]) => ({
+          id: key,
+          tableName: value as string,
+        })),
+      };
+      const errorObj = new QueryFailedError(postgrestResponse, [], new PostgrestError(postgrestResponse));
+
+      throw new TooljetDatabaseError(errorMessage, errorContext, errorObj);
+    }
+
+    return proxyResData;
   }
 
   protected httpProxy: RequestHandler = proxy(this.configService.get<string>('PGRST_HOST') || 'http://localhost:3001', {
     proxyReqPathResolver: function (req) {
       return replaceUrlForPostgrest(req.url);
     },
-    userResDecorator: function (proxyRes, proxyResData, userReq, _userRes) {
-      if (proxyRes.statusCode < 200 || proxyRes.statusCode >= 300) {
-        const postgrestResponse = Buffer.isBuffer(proxyResData)
-          ? JSON.parse(proxyResData.toString('utf8'))
-          : proxyResData;
-
-        // PostgREST can return an empty object while its schema cache reloads after CREATE TABLE.
-        // Keep the explicit rejection visible to clients; an undefined message crashes the error
-        // formatter and leaves the insert hanging with an ambiguous outcome.
-        const errorMessage =
-          postgrestResponse.message ||
-          (proxyRes.statusCode === 404
-            ? 'Could not find the table in the PostgREST schema cache. Please retry.'
-            : `PostgREST rejected this request (HTTP ${proxyRes.statusCode}).`);
-        postgrestResponse.message = errorMessage;
-        const errorContext: {
-          origin: TooljetDbActions;
-          internalTables: { id: string; tableName: string }[];
-        } = {
-          origin: 'proxy_postgrest',
-          internalTables: Object.entries(userReq.headers.tableInfo).map(([key, value]) => ({
-            id: key,
-            tableName: value as string,
-          })),
-        };
-        const errorObj = new QueryFailedError(postgrestResponse, [], new PostgrestError(postgrestResponse));
-
-        throw new TooljetDatabaseError(errorMessage, errorContext, errorObj);
-      }
-
-      return proxyResData;
-    },
+    userResDecorator: (proxyRes, proxyResData, userReq, userRes) =>
+      this.decorateProxyResponse(proxyRes, proxyResData, userReq, userRes),
   });
 
   protected signJwtPayload(role: string) {
     const payload = { role };
     const secretKey = this.configService.get<string>('PGRST_JWT_SECRET');
+    // No iat: PostgREST rejects a token issued "in the future" by its own clock, which a token signed
+    // in the same second can be. The short expiry is all that bounds this token.
     const token = jwt.sign(payload, secretKey, {
       algorithm: 'HS256',
       expiresIn: '1m',
+      noTimestamp: true,
     });
 
     return token;

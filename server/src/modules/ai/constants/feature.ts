@@ -15,6 +15,7 @@ export const AI_CREDIT_AUDIT_EVENTS = [
 
 export const FEATURES: FeaturesConfig = {
   [MODULES.AI]: {
+    [FEATURE_KEY.VERIFY_ATTACHMENT_ACCESS]: { isPublic: true }, // The request authenticates with a file-scoped ticket.
     [FEATURE_KEY.PING]: {
       isPublic: true,
     },

@@ -1,4 +1,4 @@
-import { missingTablesFrom, promoteErrorMessage, promoteTablesOneUp } from '../missingTables';
+import { missingTablesFrom, promoteErrorMessage, promoteTablesOneUp, tableCycles } from '../missingTables';
 
 describe('promote blocked on tables the target environment does not have', () => {
   const blocked = {
@@ -51,5 +51,39 @@ describe('promoteErrorMessage', () => {
       details: 'vendors',
     });
     expect(promoteErrorMessage({}, 'fallback')).toEqual({ message: 'fallback', details: 'fallback' });
+  });
+});
+
+describe('tableCycles', () => {
+  it('groups the tables that reference each other, once per group', () => {
+    const tables = [
+      { id: 'x', name: 'x', cycle_with: [] },
+      { id: 'a', name: 'a', cycle_with: ['b'] },
+      { id: 'b', name: 'b', cycle_with: ['a'] },
+      { id: 'c', name: 'c', cycle_with: ['d'] },
+      { id: 'd', name: 'd', cycle_with: ['c'] },
+    ];
+    expect(tableCycles(tables)).toEqual([
+      ['a', 'b'],
+      ['c', 'd'],
+    ]);
+  });
+
+  it('names a group in the order the tables were listed, not in id order', () => {
+    const tables = [
+      { id: 'zz', name: 'orders', cycle_with: ['aa'] },
+      { id: 'aa', name: 'customers', cycle_with: ['zz'] },
+    ];
+    expect(tableCycles(tables)).toEqual([['orders', 'customers']]);
+  });
+
+  it('is empty when no table references another back, or the server sent no cycle information', () => {
+    expect(
+      tableCycles([
+        { id: 'a', name: 'a', cycle_with: [] },
+        { id: 'b', name: 'b' },
+      ])
+    ).toEqual([]);
+    expect(tableCycles([])).toEqual([]);
   });
 });

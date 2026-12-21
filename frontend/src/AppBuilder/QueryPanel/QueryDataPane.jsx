@@ -39,7 +39,9 @@ import {
 const QueryFolderTree = withEditionSpecificComponent(QueryFolderTreeBase, 'Appbuilder');
 const QueryCardMenu = withEditionSpecificComponent(QueryCardMenuBase, 'Appbuilder');
 
-export const QueryDataPane = ({ darkMode, surface = 'bottom', onClose }) => {
+// `hideTitle`: a page that already names itself (the Query Library) drops the "Queries" title row; Add then sits,
+// icon-only, at the end of the search row.
+export const QueryDataPane = ({ darkMode, surface = 'bottom', onClose, hideTitle = false }) => {
   const { t } = useTranslation();
   const persistentSearch = isQuerySearchPersistent(surface);
   const headerPlacement = getQueryHeaderPlacement(surface);
@@ -139,15 +141,17 @@ export const QueryDataPane = ({ darkMode, surface = 'bottom', onClose }) => {
   return (
     <div className={getQueryListClassName(surface)} style={getQuerySearchFocusStyle(surface)}>
       <div className={`queries-container ${darkMode && 'theme-dark'} d-flex flex-column h-100`}>
-        <PanelHeader
-          title={SIDEBAR_ITEMS.queries.name}
-          onClose={onClose}
-          closeLabel={getPanelCloseLabel('queries')}
-          closeDataCy="close-query-panel"
-          className={getQueryPanelHeaderClassName(surface)}
-        >
-          {headerPlacement.add === 'title' && <AddDataSourceButton darkMode={darkMode} surface={surface} />}
-        </PanelHeader>
+        {!hideTitle && (
+          <PanelHeader
+            title={SIDEBAR_ITEMS.queries.name}
+            onClose={onClose}
+            closeLabel={getPanelCloseLabel('queries')}
+            closeDataCy="close-query-panel"
+            className={getQueryPanelHeaderClassName(surface)}
+          >
+            {headerPlacement.add === 'title' && <AddDataSourceButton darkMode={darkMode} surface={surface} />}
+          </PanelHeader>
+        )}
         <div className={getQueryToolbarClassName(surface, showSearchBox)}>
           {headerPlacement.add === 'toolbar' && <AddDataSourceButton darkMode={darkMode} surface={surface} />}
           {headerPlacement.search === 'toolbar' && (
@@ -180,6 +184,9 @@ export const QueryDataPane = ({ darkMode, surface = 'bottom', onClose }) => {
                   data-cy="query-search-button"
                 />
               </ToolTip>
+            )}
+            {hideTitle && headerPlacement.add === 'title' && (
+              <AddDataSourceButton darkMode={darkMode} surface={surface} compact />
             )}
           </div>
         </div>
@@ -318,7 +325,7 @@ const AutoSortButton = ({ darkMode: _darkMode }) => {
   );
 };
 
-const AddDataSourceButton = ({ darkMode, disabled: _disabled, surface = 'bottom' }) => {
+const AddDataSourceButton = ({ darkMode, disabled: _disabled, surface = 'bottom', compact = false }) => {
   const { isModuleEditor } = useModuleContext();
   const [showMenu, setShowMenu] = useShowPopover(false, '#query-add-ds-popover', '#query-add-ds-popover-btn');
   const selectRef = useRef();
@@ -340,8 +347,33 @@ const AddDataSourceButton = ({ darkMode, disabled: _disabled, surface = 'bottom'
   }, [showMenu]);
 
   const disabled = _disabled || shouldFreeze;
-  const buttonPresentation = getQueryAddButtonPresentation(surface);
+  // Compact: the icon-only look the bottom panel uses.
+  const buttonPresentation = getQueryAddButtonPresentation(compact ? 'bottom' : surface);
+  const iconOnly = compact || surface !== 'left';
   const popoverMotion = getQueryPopoverMotion('new-query');
+
+  const addButton = (
+    <Button
+      isLucid
+      iconOnly={iconOnly}
+      aria-label={compact ? 'Add query' : 'Add'}
+      size={buttonPresentation.size}
+      variant={buttonPresentation.variant}
+      style={buttonPresentation.style}
+      leadingIcon="plus"
+      disabled={disabled}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (disabled) {
+          return;
+        }
+        setShowMenu((show) => !show);
+      }}
+      data-cy={`show-ds-popover-button`}
+    >
+      {iconOnly ? null : 'Add'}
+    </Button>
+  );
 
   return (
     <OverlayTrigger
@@ -368,26 +400,13 @@ const AddDataSourceButton = ({ darkMode, disabled: _disabled, surface = 'bottom'
       }
     >
       <span className="col-auto" id="query-add-ds-popover-btn">
-        <Button
-          isLucid
-          iconOnly={surface !== 'left'}
-          aria-label="Add"
-          size={buttonPresentation.size}
-          variant={buttonPresentation.variant}
-          style={buttonPresentation.style}
-          leadingIcon="plus"
-          disabled={disabled}
-          onClick={(e) => {
-            e.stopPropagation();
-            if (disabled) {
-              return;
-            }
-            setShowMenu((show) => !show);
-          }}
-          data-cy={`show-ds-popover-button`}
-        >
-          {surface === 'left' ? 'Add' : null}
-        </Button>
+        {compact ? (
+          <ToolTip message="Add query" placement="bottom">
+            {addButton}
+          </ToolTip>
+        ) : (
+          addButton
+        )}
       </span>
     </OverlayTrigger>
   );

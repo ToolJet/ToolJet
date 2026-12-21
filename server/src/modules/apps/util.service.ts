@@ -33,11 +33,22 @@ import { MODULES } from '@modules/app/constants/modules';
 import { componentTypes } from './services/widget-config';
 import { dropNewContainerDefaults } from '@tooljet/widget-definitions';
 import { cloneDeep, isArray, isPlainObject, merge, mergeWith } from 'lodash';
-import { UserAppsPermissions, UserWorkflowPermissions } from '@modules/ability/types';
+import { UserAppsPermissions, UserPermissions, UserWorkflowPermissions } from '@modules/ability/types';
 import { AbilityService } from '@modules/ability/interfaces/IService';
 import { IAppsUtilService } from './interfaces/IUtilService';
 import { AppVersionUpdateDto } from '@dto/app-version-update.dto';
 import { APP_TYPES, APPS_PAGE_SIZE } from './constants';
+import {
+  consumerOptionUuidSql,
+  LIBRARY_KIND,
+  LibraryPin,
+  LibraryPinRow,
+  LibraryGateBlock,
+  libraryReleaseBlock,
+  libraryPromoteBlock,
+  toLibraryPins,
+  versionHasLibraryQueries,
+} from '@modules/data-queries/library/library-query.util';
 import { Component } from 'src/entities/component.entity';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { Layout } from 'src/entities/layout.entity';
@@ -95,7 +106,7 @@ export class AppsUtilService implements IAppsUtilService {
       //
       // Git-sync OFF → the new non-workflow row lands on the org's default branch
       //                (branch_id is NOT NULL now). Pre-flight against other apps'
-      //                default-branch rows so a clash returns a clean BadRequest
+      //                default-branch rows so a clash returns a clean 409
       //                before the app_name uniqueness trigger fires. Type-scoped so
       //                a front-end app "Foo" doesn't collide with a module "Foo" —
       //                apps and modules share the table but live in separate
@@ -113,12 +124,12 @@ export class AppsUtilService implements IAppsUtilService {
             .andWhere('app.type = :type', { type })
             .getOne();
           if (conflictingNameVersion) {
-            throw new BadRequestException('This app name is already taken.');
+            throw new ConflictException('This app name is already taken.');
           }
         } else if (branchId) {
           // Git-sync ON + targeting a specific branch — mirror the
           // enforce_app_versions_app_name_branch_unique trigger BEFORE the
-          // INSERT so a name clash returns a clean BadRequest instead of a
+          // INSERT so a name clash returns a clean 409 instead of a
           // mid-INSERT trigger abort (which poisons the surrounding TX).
           const conflictingBranchVersion = await manager
             .createQueryBuilder(AppVersion, 'av')
@@ -130,7 +141,7 @@ export class AppsUtilService implements IAppsUtilService {
             .andWhere('app.type = :type', { type })
             .getOne();
           if (conflictingBranchVersion) {
-            throw new BadRequestException('This app name is already taken.');
+            throw new ConflictException('This app name is already taken.');
           }
         }
       }
@@ -207,6 +218,8 @@ export class AppsUtilService implements IAppsUtilService {
                 // it must start unsynced so it's treated as new content until its first push
                 // (which flips is_synced=true). Explicit so it doesn't depend on the column default.
                 isSynced: false,
+                // Multi-branch: a feature-branch draft is uncommitted from creation, regardless of isSynced.
+                hasUncommittedChanges: true,
                 showViewerNavigation: type === 'module' ? false : true,
                 globalSettings: defaultSettings,
                 pageSettings: {},
@@ -725,6 +738,20 @@ export class AppsUtilService implements IAppsUtilService {
               message: 'This slug is already taken.',
             },
           ]);
+          // name/slug/icon/is_public/workflow_enabled all travel through git, so a synced
+          // draft now differs from its last push. Draft only: a push clears the flag on the
+          // version it pushes, so flagging a published row here would block pulls for good.
+          // Mirrors GitDirtyFlagInterceptor (guarded, so it's a no-op once already flagged).
+          await manager.update(
+            AppVersion,
+            {
+              ...canonicalCondition,
+              status: AppVersionStatus.DRAFT,
+              isSynced: true,
+              hasUncommittedChanges: false,
+            },
+            { hasUncommittedChanges: true }
+          );
         } else {
           // Non-git-sync flow: write metadata to the canonical default-branch DRAFT
           // version row. The DB metadata trigger (propagate_app_version_metadata) then
@@ -888,7 +915,9 @@ export class AppsUtilService implements IAppsUtilService {
     type: string,
     isGetAll: boolean,
     branchId?: string,
-    context?: string
+    context?: string,
+    // A caller that already built the user's permissions passes them, so they are not built twice.
+    userPermission?: UserPermissions
   ): Promise<AppBase[]> {
     const qb = await this.buildViewableAppsQuery(
       user,
@@ -897,7 +926,8 @@ export class AppsUtilService implements IAppsUtilService {
       isGetAll,
       branchId,
       this.appRepository.manager,
-      context
+      context,
+      userPermission
     );
     if (isGetAll) return qb.getMany();
     const apps = await qb
@@ -960,6 +990,38 @@ export class AppsUtilService implements IAppsUtilService {
     );
     const syncedIds = new Set(rows.map((r) => r.app_id));
     apps.forEach((a) => ((a as any).isAppSynced = syncedIds.has(a.id)));
+    await this.stampHasUncommittedChanges(apps, branchId);
+  }
+
+  // Batch-check whether the draft has been edited since its last push (hasUncommittedChanges=true),
+  // or is a feature-branch draft that was never pushed.
+  // Same shape as stampIsAppSynced above, minus its version_type='version' filter — that scopes
+  // it to the default branch only, but this needs to work on feature branches too (branchId
+  // already disambiguates, so the type filter would just make this always false there).
+  async stampHasUncommittedChanges(apps: AppBase[], branchId?: string): Promise<void> {
+    if (!branchId || !apps.length) return;
+    const rows: { app_id: string }[] = await this.appRepository.manager.query(
+      `SELECT DISTINCT av.app_id FROM app_versions av
+       WHERE av.app_id = ANY($1::uuid[]) AND av.branch_id = $2::uuid
+         AND (
+           av.has_uncommitted_changes = true
+           -- A never-pushed feature-branch draft is uncommitted by definition. Branch drafts built
+           -- through createVersion copy is_synced but not the flag, so derive it here. Pull stubs
+           -- are placeholders, not content. The default branch is left out on purpose: apps made
+           -- before git sync was enabled are unsynced there too, and would all light up.
+           OR (av.version_type = 'branch' AND av.is_synced = false AND av.is_stub = false)
+         )
+         AND (
+           av.status = 'DRAFT'
+           OR NOT EXISTS (
+             SELECT 1 FROM app_versions av_draft
+             WHERE av_draft.app_id = av.app_id AND av_draft.branch_id = $2::uuid AND av_draft.status = 'DRAFT'
+           )
+         )`,
+      [apps.map((a) => a.id), branchId]
+    );
+    const dirtyIds = new Set(rows.map((r) => r.app_id));
+    apps.forEach((a) => ((a as any).hasUncommittedChanges = dirtyIds.has(a.id)));
   }
 
   private async buildViewableAppsQuery(
@@ -969,13 +1031,16 @@ export class AppsUtilService implements IAppsUtilService {
     isGetAll: boolean,
     branchId: string | undefined,
     manager: EntityManager,
-    context?: string
+    context?: string,
+    prebuiltPermission?: UserPermissions
   ) {
     const resourceType = PERMISSION_RESOURCE_BY_APP_TYPE[type] ?? DEFAULT_PERMISSION_RESOURCE;
-    const userPermission = await this.abilityService.resourceActionsPermission(user, {
-      resources: [{ resource: resourceType }, { resource: MODULES.FOLDER }],
-      organizationId: user.organizationId,
-    });
+    const userPermission =
+      prebuiltPermission ??
+      (await this.abilityService.resourceActionsPermission(user, {
+        resources: [{ resource: resourceType }, { resource: MODULES.FOLDER }],
+        organizationId: user.organizationId,
+      }));
     // INNER JOIN enforces branch scope; skip EE NOT EXISTS predicate (~600x subplan cost)
     const willInnerJoinOnBranch = !!branchId;
     const qb = this.viewableAppsQueryUsingPermissions(
@@ -1875,6 +1940,85 @@ export class AppsUtilService implements IAppsUtilService {
       console.error('Failed to check module release state', error?.stack || error);
       throw new BadRequestException('Failed to validate module versions for release');
     }
+  }
+
+  // The gates and the library-pins endpoint read the same rows, so the dialog warns about exactly what the gates block.
+  async getLibraryPinsForAppVersion(
+    versionId: string,
+    organizationId: string,
+    manager: EntityManager
+  ): Promise<LibraryPin[]> {
+    // A malformed pin id matches nothing (consumerOptionUuidSql). Another workspace's library queries read as gone.
+    const rows: LibraryPinRow[] = await manager.query(
+      `SELECT dq.name AS "consumerQueryName",
+              lq.name AS "libraryQueryName",
+              lv.name AS "pinnedVersionName",
+              lv.id AS "pinnedVersionId",
+              ld.id AS "draftId", ld.name AS "draftName",
+              rv.name AS "releasedVersionName", rv.id AS "releasedVersionId",
+              pe.name AS "pinnedEnvironmentName",
+              pe.priority AS "pinnedEnvironmentPriority"
+         FROM data_queries dq
+         JOIN data_sources ds ON ds.id = dq.data_source_id AND ds.kind = $3
+         LEFT JOIN library_queries lq ON lq.id = ${consumerOptionUuidSql('libraryQueryId')} AND lq.organization_id = $2
+         LEFT JOIN library_query_versions lv ON lv.id = ${consumerOptionUuidSql('libraryQueryVersionId')}
+                                            AND lv.library_query_id = lq.id AND lv.deleted_at IS NULL
+         LEFT JOIN library_query_drafts ld ON ld.id = ${consumerOptionUuidSql('libraryQueryVersionId')}
+                                          AND ld.library_query_id = lq.id AND ld.deleted_at IS NULL
+         LEFT JOIN app_environments pe ON pe.id = lv.current_environment_id
+         LEFT JOIN library_query_states st ON st.library_query_id = lq.id
+         LEFT JOIN library_query_versions rv ON rv.id = st.released_version_id AND rv.deleted_at IS NULL
+        WHERE dq.app_version_id = $1
+        ORDER BY dq.name`,
+      [versionId, organizationId, LIBRARY_KIND]
+    );
+    return toLibraryPins(rows);
+  }
+
+  async checkLibraryQueriesReleasedInApp(
+    versionId: string,
+    organizationId: string,
+    manager: EntityManager
+  ): Promise<void> {
+    // Every pin must be its query's Released version. Modules go through the same gate. A failed read is a server
+    // error, not a block.
+    if (!(await versionHasLibraryQueries(manager, versionId))) return;
+    const block = libraryReleaseBlock(await this.getLibraryPinsForAppVersion(versionId, organizationId, manager));
+    if (block) throw new BadRequestException({ message: block });
+  }
+
+  // Promote gate for apps and modules (direct pins only): every pinned library version must already be in the target
+  // environment. Mirrors VersionUtilService.checkModulesPromotableToEnvironment.
+  async checkLibraryQueriesPromotableToEnvironment(
+    versionId: string,
+    targetEnvironmentName: string,
+    targetPriority: number,
+    organizationId: string,
+    manager: EntityManager
+  ): Promise<void> {
+    if (!(await versionHasLibraryQueries(manager, versionId))) return;
+    const block = libraryPromoteBlock(
+      await this.getLibraryPinsForAppVersion(versionId, organizationId, manager),
+      targetEnvironmentName,
+      targetPriority
+    );
+    if (block) throw new BadRequestException({ message: block });
+  }
+
+  // Auto-deploy runs both gates: one probe, one pin fetch.
+  async getLibraryReleaseAndPromoteBlocks(
+    versionId: string,
+    organizationId: string,
+    targetEnvironmentName: string,
+    targetPriority: number,
+    manager: EntityManager
+  ): Promise<{ releaseBlock: LibraryGateBlock; promoteBlock: LibraryGateBlock }> {
+    if (!(await versionHasLibraryQueries(manager, versionId))) return { releaseBlock: null, promoteBlock: null };
+    const pins = await this.getLibraryPinsForAppVersion(versionId, organizationId, manager);
+    return {
+      releaseBlock: libraryReleaseBlock(pins),
+      promoteBlock: libraryPromoteBlock(pins, targetEnvironmentName, targetPriority),
+    };
   }
 
   // A pinned nested workflow must be released at that version. Unpinned queries run whatever is

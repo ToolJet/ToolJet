@@ -26,6 +26,7 @@ import { DataSource } from '@entities/data_source.entity';
 import { PluginsServiceSelector } from './services/plugin-selector.service';
 import { IDataSourcesService } from './interfaces/IService';
 import { FolderDataSourcesUtilService } from '@modules/folder-data-sources/util.service';
+import { LIBRARY_KIND } from '@modules/data-queries/library/library-query.util';
 import { RequestContext } from '@modules/request-context/service';
 import { AUDIT_LOGS_REQUEST_CONTEXT_KEY } from '@modules/app/constants';
 import * as fs from 'fs';
@@ -64,6 +65,8 @@ export class DataSourcesService implements IDataSourcesService {
       // remove workflowsdefault data source from static data sources
       dataSources = dataSources.filter((dataSource) => dataSource.kind !== 'workflows');
     }
+    // Callers that don't pass the flag get main's list; only the controller opts the library source in.
+    if (!query.shouldIncludeLibrary) dataSources = dataSources.filter((dataSource) => dataSource.kind !== LIBRARY_KIND);
     const decamelizedDatasources = decamelizeKeys(dataSources);
 
     // Group the (already permission-filtered) data sources by their data-source folder. Only ids

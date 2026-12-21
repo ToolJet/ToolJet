@@ -10,6 +10,7 @@ export class WhitelistPluginGuard implements CanActivate {
     'mssql',
     'mysql',
     'postgresql',
+    'fujitsupostgres',
     'mongodb',
     'bigquery',
     'snowflake',

@@ -23,7 +23,7 @@ import { OrganizationWithPlan } from '@modules/organizations/interfaces/IService
 import { TOOLJET_EDITIONS } from '@modules/app/constants';
 import { getTooljetEdition } from 'src/helpers/utils.helper';
 import { LicenseUserService } from '@modules/licensing/services/user.service';
-import { CustomDomainRepository } from '@modules/custom-domains/repository';
+import { CustomDomainRepository, LIVE_DOMAIN } from '@modules/custom-domains/repository';
 
 @Injectable()
 export class OrganizationsService implements IOrganizationsService {
@@ -69,7 +69,7 @@ export class OrganizationsService implements IOrganizationsService {
       const orgIds = organizations.map((o) => o.id);
       const activeDomains = this.customDomainRepository
         ? await this.customDomainRepository.find({
-            where: { organizationId: In(orgIds), status: 'active' },
+            where: { organizationId: In(orgIds), ...LIVE_DOMAIN },
           })
         : [];
       const domainMap = new Map(activeDomains.map((d) => [d.organizationId, d.domain]));

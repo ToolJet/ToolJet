@@ -4,6 +4,7 @@ import { MODULES } from '@modules/app/constants/modules';
 
 interface Features {
   [FEATURE_KEY.PING]: FeatureConfig;
+  [FEATURE_KEY.VERIFY_ATTACHMENT_ACCESS]: FeatureConfig;
   [FEATURE_KEY.FETCH_ZERO_STATE]: FeatureConfig;
   [FEATURE_KEY.SEND_USER_MESSAGE]: FeatureConfig;
   [FEATURE_KEY.SEND_DOCS_MESSAGE]: FeatureConfig;

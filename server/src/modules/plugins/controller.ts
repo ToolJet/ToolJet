@@ -11,6 +11,7 @@ import {
   UseGuards,
   NotFoundException,
   Res,
+  Logger,
 } from '@nestjs/common';
 import { Response } from 'express';
 import { decode } from 'js-base64';
@@ -25,12 +26,15 @@ import { InitFeature } from '@modules/app/decorators/init-feature.decorator';
 import { FEATURE_KEY } from './constants';
 import { IPluginsController } from './interfaces/IController';
 import { FilesRepository } from '@modules/files/repository';
+import { parseStoredPluginJsonFile } from '@helpers/plugin-files.helper';
 
 @Controller('plugins')
 @UseInterceptors(ClassSerializerInterceptor)
 @InitModule(MODULES.PLUGINS)
 @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
 export class PluginsController implements IPluginsController {
+  private readonly logger = new Logger(PluginsController.name);
+
   constructor(
     protected readonly pluginsService: PluginsService,
     protected readonly filesRepository: FilesRepository
@@ -48,7 +52,13 @@ export class PluginsController implements IPluginsController {
     const plugins = await this.pluginsService.findAll();
     return plugins.map((plugin) => {
       plugin.iconFile.data = plugin.iconFile.data.toString('utf8');
-      plugin.manifestFile.data = JSON.parse(decode(plugin.manifestFile.data.toString('utf8')));
+      const manifest = parseStoredPluginJsonFile(plugin.manifestFile.data);
+      if (!manifest) {
+        this.logger.warn(
+          `Plugin '${plugin.pluginId}' (${plugin.id}) has an unreadable manifest file ${plugin.manifestFileId}; reload the plugin to restore it`
+        );
+      }
+      plugin.manifestFile.data = manifest as unknown as string;
       return plugin;
     });
   }

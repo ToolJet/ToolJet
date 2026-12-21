@@ -9,7 +9,7 @@ import { UserRepository } from '@modules/users/repositories/repository';
 import { McpOAuthService } from './service';
 import { McpOAuthController, McpOAuthMetadataController } from './controller';
 
-/** Shared module registration keeps login/session injection stable; OAuth is gated to Cloud at runtime. */
+/** Shared module registration keeps login/session injection stable; OAuth is enabled per installation at runtime. */
 @Global()
 @Module({
   imports: [JwtModule.register({})],

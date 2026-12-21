@@ -45,6 +45,7 @@ export function useAutoSyncNotifications() {
       if (!notification?.metadata?.source || notification.metadata.source !== 'auto-sync') return;
 
       const { action, branch } = notification.metadata;
+      const provider = notification.metadata.provider || 'Git';
       const isError = notification.type === 'error';
       const pathname = locationRef.current.pathname;
 
@@ -67,14 +68,14 @@ export function useAutoSyncNotifications() {
           if (isInAppBuilder) {
             freezeEditor();
             refreshBranches();
-            toast(`Branch "${branch}" was deleted from GitHub.`, {
+            toast(`Branch "${branch}" was deleted from ${provider}.`, {
               id: `auto-sync-deleted-${branch}`,
               duration: 8000,
               icon: infoIcon,
               style: toastStyle,
             });
           } else {
-            toast(`Branch "${branch}" was deleted from GitHub.`, {
+            toast(`Branch "${branch}" was deleted from ${provider}.`, {
               id: `auto-sync-deleted-${branch}`,
               duration: 5000,
               icon: infoIcon,
@@ -92,7 +93,7 @@ export function useAutoSyncNotifications() {
         const toastMsg =
           event === 'pull_request'
             ? `${branch} branch was synced after a PR was merged`
-            : `${branch} branch was updated from GitHub`;
+            : `${branch} branch was updated from ${provider}`;
         if (isInAppBuilder && (isCurrentBranch || affectsDefaultBranch)) {
           toast(`${toastMsg}. Refresh to see changes`, {
             id: `auto-sync-pulled-${branch}`,
@@ -142,8 +143,8 @@ export function useAutoSyncNotifications() {
           const versionName = notification.metadata?.versionName;
           const appName = notification.metadata?.appName;
           const versionMsg = versionName
-            ? `Version ${versionName}${appName ? ` of ${appName}` : ''} was pulled from GitHub. Refresh to see changes`
-            : 'New version pulled from GitHub. Refresh to see changes';
+            ? `Version ${versionName}${appName ? ` of ${appName}` : ''} was pulled from ${provider}. Refresh to see changes`
+            : `New version pulled from ${provider}. Refresh to see changes`;
           toast(versionMsg, {
             id: 'auto-sync-version-imported',
             duration: 8000,

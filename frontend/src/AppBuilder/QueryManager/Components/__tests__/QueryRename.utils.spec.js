@@ -3,7 +3,6 @@
  */
 
 const {
-  QUERY_NAME_VISIBLE_LENGTH,
   getInlineQueryNameCursorPosition,
   getInlineQueryNameStyle,
   getQueryDocumentationPresentation,
@@ -12,13 +11,12 @@ const {
 } = require('../QueryRename.utils');
 
 describe('inline query rename helpers', () => {
-  // Break this catches: the query editor reintroduces blur-to-save or selects the full name instead of placing the caret last.
+  // Break this catches: the query editor reintroduces blur-to-save, selects the full name instead of placing the caret
+  // last, or caps the name at a fixed width though the header has room for it.
   test('matches the app rename cursor and content-sized input behavior', () => {
     expect(getInlineQueryNameCursorPosition('customerOrders')).toBe(14);
-    expect(QUERY_NAME_VISIBLE_LENGTH).toBe(25);
     expect(getInlineQueryNameStyle()).toEqual({
       fieldSizing: 'content',
-      maxWidth: '25ch',
       minWidth: '8ch',
       width: 'auto',
     });

@@ -1,4 +1,5 @@
 import { Transform } from 'class-transformer';
+import { LIBRARY_OPTIONS_MAX_LENGTH, MaxJsonLength } from '@modules/query-library/dto';
 import { IsUUID, IsString, IsOptional, IsObject, IsNotEmpty, IsArray, IsNumber, IsIn } from 'class-validator';
 import { sanitizeInput } from 'src/helpers/utils.helper';
 import { PartialType } from '@nestjs/mapped-types';
@@ -89,4 +90,30 @@ export class ListTablesDto {
   @IsNumber()
   @IsOptional()
   limit?: number;
+}
+
+export class RunLibraryQueryDto {
+  @IsObject()
+  @IsOptional()
+  @MaxJsonLength(LIBRARY_OPTIONS_MAX_LENGTH)
+  inputs?: Record<string, unknown>;
+}
+
+export class AddToLibraryDto {
+  @IsString()
+  @Transform(({ value }) => sanitizeInput(value))
+  @IsNotEmpty()
+  name: string;
+
+  // The app query's options as the client saw them; compared with the stored row to refuse a stale conversion.
+  @IsObject()
+  sourceOptions: Record<string, unknown>;
+
+  // The query logic for the library copy: app references already turned into `{{input.x}}`.
+  @IsObject()
+  libraryOptions: Record<string, unknown>;
+
+  // Input name -> the original expression the app fills it with.
+  @IsObject()
+  inputs: Record<string, string>;
 }
