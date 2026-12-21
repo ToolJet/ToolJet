@@ -163,14 +163,32 @@ describe("Workflows dashboard - Workflows tab and Approvals (Redesign 2.0)", SLO
     });
   });
 
-  it("should offer a comment field in the approval request dialog as in the design", () => {
-    // The request dialog is designed with a comment field; this stays red until the build adds it.
-    const workflow = newName("comment");
+  it("should show no comment field in the approval request dialog when the step defines no inputs", () => {
+    // The dialog renders only the inputs the Human step defines; it has no fixed comment field.
+    const workflow = newName("nocomment");
     createHumanWorkflow(workflow);
     runUntilWaiting().then((request) => {
       visitApprovals();
       openApprovalRequest(request.id);
-      cy.get(approvalSelector.detail).find("textarea").should("have.length", 1);
+      cy.get(approvalSelector.detail).should("contain.text", "Approval request");
+      cy.get(approvalSelector.detail).find("textarea").should("not.exist");
+      cy.get(approvalSelector.input("comment")).should("not.exist");
+    });
+  });
+
+  it("should show a comment field in the approval request dialog when the step defines it as an input", () => {
+    const workflow = newName("comment");
+    createHumanWorkflow(workflow, {
+      human: {
+        inputSchema: [{ name: "comment", type: "text", label: "Comment", required: false, default: "" }],
+      },
+    });
+    runUntilWaiting().then((request) => {
+      visitApprovals();
+      openApprovalRequest(request.id);
+      cy.get(approvalSelector.detail).should("contain.text", "Comment");
+      cy.get(approvalSelector.input("comment")).should("be.visible").type("looks good");
+      cy.get(approvalSelector.input("comment")).should("have.value", "looks good");
     });
   });
 
