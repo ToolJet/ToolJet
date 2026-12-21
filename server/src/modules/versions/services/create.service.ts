@@ -529,6 +529,7 @@ export class VersionsCreateService implements IVersionsCreateService {
           pageGroupId: page.pageGroupId,
           pageGroupIndex: page.pageGroupIndex,
           isPageGroup: page.isPageGroup,
+          autoComputeLayout: page.autoComputeLayout,
           appVersionId: appVersion.id,
           co_relation_id: page.co_relation_id,
         })
