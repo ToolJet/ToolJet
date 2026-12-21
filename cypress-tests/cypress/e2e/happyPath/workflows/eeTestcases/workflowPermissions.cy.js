@@ -1,4 +1,5 @@
 import { fake } from "Fixtures/fake";
+import { commonSelectors } from "Selectors/common";
 import { workflowSelector } from "Selectors/platform/workflows";
 import {
   wfStartNode,
@@ -7,6 +8,7 @@ import {
   workflowDefinition,
   createRunjsQueries,
   cleanupWorkflows,
+  releaseWorkflow,
 } from "Support/utils/workflows/workFlows";
 import { dashboardRow } from "Support/utils/platform/itemsDashboard";
 
@@ -58,6 +60,19 @@ describe("Workflows - role permissions", () => {
   });
 
   it("An end user can run workflows but cannot create, edit or inspect them", () => {
+    // An end user only sees released workflows, so the list stays empty until the admin releases it.
+    cy.apiLogin(data.email);
+    cy.intercept({ method: "GET", pathname: "/api/v2/apps", query: { type: "workflow" } }).as("workflowsList");
+    cy.then(() => cy.visit(`/${Cypress.env("workspaceId")}/workflows`));
+    cy.wait("@workflowsList").its("response.statusCode").should("eq", 200);
+    cy.get(commonSelectors.pageSectionHeader).should("be.visible");
+    cy.get(commonSelectors.appCard(data.workflowName)).should("not.exist");
+
+    cy.apiLogout();
+    cy.apiLogin();
+    releaseWorkflow(data.workflowName);
+    cy.apiLogout();
+
     cy.apiLogin(data.email);
     cy.visit("/");
 
