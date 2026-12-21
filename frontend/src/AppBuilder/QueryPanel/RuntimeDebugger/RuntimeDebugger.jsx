@@ -127,16 +127,7 @@ const LogDetail = ({ log, pageName, count = 1, firstTimestamp, onShowLog }) => {
         </div>
       </div>
       <div className="runtime-inspector__values runtime-debugger__detail-body">
-        {trace && (
-          <TraceDetail
-            trace={trace}
-            traceId={log.traceId}
-            pageName={pageName}
-            count={count}
-            firstTimestamp={firstTimestamp}
-            onShowLog={onShowLog}
-          />
-        )}
+        {trace && <TraceDetail trace={trace} traceId={log.traceId} pageName={pageName} onShowLog={onShowLog} />}
         {!trace && message && <p className="runtime-debugger__message">{message}</p>}
         {!trace && (
           <dl className="runtime-debugger__meta">

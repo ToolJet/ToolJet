@@ -9,6 +9,7 @@
  */
 import useStore from '@/AppBuilder/_stores/store';
 import { MAX_LOGS } from '@/AppBuilder/_stores/slices/debuggerSlice';
+import { getTraceRuntime } from '@/AppBuilder/_stores/utils/trace';
 import { seedApp, componentDefinition, drainExposedValueBatch } from '@/test/app-builder';
 
 const MODULE_ID = 'canvas';
@@ -159,6 +160,16 @@ describe('a click with handlers', () => {
     expect(s().resolvedStore.modules[MODULE_ID].exposedValues.variables.a).toBeUndefined();
   });
 
+  test('an action that fails is a failed step, with its error', async () => {
+    boot();
+    s().eventsSlice.setEvents([onClick({ actionId: 'switch-page', pageHandle: 'nope' })], MODULE_ID);
+
+    await click();
+    await settle();
+
+    expect(stepsOf(traces()[0])[0]).toMatchObject({ status: 'failed', reason: 'Invalid page handle: "nope"' });
+  });
+
   test('names components in a "Run only if" reason, as the Event Manager does', async () => {
     boot();
     // Saved events refer to components by id.
@@ -206,6 +217,56 @@ describe('no trace', () => {
     expect(s().debugger.beginTraceStep(trace, { label: 'after the clear' })).toBeNull();
     release();
     expect(traces()).toEqual([]);
+  });
+});
+
+describe('the values that changed while a trace ran', () => {
+  test("list a query's new result only when the trace ran that query", async () => {
+    boot({
+      queries: [
+        query('q1', 'slowSave', 'await new Promise((resolve) => setTimeout(resolve, 30));\nreturn 1;'),
+        query('q2', 'poll', 'return [1, 2];'),
+      ],
+    });
+    s().eventsSlice.setEvents([onClick(runQuery('q1', 'slowSave'))], MODULE_ID);
+
+    const clicked = click();
+    await settle();
+    // Something else (a poll, another click) runs another query while slowSave runs.
+    await s().queryPanel.runQuery('q2', 'poll', undefined, 'edit', {});
+    await clicked;
+    await settle(10);
+
+    const paths = traces()[0].trace.changes.map((change) => change.path);
+    expect(paths).toContain('queries.slowSave');
+    expect(paths).not.toContain('queries.poll');
+  });
+
+  test("keep no copy of the app's values once the trace ends", async () => {
+    boot();
+    s().eventsSlice.setEvents([onClick(setVariable('a', '1'))], MODULE_ID);
+
+    await click();
+    await settle();
+
+    const [trace] = traces();
+    expect(trace.trace.status).toBe('done');
+    expect(getTraceRuntime(trace.traceId).before).toBeUndefined();
+  });
+
+  test('add what a step that runs after the trace ended changed, not what changed while it waited', async () => {
+    boot({ queries: [query('q1', 'deleteRow', 'return [1];', { requestConfirmation: true })] });
+    s().eventsSlice.setEvents([onClick(runQuery('q1', 'deleteRow')), onClick(setVariable('closed', 'yes'))], MODULE_ID);
+    await click();
+    await settle();
+    expect(traces()[0].trace.changes.map((change) => change.path)).toEqual(['variables.closed']);
+
+    // The builder types while the confirmation waits; then Yes runs the query in the same trace.
+    s().setVariable('typed', 'abc', MODULE_ID);
+    s().queryPanel.onQueryConfirmOrCancel(s().dataQuery.queryConfirmationList[0], true);
+    await settle();
+
+    expect(traces()[0].trace.changes.map((change) => change.path)).toEqual(['variables.closed', 'queries.deleteRow']);
   });
 });
 
@@ -415,5 +476,12 @@ describe('page load', () => {
     await s().dataQuery.runOnLoadQueries(MODULE_ID, null, trace);
     release();
     expect(traces()).toEqual([]);
+  });
+
+  test("a page load that runs nothing keeps no copy of the app's values", () => {
+    boot();
+    const trace = s().debugger.startTrace({ kind: 'pageLoad', title: 'Page "Home" opened' }, MODULE_ID);
+    s().debugger.holdTrace(trace)();
+    expect(getTraceRuntime(trace.traceId).before).toBeUndefined();
   });
 });

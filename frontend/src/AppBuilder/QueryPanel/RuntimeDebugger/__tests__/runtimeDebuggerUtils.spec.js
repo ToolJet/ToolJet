@@ -354,4 +354,24 @@ describe('groupLogs', () => {
     ]);
     expect(later[0].key).toBe(first[0].key);
   });
+
+  it('should give each trace a row of its own, whose key stays the same while its summary changes', () => {
+    const trace = (traceId, message) => ({
+      type: 'trace',
+      kind: 'trace',
+      traceId,
+      logLevel: 'info',
+      key: 'button1 clicked',
+      message,
+      source: { kind: 'component', componentId: 'c1' },
+      page: 'page-1',
+    });
+    const running = groupLogs([trace('trace-1', '1 step · running…')]);
+    const later = groupLogs([trace('trace-2', '3 steps'), trace('trace-1', '3 steps')]);
+    expect(later.map((group) => [group.log.traceId, group.count])).toEqual([
+      ['trace-2', 1],
+      ['trace-1', 1],
+    ]);
+    expect(later[1].key).toBe(running[0].key);
+  });
 });

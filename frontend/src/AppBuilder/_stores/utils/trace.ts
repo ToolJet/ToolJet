@@ -9,7 +9,7 @@ import type { LogSource } from './logSource';
   under the query, a RunJS query's actions under it).
 
   The store keeps the entry in `debugger.logs` (type 'trace'). What is needed only while it runs (how many steps are
-  still running, the values before it started) is kept here, out of the store.
+  still running, the values as they were when it last started running) is kept here, out of the store.
 */
 
 export type TraceStepStatus = 'running' | 'ok' | 'failed' | 'skipped' | 'waiting' | 'delayed' | 'cancelled';
@@ -112,7 +112,14 @@ interface TraceRuntime {
   moduleId: string;
   trigger: TraceTrigger;
   startedAt: number;
-  before: any;
+  /**
+   * The module's exposed values when the trace started running, or started again. Only while it runs: holding it
+   * after the end would keep every query result of that moment in memory.
+   */
+  before?: any;
+  /** What changed while it ran, up to its last end. */
+  changes: TraceChange[];
+  moreChanges: number;
   open: number;
   logged: boolean;
   showEmpty: boolean;
@@ -131,8 +138,11 @@ export const isOpenStatus = (status: TraceStepStatus | undefined) => !!status &&
 
 export const getTraceRuntime = (traceId: string) => runtimes.get(traceId);
 
-export const addTraceRuntime = (traceId: string, runtime: Omit<TraceRuntime, 'open' | 'logged' | 'stepCount'>) => {
-  runtimes.set(traceId, { ...runtime, open: 0, logged: false, stepCount: 0 });
+export const addTraceRuntime = (
+  traceId: string,
+  runtime: Omit<TraceRuntime, 'open' | 'logged' | 'stepCount' | 'changes' | 'moreChanges'>
+) => {
+  runtimes.set(traceId, { ...runtime, open: 0, logged: false, stepCount: 0, changes: [], moreChanges: 0 });
   if (runtimes.size > MAX_RUNTIMES) {
     // The oldest first: Maps keep insertion order.
     const oldest = runtimes.keys().next().value;
@@ -270,6 +280,21 @@ export const diffExposedValues = (
     if (from !== to) push(`queries.${name}`, from, to, String as any);
   });
   return { changes, more };
+};
+
+/**
+ * The changes of a trace that ran in more than one stretch (it ended, then a confirmed query or a late call ran in it):
+ * each value's first `before` and latest `after`. A value back where it started is left out, as one diff would.
+ */
+export const mergeTraceChanges = (earlier: TraceChange[], later: TraceChange[]): TraceChange[] => {
+  const merged = new Map(earlier.map((change) => [change.path, change]));
+  for (const change of later) {
+    const first = merged.get(change.path);
+    if (!first) merged.set(change.path, change);
+    else if (first.before === change.after) merged.delete(change.path);
+    else merged.set(change.path, { ...change, before: first.before });
+  }
+  return [...merged.values()];
 };
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;

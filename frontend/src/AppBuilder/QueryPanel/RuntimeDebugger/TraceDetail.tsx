@@ -28,7 +28,7 @@ import { findStepLog, formatLogDateTime } from './runtimeDebuggerUtils';
 
 /*
   A trace's details in the Debugger: what happened, step by step, with why a step was skipped, failed, waits or was
-  delayed, warnings with how to get the intended result, and the values it changed.
+  delayed, warnings with how to get the intended result, and the values that changed while it ran.
 */
 
 const STATUS_ICONS: Record<TraceStepStatus, LucideIcon> = {
@@ -196,14 +196,12 @@ interface TraceDetailProps {
   /** The trace entry's id, which the entries its steps made name. */
   traceId?: string;
   pageName?: string;
-  count?: number;
-  firstTimestamp?: string;
   /** Opens an entry a step made, in the Debugger's list. */
   onShowLog?: (log: DebuggerLog) => void;
 }
 
-/** The body of a trace's details: when it ran, its steps and what it changed. */
-const TraceDetail = ({ trace, traceId, pageName, count = 1, firstTimestamp, onShowLog }: TraceDetailProps) => {
+/** The body of a trace's details: when it ran, its steps and the values that changed while it ran. */
+const TraceDetail = ({ trace, traceId, pageName, onShowLog }: TraceDetailProps) => {
   const rows = traceRows(trace);
   const logs: DebuggerLog[] = useStore((state: any) => state.debugger.logs);
   const took = trace.endedAt !== undefined ? formatDuration(trace.endedAt - trace.startedAt) : undefined;
@@ -214,14 +212,6 @@ const TraceDetail = ({ trace, traceId, pageName, count = 1, firstTimestamp, onSh
         <dd>{formatLogDateTime(new Date(trace.startedAt).toISOString())}</dd>
         <dt>{trace.trigger.kind === 'pageLoad' ? 'Ready in' : 'Took'}</dt>
         <dd>{trace.status === 'running' ? 'Still running' : took}</dd>
-        {count > 1 && (
-          <>
-            <dt>Happened</dt>
-            <dd>{count} times</dd>
-            <dt>First</dt>
-            <dd>{formatLogDateTime(firstTimestamp ?? '')}</dd>
-          </>
-        )}
         {pageName && (
           <>
             <dt>Page</dt>
@@ -253,7 +243,7 @@ const TraceDetail = ({ trace, traceId, pageName, count = 1, firstTimestamp, onSh
 
       {trace.changes.length > 0 && (
         <>
-          <div className="runtime-debugger__section-label">Values it changed</div>
+          <div className="runtime-debugger__section-label">Values changed while it ran</div>
           <dl className="runtime-debugger__changes" data-cy="debugger-trace-changes">
             {trace.changes.map((change) => (
               <React.Fragment key={change.path}>

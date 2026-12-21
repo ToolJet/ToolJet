@@ -6,6 +6,7 @@ import {
   isOpenStatus,
   MAX_TRACE_CHANGES,
   MAX_TRACE_STEPS,
+  mergeTraceChanges,
   newStepId,
   newTraceId,
   traceSummary,
@@ -29,6 +30,10 @@ const findTrace = (state: any, traceId: string): Trace | undefined =>
 
 const withoutUndefined = <T extends object>(value: T): T =>
   Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined)) as T;
+
+// The queries a trace ran: their steps name them.
+const queriesRun = (trace: Trace | undefined) =>
+  (trace?.steps ?? []).flatMap((step) => (step.query?.kind === 'query' ? [step.query.queryId] : []));
 
 export const createTraceActions = (set: Set, get: Get) => {
   /** Writes the trace's Debugger entry: at its first step, or at its end for one shown even when empty. */
@@ -68,19 +73,35 @@ export const createTraceActions = (set: Set, get: Get) => {
       name
     );
 
-  // Nothing is running: the trace ends, and what it changed is worked out from the values before it started.
+  const exposedValues = (moduleId: string) => get().resolvedStore?.modules?.[moduleId]?.exposedValues;
+
+  /*
+    Nothing is running: the trace ends. What changed since it started running is added to what changed in its earlier
+    stretches, and the snapshot it was compared with is let go.
+  */
   const finish = (traceId: string) => {
     const runtime = getTraceRuntime(traceId);
     if (!runtime) return;
     if (!runtime.logged) {
-      if (!runtime.showEmpty) return;
+      if (!runtime.showEmpty) {
+        // Nothing to show (a page load that ran nothing). A step that comes later takes a new snapshot as it starts.
+        runtime.before = undefined;
+        return;
+      }
       logTrace(traceId);
     }
-    const state = get();
-    const module = state.modules?.[runtime.moduleId];
-    const after = state.resolvedStore?.modules?.[runtime.moduleId]?.exposedValues;
-    const { changes, more } = diffExposedValues(runtime.before, after, diffNamesFrom(module));
-    const all = [...runtime.extraChanges, ...changes];
+    if (runtime.before) {
+      const state = get();
+      const names = diffNamesFrom(state.modules?.[runtime.moduleId]);
+      // A query's new result is the trace's only when it ran that query, not one a poll or another click ran meanwhile.
+      const ran = queriesRun(findTrace(state, traceId));
+      names.queries = Object.fromEntries(Object.entries(names.queries ?? {}).filter(([id]) => ran.includes(id)));
+      const { changes, more } = diffExposedValues(runtime.before, exposedValues(runtime.moduleId), names);
+      runtime.changes = mergeTraceChanges(runtime.changes, changes);
+      runtime.moreChanges += more;
+      runtime.before = undefined;
+    }
+    const all = [...runtime.extraChanges, ...runtime.changes];
     update(
       traceId,
       (trace) => {
@@ -90,7 +111,7 @@ export const createTraceActions = (set: Set, get: Get) => {
           trace.startedAt
         );
         trace.changes = all.slice(0, MAX_TRACE_CHANGES);
-        const left = more + Math.max(0, all.length - MAX_TRACE_CHANGES);
+        const left = runtime.moreChanges + Math.max(0, all.length - MAX_TRACE_CHANGES);
         if (left) trace.moreChanges = left;
         else delete trace.moreChanges;
       },
@@ -104,14 +125,18 @@ export const createTraceActions = (set: Set, get: Get) => {
     const wasOpen = runtime.open > 0;
     runtime.open = Math.max(0, runtime.open + delta);
     if (runtime.open === 0 && (wasOpen || delta === 0)) finish(traceId);
-    else if (runtime.open > 0 && !wasOpen && runtime.logged)
-      update(
-        traceId,
-        (trace) => {
-          trace.status = 'running';
-        },
-        'reopenTrace'
-      );
+    else if (runtime.open > 0 && !wasOpen) {
+      // Running again after an end: what changes from now on is compared with the values as they are now.
+      if (runtime.before === undefined) runtime.before = exposedValues(runtime.moduleId);
+      if (runtime.logged)
+        update(
+          traceId,
+          (trace) => {
+            trace.status = 'running';
+          },
+          'reopenTrace'
+        );
+    }
   };
 
   /** Whether traces are made: in the editor only, a viewer has no Debugger. */
@@ -133,13 +158,12 @@ export const createTraceActions = (set: Set, get: Get) => {
       { showEmpty = false }: { showEmpty?: boolean } = {}
     ): TraceContext | null => {
       if (!tracesOn(moduleId)) return null;
-      const state = get();
       const traceId = newTraceId();
       addTraceRuntime(traceId, {
         moduleId,
         trigger,
         startedAt: Date.now(),
-        before: state.resolvedStore?.modules?.[moduleId]?.exposedValues,
+        before: exposedValues(moduleId),
         showEmpty,
         extraChanges: [],
       });

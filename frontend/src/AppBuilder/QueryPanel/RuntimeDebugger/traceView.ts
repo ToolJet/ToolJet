@@ -155,7 +155,7 @@ export const formatTraceText = (trace: Trace, title: string) => {
     if (row.warning) lines.push(`${indent}  ⚠ ${row.warning.text}`);
   }
   if (trace.changes.length) {
-    lines.push('Changed:');
+    lines.push('Changed while it ran:');
     for (const change of trace.changes) lines.push(`  ${change.path}  ${change.before} → ${change.after}`);
   }
   return lines.join('\n');

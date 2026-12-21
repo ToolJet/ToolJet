@@ -161,15 +161,19 @@ export const formatLogDateTime = (timestamp, { timeZone } = {}) => {
 };
 
 // What makes two entries the same: what they say, how bad, where from, and on which page. Not their time.
+// A trace is never the same as another: each run has its own steps and timing, and its key must not change while its
+// summary does, or a trace picked while it runs would lose its place.
 export const groupKeyOf = (log) =>
-  JSON.stringify([
-    getLogLevel(log),
-    log?.kind ?? '',
-    getLogTitle(log),
-    getLogMessage(log),
-    log?.source ?? null,
-    log?.page ?? '',
-  ]);
+  isTraceLog(log)
+    ? `trace:${log.traceId}`
+    : JSON.stringify([
+        getLogLevel(log),
+        log?.kind ?? '',
+        getLogTitle(log),
+        getLogMessage(log),
+        log?.source ?? null,
+        log?.page ?? '',
+      ]);
 
 /**
  * The list's rows: repeats of the same entry (a timer, a loop, a render that logs) in one group at the place of the

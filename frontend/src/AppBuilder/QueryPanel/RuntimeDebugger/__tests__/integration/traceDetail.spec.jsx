@@ -110,6 +110,24 @@ test('the Traces filter shows only traces', () => {
   expect(rows()[0]).toHaveTextContent('button1 clicked');
 });
 
+test('a trace picked while it runs stays picked as its steps land', async () => {
+  let running;
+  await act(async () => {
+    running = state().debugger.startTrace({ kind: 'pageLoad', title: 'Page "Home" opened' }, 'canvas');
+    state().debugger.holdTrace(running);
+    state().debugger.beginTraceStep(running, { label: 'Run query getUser', status: 'ok' });
+  });
+  fireEvent.click(within(list()).getByRole('button', { name: /Page "Home" opened/ }));
+
+  await act(async () => {
+    // The query's own entry lands first, so the newest row is no longer the trace.
+    state().debugger.log({ logLevel: 'success', type: 'query', key: 'getUser', message: 'Query ran' });
+    state().debugger.beginTraceStep(running, { label: 'Run query getOrders', status: 'ok' });
+  });
+
+  expect(detail()).toHaveTextContent('Run query getOrders');
+});
+
 test("searching a step's name finds its trace", () => {
   fireEvent.change(screen.getByRole('textbox', { name: 'Search logs' }), { target: { value: 'updateStock' } });
 
