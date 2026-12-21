@@ -110,7 +110,8 @@ export function buildCatalogSections(
 
   return (Object.keys(SECTION_LABELS) as SectionId[])
     .filter((id) => includePlugins || id !== 'plugins')
-    .map((id) => ({ id, label: SECTION_LABELS[id], items: sourcesBySection[id].map((source) => toItem(source, id)) }));
+    .map((id) => ({ id, label: SECTION_LABELS[id], items: sourcesBySection[id].map((source) => toItem(source, id)) }))
+    .filter((section) => section.items.length > 0);
 }
 
 /** Keeps matching cards per section and drops the sections left empty. */

@@ -23,7 +23,7 @@ const BRANCHING_MESSAGE =
 function DataSourceDeleteFlow({ target, onClose }: DataSourceDeleteFlowProps) {
   const isBranchingEnabled = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => {
     if (!state.isInitialized || !state.orgGitConfig) return false;
-    return Boolean(state.orgGitConfig.is_branching_enabled);
+    return Boolean(state.orgGitConfig.is_branching_enabled || state.orgGitConfig.isBranchingEnabled);
   });
   const { mutate: deleteDataSource, isPending: isDeleting } = useDeleteDataSource();
 

@@ -55,3 +55,10 @@ describe('buildCatalogSections descriptions', () => {
     expect(descriptions['Legacy DB']).toBeUndefined();
   });
 });
+
+describe('buildCatalogSections empty sections', () => {
+  it('omits sections that have no items', () => {
+    const ids = buildCatalogSections([], { includePlugins: true }).map((section) => section.id);
+    expect(ids).toEqual(['databases']);
+  });
+});

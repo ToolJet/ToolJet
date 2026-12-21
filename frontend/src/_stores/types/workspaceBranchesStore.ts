@@ -4,6 +4,8 @@ interface IOrgGitConfig {
   repo_url: string;
   default_git_branch: string;
   is_branching_enabled: boolean;
+  // camelCase form some callers still read; the store populates only the snake_case key.
+  isBranchingEnabled?: boolean;
   is_git_sync_configured: boolean;
 }
 
