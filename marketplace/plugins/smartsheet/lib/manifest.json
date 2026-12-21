@@ -23,6 +23,10 @@
       "scopes": {
         "type": "string"
       },
+      "api_token": {
+        "type": "string",
+        "encrypted": true
+      },
       "access_token": {
         "type": "string",
         "encrypted": true
