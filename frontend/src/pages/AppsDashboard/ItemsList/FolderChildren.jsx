@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { generateCypressDataCy } from '@/modules/common/helpers/cypressHelpers';
 // eslint-disable-next-line import/no-unresolved
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { getCoreRowModel, useReactTable } from '@tanstack/react-table';
@@ -87,7 +88,11 @@ export default function FolderChildren({ folder, appType }) {
   // The first page shows only the skeleton; the loader row is for pages after it.
   if (status === 'loading') {
     return (
-      <div role="rowgroup" aria-label={`Apps in ${folder.name}`}>
+      <div
+        role="rowgroup"
+        aria-label={`Apps in ${folder.name}`}
+        data-cy={`${generateCypressDataCy(folder.name)}-folder-items`}
+      >
         <FolderSkeletonRow />
       </div>
     );
@@ -95,7 +100,11 @@ export default function FolderChildren({ folder, appType }) {
 
   if (!rows.length) {
     return (
-      <div role="rowgroup" aria-label={`Apps in ${folder.name}`}>
+      <div
+        role="rowgroup"
+        aria-label={`Apps in ${folder.name}`}
+        data-cy={`${generateCypressDataCy(folder.name)}-folder-items`}
+      >
         <FolderStatusRow variant={status === 'error' ? 'error' : 'empty'} appType={appType} onRetry={retry} />
       </div>
     );
@@ -109,6 +118,7 @@ export default function FolderChildren({ folder, appType }) {
       role="rowgroup"
       tabIndex={0}
       aria-label={`Apps in ${folder.name}`}
+      data-cy={`${generateCypressDataCy(folder.name)}-folder-items`}
       style={{ marginRight: -scrollbarWidth }}
       className="tw--ml-[70px] tw-max-h-[600px] tw-overflow-y-auto tw-hide-scrollbar tw-pl-[70px] focus-visible:tw-outline-none focus-visible:tw-ring-2 focus-visible:tw-ring-inset focus-visible:tw-ring-interactive-focus-outline"
     >

@@ -450,19 +450,25 @@ function MoveOrRemoveFromFolder({
             itemToStringLabel={(item) => item.label}
             onValueChange={setSelectedFolder}
           >
-            <ComboboxInput placeholder="Select folder" />
+            <ComboboxInput placeholder="Select folder" data-cy="folder-picker-input" />
 
             <ComboboxContent positionerClassName="!tw-z-[9999]">
               {/* <ComboboxEmpty>No results found</ComboboxEmpty> */}
 
               <ComboboxList>
                 {(item) => (
-                  <ComboboxItem key={item.value} value={item}>
+                  <ComboboxItem
+                    key={item.value}
+                    value={item}
+                    data-cy={`folder-option-${generateCypressDataCy(item.label)}`}
+                  >
                     {item.label}
                   </ComboboxItem>
                 )}
               </ComboboxList>
-              <ComboboxEmpty>{filteredFolder.length ? 'No folders found' : 'No folders yet'}</ComboboxEmpty>
+              <ComboboxEmpty data-cy="folder-picker-empty">
+                {filteredFolder.length ? 'No folders found' : 'No folders yet'}
+              </ComboboxEmpty>
             </ComboboxContent>
           </Combobox>
         </Field>

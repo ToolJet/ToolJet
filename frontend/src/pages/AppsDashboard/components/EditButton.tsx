@@ -1,4 +1,5 @@
 import React from 'react';
+import { generateCypressDataCy } from '@/modules/common/helpers/cypressHelpers';
 import { toast } from 'react-hot-toast';
 import { useNavigate } from 'react-router-dom';
 import { SquarePen } from 'lucide-react';
@@ -90,6 +91,7 @@ export default function EditButton({ appDetails, appType, className }: EditButto
       size="medium"
       className={className}
       aria-label={`Edit ${appDetails.name}`}
+      data-cy={`${generateCypressDataCy(appDetails.name)}-edit-button`}
       onClick={handleEditItem}
       disabled={isEditLocked}
     >
