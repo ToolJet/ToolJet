@@ -427,7 +427,7 @@ curl -X GET 'https://your-tooljet-instance.com/api/ext/users' \
 ### Replace User Workspace
 
     - **Description:** Updates a specific workspace relation associated with a user.
-    - **URL:** `/api/ext/user/:id/workspaces/:workspaceId`
+    - **URL:** `/api/ext/user/:id/workspace/:workspaceId`
     - **Method:** PATCH
     - **Authorization:** `Basic <access_token>`
     - **Content-Type:** `application/json`
@@ -460,6 +460,85 @@ curl -X GET 'https://your-tooljet-instance.com/api/ext/users' \
 </details>
     - **Note:** If no body is given or body is an empty object, it will not do anything.
     - **Response:** `200 OK`
+
+### Workspace Users (v2)
+
+These endpoints use the same external API authentication described above. Identify a workspace by its ID, slug, or name and a user by their ID or email.
+
+#### List Workspace Users
+
+- **URL:** `/api/v2/ext/workspaces/:workspaceIdentifier/users`
+- **Method:** `GET`
+- **Query Parameters:**
+    - `search` (optional): Search by name or email, ignoring case.
+    - `status` (optional): `active`, `invited`, or `archived`.
+    - `role` (optional): `admin`, `builder`, or `end-user`.
+    - `page` (optional): Page number, defaults to 1.
+    - `per_page` (optional): Results per page, defaults to 20, maximum 100.
+- **Response:** `200 OK` with `data` (an array of workspace users) and `pagination` containing `page`, `per_page`, and `total_count`.
+
+#### Get Workspace User
+
+- **URL:** `/api/v2/ext/workspaces/:workspaceIdentifier/users/:userIdentifier`
+- **Method:** `GET`
+- **Response:** `200 OK` with the workspace user, or `404 Not Found`.
+
+#### Update Workspace User Metadata
+
+- **URL:** `/api/v2/ext/workspaces/:workspaceIdentifier/users/:userIdentifier`
+- **Method:** `PATCH`
+- **Request Body:**
+
+```json
+{
+  "userDetails": [{"key": "team", "value": "support"}]
+}
+```
+
+A non-empty `userDetails` array replaces the user's workspace metadata.
+- **Response:** `200 OK` with the updated workspace user.
+
+#### Add Existing User to Workspace
+
+- **URL:** `/api/v2/ext/workspaces/:workspaceIdentifier/users`
+- **Method:** `POST`
+- **Request Body:**
+
+```json
+{
+  "email": "user@example.com",
+  "role": "builder",
+  "status": "invited",
+  "groups": [{"name": "Support"}]
+}
+```
+
+Provide exactly one of `email` or `userId`. The user must already have an account. The optional `role` defaults to `end-user` and accepts `admin`, `builder`, or `end-user`. The optional `status` defaults to `invited` and accepts `invited` or `active`. The optional `groups` array accepts custom groups identified by ID or name. Each item must be an object with a non-empty UUID string `id` and/or a non-empty string `name`. Repeated selectors for the same custom group are assigned once. For an archived workspace membership, the request restores membership, retains the previous role if omitted, and replaces custom groups only when an array is supplied (`null` is treated as omitted). If retained custom groups conflict with the resolved end-user role, the request is rejected until compatible groups are supplied (an empty array clears them) or a different role is chosen.
+
+- **Response:** `201 Created`
+
+```json
+{
+  "id": "a6f93070-9a27-457a-a66c-4d13899a57ea",
+  "name": "Example User",
+  "email": "user@example.com",
+  "role": "builder",
+  "status": "invited",
+  "userDetails": [],
+  "inviteUrl": "https://tooljet.example.com/organization-invitations/example-token",
+  "groups": [{"id": "55ddd741-5de3-477b-afc3-54a24a6253dc", "name": "Support"}]
+}
+```
+
+The same workspace-user fields appear in list, get, and metadata update responses. The `groups` array contains custom groups in the workspace. The `inviteUrl` is null when there is no outstanding invitation. Accounts that have completed setup receive a workspace invitation link (`/organization-invitations/<workspace-token>?oid=<workspace-id>`) and must sign in to accept it. Accounts that have never completed setup receive an account-setup link (`/invitations/<account-token>/workspaces/<workspace-token>?oid=<workspace-id>`). In SSO-only workspaces where form login is disabled, the invitation sign-in flow may be unavailable. Setting `status: "active"` grants workspace access immediately and returns a null invitation link. This assumes the user can already authenticate. Activating a membership leaves account setup to the user.
+
+- **Error Responses:**
+    - `400 Bad Request`: Invalid input, inactive workspace, archived account, invalid group assignment, or restoring an app owner in the workspace as an end user before transferring ownership.
+    - `403 Forbidden`: Token or feature access is not allowed.
+    - `404 Not Found`: User or workspace does not exist.
+    - `409 Conflict`: User is already an active or invited member of the workspace, or membership was modified concurrently. Retry the request after a concurrent modification.
+    - `422 Unprocessable Entity`: The database rejected the request.
+    - `451 Unavailable for Legal Reasons`: The licensed user seat limit has been exceeded. Seat validation covers builder and total seats under the instance license.
 
 ### Export Application
 

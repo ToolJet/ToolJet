@@ -8,6 +8,8 @@ import {
   AppImportRequestDto,
   AutoDeployBodyDto,
   SaveVersionBodyDto,
+  AddWorkspaceUserV2Dto,
+  WorkspaceUserV2ResponseDto,
   UpdateWorkspaceUserV2Dto,
   ListWorkspaceUsersV2QueryDto,
 } from '../dto';
@@ -64,6 +66,8 @@ export interface IExternalApisAppsController {
 }
 
 export interface IExternalApisWorkspaceUsersControllerV2 {
+  addWorkspaceUser(workspaceIdentifier: string, dto: AddWorkspaceUserV2Dto): Promise<WorkspaceUserV2ResponseDto>;
+
   listWorkspaceUsers(workspaceIdentifier: string, query: ListWorkspaceUsersV2QueryDto): Promise<any>;
 
   getWorkspaceUser(workspaceIdentifier: string, userIdentifier: string): Promise<any>;
