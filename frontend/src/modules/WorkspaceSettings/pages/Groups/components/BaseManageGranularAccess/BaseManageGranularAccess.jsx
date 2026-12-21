@@ -190,9 +190,12 @@ class BaseManageGranularAccess extends React.Component {
     return flags;
   };
 
-  // Workflow folders: no environment access yet.
   getFolderEnvironmentPermissions = (type, permissionState, stored) => {
-    if (type === RESOURCE_TYPE.FOLDERS || type === RESOURCE_TYPE.MODULE_FOLDERS) {
+    if (
+      type === RESOURCE_TYPE.FOLDERS ||
+      type === RESOURCE_TYPE.MODULE_FOLDERS ||
+      type === RESOURCE_TYPE.WORKFLOW_FOLDERS
+    ) {
       return getEnvironmentPermissions(this.state.selectedEnvironments, this.getEnvironmentOptions(), stored);
     }
     if (type === RESOURCE_TYPE.DATA_SOURCE_FOLDERS) {
@@ -358,7 +361,10 @@ class BaseManageGranularAccess extends React.Component {
           ...initialPermissionStateFolder,
           ...this.getFolderEnvironmentPermissions(type),
         }),
-        ...(type == RESOURCE_TYPE.WORKFLOW_FOLDERS && { ...initialPermissionStateWorkflowFolder }),
+        ...(type == RESOURCE_TYPE.WORKFLOW_FOLDERS && {
+          ...initialPermissionStateWorkflowFolder,
+          ...this.getFolderEnvironmentPermissions(type),
+        }),
         ...(type == RESOURCE_TYPE.MODULE_FOLDERS && {
           ...initialPermissionStateModuleFolder,
           ...this.getFolderEnvironmentPermissions(type),
@@ -565,10 +571,14 @@ class BaseManageGranularAccess extends React.Component {
             })
           : [];
 
+      const selectedEnvironments = this.getEnvironmentOptions().filter(
+        (env) => foldersGroupPermission?.[env.key] !== false
+      );
       this.setState({
         ...fixedState,
         modalTitle: `Edit workflow folder permissions`,
         resourceType: RESOURCE_TYPE.WORKFLOW_FOLDERS,
+        selectedEnvironments,
         initialPermissionStateWorkflowFolder: {
           canEditFolder: foldersGroupPermission?.canEditFolder,
           canEditApps: foldersGroupPermission?.canEditApps,
@@ -577,6 +587,7 @@ class BaseManageGranularAccess extends React.Component {
         selectedResources: selectedResources,
         initialState: {
           type: RESOURCE_TYPE.WORKFLOW_FOLDERS,
+          selectedEnvironments,
           initialPermissionStateWorkflowFolder: {
             canEditFolder: foldersGroupPermission?.canEditFolder,
             canEditApps: foldersGroupPermission?.canEditApps,
@@ -715,6 +726,7 @@ class BaseManageGranularAccess extends React.Component {
             openEditPermissionModal={this.openEditPermissionModal}
             isEditable={isEditable}
             hideUnavailableEnvironments={!isMultiEnvLicensed(this.props.featureAccess)}
+            environmentOptions={this.getEnvironmentOptions()}
             key={permissions.id}
           />
         );
@@ -752,6 +764,8 @@ class BaseManageGranularAccess extends React.Component {
             currentGroupPermission={currentGroupPermission}
             openEditPermissionModal={this.openEditPermissionModal}
             isEditable={isEditable}
+            environmentOptions={this.getEnvironmentOptions()}
+            hideUnavailableEnvironments={!isMultiEnvLicensed(this.props.featureAccess)}
             key={permissions.id}
           />
         );
@@ -945,7 +959,10 @@ class BaseManageGranularAccess extends React.Component {
         ...this.getFolderEnvironmentPermissions(type, null, currentEditingPermissions?.foldersGroupPermissions),
       };
     } else if (type === RESOURCE_TYPE.WORKFLOW_FOLDERS) {
-      actions = initialPermissionStateWorkflowFolder;
+      actions = {
+        ...initialPermissionStateWorkflowFolder,
+        ...this.getFolderEnvironmentPermissions(type, null, currentEditingPermissions?.foldersGroupPermissions),
+      };
     } else if (type === RESOURCE_TYPE.MODULE_FOLDERS) {
       actions = {
         ...initialPermissionStateModuleFolder,

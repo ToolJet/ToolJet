@@ -99,7 +99,7 @@ describe('BaseManageGranularAccess environments', () => {
     ['free', 'module', FREE, ['Production', 'Released module']],
     ['expired', 'workflow', EXPIRED, ['Production', 'Released workflow']],
     ['expired', 'module', EXPIRED, ['Production', 'Released module']],
-    ['licensed', 'workflow', LICENSED, ['All environments']],
+    ['licensed', 'workflow', LICENSED, ['Development', 'Released workflow']],
     ['licensed', 'module', LICENSED, ['Development', 'Released module']],
     ['expired', 'data_source', EXPIRED, ['Production']],
     ['licensed', 'data_source', LICENSED, ['All environments']],

@@ -60,6 +60,8 @@ export interface UserWorkflowPermissions {
   isAllEditable: boolean;
   executableWorkflowsId: string[];
   isAllExecutable: boolean;
+  environmentAccess?: EnvironmentPermissionSet;
+  appSpecificEnvironmentAccess?: Record<string, EnvironmentPermissionSet>;
 }
 
 export interface EnvironmentPermissionSet {

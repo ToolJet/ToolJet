@@ -202,8 +202,8 @@ export class GranularPermissionsUtilService implements IGranularPermissionsUtilS
         manager
       );
 
-      // Validate environment permissions for end-users (only for APP type, not WORKFLOWS)
-      if (granularPermissions.type === ResourceType.APP) {
+      // End-user environment rule (apps and workflows)
+      if (granularPermissions.type === ResourceType.APP || granularPermissions.type === ResourceType.WORKFLOWS) {
         const appPermissions = createAppPermissionsObj as CreateResourcePermissionObject<ResourceType.APP>;
         await this.validateEnvironmentPermissions(
           {

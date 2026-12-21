@@ -185,6 +185,10 @@ export const DEFAULT_RESOURCE_PERMISSIONS = {
     [ResourceType.WORKFLOWS]: {
       canEdit: false,
       canView: true,
+      canAccessDevelopment: false,
+      canAccessStaging: false,
+      canAccessProduction: false,
+      canAccessReleased: true,
     },
     [ResourceType.FOLDER]: {
       canEditFolder: false,
@@ -199,6 +203,10 @@ export const DEFAULT_RESOURCE_PERMISSIONS = {
       canEditFolder: false,
       canEditApps: false,
       canViewApps: true,
+      canAccessDevelopment: false,
+      canAccessStaging: false,
+      canAccessProduction: false,
+      canAccessReleased: true,
     },
   },
   [USER_ROLE.BUILDER]: {
@@ -223,6 +231,11 @@ export const DEFAULT_RESOURCE_PERMISSIONS = {
     [ResourceType.WORKFLOWS]: {
       canEdit: true,
       canView: false,
+      // Builders start without Production.
+      canAccessDevelopment: true,
+      canAccessStaging: true,
+      canAccessProduction: false,
+      canAccessReleased: true,
     },
     [ResourceType.FOLDER]: {
       canEditFolder: true,
@@ -245,6 +258,10 @@ export const DEFAULT_RESOURCE_PERMISSIONS = {
       canEditFolder: true,
       canEditApps: false,
       canViewApps: false,
+      canAccessDevelopment: true,
+      canAccessStaging: true,
+      canAccessProduction: false,
+      canAccessReleased: true,
     },
     [ResourceType.MODULE_FOLDER]: {
       canEditFolder: true,

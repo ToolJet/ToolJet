@@ -416,17 +416,18 @@ export function useAppVersionLifecycle({
   const permission = state.getCanPromoteAndRelease();
   const featureAccess = state.featureAccess;
   const licenseStatus = featureAccess?.licenseStatus || {};
+  const session = authenticationService.currentSessionValue;
   const environmentOptions =
     fetchEdition(config) === 'ce'
       ? []
       : getEnvironmentOptions({
           environments,
           environmentAccess: getEnvironmentAccessFromPermissions(
-            authenticationService.currentSessionValue?.app_group_permissions,
+            state.isWorkflowApp ? session?.workflow_group_permissions : session?.app_group_permissions,
             appId
           ),
           isModuleApp: state.app?.appType === 'module',
-          isWorkflowApp: state.isWorkflowApp,
+          isWorkflowApp: state.isWorkflowApp && !featureAccess?.multiEnvironment,
           multiEnvironmentEnabled: featureAccess?.multiEnvironment,
           licenseType: licenseStatus.licenseType,
           licenseValid: !licenseStatus.isExpired && licenseStatus.isLicenseValid,

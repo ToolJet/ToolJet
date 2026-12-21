@@ -14,13 +14,13 @@ import { RolesRepository } from '@modules/roles/repository';
 import { APP_TYPES } from '@modules/apps/constants';
 import { FoldersGroupPermissions } from '@entities/folders_group_permissions.entity';
 
-const ALL_ENVIRONMENTS: EnvironmentPermissionSet = {
+export const ALL_ENVIRONMENTS: EnvironmentPermissionSet = {
   development: true,
   staging: true,
   production: true,
   released: true,
 };
-const NO_ENVIRONMENTS: EnvironmentPermissionSet = {
+export const NO_ENVIRONMENTS: EnvironmentPermissionSet = {
   development: false,
   staging: false,
   production: false,
@@ -28,7 +28,7 @@ const NO_ENVIRONMENTS: EnvironmentPermissionSet = {
 };
 
 // Basic-plan grants have no flags: every environment.
-const folderEnvironmentAccess = (p: FoldersGroupPermissions): EnvironmentPermissionSet => ({
+export const folderEnvironmentAccess = (p: FoldersGroupPermissions): EnvironmentPermissionSet => ({
   development: p.canAccessDevelopment ?? true,
   staging: p.canAccessStaging ?? true,
   production: p.canAccessProduction ?? true,
@@ -36,7 +36,7 @@ const folderEnvironmentAccess = (p: FoldersGroupPermissions): EnvironmentPermiss
 });
 
 // Grants are OR-merged.
-const mergeEnvironmentAccess = (
+export const mergeEnvironmentAccess = (
   a: EnvironmentPermissionSet,
   b: EnvironmentPermissionSet
 ): EnvironmentPermissionSet => ({
@@ -45,6 +45,8 @@ const mergeEnvironmentAccess = (
   production: a.production || b.production,
   released: a.released || b.released,
 });
+
+type EnvironmentAccessPermissions = Pick<UserAppsPermissions, 'environmentAccess' | 'appSpecificEnvironmentAccess'>;
 
 @Injectable()
 export class AbilityUtilService {
@@ -530,7 +532,7 @@ export class AbilityUtilService {
   }
 
   static canAccessAppInEnvironment(
-    permissions: UserAppsPermissions,
+    permissions: EnvironmentAccessPermissions,
     appId: string,
     environment: keyof EnvironmentPermissionSet
   ): boolean {
@@ -543,7 +545,7 @@ export class AbilityUtilService {
   }
 
   static canAccessAnyEnabledEnvironment(
-    permissions: UserAppsPermissions | undefined,
+    permissions: EnvironmentAccessPermissions | undefined,
     appId: string,
     environments: { name: string; enabled: boolean }[]
   ): boolean {
