@@ -107,7 +107,8 @@ export default function DataSourceDetail({ darkMode, switchDarkMode }: DataSourc
 
   // Same rule as the old page and the list: any data source permission, not one tied to this id.
   const hasAccess = Boolean(
-    dataSourceId && (canReadDataSource() || canUpdateDataSource() || canCreateDataSource() || canDeleteDataSource())
+    dataSourceId &&
+    (canReadDataSource(null) || canUpdateDataSource(null) || canCreateDataSource() || canDeleteDataSource())
   );
   const { featureAccess } = useDataSourceAccessGuard(hasAccess);
   const developmentEnvironment = useMemo(
