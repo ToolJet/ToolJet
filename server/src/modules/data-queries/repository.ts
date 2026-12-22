@@ -43,10 +43,59 @@ export class DataQueryRepository extends Repository<DataQuery> {
 
   async findPublicParentAppForModuleQuery(moduleAppId: string, dataQueryId: string): Promise<App | null> {
     return (
+      this.parentAppsForModuleQuery(moduleAppId, dataQueryId)
+        // apps.is_public is never written (AppsUtilService.update), so app_version.is_public
+        // is the only real fallback if av_meta doesn't match.
+        .andWhere('COALESCE(av_meta.is_public, app_version.is_public) = true')
+        .limit(1)
+        .getOne()
+    );
+  }
+
+  /**
+   * Front-end apps whose released version embeds (via a ModuleViewer) the module that owns
+   * `dataQueryId`, with each app's canonical `is_public`. A module has no viewer permissions of
+   * its own, so the data-query ability lets a signed-in user run a module query only through one
+   * of these parent apps (one they can view, or a public one).
+   */
+  async findParentAppsForModuleQuery(
+    moduleAppId: string,
+    dataQueryId: string
+  ): Promise<{ id: string; isPublic: boolean }[]> {
+    const rows = await this.parentAppsForModuleQuery(moduleAppId, dataQueryId)
+      .select('app.id', 'id')
+      .addSelect('COALESCE(av_meta.is_public, app_version.is_public, false)', 'is_public')
+      .distinct(true)
+      .getRawMany<{ id: string; is_public: boolean }>();
+    return rows.map((row) => ({ id: row.id, isPublic: row.is_public === true }));
+  }
+
+  /**
+   * Apps with any version embedding the module version that owns `dataQueryId`. For previews of an app version or
+   * environment, which run module queries through the builder run route: the preview can be of an unreleased version,
+   * and a module left on "latest" loads its newest version there.
+   */
+  async findPreviewParentAppsForModuleQuery(moduleAppId: string, dataQueryId: string): Promise<string[]> {
+    const rows = await this.parentAppsForModuleQuery(moduleAppId, dataQueryId, { preview: true })
+      .select('app.id', 'id')
+      .distinct(true)
+      .getRawMany<{ id: string }>();
+    return rows.map((row) => row.id);
+  }
+
+  /** Parent apps whose released version (any version for a preview) embeds the module owning `dataQueryId`. */
+  private parentAppsForModuleQuery(moduleAppId: string, dataQueryId: string, { preview = false } = {}) {
+    return (
       this.manager
         .createQueryBuilder(App, 'app')
         // Structural join: traverse the deployed version's pages and components.
-        .innerJoin(AppVersion, 'app_version', 'app_version.app_id = app.id AND app_version.id = app.current_version_id')
+        .innerJoin(
+          AppVersion,
+          'app_version',
+          preview
+            ? 'app_version.app_id = app.id'
+            : 'app_version.app_id = app.id AND app_version.id = app.current_version_id'
+        )
         .innerJoin(Page, 'page', 'page.app_version_id = app_version.id')
         .innerJoin(Component, 'component', 'component.page_id = page.id')
         .innerJoin(DataQuery, 'data_query', 'data_query.id = :dataQueryId', { dataQueryId })
@@ -73,9 +122,6 @@ export class DataQueryRepository extends Repository<DataQuery> {
          )`
         )
         .where('component.type = :componentType', { componentType: 'ModuleViewer' })
-        // apps.is_public is never written (AppsUtilService.update), so app_version.is_public
-        // is the only real fallback if av_meta doesn't match.
-        .andWhere('COALESCE(av_meta.is_public, app_version.is_public) = true')
         .andWhere('module_version.app_id = :moduleAppId', { moduleAppId })
         .andWhere('module_version.app_id != app.id')
         .andWhere('app.organization_id = module_app.organization_id')
@@ -97,12 +143,10 @@ export class DataQueryRepository extends Repository<DataQuery> {
                  NULLIF(component.properties::jsonb -> 'moduleVersionId' ->> 'versionName', ''),
                  COALESCE(component.properties::jsonb -> 'moduleVersionId' ->> 'value', '')
                ) IN ('', '__default_branch_draft__')
-               AND data_query.app_version_id = module_app.current_version_id
+               ${preview ? '' : 'AND data_query.app_version_id = module_app.current_version_id'}
              )
            )`
         )
-        .limit(1)
-        .getOne()
     );
   }
 

@@ -9,7 +9,14 @@ import moment from 'moment';
 import axios from 'axios';
 import { validateMultilineCode } from '@/_helpers/utility';
 import { convertMapSet, getQueryVariables } from '@/AppBuilder/_utils/queryPanel';
-import { queryAbortControllers, isAbortError } from '@/AppBuilder/_utils/queryAbort';
+import {
+  queryAbortControllers,
+  discardInFlightQueries,
+  isAbortError,
+  getQueryRunContext,
+  isStaleQueryRun,
+} from '@/AppBuilder/_utils/queryAbort';
+import { getQueryVersionId } from '@/AppBuilder/_utils/queryVersion';
 import { ABORT_UNSUPPORTED_KINDS, defaultSources, TJ_QUERY_ERROR_TYPE } from '@/AppBuilder/QueryManager/constants';
 import { timerRegistry } from '@/AppBuilder/_helpers/timerRegistry';
 import { deepClone } from '@/_helpers/utilities/utils.helpers';
@@ -545,7 +552,9 @@ export const createQueryPanelSlice = (set, get) => ({
       const librarySession = get().queryLibrary.sessionId;
       const librarySelection = viewedLibraryVersionId(get(), queryId);
       const libraryQueryId = get().queryPanel.selectedQuery?.id;
+      const runContext = getQueryRunContext();
       const obsolete = () =>
+        isStaleQueryRun(runContext) ||
         librarySession !== get().queryLibrary.sessionId ||
         (isQueryLibraryMode(get()) &&
           (librarySelection !== viewedLibraryVersionId(get(), queryId) ||
@@ -960,13 +969,10 @@ export const createQueryPanelSlice = (set, get) => ({
               );
         } else {
           const isReleasedApp = appStore.modules.canvas.app?.isReleasedApp;
-          let versionId = currentVersionId;
           // IMPORTANT: This logic needs to be changed when we implement the module versioning
-          if (moduleId !== 'canvas') {
-            // Read the resolved DB version UUID from the loaded module state, not from the
-            // component property (which stores a stable version name for GitSync portability).
-            versionId = get().appStore.modules[moduleId]?.app?.currentVersionId;
-          }
+          // For a module this is the resolved DB version UUID from the loaded module state, not the component
+          // property (which stores a stable version name for GitSync portability).
+          const versionId = getQueryVersionId(get(), moduleId);
           queryExecutionPromise = dataqueryService.run(
             queryId,
             options,
@@ -1152,6 +1158,14 @@ export const createQueryPanelSlice = (set, get) => ({
       });
     },
 
+    // The app's data context is reloading: drop every run and preview in flight. Their results are ignored when they
+    // settle, so the preview loaders they would have cleared are cleared here.
+    discardInFlightRuns: () => {
+      discardInFlightQueries();
+      get().queryPanel.setIsPreviewQueryLoading(false);
+      get().queryPanel.setPreviewLoading(false);
+    },
+
     /**
      * Aborts an in-flight query (run or preview) on the client.
      * Cancels the pending fetch via AbortController. The server keeps processing —
@@ -1179,11 +1193,13 @@ export const createQueryPanelSlice = (set, get) => ({
       moduleId = 'canvas',
       callbackFns = undefined
     ) => {
-      const { eventsSlice, queryPanel, appStore, currentVersionId } = get();
+      const { eventsSlice, queryPanel, appStore } = get();
       const librarySession = get().queryLibrary.sessionId;
       const libraryQueryId = query?.id;
       const librarySelection = viewedLibraryVersionId(get(), libraryQueryId);
+      const runContext = getQueryRunContext();
       const obsolete = () =>
+        isStaleQueryRun(runContext) ||
         librarySession !== get().queryLibrary.sessionId ||
         (isQueryLibraryMode(get()) &&
           (librarySelection !== viewedLibraryVersionId(get(), libraryQueryId) ||
@@ -1314,7 +1330,7 @@ export const createQueryPanelSlice = (set, get) => ({
             : dataqueryService.preview(
                 query,
                 options,
-                currentVersionId,
+                getQueryVersionId(get(), moduleId),
                 currentAppEnvironmentId,
                 abortController?.signal
               );

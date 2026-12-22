@@ -39,6 +39,7 @@ import { distinctUntilChanged } from 'rxjs';
 import { baseTheme } from '../_stores/utils';
 import { convertAllKeysToSnakeCase, normalizeQueryTransformationOptions } from '../_stores/utils/appDataCaseConversion';
 import { getPreviewQueryParams, redirectToErrorPage, getSubpath, replaceEditorURL } from '@/_helpers/routes';
+import { isReleasedAppView } from '@/AppBuilder/_utils/releasedAppView';
 import { ERROR_TYPES } from '@/_helpers/constants';
 import { useLocation, useParams } from 'react-router-dom';
 import { whenBranchResolved, getActiveBranchId, setActiveBranch, setVersionInUrl } from '@/_helpers/active-branch';
@@ -369,6 +370,8 @@ const useAppData = (
     let appDataPromise;
     let appDefinitionCacheHit = false;
     const queryParams = moduleMode ? {} : getPreviewQueryParams();
+    // A module embedded in the plain released app loads its released version when it has no pin.
+    const releasedAppView = moduleMode && isReleasedAppView(mode, getPreviewQueryParams());
     const hasPreviewParams = !!(queryParams.version || queryParams.env);
 
     // Unauthenticated users must not access preview URLs even when the app is public.
@@ -409,7 +412,7 @@ const useAppData = (
           // versionId is a versionName string (cross-workspace stable, git-tag-backed) when the
           // bridge field is populated, a UUID module_reference_id for legacy same-workspace-only
           // pins, or '' when unpinned. The server resolver handles all three cases.
-          appDataPromise = appVersionService.getModuleVersionData(appId, versionId, mode, parentAppId);
+          appDataPromise = appVersionService.getModuleVersionData(appId, versionId, mode, parentAppId, releasedAppView);
         }
       } else if (versionId) {
         // Pinned: call the by-correlation endpoint with the module_reference_id ref.
@@ -419,16 +422,18 @@ const useAppData = (
         // draft) instead of blanking the embed. This auto-does what the "re-select the version"
         // hint used to require by hand, and matches the inspector, which already folds a stale
         // pin to "Current branch". Only a 404 falls back; other errors still surface.
-        appDataPromise = appVersionService.getModuleVersionData(appId, versionId, mode, parentAppId).catch((err) => {
-          const is404 = err?.data?.statusCode === 404 || err?.statusCode === 404;
-          if (!is404) throw err;
-          return appVersionService.getModuleVersionData(appId, '', mode, parentAppId);
-        });
+        appDataPromise = appVersionService
+          .getModuleVersionData(appId, versionId, mode, parentAppId, releasedAppView)
+          .catch((err) => {
+            const is404 = err?.data?.statusCode === 404 || err?.statusCode === 404;
+            if (!is404) throw err;
+            return appVersionService.getModuleVersionData(appId, '', mode, parentAppId, releasedAppView);
+          });
       } else {
         // Unpinned: always hit the backend — cached definition may be from the default branch,
         // not the consumer's feature branch. Server resolver correctly returns the current
         // branch's draft (or 404 if nothing is available there).
-        appDataPromise = appVersionService.getModuleVersionData(appId, versionId, mode, parentAppId);
+        appDataPromise = appVersionService.getModuleVersionData(appId, versionId, mode, parentAppId, releasedAppView);
       }
     } else {
       if (isPublicAccess) {
@@ -1195,6 +1200,9 @@ const useAppData = (
     if (isEnvChanged || (isVersionChanged && isVersionConsistent) || isForceRefreshTriggered || isHotReload) {
       // Periodic polling was already stopped for environment / version / restore by
       // useStopPeriodicRunsOnContextChange; run-on-page-load queries restart it after this reload.
+      // Environment / version / restore also reload the app's data context: drop in-flight results so they
+      // don't land in the new context. A hot reload only swaps the canvas, so runs carry on.
+      if (!isHotReload) useStore.getState().queryPanel.discardInFlightRuns();
       if (isHotReload) {
         setCanvasReloading(true, moduleId);
         // The canvas subtree unmounts while reloading (AppCanvas), but AppCanvas itself stays

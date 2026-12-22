@@ -16,8 +16,8 @@ export class FeatureAbilityGuard extends AbilityGuard {
     return App;
   }
 
-  private getAppResourceType(): MODULES {
-    const appResource: App = this.getResourceObject();
+  // Reads the app from the request: the guard instance is shared, so its fields can belong to another request.
+  private getAppResourceType(appResource: App): MODULES {
     switch (appResource.type) {
       case APP_TYPES.MODULE:
         return MODULES.MODULES;
@@ -27,8 +27,8 @@ export class FeatureAbilityGuard extends AbilityGuard {
         return MODULES.APP;
     }
   }
-  protected getResource(): ResourceDetails | ResourceDetails[] {
-    const appResource: MODULES = this.getAppResourceType();
+  protected getResource(request: { tj_app: App }): ResourceDetails | ResourceDetails[] {
+    const appResource: MODULES = this.getAppResourceType(request.tj_app);
     return [
       {
         resourceType: appResource,
@@ -36,6 +36,9 @@ export class FeatureAbilityGuard extends AbilityGuard {
       {
         resourceType: MODULES.GLOBAL_DATA_SOURCE,
       },
+      // A module query can also be run through an app that embeds the module, so resolve the
+      // app bucket too (see defineDataQueryAppAbility). Order matters: resource[0] picks the ability.
+      ...(appResource === MODULES.MODULES ? [{ resourceType: MODULES.APP }] : []),
     ];
   }
 

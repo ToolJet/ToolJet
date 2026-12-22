@@ -25,6 +25,10 @@ the right plugin, per-Environment credentials, and `{{ }}` templates before invo
 | `guards/` | `query-auth.guard.ts` (public-app-aware JWT), `validate-query-app.guard.ts`, `validate-query-source.guard.ts` |
 | `services/status.service.ts` | `DataQueryStatus` — timing/status metadata attached to results and audit logs |
 
+Builder routes (`:id/versions/:versionId/…`) take the version the query belongs to; for a module query inside a host app that is the module's version (`getQueryVersionId` in the frontend).
+
+A module query has two run paths for end users, and both take their grant from apps embedding the module: `:id/run` from released ones (`QueryAuthGuard`), the builder run route from any version the user can view (`ValidateQueryAppGuard`).
+
 ## Execution flow (runQuery)
 
 1. `AppEnvironmentUtilService.getOptions(dataSourceId, orgId, envId, branchId)` — picks the
@@ -147,6 +151,32 @@ the right plugin, per-Environment credentials, and `{{ }}` templates before invo
 - `runQueryOnBuilder` saves the sent `options` back (editor convenience) but skips the write when the
   git-sync edit rule forbids it (e.g. synced draft on the default branch under branching) — the run itself
   still executes. Update/create/delete enforce the same rule as a 403 via `GitSyncQueryEditGuard`.
+- Viewer route (`POST :id/run`, `:id/library-definition`, `:id/run-library`) serves the **released** version
+  (`apps.current_version_id`) of a front-end app and nothing else, for signed-in and signed-out callers alike.
+  `QueryAuthGuard` rejects a draft, an older release or an unreleased app before the ability check or any
+  execution: 401 when signed out (or another workspace), 403 for a same-workspace user, whatever their grants.
+  Drafts are run and previewed only through the builder routes (`RUN_EDITOR` / `PREVIEW`), also for library
+  queries (`:id/versions/:versionId/library-definition/:environmentId`, `.../run-library/:environmentId`).
+- Viewer grants are per app, never by role or by `app.isPublic` alone: `defineDataQueryAppAbility` gives
+  `GET` + `RUN_VIEWER` for a public app or an app in the user's app bucket. `PREVIEW` / `UPDATE_ONE` need edit
+  access (admin, all-editable, or the app in `editableAppsId`). A viewer also gets `RUN_EDITOR`, which serves the
+  app viewer's `?version=&env=` previews, but only for a **saved** version: `ValidateQueryAppGuard` sets
+  `tj_version_is_saved` (status `PUBLISHED`, or the released version); a draft or a version with no recorded
+  status stays 403. An End User with no grant gets 403, including after a grant is revoked mid-session.
+- Modules have no end-user permissions. A module query runs for a non-module-permitted user only through a
+  released app embedding it (`DataQueryRepository.findParentAppsForModuleQuery`): `QueryAuthGuard` attaches
+  `tj_module_parent_apps`, and the ability grants viewer runs if any parent is public or in the user's app
+  bucket. The app ability guard therefore also resolves `MODULES.APP` for module queries. Never mark the
+  module itself public for a signed-in user: EE's query-level check keys off `app.isPublic`. A parent set to
+  latest/default authorizes the module's released version only, which is also what the released-app viewer
+  loads: it sends `releasedOnly=true` to `GET /v2/apps/module/by-correlation/:id/version`, and
+  `VersionService.getVersionByStableIds` then returns `current_version_id` for an unpinned ref. Editor,
+  previews and branches omit the flag and keep resolving the newest version; an explicit pin, and a module
+  never released, resolve as before. Legacy parents left on latest therefore need no data migration.
+- `PUT :id/versions/:versionId/data-source` authorizes the **target** source (`body.data_source_id`) with
+  the same data-source ability check as query creation (`FEATURE_KEY.CREATE`) in
+  `ValidateTargetDataSourceGuard`; a target outside the workspace is 404. The route's other guards only
+  see the query's current source.
 - Raw SQL: for plugins in `SQL_PARAMETERIZED_PLUGINS` (sql-param-binding.ts), user `{{}}` values are
   written into the SQL text as they were before values were bound, so queries built then keep running.
   Inside quotes the value's quotes (and backslashes, per database) are escaped, so it cannot leave the
@@ -159,8 +189,7 @@ the right plugin, per-Environment credentials, and `{{ }}` templates before invo
   (`POST /:id/run`): `mode` is read from the query string on the builder route alone, so only an editor session
   gets `mode=edit`. Any other mode masks header and parameter values to `[REDACTED]` and drops the URL query
   (`maskMetadataForViewer`). Scrub before `setFailure`: the audit log reads the same error object.
-- Draft query of a public app: needs membership of the app's workspace (`QueryAuthGuard`). A module query runs
-  anonymously only from the module's released version.
+- A module query runs anonymously only from the module's released version.
 - Query folders (`data-query-folders` module) are part of the same query panel. Writes need an editable,
   unreleased version (`QueryFolderScopeGuard`, 400) and, on EE, pass the git-sync lock (`QueryFolderGitSyncGuard`,
   403) with the same messages as queries. `resolveQueryFolderVersionIds` maps a folder write to its app version(s)
