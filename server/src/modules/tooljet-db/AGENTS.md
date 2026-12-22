@@ -179,7 +179,9 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   from `tableRefsInQuery`: every UUID anywhere in the options (builder ops put raw strings such as `group_by`
   into the URL, so only a full scan is safe) plus parsed SQL names. A cached response skips `run()`, so the
   EE data-query runner calls `assertQueryRunAllowed` itself on a cache hit. Restrict wins over Edit from another
-  group; admins and runs without a user (public apps) are never restricted. Database-page row edits use ops or
+  group; admins and runs without a user (public apps) are never restricted. Neither is anyone on a basic, starter
+  or basicplus plan or with custom groups off (expired licence too), matching the hardcoded role in
+  `ee/ability/service.ts`. Database-page row edits use ops or
   `/proxy` directly and never enter `run()`, so they stay governed by Edit only.
 - `internal_table_migrations.resulting_schema` and `internal_table_migration_applications.applied_at`
   are both NULL until `.confirm()` fills them together; `.discard()` deletes both rows.

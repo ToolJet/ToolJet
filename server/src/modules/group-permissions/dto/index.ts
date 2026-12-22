@@ -173,6 +173,11 @@ export class DuplicateGroupDto extends DuplicateGroupDtoBase {
   @IsBoolean()
   @IsOptional()
   addModuleFolders?: boolean;
+
+  // Older clients don't send it; their ToolJet Database row follows addDataSource.
+  @IsBoolean()
+  @IsOptional()
+  addTooljetDb?: boolean;
 }
 
 @Exclude()

@@ -209,7 +209,25 @@ export class GranularPermissionsUtilService implements IGranularPermissionsUtilS
         tooljetDbPermissionsObj?.resourcesToAdd,
         manager
       );
+      await this.assertTooljetDbRowHasTables(granularPermissions.id, tooljetDbTablesGroupPermissions.id, manager);
     }, manager);
+  }
+
+  // Read after the save, because update() writes the new isAll before the picks change.
+  protected async assertTooljetDbRowHasTables(
+    granularPermissionId: string,
+    tooljetDbTablesGroupPermissionsId: string,
+    manager: EntityManager
+  ): Promise<void> {
+    const { isAll } = await manager.findOneOrFail(GranularPermissions, {
+      where: { id: granularPermissionId },
+      select: ['id', 'isAll'],
+    });
+    if (isAll) return;
+    const pickedTables = await manager.count(GroupTooljetDbTables, { where: { tooljetDbTablesGroupPermissionsId } });
+    if (!pickedTables) {
+      throw new BadRequestException('Choose at least one ToolJet Database table, or choose All tables');
+    }
   }
 
   // Only live tables of this workspace can be picked; a foreign or dropped table id is refused.
@@ -273,6 +291,7 @@ export class GranularPermissionsUtilService implements IGranularPermissionsUtilS
         });
       }
       await this.addGroupTooljetDbTables(organizationId, tooljetDbTablesGroupPermissions.id, resourcesToAdd, manager);
+      await this.assertTooljetDbRowHasTables(granularPermissions.id, tooljetDbTablesGroupPermissions.id, manager);
     }, manager);
   }
 

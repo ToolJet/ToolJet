@@ -454,6 +454,7 @@ class BaseManageGroupPermissions extends React.Component {
       addUsers,
       addGroupAdmins,
       addDataSource = null,
+      addTooljetDb = null,
       addWorkflows = null,
       addFolders = null,
       addModules = null,
@@ -603,6 +604,31 @@ class BaseManageGroupPermissions extends React.Component {
                     <div className="col-11">
                       <div className="tj-text " data-cy="datasources-label">
                         Datasources
+                      </div>
+                    </div>
+                  </div>
+                )}
+                {addTooljetDb !== null && (
+                  <div className="row check-row">
+                    <div className="col-1 ">
+                      <input
+                        class="form-check-input"
+                        checked={addTooljetDb}
+                        type="checkbox"
+                        onChange={() => {
+                          this.setState((prevState) => ({
+                            groupDuplicateOption: {
+                              ...prevState.groupDuplicateOption,
+                              addTooljetDb: !prevState.groupDuplicateOption.addTooljetDb,
+                            },
+                          }));
+                        }}
+                        data-cy="tooljet-database-check-input"
+                      />
+                    </div>
+                    <div className="col-11">
+                      <div className="tj-text " data-cy="tooljet-database-label">
+                        ToolJet Database
                       </div>
                     </div>
                   </div>

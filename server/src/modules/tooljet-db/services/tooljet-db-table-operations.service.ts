@@ -21,6 +21,8 @@ import {
 } from 'typeorm';
 import { InjectEntityManager } from '@nestjs/typeorm';
 import { InternalTable } from 'src/entities/internal_table.entity';
+import { GroupTooljetDbTables } from 'src/entities/group_tooljet_db_tables.entity';
+import { GranularPermissions } from 'src/entities/granular_permissions.entity';
 import { tablePlaceholderNames } from '../helpers/sql-placeholders';
 import { InternalTableRelation } from 'src/entities/internal_table_relation.entity';
 import { AppEnvironment } from 'src/entities/app_environments.entity';
@@ -779,6 +781,7 @@ export class TooljetDbTableOperationsService {
     const tenantSchema = findTenantSchema(payload.organizationId);
 
     await appManager.softDelete(InternalTable, { id: payload.internalTable.id });
+    await this.removeDroppedTableFromGroupPermissions(appManager, payload.internalTable.id);
     for (const relation of relations) {
       // ifExist: a relation row can outlive its physical table (e.g. a failed baseline).
       await tjdbManager.queryRunner.dropTable(new Table({ schema: tenantSchema, name: relation.id }), true);
@@ -787,6 +790,28 @@ export class TooljetDbTableOperationsService {
       // columns don't - clear configurations so it stops describing a table that no longer exists.
       relation.configurations = { columns: { column_names: {}, configurations: {} } };
       await appManager.save(relation);
+    }
+  }
+
+  // A dropped table never comes back, so its picks go; a Custom row left with no picks grants nothing and goes too.
+  protected async removeDroppedTableFromGroupPermissions(appManager: EntityManager, tableId: string) {
+    const picks = await appManager.find(GroupTooljetDbTables, { where: { tableId } });
+    if (!picks.length) return;
+    await appManager.delete(GroupTooljetDbTables, { tableId });
+    const rowIds = [...new Set(picks.map((pick) => pick.tooljetDbTablesGroupPermissionsId))];
+    const emptyRows: { granular_permission_id: string }[] = await appManager.query(
+      `SELECT t.granular_permission_id
+       FROM tooljet_db_tables_group_permissions t
+       JOIN granular_permissions gp ON gp.id = t.granular_permission_id AND gp.is_all = false
+       WHERE t.id = ANY($1::uuid[])
+         AND NOT EXISTS (SELECT 1 FROM group_tooljet_db_tables g WHERE g.tooljet_db_tables_group_permissions_id = t.id)`,
+      [rowIds]
+    );
+    if (emptyRows.length) {
+      await appManager.delete(
+        GranularPermissions,
+        emptyRows.map((row) => row.granular_permission_id)
+      );
     }
   }
 

@@ -6,6 +6,7 @@ import { server } from '@/test/msw/server';
 import config from 'config';
 import BaseManageGroupPermissionResources from '../BaseManageGroupPermissionResources/BaseManageGroupPermissionResources';
 import ManageGranularAccess from '../BaseManageGranularAccess/BaseManageGranularAccess';
+import ManageGroupPermissions from '../BaseManageGroupPermissions/BaseManageGroupPermissions';
 import { RESOURCE_TYPE } from '../../constants';
 
 // The import graph reaches the whole app (circular through @/_services). Keep the real
@@ -28,6 +29,13 @@ jest.mock('@/_components/SearchBox', () => ({ SearchBox: () => null }));
 jest.mock('@/_components/ToolTip', () => ({ ToolTip: ({ children }) => children }));
 jest.mock('@/modules/common/components', () => ({ EditRoleErrorModal: () => null, Loader: () => null }));
 jest.mock('../ManageGranularAccess', () => () => null);
+jest.mock('../ManageGroupPermissionResources', () => () => null);
+jest.mock(
+  '@/_components/OverflowTooltip',
+  () =>
+    ({ children }) =>
+      children
+);
 jest.mock('../ChangeRoleModal', () => () => null);
 jest.mock('../BaseManageGroupPermissionResources/VirtualizedUserList', () => () => null);
 // Edition-registry wrappers: resolving them loads the whole app through componentRegistry.
@@ -314,6 +322,67 @@ describe('Workspace permissions', () => {
 
       await waitFor(() =>
         expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ tjdbCreate: false, tjdbDelete: false }))
+      );
+    });
+  });
+});
+
+describe('Duplicate group', () => {
+  const API = 'http://localhost:3000/api/v2/group-permissions';
+  const BaseManageGroupPermissions = ManageGroupPermissions.WrappedComponent;
+  const EE_OPTIONS = {
+    addPermission: true,
+    addApps: true,
+    addUsers: true,
+    addGroupAdmins: true,
+    addDataSource: true,
+    addTooljetDb: true,
+  };
+
+  // The group menu is a hover overlay; the dialog is opened through the component, then driven like a user.
+  async function openDuplicateDialog() {
+    const sent = jest.fn();
+    server.use(
+      http.get(API, () => HttpResponse.json({ groupPermissions: [{ id: 'copy-id', name: 'copy', type: 'custom' }] })),
+      http.post(`${API}/group-1/duplicate`, async ({ request }) => {
+        sent(await request.json());
+        return HttpResponse.json({ id: 'copy-id', name: 'copy' });
+      })
+    );
+    const ref = React.createRef();
+    render(
+      <BaseManageGroupPermissions
+        ref={ref}
+        t={(_key, fallback) => fallback}
+        groupDuplicateOption={EE_OPTIONS}
+        featureAccess={{ licenseStatus: { isLicenseValid: true } }}
+        isFeatureEnabled
+        darkMode={false}
+      />
+    );
+    act(() => ref.current.showDuplicateDiologBox('group-1'));
+    await screen.findByText('Duplicate the following parts of the group');
+    return sent;
+  }
+
+  const tooljetDbBox = () => document.querySelector('[data-cy="tooljet-database-check-input"]');
+
+  describe('BaseManageGroupPermissions | ToolJet Database option', () => {
+    it('should offer ToolJet Database as its own part, ticked by default', async () => {
+      await openDuplicateDialog();
+
+      expect(screen.getByText('ToolJet Database')).toBeInTheDocument();
+      expect(tooljetDbBox()).toBeChecked();
+    });
+
+    it('should send the ToolJet Database choice apart from data sources', async () => {
+      const sent = await openDuplicateDialog();
+
+      await userEvent.click(tooljetDbBox());
+      await userEvent.click(document.querySelector('[data-cy="confirm-button"]'));
+
+      await waitFor(() =>
+        expect(sent).toHaveBeenCalledWith(expect.objectContaining({ addDataSource: true, addTooljetDb: false }))
       );
     });
   });
