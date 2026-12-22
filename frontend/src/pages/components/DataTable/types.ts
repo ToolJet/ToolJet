@@ -44,6 +44,8 @@ export interface DataTableProps<T> {
   data: T[];
   getRowId: (item: T) => string;
   ariaLabel: string;
+  /** `data-cy` hook on the grid element, so a spec can read every row in order. */
+  dataCy?: string;
   /** Stable reference. Available to cells as `table.options.meta`. */
   tableMeta?: Record<string, unknown>;
   sort?: DataTableSort;

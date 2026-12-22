@@ -2,9 +2,11 @@ import React from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { render, act, waitFor, cleanup } from '@testing-library/react';
 import toast from 'react-hot-toast';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 import DataSourceDetail from '../index';
 import { globalDatasourceService } from '@/_services/globalDatasource.service';
+import { ALL_DATA_SOURCES_QUERY_KEY, DATA_SOURCES_QUERY_KEY } from '@/_services/globalDatasource.queryKeys';
 
 jest.mock('@/_services/globalDatasource.service', () => ({
   globalDatasourceService: { getAll: jest.fn(), getDataSourceByEnvironmentId: jest.fn() },
@@ -66,22 +68,26 @@ const DEVELOPMENT = { id: 'env-development', name: 'development', priority: 1 };
 const STAGING = { id: 'env-staging', name: 'staging', priority: 2 };
 
 let pending;
+let queryClient;
 const fail = () => act(async () => pending.shift().reject(new Error('network down')));
 const answer = (source) => act(async () => pending.shift().resolve(source));
 
 beforeEach(async () => {
   toast.error.mockClear();
   pending = [];
+  queryClient = new QueryClient();
   globalDatasourceService.getAll.mockResolvedValue({ data_sources: [{ id: 'ds-1', name: 'Sheets' }] });
   globalDatasourceService.getDataSourceByEnvironmentId.mockImplementation(
     () => new Promise((resolve, reject) => pending.push({ resolve, reject }))
   );
   render(
-    <MemoryRouter initialEntries={['/workspace-1/data-sources/ds-1']}>
-      <Routes>
-        <Route path="/:workspaceId/data-sources/:selectedId" element={<DataSourceDetail darkMode={false} />} />
-      </Routes>
-    </MemoryRouter>
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={['/workspace-1/data-sources/ds-1']}>
+        <Routes>
+          <Route path="/:workspaceId/data-sources/:selectedId" element={<DataSourceDetail darkMode={false} />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>
   );
   await waitFor(() => expect(form?.currentEnvironment?.id).toBe(DEVELOPMENT.id));
 });
@@ -121,5 +127,14 @@ describe('DataSourceDetail environment switch', () => {
     await fail(); // the superseded staging request
     expect(toast.error).not.toHaveBeenCalled();
     expect(form.currentEnvironment.id).toBe(DEVELOPMENT.id);
+  });
+});
+
+describe('DataSourceDetail save', () => {
+  it('invalidates both cached lists so the list page does not show stale data', () => {
+    const invalidate = jest.spyOn(queryClient, 'invalidateQueries');
+    act(() => form.hideModal());
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: DATA_SOURCES_QUERY_KEY });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ALL_DATA_SOURCES_QUERY_KEY });
   });
 });

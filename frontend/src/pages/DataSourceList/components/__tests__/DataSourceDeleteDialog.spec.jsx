@@ -58,4 +58,15 @@ describe('DataSourceDeleteDialog', () => {
     await waitFor(() => expect(mockDelete).toHaveBeenCalledWith('ds-1'));
     await waitFor(() => expect(useDataSourcesDashboardStore.getState().dataSourceDeleteTarget).toBeNull());
   });
+
+  it.each([['is_branching_enabled'], ['isBranchingEnabled']])(
+    'shows the branch-scoped warning when %s is set',
+    async (key) => {
+      useWorkspaceBranchesStore.setState({ orgGitConfig: { [key]: true } });
+      mockGetLinkedQueries.mockResolvedValue({ dependent_queries: false });
+      renderDialog(target);
+
+      expect(await screen.findByText(/only apply changes to the selected branch/)).toBeInTheDocument();
+    }
+  );
 });

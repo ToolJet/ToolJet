@@ -1,6 +1,7 @@
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
+import { useQueryClient } from '@tanstack/react-query';
 
 import { BreadCrumbContext } from '@/App/BreadCrumbContext';
 import { appendBranchName } from '@/_helpers/active-branch';
@@ -15,6 +16,7 @@ import { getWorkspaceId, returnDevelopmentEnv } from '@/_helpers/utils';
 import { appEnvironmentService } from '@/_services/app_environment.service';
 import { authenticationService } from '@/_services/authentication.service';
 import { globalDatasourceService } from '@/_services/globalDatasource.service';
+import { ALL_DATA_SOURCES_QUERY_KEY, DATA_SOURCES_QUERY_KEY } from '@/_services/globalDatasource.queryKeys';
 import { useLicenseStore } from '@/_stores/licenseStore';
 import { subscribeLiveNotifications } from '@/_stores/notificationsStore';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
@@ -88,6 +90,7 @@ function useIsWorkspaceBranchLocked() {
 export default function DataSourceDetail({ darkMode, switchDarkMode }: DataSourceDetailProps) {
   const { selectedId: dataSourceId } = useParams<{ selectedId: string }>();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { updateSidebarNAV } = useContext(BreadCrumbContext) as BreadCrumbContextValue;
 
   const [dataSource, setDataSource] = useState<DataSourceManagerDataSource | null>(null);
@@ -223,7 +226,12 @@ export default function DataSourceDetail({ darkMode, switchDarkMode }: DataSourc
   };
 
   // The form calls `hideModal` after every save attempt and clears its own state first, so it needs a fresh copy.
-  const reloadDataSource = () => loadDataSource(currentEnvironment?.id);
+  const reloadDataSource = () => {
+    // The list pages are cached, so a rename or status change would otherwise lag when going back to the list.
+    queryClient.invalidateQueries({ queryKey: DATA_SOURCES_QUERY_KEY });
+    queryClient.invalidateQueries({ queryKey: ALL_DATA_SOURCES_QUERY_KEY });
+    return loadDataSource(currentEnvironment?.id);
+  };
 
   const isFormReady = Boolean(dataSource && currentEnvironment);
 
