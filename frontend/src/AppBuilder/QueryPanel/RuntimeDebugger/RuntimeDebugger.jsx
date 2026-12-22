@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import cx from 'classnames';
-import moment from 'moment';
 import { shallow } from 'zustand/shallow';
 import {
   AlertTriangle,
@@ -29,15 +28,18 @@ import {
   SCOPE_PAGE,
   countLogsByLevel,
   filterLogs,
-  formatLogAge,
+  formatLogDateTime,
+  formatLogTime,
   getLogAction,
   getLogLevel,
   getLogMessage,
   getLogSource,
   getLogTitle,
+  groupLogs,
   hasLogDetails,
   isLogInScope,
 } from './runtimeDebuggerUtils';
+import { canNavigateTo, navigateToLog } from './navigateToLog';
 // Toolbar, search, filter chips, detail header, and value styles are shared with the Inspector.
 import '@/AppBuilder/QueryPanel/RuntimeInspector/styles.scss';
 import RuntimePanelCloseButton from '@/AppBuilder/QueryPanel/RuntimePanelCloseButton';
@@ -62,35 +64,17 @@ const useRelativeTimeTick = () => {
   }, []);
 };
 
+// The link is offered only while its target still exists: a component, query or handler can be
+// deleted after the log. Components on other pages are reachable; navigation switches page.
 const useLogAction = (log) => {
-  const getQueryIdFromName = useStore((state) => state.getQueryIdFromName, shallow);
-  const setSelectedQuery = useStore((state) => state.queryPanel.setSelectedQuery, shallow);
-  const revealQueryEditor = useStore((state) => state.queryPanel.revealQueryEditor, shallow);
-  const setSelectedComponents = useStore((state) => state.setSelectedComponents, shallow);
-  const currentPageComponents = useStore((state) => state.getCurrentPageComponents(), shallow);
-
   const action = getLogAction(log);
-  if (!action) return null;
-
-  // Only offer the jump when its target still exists: queries can be renamed or deleted, and
-  // components may live on another page.
-  if (action.type === 'query') {
-    const queryId = getQueryIdFromName(action.name);
-    if (!queryId) return null;
-    return {
-      label: action.label,
-      run: () => {
-        setSelectedQuery(queryId);
-        revealQueryEditor();
-      },
-    };
-  }
-
-  if (!currentPageComponents?.[action.id]) return null;
-  return { label: action.label, run: () => setSelectedComponents([action.id]) };
+  const target = action?.target;
+  const exists = useStore((state) => (target ? canNavigateTo(state, target) : false));
+  if (!action || !exists) return null;
+  return { label: action.label, run: () => navigateToLog(target) };
 };
 
-const LogDetail = ({ log, pageName }) => {
+const LogDetail = ({ log, pageName, count = 1, firstTimestamp }) => {
   const action = useLogAction(log);
   const level = getLogLevel(log);
   const message = getLogMessage(log);
@@ -128,7 +112,15 @@ const LogDetail = ({ log, pageName }) => {
           {log.timestamp && (
             <>
               <dt>Time</dt>
-              <dd>{moment(log.timestamp).format('MMM D, HH:mm:ss')}</dd>
+              <dd>{formatLogDateTime(log.timestamp)}</dd>
+            </>
+          )}
+          {count > 1 && (
+            <>
+              <dt>Happened</dt>
+              <dd>{count} times</dd>
+              <dt>First</dt>
+              <dd>{formatLogDateTime(firstTimestamp)}</dd>
             </>
           )}
           {pageName && (
@@ -175,7 +167,8 @@ const RuntimeDebugger = ({ darkMode, onClose }) => {
   const [scope, setScope] = useState(SCOPE_PAGE);
   const [level, setLevel] = useState(ALL_LEVELS);
   const [query, setQuery] = useState('');
-  const [selectedLog, setSelectedLog] = useState(null);
+  // The selected row, by its group key: a repeat arriving replaces the group's latest entry, not the selection.
+  const [selectedKey, setSelectedKey] = useState(null);
   useRelativeTimeTick();
 
   const pageNames = useMemo(() => Object.fromEntries((pages ?? []).map((page) => [page.id, page.name])), [pages]);
@@ -187,7 +180,9 @@ const RuntimeDebugger = ({ darkMode, onClose }) => {
     () => filterLogs(logs, { scope, currentPageId, level, query }),
     [logs, scope, currentPageId, level, query]
   );
-  const activeLog = visibleLogs.includes(selectedLog) ? selectedLog : visibleLogs[0];
+  const groups = useMemo(() => groupLogs(visibleLogs), [visibleLogs]);
+  const activeGroup = groups.find((group) => group.key === selectedKey) ?? groups[0];
+  const activeLog = activeGroup?.log;
 
   return (
     <div className={cx('runtime-inspector runtime-debugger', { 'dark-theme': darkMode })} data-cy="runtime-debugger">
@@ -271,16 +266,16 @@ const RuntimeDebugger = ({ darkMode, onClose }) => {
 
       <div className="runtime-inspector__body">
         <ul className="runtime-debugger__list" aria-label="Logs">
-          {visibleLogs.map((log, index) => {
+          {groups.map(({ key, log, count }) => {
             const logLevel = getLogLevel(log);
             const pageName = scope === SCOPE_ALL && pageNames[log.page];
             const sourceLine = `${getLogSource(log) ?? ''}${log.key ? ` · ${log.key}` : ''}${pageName ? ` · ${pageName}` : ''}`;
             return (
-              <li key={`${log.timestamp}-${index}`}>
+              <li key={key}>
                 <button
                   type="button"
-                  className={cx('runtime-debugger__row', { 'is-selected': log === activeLog })}
-                  onClick={() => setSelectedLog(log)}
+                  className={cx('runtime-debugger__row', { 'is-selected': key === activeGroup?.key })}
+                  onClick={() => setSelectedKey(key)}
                   data-cy="debugger-log-row"
                 >
                   <LevelIcon level={logLevel} />
@@ -299,7 +294,18 @@ const RuntimeDebugger = ({ darkMode, onClose }) => {
                       {pageName && ` · ${pageName}`}
                     </span>
                   </span>
-                  {log.timestamp && <span className="runtime-debugger__row-time">{formatLogAge(log.timestamp)}</span>}
+                  <span className="runtime-debugger__row-meta">
+                    {log.timestamp && (
+                      <span className="runtime-debugger__row-time" title={formatLogDateTime(log.timestamp)}>
+                        {formatLogTime(log.timestamp)}
+                      </span>
+                    )}
+                    {count > 1 && (
+                      <span className="runtime-debugger__row-count" title={`Happened ${count} times`}>
+                        ×{count}
+                      </span>
+                    )}
+                  </span>
                 </button>
               </li>
             );
@@ -317,9 +323,11 @@ const RuntimeDebugger = ({ darkMode, onClose }) => {
         <section className="runtime-inspector__detail" aria-label="Selected log">
           {activeLog ? (
             <LogDetail
-              key={`${activeLog.timestamp}-${getLogTitle(activeLog)}`}
+              key={activeGroup.key}
               log={activeLog}
               pageName={pageNames[activeLog.page]}
+              count={activeGroup.count}
+              firstTimestamp={activeGroup.firstTimestamp}
             />
           ) : (
             <div className="runtime-inspector__empty">

@@ -18,6 +18,7 @@ import generateFile from '@/_lib/generate-file';
 import { useCallback } from 'react';
 import moment from 'moment';
 import { normalizeEventAction } from '@/AppBuilder/RightSideBar/Inspector/ActionTypes';
+import { eventSource, querySource } from '@/AppBuilder/_stores/utils/logSource';
 import { sanitizeUrl } from '@/_helpers/sanitizeUrl';
 
 // To unsubscribe from the changes when no longer needed
@@ -583,6 +584,8 @@ export const createEventsSlice = (set, get) => ({
         },
         description: event?.description,
         errorTarget: constructErrorTarget(),
+        // A RunJS custom log brings its query and line; a stored handler is named by its row id.
+        source: eventObj?.source ?? eventSource(eventObj),
         options: options,
         strace: 'app_level',
         timestamp: moment().toISOString(),
@@ -1467,6 +1470,7 @@ export const createEventsSlice = (set, get) => ({
           description: log,
           eventType: 'customLog',
           query,
+          source: querySource(query?.id, isFromTransformation ? 'transformation' : 'code', lineNumber - 2),
         };
         return executeAction(event, mode, {}, moduleId);
       };
@@ -1483,6 +1487,7 @@ export const createEventsSlice = (set, get) => ({
           description: log,
           eventType: 'customLog',
           query,
+          source: querySource(query?.id, isFromTransformation ? 'transformation' : 'code', lineNumber - 2),
         };
         return executeAction(event, mode, {}, moduleId);
       };
@@ -1499,6 +1504,7 @@ export const createEventsSlice = (set, get) => ({
           description: log,
           eventType: 'customLog',
           query,
+          source: querySource(query?.id, isFromTransformation ? 'transformation' : 'code', lineNumber - 2),
         };
         return executeAction(event, mode, {}, moduleId);
       };

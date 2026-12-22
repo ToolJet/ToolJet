@@ -4,7 +4,9 @@ import {
   SCOPE_PAGE,
   countLogsByLevel,
   filterLogs,
-  formatLogAge,
+  formatLogDateTime,
+  groupLogs,
+  formatLogTime,
   getLogAction,
   getLogLevel,
   getLogMessage,
@@ -130,12 +132,41 @@ describe('getLogLevel', () => {
 });
 
 describe('getLogAction', () => {
-  it('should select the component a log names', () => {
-    expect(getLogAction(eventError)).toEqual({ type: 'component', id: 'c-12a', label: 'Select component' });
+  it('should go to the field a component log names', () => {
+    const source = { kind: 'component', componentId: 'c-91f', fieldPath: ['properties', 'columns'] };
+    expect(getLogAction({ ...componentError, source })).toEqual({ label: 'Go to property', target: source });
   });
 
-  it('should open the query for query logs only', () => {
-    expect(getLogAction(queryError)).toEqual({ type: 'query', name: 'getUsers', label: 'Open query' });
+  it('should select the component when its log names no field', () => {
+    const source = { kind: 'component', componentId: 'c-91f' };
+    expect(getLogAction({ ...componentError, source })).toEqual({ label: 'Select component', target: source });
+  });
+
+  it('should go to the line a query log names, or open the query', () => {
+    const line = { kind: 'query', queryId: 'q-1', fieldPath: ['options', 'transformation'], line: 3 };
+    expect(getLogAction({ ...transformation, source: line })).toEqual({ label: 'Go to line 3', target: line });
+    const query = { kind: 'query', queryId: 'q-1' };
+    expect(getLogAction({ ...queryError, source: query })).toEqual({ label: 'Open query', target: query });
+  });
+
+  it('should open the file and line a Code mode log names', () => {
+    const source = { kind: 'code', path: 'frontend/src/App/OrdersTable.tsx', line: 42, column: 7 };
+    expect(getLogAction({ source })).toEqual({ label: 'Open OrdersTable.tsx:42', target: source });
+    const file = { kind: 'code', path: 'frontend/src/index.ts' };
+    expect(getLogAction({ source: file })).toEqual({ label: 'Open index.ts', target: file });
+  });
+
+  it('should go to the event handler an event log names', () => {
+    const source = { kind: 'event', eventId: 'ev-1', ownerId: 'c-12a' };
+    expect(getLogAction({ ...eventError, source })).toEqual({ label: 'Go to event handler', target: source });
+  });
+
+  it('should fall back to the component id or query name of logs without a source', () => {
+    expect(getLogAction(eventError)).toEqual({
+      label: 'Select component',
+      target: { kind: 'component', componentId: 'c-12a' },
+    });
+    expect(getLogAction(queryError)).toEqual({ label: 'Open query', target: { kind: 'query', queryName: 'getUsers' } });
     expect(getLogAction(transformation)).toBeNull();
     expect(getLogAction(disabledPage)).toBeNull();
   });
@@ -187,18 +218,95 @@ describe('countLogsByLevel', () => {
   });
 });
 
-describe('formatLogAge', () => {
-  const now = Date.parse('2026-10-23T14:03:00.000Z');
+// A log's time as a clock time in the viewer's timezone (a test passes one). A relative age ("12s") went stale: it
+// only changed when something else redrew the panel.
+describe('formatLogTime', () => {
+  const timeZone = 'Asia/Kolkata';
+  const now = Date.parse('2026-10-23T14:03:00.000Z'); // 19:33 in Kolkata
 
-  it('should give compact ages for recent logs', () => {
-    expect(formatLogAge('2026-10-23T14:02:58.000Z', now)).toBe('now');
-    expect(formatLogAge('2026-10-23T14:02:48.000Z', now)).toBe('12s');
-    expect(formatLogAge('2026-10-23T13:59:00.000Z', now)).toBe('4m');
-    expect(formatLogAge('2026-10-23T11:03:00.000Z', now)).toBe('3h');
+  it("should show today's logs as a 24-hour clock time in the viewer's timezone", () => {
+    expect(formatLogTime('2026-10-23T14:02:58.000Z', { now, timeZone })).toBe('19:32:58');
+    expect(formatLogTime('2026-10-23T14:02:58.000Z', { now, timeZone: 'UTC' })).toBe('14:02:58');
+  });
+
+  it('should add the date to a log from another day in that timezone', () => {
+    expect(formatLogTime('2026-10-22T10:15:00.000Z', { now, timeZone })).toBe('Oct 22, 15:45');
+    // 23:00 UTC on the 22nd is already the 23rd in Kolkata.
+    expect(formatLogTime('2026-10-22T23:00:00.000Z', { now, timeZone })).toBe('04:30:00');
   });
 
   it('should return nothing for a missing or invalid timestamp', () => {
-    expect(formatLogAge(undefined, now)).toBe('');
-    expect(formatLogAge('not a date', now)).toBe('');
+    expect(formatLogTime(undefined, { now, timeZone })).toBe('');
+    expect(formatLogTime('not a date', { now, timeZone })).toBe('');
+  });
+});
+
+describe('formatLogDateTime', () => {
+  it('should give the date, time and timezone for the details', () => {
+    expect(formatLogDateTime('2026-10-23T14:02:58.000Z', { timeZone: 'Asia/Kolkata' })).toBe(
+      'Oct 23, 2026, 19:32:58 GMT+5:30'
+    );
+    expect(formatLogDateTime('2026-10-23T14:02:58.000Z', { timeZone: 'UTC' })).toBe('Oct 23, 2026, 14:02:58 UTC');
+  });
+
+  it('should return nothing for an invalid timestamp', () => {
+    expect(formatLogDateTime('nope')).toBe('');
+  });
+});
+
+// The same entry again (a timer, a loop, a render that logs) is one row with a count, at the place of its latest
+// occurrence, so it doesn't bury the rest of the list.
+describe('groupLogs', () => {
+  const entry = (message, timestamp, extra = {}) => ({
+    logLevel: 'error',
+    type: 'Custom Log',
+    kind: 'code-page-console',
+    key: '[React builder] index.tsx, line 4',
+    description: message,
+    source: { kind: 'code', path: 'frontend/src/App/index.tsx', line: 4 },
+    page: 'page-1',
+    timestamp,
+    ...extra,
+  });
+
+  it('should put repeats of the same entry in one group, newest first, with a count and the first time', () => {
+    // Newest first, as the store keeps them.
+    const logs = [
+      entry('Tick failed', '2026-10-23T14:03:30.000Z'),
+      entry('Saved', '2026-10-23T14:03:20.000Z', { logLevel: 'success' }),
+      entry('Tick failed', '2026-10-23T14:03:10.000Z'),
+      entry('Tick failed', '2026-10-23T14:03:00.000Z'),
+    ];
+    const groups = groupLogs(logs);
+    expect(groups.map((group) => [group.log.description, group.count])).toEqual([
+      ['Tick failed', 3],
+      ['Saved', 1],
+    ]);
+    expect(groups[0].log).toBe(logs[0]);
+    expect(groups[0].firstTimestamp).toBe('2026-10-23T14:03:00.000Z');
+    expect(groups[1].firstTimestamp).toBe('2026-10-23T14:03:20.000Z');
+  });
+
+  it('should keep entries apart when their message, level, place, title or page differ', () => {
+    const at = '2026-10-23T14:03:00.000Z';
+    const groups = groupLogs([
+      entry('Tick failed', at),
+      entry('Tick failed!', at),
+      entry('Tick failed', at, { logLevel: 'warning' }),
+      entry('Tick failed', at, { source: { kind: 'code', path: 'frontend/src/App/index.tsx', line: 9 } }),
+      entry('Tick failed', at, { key: '[React builder] Log' }),
+      entry('Tick failed', at, { page: 'page-2' }),
+    ]);
+    expect(groups).toHaveLength(6);
+    expect(groups.every((group) => group.count === 1)).toBe(true);
+  });
+
+  it('should give each group a key that stays the same as repeats arrive', () => {
+    const first = groupLogs([entry('Tick failed', '2026-10-23T14:03:00.000Z')]);
+    const later = groupLogs([
+      entry('Tick failed', '2026-10-23T14:03:10.000Z'),
+      entry('Tick failed', '2026-10-23T14:03:00.000Z'),
+    ]);
+    expect(later[0].key).toBe(first[0].key);
   });
 });
