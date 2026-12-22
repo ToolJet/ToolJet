@@ -316,7 +316,7 @@ describe("Data source Rest API", () => {
     );
     cy.get(restAPISelector.readDocumentationLinkText).should(
       "have.text",
-      "Read documentation"
+      "Read the setup guide."
     );
     cy.contains("Save").click();
     cy.verifyToastMessage(commonSelectors.toastMessage, "Data Source Saved", true, 50000);
