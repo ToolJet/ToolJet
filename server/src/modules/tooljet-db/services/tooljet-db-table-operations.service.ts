@@ -21,6 +21,7 @@ import {
 } from 'typeorm';
 import { InjectEntityManager } from '@nestjs/typeorm';
 import { InternalTable } from 'src/entities/internal_table.entity';
+import { resolveTjdbBranch } from '../helpers/branch-scope';
 import { tablePlaceholderNames } from '../helpers/sql-placeholders';
 import { InternalTableRelation } from 'src/entities/internal_table_relation.entity';
 import { AppEnvironment } from 'src/entities/app_environments.entity';
@@ -293,6 +294,21 @@ export class TooljetDbTableOperationsService {
     return { internalTable, relation, physicalName };
   }
 
+  /** The development name a table goes by on the scoped branch, or null when the branch doesn't have it. */
+  async findTableNameOnBranch(organizationId: string, internalTableId: string): Promise<string | null> {
+    const names = await this.relationResolverService.resolveNames(organizationId, [internalTableId], undefined);
+    return names.get(internalTableId) ?? null;
+  }
+
+  /** The table the scoped branch knows by `tableName`, for callers that are not subclasses. */
+  async findInternalTableByName(
+    organizationId: string,
+    tableName: string,
+    manager: EntityManager
+  ): Promise<InternalTable | null> {
+    return this.findTableByName(organizationId, tableName, undefined, manager);
+  }
+
   protected async findTableByName(
     organizationId: string,
     tableName: string,
@@ -306,7 +322,32 @@ export class TooljetDbTableOperationsService {
       manager
     );
     const id = ids.get(tableName);
-    return id ? manager.findOne(InternalTable, { where: { organizationId, id } }) : null;
+    const table = id ? await manager.findOne(InternalTable, { where: { organizationId, id } }) : null;
+    // Messages word the table as the caller named it, which the registry row need not match off the default branch.
+    if (table) table.tableName = tableName;
+    return table;
+  }
+
+  /** Ids to the names the branch knows them by; a table it has no relation for keeps its registry name. */
+  private async branchNames(
+    organizationId: string,
+    tables: InternalTable[],
+    environmentId: string | undefined,
+    manager: EntityManager
+  ): Promise<Map<string, string>> {
+    const names = await this.relationResolverService.resolveNames(
+      organizationId,
+      tables.map((table) => table.id),
+      environmentId,
+      manager
+    );
+    return new Map(tables.map((table) => [table.id, names.get(table.id) ?? table.tableName]));
+  }
+
+  /** ponytail: rename and drop still write the registry row every branch shares; refused off the default branch. */
+  private async assertOnDefaultBranch(organizationId: string, action: 'renamed' | 'dropped'): Promise<void> {
+    const branch = await resolveTjdbBranch(this.manager, organizationId);
+    if (!branch.isDefault) throw new BadRequestException(`A table can only be ${action} on the default branch`);
   }
 
   /**
@@ -433,7 +474,8 @@ export class TooljetDbTableOperationsService {
       referenced_table_logical_id_list,
       organizationId,
       'TABLEID',
-      appManager
+      appManager,
+      environmentId
     );
 
     foreign_keys = foreign_keys.map((foreign_key_detail) => {
@@ -550,7 +592,7 @@ export class TooljetDbTableOperationsService {
     });
     const branchId = await this.relationResolverService.resolveBranchIdFor(organizationId, this.manager);
     const relations = await this.manager.find(InternalTableRelation, {
-      where: { internalTableId: In(tables.map((table) => table.id)), branchId },
+      where: { internalTableId: In(tables.map((table) => table.id)), branchId, droppedAt: IsNull() },
     });
     const environments = multiEnvironmentEnabled
       ? allEnvironments
@@ -606,9 +648,15 @@ export class TooljetDbTableOperationsService {
       return relation.isSynced;
     };
 
-    return tables.map((table) => ({
+    // Only tables live on this branch: the ones with a relation here, plus (default branch) those with none at all.
+    const listed = tables.filter((table) => relationsByTable.has(table.id) || withoutRelations.has(table.id));
+    const displayNameFor = (table: InternalTable): string =>
+      relationsByTable.get(table.id)?.find((r) => r.environmentId === developmentEnvironmentId)?.tableName ??
+      table.tableName;
+
+    return listed.map((table) => ({
       id: table.id,
-      tableName: table.tableName,
+      tableName: displayNameFor(table),
       isSynced: syncStateFor(table.id),
       // Environments are in priority order; one without a relation has applied nothing.
       migrationSync: computeMigrationSync(
@@ -622,7 +670,7 @@ export class TooljetDbTableOperationsService {
         return {
           environment_id: environment.id,
           environment_name: environment.name,
-          table_name: relation?.tableName ?? table.tableName,
+          table_name: relation?.tableName ?? displayNameFor(table),
           has_relation: !!relation || withoutRelations.has(table.id),
           baseline_error: relation?.baselineError ?? null,
         };
@@ -908,6 +956,7 @@ export class TooljetDbTableOperationsService {
   protected async dropTable(organizationId: string, params) {
     const { table_name: tableName } = params;
     const { internalTable, relation } = await this.normalizeDropTable(organizationId, tableName);
+    await this.assertOnDefaultBranch(organizationId, 'dropped');
 
     // A promoted table owns one physical table per environment; the drop removes all of them, so a
     // foreign key into any of them blocks it. Same check the /dependents route reports as a soft
@@ -1247,6 +1296,7 @@ export class TooljetDbTableOperationsService {
       const payload = await this.normalizeEditTable(organizationId, params, queryRunner.manager);
       internalTable = payload.internalTable;
       relation = payload.relation;
+      if (payload.newTableName) await this.assertOnDefaultBranch(organizationId, 'renamed');
 
       if (isEmpty(payload.updatedPrimaryKeys)) throw new BadRequestException('Primary key is mandatory');
 
@@ -1617,9 +1667,11 @@ export class TooljetDbTableOperationsService {
         'internal_table',
         'internal_table.id = relation.internalTableId AND internal_table.deletedAt IS NULL'
       )
-      .select(['relation.id AS "relationId"', 'internal_table.organizationId AS "organizationId"']);
+      .select(['relation.id AS "relationId"', 'internal_table.organizationId AS "organizationId"'])
+      // Every branch counts towards the limit; a dropped relation has no physical table left.
+      .where('relation.droppedAt IS NULL');
     if (edition === TOOLJET_EDITIONS.Cloud) {
-      relationsQuery.where('internal_table.organizationId = :organizationId', { organizationId });
+      relationsQuery.andWhere('internal_table.organizationId = :organizationId', { organizationId });
     }
     const relations: { relationId: string; organizationId: string }[] = await relationsQuery.getRawMany();
 
@@ -1736,11 +1788,11 @@ export class TooljetDbTableOperationsService {
       .filter((table) => table.type === 'Table' && !isEmpty(table.name))
       .map((filteredTable) => filteredTable.name);
 
-    await this.findOrFailInternalTableFromTableId(tableIdList, organizationId);
+    const joinedTables = await this.findOrFailInternalTableFromTableId(tableIdList, organizationId);
     // Alias map: logical id -> display name. Select fields, aggregates, group-bys, order-bys and
     // filter conditions all address columns through this alias, never the physical table name, so
     // these must stay display names. Only .from() and the join targets name a physical table.
-    const names = await this.relationResolverService.resolveNames(organizationId, tableIdList, environmentId);
+    const names = await this.branchNames(organizationId, joinedTables, environmentId, this.manager);
     const internalTableIdToNameMap: Record<string, string> = Object.fromEntries(names);
 
     // Physical-name map: logical id -> relation id, resolved once for the whole table set.
@@ -2082,7 +2134,9 @@ export class TooljetDbTableOperationsService {
   ): Promise<void> {
     if (isEmpty(configurationsPatch)) return;
 
-    const relations = await appManager.find(InternalTableRelation, { where: { internalTableId, branchId } });
+    const relations = await appManager.find(InternalTableRelation, {
+      where: { internalTableId, branchId, droppedAt: IsNull() },
+    });
     for (const rel of relations) {
       const columnNames = rel.configurations?.columns?.column_names || {};
       if (!Object.values(columnNames).includes(columnUuid)) continue;
@@ -2321,16 +2375,29 @@ export class TooljetDbTableOperationsService {
     referenced_table_list,
     organisation_id,
     type: 'TABLEID' | 'TABLENAME',
-    manager: EntityManager = this.manager
+    manager: EntityManager = this.manager,
+    environmentId?: string
   ) {
-    const valid_referenced_table_details = await manager.find(InternalTable, {
-      where: {
-        organizationId: organisation_id,
-        ...(type === 'TABLENAME' && { tableName: In(referenced_table_list) }),
-        ...(type === 'TABLEID' && { id: In(referenced_table_list) }),
-      },
+    let ids: string[] = referenced_table_list;
+    let idsByName = new Map<string, string>();
+    if (type === 'TABLENAME') {
+      idsByName = await this.relationResolverService.resolveIdsByName(
+        organisation_id,
+        referenced_table_list,
+        undefined,
+        manager
+      );
+      ids = [...idsByName.values()];
+    }
+    const found = await manager.find(InternalTable, {
+      where: { organizationId: organisation_id, id: In(ids) },
       select: ['tableName', 'id'],
     });
+    const names =
+      type === 'TABLEID'
+        ? await this.branchNames(organisation_id, found, environmentId, manager)
+        : new Map([...idsByName].map(([name, id]) => [id, name]));
+    const valid_referenced_table_details = found.map(({ id }) => ({ id, tableName: names.get(id) }));
 
     const referenced_tables_info: Record<string, string> = {};
     const validReferencedTableSet = new Set(
@@ -2930,13 +2997,20 @@ export class TooljetDbTableOperationsService {
     manager: EntityManager
   ): Promise<Record<string, string>> {
     if (!referencedTableNames.length) return {};
+    const idsByName = await this.relationResolverService.resolveIdsByName(
+      organizationId,
+      referencedTableNames,
+      undefined,
+      manager
+    );
     const tables = await manager.find(InternalTable, {
-      where: { organizationId, tableName: In(referencedTableNames) },
-      select: ['tableName', 'co_relation_id'],
+      where: { organizationId, id: In([...idsByName.values()]) },
+      select: ['id', 'co_relation_id'],
     });
 
+    const coRelationIdById = new Map(tables.map((table) => [table.id, table.co_relation_id]));
     const coRelationIdByTableName: Record<string, string> = {};
-    for (const table of tables) coRelationIdByTableName[table.tableName] = table.co_relation_id;
+    for (const [name, id] of idsByName) coRelationIdByTableName[name] = coRelationIdById.get(id);
 
     const missing = referencedTableNames.filter((name) => !coRelationIdByTableName[name]);
     if (missing.length) {
@@ -3363,7 +3437,7 @@ export class TooljetDbTableOperationsService {
     // ponytail: a raw SQL migration recorded before `{{table.<name>}}` was listed in refs; found by current name
     for (const tableName of tablePlaceholderNames(sql ?? '')) {
       if (resolvedIdByPlaceholder.has(`table.${tableName}`)) continue;
-      const internalTable = await appManager.findOne(InternalTable, { where: { organizationId, tableName } });
+      const internalTable = await this.findTableByName(organizationId, tableName, undefined, appManager);
       if (!internalTable) throw new NotFoundException('Internal table not found: ' + tableName);
       const sibling = await this.relationResolverService.resolveSiblingByCoRelationId(
         organizationId,

@@ -15,7 +15,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { DataSource } from '@entities/data_source.entity';
-import { Brackets, EntityManager, In, MoreThan, SelectQueryBuilder } from 'typeorm';
+import { EntityManager, In, MoreThan, SelectQueryBuilder } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
 import { AppsRepository } from './repository';
 import { AppVersion, AppVersionStatus, AppVersionType } from '@entities/app_version.entity';
@@ -54,6 +54,7 @@ import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { Layout } from 'src/entities/layout.entity';
 import { WorkspaceAppsResponseDto } from '@modules/external-apis/dto';
 import { DataQuery } from '@entities/data_query.entity';
+import { findTableIdsByName } from '@modules/tooljet-db/helpers/branch-scope';
 import { InternalTable } from '@entities/internal_table.entity';
 import { tableNamesInSqlQuery } from '@helpers/tooljet_db.helper';
 import { isUUID } from 'class-validator';
@@ -1638,27 +1639,39 @@ export class AppsUtilService implements IAppsUtilService {
       // everything else here — but keep this guard: a malformed non-uuid value would otherwise
       // throw a Postgres cast error on the IN clause below.
       const ids = [...uniqTableIds].filter((id): id is string => isUUID(id));
-      // SQL-mode queries name tables, not ids; resolved by name in the app's workspace, as the query runner does.
-      const names = [...new Set(tooljetDbDataQueries.flatMap((dq) => tableNamesInSqlQuery(dq.options)))];
-      if (!ids.length && !names.length) return [];
+      const live: { id: string }[] = ids.length
+        ? await manager
+            .createQueryBuilder(InternalTable, 'it')
+            .select('it.id', 'id')
+            .where('it.id IN (:...ids)', { ids })
+            .andWhere('it.deleted_at IS NULL')
+            .getRawMany()
+        : [];
+      const tableIds = new Set(live.map(({ id }) => id));
 
-      const live = await manager
-        .createQueryBuilder(InternalTable, 'it')
-        .select('it.id', 'id')
-        .where(
-          new Brackets((qb) => {
-            if (ids.length) qb.orWhere('it.id IN (:...ids)', { ids });
-            if (names.length)
-              qb.orWhere(
-                'it.table_name IN (:...names) AND it.organization_id = (SELECT organization_id FROM apps WHERE id = :appId)',
-                { names, appId }
-              );
-          })
-        )
-        .andWhere('it.deleted_at IS NULL')
-        .getRawMany();
+      // SQL-mode queries name tables, not ids; each is resolved on its own version's branch, as the query runner does.
+      const sqlQueries = tooljetDbDataQueries.filter((dq) => tableNamesInSqlQuery(dq.options).length);
+      if (sqlQueries.length) {
+        const app = await manager.findOneOrFail(App, { where: { id: appId }, select: ['organizationId', 'type'] });
+        const versions = await manager.find(AppVersion, { where: { appId }, select: ['id', 'branchId'] });
+        const namesByBranch = new Map<string | null, Set<string>>();
+        for (const dq of sqlQueries) {
+          // Workflows run on the default branch, whatever branch the version is on.
+          const branchId =
+            app.type === APP_TYPES.WORKFLOW
+              ? null
+              : (versions.find((version) => version.id === dq.appVersionId)?.branchId ?? null);
+          const names = namesByBranch.get(branchId) ?? new Set<string>();
+          tableNamesInSqlQuery(dq.options).forEach((name) => names.add(name));
+          namesByBranch.set(branchId, names);
+        }
+        for (const [branchId, names] of namesByBranch) {
+          const found = await findTableIdsByName(manager, app.organizationId, [...names], branchId);
+          found.forEach((id) => tableIds.add(id));
+        }
+      }
 
-      return live.map(({ id }) => ({ table_id: id }));
+      return [...tableIds].map((id) => ({ table_id: id }));
     });
   }
 

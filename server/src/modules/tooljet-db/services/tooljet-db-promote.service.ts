@@ -1,5 +1,6 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
-import { EntityManager, In } from 'typeorm';
+import { EntityManager, In, IsNull } from 'typeorm';
+import { findTableIdsByName } from '../helpers/branch-scope';
 import { InternalTable } from '@entities/internal_table.entity';
 import { InternalTableRelation } from '@entities/internal_table_relation.entity';
 import { InternalTableMigration } from '@entities/internal_table_migration.entity';
@@ -129,19 +130,22 @@ export async function findUnpromotedReferences(
       internalTable.id,
       sourceRelation,
       await manager.findOne(InternalTableRelation, {
-        where: { internalTableId: internalTable.id, environmentId: targetEnvironmentId, branchId },
+        where: { internalTableId: internalTable.id, environmentId: targetEnvironmentId, branchId, droppedAt: IsNull() },
       }),
       manager
     ));
   const { relationIds, coRelationIds, tableNames } = referencedTablesOf(missing);
   // A dropped parent is not promotable and is left out here: replay names it when it fails.
-  const parents = [...(await findForeignKeyParents(manager, organizationId, relationIds)).values()].filter(
+  const parents = [...(await findForeignKeyParents(manager, organizationId, relationIds, branchId)).values()].filter(
     (parent) => !parent.deleted
   );
+  const referencedIds = [
+    ...parents.map((parent) => parent.internalTableId),
+    ...(await findTableIdsByName(manager, organizationId, tableNames, branchId)),
+  ];
   const referenceFilters = [
-    ...(parents.length ? [{ organizationId, id: In(parents.map((parent) => parent.internalTableId)) }] : []),
+    ...(referencedIds.length ? [{ organizationId, id: In(referencedIds) }] : []),
     ...(coRelationIds.length ? [{ organizationId, co_relation_id: In(coRelationIds) }] : []),
-    ...(tableNames.length ? [{ organizationId, tableName: In(tableNames) }] : []),
   ];
   if (!referenceFilters.length) return [];
 
@@ -155,6 +159,7 @@ export async function findUnpromotedReferences(
       internalTableId: In(referencedTables.map((table) => table.id)),
       environmentId: targetEnvironmentId,
       branchId,
+      droppedAt: IsNull(),
     },
   });
   const promotedTableIds = new Set(targetRelations.map((relation) => relation.internalTableId));
@@ -214,6 +219,32 @@ export function orderByDependencies(
 }
 
 /**
+ * The table's chain as one branch sees it, oldest first. Migration rows are shared by every branch, so those only
+ * other branches' relations ran are left out - also after such a relation is dropped there.
+ */
+export function findBranchMigrations(
+  manager: EntityManager,
+  internalTableId: string,
+  branchId: string
+): Promise<InternalTableMigration[]> {
+  return manager
+    .createQueryBuilder(InternalTableMigration, 'm')
+    .where('m.internal_table_id = :internalTableId', { internalTableId })
+    .andWhere(
+      `(NOT EXISTS (SELECT 1 FROM internal_table_migration_applications a
+                      JOIN internal_table_relations r ON r.id = a.relation_id
+                     WHERE a.migration_id = m.id AND r.branch_id <> :branchId)
+         OR EXISTS (SELECT 1 FROM internal_table_migration_applications a
+                      JOIN internal_table_relations r ON r.id = a.relation_id
+                     WHERE a.migration_id = m.id AND r.branch_id = :branchId AND r.dropped_at IS NULL))`,
+      { branchId }
+    )
+    .orderBy('m.sequence', 'ASC')
+    .addOrderBy('m.id', 'ASC')
+    .getMany();
+}
+
+/**
  * `id -> 1-based position` over a table's full migration chain (`sequence` ASC, `id` ASC - the
  * same order `getTableMigrations` uses). Exists because `computeMissingMigrations` only returns a
  * subset (what's missing in the target) - its subset's array index is not this migration's real
@@ -222,13 +253,10 @@ export function orderByDependencies(
  */
 export async function getMigrationNumbers(
   manager: EntityManager,
-  internalTableId: string
+  internalTableId: string,
+  branchId: string
 ): Promise<Map<string, number>> {
-  const chain = await manager.find(InternalTableMigration, {
-    where: { internalTableId },
-    order: { sequence: 'ASC', id: 'ASC' },
-    select: ['id'],
-  });
+  const chain = await findBranchMigrations(manager, internalTableId, branchId);
   return new Map(chain.map((migration, index) => [migration.id, index + 1]));
 }
 

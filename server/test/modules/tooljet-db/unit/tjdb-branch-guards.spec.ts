@@ -3,47 +3,78 @@
  * The runtime refusal only covers paths a test runs. These read the code: a route or a name lookup added
  * without thinking about branches fails here. ee/test has the same checks for the private tree.
  */
-import { tableNameLookups, unscopedTjdbControllers } from 'test-helper';
+import { relationReadsWithoutDroppedAt, tableNameLookups, unscopedTjdbControllers } from 'test-helper';
 
 // Name lookups never reach the resolver's branch, so each one is accounted for here.
 const ALLOWED_NAME_LOOKUPS: Record<string, { count: number; reason: string }> = {
-  'src/modules/apps/util.service.ts': {
-    count: 1,
-    reason: 'names the tables an app queries; matches the development or registry name, not yet the branch one',
-  },
-  'src/modules/data-queries/library/library-export.util.ts': {
-    count: 2,
-    reason: 'SQL-mode library queries name tables; matched on the registry (default branch) name',
-  },
   'src/modules/tooljet-db/guards/tjdb-schema-edit.guard.ts': {
     count: 1,
-    reason: "checks sync state on the caller's branch; matched on the registry name",
+    reason: "matches the relation's own name on the caller's branch",
+  },
+  'src/modules/tooljet-db/helpers/branch-scope.ts': {
+    count: 1,
+    reason: 'the branch name lookup itself',
   },
   'src/modules/tooljet-db/helpers/foreign-key-parent-lookup.ts': {
-    count: 2,
-    reason: 'error text for a foreign key parent; registry name fills in for a relation without its own',
+    count: 1,
+    reason: 'names a parent by its relation on the branch',
   },
   'src/modules/tooljet-db/repository.ts': {
     count: 2,
-    reason: 'names dependents for display; registry name fills in for a relation without its own',
+    reason: 'names a table by its relation on the branch',
   },
   'src/modules/tooljet-db/services/relation-resolver.service.ts': {
     count: 2,
     reason: 'the resolver: already filtered by the branch it resolved',
   },
+  'src/modules/tooljet-db/services/tooljet-db-environment-assignment.service.ts': {
+    count: 1,
+    reason: 'names a table by its relation on the branch',
+  },
   'src/modules/tooljet-db/services/tooljet-db-import-export.service.ts': {
     count: 1,
-    reason: 'clash check on import, workspace-wide like create',
+    reason: 'registry clash check after the branch lookup: create refuses a taken name',
   },
-  'src/modules/tooljet-db/services/tooljet-db-promote.service.ts': {
+  'src/modules/tooljet-db/services/tooljet-db-migration-sql-compiler.service.ts': {
     count: 1,
-    reason: 'promote is a default-branch operation: names its parents',
+    reason: 'compares two names in a recorded request, looks nothing up',
   },
   'src/modules/tooljet-db/services/tooljet-db-table-operations.service.ts': {
-    count: 6,
-    reason: 'duplicate checks and foreign key or placeholder names, workspace-wide while names are',
+    count: 2,
+    reason: 'duplicate checks on create and rename, workspace-wide until names are per branch',
+  },
+  'src/modules/versions/util.service.ts': {
+    count: 1,
+    reason: 'display names in the promote-blocked response, a default-branch operation',
   },
 };
+
+// A read of relations that does not filter dropped_at says why it may see dropped ones.
+const ALLOWED_UNTOMBSTONED_READS: Record<string, { count: number; reason: string }> = {
+  'src/modules/tooljet-db/helpers/baseline-synthesis.ts': {
+    count: 1,
+    reason: 'maps a relation id to its table',
+  },
+  'src/modules/tooljet-db/services/relation-resolver.service.ts': {
+    count: 3,
+    reason: 'by relation id, or "has any relation at all", where a dropped one counts',
+  },
+  'src/modules/tooljet-db/services/tooljet-db-environment-assignment.service.ts': {
+    count: 4,
+    reason: 'rollout migrations: run before any table can be dropped on a branch',
+  },
+  'src/modules/tooljet-db/services/tooljet-db-table-operations.service.ts': {
+    count: 2,
+    reason: 'by ids of relations already read live',
+  },
+  'src/modules/versions/util.service.ts': {
+    count: 2,
+    reason: 'by ids the resolver returned',
+  },
+};
+
+const counts = (allowed: Record<string, { count: number }>) =>
+  Object.fromEntries(Object.entries(allowed).map(([file, { count }]) => [file, count]));
 
 describe('ToolJet Database branch guards', () => {
   it('should scope every controller that reaches ToolJet Database', () => {
@@ -56,8 +87,10 @@ describe('ToolJet Database branch guards', () => {
   });
 
   it('should look a table up by name only where the allowlist says why', () => {
-    const allowed = Object.fromEntries(Object.entries(ALLOWED_NAME_LOOKUPS).map(([file, { count }]) => [file, count]));
+    expect(tableNameLookups('src')).toEqual(counts(ALLOWED_NAME_LOOKUPS));
+  });
 
-    expect(tableNameLookups('src')).toEqual(allowed);
+  it('should filter dropped relations out of a read unless the allowlist says why not', () => {
+    expect(relationReadsWithoutDroppedAt('src')).toEqual(counts(ALLOWED_UNTOMBSTONED_READS));
   });
 });

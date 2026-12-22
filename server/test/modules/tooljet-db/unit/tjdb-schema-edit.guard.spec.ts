@@ -105,7 +105,8 @@ describe('TjdbSchemaEditGuard', () => {
     const guard = new TjdbSchemaEditGuard(makeUtil() as any, manager as any);
     await guard.canActivate(makeCtx(req(DEFAULT_BRANCH, { tableName: 'orders' })));
     const [sql, params] = manager.query.mock.calls[0];
-    expect(sql).toMatch(/table_name = \$2/);
+    expect(sql).toMatch(/COALESCE\(r\.table_name, it\.table_name\) = \$2/);
+    expect(sql).toMatch(/dropped_at IS NULL/);
     expect(sql).toMatch(/priority = 1/);
     expect(params).toEqual(['org-1', 'orders', DEFAULT_BRANCH]);
   });

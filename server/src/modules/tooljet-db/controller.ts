@@ -60,7 +60,10 @@ import { InitFeature } from '@modules/app/decorators/init-feature.decorator';
 import { FEATURE_KEY } from './constants';
 import { FeatureAbilityGuard } from './ability/guard';
 import { TjdbSchemaCreateGuard, TjdbSchemaEditGuard } from './guards/tjdb-schema-edit.guard';
-import { TjdbBranchScope } from '@modules/tooljet-db/interceptors/tjdb-branch.interceptor';
+import {
+  TjdbBranchScope,
+  TjdbDataQueryBranchInterceptor,
+} from '@modules/tooljet-db/interceptors/tjdb-branch.interceptor';
 
 @Controller('tooljet-db')
 @UseFilters(TooljetDbExceptionFilter)
@@ -90,6 +93,7 @@ export class TooljetDbController {
 
   @InitFeature(FEATURE_KEY.PROXY_POSTGREST)
   @All('/proxy/*')
+  @UseInterceptors(TjdbDataQueryBranchInterceptor)
   @UseGuards(OrganizationAuthGuard, FeatureAbilityGuard)
   async proxy(@Req() req, @Res() res, @Next() next) {
     return this.postgrestProxyService.proxy(req, res, next);

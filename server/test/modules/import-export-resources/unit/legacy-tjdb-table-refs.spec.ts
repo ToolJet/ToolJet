@@ -212,6 +212,7 @@ describe('ImportExportResourcesService.import', () => {
       appImportExportService as never,
       tooljetDbImportExportService as never,
       internalTableRepository as never,
+      {} as never,
       {} as never
     );
     const importFile = (file: { tables: ReturnType<typeof entry>[]; tableId: string }, isGitApp = false) =>

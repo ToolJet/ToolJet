@@ -1,15 +1,14 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { EntityManager } from 'typeorm';
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { EntityManager, IsNull } from 'typeorm';
 import { isUUID } from 'class-validator';
 import { InternalTable } from '@entities/internal_table.entity';
 import { InternalTableRelation } from '@entities/internal_table_relation.entity';
-import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { AppEnvironmentUtilService } from '@modules/app-environments/util.service';
 import { LicenseTermsService } from '@modules/licensing/interfaces/IService';
 import { LICENSE_FIELD } from '@modules/licensing/constants';
-import { RequestContext } from '@modules/request-context/service';
 import { TooljetDbRelationConfigurations } from '../types';
 import { findForeignKeyParents, ForeignKeyParent } from '../helpers/foreign-key-parent-lookup';
+import { liveOnBranchSql, resolveTjdbBranch } from '../helpers/branch-scope';
 
 const DEVELOPMENT_PRIORITY = 1;
 
@@ -48,8 +47,6 @@ export interface ResolveOptions {
  */
 @Injectable()
 export class TooljetDbRelationResolverService {
-  private readonly logger = new Logger(TooljetDbRelationResolverService.name);
-
   constructor(
     protected readonly manager: EntityManager,
     protected readonly appEnvironmentUtilService: AppEnvironmentUtilService,
@@ -105,6 +102,7 @@ export class TooljetDbRelationResolverService {
       .innerJoin('app_environments', 'ae', 'ae.id = relation.environment_id')
       .where('relation.internal_table_id IN (:...ids)', { ids: logicalTableIds })
       .andWhere('relation.branch_id = :branchId', { branchId })
+      .andWhere('relation.dropped_at IS NULL')
       .andWhere('it.organization_id = :organizationId', { organizationId })
       .andWhere('it.deleted_at IS NULL')
       .select('relation.id', 'relationId')
@@ -149,7 +147,7 @@ export class TooljetDbRelationResolverService {
   }
 
   /**
-   * Live tables among `tableIds` with no relation on any branch or environment. Their data sits in the
+   * On the default branch only: live tables among `tableIds` with no relation on any branch or environment. Their data sits in the
    * physical table named by their own id, the relation migration A writes: during an async upgrade's
    * data phase, until A commits, and for a table the previous release created during a rollback.
    * After A, every table has a relation, so a table missing only from this environment stays omitted.
@@ -158,6 +156,7 @@ export class TooljetDbRelationResolverService {
     // Callers pass physical names and request input too; only a uuid can be a table id.
     tableIds = tableIds.filter((tableId) => isUUID(tableId));
     if (!tableIds.length) return [];
+    if (!(await resolveTjdbBranch(manager, organizationId)).isDefault) return [];
     const rows: { id: string }[] = await manager.query(
       `SELECT it.id FROM internal_tables it
        WHERE it.id = ANY($1::uuid[]) AND it.organization_id = $2 AND it.deleted_at IS NULL
@@ -203,7 +202,9 @@ export class TooljetDbRelationResolverService {
     relationIds: string[],
     manager?: EntityManager
   ): Promise<Map<string, ForeignKeyParent>> {
-    return findForeignKeyParents(manager || this.manager, organizationId, relationIds);
+    const entityManager = manager || this.manager;
+    const branchId = await this.resolveBranch(organizationId, entityManager);
+    return findForeignKeyParents(entityManager, organizationId, relationIds, branchId);
   }
 
   async getRelation(
@@ -247,18 +248,16 @@ export class TooljetDbRelationResolverService {
         relation = entityManager.create(InternalTableRelation, {
           id: internalTableId,
           internalTableId,
+          branchId: await this.resolveBranch(organizationId, entityManager),
           configurations: table.configurations,
         });
     }
 
     if (!relation) {
-      const internalTable = await entityManager.findOne(InternalTable, {
-        where: { id: internalTableId, organizationId },
-        select: ['tableName'],
-      });
-      throw new NotFoundException(
-        internalTable ? tableNotInEnvironmentMessage([internalTable.tableName]) : 'Table not found in this environment'
-      );
+      const name = (
+        await this.resolveNames(organizationId, [internalTableId], requestedEnvironmentId, entityManager)
+      ).get(internalTableId);
+      throw new NotFoundException(name ? tableNotInEnvironmentMessage([name]) : 'Table not found in this environment');
     }
     return { relation, dataAboveDevelopment };
   }
@@ -328,34 +327,9 @@ export class TooljetDbRelationResolverService {
     return this.appEnvironmentUtilService.resolveEnvironmentId(organizationId, requestedEnvironmentId, manager);
   }
 
-  /**
-   * Today every relation is written against the workspace default branch and this always resolves
-   * to it - branch is written everywhere but never read as a discriminator yet. The predicate
-   * exists as the one seam a future branch-aware caller (user.branchId) needs to change, not a
-   * dead abstraction. CE's WorkspaceBranchService is a NotFoundException stub — do not call it.
-   */
+  /** The scoped branch. CE's WorkspaceBranchService is a NotFoundException stub — do not call it. */
   protected async resolveBranch(organizationId: string, manager: EntityManager): Promise<string> {
-    if (RequestContext.tjdbBranch === undefined) await this.assertUnscopedBranchAllowed(organizationId, manager);
-
-    const branch = await manager.findOne(WorkspaceBranch, {
-      where: { organizationId, isDefault: true },
-    });
-
-    if (!branch) throw new NotFoundException('Workspace has no default branch');
-    return branch.id;
-  }
-
-  /**
-   * No scope means an entry point forgot RequestContext.runWithTjdbBranch. The default branch is only a safe
-   * answer for a workspace with no other branch; tests always fail, so the miss is found before production.
-   */
-  private async assertUnscopedBranchAllowed(organizationId: string, manager: EntityManager): Promise<void> {
-    const error = new Error(`ToolJet Database branch is not set (workspace ${organizationId})`);
-    const mustThrow =
-      process.env.NODE_ENV === 'test' ||
-      (await manager.count(WorkspaceBranch, { where: { organizationId, isDefault: false } })) > 0;
-    if (mustThrow) throw error;
-    this.logger.error(error.message, error.stack);
+    return (await resolveTjdbBranch(manager, organizationId)).id;
   }
 
   /** The name each table goes by in an environment, which can trail its development name. */
@@ -371,7 +345,7 @@ export class TooljetDbRelationResolverService {
   }
 
   /**
-   * Name to table id, as named in an environment. A table with no relation there goes by its
+   * Name to table id, as named in an environment of the scoped branch. A table with no relation there goes by its
    * development name and loses to one that has a relation under the same name.
    */
   async resolveIdsByName(
@@ -396,16 +370,17 @@ export class TooljetDbRelationResolverService {
   ): Promise<Array<{ id: string; name: string; has_relation: boolean }>> {
     if (!values.length) return [];
     const environmentId = await this.resolveEnvironment(organizationId, requestedEnvironmentId, manager, readOnly);
-    const branchId = await this.resolveBranch(organizationId, manager);
+    const branch = await resolveTjdbBranch(manager, organizationId);
     const match = matchOn === 'it.id' ? 'it.id = ANY($4::uuid[])' : 'COALESCE(r.table_name, it.table_name) = ANY($4)';
 
     return manager.query(
       `SELECT it.id, COALESCE(r.table_name, it.table_name) AS name, r.id IS NOT NULL AS has_relation
          FROM internal_tables it
          LEFT JOIN internal_table_relations r
-           ON r.internal_table_id = it.id AND r.environment_id = $2 AND r.branch_id = $3
-        WHERE it.organization_id = $1 AND it.deleted_at IS NULL AND ${match}`,
-      [organizationId, environmentId, branchId, values]
+           ON r.internal_table_id = it.id AND r.environment_id = $2 AND r.branch_id = $3 AND r.dropped_at IS NULL
+        WHERE it.organization_id = $1 AND it.deleted_at IS NULL AND ${match}
+          AND ${liveOnBranchSql('$3', '$5')}`,
+      [organizationId, environmentId, branch.id, values, branch.isDefault]
     );
   }
 
@@ -456,9 +431,11 @@ export class TooljetDbRelationResolverService {
     if (!internalTable) throw new NotFoundException(`Referenced table not found for reference ${coRelationId}`);
 
     const relation = await entityManager.findOne(InternalTableRelation, {
-      where: { internalTableId: internalTable.id, environmentId, branchId },
+      where: { internalTableId: internalTable.id, environmentId, branchId, droppedAt: IsNull() },
     });
     if (!relation) throw new NotFoundException(tableNotInEnvironmentMessage([internalTable.tableName]));
+    // Callers word their errors with this name, which is the relation's where the branch or environment renamed it.
+    internalTable.tableName = relation.tableName ?? internalTable.tableName;
 
     relation.internalTable = internalTable;
     return relation;

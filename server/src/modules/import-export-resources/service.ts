@@ -8,7 +8,10 @@ import { ImportAppDto, ImportResourcesDto, ImportTooljetDatabaseDto } from '@dto
 import { CloneResourcesDto } from '@dto/clone-resources.dto';
 import { isEmpty, omit } from 'lodash';
 import { addTablesInJoinOperation, InternalTableRepository } from '@modules/tooljet-db/repository';
-import { RequestContext } from '@modules/request-context/service';
+import { DEFAULT_BRANCH, RequestContext } from '@modules/request-context/service';
+import { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
+import { tjdbCallerBranch } from '@modules/tooljet-db/interceptors/tjdb-branch.interceptor';
+import { APP_TYPES } from '@modules/apps/constants';
 import { AUDIT_LOGS_REQUEST_CONTEXT_KEY } from '@modules/app/constants';
 import { AppsRepository } from '@modules/apps/repository';
 import { EntityManager } from 'typeorm';
@@ -123,7 +126,8 @@ export class ImportExportResourcesService {
     protected readonly appImportExportService: AppImportExportService,
     protected readonly tooljetDbImportExportService: TooljetDbImportExportService,
     protected readonly internalTableRepository: InternalTableRepository,
-    protected readonly appsRepository: AppsRepository
+    protected readonly appsRepository: AppsRepository,
+    protected readonly gitSyncConfigsUtilService: GitSyncConfigsUtilService
   ) {}
 
   async export(
@@ -149,13 +153,17 @@ export class ImportExportResourcesService {
     const coRelationIdByTableId: Record<string, string> = {};
     if (exportResourcesDto.tooljet_database?.length) {
       const exportedDbs: ImportTooljetDatabaseDto[] = [];
+      // Workflows run on the default branch's tables, so theirs are exported from there, whoever asks.
+      const appId = exportResourcesDto.app?.[0]?.id;
+      const ofWorkflow =
+        !!appId && (await this.appsRepository.findOne({ where: { id: appId } }))?.type === APP_TYPES.WORKFLOW;
       // export() appends the tables foreign keys reference, so this loop visits those too
       for (const tjdb of exportResourcesDto.tooljet_database) {
-        const exportedDb = await this.tooljetDbImportExportService.export(
-          user.organizationId,
-          tjdb,
-          exportResourcesDto.tooljet_database
-        );
+        const exportTable = () =>
+          this.tooljetDbImportExportService.export(user.organizationId, tjdb, exportResourcesDto.tooljet_database);
+        const exportedDb = await (ofWorkflow
+          ? RequestContext.runWithTjdbBranch(DEFAULT_BRANCH, exportTable)
+          : exportTable());
         if (!exportedDb) continue;
         exportedDbs.push(exportedDb);
         coRelationIdByTableId[tjdb.table_id] = exportedDb.id;
@@ -275,9 +283,23 @@ export class ImportExportResourcesService {
       }
     }
 
+    // Tables land on the branch the app is imported into, which can differ from the request's. A workflow's always
+    // land on the default branch, where it runs.
+    const apps = importResourcesDto.app ?? [];
+    const ofWorkflows = !!apps.length && apps.every((app) => app.definition?.appV2?.type === APP_TYPES.WORKFLOW);
+    const tablesBranch = ofWorkflows
+      ? DEFAULT_BRANCH
+      : branchId &&
+        !isEmpty(importResourcesDto.tooljet_database) &&
+        (await tjdbCallerBranch(this.gitSyncConfigsUtilService, user.organizationId, branchId));
+
     return await dbTransactionWrap(async (manager) => {
       if (!isEmpty(importResourcesDto.tooljet_database)) {
-        const res = await this.tooljetDbImportExportService.bulkImport(importResourcesDto, importingVersion, cloning);
+        const importTables = () =>
+          this.tooljetDbImportExportService.bulkImport(importResourcesDto, importingVersion, cloning);
+        const res = await (tablesBranch
+          ? RequestContext.runWithTjdbBranch(tablesBranch, importTables)
+          : importTables());
         tableNameMapping = res.tableNameMapping;
         imports.tooljet_database = res.tooljet_database;
         imports.tableNameMapping = tableNameMapping;

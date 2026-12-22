@@ -9,7 +9,7 @@ import { Test } from '@nestjs/testing';
 import { EntityManager } from 'typeorm';
 import * as request from 'supertest';
 import { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
-import { DEFAULT_BRANCH, RequestContext, TjdbBranch } from '@modules/request-context/service';
+import { DEFAULT_BRANCH, RequestContext } from '@modules/request-context/service';
 import { TjdbBranchScope } from '@modules/tooljet-db/interceptors/tjdb-branch.interceptor';
 import { TooljetDbRelationResolverService } from '@modules/tooljet-db/services/relation-resolver.service';
 
@@ -52,17 +52,31 @@ describe('ToolJet Database branch scope', () => {
       expect(logged).toHaveBeenCalledWith(expect.stringContaining('org-1'), expect.stringContaining('at '));
     });
 
-    it.each<TjdbBranch>([DEFAULT_BRANCH, 'feature-branch'])(
-      'should answer with the default branch in scope %s',
-      async (scope) => {
-        const manager = workspaceWith({ otherBranches: 1 });
+    it('should answer with the default branch in the default scope', async () => {
+      const manager = workspaceWith({ otherBranches: 1 });
 
-        await expect(RequestContext.runWithTjdbBranch(scope, () => resolveBranch(manager))).resolves.toBe(
-          'default-branch'
-        );
-        expect(manager.count).not.toHaveBeenCalled();
-      }
-    );
+      await expect(RequestContext.runWithTjdbBranch(DEFAULT_BRANCH, () => resolveBranch(manager))).resolves.toBe(
+        'default-branch'
+      );
+      expect(manager.count).not.toHaveBeenCalled();
+    });
+
+    it("should answer with the scoped branch when it is the workspace's own, and refuse it otherwise", async () => {
+      const branchId = '11111111-1111-4111-8111-111111111111';
+      const owned = { findOne: jest.fn().mockResolvedValue({ id: branchId }) } as unknown as EntityManager;
+      const foreign = { findOne: jest.fn().mockResolvedValue(null) } as unknown as EntityManager;
+
+      await expect(RequestContext.runWithTjdbBranch(branchId, () => resolveBranch(owned))).resolves.toBe(branchId);
+      expect(owned.findOne).toHaveBeenCalledWith(expect.anything(), {
+        where: { id: branchId, organizationId: 'org-1' },
+      });
+      await expect(RequestContext.runWithTjdbBranch(branchId, () => resolveBranch(foreign))).rejects.toThrow(
+        'Branch not found'
+      );
+      await expect(RequestContext.runWithTjdbBranch('not-a-uuid', () => resolveBranch(owned))).rejects.toThrow(
+        'Branch not found'
+      );
+    });
 
     it('should let the innermost scope win', () => {
       RequestContext.runWithTjdbBranch('outer', () => {

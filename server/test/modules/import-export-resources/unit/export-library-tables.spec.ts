@@ -7,7 +7,10 @@ import { AppsRepository } from '@modules/apps/repository';
 import { ExportResourcesDto } from '@dto/export-resources.dto';
 import { User } from '@entities/user.entity';
 
-jest.mock('@modules/request-context/service', () => ({ RequestContext: { setLocals: jest.fn() } }));
+jest.mock('@modules/request-context/service', () => ({
+  ...jest.requireActual('@modules/request-context/service'),
+  RequestContext: { setLocals: jest.fn(), runWithTjdbBranch: (_branch: unknown, fn: () => unknown) => fn() },
+}));
 
 // Library queries bring their ToolJet DB tables into the export. Git push zips the caller's
 // `tooljet_database` array against the result, so the tables must be appended to that very array.
@@ -31,6 +34,7 @@ describe('ImportExportResourcesService.export library tables', () => {
     const findTables = jest.fn(async (_entity: unknown, options: { where: { id: { _value: string[] } } }) =>
       options.where.id._value.filter((id) => existingTableIds.includes(id)).map((id) => ({ id }))
     );
+    const query = jest.fn().mockResolvedValue([]);
     const exportTable = jest.fn(async (_org: string, table: { table_id: string }) => ({
       id: portableId(table.table_id),
     }));
@@ -49,10 +53,11 @@ describe('ImportExportResourcesService.export library tables', () => {
         pointTooljetDbQueriesAtCoRelationIds: AppImportExportService.prototype.pointTooljetDbQueriesAtCoRelationIds,
       } as unknown as AppImportExportService,
       { export: exportTable } as unknown as TooljetDbImportExportService,
-      { manager: { find: findTables } } as unknown as InternalTableRepository,
-      { findOne: jest.fn(async () => ({ id: 'app1', name: 'App' })) } as unknown as AppsRepository
+      { manager: { find: findTables, query } } as unknown as InternalTableRepository,
+      { findOne: jest.fn(async () => ({ id: 'app1', name: 'App' })) } as unknown as AppsRepository,
+      {} as never
     );
-    return { service, exportTable, findTables };
+    return { service, exportTable, findTables, query };
   }
 
   const dto = (tooljet_database?: { table_id: string }[]) =>
@@ -163,7 +168,9 @@ describe('ImportExportResourcesService.export library tables', () => {
       ],
       versions: [],
     };
-    const { service, findTables } = build([sqlQuery]);
+    const { service, findTables, query } = build([sqlQuery]);
+    // Names are looked up in SQL.
+    query.mockResolvedValue([{ id: TABLE('5') }]);
     // The workspace has `orders`; answer any org-scoped lookup by id or by name.
     const tables = [{ id: TABLE('5'), tableName: 'orders' }];
     const valuesOf = (where: Record<string, unknown>) =>

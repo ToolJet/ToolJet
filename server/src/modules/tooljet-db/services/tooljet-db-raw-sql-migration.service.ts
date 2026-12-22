@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { EntityManager, LessThan, QueryFailedError } from 'typeorm';
+import { EntityManager, QueryFailedError, IsNull, Not } from 'typeorm';
 import { InternalTable } from '@entities/internal_table.entity';
+import { InternalTableMigrationApplication } from '@entities/internal_table_migration_application.entity';
 import { InternalTableMigration } from '@entities/internal_table_migration.entity';
 import { InternalTableRelation } from '@entities/internal_table_relation.entity';
 import { OrganizationTjdbConfigurations } from 'src/entities/organization_tjdb_configurations.entity';
@@ -219,6 +220,12 @@ export class TooljetDbRawSqlMigrationService {
     if (!targetMigration || targetMigration.internalTableId !== tableId) {
       throw new NotFoundException(`Migration not found for this table: ${migrationId}`);
     }
+    // Only what was applied to this branch's development relation can be reverted on it.
+    const relation = await this.relationResolverService.getRelation(organizationId, tableId);
+    const applied = await this.manager.findOne(InternalTableMigrationApplication, {
+      where: { migrationId, relationId: relation.id, appliedAt: Not(IsNull()) },
+    });
+    if (!applied) throw new NotFoundException(`Migration not found for this table: ${migrationId}`);
 
     const payload = targetMigration.payload as StructuredMigrationPayload;
     const isAddColumn = targetMigration.kind === 'structured' && payload?.action === 'add_column';
@@ -233,7 +240,7 @@ export class TooljetDbRawSqlMigrationService {
     // original cast coerced, rounded or rewrote are already gone and no revert SQL can bring them
     // back, so say so before the caller commits to it.
     if (!isAddColumn && !dto.confirmed) {
-      const typeChanged = await this.findTypeChangedColumns(targetMigration);
+      const typeChanged = await this.findTypeChangedColumns(targetMigration, relation.id);
       if (typeChanged.length) {
         const described = typeChanged.map(({ name, fromType }) => `"${name}" back to ${fromType}`).join(', ');
         throw new BadRequestException(
@@ -297,15 +304,22 @@ export class TooljetDbRawSqlMigrationService {
    * compare against; a baseline records a table as it already was, so there is nothing to warn on.
    */
   private async findTypeChangedColumns(
-    migration: InternalTableMigration
+    migration: InternalTableMigration,
+    relationId: string
   ): Promise<Array<{ name: string; fromType: string }>> {
     const resultingSchema = migration.resultingSchema as TableSchemaSnapshot | null;
     if (!resultingSchema?.columns?.length) return [];
 
-    const previous = await this.manager.findOne(InternalTableMigration, {
-      where: { internalTableId: migration.internalTableId, sequence: LessThan(migration.sequence) },
-      order: { sequence: 'DESC' },
-    });
+    const previous = await this.manager
+      .createQueryBuilder(InternalTableMigration, 'm')
+      .innerJoin(InternalTableMigrationApplication, 'a', 'a.migration_id = m.id AND a.relation_id = :relationId', {
+        relationId,
+      })
+      .where('m.internal_table_id = :tableId', { tableId: migration.internalTableId })
+      .andWhere('m.sequence < :sequence', { sequence: migration.sequence })
+      .andWhere('a.applied_at IS NOT NULL')
+      .orderBy('m.sequence', 'DESC')
+      .getOne();
     const previousColumns = (previous?.resultingSchema as TableSchemaSnapshot | null)?.columns;
     if (!previousColumns?.length) return [];
 

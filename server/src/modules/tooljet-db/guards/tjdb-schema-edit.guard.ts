@@ -69,7 +69,7 @@ export class TjdbSchemaEditGuard implements CanActivate {
     // Both routes address the table by one of the two; the SQL differs only in the column it matches.
     const [tableMatch, tableKey] = params?.tableId
       ? ['it.id = $2', params.tableId]
-      : ['it.table_name = $2', params?.tableName];
+      : ['COALESCE(r.table_name, it.table_name) = $2', params?.tableName];
     if (!tableKey || !branchId) return false;
 
     const rows: Array<{ is_synced: boolean }> = await this.manager.query(
@@ -78,7 +78,7 @@ export class TjdbSchemaEditGuard implements CanActivate {
          JOIN internal_tables it ON it.id = r.internal_table_id
          JOIN app_environments e ON e.id = r.environment_id
         WHERE it.organization_id = $1 AND ${tableMatch} AND it.deleted_at IS NULL
-          AND r.branch_id = $3 AND e.priority = 1
+          AND r.branch_id = $3 AND r.dropped_at IS NULL AND e.priority = 1
         LIMIT 1`,
       [organizationId, tableKey, branchId]
     );

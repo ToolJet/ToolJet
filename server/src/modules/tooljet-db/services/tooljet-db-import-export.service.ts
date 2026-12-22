@@ -31,7 +31,10 @@ export class TooljetDbImportExportService {
     // table deletion was historically allowed even when queries still referenced them.
     // We intentionally skip missing tables here to avoid hard failures during export/clone.
     // New stale references are prevented by delete guards added in this PR.
-    if (!internalTable) {
+    // The same goes for a table this branch has no relation for.
+    const tableName =
+      internalTable && (await this.tableOperationsService.findTableNameOnBranch(organizationId, internalTable.id));
+    if (!tableName) {
       return null;
     }
 
@@ -71,7 +74,7 @@ export class TooljetDbImportExportService {
 
     return {
       id: internalTable.co_relation_id,
-      table_name: internalTable.tableName,
+      table_name: tableName,
       schema: { columns, foreign_keys },
     };
   }
@@ -167,27 +170,26 @@ export class TooljetDbImportExportService {
         where: { co_relation_id: tjDbDto.id, organizationId },
       });
       if (existingByCoRelationId) {
-        return { id: existingByCoRelationId.id, table_name: existingByCoRelationId.tableName };
+        const name = await this.tableOperationsService.findTableNameOnBranch(organizationId, existingByCoRelationId.id);
+        return { id: existingByCoRelationId.id, table_name: name ?? existingByCoRelationId.tableName };
       }
     }
 
-    const internalTableWithSameNameExists = await appManager.findOne(InternalTable, {
-      where: {
-        tableName: tjDbDto.table_name,
-        organizationId,
-      },
-    });
+    // Only a table this branch has can be reused. The registry name may still be taken by one it doesn't have.
+    const tableOnBranch = await this.tableOperationsService.findInternalTableByName(
+      organizationId,
+      tjDbDto.table_name,
+      appManager
+    );
 
-    if (
-      cloning &&
-      internalTableWithSameNameExists &&
-      (await this.isTableColumnsSubset(internalTableWithSameNameExists, tjDbDto))
-    )
-      return { id: internalTableWithSameNameExists.id, table_name: internalTableWithSameNameExists.tableName };
+    if (cloning && tableOnBranch && (await this.isTableColumnsSubset(tableOnBranch, tjDbDto)))
+      return { id: tableOnBranch.id, table_name: tableOnBranch.tableName };
 
-    const tableName = internalTableWithSameNameExists
-      ? `${tjDbDto.table_name.slice(0, 86)}_${new Date().getTime()}`
-      : tjDbDto.table_name;
+    const isNameTaken =
+      !!tableOnBranch ||
+      !!(await appManager.findOne(InternalTable, { where: { tableName: tjDbDto.table_name, organizationId } }));
+
+    const tableName = isNameTaken ? `${tjDbDto.table_name.slice(0, 86)}_${new Date().getTime()}` : tjDbDto.table_name;
 
     const { columns } = tjDbDto.schema;
 

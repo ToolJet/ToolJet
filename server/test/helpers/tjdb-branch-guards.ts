@@ -50,7 +50,14 @@ export function unscopedTjdbControllers(
 }
 
 // A table's name differs per branch, and these read it straight from the registry or SQL, past the resolver.
-const NAME_LOOKUPS = [/where:\s*\[?\s*\{[^{}]*\btableName\b/g, /\btableName:\s*In\(/g, /\bit\.table_name\b/g];
+const NAME_LOOKUPS = [
+  /where:\s*\[?\s*\{[^{}]*\btableName\b/g,
+  /\btableName:\s*In\(/g,
+  /\bit\.table_name\b/g,
+  // A comparison in JS matches a name as surely as a query does.
+  /(?<!typeof [\w?.]*)(?:\.tableName|\.table_name)\s*[!=]==|[!=]==\s*[\w?.]+(?:\.tableName|\.table_name)\b/g,
+  /\bname:\s*\w+\.tableName\b/g,
+];
 
 /** Name-based InternalTable lookups per file, to compare against an allowlist. */
 export function tableNameLookups(root: string): Record<string, number> {
@@ -62,4 +69,36 @@ export function tableNameLookups(root: string): Record<string, number> {
     if (count) found[file] = count;
   }
   return found;
+}
+
+// A dropped relation keeps its row, so every read has to say whether it wants those. SQL is judged by the whole
+// template or quoted string, a TypeORM call by its statement.
+const RELATION_READS = [
+  /`(?:[^`\\]|\\.)*\b(?:FROM|JOIN)\s+\(?internal_table_relations\b(?:[^`\\]|\\.)*`/g,
+  /'[^'\n]*\b(?:FROM|JOIN)\s+internal_table_relations\b[^'\n]*'/g,
+  /\b(?:find\w*|count|createQueryBuilder)\(\s*InternalTableRelation\b[^;]*;/g,
+];
+
+/** Relation reads per file that don't mention dropped_at, to compare against an allowlist. */
+export function relationReadsWithoutDroppedAt(root: string): Record<string, number> {
+  const found: Record<string, number> = {};
+  for (const file of sourceFiles(root)) {
+    // Comments quote table names in backticks, which would pair up with the SQL's.
+    const source = read(file).replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '');
+    const count = RELATION_READS.flatMap((pattern) => source.match(pattern) ?? []).filter(
+      (statement) => !/dropped_at|droppedAt|liveOnBranchSql/.test(statement)
+    ).length;
+    if (count) found[file] = count;
+  }
+  return found;
+}
+
+/** The first argument of every `runWithTjdbBranch` call, per file, in source order. */
+export function tjdbScopeValues(root: string): Record<string, string[]> {
+  const values: Record<string, string[]> = {};
+  for (const file of sourceFiles(root)) {
+    const calls = [...read(file).matchAll(/runWithTjdbBranch\(\s*([^,]+?)\s*,/g)];
+    if (calls.length) values[file] = calls.map((call) => call[1]);
+  }
+  return values;
 }

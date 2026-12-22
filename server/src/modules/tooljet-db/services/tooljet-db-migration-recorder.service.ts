@@ -182,15 +182,14 @@ export class TooljetDbMigrationRecorderService {
     relation: InternalTableRelation,
     entityManager: EntityManager
   ): Promise<InternalTableMigration> {
-    const { sequence, parentMigrationId } = await this.chainTail(internalTable.id, entityManager);
-    const branchId = await this.relationResolverService.resolveBranchIdFor(internalTable.organizationId, entityManager);
+    const { sequence, parentMigrationId } = await this.chainTail(internalTable.id, relation.id, entityManager);
     const userGivenName = (payload.request as { migration_name?: string })?.migration_name?.trim();
 
     const migration = entityManager.create(InternalTableMigration, {
       internalTableId: internalTable.id,
       sequence: String(sequence),
       parentMigrationId,
-      branchId,
+      branchId: relation.branchId,
       kind: 'structured',
       payload,
       name: (userGivenName || defaultMigrationName(payload)).slice(0, 120),
@@ -240,18 +239,14 @@ export class TooljetDbMigrationRecorderService {
     manager?: EntityManager
   ): Promise<InternalTableMigration> {
     const write = async (entityManager: EntityManager) => {
-      const { sequence, parentMigrationId } = await this.chainTail(internalTable.id, entityManager);
-      const branchId = await this.relationResolverService.resolveBranchIdFor(
-        internalTable.organizationId,
-        entityManager
-      );
+      const { sequence, parentMigrationId } = await this.chainTail(internalTable.id, relation.id, entityManager);
       const userGivenName = payload.name?.trim();
 
       const migration = entityManager.create(InternalTableMigration, {
         internalTableId: internalTable.id,
         sequence: String(sequence),
         parentMigrationId,
-        branchId,
+        branchId: relation.branchId,
         kind: 'raw_sql',
         payload,
         name: (userGivenName || 'Raw SQL migration').slice(0, 120),
@@ -280,29 +275,34 @@ export class TooljetDbMigrationRecorderService {
   }
 
   /**
-   * The two facts every insert needs about this table's chain, from one lookup: the next
-   * `sequence` and the chain tip to stamp as `parent_migration_id`. `sequence` is a timestamp,
-   * not a counter - `now()` wins whenever it is already past the table's highest recorded
-   * sequence, which is always true for the first real migration after the rollout baselines
-   * (sequence 1/2). The `max + 1` fallback only matters for several migrations recorded within
-   * the same request, where `Date.now()` would otherwise repeat. Scoped per table, not per
+   * The two facts every insert needs about this table's chain: the next `sequence` and the chain tip to
+   * stamp as `parent_migration_id`. `sequence` is a timestamp, not a counter - `now()` wins whenever it is
+   * already past the table's highest recorded sequence, which is always true for the first real migration
+   * after the rollout baselines (sequence 1/2). The `max + 1` fallback only matters for several migrations
+   * recorded within the same request, where `Date.now()` would otherwise repeat. Scoped per table, not per
    * workspace - two different tables recording at the same millisecond is not a collision.
    *
-   * `parent_migration_id` is unread in v1 (see architecture doc's "Ordering") - it's written now
-   * so a workspace that later turns on git-sync gets branch-divergence detection out of the box,
-   * instead of needing a backfill that can no longer tell which historical chains were genuinely
-   * single-writer.
+   * The sequence is table-wide (every branch shares the rows), the parent is not: it is the latest
+   * migration run, or still running, on the relation being authored on.
    */
   private async chainTail(
     internalTableId: string,
+    relationId: string,
     entityManager: EntityManager
   ): Promise<Pick<InternalTableMigration, 'sequence' | 'parentMigrationId'>> {
-    const rows = await entityManager.query(
-      `SELECT id, sequence FROM internal_table_migrations WHERE internal_table_id = $1 ORDER BY sequence DESC, id DESC LIMIT 1`,
+    const [highestRow] = await entityManager.query(
+      `SELECT sequence FROM internal_table_migrations WHERE internal_table_id = $1 ORDER BY sequence DESC LIMIT 1`,
       [internalTableId]
     );
-    const tip = rows[0] ?? null;
-    const highest = tip ? Number(tip.sequence) : 0;
+    const [tip] = await entityManager.query(
+      `SELECT m.id
+         FROM internal_table_migrations m
+         JOIN internal_table_migration_applications a ON a.migration_id = m.id
+        WHERE m.internal_table_id = $1 AND a.relation_id = $2
+        ORDER BY m.sequence DESC, m.id DESC LIMIT 1`,
+      [internalTableId, relationId]
+    );
+    const highest = highestRow ? Number(highestRow.sequence) : 0;
     const now = Date.now();
     return {
       sequence: (now > highest ? now : highest + 1).toString(),

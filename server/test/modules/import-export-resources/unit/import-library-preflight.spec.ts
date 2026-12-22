@@ -24,6 +24,7 @@ describe('ImportExportResourcesService.import library preflight', () => {
       appImportExportService as never,
       tooljetDbImportExportService as never,
       { findExistingIds: jest.fn().mockResolvedValue(new Set<string>()) } as never,
+      {} as never,
       {} as never
     );
     const importBundle = (appV2: Record<string, unknown>) =>

@@ -1,3 +1,4 @@
+import { DEFAULT_BRANCH, RequestContext } from '@modules/request-context/service';
 import { BadRequestException } from '@nestjs/common';
 import { isEqual, omit } from 'lodash';
 import { EntityManager, In } from 'typeorm';
@@ -9,6 +10,7 @@ import { LibraryQueryDraft } from '@entities/library_query_draft.entity';
 import { LibraryQueryVersion } from '@entities/library_query_version.entity';
 import { LibraryQueryState } from '@entities/library_query_state.entity';
 import { LibraryQueryFolder } from '@entities/library_query_folder.entity';
+import { findTableIdsByName } from '@modules/tooljet-db/helpers/branch-scope';
 import { InternalTable } from '@entities/internal_table.entity';
 import { DataSourceScopes } from '@modules/data-sources/constants';
 import { tableNamesInSqlQuery } from '@helpers/tooljet_db.helper';
@@ -260,14 +262,14 @@ export async function liveLibraryTooljetDbTableIds(
   organizationId: string,
   snapshots: LibraryExportSnapshot[]
 ): Promise<string[]> {
-  const ids = snapshotTooljetDbTableIds(snapshots).filter(isLibraryUuid);
   const names = snapshotTooljetDbTableNames(snapshots);
-  const clauses = [
-    ...(ids.length ? [{ organizationId, id: In(ids) }] : []),
-    ...(names.length ? [{ organizationId, tableName: In(names) }] : []),
+  // Library queries always run on the default branch.
+  const ids = [
+    ...snapshotTooljetDbTableIds(snapshots).filter(isLibraryUuid),
+    ...(await findTableIdsByName(manager, organizationId, names, null)),
   ];
-  if (!clauses.length) return [];
-  const tables = await manager.find(InternalTable, { where: clauses, select: ['id'] });
+  if (!ids.length) return [];
+  const tables = await manager.find(InternalTable, { where: { organizationId, id: In(ids) }, select: ['id'] });
   return [...new Set(tables.map(({ id }) => id))];
 }
 
@@ -349,12 +351,9 @@ export async function exportLibraryTooljetDbTables<T extends { id: string }>({
   const candidateIds = libraryTooljetDbTableIds(libraryQueries).filter(isLibraryUuid);
   // SQL-mode queries name tables, not ids; resolved by name in this workspace, as findTooljetDbTables does.
   const names = libraryTooljetDbTableNames(libraryQueries);
-  const clauses = [
-    ...(candidateIds.length ? [{ organizationId, id: In(candidateIds) }] : []),
-    ...(names.length ? [{ organizationId, tableName: In(names) }] : []),
-  ];
-  const existing = clauses.length
-    ? await manager.find(InternalTable, { where: clauses.length === 1 ? clauses[0] : clauses, select: ['id'] })
+  const wantedIds = [...candidateIds, ...(await findTableIdsByName(manager, organizationId, names, null))];
+  const existing = wantedIds.length
+    ? await manager.find(InternalTable, { where: { organizationId, id: In(wantedIds) }, select: ['id'] })
     : [];
   const existingIds = new Set(existing.map((table) => table.id));
   const firstAdded = tableList.length;
@@ -369,7 +368,8 @@ export async function exportLibraryTooljetDbTables<T extends { id: string }>({
   const added: T[] = [];
   // export() appends the tables foreign keys reference, so this loop visits those too.
   for (let index = firstAdded; index < tableList.length; index++) {
-    const exported = await exportTable(tableList[index]);
+    // Query Library runs work on the default branch's tables, so those are the ones that travel.
+    const exported = await RequestContext.runWithTjdbBranch(DEFAULT_BRANCH, () => exportTable(tableList[index]));
     if (!exported) continue;
     added.push(exported);
     portableTables[tableList[index].table_id] = { id: exported.id };
