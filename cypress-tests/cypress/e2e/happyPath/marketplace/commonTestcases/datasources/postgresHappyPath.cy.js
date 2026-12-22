@@ -1,5 +1,5 @@
 import { fake } from "Fixtures/fake";
-import { uiOpenDataSource } from "Support/utils/platform/dataSourceFolders";
+import { dsCommonSelector } from "Selectors/marketplace/common";
 import { verifyConnectionFormUI } from "Support/utils/marketplace/dataSource/dataSourceFormUIHelpers";
 import { fillDSConnectionForm, verifyDSConnection } from "Support/utils/marketplace/dataSource/dataSourceFormFillHelpers";
 import { postgresUIConfig, postgresFormConfig, postgresQueryConfig, postgresQueryFillConfig } from "Constants/constants/marketplace/datasources/postgres";
@@ -48,7 +48,8 @@ describe("PostgreSQL", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(postgresqlDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(postgresqlDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(postgresqlDataSourceName)).click();
         verifyConnectionFormUI(postgresUIConfig.defaultFields);
     });
 
@@ -72,7 +73,8 @@ describe("PostgreSQL", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(postgresqlDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(postgresqlDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(postgresqlDataSourceName)).click();
 
         fillDSConnectionForm(postgresFormConfig, []);
 
@@ -99,7 +101,8 @@ describe("PostgreSQL", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(postgresqlDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(postgresqlDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(postgresqlDataSourceName)).click();
 
         verifyConnectionFormUI(postgresUIConfig.defaultFields);
 

@@ -1,5 +1,5 @@
 import { fake } from "Fixtures/fake";
-import { uiOpenDataSource } from "Support/utils/platform/dataSourceFolders";
+import { dsCommonSelector } from "Selectors/marketplace/common";
 import { verifyConnectionFormUI } from "Support/utils/marketplace/dataSource/dataSourceFormUIHelpers";
 import { fillDSConnectionForm, verifyDSConnection } from "Support/utils/marketplace/dataSource/dataSourceFormFillHelpers";
 import { dynamodbUIConfig, dynamodbFormConfig } from "Constants/constants/marketplace/datasources/dynamodb";
@@ -34,7 +34,8 @@ describe("DynamoDB", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(dynamodbDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(dynamodbDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(dynamodbDataSourceName)).click();
         verifyConnectionFormUI(dynamodbUIConfig.defaultFields);
     });
 
@@ -51,7 +52,8 @@ describe("DynamoDB", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(dynamodbDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(dynamodbDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(dynamodbDataSourceName)).click();
 
         fillDSConnectionForm(dynamodbFormConfig, []);
 
@@ -71,7 +73,8 @@ describe("DynamoDB", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(dynamodbDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(dynamodbDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(dynamodbDataSourceName)).click();
 
         verifyConnectionFormUI(dynamodbUIConfig.defaultFields);
 

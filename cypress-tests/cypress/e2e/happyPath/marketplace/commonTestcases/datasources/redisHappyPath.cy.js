@@ -1,5 +1,5 @@
 import { fake } from "Fixtures/fake";
-import { uiOpenDataSource } from "Support/utils/platform/dataSourceFolders";
+import { dsCommonSelector } from "Selectors/marketplace/common";
 import { verifyConnectionFormUI } from "Support/utils/marketplace/dataSource/dataSourceFormUIHelpers";
 import { fillDSConnectionForm, verifyDSConnection } from "Support/utils/marketplace/dataSource/dataSourceFormFillHelpers";
 import { redisUIConfig, redisFormConfig } from "Constants/constants/marketplace/datasources/redis";
@@ -40,7 +40,8 @@ describe("Redis", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(redisDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(redisDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(redisDataSourceName)).click();
         verifyConnectionFormUI(redisUIConfig.defaultFields);
     });
 
@@ -64,7 +65,8 @@ describe("Redis", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(redisDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(redisDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(redisDataSourceName)).click();
 
         fillDSConnectionForm(redisFormConfig, []);
 
@@ -91,7 +93,8 @@ describe("Redis", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(redisDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(redisDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(redisDataSourceName)).click();
 
         fillDSConnectionForm(redisFormConfig, redisFormConfig.invalidHost);
         verifyDSConnection("failed", 'Connection could not be established: Reached the max retries per request limit (which is 1). Refer to "maxRetriesPerRequest" option for details.');

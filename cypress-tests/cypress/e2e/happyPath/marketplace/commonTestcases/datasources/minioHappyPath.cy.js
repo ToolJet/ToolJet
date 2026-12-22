@@ -1,5 +1,5 @@
 import { fake } from "Fixtures/fake";
-import { uiOpenDataSource } from "Support/utils/platform/dataSourceFolders";
+import { dsCommonSelector } from "Selectors/marketplace/common";
 import { verifyConnectionFormUI } from "Support/utils/marketplace/dataSource/dataSourceFormUIHelpers";
 import { fillDSConnectionForm, verifyDSConnection } from "Support/utils/marketplace/dataSource/dataSourceFormFillHelpers";
 import { minioUIConfig, minioFormConfig } from "Constants/constants/marketplace/datasources/minio";
@@ -35,7 +35,8 @@ describe("Minio", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(minioDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(minioDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(minioDataSourceName)).click();
         verifyConnectionFormUI(minioUIConfig.defaultFields);
     });
 
@@ -53,7 +54,8 @@ describe("Minio", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(minioDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(minioDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(minioDataSourceName)).click();
 
         fillDSConnectionForm(minioFormConfig, []);
 
@@ -74,7 +76,8 @@ describe("Minio", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(minioDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(minioDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(minioDataSourceName)).click();
 
         verifyConnectionFormUI(minioUIConfig.defaultFields);
 

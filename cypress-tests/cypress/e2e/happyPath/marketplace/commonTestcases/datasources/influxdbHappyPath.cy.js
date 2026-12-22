@@ -1,5 +1,5 @@
 import { fake } from "Fixtures/fake";
-import { uiOpenDataSource } from "Support/utils/platform/dataSourceFolders";
+import { dsCommonSelector } from "Selectors/marketplace/common";
 import { verifyConnectionFormUI } from "Support/utils/marketplace/dataSource/dataSourceFormUIHelpers";
 import { fillDSConnectionForm, verifyDSConnection } from "Support/utils/marketplace/dataSource/dataSourceFormFillHelpers";
 import { influxdbUIConfig, influxdbFormConfig } from "Constants/constants/marketplace/datasources/influxdb";
@@ -34,7 +34,8 @@ describe("InfluxDB", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(influxdbDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(influxdbDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(influxdbDataSourceName)).click();
         verifyConnectionFormUI(influxdbUIConfig.defaultFields);
     });
 
@@ -51,7 +52,8 @@ describe("InfluxDB", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(influxdbDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(influxdbDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(influxdbDataSourceName)).click();
 
         fillDSConnectionForm(influxdbFormConfig, []);
 
@@ -71,7 +73,8 @@ describe("InfluxDB", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(influxdbDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(influxdbDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(influxdbDataSourceName)).click();
 
         verifyConnectionFormUI(influxdbUIConfig.defaultFields);
 

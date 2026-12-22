@@ -1,5 +1,5 @@
 import { fake } from "Fixtures/fake";
-import { uiOpenDataSource } from "Support/utils/platform/dataSourceFolders";
+import { dsCommonSelector } from "Selectors/marketplace/common";
 import { verifyConnectionFormUI } from "Support/utils/marketplace/dataSource/dataSourceFormUIHelpers";
 import { fillDSConnectionForm, verifyDSConnection } from "Support/utils/marketplace/dataSource/dataSourceFormFillHelpers";
 import { cosmosdbUIConfig, cosmosdbFormConfig } from "Constants/constants/marketplace/datasources/cosmosdb";
@@ -32,7 +32,8 @@ describe("CosmosDB", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(cosmosdbDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(cosmosdbDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(cosmosdbDataSourceName)).click();
         verifyConnectionFormUI(cosmosdbUIConfig.defaultFields);
     });
 
@@ -47,7 +48,8 @@ describe("CosmosDB", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(cosmosdbDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(cosmosdbDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(cosmosdbDataSourceName)).click();
 
         fillDSConnectionForm(cosmosdbFormConfig, []);
 
@@ -65,7 +67,8 @@ describe("CosmosDB", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(cosmosdbDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(cosmosdbDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(cosmosdbDataSourceName)).click();
 
         verifyConnectionFormUI(cosmosdbUIConfig.defaultFields);
 

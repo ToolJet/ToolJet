@@ -1,5 +1,5 @@
 import { fake } from "Fixtures/fake";
-import { uiOpenDataSource } from "Support/utils/platform/dataSourceFolders";
+import { dsCommonSelector } from "Selectors/marketplace/common";
 import { commonSelectors } from "Selectors/common";
 import { verifyConnectionFormUI } from "Support/utils/marketplace/dataSource/dataSourceFormUIHelpers";
 import { fillDSConnectionForm } from "Support/utils/marketplace/dataSource/dataSourceFormFillHelpers";
@@ -30,7 +30,8 @@ describe("NocoDB", () => {
             nocodbApiOptions
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(nocodbDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(nocodbDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(nocodbDataSourceName)).click();
         verifyConnectionFormUI(nocodbUIConfig.defaultFields);
     });
 
@@ -42,7 +43,8 @@ describe("NocoDB", () => {
             nocodbApiOptions
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(nocodbDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(nocodbDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(nocodbDataSourceName)).click();
 
         fillDSConnectionForm(nocodbFormConfig, []);
 
@@ -61,7 +63,8 @@ describe("NocoDB", () => {
             nocodbApiOptions
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(nocodbDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(nocodbDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(nocodbDataSourceName)).click();
 
         verifyConnectionFormUI(nocodbUIConfig.defaultFields);
 

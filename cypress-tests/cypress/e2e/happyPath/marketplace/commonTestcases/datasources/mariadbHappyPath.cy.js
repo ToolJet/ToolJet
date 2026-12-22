@@ -1,5 +1,5 @@
 import { fake } from "Fixtures/fake";
-import { uiOpenDataSource } from "Support/utils/platform/dataSourceFolders";
+import { dsCommonSelector } from "Selectors/marketplace/common";
 import { verifyConnectionFormUI } from "Support/utils/marketplace/dataSource/dataSourceFormUIHelpers";
 import { fillDSConnectionForm, verifyDSConnection } from "Support/utils/marketplace/dataSource/dataSourceFormFillHelpers";
 import { mariadbUIConfig, mariadbFormConfig } from "Constants/constants/marketplace/datasources/mariadb";
@@ -41,7 +41,8 @@ describe("MariaDB", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(mariadbDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(mariadbDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(mariadbDataSourceName)).click();
         verifyConnectionFormUI(mariadbUIConfig.defaultFields);
     });
 
@@ -65,7 +66,8 @@ describe("MariaDB", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(mariadbDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(mariadbDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(mariadbDataSourceName)).click();
 
         fillDSConnectionForm(mariadbFormConfig, []);
 
@@ -92,7 +94,8 @@ describe("MariaDB", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(mariadbDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(mariadbDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(mariadbDataSourceName)).click();
 
         verifyConnectionFormUI(mariadbUIConfig.defaultFields);
 

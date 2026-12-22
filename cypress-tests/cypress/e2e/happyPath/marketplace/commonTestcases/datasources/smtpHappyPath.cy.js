@@ -1,5 +1,5 @@
 import { fake } from "Fixtures/fake";
-import { uiOpenDataSource } from "Support/utils/platform/dataSourceFolders";
+import { dsCommonSelector } from "Selectors/marketplace/common";
 import { verifyConnectionFormUI } from "Support/utils/marketplace/dataSource/dataSourceFormUIHelpers";
 import { fillDSConnectionForm, verifyDSConnection } from "Support/utils/marketplace/dataSource/dataSourceFormFillHelpers";
 import { smtpUIConfig, smtpFormConfig } from "Constants/constants/marketplace/datasources/smtp";
@@ -34,7 +34,8 @@ describe("SMTP", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(smtpDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(smtpDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(smtpDataSourceName)).click();
         verifyConnectionFormUI(smtpUIConfig.defaultFields);
     });
 
@@ -51,7 +52,8 @@ describe("SMTP", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(smtpDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(smtpDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(smtpDataSourceName)).click();
 
         fillDSConnectionForm(smtpFormConfig, []);
 
@@ -71,7 +73,8 @@ describe("SMTP", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(smtpDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(smtpDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(smtpDataSourceName)).click();
 
         verifyConnectionFormUI(smtpUIConfig.defaultFields);
 

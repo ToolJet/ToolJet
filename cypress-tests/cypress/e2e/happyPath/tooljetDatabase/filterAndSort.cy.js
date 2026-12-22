@@ -28,33 +28,25 @@ describe('ToolJet Database - filter and sort', () => {
 
   const choose = (fieldSelector, index, label) => {
     cy.get(fieldSelector).eq(index).click();
-    cy.contains(tooljetDatabaseSelectors.dropdownOption, new RegExp(`^${label}$`)).click();
-    cy.get(fieldSelector).eq(index).should('contain.text', label);
+    cy.get(fieldSelector).eq(index).contains(tooljetDatabaseSelectors.dropdownOption, label).click();
   };
 
   const applyFilters = (conditions) => {
     cy.get(tooljetDatabaseSelectors.filterButton).click();
     conditions.forEach(([column, operator, value], index) => {
-      if (index > 0) cy.get(tooljetDatabaseSelectors.filterAddButton).click();
+      if (index > 0) cy.contains('button', 'Add filter').click();
       choose(tooljetDatabaseSelectors.filterColumn, index, column);
       choose(tooljetDatabaseSelectors.filterOperation, index, operator);
       cy.get(tooljetDatabaseSelectors.filterValue).eq(index).type(value);
     });
-    cy.get(tooljetDatabaseSelectors.filterApplyButton).click();
-    cy.get(tooljetDatabaseSelectors.filterPopover).should('not.exist');
-  };
-
-  // the Sort popover edits a draft; only Apply sorts the grid
-  const applySort = () => {
-    cy.get(tooljetDatabaseSelectors.sortApplyButton).click();
-    cy.get(tooljetDatabaseSelectors.sortPopover).should('not.exist');
+    cy.get(tooljetDatabaseSelectors.filterFooter).contains('button', 'Apply').click();
+    cy.get(tooljetDatabaseSelectors.filterFooter).should('not.exist');
   };
 
   const sortBy = (column, order) => {
     cy.get(tooljetDatabaseSelectors.sortButton).click();
     choose(tooljetDatabaseSelectors.sortColumn, 0, column);
     choose(tooljetDatabaseSelectors.sortOrder, 0, order);
-    applySort();
   };
 
   beforeEach(() => {
@@ -104,8 +96,8 @@ describe('ToolJet Database - filter and sort', () => {
 
     // the applied chip has a clear icon on its right, so click its label
     cy.get(tooljetDatabaseSelectors.filterButton).click('left');
-    cy.get(tooljetDatabaseSelectors.filterClearAllButton).click();
-    cy.get(tooljetDatabaseSelectors.filterApplyButton).click();
+    cy.get(tooljetDatabaseSelectors.filterFooter).contains('button', 'Clear all').click();
+    cy.get(tooljetDatabaseSelectors.filterFooter).contains('button', 'Apply').click();
     expectNames(['ada', 'bob', 'cy', 'dee']);
   });
 
@@ -114,9 +106,7 @@ describe('ToolJet Database - filter and sort', () => {
     sortBy('name', 'Descending');
     expectNames(['dee', 'cy', 'bob', 'ada']);
 
-    cy.get(tooljetDatabaseSelectors.sortButton).click();
     choose(tooljetDatabaseSelectors.sortOrder, 0, 'Ascending');
-    applySort();
     expectNames(['ada', 'bob', 'cy', 'dee']);
   });
 });

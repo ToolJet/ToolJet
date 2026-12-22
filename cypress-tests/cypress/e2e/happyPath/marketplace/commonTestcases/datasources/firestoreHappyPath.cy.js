@@ -1,5 +1,5 @@
 import { fake } from "Fixtures/fake";
-import { uiOpenDataSource } from "Support/utils/platform/dataSourceFolders";
+import { dsCommonSelector } from "Selectors/marketplace/common";
 import { verifyConnectionFormUI } from "Support/utils/marketplace/dataSource/dataSourceFormUIHelpers";
 import { fillDSConnectionForm, verifyDSConnection } from "Support/utils/marketplace/dataSource/dataSourceFormFillHelpers";
 import { firestoreUIConfig, firestoreFormConfig } from "Constants/constants/marketplace/datasources/firestore";
@@ -31,7 +31,8 @@ describe("Firestore", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(firestoreDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(firestoreDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(firestoreDataSourceName)).click();
         verifyConnectionFormUI(firestoreUIConfig.defaultFields);
     });
 
@@ -45,7 +46,8 @@ describe("Firestore", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(firestoreDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(firestoreDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(firestoreDataSourceName)).click();
 
         fillDSConnectionForm(firestoreFormConfig, []);
 
@@ -62,7 +64,8 @@ describe("Firestore", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(firestoreDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(firestoreDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(firestoreDataSourceName)).click();
 
         verifyConnectionFormUI(firestoreUIConfig.defaultFields);
 

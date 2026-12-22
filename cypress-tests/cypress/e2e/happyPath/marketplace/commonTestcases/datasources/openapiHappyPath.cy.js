@@ -1,5 +1,5 @@
 import { fake } from "Fixtures/fake";
-import { uiOpenDataSource } from "Support/utils/platform/dataSourceFolders";
+import { dsCommonSelector } from "Selectors/marketplace/common";
 import { commonSelectors } from "Selectors/common";
 import { verifyConnectionFormUI } from "Support/utils/marketplace/dataSource/dataSourceFormUIHelpers";
 import { fillDSConnectionForm } from "Support/utils/marketplace/dataSource/dataSourceFormFillHelpers";
@@ -30,7 +30,8 @@ describe("OpenAPI", () => {
             openapiApiOptions
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(openapiDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(openapiDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(openapiDataSourceName)).click();
         verifyConnectionFormUI(openapiUIConfig.defaultFields);
     });
 
@@ -42,7 +43,8 @@ describe("OpenAPI", () => {
             openapiApiOptions
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(openapiDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(openapiDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(openapiDataSourceName)).click();
 
         fillDSConnectionForm(openapiFormConfig, []);
 
@@ -61,7 +63,8 @@ describe("OpenAPI", () => {
             openapiApiOptions
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(openapiDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(openapiDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(openapiDataSourceName)).click();
 
         verifyConnectionFormUI(openapiUIConfig.defaultFields);
 

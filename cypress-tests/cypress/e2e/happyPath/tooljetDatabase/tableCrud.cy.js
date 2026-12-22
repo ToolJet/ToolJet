@@ -9,7 +9,6 @@ import {
   apiDropTables,
   getEnvironmentIds,
 } from 'Support/utils/tooljetDatabase/tooljetDatabaseApi';
-import { hideQueryDevtools } from 'Support/utils/platform/itemsDashboard';
 
 describe('ToolJet Database - table create, rename and delete', () => {
   let envs;
@@ -38,8 +37,6 @@ describe('ToolJet Database - table create, rename and delete', () => {
 
   beforeEach(() => {
     tableNames = [];
-    // the dev build's query devtools badge sits over the drawer's Create button
-    hideQueryDevtools();
     cy.apiLogin();
     cy.skipWalkthrough();
     getEnvironmentIds().then((ids) => {
@@ -64,8 +61,7 @@ describe('ToolJet Database - table create, rename and delete', () => {
 
     cy.get(tooljetDatabaseSelectors.tableName(name)).click();
     cy.get(tooljetDatabaseSelectors.columnHeader('id')).should('be.visible');
-    cy.get(tooljetDatabaseSelectors.tableArea).should('contain.text', databaseText.emptyTableTitle);
-    cy.get(tooljetDatabaseSelectors.totalRecords).should('contain.text', '0 records');
+    cy.get(tooljetDatabaseSelectors.noRecordsText).should('be.visible');
     apiViewTable(name, envs.development).its('status').should('eq', 200);
   });
 
@@ -110,18 +106,13 @@ describe('ToolJet Database - table create, rename and delete', () => {
     apiCreateTable(name, [plainColumn('name')]);
 
     openDatabase();
-    const createRequests = [];
-    cy.intercept('POST', '**/api/tooljet-db/organizations/*/table', (req) => {
-      createRequests.push(req);
-    });
+    cy.intercept('POST', '**/api/tooljet-db/organizations/*/table').as('createTable');
     cy.get(tooljetDatabaseSelectors.addTableButton).click();
     cy.get(tooljetDatabaseSelectors.tableNameInput).clear().type(name);
+    cy.get(commonSelectors.buttonSelector('Create')).click();
 
-    // the drawer checks the name against the table list and refuses it before anything is sent
-    cy.get(tooljetDatabaseSelectors.tableNameInput).should('have.attr', 'aria-invalid', 'true');
-    cy.contains(databaseText.tableNameTakenError).should('be.visible');
-    cy.get(commonSelectors.buttonSelector('Create')).should('be.disabled');
-    cy.then(() => expect(createRequests, 'create table requests').to.have.length(0));
-    apiViewTable(name, envs.development).its('status').should('eq', 200);
+    // the error toast is too short-lived to assert on
+    cy.wait('@createTable').its('response.statusCode').should('eq', 409);
+    cy.get(tooljetDatabaseSelectors.tableNameInput).should('be.visible');
   });
 });

@@ -1,5 +1,5 @@
 import { fake } from "Fixtures/fake";
-import { uiOpenDataSource } from "Support/utils/platform/dataSourceFolders";
+import { dsCommonSelector } from "Selectors/marketplace/common";
 import { verifyConnectionFormUI } from "Support/utils/marketplace/dataSource/dataSourceFormUIHelpers";
 import { fillDSConnectionForm, verifyDSConnection } from "Support/utils/marketplace/dataSource/dataSourceFormFillHelpers";
 import { notionUIConfig, notionFormConfig } from "Constants/constants/marketplace/datasources/notion";
@@ -31,7 +31,8 @@ describe("Notion", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(notionDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(notionDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(notionDataSourceName)).click();
         verifyConnectionFormUI(notionUIConfig.defaultFields);
     });
 
@@ -45,7 +46,8 @@ describe("Notion", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(notionDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(notionDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(notionDataSourceName)).click();
 
         fillDSConnectionForm(notionFormConfig, []);
 
@@ -62,7 +64,8 @@ describe("Notion", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(notionDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(notionDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(notionDataSourceName)).click();
 
         verifyConnectionFormUI(notionUIConfig.defaultFields);
 

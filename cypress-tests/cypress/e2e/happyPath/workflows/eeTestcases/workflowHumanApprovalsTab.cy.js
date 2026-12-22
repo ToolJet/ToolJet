@@ -4,7 +4,6 @@ import {
   humanSelector,
   approvalSelector,
   executionsSelector,
-  dashboardFilterSelector,
 } from "Selectors/platform/workflows";
 import { humanText } from "Texts/platform/workflows";
 import { cleanupWorkflows, cleanupFolders } from "Support/utils/workflows/workFlows";
@@ -15,11 +14,8 @@ import {
   visitExecutions,
   openApprovalRequest,
   chooseOutcomeInDialog,
+  pickSelectOption,
   runFromEditorUntilWaiting,
-  openDashboardFilter,
-  toggleDashboardFilterOption,
-  setDashboardFilterDates,
-  filterApprovalsByStatus,
   openWorkflowEditor,
   createApproverGroup,
   deleteApproverGroup,
@@ -40,9 +36,6 @@ const isoDay = (offsetDays = 0) => {
   const pad = (value) => String(value).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 };
-
-const pickApprovalFilter = (categoryId, categoryLabel, optionLabel) =>
-  toggleDashboardFilterOption("approvals", categoryId, categoryLabel, optionLabel);
 
 const rowIds = () =>
   Cypress.$(approvalSelector.anyRow)
@@ -77,7 +70,7 @@ describe("Workflows - Approvals tab", SLOW_API, () => {
             .should("equal", 201);
 
           visitApprovals();
-          cy.get(dashboardFilterSelector.chip("statuses")).should("contain.text", "Status: Pending");
+          cy.get(approvalSelector.filterStatus).should("contain.text", "Pending");
           cy.get(approvalSelector.row(second.id)).should("be.visible");
           cy.get(approvalSelector.row(first.id)).should("be.visible");
           cy.get(approvalSelector.row(third.id)).should("not.exist");
@@ -103,9 +96,6 @@ describe("Workflows - Approvals tab", SLOW_API, () => {
         },
       },
     });
-    cy.then(() => {
-      data.mineWorkflowId = Cypress.env("workflowId");
-    });
     runUntilWaiting().then((mine) => {
       createHumanWorkflow(data.otherName);
       runUntilWaiting().then((other) => {
@@ -114,40 +104,50 @@ describe("Workflows - Approvals tab", SLOW_API, () => {
         visitApprovals();
         cy.get(approvalSelector.row(mine.id)).should("be.visible");
 
-        pickApprovalFilter("workflowIds", "Workflow", data.otherName);
+        pickSelectOption(
+          `${approvalSelector.filterWorkflow} .react-select__control`,
+          data.otherName
+        );
         cy.get(approvalSelector.row(mine.id)).should("not.exist");
-        pickApprovalFilter("workflowIds", "Workflow", data.workflowName);
+        pickSelectOption(
+          `${approvalSelector.filterWorkflow} .react-select__control`,
+          data.workflowName
+        );
         cy.get(approvalSelector.row(mine.id)).should("be.visible");
 
-        pickApprovalFilter("statuses", "Status", "All statuses");
-        pickApprovalFilter("workflowIds", "Workflow", data.otherName);
+        pickSelectOption(
+          `${approvalSelector.filterStatus} .react-select__control`,
+          "All statuses"
+        );
+        pickSelectOption(
+          `${approvalSelector.filterWorkflow} .react-select__control`,
+          data.otherName
+        );
         cy.get(approvalSelector.row(other.id)).should("be.visible");
-        filterApprovalsByStatus("Pending");
+        pickSelectOption(
+          `${approvalSelector.filterStatus} .react-select__control`,
+          "Pending"
+        );
         cy.get(approvalSelector.row(other.id)).should("not.exist");
         cy.get(approvalSelector.empty).should(
           "contain.text",
           humanText.noApprovalsMatch
         );
 
-        pickApprovalFilter("workflowIds", "Workflow", "All workflows");
-        cy.apiListApprovals({ status: "pending", app_id: data.mineWorkflowId })
-          .its("body.requests.0.approversSnapshot.users.0.label")
-          .then((approverName) => {
-            pickApprovalFilter("approverIds", "Approver", approverName);
-            cy.get(approvalSelector.row(mine.id)).should("be.visible");
-            cy.get(approvalSelector.row(other.id)).should("not.exist");
-            pickApprovalFilter("approverIds", "Approver", approverName);
-          });
-
-        openDashboardFilter("approvals", "created");
-        cy.get(dashboardFilterSelector.optionGroup("Created at"))
-          .contains("label", "Custom range")
-          .click();
-        setDashboardFilterDates("approvals", "created", { from: isoDay(1) });
-        cy.get(approvalSelector.row(mine.id)).should("not.exist");
-        setDashboardFilterDates("approvals", "created", { from: isoDay(-1) });
+        pickSelectOption(
+          `${approvalSelector.filterWorkflow} .react-select__control`,
+          "All workflows"
+        );
+        cy.get(approvalSelector.filterApprover).type(Cypress.env("user_id"));
         cy.get(approvalSelector.row(mine.id)).should("be.visible");
-        setDashboardFilterDates("approvals", "created", { to: isoDay(-1) });
+        cy.get(approvalSelector.row(other.id)).should("not.exist");
+        cy.get(approvalSelector.filterApprover).clear();
+
+        cy.get(approvalSelector.filterFrom).type(isoDay(1));
+        cy.get(approvalSelector.row(mine.id)).should("not.exist");
+        cy.get(approvalSelector.filterFrom).clear().type(isoDay(-1));
+        cy.get(approvalSelector.row(mine.id)).should("be.visible");
+        cy.get(approvalSelector.filterTo).type(isoDay(-1));
         cy.get(approvalSelector.row(mine.id)).should("not.exist");
       });
     });
@@ -159,14 +159,23 @@ describe("Workflows - Approvals tab", SLOW_API, () => {
       visitApprovals();
       cy.get(approvalSelector.row(request.id)).should("be.visible");
 
-      pickApprovalFilter("environmentIds", "Environment", "staging");
+      pickSelectOption(
+        `${approvalSelector.filterEnvironment} .react-select__control`,
+        "staging"
+      );
       cy.get(approvalSelector.row(request.id)).should("not.exist");
       cy.get(approvalSelector.empty).should("contain.text", humanText.noApprovalsMatch);
 
-      pickApprovalFilter("environmentIds", "Environment", "development");
+      pickSelectOption(
+        `${approvalSelector.filterEnvironment} .react-select__control`,
+        "development"
+      );
       cy.get(approvalSelector.row(request.id)).should("be.visible");
 
-      pickApprovalFilter("environmentIds", "Environment", "All environments");
+      pickSelectOption(
+        `${approvalSelector.filterEnvironment} .react-select__control`,
+        "All environments"
+      );
       cy.get(approvalSelector.row(request.id)).should("be.visible");
     });
   });
@@ -225,30 +234,17 @@ describe("Workflows - Approvals tab", SLOW_API, () => {
             const userName = snapshot.users[0].label;
             expect(snapshot.groups[0].label).to.equal(data.groupName);
 
+            visitApprovals();
+            cy.get(approvalSelector.row(request.id)).should("be.visible");
+
             [Cypress.env("user_id"), groupId, data.approverEmail, userName, data.groupName].forEach(
               (term) => {
-                cy.apiListApprovals({ status: "pending", approver: term })
-                  .its("body.requests")
-                  .then((requests) =>
-                    expect(requests.map((item) => item.id), `approver ${term}`).to.include(request.id)
-                  );
+                cy.get(approvalSelector.filterApprover).clear().type(term);
+                cy.get(approvalSelector.row(request.id)).should("be.visible");
               }
             );
 
-            visitApprovals();
-            cy.get(approvalSelector.row(request.id)).should("be.visible");
-            [userName, data.groupName, data.approverEmail].forEach((label) => {
-              pickApprovalFilter("approverIds", "Approver", label);
-              cy.get(dashboardFilterSelector.chip("approverIds")).should("be.visible");
-              cy.get(approvalSelector.row(request.id)).should("be.visible");
-              pickApprovalFilter("approverIds", "Approver", label);
-            });
-            [Cypress.env("user_id"), groupId].forEach((id) => {
-              visitApprovals(`?approver=${id}`);
-              cy.get(approvalSelector.row(request.id)).should("be.visible");
-            });
-
-            visitApprovals(`?approver=no-approver-${Date.now()}@example.com`);
+            cy.get(approvalSelector.filterApprover).clear().type(`no-approver-${Date.now()}`);
             cy.get(approvalSelector.row(request.id)).should("not.exist");
             cy.get(approvalSelector.empty).should("contain.text", humanText.noApprovalsMatch);
           });
@@ -286,11 +282,10 @@ describe("Workflows - Approvals tab", SLOW_API, () => {
         .should("contain.text", "human1")
         .and("contain.text", data.workflowName)
         .and("contain.text", "Approve the quarterly budget")
-        .and("contain.text", "Pending");
+        .and("contain.text", "pending");
       cy.get(approvalSelector.detailApprovers).should("not.be.empty");
       cy.get(approvalSelector.anyOutcomeButton).should("have.length", 3);
-      // The redesigned dialog orders outcomes by tone: danger, custom colour, then primary.
-      ["Reject", "Escalate", "Approve"].forEach((label, index) =>
+      ["Approve", "Reject", "Escalate"].forEach((label, index) =>
         cy
           .get(approvalSelector.anyOutcomeButton)
           .eq(index)
@@ -298,11 +293,8 @@ describe("Workflows - Approvals tab", SLOW_API, () => {
       );
       cy.get(approvalSelector.input("reason")).should("have.value", "hello");
       cy.get(approvalSelector.input("amount")).should("have.value", "7");
-      cy.get(approvalSelector.input("urgent")).should("have.attr", "data-state", "checked");
-      // Priority is a select whose trigger shows the chosen option.
-      cy.get(approvalSelector.input("priority"))
-        .invoke("text")
-        .then((text) => expect(text.trim()).to.eq("High"));
+      cy.get(approvalSelector.input("urgent")).should("be.checked");
+      cy.get(approvalSelector.input("priority")).should("have.value", "High");
     });
   });
 
@@ -370,20 +362,26 @@ describe("Workflows - Approvals tab", SLOW_API, () => {
         cy.apiCancelApproval(cancelled.id).its("status").should("be.oneOf", [200, 201]);
 
         visitApprovals();
-        filterApprovalsByStatus("Resolved");
+        pickSelectOption(
+          `${approvalSelector.filterStatus} .react-select__control`,
+          "Resolved"
+        );
         openApprovalRequest(resolved.id);
         cy.get(approvalSelector.detailOutcome)
           .should("contain.text", "Approve")
           .and("contain.text", "by ");
-        cy.get(approvalSelector.detail).should("contain.text", "Outcome").and("not.contain.text", "Pending");
+        cy.get(approvalSelector.detail).should("contain.text", "resolved");
         cy.get(approvalSelector.anyOutcomeButton).should("not.exist");
         cy.get(approvalSelector.cancel).should("not.exist");
         cy.get("body").type("{esc}");
         cy.get(approvalSelector.detail).should("not.exist");
 
-        filterApprovalsByStatus("Cancelled");
+        pickSelectOption(
+          `${approvalSelector.filterStatus} .react-select__control`,
+          "Cancelled"
+        );
         openApprovalRequest(cancelled.id);
-        cy.get(approvalSelector.detailOutcome).should("contain.text", "Cancelled");
+        cy.get(approvalSelector.detailOutcome).should("contain.text", "cancelled");
         cy.get(approvalSelector.anyOutcomeButton).should("not.exist");
         cy.get(approvalSelector.cancel).should("not.exist");
       });
@@ -412,7 +410,7 @@ describe("Workflows - waiting runs in Executions and the editor Logs", SLOW_API,
         .and("contain.text", "Manual")
         .and("contain.text", Cypress.env("editingVersionName"))
         .and("contain.text", "development");
-      cy.get(executionsSelector.stop(request.executionId)).should("exist");
+      cy.get(executionsSelector.stop(request.executionId)).should("be.visible");
     });
   });
 
@@ -429,7 +427,10 @@ describe("Workflows - waiting runs in Executions and the editor Logs", SLOW_API,
 
       visitApprovals();
       cy.get(approvalSelector.row(request.id)).should("not.exist");
-      filterApprovalsByStatus("Cancelled");
+      pickSelectOption(
+        `${approvalSelector.filterStatus} .react-select__control`,
+        "Cancelled"
+      );
       cy.get(approvalSelector.row(request.id)).should("be.visible");
       cy.apiResolveApproval(request.id, "approved")
         .its("status")
@@ -457,7 +458,7 @@ describe("Workflows - waiting runs in Executions and the editor Logs", SLOW_API,
         .should("have.length", 1)
     );
     visitApprovals();
-    cy.contains(approvalSelector.anyRow, data.workflowName).should("not.exist");
+    cy.get(approvalSelector.page).should("not.contain.text", data.workflowName);
   });
 
   it("The editor Logs panel leaves Waiting on its own when the request is resolved, without a reload", () => {

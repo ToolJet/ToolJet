@@ -1,5 +1,5 @@
 import { fake } from "Fixtures/fake";
-import { uiOpenDataSource } from "Support/utils/platform/dataSourceFolders";
+import { dsCommonSelector } from "Selectors/marketplace/common";
 import { commonSelectors } from "Selectors/common";
 import { verifyConnectionFormUI } from "Support/utils/marketplace/dataSource/dataSourceFormUIHelpers";
 import { fillDSConnectionForm } from "Support/utils/marketplace/dataSource/dataSourceFormFillHelpers";
@@ -30,7 +30,8 @@ describe("n8n", () => {
             n8nApiOptions
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(n8nDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(n8nDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(n8nDataSourceName)).click();
         verifyConnectionFormUI(n8nUIConfig.defaultFields);
     });
 
@@ -42,7 +43,8 @@ describe("n8n", () => {
             n8nApiOptions
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(n8nDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(n8nDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(n8nDataSourceName)).click();
 
         fillDSConnectionForm(n8nFormConfig, []);
 
@@ -61,7 +63,8 @@ describe("n8n", () => {
             n8nApiOptions
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(n8nDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(n8nDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(n8nDataSourceName)).click();
 
         verifyConnectionFormUI(n8nUIConfig.defaultFields);
 

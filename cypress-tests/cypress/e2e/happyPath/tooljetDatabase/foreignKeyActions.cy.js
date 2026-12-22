@@ -83,11 +83,14 @@ describe('ToolJet Database - foreign key actions', () => {
     cy.skipWalkthrough();
     trackedTable('qa_fkui_parent').then((parent) => {
       trackedTable('qa_fkui_child', [plainColumn('parent_id', 'integer')]).then((child) => {
-        // the relation form's selects have no data-cy; each trigger is named by its aria-label
-        const choose = (field, label) => {
-          cy.get(tooljetDatabaseSelectors.relationField(field)).should('not.be.disabled').click();
-          cy.contains(tooljetDatabaseSelectors.dropdownOption, new RegExp(`^${label}$`)).click();
-          cy.get(tooljetDatabaseSelectors.relationField(field)).should('contain.text', label);
+        // the relation form uses popover dropdowns without data-cy, each opened by the same button
+        const dropdown = (index) => cy.get('[data-cy="show-ds-popover-button"]').eq(index);
+        const choose = (index, label) => {
+          dropdown(index).click();
+          // exact match, so the dropdown's screen-reader live region is never picked
+          cy.get('.popover')
+            .contains(new RegExp(`^${label}$`))
+            .click();
         };
 
         cy.visit('/my-workspace/database');
@@ -97,15 +100,15 @@ describe('ToolJet Database - foreign key actions', () => {
         cy.get(tooljetDatabaseSelectors.tableItem(child.name)).trigger('mouseover');
         cy.get(tooljetDatabaseSelectors.tableItem(child.name)).find(tooljetDatabaseSelectors.tableKebabIcon).click({ force: true });
         cy.get(tooljetDatabaseSelectors.renameTableOption).click();
-        cy.get(tooljetDatabaseSelectors.addRelationButton).click();
+        cy.contains('Add relation').click();
 
-        // the source column waits for the target table to be chosen
-        choose('Target table', parent.name);
-        choose('Source column', 'parent_id');
-        choose('Target column', 'id');
-        choose('On remove', 'CASCADE');
-        // in the edit drawer a relation is saved on its own, so adding it opens the migration confirmation directly
-        cy.get(tooljetDatabaseSelectors.relationForm).contains('button', 'Add relation').click();
+        choose(1, 'parent_id');
+        choose(2, parent.name);
+        dropdown(3).click();
+        cy.get('.popover').contains(/^id$/).click();
+        choose(5, 'CASCADE');
+        // creating the relation opens the migration confirmation directly
+        cy.get(tooljetDatabaseSelectors.createButton).click();
         cy.get(tooljetDatabaseSelectors.migrationModal).should('be.visible');
         cy.get(tooljetDatabaseSelectors.migrationRun).click();
         cy.get(tooljetDatabaseSelectors.migrationModal).should('not.exist');

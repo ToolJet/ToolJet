@@ -1,5 +1,5 @@
 import { fake } from "Fixtures/fake";
-import { uiOpenDataSource } from "Support/utils/platform/dataSourceFolders";
+import { dsCommonSelector } from "Selectors/marketplace/common";
 import { verifyConnectionFormUI } from "Support/utils/marketplace/dataSource/dataSourceFormUIHelpers";
 import { fillDSConnectionForm, verifyDSConnection } from "Support/utils/marketplace/dataSource/dataSourceFormFillHelpers";
 import { azureblobstorageUIConfig, azureblobstorageFormConfig } from "Constants/constants/marketplace/datasources/azureblobstorage";
@@ -31,7 +31,8 @@ describe("Azure Blob Storage", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(azureblobstorageDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(azureblobstorageDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(azureblobstorageDataSourceName)).click();
         verifyConnectionFormUI(azureblobstorageUIConfig.defaultFields);
     });
 
@@ -45,7 +46,8 @@ describe("Azure Blob Storage", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(azureblobstorageDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(azureblobstorageDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(azureblobstorageDataSourceName)).click();
 
         fillDSConnectionForm(azureblobstorageFormConfig, []);
 
@@ -62,7 +64,8 @@ describe("Azure Blob Storage", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(azureblobstorageDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(azureblobstorageDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(azureblobstorageDataSourceName)).click();
 
         verifyConnectionFormUI(azureblobstorageUIConfig.defaultFields);
 

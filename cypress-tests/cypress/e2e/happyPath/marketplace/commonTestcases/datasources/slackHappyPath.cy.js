@@ -1,5 +1,5 @@
 import { fake } from "Fixtures/fake";
-import { uiOpenDataSource } from "Support/utils/platform/dataSourceFolders";
+import { dsCommonSelector } from "Selectors/marketplace/common";
 import { commonSelectors } from "Selectors/common";
 import { slackUIConfig, slackApiOptions } from "Constants/constants/marketplace/datasources/slack";
 
@@ -28,7 +28,8 @@ describe("Slack", () => {
             slackApiOptions
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(slackDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(slackDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(slackDataSourceName)).click();
 
         // Verify "Authorize" label
         cy.contains(".form-label", "Authorize").should("be.visible");
@@ -81,7 +82,8 @@ describe("Slack", () => {
 
         // Navigate and verify the form loads with saved credentials
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(slackDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(slackDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(slackDataSourceName)).click();
 
         // Verify Client ID field is populated
         cy.contains(".form-label", "Client ID")
@@ -101,7 +103,8 @@ describe("Slack", () => {
             slackApiOptions
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(slackDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(slackDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(slackDataSourceName)).click();
 
         // Verify UI elements
         cy.contains(".form-label", "Authorize").should("be.visible");
@@ -134,7 +137,8 @@ describe("Slack", () => {
 
         // Reload and verify credentials persisted
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(slackDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(slackDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(slackDataSourceName)).click();
 
         cy.contains(".form-label", "Client ID")
             .parent()

@@ -1,5 +1,5 @@
 import { fake } from "Fixtures/fake";
-import { uiOpenDataSource } from "Support/utils/platform/dataSourceFolders";
+import { dsCommonSelector } from "Selectors/marketplace/common";
 import { verifyConnectionFormUI } from "Support/utils/marketplace/dataSource/dataSourceFormUIHelpers";
 import { fillDSConnectionForm, verifyDSConnection } from "Support/utils/marketplace/dataSource/dataSourceFormFillHelpers";
 import { elasticsearchUIConfig, elasticsearchFormConfig } from "Constants/constants/marketplace/datasources/elasticsearch";
@@ -40,7 +40,8 @@ describe("Elasticsearch", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(elasticsearchDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(elasticsearchDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(elasticsearchDataSourceName)).click();
         verifyConnectionFormUI(elasticsearchUIConfig.defaultFields);
     });
 
@@ -64,7 +65,8 @@ describe("Elasticsearch", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(elasticsearchDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(elasticsearchDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(elasticsearchDataSourceName)).click();
 
         fillDSConnectionForm(elasticsearchFormConfig, []);
 
@@ -91,7 +93,8 @@ describe("Elasticsearch", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(elasticsearchDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(elasticsearchDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(elasticsearchDataSourceName)).click();
 
         fillDSConnectionForm(elasticsearchFormConfig, elasticsearchFormConfig.invalidSsl);
         verifyDSConnection("failed", "wrong version number");

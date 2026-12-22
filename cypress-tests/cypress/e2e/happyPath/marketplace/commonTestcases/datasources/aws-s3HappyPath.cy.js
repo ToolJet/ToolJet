@@ -1,5 +1,5 @@
 import { fake } from "Fixtures/fake";
-import { uiOpenDataSource } from "Support/utils/platform/dataSourceFolders";
+import { dsCommonSelector } from "Selectors/marketplace/common";
 import { verifyConnectionFormUI } from "Support/utils/marketplace/dataSource/dataSourceFormUIHelpers";
 import { fillDSConnectionForm, verifyDSConnection } from "Support/utils/marketplace/dataSource/dataSourceFormFillHelpers";
 import { awsS3UIConfig, awsS3FormConfig } from "Constants/constants/marketplace/datasources/aws-s3";
@@ -35,7 +35,8 @@ describe("AWS S3", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(awsS3DataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(awsS3DataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(awsS3DataSourceName)).click();
         verifyConnectionFormUI(awsS3UIConfig.defaultFields);
     });
 
@@ -54,7 +55,8 @@ describe("AWS S3", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(awsS3DataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(awsS3DataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(awsS3DataSourceName)).click();
 
         fillDSConnectionForm(awsS3FormConfig, []);
 
@@ -76,7 +78,8 @@ describe("AWS S3", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(awsS3DataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(awsS3DataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(awsS3DataSourceName)).click();
 
         verifyConnectionFormUI(awsS3UIConfig.defaultFields);
 

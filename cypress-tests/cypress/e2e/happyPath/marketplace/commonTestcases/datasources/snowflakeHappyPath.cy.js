@@ -1,5 +1,5 @@
 import { fake } from "Fixtures/fake";
-import { uiOpenDataSource } from "Support/utils/platform/dataSourceFolders";
+import { dsCommonSelector } from "Selectors/marketplace/common";
 import { verifyConnectionFormUI } from "Support/utils/marketplace/dataSource/dataSourceFormUIHelpers";
 import { fillDSConnectionForm, verifyDSConnection } from "Support/utils/marketplace/dataSource/dataSourceFormFillHelpers";
 import { snowflakeUIConfig, snowflakeFormConfig } from "Constants/constants/marketplace/datasources/snowflake";
@@ -41,7 +41,8 @@ describe("Snowflake", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(snowflakeDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(snowflakeDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(snowflakeDataSourceName)).click();
         verifyConnectionFormUI(snowflakeUIConfig.defaultFields);
     });
 
@@ -66,7 +67,8 @@ describe("Snowflake", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(snowflakeDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(snowflakeDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(snowflakeDataSourceName)).click();
 
         fillDSConnectionForm(snowflakeFormConfig, []);
 
@@ -101,7 +103,8 @@ describe("Snowflake", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(snowflakeDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(snowflakeDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(snowflakeDataSourceName)).click();
 
         verifyConnectionFormUI(snowflakeUIConfig.defaultFields);
 

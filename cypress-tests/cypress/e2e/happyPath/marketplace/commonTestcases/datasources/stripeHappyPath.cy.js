@@ -1,5 +1,5 @@
 import { fake } from "Fixtures/fake";
-import { uiOpenDataSource } from "Support/utils/platform/dataSourceFolders";
+import { dsCommonSelector } from "Selectors/marketplace/common";
 import { commonSelectors } from "Selectors/common";
 import { verifyConnectionFormUI } from "Support/utils/marketplace/dataSource/dataSourceFormUIHelpers";
 import { fillDSConnectionForm } from "Support/utils/marketplace/dataSource/dataSourceFormFillHelpers";
@@ -30,7 +30,8 @@ describe("Stripe", () => {
             stripeApiOptions
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(stripeDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(stripeDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(stripeDataSourceName)).click();
         verifyConnectionFormUI(stripeUIConfig.defaultFields);
     });
 
@@ -42,7 +43,8 @@ describe("Stripe", () => {
             stripeApiOptions
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(stripeDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(stripeDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(stripeDataSourceName)).click();
 
         fillDSConnectionForm(stripeFormConfig, []);
 
@@ -61,7 +63,8 @@ describe("Stripe", () => {
             stripeApiOptions
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(stripeDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(stripeDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(stripeDataSourceName)).click();
 
         verifyConnectionFormUI(stripeUIConfig.defaultFields);
 

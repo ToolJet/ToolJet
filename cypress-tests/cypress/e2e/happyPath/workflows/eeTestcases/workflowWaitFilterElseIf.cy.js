@@ -212,7 +212,7 @@ describe("Workflows - Wait step", SLOW_API, () => {
       expect(node.executed).to.equal(true);
       expect(node.result.data).to.equal("after the wait");
     });
-    visitExecutionsOf(data.workflowName);
+    cy.get(executionsFilterSelector.refresh).click();
     cy.get(executionsFilterSelector.anyRow).first().should("contain.text", "Success");
   });
 });

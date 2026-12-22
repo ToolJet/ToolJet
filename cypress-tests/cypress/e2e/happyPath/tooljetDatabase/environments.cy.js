@@ -38,8 +38,6 @@ describe('ToolJet Database - environments and promote', () => {
   const selectEnvironment = (name) => {
     cy.get(tooljetDatabaseSelectors.switcherButton).click();
     cy.get(tooljetDatabaseSelectors.environmentOption(name)).click();
-    // a click while the menu is still closing does not reopen it
-    cy.get(tooljetDatabaseSelectors.environmentMenu).should('not.exist');
     cy.get(tooljetDatabaseSelectors.switcherButton).should(
       'contain.text',
       name.charAt(0).toUpperCase() + name.slice(1)
@@ -153,7 +151,7 @@ describe('ToolJet Database - environments and promote', () => {
       cy.get(tooljetDatabaseSelectors.addTableButton).should('not.be.disabled');
       selectEnvironment('staging');
       cy.get(tooljetDatabaseSelectors.addTableButton).should('be.disabled');
-      cy.get(tooljetDatabaseSelectors.addNewDataButton).should('not.be.disabled');
+      cy.contains('button', 'Add new data').should('not.be.disabled');
     });
   });
 

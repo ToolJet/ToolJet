@@ -1,5 +1,5 @@
 import { fake } from "Fixtures/fake";
-import { uiOpenDataSource } from "Support/utils/platform/dataSourceFolders";
+import { dsCommonSelector } from "Selectors/marketplace/common";
 import { verifyConnectionFormUI } from "Support/utils/marketplace/dataSource/dataSourceFormUIHelpers";
 import { fillDSConnectionForm, verifyDSConnection } from "Support/utils/marketplace/dataSource/dataSourceFormFillHelpers";
 import { mysqlUIConfig, mysqlFormConfig } from "Constants/constants/marketplace/datasources/mysql";
@@ -42,7 +42,8 @@ describe("MySQL", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(mysqlDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(mysqlDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(mysqlDataSourceName)).click();
         verifyConnectionFormUI(mysqlUIConfig.defaultFields);
     });
 
@@ -68,7 +69,8 @@ describe("MySQL", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(mysqlDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(mysqlDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(mysqlDataSourceName)).click();
 
         fillDSConnectionForm(mysqlFormConfig, []);
 
@@ -97,7 +99,8 @@ describe("MySQL", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        uiOpenDataSource(mysqlDataSourceName);
+        cy.waitForElement(dsCommonSelector.dataSourceNameButton(mysqlDataSourceName));
+        cy.get(dsCommonSelector.dataSourceNameButton(mysqlDataSourceName)).click();
 
         verifyConnectionFormUI(mysqlUIConfig.defaultFields);
 

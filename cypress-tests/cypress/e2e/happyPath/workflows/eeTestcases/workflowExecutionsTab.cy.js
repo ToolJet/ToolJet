@@ -4,9 +4,8 @@ import {
   executionsFilterSelector,
   upcomingSelector,
   usedBySelector,
-  dashboardFilterSelector,
 } from "Selectors/platform/workflows";
-import { executionsText, workflowDashboardText } from "Texts/platform/workflows";
+import { executionsText } from "Texts/platform/workflows";
 import {
   wfStartNode,
   wfResponseNode,
@@ -21,9 +20,6 @@ import {
   visitExecutions,
   filterExecutionsByWorkflow,
   openWorkflowEditor,
-  toggleDashboardFilterOption,
-  setOnlyDashboardFilterOption,
-  setDashboardFilterDates,
 } from "Support/utils/workflows/workflowApprovals";
 
 const SLOW_API = {
@@ -94,56 +90,43 @@ const useWorkflowContext = (workflow) =>
     Cypress.env("editingVersionId", workflow.versionId);
   });
 
-const filterByStatus = (label) =>
-  setOnlyDashboardFilterOption("executions", "statuses", "Status", "All statuses", label);
+const applyFilter = (open) => {
+  cy.get(executionsFilterSelector.trigger).click();
+  open();
+  cy.get(executionsFilterSelector.apply).click();
+};
 
-const filterByTrigger = (label) =>
-  setOnlyDashboardFilterOption("executions", "triggers", "Trigger", "All triggers", label);
+const filterByStatus = (value) =>
+  applyFilter(() => cy.get(executionsFilterSelector.status(value)).click());
+
+const filterByTrigger = (value) =>
+  applyFilter(() => {
+    cy.get(executionsFilterSelector.category("trigger")).click();
+    cy.get(executionsFilterSelector.triggerType(value)).click();
+  });
 
 const clearFilters = () => {
-  cy.get(dashboardFilterSelector.clearAll).click();
-  cy.get(dashboardFilterSelector.chips).should("not.exist");
+  cy.get(executionsFilterSelector.trigger).click();
+  cy.get(executionsFilterSelector.reset).click();
+  cy.get(executionsFilterSelector.apply).click();
 };
 
 const filterFromDate = (isoDate) =>
-  setDashboardFilterDates("executions", "started", { from: isoDate });
+  applyFilter(() => {
+    cy.get(executionsFilterSelector.category("date")).click();
+    cy.get(executionsFilterSelector.from).type(isoDate);
+  });
 
 const daysFromNow = (days) =>
   new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
 
-const pickEnvironmentOption = (text) =>
-  toggleDashboardFilterOption("executions", "environmentIds", "Environment", text);
+const pickOptionIgnoringCase = (containerSelector, text) => {
+  cy.get(`${containerSelector} .react-select__control`).click();
+  cy.contains(".react-select__option", new RegExp(`^${text}$`, "i")).click();
+};
 
 const pickWorkflowOption = (text) =>
-  toggleDashboardFilterOption("executions", "workflowIds", "Workflow", text);
-
-const reloadExecutionsOf = (workflow) => visitExecutions(`?workflow=${workflow.id}`);
-
-const cellsOf = (workflow) => rowOf(workflow).find(executionsSelector.cell);
-
-const upcomingRuns = (qs = {}) =>
-  cy.getAuthHeaders().then((headers) =>
-    cy
-      .request({
-        url: `${Cypress.env("server_host")}/api/workflow_executions/workspace/upcoming`,
-        qs,
-        headers,
-        log: false,
-      })
-      .its("body.upcoming")
-  );
-
-const upcomingRunsOf = (workflow) => upcomingRuns({ app_id: workflow.id });
-
-const openUpcomingSheet = () => {
-  cy.get(upcomingSelector.viewAll).click();
-  return cy.get(upcomingSelector.sheet).should("be.visible");
-};
-
-const closeUpcomingSheet = () => {
-  cy.get("body").type("{esc}");
-  cy.get(upcomingSelector.sheet).should("not.exist");
-};
+  pickOptionIgnoringCase(executionsFilterSelector.workflow, text);
 
 const rowOf = (workflow) => cy.contains(executionsFilterSelector.anyRow, workflow.name);
 
@@ -193,21 +176,18 @@ describe("Workflows - Executions tab", SLOW_API, () => {
         rowOf(failing).should("not.exist");
         pickWorkflowOption(executionsText.allWorkflows);
 
-        filterByStatus("Failed");
+        filterByStatus("failed");
         rowOf(failing).should("contain.text", executionsText.statusFailed);
         rowOf(ok).should("not.exist");
         clearFilters();
         rowOf(ok).should("exist");
 
-        filterByTrigger("Manual");
+        filterByTrigger("manual");
         rowOf(ok).should("exist");
         rowOf(failing).should("exist");
         clearFilters();
-        // Scheduled workflows from other specs share the workspace, so scope to this workflow.
-        filterExecutionsByWorkflow(ok.name);
-        filterByTrigger("Schedule");
+        filterByTrigger("schedule");
         cy.get(executionsFilterSelector.empty).should("be.visible");
-        pickWorkflowOption(executionsText.allWorkflows);
         clearFilters();
         rowOf(ok).should("exist");
 
@@ -218,11 +198,11 @@ describe("Workflows - Executions tab", SLOW_API, () => {
         rowOf(ok).should("exist");
         clearFilters();
 
-        pickEnvironmentOption("development");
+        pickOptionIgnoringCase(executionsFilterSelector.environment, "development");
         rowOf(ok).should("exist");
-        pickEnvironmentOption("staging");
+        pickOptionIgnoringCase(executionsFilterSelector.environment, "staging");
         cy.get(executionsFilterSelector.empty).should("be.visible");
-        pickEnvironmentOption("all environments");
+        pickOptionIgnoringCase(executionsFilterSelector.environment, "all environments");
         rowOf(ok).should("exist");
       });
     });
@@ -257,33 +237,30 @@ describe("Workflows - Executions tab", SLOW_API, () => {
     });
   });
 
-  it("The folder filter lives in the link and stays with its tab, each applied filter shows as a chip, and an empty result shows a clear message", () => {
+  it("The folder filter is kept in the link across tabs, the Filter button shows a count badge, and an empty result shows a clear message", () => {
     okWorkflow("exfolderok").then((ok) => {
       runOf(ok, "success");
       cy.apiCreateFolder(data.folderName, "workflow").then((folder) => {
         cy.apiAddAppToFolder(folder.id, ok.id);
-        data.folderId = folder.id;
       });
 
-      cy.then(() => visitExecutions(`?folder=${data.folderId}`));
-      rowOf(ok).should("exist");
-      cy.get(dashboardFilterSelector.chip("folderIds")).should("contain.text", data.folderName);
-      cy.get(dashboardFilterSelector.anyChip).should("have.length", 1);
-
-      // Filters are per tab in the redesign: switching tabs keeps only the branch param.
-      cy.get('[data-cy="workflows-tab"]').click();
-      cy.location("search").should("not.include", "folder=");
-      cy.get('[data-cy="executions-tab"]').click();
+      cy.visit(
+        `/${Cypress.env("workspaceId")}/workflows/executions?folder=${data.folderName}`
+      );
       cy.get(executionsSelector.page).should("be.visible");
-      cy.location("search").should("not.include", "folder=");
-      cy.get(dashboardFilterSelector.chips).should("not.exist");
-
-      cy.then(() => visitExecutions(`?folder=${data.folderId}`));
-      filterByStatus("Success");
-      cy.get(dashboardFilterSelector.anyChip).should("have.length", 2);
       rowOf(ok).should("exist");
-      filterByTrigger("Schedule");
-      cy.get(dashboardFilterSelector.anyChip).should("have.length", 3);
+
+      cy.get('[data-cy="workflows-tab"]').click();
+      cy.location("search").should("include", `folder=${data.folderName}`);
+      cy.get('[data-cy="executions-tab"]').click();
+      cy.location("search").should("include", `folder=${data.folderName}`);
+      cy.get(executionsSelector.page).should("be.visible");
+
+      cy.get(executionsFilterSelector.count).should("not.exist");
+      filterByStatus("success");
+      cy.get(executionsFilterSelector.count).should("have.text", "1");
+      filterByTrigger("schedule");
+      cy.get(executionsFilterSelector.count).should("have.text", "2");
       cy.get(executionsFilterSelector.empty).should("contain.text", executionsText.noMatch);
     });
   });
@@ -298,18 +275,17 @@ describe("Workflows - Executions tab", SLOW_API, () => {
         .and("contain.text", executionsText.statusWaiting)
         .and("contain.text", "Manual")
         .and("contain.text", "development");
-      cellsOf(waiting).then(($cells) => {
-        expect($cells).to.have.length(8);
+      rowOf(waiting).find("td").then(($cells) => {
+        expect($cells).to.have.length(9);
         expect($cells.eq(3).text().trim()).to.equal("—");
         expect($cells.eq(4).text().trim()).to.not.equal("—");
         expect($cells.eq(6).text().trim()).to.not.equal("—");
       });
 
-      cy.then(() => cy.get(executionsSelector.refresh(waiting.executionId)).should("exist"));
       cy.then(() => cy.apiWaitForExecutionStatus("success", waiting.executionId));
-      reloadExecutionsOf(waiting);
+      cy.get(executionsSelector.refresh).click();
       rowOf(waiting).should("contain.text", executionsText.statusSuccess);
-      cellsOf(waiting).eq(5).invoke("text").should("match", /\d/);
+      rowOf(waiting).find("td").eq(5).invoke("text").should("match", /\d/);
       cy.then(() => cy.apiGetWorkflowExecution(waiting.executionId)).then((execution) => {
         const startedAt = new Date(execution.startedAt || execution.started_at);
         const finishedAt = new Date(execution.finishedAt || execution.finished_at);
@@ -323,27 +299,21 @@ describe("Workflows - Executions tab", SLOW_API, () => {
       const scheduleName = `tab-sched-${Date.now()}`;
       everyMinute(workflow, scheduleName).then((id) => cy.apiActivateWorkflowSchedule(id, true));
 
-      reloadExecutionsOf(workflow);
+      visitExecutions();
+      filterExecutionsByWorkflow(workflow.name);
       const waitForScheduledRow = (attempt = 0) => {
-        // The page shows loading placeholders until the list arrives: look only once rows or the empty state are there.
-        cy.get("body", { timeout: 30000 }).should(($page) => {
-          const loaded =
-            $page.find(executionsFilterSelector.anyRow).length > 0 ||
-            $page.text().includes(workflowDashboardText.nothingRunTitle);
-          expect(loaded, "list loaded").to.equal(true);
-        });
         cy.get("body").then(($body) => {
           const found = $body.find(`${executionsFilterSelector.anyRow}:contains("${scheduleName}")`).length;
           if (found) return;
           if (attempt >= 20) throw new Error("Timed out waiting for the scheduled run to appear");
           cy.wait(6000, { log: false });
-          reloadExecutionsOf(workflow);
+          cy.get(executionsSelector.refresh).click();
           waitForScheduledRow(attempt + 1);
         });
       };
       waitForScheduledRow();
 
-      cellsOf(workflow).then(($cells) => {
+      rowOf(workflow).find("td").then(($cells) => {
         expect($cells.eq(2).text().trim()).to.equal("Schedule");
         expect($cells.eq(3).text().trim()).to.equal(scheduleName);
         expect($cells.eq(6).text().trim()).to.equal(workflow.versionName);
@@ -370,7 +340,7 @@ describe("Workflows - Executions tab", SLOW_API, () => {
           expect(later.finishedAt || later.finished_at).to.equal(stopTime);
         });
       });
-      reloadExecutionsOf(waiting);
+      cy.get(executionsSelector.refresh).click();
       rowOf(waiting).should("contain.text", executionsText.statusStopped);
     });
   });
@@ -381,27 +351,13 @@ describe("Workflows - Executions tab", SLOW_API, () => {
         everyMinute(active, "tab-active").then((id) => cy.apiActivateWorkflowSchedule(id, true));
         everyMinute(idle, "tab-idle");
 
-        upcomingRunsOf(active).then((upcoming) => {
-          const run = upcoming.find((item) => item.workflow?.name === active.name);
-          expect(run, "active schedule listed").to.exist;
-          expect(run.nextRuns, "next three run times").to.have.length(3);
-        });
-        upcomingRunsOf(idle).should("have.length", 0);
-
         visitExecutions();
-        upcomingRuns().then((all) => {
-          cy.get(upcomingSelector.viewAll).should(
-            "have.text",
-            executionsText.viewAllScheduled(all.length)
-          );
-        });
-        openUpcomingSheet();
+        cy.get(upcomingSelector.panel).should("contain.text", active.name);
+        cy.get(upcomingSelector.panel).should("not.contain.text", idle.name);
         cy.contains(upcomingSelector.row, active.name)
-          .should("be.visible")
-          .invoke("text")
-          .should("match", executionsText.nextRunTime)
-          .and("not.contain", executionsText.notScheduled);
-        cy.get(upcomingSelector.sheet).should("not.contain.text", idle.name);
+          .find(upcomingSelector.time)
+          .should("have.length", 3);
+        cy.get(upcomingSelector.count).should("exist");
       });
     });
   });
@@ -411,13 +367,10 @@ describe("Workflows - Executions tab", SLOW_API, () => {
       okWorkflow("exuptwo").then((second) => {
         everyMinute(first, "tab-one").then((id) => cy.apiActivateWorkflowSchedule(id, true));
         everyMinute(second, "tab-two").then((id) => cy.apiActivateWorkflowSchedule(id, true));
-        // The filter toolbar only shows once the workspace has at least one run.
-        runOf(first, "success");
         visitExecutions();
-        openUpcomingSheet()
+        cy.get(upcomingSelector.panel)
           .should("contain.text", first.name)
           .and("contain.text", second.name);
-        closeUpcomingSheet();
 
         cy.intercept({
           method: "GET",
@@ -430,11 +383,11 @@ describe("Workflows - Executions tab", SLOW_API, () => {
           .should("contain.text", first.name)
           .and("not.contain.text", second.name);
 
-        pickEnvironmentOption("staging");
+        pickOptionIgnoringCase(executionsFilterSelector.environment, "staging");
         cy.get(upcomingSelector.empty).should("contain.text", executionsText.noSchedulesScoped);
-        pickEnvironmentOption("all environments");
+        pickOptionIgnoringCase(executionsFilterSelector.environment, "all environments");
         pickWorkflowOption(executionsText.allWorkflows);
-        openUpcomingSheet()
+        cy.get(upcomingSelector.panel)
           .should("contain.text", first.name)
           .and("contain.text", second.name);
       });

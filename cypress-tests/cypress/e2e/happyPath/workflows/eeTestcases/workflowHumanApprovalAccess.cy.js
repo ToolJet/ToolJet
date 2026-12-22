@@ -14,7 +14,7 @@ import {
   visitExecutions,
   openApprovalRequest,
   chooseOutcomeInDialog,
-  filterApprovalsByStatus,
+  pickSelectOption,
   deleteApproverUsers,
 } from "Support/utils/workflows/workflowApprovals";
 
@@ -239,7 +239,7 @@ describe("Workflows - approvals access by role", SLOW_API, () => {
       visitApprovals();
       openApprovalRequest(request.id);
       cy.get(approvalSelector.detailApprovers).should("not.exist");
-      cy.get(approvalSelector.detail).should("contain.text", humanText.noApproversListed);
+      cy.get(approvalSelector.detail).should("contain.text", "No approvers listed");
       chooseOutcomeInDialog("approved")
         .its("response.statusCode")
         .should("equal", 201);
@@ -341,8 +341,11 @@ describe("Workflows - approval resolve link (token API)", SLOW_API, () => {
       cy.apiLogin();
       cy.apiWaitForExecutionStatus("success");
       visitApprovals();
-      filterApprovalsByStatus("Resolved");
-      cy.get(approvalSelector.row(request.id)).should("contain.text", "Approve");
+      pickSelectOption(
+        `${approvalSelector.filterStatus} .react-select__control`,
+        "Resolved"
+      );
+      cy.get(approvalSelector.row(request.id)).should("contain.text", "resolved");
     });
   });
 
@@ -377,7 +380,7 @@ describe("Workflows - approval resolve link (token API)", SLOW_API, () => {
 
       cy.apiLogin();
       visitApprovals();
-      cy.get(approvalSelector.row(request.id)).should("contain.text", "Pending");
+      cy.get(approvalSelector.row(request.id)).should("contain.text", "pending");
 
       cy.apiResolveApprovalByToken(token, { outcome: "approved", input: { reason: "x" } })
         .its("status")
