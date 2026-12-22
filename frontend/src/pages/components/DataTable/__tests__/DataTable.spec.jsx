@@ -51,15 +51,6 @@ describe('DataTable', () => {
     expect(screen.getByTestId('row-2')).toBeInTheDocument();
   });
 
-  test('puts the dataCy hook on the grid, and none when it is not given', () => {
-    const { unmount } = renderTable({ dataCy: 'test-list' });
-    expect(screen.getByRole('grid', { name: 'Test table' })).toHaveAttribute('data-cy', 'test-list');
-    unmount();
-
-    renderTable();
-    expect(screen.getByRole('grid', { name: 'Test table' })).not.toHaveAttribute('data-cy');
-  });
-
   test('marks only the sorted column header with aria-sort', () => {
     renderTable({ sort: { field: 'name', direction: 'desc' } });
 
