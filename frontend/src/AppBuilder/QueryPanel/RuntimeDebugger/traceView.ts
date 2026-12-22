@@ -151,6 +151,7 @@ export const formatTraceText = (trace: Trace, title: string) => {
     if (row.duration) parts.push(row.duration);
     if (row.step.summary) parts.push(row.step.summary);
     if (row.step.reason) parts.push(row.step.reason);
+    if (row.step.condition) parts.push(row.step.condition);
     lines.push(parts.join(' · '));
     if (row.warning) lines.push(`${indent}  ⚠ ${row.warning.text}`);
   }

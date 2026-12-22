@@ -97,7 +97,9 @@ export const isLogInScope = (log, scope, currentPageId) => scope === SCOPE_ALL |
 const searchText = (log) => {
   const text = `${getLogTitle(log)} ${getLogMessage(log)} ${getLogSource(log)}`;
   if (!isTraceLog(log)) return text;
-  const steps = (log.trace?.steps ?? []).map((step) => `${step.label} ${step.reason ?? ''} ${step.summary ?? ''}`);
+  const steps = (log.trace?.steps ?? []).map((step) =>
+    [step.label, step.reason, step.condition, step.summary].filter(Boolean).join(' ')
+  );
   return `${text} ${steps.join(' ')}`;
 };
 

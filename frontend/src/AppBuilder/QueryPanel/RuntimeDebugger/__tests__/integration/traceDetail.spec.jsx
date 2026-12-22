@@ -7,6 +7,7 @@ import React from 'react';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import useStore from '@/AppBuilder/_stores/store';
 import RuntimeDebugger from '@/AppBuilder/QueryPanel/RuntimeDebugger/RuntimeDebugger';
+import { formatTraceText } from '@/AppBuilder/QueryPanel/RuntimeDebugger/traceView';
 import { seedApp, componentDefinition, drainExposedValueBatch } from '@/test/app-builder';
 import { createAppBuilderControls } from '@/test/app-builder/controls';
 import { render } from '@/test/test-utils';
@@ -44,7 +45,7 @@ beforeEach(async () => {
     state().eventsSlice.setEvents(
       [
         handler('e1', 0, { actionId: 'run-query', queryId: 'q1', queryName: 'validateForm' }),
-        handler('e2', 1, { actionId: 'run-query', queryId: 'q2', queryName: 'updateStock' }),
+        handler('e2', 1, { actionId: 'run-query', queryId: 'q2', queryName: 'updateStock', runOnlyIf: '{{2 > 1}}' }),
         handler('e3', 2, { actionId: 'set-custom-variable', key: 'saved', value: 'yes' }),
       ],
       'canvas'
@@ -81,6 +82,21 @@ test('its details list each step with its outcome and reason', () => {
   expect(steps[1]).toHaveTextContent('failed: server 500');
   expect(steps[2]).toHaveTextContent('Set variable saved');
   expect(steps[2]).toHaveTextContent('Ran even though step 2 failed');
+});
+
+test('a step whose "Run only if" was true says so under its outcome; one without a condition says nothing', () => {
+  openTrace();
+
+  const steps = detail().querySelectorAll('[data-cy="debugger-trace-step"]');
+  expect(steps[1]).toHaveTextContent('failed: server 500');
+  expect(steps[1]).toHaveTextContent('"Run only if" was true: 2 > 1 → true');
+  expect(steps[0]).not.toHaveTextContent('Run only if');
+});
+
+test('copying the trace includes the condition', () => {
+  const { trace } = state().debugger.logs.find((log) => log.type === 'trace');
+
+  expect(formatTraceText(trace, 'button1 clicked')).toMatch(/updateStock.*"Run only if" was true: 2 > 1 → true/);
 });
 
 test('"How to stop this" says how to get the intended result', () => {

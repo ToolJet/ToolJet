@@ -186,6 +186,40 @@ describe('a click with handlers', () => {
       reason: `"Run only if" was false: components.textInput1.value === 'go' → false`,
     });
   });
+
+  test('a step that ran because its "Run only if" was true says so, with the value it gave', async () => {
+    boot({ queries: [query('q1', 'getOrders', 'return [1];'), query('q2', 'saveOrder', "throw new Error('nope');")] });
+    s().setExposedValue(INPUT_ID, 'value', 'false', MODULE_ID);
+    drainExposedValueBatch();
+    s().eventsSlice.setEvents(
+      [
+        onClick(runQuery('q1', 'getOrders', { runOnlyIf: '{{2 > 1}}' })),
+        // Text is true even when it reads "false": the value has to show.
+        onClick(setVariable('a', '1', { runOnlyIf: `{{components.${INPUT_ID}.value}}` })),
+        onClick(runQuery('q2', 'saveOrder', { runOnlyIf: '{{true}}' })),
+        onClick(setVariable('b', '2')),
+      ],
+      MODULE_ID
+    );
+
+    await click();
+    await settle();
+
+    const [getOrders, setA, saveOrder, setB] = stepsOf(traces()[0]);
+    expect(getOrders).toMatchObject({
+      status: 'ok',
+      summary: '1 row',
+      condition: '"Run only if" was true: 2 > 1 → true',
+    });
+    expect(setA).toMatchObject({
+      status: 'ok',
+      condition: `"Run only if" was true: components.textInput1.value → 'false'`,
+    });
+    // A failure's reason doesn't replace it.
+    expect(saveOrder).toMatchObject({ status: 'failed', condition: '"Run only if" was true: true' });
+    expect(saveOrder.reason).toMatch(/nope/);
+    expect(setB.condition).toBeUndefined();
+  });
 });
 
 describe('no trace', () => {

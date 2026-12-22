@@ -156,6 +156,7 @@ const StepRow = ({ row, entry, onShowLog }: StepRowProps) => {
             {details}
           </div>
         )}
+        {step.condition && <div className="runtime-debugger__step-detail">{step.condition}</div>}
         {row.warning && (
           <div className="runtime-debugger__step-warning" data-cy="debugger-trace-warning">
             <AlertTriangle size={12} />

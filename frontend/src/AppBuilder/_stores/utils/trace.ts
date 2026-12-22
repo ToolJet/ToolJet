@@ -40,6 +40,8 @@ export interface TraceStep {
   status: TraceStepStatus;
   /** Why it was skipped, failed, waits or was delayed, in plain words. */
   reason?: string;
+  /** Its "Run only if", when it had one and it was true. Apart from `reason`, which a failure then sets. */
+  condition?: string;
   /** A short summary of what it did: "25 rows". */
   summary?: string;
   /** Where the step is defined: the event handler, or a line of a Code mode app. */

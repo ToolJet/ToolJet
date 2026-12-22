@@ -20,7 +20,7 @@ import moment from 'moment';
 import { normalizeEventAction } from '@/AppBuilder/RightSideBar/Inspector/ActionTypes';
 import { eventSource, querySource } from '@/AppBuilder/_stores/utils/logSource';
 import { currentActiveStep, stepRef, withActiveStep } from '@/AppBuilder/_stores/utils/trace';
-import { actionStepLabel, eventTraceTrigger, runOnlyIfReason } from '@/AppBuilder/_stores/utils/traceLabels';
+import { actionStepLabel, eventTraceTrigger, runOnlyIfText } from '@/AppBuilder/_stores/utils/traceLabels';
 import { sanitizeUrl } from '@/_helpers/sanitizeUrl';
 
 const QUERY_ACTIONS = ['run-query', 'reset-query', 'abort-query'];
@@ -745,15 +745,14 @@ export const createEventsSlice = (set, get) => ({
 
         if (event?.runOnlyIf) {
           const shouldRun = getResolvedValue(event.runOnlyIf, customVariables, moduleId);
-          if (!shouldRun) {
-            if (traceStep) {
-              // Saved conditions refer to components and queries by id: name them, as the Event Manager does.
-              const condition = get().replaceIdsWithName?.(event.runOnlyIf, moduleId) ?? event.runOnlyIf;
-              const reason = runOnlyIfReason(condition, shouldRun);
-              get().debugger.settleTraceStep(traceStep, { status: 'skipped', reason });
-            }
-            return false;
+          if (traceStep) {
+            // Saved conditions refer to components and queries by id: name them, as the Event Manager does.
+            const condition = get().replaceIdsWithName?.(event.runOnlyIf, moduleId) ?? event.runOnlyIf;
+            const text = runOnlyIfText(condition, shouldRun);
+            if (shouldRun) get().debugger.updateTraceStep(traceStep, { condition: text });
+            else get().debugger.settleTraceStep(traceStep, { status: 'skipped', reason: text });
           }
+          if (!shouldRun) return false;
         }
 
         if (event) {

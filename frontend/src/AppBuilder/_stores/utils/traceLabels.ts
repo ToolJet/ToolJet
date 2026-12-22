@@ -123,10 +123,11 @@ export const actionStepLabel = (state: State, event: any, moduleId = 'canvas'): 
   }
 };
 
-/** Why a step with a false "Run only if" was skipped: the condition and what it gave. */
-export const runOnlyIfReason = (condition: unknown, value: unknown) => {
+/** What a step's "Run only if" came to: the condition and the value it gave, which decides whether the step runs. */
+export const runOnlyIfText = (condition: unknown, value: unknown) => {
   const text = keyText(condition);
   const result = formatTraceValue(value);
   // A literal condition is its own value: '{{false}}' reads "false", not "false → false".
-  return `"Run only if" was ${value === undefined ? 'undefined' : 'false'}: ${text === result ? text : `${text} → ${result}`}`;
+  const outcome = value === undefined ? 'undefined' : String(Boolean(value));
+  return `"Run only if" was ${outcome}: ${text === result ? text : `${text} → ${result}`}`;
 };
