@@ -108,7 +108,7 @@ export function defineDataQueryAppAbility(
   // can open an app that embeds it: a public parent, or one they can view through the app bucket.
   // Never grant by role alone — that would let a user run queries of apps they cannot open.
   if (isModule && canViewAnyParentApp(userPermission?.[MODULES.APP], moduleParentApps)) {
-    can(VIEWER_FEATURES, App);
+    can(viewerFeatures(versionIsSaved), App);
   }
 }
 
