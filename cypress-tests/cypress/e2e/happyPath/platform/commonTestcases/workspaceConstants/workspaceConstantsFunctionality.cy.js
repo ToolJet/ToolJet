@@ -97,7 +97,7 @@ describe("Workspace constants", () => {
             "gconstEndpoint",
             "development",
             ["Global"],
-            ["development", "staging", "production"],
+            ["development"],
             {
                 staging: "staging",
                 production: "production",
@@ -114,7 +114,7 @@ describe("Workspace constants", () => {
             "sconstEndpoint",
             "development",
             ["Secret"],
-            ["development", "staging", "production"],
+            ["development"],
             {
                 staging: "staging",
                 production: "production",

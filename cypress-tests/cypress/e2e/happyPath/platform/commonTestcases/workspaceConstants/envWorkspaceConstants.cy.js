@@ -53,10 +53,9 @@ describe("Workspace constants", () => {
        // Show envconstant details
         switchToConstantTab("Global");
         cy.get(workspaceConstantsSelectors.constantRevealButton("envConstant")).click();
-        cy.get(workspaceConstantsSelectors.constantTableRow("envConstant")).should(
-            "contain.text",
-            "globalUI"
-        );
+        cy.get(workspaceConstantsSelectors.constantTableRow("envConstant"))
+            .contains(/^globalUI$/)
+            .should("be.visible");
 
         cy.get(workspaceConstantsSelectors.constantEditButton("envConstant")).should("be.disabled");
         openConstantRowMenu("envConstant");
