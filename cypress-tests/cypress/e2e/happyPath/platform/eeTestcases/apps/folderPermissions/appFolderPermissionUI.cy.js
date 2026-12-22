@@ -143,7 +143,7 @@ describe('Apps — Folder Permission and Modal UI', { retries: 0 }, () => {
     );
   });
 
-  it('should list folders alphabetically, filter them by search, show an empty state, and allow reusing a deleted name', () => {
+  it('should list folders newest first, filter them by search, show an empty state, and allow reusing a deleted name', () => {
     const names = [`beta ${testId}`, `Alpha ${testId}`, `charlie ${testId}`];
     names.forEach((name) => cy.apiCreateAppFolder(name));
 
@@ -151,7 +151,8 @@ describe('Apps — Folder Permission and Modal UI', { retries: 0 }, () => {
 
     cy.get(itemsDashboardSelector.anyRowCheckbox).then(($boxes) => {
       const shown = [...$boxes].map((box) => box.getAttribute('aria-label').replace('Select ', ''));
-      expect(shown).to.deep.equal([`Alpha ${testId}`, `beta ${testId}`, `charlie ${testId}`]);
+      // The list has no Sort menu yet; the default order is the most recent first.
+      expect(shown).to.deep.equal([`charlie ${testId}`, `Alpha ${testId}`, `beta ${testId}`]);
     });
 
     searchDashboard('charlie');

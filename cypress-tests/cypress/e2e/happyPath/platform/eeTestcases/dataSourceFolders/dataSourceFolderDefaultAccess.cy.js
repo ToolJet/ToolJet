@@ -155,7 +155,7 @@ describe('Data Source Folders — Default Role Access', () => {
     });
   });
 
-  it('folders are listed alphabetically, an empty folder shows its empty state, and a deleted name can be reused', () => {
+  it('folders are listed newest first, an empty folder shows its empty state, and a deleted name can be reused', () => {
     const names = [`beta ${testId}`, `Alpha ${testId}`, `charlie ${testId}`];
     names.forEach((name) => cy.apiCreateDataSourceFolder(name));
 
@@ -163,7 +163,8 @@ describe('Data Source Folders — Default Role Access', () => {
 
     cy.get('[role="row"][aria-expanded]').then(($rows) => {
       const shown = [...$rows].map((el) => el.innerText.split('\n')[0].trim());
-      expect(shown).to.deep.equal([`Alpha ${testId}`, `beta ${testId}`, `charlie ${testId}`]);
+      // The list has no Sort menu yet; the default order is the most recent first.
+      expect(shown).to.deep.equal([`charlie ${testId}`, `Alpha ${testId}`, `beta ${testId}`]);
     });
 
     cy.apiGetDataSourceFolderId(`beta ${testId}`).then((firstId) => {
