@@ -32,7 +32,10 @@ describe('Existing browser and PAT session compatibility', () => {
   let signed: any;
   beforeEach(() => {
     response = { cookie: jest.fn() };
-    manager = { update: jest.fn().mockResolvedValue({ affected: 1 }) };
+    manager = {
+      update: jest.fn().mockResolvedValue({ affected: 1 }),
+      findOne: jest.fn().mockResolvedValue({ id: 'garden-default-branch' }),
+    };
     util = Object.create(SessionUtilService.prototype);
     util.configService = new ConfigService({});
     util.mcpOAuthService = { captureAuthentication: jest.fn().mockResolvedValue(evidence) };
@@ -159,7 +162,9 @@ describe('Existing browser and PAT session compatibility', () => {
     const instance: any = Object.create(JwtStrategy.prototype);
     instance.transactionLogger = { log: jest.fn() };
     instance.sessionUtilService = {
-      getDefaultBranchId: jest.fn().mockResolvedValue('garden-default-branch'),
+      getActiveOrDefaultBranchId: jest.fn((workspaceId: string, userId?: string) =>
+        util.getActiveOrDefaultBranchId(workspaceId, userId, manager)
+      ),
       validateUserSession: jest.fn().mockResolvedValue(undefined),
       findOrganization: jest.fn().mockResolvedValue(organization),
       handleUnauthorizedUser: jest.fn(),
@@ -185,10 +190,18 @@ describe('Existing browser and PAT session compatibility', () => {
     const user = await instance.validate({ headers: {}, url: '/api/apps' }, pat);
     expect(user).toMatchObject({
       organizationId: organization.id,
+      branchId: 'garden-default-branch',
+      branchIdExplicit: false,
       isPATLogin: true,
       patScope: 'workspace',
       tjApiSource: 'personal_access_token',
     });
+    expect(instance.sessionUtilService.getActiveOrDefaultBranchId).toHaveBeenCalledWith(organization.id, undefined);
+    expect(manager.findOne).toHaveBeenCalledTimes(1);
+    expect(manager.findOne).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ where: { organizationId: organization.id, isDefault: true } })
+    );
     expect(instance.sessionUtilService.validateUserSession).toHaveBeenCalledWith(
       owner.id,
       owner.sessionId,
@@ -199,21 +212,37 @@ describe('Existing browser and PAT session compatibility', () => {
   });
 
   test('PAT JWT cannot select a workspace outside its signed grant', async () => {
-    expect(await strategy().validate({ headers: { 'tj-workspace-id': 'other-workspace' } }, pat)).toBe(false);
+    const instance = strategy();
+    expect(await instance.validate({ headers: { 'tj-workspace-id': 'other-workspace' } }, pat)).toBe(false);
+    expect(instance.sessionUtilService.getActiveOrDefaultBranchId).not.toHaveBeenCalled();
   });
 
   test('revoked legacy/PAT sessions still fail through the existing session validation', async () => {
     const instance = strategy();
     instance.sessionUtilService.validateUserSession.mockRejectedValue(new Error('Synthetic revoked session'));
     await expect(instance.validate({ headers: {} }, pat)).rejects.toThrow('revoked session');
+    expect(instance.sessionUtilService.getActiveOrDefaultBranchId).not.toHaveBeenCalled();
   });
 
   test('an old browser JWT still authenticates ordinary requests without new OAuth evidence', async () => {
     const instance = strategy();
+    manager.findOne
+      .mockResolvedValueOnce({ lastBranchId: 'garden-active' })
+      .mockResolvedValueOnce({ id: 'garden-active' });
     const user = await instance.validate(
       { headers: { 'tj-workspace-id': organization.id } },
       { ...pat, isPATLogin: false, isPasswordLogin: true }
     );
+    expect(instance.sessionUtilService.getActiveOrDefaultBranchId).toHaveBeenCalledWith(organization.id, owner.id);
+    expect(manager.findOne).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ where: { userId: owner.id, organizationId: organization.id } })
+    );
+    expect(manager.findOne).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ where: { id: 'garden-active', organizationId: organization.id } })
+    );
+    expect(user).toMatchObject({ branchId: 'garden-active', branchIdExplicit: false });
     expect(user.isPasswordLogin).toBe(true);
     expect(user.isPATLogin).toBe(false);
     expect(user.workspaceAuthentication).toBeUndefined();
@@ -221,6 +250,7 @@ describe('Existing browser and PAT session compatibility', () => {
   });
   test('OAuth account lookup retains the source workspace SSO context for enterprise token refresh checks', async () => {
     const instance = strategy();
+    manager.findOne.mockResolvedValueOnce({ lastBranchId: 'deleted-branch' }).mockResolvedValueOnce(null);
     const user = await instance.validate(
       { headers: { 'tj-workspace-id': 'selected-workspace' }, isGetUserSession: true, isMcpOAuthAccount: true },
       {
@@ -230,8 +260,15 @@ describe('Existing browser and PAT session compatibility', () => {
         workspaceAuthentication: { ...evidence, method: 'openid' },
       }
     );
+    expect(instance.sessionUtilService.getActiveOrDefaultBranchId).toHaveBeenCalledWith(organization.id, owner.id);
+    expect(manager.findOne).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ where: { organizationId: organization.id, isDefault: true } })
+    );
     expect(user).toMatchObject({
       organizationId: organization.id,
+      branchId: 'garden-default-branch',
+      branchIdExplicit: false,
       isSSOLogin: true,
       workspaceAuthentication: { ...evidence, method: 'openid' },
     });
