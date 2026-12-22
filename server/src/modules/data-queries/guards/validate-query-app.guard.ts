@@ -11,13 +11,15 @@ import { VersionRepository } from '@modules/versions/repository';
 import { AppsRepository } from '@modules/apps/repository';
 import { TransactionLogger } from '@modules/logging/service';
 import { AppVersionStatus } from '@entities/app_version.entity';
+import { DataQueryRepository } from '../repository';
 
 @Injectable()
 export class ValidateQueryAppGuard implements CanActivate {
   constructor(
     private readonly versionRepository: VersionRepository,
     private readonly appsRepository: AppsRepository,
-    private readonly transactionLogger: TransactionLogger
+    private readonly transactionLogger: TransactionLogger,
+    private readonly dataQueryRepository: DataQueryRepository
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -38,6 +40,15 @@ export class ValidateQueryAppGuard implements CanActivate {
       if (!user) {
         throw new ForbiddenException();
       }
+      // A URL that names both takes a query of that version. A query that no longer exists falls through, since an
+      // AI-edit snapshot run can target a deleted one.
+      if (id && versionId) {
+        const query = await this.dataQueryRepository.getOneById(id);
+        if (query && query.appVersionId !== versionId) {
+          throw new NotFoundException('Data query not found');
+        }
+      }
+
       let app;
       if (id) {
         app = await this.appsRepository.findByDataQuery(id, user?.organizationId, versionId);

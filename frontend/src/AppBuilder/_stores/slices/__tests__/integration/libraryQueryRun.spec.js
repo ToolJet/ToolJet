@@ -600,3 +600,47 @@ it.each([undefined, false])('refuses local and consumer execution without effect
   expect(globalThis.__libraryLicenseRuns).toBe(0);
   delete globalThis.__libraryLicenseRuns;
 });
+
+/**
+ * A query inside an embedded module belongs to the module's version, not the host app's, and the builder routes
+ * reject a version that does not hold the query.
+ */
+describe('builder routes for a query of an embedded module', () => {
+  function seedModuleInEditor() {
+    seedLibraryApp({ queries: [libraryQuery], mode: 'edit' });
+    state().initModules('m1');
+    state().setApp({ ...state().appStore.modules.canvas.app, currentVersionId: 'module-version' }, 'm1');
+    useStore.setState({ currentVersionId: 'host-version', selectedEnvironment: { id: 'env-1' } });
+  }
+
+  it('runs a library query on the module version', async () => {
+    let versionId;
+    server.use(
+      http.post(`${config.apiUrl}/data-queries/c1/versions/:versionId/run-library/env-1`, ({ params }) => {
+        versionId = params.versionId;
+        return HttpResponse.json({ status: 'ok', data: [] });
+      })
+    );
+    seedModuleInEditor();
+
+    await state().queryPanel.runLibraryQuery(libraryQuery, 'm1');
+
+    expect(versionId).toBe('module-version');
+  });
+
+  it('previews a query on the module version', async () => {
+    let versionId;
+    server.use(
+      http.post(`${config.apiUrl}/data-queries/p1/versions/:versionId/preview/env-1`, ({ params }) => {
+        versionId = params.versionId;
+        return HttpResponse.json({ status: 'ok', data: [] });
+      })
+    );
+    seedModuleInEditor();
+    const query = { id: 'p1', name: 'getRows', kind: 'postgresql', options: {} };
+
+    await state().queryPanel.previewQuery(query, true, {}, 'm1');
+
+    expect(versionId).toBe('module-version');
+  });
+});

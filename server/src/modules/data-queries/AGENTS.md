@@ -25,6 +25,8 @@ the right plugin, per-Environment credentials, and `{{ }}` templates before invo
 | `guards/` | `query-auth.guard.ts` (public-app-aware JWT), `validate-query-app.guard.ts`, `validate-query-source.guard.ts` |
 | `services/status.service.ts` | `DataQueryStatus` — timing/status metadata attached to results and audit logs |
 
+Builder routes (`:id/versions/:versionId/…`) take the version the query belongs to; for a module query inside a host app that is the module's version (`getQueryVersionId` in the frontend).
+
 ## Execution flow (runQuery)
 
 1. `AppEnvironmentUtilService.getOptions(dataSourceId, orgId, envId, branchId)` — picks the
