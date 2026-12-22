@@ -25,7 +25,8 @@ const EDIT_ACTIONS = [
   FEATURE_KEY.DELETE,
   FEATURE_KEY.CREATE,
 ];
-const VIEW_ONLY_ACTIONS = [FEATURE_KEY.GET, FEATURE_KEY.RUN_VIEWER, FEATURE_KEY.RUN_EDITOR];
+// View-only never includes RUN_EDITOR / PREVIEW: running a non-released version needs edit access.
+const VIEW_ONLY_ACTIONS = [FEATURE_KEY.GET, FEATURE_KEY.RUN_VIEWER];
 
 /** @group platform */
 describe('defineDataQueryAppAbility', () => {
@@ -211,7 +212,7 @@ describe('defineDataQueryAppAbility', () => {
       });
     });
 
-    it('grants a plain end user nothing on a module app: access comes only through an embedding app', () => {
+    it('grants a plain end user nothing on a module app unless a parent app embedding it is passed in', () => {
       const perms = buildPermissions({ isEndUser: true });
       const { can, build } = makeBuilder();
       defineDataQueryAppAbility(can, perms, makeApp({ type: APP_TYPES.MODULE }));
@@ -234,9 +235,9 @@ describe('defineDataQueryAppAbility', () => {
 //     permissions actually populate).
 // ---------------------------------------------------------------------------
 
-function buildAbility(permissions: Partial<UserAllPermissions>, app: App): FeatureAbility {
+function buildAbility(permissions: Partial<UserAllPermissions>, app: App, versionIsSaved = false): FeatureAbility {
   const { can, build } = new AbilityBuilder<FeatureAbility>(Ability as any);
-  defineDataQueryAppAbility(can as any, permissions as UserAllPermissions, app);
+  defineDataQueryAppAbility(can as any, permissions as UserAllPermissions, app, [], versionIsSaved);
   return build();
 }
 
@@ -347,7 +348,9 @@ function endUserPermissions(appPermissions = appBucket(), resourceType = MODULES
   });
 }
 
-const VIEWER_RUN = [FEATURE_KEY.GET, FEATURE_KEY.RUN_VIEWER, FEATURE_KEY.RUN_EDITOR];
+const VIEWER_RUN = [FEATURE_KEY.GET, FEATURE_KEY.RUN_VIEWER];
+// Builder-only: the run and preview routes for a version that is not the released one.
+const BUILDER_ONLY = [FEATURE_KEY.RUN_EDITOR, FEATURE_KEY.PREVIEW, FEATURE_KEY.UPDATE_ONE, FEATURE_KEY.UPDATE];
 
 describe('defineDataQueryAppAbility — end-user viewer runs', () => {
   describe('front-end app', () => {
@@ -372,6 +375,66 @@ describe('defineDataQueryAppAbility — end-user viewer runs', () => {
       VIEWER_RUN.forEach((feature) => expect(ability.can(feature, App)).toBe(true));
     });
 
+    it('never lets a view-only user run or preview a draft (no RUN_EDITOR / PREVIEW)', () => {
+      const viewOnly = buildAbility(
+        endUserPermissions(appBucket({ viewableAppsId: ['app-1'] })),
+        frontEndAppInstance('app-1')
+      );
+      const viewAll = buildAbility(
+        endUserPermissions(appBucket({ isAllViewable: true })),
+        frontEndAppInstance('app-1')
+      );
+      [viewOnly, viewAll].forEach((ability) =>
+        BUILDER_ONLY.forEach((feature) => expect(ability.can(feature, App)).toBe(false))
+      );
+    });
+
+    it('lets a view-only user run (not preview) a saved version through the builder run route', () => {
+      const viewOnly = buildAbility(
+        endUserPermissions(appBucket({ viewableAppsId: ['app-1'] })),
+        frontEndAppInstance('app-1'),
+        true
+      );
+      const viewAll = buildAbility(
+        endUserPermissions(appBucket({ isAllViewable: true })),
+        frontEndAppInstance('app-1'),
+        true
+      );
+      [viewOnly, viewAll].forEach((ability) => {
+        expect(ability.can(FEATURE_KEY.RUN_EDITOR, App)).toBe(true);
+        [FEATURE_KEY.PREVIEW, FEATURE_KEY.UPDATE_ONE, FEATURE_KEY.UPDATE].forEach((feature) =>
+          expect(ability.can(feature, App)).toBe(false)
+        );
+      });
+    });
+
+    it('does not let a saved version unlock anything for a user with no grant on the app', () => {
+      const ability = buildAbility(
+        endUserPermissions(appBucket({ viewableAppsId: ['other-app'] })),
+        frontEndAppInstance('app-1'),
+        true
+      );
+      [...VIEWER_RUN, ...BUILDER_ONLY].forEach((feature) => expect(ability.can(feature, App)).toBe(false));
+    });
+
+    it('lets a user who can edit only another app neither run nor preview this one', () => {
+      const ability = buildAbility(
+        endUserPermissions(appBucket({ editableAppsId: ['other-app'] })),
+        frontEndAppInstance('app-1')
+      );
+      [...VIEWER_RUN, ...BUILDER_ONLY].forEach((feature) => expect(ability.can(feature, App)).toBe(false));
+    });
+
+    it('lets an app editor run and preview the draft through the builder routes', () => {
+      const ability = buildAbility(
+        endUserPermissions(appBucket({ editableAppsId: ['app-1'] })),
+        frontEndAppInstance('app-1')
+      );
+      [FEATURE_KEY.RUN_EDITOR, FEATURE_KEY.PREVIEW, FEATURE_KEY.RUN_VIEWER].forEach((feature) =>
+        expect(ability.can(feature, App)).toBe(true)
+      );
+    });
+
     it('allows running queries when the end user can view all apps', () => {
       const ability = buildAbility(
         endUserPermissions(appBucket({ isAllViewable: true })),
@@ -388,13 +451,18 @@ describe('defineDataQueryAppAbility — end-user viewer runs', () => {
   });
 
   describe('module embedded in an app', () => {
-    const run = (appPermissions: ReturnType<typeof appBucket>, parents: { id: string; isPublic: boolean }[]) => {
+    const run = (
+      appPermissions: ReturnType<typeof appBucket>,
+      parents: { id: string; isPublic: boolean }[],
+      versionIsSaved = false
+    ) => {
       const { can, build } = new AbilityBuilder<FeatureAbility>(Ability as any);
       defineDataQueryAppAbility(
         can as any,
         endUserPermissions(appPermissions, MODULES.MODULES),
         moduleAppInstance('mod-1'),
-        parents
+        parents,
+        versionIsSaved
       );
       return build();
     };
@@ -420,6 +488,22 @@ describe('defineDataQueryAppAbility — end-user viewer runs', () => {
     it('denies a module query when the module is not embedded in any released app', () => {
       const ability = run(appBucket({ isAllViewable: true }), []);
       expect(ability.can(FEATURE_KEY.RUN_VIEWER, App)).toBe(false);
+    });
+
+    it('allows previewing a saved module version through a parent app the end user can view', () => {
+      const ability = run(appBucket({ viewableAppsId: ['parent-1'] }), [{ id: 'parent-1', isPublic: false }], true);
+      expect(ability.can(FEATURE_KEY.RUN_EDITOR, App)).toBe(true);
+      expect(ability.can(FEATURE_KEY.PREVIEW, App)).toBe(false);
+    });
+
+    it('denies the preview run of a draft module version through a parent app', () => {
+      const ability = run(appBucket({ viewableAppsId: ['parent-1'] }), [{ id: 'parent-1', isPublic: false }]);
+      expect(ability.can(FEATURE_KEY.RUN_EDITOR, App)).toBe(false);
+    });
+
+    it('denies the preview run of a saved module version when no parent app is viewable', () => {
+      const ability = run(appBucket(), [{ id: 'parent-1', isPublic: false }], true);
+      expect(ability.can(FEATURE_KEY.RUN_EDITOR, App)).toBe(false);
     });
 
     it('never grants editing a module query through a parent app', () => {

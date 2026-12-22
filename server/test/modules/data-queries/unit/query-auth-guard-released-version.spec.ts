@@ -1,11 +1,11 @@
-import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
+import { ExecutionContext, ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import { QueryAuthGuard } from '@modules/data-queries/guards/query-auth.guard';
 import { APP_TYPES } from '@modules/apps/constants';
 import { WORKSPACE_STATUS } from '@modules/users/constants/lifecycle';
 
 /**
- * Regression: anonymous POST /api/data-queries/:id/run must be confined to a public app's RELEASED
- * version — draft queries require auth. Pure unit test; repositories and the passport JWT path are mocked.
+ * Regression: POST /api/data-queries/:id/run (the viewer route) is confined to a front-end app's RELEASED
+ * version for every caller. Anonymous callers get 401, a signed-in same-workspace user 403 (ticket #13209). Pure unit test; repositories and the passport JWT path are mocked.
  *
  * @group security
  */
@@ -86,11 +86,82 @@ describe('QueryAuthGuard — public app released-version boundary', () => {
     expect(dataQueryRepository.isQueryInVersion).not.toHaveBeenCalled();
   });
 
-  it('still allows an AUTHENTICATED builder to run a draft query (preview is preserved)', async () => {
-    appRepository.findByDataQuery.mockResolvedValue(publicApp({ currentVersionId: null }));
-    jwtCanActivate.mockResolvedValue(true); // valid session
+  describe('signed-in callers on the viewer route', () => {
+    const endUser = { id: 'end-user', organizationId: ORG_ID };
+    const forbidden = { response: { message: expect.stringContaining('Only the released version') } };
 
-    await expect(guard.canActivate(contextFor({ id: 'builder-user', organizationId: ORG_ID }))).resolves.toBe(true);
-    expect(jwtCanActivate).toHaveBeenCalled();
+    beforeEach(() => jwtCanActivate.mockResolvedValue(true)); // a valid session
+
+    it('A3: allows a signed-in end user to run a released public query', async () => {
+      appRepository.findByDataQuery.mockResolvedValue(publicApp());
+      dataQueryRepository.isQueryInVersion.mockResolvedValue(true);
+
+      await expect(guard.canActivate(contextFor(endUser))).resolves.toBe(true);
+    });
+
+    it('A4: rejects a draft query of a public app with 403 for a same-workspace end user', async () => {
+      appRepository.findByDataQuery.mockResolvedValue(publicApp());
+      dataQueryRepository.isQueryInVersion.mockResolvedValue(false);
+
+      const run = guard.canActivate(contextFor(endUser));
+      await expect(run).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(run).rejects.toMatchObject(forbidden);
+    });
+
+    it('A6: rejects a signed-in run when the public app has no release (a withdrawn release included)', async () => {
+      appRepository.findByDataQuery.mockResolvedValue(publicApp({ currentVersionId: null }));
+
+      await expect(guard.canActivate(contextFor(endUser))).rejects.toBeInstanceOf(ForbiddenException);
+      expect(dataQueryRepository.isQueryInVersion).not.toHaveBeenCalled();
+    });
+
+    it('A6: rejects an older release once a newer one is current (the lookup follows currentVersionId)', async () => {
+      appRepository.findByDataQuery.mockResolvedValue(publicApp({ currentVersionId: 'version-2' }));
+      dataQueryRepository.isQueryInVersion.mockImplementation(
+        async (_queryId: string, versionId: string) => versionId === 'version-1'
+      );
+
+      await expect(guard.canActivate(contextFor(endUser))).rejects.toBeInstanceOf(ForbiddenException);
+      expect(dataQueryRepository.isQueryInVersion).toHaveBeenCalledWith(QUERY_ID, 'version-2');
+    });
+
+    it('A7: rejects a draft for a builder too: drafts run through the builder routes, never the viewer', async () => {
+      appRepository.findByDataQuery.mockResolvedValue(publicApp({ currentVersionId: null }));
+
+      await expect(guard.canActivate(contextFor({ id: 'builder', organizationId: ORG_ID }))).rejects.toBeInstanceOf(
+        ForbiddenException
+      );
+    });
+
+    it('rejects a draft query of a PRIVATE app with 403, whatever the caller can view', async () => {
+      appRepository.findByDataQuery.mockResolvedValue(publicApp({ isPublic: false }));
+      dataQueryRepository.isQueryInVersion.mockResolvedValue(false);
+
+      await expect(guard.canActivate(contextFor(endUser))).rejects.toBeInstanceOf(ForbiddenException);
+    });
+
+    it('A10: keeps the workspace rejection for a user from another workspace (401, not 403)', async () => {
+      appRepository.findByDataQuery.mockResolvedValue(publicApp());
+      dataQueryRepository.isQueryInVersion.mockResolvedValue(false);
+
+      await expect(guard.canActivate(contextFor({ id: 'outsider', organizationId: 'org-2' }))).rejects.toBeInstanceOf(
+        UnauthorizedException
+      );
+    });
+
+    it('does not apply the front-end release rule to workflows', async () => {
+      appRepository.findByDataQuery.mockResolvedValue(publicApp({ type: APP_TYPES.WORKFLOW, currentVersionId: null }));
+
+      await expect(guard.canActivate(contextFor(endUser))).resolves.toBe(true);
+      expect(dataQueryRepository.isQueryInVersion).not.toHaveBeenCalled();
+    });
+  });
+
+  it('A2: anonymous callers get 401 for a never-released private app too', async () => {
+    appRepository.findByDataQuery.mockResolvedValue(publicApp({ isPublic: false, currentVersionId: null }));
+
+    await expect(guard.canActivate(contextFor(/* anonymous */))).rejects.toMatchObject({
+      response: { message: expect.stringContaining('Authentication is required') },
+    });
   });
 });

@@ -10,13 +10,20 @@ import { FeatureAbility } from './index';
 /** A released front-end app that embeds a module (see DataQueryRepository.findParentAppsForModuleQuery). */
 export type ModuleParentApp = { id: string; isPublic: boolean };
 
-const VIEWER_FEATURES = [FEATURE_KEY.GET, FEATURE_KEY.RUN_VIEWER, FEATURE_KEY.RUN_EDITOR];
+// Viewers never get PREVIEW (a draft preview needs real edit access). RUN_EDITOR, the builder run route that serves
+// the app viewer's version/environment previews, is theirs only for a saved version: see viewerFeatures().
+const VIEWER_FEATURES = [FEATURE_KEY.GET, FEATURE_KEY.RUN_VIEWER];
+
+function viewerFeatures(versionIsSaved: boolean): FEATURE_KEY[] {
+  return versionIsSaved ? [...VIEWER_FEATURES, FEATURE_KEY.RUN_EDITOR] : VIEWER_FEATURES;
+}
 
 export function defineDataQueryAppAbility(
   can: AbilityBuilder<FeatureAbility>['can'],
   UserAllPermissions: UserAllPermissions,
   app: App,
-  moduleParentApps: ModuleParentApp[] = []
+  moduleParentApps: ModuleParentApp[] = [],
+  versionIsSaved = false
 ): void {
   const appId = app?.id;
   const { superAdmin, isAdmin, userPermission } = UserAllPermissions;
@@ -88,12 +95,12 @@ export function defineDataQueryAppAbility(
   }
 
   if (isAllViewable) {
-    can(VIEWER_FEATURES, App);
+    can(viewerFeatures(versionIsSaved), App);
     return;
   }
 
   if (resourcePermissions?.viewableAppsId?.length && appId && resourcePermissions?.viewableAppsId?.includes(appId)) {
-    can(VIEWER_FEATURES, App);
+    can(viewerFeatures(versionIsSaved), App);
     return;
   }
 
@@ -101,7 +108,7 @@ export function defineDataQueryAppAbility(
   // can open an app that embeds it: a public parent, or one they can view through the app bucket.
   // Never grant by role alone — that would let a user run queries of apps they cannot open.
   if (isModule && canViewAnyParentApp(userPermission?.[MODULES.APP], moduleParentApps)) {
-    can(VIEWER_FEATURES, App);
+    can(viewerFeatures(versionIsSaved), App);
   }
 }
 

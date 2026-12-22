@@ -10,6 +10,7 @@ import { User } from '@entities/user.entity';
 import { VersionRepository } from '@modules/versions/repository';
 import { AppsRepository } from '@modules/apps/repository';
 import { TransactionLogger } from '@modules/logging/service';
+import { AppVersionStatus } from '@entities/app_version.entity';
 
 @Injectable()
 export class ValidateQueryAppGuard implements CanActivate {
@@ -62,6 +63,14 @@ export class ValidateQueryAppGuard implements CanActivate {
       // Attach the found app to the request
       request.tj_app = app;
       request.tj_resource_id = app.id;
+      // Whether the targeted version is a saved one (published, or the released one) rather than a draft that is
+      // still being edited. Users without edit access may run queries only of a saved version (see the ability).
+      request.tj_version_is_saved = false;
+      if (versionId) {
+        const version = await this.versionRepository.findById(versionId, app.id);
+        request.tj_version_is_saved =
+          !!version && (version.status === AppVersionStatus.PUBLISHED || app.currentVersionId === version.id);
+      }
 
       // Return true to allow the request to proceed
       return true;

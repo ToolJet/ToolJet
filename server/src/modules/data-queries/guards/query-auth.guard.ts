@@ -1,4 +1,10 @@
-import { ExecutionContext, Injectable, BadRequestException, UnauthorizedException } from '@nestjs/common';
+import {
+  ExecutionContext,
+  Injectable,
+  BadRequestException,
+  ForbiddenException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { WORKSPACE_STATUS } from '@modules/users/constants/lifecycle';
 import { OrganizationRepository } from '@modules/organizations/repository';
@@ -46,26 +52,33 @@ export class QueryAuthGuard extends AuthGuard('jwt') {
       request.tj_app = app;
       request.tj_resource_id = app.id;
 
-      if (app.isPublic === true) {
-        // A public front-end app exposes only its RELEASED version to anonymous callers; a draft
-        // query requires auth. Scoped to front-end: workflows/modules keep is_public elsewhere and
-        // the module branch below handles public-parent embedding.
-        if (app.type === APP_TYPES.FRONT_END && !(await this.isQueryInReleasedVersion(id, app))) {
-          let authed: boolean;
-          try {
-            // An authenticated builder may still preview a draft; an anonymous caller may not.
-            authed = (await super.canActivate(context)) as boolean;
-          } catch {
-            throw new UnauthorizedException(
-              JSON.stringify({
-                message: 'App is not released yet',
-              })
-            );
-          }
-          // Only a member of the app's workspace may preview its draft.
-          this.validateUserBelongsToAppOrg(request, app);
-          return authed;
+      // The viewer route serves the RELEASED version of a front-end app and nothing else, whoever
+      // calls it. A draft, an older release, or any query of an app with no release is previewed
+      // through the builder routes (RUN_EDITOR / PREVIEW), which check the caller's edit access.
+      // Workflows and modules keep their own rules below.
+      const inReleasedVersion = app.type !== APP_TYPES.FRONT_END || (await this.isQueryInReleasedVersion(id, app));
+
+      if (!inReleasedVersion) {
+        try {
+          await super.canActivate(context);
+        } catch {
+          throw new UnauthorizedException(
+            JSON.stringify({
+              message:
+                app.isPublic === true ? 'App is not released yet' : 'Authentication is required to access this app.',
+            })
+          );
         }
+        // Keep the workspace-boundary rejection ahead of the release rejection.
+        this.validateUserBelongsToAppOrg(request, app);
+        throw new ForbiddenException(
+          JSON.stringify({
+            message: 'Only the released version of an app can be run from the app viewer.',
+          })
+        );
+      }
+
+      if (app.isPublic === true) {
         // No need to do user validation
         this.organizationRepository.touchLastAccessedAt(app.organizationId);
         return true;
@@ -93,7 +106,7 @@ export class QueryAuthGuard extends AuthGuard('jwt') {
         // Reject modules outside the caller's workspace.
         this.validateUserBelongsToAppOrg(request, app);
         // A module has no viewer permissions of its own: the data-query ability lets a signed-in user
-        // run its queries only through a released app embedding it — a public one, or one they can view.
+        // run its queries only through a released app embedding it, a public one or one they can view.
         request.tj_module_parent_apps = await this.dataQueryRepository.findParentAppsForModuleQuery(app.id, id);
         return authed;
       }

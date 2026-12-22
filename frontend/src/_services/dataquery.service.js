@@ -150,7 +150,13 @@ function runLibrary(queryId, { inputs } = {}, versionId, environmentId, signal) 
   return fetch(url, requestOptions).then(handleResponse);
 }
 
-function getLibraryDefinition(queryId, signal) {
+// Like runLibrary: the editor reads the definition from the version and environment it is editing, while
+// public/released apps use the viewer route, which serves the released version only.
+function getLibraryDefinition(queryId, signal, versionId, environmentId) {
+  const url =
+    versionId && environmentId && environmentId !== 'undefined'
+      ? `${config.apiUrl}/data-queries/${queryId}/versions/${versionId}/library-definition/${environmentId}`
+      : `${config.apiUrl}/data-queries/${queryId}/library-definition`;
   const requestOptions = {
     method: 'POST',
     headers: authHeader(),
@@ -158,7 +164,7 @@ function getLibraryDefinition(queryId, signal) {
     body: JSON.stringify({}),
     signal,
   };
-  return fetch(`${config.apiUrl}/data-queries/${queryId}/library-definition`, requestOptions).then(handleResponse);
+  return fetch(url, requestOptions).then(handleResponse);
 }
 
 function addToLibrary(queryId, versionId, { name, sourceOptions, libraryOptions, inputs }) {
