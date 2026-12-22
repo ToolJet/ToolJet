@@ -40,14 +40,14 @@ describe("Modules dashboard - pins, bulk delete and folders (Redesign 2.0)", () 
     cy.apiCreateModule(first);
     cy.apiCreateModule(second);
     visitItemsDashboard("module");
-    cy.contains('[role="row"]', second).trigger("mouseover");
+    cy.get(itemsDashboardSelector.row(second)).trigger("mouseover");
     cy.get(itemsDashboardSelector.pinButton(second, "module")).click({ force: true });
     cy.get(itemsDashboardSelector.unpinButton(second, "module")).should("exist");
     isPinned(second).should("equal", true);
 
     cy.reload();
     cy.get(itemsDashboardSelector.unpinButton(second, "module")).should("exist");
-    cy.get('[role="row"]').then(($rows) => {
+    cy.get(itemsDashboardSelector.anyRow).then(($rows) => {
       const names = [...$rows].map((row) => row.innerText || "");
       const secondIndex = names.findIndex((text) => text.includes(second));
       const firstIndex = names.findIndex((text) => text.includes(first));
@@ -65,17 +65,17 @@ describe("Modules dashboard - pins, bulk delete and folders (Redesign 2.0)", () 
     visitItemsDashboard("module");
     selectDashboardRow(a);
     selectDashboardRow(b);
-    cy.get(itemsDashboardSelector.selectionBar).contains("button", "Delete").click();
+    cy.get(itemsDashboardSelector.selectionBarDelete).click();
     cy.get('[role="dialog"]').contains(/Delete selected modules\?/i).should("be.visible");
     cy.get('[role="dialog"]').contains(/delete 2 modules/i).should("be.visible");
-    cy.get('[role="dialog"]').contains("button", /^Delete modules$/i).click();
+    cy.get(itemsDashboardSelector.bulkDeleteButton).click();
     cy.get('[role="dialog"]').should("not.exist");
-    cy.contains('[role="row"]', a).should("not.exist");
-    cy.contains('[role="row"]', b).should("not.exist");
-    cy.contains('[role="row"]', keep).should("be.visible");
+    cy.get(itemsDashboardSelector.row(a)).should("not.exist");
+    cy.get(itemsDashboardSelector.row(b)).should("not.exist");
+    cy.get(itemsDashboardSelector.row(keep)).should("be.visible");
     cy.reload();
-    cy.contains('[role="row"]', keep).should("be.visible");
-    cy.contains('[role="row"]', a).should("not.exist");
+    cy.get(itemsDashboardSelector.row(keep)).should("be.visible");
+    cy.get(itemsDashboardSelector.row(a)).should("not.exist");
 
     // Copy on the Modules dashboard should say modules; checked last so the delete flow above still runs.
     selectDashboardRow(keep);
@@ -92,19 +92,19 @@ describe("Modules dashboard - pins, bulk delete and folders (Redesign 2.0)", () 
     visitItemsDashboard("module");
     selectDashboardRow(a);
     selectDashboardRow(b);
-    cy.get(itemsDashboardSelector.selectionBar).contains("button", "Folder").click();
-    cy.contains('[role="menuitem"]', "Move to folder").click();
+    cy.get(itemsDashboardSelector.selectionBarFolder).click();
+    cy.get(itemsDashboardSelector.selectionBarFolderMove).click();
     cy.get('[role="dialog"]').contains(/Move modules to folder/i).should("be.visible");
     pickDashboardFolder(folder);
     cy.get('[role="dialog"]').contains(/Modules to move\s*2/i).should("be.visible");
     cy.intercept("POST", "/api/v2/folder-apps/bulk-move*").as("bulkMove");
-    cy.get('[role="dialog"]').contains("button", /^Move modules$/i).click();
+    cy.get(itemsDashboardSelector.bulkMoveButton).click();
     cy.wait("@bulkMove").its("response.statusCode").should("be.oneOf", [200, 201]);
     cy.get('[role="dialog"]').should("not.exist");
 
-    cy.get(`[aria-label="Expand ${folder}"]`).click();
-    cy.contains('[role="row"]', a).should("be.visible");
-    cy.contains('[role="row"]', b).should("be.visible");
+    cy.get(itemsDashboardSelector.expandFolderButton(folder)).click();
+    cy.get(itemsDashboardSelector.row(a)).should("be.visible");
+    cy.get(itemsDashboardSelector.row(b)).should("be.visible");
     listDashboardItems("module", RUN).then((items) => {
       // The list is flat: a module inside a folder carries its folder.
       const rootNames = items.filter((item) => item.kind !== "folder" && !item.folder).map((item) => item.name);
@@ -112,10 +112,10 @@ describe("Modules dashboard - pins, bulk delete and folders (Redesign 2.0)", () 
     });
 
     selectDashboardRow(a);
-    cy.get(itemsDashboardSelector.selectionBar).contains("button", "Folder").click();
-    cy.contains('[role="menuitem"]', "Remove from folder").click();
+    cy.get(itemsDashboardSelector.selectionBarFolder).click();
+    cy.get(itemsDashboardSelector.selectionBarFolderRemove).click();
     cy.intercept("POST", "/api/v2/folder-apps/bulk-remove*").as("bulkRemove");
-    cy.get('[role="dialog"]').contains("button", "Remove from folder").click();
+    cy.get(itemsDashboardSelector.bulkRemoveButton).click();
     cy.wait("@bulkRemove").its("response.statusCode").should("be.oneOf", [200, 201]);
     cy.get('[role="dialog"]').should("not.exist");
     listDashboardItems("module", RUN).then((items) => {

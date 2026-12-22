@@ -41,13 +41,12 @@ describe("Apps dashboard - view, sort and loading (Redesign 2.0)", () => {
     cy.apiCreateApp(app);
     visitItemsDashboard("front-end");
     chooseDashboardView("Grid view");
-    cy.get('[role="tabpanel"][data-state="active"]').should("contain.text", app);
-    cy.get('[role="tabpanel"][data-state="active"]').find('[role="row"]').should("not.exist");
+    cy.get(itemsDashboardSelector.viewPanel.grid).should("have.attr", "data-state", "active");
+    cy.get(itemsDashboardSelector.card(app)).should("be.visible");
+    cy.get(itemsDashboardSelector.viewPanel.grid).find(itemsDashboardSelector.anyRow).should("not.exist");
     cy.reload();
-    cy.get(itemsDashboardSelector.viewTabs)
-      .contains('[role="tab"]', "Grid view")
-      .should("have.attr", "data-state", "active");
-    cy.get('[role="tabpanel"][data-state="active"]').should("contain.text", app);
+    cy.get(itemsDashboardSelector.viewTab["Grid view"]).should("have.attr", "data-state", "active");
+    cy.get(itemsDashboardSelector.card(app)).should("be.visible");
   });
 
   it("should keep the Modules dashboard in List view after Apps switches to Grid view", () => {
@@ -57,13 +56,9 @@ describe("Apps dashboard - view, sort and loading (Redesign 2.0)", () => {
     visitItemsDashboard("front-end");
     chooseDashboardView("Grid view");
     visitItemsDashboard("module");
-    cy.get(itemsDashboardSelector.viewTabs)
-      .contains('[role="tab"]', "List view")
-      .should("have.attr", "data-state", "active");
+    cy.get(itemsDashboardSelector.viewTab["List view"]).should("have.attr", "data-state", "active");
     visitItemsDashboard("front-end");
-    cy.get(itemsDashboardSelector.viewTabs)
-      .contains('[role="tab"]', "Grid view")
-      .should("have.attr", "data-state", "active");
+    cy.get(itemsDashboardSelector.viewTab["Grid view"]).should("have.attr", "data-state", "active");
   });
 
   // Sort is built but its toolbar is switched off in the dashboard for now; re-enable these two when the Sort menu ships.
@@ -121,6 +116,6 @@ describe("Apps dashboard - view, sort and loading (Redesign 2.0)", () => {
     cy.get('[data-cy="dashboard-no-apps"]').should("not.exist");
     cy.wait("@slowApps");
     cy.get(itemsDashboardSelector.grid).first().should("not.have.attr", "aria-busy", "true");
-    cy.contains('[role="row"]', app).should("be.visible");
+    cy.get(itemsDashboardSelector.row(app)).should("be.visible");
   });
 });

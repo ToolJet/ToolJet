@@ -244,11 +244,11 @@ export const verifyBuilderAccessAsPerTheConfig = ({
     //Verify app edit button number
     cy.get(commonSelectors.dashboardIcon).click();
     cy.get(commonSelectors.appCreateButton).should("not.exist");
-    cy.get(`[role="row"] ${itemsDashboardSelector.rowEditButton}`).should(
+    cy.get(`${itemsDashboardSelector.anyRow} ${itemsDashboardSelector.rowEditButton}`).should(
         "have.lengthOf",
         1,
     );
-    cy.get(`[role="row"] ${itemsDashboardSelector.rowLaunchButton}`).should(
+    cy.get(`${itemsDashboardSelector.anyRow} ${itemsDashboardSelector.rowLaunchButton}`).should(
         "have.lengthOf",
         2,
     );
@@ -257,12 +257,12 @@ export const verifyBuilderAccessAsPerTheConfig = ({
         //Verify workflow edit button number
         cy.get(commonSelectors.globalWorkFlowsIcon).click();
         cy.get(commonSelectors.appCreateButton).should("not.exist");
-        cy.get(`[role="row"] ${itemsDashboardSelector.rowEditButton}`).should(
+        cy.get(`${itemsDashboardSelector.anyRow} ${itemsDashboardSelector.rowEditButton}`).should(
             "have.lengthOf",
             1,
         );
         // Workflow rows have no Launch button in the redesign.
-        cy.get(`[role="row"] ${itemsDashboardSelector.rowLaunchButton}`).should(
+        cy.get(`${itemsDashboardSelector.anyRow} ${itemsDashboardSelector.rowLaunchButton}`).should(
             "not.exist",
         );
 

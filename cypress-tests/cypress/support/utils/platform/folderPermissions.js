@@ -375,8 +375,8 @@ export const uiPickFolder = (folderName) => pickDashboardFolder(folderName);
  */
 export const uiExpectFolderOptions = ({ offered, hidden }) => {
   openFolderPicker();
-  cy.contains(itemsDashboardSelector.folderOption, offered).should('be.visible');
-  if (hidden) cy.contains(itemsDashboardSelector.folderOption, hidden).should('not.exist');
+  cy.get(itemsDashboardSelector.folderOption(offered)).should('be.visible');
+  if (hidden) cy.get(itemsDashboardSelector.folderOption(hidden)).should('not.exist');
 };
 
 /**

@@ -2,6 +2,13 @@ export const cyParamName = (paramName = "") => {
   return String(paramName).toLowerCase().replace(/\s+/g, "-");
 };
 
+// Mirrors the frontend generateCypressDataCy: the hooks on dashboard rows, pins and menus are built from item names with it.
+export const dashboardCyName = (name = "") =>
+  String(name)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+
 export const commonSelectors = {
   deleteWorkFlowOption: "[data-cy=delete-workflow-card-option]",
   globalWorkFlowsIcon: '[data-cy="icon-workflows"]',
@@ -223,9 +230,9 @@ export const commonSelectors = {
     return `[role="row"]:has([aria-label="Select ${folderName}"])`;
   },
 
-  // Redesigned dashboards list items as rows; the row is found through its "Select <name>" checkbox.
+  // Redesigned dashboards list items as rows; each row carries its own data-cy.
   appCard: (appName) => {
-    return `[role="row"]:has([aria-label="Select ${appName}"])`;
+    return `[data-cy="${dashboardCyName(appName)}-row"]`;
   },
 
   appTitle: (appName) => {

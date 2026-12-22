@@ -8,7 +8,7 @@ import {
   uiVerifyDataSourceFolderExists,
   uiVerifyFolderEmpty,
 } from 'Support/utils/platform/dataSourceFolders';
-import { searchDashboard } from 'Support/utils/platform/itemsDashboard';
+import { itemsDashboardSelector, searchDashboard } from 'Support/utils/platform/itemsDashboard';
 
 describe('Data Source Folders — Default Role Access', () => {
   let workspaceId, testId, wsName, wsSlug;
@@ -50,7 +50,7 @@ describe('Data Source Folders — Default Role Access', () => {
   it('admin and builder can create, rename and delete a data source folder by default', () => {
     openDataSourcesList();
     cy.get(dsFolder.createFolderIcon).should('be.visible');
-    cy.get('[role="row"][aria-expanded]').should('not.exist');
+    cy.get(itemsDashboardSelector.anyExpandToggle).should('not.exist');
 
     const adminEmail = `ds-folder-admin-${testId}@example.com`;
     cy.apiFullUserOnboarding('QA', adminEmail, 'admin', 'password', wsName);
@@ -161,8 +161,8 @@ describe('Data Source Folders — Default Role Access', () => {
 
     openDataSourcesList();
 
-    cy.get('[role="row"][aria-expanded]').then(($rows) => {
-      const shown = [...$rows].map((el) => el.innerText.split('\n')[0].trim());
+    cy.get(itemsDashboardSelector.anyExpandToggle).then(($toggles) => {
+      const shown = [...$toggles].map((el) => el.closest(itemsDashboardSelector.anyRow).innerText.split('\n')[0].trim());
       // The list has no Sort menu yet; the default order is the most recent first.
       expect(shown).to.deep.equal([`charlie ${testId}`, `Alpha ${testId}`, `beta ${testId}`]);
     });

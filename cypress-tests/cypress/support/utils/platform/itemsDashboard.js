@@ -1,32 +1,51 @@
+import { dashboardCyName } from "Selectors/common";
+
 // Helpers for the Redesign 2.0 items dashboards (Apps, Modules): list/grid view, sort, pins, selection bar.
 
-// rows, pins and menus carry no data-cy; they are addressed by their aria-labels (ItemRow, PinUnpinButton)
+// Rows, pins, menus and the selection bar carry data-cy built from the item name. The pin and expand toggles keep one hook for
+// both states, so the state is read from their aria-label / aria-expanded. Sort, the module View button and the data source
+// View/Edit button have no hook yet.
 /**
  * @tjType   itemsDashboard.selectors
  * @tjBlock  shared
  * @tjUsage  cy.get(itemsDashboardSelector.searchInput)
  */
 export const itemsDashboardSelector = {
-  rowCheckbox: (name) => `[aria-label="Select ${name}"]`,
-  anyRowCheckbox: '[role="row"] [aria-label^="Select "]:not([aria-label^="Select all"])',
-  pinButton: (name, kind) => `[aria-label="Pin ${name} ${kind}"]`,
-  unpinButton: (name, kind) => `[aria-label="Unpin ${name} ${kind}"]`,
-  selectionBar: '[aria-label="Selection actions"]',
-  viewTabs: '[role="tablist"][aria-label="View"]',
+  rowCheckbox: (name) => `[data-cy="${dashboardCyName(name)}-select-checkbox"]`,
+  row: (name) => `[data-cy="${dashboardCyName(name)}-row"]`,
+  card: (name) => `[data-cy="${dashboardCyName(name)}-card"]`,
+  anyRow: '[data-cy$="-row"]',
+  anyRowCheckbox: '[data-cy$="-select-checkbox"]',
+  pinButton: (name) => `[data-cy="${dashboardCyName(name)}-pin-button"][aria-label^="Pin "]`,
+  unpinButton: (name) => `[data-cy="${dashboardCyName(name)}-pin-button"][aria-label^="Unpin "]`,
+  selectionBar: '[data-cy="selection-bar"]',
+  viewTabs: '[data-cy="view-tabs"]',
+  viewTab: { "List view": '[data-cy="view-tab-list"]', "Grid view": '[data-cy="view-tab-grid"]' },
+  viewPanel: { list: '[data-cy="view-panel-list"]', grid: '[data-cy="view-panel-grid"]' },
   sortTrigger: 'button[aria-label="Sort"]',
-  folderPicker: 'input[placeholder="Select folder"]',
-  folderOption: '[role="option"]',
+  folderPicker: '[data-cy="folder-picker-input"]',
+  folderOption: (name) => `[data-cy="folder-option-${dashboardCyName(name)}"]`,
   bulkMoveButton: '[data-cy="bulk-move-button"]',
-  grid: '[role="grid"], [role="treegrid"]',
-  rowMenuButton: (name) => `[aria-label="More actions for ${name}"]`,
+  bulkRemoveButton: '[data-cy="bulk-remove-button"]',
+  bulkDeleteButton: '[data-cy="bulk-delete-button"]',
+  selectionBarDelete: '[data-cy="selection-bar-delete-button"]',
+  selectionBarFolder: '[data-cy="selection-bar-folder-button"]',
+  selectionBarFolderMove: '[data-cy="selection-bar-folder-move"]',
+  selectionBarFolderRemove: '[data-cy="selection-bar-folder-remove"]',
+  grid: '[data-cy="items-list"]',
+  gridList: '[data-cy="grid-list"]',
+  rowMenuButton: (name) => `[data-cy="${dashboardCyName(name)}-row-menu-button"]`,
   // Read-only rows offer View, editable rows Edit.
   rowViewButton: (name) => `[aria-label="View ${name}"], [aria-label="Edit ${name}"]`,
-  expandFolderButton: (name) => `[aria-label="Expand ${name}"]`,
-  collapseFolderButton: (name) => `[aria-label="Collapse ${name}"]`,
+  // Only folder rows have an expand toggle, so this finds the folders of a list.
+  anyExpandToggle: '[data-cy$="-expand-toggle"]',
+  expandFolderButton: (name) => `[data-cy="${dashboardCyName(name)}-expand-toggle"][aria-expanded="false"]`,
+  collapseFolderButton: (name) => `[data-cy="${dashboardCyName(name)}-expand-toggle"][aria-expanded="true"]`,
+  // Menu entries are found by role and text: the same helpers serve apps, modules, workflows and folders.
   rowMenuItem: '[role="menuitem"]',
-  // Row quick actions (shown on hover): Edit carries an aria-label, Launch and a module's View only their text.
-  rowEditButton: 'button[aria-label^="Edit "]',
-  rowLaunchButton: 'button:contains("Launch")',
+  // Row quick actions (shown on hover). A module's View button has no hook, so it is found by its text.
+  rowEditButton: '[data-cy$="-edit-button"]',
+  rowLaunchButton: '[data-cy$="-launch-button"]',
   rowPreviewButton: '[data-cy="preview-button"]',
   rowModuleViewButton: 'button:contains("View")',
   searchInput: '[data-cy="search-input"]',
@@ -57,9 +76,16 @@ export const visitItemsDashboard = (appType = "front-end", search = "") => {
   cy.intercept({ method: "GET", pathname: "/api/v2/apps", query: { type: appType } }).as(`items-${appType}`);
   cy.visit(`/${Cypress.env("workspaceId")}${DASHBOARD_PATH[appType]}${search}`);
   cy.wait(`@items-${appType}`, { timeout: 90000 }).its("response.statusCode").should("eq", 200);
-  cy.get('[role="row"]').should(($rows) => {
-    const body = [...$rows].slice(1);
-    expect(body.every((row) => (row.innerText || "").trim().length > 0), "no skeleton rows left").to.eq(true);
+  // List view: the table stops being busy and its rows have text. Grid view: the card grid is rendered.
+  cy.get("body").should(($body) => {
+    const cards = $body.find(itemsDashboardSelector.gridList);
+    const table = $body.find(itemsDashboardSelector.grid)[0];
+    const listLoaded = table && table.getAttribute("aria-busy") === "false";
+    expect(cards.length > 0 || listLoaded, "list or card grid loaded").to.eq(true);
+    if (!cards.length) {
+      const rows = [...$body.find(itemsDashboardSelector.anyRow)];
+      expect(rows.every((row) => (row.innerText || "").trim().length > 0), "no skeleton rows left").to.eq(true);
+    }
   });
 };
 
@@ -70,10 +96,8 @@ export const visitItemsDashboard = (appType = "front-end", search = "") => {
  * @tjUsage  chooseDashboardView("Grid view")
  */
 export const chooseDashboardView = (label) => {
-  cy.get(itemsDashboardSelector.viewTabs).contains('[role="tab"]', label).click();
-  cy.get(itemsDashboardSelector.viewTabs)
-    .contains('[role="tab"]', label)
-    .should("have.attr", "data-state", "active");
+  cy.get(itemsDashboardSelector.viewTab[label]).click();
+  cy.get(itemsDashboardSelector.viewTab[label]).should("have.attr", "data-state", "active");
 };
 
 // items dashboard: pick a sort option ("A → Z", "Newest first"…) or "Reset" from the Sort menu
@@ -97,7 +121,7 @@ export const chooseDashboardSort = (label) => {
  * @tjUsage  visibleRowNames(prefix)
  */
 export const visibleRowNames = (prefix) =>
-  cy.get('[role="row"]').then(($rows) =>
+  cy.get(itemsDashboardSelector.anyRow).then(($rows) =>
     [...$rows]
       .map((row) => (row.innerText || "").split("\n")[0].trim())
       .filter((text) => text.startsWith(prefix))
@@ -136,7 +160,7 @@ export const pickDashboardFolder = (folder) => {
   openFolderPicker();
   // Typed text is cut when the folder list refetches, so the listed option is clicked instead of filtered for.
   // The option list re-renders while the popup opens, so the click does not wait for the option to settle.
-  cy.contains('[role="option"]', folder, { timeout: 20000 }).should("be.visible").click({ force: true });
+  cy.get(itemsDashboardSelector.folderOption(folder), { timeout: 20000 }).should("be.visible").click({ force: true });
   cy.get(itemsDashboardSelector.folderPicker).should("have.value", folder);
 };
 
@@ -198,7 +222,7 @@ export const hideQueryDevtools = () => {
  * @tjUsage  dashboardRow(appName)
  */
 export const dashboardRow = (name) =>
-  cy.get(itemsDashboardSelector.rowCheckbox(name), { timeout: 20000 }).closest('[role="row"]');
+  cy.get(itemsDashboardSelector.row(name), { timeout: 20000 });
 
 // items dashboard: open a row's "More actions for <name>" menu (the trigger only shows on row hover)
 /**
