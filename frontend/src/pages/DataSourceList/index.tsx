@@ -226,6 +226,7 @@ export default function DataSourceList({ darkMode, switchDarkMode }: TDataSource
                 ) : undefined
               }
               ariaLabel="Data sources and folders"
+              dataCy="data-sources-list"
               rowSelection={rowSelection}
               onRowSelectionChange={onRowSelectionChange}
               enableRowSelection={enableRowSelection}
