@@ -91,6 +91,9 @@ describe('Modules — Folder Granular Access', { retries: 0 }, () => {
     cy.then(() => {
       cy.apiGetEditingVersionId(moduleId).then((versionId) => cy.apiCreateAppVersion(moduleId, 'v2-folder-edit-allowed', versionId));
       openAppEditor(wsSlug, moduleId);
+      cy.get(versionSwitcherSelectors.versionSwitcherButton).click();
+      cy.contains(versionSwitcherSelectors.versionName, 'v2-folder-edit-allowed').click();
+      cy.wait(500);
       cy.get(versionSwitcherSelectors.versionSwitcherButton).should('contain.text', 'v2-folder-edit-allowed');
     });
   });

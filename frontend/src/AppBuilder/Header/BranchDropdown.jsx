@@ -1,3 +1,4 @@
+import { useRemoteBranch } from '@/_hooks/use-remote-branch';
 import React, { useState, useRef, useEffect } from 'react';
 import cx from 'classnames';
 import moment from 'moment';
@@ -15,15 +16,17 @@ import { getSubpath } from '@/_helpers/routes';
 import OverflowTooltip from '@/_components/OverflowTooltip';
 import { AlertTriangle, Tag, Info, ExternalLink } from 'lucide-react';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
-import { buildGitPrUrl } from '@/_helpers/gitPrUrl';
+import { buildGitPrUrl, getActiveRepoUrl } from '@/_helpers/gitPrUrl';
 
 // Provider-neutral git config reads. orgGit carries whichever provider is active — git_https for
 // GitHub, git_lab for GitLab — so reading only git_https broke Create PR / default-branch detection
 // on GitLab workspaces (repoUrl came back empty → "Unable to determine repository URL").
-const resolveRepoUrl = (orgGit) =>
-  orgGit?.git_https?.https_url || orgGit?.git_https?.repository || orgGit?.git_lab?.gitlab_url || '';
+// A disabled provider keeps its saved config, so the enabled GitLab row must win over a stale GitHub one.
 const resolveDefaultBranchName = (orgGit) =>
-  orgGit?.git_https?.github_branch || orgGit?.git_lab?.gitlab_branch || 'main';
+  (orgGit?.git_lab?.is_enabled && orgGit.git_lab.gitlab_branch) ||
+  orgGit?.git_https?.github_branch ||
+  orgGit?.git_lab?.gitlab_branch ||
+  'main';
 // Only assert a provider when one is actually known/enabled; otherwise leave it undefined so
 // buildGitPrUrl falls back to host detection instead of mislabeling the repo as GitHub.
 const resolveGitType = (orgGit) =>
@@ -85,7 +88,7 @@ export function BranchDropdown({ appId, organizationId }) {
   // Helper function to build PR creation URL
   const buildPRCreationURL = () =>
     buildGitPrUrl({
-      repoUrl: resolveRepoUrl(orgGit),
+      repoUrl: getActiveRepoUrl(orgGit),
       gitType: resolveGitType(orgGit),
       sourceBranch: currentBranchName,
       defaultBranch: resolveDefaultBranchName(orgGit),
@@ -93,6 +96,7 @@ export function BranchDropdown({ appId, organizationId }) {
 
   // Handle Create PR action
   const _handleCreatePR = () => {
+    if (!canCreatePR) return;
     const prUrl = buildPRCreationURL();
     if (prUrl) {
       window.open(prUrl, '_blank', 'noopener,noreferrer');
@@ -419,6 +423,14 @@ export function BranchDropdown({ appId, organizationId }) {
       workspaceActiveBranch.isDefault ||
       workspaceActiveBranch.name === defaultBranchName
     : selectedVersion?.versionType === 'version' || selectedVersion?.versionType !== 'branch';
+
+  const canCreateWorkspacePR = useRemoteBranch(
+    showDropdown && branchingEnabled && !isOnDefaultBranch,
+    currentBranchName
+  );
+  const canCreatePR = branchingEnabled
+    ? canCreateWorkspacePR
+    : allBranches.some((branch) => branch.name === currentBranchName);
 
   // Display name: use workspace branch name if available, otherwise derive from version/branch state
   const displayBranchName = workspaceActiveBranch?.name || (isOnDefaultBranch ? defaultBranchName : currentBranchName);
@@ -788,10 +800,12 @@ export function BranchDropdown({ appId, organizationId }) {
                   <>
                     {/* Feature branch footer: Create PR + Switch branch */}
                     {/* Always show Create PR button when on sub-branch */}
-                    <button className="create-pr-btn" onClick={_handleCreatePR} data-cy="create-pr-btn">
-                      <SolidIcon name="gitmerge" width="14" fill="var(--indigo9)" />
-                      <span>Create pull request</span>
-                    </button>
+                    {canCreatePR && (
+                      <button className="create-pr-btn" onClick={_handleCreatePR} data-cy="create-pr-btn">
+                        <SolidIcon name="gitmerge" width="14" fill="var(--indigo9)" />
+                        <span>Create pull request</span>
+                      </button>
+                    )}
                     <div className="branch-dropdown-split-row">
                       <button
                         className="save-version-btn"
