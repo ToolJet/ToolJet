@@ -451,13 +451,18 @@ describe('defineDataQueryAppAbility — end-user viewer runs', () => {
   });
 
   describe('module embedded in an app', () => {
-    const run = (appPermissions: ReturnType<typeof appBucket>, parents: { id: string; isPublic: boolean }[]) => {
+    const run = (
+      appPermissions: ReturnType<typeof appBucket>,
+      parents: { id: string; isPublic: boolean }[],
+      versionIsSaved = false
+    ) => {
       const { can, build } = new AbilityBuilder<FeatureAbility>(Ability as any);
       defineDataQueryAppAbility(
         can as any,
         endUserPermissions(appPermissions, MODULES.MODULES),
         moduleAppInstance('mod-1'),
-        parents
+        parents,
+        versionIsSaved
       );
       return build();
     };
@@ -483,6 +488,22 @@ describe('defineDataQueryAppAbility — end-user viewer runs', () => {
     it('denies a module query when the module is not embedded in any released app', () => {
       const ability = run(appBucket({ isAllViewable: true }), []);
       expect(ability.can(FEATURE_KEY.RUN_VIEWER, App)).toBe(false);
+    });
+
+    it('allows previewing a saved module version through a parent app the end user can view', () => {
+      const ability = run(appBucket({ viewableAppsId: ['parent-1'] }), [{ id: 'parent-1', isPublic: false }], true);
+      expect(ability.can(FEATURE_KEY.RUN_EDITOR, App)).toBe(true);
+      expect(ability.can(FEATURE_KEY.PREVIEW, App)).toBe(false);
+    });
+
+    it('denies the preview run of a draft module version through a parent app', () => {
+      const ability = run(appBucket({ viewableAppsId: ['parent-1'] }), [{ id: 'parent-1', isPublic: false }]);
+      expect(ability.can(FEATURE_KEY.RUN_EDITOR, App)).toBe(false);
+    });
+
+    it('denies the preview run of a saved module version when no parent app is viewable', () => {
+      const ability = run(appBucket(), [{ id: 'parent-1', isPublic: false }], true);
+      expect(ability.can(FEATURE_KEY.RUN_EDITOR, App)).toBe(false);
     });
 
     it('never grants editing a module query through a parent app', () => {
