@@ -27,6 +27,8 @@ the right plugin, per-Environment credentials, and `{{ }}` templates before invo
 
 Builder routes (`:id/versions/:versionId/…`) take the version the query belongs to; for a module query inside a host app that is the module's version (`getQueryVersionId` in the frontend).
 
+A module query has two run paths for end users, and both take their grant from apps embedding the module: `:id/run` from released ones (`QueryAuthGuard`), the builder run route from any version the user can view (`ValidateQueryAppGuard`).
+
 ## Execution flow (runQuery)
 
 1. `AppEnvironmentUtilService.getOptions(dataSourceId, orgId, envId, branchId)` — picks the

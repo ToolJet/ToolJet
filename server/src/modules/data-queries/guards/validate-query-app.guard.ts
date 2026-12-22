@@ -11,6 +11,7 @@ import { VersionRepository } from '@modules/versions/repository';
 import { AppsRepository } from '@modules/apps/repository';
 import { TransactionLogger } from '@modules/logging/service';
 import { AppVersionStatus } from '@entities/app_version.entity';
+import { APP_TYPES } from '@modules/apps/constants';
 import { DataQueryRepository } from '../repository';
 
 @Injectable()
@@ -81,6 +82,12 @@ export class ValidateQueryAppGuard implements CanActivate {
         const version = await this.versionRepository.findById(versionId, app.id);
         request.tj_version_is_saved =
           !!version && (version.status === AppVersionStatus.PUBLISHED || app.currentVersionId === version.id);
+      }
+      // A module has no viewer permissions of its own: previewing an app that embeds it runs its queries here, so
+      // the ability needs those apps. Previews need view access to the app, so a public app grants nothing here.
+      if (id && app.type === APP_TYPES.MODULE) {
+        const parentIds = await this.dataQueryRepository.findPreviewParentAppsForModuleQuery(app.id, id);
+        request.tj_module_parent_apps = parentIds.map((parentId) => ({ id: parentId, isPublic: false }));
       }
 
       // Return true to allow the request to proceed
