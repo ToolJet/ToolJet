@@ -340,6 +340,57 @@ export class TooljetDbRelationResolverService {
     return branch.id;
   }
 
+  /** The name each table goes by in an environment, which can trail its development name. */
+  async resolveNames(
+    organizationId: string,
+    tableIds: string[],
+    requestedEnvironmentId: string | undefined,
+    manager: EntityManager = this.manager,
+    readOnly = false
+  ): Promise<Map<string, string>> {
+    const rows = await this.findNameRows(organizationId, requestedEnvironmentId, manager, 'it.id', tableIds, readOnly);
+    return new Map(rows.map((row) => [row.id, row.name]));
+  }
+
+  /**
+   * Name to table id, as named in an environment. A table with no relation there goes by its
+   * development name and loses to one that has a relation under the same name.
+   */
+  async resolveIdsByName(
+    organizationId: string,
+    names: string[],
+    requestedEnvironmentId: string | undefined,
+    manager: EntityManager = this.manager,
+    readOnly = false
+  ): Promise<Map<string, string>> {
+    const rows = await this.findNameRows(organizationId, requestedEnvironmentId, manager, 'name', names, readOnly);
+    rows.sort((a, b) => Number(a.has_relation) - Number(b.has_relation));
+    return new Map(rows.map((row) => [row.name, row.id]));
+  }
+
+  private async findNameRows(
+    organizationId: string,
+    requestedEnvironmentId: string | undefined,
+    manager: EntityManager,
+    matchOn: 'it.id' | 'name',
+    values: string[],
+    readOnly = false
+  ): Promise<Array<{ id: string; name: string; has_relation: boolean }>> {
+    if (!values.length) return [];
+    const environmentId = await this.resolveEnvironment(organizationId, requestedEnvironmentId, manager, readOnly);
+    const branchId = await this.resolveBranch(organizationId, manager);
+    const match = matchOn === 'it.id' ? 'it.id = ANY($4::uuid[])' : 'COALESCE(r.table_name, it.table_name) = ANY($4)';
+
+    return manager.query(
+      `SELECT it.id, COALESCE(r.table_name, it.table_name) AS name, r.id IS NOT NULL AS has_relation
+         FROM internal_tables it
+         LEFT JOIN internal_table_relations r
+           ON r.internal_table_id = it.id AND r.environment_id = $2 AND r.branch_id = $3
+        WHERE it.organization_id = $1 AND it.deleted_at IS NULL AND ${match}`,
+      [organizationId, environmentId, branchId, values]
+    );
+  }
+
   // Thin wrappers so create_table can place a new relation without duplicating the rules above.
   async resolveEnvironmentIdFor(organizationId: string, manager?: EntityManager): Promise<string> {
     return this.resolveEnvironment(organizationId, undefined, manager || this.manager);

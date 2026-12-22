@@ -135,6 +135,7 @@ const MigrationHistoryDrawer = ({
     return (
       <Drawer {...drawerProps}>
         <PromotePreviewView
+          relationsByEnvironment={relationsByEnvironment}
           promoteTarget={promoteTarget}
           organizationId={organizationId}
           tableId={selectedTable?.id}
@@ -293,6 +294,7 @@ const MigrationHistoryDrawer = ({
 };
 
 const PromotePreviewView = ({
+  relationsByEnvironment,
   promoteTarget,
   organizationId,
   tableId,
@@ -333,11 +335,13 @@ const PromotePreviewView = ({
       }
       toast.success(`Migrations applied to ${environment.name}`, { position: 'top-center' });
       refetchMigrations();
-      refetchTables?.();
-      queryClient.invalidateQueries({ queryKey: METADATA_KEY });
-      // The switch drops the grid's add row and any open editor, so unsaved input is asked about first.
-      runUnlessDirty(() => switchEnvironment(environment));
-      onBack();
+      // The list first: a promoted rename changes the name the target environment is asked for.
+      Promise.resolve(refetchTables?.()).then(() => {
+        queryClient.invalidateQueries({ queryKey: METADATA_KEY });
+        // The switch drops the grid's add row and any open editor, so unsaved input is asked about first.
+        runUnlessDirty(() => switchEnvironment(environment));
+        onBack();
+      });
     });
   };
 
@@ -352,6 +356,9 @@ const PromotePreviewView = ({
   };
 
   const count = pendingMigrations?.length ?? 0;
+  const nameIn = (id) => relationsByEnvironment.find((entry) => entry.environment_id === id)?.table_name;
+  const newName = nameIn(sourceEnvironment.id);
+  const oldName = nameIn(environment.id);
 
   return (
     <div className="tw-flex tw-h-full tw-flex-col tw-bg-background-surface-layer-01" data-cy="migration-promote-view">
@@ -387,6 +394,13 @@ const PromotePreviewView = ({
                 Migrations can cause loss of data. Download a backup before proceeding.
               </p>
             </div>
+            {newName && oldName && newName !== oldName && (
+              <p role="alert" className="tw-m-0 tw-font-body-default tw-text-text-default">
+                The table will be renamed from <strong>{oldName}</strong> to <strong>{newName}</strong> in{' '}
+                {environment.name}. SQL queries using the old name will fail, and join and aggregate result keys will
+                change.
+              </p>
+            )}
             <div>
               {pendingMigrations.map((migration, index) => (
                 <MigrationTimelineItem

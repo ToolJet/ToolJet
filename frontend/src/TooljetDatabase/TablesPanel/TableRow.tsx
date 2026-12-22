@@ -1,5 +1,14 @@
 import React, { useState } from 'react';
-import { Columns3, EllipsisVertical, FileDown, FileSpreadsheet, RefreshCcw, SquarePen, Table2, Trash2 } from 'lucide-react';
+import {
+  Columns3,
+  EllipsisVertical,
+  FileDown,
+  FileSpreadsheet,
+  RefreshCcw,
+  SquarePen,
+  Table2,
+  Trash2,
+} from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/Rocket/Button/Button';
 import DropdownMenu, { type DropdownMenuItem, type DropdownMenuSection } from '@/components/ui/Rocket/DropdownMenu';
@@ -12,6 +21,7 @@ import { SCHEMA_ENV_TOOLTIP } from '../constants';
 import type { TjdbTable } from '../TooljetDatabaseContext';
 import { MigrationSyncDot } from './MigrationSyncDot';
 import { useTjdbGitLock } from './useTjdbGitLock';
+import { useTableDisplayName } from '../_stores/tjdbStore';
 
 export type TableRowAction = 'edit' | 'addColumn' | 'exportSchema' | 'exportCsv' | 'delete';
 
@@ -27,6 +37,7 @@ export interface TableRowProps {
 const MENU_CLASSES = { content: 'tw-w-[196px] tw-py-1', group: 'tw-px-2 tw-py-1' };
 
 export function TableRow({ table, onSelect, onAction, canEditTjdb, canEditSchema }: TableRowProps) {
+  const name = useTableDisplayName()(table.table_name);
   const [pushModalOpen, setPushModalOpen] = useState(false);
   const isGitSyncConfigured = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => state.isGitSyncConfigured);
   const isMultiBranchingEnabled = useWorkspaceBranchesStore(
@@ -139,7 +150,7 @@ export function TableRow({ table, onSelect, onAction, canEditTjdb, canEditSchema
         ) : (
           <Table2 aria-hidden className="tw-size-4 tw-shrink-0 tw-text-icon-default" />
         )}
-        <TruncatingText text={table.table_name} data-cy={`${slug}-table-name`} />
+        <TruncatingText text={name} data-cy={`${slug}-table-name`} />
       </button>
       {isUnsynced && (
         // The apps dashboard's row icon, sized down to the data sources list's 24px to fit the 32px row.

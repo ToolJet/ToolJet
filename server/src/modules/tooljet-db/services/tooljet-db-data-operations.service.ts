@@ -13,7 +13,7 @@ import {
   isSQLModeDisabled,
   modifyTjdbErrorObject,
 } from 'src/helpers/tooljet_db.helper';
-import { EntityManager, In, QueryFailedError } from 'typeorm';
+import { EntityManager, QueryFailedError } from 'typeorm';
 import { OrganizationTjdbConfigurations } from 'src/entities/organization_tjdb_configurations.entity';
 import { Organization } from 'src/entities/organization.entity';
 import { InternalTable } from 'src/entities/internal_table.entity';
@@ -497,7 +497,7 @@ export class TooljetDbDataOperationsService implements QueryService {
             environmentId
           );
           const groupByAndAggregateQueryList = this.buildAggregateAndGroupByQuery(
-            internalTable.tableName,
+            (await this.relationResolverService.resolveNames(organizationId, [tableId], environmentId)).get(tableId),
             resolved.aggregates,
             resolved.groupBy
           );
@@ -788,7 +788,7 @@ export class TooljetDbDataOperationsService implements QueryService {
       // Validate tables exist in workspace before resolving physical names - this owns the
       // "table doesn't exist" error message, and resolveTable's own NotFoundException (thrown by
       // its internal findOne, redone below) would replace that message with a worse one.
-      await this.verifyTablesExistInWorkspace(tablesUsedInQuery, organizationId);
+      await this.verifyTablesExistInWorkspace(tablesUsedInQuery, organizationId, environmentId);
       const internalTableNameToRelationIdMap = await this.resolveTableNameToRelationIdMap(
         tablesUsedInQuery,
         organizationId,
@@ -939,12 +939,15 @@ export class TooljetDbDataOperationsService implements QueryService {
     const internalTable = await this.manager.findOne(InternalTable, { where: { id: tableId, organizationId } });
     if (!internalTable) throw new NotFoundException('Internal table not found: ' + tableId);
 
-    const substitutedSql = sql.replace(SELF_PLACEHOLDER_REGEX, internalTable.tableName);
+    const tableName = (await this.relationResolverService.resolveNames(organizationId, [tableId], environmentId)).get(
+      tableId
+    );
+    const substitutedSql = sql.replace(SELF_PLACEHOLDER_REGEX, tableName);
 
     return this.sqlExecution(
       { sql_execution: { sqlQuery: substitutedSql } },
       { app: { organization_id: organizationId, environment_id: environmentId } },
-      internalTable.tableName
+      tableName
     );
   }
 
@@ -1031,18 +1034,16 @@ export class TooljetDbDataOperationsService implements QueryService {
    * Function to verify that all the tables mentioned in the SQL query are exists and valid.
    * @param tablesUsedInquery - Table names in list
    * @param organizationId - Workspace id
-   * @returns Table details as list.
+   * @param environmentId - environment whose table names the query uses
    */
-  protected async verifyTablesExistInWorkspace(tablesUsedInquery: Array<string>, organizationId: string) {
-    const tableDetailsInList = await this.manager.find(InternalTable, {
-      where: {
-        organizationId: organizationId,
-        tableName: In(tablesUsedInquery),
-      },
-    });
-    const tableList = tableDetailsInList.map((table) => table.tableName);
-    const tablesNotInOrg = tablesUsedInquery.filter((tableName) => !tableList.includes(tableName));
-    if (isEmpty(tablesNotInOrg)) return tableDetailsInList;
+  protected async verifyTablesExistInWorkspace(
+    tablesUsedInquery: Array<string>,
+    organizationId: string,
+    environmentId: string | undefined
+  ): Promise<void> {
+    const found = await this.relationResolverService.resolveIdsByName(organizationId, tablesUsedInquery, environmentId);
+    const tablesNotInOrg = tablesUsedInquery.filter((tableName) => !found.has(tableName));
+    if (isEmpty(tablesNotInOrg)) return;
     throw new NotFoundException(`Table: ${tablesNotInOrg.join(', ')} not found`);
   }
 

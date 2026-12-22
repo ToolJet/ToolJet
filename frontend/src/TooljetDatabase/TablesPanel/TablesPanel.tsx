@@ -20,6 +20,7 @@ import { TableRow } from './TableRow';
 import { useTableActions } from './TableActionsHost';
 import { useRefreshTables } from './tablesQuery';
 import type { TjdbTable } from '../TooljetDatabaseContext';
+import { useTableDisplayName } from '../_stores/tjdbStore';
 
 export interface TablesPanelProps {
   /** Hides the panel. Showing it again is the page's job. */
@@ -39,8 +40,11 @@ export function TablesPanel({ onCollapse }: TablesPanelProps) {
   const [query, setQuery] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
 
+  const displayName = useTableDisplayName();
   const needle = query.trim().toLowerCase();
-  const visible = needle ? tables.filter((table) => table.table_name.toLowerCase().includes(needle)) : tables;
+  const visible = needle
+    ? tables.filter((table) => displayName(table.table_name).toLowerCase().includes(needle))
+    : tables;
   // Only an environment block explains itself (it replaces the button's name as the tooltip); a missing permission is a
   // different reason.
   const { createLockReason } = useTjdbGitLock();

@@ -16,6 +16,7 @@ import SolidIcon from '@/_ui/Icon/SolidIcons';
 import { DynamicIcon } from 'lucide-react/dynamic.mjs';
 import { ToolTip } from '@/_components';
 import { buildDataSourceFolderGroups } from './dataSourceFolderGrouping';
+import { SCRIPT_QUERY_KINDS, useScriptQueriesHidden } from '../_hooks/useScriptQueriesHidden';
 import { stageLibrarySource } from './DataSourcePicker';
 
 const ITEM_HEIGHTS = {
@@ -59,6 +60,7 @@ function DataSourceSelect({
   const dataSourceFolders = dataSourceFoldersProp ?? storeDataSourceFolders;
   const createFolder = useStore((state) => state.queryFolders?.createFolder);
   const currentVersionId = useStore((state) => state.currentVersionId);
+  const scriptQueriesHidden = useScriptQueriesHidden();
 
   const [userDefinedSources, setUserDefinedSources] = useState(
     [...dataSources, ...globalDataSources, !!sampleDataSource && sampleDataSource].filter(Boolean)
@@ -154,11 +156,13 @@ function DataSourceSelect({
     const staticSources = dataSources?.filter((gds) => gds.type === DATA_SOURCE_TYPE.STATIC) || [];
     // A query library can't hold library/runpy/workflows queries. Callback-driven menus (component Add query,
     // folder Add query) can't wait for the staged library picker; the workflow node list stages it itself.
+    // A React builder app hides the script queries (RunJS, RunPy).
     const defaultsList = (workflowDataSources ? defaultDataSources || [] : staticSources).filter(
       (ds) =>
         !(hasCreateCallback && ds.kind === 'library') &&
         (ds.kind !== 'library' || isQueryLibraryEnabled(queryLibraryAccess)) &&
-        (!isQueryLibrary || !LIBRARY_UNSUPPORTED_KINDS.includes(ds.kind))
+        (!isQueryLibrary || !LIBRARY_UNSUPPORTED_KINDS.includes(ds.kind)) &&
+        (workflowDataSources || !(scriptQueriesHidden && SCRIPT_QUERY_KINDS.has(ds.kind)))
     );
     const filteredDefaults = searchTerm
       ? defaultsList.filter((ds) => {
@@ -238,6 +242,7 @@ function DataSourceSelect({
     isQueryLibrary,
     dataSourceFolders,
     expandedFolders,
+    scriptQueriesHidden,
   ]);
 
   const listHeight = useMemo(

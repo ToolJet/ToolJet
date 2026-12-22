@@ -278,9 +278,7 @@ export class TooljetDbTableOperationsService {
     manager?: EntityManager
   ): Promise<{ internalTable: InternalTable; relation: InternalTableRelation; physicalName: string }> {
     const entityManager = manager || this.manager;
-    const internalTable = await entityManager.findOne(InternalTable, {
-      where: { organizationId, tableName },
-    });
+    const internalTable = await this.findTableByName(organizationId, tableName, environmentId, entityManager);
 
     if (!internalTable) throw new NotFoundException('Internal table not found: ' + tableName);
 
@@ -293,6 +291,22 @@ export class TooljetDbTableOperationsService {
     const physicalName = concatSchemaAndTableName(findTenantSchema(organizationId), relation.id);
 
     return { internalTable, relation, physicalName };
+  }
+
+  protected async findTableByName(
+    organizationId: string,
+    tableName: string,
+    environmentId: string | undefined,
+    manager: EntityManager
+  ): Promise<InternalTable | null> {
+    const ids = await this.relationResolverService.resolveIdsByName(
+      organizationId,
+      [tableName],
+      environmentId,
+      manager
+    );
+    const id = ids.get(tableName);
+    return id ? manager.findOne(InternalTable, { where: { organizationId, id } }) : null;
   }
 
   /**
@@ -331,13 +345,9 @@ export class TooljetDbTableOperationsService {
     const { table_name: tableName, id: id, environmentId } = params;
     const { appManager, tjdbManager } = connectionManagers;
 
-    const internalTable = await appManager.findOne(InternalTable, {
-      where: {
-        organizationId,
-        ...(tableName && { tableName }),
-        ...(id && { id }),
-      },
-    });
+    const internalTable = id
+      ? await appManager.findOne(InternalTable, { where: { organizationId, id } })
+      : await this.findTableByName(organizationId, tableName, environmentId, appManager);
 
     if (!internalTable) throw new NotFoundException('Internal table not found: ' + tableName);
     const relation = await this.relationResolverService.getRelation(
@@ -612,6 +622,7 @@ export class TooljetDbTableOperationsService {
         return {
           environment_id: environment.id,
           environment_name: environment.name,
+          table_name: relation?.tableName ?? table.tableName,
           has_relation: !!relation || withoutRelations.has(table.id),
           baseline_error: relation?.baselineError ?? null,
         };
@@ -1206,6 +1217,17 @@ export class TooljetDbTableOperationsService {
       await tjdbQueryRunner.changeColumns(physicalName, payload.columnstoBeUpdated);
   }
 
+  /** Higher environments keep the name they have until the rename is promoted to them. */
+  private async pinNameAboveDevelopment(table: InternalTable, newName: string, manager: EntityManager): Promise<void> {
+    await manager.query(
+      `UPDATE internal_table_relations r
+          SET table_name = NULLIF(COALESCE(r.table_name, $2), $3)
+         FROM app_environments e
+        WHERE e.id = r.environment_id AND e.priority > 1 AND r.internal_table_id = $1`,
+      [table.id, table.tableName, newName]
+    );
+  }
+
   protected async editTable(organizationId: string, params) {
     const queryRunner = this.manager.connection.createQueryRunner();
     await queryRunner.connect();
@@ -1246,6 +1268,7 @@ export class TooljetDbTableOperationsService {
         });
 
         if (newInternalTable) throw new BadRequestException('Table name already exists: ' + payload.newTableName);
+        await this.pinNameAboveDevelopment(internalTable, payload.newTableName, queryRunner.manager);
         await queryRunner.manager.update(InternalTable, { id: internalTable.id }, { tableName: payload.newTableName });
       }
 
@@ -1713,16 +1736,12 @@ export class TooljetDbTableOperationsService {
       .filter((table) => table.type === 'Table' && !isEmpty(table.name))
       .map((filteredTable) => filteredTable.name);
 
-    const internalTables = await this.findOrFailInternalTableFromTableId(tableIdList, organizationId);
+    await this.findOrFailInternalTableFromTableId(tableIdList, organizationId);
     // Alias map: logical id -> display name. Select fields, aggregates, group-bys, order-bys and
     // filter conditions all address columns through this alias, never the physical table name, so
     // these must stay display names. Only .from() and the join targets name a physical table.
-    const internalTableIdToNameMap = tableIdList.reduce((acc, tableId) => {
-      return {
-        ...acc,
-        [tableId]: internalTables.find((table) => table.id === tableId).tableName,
-      };
-    }, {});
+    const names = await this.relationResolverService.resolveNames(organizationId, tableIdList, environmentId);
+    const internalTableIdToNameMap: Record<string, string> = Object.fromEntries(names);
 
     // Physical-name map: logical id -> relation id, resolved once for the whole table set.
     const relationIdByLogicalId = await this.relationResolverService.resolve(
@@ -1757,9 +1776,9 @@ export class TooljetDbTableOperationsService {
         error.message,
         {
           origin: 'join_tables',
-          internalTables: internalTables.map((table) => ({
-            id: relationIdByLogicalId.get(table.id),
-            tableName: table.tableName,
+          internalTables: tableIdList.map((id) => ({
+            id: relationIdByLogicalId.get(id),
+            tableName: internalTableIdToNameMap[id],
           })),
         },
         errorObj

@@ -8,6 +8,7 @@ import { useTooljetDatabaseContext, type TjdbTable } from '../TooljetDatabaseCon
 import { OpenTabsList, TAB_STRIP_POPOVER_CLASS } from './TabStripPopovers';
 import { PANEL_EASING, PANEL_MOTION } from './panelMotion';
 import { TablePickerPopover } from './TablePickerPopover';
+import { useTableDisplayName } from '../_stores/tjdbStore';
 
 export interface TableTabStripProps {
   /** While the tables panel is hidden, the strip carries the button that brings it back. */
@@ -28,6 +29,7 @@ export function TableTabStrip({ panelCollapsed, onExpandPanel }: TableTabStripPr
   const { tables, openTabIds, selectedTable, openTable, closeTab, closeOtherTabs, closeAllTabs } =
     useTooljetDatabaseContext();
   const [tabsMenuOpen, setTabsMenuOpen] = useState(false);
+  const displayName = useTableDisplayName();
 
   const known = tables as TjdbTable[];
   const openTables = openTabIds
@@ -74,7 +76,7 @@ export function TableTabStrip({ panelCollapsed, onExpandPanel }: TableTabStripPr
         aria-label="Open tables"
         tabs={openTables.map((table) => ({
           id: table.id,
-          label: table.table_name,
+          label: displayName(table.table_name),
           icon: <Table />,
           'data-cy': `${table.table_name}-tab`,
         }))}

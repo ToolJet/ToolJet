@@ -3,7 +3,7 @@ import HttpClient from '@/_helpers/http-client';
 import { deepClone } from '@/_helpers/utilities/utils.helpers';
 import { authHeader } from '@/_helpers';
 import _ from 'lodash';
-import { currentEnvironmentId } from '@/TooljetDatabase/_stores/tjdbStore';
+import { currentEnvironmentId, tableNameInEnvironment } from '@/TooljetDatabase/_stores/tjdbStore';
 import { appendBranchParam } from '@/_helpers/active-branch';
 
 // Constructed on first use, not at module load. These service modules are reachable from
@@ -79,7 +79,8 @@ function createTable(
 function viewTable(organizationId, tableName, environmentIdOverride) {
   const environmentId = environmentIdOverride ?? currentEnvironmentId();
   const query = environmentId ? `?environment_id=${environmentId}` : '';
-  return getTooljetAdapter().get(`/tooljet-db/organizations/${organizationId}/table/${tableName}${query}`);
+  const name = tableNameInEnvironment(tableName, environmentId);
+  return getTooljetAdapter().get(`/tooljet-db/organizations/${organizationId}/table/${name}${query}`);
 }
 
 function getTableMigrations(organizationId, tableId) {
@@ -105,7 +106,7 @@ function bulkUpload(organizationId, tableName, file) {
   const environmentId = currentEnvironmentId();
   const query = environmentId ? `?environment_id=${environmentId}` : '';
   return getTooljetAdapter().post(
-    `/tooljet-db/organizations/${organizationId}/table/${tableName}/bulk-upload${query}`,
+    `/tooljet-db/organizations/${organizationId}/table/${tableNameInEnvironment(tableName, environmentId)}/bulk-upload${query}`,
     file
   );
 }

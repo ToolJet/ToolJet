@@ -25,6 +25,11 @@ export class InternalTableRelation extends BaseEntity {
   @Column({ name: 'is_synced', type: 'boolean', default: false, insert: false, update: false })
   isSynced: boolean;
 
+  // Set only while this environment lags a rename made in development. NULL = internal_tables.table_name.
+  // Raw SQL only: a stale entity save during a promote would overwrite a rename's pin.
+  @Column({ name: 'table_name', type: 'varchar', nullable: true, insert: false, update: false })
+  tableName: string | null;
+
   // { columns: { column_names: { [name]: uuid }, configurations: { [uuid]: cfg } } }
   @Column({ type: 'jsonb', name: 'configurations', nullable: true })
   configurations: any;

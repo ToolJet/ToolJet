@@ -7,6 +7,7 @@ import Tooltip from '@/components/ui/Rocket/Tooltip';
 import { Tag } from '@/components/ui/Rocket/Tag/Tag';
 import TruncatedText from '@/components/ui/Rocket/Tooltip/TruncatedText';
 import type { TjdbTable } from '../TooljetDatabaseContext';
+import { useTableDisplayName } from '../_stores/tjdbStore';
 
 // Both popovers are 288px, with the divider full-bleed and every other section padded 8px.
 export const TAB_STRIP_POPOVER_CLASS = 'tw-w-72 tw-gap-0 tw-p-0';
@@ -65,8 +66,11 @@ export interface TablePickerProps {
 // Open or create a table: a searchable list of every table, with "Create new table" under it.
 export function TablePicker({ tables, selectedId, onPick, onCreate, createDisabled, createTooltip }: TablePickerProps) {
   const [query, setQuery] = useState('');
+  const displayName = useTableDisplayName();
   const needle = query.trim().toLowerCase();
-  const visible = needle ? tables.filter((table) => table.table_name.toLowerCase().includes(needle)) : tables;
+  const visible = needle
+    ? tables.filter((table) => displayName(table.table_name).toLowerCase().includes(needle))
+    : tables;
   return (
     <>
       <div className="tw-flex tw-flex-col tw-gap-2 tw-p-2">
@@ -90,7 +94,7 @@ export function TablePicker({ tables, selectedId, onPick, onCreate, createDisabl
               onClick={() => onPick(table)}
               data-cy={`tab-picker-${table.table_name}`}
             >
-              {table.table_name}
+              {displayName(table.table_name)}
             </PickerRow>
           ))}
           {needle && visible.length === 0 && (
@@ -123,6 +127,7 @@ export interface OpenTabsListProps {
 // What is open, and the two bulk closes. "Close all except current" has nothing to do with a single tab; the Current tag
 // on the active row says which one it keeps.
 export function OpenTabsList({ tabs, activeId, onPick, onCloseOthers, onCloseAll }: OpenTabsListProps) {
+  const displayName = useTableDisplayName();
   return (
     <>
       <div className="tw-flex tw-flex-col tw-gap-2 tw-p-2">
@@ -142,7 +147,7 @@ export function OpenTabsList({ tabs, activeId, onPick, onCloseOthers, onCloseAll
               onClick={() => onPick(table)}
               data-cy={`open-tabs-${table.table_name}`}
             >
-              {table.table_name}
+              {displayName(table.table_name)}
             </PickerRow>
           ))}
         </div>
