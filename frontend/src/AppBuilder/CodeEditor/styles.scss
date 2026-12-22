@@ -1312,7 +1312,8 @@ button.codehinter-card-more {
 }
 
 .codehinter-tree-row {
-  grid-template-columns: auto minmax(0, 1fr) auto 0.625rem;
+  // The name keeps a floor, so a long value gives way first instead of squeezing the name to an ellipsis.
+  grid-template-columns: auto minmax(4rem, 1fr) minmax(0, auto) 0.625rem;
   margin-inline: -0.25rem;
   padding-inline-end: 0.25rem;
   border-radius: 0.25rem;
