@@ -38,6 +38,10 @@ export class InternalTableRelation extends BaseEntity {
   @Column({ name: 'baseline_error', type: 'text', nullable: true })
   baselineError: string | null;
 
+  // Set when the table is dropped on this branch. Raw SQL only, for the same reason as tableName.
+  @Column({ name: 'dropped_at', type: 'timestamptz', nullable: true, insert: false, update: false })
+  droppedAt: Date | null;
+
   @CreateDateColumn({ default: () => 'now()', name: 'created_at' })
   createdAt: Date;
 
