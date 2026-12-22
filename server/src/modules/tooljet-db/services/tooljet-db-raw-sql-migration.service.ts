@@ -17,6 +17,7 @@ import { TooljetDbRelationResolverService } from './relation-resolver.service';
 import { StructuredMigrationPayload, TooljetDbMigrationRecorderService } from './tooljet-db-migration-recorder.service';
 import { TooljetDbTableOperationsService } from './tooljet-db-table-operations.service';
 import { RawSqlMigrationDto } from '../dto/raw-sql-migration.dto';
+import { tablePlaceholderNames } from '../helpers/sql-placeholders';
 import { RevertMigrationDto } from '../dto/revert-migration.dto';
 import { TooljetDbMigrationSqlCompilerService } from './tooljet-db-migration-sql-compiler.service';
 
@@ -91,7 +92,7 @@ export class TooljetDbRawSqlMigrationService {
     await tjdbQueryRunner.startTransaction();
 
     try {
-      const { sql, siblingRelations } = await this.substitutePlaceholders(
+      const { sql, siblingRelations, tableRefs } = await this.substitutePlaceholders(
         dto,
         organizationId,
         relation.id,
@@ -149,7 +150,7 @@ export class TooljetDbRawSqlMigrationService {
       const result = await this.manager.transaction(async (transactionManager) => {
         await transactionManager.save(relation);
         return this.migrationRecorderService.recordRawSql(
-          { sql: dto.sql, refs: dto.refs, name: dto.name, description: dto.description },
+          { sql: dto.sql, refs: { ...dto.refs, ...tableRefs }, name: dto.name, description: dto.description },
           internalTable,
           relation,
           snapshot,
@@ -334,7 +335,7 @@ export class TooljetDbRawSqlMigrationService {
     selfRelationId: string,
     environmentId: string,
     branchId: string
-  ): Promise<{ sql: string; siblingRelations: InternalTableRelation[] }> {
+  ): Promise<{ sql: string; siblingRelations: InternalTableRelation[]; tableRefs: Record<string, string> }> {
     this.assertTableDdlTargetsAreTemplated(dto.sql);
 
     const resolvedIdByPlaceholder = new Map<string, string>();
@@ -353,11 +354,11 @@ export class TooljetDbRawSqlMigrationService {
       if (sibling.id !== selfRelationId) siblingRelationById.set(sibling.id, sibling);
     }
 
-    // {{table.<name>}} - independent of refs. Deduped via Set: two placeholders naming the same
-    // table only need resolving once.
-    const tableNames = new Set<string>();
-    for (const match of dto.sql.matchAll(/\{\{table\.([\w-]+)\}\}/g)) tableNames.add(match[1]);
-    for (const tableName of tableNames) {
+    // {{table.<name>}} - independent of refs, resolved once per distinct name. Recorded as refs under the
+    // same key (by co_relation_id, which survives a rename) so promote sees the table as a dependency
+    // and replay resolves it in the target environment.
+    const tableRefs: Record<string, string> = {};
+    for (const tableName of tablePlaceholderNames(dto.sql)) {
       const { internalTable, relation: sibling } = await this.tableOperationsService.resolveTable(
         organizationId,
         tableName,
@@ -369,6 +370,7 @@ export class TooljetDbRawSqlMigrationService {
       // needs it for tableLabel, so attach it here the same way.
       sibling.internalTable = internalTable;
       resolvedIdByPlaceholder.set(`table.${tableName}`, sibling.id);
+      tableRefs[`table.${tableName}`] = internalTable.co_relation_id;
       if (sibling.id !== selfRelationId) siblingRelationById.set(sibling.id, sibling);
     }
 
@@ -382,7 +384,7 @@ export class TooljetDbRawSqlMigrationService {
       return resolved;
     });
 
-    return { sql, siblingRelations: Array.from(siblingRelationById.values()) };
+    return { sql, siblingRelations: Array.from(siblingRelationById.values()), tableRefs };
   }
 
   /**

@@ -37,7 +37,8 @@
   "overrides": {
     "got": "^12.1.0",
     "tinypool": "^2.1.2",
-    "trim": "^0.0.3"
+    "trim": "^0.0.3",
+    "websocket-driver": "^0.8.3"
   },
   "browserslist": {
     "production": [

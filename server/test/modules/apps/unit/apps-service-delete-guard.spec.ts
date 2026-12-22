@@ -113,7 +113,8 @@ function makeService(): AppsService {
     {
       isGitEditLocked: jest.fn().mockResolvedValue(false),
       getDetails: jest.fn().mockResolvedValue({ isEnabled: false, options: {} }),
-    } as any // gitSyncConfigsUtilService
+    } as any, // gitSyncConfigsUtilService
+    null as any // userAppVersionStateRepository
   );
 }
 

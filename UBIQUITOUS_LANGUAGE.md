@@ -38,13 +38,14 @@ The "Also appears as" column maps only names that genuinely occur in code, docs,
 
 | Term | Definition | Also appears as |
 |------|-----------|-----------------|
-| **App** | A ToolJet application; types: `FRONT_END` (visual app), `WORKFLOW` (automation), `MODULE` (reusable building block) | — |
+| **App** | A ToolJet application; types: `FRONT_END` (visual app), `WORKFLOW` (automation), `MODULE` (reusable building block), `QUERY_LIBRARY` (reusable queries) | — |
 | **App-Builder** | The visual IDE/editor where apps are constructed | Editor (frontend code term; ambiguous with the Builder role) |
 | **Build Mode** | How an app is built, chosen once when it is created and stored on the app (`apps.build_mode`): React builder or Visual builder | — |
 | **React Builder** | Build mode where the AI writes a React app that can be edited in ToolJet or locally (EE feature). User-facing name in the UI, errors and messages | Code mode, `build_mode: 'code'`, `CodeMode/`, `code-mode-source` (code and comments) |
 | **Visual Builder** | Build mode where the app is assembled from components on the canvas; every app gets it where React builder is unavailable (CE, or a workspace without it) | Visual mode, `build_mode: 'visual'` (code and comments) |
 | **Page** | A view/screen within an app; one page is designated the Home Page | — |
 | **Page Handle** | The unique URL slug for a page within an app | — |
+| **All Apps nav item** | A page menu entry (page `type` `all_apps`) that the released app expands, on each load, into links to every released app the viewer can open, listed flat or grouped by folder (`group_by_folder`), each filtered by the item's per-app hide expression | All released apps |
 | **Component** | A pre-designed, drag-and-drop building block on the canvas (45+ built-in types) | Widget (legacy; docs folder is `widgets/` but content says "Components") |
 | **Custom Component** | A user-created component built with React for functionality beyond built-in components | — |
 | **Layout** | Positioning metadata (top, left, width, height) for a component on the canvas grid | — |
@@ -54,7 +55,16 @@ The "Also appears as" column maps only names that genuinely occur in code, docs,
 | **Toolbar** | The top bar of the App-Builder with version management, undo/redo, preview, and release | — |
 | **Module** | A reusable app-level building block shared across apps (EE feature; app type `MODULE`) | "module" also means a NestJS backend module — always qualify |
 | **Module Pin** | A ModuleViewer component pinning a specific module version via `moduleReferenceId` (stable UUID per version row, survives git/zip round-trips); publishing blocks on draft/orphan/unpinned modules | — |
-| **Template** | A pre-built app sample that users can clone as a starting point (60+ across 10 categories) | — |
+| **Query Library** | Workspace-owned reusable query identities (`LibraryQuery`, `library_queries`), folders, independent named drafts and immutable saved versions, edited in the dashboard Query library tab; no backing app or app version | — |
+| **Library query draft** | An independent named editable snapshot (`LibraryQueryDraft`, `library_query_drafts`), edited and run in Development. Saving inserts an immutable saved snapshot with the same UUID and soft-deletes the draft. | — |
+| **Version lifecycle adapter** | `useAppVersionLifecycle` or `useLibraryVersionLifecycle`, which supplies normalized rows, selection, capabilities and async resource actions to `VersionLifecycleContext` and the shared lifecycle dialogs. Library adapters disable Git. | — |
+| **Library Query** | One reusable query in the Query Library (`LibraryQuery`, `library_queries`), with its drafts and saved versions | — |
+| **Query Library consumer** | A query of kind `library` in an app, module or workflow that runs a Library Query, pinned to an explicit live draft or saved UUID (`options.libraryQueryId`, `options.libraryQueryVersionId`, inputs in `options.inputs`); saving preserves the UUID | Library Query (old glossary meaning), library node |
+| **Query Library node** | The workflow-editor name for a Query Library consumer placed as a workflow node | Library node |
+| **Library query version** | An immutable named snapshot (content, name and description) of one library query (`library_query_versions`) that starts in Development and is promoted through environments; numbers are never reused, deleting one is a soft delete and is blocked while it is Released or an app, module or workflow pins it | — |
+| **Released version (library query)** | The one library query version marked Released (`library_query_states.released_version_id`); an app can release only when each direct pin is that version. Distinct from an app's released version | — |
+| **Draft pin** | A Query Library consumer whose `options.libraryQueryVersionId` is the exact UUID of a live `LibraryQueryDraft`, for Development testing; the literal `'draft'` sentinel is invalid; it blocks releasing or promoting the app, module or workflow until it is pinned to a saved (and for release, Released) version | — |
+| **Template** | A pre-built app sample that users can clone as a starting point; the set and its categories are defined in `server/templates` | — |
 | **Conditional Styling** | Dynamic styles applied to components based on runtime conditions | — |
 | **Custom CSS** | User-defined free-form CSS applied at component or app level | Custom Styling (related but different — see Flagged Ambiguities) |
 | **Theme** | A workspace-wide color and font scheme (EE feature) | — |
@@ -146,6 +156,12 @@ The "Also appears as" column maps only names that genuinely occur in code, docs,
 | **Comment** | An individual message within a thread | — |
 | **Multiplayer Editing** | Real-time collaborative editing of an app by multiple users simultaneously (EE feature) | — |
 | **Audit Log** | A compliance record of user actions (who did what, when); retention varies by plan | — |
+| **Git Sync audit event** | The Audit Log entry for one finished Git Sync push or pull: `RESOURCE_PUSH_COMMIT`, `RESOURCE_DELETE_PUSH_COMMIT`, `RESOURCE_PULL_COMMIT`, `WORKSPACE_PUSH_COMMIT`, `WORKSPACE_PULL_COMMIT` | `MASTER_PULL_COMMIT`, `GIT_SYNC_PUSH`, `GIT_SYNC_APP_CREATE` (older names) |
+| **Usage analytics** | Workspace-admin dashboards of how released apps are used: active users, retention, reach, lifecycle (EE feature). Shown in the UI as "Analytics" | App usage analytics; `app-usage-analytics` module, `/api/analytics` routes |
+| **App open** | A logged-in user loading a released app through its released link (a signed-in workspace member counts on a public app too); editor, preview and anonymous visits are not app opens | `app_opened` event |
+| **Active user** | A distinct logged-in user with at least one app open in the selected period | — |
+| **Lifecycle group** | Each user who ever opened an app falls in one per period: New (first open in the period), Retained (active in this and the previous period), Reactivated (active now, absent last period, first seen earlier), Inactive (opened before, not in the period) | — |
+| **Reach** | Active users of an app ÷ users who can open it today (historical access is not stored) | — |
 | **Git Sync** | Bidirectional sync between a workspace and a Git repository — apps, data sources, and modules pushed/pulled per Workspace Branch (EE feature) | Version control (docs use that for app Versions, a different feature) |
 | **Correlation ID** | Portable identity (`co_relation_id`) carried by apps, versions, components, and data sources so entities survive git/zip round-trips; unique only per workspace — git clones share it, always scope lookups | Git id (adapter-internal term) |
 | **Import** | Loading an app definition (JSON) into a workspace from another ToolJet instance | — |

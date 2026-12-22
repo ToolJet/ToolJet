@@ -9,6 +9,9 @@ import {
   Connection,
   EntityManager,
   In,
+  IsNull,
+  LessThan,
+  Not,
   ObjectLiteral,
   QueryFailedError,
   SelectQueryBuilder,
@@ -18,11 +21,13 @@ import {
 } from 'typeorm';
 import { InjectEntityManager } from '@nestjs/typeorm';
 import { InternalTable } from 'src/entities/internal_table.entity';
+import { tablePlaceholderNames } from '../helpers/sql-placeholders';
 import { InternalTableRelation } from 'src/entities/internal_table_relation.entity';
 import { AppEnvironment } from 'src/entities/app_environments.entity';
 import { TooljetDbRelationResolverService, tableNotInEnvironmentMessage } from './relation-resolver.service';
 import { formatJoinsJSONBPath, formatJSONB, getTooljetEdition } from 'src/helpers/utils.helper';
 import { isString, isEmpty, camelCase } from 'lodash';
+import { escapeLiteral } from 'pg';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   findTenantSchema,
@@ -62,6 +67,7 @@ import { buildTableSchemaSnapshot, fetchForeignKeys, TableSchemaSnapshot } from 
 import { assertStructuredTypeChangeAllowed, normalizeRequestedType } from '../helpers/column-type-change';
 import { TooljetDbMigrationRecorderService, StructuredMigrationPayload } from './tooljet-db-migration-recorder.service';
 import { reconcileColumns } from '../helpers/reconcile-columns';
+import { matchRecordedForeignKeys } from '../helpers/foreign-key-parents';
 import { InternalTableMigration } from 'src/entities/internal_table_migration.entity';
 import { InternalTableRepository } from '../repository';
 
@@ -112,6 +118,46 @@ SelectQueryBuilder.prototype.fullOuterJoin = function (entityOrProperty, alias, 
 };
 
 type ConnectionManagerKey = 'appManager' | 'tjdbManager';
+
+// Join operators and combinators allowed into SQL (the query editor's options).
+const JOIN_CONDITION_OPERATORS = new Set([
+  '=',
+  '!=',
+  '<>',
+  '>',
+  '>=',
+  '<',
+  '<=',
+  'LIKE',
+  'NOT LIKE',
+  'ILIKE',
+  'NOT ILIKE',
+  '~',
+  '~*',
+  'IN',
+  'NOT IN',
+  'IS',
+]);
+const JOIN_CONDITION_COMBINATORS = new Set(['AND', 'OR']);
+
+// Column names go inside "..." in SQL and the alias, so " and NUL are refused.
+function joinColumn(columnName: unknown): string {
+  if (typeof columnName !== 'string' || !columnName.length || columnName.includes('"') || columnName.includes('\0')) {
+    throw new BadRequestException('Invalid column name in join query');
+  }
+  return columnName;
+}
+
+function joinOperator(operator: unknown, allowed: Set<string>): string {
+  const normalized = typeof operator === 'string' ? operator.trim().toUpperCase() : '';
+  if (!allowed.has(normalized)) throw new BadRequestException('Invalid operator in join query');
+  return normalized;
+}
+
+// TypeORM parameter names allow only letters, digits, underscores and periods.
+function joinParamName(columnName: unknown, index: number): string {
+  return `${String(columnName ?? 'value').replace(/\W/g, '_')}_${index}`;
+}
 
 // Sums COUNT(*) over the given tables, skipping any that don't physically exist: a relation row
 // can outlive its table (e.g. a failed baseline), and one missing table would fail the whole query.
@@ -370,6 +416,9 @@ export class TooljetDbTableOperationsService {
       SELECT c.COLUMN_NAME,
              c.DATA_TYPE,
              CASE
+               -- A quoted literal ('it''s'::character varying): strip the outer quotes and unescape '' to '.
+               WHEN c.Column_default ~ '^''.*''::'
+                 THEN REPLACE(SUBSTRING(c.Column_default FROM '^''(.*)''::'), '''''', '''')
                WHEN c.Column_default LIKE '%::%'
                  THEN REPLACE(SUBSTRING(c.Column_default FROM '^''?(.*?)''?::'), '''', '')
                ELSE c.Column_default
@@ -508,7 +557,8 @@ export class TooljetDbTableOperationsService {
   }
 
   protected addQuotesIfString(value) {
-    if (isString(value)) return `'${value}'`;
+    // Escaped: defaults reach DDL on the admin connection.
+    if (isString(value)) return escapeLiteral(value);
     return value;
   }
 
@@ -1728,11 +1778,12 @@ export class TooljetDbTableOperationsService {
     // Building `SELECT` statement with aliased column names
     if (!isEmpty(queryJson.fields) && isEmpty(queryJson.aggregates)) {
       queryJson.fields.forEach((field) => {
+        const fieldColumn = joinColumn(field.name);
         const fieldName = field.jsonpath
-          ? `"${internalTableIdToNameMap[field.table]}"."${field.name}"${formatJoinsJSONBPath(field.jsonpath)}`
-          : `"${internalTableIdToNameMap[field.table]}"."${field.name}"`;
+          ? `"${internalTableIdToNameMap[field.table]}"."${fieldColumn}"${formatJoinsJSONBPath(field.jsonpath)}`
+          : `"${internalTableIdToNameMap[field.table]}"."${fieldColumn}"`;
 
-        const fieldAlias = `${internalTableIdToNameMap[field.table]}_${field.name}`;
+        const fieldAlias = `${internalTableIdToNameMap[field.table]}_${fieldColumn}`;
         queryBuilder.addSelect(fieldName, fieldAlias);
       });
     }
@@ -1749,9 +1800,10 @@ export class TooljetDbTableOperationsService {
           throw new BadRequestException('Invalid aggregate function');
         }
 
+        const aggregateColumn = joinColumn(column);
         queryBuilder.addSelect(
-          `${AggregateFunctions[aggFx]}("${internalTableIdToNameMap[tableId]}"."${column}")`,
-          `${internalTableIdToNameMap[tableId]}_${column}_${aggFx}`
+          `${AggregateFunctions[aggFx]}("${internalTableIdToNameMap[tableId]}"."${aggregateColumn}")`,
+          `${internalTableIdToNameMap[tableId]}_${aggregateColumn}_${aggFx}`
         );
       });
     }
@@ -1760,7 +1812,8 @@ export class TooljetDbTableOperationsService {
     if (!isEmpty(queryJson.group_by)) {
       Object.entries(queryJson.group_by).forEach(([groupByTableId, groupByColumList]: [string, Array<string>]) => {
         if (!isEmpty(groupByColumList)) {
-          groupByColumList.forEach((groupByColum) => {
+          groupByColumList.forEach((rawGroupByColum) => {
+            const groupByColum = joinColumn(rawGroupByColum);
             // The 'SELECT' statement needs to have 'GROUP_BY' columns added.
             queryBuilder.addSelect(
               `"${internalTableIdToNameMap[groupByTableId]}"."${groupByColum}"`,
@@ -1802,9 +1855,11 @@ export class TooljetDbTableOperationsService {
     // order by
     if (queryJson.order_by) {
       queryJson.order_by.forEach((order) => {
+        const orderColumn = joinColumn(order.columnName);
         const orderByColumn = order.jsonpath
-          ? `"${internalTableIdToNameMap[order.table]}"."${order.columnName}"${formatJoinsJSONBPath(order.jsonpath)}`
-          : `"${internalTableIdToNameMap[order.table]}"."${order.columnName}"`;
+          ? `"${internalTableIdToNameMap[order.table]}"."${orderColumn}"${formatJoinsJSONBPath(order.jsonpath)}`
+          : `"${internalTableIdToNameMap[order.table]}"."${orderColumn}"`;
+        // TypeORM refuses any direction other than ASC/DESC when it renders the query.
         queryBuilder.addOrderBy(orderByColumn, order.direction as 'ASC' | 'DESC');
       });
     }
@@ -1837,37 +1892,43 @@ export class TooljetDbTableOperationsService {
       }
     };
 
-    conditions.conditionsList.forEach((condition, index) => {
-      const paramName = `${condition.leftField.columnName}_${index}`;
+    // Only consulted between conditions, so a single condition may omit it.
+    const combinator =
+      conditions.conditionsList.length > 1 ? joinOperator(conditions.operator, JOIN_CONDITION_COMBINATORS) : '';
 
+    conditions.conditionsList.forEach((condition, index) => {
+      const paramName = joinParamName(condition.leftField.columnName, index);
+      const operator = joinOperator(condition.operator, JOIN_CONDITION_OPERATORS);
+
+      const columnRef = (field) =>
+        field.jsonpath
+          ? `"${internalTableIdToNameMap[field.table]}"."${joinColumn(field.columnName)}"${formatJoinsJSONBPath(
+              field.jsonpath
+            )}`
+          : `"${internalTableIdToNameMap[field.table]}"."${joinColumn(field.columnName)}"`;
+
+      // A left-hand value is bound like a right-hand one, never pasted.
       let leftField;
       if (condition.leftField.type == 'Column') {
-        leftField = condition.leftField.jsonpath
-          ? `"${internalTableIdToNameMap[condition.leftField.table]}"."${
-              condition.leftField.columnName
-            }"${formatJoinsJSONBPath(condition.leftField.jsonpath)}`
-          : `"${internalTableIdToNameMap[condition.leftField.table]}"."${condition.leftField.columnName}"`;
+        leftField = columnRef(condition.leftField);
       } else {
-        leftField = `${condition.leftField.columnName}`;
+        leftField = `:left_${paramName}`;
+        conditionParams[`left_${paramName}`] = condition.leftField.value;
       }
 
       let rightField;
       if (condition.rightField.type == 'Column') {
-        rightField = condition.rightField.jsonpath
-          ? `"${internalTableIdToNameMap[condition.rightField.table]}"."${
-              condition.rightField.columnName
-            }"${formatJoinsJSONBPath(condition.rightField.jsonpath)}`
-          : `"${internalTableIdToNameMap[condition.rightField.table]}"."${condition.rightField.columnName}"`;
+        rightField = columnRef(condition.rightField);
       } else {
-        rightField = maybeParameterizeValue(condition.operator, paramName, condition.rightField.value);
+        rightField = maybeParameterizeValue(operator, paramName, condition.rightField.value);
       }
 
-      conditionString += `${leftField} ${condition.operator} ${rightField}`;
+      conditionString += `${leftField} ${operator} ${rightField}`;
 
       conditionParams[paramName] = condition.rightField.value;
 
       if (index < conditions.conditionsList.length - 1) {
-        conditionString += ` ${conditions.operator} `;
+        conditionString += ` ${combinator} `;
       }
     });
 
@@ -2986,7 +3047,9 @@ export class TooljetDbTableOperationsService {
     // everything before it, and turns a mid-batch failure into a resume point instead of a wipe:
     // discardApplications only touches the pending rows this call never got to.
     const remainingIds = new Set(migrationIds);
-    let priorSchema: TableSchemaSnapshot | null = null;
+    // An incremental promote replays only what the target is missing, so the first migration's "before"
+    // is the confirmed migration ahead of it in the chain, not nothing.
+    let priorSchema: TableSchemaSnapshot | null = await this.schemaBeforeFirstMigration(migrations[0], appManager);
     let appliedAny = false;
 
     try {
@@ -3055,6 +3118,23 @@ export class TooljetDbTableOperationsService {
       //@ts-expect-error queryRunner has property transactionDepth which is not defined in type EntityManager
       if (!tjdbQueryRunner?.transactionDepth || tjdbQueryRunner.transactionDepth < 1) await tjdbQueryRunner.release();
     }
+  }
+
+  /** The recorded schema just before `first` in its table's chain, or null when `first` starts it. */
+  private async schemaBeforeFirstMigration(
+    first: InternalTableMigration | undefined,
+    appManager: EntityManager
+  ): Promise<TableSchemaSnapshot | null> {
+    if (!first) return null;
+    const predecessor = await appManager.findOne(InternalTableMigration, {
+      where: {
+        internalTableId: first.internalTableId,
+        sequence: LessThan(first.sequence),
+        resultingSchema: Not(IsNull()),
+      },
+      order: { sequence: 'DESC', id: 'DESC' },
+    });
+    return predecessor?.resultingSchema ?? null;
   }
 
   /**
@@ -3131,7 +3211,8 @@ export class TooljetDbTableOperationsService {
     refs: Record<string, string> | undefined,
     organizationId: string,
     targetRelation: InternalTableRelation,
-    appManager: EntityManager
+    appManager: EntityManager,
+    sql?: string
   ): Promise<Map<string, string>> {
     const resolvedIdByPlaceholder = new Map<string, string>();
     for (const [placeholder, coRelationId] of Object.entries(refs || {})) {
@@ -3144,6 +3225,20 @@ export class TooljetDbTableOperationsService {
       );
       resolvedIdByPlaceholder.set(placeholder, sibling.id);
     }
+    // ponytail: a raw SQL migration recorded before `{{table.<name>}}` was listed in refs; found by current name
+    for (const tableName of tablePlaceholderNames(sql ?? '')) {
+      if (resolvedIdByPlaceholder.has(`table.${tableName}`)) continue;
+      const internalTable = await appManager.findOne(InternalTable, { where: { organizationId, tableName } });
+      if (!internalTable) throw new NotFoundException('Internal table not found: ' + tableName);
+      const sibling = await this.relationResolverService.resolveSiblingByCoRelationId(
+        organizationId,
+        internalTable.co_relation_id,
+        targetRelation.environmentId,
+        targetRelation.branchId,
+        appManager
+      );
+      resolvedIdByPlaceholder.set(`table.${tableName}`, sibling.id);
+    }
     resolvedIdByPlaceholder.set('self', targetRelation.id);
     return resolvedIdByPlaceholder;
   }
@@ -3153,7 +3248,7 @@ export class TooljetDbTableOperationsService {
     resolvedIdByPlaceholder: Map<string, string>,
     migrationId: string
   ): string {
-    return ddlOrSql.replace(/\{\{(\w+)\}\}/g, (_match, key) => {
+    return ddlOrSql.replace(/\{\{([\w.-]+)\}\}/g, (_match, key) => {
       const resolved = resolvedIdByPlaceholder.get(key);
       if (!resolved) throw new Error(`Unresolved placeholder "{{${key}}}" in migration ${migrationId}`);
       return resolved;
@@ -3182,7 +3277,8 @@ export class TooljetDbTableOperationsService {
       payload.refs,
       organizationId,
       targetRelation,
-      appManager
+      appManager,
+      payload.sql
     );
     const sql = this.resolvePlaceholders(payload.sql, resolvedIdByPlaceholder, sourceMigration.id);
 
@@ -3261,8 +3357,9 @@ export class TooljetDbTableOperationsService {
           columnNames[column.column_name] = uuid;
           columnConfigurations[uuid] = column?.configurations || {};
         }
-        const foreignKeys = await this.resolveForeignKeyCoRelationIds(
+        const foreignKeys = await this.fkSpecsFromRecordedMigration(
           request.foreign_keys || [],
+          postSchema,
           organizationId,
           appManager
         );
@@ -3286,8 +3383,9 @@ export class TooljetDbTableOperationsService {
       }
       case 'add_column': {
         const columnUuid = uuidAfter(request.column.column_name);
-        const foreignKeys = await this.resolveForeignKeyCoRelationIds(
+        const foreignKeys = await this.fkSpecsFromRecordedMigration(
           request.foreign_keys || [],
+          postSchema,
           organizationId,
           appManager
         );
@@ -3345,8 +3443,9 @@ export class TooljetDbTableOperationsService {
         return;
       }
       case 'create_foreign_key': {
-        const foreign_keys = await this.resolveForeignKeyCoRelationIds(
+        const foreign_keys = await this.fkSpecsFromRecordedMigration(
           request.foreign_keys,
+          postSchema,
           organizationId,
           appManager
         );
@@ -3373,8 +3472,9 @@ export class TooljetDbTableOperationsService {
           organizationId,
           appManager
         );
-        const foreign_keys = await this.resolveForeignKeyCoRelationIds(
+        const foreign_keys = await this.fkSpecsFromRecordedMigration(
           request.foreign_keys,
+          postSchema,
           organizationId,
           appManager
         );
@@ -3425,6 +3525,58 @@ export class TooljetDbTableOperationsService {
   }
 
   /**
+   * The FkSpecs a replayed migration's foreign keys describe. The parent is the table the migration's
+   * own recorded schema says each key was bound to, never the name in the request: that name is the
+   * parent's name when the key was created, and is wrong - or another table's - once the parent has
+   * been renamed or dropped. Constraint behaviour (on_delete/on_update) is not in the snapshot, so it
+   * comes from the request.
+   *
+   * A parent that has been dropped fails here with its name, rather than binding to nothing.
+   */
+  private async fkSpecsFromRecordedMigration(
+    requestKeys: TooljetDatabaseForeignKey[],
+    recordedSchema: TableSchemaSnapshot | null,
+    organizationId: string,
+    appManager: EntityManager
+  ): Promise<FkSpec[]> {
+    if (!requestKeys.length) return [];
+
+    let matched: ReturnType<typeof matchRecordedForeignKeys<TooljetDatabaseForeignKey>>;
+    try {
+      matched = matchRecordedForeignKeys(requestKeys, recordedSchema);
+    } catch (error) {
+      throw new BadRequestException(error.message);
+    }
+    const parents = await this.relationResolverService.resolveForeignKeyParents(
+      organizationId,
+      matched.map((match) => match.referencedRelationId),
+      appManager
+    );
+
+    return matched.map(({ request, referencedRelationId }) => {
+      const parent = parents.get(referencedRelationId);
+      if (!parent) {
+        throw new BadRequestException(
+          `Foreign key on (${request.column_names.join(', ')}) references a table that no longer exists`
+        );
+      }
+      if (parent.deleted) {
+        throw new BadRequestException(
+          `Foreign key on (${request.column_names.join(', ')}) references table "${parent.tableName}", which was dropped`
+        );
+      }
+      const { column_names, referenced_column_names, on_delete, on_update } = request;
+      return {
+        column_names,
+        referenced_table: parent.coRelationId,
+        referenced_column_names,
+        ...(on_delete && { on_delete }),
+        ...(on_update && { on_update }),
+      };
+    });
+  }
+
+  /**
    * Rebuilds an FkSpec for a foreign key named `foreignKeyId` from a migration's own recorded
    * resulting_schema rather than introspecting a live relation - the physical constraint this name
    * pointed to on the source relation may not exist anymore by the time this replays.
@@ -3438,18 +3590,11 @@ export class TooljetDbTableOperationsService {
     const fk = schema?.foreign_keys.find((candidate) => candidate.name === foreignKeyId);
     if (!fk) throw new NotFoundException(`Foreign key "${foreignKeyId}" not found in migration history`);
 
-    const logicalIdByRelationId = await this.relationResolverService.resolveLogicalIds(
-      organizationId,
-      [fk.referenced_table],
-      appManager
-    );
-    const referencedLogicalId = logicalIdByRelationId.get(fk.referenced_table);
-    const referencedInternalTable =
-      referencedLogicalId &&
-      (await appManager.findOne(InternalTable, {
-        where: { organizationId, id: referencedLogicalId },
-        withDeleted: true,
-      }));
+    // Dropped parents included: this only needs the parent's identity, and resolveLogicalIds would
+    // leave a dropped one out and turn a readable history into a 500.
+    const referencedInternalTable = (
+      await this.relationResolverService.resolveForeignKeyParents(organizationId, [fk.referenced_table], appManager)
+    ).get(fk.referenced_table);
     if (!referencedInternalTable) {
       throw new InternalServerErrorException(
         `Foreign key "${foreignKeyId}" references relation "${fk.referenced_table}", which does not resolve to a known internal table`
@@ -3458,7 +3603,7 @@ export class TooljetDbTableOperationsService {
 
     return {
       column_names: fk.column_names,
-      referenced_table: referencedInternalTable.co_relation_id,
+      referenced_table: referencedInternalTable.coRelationId,
       referenced_column_names: fk.referenced_column_names,
     };
   }

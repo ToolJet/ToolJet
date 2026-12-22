@@ -8,6 +8,7 @@ import useStore from '@/AppBuilder/_stores/store';
 import _ from 'lodash';
 import * as strictMode from '@ee/modules/CodeMode/AppBuilder/Widgets/LibraryComponent/isolation/strictMode';
 import { logoutAction } from '@/AppBuilder/_utils/auth';
+import { runArgNames } from '@/AppBuilder/_utils/libraryQuery';
 import { isCompareMuted } from '@/AppBuilder/_utils/compareFrame';
 import { awaitSdkAction, getSdkActionReadiness } from '@/AppBuilder/_utils/sdkActionReadiness';
 import { isSdkComponentType } from '@/AppBuilder/_helpers/sdkComponentTypes';
@@ -20,6 +21,7 @@ import { normalizeEventAction } from '@/AppBuilder/RightSideBar/Inspector/Action
 import { eventSource, querySource } from '@/AppBuilder/_stores/utils/logSource';
 import { currentActiveStep, stepRef, withActiveStep } from '@/AppBuilder/_stores/utils/trace';
 import { actionStepLabel, eventTraceTrigger, runOnlyIfReason } from '@/AppBuilder/_stores/utils/traceLabels';
+import { sanitizeUrl } from '@/_helpers/sanitizeUrl';
 
 const QUERY_ACTIONS = ['run-query', 'reset-query', 'abort-query'];
 
@@ -882,7 +884,10 @@ export const createEventsSlice = (set, get) => ({
               const resolvedValue = getResolvedValue(event.url, customVariables, moduleId);
               // const url = resolveReferences(event.url, undefined, customVariables);
               if (strictMode.strictUrlAllowed && !strictMode.strictUrlAllowed(resolvedValue)) return Promise.resolve();
-              window.open(resolvedValue, event?.windowTarget === 'currentTab' ? '_self' : '_blank');
+              // Block javascript:/data: — the strictUrlAllowed guard above only runs for Code-mode apps.
+              const safeUrl = sanitizeUrl(resolvedValue);
+              if (!safeUrl) return Promise.resolve();
+              window.open(safeUrl, event?.windowTarget === 'currentTab' ? '_self' : '_blank');
               return Promise.resolve();
             }
             case 'go-to-app': {
@@ -1418,11 +1423,7 @@ export const createEventsSlice = (set, get) => ({
           return;
         }
 
-        if (!_.isEmpty(query?.options?.parameters)) {
-          query.options.parameters?.forEach(
-            (param) => parameters && (processedParams[param.name] = parameters?.[param.name])
-          );
-        }
+        runArgNames(query).forEach((name) => parameters && (processedParams[name] = parameters?.[name]));
 
         if (isPreview) {
           return previewQuery(query, true, processedParams, moduleId, callbackFns);

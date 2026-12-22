@@ -14,10 +14,12 @@
  * @tjBlock  querymanager
  * @tjUsage  resizeQueryPanel('90')   // set panel height to 90%
  *           resizeQueryPanel(0)      // collapse the panel
- * @tjDom    `.query-pane` height via inline css
+ * @tjDom    `.query-pane.runtime-panel-content` height via inline css
  */
+// `.query-pane` now carries extra classes (runtime-panel-bar / -content), so an exact
+// `[class="query-pane"]` match finds nothing; size the drawer's content element.
 export const resizeQueryPanel = (height = "90") => {
-  cy.get('[class="query-pane"]').invoke("css", "height", `calc(${height}%)`);
+  cy.get(".query-pane.runtime-panel-content").invoke("css", "height", `calc(${height}%)`);
 };
 
 /**

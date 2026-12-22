@@ -172,4 +172,5 @@ export interface WorkspaceAuthentication {
   providerId: string | null;
   verifiedAt: number;
   policyFingerprint: string;
+  mfaVerified?: boolean;
 }
