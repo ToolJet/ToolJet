@@ -1524,6 +1524,9 @@ class BaseManageGroupPermissionResources extends React.Component {
                                 <ModulePermissionsUI
                                   groupPermission={groupPermission}
                                   disablePermissionUpdate={disableNonPromoteReleasePermissions}
+                                  promoteReleaseDisabled={disablePermissionUpdate}
+                                  featureAccess={featureAccess}
+                                  isBasicPlan={isBasicPlan}
                                   updateGroupPermission={this.updateGroupPermission}
                                   updateState={this.updateParamState}
                                 />
@@ -1532,6 +1535,9 @@ class BaseManageGroupPermissionResources extends React.Component {
                                 <WorkflowPermissionsUI
                                   groupPermission={groupPermission}
                                   disablePermissionUpdate={disableNonPromoteReleasePermissions}
+                                  promoteReleaseDisabled={disablePermissionUpdate}
+                                  featureAccess={featureAccess}
+                                  isBasicPlan={isBasicPlan}
                                   updateGroupPermission={this.updateGroupPermission}
                                   updateState={this.updateParamState}
                                 />

@@ -23,6 +23,7 @@ import {
   isEnvironmentLocked,
 } from '@/_helpers/environmentAccess';
 import { isMultiEnvLicensed } from '@/_helpers/multiEnvLicense';
+import { canEditModule } from '@/modules/Modules/helpers/modulePermissions';
 import { normalizeQueryTransformationOptions } from '@/AppBuilder/_stores/utils/appDataCaseConversion';
 import { setVersionInUrl } from '@/_helpers/active-branch';
 
@@ -62,7 +63,6 @@ export const createEnvironmentsAndVersionsSlice = (set, get) => ({
 
       // Check if user is view-only and current environment is production
       const currentSession = authenticationService.currentSessionValue;
-      const { app_group_permissions } = currentSession;
 
       // Get app ID from the response (similar to how AppEnvironments.jsx gets it)
       const appId = response.editorVersion?.app?.id || response.editorVersion?.appId;
@@ -70,7 +70,12 @@ export const createEnvironmentsAndVersionsSlice = (set, get) => ({
       const storeState = get();
       const isModuleApp = storeState.appStore?.modules?.canvas?.app?.appType === 'module';
       const isWorkflowApp = !!storeState.appStore?.modules?.workflow?.app?.appId;
-      const bypassEnvCheck = isModuleApp || isWorkflowApp;
+      // Module environment flags apply only with the multi-environment licence.
+      const bypassEnvCheck = isWorkflowApp || (isModuleApp && !isMultiEnvLicensed(storeState.license?.featureAccess));
+      // Modules carry their own environment flags in module_group_permissions.
+      const app_group_permissions = isModuleApp
+        ? currentSession.module_group_permissions
+        : currentSession.app_group_permissions;
 
       const hasEditPermission =
         bypassEnvCheck ||
@@ -119,9 +124,9 @@ export const createEnvironmentsAndVersionsSlice = (set, get) => ({
         }
 
         // Check if user has access to the requested environment
-        // Skip this check if user is owner requesting the editable environment, or for module/workflow apps
-        // (module/workflow app IDs are absent from app_group_permissions env access maps, so the
-        // access check always falls back to development even when the backend returned a higher env)
+        // Skip this check if user is owner requesting the editable environment, or for workflow apps
+        // (workflow app IDs are absent from the env access maps, so the check would always fall back
+        // to development even when the backend returned a higher env)
         const skipAccessCheck = (isOwner && requestedEnvName === editableEnvironment?.name) || bypassEnvCheck;
 
         if (!skipAccessCheck && requestedEnvName && !hasEnvironmentAccess(environmentAccess, requestedEnvName)) {
@@ -926,15 +931,38 @@ export const createEnvironmentsAndVersionsSlice = (set, get) => ({
     const hasMultiEnvironmentAccess = get().license?.featureAccess?.multiEnvironment;
     const hasPromotePermission = authenticationService.currentSessionValue?.user_permissions?.app_promote;
     const hasReleasePermission = authenticationService.currentSessionValue?.user_permissions?.app_release;
-    // MODULE apps are not gated by app-level promote/release permissions, but Build-with
-    // (view-only) module users must still be blocked — isEditorReadOnly carries that signal.
+    // Modules need module Edit plus the module_promote / module_release flags.
     const isModuleApp = get().appStore?.modules?.canvas?.app?.appType === 'module';
     const isEditorReadOnly = get().isEditorReadOnly;
+    const session = authenticationService.currentSessionValue;
+    const appId = get().appStore?.modules?.canvas?.app?.appId;
+    const appPerms = session?.app_group_permissions;
+    const canEditApp = !!(
+      session?.admin ||
+      session?.super_admin ||
+      appPerms?.is_all_editable ||
+      (appId && appPerms?.editable_apps_id?.includes(appId))
+    );
+    const isAdmin = !!(session?.admin || session?.super_admin);
+    const canEditThisModule = isModuleApp && canEditModule(session, appId);
+    // Workflows need workflow Edit plus the workflow_promote / workflow_release flags.
+    const workflowId = get().appStore?.modules?.workflow?.app?.appId;
+    const isWorkflowApp = !!workflowId && workflowId === get().appId;
+    const workflowPerms = session?.workflow_group_permissions;
+    const canEditThisWorkflow =
+      isWorkflowApp &&
+      (isAdmin || !!workflowPerms?.is_all_editable || !!workflowPerms?.editable_workflows_id?.includes(workflowId));
+    const canUse = (appFlag, moduleFlag, workflowFlag) => {
+      if (isWorkflowApp) return canEditThisWorkflow && (isAdmin || !!session?.user_permissions?.[workflowFlag]);
+      return isModuleApp
+        ? canEditThisModule && (isAdmin || !!session?.user_permissions?.[moduleFlag])
+        : appFlag && canEditApp;
+    };
     return {
       canPromote: hasMultiEnvironmentAccess && !isLastEnvironment && !isVersionReleased && hasNextEnvironment,
       canRelease: !hasMultiEnvironmentAccess || canReleaseHere || isVersionReleased,
-      isPromoteVersionEnabled: !isEditorReadOnly && (isModuleApp || hasPromotePermission),
-      isReleaseVersionEnabled: !isEditorReadOnly && (isModuleApp || hasReleasePermission),
+      isPromoteVersionEnabled: !isEditorReadOnly && canUse(hasPromotePermission, 'module_promote', 'workflow_promote'),
+      isReleaseVersionEnabled: !isEditorReadOnly && canUse(hasReleasePermission, 'module_release', 'workflow_release'),
     };
   },
   createDraftVersionAction: async (appId, selectedVersionId, onSuccess, onFailure, replace = false) => {

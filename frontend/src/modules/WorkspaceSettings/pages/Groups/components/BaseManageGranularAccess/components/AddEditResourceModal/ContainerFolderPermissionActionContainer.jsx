@@ -1,16 +1,7 @@
 import React from 'react';
 import '@/modules/WorkspaceSettings/pages/Groups/resources/styles/group-permissions.styles.scss';
 import { OverlayTrigger, Tooltip } from 'react-bootstrap';
-import { components as SelectComponents } from 'react-select';
 import { EnvironmentSelect } from '@/_ui/Modal/EnvironmentSelect';
-
-const ALL_ENVIRONMENTS_VALUE = [{ label: 'All environments', value: '*', isAllField: true }];
-
-const AllEnvironmentsMultiValue = (props) => (
-  <SelectComponents.MultiValue {...props}>
-    <div className="selected-value">{props.data.label}</div>
-  </SelectComponents.MultiValue>
-);
 
 // Generic 3-tier (edit container / edit items / view items) permission radio group used for
 // container-style resources (Folders, Workflow folders, ...). Parametrized with labels/helper
@@ -29,7 +20,13 @@ function ContainerFolderPermissionActionContainer({
   editItemsHelperText,
   viewItemsLabel,
   viewItemsHelperText,
-  environmentTooltipText,
+  selectedEnvironments,
+  setSelectedEnvironments,
+  environmentOptions,
+  groupName,
+  isBuilderLevel,
+  hasEndUsers,
+  isBasicPlan,
 }) {
   // Permission hierarchy: canEditFolder > canEditApps > canViewApps
   // Radio button approach: only the selected permission is stored as true
@@ -205,54 +202,20 @@ function ContainerFolderPermissionActionContainer({
       </div>
 
       <div className="form-group mt-3" data-cy="environment-selection-container">
-        <div
-          className="coming-soon-wrapper"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexDirection: 'row',
-            width: '100%',
-          }}
-        >
-          <label className="form-label disabled bold-text" data-cy="environment-label">
-            Environment
-          </label>
-          <span
-            className="coming-soon-text"
-            data-cy="coming-soon-chip"
-            style={{
-              fontSize: '10px',
-              lineHeight: '12px',
-              color: 'var(--text-accent, #4368E3)',
-              background: 'var(--background-accent-weak)',
-              padding: '0px 6px',
-              borderRadius: '12px',
-              display: 'inline-block',
-              marginBottom: '4px !important',
-            }}
-          >
-            Coming Soon
-          </span>
-        </div>
-        <OverlayTrigger
-          overlay={
-            <Tooltip id="tooltip-folder-env-coming-soon" style={{ maxWidth: '200px' }}>
-              {environmentTooltipText}
-            </Tooltip>
-          }
-          placement="left"
-        >
-          <div>
-            <EnvironmentSelect
-              value={ALL_ENVIRONMENTS_VALUE}
-              onChange={() => {}}
-              disabled={true}
-              components={{ MultiValue: AllEnvironmentsMultiValue }}
-              data-cy="environment-select"
-            />
-          </div>
-        </OverlayTrigger>
+        <label className="form-label bold-text" data-cy="environment-label">
+          Environment
+        </label>
+        <EnvironmentSelect
+          value={selectedEnvironments}
+          onChange={setSelectedEnvironments}
+          options={environmentOptions}
+          allowSelectAll={true}
+          groupName={groupName}
+          isBuilderLevel={isBuilderLevel}
+          hasEndUsers={hasEndUsers}
+          isBasicPlan={isBasicPlan}
+          data-cy="environment-select"
+        />
       </div>
     </>
   );
@@ -267,7 +230,6 @@ ContainerFolderPermissionActionContainer.defaultProps = {
   editItemsHelperText: 'Edit apps in the folder',
   viewItemsLabel: 'View apps',
   viewItemsHelperText: 'View apps in the folder',
-  environmentTooltipText: 'Environment selection for folder permissions is coming soon',
 };
 
 export default ContainerFolderPermissionActionContainer;

@@ -29,12 +29,14 @@ const buildWorkflowPermissions = (overrides: {
   isAllExecutable?: boolean;
   editableWorkflowsId?: string[];
   executableWorkflowsId?: string[];
+  workflowPromote?: boolean;
 }) =>
   buildPermissions({
     superAdmin: overrides.superAdmin,
     isAdmin: overrides.isAdmin,
     resource: [{ resourceType: MODULES.WORKFLOWS }],
     userPermission: {
+      workflowPromote: overrides.workflowPromote ?? false,
       [MODULES.WORKFLOWS]: {
         isAllEditable: overrides.isAllEditable ?? false,
         isAllExecutable: overrides.isAllExecutable ?? false,
@@ -90,8 +92,8 @@ describe('defineWorkflowVersionAbility', () => {
   });
 
   describe('editable grants', () => {
-    it('grants all edit actions when isAllEditable is true', () => {
-      const perms = buildWorkflowPermissions({ isAllEditable: true });
+    it('grants all edit actions when isAllEditable is true and workflowPromote is on', () => {
+      const perms = buildWorkflowPermissions({ isAllEditable: true, workflowPromote: true });
       const { can, build } = makeBuilder();
       defineWorkflowVersionAbility(can, perms);
       const ability = build();
@@ -99,9 +101,9 @@ describe('defineWorkflowVersionAbility', () => {
       expectFeatures(ability, App, { allowed: EDIT_ACTIONS, denied: [FEATURE_KEY.GET_EVENTS] });
     });
 
-    it('grants all edit actions when the resourceId is in editableWorkflowsId', () => {
+    it('grants all edit actions when the resourceId is in editableWorkflowsId and workflowPromote is on', () => {
       const resourceId = 'workflow-1';
-      const perms = buildWorkflowPermissions({ editableWorkflowsId: [resourceId] });
+      const perms = buildWorkflowPermissions({ editableWorkflowsId: [resourceId], workflowPromote: true });
       const { can, build } = makeBuilder();
       defineWorkflowVersionAbility(can, perms, resourceId);
       const ability = build();
@@ -134,6 +136,39 @@ describe('defineWorkflowVersionAbility', () => {
       const ability = build();
 
       expect(ability.can(FEATURE_KEY.GET_EVENTS, App)).toBe(false);
+    });
+  });
+
+  describe('promote needs Edit plus workflowPromote', () => {
+    it('denies PROMOTE but keeps the other edit actions for an editor without workflowPromote', () => {
+      const resourceId = 'workflow-1';
+      const perms = buildWorkflowPermissions({ editableWorkflowsId: [resourceId] });
+      const { can, build } = makeBuilder();
+      defineWorkflowVersionAbility(can, perms, resourceId);
+      const ability = build();
+
+      expectFeatures(ability, App, {
+        allowed: EDIT_ACTIONS.filter((action) => action !== FEATURE_KEY.PROMOTE),
+        denied: [FEATURE_KEY.PROMOTE],
+      });
+    });
+
+    it('denies PROMOTE with workflowPromote but no Edit on this workflow', () => {
+      const perms = buildWorkflowPermissions({ editableWorkflowsId: ['other-workflow'], workflowPromote: true });
+      const { can, build } = makeBuilder();
+      defineWorkflowVersionAbility(can, perms, 'workflow-1');
+      const ability = build();
+
+      expect(ability.can(FEATURE_KEY.PROMOTE, App)).toBe(false);
+    });
+
+    it('denies PROMOTE to an execute-only user with workflowPromote', () => {
+      const perms = buildWorkflowPermissions({ isAllExecutable: true, workflowPromote: true });
+      const { can, build } = makeBuilder();
+      defineWorkflowVersionAbility(can, perms, 'workflow-1');
+      const ability = build();
+
+      expect(ability.can(FEATURE_KEY.PROMOTE, App)).toBe(false);
     });
   });
 

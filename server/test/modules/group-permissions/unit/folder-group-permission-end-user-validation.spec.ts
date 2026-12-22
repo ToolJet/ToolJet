@@ -34,12 +34,14 @@ describe('GranularPermissionsUtilService — folder granular permission end-user
   let service: GranularPermissionsUtilService;
   let manager: { create: jest.Mock; save: jest.Mock; update: jest.Mock; insert: jest.Mock };
   let groupHasEndUser: boolean;
+  let hasMultiEnvironment: boolean;
 
   const makeGranularPermissions = (type: ResourceType, foldersGroupPermissions: Record<string, any> = {}) =>
     ({ id: 'gp-1', groupId: GROUP, type, foldersGroupPermissions }) as any;
 
   beforeEach(() => {
     groupHasEndUser = true;
+    hasMultiEnvironment = false;
     manager = {
       create: jest.fn((_entity: any, data: any) => data),
       save: jest.fn((data: any) => Promise.resolve({ id: 'fgp-1', ...data })),
@@ -57,7 +59,15 @@ describe('GranularPermissionsUtilService — folder granular permission end-user
         .mockImplementation(() => Promise.resolve(groupHasEndUser ? [{ email: END_USER_EMAIL }] : [])),
     } as any;
 
-    service = new GranularPermissionsUtilService(null as any, groupPermissionsRepository, roleRepository, null as any);
+    const licenseTermsService = {
+      getLicenseTerms: jest.fn().mockImplementation(() => Promise.resolve(hasMultiEnvironment)),
+    } as any;
+    service = new GranularPermissionsUtilService(
+      null as any,
+      groupPermissionsRepository,
+      roleRepository,
+      licenseTermsService
+    );
   });
 
   afterEach(() => {
@@ -107,6 +117,19 @@ describe('GranularPermissionsUtilService — folder granular permission end-user
 
     it('plain FOLDER: throws for canEditFolder — control, unchanged', async () => {
       await expect(create(ResourceType.FOLDER, { canEditFolder: true })).rejects.toThrow(BadRequestException);
+    });
+
+    it('plain FOLDER: allows Development for an end-user group on a multi-environment plan, as app grants do', async () => {
+      hasMultiEnvironment = true;
+      await expect(
+        create(ResourceType.FOLDER, { canViewApps: true, canAccessDevelopment: true })
+      ).resolves.toBeUndefined();
+    });
+
+    it('plain FOLDER: refuses Development for an end-user group without a multi-environment plan', async () => {
+      await expect(create(ResourceType.FOLDER, { canViewApps: true, canAccessDevelopment: true })).rejects.toThrow(
+        BadRequestException
+      );
     });
 
     it('no end user in the group: never throws, even for a builder-level grant', async () => {
@@ -172,6 +195,17 @@ describe('GranularPermissionsUtilService — folder granular permission end-user
     it('plain FOLDER: untick canEditApps back to false, resulting state end-user-safe — does NOT throw', async () => {
       await expect(
         update(ResourceType.FOLDER, { canEditFolder: false, canEditApps: true }, { canEditApps: false })
+      ).resolves.toBeUndefined();
+    });
+
+    it('plain FOLDER: saves an old end-user grant with every environment on a multi-environment plan', async () => {
+      hasMultiEnvironment = true;
+      await expect(
+        update(
+          ResourceType.FOLDER,
+          { canViewApps: true },
+          { canViewApps: true, canAccessDevelopment: true, canAccessStaging: true, canAccessProduction: true }
+        )
       ).resolves.toBeUndefined();
     });
 

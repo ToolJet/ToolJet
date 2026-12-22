@@ -118,13 +118,16 @@ export const VersionManagerDropdownContent = ({ darkMode = false, ...props }) =>
     ? environments.filter((environment) => environment.enabled !== false)
     : environments;
   const viewedEnvironmentIndex = listedEnvironments.findIndex((env) => env.id === viewedEnvironment?.id);
-  const environmentSwitcherOptions = (capabilities.environmentOptions || environments.map((environment) => ({
-    environment,
-    disabled: environment.enabled === false,
-    tooltipMessage: '',
-    showTooltip: false,
-    showEnterpriseIcon: false,
-  })))
+  const environmentSwitcherOptions = (
+    capabilities.environmentOptions ||
+    environments.map((environment) => ({
+      environment,
+      disabled: environment.enabled === false,
+      tooltipMessage: '',
+      showTooltip: false,
+      showEnterpriseIcon: false,
+    }))
+  )
     .filter(({ environment }) => listedEnvironments.some((listed) => listed.id === environment.id))
     .map((option) => {
       const canBrowseLockedEnvironment =

@@ -174,6 +174,13 @@ function AddEditResourcePermissionsModal({
             }}
             disableBuilderLevelUpdate={disableBuilderLevelUpdate}
             initialPermissionState={initialPermissionState}
+            selectedEnvironments={selectedEnvironments}
+            setSelectedEnvironments={setSelectedEnvironments}
+            environmentOptions={getEnvironmentOptions(currentState?.environments)}
+            groupName={groupName}
+            isBuilderLevel={isBuilderLevel}
+            hasEndUsers={hasEndUsers}
+            isBasicPlan={isBasicPlan}
           />
         );
 
@@ -210,6 +217,13 @@ function AddEditResourcePermissionsModal({
             }}
             disableBuilderLevelUpdate={disableBuilderLevelUpdate}
             initialPermissionState={initialPermissionState}
+            selectedEnvironments={selectedEnvironments}
+            setSelectedEnvironments={setSelectedEnvironments}
+            environmentOptions={getEnvironmentOptions(currentState?.environments)}
+            groupName={groupName}
+            isBuilderLevel={isBuilderLevel}
+            hasEndUsers={hasEndUsers}
+            isBasicPlan={isBasicPlan}
           />
         );
 
@@ -219,6 +233,14 @@ function AddEditResourcePermissionsModal({
             updateParentState={updateParentState}
             disableBuilderLevelUpdate={disableBuilderLevelUpdate}
             initialPermissionStateDs={initialPermissionStateDs}
+            selectedEnvironments={selectedEnvironments}
+            setSelectedEnvironments={setSelectedEnvironments}
+            environmentOptions={getEnvironmentOptions(currentState?.environments).filter(
+              (env) => env.value !== 'canAccessReleased'
+            )}
+            groupName={groupName}
+            isBuilderLevel={isBuilderLevel}
+            hasEndUsers={hasEndUsers}
           />
         );
 
@@ -228,6 +250,13 @@ function AddEditResourcePermissionsModal({
             updateParentState={updateParentState}
             disableBuilderLevelUpdate={disableBuilderLevelUpdate}
             initialPermissionStateFolder={initialPermissionStateFolder}
+            selectedEnvironments={selectedEnvironments}
+            setSelectedEnvironments={setSelectedEnvironments}
+            groupName={groupName}
+            isBuilderLevel={isBuilderLevel}
+            hasEndUsers={hasEndUsers}
+            environmentOptions={getEnvironmentOptions(currentState?.environments)}
+            isBasicPlan={isBasicPlan}
           />
         );
 
@@ -237,6 +266,13 @@ function AddEditResourcePermissionsModal({
             updateParentState={updateParentState}
             disableBuilderLevelUpdate={disableBuilderLevelUpdate}
             initialPermissionStateWorkflowFolder={initialPermissionStateWorkflowFolder}
+            selectedEnvironments={selectedEnvironments}
+            setSelectedEnvironments={setSelectedEnvironments}
+            groupName={groupName}
+            isBuilderLevel={isBuilderLevel}
+            hasEndUsers={hasEndUsers}
+            environmentOptions={getEnvironmentOptions(currentState?.environments)}
+            isBasicPlan={isBasicPlan}
           />
         );
 
@@ -246,6 +282,13 @@ function AddEditResourcePermissionsModal({
             updateParentState={updateParentState}
             disableBuilderLevelUpdate={disableBuilderLevelUpdate}
             initialPermissionStateModuleFolder={initialPermissionStateModuleFolder}
+            selectedEnvironments={selectedEnvironments}
+            setSelectedEnvironments={setSelectedEnvironments}
+            groupName={groupName}
+            isBuilderLevel={isBuilderLevel}
+            hasEndUsers={hasEndUsers}
+            environmentOptions={getEnvironmentOptions(currentState?.environments)}
+            isBasicPlan={isBasicPlan}
           />
         );
 
@@ -256,6 +299,14 @@ function AddEditResourcePermissionsModal({
             disableBuilderLevelUpdate={disableBuilderLevelUpdate}
             isBasicPlan={isBasicPlan}
             initialPermissionStateDataSourceFolder={initialPermissionStateDataSourceFolder}
+            selectedEnvironments={selectedEnvironments}
+            setSelectedEnvironments={setSelectedEnvironments}
+            groupName={groupName}
+            isBuilderLevel={isBuilderLevel}
+            hasEndUsers={hasEndUsers}
+            environmentOptions={getEnvironmentOptions(currentState?.environments).filter(
+              (env) => env.value !== 'canAccessReleased'
+            )}
           />
         );
 

@@ -78,10 +78,10 @@ export function defineAppAbility(
           FEATURE_KEY.GET_BY_SLUG,
           FEATURE_KEY.VALIDATE_PRIVATE_APP_ACCESS,
           FEATURE_KEY.UPDATE_ICON,
-          FEATURE_KEY.RELEASE,
         ],
         App
       );
+      if (userPermission?.moduleRelease) can(FEATURE_KEY.RELEASE, App);
       if (isAllModulesDeletable || isAppOwner) {
         can(FEATURE_KEY.DELETE, App);
       }
@@ -120,9 +120,8 @@ export function defineAppAbility(
   if (isAllAppsCreatable || (isCreatingModule && isAllModulesCreatable)) {
     can(FEATURE_KEY.CREATE, App);
   }
-  if (userPermission.appRelease) {
-    can([FEATURE_KEY.RELEASE], App);
-  }
+  const canEditThisApp = isAllAppsEditable || (!!appId && !!userAppPermissions?.editableAppsId?.includes(appId));
+  if (userPermission.appRelease && canEditThisApp) can([FEATURE_KEY.RELEASE], App);
   if (
     isAllAppsEditable ||
     (userAppPermissions?.editableAppsId?.length && appId && userAppPermissions.editableAppsId.includes(appId))

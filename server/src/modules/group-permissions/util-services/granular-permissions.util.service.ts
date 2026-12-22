@@ -202,8 +202,8 @@ export class GranularPermissionsUtilService implements IGranularPermissionsUtilS
         manager
       );
 
-      // Validate environment permissions for end-users (only for APP type, not WORKFLOWS)
-      if (granularPermissions.type === ResourceType.APP) {
+      // End-user environment rule (apps and workflows)
+      if (granularPermissions.type === ResourceType.APP || granularPermissions.type === ResourceType.WORKFLOWS) {
         const appPermissions = createAppPermissionsObj as CreateResourcePermissionObject<ResourceType.APP>;
         await this.validateEnvironmentPermissions(
           {
@@ -251,7 +251,17 @@ export class GranularPermissionsUtilService implements IGranularPermissionsUtilS
     createFolderPermissionsObj: CreateResourcePermissionObject<ResourceType.FOLDER>,
     manager: EntityManager
   ): Promise<void> {
-    const { resourcesToAdd, canEditFolder, canEditApps, canViewApps, canRunQuery } = createFolderPermissionsObj;
+    const {
+      resourcesToAdd,
+      canEditFolder,
+      canEditApps,
+      canViewApps,
+      canRunQuery,
+      canAccessDevelopment,
+      canAccessStaging,
+      canAccessProduction,
+      canAccessReleased,
+    } = createFolderPermissionsObj;
     // Module folders are never end-user-assignable — reject for view too, unlike plain/workflow
     // folders where end-users can be granted view-only access.
     const isModuleFolder = granularPermissions.type === ResourceType.MODULE_FOLDER;
@@ -273,6 +283,14 @@ export class GranularPermissionsUtilService implements IGranularPermissionsUtilS
         manager,
         granularPermissions.type
       );
+      // Same end-user rule as app grants; data source folders exempt (Restrict query run).
+      if (!isDataSourceFolder) {
+        await this.validateEnvironmentPermissions(
+          { groupId: granularPermissions.groupId, organizationId, isBuilderPermissions: !!isBuilderLevelGrant },
+          { canAccessDevelopment, canAccessStaging, canAccessProduction },
+          manager
+        );
+      }
       await this.assertIdsInOrganization(
         Folder,
         (resourcesToAdd ?? []).map((folder) => folder.folderId),
@@ -286,6 +304,10 @@ export class GranularPermissionsUtilService implements IGranularPermissionsUtilS
           canViewApps: canViewApps ?? false,
           // Defaults true (no restriction) — only data-source folders send/consume this.
           canRunQuery: canRunQuery ?? true,
+          canAccessDevelopment: canAccessDevelopment ?? true,
+          canAccessStaging: canAccessStaging ?? true,
+          canAccessProduction: canAccessProduction ?? true,
+          canAccessReleased: canAccessReleased ?? true,
           granularPermissionId: granularPermissions.id,
         })
       );
@@ -689,6 +711,18 @@ export class GranularPermissionsUtilService implements IGranularPermissionsUtilS
           granularPermissions.type
         );
       }
+      // Same end-user rule as app grants.
+      if (actions && !isDataSourceFolder) {
+        await this.validateEnvironmentPermissions(
+          { groupId: granularPermissions.groupId, organizationId, isBuilderPermissions: !!isBuilderLevelGrant },
+          {
+            canAccessDevelopment: actions.canAccessDevelopment,
+            canAccessStaging: actions.canAccessStaging,
+            canAccessProduction: actions.canAccessProduction,
+          },
+          manager
+        );
+      }
 
       // Update permission flags
       if (actions) {
@@ -697,6 +731,10 @@ export class GranularPermissionsUtilService implements IGranularPermissionsUtilS
           canEditApps: actions.canEditApps ?? foldersGroupPermissions.canEditApps,
           canViewApps: actions.canViewApps ?? foldersGroupPermissions.canViewApps,
           canRunQuery: actions.canRunQuery ?? foldersGroupPermissions.canRunQuery,
+          canAccessDevelopment: actions.canAccessDevelopment ?? foldersGroupPermissions.canAccessDevelopment,
+          canAccessStaging: actions.canAccessStaging ?? foldersGroupPermissions.canAccessStaging,
+          canAccessProduction: actions.canAccessProduction ?? foldersGroupPermissions.canAccessProduction,
+          canAccessReleased: actions.canAccessReleased ?? foldersGroupPermissions.canAccessReleased,
         });
       }
 
