@@ -19,7 +19,22 @@ import { useCallback } from 'react';
 import moment from 'moment';
 import { normalizeEventAction } from '@/AppBuilder/RightSideBar/Inspector/ActionTypes';
 import { eventSource, querySource } from '@/AppBuilder/_stores/utils/logSource';
+import { currentActiveStep, stepRef, withActiveStep } from '@/AppBuilder/_stores/utils/trace';
+import { actionStepLabel, eventTraceTrigger, runOnlyIfText } from '@/AppBuilder/_stores/utils/traceLabels';
 import { sanitizeUrl } from '@/_helpers/sanitizeUrl';
+
+const QUERY_ACTIONS = ['run-query', 'reset-query', 'abort-query'];
+
+// The handlers an event runs, for deciding whether it gets a trace: the same choice onEvent makes below.
+const handlersFor = (eventName, events = [], options = {}) => {
+  if (eventName === 'onTrigger') return [];
+  if (eventName === 'onTableActionButtonClicked')
+    return (options.tableActionEvents ?? []).filter((event) => event?.event?.ref === options.action?.name);
+  if (eventName === 'OnTableToggleCellChanged' || eventName === 'OnTableButtonColumnClicked')
+    return options.tableColumnEvents ?? [];
+  if (eventName === 'onNavigationItemClicked') return events.filter((event) => event?.event?.actionId);
+  return events.filter((event) => event?.event?.eventId === eventName);
+};
 
 // To unsubscribe from the changes when no longer needed
 // unsubscribe();
@@ -311,12 +326,61 @@ export const createEventsSlice = (set, get) => ({
         console.error(error);
       }
     },
+    /**
+     * The trace an event's actions go in (utils/trace.ts): the one passed along (a query's On success, a page load), the
+     * step running now (an action that set a value, firing that component's event), or a new one. None when the event
+     * has no handlers, or in a viewer.
+     */
+    traceForEvent: (eventName, events = [], options = {}, moduleId = 'canvas') => {
+      if (options?.trace !== undefined) return options.trace;
+      // A viewer makes no traces: skip the work of naming one on every event.
+      if (!get().debugger?.tracesOn?.(moduleId)) return null;
+      const handlers = handlersFor(eventName, events, options);
+      if (!handlers.length) return null;
+      const trigger = eventTraceTrigger(get(), eventName, handlers[0]?.event ? handlers[0] : undefined, moduleId);
+      const parent = currentActiveStep();
+      if (parent) return { traceId: parent.traceId, parentStepId: parent.stepId, via: trigger?.title };
+      return trigger ? (get().debugger?.startTrace(trigger, moduleId) ?? null) : null;
+    },
     onEvent: async (eventName, events, options = {}, mode = 'edit', moduleId = 'canvas') => {
-      const executeActionsForEventId = get().eventsSlice.executeActionsForEventId;
+      const executeActionsForEventId = (eventId, eventList, eventMode, variables, eventModuleId, subContainerIndex) =>
+        get().eventsSlice.executeActionsForEventId(
+          eventId,
+          eventList,
+          eventMode,
+          variables,
+          eventModuleId,
+          subContainerIndex ?? null,
+          trace
+        );
       const customVariables = options?.customVariables ?? {};
       const sourceSubContainerIndex = options?.sourceSubContainerIndex ?? null;
       const { setExposedValue } = get();
-
+      const trace = get().eventsSlice.traceForEvent(eventName, events, options, moduleId);
+      const release = trace ? get().debugger.holdTrace(trace) : () => {};
+      try {
+        return await get().eventsSlice.runEvent(
+          eventName,
+          events,
+          options,
+          mode,
+          moduleId,
+          { executeActionsForEventId, customVariables, sourceSubContainerIndex, setExposedValue },
+          trace
+        );
+      } finally {
+        release();
+      }
+    },
+    runEvent: async (
+      eventName,
+      events,
+      options,
+      mode,
+      moduleId,
+      { executeActionsForEventId, customVariables, sourceSubContainerIndex, setExposedValue },
+      trace
+    ) => {
       // Custom component (LibraryComponent) events carry AUTHOR-DEFINED names — they can't
       // be enumerated in the static name checks below. Scoped opt-in: only the
       // LibraryComponent runner sets this flag; executeActionsForEventId already limits
@@ -348,7 +412,7 @@ export const createEventsSlice = (set, get) => ({
         if (action && executeableActions) {
           for (const event of executeableActions) {
             if (event?.event?.actionId) {
-              await get().eventsSlice.executeAction(event.event, mode, customVariables, moduleId);
+              await get().eventsSlice.executeAction(event.event, mode, customVariables, moduleId, null, trace);
             }
           }
         } else {
@@ -362,7 +426,7 @@ export const createEventsSlice = (set, get) => ({
         if (column && tableColumnEvents) {
           for (const event of tableColumnEvents) {
             if (event?.event?.actionId) {
-              await get().eventsSlice.executeAction(event.event, mode, customVariables, moduleId);
+              await get().eventsSlice.executeAction(event.event, mode, customVariables, moduleId, null, trace);
             }
           }
         } else {
@@ -376,7 +440,7 @@ export const createEventsSlice = (set, get) => ({
         if (column && tableColumnEvents) {
           for (const event of tableColumnEvents) {
             if (event?.event?.actionId) {
-              await get().eventsSlice.executeAction(event.event, mode, customVariables, moduleId);
+              await get().eventsSlice.executeAction(event.event, mode, customVariables, moduleId, null, trace);
             }
           }
         } else {
@@ -392,7 +456,7 @@ export const createEventsSlice = (set, get) => ({
         const componentEvents = events.filter((e) => !e?.event?.ref).sort(byIndex);
         for (const event of [...itemEvents, ...componentEvents]) {
           if (event?.event?.actionId && !event?.event?.disabled) {
-            await get().eventsSlice.executeAction(event, mode, customVariables, moduleId);
+            await get().eventsSlice.executeAction(event, mode, customVariables, moduleId, null, trace);
           }
         }
       }
@@ -503,19 +567,72 @@ export const createEventsSlice = (set, get) => ({
       mode,
       customVariables,
       moduleId = 'canvas',
-      sourceSubContainerIndex = null
+      sourceSubContainerIndex = null,
+      trace = null
     ) => {
       if (!events || !Array.isArray(events) || events.length === 0) return;
-      const filteredEvents = events
-        ?.filter((event) => event?.event.eventId === eventId && !event?.event?.disabled)
-        ?.sort((a, b) => a.index - b.index);
+      const matching = events?.filter((event) => event?.event.eventId === eventId)?.sort((a, b) => a.index - b.index);
 
-      for (const event of filteredEvents) {
-        await get().eventsSlice.executeAction(event, mode, customVariables, moduleId, sourceSubContainerIndex);
+      if (!trace) {
+        for (const event of matching.filter((event) => !event?.event?.disabled)) {
+          await get().eventsSlice.executeAction(event, mode, customVariables, moduleId, sourceSubContainerIndex);
+        }
+        return;
+      }
+
+      // Traced: turned-off actions are listed as skipped, and a step that runs after an earlier one failed or still
+      // waits for a confirmation says so.
+      const release = get().debugger.holdTrace(trace);
+      try {
+        const earlier = [];
+        for (const event of matching) {
+          const step = get().eventsSlice.beginActionStep(trace, event, moduleId, earlier);
+          if (event?.event?.disabled) continue;
+          await get().eventsSlice.executeAction(event, mode, customVariables, moduleId, sourceSubContainerIndex, step);
+          if (step) earlier.push(step);
+        }
+      } finally {
+        release();
       }
     },
+    /**
+     * Adds an event action's step to a trace. `earlier` are the steps before it in the same handler list: the first
+     * that failed running a query, or still waits for the user to confirm one, puts a warning on this step.
+     */
+    beginActionStep: (trace, eventObj, moduleId = 'canvas', earlier = []) => {
+      if (!trace) return null;
+      const { event: rawEvent = eventObj } = eventObj ?? {};
+      const event = normalizeEventAction(rawEvent) ?? {};
+      const step = {
+        kind: QUERY_ACTIONS.includes(event.actionId) ? 'query' : 'action',
+        label: actionStepLabel(get(), event, moduleId),
+        source: eventSource(eventObj),
+        query: QUERY_ACTIONS.includes(event.actionId) && event.queryId ? querySource(event.queryId) : undefined,
+      };
+      if (event.disabled)
+        return get().debugger.beginTraceStep(trace, { ...step, status: 'skipped', reason: 'Turned off' });
+      const { getTraceStep } = get().debugger;
+      const before = earlier.map((ctx) => getTraceStep(ctx)).filter(Boolean);
+      const failed = before.find((item) => item.status === 'failed' && item.query);
+      const waiting = before.find((item) => item.status === 'waiting' && item.query);
+      const blocker = failed ?? waiting;
+      const queryName = blocker && get().eventsSlice.traceQueryName(blocker.query, moduleId);
+      const warning = blocker && {
+        kind: failed ? 'ranAfterFailure' : 'ranBeforeConfirm',
+        stepId: blocker.id,
+        ...(queryName ? { queryName } : {}),
+      };
+      return get().debugger.beginTraceStep(trace, { ...step, warning: warning || undefined });
+    },
+    traceQueryName: (source, moduleId = 'canvas') =>
+      get().dataQuery.queries.modules?.[moduleId]?.find((query) => query.id === source?.queryId)?.name,
     logError(errorType, errorKind, error, eventObj = '', options = {}, logLevel = 'error', page) {
       const { event = eventObj } = eventObj;
+      // An action that failed while its step runs: the step failed, with the error's message.
+      const activeStep = currentActiveStep();
+      if (activeStep && logLevel === 'error' && errorType !== 'Custom Log') {
+        get().debugger.updateTraceStep(activeStep, { status: 'failed', reason: error?.message || 'Failed' });
+      }
       const pages = get().modules.canvas.pages;
       const currentPageId = get().getCurrentPageId('canvas');
       const currentPage = page ? page : pages.find((page) => page.id === currentPageId);
@@ -589,23 +706,53 @@ export const createEventsSlice = (set, get) => ({
         options: options,
         strace: 'app_level',
         timestamp: moment().toISOString(),
+        // Made by the step that is running: the trace and this entry link to each other.
+        ...(activeStep && { traceStep: stepRef(activeStep) }),
       });
     },
-    executeAction: debounce(
-      (eventObj, mode, customVariables = {}, moduleId = 'canvas', sourceSubContainerIndex = null) => {
+    /**
+     * Runs an event action. `trace` is where its step goes: a step already begun (executeActionsForEventId), or a trace
+     * or a place in one to add the step to.
+     */
+    executeAction: (
+      eventObj,
+      mode,
+      customVariables = {},
+      moduleId = 'canvas',
+      sourceSubContainerIndex = null,
+      trace
+    ) => {
+      const step = trace && !trace.stepId ? get().eventsSlice.beginActionStep(trace, eventObj, moduleId) : trace;
+      return get().eventsSlice.runAction(
+        eventObj,
+        mode,
+        customVariables,
+        moduleId,
+        sourceSubContainerIndex,
+        step ?? null
+      );
+    },
+    runAction: debounce(
+      (eventObj, mode, customVariables = {}, moduleId = 'canvas', sourceSubContainerIndex = null, traceStep = null) => {
         const { event: rawEvent = eventObj } = eventObj;
         const event = normalizeEventAction(rawEvent);
         const { getExposedValueOfComponent, getResolvedValue } = get();
 
         if (event?.disabled) {
+          if (traceStep) get().debugger.settleTraceStep(traceStep, { status: 'skipped', reason: 'Turned off' });
           return false;
         }
 
         if (event?.runOnlyIf) {
           const shouldRun = getResolvedValue(event.runOnlyIf, customVariables, moduleId);
-          if (!shouldRun) {
-            return false;
+          if (traceStep) {
+            // Saved conditions refer to components and queries by id: name them, as the Event Manager does.
+            const condition = get().replaceIdsWithName?.(event.runOnlyIf, moduleId) ?? event.runOnlyIf;
+            const text = runOnlyIfText(condition, shouldRun);
+            if (shouldRun) get().debugger.updateTraceStep(traceStep, { condition: text });
+            else get().debugger.settleTraceStep(traceStep, { status: 'skipped', reason: text });
           }
+          if (!shouldRun) return false;
         }
 
         if (event) {
@@ -706,7 +853,12 @@ export const createEventsSlice = (set, get) => ({
                   false,
                   updatedModuleId,
                   callbackFns,
-                  refreshCache === true ? { refreshCache: true } : undefined
+                  refreshCache === true || traceStep
+                    ? {
+                        ...(refreshCache === true ? { refreshCache: true } : {}),
+                        ...(traceStep ? { trace: traceStep } : {}),
+                      }
+                    : undefined
                 );
               } catch (error) {
                 get().eventsSlice.logError('run_query', 'run-query', error, eventObj, {
@@ -1182,10 +1334,62 @@ export const createEventsSlice = (set, get) => ({
             }
           }
         }
+      },
+      {
+        // The action's step: it is the step running while the action runs (logError and the events the action fires
+        // read it), and it ends from what the action returned.
+        around: (args, run) => {
+          const [eventObj, , , , , traceStep] = args;
+          if (!traceStep) return run();
+          const { updateTraceStep, getTraceStep } = get().debugger;
+          const delayed = traceStep && getTraceStep(traceStep);
+          if (delayed?.status === 'delayed') {
+            updateTraceStep(traceStep, {
+              status: 'running',
+              reason: `Ran ${delayed.delayedMs} ms later (debounce), after the steps below it`,
+            });
+          }
+          const result = withActiveStep(traceStep, run);
+          const { event: rawEvent = eventObj } = eventObj;
+          get().eventsSlice.settleActionStep(traceStep, normalizeEventAction(rawEvent), result);
+          return result;
+        },
+        // A debounced action waits; the steps after it run first.
+        onDelay: (args, wait) => {
+          const step = args[5];
+          if (!step) return;
+          get().debugger.updateTraceStep(step, {
+            status: 'delayed',
+            delayedMs: wait,
+            reason: `Waits ${wait} ms (debounce), so the steps below it run first`,
+          });
+        },
+        // A newer call within the wait replaced it.
+        onDrop: (args) =>
+          get().debugger.settleTraceStep(args[5], {
+            status: 'skipped',
+            reason: 'Replaced by a newer run within its debounce wait',
+          }),
       }
     ),
+    /**
+     * Ends an action's step from what the action returned. A query run's step is ended by runQuery, which knows how the
+     * query went (it resolves on failure too); a step that something already ended (logError) stays as it is.
+     */
+    settleActionStep: (step, event, result) => {
+      if (!step) return;
+      const { settleTraceStep } = get().debugger;
+      const ok = () => settleTraceStep(step, { status: 'ok' });
+      if (result && typeof result.then === 'function') {
+        result.then(ok, (error) => settleTraceStep(step, { status: 'failed', reason: error?.message || 'Failed' }));
+        return;
+      }
+      // No promise back from a query run: runQuery stopped early (a confirmation, a disabled query) and set the step.
+      if (event?.actionId === 'run-query' && result === undefined) return;
+      ok();
+    },
 
-    generateAppActions: (queryId, mode, isPreview = false, moduleId = 'canvas') => {
+    generateAppActions: (queryId, mode, isPreview = false, moduleId = 'canvas', trace = null) => {
       const {
         getCurrentPageComponents,
         dataQuery,
@@ -1196,7 +1400,9 @@ export const createEventsSlice = (set, get) => ({
         globalSettings: { appMode },
       } = get();
       const { previewQuery } = queryPanel;
-      const { executeAction } = eventsSlice;
+      // A RunJS query's actions are steps under its own step when it runs in a trace.
+      const executeAction = (event, actionMode, customVariables, actionModuleId) =>
+        eventsSlice.executeAction(event, actionMode, customVariables, actionModuleId, null, trace);
       const currentComponents = Object.entries(getCurrentPageComponents(moduleId));
 
       const runQuery = (queryName = '', parameters, moduleId = 'canvas', callbackFns, runOptions) => {

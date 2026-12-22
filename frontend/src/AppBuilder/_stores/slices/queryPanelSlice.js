@@ -36,6 +36,7 @@ import * as compareGuard from '@ee/modules/CodeMode/AppBuilder/CodeDiff/compareG
 import * as strictMode from '@ee/modules/CodeMode/AppBuilder/Widgets/LibraryComponent/isolation/strictMode';
 import { classifyWorkflowEvent, syncWorkflowOutcome } from './workflowQueryResults';
 import { querySource } from '@/AppBuilder/_stores/utils/logSource';
+import { stepRef, summarizeResult } from '@/AppBuilder/_stores/utils/trace';
 import { createQueryConsole } from '@/AppBuilder/_stores/utils/queryConsole';
 
 const BLOCKED_WRITE_MESSAGE = compareGuard.BLOCKED_WRITE_MESSAGE ?? '';
@@ -57,6 +58,15 @@ const readStoredQueryPanelWidth = () => {
 // tj-403 = data-source query-run permission denied; toast in every mode, unlike ordinary query failures
 const toastIfQueryRunRestricted = (errorData) => {
   if (errorData?.data?.type === TJ_QUERY_ERROR_TYPE.FORBIDDEN) toast.error(errorData.data.responseObject.responseBody);
+};
+
+// Why a run failed, in one line for its trace step: the error's description, else its message.
+const failureReason = (errorData) => {
+  const text = [errorData?.description, errorData?.message, errorData?.data?.message].find(
+    (value) => typeof value === 'string' && value.trim()
+  );
+  if (!text) return 'Failed';
+  return text.length > 200 ? `${text.slice(0, 199)}…` : text;
 };
 
 const resolveLibraryDefault = (value) => resolveReferences(value, undefined);
@@ -418,6 +428,13 @@ export const createQueryPanelSlice = (set, get) => ({
         );
 
       !isConfirm &&
+        queryConfirmationData.runOptions?.trace &&
+        get().debugger.updateTraceStep(queryConfirmationData.runOptions.trace, {
+          status: 'cancelled',
+          reason: 'The user said no to running it',
+        });
+
+      !isConfirm &&
         setResolvedQuery(
           queryConfirmationData.queryId,
           {
@@ -599,6 +616,15 @@ export const createQueryPanelSlice = (set, get) => ({
 
       let parameters = userSuppliedParameters;
 
+      // The trace step this run belongs to (an event action, a page load, a Code mode call): it says how the run went.
+      const traceStep = runOptions?.trace;
+      const updateTraceStep = (step, patch) => step && get().debugger.updateTraceStep(step, patch);
+      const settleTraceStep = (step, patch) => step && get().debugger.settleTraceStep(step, patch);
+      const nested = (via) =>
+        traceStep ? { trace: { traceId: traceStep.traceId, parentStepId: traceStep.stepId, via } } : {};
+      // The run's Debugger entries name its step, so the trace and the entries link to each other.
+      const logEntry = (entry) => get().debugger.log(traceStep ? { ...entry, traceStep: stepRef(traceStep) } : entry);
+
       // In the library editor a shown saved version runs with its own options, which are never written to the draft.
       const query = withViewedLibraryVersion(
         get(),
@@ -634,14 +660,16 @@ export const createQueryPanelSlice = (set, get) => ({
       }
 
       if (writeBlockedInCompare(dataQuery)) {
+        settleTraceStep(traceStep, { status: 'skipped', reason: BLOCKED_WRITE_MESSAGE });
         setResolvedQuery(queryId, { isLoading: false }, moduleId);
         return Promise.resolve({ status: 'failed', message: BLOCKED_WRITE_MESSAGE });
       }
 
       const refusal = strictMode.strictRefusal?.(dataQuery);
       if (refusal) {
+        settleTraceStep(traceStep, { status: 'failed', reason: refusal });
         setResolvedQuery(queryId, { isLoading: false, error: { status: 'failed', message: refusal } }, moduleId);
-        get().debugger.log({
+        logEntry({
           logLevel: 'error',
           type: 'query',
           kind: query.kind,
@@ -690,7 +718,11 @@ export const createQueryPanelSlice = (set, get) => ({
             setPreviewLoading(false);
           }
           setResolvedQuery(queryId, { isLoading: false }, moduleId);
-          get().debugger.log({
+          settleTraceStep(traceStep, {
+            status: 'skipped',
+            reason: `"Disable query" is on${trimmedMsg ? `: ${trimmedMsg}` : ''}`,
+          });
+          logEntry({
             logLevel: 'info',
             type: 'query',
             kind: query.kind,
@@ -717,6 +749,7 @@ export const createQueryPanelSlice = (set, get) => ({
         };
 
         if (confirmed === undefined) {
+          updateTraceStep(traceStep, { status: 'waiting', reason: 'Waiting for the user to confirm' });
           setPreviewLoading(false);
           if (!queryConfirmationList.some((query) => queryId === query.queryId)) {
             set(
@@ -736,6 +769,15 @@ export const createQueryPanelSlice = (set, get) => ({
       // re-enters here and no-ops when the resolved interval is unchanged. Skipped when the toggle is
       // off: an existing timer then just idles (the tick and updateDataQuery reconcile handle it).
       if (dataQuery.options?.runPeriodically) reconcileQueryPeriodicRun(queryId, moduleId, get);
+
+      // Confirmed after waiting: the run starts now.
+      if (traceStep && get().debugger.getTraceStep(traceStep)?.status === 'waiting') {
+        updateTraceStep(traceStep, {
+          status: 'running',
+          reason: 'Ran after the user confirmed',
+          startedAt: Date.now(),
+        });
+      }
 
       // Handler for transformation and completion of query results
       const processQueryResults = async (data, rawData = null) => {
@@ -773,7 +815,7 @@ export const createQueryPanelSlice = (set, get) => ({
           });
         }
 
-        get().debugger.log({
+        logEntry({
           logLevel: 'success',
           type: 'query',
           kind: query.kind,
@@ -799,7 +841,8 @@ export const createQueryPanelSlice = (set, get) => ({
           moduleId
         );
         const successData = { status: 'ok', data: finalData };
-        onEvent('onDataQuerySuccess', queryEvents, {}, mode, moduleId);
+        updateTraceStep(traceStep, { status: 'ok', summary: summarizeResult(finalData) });
+        onEvent('onDataQuerySuccess', queryEvents, nested('On success'), mode, moduleId);
         if (callbackFns?.onSuccess) callbackFns.onSuccess(successData);
         return successData;
       };
@@ -813,7 +856,7 @@ export const createQueryPanelSlice = (set, get) => ({
           setPreviewData(errorData);
         }
 
-        get().debugger.log({
+        logEntry({
           logLevel: 'error',
           type: 'query',
           kind: query.kind,
@@ -865,7 +908,8 @@ export const createQueryPanelSlice = (set, get) => ({
           moduleId
         );
 
-        onEvent('onDataQueryFailure', queryEvents);
+        updateTraceStep(traceStep, { status: 'failed', reason: failureReason(errorData) });
+        onEvent('onDataQueryFailure', queryEvents, nested('On failure'));
         if (callbackFns?.onFailure) callbackFns.onFailure(errorData);
         return errorData;
       };
@@ -906,7 +950,15 @@ export const createQueryPanelSlice = (set, get) => ({
         } else if (query.kind === 'runjs' && isQueryLibraryMode(get())) {
           queryExecutionPromise = get().queryPanel.runLibraryEditorJS(query, parameters, moduleId);
         } else if (query.kind === 'runjs') {
-          queryExecutionPromise = executeMultilineJS(query.options?.code, query?.id, false, mode, parameters, moduleId);
+          queryExecutionPromise = executeMultilineJS(
+            query.options?.code,
+            query?.id,
+            false,
+            mode,
+            parameters,
+            moduleId,
+            nested('RunJS').trace
+          );
         } else if (query.kind === 'runpy') {
           queryExecutionPromise = executeRunPycode(query.options?.code, query, false, mode, queryState, moduleId);
         } else if (query.kind === 'workflows') {
@@ -1130,7 +1182,8 @@ export const createQueryPanelSlice = (set, get) => ({
             // User-initiated abort — clear loading silently, log to debugger, do not fire failure events
             if (isAbortError(e)) {
               setResolvedQuery(queryId, { isLoading: false, ...clearedQueryResult() }, moduleId);
-              get().debugger.log({
+              updateTraceStep(traceStep, { status: 'cancelled', reason: 'Aborted' });
+              logEntry({
                 logLevel: 'warning',
                 type: 'query',
                 kind: query.kind,
@@ -2016,12 +2069,35 @@ export const createQueryPanelSlice = (set, get) => ({
     },
 
     // The `console` a query's JavaScript gets: in the editor, its calls also go to the Debugger (queryConsole.ts).
-    consoleFor: (query, field, moduleId = 'canvas') =>
+    // With a trace (a RunJS query a click ran), each call is also a step of it.
+    consoleFor: (query, field, moduleId = 'canvas', trace = null) =>
       get().modeStore?.modules?.[moduleId]?.currentMode === 'edit'
-        ? createQueryConsole({ query, field, log: get().debugger.log })
+        ? createQueryConsole({
+            query,
+            field,
+            log: get().debugger.log,
+            onLog: trace
+              ? ({ method, text, source }) =>
+                  get().debugger.beginTraceStep(trace, {
+                    kind: 'log',
+                    label: `console.${method}`,
+                    summary: text.length > 200 ? `${text.slice(0, 199)}…` : text,
+                    status: 'ok',
+                    source,
+                  })
+              : undefined,
+          })
         : console,
 
-    executeMultilineJS: async (code, queryId, isPreview, mode = '', parameters = {}, moduleId = 'canvas') => {
+    executeMultilineJS: async (
+      code,
+      queryId,
+      isPreview,
+      mode = '',
+      parameters = {},
+      moduleId = 'canvas',
+      trace = null // where the code's actions go in a trace: under the RunJS query's step
+    ) => {
       if (strictMode.isStrict?.()) return { status: 'failed', message: strictMode.STRICT_REFUSAL };
       const { queryPanel, dataQuery, getAllExposedValues, eventsSlice } = get();
       const { runQuery } = queryPanel;
@@ -2043,7 +2119,7 @@ export const createQueryPanelSlice = (set, get) => ({
         parameters = {};
       }
 
-      const actions = generateAppActions(queryId, mode, isPreview, moduleId);
+      const actions = generateAppActions(queryId, mode, isPreview, moduleId, trace);
 
       const queryDetails = dataQuery.queries.modules?.[moduleId].find((q) => q.id === queryId);
 
@@ -2210,7 +2286,7 @@ export const createQueryPanelSlice = (set, get) => ({
           timerRegistry.trackedClearInterval.bind(timerRegistry),
           timerRegistry.trackedRequestAnimationFrame.bind(timerRegistry),
           timerRegistry.trackedCancelAnimationFrame.bind(timerRegistry),
-          get().queryPanel.consoleFor(queryDetails, 'code', moduleId),
+          get().queryPanel.consoleFor(queryDetails, 'code', moduleId, trace),
           ...(!_.isEmpty(formattedParams) ? [formattedParams] : []), // Parameters are supported if builder has added atleast one parameter to the query
           ...(appType === 'module' ? [resolvedState.input] : []), // Include 'input' only for module
           ...Object.values(libraryRegistry),
