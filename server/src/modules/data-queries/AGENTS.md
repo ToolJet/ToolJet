@@ -25,6 +25,8 @@ the right plugin, per-Environment credentials, and `{{ }}` templates before invo
 | `guards/` | `query-auth.guard.ts` (public-app-aware JWT), `validate-query-app.guard.ts`, `validate-query-source.guard.ts` |
 | `services/status.service.ts` | `DataQueryStatus` — timing/status metadata attached to results and audit logs |
 
+A module query has two run paths for end users, and both take their grant from apps embedding the module: `:id/run` from released ones (`QueryAuthGuard`), the builder run route from any version the user can view (`ValidateQueryAppGuard`).
+
 ## Execution flow (runQuery)
 
 1. `AppEnvironmentUtilService.getOptions(dataSourceId, orgId, envId, branchId)` — picks the

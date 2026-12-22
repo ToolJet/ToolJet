@@ -26,7 +26,6 @@ import {
   clearAllPeriodicTimers,
   clearModulePeriodicTimers,
 } from '@/AppBuilder/_stores/slices/componentsSlice';
-import { discardInFlightQueries } from '@/AppBuilder/_utils/queryAbort';
 import { useStopPeriodicRunsOnContextChange } from './useStopPeriodicRunsOnContextChange';
 import useRouter from '@/_hooks/use-router';
 import { canEditModule } from '@/modules/Modules/helpers/modulePermissions';
@@ -1198,7 +1197,7 @@ const useAppData = (
       // useStopPeriodicRunsOnContextChange; run-on-page-load queries restart it after this reload.
       // Environment / version / restore reload the app's data context: drop in-flight results so they
       // don't land in the new context. A hot reload only swaps the canvas, so runs carry on.
-      if (!isHotReload) discardInFlightQueries();
+      if (!isHotReload) useStore.getState().queryPanel.discardInFlightRuns();
       if (isHotReload) {
         setCanvasReloading(true, moduleId);
         // The canvas subtree unmounts while reloading (AppCanvas), but AppCanvas itself stays

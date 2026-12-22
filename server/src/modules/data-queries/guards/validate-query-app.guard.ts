@@ -10,13 +10,16 @@ import { User } from '@entities/user.entity';
 import { VersionRepository } from '@modules/versions/repository';
 import { AppsRepository } from '@modules/apps/repository';
 import { TransactionLogger } from '@modules/logging/service';
+import { APP_TYPES } from '@modules/apps/constants';
+import { DataQueryRepository } from '../repository';
 
 @Injectable()
 export class ValidateQueryAppGuard implements CanActivate {
   constructor(
     private readonly versionRepository: VersionRepository,
     private readonly appsRepository: AppsRepository,
-    private readonly transactionLogger: TransactionLogger
+    private readonly transactionLogger: TransactionLogger,
+    private readonly dataQueryRepository: DataQueryRepository
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -62,6 +65,12 @@ export class ValidateQueryAppGuard implements CanActivate {
       // Attach the found app to the request
       request.tj_app = app;
       request.tj_resource_id = app.id;
+      // A module has no viewer permissions of its own: previewing an app that embeds it runs its queries here, so
+      // the ability needs those apps. Previews need view access to the app, so a public app grants nothing here.
+      if (id && app.type === APP_TYPES.MODULE) {
+        const parentIds = await this.dataQueryRepository.findPreviewParentAppsForModuleQuery(app.id, id);
+        request.tj_module_parent_apps = parentIds.map((parentId) => ({ id: parentId, isPublic: false }));
+      }
 
       // Return true to allow the request to proceed
       return true;

@@ -70,13 +70,32 @@ export class DataQueryRepository extends Repository<DataQuery> {
     return rows.map((row) => ({ id: row.id, isPublic: row.is_public === true }));
   }
 
-  /** Parent apps whose released version embeds the module owning `dataQueryId` (same graph as above). */
-  private parentAppsForModuleQuery(moduleAppId: string, dataQueryId: string) {
+  /**
+   * Apps with any version embedding the module version that owns `dataQueryId`. For previews of an app version or
+   * environment, which run module queries through the builder run route: the preview can be of an unreleased version,
+   * and a module left on "latest" loads its newest version there.
+   */
+  async findPreviewParentAppsForModuleQuery(moduleAppId: string, dataQueryId: string): Promise<string[]> {
+    const rows = await this.parentAppsForModuleQuery(moduleAppId, dataQueryId, { preview: true })
+      .select('app.id', 'id')
+      .distinct(true)
+      .getRawMany<{ id: string }>();
+    return rows.map((row) => row.id);
+  }
+
+  /** Parent apps whose released version (any version for a preview) embeds the module owning `dataQueryId`. */
+  private parentAppsForModuleQuery(moduleAppId: string, dataQueryId: string, { preview = false } = {}) {
     return (
       this.manager
         .createQueryBuilder(App, 'app')
         // Structural join: traverse the deployed version's pages and components.
-        .innerJoin(AppVersion, 'app_version', 'app_version.app_id = app.id AND app_version.id = app.current_version_id')
+        .innerJoin(
+          AppVersion,
+          'app_version',
+          preview
+            ? 'app_version.app_id = app.id'
+            : 'app_version.app_id = app.id AND app_version.id = app.current_version_id'
+        )
         .innerJoin(Page, 'page', 'page.app_version_id = app_version.id')
         .innerJoin(Component, 'component', 'component.page_id = page.id')
         .innerJoin(DataQuery, 'data_query', 'data_query.id = :dataQueryId', { dataQueryId })
@@ -124,7 +143,7 @@ export class DataQueryRepository extends Repository<DataQuery> {
                  NULLIF(component.properties::jsonb -> 'moduleVersionId' ->> 'versionName', ''),
                  COALESCE(component.properties::jsonb -> 'moduleVersionId' ->> 'value', '')
                ) IN ('', '__default_branch_draft__')
-               AND data_query.app_version_id = module_app.current_version_id
+               ${preview ? '' : 'AND data_query.app_version_id = module_app.current_version_id'}
              )
            )`
         )

@@ -11,6 +11,7 @@ import { validateMultilineCode } from '@/_helpers/utility';
 import { convertMapSet, getQueryVariables } from '@/AppBuilder/_utils/queryPanel';
 import {
   queryAbortControllers,
+  discardInFlightQueries,
   isAbortError,
   getQueryRunContext,
   isStaleQueryRun,
@@ -550,7 +551,9 @@ export const createQueryPanelSlice = (set, get) => ({
       const librarySession = get().queryLibrary.sessionId;
       const librarySelection = viewedLibraryVersionId(get(), queryId);
       const libraryQueryId = get().queryPanel.selectedQuery?.id;
+      const runContext = getQueryRunContext();
       const obsolete = () =>
+        isStaleQueryRun(runContext) ||
         librarySession !== get().queryLibrary.sessionId ||
         (isQueryLibraryMode(get()) &&
           (librarySelection !== viewedLibraryVersionId(get(), queryId) ||
@@ -886,7 +889,6 @@ export const createQueryPanelSlice = (set, get) => ({
         if (abortController) {
           queryAbortControllers.set(queryId, abortController);
         }
-        const runContext = getQueryRunContext();
 
         // Refresh clears every user's cached responses, so a public app's viewers get a normal run.
         // The server enforces the same rule.
@@ -1002,7 +1004,7 @@ export const createQueryPanelSlice = (set, get) => ({
 
         queryExecutionPromise
           .then(async (data) => {
-            if (isStaleQueryRun(runContext) || obsolete()) {
+            if (obsolete()) {
               resolve({ status: 'aborted' });
               return;
             }
@@ -1120,7 +1122,7 @@ export const createQueryPanelSlice = (set, get) => ({
             }
           })
           .catch((e) => {
-            if (isStaleQueryRun(runContext) || obsolete()) {
+            if (obsolete()) {
               resolve({ status: 'aborted' });
               return;
             }
@@ -1158,6 +1160,14 @@ export const createQueryPanelSlice = (set, get) => ({
       });
     },
 
+    // The app's data context is reloading: drop every run and preview in flight. Their results are ignored when they
+    // settle, so the preview loaders they would have cleared are cleared here.
+    discardInFlightRuns: () => {
+      discardInFlightQueries();
+      get().queryPanel.setIsPreviewQueryLoading(false);
+      get().queryPanel.setPreviewLoading(false);
+    },
+
     /**
      * Aborts an in-flight query (run or preview) on the client.
      * Cancels the pending fetch via AbortController. The server keeps processing —
@@ -1189,7 +1199,9 @@ export const createQueryPanelSlice = (set, get) => ({
       const librarySession = get().queryLibrary.sessionId;
       const libraryQueryId = query?.id;
       const librarySelection = viewedLibraryVersionId(get(), libraryQueryId);
+      const runContext = getQueryRunContext();
       const obsolete = () =>
+        isStaleQueryRun(runContext) ||
         librarySession !== get().queryLibrary.sessionId ||
         (isQueryLibraryMode(get()) &&
           (librarySelection !== viewedLibraryVersionId(get(), libraryQueryId) ||
@@ -1272,7 +1284,6 @@ export const createQueryPanelSlice = (set, get) => ({
         if (abortController) {
           queryAbortControllers.set(query?.id, abortController);
         }
-        const runContext = getQueryRunContext();
 
         let queryExecutionPromise = null;
         const libraryBlocker = libraryRunBlocker(get(), query);
@@ -1329,7 +1340,7 @@ export const createQueryPanelSlice = (set, get) => ({
 
         queryExecutionPromise
           .then(async (data) => {
-            if (isStaleQueryRun(runContext) || obsolete()) {
+            if (obsolete()) {
               resolve({ status: 'aborted' });
               return;
             }
@@ -1555,7 +1566,7 @@ export const createQueryPanelSlice = (set, get) => ({
             resolve({ status: data.status, data: finalData });
           })
           .catch((err) => {
-            if (isStaleQueryRun(runContext) || obsolete()) {
+            if (obsolete()) {
               resolve({ status: 'aborted' });
               return;
             }
