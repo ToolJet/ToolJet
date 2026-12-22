@@ -70,12 +70,4 @@ Follow the mentioned steps to perform server side pagination on the **Table** co
 
 This is how you can implement server side pagination in ToolJet's **Table** component. When pagination is used, the query is executed on the server, retrieving only the relevant set of records for the current page. This ensures that data is fetched efficiently from the server, rather than loading the entire dataset at once, improving performance and scalability.
 
-<br/>
-
----
-
-## Need Help?
-
-- Reach out via our [Slack Community](https://join.slack.com/t/tooljet/shared_invite/zt-2rk4w42t0-ZV_KJcWU9VL1BBEjnSHLCA)
-- Or email us at [support@tooljet.com](mailto:support@tooljet.com)
-- Found a bug? Please report it via [GitHub Issues](https://github.com/ToolJet/ToolJet/issues)
+<NeedHelp />

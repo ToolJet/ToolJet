@@ -24,11 +24,4 @@ In ToolJet you can configure dynamic access rules to build secure, role-based ap
 | [Component Level](/docs/app-builder/dynamic-access-rule/component-level) | Hide or show specific UI components based on access permission | Users can view a page but shouldn't interact with all elements |
 | [Row Level Security](/docs/app-builder/dynamic-access-rule/row-level-security) | Control which records a user can see or interact with in database queries | Different users need access to different subsets of data from the same table |
 
-<br/>
----
-
-## Need Help?
-
-- Reach out via our [Slack Community](https://join.slack.com/t/tooljet/shared_invite/zt-2rk4w42t0-ZV_KJcWU9VL1BBEjnSHLCA)
-- Or email us at [support@tooljet.com](mailto:support@tooljet.com)
-- Found a bug? Please report it via [GitHub Issues](https://github.com/ToolJet/ToolJet/issues)
+<NeedHelp />

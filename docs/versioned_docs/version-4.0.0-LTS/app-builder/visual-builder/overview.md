@@ -45,11 +45,4 @@ For logic that the built-in options don't cover, RunJS and RunPy queries run cus
 
 <div style={{textAlign: 'center', marginBottom:'15px'}}> <img className="screenshot-full img-full" src="/img/app-builder/overview/custom-code.png" alt="Custom Code Preview" /> </div>
 
-<br/>
----
-
-## Need Help?
-
-- Reach out via our [Slack Community](https://join.slack.com/t/tooljet/shared_invite/zt-2rk4w42t0-ZV_KJcWU9VL1BBEjnSHLCA)
-- Or email us at [support@tooljet.com](mailto:support@tooljet.com)
-- Found a bug? Please report it via [GitHub Issues](https://github.com/ToolJet/ToolJet/issues)
+<NeedHelp />

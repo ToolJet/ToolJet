@@ -165,10 +165,4 @@ actions.setPageVariable("data", data);
 
 Avoiding these anti-patterns when using ToolJet ensures that your applications are efficient, responsive, and maintainable. By following these best practices, you can enhance user experience and simplify app management. Always consider the impact of your development choices on both performance and scalability.
 
-## <br/>
-
-## Need Help?
-
-- Reach out via our [Slack Community](https://join.slack.com/t/tooljet/shared_invite/zt-2rk4w42t0-ZV_KJcWU9VL1BBEjnSHLCA)
-- Or email us at [support@tooljet.com](mailto:support@tooljet.com)
-- Found a bug? Please report it via [GitHub Issues](https://github.com/ToolJet/ToolJet/issues)
+<NeedHelp />

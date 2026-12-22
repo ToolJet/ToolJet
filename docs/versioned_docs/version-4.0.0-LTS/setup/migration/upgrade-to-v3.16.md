@@ -67,8 +67,4 @@ These changes may cause **minor visual shifts** but require no action unless aff
 | Canvas           | When the page menu expands, the canvas now shrinks more predictably to avoid layout clipping.                         |
 | Page Menu (Icon) | The pin icon has been replaced with a hamburger menu icon to better reflect toggle behaviour in collapsed mode.       |
 
-## Need Help?
-
-- Reach out via our [Slack Community](https://join.slack.com/t/tooljet/shared_invite/zt-2rk4w42t0-ZV_KJcWU9VL1BBEjnSHLCA)
-- Or email us at [support@tooljet.com](mailto:support@tooljet.com)
-- Found a bug? Please report it via [GitHub Issues](https://github.com/ToolJet/ToolJet/issues)
+<NeedHelp />

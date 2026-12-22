@@ -186,11 +186,4 @@ Two things the error text does not tell you:
 - The connection form does not require an API key. A datasource saved without one saves cleanly and then fails at query time with `TypeSafe API key is missing`.
 - Requests time out after 60 seconds, and rate-limited (429), unavailable (503), and overloaded (529) responses are retried twice automatically. A query that fails this way has already made three attempts.
 
-<br/>
----
-
-## Need Help?
-
-- Reach out via our [Slack Community](https://join.slack.com/t/tooljet/shared_invite/zt-2rk4w42t0-ZV_KJcWU9VL1BBEjnSHLCA)
-- Or email us at [support@tooljet.com](mailto:support@tooljet.com)
-- Found a bug? Please report it via [GitHub Issues](https://github.com/ToolJet/ToolJet/issues)
+<NeedHelp />

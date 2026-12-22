@@ -42,11 +42,4 @@ Only `SELECT`, `INSERT`, `UPDATE`, and `DELETE` statements on this table are all
 
 The file downloads as `<table>-<environment>.csv`. Large tables can take a while to export.
 
-<br/>
----
-
-## Need Help?
-
-- Reach out via our [Slack Community](https://join.slack.com/t/tooljet/shared_invite/zt-2rk4w42t0-ZV_KJcWU9VL1BBEjnSHLCA)
-- Or email us at [support@tooljet.com](mailto:support@tooljet.com)
-- Found a bug? Please report it via [GitHub Issues](https://github.com/ToolJet/ToolJet/issues)
+<NeedHelp />

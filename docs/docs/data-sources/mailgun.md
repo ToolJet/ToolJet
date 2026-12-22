@@ -6,7 +6,7 @@ title: Mailgun
 ToolJet can connect to your Mailgun account to send emails.
 
 :::info
-The Mailgun API Datasource supports for interaction with the mail endpoint of the [Mailgun API](https://documentation.mailgun.com/en/latest/api-intro.html#authentication-1).
+The Mailgun API Datasource supports for interaction with the mail endpoint of the [Mailgun API](https://documentation.mailgun.com/docs/mailgun/api-reference/mg-auth).
 :::
 
 ## Connection

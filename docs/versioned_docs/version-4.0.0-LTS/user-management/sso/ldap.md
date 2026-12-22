@@ -109,10 +109,4 @@ When the username attribute is set to UPN, you can turn on **Use UPN as email** 
 
 If no valid email address can be determined, the user cannot sign in. To resolve this, populate either `mail` or `userPrincipalName` for that user in your directory.
 
----
-
-## Need Help?
-
-- Reach out via our [Slack Community](https://join.slack.com/t/tooljet/shared_invite/zt-2rk4w42t0-ZV_KJcWU9VL1BBEjnSHLCA)
-- Or email us at [support@tooljet.com](mailto:support@tooljet.com)
-- Found a bug? Please report it via [GitHub Issues](https://github.com/ToolJet/ToolJet/issues)
+<NeedHelp />

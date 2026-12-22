@@ -64,11 +64,4 @@ The JavaScript limits also apply to [Loop](/docs/workflows/nodes/logic/loop) nod
 | `WORKFLOW_JS_TIMEOUT_MS` | `100` | Maximum execution time of JavaScript code, in milliseconds. |
 | `WORKFLOW_JS_MEMORY_LIMIT_MB` | `20` | Maximum memory available to JavaScript code, in MB. |
 
-<br/>
----
-
-## Need Help?
-
-- Reach out via our [Slack Community](https://join.slack.com/t/tooljet/shared_invite/zt-2rk4w42t0-ZV_KJcWU9VL1BBEjnSHLCA)
-- Or email us at [support@tooljet.com](mailto:support@tooljet.com)
-- Found a bug? Please report it via [GitHub Issues](https://github.com/ToolJet/ToolJet/issues)
+<NeedHelp />

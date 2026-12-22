@@ -71,9 +71,4 @@ If PG_DB and TOOLJET_DB are hosted on separate instances, repeat this for each i
 4. Configure the new instance settings and click **Restore DB instance**
 5. Once available, point your ToolJet deployment's database configuration to the restored instance
 
-
-## Need Help?
-
-- Reach out via our [Slack Community](https://join.slack.com/t/tooljet/shared_invite/zt-2rk4w42t0-ZV_KJcWU9VL1BBEjnSHLCA)
-- Or email us at [support@tooljet.com](mailto:support@tooljet.com)
-- Found a bug? Please report it via [GitHub Issues](https://github.com/ToolJet/ToolJet/issues)
+<NeedHelp />

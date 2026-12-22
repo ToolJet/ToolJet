@@ -125,11 +125,4 @@ Returns the catalogue of models available on the connected endpoint. This operat
 | `models` | An array of `{id, name, context_length, pricing}`. |
 | `count` | How many models were returned. |
 
-<br/>
----
-
-## Need Help?
-
-- Reach out via our [Slack Community](https://join.slack.com/t/tooljet/shared_invite/zt-2rk4w42t0-ZV_KJcWU9VL1BBEjnSHLCA)
-- Or email us at [support@tooljet.com](mailto:support@tooljet.com)
-- Found a bug? Please report it via [GitHub Issues](https://github.com/ToolJet/ToolJet/issues)
+<NeedHelp />

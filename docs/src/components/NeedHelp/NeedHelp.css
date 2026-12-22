@@ -1,0 +1,51 @@
+.tj-help {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 24px;
+  padding: 16px 22px;
+  border: 1px solid #e4e4e9;
+  border-radius: 16px;
+  background: #ffffff;
+  font-size: 14px;
+  color: #3a3a44;
+}
+.tj-help > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  color: #111117;
+}
+.tj-help > span svg,
+.tj-help a {
+  color: #3a5ce6;
+}
+.tj-help a,
+.tj-help a:hover {
+  text-decoration: none;
+}
+.tj-help a:hover {
+  color: #2443b8;
+}
+
+[data-theme='dark'] .tj-help {
+  border-color: #2b2c33;
+  background: #1a1a1e;
+  color: #d4d4d8;
+}
+[data-theme='dark'] .tj-help > span {
+  color: #f4f4f5;
+}
+[data-theme='dark'] .tj-help > span svg,
+[data-theme='dark'] .tj-help a {
+  color: #8fa4ff;
+}
+[data-theme='dark'] .tj-help a:hover {
+  color: #c3cfff;
+}
+
+/* Space above the bar at the end of a docs page. */
+.markdown > .tj-help {
+  margin-top: 48px;
+}

@@ -1,12 +1,13 @@
 import React from 'react';
 import { useReducedMotion, useInView } from 'motion/react';
 import { useHistory } from '@docusaurus/router';
+import NeedHelp from '@site/src/components/NeedHelp';
 import useBrokenLinks from '@docusaurus/useBrokenLinks';
 import useBaseUrl, { useBaseUrlUtils } from '@docusaurus/useBaseUrl';
 import {
     LayoutGrid, Code2, Sparkles, Play, Cpu, Target, ArrowUp, ArrowRight, Cloud, Container, Server,
     Ship, Boxes, Hexagon, Layers, FileText, Folder, Wand2, KeyRound, Lock, Users, ScrollText,
-    Palette, Gem, Mail, GitBranch, CircleDot, ShoppingBag, Flag, ShieldCheck, MessageCircle,
+    Palette, Gem, Mail, GitBranch, CircleDot, ShoppingBag, Flag, ShieldCheck,
     Zap, Database,
 } from 'lucide-react';
 import { useVersionedHref } from '@site/src/components/DocBlocks';
@@ -778,12 +779,7 @@ export default function DocsHome() {
                             </VLink>
                         ))}
                     </Stagger>
-                    <Reveal as="aside" aria-label="Get help" className="tj-help">
-                        <span><MessageCircle size={18} aria-hidden="true" />Need help?</span>
-                        <a href="https://join.slack.com/t/tooljet/shared_invite/zt-2rk4w42t0-ZV_KJcWU9VL1BBEjnSHLCA">Ask in Slack</a>
-                        <a href="https://github.com/ToolJet/ToolJet/issues">Report an issue on GitHub</a>
-                        <a href="https://www.tooljet.com/contact">Talk to sales</a>
-                    </Reveal>
+                    <Reveal><NeedHelp /></Reveal>
                 </section>
             </div>
         </main>

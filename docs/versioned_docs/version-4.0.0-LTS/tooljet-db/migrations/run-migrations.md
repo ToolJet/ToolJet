@@ -50,11 +50,4 @@ Queries use the copy of the table in the application's environment. Before promo
 - If a table exists but is missing migrations, the application is promoted, and ToolJet shows a warning with the number of pending migrations.
 - If a query runs against a table that doesn't exist in its environment, it fails with `Table "<name>" has no relation in this environment`.
 
-<br/>
----
-
-## Need Help?
-
-- Reach out via our [Slack Community](https://join.slack.com/t/tooljet/shared_invite/zt-2rk4w42t0-ZV_KJcWU9VL1BBEjnSHLCA)
-- Or email us at [support@tooljet.com](mailto:support@tooljet.com)
-- Found a bug? Please report it via [GitHub Issues](https://github.com/ToolJet/ToolJet/issues)
+<NeedHelp />
