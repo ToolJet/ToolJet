@@ -18,7 +18,7 @@ import './quickstart.css';
 
 export { BuilderSwitch, For } from './Builder';
 
-const FONTS = 'https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono&family=IBM+Plex+Sans:wght@400;500;600&family=Inter:wght@400;500;600&display=swap';
+const FONTS = 'https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono&family=Inter:wght@400;500;600&display=swap';
 
 /**
  * The finished app, for readers to try, with what it is built with beside it:
