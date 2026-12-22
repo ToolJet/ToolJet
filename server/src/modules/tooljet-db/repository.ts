@@ -71,6 +71,18 @@ export class InternalTableRepository extends Repository<InternalTable> {
     return [...uniqTableIds].map((table_id) => ({ table_id }));
   }
 
+  /** Every name the table goes by: its development name plus any a higher environment still has. */
+  async findTableNames(organizationId: string, tableId: string): Promise<string[]> {
+    const rows: { name: string }[] = await this.dataSource.query(
+      `SELECT DISTINCT COALESCE(r.table_name, it.table_name) AS name
+         FROM internal_tables it
+         LEFT JOIN internal_table_relations r ON r.internal_table_id = it.id
+        WHERE it.id = $1 AND it.organization_id = $2`,
+      [tableId, organizationId]
+    );
+    return rows.map((row) => row.name);
+  }
+
   /**
    * Apps (front-end, workflow, or module - same `apps` table, same query) with a query in any
    * version referencing `tableId`, org-wide. A floor, not a ceiling:
@@ -92,7 +104,7 @@ export class InternalTableRepository extends Repository<InternalTable> {
     const table = await this.dataSource
       .getRepository(InternalTable)
       .findOne({ where: { id: tableId, organizationId }, select: ['tableName'] });
-    const tableName = table?.tableName;
+    const tableNames = table ? await this.findTableNames(organizationId, tableId) : [];
 
     const rows = await this.dataSource
       .getRepository('data_queries')
@@ -105,10 +117,11 @@ export class InternalTableRepository extends Repository<InternalTable> {
       .andWhere(
         new Brackets((qb) => {
           qb.where('dq.options::text LIKE :tableIdLike', { tableIdLike: `%${tableId}%` });
-          if (tableName)
-            qb.orWhere("dq.options->>'operation' = 'sql_execution' AND dq.options::text ILIKE :tableNameLike", {
-              tableNameLike: `%${tableName}%`,
-            });
+          tableNames.forEach((name, index) =>
+            qb.orWhere(`dq.options->>'operation' = 'sql_execution' AND dq.options::text ILIKE :tableNameLike${index}`, {
+              [`tableNameLike${index}`]: `%${name}%`,
+            })
+          );
         })
       )
       .andWhere('av.is_stub = false')
@@ -138,8 +151,8 @@ export class InternalTableRepository extends Repository<InternalTable> {
         if (options?.join_table?.from?.name) referencedTableIds.add(options.join_table.from.name);
         addTablesInJoinOperation(referencedTableIds, options?.join_table?.joins || []);
       }
-      if (!referencedTableIds.has(tableId) && !(tableName && tableNamesInSqlQuery(options).includes(tableName)))
-        continue;
+      const namesInSql = tableNamesInSqlQuery(options);
+      if (!referencedTableIds.has(tableId) && !tableNames.some((name) => namesInSql.includes(name))) continue;
 
       if (!byApp.has(row.app_id)) {
         byApp.set(row.app_id, { id: row.app_id, name: row.app_name, type: row.app_type, queries: [] });

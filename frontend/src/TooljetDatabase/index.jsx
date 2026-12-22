@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import { BreadCrumbContext } from '@/App/BreadCrumbContext';
+import React, { useState, useEffect, useContext } from 'react';
 import TooljetDatabasePage from './TooljetDatabasePage';
 import { usePostgrestQueryBuilder } from './usePostgrestQueryBuilder';
 import { authenticationService } from '../_services/authentication.service';
@@ -9,7 +10,7 @@ import { TooljetDatabaseContext } from './context';
 import { TooljetDatabaseProvider } from './TooljetDatabaseContext';
 import { HeaderSlotPortal } from './HeaderSlotPortal';
 import EnvironmentSwitcher from './EnvironmentSwitcher';
-import { useTjdbActions, useIsDevelopmentEnvironment } from './_stores/tjdbStore';
+import { useTjdbActions, useTjdbStore, useIsDevelopmentEnvironment, tableNameInEnvironment } from './_stores/tjdbStore';
 import './styles/styles.scss';
 
 export { TooljetDatabaseContext };
@@ -31,7 +32,7 @@ const TooljetDatabase = () => {
 
   const [configurations, setConfigurations] = useState({});
   const [foreignKeys, setForeignKeys] = useState([]);
-  const { loadEnvironments, resetStore } = useTjdbActions();
+  const { loadEnvironments, resetStore, setTables: setStoreTables } = useTjdbActions();
 
   const { collapseSidebar, setCollapseSidebar, setEnableCollapsibleSidebar } = useOutletContext();
   const navigate = useNavigate();
@@ -122,8 +123,17 @@ const TooljetDatabase = () => {
   }, []);
 
   useEffect(() => {
-    fetchAndSetWindowTitle({ page: `${selectedTable?.table_name || pageTitles.DATABASE}` });
-  }, [selectedTable]);
+    setStoreTables(tables);
+  }, [tables, setStoreTables]);
+
+  const selectedEnvironmentId = useTjdbStore((state) => state.selectedEnvironment?.id);
+  const { updateSidebarNAV } = useContext(BreadCrumbContext);
+  // Declared after setStoreTables above: the lookup reads the store's table list.
+  useEffect(() => {
+    const name = selectedTable?.table_name && tableNameInEnvironment(selectedTable.table_name, selectedEnvironmentId);
+    if (name) updateSidebarNAV?.(name);
+    fetchAndSetWindowTitle({ page: `${name || pageTitles.DATABASE}` });
+  }, [selectedTable, selectedEnvironmentId, tables]);
 
   return (
     <div className="page-wrapper tooljet-database">

@@ -1,3 +1,4 @@
+import { TooljetDbRelationResolverService } from './relation-resolver.service';
 import { HttpException, Injectable, NotFoundException } from '@nestjs/common';
 import { EntityManager } from 'typeorm';
 import { InternalTable } from 'src/entities/internal_table.entity';
@@ -23,7 +24,8 @@ export class TooljetDbBulkUploadService {
     @InjectEntityManager('tooljetDb')
     protected readonly tooljetDbManager: EntityManager,
     protected readonly tableOperationsService: TooljetDbTableOperationsService,
-    protected readonly bulkUploadUtilService: TooljetDbUtilService
+    protected readonly bulkUploadUtilService: TooljetDbUtilService,
+    protected readonly relationResolverService: TooljetDbRelationResolverService
   ) {
     this.MAX_ROW_COUNT =
       process.env?.TOOLJET_DB_BULK_UPLOAD_MAX_ROWS && !isNaN(Number(process.env.TOOLJET_DB_BULK_UPLOAD_MAX_ROWS))
@@ -32,10 +34,8 @@ export class TooljetDbBulkUploadService {
   }
 
   async perform(organizationId: string, tableName: string, fileBuffer: Buffer, environmentId?: string) {
-    const internalTable = await this.manager.findOne(InternalTable, {
-      select: ['id'],
-      where: { organizationId, tableName },
-    });
+    const ids = await this.relationResolverService.resolveIdsByName(organizationId, [tableName], environmentId);
+    const internalTable = ids.has(tableName) ? { id: ids.get(tableName) } : null;
 
     if (!internalTable) {
       throw new NotFoundException(`Table ${tableName} not found`);

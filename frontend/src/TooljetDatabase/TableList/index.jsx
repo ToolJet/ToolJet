@@ -1,3 +1,4 @@
+import { useTjdbStore, tableNameInEnvironment } from '../_stores/tjdbStore';
 import React, { useState, useEffect, useContext } from 'react';
 import Skeleton from 'react-loading-skeleton';
 import { toast } from 'react-hot-toast';
@@ -26,6 +27,7 @@ const List = () => {
   const [showInput, setShowInput] = useState(false);
   const { updateSidebarNAV } = useContext(BreadCrumbContext);
   const darkMode = localStorage.getItem('darkMode') === 'true';
+  const selectedEnvironment = useTjdbStore((state) => state.selectedEnvironment);
 
   async function fetchTables() {
     setLoading(true);
@@ -78,7 +80,9 @@ const List = () => {
   let filteredTables = [...tables];
 
   if (!isEmpty(searchParam)) {
-    filteredTables = tables.filter(({ table_name }) => table_name.toLowerCase().includes(searchParam));
+    filteredTables = tables.filter(({ table_name }) =>
+      tableNameInEnvironment(table_name, selectedEnvironment?.id).toLowerCase().includes(searchParam)
+    );
   }
 
   return (
@@ -128,6 +132,7 @@ const List = () => {
               key={index}
               active={id === selectedTable.id}
               text={table_name}
+              displayName={tableNameInEnvironment(table_name, selectedEnvironment?.id)}
               tableId={id}
               onDeleteCallback={fetchTables}
               onClick={() => {

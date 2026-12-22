@@ -68,9 +68,11 @@ const EnvironmentSwitcher = () => {
   // Re-fetches the org's tables (with their per-environment has_relation) - a promote creates a
   // relation in a new environment, and that has to actually be re-read, not inferred client-side.
   const refetchTables = React.useCallback(() => {
-    if (!organizationId) return;
-    tooljetDatabaseService.findAll(organizationId).then(({ data, error }) => {
+    if (!organizationId) return Promise.resolve();
+    return tooljetDatabaseService.findAll(organizationId).then(({ data, error }) => {
       if (error) return;
+      // Stored at once, not just through the context: the next schema read looks its table name up there.
+      useTjdbStore.getState().actions.setTables(data?.result ?? []);
       setTables(data?.result ?? []);
     });
   }, [organizationId, setTables]);
@@ -96,6 +98,11 @@ const EnvironmentSwitcher = () => {
     // migrationsVersion is intentionally not a fetchTableMigrations dep - it only drives this effect,
     // it must not recreate the callback identity.
   }, [fetchTableMigrations, migrationsVersion]);
+
+  // A rename changes which name each environment answers to, so re-read the list after any migration.
+  useEffect(() => {
+    if (migrationsVersion) refetchTables();
+  }, [migrationsVersion, refetchTables]);
 
   if (environments.length <= 1 || !selectedEnvironment) return null;
 

@@ -11,6 +11,8 @@ import { getColumnDataType, isEnvironmentLocked } from '@/TooljetDatabase/consta
 const initialState = {
   environments: [],
   selectedEnvironment: null,
+  // Mirror of the context's table list, for the service layer to read each environment's table name.
+  tables: [],
   queryFilters: {},
   sortFilters: {},
   pageCount: 1,
@@ -91,6 +93,10 @@ export const useTjdbStore = create(
           };
         },
 
+        setTables: (tables) =>
+          set((state) => {
+            state.tables = tables;
+          }),
         setQueryFilters: (next) =>
           set((state) => {
             state.queryFilters = applyUpdate(state.queryFilters, next);
@@ -165,6 +171,19 @@ export const currentEnvironmentId = () => useTjdbStore.getState().selectedEnviro
 
 // priority 1 is development by backend convention (DEVELOPMENT_PRIORITY in relation-resolver.service.ts).
 // Fall back to true when nothing is loaded yet so CE (single environment) behaves exactly as before.
+/**
+ * A table's name in an environment, which trails a rename made in development until it is promoted.
+ * Development is always `tableName` itself: the cached list can be a rename behind there.
+ */
+export const tableNameInEnvironment = (tableName, environmentId) => {
+  const { tables, environments } = useTjdbStore.getState();
+  const isDevelopment = environments.find((env) => env.id === environmentId)?.priority === 1;
+  if (!environmentId || isDevelopment) return tableName;
+
+  const table = tables.find((t) => t.table_name === tableName);
+  return table?.environments?.find((e) => e.environment_id === environmentId)?.table_name ?? tableName;
+};
+
 export const useIsDevelopmentEnvironment = () =>
   useTjdbStore((state) => (state.selectedEnvironment ? state.selectedEnvironment.priority === 1 : true));
 

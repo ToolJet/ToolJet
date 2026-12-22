@@ -15,7 +15,7 @@ import DeleteTableModal from '../DeleteTableModal';
 import ExportCsvModal from '../ExportCsvModal';
 import generateFile from '@/_lib/generate-file';
 
-export const ListItem = ({ active, onClick, text = '', tableId, onDeleteCallback }) => {
+export const ListItem = ({ active, onClick, text = '', displayName = text, tableId, onDeleteCallback }) => {
   const darkMode = localStorage.getItem('darkMode') === 'true';
   const {
     organizationId,
@@ -182,12 +182,12 @@ export const ListItem = ({ active, onClick, text = '', tableId, onDeleteCallback
       data-cy={`${String(text).toLowerCase().replace(/\s+/g, '-')}-table`}
       onClick={onClick}
     >
-      <ToolTip message={text}>
+      <ToolTip message={displayName}>
         <span
           className="table-name tj-text-xsm"
           data-cy={`${String(text).toLowerCase().replace(/\s+/g, '-')}-table-name`}
         >
-          {text}
+          {displayName}
         </span>
       </ToolTip>
       {focused && (
