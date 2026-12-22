@@ -121,7 +121,6 @@ describe("Workflows - dashboard CRUD", () => {
     cy.get('[role="dialog"]').should("not.exist");
     dashboardRow(data.workflowName).should("exist");
 
-    // Confirming removes the row.
     cy.intercept("DELETE", "/api/apps/*").as("workflowDeleted");
     chooseRowAction(data.workflowName, workflowsText.deleteWorkflowOption);
     cy.get(workflowSelector.deleteWorkflowButton).click();

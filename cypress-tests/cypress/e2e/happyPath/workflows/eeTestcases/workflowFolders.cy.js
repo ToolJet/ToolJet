@@ -19,7 +19,6 @@ import { workflowsText } from "Texts/platform/workflows";
 
 const data = {};
 
-// Folders and workflows share one tree: a folder row expands to list its workflows one level down.
 const noRow = (name) => cy.get(itemsDashboardSelector.rowCheckbox(name)).should("not.exist");
 const emptyFolderRow = () => cy.contains('[role="row"]', workflowsText.emptyWorkflowFolderText);
 
@@ -52,7 +51,6 @@ describe("Workflows - folders and folder movement", () => {
   it("Closing or cancelling the create-folder modal creates nothing", () => {
     openWorkflowsDashboard();
 
-    // Close path: Escape dismisses the dialog.
     cy.get(itemsDashboardSelector.addNewFolderButton).click();
     cy.get('[data-cy="create-folder-title"]')
       .invoke("text")
@@ -122,7 +120,6 @@ describe("Workflows - folders and folder movement", () => {
 
     deleteDashboardFolder(data.folderName);
 
-    // The workflow must survive its folder, back at the top level.
     noRow(data.folderName);
     dashboardRow(data.workflowName).should("have.attr", "aria-level", "1");
     cy.reload();
@@ -136,7 +133,6 @@ describe("Workflows - folders and folder movement", () => {
 
     moveWorkflowToFolder(data.workflowName, data.folderName);
 
-    // Expanding the folder lists the workflow one level down.
     expandDashboardFolder(data.folderName);
     dashboardRow(data.workflowName).should("have.attr", "aria-level", "2");
     cy.reload();
@@ -150,7 +146,6 @@ describe("Workflows - folders and folder movement", () => {
     createDashboardFolder(data.folderName);
     moveWorkflowToFolder(data.workflowName, data.folderName);
 
-    // Remove from folder is offered on the workflow's row inside the expanded folder.
     expandDashboardFolder(data.folderName);
     removeWorkflowFromFolder(data.workflowName);
 
@@ -163,7 +158,6 @@ describe("Workflows - folders and folder movement", () => {
     openWorkflowsDashboard();
     createDashboardFolder(data.folderName);
 
-    // Empty folder: the expanded folder shows the empty state and no member row.
     expandDashboardFolder(data.folderName);
     emptyFolderRow().should("be.visible");
     dashboardRow(data.workflowName).should("have.attr", "aria-level", "1");

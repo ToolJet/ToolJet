@@ -299,7 +299,6 @@ describe("Workflows - Approvals tab", SLOW_API, () => {
       cy.get(approvalSelector.input("reason")).should("have.value", "hello");
       cy.get(approvalSelector.input("amount")).should("have.value", "7");
       cy.get(approvalSelector.input("urgent")).should("have.attr", "data-state", "checked");
-      // Priority is a select whose trigger shows the chosen option.
       cy.get(approvalSelector.input("priority"))
         .invoke("text")
         .then((text) => expect(text.trim()).to.eq("High"));

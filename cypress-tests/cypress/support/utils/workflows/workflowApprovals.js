@@ -258,7 +258,6 @@ export const deleteApproverUsers = (emails) =>
 
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-// workflows dashboard: open the Filter popover of the Approvals or Executions tab on one category
 /**
  * @tjType   dashboardFilter.open
  * @tjBlock  workflows
@@ -286,7 +285,6 @@ export const closeDashboardFilter = () => {
   cy.get(dashboardFilterSelector.anyCategory).should("not.exist");
 };
 
-// workflows dashboard: tick one option (exact label, case-insensitive) in a list category
 /**
  * @tjType   dashboardFilterOption.toggle
  * @tjBlock  workflows
@@ -300,7 +298,6 @@ export const toggleDashboardFilterOption = (tab, categoryId, categoryLabel, opti
   closeDashboardFilter();
 };
 
-// workflows dashboard: show only one value of a multi-choice list (Status, Trigger)
 /**
  * @tjType   dashboardFilterOption.setOnly
  * @tjBlock  workflows
@@ -323,7 +320,6 @@ export const setOnlyDashboardFilterOption = (tab, categoryId, categoryLabel, all
   closeDashboardFilter();
 };
 
-// workflows dashboard: type From/To dates (YYYY-MM-DD) in a date range category; empty string skips a field
 /**
  * @tjType   dashboardFilterDates.set
  * @tjBlock  workflows

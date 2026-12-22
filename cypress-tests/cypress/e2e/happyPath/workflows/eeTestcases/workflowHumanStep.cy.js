@@ -245,7 +245,6 @@ describe("Workflows - Human step in the editor", SLOW_API, () => {
       runUntilWaiting().then((request) => {
         visitApprovals();
         openApprovalRequest(request.id);
-        // The redesigned form renders the required marker right after the label.
         cy.get(approvalSelector.inputForm)
           .should("contain.text", "Reason*")
           .and("contain.text", "Amount")

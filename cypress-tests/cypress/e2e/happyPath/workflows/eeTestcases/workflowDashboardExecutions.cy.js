@@ -81,7 +81,6 @@ describe("Workflows dashboard - Executions tab (Redesign 2.0)", SLOW_API, () => 
   });
 
   it("should show Running, Waiting and Failed badges for runs in those states", () => {
-    // A RunJS query that sleeps keeps the run in Running long enough to see it (response nodes cannot await).
     const runningName = `${RUN}-running`;
     names.push(runningName);
     cy.apiCreateWorkflowApp(runningName);
