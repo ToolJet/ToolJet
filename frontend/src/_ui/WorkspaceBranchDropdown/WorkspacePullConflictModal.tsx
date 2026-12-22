@@ -32,6 +32,15 @@ const RESOURCE_ICONS = {
   table: Table,
 };
 
+const TYPE_ICON_MAP = {
+  app: 'apps',
+  module: 'module',
+  workflow: 'workflows',
+  datasource: 'datasource',
+  folder: 'folder',
+  table: 'table',
+};
+
 function ResourceIcon({ type }: { type: keyof typeof TYPE_ICON_MAP }) {
   const Icon = RESOURCE_ICONS[TYPE_ICON_MAP[type] as keyof typeof RESOURCE_ICONS] || LayoutGrid;
   return <Icon size={16} className="tw-shrink-0 tw-text-icon-default" />;
@@ -53,15 +62,6 @@ type Props = {
   context?: string;
   onResolve?: (resolutions: any[]) => any;
   branchName?: string;
-};
-
-const TYPE_ICON_MAP = {
-  app: 'apps',
-  module: 'module',
-  workflow: 'workflows',
-  datasource: 'datasource',
-  folder: 'folder',
-  table: 'table',
 };
 
 const CONFLICT_SECTION_HEADER_MAP = {

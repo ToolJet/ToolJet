@@ -62,19 +62,22 @@ describe('WorkspaceGitSyncModal', () => {
     expect(screen.queryByText('Pull into')).not.toBeInTheDocument();
   });
 
-  test.each([false, true])('requires a commit message before enabling Commit changes (pushOnly=%s)', async (pushOnly) => {
-    render(<WorkspaceGitSyncModal allowPush pushOnly={pushOnly} onClose={jest.fn()} />);
+  test.each([false, true])(
+    'requires a commit message before enabling Commit changes (pushOnly=%s)',
+    async (pushOnly) => {
+      render(<WorkspaceGitSyncModal allowPush pushOnly={pushOnly} onClose={jest.fn()} />);
 
-    const button = screen.getByRole('button', { name: 'Commit changes' });
-    const input = screen.getByPlaceholderText(commitPlaceholder);
-    expect(button).toBeDisabled();
+      const button = screen.getByRole('button', { name: 'Commit changes' });
+      const input = screen.getByPlaceholderText(commitPlaceholder);
+      expect(button).toBeDisabled();
 
-    await userEvent.type(input, 'Update workspace');
-    expect(button).toBeEnabled();
+      await userEvent.type(input, 'Update workspace');
+      expect(button).toBeEnabled();
 
-    await userEvent.clear(input);
-    expect(button).toBeDisabled();
-  });
+      await userEvent.clear(input);
+      expect(button).toBeDisabled();
+    }
+  );
 
   test('hides the tab strip in push-only mode', () => {
     render(<WorkspaceGitSyncModal allowPush pushOnly onClose={jest.fn()} />);
