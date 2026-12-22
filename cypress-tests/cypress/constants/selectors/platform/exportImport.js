@@ -39,12 +39,10 @@ export const exportAppModalSelectors = {
 };
 
 export const importSelectors = {
-  // Import sits in the page header's More actions menu on the redesigned dashboards.
   dropDownMenu: '[data-cy="page-header-more-actions"]',
   importAnApplication: '[data-cy="import-an-application"]',
   importOptionLabel: '[data-cy="more-actions-import-from-device"]',
   importOptionInput: '[data-cy="import-option-input"]',
   importAppTitle: '[data-cy="import-app-title"]',
-  // Import dialog submit on the Apps dashboard (`import-<app type>-button`).
   importAppButton: '[data-cy="import-front-end-button"]',
 };

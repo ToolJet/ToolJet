@@ -1,6 +1,4 @@
-// Helpers for the Redesign 2.0 workflows dashboard (Workflows, Approvals and Executions tabs).
 
-// run-scoped name prefix for entities created by the dashboard specs
 /**
  * @tjType   dashboardRunId.create
  * @tjBlock  workflows
@@ -12,8 +10,7 @@ export const dashboardRunId = () => {
   return `wfdash-${pad(now.getHours())}${pad(now.getMinutes())}-${Date.now().toString(36).slice(-4)}`;
 };
 
-// workflows: publish, promote to production and release the current workflow; keeps the version name in
-// Cypress.env("releasedVersionName"). Multi-environment licence: release needs the version in production first.
+// workflows: publish, promote to production and release the current workflow; the multi-environment licence needs the version in production before release.
 /**
  * @tjType   workflow.release
  * @tjBlock  workflows
@@ -44,7 +41,6 @@ export const releaseCurrentWorkflow = () =>
     });
   });
 
-// run a block as the default admin inside a fresh workspace, then archive it and return to the default one
 /**
  * @tjType   emptyWorkspace.use
  * @tjBlock  workflows
@@ -61,7 +57,6 @@ export const withEmptyWorkspace = (name, block) => {
   });
 };
 
-// workflows: open the Workflows list tab and wait for its list request
 /**
  * @tjType   workflowsList.visit
  * @tjBlock  workflows

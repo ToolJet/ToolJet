@@ -18,8 +18,7 @@ export const contantsNameValidation = (value, error) => {
   cy.get(workspaceConstantsSelectors.saveConstantButton).should("be.disabled");
 };
 
-// A closing dialog can leave the page unclickable (the dialog library keeps `pointer-events: none` on the body
-// when it is closed from a menu item by scripted clicks). It is gone after a reload, so reload and go back to where we were.
+// A closing dialog can leave the page unclickable (pointer-events: none stays on the body); a reload clears it, so reload and go back.
 const waitForDialogClosed = (env, constantType) => {
   cy.get('[role="alertdialog"], [role="dialog"]').should("not.exist");
   cy.get("body").then(($body) => {
@@ -198,7 +197,6 @@ export const VerifyConstantsFormInputValidation = () => {
     contantsNameValidation(value, expectedError);
   });
 
-  // A valid 50-character name is accepted, but nothing can be saved until an environment has a value.
   cy.clearAndType(
     workspaceConstantsSelectors.constantNameInput,
     "Xk4jY2mLn8pQsZ9Rt6vBc7wJaHqOdEfGuVxY3NkMLzPoWX5wee"
@@ -224,7 +222,6 @@ export const constantsCRUDAndValidations = (data) => {
   selectEnv(data.envName);
   switchToConstantTab(data.constantType);
 
-  // Nothing can be saved until a value is added, and the type can be chosen
   cy.contains("button", "Create constant").click();
   cy.clearAndType(workspaceConstantsSelectors.constantNameInput, data.constName);
   cy.get(workspaceConstantsSelectors.saveConstantButton).should("be.disabled");
@@ -244,7 +241,6 @@ export const constantsCRUDAndValidations = (data) => {
     false
   );
 
-  // Name and type cannot be changed after creation
   cy.get(workspaceConstantsSelectors.constantEditButton(data.constName)).click();
   cy.get(workspaceConstantsSelectors.editConstantTitle).should("contain.text", "Edit constant");
   cy.get(workspaceConstantsSelectors.constantNameInput).should("be.disabled");
@@ -262,7 +258,6 @@ export const constantsCRUDAndValidations = (data) => {
     cy.get(row).invoke("text").should("match", /\*{4,}/);
     cy.get(workspaceConstantsSelectors.constantRevealButton(data.constName)).should("not.exist");
   } else {
-    // Saving the same value is not allowed, a different one is
     cy.get(workspaceConstantsSelectors.constantValueInput(data.envName)).should("have.value", data.constName);
     cy.get(workspaceConstantsSelectors.saveConstantButton).should("be.disabled");
     cy.clearAndType(workspaceConstantsSelectors.constantValueInput(data.envName), data.newConstvalue);
@@ -273,7 +268,6 @@ export const constantsCRUDAndValidations = (data) => {
     cy.get(row).should("contain.text", data.newConstvalue);
   }
 
-  // Delete asks for confirmation, and cancelling keeps the constant
   openConstantRowMenu(data.constName);
   cy.contains('[role="menuitem"]', /^Delete/).realClick();
   cy.get('[role="dialog"]').should(

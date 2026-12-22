@@ -97,7 +97,6 @@ export const dashboardText = {
   byoaNotNowButtonText: "Not now",
 };
 
-// Modules list empty state (redesigned dashboard).
 export const moduleText = {
   emptyStateTitle: "Create your first module",
   emptyStateDescription: "Reuse UI and logic across your apps.",

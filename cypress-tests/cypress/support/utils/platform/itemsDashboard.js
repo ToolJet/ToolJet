@@ -1,10 +1,7 @@
 import { dashboardCyName } from "Selectors/common";
 
-// Helpers for the Redesign 2.0 items dashboards (Apps, Modules): list/grid view, sort, pins, selection bar.
 
-// Rows, pins, menus and the selection bar carry data-cy built from the item name. The pin and expand toggles keep one hook for
-// both states, so the state is read from their aria-label / aria-expanded. Sort, the module View button and the data source
-// View/Edit button have no hook yet.
+// Rows, pins, menus and the selection bar carry data-cy built from item names; the pin and expand toggles share one hook for both states, so their state is read from aria attributes.
 /**
  * @tjType   itemsDashboard.selectors
  * @tjBlock  shared
@@ -35,9 +32,7 @@ export const itemsDashboardSelector = {
   grid: '[data-cy="items-list"]',
   gridList: '[data-cy="grid-list"]',
   rowMenuButton: (name) => `[data-cy="${dashboardCyName(name)}-row-menu-button"]`,
-  // Read-only rows offer View, editable rows Edit.
   rowViewButton: (name) => `[aria-label="View ${name}"], [aria-label="Edit ${name}"]`,
-  // Only folder rows have an expand toggle, so this finds the folders of a list.
   anyExpandToggle: '[data-cy$="-expand-toggle"]',
   expandFolderButton: (name) => `[data-cy="${dashboardCyName(name)}-expand-toggle"][aria-expanded="false"]`,
   collapseFolderButton: (name) => `[data-cy="${dashboardCyName(name)}-expand-toggle"][aria-expanded="true"]`,
@@ -66,7 +61,6 @@ export const itemsDashboardSelector = {
 
 const DASHBOARD_PATH = { "front-end": "", module: "/modules" };
 
-// items dashboard: open Apps (front-end) or Modules and wait for the list to be mapped (no skeleton rows)
 /**
  * @tjType   itemsDashboard.visit
  * @tjBlock  shared
@@ -89,7 +83,6 @@ export const visitItemsDashboard = (appType = "front-end", search = "") => {
   });
 };
 
-// items dashboard: switch the List view / Grid view tab
 /**
  * @tjType   dashboardView.choose
  * @tjBlock  shared
@@ -100,7 +93,6 @@ export const chooseDashboardView = (label) => {
   cy.get(itemsDashboardSelector.viewTab[label]).should("have.attr", "data-state", "active");
 };
 
-// items dashboard: pick a sort option ("A → Z", "Newest first"…) or "Reset" from the Sort menu
 /**
  * @tjType   dashboardSort.choose
  * @tjBlock  shared
@@ -114,7 +106,6 @@ export const chooseDashboardSort = (label) => {
   });
 };
 
-// items dashboard: names of the visible rows, top to bottom, limited to a prefix
 /**
  * @tjType   dashboardRows.read
  * @tjBlock  shared
@@ -127,7 +118,6 @@ export const visibleRowNames = (prefix) =>
       .filter((text) => text.startsWith(prefix))
   );
 
-// items dashboard: tick a row's Radix checkbox and prove it is checked
 /**
  * @tjType   dashboardRow.select
  * @tjBlock  shared
@@ -138,7 +128,6 @@ export const selectDashboardRow = (name) => {
   cy.get(itemsDashboardSelector.rowCheckbox(name)).should("have.attr", "aria-checked", "true");
 };
 
-// items dashboard: open the Move dialog's folder combobox
 /**
  * @tjType   folderPicker.open
  * @tjBlock  shared
@@ -150,7 +139,6 @@ export const openFolderPicker = () =>
     if ($input.attr("aria-expanded") !== "true") cy.wrap($input).click();
   });
 
-// items dashboard: pick a folder in the Move dialog's combobox
 /**
  * @tjType   dashboardFolder.pick
  * @tjBlock  shared
@@ -158,13 +146,11 @@ export const openFolderPicker = () =>
  */
 export const pickDashboardFolder = (folder) => {
   openFolderPicker();
-  // Typed text is cut when the folder list refetches, so the listed option is clicked instead of filtered for.
-  // The option list re-renders while the popup opens, so the click does not wait for the option to settle.
+  // Typed text is cut when the folder list refetches, so the listed option is clicked instead; the click does not wait for the option to settle.
   cy.get(itemsDashboardSelector.folderOption(folder), { timeout: 20000 }).should("be.visible").click({ force: true });
   cy.get(itemsDashboardSelector.folderPicker).should("have.value", folder);
 };
 
-// v2 apps list read through the API (saved state behind a UI step)
 /**
  * @tjType   dashboardItems.list
  * @tjBlock  shared
@@ -181,7 +167,6 @@ export const listDashboardItems = (appType, search) =>
       .its("body.items")
   );
 
-// delete apps/modules by id, tolerating ones the test already deleted
 /**
  * @tjType   dashboardItems.delete
  * @tjBlock  shared
@@ -215,7 +200,6 @@ export const hideQueryDevtools = () => {
   });
 };
 
-// items dashboard: the list row (app, module, workflow or folder) named exactly `name`
 /**
  * @tjType   dashboardRow.get
  * @tjBlock  shared
@@ -224,7 +208,6 @@ export const hideQueryDevtools = () => {
 export const dashboardRow = (name) =>
   cy.get(itemsDashboardSelector.row(name), { timeout: 20000 });
 
-// items dashboard: open a row's "More actions for <name>" menu (the trigger only shows on row hover)
 /**
  * @tjType   rowMenu.open
  * @tjBlock  shared
@@ -236,7 +219,6 @@ export const openRowMenu = (name) => {
   cy.get('[role="menu"]').should("be.visible");
 };
 
-// items dashboard: pick an item ("Rename workflow", "Move to folder"…) from a row's menu
 /**
  * @tjType   rowAction.choose
  * @tjBlock  shared
@@ -247,7 +229,6 @@ export const chooseRowAction = (name, label) => {
   cy.contains(itemsDashboardSelector.rowMenuItem, new RegExp(`^${label}$`)).click();
 };
 
-// items dashboard: labels of a row's menu items, menu left open for the caller
 /**
  * @tjType   rowMenuLabels.read
  * @tjBlock  shared
@@ -260,7 +241,6 @@ export const rowMenuLabels = (name) => {
     .then(($items) => [...$items].map((item) => item.innerText.trim()));
 };
 
-// items dashboard: type into the list search box and wait for the filtered list
 /**
  * @tjType   dashboard.search
  * @tjBlock  shared
@@ -271,7 +251,6 @@ export const searchDashboard = (text) => {
   if (text) cy.get(itemsDashboardSelector.searchInput).type(text);
 };
 
-// items dashboard: create a folder from the header "Add new folder" button
 /**
  * @tjType   dashboardFolder.create
  * @tjBlock  shared
@@ -287,7 +266,6 @@ export const createDashboardFolder = (folderName) => {
   dashboardRow(folderName).should("be.visible");
 };
 
-// items dashboard: expand a folder row so its members list under it
 /**
  * @tjType   dashboardFolder.expand
  * @tjBlock  shared
@@ -302,7 +280,6 @@ export const expandDashboardFolder = (folderName) => {
   dashboardRow(folderName).should("have.attr", "aria-expanded", "true");
 };
 
-// items dashboard: delete a folder through its row menu and confirm
 /**
  * @tjType   dashboardFolder.delete
  * @tjBlock  shared
@@ -316,7 +293,6 @@ export const deleteDashboardFolder = (folderName) => {
   cy.get('[role="dialog"]').should("not.exist");
 };
 
-// items dashboard: move an item into a folder through its row menu
 /**
  * @tjType   itemToFolder.move
  * @tjBlock  shared
@@ -329,7 +305,6 @@ export const moveItemToFolder = (itemName, folderName) => {
   cy.get('[role="dialog"]').should("not.exist");
 };
 
-// items dashboard: take an item out of its folder through its row menu (folder must be expanded)
 /**
  * @tjType   itemFromFolder.remove
  * @tjBlock  shared
@@ -341,7 +316,6 @@ export const removeItemFromFolder = (itemName) => {
   cy.get('[role="dialog"]').should("not.exist");
 };
 
-// items dashboard: pick a JSON export through header More actions > Import from device
 /**
  * @tjType   item.import
  * @tjBlock  shared

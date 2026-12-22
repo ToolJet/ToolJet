@@ -6,7 +6,6 @@ export const workflowSelector = {
   // Delete confirm in the workflow dialog; the row menu items carry no data-cy.
   deleteWorkflowButton: '[data-cy="delete-workflow-button"]',
   globalWorkFlowsIcon: '[data-cy="icon-workflows"]',
-  // Create dialog submit; "Add new workflow" in the page header opens the dialog.
   createWorkFlowsButton: '[data-cy="create-workflow-button"]',
   workflowsCreateButton: '[data-cy="add-new-blank-app"]',
   workflowRunButton: '[data-cy="workflow-run-button"]',
@@ -14,7 +13,6 @@ export const workflowSelector = {
   startNode: '[data-cy="start-node"]',
   startNodeHandleRight: '[data-cy="start-node-handle-right"]',
   optionsColumn: '[data-cy="options-column"]',
-  // Header "More actions" menu > Import from device, then the import dialog submit.
   importWorkFlowsOption: '[data-cy="page-header-more-actions"]',
   importWorkFlowsLabel: '[data-cy="more-actions-import-from-device"]',
   importWorkFlowsInput: '[data-cy="import-option-input"]',
@@ -266,7 +264,6 @@ export const executionsFilterSelector = {
   anyRow: '[data-cy^="executions-row-"]',
 };
 
-// Filter popover shared by the Approvals and Executions tabs.
 export const dashboardFilterSelector = {
   category: (id) => `[data-cy="filter-category-${id}"]`,
   anyCategory: '[data-cy^="filter-category-"]',

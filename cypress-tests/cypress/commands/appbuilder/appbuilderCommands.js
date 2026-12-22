@@ -424,7 +424,6 @@ Cypress.Commands.add("deleteApp", (appName) => {
  * @tjUsage cy.renameApp('Renamed App')
  */
 Cypress.Commands.add("renameApp", (appName) => {
-  // The header's name button opens the inline rename input and its submit button.
   cy.get(commonSelectors.editAppNameButton).click();
   cy.get(commonSelectors.appNameInput).type(
     `{selectAll}{backspace}${appName}`,

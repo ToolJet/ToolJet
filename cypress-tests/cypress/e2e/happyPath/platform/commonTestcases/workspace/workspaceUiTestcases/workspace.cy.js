@@ -4,7 +4,6 @@ import { dashboardSelector } from "Selectors/platform/dashboard";
 import { inviteUser } from "Support/utils/manageUsers";
 import { resolveHost } from "Support/utils/apps";
 
-// The redesigned dialog's X is an icon button labelled "Close".
 const modalCloseButton =
     '[data-cy="modal-close-button"], [data-cy="modal-component"] button[aria-label="Close"]';
 
@@ -177,7 +176,6 @@ describe("Workspace", () => {
 
         cy.url().should("eq", `${Cypress.config("baseUrl")}/${data.workspaceSlug}`);
         cy.get(commonSelectors.workspaceName).click();
-        // The redesigned switcher opens the current workspace's details from its header button.
         cy.get('[data-cy="edit-workspace-button"]').click();
 
         cy.get(dashboardSelector.editWorkspaceTitle).verifyVisibleElement(

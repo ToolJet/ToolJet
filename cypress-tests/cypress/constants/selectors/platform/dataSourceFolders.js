@@ -5,7 +5,6 @@ export const dataSourceFolderSelectors = {
   createFolderIcon: '[data-cy="add-new-folder"]',
   emptyDataSourcePageText: '[data-cy="empty-ds-page-text"]',
 
-  // The Data sources page lists folders and data sources as rows, found through their "Select <name>" checkbox.
   folderRow: (folderName) => `[role="row"]:has([aria-label="Select ${folderName}"])`,
   folderMembers: (folderName) => `[role="rowgroup"][aria-label="Data sources in ${folderName}"]`,
 

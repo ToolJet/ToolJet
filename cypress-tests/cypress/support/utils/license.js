@@ -862,9 +862,7 @@ export const closeUpgradePlanModal = () => {
 export const navBarLicenseButton = (text) =>
   cy.get(cloudLicenseSelectors.navBarActions).contains("button", text);
 
-// Redesign 2.0 shows a resource limit inside the create dialog, not as a page banner:
-// near the limit the dialog carries a "<current>/<total> • Upgrade" indicator,
-// at the limit the create, duplicate and import actions open an alert dialog instead.
+// Redesign 2.0 shows a resource limit inside the create dialog: near the limit a "<current>/<total> • Upgrade" indicator, at the limit an alert dialog.
 /**
  * @tjType   limitIndicator.verify
  * @tjBlock  licensing
@@ -907,8 +905,7 @@ export const closeUsageDialog = () => {
   cy.get('[role="dialog"]').should("not.exist");
 };
 
-// opens a resource's create dialog and expects the state the Limits tab numbers imply:
-// limit reached, nearing the limit (usage indicator) or below it (no indicator)
+// opens a resource's create dialog and expects the state the Limits tab numbers imply (limit reached, nearing it, or below it)
 /**
  * @tjType   resourceLimitDialog.verify
  * @tjBlock  licensing

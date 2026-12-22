@@ -58,7 +58,6 @@ describe("Workspace constants", () => {
             "globalUI"
         );
 
-        // Constants created from environment variables cannot be edited or deleted
         cy.get(workspaceConstantsSelectors.constantEditButton("envConstant")).should("be.disabled");
         openConstantRowMenu("envConstant");
         cy.contains('[role="menuitem"]', /^Delete/).should("have.attr", "aria-disabled", "true");
@@ -69,9 +68,6 @@ describe("Workspace constants", () => {
         );
 
         switchToConstantTab("Secrets");
-        // Secret values are never revealed inline in the table (no reveal button is
-        // rendered for Secret-type constants, env-sourced or not) - the value always
-        // renders masked.
         cy.get(workspaceConstantsSelectors.constantRevealButton("headerValue")).should("not.exist");
         cy.get(workspaceConstantsSelectors.constantTableRow("headerValue"))
             .invoke("text")

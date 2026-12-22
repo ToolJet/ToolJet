@@ -241,7 +241,6 @@ export const openAppsDashboard = () => openList(RESOURCES.app);
 
 export const openWorkflowsList = () => openList(RESOURCES.workflow);
 
-// A folder opens in place: its row expands and its items list under it.
 /**
  * @tjType   folder.open
  * @tjBlock  shared
@@ -249,7 +248,6 @@ export const openWorkflowsList = () => openList(RESOURCES.workflow);
  */
 export const openFolder = (folderName) => expandDashboardFolder(folderName);
 
-// The root list is the "all" view, with every folder collapsed again.
 /**
  * @tjType   all.open
  * @tjBlock  shared
@@ -416,7 +414,6 @@ export const uiRemoveItemFromFolder = (itemName) => {
   expectFolderMoveToast(/^(App|Module|Workflow) removed from folder successfully!$/);
 };
 
-// Bulk moves start from the selection bar's Folder menu.
 /**
  * @tjType   items.select
  * @tjBlock  shared

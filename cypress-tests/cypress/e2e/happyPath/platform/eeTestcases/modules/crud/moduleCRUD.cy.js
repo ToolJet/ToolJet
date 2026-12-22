@@ -64,7 +64,6 @@ describe(
       cy.get(itemsDashboardSelector.headerMoreActions).should("be.visible");
       cy.get(itemsDashboardSelector.addNewFolderButton).should("be.visible");
 
-      // Redesigned empty state: its own copy and the create / build-with-AI CTAs.
       cy.get(moduleSelectors.modulesEmptyState)
         .should("be.visible")
         .and("contain.text", moduleText.emptyStateTitle)

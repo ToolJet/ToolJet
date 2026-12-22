@@ -95,7 +95,6 @@ export const uiVerifyFolderEmpty = (folderName) => {
   cy.get(dsFolder.folderMembers(folderName)).should("have.text", "No data sources in this folder");
 };
 
-// Opens a listed data source through its row's Edit (or, when read-only, View) button.
 /**
  * @tjType   dataSource.open
  * @tjBlock  access
@@ -130,7 +129,6 @@ export const uiMoveDataSourceToFolder = (dataSourceName, folderName) => {
   return cy.wait("@moveIntoFolder");
 };
 
-// The data source's folder must be expanded.
 /**
  * @tjType   dataSourceFromFolder.remove
  * @tjBlock  access
