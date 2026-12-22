@@ -2666,7 +2666,11 @@ export class AppImportExportService {
         // isLessThanExportVersion(appParams.tooljet_version, 'v2.0.0')
         // Will need to have JSON schema setup for each versions
         if (importingDataSource.options) {
-          const convertedOptions = this.convertToArrayOfKeyValuePairs(importingDataSource.options);
+          const convertedOptions = await this.dataSourcesUtilService.applyPluginEncryptedFlags(
+            this.convertToArrayOfKeyValuePairs(importingDataSource.options),
+            dataSourceForAppVersion.pluginId,
+            manager
+          );
 
           await Promise.all(
             appResourceMappings.appDefaultEnvironmentMapping[importingAppVersion.id].map(async (envId: any) => {
@@ -3378,7 +3382,7 @@ export class AppImportExportService {
             manager,
             defaultEnvDsOption.options,
             otherEnvironmentId,
-            dataSourceForAppVersion.id
+            dataSourceForAppVersion
           );
         }
       }
@@ -3400,7 +3404,7 @@ export class AppImportExportService {
             manager,
             importingDataSourceOption.options,
             mappedEnvId,
-            dataSourceForAppVersion.id
+            dataSourceForAppVersion
           );
         }
       }
@@ -4264,9 +4268,13 @@ export class AppImportExportService {
     manager: EntityManager,
     options: Record<string, unknown>,
     environmentId: string,
-    dataSourceId: string
+    { id: dataSourceId, pluginId }: Pick<DataSource, 'id' | 'pluginId'>
   ) {
-    const convertedOptions = this.convertToArrayOfKeyValuePairs(options);
+    const convertedOptions = await this.dataSourcesUtilService.applyPluginEncryptedFlags(
+      this.convertToArrayOfKeyValuePairs(options),
+      pluginId,
+      manager
+    );
     const newOptions = await this.dataSourcesUtilService.parseOptionsForCreate(convertedOptions, true, manager);
 
     // Find-or-create default DSV, then create DSVO

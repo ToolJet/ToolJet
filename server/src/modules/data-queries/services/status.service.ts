@@ -30,7 +30,6 @@ export class DataQueryStatus {
       status: this._status,
       queryError: this._error,
       duration: this._duration,
-      parsedQueryOptions: this._options,
     };
   }
 

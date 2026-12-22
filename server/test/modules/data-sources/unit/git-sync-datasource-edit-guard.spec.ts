@@ -7,8 +7,9 @@
  *
  * @group gitsync
  */
-import { BadRequestException, ExecutionContext } from '@nestjs/common';
+import { BadRequestException, ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { DataSource } from '@entities/data_source.entity';
+import { Plugin } from '@entities/plugin.entity';
 import { DataSourceVersion } from '@entities/data_source_version.entity';
 import { DataSourceScopes } from '@modules/data-sources/constants';
 import { GitSyncDataSourceEditGuard } from '@modules/data-sources/guards/git-sync-datasource.guard';
@@ -18,7 +19,12 @@ jest.mock('@helpers/database.helper', () => ({
   dbTransactionWrap: (fn: (manager: unknown) => unknown) => fn({ findOne }),
 }));
 
-type Request = { user?: { organizationId?: string }; params?: Record<string, string>; query?: Record<string, string> };
+type Request = {
+  user?: { organizationId?: string };
+  params?: Record<string, string>;
+  query?: Record<string, string>;
+  body?: object;
+};
 
 const ctx = (request: Request): ExecutionContext =>
   ({ switchToHttp: () => ({ getRequest: () => request }) }) as unknown as ExecutionContext;
@@ -81,6 +87,26 @@ describe('GitSyncDataSourceEditGuard — branch_id requirement', () => {
 
       await expect(update({ branch_id: 'branch-feature' })).resolves.toBe(true);
       expect(findOne).not.toHaveBeenCalledWith(DataSource, expect.objectContaining({ select: ['id', 'scope'] }));
+    });
+
+    it.each([
+      ['allow', 'an option the plugin manifest marks as encrypted', 'apiKey', true],
+      ['reject', 'any other option', 'region', false],
+    ])('should %s an edit of %s on a synced default branch', async (_outcome, _label, key, allowed) => {
+      const manifest = { properties: { token: { key: 'apiKey', type: 'password' } } };
+      findOne.mockImplementation(async (entity: unknown) => {
+        if (entity === DataSource) return { id: 'ds-1', pluginId: 'plugin-1' };
+        if (entity === Plugin) return { manifestFile: { data: Buffer.from(JSON.stringify(manifest)) } };
+        return entity === DataSourceVersion ? { id: 'dsv', branchId: 'branch-default', isSynced: true } : null;
+      });
+      const options = [{ key, value: 'new', encrypted: false }];
+      const query = { branch_id: 'branch-default' };
+
+      const edit = guard.canActivate(
+        ctx({ user: { organizationId: 'org-1' }, params: { id: 'ds-1' }, query, body: { options } })
+      );
+
+      await (allowed ? expect(edit).resolves.toBe(true) : expect(edit).rejects.toBeInstanceOf(ForbiddenException));
     });
   });
 });

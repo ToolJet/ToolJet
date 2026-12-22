@@ -253,7 +253,6 @@ export class DataSourcesService implements IDataSourcesService {
         environmentId: environmentId,
         updatedFields: Object.keys(updateDataSourceDto),
       },
-      metadata: updateDataSourceDto,
     });
     return;
   }

@@ -526,7 +526,8 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
     if (process.env.ENABLE_OTEL !== 'true') return;
 
     try {
-      const { status, queryError, duration, parsedQueryOptions } = queryStatus.getMetaData();
+      const { status, queryError, duration } = queryStatus.getMetaData();
+      const queryOptions = dataQuery?.options;
       const [organizationName, environment] = await Promise.all([
         getOrganizationNameCached(user.organizationId),
         context.environmentId ? getEnvironmentNameCached(context.environmentId) : Promise.resolve('unknown'),
@@ -546,8 +547,8 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
         status,
         duration,
         error: (queryError as { message?: string })?.message,
-        queryText: parsedQueryOptions?.['query'] || '',
-        queryType: parsedQueryOptions?.['mode'] || 'unknown',
+        queryText: queryOptions?.['query'] || '',
+        queryType: queryOptions?.['mode'] || 'unknown',
         versionName: dataQuery?.appVersion?.name,
         cacheStatus: context.cacheStatus,
       });
