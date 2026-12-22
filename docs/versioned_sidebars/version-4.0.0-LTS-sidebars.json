@@ -8,6 +8,7 @@
       "collapsible": false,
       "items": [
         "doc-home-page",
+        "getting-started/quickstart-guide",
         "getting-started/platform-overview",
         {
           "type": "category",
