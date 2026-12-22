@@ -124,8 +124,13 @@ export class SessionUtilService {
         oauthAuthenticationProviderId,
         oauthAuthenticationMcpVerified,
         oauthAuthenticationReset: explicitReset,
+        ssoType: loginSsoType,
         ...publicExtraData
       } = extraData || {};
+      // Newest SSO login wins; a workspace switch or same-user re-login keeps it.
+      const ssoType: string | undefined = isPatLogin
+        ? undefined
+        : (loginSsoType ?? (loggedInUser?.id === user.id ? loggedInUser?.ssoType : undefined));
       // Legacy OIDC may use a configured verifier; its browser login cannot authorize MCP consent.
       const oauthAuthenticationReset =
         explicitReset || (oauthAuthenticationMethod === 'openid' && oauthAuthenticationMcpVerified !== true);
@@ -153,6 +158,7 @@ export class SessionUtilService {
         organizationIds: [...organizationIds],
         isSSOLogin: isPatLogin ? false : loggedInUser?.isSSOLogin || isInstanceSSO,
         isPasswordLogin: isPatLogin ? false : loggedInUser?.isPasswordLogin || isPasswordLogin,
+        ...(ssoType ? { ssoType } : {}),
         ...(invitedOrganizationId ? { invitedOrganizationId } : {}),
         ...(isPatLogin ? { isPATLogin: true } : {}),
         ...(isPatLogin && extraData?.token ? { token: extraData?.token } : {}),
@@ -413,7 +419,8 @@ export class SessionUtilService {
     response: Response,
     user: User,
     source: string,
-    manager?: EntityManager
+    manager?: EntityManager,
+    ssoType?: string
   ): Promise<any> {
     const request = RequestContext?.currentContext?.req;
     const clientIp = (request as any)?.clientIp;
@@ -436,6 +443,7 @@ export class SessionUtilService {
       organizationIds: [],
       isSSOLogin: source === 'sso',
       isPasswordLogin: source === 'signup',
+      ...(source === 'sso' && ssoType ? { ssoType } : {}),
     };
 
     const cookieOptions: CookieOptions = {

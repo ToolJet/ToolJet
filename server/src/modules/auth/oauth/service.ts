@@ -329,7 +329,8 @@ export class OauthService implements IOAuthService {
             { invitationToken: organizationToken, organizationId: organization.id },
             manager,
             personalWorkspace,
-            'sso'
+            'sso',
+            sso
           );
         }
       }
@@ -367,8 +368,8 @@ export class OauthService implements IOAuthService {
         manager,
         isInviteRedirect ? loginOrganiaztionId : null,
         isInviteRedirect
-          ? { oauthAuthenticationReset: true }
-          : { oauthAuthenticationMethod: sso, oauthAuthenticationProviderId: configId || null }
+          ? { ssoType: sso, oauthAuthenticationReset: true }
+          : { ssoType: sso, oauthAuthenticationMethod: sso, oauthAuthenticationProviderId: configId || null }
       );
     });
   }

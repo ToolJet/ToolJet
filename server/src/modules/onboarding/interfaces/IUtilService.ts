@@ -43,7 +43,8 @@ export interface IOnboardingUtilService {
     organizationParams: Partial<OrganizationUser>,
     manager?: EntityManager,
     defaultOrganization?: Organization,
-    source?: string
+    source?: string,
+    ssoType?: string
   ): Promise<{
     session: any;
     organizationInviteUrl: string;
