@@ -888,3 +888,25 @@ describe('FileInput: drag and drop', () => {
     await waitFor(() => expect(files()).toHaveLength(1));
   });
 });
+
+// The Inspector's Icon field offers its show/hide eye (IconField-EYE-001), which writes styles.iconVisibility.
+describe('FileInput: icon', () => {
+  beforeEach(widget.setup);
+  afterEach(widget.teardown);
+
+  test('[FileInput-ICON-001] with iconVisibility on, the configured icon renders in the configured iconColor', async () => {
+    const { container } = widget.render({
+      styles: { iconVisibility: { value: true }, icon: binding('IconHome2'), iconColor: binding('#ff00ff') },
+    });
+
+    await waitFor(() => expect(q(container, 'icon')).toBeInTheDocument());
+    expect(q(container, 'icon')).toHaveAttribute('stroke', '#ff00ff');
+  });
+
+  test('[FileInput-ICON-002] with iconVisibility off, no icon renders', async () => {
+    const { container } = widget.render({ styles: { iconVisibility: { value: false }, icon: binding('IconHome2') } });
+
+    await screen.findByText('Attachment', { exact: false });
+    expect(q(container, 'icon')).toBeNull();
+  });
+});
