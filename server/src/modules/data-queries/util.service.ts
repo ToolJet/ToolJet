@@ -21,7 +21,7 @@ import { DataSource } from '@entities/data_source.entity';
 import { DataSourcesUtilService } from '@modules/data-sources/util.service';
 import { PluginsServiceSelector } from '@modules/data-sources/services/plugin-selector.service';
 import { IDataQueriesUtilService } from './interfaces/IUtilService';
-import { RequestContext } from '@modules/request-context/service';
+import { DEFAULT_BRANCH, RequestContext } from '@modules/request-context/service';
 import { DataQueryStatus } from './services/status.service';
 import { recordQueryMetric } from '@otel/audit-metrics';
 import { getOrganizationNameCached, getEnvironmentNameCached } from '@otel/org-name-cache';
@@ -123,6 +123,8 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
       // Branch-aware: resolve branchId from appVersion when version type is 'branch'
       // default branch version type is version
       const branchId = opts?.library ? undefined : dataQuery?.appVersion?.branchId || undefined;
+      // Workflow and Query Library runs work on the default branch's tables, whoever triggers them.
+      const tjdbBranch = opts?.workflow ? DEFAULT_BRANCH : branchId || DEFAULT_BRANCH;
 
       // Every type carries isPublic/appName on its own app_versions row now — use the
       // dataQuery's own version row directly.
@@ -215,22 +217,24 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
         queryStatus.setStart();
 
         const promises = [];
-        const queryPromise = service.run(
-          sourceOptions,
-          parsedQueryOptions,
-          `${dataSource.id}-${dataSourceOptions.environmentId}`,
-          dataSourceOptions.updatedAt,
-          {
-            user: { id: user?.id },
-            app: {
-              id: appToUse?.id,
-              isPublic: effectiveIsPublic,
-              ...(dataSource.kind === 'tooljetdb' && {
-                organization_id: appToUse.organizationId,
-                environment_id: dataSourceOptions.environmentId,
-              }),
-            },
-          }
+        const queryPromise = RequestContext.runWithTjdbBranch(tjdbBranch, () =>
+          service.run(
+            sourceOptions,
+            parsedQueryOptions,
+            `${dataSource.id}-${dataSourceOptions.environmentId}`,
+            dataSourceOptions.updatedAt,
+            {
+              user: { id: user?.id },
+              app: {
+                id: appToUse?.id,
+                isPublic: effectiveIsPublic,
+                ...(dataSource.kind === 'tooljetdb' && {
+                  organization_id: appToUse.organizationId,
+                  environment_id: dataSourceOptions.environmentId,
+                }),
+              },
+            }
+          )
         );
         promises.push(queryPromise);
 
@@ -339,22 +343,24 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
             // source's own error paths never throw — so the spread below is a no-op here today.
             // Mirrored anyway, rather than argued away in a comment: it costs nothing and survives
             // a future plugin gaining an OAuth-shaped retry path.
-            const queryPromise = service.run(
-              sourceOptions,
-              parsedQueryOptions,
-              `${dataSource.id}-${dataSourceOptions.environmentId}`,
-              dataSourceOptions.updatedAt,
-              {
-                user: { id: user?.id },
-                app: {
-                  id: appToUse?.id,
-                  isPublic: effectiveIsPublic,
-                  ...(dataSource.kind === 'tooljetdb' && {
-                    organization_id: appToUse.organizationId,
-                    environment_id: dataSourceOptions.environmentId,
-                  }),
-                },
-              }
+            const queryPromise = RequestContext.runWithTjdbBranch(tjdbBranch, () =>
+              service.run(
+                sourceOptions,
+                parsedQueryOptions,
+                `${dataSource.id}-${dataSourceOptions.environmentId}`,
+                dataSourceOptions.updatedAt,
+                {
+                  user: { id: user?.id },
+                  app: {
+                    id: appToUse?.id,
+                    isPublic: effectiveIsPublic,
+                    ...(dataSource.kind === 'tooljetdb' && {
+                      organization_id: appToUse.organizationId,
+                      environment_id: dataSourceOptions.environmentId,
+                    }),
+                  },
+                }
+              )
             );
             promises.push(queryPromise);
 

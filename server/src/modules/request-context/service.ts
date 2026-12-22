@@ -1,8 +1,28 @@
 import { AsyncLocalStorage } from 'async_hooks';
 import { Request, Response } from 'express';
 
+/** Scope value for code that works on the workspace default branch, whatever the request's branch is. */
+export const DEFAULT_BRANCH = Symbol('tjdbDefaultBranch');
+
+export type TjdbBranch = string | typeof DEFAULT_BRANCH;
+
 export class RequestContext {
   static cls = new AsyncLocalStorage<RequestContext>();
+
+  // Separate from `cls`: workers have no req/res, and a stand-in context would switch on per-request memos.
+  static tjdbCls = new AsyncLocalStorage<TjdbBranch>();
+
+  /**
+   * The branch ToolJet Database reads and writes inside `fn`. Set only where work enters (route, query run, job).
+   * The innermost scope wins.
+   */
+  static runWithTjdbBranch<T>(branch: TjdbBranch, fn: () => T): T {
+    return this.tjdbCls.run(branch, fn);
+  }
+
+  static get tjdbBranch(): TjdbBranch | undefined {
+    return this.tjdbCls.getStore();
+  }
 
   static get currentContext() {
     return this.cls.getStore();

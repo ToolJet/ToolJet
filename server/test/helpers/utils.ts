@@ -1,5 +1,6 @@
 /** Typed wrappers around TypeORM operations for test convenience. */
 import { ObjectLiteral, FindOptionsWhere, EntityTarget, DeepPartial, FindManyOptions, Repository } from 'typeorm';
+import { DEFAULT_BRANCH, RequestContext, TjdbBranch } from '@modules/request-context/service';
 import { getDefaultDataSource } from './setup';
 
 /** Finds a single entity by criteria. Returns null if not found. */
@@ -78,4 +79,21 @@ export const NONEXISTENT_UUID = '00000000-0000-0000-0000-000000000001';
 /** Generates a collision-free test email for parallel/repeated test runs. */
 export function uniqueEmail(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.floor(Math.random() * 1e6)}@tooljet.io`;
+}
+
+/** ToolJet Database refuses to guess a branch: a spec calling its services directly has to name one. */
+export function withTjdbBranch<T>(fn: () => T, branch: TjdbBranch = DEFAULT_BRANCH): T {
+  return RequestContext.runWithTjdbBranch(branch, fn);
+}
+
+/** `service` with every method call running on the default branch, as it would behind an entry point. */
+export function inTjdbBranch<T extends object>(service: T): T {
+  return new Proxy(service, {
+    get(target, property, receiver) {
+      const value = Reflect.get(target, property, receiver);
+      // Mocks stay as they are, so call assertions still see them.
+      if (typeof value !== 'function' || property === 'constructor' || jest.isMockFunction(value)) return value;
+      return (...args: unknown[]) => withTjdbBranch(() => value.apply(target, args));
+    },
+  });
 }

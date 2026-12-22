@@ -14,6 +14,7 @@ import {
   getDefaultDataSource,
   resetDB,
   withRealTransactions,
+  inTjdbBranch,
 } from 'test-helper';
 import { TooljetDbTableOperationsService } from '@modules/tooljet-db/services/tooljet-db-table-operations.service';
 
@@ -72,7 +73,7 @@ describe('TooljetDb SQL escaping', () => {
 
   afterAll(async () => {
     await withRealTransactions(async () => {
-      const tableOperations = app.get(TooljetDbTableOperationsService);
+      const tableOperations = inTjdbBranch(app.get(TooljetDbTableOperationsService));
       await tableOperations.deleteTooljetDbTenantSchemaAndRole(orgId);
       await tableOperations.deleteTooljetDbTenantSchemaAndRole(otherOrgId);
       await resetDB();

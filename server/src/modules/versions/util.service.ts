@@ -23,7 +23,7 @@ import { DataQueryFolderMapping } from '@entities/data_query_folder_mapping.enti
 import { EntityManager, IsNull, Not, In } from 'typeorm';
 import { VersionsCreateService } from './services/create.service';
 import { AUDIT_LOGS_REQUEST_CONTEXT_KEY } from '@modules/app/constants';
-import { RequestContext } from '@modules/request-context/service';
+import { RequestContext, DEFAULT_BRANCH } from '@modules/request-context/service';
 import { VersionCreateDto } from './dto';
 import { MODULE_VERSION_AUDIT_KEYS } from '@modules/modules/constants';
 import { AppEnvironmentUtilService } from '@modules/app-environments/util.service';
@@ -1037,7 +1037,9 @@ export class VersionUtilService implements IVersionUtilService {
     const tableIds = [...new Set([...tables.map((t) => t.table_id), ...libraryTableIds])];
     if (!tableIds.length) return { resolved: null, offenders: [], promotable: [] };
 
-    const resolved = await this.relationResolverService.resolve(organizationId, tableIds, targetEnvironmentId, manager);
+    const resolved = await RequestContext.runWithTjdbBranch(DEFAULT_BRANCH, () =>
+      this.relationResolverService.resolve(organizationId, tableIds, targetEnvironmentId, manager)
+    );
     const offenderIds = tableIds.filter((id) => !resolved.has(id));
     const offenders = offenderIds.length ? await manager.find(InternalTable, { where: { id: In(offenderIds) } }) : [];
     let promotable: PromotableTable[];
@@ -1070,11 +1072,13 @@ export class VersionUtilService implements IVersionUtilService {
 
     let level = offenders;
     while (level.length) {
-      const sourceRelationIds = await this.relationResolverService.resolve(
-        organizationId,
-        level.map((table) => table.id),
-        sourceEnvironmentId,
-        manager
+      const sourceRelationIds = await RequestContext.runWithTjdbBranch(DEFAULT_BRANCH, () =>
+        this.relationResolverService.resolve(
+          organizationId,
+          level.map((table) => table.id),
+          sourceEnvironmentId,
+          manager
+        )
       );
       const sourceRelations = sourceRelationIds.size
         ? await manager.find(InternalTableRelation, { where: { id: In([...sourceRelationIds.values()]) } })
@@ -1188,11 +1192,8 @@ export class VersionUtilService implements IVersionUtilService {
     manager: EntityManager
   ): Promise<TableBehindWarning[]> {
     const tableIds = [...targetResolved.keys()];
-    const sourceResolved = await this.relationResolverService.resolve(
-      organizationId,
-      tableIds,
-      sourceEnvironmentId,
-      manager
+    const sourceResolved = await RequestContext.runWithTjdbBranch(DEFAULT_BRANCH, () =>
+      this.relationResolverService.resolve(organizationId, tableIds, sourceEnvironmentId, manager)
     );
 
     const pairs = tableIds.flatMap((tableId) => {

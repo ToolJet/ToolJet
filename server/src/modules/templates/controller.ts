@@ -21,9 +21,11 @@ import { InitFeature } from '@modules/app/decorators/init-feature.decorator';
 import { FeatureAbilityGuard } from './ability/guard';
 import { FEATURE_KEY } from './constants';
 import { TemplateDefaultNameQueryDto, TemplateDefaultNameResponseDto, TemplateListResponseDto } from './dto';
+import { TjdbBranchScope } from '@modules/tooljet-db/interceptors/tjdb-branch.interceptor';
 
 @InitModule(MODULES.TEMPLATES)
 @Controller('library_apps')
+@TjdbBranchScope('request')
 export class TemplateAppsController {
   constructor(protected templatesService: TemplatesService) {}
 

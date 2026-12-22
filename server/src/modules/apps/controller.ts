@@ -42,6 +42,7 @@ import { AiCookies } from '@modules/auth/decorators/ai-cookie.decorator';
 import { Response } from 'express';
 import { isHttpsEnabled, getCookieDomain } from '@helpers/utils.helper';
 import { CodeModeSourceService } from '@modules/code-mode-source/service';
+import { TjdbBranchScope } from '@modules/tooljet-db/interceptors/tjdb-branch.interceptor';
 
 @InitModule(MODULES.APP)
 @Controller('apps')
@@ -224,6 +225,7 @@ export class AppsController implements IAppsController {
   @InitFeature(FEATURE_KEY.UPDATE)
   @UseGuards(JwtAuthGuard, ValidAppGuard, FeatureAbilityGuard)
   @Get(':id/tables')
+  @TjdbBranchScope('request')
   async tables(@User() user: UserEntity, @App() app: AppEntity) {
     const result = await this.appsService.findTooljetDbTables(app.id);
     return { tables: result };

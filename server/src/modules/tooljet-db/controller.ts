@@ -60,10 +60,12 @@ import { InitFeature } from '@modules/app/decorators/init-feature.decorator';
 import { FEATURE_KEY } from './constants';
 import { FeatureAbilityGuard } from './ability/guard';
 import { TjdbSchemaCreateGuard, TjdbSchemaEditGuard } from './guards/tjdb-schema-edit.guard';
+import { TjdbBranchScope } from '@modules/tooljet-db/interceptors/tjdb-branch.interceptor';
 
 @Controller('tooljet-db')
 @UseFilters(TooljetDbExceptionFilter)
 @InitModule(MODULES.TOOLJET_DATABASE)
+@TjdbBranchScope('request')
 export class TooljetDbController {
   protected readonly pinoLogger: Logger;
   protected MAX_CSV_FILE_SIZE;

@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { EntityManager } from 'typeorm';
 import { isUUID } from 'class-validator';
 import { InternalTable } from '@entities/internal_table.entity';
@@ -7,6 +7,7 @@ import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { AppEnvironmentUtilService } from '@modules/app-environments/util.service';
 import { LicenseTermsService } from '@modules/licensing/interfaces/IService';
 import { LICENSE_FIELD } from '@modules/licensing/constants';
+import { RequestContext } from '@modules/request-context/service';
 import { TooljetDbRelationConfigurations } from '../types';
 import { findForeignKeyParents, ForeignKeyParent } from '../helpers/foreign-key-parent-lookup';
 
@@ -47,6 +48,8 @@ export interface ResolveOptions {
  */
 @Injectable()
 export class TooljetDbRelationResolverService {
+  private readonly logger = new Logger(TooljetDbRelationResolverService.name);
+
   constructor(
     protected readonly manager: EntityManager,
     protected readonly appEnvironmentUtilService: AppEnvironmentUtilService,
@@ -332,12 +335,27 @@ export class TooljetDbRelationResolverService {
    * dead abstraction. CE's WorkspaceBranchService is a NotFoundException stub — do not call it.
    */
   protected async resolveBranch(organizationId: string, manager: EntityManager): Promise<string> {
+    if (RequestContext.tjdbBranch === undefined) await this.assertUnscopedBranchAllowed(organizationId, manager);
+
     const branch = await manager.findOne(WorkspaceBranch, {
       where: { organizationId, isDefault: true },
     });
 
     if (!branch) throw new NotFoundException('Workspace has no default branch');
     return branch.id;
+  }
+
+  /**
+   * No scope means an entry point forgot RequestContext.runWithTjdbBranch. The default branch is only a safe
+   * answer for a workspace with no other branch; tests always fail, so the miss is found before production.
+   */
+  private async assertUnscopedBranchAllowed(organizationId: string, manager: EntityManager): Promise<void> {
+    const error = new Error(`ToolJet Database branch is not set (workspace ${organizationId})`);
+    const mustThrow =
+      process.env.NODE_ENV === 'test' ||
+      (await manager.count(WorkspaceBranch, { where: { organizationId, isDefault: false } })) > 0;
+    if (mustThrow) throw error;
+    this.logger.error(error.message, error.stack);
   }
 
   /** The name each table goes by in an environment, which can trail its development name. */

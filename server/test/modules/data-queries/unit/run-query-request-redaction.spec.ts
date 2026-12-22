@@ -7,6 +7,7 @@ import { AppEnvironmentUtilService } from '@modules/app-environments/util.servic
 import { DataSourcesUtilService } from '@modules/data-sources/util.service';
 import { PluginsServiceSelector } from '@modules/data-sources/services/plugin-selector.service';
 import { DataQueryStatus } from '@modules/data-queries/services/status.service';
+import { DEFAULT_BRANCH, RequestContext } from '@modules/request-context/service';
 
 const HEADER_KEY = 'synthetic-header-key-1234';
 const PARAM_KEY = 'synthetic-param-key-1234';
@@ -66,6 +67,29 @@ describe('DataQueriesUtilService.runQuery: request details in the response', () 
 
     service = module.get(DataQueriesUtilService);
     jest.spyOn(service as any, 'parseQueryOptions').mockResolvedValue({});
+  });
+
+  // The plugin service reads ToolJet Database, so the run is where its branch scope is set.
+  describe('ToolJet Database branch scope', () => {
+    const scopeSeenByRun = async (branchId: string | null, opts?: object) => {
+      let seen: unknown;
+      runMock.mockImplementation(async () => {
+        seen = RequestContext.tjdbBranch;
+        return { status: 'ok', data: {} };
+      });
+      const query = { ...dataQuery, appVersion: { ...dataQuery.appVersion, branchId } };
+      await service.runQuery(undefined as any, query, {}, response, undefined, 'view', app, opts);
+      return seen;
+    };
+
+    it("is the app version's branch, the default branch when the version has none", async () => {
+      await expect(scopeSeenByRun('branch-1')).resolves.toBe('branch-1');
+      await expect(scopeSeenByRun(null)).resolves.toBe(DEFAULT_BRANCH);
+    });
+
+    it('is the default branch for a workflow run', async () => {
+      await expect(scopeSeenByRun('branch-1', { workflow: {} })).resolves.toBe(DEFAULT_BRANCH);
+    });
   });
 
   describe('for an end user (view mode)', () => {

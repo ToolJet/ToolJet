@@ -27,3 +27,6 @@ export * from './helpers/query-library.helper';
 
 // --- Ability: CASL ability builder scaffolding + guard ExecutionContext builder ---
 export * from './helpers/ability';
+
+// ToolJet Database branch guard checks (route scopes, name lookups)
+export * from './helpers/tjdb-branch-guards';

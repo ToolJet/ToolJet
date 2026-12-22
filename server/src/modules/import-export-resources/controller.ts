@@ -15,12 +15,14 @@ import { FeatureAbilityGuard as AppFeatureAbilityGuard } from './ability/app/gua
 import { FeatureAbilityGuard as DataSourceFeatureAbilityGuard } from './ability/data-source/guard';
 import { FEATURE_KEY } from './constants';
 import { ResourceCountGuard } from '@modules/licensing/guards/resourceCount.guard';
+import { TjdbBranchScope } from '@modules/tooljet-db/interceptors/tjdb-branch.interceptor';
 
 @Controller({
   path: 'resources',
   version: '2',
 })
 @InitModule(MODULES.IMPORT_EXPORT_RESOURCES)
+@TjdbBranchScope('request')
 export class ImportExportResourcesController {
   constructor(protected importExportResourcesService: ImportExportResourcesService) {}
 

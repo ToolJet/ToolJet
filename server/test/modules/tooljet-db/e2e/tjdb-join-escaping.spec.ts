@@ -16,6 +16,7 @@ import {
   getDefaultDataSource,
   resetDB,
   withRealTransactions,
+  inTjdbBranch,
 } from 'test-helper';
 import { TooljetDbTableOperationsService } from '@modules/tooljet-db/services/tooljet-db-table-operations.service';
 
@@ -88,7 +89,7 @@ describe('TooljetDb join escaping', () => {
   afterAll(async () => {
     process.env.TJDB_SQL_MODE_DISABLE = originalSqlModeDisable;
     await withRealTransactions(async () => {
-      const tableOperations = app.get(TooljetDbTableOperationsService);
+      const tableOperations = inTjdbBranch(app.get(TooljetDbTableOperationsService));
       await tableOperations.deleteTooljetDbTenantSchemaAndRole(orgAId);
       await tableOperations.deleteTooljetDbTenantSchemaAndRole(orgBId);
       await resetDB();
@@ -125,7 +126,9 @@ describe('TooljetDb join escaping', () => {
     let outcome: { rows?: unknown; error?: string };
     await withRealTransactions(async () => {
       try {
-        const rows = await app.get(TooljetDbTableOperationsService).perform(orgAId, 'join_tables', { joinQueryJson });
+        const rows = await inTjdbBranch(app.get(TooljetDbTableOperationsService)).perform(orgAId, 'join_tables', {
+          joinQueryJson,
+        });
         outcome = { rows };
       } catch (error) {
         outcome = { error: String(error?.message ?? error) };
