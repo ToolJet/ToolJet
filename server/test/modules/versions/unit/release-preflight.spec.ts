@@ -1,3 +1,4 @@
+import { IdempotencyInterceptor } from '@modules/idempotency/interceptor';
 import { App } from '@entities/app.entity';
 import { AppVersion, AppVersionStatus } from '@entities/app_version.entity';
 import { User } from '@entities/user.entity';
@@ -101,6 +102,8 @@ describe('Version inventory release preflight', () => {
       .useValue({ canActivate: () => true })
       .overrideGuard(FeatureAbilityGuard)
       .useValue({ canActivate: () => true })
+      .overrideInterceptor(IdempotencyInterceptor)
+      .useValue({ intercept: (_context, next) => next.handle() })
       .compile();
     const nest = module.createNestApplication();
     nest.use((req, _res, next) => {
@@ -113,14 +116,14 @@ describe('Version inventory release preflight', () => {
     try {
       const server = request(nest.getHttpServer());
       await server.get('/apps/orchard/versions').expect(200, { versions });
-      expect(getAllVersions).toHaveBeenLastCalledWith(app, 'seasonal', false);
+      expect(getAllVersions).toHaveBeenLastCalledWith(app, 'seasonal', false, false);
       await server.get('/apps/orchard/versions?releasePreflightFor=elsewhere').expect(404);
       expect(check).not.toHaveBeenCalled();
       expect(checkReleasePolicies).not.toHaveBeenCalled();
       await server
         .get('/apps/orchard/versions?releasePreflightFor=autumn&includeDefaultBranchVersions=true')
         .expect(200, { versions, release_preflight: preflight });
-      expect(getAllVersions).toHaveBeenLastCalledWith(app, 'seasonal', true);
+      expect(getAllVersions).toHaveBeenLastCalledWith(app, 'seasonal', true, false);
       expect(check).toHaveBeenCalledWith(
         app,
         versions[1],

@@ -1,0 +1,856 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pull Conflict Inspector</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+/* ── Tokens: ToolJet default theme palette (see globalSettings.theme in the dump) ── */
+:root{
+  --ground:#f1f3f5;
+  --surface:#ffffff;
+  --surface-2:#f6f8fa;
+  --surface-3:#e9edf1;
+  --border:#d6dce3;
+  --border-weak:#e6eaef;
+  --ink:#1b1f24;
+  --ink-muted:#5f6974;
+  --ink-faint:#858c94;
+  --accent:#4368e3;
+  --accent-soft:#e7ecfc;
+  --critical:#d72d39;
+  --critical-soft:#fdeced;
+  --warning:#bf4f03;
+  --warning-soft:#fdf0e4;
+  --success:#1e823b;
+  --success-soft:#e8f4eb;
+  --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --radius:6px;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --ground:#121518;
+    --surface:#1e2226;
+    --surface-2:#2b3036;
+    --surface-3:#343a41;
+    --border:#3c434b;
+    --border-weak:#2b3036;
+    --ink:#cfd3d8;
+    --ink-muted:#949ba3;
+    --ink-faint:#747b83;
+    --accent:#4a6dd9;
+    --accent-soft:#1f2740;
+    --critical:#d03f43;
+    --critical-soft:#33191c;
+    --warning:#ba5722;
+    --warning-soft:#30201a;
+    --success:#318344;
+    --success-soft:#17271c;
+  }
+}
+:root[data-theme="dark"]{
+  --ground:#121518; --surface:#1e2226; --surface-2:#2b3036; --surface-3:#343a41;
+  --border:#3c434b; --border-weak:#2b3036; --ink:#cfd3d8; --ink-muted:#949ba3; --ink-faint:#747b83;
+  --accent:#4a6dd9; --accent-soft:#1f2740; --critical:#d03f43; --critical-soft:#33191c;
+  --warning:#ba5722; --warning-soft:#30201a; --success:#318344; --success-soft:#17271c;
+}
+
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  background:var(--ground);
+  color:var(--ink);
+  font:400 14px/1.55 var(--sans);
+  -webkit-font-smoothing:antialiased;
+  padding:0 20px 72px;
+}
+.wrap{max-width:1180px;margin:0 auto}
+
+/* ── Masthead ── */
+header.masthead{
+  display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;
+  padding-block:28px 20px;border-bottom:1px solid var(--border);
+}
+.brand{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+h1{
+  margin:0;font-size:21px;font-weight:600;letter-spacing:-.015em;text-wrap:balance;
+}
+.brand .scope{
+  font:500 11px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;
+  color:var(--accent);background:var(--accent-soft);
+  padding:5px 8px;border-radius:4px;
+}
+.masthead p{margin:0;color:var(--ink-muted);font-size:13px;max-width:62ch}
+
+/* ── Input ── */
+section.input{padding-block:22px}
+.lbl{
+  display:block;font:600 11px/1 var(--sans);letter-spacing:.07em;text-transform:uppercase;
+  color:var(--ink-muted);margin-bottom:8px;
+}
+textarea{
+  width:100%;min-height:150px;resize:vertical;
+  font:400 12px/1.6 var(--mono);color:var(--ink);
+  background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
+  padding:12px 14px;
+}
+textarea:focus-visible{outline:2px solid var(--accent);outline-offset:1px;border-color:var(--accent)}
+.controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+button{
+  font:500 13px/1 var(--sans);cursor:pointer;border-radius:var(--radius);
+  padding:9px 15px;border:1px solid var(--border);background:var(--surface);color:var(--ink);
+}
+button:hover{background:var(--surface-2)}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.primary:hover{filter:brightness(1.08)}
+.hint{color:var(--ink-faint);font-size:12px}
+
+/* ── Verdict ── */
+.verdict{
+  margin-top:26px;background:var(--surface);
+  border:1px solid var(--border);border-left:4px solid var(--sev,var(--critical));
+  border-radius:var(--radius);padding:20px 22px;
+}
+.verdict .eyebrow{
+  font:600 11px/1 var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--sev,var(--critical));
+}
+.verdict h2{margin:10px 0 0;font-size:24px;font-weight:600;letter-spacing:-.02em;font-family:var(--mono);word-break:break-word}
+.verdict .why{margin:10px 0 0;color:var(--ink-muted);max-width:74ch}
+.kv{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));
+  gap:14px 24px;margin-top:18px;padding-top:16px;border-top:1px solid var(--border-weak);
+}
+.kv div{min-width:0}
+.kv dt{font:600 10px/1 var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-faint)}
+.kv dd{margin:6px 0 0;font-family:var(--mono);font-size:12.5px;word-break:break-all}
+
+/* ── Stat strip ── */
+.stats{
+  display:flex;flex-wrap:wrap;gap:0;margin-top:18px;
+  border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);overflow:hidden;
+}
+.stats div{
+  flex:1 1 128px;padding:12px 14px;border-right:1px solid var(--border-weak);
+}
+.stats div:last-child{border-right:0}
+.stats b{display:block;font:600 19px/1.2 var(--mono);font-variant-numeric:tabular-nums}
+.stats span{font-size:11px;color:var(--ink-muted);letter-spacing:.02em}
+.stats div.hot b{color:var(--critical)}
+
+/* ── Findings ── */
+.chain{margin-top:34px;display:flex;flex-direction:column;gap:26px}
+.step{display:grid;grid-template-columns:30px 1fr;gap:16px;align-items:start}
+.step .mark{
+  font:600 10px/1 var(--mono);letter-spacing:.06em;color:var(--ink-faint);
+  writing-mode:vertical-rl;transform:rotate(180deg);padding-top:3px;white-space:nowrap;
+}
+.step h3{margin:0 0 4px;font-size:16px;font-weight:600;letter-spacing:-.01em}
+.step .sub{margin:0 0 14px;color:var(--ink-muted);font-size:13px;max-width:78ch}
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius)}
+.scroller{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th{
+  text-align:left;font:600 10px/1 var(--sans);letter-spacing:.07em;text-transform:uppercase;
+  color:var(--ink-faint);padding:11px 12px;border-bottom:1px solid var(--border);white-space:nowrap;
+}
+td{padding:10px 12px;border-bottom:1px solid var(--border-weak);vertical-align:top;font-variant-numeric:tabular-nums}
+tr:last-child td{border-bottom:0}
+td.m,th.m{font-family:var(--mono);font-size:12px}
+tr.flag td{background:var(--critical-soft)}
+tr.win td{background:var(--accent-soft)}
+.nowrap{white-space:nowrap}
+
+/* ── Chips ── */
+.chip{
+  display:inline-block;font:500 10.5px/1 var(--sans);letter-spacing:.03em;
+  padding:4px 7px;border-radius:4px;white-space:nowrap;
+  background:var(--surface-3);color:var(--ink-muted);
+}
+.chip.bad{background:var(--critical-soft);color:var(--critical)}
+.chip.warn{background:var(--warning-soft);color:var(--warning)}
+.chip.ok{background:var(--success-soft);color:var(--success)}
+.chip.acc{background:var(--accent-soft);color:var(--accent)}
+
+/* ── Notes ── */
+.notes{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:1px;background:var(--border-weak);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
+.notes li{background:var(--surface);padding:12px 14px;display:grid;grid-template-columns:auto 1fr;gap:11px;align-items:start;font-size:13px}
+.notes li p{margin:0;color:var(--ink-muted)}
+.notes li strong{color:var(--ink);font-weight:600}
+code{font-family:var(--mono);font-size:.92em;background:var(--surface-2);padding:1px 4px;border-radius:3px}
+
+/* ── SQL ── */
+.sqlblock{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;background:var(--surface)}
+.sqlblock + .sqlblock{margin-top:12px}
+.sqlhead{
+  display:flex;justify-content:space-between;align-items:center;gap:12px;
+  padding:9px 12px;background:var(--surface-2);border-bottom:1px solid var(--border);
+}
+.sqlhead span{font:600 11px/1 var(--sans);letter-spacing:.05em;text-transform:uppercase;color:var(--ink-muted)}
+.sqlhead button{padding:5px 10px;font-size:11.5px}
+pre{margin:0;padding:13px 14px;overflow-x:auto;font:400 12px/1.65 var(--mono);color:var(--ink)}
+
+.empty{padding:16px;color:var(--ink-muted);font-size:13px}
+footer{margin-top:40px;padding-top:18px;border-top:1px solid var(--border);color:var(--ink-faint);font-size:12px}
+footer code{background:transparent;padding:0}
+
+@media (max-width:640px){
+  body{padding:0 16px 56px}
+  .step{grid-template-columns:1fr}
+  .step .mark{writing-mode:horizontal-tb;transform:none;padding:0 0 2px}
+  .verdict h2{font-size:19px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="masthead">
+  <div class="brand">
+    <h1>Pull Conflict Inspector</h1>
+    <span class="scope">platform-git-sync</span>
+  </div>
+  <p>Paste a <code>UNIQUE VIOLATION dump</code> line from a pull run. It names the app that collides, the row the pull resolves to, and the rows that block the write.</p>
+</header>
+
+<section class="input">
+  <label class="lbl" for="logInput">Log line</label>
+  <textarea id="logInput" spellcheck="false" placeholder='Paste the whole pino line — {"level":"info",...,"msg":"[pull-apps] UNIQUE VIOLATION dump — {...}"} — or just the msg text. Older key=value dumps are read too.'></textarea>
+  <div class="controls">
+    <button type="button" class="primary" id="runBtn">Analyze</button>
+    <button type="button" id="sampleBtn">Load sample</button>
+    <button type="button" id="clearBtn">Clear</button>
+    <span class="hint" id="hint"></span>
+  </div>
+</section>
+
+<div id="out"></div>
+
+<footer>
+  Reads the v2 payload written by <code>logConflictingRows</code> in <code>server/ee/platform-git-sync/pull.service.ts</code>, and the older key=value dumps. Collision rules come from <code>server/migrations/1773500000000-ConsolidatedBranchModelSetup.ts</code>. Everything runs in this page — no log data leaves the browser.
+</footer>
+
+</div>
+
+<script>
+"use strict";
+
+/* ══ Parsing ══════════════════════════════════════════════════════════════ */
+
+function unescapeLoose(s){
+  if(!/\\["n\\]/.test(s)) return s;
+  let out="";
+  for(let i=0;i<s.length;i++){
+    if(s[i]==="\\"&&i+1<s.length){
+      const n=s[i+1];
+      if(n==="n"){out+="\n";i++;continue}
+      if(n==="t"){out+="\t";i++;continue}
+      if(n==='"'){out+='"';i++;continue}
+      if(n==="\\"){out+="\\";i++;continue}
+    }
+    out+=s[i];
+  }
+  return out;
+}
+
+function extractMessage(raw){
+  const t=raw.trim();
+  if(!t) return null;
+  try{const o=JSON.parse(t); if(o&&typeof o.msg==="string") return o.msg;}catch(e){}
+  for(const line of t.split("\n")){
+    const l=line.trim();
+    if(l.charAt(0)==="{"){
+      try{const o=JSON.parse(l); if(o&&typeof o.msg==="string"&&o.msg.indexOf("UNIQUE VIOLATION")>-1) return o.msg;}catch(e){}
+    }
+  }
+  if(t.charAt(0)==="{"){
+    try{const o=JSON.parse(t.replace(/\n/g,"\\n")); if(o&&typeof o.msg==="string") return o.msg;}catch(e){}
+  }
+  return unescapeLoose(t);
+}
+
+/* Balanced slice from an opening brace/bracket, so nested and quoted ones survive. */
+function sliceBalanced(text,start){
+  if(start===-1||start==null) return null;
+  let depth=0,inStr=false,esc=false;
+  for(let k=start;k<text.length;k++){
+    const c=text[k];
+    if(inStr){
+      if(esc) esc=false;
+      else if(c==="\\") esc=true;
+      else if(c==='"') inStr=false;
+      continue;
+    }
+    if(c==='"') inStr=true;
+    else if(c==="["||c==="{") depth++;
+    else if(c==="]"||c==="}"){ depth--; if(depth===0) return text.slice(start,k+1); }
+  }
+  return null;
+}
+
+function jsonAfter(text,key){
+  const i=text.indexOf(key);
+  if(i===-1) return null;
+  return sliceBalanced(text,text.indexOf("[",i));
+}
+
+function parseArr(text,key){
+  const slice=jsonAfter(text,key);
+  if(!slice) return null;
+  try{const v=JSON.parse(slice); return Array.isArray(v)?v:null;}catch(e){return null}
+}
+
+/*
+ * Two dump formats reach this page:
+ *   v2 — one JSON payload, narrow columns, with the violated rule and a conflict summary.
+ *   v1 — key=value header plus whole-entity apps=[…] / app_versions=[…] arrays.
+ * Both normalise to the same shape so everything downstream stays format-agnostic.
+ */
+function parseDump(msg){
+  const kind=(msg.match(/\[pull-([a-z]+?)s?\]/i)||[])[1]||null;
+  const marker="UNIQUE VIOLATION dump";
+  const at=msg.indexOf(marker);
+  if(at>-1){
+    const slice=sliceBalanced(msg,msg.indexOf("{",at));
+    if(slice){
+      try{
+        const p=JSON.parse(slice);
+        if(p&&p.v>=2) return normalizeV2(p,kind);
+      }catch(e){/* not a v2 payload — fall through */}
+    }
+  }
+  return normalizeV1(msg,kind);
+}
+
+function normalizeV2(p,kind){
+  const err=p.error||{};
+  return {
+    version:p.v,
+    kind:p.kind||kind,
+    organizationId:p.organizationId||null,
+    branch:p.branchId||null,
+    isDefaultBranch:typeof p.isDefaultBranch==="boolean"?p.isDefaultBranch:null,
+    scope:p.scope||"all",
+    code:err.code||null,
+    rule:err.rule||null,
+    constraint:err.constraint||null,
+    detail:err.detail||null,
+    errMessage:err.message||null,
+    batch:Array.isArray(p.batch)?p.batch:[],
+    rawSets:null,
+    loggedConflicts:p.conflicts||null,
+    counts:p.counts||null,
+    apps:Array.isArray(p.apps)?p.apps:[],
+    versions:Array.isArray(p.appVersions)?p.appVersions:[],
+    aligned:true
+  };
+}
+
+function normalizeV1(msg,kind){
+  const grab=re=>{const m=msg.match(re); return m?m[1]:null;};
+  const constraint=grab(/\bconstraint=(\S+)/);
+  const named=constraint&&constraint!=="unknown"&&constraint!=="undefined"&&constraint!=="null";
+  const detail=(msg.match(/\bdetail=([\s\S]*?)\s+branch=/)||[])[1]||grab(/\bdetail=(\S+)/);
+  const co=parseArr(msg,"batchCoRelationIds=")||[];
+  const names=parseArr(msg,"batchAppNames=")||[];
+  const slugs=parseArr(msg,"batchSlugs=")||[];
+  const apps=parseArr(msg,"\napps=")||parseArr(msg," apps=")||parseArr(msg,"apps=")||[];
+  // The three arrays were de-duplicated independently, so they only pair up positionally
+  // when none of them lost an entry.
+  const aligned=co.length===names.length&&names.length===slugs.length;
+  return {
+    version:1,
+    kind,
+    organizationId:(apps[0]||{}).organizationId||null,
+    branch:grab(/\bbranch=(\S+)/),
+    isDefaultBranch:null,
+    scope:"all",
+    code:grab(/\bcode=(\S+)/),
+    rule:named?constraint:null,
+    constraint:named?constraint:null,
+    detail:detail&&detail!=="n/a"?detail:null,
+    errMessage:null,
+    batch:aligned?co.map((c,i)=>({coRelationId:c,appName:names[i],slug:slugs[i]})):[],
+    rawSets:{co,names,slugs},
+    loggedConflicts:null,
+    counts:null,
+    apps,
+    versions:parseArr(msg,"app_versions=")||[],
+    aligned
+  };
+}
+
+/* ══ Analysis ═════════════════════════════════════════════════════════════ */
+
+const byKey=(rows,fn)=>{const m=new Map();for(const r of rows){const k=fn(r);if(k==null)continue;if(!m.has(k))m.set(k,[]);m.get(k).push(r)}return m;};
+const distinct=(rows,fn)=>new Set(rows.map(fn).filter(v=>v!=null));
+const tstamp=v=>{const t=Date.parse(v);return isNaN(t)?0:t;};
+
+/* fetchLatestVersionsForBranch — ORDER BY av.isStub ASC, av.createdAt DESC, first row wins. */
+function pickVersionWinner(versions){
+  return versions.slice().sort((a,b)=>{
+    const s=(a.isStub?1:0)-(b.isStub?1:0);
+    if(s) return s;
+    return tstamp(b.createdAt)-tstamp(a.createdAt);
+  })[0]||null;
+}
+/* ensureAppRowsForImported -> fetchExistingAppsByCoRelationIds — ORDER BY app.createdAt ASC. */
+function pickAppWinner(apps){
+  return apps.slice().sort((a,b)=>tstamp(a.createdAt)-tstamp(b.createdAt))[0]||null;
+}
+
+function analyze(d){
+  const apps=d.apps||[], versions=d.versions||[];
+  // v2 gives positional entries; a misaligned v1 dump still yields usable membership sets.
+  const raw=d.rawSets||{co:[],names:[],slugs:[]};
+  const batchCo=new Set(d.batch.map(e=>e.coRelationId).concat(raw.co||[]).filter(Boolean));
+  const batchNames=new Set(d.batch.map(e=>e.appName).concat(raw.names||[]).filter(Boolean));
+  const batchSlugs=new Set(d.batch.map(e=>e.slug).concat(raw.slugs||[]).filter(Boolean).map(s=>String(s).toLowerCase()));
+
+  const appById=new Map(apps.map(a=>[a.id,a]));
+  const appsByCo=byKey(apps,a=>a.co_relation_id);
+  const versionsByApp=byKey(versions,v=>v.appId);
+
+  /* Duplicate app identities: one co_relation_id carried by >1 apps row. */
+  const dupIdentities=[];
+  appsByCo.forEach((rows,co)=>{
+    if(rows.length<2) return;
+    const vs=[].concat.apply([],rows.map(a=>versionsByApp.get(a.id)||[]));
+    dupIdentities.push({
+      co,rows,versions:vs,
+      inBatch:batchCo.has(co),
+      names:Array.from(distinct(vs,v=>v.appName)),
+      versionWinner:pickVersionWinner(vs),
+      appWinner:pickAppWinner(rows)
+    });
+  });
+  dupIdentities.sort((a,b)=>(b.inBatch-a.inBatch)||(b.rows.length-a.rows.length));
+
+  /* enforce_app_versions_app_name_branch_unique: same app_name across different app_id. */
+  const nameCollisions=[];
+  byKey(versions,v=>v.appName).forEach((rows,name)=>{
+    const ids=distinct(rows,v=>v.appId);
+    if(ids.size<2) return;
+    nameCollisions.push({name,rows,appIds:Array.from(ids),inBatch:batchNames.has(name)});
+  });
+  nameCollisions.sort((a,b)=>(b.inBatch-a.inBatch)||(b.appIds.length-a.appIds.length));
+
+  /* Slug triggers: same LOWER(slug) across different app_id. Guarded by resolveNonCollidingSlug. */
+  const slugCollisions=[];
+  byKey(versions,v=>v.slug?String(v.slug).toLowerCase():null).forEach((rows,slug)=>{
+    const ids=distinct(rows,v=>v.appId);
+    if(ids.size<2) return;
+    slugCollisions.push({slug,rows,appIds:Array.from(ids),inBatch:batchSlugs.has(slug)});
+  });
+  slugCollisions.sort((a,b)=>(b.inBatch-a.inBatch)||(b.appIds.length-a.appIds.length));
+
+  /* protectedAppIds = the winner app per batch co_relation_id (executeBatch's stub-wipe guard). */
+  const protectedAppIds=new Set();
+  batchCo.forEach(co=>{
+    const rows=appsByCo.get(co);
+    if(!rows) return;
+    const vs=[].concat.apply([],rows.map(a=>versionsByApp.get(a.id)||[]));
+    const w=pickVersionWinner(vs);
+    if(w) protectedAppIds.add(w.appId);
+  });
+
+  /* The prime suspect: in this batch, duplicated identity, and colliding by name. */
+  let primary=null;
+  const candidates=dupIdentities.filter(x=>x.inBatch);
+  for(const c of candidates){
+    const name=c.versionWinner?c.versionWinner.appName:(c.names[0]||null);
+    const nc=nameCollisions.filter(n=>n.inBatch&&c.rows.some(r=>n.appIds.indexOf(r.id)>-1))[0]||null;
+    const sc=slugCollisions.filter(s=>s.inBatch&&c.rows.some(r=>s.appIds.indexOf(r.id)>-1))[0]||null;
+    const blockers=(nc?nc.rows:[]).filter(v=>!protectedAppIds.has(v.appId));
+    const hardBlockers=blockers.filter(v=>!v.isStub);
+    const scored={identity:c,name,nameCollision:nc,slugCollision:sc,blockers,hardBlockers};
+    if(!primary||hardBlockers.length>primary.hardBlockers.length) primary=scored;
+  }
+  /* No duplicated identity? fall back to the worst in-batch name collision. */
+  if(!primary){
+    const nc=nameCollisions.filter(n=>n.inBatch)[0];
+    if(nc){
+      const rows=nc.rows;
+      primary={
+        identity:null,name:nc.name,nameCollision:nc,
+        slugCollision:slugCollisions.filter(s=>s.inBatch)[0]||null,
+        blockers:rows.filter(v=>!protectedAppIds.has(v.appId)),
+        hardBlockers:rows.filter(v=>!protectedAppIds.has(v.appId)&&!v.isStub)
+      };
+    }
+  }
+
+  /* v2 resolves the rule in the service (constraint, else the raised message). v1 has to infer. */
+  const raised=!d.constraint;
+  let trigger,triggerNote;
+  if(d.rule){
+    trigger=d.rule;
+    triggerNote=d.constraint
+      ? "Reported directly by Postgres — a real index or constraint, not a trigger."
+      : "Recovered from the error message: a PL/pgSQL RAISE carries no constraint, only the rule name.";
+  }else if(primary&&primary.hardBlockers.length){
+    trigger="app_versions_app_name_branch_id_unique";
+    triggerNote="app_name is written raw by applyVersionMetadataWithSlug — there is no resolver for it, and the SAVEPOINT retry rethrows anything that is not a slug violation.";
+  }else if(primary&&primary.slugCollision){
+    trigger="app_versions_default_branch_slug_unique (or …_slug_branch_id_unique)";
+    triggerNote="Unusual: slug writes go through resolveNonCollidingSlug and a SAVEPOINT retry, so a slug collision normally degrades to a UUID instead of failing.";
+  }else{
+    trigger="indeterminate";
+    triggerNote="No cross-app collision in the dump explains it. Log err.message — a PL/pgSQL RAISE puts the trigger name there, never in err.constraint.";
+  }
+
+  /* v2 records it; for v1, infer from >1 version_type='version' row per app on this branch. */
+  let inferredDefault=false;
+  versionsByApp.forEach(rows=>{
+    if(rows.filter(v=>v.versionType==="version").length>1) inferredDefault=true;
+  });
+  const defaultBranch=d.isDefaultBranch!==null?d.isDefaultBranch:inferredDefault;
+  const defaultBranchSource=d.isDefaultBranch!==null?"logged":"inferred";
+
+  /* A 'conflicting' dump omits non-participating rows deliberately; only an 'all' dump that
+     still lists fewer rows than it counted was actually clipped. */
+  const omitted=d.counts
+    ? {apps:Math.max(0,d.counts.apps-apps.length),versions:Math.max(0,d.counts.appVersions-versions.length)}
+    : null;
+  const scoped=d.scope==="conflicting";
+  const truncated=!scoped?omitted:null;
+  const loggedGroupCount=d.loggedConflicts
+    ? d.loggedConflicts.duplicateIdentities.length+d.loggedConflicts.appNameAcrossApps.length+d.loggedConflicts.slugAcrossApps.length
+    : null;
+  const localGroupCount=dupIdentities.length+nameCollisions.length+slugCollisions.length;
+
+  return {dupIdentities,nameCollisions,slugCollisions,protectedAppIds,primary,trigger,triggerNote,
+          raised,defaultBranch,defaultBranchSource,truncated,omitted,scoped,loggedGroupCount,localGroupCount,
+          aligned:d.aligned,appById,versionsByApp,appsByCo,apps,versions};
+}
+
+/* ══ Rendering ════════════════════════════════════════════════════════════ */
+
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const shortId=s=>s?String(s).slice(0,8):"—";
+const day=s=>{const t=Date.parse(s);return isNaN(t)?"—":new Date(t).toISOString().slice(0,10);};
+const mono=s=>'<span class="m" style="font-family:var(--mono)">'+esc(s)+"</span>";
+
+function tableWrap(head,body){
+  return '<div class="panel scroller"><table><thead><tr>'+head+"</tr></thead><tbody>"+body+"</tbody></table></div>";
+}
+
+function render(d,a){
+  const P=a.primary;
+  const parts=[];
+
+  /* Verdict */
+  if(P){
+    const co=P.identity?P.identity.co:null;
+    const slug=P.slugCollision?P.slugCollision.slug:(P.nameCollision?(P.nameCollision.rows[0]||{}).slug:null);
+    parts.push(
+      '<div class="verdict">'+
+        '<div class="eyebrow">Conflicting app</div>'+
+        "<h2>"+esc(P.name||"(unnamed)")+"</h2>"+
+        '<p class="why">'+
+          (P.identity
+            ? esc(P.identity.rows.length)+" <code>apps</code> rows in this org carry the same <code>co_relation_id</code>. Git sends one identity; the pull resolves it to one row and never sees the others, so the name it writes collides with the duplicates it left behind."
+            : "An incoming app name already exists on a different <code>app_id</code> in this branch.")+
+        "</p>"+
+        '<dl class="kv">'+
+          (co?"<div><dt>co_relation_id</dt><dd>"+esc(co)+"</dd></div>":"")+
+          (slug?"<div><dt>slug</dt><dd>"+esc(slug)+"</dd></div>":"")+
+          "<div><dt>"+(d.rule?"Rule that rejected it":"Failing trigger (inferred)")+"</dt><dd>"+esc(a.trigger)+"</dd></div>"+
+          "<div><dt>Branch</dt><dd>"+esc(d.branch||"—")+(a.defaultBranch?' <span class="chip acc">default</span>':"")+
+            ' <span class="chip">'+a.defaultBranchSource+"</span></dd></div>"+
+          "<div><dt>Blocking rows</dt><dd>"+P.hardBlockers.length+" non-stub"+(P.blockers.length>P.hardBlockers.length?" · "+(P.blockers.length-P.hardBlockers.length)+" stub":"")+"</dd></div>"+
+          "<div><dt>PG code</dt><dd>"+esc(d.code||"—")+"</dd></div>"+
+        "</dl>"+
+      "</div>");
+  }else{
+    parts.push('<div class="verdict" style="--sev:var(--success)">'+
+      '<div class="eyebrow">No cross-app conflict found</div>'+
+      "<h2>Clean dump</h2>"+
+      '<p class="why">No duplicated <code>co_relation_id</code> and no app_name or slug shared across different <code>app_id</code>s. The violation came from somewhere this dump does not cover — log <code>err.message</code> and re-run.</p></div>');
+  }
+
+  /* Stats */
+  parts.push('<div class="stats">'+
+    "<div><b>"+(d.batch.length||(d.rawSets?d.rawSets.co.length:0))+"</b><span>Batch entries</span></div>"+
+    "<div><b>"+(d.counts?d.counts.apps:a.apps.length)+"</b><span>apps examined</span></div>"+
+    "<div><b>"+(d.counts?d.counts.appVersions:a.versions.length)+"</b><span>versions examined</span></div>"+
+    '<div'+(a.dupIdentities.length?' class="hot"':"")+"><b>"+a.dupIdentities.length+"</b><span>Duplicate identities</span></div>"+
+    '<div'+(a.nameCollisions.length?' class="hot"':"")+"><b>"+a.nameCollisions.length+"</b><span>Name collisions</span></div>"+
+    '<div'+(a.slugCollisions.length?' class="hot"':"")+"><b>"+a.slugCollisions.length+"</b><span>Slug collisions</span></div>"+
+  "</div>");
+
+  const chain=[];
+
+  /* 1 — Identity */
+  if(a.dupIdentities.length){
+    const rows=a.dupIdentities.map(x=>{
+      const inner=x.rows.map(r=>{
+        const vs=a.versionsByApp.get(r.id)||[];
+        const nonStub=vs.filter(v=>!v.isStub).length;
+        const win=x.versionWinner&&x.versionWinner.appId===r.id;
+        const appWin=x.appWinner&&x.appWinner.id===r.id;
+        return '<tr class="'+(win?"win":"")+'">'+
+          '<td class="m nowrap">'+esc(r.id)+"</td>"+
+          '<td class="nowrap">'+day(r.createdAt)+"</td>"+
+          '<td class="m nowrap">'+Array.from(distinct(vs,v=>v.co_relation_id)).map(shortId).join(", ")+"</td>"+
+          '<td class="nowrap">'+vs.length+" <span class='chip'>"+nonStub+" non-stub</span></td>"+
+          "<td>"+(win?'<span class="chip acc">version winner</span> ':"")+(appWin?'<span class="chip">app winner</span>':"")+"</td>"+
+        "</tr>";
+      }).join("");
+      return '<tr><td colspan="5" style="background:var(--surface-2);font-family:var(--mono);font-size:12px">'+
+        esc(x.co)+(x.inBatch?' <span class="chip bad">in this batch</span>':' <span class="chip">not in batch</span>')+
+        " · "+esc(x.names.join(" / "))+"</td></tr>"+inner;
+    }).join("");
+    chain.push({mark:"IDENTITY",h:"One co_relation_id, several apps rows",
+      sub:"idx_apps_co_relation_id (migration 1779900000000) is a plain index, not unique — nothing stops a second apps row from claiming an identity that already exists.",
+      body:tableWrap("<th>apps.id</th><th>Created</th><th>Version co_relation_id</th><th>Versions on branch</th><th>Resolution</th>",rows)});
+  }
+
+  /* 2 — Resolution */
+  if(a.primary&&a.primary.identity){
+    const x=a.primary.identity;
+    const vw=x.versionWinner, aw=x.appWinner;
+    const disagree=vw&&aw&&vw.appId!==aw.id;
+    const cls=vw?(vw.gitTreeSha?"needs entry.treeSha to decide":(vw.isStub?"stale":"outdated")):"—";
+    chain.push({mark:"RESOLUTION",h:"Which row the pull writes to",
+      sub:"Both lookups collapse duplicates with a silent first-wins, and they sort differently — so the same identity resolves to different rows depending on the partition.",
+      body:'<ul class="notes">'+
+        "<li><span class='chip acc'>versions</span><p><strong>fetchLatestVersionsForBranch</strong> — <code>isStub ASC, createdAt DESC</code>, kept by <code>if (coId &amp;&amp; !map.has(coId))</code>. Winner: "+mono(vw?vw.appId:"—")+" via version "+mono(vw?vw.id:"—")+(vw?" ("+esc(vw.name)+")":"")+"</p></li>"+
+        "<li><span class='chip'>apps</span><p><strong>ensureAppRowsForImported</strong> — <code>createdAt ASC</code>, kept by <code>if (!result.has(...))</code>. Winner: "+mono(aw?aw.id:"—")+"</p></li>"+
+        (disagree?"<li><span class='chip bad'>mismatch</span><p>The two winners <strong>disagree</strong>. An <code>imported</code> entry and an <code>outdated</code> entry for this identity would write to different app rows.</p></li>":"")+
+        "<li><span class='chip warn'>classify</span><p><strong>partitionBatch</strong> → likely <strong>"+esc(cls)+"</strong>"+(vw&&!vw.gitTreeSha?" — <code>git_tree_sha</code> is null on the winner, so the skip short-circuit cannot fire.":"")+" The other "+(x.rows.length-1)+" app row(s) are never visited.</p></li>"+
+      "</ul>"});
+  }
+
+  /* 3 — Collision */
+  chain.push({mark:"COLLISION",h:"Which rule rejects the write",
+    sub:a.triggerNote,
+    body:'<ul class="notes">'+
+      "<li><span class='chip "+(a.raised?"warn":"bad")+"'>"+(a.raised?"raised":"constraint")+"</span><p><strong>"+esc(a.trigger)+"</strong>"+
+        (a.raised&&d.errMessage?" — raised by a trigger, so <code>constraint</code> and <code>detail</code> are empty and the rule name arrives in the message: <code>"+esc(d.errMessage)+"</code>.":"")+
+        (a.raised&&!d.errMessage&&d.version===1?" — this v1 dump logs only <code>constraint="+esc(d.constraint||"unknown")+" detail="+esc(d.detail||"n/a")+"</code>, both empty for a PL/pgSQL <code>RAISE EXCEPTION … USING ERRCODE = 'unique_violation'</code>. The name is in <code>err.message</code>, which v1 never captured — so the rule above is inferred from the rows.":"")+
+        (!a.raised&&d.detail?" — <code>"+esc(d.detail)+"</code>":"")+"</p></li>"+
+      (a.primary&&a.primary.slugCollision?"<li><span class='chip ok'>guarded</span><p>The slug <code>"+esc(a.primary.slugCollision.slug)+"</code> is <strong>also</strong> duplicated across "+a.primary.slugCollision.appIds.length+" apps — but <code>resolveNonCollidingSlug</code> swaps in a <code>randomUUID()</code> and <code>applyVersionMetadataWithSlug</code> retries inside <code>SAVEPOINT tj_slug_write</code>, so slug never aborts the pull. Leave the slug alone: changing it fixes nothing and rewrites the app URL.</p></li>":"")+
+    "</ul>"});
+
+  /* 4 — Blockers */
+  if(a.primary&&a.primary.nameCollision){
+    const P=a.primary;
+    const rows=P.nameCollision.rows.slice().sort((x,y)=>(x.isStub?1:0)-(y.isStub?1:0)).map(v=>{
+      const prot=a.protectedAppIds.has(v.appId);
+      const blocks=!prot&&!v.isStub;
+      return '<tr class="'+(blocks?"flag":(prot?"win":""))+'">'+
+        '<td class="m nowrap">'+esc(v.id)+"</td>"+
+        '<td class="m nowrap">'+esc(v.appId)+"</td>"+
+        "<td>"+esc(v.name)+"</td>"+
+        "<td>"+(v.isStub?'<span class="chip">stub</span>':'<span class="chip bad">non-stub</span>')+"</td>"+
+        '<td class="nowrap">'+day(v.createdAt)+"</td>"+
+        "<td>"+(prot?'<span class="chip acc">protected (target)</span>'
+                   :blocks?'<span class="chip bad">blocks the write</span>'
+                          :'<span class="chip ok">wiped</span>')+"</td>"+
+      "</tr>";
+    }).join("");
+    chain.push({mark:"BLOCKERS",h:"Rows carrying "+esc(P.name)+" on another app_id",
+      sub:"executeBatch wipes orphan stubs before inserting — but only where is_stub = true and app_id is outside protectedAppIds. Non-stub rows on a non-target app survive and reject the write. (The outdated update at line 849 also runs before that wipe, so stubs block at that moment too.)",
+      body:tableWrap("<th>app_versions.id</th><th>app_id</th><th>Version</th><th>Kind</th><th>Created</th><th>Fate in this pull</th>",rows)});
+  }
+
+  /* 5 — Repair */
+  if(a.primary){
+    const P=a.primary, co=P.identity?P.identity.co:null;
+    const keep=P.identity&&P.identity.versionWinner?P.identity.versionWinner.appId:null;
+    const drop=P.identity?P.identity.rows.map(r=>r.id).filter(id=>id!==keep):[];
+    const q=[];
+    if(co){
+      q.push({t:"Confirm",sql:
+"SELECT a.id, a.created_at, count(av.id) AS versions,\n"+
+"       count(*) FILTER (WHERE av.is_stub = false) AS non_stub,\n"+
+"       min(av.app_name) AS app_name, min(av.slug) AS slug\n"+
+"FROM apps a\n"+
+"LEFT JOIN app_versions av ON av.app_id = a.id\n"+
+" AND av.branch_id = '"+d.branch+"'\n"+
+"WHERE a.co_relation_id = '"+co+"'\n"+
+"GROUP BY a.id\n"+
+"ORDER BY a.created_at;"});
+      q.push({t:"Every duplicate identity in the org",sql:
+"SELECT co_relation_id, count(*), array_agg(id ORDER BY created_at)\n"+
+"FROM apps\n"+
+"WHERE organization_id = '"+(d.organizationId||(a.apps[0]||{}).organizationId||"<org-id>")+"'\n"+
+"  AND co_relation_id IS NOT NULL\n"+
+"GROUP BY co_relation_id HAVING count(*) > 1;"});
+    }
+    if(drop.length&&keep){
+      q.push({t:"Repair — keep "+shortId(keep)+", drop the strays",sql:
+"-- Inspect each stray in the UI before running this.\n"+
+"-- Nulling co_relation_id is NOT enough: the triggers key on app_name and slug\n"+
+"-- and never read co_relation_id, so the strays would still collide.\n"+
+"BEGIN;\n"+
+drop.map(id=>"DELETE FROM apps WHERE id = '"+id+"';").join("\n")+"\n"+
+"-- verify exactly one row survives before committing\n"+
+"SELECT id FROM apps WHERE co_relation_id = '"+co+"';\n"+
+"COMMIT;"});
+    }
+    q.push({t:"Prevent recurrence",sql:
+"-- Run only after every duplicate above is resolved.\n"+
+"CREATE UNIQUE INDEX CONCURRENTLY idx_apps_org_co_relation_id_unique\n"+
+"  ON apps (organization_id, co_relation_id)\n"+
+"  WHERE co_relation_id IS NOT NULL;"});
+
+    chain.push({mark:"REPAIR",h:"Queries for this case",
+      sub:"Repair the duplicate apps rows before touching the app_name path — the app_name failure is currently the only thing stopping resolveNonCollidingSlug from committing a UUID slug and breaking the app's URL.",
+      body:q.map((b,i)=>'<div class="sqlblock"><div class="sqlhead"><span>'+esc(b.t)+'</span><button type="button" data-sql="'+i+'">Copy</button></div><pre id="sql'+i+'">'+esc(b.sql)+"</pre></div>").join("")});
+  }
+
+  /* 6 — Everything else worth knowing */
+  const notes=[];
+  if(d.version===1){
+    notes.push(["warn","Legacy v1 dump","This line predates the structured payload: no reported rule, no default-branch flag, no conflict summary, and whole-entity rows. Everything above the row tables is inferred here."]);
+    if(!a.aligned) notes.push(["bad","Batch arrays misaligned","batchCoRelationIds / batchAppNames / batchSlugs were de-duplicated independently, so they no longer pair up positionally. Membership checks still hold; the per-entry listing does not."]);
+  }
+  if(a.scoped&&a.omitted&&(a.omitted.apps||a.omitted.versions)) notes.push(["","Scoped to the collision",a.omitted.apps+" apps and "+a.omitted.versions+" app_versions rows matched the lookup but take part in no collision, so the dump left them out. The stat strip counts everything examined."]);
+  if(a.truncated&&(a.truncated.apps||a.truncated.versions)) notes.push(["bad","Dump truncated",a.truncated.apps+" apps and "+a.truncated.versions+" app_versions rows were found but not written — the dump hit its row cap."]);
+  if(a.loggedGroupCount!==null&&a.loggedGroupCount>a.localGroupCount) notes.push(["warn","Collisions beyond the dumped rows","The service counted "+a.loggedGroupCount+" collision group(s) over every row it found; only "+a.localGroupCount+" can be rebuilt from the rows in this line."]);
+  const otherNames=a.nameCollisions.filter(n=>!a.primary||n.name!==a.primary.name);
+  if(otherNames.length) notes.push(["bad","Other cross-app name collisions",otherNames.map(n=>n.name+" ("+n.appIds.length+" apps"+(n.inBatch?", in batch":"")+")").join(" · ")]);
+  const otherSlugs=a.slugCollisions.filter(s=>!a.primary||!a.primary.slugCollision||s.slug!==a.primary.slugCollision.slug);
+  if(otherSlugs.length) notes.push(["warn","Other cross-app slug collisions",otherSlugs.map(s=>s.slug+" ("+s.appIds.length+" apps)").join(" · ")]);
+  const suffixed=a.versions.filter(v=>v.slug&&/_\d+$/.test(v.slug));
+  if(suffixed.length) notes.push(["","Suffixed slugs present",Array.from(distinct(suffixed,v=>v.slug)).join(" · ")+" — an earlier dedup left these. Note resolveNonCollidingSlug emits a UUID, not a _n suffix, so these came from a different path (import/clone)."]);
+  if(a.defaultBranch) notes.push(["","Default branch ("+a.defaultBranchSource+")","On the default branch the name trigger only rejects a name held by another app; on a sub-branch it rejects any other row carrying it."]);
+  if(a.defaultBranchSource==="logged"&&!a.defaultBranch) notes.push(["","Sub-branch pull","enforce_app_versions_app_name_branch_unique compares against every other row here, not just other apps — rows of the same app collide too."]);
+  if(notes.length){
+    chain.push({mark:"CONTEXT",h:"Also in this dump",sub:"",
+      body:'<ul class="notes">'+notes.map(n=>"<li><span class='chip "+n[0]+"'>"+(n[0]==="bad"?"issue":n[0]==="warn"?"note":"fyi")+"</span><p><strong>"+esc(n[1])+"</strong> — "+esc(n[2])+"</p></li>").join("")+"</ul>"});
+  }
+
+  parts.push('<div class="chain">'+chain.map(s=>
+    '<section class="step"><div class="mark">'+esc(s.mark)+"</div><div><h3>"+s.h+"</h3>"+
+    (s.sub?'<p class="sub">'+s.sub+"</p>":"")+s.body+"</div></section>").join("")+"</div>");
+
+  return parts.join("");
+}
+
+/* ══ Wiring ═══════════════════════════════════════════════════════════════ */
+
+const $=id=>document.getElementById(id);
+const out=$("out"), hint=$("hint"), input=$("logInput");
+
+function fail(msg){
+  out.innerHTML='<div class="verdict" style="--sev:var(--warning)"><div class="eyebrow">Could not read that</div><h2>Parse failed</h2><p class="why">'+esc(msg)+"</p></div>";
+}
+
+function run(){
+  const raw=input.value;
+  if(!raw.trim()){ out.innerHTML=""; hint.textContent=""; return; }
+  const msg=extractMessage(raw);
+  if(!msg||msg.indexOf("UNIQUE VIOLATION")===-1&&!/batchCoRelationIds=/.test(msg)){
+    return fail("No UNIQUE VIOLATION dump found. Paste the whole log line, including the apps=[…] and app_versions=[…] payloads.");
+  }
+  const d=parseDump(msg);
+  if(!d.apps&&!d.versions){
+    return fail("Found the header but neither apps=[…] nor app_versions=[…] parsed as JSON. The line may be truncated — these dumps are large and some log viewers clip them.");
+  }
+  const a=analyze(d);
+  out.innerHTML=render(d,a);
+  hint.textContent="Parsed "+(d.apps?d.apps.length:0)+" apps, "+(d.versions?d.versions.length:0)+" versions.";
+
+  Array.prototype.forEach.call(out.querySelectorAll("button[data-sql]"),btn=>{
+    btn.addEventListener("click",()=>{
+      const pre=$("sql"+btn.getAttribute("data-sql"));
+      const text=pre.textContent;
+      const done=()=>{btn.textContent="Copied";setTimeout(()=>{btn.textContent="Copy"},1400)};
+      if(navigator.clipboard&&window.isSecureContext){ navigator.clipboard.writeText(text).then(done,legacy) }
+      else legacy();
+      function legacy(){
+        const ta=document.createElement("textarea");
+        ta.value=text; ta.style.position="fixed"; ta.style.opacity="0";
+        document.body.appendChild(ta); ta.select();
+        try{document.execCommand("copy");done()}catch(e){btn.textContent="Select manually"}
+        document.body.removeChild(ta);
+      }
+    });
+  });
+}
+
+/*
+ * Trimmed excerpt of the 2026-10-30 pull-apps failure, in the v2 payload shape. Built as an
+ * object so the sample can't drift out of sync with the parser through a stray escape.
+ */
+const V = (o) => Object.assign({
+  co_relation_id:"lineage-1", name:"v1", isStub:false, isSynced:true,
+  status:"PUBLISHED", versionType:"version", gitTreeSha:null, createdAt:"2026-05-19T10:18:16.425Z"
+}, o);
+
+const SAMPLE_PAYLOAD = {
+  v:2,
+  kind:"app",
+  organizationId:"ea4f9cbe-fd0b-49a2-b9c1-6a22fceba26f",
+  branchId:"40a19579-0ea5-47e4-8829-20d26f4dca47",
+  isDefaultBranch:true,
+  error:{
+    code:"23505",
+    rule:"app_versions_app_name_branch_id_unique",
+    constraint:null,
+    detail:null,
+    table:null,
+    message:"app_versions_app_name_branch_id_unique"
+  },
+  batch:[
+    {coRelationId:"9e80c6a5-ea7b-4cff-89d2-407bdd8bf6d9",appName:"search-config-dash",slug:"9825ab4e-39f3-41da-83e2-d7cc22184e37"},
+    {coRelationId:"c98ec29a-df86-4ba1-a168-d565e6fea32e",appName:"manage-pos-partner",slug:"c98ec29a-df86-4ba1-a168-d565e6fea32e"},
+    {coRelationId:"9a57c37f-5223-4e36-a76f-d061c5916234",appName:"CI pipeline metrics",slug:"9a57c37f-5223-4e36-a76f-d061c5916234"}
+  ],
+  conflicts:{
+    duplicateIdentities:[{
+      coRelationId:"9e80c6a5-ea7b-4cff-89d2-407bdd8bf6d9",
+      appIds:["e1666e9d-fb78-4a6e-bb0e-6cf353fc63a2","35db81a5-ff57-4b83-8192-99670aa1aebc","cfee7e6f-d24a-41ff-9f88-cda3915a3372"],
+      appNames:["search-config-dash"],
+      inBatch:true
+    }],
+    appNameAcrossApps:[{
+      appName:"search-config-dash",
+      appIds:["e1666e9d-fb78-4a6e-bb0e-6cf353fc63a2","35db81a5-ff57-4b83-8192-99670aa1aebc","cfee7e6f-d24a-41ff-9f88-cda3915a3372"],
+      inBatch:true
+    }],
+    slugAcrossApps:[{
+      slug:"9825ab4e-39f3-41da-83e2-d7cc22184e37",
+      appIds:["e1666e9d-fb78-4a6e-bb0e-6cf353fc63a2","35db81a5-ff57-4b83-8192-99670aa1aebc","cfee7e6f-d24a-41ff-9f88-cda3915a3372"],
+      inBatch:true
+    }]
+  },
+  scope:"conflicting",
+  counts:{apps:76,appVersions:121},
+  apps:[
+    {id:"e1666e9d-fb78-4a6e-bb0e-6cf353fc63a2",slug:null,type:"front-end",co_relation_id:"9e80c6a5-ea7b-4cff-89d2-407bdd8bf6d9",createdAt:"2026-05-11T07:50:06.001Z"},
+    {id:"35db81a5-ff57-4b83-8192-99670aa1aebc",slug:null,type:"front-end",co_relation_id:"9e80c6a5-ea7b-4cff-89d2-407bdd8bf6d9",createdAt:"2026-07-15T15:13:28.464Z"},
+    {id:"cfee7e6f-d24a-41ff-9f88-cda3915a3372",slug:null,type:"front-end",co_relation_id:"9e80c6a5-ea7b-4cff-89d2-407bdd8bf6d9",createdAt:"2026-07-29T11:03:52.554Z"}
+  ],
+  appVersions:[
+    V({id:"f3a96775-3fbc-4007-9efa-9d066d9ed3f7",appId:"e1666e9d-fb78-4a6e-bb0e-6cf353fc63a2",appName:"search-config-dash",slug:"9825ab4e-39f3-41da-83e2-d7cc22184e37",isStub:true,co_relation_id:"9af4b263-b4e9-436a-ab5f-8f20e9aef96e"}),
+    V({id:"a741d016-cac1-4ed6-8b2a-6a92793ffe95",appId:"e1666e9d-fb78-4a6e-bb0e-6cf353fc63a2",appName:"search-config-dash",slug:"9825ab4e-39f3-41da-83e2-d7cc22184e37",name:"v1_1",co_relation_id:"9af4b263-b4e9-436a-ab5f-8f20e9aef96e",createdAt:"2026-05-21T07:02:48.244Z"}),
+    V({id:"f46b201b-cfdd-4d1a-8cf7-8d4bc229d00d",appId:"e1666e9d-fb78-4a6e-bb0e-6cf353fc63a2",appName:"search-config-dash",slug:"9825ab4e-39f3-41da-83e2-d7cc22184e37",name:"v2",co_relation_id:"9af4b263-b4e9-436a-ab5f-8f20e9aef96e",createdAt:"2026-05-21T09:40:46.255Z"}),
+    V({id:"f9489864-cf7b-4e8a-9c2e-20d68721a854",appId:"35db81a5-ff57-4b83-8192-99670aa1aebc",appName:"search-config-dash",slug:"9825ab4e-39f3-41da-83e2-d7cc22184e37",isStub:true,co_relation_id:"ebed7ffb-7c65-42d9-a70d-a4bdd2d922aa",createdAt:"2026-07-15T15:13:45.347Z"}),
+    V({id:"c6c08dd8-02dc-4a56-add4-b0a68539d298",appId:"cfee7e6f-d24a-41ff-9f88-cda3915a3372",appName:"search-config-dash",slug:"9825ab4e-39f3-41da-83e2-d7cc22184e37",name:"v9",co_relation_id:"039a86aa-12e8-447f-a7a3-7a156f97a293",createdAt:"2026-08-24T05:27:18.847Z"}),
+    V({id:"b7e617bb-3e27-4fc7-939f-46e4bdef3cb0",appId:"cfee7e6f-d24a-41ff-9f88-cda3915a3372",appName:"search-config-dash",slug:"9825ab4e-39f3-41da-83e2-d7cc22184e37",name:"8288716e-0d83-4aaa-a68c-34589cf2cf83",status:"DRAFT",co_relation_id:"039a86aa-12e8-447f-a7a3-7a156f97a293",createdAt:"2026-10-08T05:19:07.440Z"})
+  ]
+};
+
+const SAMPLE="[pull-apps] UNIQUE VIOLATION dump \u2014 "+JSON.stringify(SAMPLE_PAYLOAD);
+
+$("runBtn").addEventListener("click",run);
+$("sampleBtn").addEventListener("click",()=>{input.value=SAMPLE;run()});
+$("clearBtn").addEventListener("click",()=>{input.value="";out.innerHTML="";hint.textContent="";input.focus()});
+input.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key==="Enter")run()});
+
+/* Open in a working state, clearly marked as the bundled sample. */
+input.value=SAMPLE;
+run();
+hint.textContent="Showing the bundled sample — paste your own line and press Analyze (⌘/Ctrl+Enter).";
+</script>
+</body>
+</html>

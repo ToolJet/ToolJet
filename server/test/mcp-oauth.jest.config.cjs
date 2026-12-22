@@ -6,13 +6,17 @@ module.exports = {
   moduleNameMapper: {
     '^scripts/(.*)$': '<rootDir>/scripts/$1',
     '^src/(.*)$': '<rootDir>/src/$1',
+    '^lib/(.*)$': '<rootDir>/lib/$1',
     '^@modules/(.*)$': '<rootDir>/src/modules/$1',
+    '^@migrations/(.*)$': '<rootDir>/migrations/$1',
     '^@entities/(.*)$': '<rootDir>/src/entities/$1',
     '^@helpers/(.*)$': '<rootDir>/src/helpers/$1',
     '^@otel/(.*)$': '<rootDir>/src/otel/$1',
     '^@dto/(.*)$': '<rootDir>/src/dto/$1',
     '^@ee/(.*)$': '<rootDir>/ee/$1',
   },
+  // The plugin registry loads thrift's ESM-only uuid through the Databricks connector.
+  transformIgnorePatterns: ['node_modules/(?!(thrift/node_modules/)?uuid/dist-node/)'],
   transform: {
     '^.+\\.[jt]s$': [
       'ts-jest',

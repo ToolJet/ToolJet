@@ -125,12 +125,14 @@ export const PAT_UNASSIGNED_MODULES: MODULES[] = [
   MODULES.METADATA, // instance metadata
   MODULES.FRONTEND_METRICS, // browser telemetry ingestion, not required by automation clients
   MODULES.CUSTOM_COMPONENT_LIBRARIES, // uploads code that runs inside apps; not granted pending a decision
+  MODULES.QUERY_LIBRARY, // workspace-wide query management remains denied pending an explicit token-access decision
   MODULES.ROOT, // health and version
   // Widens what pages may reach (their Content Security Policy); an admin's decision in the browser only.
   MODULES.CODE_PAGE_SECURITY,
   // Scan policy and exceptions decide what may ship; an admin's decision in the browser only.
   MODULES.APP_SECURITY_POLICY,
   MODULES.SSRF, // outbound request settings: super admin in the UI only, never a token
+  MODULES.WORKSPACE_CONTEXT, // whole-workspace inventory; no token client uses it
   MODULES.APP_USAGE_ANALYTICS, // admin dashboard reads; not granted to tokens pending a decision
   // Uploads and publishes JS bundles that execute inside every app that uses them.
   MODULES.CUSTOM_COMPONENT_LIBRARIES,

@@ -7,6 +7,9 @@ import {
   ensureAppEnvironments,
   getAllEnvironments,
   createAppWithDependencies,
+  createApplication,
+  createApplicationVersion,
+  createDataSource,
   login,
   updateEntity,
 } from 'test-helper';
@@ -403,6 +406,36 @@ describe('DataSourcesController', () => {
       expect(withOwnOrg.statusCode).toBe(404);
       expect(withoutOrg.statusCode).toBe(404);
       expect(JSON.stringify([withOwnOrg.body, withoutOrg.body])).not.toContain(MARKER);
+    });
+  });
+
+  describe('GET /api/data-sources/:org/environments/:env/versions/:v | App builder data source list', () => {
+    it('should not list the library data source', async () => {
+      const adminUserData = await createUser(nestApp, {
+        email: 'admin@tooljet.io',
+        groups: ['all_users', 'admin'],
+      });
+      const application = await createApplication(nestApp, { name: 'App', user: adminUserData.user });
+      const version = await createApplicationVersion(nestApp, application);
+      // Workspaces get the row with options in every environment (migration, workspace setup).
+      await createDataSource(nestApp, {
+        name: 'librarydefault',
+        kind: 'library',
+        type: 'static',
+        application,
+        environmentId: version.currentEnvironmentId,
+      });
+      const loggedUser = await login(nestApp, adminUserData.user.email);
+
+      const response = await request(nestApp.getHttpServer())
+        .get(
+          `/api/data-sources/${adminUserData.organization.id}/environments/${version.currentEnvironmentId}/versions/${version.id}`
+        )
+        .set('tj-workspace-id', adminUserData.user.defaultOrganizationId)
+        .set('Cookie', loggedUser.tokenCookie);
+
+      expect(response.statusCode).toBe(200);
+      expect(response.body.data_sources.some((source: { kind: string }) => source.kind === 'library')).toBe(false);
     });
   });
 });

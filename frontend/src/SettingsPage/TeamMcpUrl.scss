@@ -1,0 +1,10 @@
+.team-mcp-url-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 26rem) max-content;
+  gap: 12px;
+
+  input {
+    min-width: 0;
+    text-overflow: ellipsis;
+  }
+}

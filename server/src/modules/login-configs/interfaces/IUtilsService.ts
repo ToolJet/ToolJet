@@ -3,6 +3,7 @@ import { SSOConfigs } from 'src/entities/sso_config.entity';
 import { Organization } from 'src/entities/organization.entity';
 
 export interface ILoginConfigsUtilService {
+  isPasswordMfaLicensed?(): Promise<boolean>;
   constructSSOConfigs(): Promise<{
     google: {
       enabled: boolean;
