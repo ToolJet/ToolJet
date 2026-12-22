@@ -66,7 +66,8 @@ describe("Apps dashboard - view, sort and loading (Redesign 2.0)", () => {
       .should("have.attr", "data-state", "active");
   });
 
-  it("should order apps A to Z and Z to A, and Reset back to Recent activity", () => {
+  // Sort is built but its toolbar is switched off in the dashboard for now; re-enable these two when the Sort menu ships.
+  it.skip("should order apps A to Z and Z to A, and Reset back to Recent activity", () => {
     ["c", "a", "b"].forEach((suffix) => cy.apiCreateApp(`${RUN}-sort-${suffix}`));
     visitItemsDashboard("front-end");
     searchList(`${RUN}-sort`);
@@ -83,7 +84,7 @@ describe("Apps dashboard - view, sort and loading (Redesign 2.0)", () => {
     cy.get("body").type("{esc}");
   });
 
-  it("should put the app modified last at the top for Newest first and at the bottom for Oldest first", () => {
+  it.skip("should put the app modified last at the top for Newest first and at the bottom for Oldest first", () => {
     ["a", "b", "c"].forEach((suffix) => cy.apiCreateApp(`${RUN}-mod-${suffix}`));
     listDashboardItems("front-end", `${RUN}-mod-a`).then((items) => {
       const appId = items.find((item) => item.name === `${RUN}-mod-a`).id;
