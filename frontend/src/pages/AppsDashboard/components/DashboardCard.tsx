@@ -12,6 +12,7 @@ import PinUnpinButton from './PinUnpinButton';
 import ItemActionsMenu from './ItemActionsMenu';
 import UnsyncedAppButton from './UnsyncedAppButton';
 
+import { generateCypressDataCy } from '@/modules/common/helpers/cypressHelpers';
 import { getDisplayName, getItemDescription } from '../items';
 import { isEndUser } from '../helper';
 
@@ -40,7 +41,10 @@ export default function DashboardCard({
   );
 
   return (
-    <div className="tw-group tw-flex tw-h-[104px] tw-min-w-0 tw-flex-col tw-justify-between tw-rounded-lg tw-border tw-border-solid tw-border-border-weak tw-bg-background-surface-layer-01 tw-p-4 hover:tw-shadow-elevation-200 has-[[data-state=open]]:tw-shadow-elevation-200">
+    <div
+      data-cy={`${generateCypressDataCy(name)}-card`}
+      className="tw-group tw-flex tw-h-[104px] tw-min-w-0 tw-flex-col tw-justify-between tw-rounded-lg tw-border tw-border-solid tw-border-border-weak tw-bg-background-surface-layer-01 tw-p-4 hover:tw-shadow-elevation-200 has-[[data-state=open]]:tw-shadow-elevation-200"
+    >
       <div className="tw-flex tw-items-center tw-justify-between group-focus-within:tw-hidden group-hover:tw-hidden group-has-[[data-state=open]]:tw-hidden">
         {icon}
 

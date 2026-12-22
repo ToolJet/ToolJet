@@ -92,7 +92,7 @@ interface GridListProps<T> {
 // The card grid shared by the root sections and the folder view, which supply their own heading.
 export function GridList<T>({ items, getKey, renderItem }: GridListProps<T>) {
   return (
-    <ul className={cn(GRID_CLASS, 'tw-m-0 tw-list-none tw-p-0')}>
+    <ul data-cy="grid-list" className={cn(GRID_CLASS, 'tw-m-0 tw-list-none tw-p-0')}>
       {items.map((item) => (
         <li key={getKey(item)} className="tw-min-w-0">
           {renderItem(item)}
@@ -113,7 +113,7 @@ function GridSection<T>({ title, items, getKey, renderItem }: GridSectionProps<T
   const headingId = `grid-section-${title.toLowerCase().replace(/\s+/g, '-')}`;
 
   return (
-    <section aria-labelledby={headingId} className="tw-py-3">
+    <section data-cy={headingId} aria-labelledby={headingId} className="tw-py-3">
       <h2 id={headingId} className="tw-mb-2 tw-font-title-default tw-text-text-default">
         {title} ({items.length})
       </h2>

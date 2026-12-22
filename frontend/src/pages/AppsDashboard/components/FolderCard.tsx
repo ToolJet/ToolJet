@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useAppsStore } from '@/_stores/appsStore';
 import { useSearchStore } from '@/_stores/searchStore';
 import { Button } from '@/components/ui/Button/Button';
+import { generateCypressDataCy } from '@/modules/common/helpers/cypressHelpers';
 import DashboardCard from './DashboardCard';
 
 import type { FolderItem } from '../dummyData/types';
@@ -69,7 +70,14 @@ export default function FolderCard({ folderDetails, appType }: FolderCardProps) 
       icon={<FolderIllustration size={20} className="tw-p-px" />}
       pinned={pinned}
       endAction={
-        <Button isLucid variant="secondary" size="medium" trailingIcon="arrow-right" onClick={handleOpenFolder}>
+        <Button
+          isLucid
+          variant="secondary"
+          size="medium"
+          trailingIcon="arrow-right"
+          data-cy={`${generateCypressDataCy(folderDetails.name)}-open-button`}
+          onClick={handleOpenFolder}
+        >
           Open
         </Button>
       }
