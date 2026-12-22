@@ -158,7 +158,7 @@ export const importAndVerifyApp = (filePath, expectedToast) => {
     cy.verifyToastMessage(commonSelectors.toastMessage, expectedToast);
   } else {
     cy.get(importSelectors.importAppButton).click();
-    cy.get(".go3958317564")
+    cy.get(commonSelectors.toastMessage)
       .should("be.visible")
       .and("have.text", importText.appImportedToastMessage);
   }
