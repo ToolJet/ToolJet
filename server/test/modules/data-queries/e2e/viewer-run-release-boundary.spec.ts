@@ -414,6 +414,7 @@ describe('Viewer run: released-version boundary', () => {
     let seeded: Awaited<ReturnType<typeof seedApp>>;
     let savedVersion: { id: string };
     let savedQuery: { id: string };
+    let other: Awaited<ReturnType<typeof seedApp>>;
 
     const runOnVersion = (versionId: string, queryId: string, cookie: string[]) =>
       request(app.getHttpServer())
@@ -424,6 +425,7 @@ describe('Viewer run: released-version boundary', () => {
 
     beforeAll(async () => {
       seeded = await seedApp('preview-app', adminUser, { isPublic: false });
+      other = await seedApp('preview-other-app', adminUser, { isPublic: false });
       const dataSource = await getDefaultDataSource().query(
         `SELECT data_source_id AS id FROM data_queries WHERE id = $1`,
         [seeded.releasedQuery.id]
@@ -476,6 +478,17 @@ describe('Viewer run: released-version boundary', () => {
           savedVersion.id,
         ]);
       }
+    });
+
+    it.each([
+      ['an unsaved query of the same app', () => seeded.draftQuery.id],
+      ['a released query of another app', () => other.releasedQuery.id],
+      ['an unsaved query of another app', () => other.draftQuery.id],
+    ])('answers 404 when the version in the URL does not hold the query: %s', async (_, queryId) => {
+      const response = await runOnVersion(seeded.releasedVersion.id, queryId(), cookies.endUser);
+
+      expect(response.statusCode).toBe(404);
+      expectNothingExecuted(response);
     });
   });
 });

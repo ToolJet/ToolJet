@@ -15,6 +15,7 @@ import {
   getQueryRunContext,
   isStaleQueryRun,
 } from '@/AppBuilder/_utils/queryAbort';
+import { getQueryVersionId } from '@/AppBuilder/_utils/queryVersion';
 import { ABORT_UNSUPPORTED_KINDS, defaultSources, TJ_QUERY_ERROR_TYPE } from '@/AppBuilder/QueryManager/constants';
 import { timerRegistry } from '@/AppBuilder/_helpers/timerRegistry';
 import { deepClone } from '@/_helpers/utilities/utils.helpers';
@@ -966,13 +967,10 @@ export const createQueryPanelSlice = (set, get) => ({
               );
         } else {
           const isReleasedApp = appStore.modules.canvas.app?.isReleasedApp;
-          let versionId = currentVersionId;
           // IMPORTANT: This logic needs to be changed when we implement the module versioning
-          if (moduleId !== 'canvas') {
-            // Read the resolved DB version UUID from the loaded module state, not from the
-            // component property (which stores a stable version name for GitSync portability).
-            versionId = get().appStore.modules[moduleId]?.app?.currentVersionId;
-          }
+          // For a module this is the resolved DB version UUID from the loaded module state, not the component
+          // property (which stores a stable version name for GitSync portability).
+          const versionId = getQueryVersionId(get(), moduleId);
           queryExecutionPromise = dataqueryService.run(
             queryId,
             options,
@@ -1002,7 +1000,6 @@ export const createQueryPanelSlice = (set, get) => ({
 
         queryExecutionPromise
           .then(async (data) => {
-            // The app reloaded into another environment/version/restore meanwhile, or the run is obsolete.
             if (isStaleQueryRun(runContext) || obsolete()) {
               resolve({ status: 'aborted' });
               return;
@@ -1121,7 +1118,6 @@ export const createQueryPanelSlice = (set, get) => ({
             }
           })
           .catch((e) => {
-            // The app reloaded into another environment/version/restore meanwhile, or the run is obsolete.
             if (isStaleQueryRun(runContext) || obsolete()) {
               resolve({ status: 'aborted' });
               return;
@@ -1187,7 +1183,7 @@ export const createQueryPanelSlice = (set, get) => ({
       moduleId = 'canvas',
       callbackFns = undefined
     ) => {
-      const { eventsSlice, queryPanel, appStore, currentVersionId } = get();
+      const { eventsSlice, queryPanel, appStore } = get();
       const librarySession = get().queryLibrary.sessionId;
       const libraryQueryId = query?.id;
       const librarySelection = viewedLibraryVersionId(get(), libraryQueryId);
@@ -1323,7 +1319,7 @@ export const createQueryPanelSlice = (set, get) => ({
             : dataqueryService.preview(
                 query,
                 options,
-                currentVersionId,
+                getQueryVersionId(get(), moduleId),
                 currentAppEnvironmentId,
                 abortController?.signal
               );
@@ -1331,7 +1327,6 @@ export const createQueryPanelSlice = (set, get) => ({
 
         queryExecutionPromise
           .then(async (data) => {
-            // The app reloaded into another environment/version/restore meanwhile, or the run is obsolete.
             if (isStaleQueryRun(runContext) || obsolete()) {
               resolve({ status: 'aborted' });
               return;
@@ -1558,7 +1553,6 @@ export const createQueryPanelSlice = (set, get) => ({
             resolve({ status: data.status, data: finalData });
           })
           .catch((err) => {
-            // The app reloaded into another environment/version/restore meanwhile, or the run is obsolete.
             if (isStaleQueryRun(runContext) || obsolete()) {
               resolve({ status: 'aborted' });
               return;
