@@ -37,5 +37,3 @@ Page permissions control who can access a particular page in your application. W
     - **Users**: Select specific users from the dropdown (only the users with access to the application will be shown in the dropdown).
     - **User groups**: Restrict access to members of selected user groups (only the default user roles and custom groups which has access to the application will be shown in the dropdown).
    <img className="screenshot-full img-s" style={{ marginTop: '15px' }} src="/img/app-builder/permissions/page-modal.png" alt="Page Permission Modal" />
-
-<NeedHelp />

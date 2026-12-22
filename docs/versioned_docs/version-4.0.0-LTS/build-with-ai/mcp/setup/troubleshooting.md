@@ -23,5 +23,3 @@ Fixes for common problems when connecting ToolJet MCP to [Claude Code](/docs/bui
 - [Setup](/docs/build-with-ai/mcp/setup)
 - [Supported Tools](/docs/build-with-ai/mcp/supported-tools)
 - [Security](/docs/build-with-ai/mcp/security)
-
-<NeedHelp />

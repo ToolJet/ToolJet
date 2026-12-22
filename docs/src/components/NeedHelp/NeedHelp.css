@@ -46,6 +46,6 @@
 }
 
 /* Space above the bar at the end of a docs page. */
-.markdown > .tj-help {
+article > .tj-help {
   margin-top: 48px;
 }

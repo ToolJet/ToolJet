@@ -133,5 +133,3 @@ File types must be valid [MIME types](https://developer.mozilla.org/en-US/docs/W
 :::info
 The **Advanced** section is available only if your plan has the **[Custom Styles](/docs/app-builder/customstyles)** feature enabled.
 :::
-
-<NeedHelp />

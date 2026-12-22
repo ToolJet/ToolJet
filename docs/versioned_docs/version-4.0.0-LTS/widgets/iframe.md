@@ -72,5 +72,3 @@ The following actions of the component can be controlled using component-specifi
 :::info
 The **Advanced** section is available only if your plan has the **[Custom Styles](/docs/app-builder/customstyles)** feature enabled.
 :::
-
-<NeedHelp />

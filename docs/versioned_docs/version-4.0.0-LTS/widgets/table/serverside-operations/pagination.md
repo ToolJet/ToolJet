@@ -69,5 +69,3 @@ Follow the mentioned steps to perform server side pagination on the **Table** co
     <img className="screenshot-full img-full" style={{ marginTop: '10px' }} src="/img/widgets/table/serverside-operations/v2/pagination-loading.png" alt="Bind the loading state to the query's isLoading property" />
 
 This is how you can implement server side pagination in ToolJet's **Table** component. When pagination is used, the query is executed on the server, retrieving only the relevant set of records for the current page. This ensures that data is fetched efficiently from the server, rather than loading the entire dataset at once, improving performance and scalability.
-
-<NeedHelp />

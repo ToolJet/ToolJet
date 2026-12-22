@@ -325,5 +325,3 @@ After completing the PostgreSQL backup, follow the steps below to upgrade to the
    ```
 
    Docker will pull the new image and recreate the containers using the updated version.
-
-<NeedHelp />

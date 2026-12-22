@@ -113,5 +113,3 @@ Deploy ToolJet in **worker mode** on a platform that supports privileged contain
 - **Bundle per workflow version** — each workflow version maintains its own independent set of dependencies.
 - **Prebuilt wheels only** — packages that require C/C++ compilation during installation may not be supported. Pure Python packages and packages with prebuilt manylinux/musllinux wheels work.
 - **No network at runtime** — installed packages that make network calls at import time or runtime will fail inside the sandbox. -->
-
-<NeedHelp />

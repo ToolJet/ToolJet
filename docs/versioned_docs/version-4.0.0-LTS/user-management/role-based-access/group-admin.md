@@ -63,5 +63,3 @@ Custom groups a Group Admin is only a member of aren't listed.
 - [Custom Groups](/docs/user-management/role-based-access/custom-groups)
 - [User Roles](/docs/user-management/role-based-access/user-roles)
 - [Access Control](/docs/user-management/role-based-access/access-control)
-
-<NeedHelp />

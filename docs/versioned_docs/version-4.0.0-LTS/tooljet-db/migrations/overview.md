@@ -61,5 +61,3 @@ Click the **Migration history** icon next to the environment switcher to see eve
 - The **Latest** badge marks the newest migration. When staging or production is behind, a badge such as **Staging is here** marks the last migration applied there, and migrations that haven't run yet are dimmed.
 
 Migrations can't be edited or deleted. To change what a migration did, write a new one.
-
-<NeedHelp />

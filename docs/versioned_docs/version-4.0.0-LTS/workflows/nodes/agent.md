@@ -302,5 +302,3 @@ Maintain a professional and helpful tone in all responses.
 - The agent's performance depends on the underlying AI model's capabilities
 - Complex multi-tool workflows may require higher max steps settings
 - API rate limits from AI providers may affect execution
-
-<NeedHelp />

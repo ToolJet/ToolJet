@@ -4,12 +4,11 @@ import './NeedHelp.css';
 
 /**
  * The "Need help?" bar on the home page and at the end of docs pages.
- * The home-page class opts its links out of the article link styles in
- * custom.css and design-system.css.
+ * On docs pages it is added by src/theme/DocItem/Footer.
  */
 export default function NeedHelp() {
     return (
-        <aside aria-label="Get help" className="tj-help home-page">
+        <aside aria-label="Get help" className="tj-help">
             <span><MessageCircle size={18} aria-hidden="true" />Need help?</span>
             <a href="https://tooljet.com/slack">Ask in Slack</a>
             <a href="https://github.com/ToolJet/ToolJet/issues">Report an issue on GitHub</a>

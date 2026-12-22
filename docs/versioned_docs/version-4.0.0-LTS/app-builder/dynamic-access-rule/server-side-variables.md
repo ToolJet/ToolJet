@@ -102,5 +102,3 @@ Because `globals.currentUser` is resolved in the browser, a user can modify its 
 - [Workspace Constants](/docs/security/constants)
 - [User Metadata](/docs/user-management/onboard-users/user-metadata)
 - [Accessing Current User's Properties](/docs/app-builder/custom-code/access-currentuser)
-
-<NeedHelp />

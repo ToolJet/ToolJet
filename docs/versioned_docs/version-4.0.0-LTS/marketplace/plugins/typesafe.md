@@ -185,5 +185,3 @@ Two things the error text does not tell you:
 
 - The connection form does not require an API key. A datasource saved without one saves cleanly and then fails at query time with `TypeSafe API key is missing`.
 - Requests time out after 60 seconds, and rate-limited (429), unavailable (503), and overloaded (529) responses are retried twice automatically. A query that fails this way has already made three attempts.
-
-<NeedHelp />

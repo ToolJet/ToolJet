@@ -133,5 +133,3 @@ WHERE owner_email = '{{globals.server.currentUser.email}}';
 Because `globals.server.currentUser.email` is resolved on the server, users cannot change the filter from the client to view another user's data.
 
 This setup ensures that a shared internal tool remains secure, with minimal query changes and no duplication of logic or views, making it ideal for HR dashboards, ticketing systems, CRM tools, and more.
-
-<NeedHelp />

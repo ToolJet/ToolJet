@@ -47,5 +47,3 @@ Packages are available to all JavaScript nodes in the workflow — you don't nee
 - **npm packages only** — packages must be published to the npm registry.
 - **Bundle per workflow version** — each workflow version maintains its own independent set of dependencies.
 - **No native add-ons** — packages that require native C/C++ compilation during install are not supported. Pure JavaScript and pre-compiled packages work. -->
-
-<NeedHelp />

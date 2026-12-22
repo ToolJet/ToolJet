@@ -277,5 +277,3 @@ Please check the environment variables that you need to configure to set up:
 
 - [PostgREST](/docs/setup/env-vars#postgrest)
 - [ToolJet Database](/docs/setup/env-vars#tooljet-database)
-
-<NeedHelp />

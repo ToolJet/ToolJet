@@ -23,5 +23,3 @@ The environment variable format follows the standard host and port notation:
 ```
 http://127.0.0.1:8080
 ```
-
-<NeedHelp />

@@ -862,5 +862,3 @@ When the CLI asks **Is this a marketplace plugin?**, select **Yes**. The CLI del
 Publishing is optional: a plugin works on your local instance without it. To make your plugin available to all ToolJet users, open a pull request with your plugin on the [ToolJet GitHub repository](https://github.com/ToolJet/ToolJet). Before you do, update its entry in `plugins.json` with a clear `name`, `description` and `tags`. The ToolJet team reviews the pull request, and approved plugins are published in a later release.
 
 For more complete examples, browse the plugins in **`marketplace/plugins/`**, such as `github`.
-
-<NeedHelp />

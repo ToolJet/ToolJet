@@ -41,5 +41,3 @@ Only `SELECT`, `INSERT`, `UPDATE`, and `DELETE` statements on this table are all
 <img className="screenshot-full" src="/img/tooljet-db/environments/tjdb-env-export-csv.png" alt="Export modal with the environment list highlighted" />
 
 The file downloads as `<table>-<environment>.csv`. Large tables can take a while to export.
-
-<NeedHelp />

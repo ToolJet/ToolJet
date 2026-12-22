@@ -49,5 +49,3 @@ Queries use the copy of the table in the application's environment. Before promo
 - If a table doesn't exist in the target environment, the promotion is blocked with a message such as `Promote blocked - table "orders" not available in staging. Promote the table first.`
 - If a table exists but is missing migrations, the application is promoted, and ToolJet shows a warning with the number of pending migrations.
 - If a query runs against a table that doesn't exist in its environment, it fails with `Table "<name>" has no relation in this environment`.
-
-<NeedHelp />

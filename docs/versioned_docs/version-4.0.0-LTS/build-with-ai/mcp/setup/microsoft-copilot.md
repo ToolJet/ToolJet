@@ -92,5 +92,3 @@ Users then select the ToolJet agent in Microsoft 365 Copilot.
 - [App Generation](/docs/build-with-ai/mcp/app-generation)
 - [Supported Tools](/docs/build-with-ai/mcp/supported-tools)
 - [Security](/docs/build-with-ai/mcp/security)
-
-<NeedHelp />

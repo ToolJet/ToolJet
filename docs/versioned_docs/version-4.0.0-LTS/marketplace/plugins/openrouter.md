@@ -124,5 +124,3 @@ Returns the catalogue of models available on the connected endpoint. This operat
 |:------|:------------|
 | `models` | An array of `{id, name, context_length, pricing}`. |
 | `count` | How many models were returned. |
-
-<NeedHelp />

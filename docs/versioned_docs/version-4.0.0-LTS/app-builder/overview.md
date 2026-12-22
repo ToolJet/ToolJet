@@ -50,5 +50,3 @@ ToolJet applications are commonly used for internal tools such as:
 </div>
 
 To see ToolJet in action, explore the demos on [ToolJet Discover](https://discover.tooljet.com/).
-
-<NeedHelp />

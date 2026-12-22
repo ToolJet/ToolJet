@@ -77,5 +77,3 @@ The modal's `open()` now resolves after its children have mounted.
 **Action required:**
 - Remove workarounds such as a `setTimeout` after `await components.modal1.open()`. Scripts can pause for up to 1 second while the modal opens.
 - If a script uses the value returned by `open()`, handle `true` (opened) and `false` (closed before it finished opening).
-
-<NeedHelp />

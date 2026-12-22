@@ -79,5 +79,3 @@ A connection expires after 30 days, or sooner if the client goes unused for 7 da
 - The workspace's login or SSO settings change.
 
 Signing out of ToolJet in your browser doesn't disconnect your AI clients.
-
-<NeedHelp />

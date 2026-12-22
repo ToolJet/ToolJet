@@ -244,5 +244,3 @@ This validates that at least 2 tags are selected and shows an error message if n
 :::info
 The **Advanced** section is available only if your plan has the **[Custom Styles](/docs/app-builder/customstyles)** feature enabled.
 :::
-
-<NeedHelp />

@@ -66,5 +66,3 @@ These changes may cause **minor visual shifts** but require no action unless aff
 | Dividers         | Side padding removed on both horizontal and vertical dividers, making them appear slightly larger or more prominent.  |
 | Canvas           | When the page menu expands, the canvas now shrinks more predictably to avoid layout clipping.                         |
 | Page Menu (Icon) | The pin icon has been replaced with a hamburger menu icon to better reflect toggle behaviour in collapsed mode.       |
-
-<NeedHelp />

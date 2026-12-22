@@ -70,5 +70,3 @@ If PG_DB and TOOLJET_DB are hosted on separate instances, repeat this for each i
 3. Click **Actions** → **Restore snapshot**
 4. Configure the new instance settings and click **Restore DB instance**
 5. Once available, point your ToolJet deployment's database configuration to the restored instance
-
-<NeedHelp />

@@ -108,5 +108,3 @@ By default, ToolJet reads the `mail` attribute and uses the first value if it ho
 When the username attribute is set to UPN, you can turn on **Use UPN as email** to reverse this order and use the UPN as the ToolJet email instead of the `mail` attribute, provided the UPN is a valid email address. If it is not, ToolJet uses `mail` as usual. This is useful when `mail` holds an alias that differs from the address you want people to have in ToolJet.
 
 If no valid email address can be determined, the user cannot sign in. To resolve this, populate either `mail` or `userPrincipalName` for that user in your directory.
-
-<NeedHelp />

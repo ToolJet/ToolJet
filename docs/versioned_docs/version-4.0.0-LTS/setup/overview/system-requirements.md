@@ -59,5 +59,3 @@ If you are currently on PostgreSQL 13.x, you may continue using it; however, upg
 :::info
 Redis is used for caching and session management in ToolJet. Ensure that Redis 7.x is installed and running before deploying ToolJet.
 :::
-
-<NeedHelp />

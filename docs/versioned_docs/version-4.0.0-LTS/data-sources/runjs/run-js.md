@@ -180,7 +180,3 @@ ToolJet allows you to internally utilize these libraries:
 | Moment | [https://momentjs.com/docs/](https://momentjs.com/docs/)               |
 | Lodash | [https://lodash.com/docs/](https://lodash.com/docs/)                   |
 | Axios  | [https://axios-http.com/docs/intro](https://axios-http.com/docs/intro) |
-
-:::info
-Issues with writing custom JavaScript code? Ask in our [Slack Community](https://join.slack.com/t/tooljet/shared_invite/zt-2rk4w42t0-ZV_KJcWU9VL1BBEjnSHLCA).
-:::

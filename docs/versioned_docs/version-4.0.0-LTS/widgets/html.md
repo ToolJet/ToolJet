@@ -93,5 +93,3 @@ The **Advanced** section is available only if your plan has the **[Custom Styles
 :::info
 Any property having an **fx** button next to its field can be **programmatically configured**.
 :::
-
-<NeedHelp />

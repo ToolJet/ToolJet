@@ -254,5 +254,3 @@ Ensure both databases are included in your backup before proceeding with the upg
 cd ~/app
 ./setup_app
 ```
-
-<NeedHelp />

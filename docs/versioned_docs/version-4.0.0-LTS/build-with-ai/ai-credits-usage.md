@@ -103,5 +103,3 @@ While limits are on, a builder can run up to 3 AI actions at once. When less tha
 |:---------|:------------|:--------|
 | `AI_CREDIT_MAX_PARALLEL_RUNS` | Maximum AI actions one builder can run at the same time. | `3` |
 | `AI_CREDIT_PARALLEL_HEADROOM_PERCENT` | Percentage of a builder's limit that must remain to start another AI action while one is running. | `20` |
-
-<NeedHelp />

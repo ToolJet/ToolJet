@@ -229,5 +229,3 @@ If something doesn't work, see [Troubleshooting](/docs/build-with-ai/mcp/setup/t
 - [App Generation](/docs/build-with-ai/mcp/app-generation)
 - [Supported Tools](/docs/build-with-ai/mcp/supported-tools)
 - [Security](/docs/build-with-ai/mcp/security)
-
-<NeedHelp />

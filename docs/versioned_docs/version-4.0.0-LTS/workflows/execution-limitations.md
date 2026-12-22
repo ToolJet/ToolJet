@@ -63,5 +63,3 @@ The JavaScript limits also apply to [Loop](/docs/workflows/nodes/logic/loop) nod
 |:---------------------|:--------|:------------|
 | `WORKFLOW_JS_TIMEOUT_MS` | `100` | Maximum execution time of JavaScript code, in milliseconds. |
 | `WORKFLOW_JS_MEMORY_LIMIT_MB` | `20` | Maximum memory available to JavaScript code, in MB. |
-
-<NeedHelp />

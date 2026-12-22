@@ -44,5 +44,3 @@ An event is triggered by an action such as a button click, a form submission, a 
 For logic that the built-in options don't cover, RunJS and RunPy queries run custom code. They can perform calculations, transform data, trigger other queries or update components. The code has access to component properties, query results and the application's state. See [Writing Custom Code](../custom-code/fx-dynamic-behaviour.md).
 
 <div style={{textAlign: 'center', marginBottom:'15px'}}> <img className="screenshot-full img-full" src="/img/app-builder/overview/custom-code.png" alt="Custom Code Preview" /> </div>
-
-<NeedHelp />

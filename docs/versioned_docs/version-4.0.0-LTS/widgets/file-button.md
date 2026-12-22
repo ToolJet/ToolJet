@@ -114,5 +114,3 @@ Following actions of File Button component can be controlled using the component
 :::info
 The **Advanced** section is available only if your plan has the **[Custom Styles](/docs/app-builder/customstyles)** feature enabled.
 :::
-
-<NeedHelp />

@@ -267,7 +267,3 @@ A nested JSON object is a JSON structure that contains key-value pairs, where so
 ```
 
 </details>
-
-:::info
-If you have any other questions or feedback about **ToolJet Database**, please reach us out at support@tooljet.com or join our **[Slack Community](https://join.slack.com/t/tooljet/shared_invite/zt-2rk4w42t0-ZV_KJcWU9VL1BBEjnSHLCA)**
-:::
