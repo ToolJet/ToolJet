@@ -63,12 +63,20 @@ function ListAndGridTabs({ appType }: { appType: TAppType }) {
       </div>
 
       {/* Panels fill the remaining height so only their content scrolls; `data-[state=active]` keeps Radix's `hidden` working. */}
-      <TabsContent value="list" className="tw-min-h-0 tw-flex-col data-[state=active]:tw-flex">
+      <TabsContent
+        value="list"
+        data-cy="view-panel-list"
+        className="tw-min-h-0 tw-flex-col data-[state=active]:tw-flex"
+      >
         <ItemsList appType={appType} />
       </TabsContent>
 
       {/* Content scrolls inside so the footer stays pinned below it, as in the list view. */}
-      <TabsContent value="grid" className="tw-min-h-0 tw-flex-col data-[state=active]:tw-flex">
+      <TabsContent
+        value="grid"
+        data-cy="view-panel-grid"
+        className="tw-min-h-0 tw-flex-col data-[state=active]:tw-flex"
+      >
         <GridView appType={appType} />
       </TabsContent>
     </Tabs>

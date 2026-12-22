@@ -17,6 +17,7 @@ export function DataTable<T>({
   data,
   getRowId,
   ariaLabel,
+  dataCy,
   tableMeta,
   sort,
   scrollResetKey,
@@ -126,6 +127,7 @@ export function DataTable<T>({
               <div
                 role={getRowCanExpand ? 'treegrid' : 'grid'}
                 aria-label={ariaLabel}
+                data-cy={dataCy}
                 aria-multiselectable={onRowSelectionChange ? true : undefined}
                 aria-busy={isLoading}
                 className="tw-min-w-min"
