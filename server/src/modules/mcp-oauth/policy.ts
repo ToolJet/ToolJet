@@ -2,12 +2,13 @@ import { ssoSecurityConfig, INSTANCE_LOGIN_SECURITY_KEYS } from './security-poli
 import { DataSource, EntityManager } from 'typeorm';
 import { UnauthorizedException } from '@nestjs/common';
 import type { ILoginConfigsUtilService } from '@modules/login-configs/interfaces/IUtilsService';
-import { hash, canonicalJson } from './protocol';
+import type { OAuthGrant } from './store';
+import { hash, canonicalJson, RejectedOAuthGrant } from './protocol';
 import { isValidPasswordDomain, isValidSSODomain } from '@helpers/login-domain';
 
 export async function loadLoginPolicy(
   dataSource: DataSource,
-  loginConfigs: Pick<ILoginConfigsUtilService, 'fetchOrganizationDetails'>,
+  loginConfigs: Pick<ILoginConfigsUtilService, 'fetchOrganizationDetails' | 'isPasswordMfaLicensed'>,
   organizationId: string
 ) {
   const configs: any = await loginConfigs.fetchOrganizationDetails(organizationId, [true, false], true, true);
@@ -47,7 +48,11 @@ export async function loadLoginPolicy(
      FROM sso_config_oidc_group_sync WHERE organization_id = $1 OR organization_id IS NULL ORDER BY id`,
     [organizationId]
   );
+  const passwordMfa =
+    instancePolicy.some((row) => row.key === 'MFA_ENABLED' && row.value === 'true') &&
+    !!(await loginConfigs.isPasswordMfaLicensed?.());
   return {
+    passwordMfa,
     providers,
     requiresWorkspaceAuthentication: (method: string, providerId: string | null) =>
       method === 'openid' &&
@@ -97,4 +102,19 @@ export async function loadLoginPolicy(
 /** Serialize approval with security changes before inserting a grant. */
 export async function lockMcpOAuthConsent(manager: EntityManager) {
   await manager.query("SELECT pg_advisory_xact_lock(hashtext('mcp-oauth-security-policy'))");
+}
+
+export function validateGrantPolicy(
+  grant: OAuthGrant,
+  policy: Pick<Awaited<ReturnType<typeof loadLoginPolicy>>, 'passwordMfa' | 'fingerprint'>
+) {
+  if (
+    grant.authentication.policyFingerprint !== policy.fingerprint ||
+    (policy.passwordMfa &&
+      grant.user_mfa_enabled &&
+      grant.authentication.method === 'form' &&
+      !grant.authentication.mfaVerified)
+  ) {
+    throw new RejectedOAuthGrant(grant.id, 'Workspace login policy changed; reconnect the client');
+  }
 }

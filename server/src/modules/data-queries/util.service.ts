@@ -4,6 +4,12 @@ import { AppEnvironment } from '@entities/app_environments.entity';
 import { User } from '@entities/user.entity';
 import { dbTransactionWrap } from '@helpers/database.helper';
 import { redactSecretValues } from '@helpers/utils.helper';
+import {
+  collectCredentialValues,
+  maskErrorDataForViewer,
+  maskMetadataForViewer,
+  redactRequestCredentials,
+} from '@helpers/query-request-metadata.helper';
 import { AppEnvironmentUtilService } from '@modules/app-environments/util.service';
 import { VersionRepository } from '@modules/versions/repository';
 import { BadRequestException, Injectable, UnauthorizedException } from '@nestjs/common';
@@ -26,6 +32,7 @@ import { AbortControllerHandler } from '@helpers/abortqueryhandler.helper';
 import { AppVersion } from '@entities/app_version.entity';
 import { ListTablesDto } from './dto';
 import { DataSourceTypes, SAMPLE_SQL_DISABLED_KEY } from '@modules/data-sources/constants';
+import { SQL_PARAMETERIZED_PLUGINS, bindSqlParams } from './sql-param-binding';
 
 @Injectable()
 export class DataQueriesUtilService implements IDataQueriesUtilService {
@@ -83,10 +90,12 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
     let abortCtrl = null;
     // Resolved secret plaintexts, collected during resolution and scrubbed from the returned metadata.
     const collectedSecretValues: string[] = [];
+    // Data source header, parameter and auth values: scrubbed from the request parts of the response only.
+    const credentialValues: string[] = [];
 
     // Hoist these variables to function scope for access in finally block
     let dataSource: DataSource;
-    let appToUse: App;
+    let appToUse: App | NonNullable<NonNullable<DataQueryExecutionOptions['library']>['standalone']>;
     let effectiveAppName: string | undefined;
     let effectiveIsPublic: boolean | undefined;
     let resolvedEnvironmentId: string | undefined;
@@ -94,7 +103,7 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
     try {
       dataSource = dataQuery?.dataSource;
       // Use passed app parameter first, fallback to dataQuery.app (which may be undefined)
-      appToUse = app || dataQuery?.app;
+      appToUse = opts?.library?.standalone || app || dataQuery?.app;
       if (!(dataSource && appToUse)) {
         throw new UnauthorizedException();
       }
@@ -102,7 +111,7 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
 
       // Lazy-load appVersion: branchId drives env resolution; isPublic and appName
       // carry the branch-specific metadata for non-workflows (workflows keep these on apps.*).
-      if (!dataQuery.appVersion && dataQuery.appVersionId) {
+      if (!opts?.library?.standalone && !dataQuery.appVersion && dataQuery.appVersionId) {
         dataQuery.appVersion = await dbTransactionWrap(async (manager: EntityManager) => {
           return manager.findOne(AppVersion, {
             where: { id: dataQuery.appVersionId },
@@ -113,11 +122,13 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
 
       // Branch-aware: resolve branchId from appVersion when version type is 'branch'
       // default branch version type is version
-      const branchId = dataQuery?.appVersion?.branchId || undefined;
+      const branchId = opts?.library ? undefined : dataQuery?.appVersion?.branchId || undefined;
 
       // Every type carries isPublic/appName on its own app_versions row now — use the
       // dataQuery's own version row directly.
-      const metaSource: { isPublic?: boolean; appName?: string } | undefined = dataQuery?.appVersion;
+      const metaSource: { isPublic?: boolean; appName?: string } | undefined = opts?.library?.standalone
+        ? { isPublic: false, appName: opts.library.standalone.name }
+        : dataQuery?.appVersion;
       effectiveIsPublic = metaSource?.isPublic;
       effectiveAppName = metaSource?.appName;
       // Removed: appVersionId path — released (VERSION-type) versions now use is_default DSV.
@@ -145,6 +156,7 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
         dataSourceOptions.id,
         collectedSecretValues
       );
+      collectCredentialValues(sourceOptions, credentialValues);
 
       const isTooljetManagedApp = sourceOptions['oauth_type'] === 'tooljet_app';
       if (!isTooljetManagedApp) {
@@ -311,8 +323,10 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
               environmentId,
               user,
               opts,
-              dataSourceOptions.id
+              dataSourceOptions.id,
+              collectedSecretValues
             ));
+            collectCredentialValues(sourceOptions, credentialValues);
             if (sourceOptions['oauth_type'] !== 'tooljet_app') {
               sourceOptions['tj_redirect_host'] =
                 await this.dataSourceUtilService.resolveOAuthRedirectHost(organizationId);
@@ -418,21 +432,40 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
       }
 
       // Scrub resolved secrets from metadata before returning.
-      result['metadata'] = redactSecretValues(result['metadata'], collectedSecretValues);
+      result['metadata'] = redactRequestCredentials(
+        redactSecretValues(result['metadata'], collectedSecretValues),
+        credentialValues
+      );
+      // An end user gets the shape of the request, not the values; the editor shows credential-free values.
+      if (mode !== 'edit') result['metadata'] = maskMetadataForViewer(result['metadata']);
 
       return result;
     } catch (queryError) {
       // Null if we threw before it was built. Unguarded, that TypeError masked the real error.
       abortCtrl?.cleanup();
+      // Scrub first: the audit log and the metrics read this same error object.
+      if (queryError?.metadata) {
+        queryError.metadata = redactRequestCredentials(
+          redactSecretValues(queryError.metadata, collectedSecretValues),
+          credentialValues
+        );
+      }
+      if (queryError?.data) {
+        queryError.data = redactRequestCredentials(
+          redactSecretValues(queryError.data, collectedSecretValues),
+          credentialValues
+        );
+      }
       queryStatus.setFailure({
         message: queryError?.message,
         description: queryError?.description,
         data: queryError?.data,
         stack: queryError?.stack,
       });
-      // Error metadata (e.g. restapi handleError) carries the request too — scrub it before returning.
-      if (queryError && queryError.metadata) {
-        queryError.metadata = redactSecretValues(queryError.metadata, collectedSecretValues);
+      // An end user gets the shape of the failed request, not the values.
+      if (mode !== 'edit') {
+        if (queryError?.metadata) queryError.metadata = maskMetadataForViewer(queryError.metadata);
+        if (queryError?.data) queryError.data = maskErrorDataForViewer(queryError.data);
       }
       throw queryError;
     } finally {
@@ -605,7 +638,8 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
       environmentId,
       user,
       opts,
-      collectedSecretValues
+      collectedSecretValues,
+      dataSource?.kind
     );
     const service = await this.pluginsSelectorService.getService(dataSource.pluginId, dataSource.kind);
 
@@ -671,6 +705,34 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
     }
   }
 
+  // Reads `{{constants.x}}` / `{{secrets.x}}` references for a library run, against the environment the run will use
+  // (the same lookup runQuery does). Used for library DEFAULT values only; callers never pass a supplied value here.
+  async resolveLibraryServerReferences(
+    references: string[],
+    dataSource: DataSource,
+    organizationId: string,
+    envId?: string,
+    branchId?: string,
+    user?: User
+  ): Promise<Map<string, string>> {
+    const { environmentId } = await this.appEnvironmentUtilService.getOptions(
+      dataSource.id,
+      organizationId,
+      envId,
+      branchId
+    );
+    return new Map(
+      await Promise.all(
+        references.map(
+          async (reference): Promise<[string, string]> => [
+            reference,
+            await this.dataSourceUtilService.resolveConstants(reference, organizationId, environmentId, user),
+          ]
+        )
+      )
+    );
+  }
+
   async parseQueryOptions(
     object: any,
     options: object,
@@ -678,7 +740,8 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
     environmentId?: string,
     user?: User,
     opts?: DataQueryExecutionOptions,
-    collectedSecretValues?: string[]
+    collectedSecretValues?: string[],
+    pluginKind?: string
   ): Promise<object> {
     // If workflow bundle context is available, use the enhanced template resolution
     if (opts?.workflow?.bundleContent || opts?.workflow?.isolate || opts?.workflow?.context) {
@@ -705,12 +768,21 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
         organization_id,
         environmentId,
         user,
-        collectedSecretValues
+        collectedSecretValues,
+        pluginKind
       );
     }
 
     // Fallback to original logic for non-bundle contexts
-    return this.parseQueryOptionsInternal(object, options, organization_id, environmentId, user, collectedSecretValues);
+    return this.parseQueryOptionsInternal(
+      object,
+      options,
+      organization_id,
+      environmentId,
+      user,
+      collectedSecretValues,
+      pluginKind
+    );
   }
 
   private async parseQueryOptionsInternal(
@@ -719,7 +791,8 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
     organization_id: string,
     environmentId?: string,
     user?: User,
-    collectedSecretValues?: string[]
+    collectedSecretValues?: string[],
+    pluginKind?: string
   ): Promise<object> {
     const stack: any[] = [{ obj: object, key: null, parent: null }];
 
@@ -778,6 +851,27 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
           }
         }
 
+        // SQL injection prevention: inside a SQL-mode query, bind user-supplied {{}} values as
+        // named parameters instead of interpolating them into the SQL text. Runs after (b) so
+        // constants/secrets/globals.server are already resolved server-side and never bound
+        // from client-supplied values.
+        const sqlParamConfig = SQL_PARAMETERIZED_PLUGINS[pluginKind ?? ''];
+        if (sqlParamConfig?.fields.includes(key) && sqlParamConfig.isSql(parent)) {
+          const existingParams = Array.isArray(parent.query_params) ? parent.query_params : [];
+          const binding = bindSqlParams(
+            resolvedValue,
+            options as Record<string, unknown>,
+            sqlParamConfig,
+            parent,
+            existingParams
+          );
+          if (binding) {
+            parent[key] = binding.sql;
+            parent.query_params = binding.params;
+            continue;
+          }
+        }
+
         // d: Simple variable replacement for single {{variable}}
         if (
           typeof resolvedValue === 'string' &&
@@ -817,10 +911,11 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
             // Check type of replacement and assign accordingly
             if (typeof replacement === 'string' || typeof replacement === 'number') {
               // If replacement is a string, perform the replace
-              resolvedValue = resolvedValue.replace(variable, String(replacement));
+              // Replacer function: a plain string would read `$&` and `$'` as patterns.
+              resolvedValue = resolvedValue.replace(variable, () => String(replacement));
             } else {
               // If replacement is an object or an array, assign the whole value to resolvedValue
-              resolvedValue = resolvedValue.replace(variable, JSON.stringify(replacement));
+              resolvedValue = resolvedValue.replace(variable, () => JSON.stringify(replacement));
             }
           }
           if (parent && key !== null) {

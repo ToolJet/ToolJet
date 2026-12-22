@@ -2,6 +2,7 @@ import { User } from '@entities/user.entity';
 import { App } from '@entities/app.entity';
 import { AppCreateDto, AppUpdateDto, AppListDto } from '../dto';
 import { ValidateAppAccessDto, ValidateAppAccessResponseDto } from '../dto';
+import { MenuAppsResponseDto } from '../dto/menu-apps';
 import { AppAbility } from '@modules/casl/casl-ability.factory';
 
 export interface IAppsService {
@@ -15,11 +16,16 @@ export interface IAppsService {
   validateReleasedApp(
     ability: any,
     app: App,
-    user?: User
+    user?: User,
+    publicAppViewer?: User
   ): Promise<{ id: string; slug: string; currentVersionId: string; appDataRevision: string | null }>;
   update(app: App, appUpdateDto: AppUpdateDto, user: User): Promise<any>;
   delete(app: App, user: User): Promise<void>;
   getAllApps(user: User, appListDto: AppListDto, isGetAll: boolean): Promise<any>;
+
+  getMenuApps(user: User): Promise<MenuAppsResponseDto>;
+
+  getPublicMenuApps(app: App): Promise<MenuAppsResponseDto>;
   findTooljetDbTables(appId: string): Promise<{ table_id: string }[]>;
   getOne(app: App, user: User, branchId?: string): Promise<any>;
   getBySlug(app: App, user: User): Promise<any>;

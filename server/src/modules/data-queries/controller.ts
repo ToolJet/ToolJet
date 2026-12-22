@@ -1,4 +1,18 @@
-import { Controller, Get, Param, Body, Post, Patch, Delete, UseGuards, Put, Res, Query } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Param,
+  Body,
+  Post,
+  Patch,
+  Delete,
+  UseGuards,
+  Put,
+  Res,
+  Query,
+  UseInterceptors,
+} from '@nestjs/common';
+import { StrictLibraryBody } from '@modules/query-library/guards/strict-library-body.guard';
 import { JwtAuthGuard } from '@modules/session/guards/jwt-auth.guard';
 import { AppScopedThrottlerGuard } from './throttler/app-scoped-throttler.guard';
 import { DataQueriesService } from './service';
@@ -9,8 +23,10 @@ import { Response } from 'express';
 import { InitModule } from '@modules/app/decorators/init-module';
 import { MODULES } from '@modules/app/constants/modules';
 import {
+  AddToLibraryDto,
   CreateDataQueryDto,
   ListTablesDto,
+  RunLibraryQueryDto,
   UpdateDataQueryDto,
   RunDataQueryDto,
   UpdateSourceDto,
@@ -31,6 +47,8 @@ import { DataQuery } from '@entities/data_query.entity';
 import { IDataQueriesController } from './interfaces/IController';
 import { QueryAuthGuard } from './guards/query-auth.guard';
 import { GitSyncQueryEditGuard } from './guards/git-sync-query-edit.guard';
+import { GitDirtyFlagInterceptor } from '@modules/git-sync-configs/interceptors/git-dirty-flag.interceptor';
+import { MarksAppVersionDirty } from '@modules/git-sync-configs/decorators/marks-git-dirty.decorator';
 @Controller('data-queries')
 @InitModule(MODULES.DATA_QUERY)
 export class DataQueriesController implements IDataQueriesController {
@@ -59,6 +77,8 @@ export class DataQueriesController implements IDataQueriesController {
     GitSyncQueryEditGuard,
     MutableAppVersionGuard
   )
+  @UseInterceptors(GitDirtyFlagInterceptor)
+  @MarksAppVersionDirty()
   @Post('/data-sources/:dataSourceId/versions/:versionId')
   create(
     @User() user: UserEntity,
@@ -80,16 +100,40 @@ export class DataQueriesController implements IDataQueriesController {
     GitSyncQueryEditGuard,
     MutableAppVersionGuard
   )
+  @UseInterceptors(GitDirtyFlagInterceptor)
+  @MarksAppVersionDirty()
   @Patch(':id/versions/:versionId')
   async updateDataQuery(
     @User() user: UserEntity,
     @AppDecorator() app: App,
     @Param('id') dataQueryId,
     @Param('versionId') versionId,
-    @Body() updateDataQueryDto: UpdateDataQueryDto
+    @Body() updateDataQueryDto: UpdateDataQueryDto,
+    @DataSource() dataSource?: DataSourceEntity
   ) {
-    await this.dataQueriesService.update(user, versionId, dataQueryId, updateDataQueryDto);
+    await this.dataQueriesService.update(user, versionId, dataQueryId, updateDataQueryDto, dataSource?.kind);
     return;
+  }
+
+  @InitFeature(FEATURE_KEY.UPDATE_ONE)
+  @UseGuards(
+    JwtAuthGuard,
+    ValidateQueryAppGuard,
+    AppFeatureAbilityGuard,
+    ValidateQuerySourceGuard,
+    DataSourceFeatureAbilityGuard,
+    GitSyncQueryEditGuard,
+    StrictLibraryBody(AddToLibraryDto)
+  )
+  @Post(':id/versions/:versionId/add-to-library')
+  addToLibrary(
+    @User() user: UserEntity,
+    @AppDecorator() app: App,
+    @Param('id') dataQueryId: string,
+    @Param('versionId') versionId: string,
+    @Body() dto: AddToLibraryDto
+  ) {
+    return this.dataQueriesService.addToLibrary(user, app, dataQueryId, versionId, dto);
   }
 
   @InitFeature(FEATURE_KEY.UPDATE)
@@ -101,6 +145,8 @@ export class DataQueriesController implements IDataQueriesController {
     AppFeatureAbilityGuard,
     MutableAppVersionGuard
   )
+  @UseInterceptors(GitDirtyFlagInterceptor)
+  @MarksAppVersionDirty()
   @Patch('versions/:versionId')
   async bulkUpdate(
     @User() user: UserEntity,
@@ -124,6 +170,8 @@ export class DataQueriesController implements IDataQueriesController {
     GitSyncQueryEditGuard,
     MutableAppVersionGuard
   )
+  @UseInterceptors(GitDirtyFlagInterceptor)
+  @MarksAppVersionDirty()
   @Delete(':id/versions/:versionId')
   async delete(@Param('id') dataQueryId, @Param('versionId') versionId) {
     await this.dataQueriesService.delete(dataQueryId, versionId);
@@ -179,6 +227,26 @@ export class DataQueriesController implements IDataQueriesController {
     return this.dataQueriesService.runQueryForApp(user, dataQueryId, updateDataQueryDto, response, app);
   }
 
+  @InitFeature(FEATURE_KEY.RUN_VIEWER)
+  @UseGuards(QueryAuthGuard, AppFeatureAbilityGuard, AppScopedThrottlerGuard)
+  @Post(':id/library-definition')
+  getLibraryDefinition(@User() user: UserEntity, @AppDecorator() app: App, @Param('id') dataQueryId: string) {
+    return this.dataQueriesService.getLibraryDefinition(dataQueryId, app, user);
+  }
+
+  @InitFeature(FEATURE_KEY.RUN_VIEWER)
+  @UseGuards(QueryAuthGuard, AppFeatureAbilityGuard, AppScopedThrottlerGuard, StrictLibraryBody(RunLibraryQueryDto))
+  @Post(':id/run-library')
+  runLibraryQuery(
+    @User() user: UserEntity,
+    @AppDecorator() app: App,
+    @Param('id') dataQueryId: string,
+    @Body() dto: RunLibraryQueryDto,
+    @Res({ passthrough: true }) response: Response
+  ) {
+    return this.dataQueriesService.runLibraryQuery(user, dataQueryId, dto, response, app);
+  }
+
   @InitFeature(FEATURE_KEY.LIST_TABLES)
   @UseGuards(JwtAuthGuard, ValidateQuerySourceGuard, DataSourceFeatureAbilityGuard)
   @Get(':dataSourceId/list-tables/:environmentId')
@@ -232,6 +300,8 @@ export class DataQueriesController implements IDataQueriesController {
     ValidateQuerySourceGuard,
     DataSourceFeatureAbilityGuard
   )
+  @UseInterceptors(GitDirtyFlagInterceptor)
+  @MarksAppVersionDirty()
   @Put(':id/versions/:versionId/data-source')
   async changeQueryDataSource(
     @User() user: UserEntity,

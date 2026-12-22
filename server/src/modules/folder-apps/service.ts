@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { FolderApp } from '../../entities/folder_app.entity';
 import { dbTransactionWrap, getConnectionInstance } from '@helpers/database.helper';
 import { EntityManager, Equal, IsNull, Or } from 'typeorm';
@@ -9,12 +9,12 @@ import { IFolderAppsService } from './interfaces/IService';
 import { MODULES } from '@modules/app/constants/modules';
 import { AbilityService } from '@modules/ability/interfaces/IService';
 import { User } from '@entities/user.entity';
-import { USER_ROLE } from '@modules/group-permissions/constants';
 import { APP_TYPES } from '@modules/apps/constants';
 import { UserFolderPermissions } from '@modules/ability/types';
 import { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
 import { skipAppEditingVersionHydration } from '@modules/apps/subscribers/apps.subscriber';
 import { FOLDER_RESOURCE_TYPE_BY_APP_TYPE } from './ability';
+import { isFolderVisibleToUser } from './folder-visibility';
 @Injectable()
 export class FolderAppsService implements IFolderAppsService {
   constructor(
@@ -30,6 +30,7 @@ export class FolderAppsService implements IFolderAppsService {
       branchId,
       organizationId
     );
+    await this.assertNotAllInFolder(folderId, [appId], resolvedBranchId, isDefaultFallback);
     return this.folderAppsUtilService.create(folderId, appId, resolvedBranchId, isDefaultFallback, organizationId);
   }
 
@@ -44,7 +45,26 @@ export class FolderAppsService implements IFolderAppsService {
       branchId,
       organizationId
     );
+    await this.assertNotAllInFolder(folderId, appIds, resolvedBranchId, isDefaultFallback);
     return this.folderAppsUtilService.bulkCreate(folderId, appIds, resolvedBranchId, isDefaultFallback, organizationId);
+  }
+
+  // Only the user-facing path (controller → here) rejects; util create/bulkCreate stay idempotent
+  // for git-sync. A mixed bulk (some already there) still succeeds — it moves the rest.
+  private async assertNotAllInFolder(
+    folderId: string,
+    appIds: string[],
+    branchId: string | undefined,
+    isDefaultFallback: boolean
+  ): Promise<void> {
+    const unique = new Set(appIds);
+    const inFolder = await this.folderAppsUtilService.findAppIdsInFolder(
+      folderId,
+      [...unique],
+      branchId,
+      isDefaultFallback
+    );
+    if (inFolder.length === unique.size) throw new ConflictException('Already exists in the folder');
   }
 
   async remove(folderId: string, appId: string, branchId?: string, organizationId?: string): Promise<void> {
@@ -168,42 +188,20 @@ export class FolderAppsService implements IFolderAppsService {
     });
   }
 
-  /**
-   * Filters the folder list based on user role and folder permissions.
-   * - Admin: sees all folders
-   * - End user: sees only folders with apps they can access
-   * - Builder: if folder permissions are configured, sees only folders they have access to;
-   *   otherwise sees all folders (CE / unconfigured EE fallback)
-   */
+  /** Filters the folder list to the folders the dashboard shows this user (`isFolderVisibleToUser`). */
   protected filterFoldersByPermissions(
     folders: any[],
     user: User,
     isAdmin: boolean,
     folderPermissions: UserFolderPermissions
   ): any[] {
-    if (isAdmin) return folders;
-
-    if (user.roleGroup === USER_ROLE.END_USER) {
-      return folders.filter((folder) => folder.folderApps.length > 0);
-    }
-
-    // For builders: filter based on granular folder permissions
-    if (folderPermissions) {
-      // If user has "all" level access for any permission tier, show all folders
-      if (folderPermissions.isAllEditable || folderPermissions.isAllEditApps || folderPermissions.isAllViewable) {
-        return folders.filter((f) => f.createdBy === user.id || f.folderApps.length >= 0);
-      }
-
-      const accessibleFolderIds = new Set([
-        ...(folderPermissions.editableFoldersId || []),
-        ...(folderPermissions.editAppsInFoldersId || []),
-        ...(folderPermissions.viewableFoldersId || []),
-      ]);
-
-      return folders.filter((f) => accessibleFolderIds.has(f.id) || f.createdBy === user.id || f.folderApps.length > 0);
-    }
-
-    // No folder permissions object at all (CE / unconfigured EE) → show all folders
-    return folders;
+    return folders.filter((folder) =>
+      isFolderVisibleToUser(
+        { id: folder.id, createdBy: folder.createdBy, hasVisibleApps: folder.folderApps.length > 0 },
+        user,
+        isAdmin,
+        folderPermissions
+      )
+    );
   }
 }

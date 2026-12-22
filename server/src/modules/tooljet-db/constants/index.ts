@@ -22,3 +22,10 @@ export enum FEATURE_KEY {
   REVERT_MIGRATION = 'revert_migration',
   SQL_EXECUTION = 'sql_execution',
 }
+
+/**
+ * Set on a proxy READ answered from a development twin because the workspace no longer has multi-environment
+ * while the table's data sits in a higher one. The twin is empty, so without this the response reads as data loss.
+ */
+export const TJDB_NOTICE_HEADER = 'X-TJDB-Notice';
+export const TJDB_NOTICE_DATA_IN_HIGHER_ENVIRONMENT = 'data-in-higher-environment';

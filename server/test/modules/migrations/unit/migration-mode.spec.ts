@@ -21,6 +21,12 @@ describe('migration-helpers/migration-mode', () => {
       [{}, 'blocking'],
       [{ MIGRATION_MODE: 'async' }, 'async'],
       [{ MIGRATION_MODE: 'later' }, 'blocking'],
+      // A Windows .env leaves `\r`; an operator may write it in capitals or with spaces.
+      [{ MIGRATION_MODE: 'async\r' }, 'async'],
+      [{ MIGRATION_MODE: 'ASYNC' }, 'async'],
+      [{ MIGRATION_MODE: ' async ' }, 'async'],
+      // Quotes kept by the entrypoint's shell loader stay blocking: that loader keeps them on every variable.
+      [{ MIGRATION_MODE: "'async'" }, 'blocking'],
       [{ MIGRATION_MODE: 'async', TOOLJET_EDITION: 'cloud' }, 'async'],
       [{ TOOLJET_EDITION: 'cloud' }, 'blocking'],
     ])('should read %j as %s mode', (env, mode) => {

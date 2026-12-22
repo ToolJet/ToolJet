@@ -1,11 +1,16 @@
 import { AppVersion, AppVersionStatus, AppVersionType } from '@entities/app_version.entity';
+import { libraryPinnedTooljetDbTableIds } from '@modules/data-queries/library/library-export.util';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { InternalTable } from '@entities/internal_table.entity';
 import { InternalTableRelation } from '@entities/internal_table_relation.entity';
-import { computeMissingMigrations } from '@modules/tooljet-db/services/tooljet-db-promote.service';
+import {
+  computeMissingMigrations,
+  findUnpromotedReferences,
+  orderByDependencies,
+} from '@modules/tooljet-db/services/tooljet-db-promote.service';
 import { VersionRepository } from './repository';
 import { AppVersionUpdateDto } from '@dto/app-version-update.dto';
-import { BadRequestException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { IVersionUtilService } from './interfaces/IUtilService';
 import { dbTransactionWrap } from '@helpers/database.helper';
 import { assertVariableDefinitionMap } from '@helpers/variable-definition-map.helper';
@@ -39,10 +44,32 @@ import { AppValidationService } from '@modules/app-validation/service';
 import { VersionSettingsWrite } from '@modules/app-validation/types';
 import { decamelizeKeysKeepingVariableMaps } from '@helpers/variable-map-keys.helper';
 
-/** A table that resolves in the target environment but hasn't caught up on all its migrations yet. */
-export type TableBehindWarning = { tableId: string; tableName: string; missingCount: number };
+/**
+ * A table that resolves in the target environment but hasn't caught up on all its migrations yet.
+ * `missingParents` names the tables those migrations reference that the target lacks, so promoting
+ * the table would fail until they are promoted first.
+ */
+export type TableBehindWarning = {
+  tableId: string;
+  tableName: string;
+  missingCount: number;
+  missingParents: string[];
+};
 
 const NESTED_WORKFLOW_PINS_BLOCKED = 'NESTED_WORKFLOW_PINS_BLOCKED';
+
+// `neededByApp` is false for a table only the app's tables reference. `cycleWith` lists the other tables
+// that reference it back, directly or through others: none of them can be promoted first.
+export type PromotableTable = { table: InternalTable; neededByApp: boolean; dependsOn: string[]; cycleWith: string[] };
+
+export const promotableTablesPayload = (promotable: PromotableTable[]) =>
+  promotable.map(({ table, neededByApp, dependsOn, cycleWith }) => ({
+    id: table.id,
+    name: table.tableName,
+    needed_by_app: neededByApp,
+    depends_on: dependsOn,
+    cycle_with: cycleWith,
+  }));
 
 @Injectable()
 export class VersionUtilService implements IVersionUtilService {
@@ -348,6 +375,13 @@ export class VersionUtilService implements IVersionUtilService {
         // Inherit sync state — the just-published row was synced, so the continuity
         // draft seeded from it should stay marked synced too.
         isSynced: sourceVersion?.isSynced ?? appVersion.isSynced ?? false,
+        // Same content as the saved version, so the same git commit. Without it the draft has no
+        // commit recorded, and opening the app after a pull keeps it at the old content.
+        hasUncommittedChanges: sourceVersion?.hasUncommittedChanges ?? false,
+        syncedCommitSha: sourceVersion?.syncedCommitSha ?? null,
+        syncedCommitMessage: sourceVersion?.syncedCommitMessage ?? null,
+        syncedAt: sourceVersion?.syncedAt ?? null,
+        gitTreeSha: sourceVersion?.gitTreeSha ?? null,
         isStub: false,
         workflowEnabled: (sourceVersion as any)?.workflowEnabled ?? (appVersion as any)?.workflowEnabled ?? false,
         appName: (sourceVersion as any)?.appName ?? (appVersion as any)?.appName ?? null,
@@ -390,9 +424,20 @@ export class VersionUtilService implements IVersionUtilService {
     });
   }
 
-  async createVersion(app: App, user: User, versionCreateDto: VersionCreateDto, manager?: EntityManager) {
-    const { versionName, versionType } = versionCreateDto;
+  // Pre-flight checks for a new version. Shared by the inline create and the background enqueue
+  // path, so a queued create fails in the modal (not later in a notification) for these errors.
+  async validateVersionCreate(app: App, user: User, versionCreateDto: VersionCreateDto): Promise<string | undefined> {
+    const { versionName, versionType, versionFromId } = versionCreateDto;
     const branchId = await this.resolveVersionBranchId(user, versionCreateDto);
+
+    // A foreign/missing source is rejected up front instead of surfacing as a late worker failure.
+    if (versionFromId) {
+      const sourceVersion = await this.versionRepository.findOne({
+        where: { id: versionFromId, appId: app.id },
+        select: ['id'],
+      });
+      if (!sourceVersion) throw new NotFoundException('Source version not found');
+    }
 
     if (!versionName || versionName.trim().length === 0) {
       throw new BadRequestException('Version name cannot be empty.');
@@ -428,6 +473,23 @@ export class VersionUtilService implements IVersionUtilService {
       }
     }
 
+    // Same-name collision would otherwise surface only as a unique violation — late (in the worker)
+    // for background creates. Scoped to (name, appId) only, matching the live DB constraint
+    // name_app_id_app_versions_unique — it's NOT branch-scoped (the entity's @Unique(['name',
+    // 'branchId']) is metadata only, not what's actually enforced), so a branch-scoped lookup here
+    // would miss cross-branch collisions and still fail late in the worker. Copy matches the
+    // frontend's existing 23505 message.
+    const sameName = await this.versionRepository.findOne({
+      where: { appId: app.id, name: versionName },
+      select: ['id'],
+    });
+    if (sameName) throw new BadRequestException('Version name already exists.');
+
+    return branchId;
+  }
+
+  async createVersion(app: App, user: User, versionCreateDto: VersionCreateDto, manager?: EntityManager) {
+    const branchId = await this.validateVersionCreate(app, user, versionCreateDto);
     const buildVersion = (mgr: EntityManager) =>
       this.buildVersionFromParent(app, user, versionCreateDto, branchId, mgr);
     return manager ? buildVersion(manager) : dbTransactionWrap(buildVersion);
@@ -477,12 +539,8 @@ export class VersionUtilService implements IVersionUtilService {
 
       const newDraft = await this.buildVersionFromParent(app, user, versionCreateDto, branchId, manager);
       if (newDraft?.id) {
-        // A patched draft must look NEVER-PULLED so both the next `pull latest` and the
-        // next app open treat it as outdated and re-materialize it from git. Change
-        // detection keys off git_tree_sha now: classifyEntry marks a version outdated when
-        // its git_tree_sha differs from git's tree SHA, and the open path re-hydrates on the
-        // same mismatch. A stale git_tree_sha inherited from the replaced draft (or a build
-        // path) would make both wrongly skip this draft — force it null to guarantee a refresh.
+        // The draft's content is the saved version's, not any git commit's: no git_tree_sha
+        // (a stale one inherited from the replaced draft would claim it matches git).
         const updates: Partial<AppVersion> = { gitTreeSha: null };
         // When replacing an existing draft, keep ITS sync state (a synced app stays synced) rather than
         // inheriting the source version's own flag — a saved version created before the app was synced
@@ -491,6 +549,12 @@ export class VersionUtilService implements IVersionUtilService {
         if (existingDraft) {
           updates.isSynced = existingDraft.isSynced !== false;
           newDraft.is_synced = updates.isSynced;
+        }
+        // On a synced app the restored content is a change git does not have yet. Flag it, so opening
+        // the app keeps it instead of reloading the draft from git, and a pull waits until it is pushed.
+        if (updates.isSynced ?? newDraft.is_synced) {
+          updates.hasUncommittedChanges = true;
+          newDraft.has_uncommitted_changes = true;
         }
         await manager.update(AppVersion, { id: newDraft.id }, updates);
         newDraft.git_tree_sha = null;
@@ -957,21 +1021,101 @@ export class VersionUtilService implements IVersionUtilService {
 
   // The version's ToolJet Database tables with no relation in the target environment. `resolved` is null
   // when the version uses no tables.
+  //
+  // `offenders` alone block the promote; `promotable` adds the tables they reference, parents first.
   async findTablesMissingInEnvironment(
     appId: string,
     versionId: string,
     targetEnvironmentId: string,
+    sourceEnvironmentId: string,
     organizationId: string,
     manager: EntityManager
-  ): Promise<{ resolved: Map<string, string> | null; offenders: InternalTable[] }> {
+  ): Promise<{ resolved: Map<string, string> | null; offenders: InternalTable[]; promotable: PromotableTable[] }> {
     const tables = await this.appsUtilService.findTooljetDbTables(appId, versionId);
-    if (!tables.length) return { resolved: null, offenders: [] };
+    // Pinned library queries run in the target environment too: their tables must be there as well.
+    const libraryTableIds = await libraryPinnedTooljetDbTableIds(manager, versionId, organizationId);
+    const tableIds = [...new Set([...tables.map((t) => t.table_id), ...libraryTableIds])];
+    if (!tableIds.length) return { resolved: null, offenders: [], promotable: [] };
 
-    const tableIds = tables.map((t) => t.table_id);
     const resolved = await this.relationResolverService.resolve(organizationId, tableIds, targetEnvironmentId, manager);
     const offenderIds = tableIds.filter((id) => !resolved.has(id));
     const offenders = offenderIds.length ? await manager.find(InternalTable, { where: { id: In(offenderIds) } }) : [];
-    return { resolved, offenders };
+    let promotable: PromotableTable[];
+    try {
+      promotable = await this.orderWithReferencedTables(
+        offenders,
+        targetEnvironmentId,
+        sourceEnvironmentId,
+        organizationId,
+        manager
+      );
+    } catch (error) {
+      if (error instanceof ForbiddenException) throw error;
+      // Best effort: without the referenced tables the block still names the tables the app queries.
+      this.logger.warn(`Could not look up the tables referenced by the missing tables: ${error?.message ?? error}`);
+      promotable = offenders.map((table) => ({ table, neededByApp: true, dependsOn: [], cycleWith: [] }));
+    }
+    return { resolved, offenders, promotable };
+  }
+
+  private async orderWithReferencedTables(
+    offenders: InternalTable[],
+    targetEnvironmentId: string,
+    sourceEnvironmentId: string,
+    organizationId: string,
+    manager: EntityManager
+  ): Promise<PromotableTable[]> {
+    const tableById = new Map(offenders.map((table) => [table.id, table]));
+    const dependsOn = new Map<string, string[]>();
+
+    let level = offenders;
+    while (level.length) {
+      const sourceRelationIds = await this.relationResolverService.resolve(
+        organizationId,
+        level.map((table) => table.id),
+        sourceEnvironmentId,
+        manager
+      );
+      const sourceRelations = sourceRelationIds.size
+        ? await manager.find(InternalTableRelation, { where: { id: In([...sourceRelationIds.values()]) } })
+        : [];
+      const sourceRelationById = new Map(sourceRelations.map((relation) => [relation.id, relation]));
+
+      const nextLevel: InternalTable[] = [];
+      for (const table of level) {
+        // No source relation: nothing to replay from, so nothing it could be waiting on.
+        const sourceRelation = sourceRelationById.get(sourceRelationIds.get(table.id));
+        const parents = sourceRelation
+          ? await findUnpromotedReferences(
+              organizationId,
+              table,
+              sourceRelation,
+              targetEnvironmentId,
+              sourceRelation.branchId,
+              manager
+            )
+          : [];
+        dependsOn.set(
+          table.id,
+          parents.map((parent) => parent.id)
+        );
+        for (const parent of parents) {
+          if (tableById.has(parent.id)) continue;
+          tableById.set(parent.id, parent);
+          nextLevel.push(parent);
+        }
+      }
+      level = nextLevel;
+    }
+
+    const offenderIds = new Set(offenders.map((table) => table.id));
+    const { ordered, cycles } = orderByDependencies([...tableById.keys()], dependsOn);
+    return ordered.map((id) => ({
+      table: tableById.get(id),
+      neededByApp: offenderIds.has(id),
+      dependsOn: dependsOn.get(id) ?? [],
+      cycleWith: (cycles.find((cycle) => cycle.includes(id)) ?? []).filter((other) => other !== id),
+    }));
   }
 
   /**
@@ -999,10 +1143,11 @@ export class VersionUtilService implements IVersionUtilService {
     manager: EntityManager
   ): Promise<{ warnings: TableBehindWarning[] }> {
     try {
-      const { resolved, offenders } = await this.findTablesMissingInEnvironment(
+      const { resolved, offenders, promotable } = await this.findTablesMissingInEnvironment(
         appId,
         versionId,
         targetEnvironmentId,
+        sourceEnvironmentId,
         organizationId,
         manager
       );
@@ -1019,7 +1164,7 @@ export class VersionUtilService implements IVersionUtilService {
             error: message,
             details: tableList,
             code: 'TABLES_NOT_IN_TARGET_ENVIRONMENT',
-            tables: offenders.map((t) => ({ id: t.id, name: t.tableName })),
+            tables: promotableTablesPayload(promotable),
           },
         });
       }
@@ -1063,7 +1208,7 @@ export class VersionUtilService implements IVersionUtilService {
     const internalTables = await manager.find(InternalTable, {
       where: { id: In(pairs.map((pair) => pair.tableId)) },
     });
-    const tableNameById = new Map(internalTables.map((t) => [t.id, t.tableName]));
+    const tableById = new Map(internalTables.map((t) => [t.id, t]));
 
     const warnings: TableBehindWarning[] = [];
     for (const { tableId, sourceRelationId, targetRelationId } of pairs) {
@@ -1073,10 +1218,29 @@ export class VersionUtilService implements IVersionUtilService {
 
       const missing = await computeMissingMigrations(tableId, sourceRelation, targetRelation, manager);
       if (missing.length) {
+        const table = tableById.get(tableId);
+        let missingParents: InternalTable[] = [];
+        try {
+          if (table) {
+            missingParents = await findUnpromotedReferences(
+              organizationId,
+              table,
+              sourceRelation,
+              targetRelation.environmentId,
+              sourceRelation.branchId,
+              manager,
+              missing
+            );
+          }
+        } catch (error) {
+          // Best effort: the warning still says the table is behind, just without naming what it needs.
+          this.logger.warn(`Could not look up the tables ${tableId} needs: ${error?.message ?? error}`);
+        }
         warnings.push({
           tableId,
-          tableName: tableNameById.get(tableId) ?? tableId,
+          tableName: table?.tableName ?? tableId,
           missingCount: missing.length,
+          missingParents: missingParents.map((parent) => parent.tableName),
         });
       }
     }
@@ -1204,8 +1368,8 @@ export class VersionUtilService implements IVersionUtilService {
       const resourceLabel =
         app.type === APP_TYPES.MODULE ? 'module' : app.type === APP_TYPES.WORKFLOW ? 'workflow' : 'app';
 
-      // A released/current version can never be deleted, regardless of git state.
-      if (app.currentVersionId === versionId || versionToDelete.status === AppVersionStatus.RELEASED) {
+      // The current version can never be deleted, regardless of git state.
+      if (app.currentVersionId === versionId) {
         throw new BadRequestException('You cannot delete a released version');
       }
 

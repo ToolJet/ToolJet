@@ -183,23 +183,13 @@ describe("App creation", () => {
 
         cy.get(commonSelectors.appCreateButton, { timeout: 20000 }).click();
         cy.clearAndType(commonSelectors.appNameInput, data.rename);
-        cy.get("body").then(($body) => {
-            // With the build mode choice (EE), a taken name shows under App name instead of a toast.
-            const showsInline = $body.find(commonSelectors.createAppBuildMode).length > 0;
-            cy.get(commonSelectors.createAppButton).click();
-            if (showsInline) {
-                cy.get(commonSelectors.appNameErrorLabel).verifyVisibleElement(
-                    "have.text",
-                    "App name already exists"
-                );
-                cy.get(commonSelectors.createAppButton).should("be.disabled");
-            } else {
-                cy.verifyToastMessage(
-                    commonSelectors.toastMessage,
-                    "This app name is already taken."
-                );
-            }
-        });
+        // A taken name shows under App name in every edition (the server answers 409).
+        cy.get(commonSelectors.createAppButton).click();
+        cy.get(commonSelectors.appNameErrorLabel).verifyVisibleElement(
+            "have.text",
+            "App name already exists"
+        );
+        cy.get(commonSelectors.createAppButton).should("be.disabled");
         cy.get(commonSelectors.cancelButton).click();
     });
     it("Should verify the import app flow", () => {
@@ -261,7 +251,7 @@ describe("App creation", () => {
         );
         cy.clearAndType(commonSelectors.appNameInput, data.appName);
         cy.get(commonSelectors.importAppButton).should("be.enabled").click();
-        cy.get(".go3958317564")
+        cy.get(commonSelectors.toastMessage)
             .should("be.visible")
             .and("have.text", importText.appImportedToastMessage);
         cy.backToApps();
@@ -271,9 +261,9 @@ describe("App creation", () => {
 
         cy.get(importSelectors.dropDownMenu).click();
         cy.get(commonSelectors.chooseFromTemplateButton).click();
-        cy.clearAndType('[data-cy="search-input-field"]', "Major incident");
-        cy.get('[data-cy="major-incident-management-list-item"]').click();
-        cy.get('[data-cy="create-application-from-template-button"]').click()
+        cy.clearAndType(commonSelectors.templateSearchInput, "Major incident");
+        cy.get(commonSelectors.templateCard("major-incident-management")).click();
+        cy.get(commonSelectors.createApplicationFromTemplateButton).click()
 
         cy.wait(1000);
         cy.get(commonSelectors.CreateAppFromTemplateButton).verifyVisibleElement(
@@ -308,7 +298,9 @@ describe("App creation", () => {
 
         cy.get(importSelectors.dropDownMenu).click();
         cy.get(commonSelectors.chooseFromTemplateButton).click();
-        cy.get(".d-flex > .tj-primary-btn").click();
+        cy.clearAndType(commonSelectors.templateSearchInput, "Major incident");
+        cy.get(commonSelectors.templateCard("major-incident-management")).click();
+        cy.get(commonSelectors.createApplicationFromTemplateButton).click();
         cy.get(commonSelectors.appNameInput).verifyVisibleElement(
             "have.attr",
             "placeholder",
@@ -319,7 +311,9 @@ describe("App creation", () => {
 
         cy.get(importSelectors.dropDownMenu).click();
         cy.get(commonSelectors.chooseFromTemplateButton).click();
-        cy.get(".d-flex > .tj-primary-btn").click();
+        cy.clearAndType(commonSelectors.templateSearchInput, "Major incident");
+        cy.get(commonSelectors.templateCard("major-incident-management")).click();
+        cy.get(commonSelectors.createApplicationFromTemplateButton).click();
         cy.get(commonSelectors.appNameInput).verifyVisibleElement(
             "have.attr",
             "placeholder",

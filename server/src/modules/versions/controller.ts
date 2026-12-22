@@ -1,6 +1,21 @@
 import { InitModule } from '@modules/app/decorators/init-module';
 import { VersionService } from './service';
-import { Body, Controller, Delete, Get, Inject, NotFoundException, Post, Query, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  ClassSerializerInterceptor,
+  Controller,
+  Delete,
+  Get,
+  Inject,
+  NotFoundException,
+  Param,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+  UseInterceptors,
+} from '@nestjs/common';
+import { plainToInstance } from 'class-transformer';
 import { MODULES } from '@modules/app/constants/modules';
 import { JwtAuthGuard } from '@modules/session/guards/jwt-auth.guard';
 import { ValidAppGuard } from '@modules/apps/guards/valid-app.guard';
@@ -11,9 +26,10 @@ import { User } from '@modules/app/decorators/user.decorator';
 import { User as UserEntity } from '@entities/user.entity';
 import { App as AppEntity } from '@entities/app.entity';
 import { AppDecorator as App } from '@modules/app/decorators/app.decorator';
-import { DraftVersionDto, VersionCreateDto } from './dto';
+import { CreateVersionResponseDto, DraftVersionDto, VersionCreateDto } from './dto';
 import { ReleasePreflightService } from './services/release-preflight.service';
 import { IVersionController } from './interfaces/IController';
+import { IdempotencyInterceptor } from '@modules/idempotency/interceptor';
 @InitModule(MODULES.VERSION)
 @Controller('apps')
 export class VersionController implements IVersionController {
@@ -29,13 +45,15 @@ export class VersionController implements IVersionController {
     @User() user: UserEntity,
     @App() app: AppEntity,
     @Query('includeDefaultBranchVersions') includeDefaultBranchVersions?: string,
+    @Query('includeAllBranchVersions') includeAllBranchVersions?: string,
     @Query('releasePreflightFor') versionId?: string,
     @Req() request?: { user: UserEntity }
   ) {
     const inventory = await this.versionService.getAllVersions(
       app,
       user.branchId,
-      includeDefaultBranchVersions === 'true'
+      includeDefaultBranchVersions === 'true',
+      includeAllBranchVersions === 'true'
     );
     if (versionId === undefined) return inventory;
 
@@ -46,12 +64,26 @@ export class VersionController implements IVersionController {
     return { ...inventory, release_preflight: preflight };
   }
 
+  // Read-only, same access as opening the version. The release dialog warns from this; the release gate blocks.
+  @InitFeature(FEATURE_KEY.GET_ONE)
+  @UseGuards(JwtAuthGuard, ValidAppGuard, FeatureAbilityGuard)
+  @Get(':id/versions/:versionId/library-pins')
+  getLibraryPins(@User() user: UserEntity, @App() app: AppEntity, @Param('versionId') versionId: string) {
+    return this.versionService.getLibraryPins(app, versionId, user);
+  }
+
   @InitFeature(FEATURE_KEY.APP_VERSION_CREATE)
   @UseGuards(JwtAuthGuard, ValidAppGuard, FeatureAbilityGuard)
+  @UseInterceptors(IdempotencyInterceptor, ClassSerializerInterceptor)
   @Post(':id/versions')
-  createVersion(@User() user: UserEntity, @App() app: AppEntity, @Body() versionCreateDto: VersionCreateDto) {
+  async createVersion(
+    @User() user: UserEntity,
+    @App() app: AppEntity,
+    @Body() versionCreateDto: VersionCreateDto
+  ): Promise<CreateVersionResponseDto> {
     versionCreateDto.branchId = user.branchId;
-    return this.versionService.createVersion(app, user, versionCreateDto);
+    const result = await this.versionService.createOrEnqueueVersion(app, user, versionCreateDto);
+    return plainToInstance(CreateVersionResponseDto, result);
   }
 
   @InitFeature(FEATURE_KEY.APP_VERSION_DELETE)

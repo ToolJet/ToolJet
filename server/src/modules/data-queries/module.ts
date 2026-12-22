@@ -17,6 +17,7 @@ import { AppHistoryModule } from '@modules/app-history/module';
 import { GitSyncConfigsModule } from '@modules/git-sync-configs/module';
 import { DataQueryFolderMappingRepository } from '@modules/data-query-folders/repository';
 import { AppScopedThrottlerGuard } from './throttler/app-scoped-throttler.guard';
+import { QueryLibraryModule } from '@modules/query-library/module';
 import { getImportPath, TOOLJET_EDITIONS } from '@modules/app/constants';
 import { getTooljetEdition } from '@helpers/utils.helper';
 
@@ -78,6 +79,7 @@ export class DataQueriesModule extends SubModule {
     return this.cacheModule(cacheKey, {
       module: DataQueriesModule,
       imports: [
+        await QueryLibraryModule.register(configs),
         ...cacheImports,
         await AppEnvironmentsModule.register(configs),
         await DataSourcesModule.register(configs),
@@ -111,7 +113,7 @@ export class DataQueriesModule extends SubModule {
         GitSyncQueryEditGuard,
         ...cacheProviders,
       ],
-      exports: [DataQueriesUtilService, ...cacheExports],
+      exports: [DataQueriesUtilService, DataQueriesService, ...cacheExports],
       controllers: isMainImport ? [DataQueriesController] : [],
     });
   }

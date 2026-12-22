@@ -36,8 +36,7 @@ describe('Toggle Switch — properties facet', { testIsolation: false }, () => {
                 cy.get(commonWidgetSelector.buttonCloseEditorSideBar).click({ force: true });
             }
         });
-        cy.openInCurrentTab(commonWidgetSelector.previewButton);
-        cy.wait(2500);
+        cy.openPreview();
         cy.get(commonWidgetSelector.draggableWidget(W)).scrollIntoView().realHover();
         cy.get('[data-cy="widget-tooltip"]').should(($t) => {
             // Radix renders the body twice (a visually-hidden copy for screen readers),
@@ -137,8 +136,7 @@ describe('Toggle Switch — properties facet', { testIsolation: false }, () => {
                 cy.get(commonWidgetSelector.buttonCloseEditorSideBar).click({ force: true });
             }
         });
-        cy.openInCurrentTab(commonWidgetSelector.previewButton);
-        cy.wait(2500);
+        cy.openPreview();
         getWidgetRect('text1').as('beforeCollapse');
         cy.go('back');
         cy.wait(2500);
@@ -156,8 +154,7 @@ describe('Toggle Switch — properties facet', { testIsolation: false }, () => {
                 cy.get(commonWidgetSelector.buttonCloseEditorSideBar).click({ force: true });
             }
         });
-        cy.openInCurrentTab(commonWidgetSelector.previewButton);
-        cy.wait(2500);
+        cy.openPreview();
         cy.get('@beforeCollapse').then((before) => {
             cy.get(commonWidgetSelector.draggableWidget('text1')).should(($t) => {
                 const y = Math.round($t[0].getBoundingClientRect().y);

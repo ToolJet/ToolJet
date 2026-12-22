@@ -91,6 +91,16 @@ describe('VersionControllerV2.getVersion caching', () => {
     expect(getVersion).toHaveBeenCalled();
   });
 
+  it('sets no ETag outside view mode, since whether the caller can edit decides what an edit response holds', async () => {
+    for (const mode of ['edit', '']) {
+      const { call, res } = setup(AppVersionStatus.PUBLISHED, undefined, app, mode);
+
+      await call();
+
+      expect(res.set).not.toHaveBeenCalled();
+    }
+  });
+
   it('sends the full response when the ETag is stale', async () => {
     const { call, res, getVersion } = setup(AppVersionStatus.PUBLISHED, '"v-ver-1-old"');
 

@@ -26,6 +26,7 @@ describe('VersionService.updateSettings', () => {
     undefined,
     undefined,
     undefined,
+    undefined,
     undefined
   );
   const app = { id: 'app-1', appVersions: [{ id: 'version-1' }] } as unknown as App;

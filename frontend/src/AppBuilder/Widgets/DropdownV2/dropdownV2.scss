@@ -21,3 +21,12 @@
     color: var(--cc-placeholder-text);
     margin-top: 2px;
 }
+// Read-only: nothing here opens or changes, so the pointer does not suggest it, and the value text stays selectable.
+.dropdownV2-widget.tj-dropdown-readonly {
+    cursor: default;
+
+    * {
+        cursor: default !important;
+        user-select: text;
+    }
+}

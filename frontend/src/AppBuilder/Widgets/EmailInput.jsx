@@ -3,7 +3,7 @@ import { BaseInput } from './BaseComponents/BaseInput';
 import { useInput } from './BaseComponents/hooks/useInput';
 
 export const EmailInput = (props) => {
-  const inputLogic = useInput(props);
+  const inputLogic = useInput({ ...props, supportsReadOnly: true });
   const additionalInputProps = {
     autoComplete: 'email',
     name: 'email',
