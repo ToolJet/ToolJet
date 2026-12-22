@@ -53,7 +53,6 @@ export class PostgrestProxyService {
     const authToken = 'Bearer ' + this.signJwtPayload(dbUser);
 
     const requestedAccept = req.headers['accept'];
-    req.url = await this.replaceTableNamesAtPlaceholder(req.url, organizationId);
     req.headers = {};
     req.headers['Authorization'] = authToken;
     // https://postgrest.org/en/v12/references/api/preferences.html#prefer-header
@@ -81,20 +80,23 @@ export class PostgrestProxyService {
         ? await this.relationResolverService.defaultEnvironmentIdFor(organizationId)
         : undefined);
 
+    req.url = await this.replaceTableNamesAtPlaceholder(req.url, organizationId, environmentId, isRead);
+
     // replaceUrlForPostgrest strips the /api/tooljet-db/proxy prefix — resolveAndRewrite is
     // written against the bare `/<uuid>?...` form (see its own doc comment).
+    const requestedPath = replaceUrlForPostgrest(req.url);
     const {
       url: rewrittenUrl,
       tableInfo,
       dataAboveDevelopment,
-    } = await this.resolveAndRewrite(replaceUrlForPostgrest(req.url), organizationId, environmentId, isRead);
+    } = await this.resolveAndRewrite(requestedPath, organizationId, environmentId, isRead);
     req.url = rewrittenUrl;
     req.headers['tableInfo'] = tableInfo;
     if (dataAboveDevelopment) res.set(TJDB_NOTICE_HEADER, TJDB_NOTICE_DATA_IN_HIGHER_ENVIRONMENT);
 
     if (['PATCH', 'POST'].includes(req.method)) {
-      const { path: resolvedTableId } = extractTableRefs(rewrittenUrl);
-      req.body = await this.validateJSONBInputs(organizationId, tableInfo[resolvedTableId], req.body, environmentId);
+      const { path: tableId } = extractTableRefs(requestedPath);
+      req.body = await this.validateJSONBInputs(organizationId, tableId, req.body, environmentId);
     }
 
     return this.httpProxy(req, res, next);
@@ -146,13 +148,8 @@ export class PostgrestProxyService {
       headers['tableinfo'] = tableInfo; // lowercase key — the error handler reads it below via error.options.headers.tableinfo
 
       if (['PATCH', 'POST'].includes(method)) {
-        const { path: resolvedTableId } = extractTableRefs(rewrittenPath);
-        body = await this.validateJSONBInputs(
-          headers['tj-workspace-id'],
-          tableInfo[resolvedTableId],
-          body,
-          environmentId
-        );
+        const { path: tableId } = extractTableRefs(updatedPath);
+        body = await this.validateJSONBInputs(headers['tj-workspace-id'], tableId, body, environmentId);
       }
 
       const reqHeaders = {
@@ -245,16 +242,17 @@ export class PostgrestProxyService {
       throw new BadRequestException(`Unknown table reference: ${missing.join(', ')}`);
     }
 
-    const internalTables = await this.manager.find(InternalTable, {
-      where: { organizationId, id: In([path, ...embedded]) },
-    });
+    const names = await this.relationResolverService.resolveNames(
+      organizationId,
+      [path, ...embedded],
+      environmentId,
+      this.manager,
+      readOnly
+    );
 
     // Keyed by RELATION id, not logical id: PostgREST error messages name the relation, and
     // TooljetDatabaseError maps those ids back to human names for the user.
-    const tableInfo = internalTables.reduce(
-      (acc, table) => ({ ...acc, [resolved.get(table.id)]: table.tableName }),
-      {}
-    );
+    const tableInfo = Object.fromEntries([...names].map(([id, name]) => [resolved.get(id), name]));
 
     return { url: rewriteTableRefs(url, resolved), tableInfo, dataAboveDevelopment };
   }
@@ -319,22 +317,29 @@ export class PostgrestProxyService {
   // /proxy/${actors}?select=first_name,last_name,${films}(title)
   // to
   // /proxy/table-id-1?select=first_name,last_name,table-id-2(title)
-  async replaceTableNamesAtPlaceholder(url: string, organizationId: string) {
+  async replaceTableNamesAtPlaceholder(
+    url: string,
+    organizationId: string,
+    environmentId: string | undefined,
+    readOnly: boolean
+  ) {
     const urlToReplace = decodeURIComponent(url);
     const placeHolders = urlToReplace.match(/\$\{.+\}/g);
 
     if (isEmpty(placeHolders)) return url;
 
     const requestedtableNames = placeHolders.map((placeHolder) => placeHolder.slice(2, -1));
-    const internalTables = await this.findOrFailAllInternalTableFromTableNames(requestedtableNames, organizationId);
-    const internalTableNametoIdMap = requestedtableNames.reduce((acc, tableName) => {
-      return {
-        ...acc,
-        [tableName]: internalTables.find((table) => table.tableName === tableName).id,
-      };
-    }, {});
+    const idsByName = await this.relationResolverService.resolveIdsByName(
+      organizationId,
+      requestedtableNames,
+      environmentId,
+      this.manager,
+      readOnly
+    );
+    const tableNamesNotInOrg = requestedtableNames.filter((tableName) => !idsByName.has(tableName));
+    if (!isEmpty(tableNamesNotInOrg)) throw new NotFoundException('Internal table not found: ' + tableNamesNotInOrg);
 
-    return this.replacePlaceholdersInUrlWithTableIds(internalTableNametoIdMap, requestedtableNames, urlToReplace);
+    return this.replacePlaceholdersInUrlWithTableIds(Object.fromEntries(idsByName), requestedtableNames, urlToReplace);
   }
 
   protected replacePlaceholdersInUrlWithTableIds(
@@ -352,32 +357,16 @@ export class PostgrestProxyService {
     return urlBeingReplaced;
   }
 
-  async findOrFailAllInternalTableFromTableNames(requestedTableNames: Array<string>, organizationId: string) {
-    const internalTables = await this.manager.find(InternalTable, {
-      where: {
-        organizationId,
-        tableName: In(requestedTableNames),
-      },
-    });
-
-    const obtainedTableNames = internalTables.map((t) => t.tableName);
-    const tableNamesNotInOrg = requestedTableNames.filter((tableName) => !obtainedTableNames.includes(tableName));
-
-    if (isEmpty(tableNamesNotInOrg)) return internalTables;
-
-    throw new NotFoundException('Internal table not found: ' + tableNamesNotInOrg);
-  }
-
   /**
    * The request body with its JSONB values parsed. A list of rows (a bulk insert) stays a list and each row is checked:
    * spread into an object, it reached PostgREST as columns "0", "1", ... and every bulk insert through the proxy failed.
    */
-  protected async validateJSONBInputs(organizationId, tableName, body, environmentId: string | undefined) {
+  protected async validateJSONBInputs(organizationId, tableId, body, environmentId: string | undefined) {
     const tableDetails = await this.tableOperationsService.perform(
       organizationId,
       'view_table',
       {
-        table_name: tableName,
+        id: tableId,
       },
       environmentId
     );

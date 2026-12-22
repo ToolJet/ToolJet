@@ -113,6 +113,7 @@ const MigrationHistoryDrawer = ({
     return (
       <Drawer isOpen={isOpen} onClose={handleClose} position="right" className="tj-db-drawer">
         <PromotePreviewView
+          relationsByEnvironment={relationsByEnvironment}
           promoteTarget={promoteTarget}
           organizationId={organizationId}
           tableId={selectedTable?.id}
@@ -261,6 +262,7 @@ const MigrationHistoryDrawer = ({
 };
 
 const PromotePreviewView = ({
+  relationsByEnvironment,
   promoteTarget,
   organizationId,
   tableId,
@@ -300,9 +302,11 @@ const PromotePreviewView = ({
       }
       toast.success(`Migrations applied to ${environment.name}`, { position: 'top-center' });
       refetchMigrations();
-      refetchTables?.();
-      switchEnvironment(environment);
-      onBack();
+      // The list first: a promoted rename changes the name the target environment is asked for.
+      Promise.resolve(refetchTables?.()).then(() => {
+        switchEnvironment(environment);
+        onBack();
+      });
     });
   };
 
@@ -317,6 +321,9 @@ const PromotePreviewView = ({
   };
 
   const latest = pendingMigrations?.[pendingMigrations.length - 1];
+  const nameIn = (id) => relationsByEnvironment.find((entry) => entry.environment_id === id)?.table_name;
+  const newName = nameIn(sourceEnvironment.id);
+  const oldName = nameIn(environment.id);
 
   return (
     <div className="migration-history-drawer">
@@ -344,6 +351,13 @@ const PromotePreviewView = ({
               will be applied to the {environment.name} table. Migration can cause loss of data, it is recommended to
               download backup before proceeding.
             </p>
+            {newName && oldName && newName !== oldName && (
+              <p role="alert">
+                The table will be renamed from <strong>{oldName}</strong> to <strong>{newName}</strong> in{' '}
+                {environment.name}. SQL queries using the old name will fail, and join and aggregate result keys will
+                change.
+              </p>
+            )}
             {pendingMigrations.map((migration) => (
               <div key={migration.id} className="migration-history-drawer__preview-item">
                 <div className="migration-history-drawer__row-title">
