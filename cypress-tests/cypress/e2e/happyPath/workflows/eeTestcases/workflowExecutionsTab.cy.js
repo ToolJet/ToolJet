@@ -329,7 +329,8 @@ describe("Workflows - Executions tab", SLOW_API, () => {
         cy.get("body", { timeout: 30000 }).should(($page) => {
           const loaded =
             $page.find(executionsFilterSelector.anyRow).length > 0 ||
-            $page.text().includes(workflowDashboardText.nothingRunTitle);
+            $page.text().includes(workflowDashboardText.nothingRunTitle) ||
+            $page.text().includes(executionsText.noMatch);
           expect(loaded, "list loaded").to.equal(true);
         });
         cy.get("body").then(($body) => {

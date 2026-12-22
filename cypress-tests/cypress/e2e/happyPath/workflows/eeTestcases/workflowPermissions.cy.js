@@ -64,7 +64,10 @@ describe("Workflows - role permissions", () => {
     cy.apiLogin(data.email);
     cy.intercept({ method: "GET", pathname: "/api/v2/apps", query: { type: "workflow" } }).as("workflowsList");
     cy.then(() => cy.visit(`/${Cypress.env("workspaceId")}/workflows`));
-    cy.wait("@workflowsList").its("response.statusCode").should("eq", 200);
+    cy.wait("@workflowsList").then(({ response }) => {
+      expect(response.statusCode).to.equal(200);
+      expect(JSON.stringify(response.body)).to.not.include(data.workflowName);
+    });
     cy.get(commonSelectors.pageSectionHeader).should("be.visible");
     cy.get(commonSelectors.appCard(data.workflowName)).should("not.exist");
 

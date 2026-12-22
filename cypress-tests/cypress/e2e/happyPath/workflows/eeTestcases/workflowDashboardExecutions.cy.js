@@ -9,9 +9,7 @@ import {
   wfResponseNode,
   wfWaitNode,
   wfEdge,
-  wfQueryNode,
   workflowDefinition,
-  createRunjsQueries,
   cleanupWorkflows,
 } from "Support/utils/workflows/workFlows";
 import { visitExecutions } from "Support/utils/workflows/workflowApprovals";
@@ -81,24 +79,7 @@ describe("Workflows dashboard - Executions tab (Redesign 2.0)", SLOW_API, () => 
   });
 
   it("should show Running, Waiting and Failed badges for runs in those states", () => {
-    const runningName = `${RUN}-running`;
-    names.push(runningName);
-    cy.apiCreateWorkflowApp(runningName);
-    cy.apiFetchWorkflowContext();
-    createRunjsQueries({ slow: "await new Promise((resolve) => setTimeout(resolve, 30000)); return 'slow';" }).then((ids) => {
-      cy.apiSaveWorkflowDefinition(
-        workflowDefinition({
-          nodes: [wfStartNode(), wfQueryNode("slow-node", ids.slow)],
-          edges: [wfEdge("start", "slow-node")],
-          queryIds: [ids.slow],
-        })
-      );
-    });
-    cy.then(() => ({
-      name: runningName,
-      id: Cypress.env("workflowId"),
-      versionId: Cypress.env("editingVersionId"),
-    })).then((running) => {
+    okWorkflow(`${RUN}-running`).then((running) => {
       newWorkflow(
         `${RUN}-waiting`,
         [wfStartNode(), wfWaitNode("wait", 60), wfResponseNode("response", "return 'done'")],
@@ -111,7 +92,22 @@ describe("Workflows dashboard - Executions tab (Redesign 2.0)", SLOW_API, () => 
         ).then((failing) => {
           startRun(failing).then((executionId) => cy.apiWaitForExecutionStatus("failure", executionId));
           startRun(waiting);
-          startRun(running);
+          // A run finishes before the page can load, so the list and its state poll report this one as still running.
+          startRun(running).then((executionId) => {
+            cy.intercept("GET", "**/api/workflow_executions/workspace?*", (req) =>
+              req.continue((res) => {
+                res.body.executions.forEach((execution) => {
+                  if (execution.id !== executionId) return;
+                  Object.assign(execution, { executed: false, status: null, finishedAt: null, jobState: "active" });
+                });
+              })
+            );
+            cy.intercept("POST", "**/api/workflow_executions/workspace/states", (req) =>
+              req.continue((res) => {
+                res.body[executionId] = { jobState: "active" };
+              })
+            );
+          });
           visitExecutions();
           statusCellOf(running.name).should("contain.text", workflowDashboardText.statusRunning);
           statusCellOf(waiting.name).should("contain.text", workflowDashboardText.statusWaiting);

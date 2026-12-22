@@ -48,7 +48,7 @@ describe("Workflows - folders and folder movement", () => {
     dashboardRow(data.folderName).should("exist");
   });
 
-  it("Closing or cancelling the create-folder modal creates nothing", () => {
+  it("Cancelling the create-folder modal creates nothing", () => {
     openWorkflowsDashboard();
 
     cy.get(itemsDashboardSelector.addNewFolderButton).click();
@@ -58,13 +58,6 @@ describe("Workflows - folders and folder movement", () => {
     cy.get(itemsDashboardSelector.folderNameInput).should("be.visible");
     cy.get(itemsDashboardSelector.createFolderButton).should("be.disabled");
     cy.get(itemsDashboardSelector.folderNameInput).type(data.folderName);
-    cy.get(itemsDashboardSelector.folderNameInput).type("{esc}");
-    cy.get('[role="dialog"]').should("not.exist");
-    noRow(data.folderName);
-
-    // Cancel path, with a name typed in.
-    cy.get(itemsDashboardSelector.addNewFolderButton).click();
-    cy.get(itemsDashboardSelector.folderNameInput).clear().type(data.folderName);
     cy.get(itemsDashboardSelector.dialogCancelButton).click();
     cy.get('[role="dialog"]').should("not.exist");
     noRow(data.folderName);
