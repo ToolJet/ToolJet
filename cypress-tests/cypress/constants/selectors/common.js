@@ -14,7 +14,7 @@ export const commonSelectors = {
   globalWorkFlowsIcon: '[data-cy="icon-workflows"]',
   createWorkFlowsButton: '[data-cy="+-create-workflow"]',
   workFlowNameInputField: '[data-cy="app-name-input"]',
-  toastMessage: ".go4109123758",
+  toastMessage: ".standard-toast__message, .editor-error-toast__message",
   oldToastMessage: ".go318386747",
   // Component delete confirmation (AppBuilder/Shared/EntityDelete/EntityDeleteDialog.tsx)
   entityDeleteModal: '[data-cy="entity-delete-modal"]',
