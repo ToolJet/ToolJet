@@ -116,43 +116,34 @@ describe(
       cy.get('[data-cy="import-from-git-button"]').should("be.visible").click();
 
       // ── 5. Validate modal text and components ─────────────────────────────
+      // The modal imports from the current branch only (no branch picker).
       cy.contains("Import app from git repository").should("be.visible");
-      cy.get('[data-cy="select-branch-label"]')
+      cy.get('[data-cy="import-from-label"]')
         .should("be.visible")
-        .and("contain.text", "Select branch");
-      cy.get(GS.branchSelect).should("be.visible");
+        .and("contain.text", "Import from");
+      cy.get('[data-cy="import-from-select"]').should("contain.text", "master");
+      cy.get('[data-cy="import-from-helper"]').should(
+        "contain.text",
+        "Apps can only be imported from the same branch",
+      );
       cy.contains("button", "Import app").should("be.disabled");
 
-      // ── 6. Select branch and app from the modal ───────────────────────────
-      cy.get('[data-cy="branch-select"] .react-select__control').click();
-      cy.get(".react-select__option").contains(data.branchName).click();
-
+      // ── 6. Select the app ─────────────────────────────────────────────────
       cy.get('[data-cy="create-app-from-label"]', { timeout: 10000 })
         .should("be.visible")
-        .and("contain.text", "Create app from");
-      cy.get('[data-cy="app-select"]').should("be.visible");
-
+        .and("contain.text", "App");
       cy.get('[data-cy="app-select"] .react-select__control').click();
       cy.get(".react-select__option").contains(data.appName).click();
 
       // ── 7. Validate remaining modal sections ──────────────────────────────
-      cy.get('[data-cy="app-name-label"]')
+      // Version picker is shown on the default branch only.
+      cy.get('[data-cy="version-select-label"]', { timeout: 10000 })
         .should("be.visible")
-        .and("contain.text", "App name");
-      cy.get('[data-cy="modal-body"] input.form-control').should("have.value", data.appName);
-      cy.contains("Make application editable").should("be.visible");
-      cy.contains(
-        "Enabling this allows editing and git sync push/pull access in development.",
-      ).should("be.visible");
-      cy.get('[data-cy="version-select-label"]')
-        .should("be.visible")
-        .and("contain.text", "Select version to pull from");
+        .and("contain.text", "Version");
       cy.get(GS.versionSelect).should("be.visible");
-      cy.get('[data-cy="last-commit-label"]')
+      cy.get('[data-cy="import-info-alert"]')
         .should("be.visible")
-        .and("contain.text", "Last commit");
-      cy.get('[data-cy="last-commit-message"]', { timeout: 10000 }).should("be.visible");
-      cy.get('[data-cy="author-info"]').should("be.visible");
+        .and("contain.text", "will be pulled");
       cy.contains("button", "Cancel").should("be.visible");
       cy.contains("button", "Import app").should("be.enabled");
 
