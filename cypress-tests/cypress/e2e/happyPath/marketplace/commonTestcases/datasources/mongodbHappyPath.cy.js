@@ -1,5 +1,5 @@
 import { fake } from "Fixtures/fake";
-import { dsCommonSelector } from "Selectors/marketplace/common";
+import { uiOpenDataSource } from "Support/utils/platform/dataSourceFolders";
 import { verifyConnectionFormUI } from "Support/utils/marketplace/dataSource/dataSourceFormUIHelpers";
 import { fillDSConnectionForm, verifyDSConnection, fillDSConnectionDropdown } from "Support/utils/marketplace/dataSource/dataSourceFormFillHelpers";
 import { mongodbUIConfig, mongodbFormConfig } from "Constants/constants/marketplace/datasources/mongodb";
@@ -43,8 +43,7 @@ describe("MongoDB", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        cy.waitForElement(dsCommonSelector.dataSourceNameButton(mongodbDataSourceName));
-        cy.get(dsCommonSelector.dataSourceNameButton(mongodbDataSourceName)).click();
+        uiOpenDataSource(mongodbDataSourceName);
         verifyConnectionFormUI(mongodbUIConfig.defaultFieldsManual);
         fillDSConnectionDropdown({ type: "dropdown", fieldName: "Connection type", text: "Connect using connection string" });
         verifyConnectionFormUI(mongodbUIConfig.defaultFieldsConnectionString);
@@ -74,8 +73,7 @@ describe("MongoDB", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        cy.waitForElement(dsCommonSelector.dataSourceNameButton(mongodbDataSourceName));
-        cy.get(dsCommonSelector.dataSourceNameButton(mongodbDataSourceName)).click();
+        uiOpenDataSource(mongodbDataSourceName);
 
         fillDSConnectionForm(mongodbFormConfig.valid, []);
 
@@ -108,8 +106,7 @@ describe("MongoDB", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        cy.waitForElement(dsCommonSelector.dataSourceNameButton(mongodbDataSourceName));
-        cy.get(dsCommonSelector.dataSourceNameButton(mongodbDataSourceName)).click();
+        uiOpenDataSource(mongodbDataSourceName);
 
         fillDSConnectionForm(mongodbFormConfig, mongodbFormConfig.invalidHost);
         verifyDSConnection("failed", "getaddrinfo ENOTFOUND invalid-host");
