@@ -722,6 +722,19 @@ describe('FileButton: saved-app compatibility', () => {
   });
 });
 
+// The Inspector's Icon field offers its show/hide eye (IconField-EYE-001), which writes styles.iconVisibility.
+describe('FileButton: icon', () => {
+  beforeEach(widget.setup);
+  afterEach(widget.teardown);
+
+  test('[FileButton-ICON-001] with iconVisibility off, no icon renders', async () => {
+    const { container } = widget.render({ styles: { iconVisibility: { value: false }, icon: binding('IconHome2') } });
+
+    await screen.findByText('Upload file');
+    expect(iconEl(container)).toBeNull();
+  });
+});
+
 // Theme border radius / box shadow (contract D-07..D-10, as Button's D-03..D-06).
 // This spec seeds no registered defaults, so a render without the theme keys is a FileButton saved before them.
 describe('FileButton: theme border radius and box shadow', () => {

@@ -76,6 +76,12 @@ export const numberinputConfig = {
       validation: { schema: { type: 'boolean' }, defaultValue: false },
       section: 'additionalActions',
     },
+    readOnlyState: {
+      type: 'toggle',
+      displayName: 'Read-only',
+      validation: { schema: { type: 'boolean' }, defaultValue: false },
+      section: 'additionalActions',
+    },
     // Renders first in the Additional Actions section. Its displayName is the
     // visible "Tooltip" label for the whole pair; the `tooltip` code field below
     // hides its own label via showLabel:false so we don't get a duplicate.
@@ -316,6 +322,11 @@ export const numberinputConfig = {
       params: [{ handle: 'disable', displayName: 'Value', defaultValue: '{{false}}', type: 'toggle' }],
     },
     {
+      handle: 'setReadOnly',
+      displayName: 'Set read-only',
+      params: [{ handle: 'readOnly', displayName: 'Value', defaultValue: '{{false}}', type: 'toggle' }],
+    },
+    {
       handle: 'setLoading',
       displayName: 'Set loading',
       params: [{ handle: 'loading', displayName: 'Value', defaultValue: '{{false}}', type: 'toggle' }],
@@ -326,6 +337,7 @@ export const numberinputConfig = {
     isMandatory: false,
     isVisible: true,
     isDisabled: false,
+    isReadOnly: false,
     isLoading: false,
   },
   validation: {
@@ -366,6 +378,7 @@ export const numberinputConfig = {
       collapseWhenHidden: { value: '{{false}}' },
       loadingState: { value: '{{false}}' },
       disabledState: { value: '{{false}}' },
+      readOnlyState: { value: '{{false}}' },
       showClearBtn: { value: '{{false}}' },
       disableStepControls: { value: '{{false}}' },
     },

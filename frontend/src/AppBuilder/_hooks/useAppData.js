@@ -19,6 +19,7 @@ import useStore from '@/AppBuilder/_stores/store';
 import { camelCase, isEmpty, mapKeys, noop } from 'lodash';
 import { usePrevious } from '@dnd-kit/utilities';
 import { deepCamelCase } from '@/_helpers/appUtils';
+import { getWorkspaceId } from '@/_helpers/utils';
 import { useEventActions } from '../_stores/slices/eventsSlice';
 import {
   setSuppressQueryRerun,
@@ -40,7 +41,9 @@ import { convertAllKeysToSnakeCase, normalizeQueryTransformationOptions } from '
 import { getPreviewQueryParams, redirectToErrorPage, getSubpath, replaceEditorURL } from '@/_helpers/routes';
 import { ERROR_TYPES } from '@/_helpers/constants';
 import { useLocation, useParams } from 'react-router-dom';
-import { whenBranchResolved } from '@/_helpers/active-branch';
+import { whenBranchResolved, getActiveBranchId, setActiveBranch, setVersionInUrl } from '@/_helpers/active-branch';
+import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
+import { isAppMissingOnBranch, redirectAppMissingOnBranch } from '@/AppBuilder/_helpers/appMissingOnBranch';
 import { useMounted } from '@/_hooks/use-mount';
 import useThemeAccess from './useThemeAccess';
 import { appliedThemeDefinition, appliedThemeName } from '../_utils/themeAccess';
@@ -487,17 +490,60 @@ const useAppData = (
         // their own. Standalone module editor (moduleId === 'canvas') is its own canvas mount too.
         const isFreshCanvasMount = !moduleMode || moduleId === 'canvas';
         if (isFreshCanvasMount) cleanUpStore();
-        let appData = { ...result };
+        const loaded = normalizeLoadedApp(result, isPreviewForVersion);
+        let appData = loaded.appData;
         // The module-by-name endpoint returns the module alone, without `editorEnvironment`
         // (that field is only populated by the parent app's fetchApp response). Fall back to
         // the environmentId prop so downstream `.id` access doesn't throw and surface a
         // misleading "Error fetching module data" toast.
         let editorEnvironment = result.editorEnvironment ?? (moduleMode ? { id: environmentId } : undefined);
         let editingVersion = result.editing_version;
+        if (
+          isAppMissingOnBranch(result, {
+            mode,
+            moduleMode,
+            isPreviewForVersion,
+          })
+        ) {
+          redirectAppMissingOnBranch(getWorkspaceId(), result);
+          return;
+        }
+        // Git-off workspaces deliberately keep the active-branch cache null (see
+        // workspaceBranchesStore) even though every org has a hidden default-branch row —
+        // only reflect a resolved branch here when git sync is actually on for this org.
+        if (
+          (!moduleMode || moduleId === 'canvas') &&
+          !isPreviewForVersion &&
+          editingVersion &&
+          useWorkspaceBranchesStore.getState().isGitSyncConfigured
+        ) {
+          const resolvedBranchId = editingVersion.branchId ?? editingVersion.branch_id;
+          const resolvedBranchName = editingVersion.branch?.name;
+          if (resolvedBranchId && resolvedBranchName && resolvedBranchId !== getActiveBranchId()) {
+            // Closes the write/read-drift window: any query/autosave fired after this line targets
+            // the branch the server actually resolved, not whatever the URL had (or didn't have).
+            setActiveBranch({ id: resolvedBranchId, name: resolvedBranchName });
+          }
+        }
+        // Editor only — on the viewer, isPreviewForVersion above reads `?version=` as an explicit
+        // preview request, so stamping a resolved-not-requested version here would flip the
+        // viewer's own next load into preview mode.
+        if (mode === 'edit' && (!moduleMode || moduleId === 'canvas') && !isPreviewForVersion) {
+          // The open-time pull to the workspace pull commit was skipped for uncommitted changes.
+          const skipped = result.workspace_pull_skipped;
+          useWorkspaceBranchesStore
+            .getState()
+            .actions.setAppOpenPullSkipped(
+              skipped
+                ? { appId: appData.id, commitSha: skipped.commit_sha, commitMessage: skipped.commit_message }
+                : null
+            );
+          const isBranchType = (editingVersion?.versionType ?? editingVersion?.version_type) === 'branch';
+          // Branch-type versions store an internal UUID in `name` — the human name lives on the
+          // branch, already covered by ?branch= above — so clear rather than leak the UUID.
+          setVersionInUrl(isBranchType ? null : (editingVersion?.name ?? null));
+        }
         if (isPreviewForVersion) {
-          // `convertAllKeysToSnakeCase` normalises the metadata envelope.
-          appData = convertAllKeysToSnakeCase(appData);
-
           editorEnvironment = {
             id: environmentId,
             name: queryParams.env,
@@ -656,6 +702,7 @@ const useAppData = (
               prompt: _prompt,
               taggedResources: _taggedResources,
               attachments: _attachments,
+              allowDesignModelUpgrade: _allowDesignModelUpgrade,
               kickoffAttempted: _kickoffAttempted,
               ...restUsrState
             } = window.history.state?.usr || {};
@@ -676,19 +723,36 @@ const useAppData = (
               '',
               window.location.href
             );
-            sendMessage(
-              state.prompt,
-              {},
-              {
-                ...(hasTaggedResources ? { taggedResources } : {}),
-                // The version store still holds the previously opened app's version at this point.
-                ...(appData.editing_version?.id ? { versionId: appData.editing_version.id } : {}),
-                attachments: state.attachments,
-                restoreDraftOnFailure: true,
-                onAccepted: clearKickoffDraft,
-              },
-              moduleId
-            );
+            const submitKickoff = (decision = {}) =>
+              sendMessage(
+                state.prompt,
+                {},
+                {
+                  ...(hasTaggedResources ? { taggedResources } : {}),
+                  // The version store still holds the previously opened app's version at this point.
+                  ...(appData.editing_version?.id ? { versionId: appData.editing_version.id } : {}),
+                  attachments: state.attachments,
+                  ...decision,
+                  restoreDraftOnFailure: true,
+                  onAccepted: clearKickoffDraft,
+                },
+                moduleId
+              );
+            if (state.attachments?.length) {
+              // Only the editor can ask for a model change, using this conversation's preference.
+              useStore.setState((draft) => {
+                draft.ai.currentConversation = 'generate';
+                draft.ai.attachmentKickoff = {
+                  conversationId: conversation.id,
+                  content: state.prompt,
+                  attachments: state.attachments,
+                  taggedResources,
+                  submit: submitKickoff,
+                };
+              });
+            } else {
+              submitKickoff();
+            }
           }
         }
 
@@ -792,7 +856,7 @@ const useAppData = (
         );
         setComponentNameIdMapping(moduleId);
         updateEventsField('events', appData.events, moduleId);
-        setLinkedApps(appData.linkedApps ?? {}, moduleId);
+        setLinkedApps(loaded.linkedApps, moduleId);
         if (!moduleMode) {
           updateFeatureAccess();
           setCurrentVersionId(appData.editing_version?.id || appData.current_version_id);
@@ -1263,6 +1327,10 @@ const useAppData = (
           },
           moduleId
         );
+        // Fires for switch, create, and delete alike — all three change currentVersionId.
+        if (mode === 'edit') {
+          setVersionInUrl(selectedVersion?.versionType === 'branch' ? null : (selectedVersion?.name ?? null));
+        }
         setResolvedGlobals('mode', { value: mode });
         setResolvedGlobals('currentUser', {
           ...user,
@@ -1321,4 +1389,12 @@ export function isEmbeddedModuleInstance(mode, moduleMode) {
   // As of now this would be True only when Viewer is mounted by ModuleViewer for an embedded module (module
   // preview uses the same Viewer path but with moduleMode false, so it's unaffected).
   return mode === 'view' && moduleMode;
+}
+
+// The viewer and version-preview loads snake_case the whole payload, which would turn `linkedApps`
+// into `linked_apps` and `currentVersionId` into `current_version_id`. Go-to-app lookups read the
+// camelCase map, so it comes from the response as the server sent it.
+export function normalizeLoadedApp(result, isPreviewForVersion) {
+  const appData = isPreviewForVersion ? convertAllKeysToSnakeCase({ ...result }) : { ...result };
+  return { appData, linkedApps: result?.linkedApps ?? {} };
 }

@@ -387,8 +387,32 @@ const FormComponent = (props) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [buttonToSubmit, isValid, advanced, JSON.stringify(uiComponents), resetOnSubmit, validateOnSubmit]);
 
-  const handleSubmit = (event) => {
+  // A listener on the <form> itself, not React's onSubmit: Chromium and WebKit don't
+  // bubble a nested form's submit past the inner <form>, so React never sees it.
+  useEffect(() => {
+    const formElement = parentRef.current;
+    if (!formElement) return;
+    const cancelNativeSubmit = (event) => event.preventDefault();
+    formElement.addEventListener('submit', cancelNativeSubmit);
+    return () => formElement.removeEventListener('submit', cancelNativeSubmit);
+  }, []);
+
+  // Enter in a field clicks the form's first submit button: this hidden one, since every
+  // other button is type="button" (pack fields reach it too, via submitOnEnter). Pass the
+  // press on to the Form's Submit button, or the JSON-schema one.
+  const pressConfiguredSubmitButton = (event) => {
     event.preventDefault();
+    event.stopPropagation();
+    const formElement = parentRef.current;
+    if (!formElement) return;
+    let selector = null;
+    if (advanced) {
+      if (JSONSchema?.submitButton && uiComponents?.length) selector = `.form-${id}-${uiComponents.length - 1} button`;
+    } else if (buttonToSubmit && buttonToSubmit !== 'none') {
+      selector = `[id="component-${buttonToSubmit}"]`;
+    }
+    const submitButton = selector ? formElement.querySelector(selector) : null;
+    submitButton?.click();
   };
   const fireSubmissionEvent = () => {
     if (validateOnSubmit) {
@@ -440,11 +464,21 @@ const FormComponent = (props) => {
       data-cy={dataCy}
       ref={parentRef}
       style={computedStyles}
-      onSubmit={handleSubmit}
       onClick={(e) => {
         if (e.target.className === 'real-canvas') onComponentClick(id, component);
       }} //Hack, should find a better solution - to prevent losing z index+1 when container element is clicked
     >
+      {/* The form's default button for Enter; see pressConfiguredSubmitButton.
+          Disabled with the Form: a disabled default button makes Enter do nothing. */}
+      <button
+        type="submit"
+        disabled={isDisabled || isLoading}
+        className="jet-form-default-submit"
+        aria-hidden="true"
+        tabIndex={-1}
+        data-cy={`${dataCy}-default-submit`}
+        onClick={pressConfiguredSubmitButton}
+      />
       {!advanced && showHeader && !isLoading && (
         <HorizontalSlot
           slotName="header"

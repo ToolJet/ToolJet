@@ -73,6 +73,12 @@ export const emailinputConfig = {
       validation: { schema: { type: 'boolean' }, defaultValue: false },
       section: 'additionalActions',
     },
+    readOnlyState: {
+      type: 'toggle',
+      displayName: 'Read-only',
+      validation: { schema: { type: 'boolean' }, defaultValue: false },
+      section: 'additionalActions',
+    },
     tooltipFormat: {
       type: 'switch',
       displayName: 'Tooltip',
@@ -285,6 +291,7 @@ export const emailinputConfig = {
     isMandatory: false,
     isVisible: true,
     isDisabled: false,
+    isReadOnly: false,
     isLoading: false,
   },
   actions: [
@@ -316,6 +323,11 @@ export const emailinputConfig = {
       params: [{ handle: 'disable', displayName: 'Value', defaultValue: '{{false}}', type: 'toggle' }],
     },
     {
+      handle: 'setReadOnly',
+      displayName: 'Set read-only',
+      params: [{ handle: 'readOnly', displayName: 'Value', defaultValue: '{{false}}', type: 'toggle' }],
+    },
+    {
       handle: 'setLoading',
       displayName: 'Set loading',
       params: [{ handle: 'loading', displayName: 'Value', defaultValue: '{{false}}', type: 'toggle' }],
@@ -343,6 +355,7 @@ export const emailinputConfig = {
 
       collapseWhenHidden: { value: '{{false}}' },
       disabledState: { value: '{{false}}' },
+      readOnlyState: { value: '{{false}}' },
       loadingState: { value: '{{false}}' },
       tooltip: { value: '' },
       tooltipFormat: { value: 'plainText' },

@@ -50,6 +50,8 @@ describe('VersionUtilService.checkTablesPromotableToEnvironment', () => {
           ? ids.map((id) => tableRows[id])
           : ids.map((id) => ({ id, branchId: 'branch-1' }));
       }),
+      // The library pin probe (versionHasLibraryQueries): this version pins no library queries.
+      query: jest.fn().mockResolvedValue([]),
     };
     return { service, manager };
   };

@@ -14,6 +14,7 @@ import {
   store,
   MODULE_ID,
   setVariableOn,
+  recordNativeSubmits,
 } from '@/AppBuilder/Widgets/__tests__/integration/widgetHarness';
 import { componentDefinition } from '@/test/app-builder';
 import { buttonConfig } from '@tooljet/widget-definitions';
@@ -409,5 +410,25 @@ describe('Button: saved before theme styles', () => {
     await waitFor(() => expect(btn()).toBeInTheDocument());
     expect(btn().style.borderRadius).toBe('10px');
     expect(btn().style.boxShadow).toBe('5px 5px 0px 0px #00000040');
+  });
+});
+
+describe('Button: inside a Form', () => {
+  beforeEach(widget.setup);
+  afterEach(widget.teardown);
+
+  test('[Button-FORM-001] clicking a Button inside a Form fires onClick without submitting the browser form', async () => {
+    // Break this catches: the rendered <button> losing `type="button"` (Button.jsx:224). A missing or
+    // invalid type is a submit button, so every click inside a Form starts a native form submission,
+    // which reloads the page when the Form is nested in another Form.
+    widget.renderInsideForm();
+    widget.setEvents(onClickCapture);
+    await waitFor(() => expect(btn()).toBeInTheDocument());
+    const nativeSubmits = recordNativeSubmits(document.querySelector('form#form1'));
+
+    await widget.session.user.click(btn());
+
+    expect(clicked()).toBe('yes');
+    expect(nativeSubmits).toEqual([]);
   });
 });

@@ -134,6 +134,7 @@ function EditAppName() {
     try {
       await appsService.saveApp(appId, { name: nextName, editingVersionId: selectedVersion?.id });
       setAppName(nextName);
+      useStore.getState().refreshDraftGitStatus?.();
       toast.success(`${appTypeName} name has been updated!`);
       closeWithAnimation();
     } catch (errorResponse) {

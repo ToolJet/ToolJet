@@ -1,3 +1,4 @@
+import { FEATURES as QUERY_LIBRARY_FEATURES } from '@modules/query-library/features';
 import { FEATURES as USER_FEATURES } from '@modules/users/constants/features';
 import { FEATURES as ROOT_FEATURES } from '../constants/features';
 import { FEATURES as GROUP_PERMISSIONS_FEATURES_CE } from '@modules/group-permissions/constants/features';
@@ -56,6 +57,7 @@ import { FEATURES as WORKSPACE_BRANCHES_FEATURES } from '@modules/workspace-bran
 import { FEATURES as CUSTOM_DOMAINS_FEATURES } from '@modules/custom-domains/constant/feature';
 import { FEATURES as APP_USAGE_ANALYTICS_FEATURES } from '@modules/app-usage-analytics/constants/features';
 import { FEATURES as DATA_QUERY_FOLDERS_FEATURES } from '@modules/data-query-folders/constants/features';
+import { FEATURES as WORKSPACE_CONTEXT_FEATURES } from '@modules/workspace-context/constants/features';
 import { FEATURES as PERSONAL_ACCESS_TOKENS_FEATURES } from '@modules/personal-access-tokens/constants/feature';
 import { FEATURES as FRONTEND_METRICS_FEATURES } from '@modules/frontend-metrics/constants/feature';
 
@@ -88,6 +90,7 @@ export const MODULE_INFO: { [key: string]: any } = {
   ...PROFILE_FEATURES,
   ...FILE_FEATURES,
   ...DATA_QUERY_FEATURES,
+  ...QUERY_LIBRARY_FEATURES,
   ...LOGIN_CONFIGS,
   ...CONFIGS_FEATURES,
   ...ONBOARDING_FEATURES,
@@ -122,6 +125,7 @@ export const MODULE_INFO: { [key: string]: any } = {
   ...CUSTOM_DOMAINS_FEATURES,
   ...APP_USAGE_ANALYTICS_FEATURES,
   ...DATA_QUERY_FOLDERS_FEATURES,
+  ...WORKSPACE_CONTEXT_FEATURES,
   ...PERSONAL_ACCESS_TOKENS_FEATURES,
   ...FRONTEND_METRICS_FEATURES,
 };

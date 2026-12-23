@@ -79,8 +79,7 @@ const DEFAULT_STYLES = {
   borderRadiusStyle: binding('custom'),
   boxShadowStyle: binding('custom'),
   padding: binding('default'),
-  // No schema key exists for this style (see the contract's `none:dead-config`
-  // research finding) — production seeds it as a literal `true`, never `{{true}}`.
+  // Written by the Inspector Icon field's show/hide eye (contract D-08); production seeds a literal `true`.
   iconVisibility: binding(true),
 };
 
@@ -888,6 +887,19 @@ describe('Statistics: bug fixes', () => {
 
       expect(primaryValueEl()).toHaveStyle({ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' });
     });
+  });
+});
+
+// The Inspector's Icon field offers its show/hide eye (IconField-EYE-001), which writes styles.iconVisibility.
+describe('Statistics: icon visibility', () => {
+  beforeEach(widget.setup);
+  afterEach(widget.teardown);
+
+  test('[Statistics-STY-005] with iconVisibility off, the icon does not render', async () => {
+    widget.render({ styles: { iconVisibility: binding(false) } });
+
+    await waitFor(() => expect(screen.getByText('682.3')).toBeInTheDocument());
+    expect(card().querySelector('svg.tw-shrink-0')).toBeNull();
   });
 });
 

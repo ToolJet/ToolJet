@@ -3,7 +3,7 @@ import { CloudCheck, CloudAlert } from 'lucide-react';
 import Loader from '@/ToolJetUI/Loader/Loader';
 import { ToolTip } from '@/_components';
 
-const SaveIndicator = ({ isSaving, saveError }) => {
+const SaveIndicator = ({ isSaving, saveError, onRetry }) => {
   if (isSaving) {
     return (
       <ToolTip message="Saving in progress! Don't close the app yet." placement="bottom">
@@ -22,6 +22,11 @@ const SaveIndicator = ({ isSaving, saveError }) => {
         <div className="d-flex align-items-center" style={{ gap: '4px' }}>
           <CloudAlert width={16} height={16} color="var(--editor-text-danger, var(--icon-danger))" />
           <p className="mb-0 text-center tw-text-editor-text-danger">Could not save changes</p>
+          {onRetry && (
+            <button type="button" onClick={onRetry}>
+              Retry save
+            </button>
+          )}
         </div>
       </ToolTip>
     );
@@ -29,7 +34,13 @@ const SaveIndicator = ({ isSaving, saveError }) => {
   return (
     <ToolTip message="Changes saved!" placement="bottom">
       <div className="d-flex align-items-center" style={{ gap: '4px' }}>
-        <CloudCheck width={16} height={16} color="var(--editor-text-success, var(--icon-success))" />
+        <CloudCheck
+          role="img"
+          aria-label="Changes saved"
+          width={16}
+          height={16}
+          color="var(--editor-text-success, var(--icon-success))"
+        />
       </div>
     </ToolTip>
   );
