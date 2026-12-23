@@ -46,12 +46,3 @@ For public released apps, only non-restricted components will be accessible to e
 :::note
 If an admin restricts a component and doesn't include the builder in the allowed users or groups, the builder will lose access to modify or change permissions for that component. This is to prevent builders from overriding security policies established by administrators. To regain access, the builder must be explicitly added to the allowed users/groups by the admin.
 :::
-
-<br/>
----
-
-## Need Help?
-
-- Reach out via our [Slack Community](https://join.slack.com/t/tooljet/shared_invite/zt-2rk4w42t0-ZV_KJcWU9VL1BBEjnSHLCA)
-- Or email us at [support@tooljet.com](mailto:support@tooljet.com)
-- Found a bug? Please report it via [GitHub Issues](https://github.com/ToolJet/ToolJet/issues)

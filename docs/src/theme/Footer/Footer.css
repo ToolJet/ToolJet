@@ -1,0 +1,113 @@
+.tj-footer {
+  padding: 0;
+  border-top: 1px solid var(--tj-hairline);
+  background: var(--tj-surface-2);
+  color: var(--tj-text-2);
+  font-size: 14px;
+}
+[data-theme='dark'] .tj-footer {
+  background: var(--tj-bg);
+}
+.tj-footer__inner {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 56px 40px 28px;
+}
+.tj-footer__top {
+  display: grid;
+  grid-template-columns: minmax(200px, 1fr) minmax(0, 3.6fr);
+  gap: 40px 48px;
+}
+.tj-footer a {
+  color: var(--tj-text-2);
+  text-decoration: none;
+  transition: color var(--tj-dur-fast) var(--tj-ease-out);
+}
+.tj-footer a:hover {
+  color: var(--tj-text);
+}
+
+/* Logo, tagline, social links */
+.tj-footer__logo {
+  display: inline-block;
+}
+.tj-footer__logo img {
+  display: block;
+  width: 148px;
+  height: auto;
+  border-radius: 0;
+  box-shadow: none;
+}
+.tj-footer__brand p {
+  margin: 14px 0 20px;
+}
+.tj-footer__socials {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tj-footer__socials a {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--tj-hairline);
+  border-radius: var(--tj-r-sm);
+  background: var(--tj-surface);
+  transition: color var(--tj-dur-fast) var(--tj-ease-out),
+    border-color var(--tj-dur-fast) var(--tj-ease-out);
+}
+.tj-footer__socials a:hover {
+  border-color: var(--tj-hairline-strong);
+}
+
+/* Link columns */
+.tj-footer__cols {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 32px 24px;
+}
+.tj-footer__title {
+  margin: 0 0 14px;
+  font-weight: 600;
+  color: var(--tj-text);
+}
+.tj-footer__cols ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tj-footer__cols li + li {
+  margin-top: 10px;
+}
+
+/* Copyright and policies */
+.tj-footer__bottom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-top: 48px;
+  padding-top: 22px;
+  border-top: 1px solid var(--tj-hairline);
+  font-size: 13px;
+}
+.tj-footer__legal {
+  display: flex;
+  gap: 24px;
+}
+
+@media (max-width: 1100px) {
+  .tj-footer__top {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 760px) {
+  .tj-footer__inner {
+    padding: 40px 20px 24px;
+  }
+  .tj-footer__cols {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

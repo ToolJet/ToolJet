@@ -1033,10 +1033,6 @@ button[title="Switch between dark and light mode (currently light mode)"] svg,
   color: #4368E3;
 }
 
-.footer {
-  padding: 0px 70px !important;
-}
-
 .sc-kSaXSp.dkiBl { /* This hides the redocly branding at the bottom on the API pages.*/
     visibility: hidden;
 }

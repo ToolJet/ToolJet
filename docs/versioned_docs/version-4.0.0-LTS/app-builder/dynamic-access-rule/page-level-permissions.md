@@ -37,12 +37,3 @@ Page permissions control who can access a particular page in your application. W
     - **Users**: Select specific users from the dropdown (only the users with access to the application will be shown in the dropdown).
     - **User groups**: Restrict access to members of selected user groups (only the default user roles and custom groups which has access to the application will be shown in the dropdown).
    <img className="screenshot-full img-s" style={{ marginTop: '15px' }} src="/img/app-builder/permissions/page-modal.png" alt="Page Permission Modal" />
-
-<br/>
----
-
-## Need Help?
-
-- Reach out via our [Slack Community](https://join.slack.com/t/tooljet/shared_invite/zt-2rk4w42t0-ZV_KJcWU9VL1BBEjnSHLCA)
-- Or email us at [support@tooljet.com](mailto:support@tooljet.com)
-- Found a bug? Please report it via [GitHub Issues](https://github.com/ToolJet/ToolJet/issues)

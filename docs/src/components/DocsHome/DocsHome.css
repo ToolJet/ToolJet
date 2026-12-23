@@ -949,36 +949,6 @@
   color: var(--muted);
 }
 
-/* Help strip */
-.tj-help {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 24px;
-  padding: 16px 22px;
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  background: var(--surface);
-  font-size: 14px;
-  color: var(--text-2);
-}
-.tj-help > span {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 600;
-  color: var(--text);
-}
-.tj-help > span svg {
-  color: var(--icon);
-}
-.tj-home .tj-help a {
-  color: var(--link);
-}
-.tj-home .tj-help a:hover {
-  color: var(--link-hover);
-}
-
 /* ---------- small screens ---------- */
 @media (max-width: 996px) {
   .tj-home {

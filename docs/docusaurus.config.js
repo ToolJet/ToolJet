@@ -111,43 +111,50 @@ module.exports = {
         {
           title: 'Platform',
           items: [
-            { label: 'App builder', to: 'https://www.tooljet.com/visual-app-builder' },
-            { label: 'AI Agent builder', to: 'https://www.tooljet.com/ai-agent-builder' },
-            { label: 'ToolJet Database', to: 'https://www.tooljet.com/database' },
-            { label: 'Trust Center', to: 'https://trust.tooljet.com/' },
+            { label: 'App builder', href: 'https://www.tooljet.com/ai-app-builder' },
+            { label: 'React builder', href: 'https://www.tooljet.com/react-builder' },
+            { label: 'AI agent builder', href: 'https://www.tooljet.com/ai-agent-builder' },
+            { label: 'Workflows', href: 'https://www.tooljet.com/workflows' },
+            { label: 'ToolJet Database', href: 'https://www.tooljet.com/database' },
           ],
         },
         {
           title: 'Solutions',
           items: [
-            { label: 'Back office tools', to: 'https://www.tooljet.com/building-back-office-apps' },
-            { label: 'Business applications', to: 'https://www.tooljet.com/business-applications' },
-          ],
-        },
-        {
-          title: 'Developers',
-          items: [
-            { label: 'Blogs', to: 'https://blog.tooljet.com/' },
-            { label: 'Events', to: 'https://www.tooljet.com/events' },
-            { label: 'GitHub', href: 'https://github.com/ToolJet/ToolJet' },
-            { label: 'Slack', href: 'https://tooljet.com/slack' },
+            { label: 'Back office tools', href: 'https://www.tooljet.com/building-back-office-apps' },
+            { label: 'Business applications', href: 'https://www.tooljet.com/business-applications' },
+            { label: 'Customer portals', href: 'https://www.tooljet.com/customer-portals' },
+            { label: 'Self-hosted', href: 'https://www.tooljet.com/self-hosted' },
           ],
         },
         {
           title: 'Templates',
           items: [
-            { label: 'Lead management', to: 'https://www.tooljet.com/templates/lead-management-system' },
-            { label: 'KPI management', to: 'https://www.tooljet.com/templates/kpi-management-dashboard' },
-            { label: 'Inventory management', to: 'https://www.tooljet.com/templates/inventory-management-system' },
-            { label: 'Leave management', to: 'https://www.tooljet.com/templates/leave-management-portal' },
-            { label: 'Applicant tracking', to: 'https://www.tooljet.com/templates/applicant-tracking-system' },
+            { label: 'Inventory management', href: 'https://www.tooljet.com/templates/inventory-management' },
+            { label: 'Recruitment pipeline', href: 'https://www.tooljet.com/templates/recruitment-pipeline' },
+            { label: 'Employee onboarding', href: 'https://www.tooljet.com/templates/employee-onboarding' },
+            { label: 'Customer support', href: 'https://www.tooljet.com/templates/customer-support' },
+            { label: 'All templates', href: 'https://www.tooljet.com/templates' },
           ],
         },
         {
-          title: 'Contact us',
+          title: 'Developers',
           items: [
-            { label: 'hello@tooljet.com', href: 'mailto:hello@tooljet.com' },
+            { label: 'GitHub', href: 'https://github.com/ToolJet/ToolJet' },
+            { label: 'Slack community', href: 'https://tooljet.com/slack' },
+            { label: 'Blog', href: 'https://blog.tooljet.com/' },
+            { label: 'Events', href: 'https://www.tooljet.com/events' },
+            { label: 'Academy', href: 'https://www.tooljet.com/academy' },
+          ],
+        },
+        {
+          title: 'Company',
+          items: [
+            { label: 'About', href: 'https://www.tooljet.com/about' },
+            { label: 'Trust Center', href: 'https://trust.tooljet.com/' },
+            { label: 'Talk to sales', href: 'https://www.tooljet.com/schedule-demo' },
             { label: 'support@tooljet.com', href: 'mailto:support@tooljet.com' },
+            { label: 'hello@tooljet.com', href: 'mailto:hello@tooljet.com' },
           ],
         },
       ],
@@ -409,7 +416,7 @@ module.exports = {
           },
           {
             from: '/docs/slack',
-            to: 'https://join.slack.com/t/tooljet/shared_invite/zt-38298nyhf-hK7tNkKNPwYSg1BhRU5mTA',
+            to: 'https://tooljet.com/slack',
           },
           {
             from: '/docs/security/',

@@ -103,12 +103,3 @@ While limits are on, a builder can run up to 3 AI actions at once. When less tha
 |:---------|:------------|:--------|
 | `AI_CREDIT_MAX_PARALLEL_RUNS` | Maximum AI actions one builder can run at the same time. | `3` |
 | `AI_CREDIT_PARALLEL_HEADROOM_PERCENT` | Percentage of a builder's limit that must remain to start another AI action while one is running. | `20` |
-
-<br/>
----
-
-## Need Help?
-
-- Reach out via our [Slack Community](https://join.slack.com/t/tooljet/shared_invite/zt-2rk4w42t0-ZV_KJcWU9VL1BBEjnSHLCA)
-- Or email us at [support@tooljet.com](mailto:support@tooljet.com)
-- Found a bug? Please report it via [GitHub Issues](https://github.com/ToolJet/ToolJet/issues)
