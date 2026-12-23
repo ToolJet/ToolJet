@@ -60,4 +60,8 @@ describe('redactSecretValues', () => {
     const metadata = { url: `https://api.example.com/x?token=${encodeURIComponent(secret)}` };
     expect(JSON.stringify(redactSecretValues(metadata, [secret]))).not.toContain(encodeURIComponent(secret));
   });
+
+  it('scrubs a secret that holds a quote or a backslash', () => {
+    expect(redactSecretValues({ a: 'x pa"ss\\word y' }, ['pa"ss\\word'])).toEqual({ a: 'x [REDACTED] y' });
+  });
 });
