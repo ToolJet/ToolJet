@@ -27,11 +27,14 @@ export function LimitReachingIndicator({
 }: LimitReachingIndicatorProps) {
   return (
     <TooltipComp arrow content={tooltip}>
-      <div className={cn('tw-flex tw-items-center tw-gap-1 tw-font-body-default tw-text-text-placeholder', className)}>
+      <div
+        data-cy="limit-indicator"
+        className={cn('tw-flex tw-items-center tw-gap-1 tw-font-body-default tw-text-text-placeholder', className)}
+      >
         <p className="tw-m-0 tw-flex tw-items-center tw-gap-1" tabIndex={0}>
           <Info size={14} className="tw-text-icon-strong" aria-hidden />
 
-          <span>
+          <span data-cy="limit-indicator-usage">
             {current}/{total}
           </span>
         </p>
@@ -40,7 +43,12 @@ export function LimitReachingIndicator({
           <>
             <span aria-hidden>•</span>
 
-            <Button variant="ghostBrand" className="tw-p-0 tw-h-auto" onClick={onUpgrade}>
+            <Button
+              variant="ghostBrand"
+              className="tw-p-0 tw-h-auto"
+              onClick={onUpgrade}
+              data-cy="limit-indicator-upgrade-button"
+            >
               {upgradeLabel}
             </Button>
           </>

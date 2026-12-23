@@ -73,7 +73,10 @@ export default function ConstantsTableFooter({
   const summary = summarize({ status, meta, itemCount });
   const totalPages = status === 'success' && meta ? Math.ceil(meta.total / meta.page_size) : 0;
   return (
-    <footer className="tw-sticky tw-bottom-0 tw-flex tw-h-12 tw-shrink-0 tw-items-center tw-justify-between tw-border-0 tw-border-t tw-border-solid tw-border-border-weak tw-bg-background-surface-layer-01 tw-px-[70px] tw-font-body-default tw-text-text-placeholder">
+    <footer
+      data-cy="table-footer-section"
+      className="tw-sticky tw-bottom-0 tw-flex tw-h-12 tw-shrink-0 tw-items-center tw-justify-between tw-border-0 tw-border-t tw-border-solid tw-border-border-weak tw-bg-background-surface-layer-01 tw-px-[70px] tw-font-body-default tw-text-text-placeholder"
+    >
       <span>{summary}</span>
       {totalPages > 1 && meta && <PageNav page={meta.page} totalPages={totalPages} onPageChange={onPageChange} />}
     </footer>

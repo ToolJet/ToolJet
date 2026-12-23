@@ -238,10 +238,18 @@ const ManageOrgConstantsSettings = () => {
           {/* The full-width rule sits on this row, not the list, so the controls can share it */}
           <div className="tw-flex tw-h-10 tw-items-center tw-border-0 tw-border-b tw-border-solid tw-border-border-weak">
             <TabsList className="tw-border-b-0">
-              <TabsTrigger value={ConstantTypes.Secret} leadingVisual={<Lock size={16} />}>
+              <TabsTrigger
+                value={ConstantTypes.Secret}
+                leadingVisual={<Lock size={16} />}
+                data-cy="secrets-constants-button"
+              >
                 {tabLabel('Secrets', counts?.secrets)}
               </TabsTrigger>
-              <TabsTrigger value={ConstantTypes.Global} leadingVisual={<KeyRound size={16} />}>
+              <TabsTrigger
+                value={ConstantTypes.Global}
+                leadingVisual={<KeyRound size={16} />}
+                data-cy="global-constants-button"
+              >
                 {tabLabel('Globals', counts?.globals)}
               </TabsTrigger>
             </TabsList>

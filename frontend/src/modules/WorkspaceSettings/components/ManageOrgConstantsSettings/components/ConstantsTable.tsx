@@ -25,6 +25,7 @@ import {
   ENV_CONSTANT_TOOLTIP_CLASSES,
   SECRET_VALUE_TOOLTIP,
   SECRET_MASK,
+  constantDataCy,
 } from '../helpers/constants';
 import { ConstantTypes, type ConstantType } from '../helpers/constantType';
 import { copyConstantReference } from '../helpers/constantReference';
@@ -41,9 +42,21 @@ const EMPTY_CELL = '-';
 const SOURCE_LABELS: Record<ConstantSource, string> = { workspace: 'Workspace', env: '.env' };
 
 // Source takes the remaining width; the rest are fixed. `skeleton` is the loading bar width for the column.
-const COLUMNS: { key: string; label: string; width: string; skeleton: string }[] = [
-  { key: 'name', label: 'Name', width: 'tw-w-[365px]', skeleton: 'tw-w-[280px]' },
-  { key: 'value', label: 'Value', width: 'tw-w-[224px]', skeleton: 'tw-w-[120px]' },
+const COLUMNS: { key: string; label: string; width: string; skeleton: string; dataCy?: string }[] = [
+  {
+    key: 'name',
+    label: 'Name',
+    width: 'tw-w-[365px]',
+    skeleton: 'tw-w-[280px]',
+    dataCy: 'workspace-variable-table-name-header',
+  },
+  {
+    key: 'value',
+    label: 'Value',
+    width: 'tw-w-[224px]',
+    skeleton: 'tw-w-[120px]',
+    dataCy: 'workspace-variable-table-value-header',
+  },
   { key: 'lastModified', label: 'Last modified', width: 'tw-w-[160px]', skeleton: 'tw-w-24' },
   { key: 'modifiedBy', label: 'Modified by', width: 'tw-w-[160px]', skeleton: 'tw-w-20' },
   { key: 'owner', label: 'Owner', width: 'tw-w-[160px]', skeleton: 'tw-w-24' },
@@ -113,15 +126,17 @@ function TableHeaderRow({ selectState, onToggleAll, hasSelection, showSelectAll 
                   disabled={selectState.disabled}
                   onCheckedChange={onToggleAll}
                   aria-label="Select all"
+                  data-cy="select-all-checkbox"
                   className={cn(!hasSelection && REVEAL_ON_HOVER_CLASS)}
                 />
               </span>
             </div>
           )}
         </TableHead>
-        {COLUMNS.map(({ key, label, width }, index) => (
+        {COLUMNS.map(({ key, label, width, dataCy }, index) => (
           <TableHead
             key={key}
+            data-cy={dataCy}
             className={cn(
               'tw-h-9 tw-bg-background-surface-layer-02 tw-px-0 tw-font-title-default tw-text-text-default',
               index === 0 && 'tw-rounded-l-md tw-pl-8',
@@ -166,6 +181,7 @@ function PinToggle({ name, isPinned, onToggle }: { name: string; isPinned: boole
     <button
       type="button"
       aria-label={`${isPinned ? 'Unpin' : 'Pin'} ${name}`}
+      data-cy={`${constantDataCy(name)}-pin-button`}
       onClick={onToggle}
       className={cn(
         'tw-flex tw-size-5 tw-shrink-0 tw-cursor-pointer tw-items-center tw-justify-center tw-rounded tw-border-0 tw-bg-transparent tw-p-0',
@@ -189,6 +205,7 @@ function ValueCell({ item, environmentName }: { item: ConstantListItem; environm
   const [revealed, setRevealed] = useState(false);
   const isSecret = item.type === ConstantTypes.Secret;
   const text = !revealed ? SECRET_MASK : (item.value ?? EMPTY_CELL);
+  const valueDataCy = `${constantDataCy(item.name)}-workspace-constant-value`;
 
   // Every constant is listed in every environment; one with nothing set here says so.
   if (item.has_value === false) {
@@ -197,7 +214,7 @@ function ValueCell({ item, environmentName }: { item: ConstantListItem; environm
         <span className="tw-flex tw-size-7 tw-shrink-0 tw-items-center tw-justify-center">
           <Info aria-hidden size={14} className="tw-text-icon-strong" />
         </span>
-        <span className="tw-truncate tw-font-body-default tw-text-text-placeholder">
+        <span className="tw-truncate tw-font-body-default tw-text-text-placeholder" data-cy={valueDataCy}>
           No value in {environmentName || 'this environment'}
         </span>
       </div>
@@ -209,7 +226,10 @@ function ValueCell({ item, environmentName }: { item: ConstantListItem; environm
     return (
       <div className="tw-flex tw-min-w-0 tw-items-center">
         <Tooltip content={SECRET_VALUE_TOOLTIP} arrow classes={ENV_CONSTANT_TOOLTIP_CLASSES}>
-          <span className="tw-inline-flex tw-items-center tw-gap-1 tw-whitespace-nowrap tw-rounded-full tw-bg-background-warning-weak tw-px-2 tw-py-0.5 tw-font-title-small tw-text-text-warning">
+          <span
+            className="tw-inline-flex tw-items-center tw-gap-1 tw-whitespace-nowrap tw-rounded-full tw-bg-background-warning-weak tw-px-2 tw-py-0.5 tw-font-title-small tw-text-text-warning"
+            data-cy={valueDataCy}
+          >
             <Info size={12} className="tw-shrink-0 tw-text-icon-warning" />
             Not stored in ToolJet
           </span>
@@ -228,6 +248,7 @@ function ValueCell({ item, environmentName }: { item: ConstantListItem; environm
           className="tw-shrink-0"
           aria-label={`${revealed ? 'Hide' : 'Show'} value of ${item.name}`}
           aria-pressed={revealed}
+          data-cy={`${constantDataCy(item.name)}-constant-visibility`}
           onClick={() => setRevealed((current) => !current)}
         >
           {revealed ? (
@@ -239,7 +260,11 @@ function ValueCell({ item, environmentName }: { item: ConstantListItem; environm
       )}
       {/* The title would otherwise leak a masked value. */}
       <Tooltip content={isSecret ? SECRET_VALUE_TOOLTIP : undefined} arrow classes={ENV_CONSTANT_TOOLTIP_CLASSES}>
-        <span title={revealed ? text : undefined} className="tw-truncate tw-font-body-default tw-text-text-placeholder">
+        <span
+          title={revealed ? text : undefined}
+          className="tw-truncate tw-font-body-default tw-text-text-placeholder"
+          data-cy={valueDataCy}
+        >
           {text}
         </span>
       </Tooltip>
@@ -282,6 +307,7 @@ function RowActions({ item, variant, onEdit, onDelete }: RowActionsProps) {
           className="tw-text-text-default"
           leadingVisual={<SquarePen size={14} className="tw-text-icon-brand" />}
           aria-label={`Edit ${item.name}`}
+          data-cy={`${constantDataCy(item.name)}-edit-button`}
           disabled={isEnv}
           loading={loadingEdit}
           onClick={edit}
@@ -294,6 +320,7 @@ function RowActions({ item, variant, onEdit, onDelete }: RowActionsProps) {
         size="medium"
         iconOnly
         aria-label={`Copy reference to ${item.name}`}
+        data-cy={`${constantDataCy(item.name)}-copy-reference-button`}
         onClick={() => copyConstantReference(item)}
       >
         <Copy size={14} className="tw-text-icon-strong" />
@@ -343,6 +370,7 @@ function ConstantRow({
     <tr
       ref={rowRef}
       data-row-id={item.id}
+      data-cy={`${constantDataCy(item.name)}-row`}
       data-dragging={isDragging || undefined}
       className={cn(
         'tw-group tw-relative tw-transition-colors hover:tw-bg-interactive-hover has-[[data-state=open]]:tw-bg-interactive-hover data-[dragging=true]:tw-bg-interactive-hover'
@@ -372,6 +400,7 @@ function ConstantRow({
               checked={isSelected}
               onCheckedChange={(checked) => onSelectedChange(checked === true)}
               aria-label={`Select ${item.name}`}
+              data-cy={`${constantDataCy(item.name)}-select-checkbox`}
               className={cn(!hasSelection && REVEAL_ON_HOVER_CLASS)}
             />
           </span>
@@ -390,6 +419,7 @@ function ConstantRow({
                     as="span"
                     content={content}
                     className="tw-min-w-0 tw-font-body-large tw-text-text-default"
+                    data-cy={`${constantDataCy(item.name)}-workspace-constant-name`}
                   >
                     {highlightMatch(content, searchKey).map((part, partIndex) =>
                       part.match ? (

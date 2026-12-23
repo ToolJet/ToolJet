@@ -66,10 +66,10 @@ export default function DeleteConstantsDialog({
       <div className="tw-flex tw-flex-col tw-gap-2">
         <Trash size={40} className="tw-text-icon-danger" />
         <div className="tw-flex tw-flex-col tw-gap-0.5">
-          <DialogTitle className="tw-font-title-x-large tw-text-text-default">
+          <DialogTitle className="tw-font-title-x-large tw-text-text-default" data-cy="modal-header">
             {isBulk ? `Delete ${constants.length} constants?` : 'Delete workspace constant?'}
           </DialogTitle>
-          <DialogDescription className="tw-mb-0 tw-font-body-default tw-text-text-default">
+          <DialogDescription className="tw-mb-0 tw-font-body-default tw-text-text-default" data-cy="modal-message">
             {isBulk
               ? `The ${constants.length} selected constants will be permanently deleted from every environment, do you want to continue?`
               : `The workspace constant ${constants[0]} will be permanently deleted from every environment, do you want to continue?`}

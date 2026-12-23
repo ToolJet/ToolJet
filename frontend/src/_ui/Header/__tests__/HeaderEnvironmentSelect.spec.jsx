@@ -53,6 +53,17 @@ describe('HeaderEnvironmentSelect', () => {
     expect(screen.queryByRole('menuitemradio')).not.toBeInTheDocument();
   });
 
+  it('names the button and each environment for Cypress', async () => {
+    setup();
+    const trigger = screen.getByRole('button', { name: /environment$/i });
+    expect(trigger).toHaveAttribute('data-cy', 'header-environment-select');
+    await userEvent.click(trigger);
+    expect(await screen.findByRole('menuitemcheckbox', { name: 'Development' })).toHaveAttribute(
+      'data-cy',
+      'development-list-item'
+    );
+  });
+
   it('marks the current environment with an accent tick, not a checkbox', async () => {
     setup();
     await userEvent.click(screen.getByRole('button', { name: /environment$/i }));

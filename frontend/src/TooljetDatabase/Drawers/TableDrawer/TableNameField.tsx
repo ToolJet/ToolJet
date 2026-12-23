@@ -26,6 +26,7 @@ export function TableNameField({ value, onChange, autoFocus, existingNames }: Ta
       className="tw-w-[400px] tw-max-w-full"
       data-cy="table-name-input-field"
       labelDataCy="table-name-label"
+      errorDataCy="table-name-error"
     />
   );
 }

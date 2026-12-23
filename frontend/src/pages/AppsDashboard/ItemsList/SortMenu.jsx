@@ -2,6 +2,7 @@ import React from 'react';
 import { ArrowDownWideNarrow } from 'lucide-react';
 
 import DropdownMenu from '@/components/ui/Rocket/DropdownMenu';
+import { generateCypressDataCy } from '@/modules/common/helpers/cypressHelpers';
 import { DEFAULT_SORT, SORT_GROUPS } from './listQueryOptions';
 import { MENU_CLASSES } from './menuClasses';
 import MenuHeader from './MenuHeader';
@@ -20,7 +21,10 @@ export default function SortMenu({ sort, onSortChange }) {
       type: 'radio',
       value: sort,
       onValueChange: onSortChange,
-      items: group.options,
+      items: group.options.map((option) => ({
+        ...option,
+        'data-cy': `sort-option-${generateCypressDataCy(option.value)}`,
+      })),
     })),
   ];
 

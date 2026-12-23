@@ -3,6 +3,7 @@ import React, { forwardRef, type ButtonHTMLAttributes, type KeyboardEvent } from
 import { Button } from '@/components/ui/Rocket/Button/Button';
 import { Input } from '@/components/ui/Rocket/Input/Input';
 import Tooltip from '@/components/ui/Rocket/Tooltip';
+import { generateCypressDataCy } from '@/modules/common/helpers/cypressHelpers';
 import type { MenuSearch } from './useMenuSearch';
 
 export const ICON_SIZE = 14;
@@ -28,7 +29,15 @@ export const IconTrigger = forwardRef<HTMLButtonElement, IconTriggerProps>(funct
 ) {
   return (
     <Tooltip content={label}>
-      <Button ref={ref} variant="ghost" size="medium" iconOnly aria-label={label} {...props}>
+      <Button
+        ref={ref}
+        variant="ghost"
+        size="medium"
+        iconOnly
+        aria-label={label}
+        data-cy={`${generateCypressDataCy(label)}-menu-button`}
+        {...props}
+      >
         {children}
       </Button>
     </Tooltip>

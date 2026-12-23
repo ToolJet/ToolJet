@@ -12,6 +12,7 @@ import {
 import { authenticationService } from '@/_services/authentication.service';
 import { useLicenseStore } from '@/_stores/licenseStore';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
+import { generateCypressDataCy } from '@/modules/common/helpers/cypressHelpers';
 
 import { canReadApp } from '../helper';
 import { useIsModulesLocked } from '../hooks/useIsModulesLocked';
@@ -60,6 +61,7 @@ export default function ViewButton({ appDetails, appType, className }: ViewButto
         className={className}
         disabled={isModulesLocked}
         onClick={handleViewModule}
+        data-cy={`${generateCypressDataCy(appDetails.name)}-view-button`}
       >
         View
       </Button>

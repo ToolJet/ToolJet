@@ -156,6 +156,14 @@ describe('ViewButton', () => {
     expect(open).not.toHaveBeenCalled();
   });
 
+  test('module View is named for Cypress after the module', () => {
+    authenticationService.currentSessionValue.module_group_permissions = { is_all_viewable: true };
+    useLicenseStore.setState({ featureAccess: { modulesEnabled: true } });
+    render(<ViewButton appDetails={app()} appType="module" />);
+
+    expect(screen.getByRole('button', { name: /view/i })).toHaveAttribute('data-cy', 'orders-view-button');
+  });
+
   test('module View is disabled while the license does not include modules', () => {
     authenticationService.currentSessionValue.module_group_permissions = { is_all_viewable: true };
     useLicenseStore.setState({ featureAccess: { modulesEnabled: false } });

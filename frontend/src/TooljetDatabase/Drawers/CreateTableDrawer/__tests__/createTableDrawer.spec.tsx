@@ -65,7 +65,7 @@ describe('CreateTableDrawer', () => {
 
   it('says so under the field when the name is taken, and keeps Create disabled', async () => {
     await userEvent.type(nameField(), 'users');
-    expect(screen.getByText('A table with this name already exists')).toBeInTheDocument();
+    expect(screen.getByText('A table with this name already exists')).toHaveAttribute('data-cy', 'table-name-error');
     expect(createButton()).toBeDisabled();
   });
 

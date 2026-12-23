@@ -113,6 +113,20 @@ describe('ConstantsTable', () => {
       expect((await screen.findAllByText('Fetched at runtime', {}, { timeout: 3000 })).length).toBeGreaterThan(0);
     });
 
+    it('names the row and its controls for Cypress, keeping the underscore of the constant name', () => {
+      renderTable({ items: [globalItem] });
+      const row = document.querySelector('[data-cy="api_url-row"]');
+      expect(row).toBe(screen.getByRole('row', { name: /API_URL/ }));
+      [
+        'api_url-select-checkbox',
+        'api_url-workspace-constant-name',
+        'api_url-workspace-constant-value',
+        'api_url-constant-visibility',
+        'api_url-edit-button',
+        'api_url-row-menu-button',
+      ].forEach((hook) => expect(row.querySelector(`[data-cy="${hook}"]`)).toBeInTheDocument());
+    });
+
     it('shows a dash for a missing owner, modifier or date', () => {
       renderTable({ items: [{ ...globalItem, owner: null, modified_by: null, last_modified_at: null }] });
       const row = screen.getByRole('row', { name: /API_URL/ });

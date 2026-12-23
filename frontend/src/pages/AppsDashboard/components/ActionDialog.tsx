@@ -58,6 +58,7 @@ export default function ActionDialog({
                 iconOnly
                 variant="ghost"
                 size="default"
+                data-cy="modal-close-button"
                 {...(cancelBtnProps?.onClick && { onClick: cancelBtnProps.onClick })}
               >
                 <X size={16} />

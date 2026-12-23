@@ -95,7 +95,9 @@ function ConfirmBody({ className, noun, selectedCount }: { className?: string; n
   return (
     <div className={cn(className, 'tw-pb-0')}>
       <TriangleAlert size={40} className="tw-mb-2 tw-text-icon-danger" />
-      <h6 className="tw-mb-0.5 tw-font-title-x-large tw-text-text-default">Delete selected {nouns}?</h6>
+      <h6 data-cy="modal-header" className="tw-mb-0.5 tw-font-title-x-large tw-text-text-default">
+        Delete selected {nouns}?
+      </h6>
       <p data-cy="modal-message" className="tw-mb-0 tw-font-body-default tw-text-text-default">
         You are about to delete {selectedCount} {nouns}. This action cannot be undone and may remove any related data.
       </p>
@@ -116,7 +118,7 @@ function BlockedBody({ className, kind, noun, blockedItems, attemptedCount, hasR
   return (
     <div className={cn(className, 'tw-pb-0')}>
       <CircleAlert size={40} className="tw-mb-2 tw-text-icon-danger" />
-      <h6 className="tw-mb-0.5 tw-font-title-x-large tw-text-text-default">
+      <h6 data-cy="modal-header" className="tw-mb-0.5 tw-font-title-x-large tw-text-text-default">
         {blockedItems.length} of {attemptedCount} {pluralize(attemptedCount, noun)} can&apos;t be deleted
       </h6>
       <p data-cy="modal-message" className="tw-mb-4 tw-font-body-default tw-text-text-default">
