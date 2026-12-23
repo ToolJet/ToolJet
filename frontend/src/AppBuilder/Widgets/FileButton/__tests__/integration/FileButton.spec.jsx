@@ -718,3 +718,16 @@ describe('FileButton: saved-app compatibility', () => {
     expect(clearButton(container)).not.toBeInTheDocument();
   });
 });
+
+// The Inspector's Icon field offers its show/hide eye (IconField-EYE-001), which writes styles.iconVisibility.
+describe('FileButton: icon', () => {
+  beforeEach(widget.setup);
+  afterEach(widget.teardown);
+
+  test('[FileButton-ICON-001] with iconVisibility off, no icon renders', async () => {
+    const { container } = widget.render({ styles: { iconVisibility: { value: false }, icon: binding('IconHome2') } });
+
+    await screen.findByText('Upload file');
+    expect(iconEl(container)).toBeNull();
+  });
+});
