@@ -1,5 +1,5 @@
 import { fake } from "Fixtures/fake";
-import { dsCommonSelector } from "Selectors/marketplace/common";
+import { uiOpenDataSource } from "Support/utils/platform/dataSourceFolders";
 import { verifyConnectionFormUI } from "Support/utils/marketplace/dataSource/dataSourceFormUIHelpers";
 import { fillDSConnectionForm, verifyDSConnection } from "Support/utils/marketplace/dataSource/dataSourceFormFillHelpers";
 import { gcsUIConfig, gcsFormConfig } from "Constants/constants/marketplace/datasources/gcs";
@@ -31,8 +31,7 @@ describe("GCS", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        cy.waitForElement(dsCommonSelector.dataSourceNameButton(gcsDataSourceName));
-        cy.get(dsCommonSelector.dataSourceNameButton(gcsDataSourceName)).click();
+        uiOpenDataSource(gcsDataSourceName);
         verifyConnectionFormUI(gcsUIConfig.defaultFields);
     });
 
@@ -46,8 +45,7 @@ describe("GCS", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        cy.waitForElement(dsCommonSelector.dataSourceNameButton(gcsDataSourceName));
-        cy.get(dsCommonSelector.dataSourceNameButton(gcsDataSourceName)).click();
+        uiOpenDataSource(gcsDataSourceName);
 
         fillDSConnectionForm(gcsFormConfig, []);
 
@@ -64,8 +62,7 @@ describe("GCS", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        cy.waitForElement(dsCommonSelector.dataSourceNameButton(gcsDataSourceName));
-        cy.get(dsCommonSelector.dataSourceNameButton(gcsDataSourceName)).click();
+        uiOpenDataSource(gcsDataSourceName);
 
         verifyConnectionFormUI(gcsUIConfig.defaultFields);
 

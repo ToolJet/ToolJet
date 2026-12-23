@@ -1,5 +1,5 @@
 import { fake } from "Fixtures/fake";
-import { dsCommonSelector } from "Selectors/marketplace/common";
+import { uiOpenDataSource } from "Support/utils/platform/dataSourceFolders";
 import { verifyConnectionFormUI } from "Support/utils/marketplace/dataSource/dataSourceFormUIHelpers";
 import { fillDSConnectionForm, verifyDSConnection } from "Support/utils/marketplace/dataSource/dataSourceFormFillHelpers";
 import { clickhouseUIConfig, clickhouseFormConfig } from "Constants/constants/marketplace/datasources/clickhouse";
@@ -36,8 +36,7 @@ describe("ClickHouse", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        cy.waitForElement(dsCommonSelector.dataSourceNameButton(clickhouseDataSourceName));
-        cy.get(dsCommonSelector.dataSourceNameButton(clickhouseDataSourceName)).click();
+        uiOpenDataSource(clickhouseDataSourceName);
         verifyConnectionFormUI(clickhouseUIConfig.defaultFields);
     });
 
@@ -56,8 +55,7 @@ describe("ClickHouse", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        cy.waitForElement(dsCommonSelector.dataSourceNameButton(clickhouseDataSourceName));
-        cy.get(dsCommonSelector.dataSourceNameButton(clickhouseDataSourceName)).click();
+        uiOpenDataSource(clickhouseDataSourceName);
 
         fillDSConnectionForm(clickhouseFormConfig, []);
 
@@ -79,8 +77,7 @@ describe("ClickHouse", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        cy.waitForElement(dsCommonSelector.dataSourceNameButton(clickhouseDataSourceName));
-        cy.get(dsCommonSelector.dataSourceNameButton(clickhouseDataSourceName)).click();
+        uiOpenDataSource(clickhouseDataSourceName);
 
         verifyConnectionFormUI(clickhouseUIConfig.defaultFields);
 
