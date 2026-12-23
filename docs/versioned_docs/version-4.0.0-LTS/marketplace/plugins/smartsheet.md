@@ -29,7 +29,7 @@ Select the **Region** of your Smartsheet account: **US**, **EU** or **AU**. Then
 5. Click **Connect to Smartsheet**, and approve access on the Smartsheet consent screen.
 6. Click **Save data source**.
 
-<!-- TODO screenshot: Smartsheet connection form with OAuth 2.0 selected, showing Region, Client ID, Client secret, Scope(s) and Redirect URI -->
+<img className="screenshot-full img-l" src="/img/marketplace/plugins/smartsheet/oauth.png" alt="Smartsheet connection form with OAuth 2.0 selected" />
 
 The **Scope(s)** field is prefilled with these scopes:
 
@@ -47,7 +47,7 @@ To make each user of the application sign in with their own Smartsheet account, 
 2. Paste it into the **API Access Token** field.
 3. Click **Save**.
 
-<!-- TODO screenshot: Smartsheet connection form with API Access Token selected, showing Region and the token field -->
+<img className="screenshot-full img-l" src="/img/marketplace/plugins/smartsheet/api-access-token.png" alt="Smartsheet connection form with API Access Token selected" />
 
 ## Querying Smartsheet
 
@@ -56,7 +56,7 @@ To make each user of the application sign in with their own Smartsheet account, 
 3. Enter the path, query and body parameters for the operation.
 4. Click **Run** to run the query.
 
-<!-- TODO screenshot: Smartsheet query in the query panel with GET /sheets/{sheetId} selected and a sheet ID entered -->
+<img className="screenshot-full img-m" src="/img/marketplace/plugins/smartsheet/get-sheet-query.png" alt="Smartsheet query that gets a sheet by its ID" />
 
 ## Supported Operations
 
