@@ -17,6 +17,7 @@ import {
   chooseOutcomeInDialog,
   runFromEditorUntilWaiting,
   openDashboardFilter,
+  toggleDashboardFilterAll,
   toggleDashboardFilterOption,
   setDashboardFilterDates,
   filterApprovalsByStatus,
@@ -119,7 +120,7 @@ describe("Workflows - Approvals tab", SLOW_API, () => {
         pickApprovalFilter("workflowIds", "Workflow", data.workflowName);
         cy.get(approvalSelector.row(mine.id)).should("be.visible");
 
-        pickApprovalFilter("statuses", "Status", "All statuses");
+        toggleDashboardFilterAll("approvals", "statuses", "All statuses");
         pickApprovalFilter("workflowIds", "Workflow", data.otherName);
         cy.get(approvalSelector.row(other.id)).should("be.visible");
         filterApprovalsByStatus("Pending");
@@ -129,7 +130,7 @@ describe("Workflows - Approvals tab", SLOW_API, () => {
           humanText.noApprovalsMatch
         );
 
-        pickApprovalFilter("workflowIds", "Workflow", "All workflows");
+        toggleDashboardFilterAll("approvals", "workflowIds", "All workflows");
         cy.apiListApprovals({ status: "pending", app_id: data.mineWorkflowId })
           .its("body.requests.0.approversSnapshot.users.0.label")
           .then((approverName) => {
@@ -164,7 +165,7 @@ describe("Workflows - Approvals tab", SLOW_API, () => {
       pickApprovalFilter("environmentIds", "Environment", "development");
       cy.get(approvalSelector.row(request.id)).should("be.visible");
 
-      pickApprovalFilter("environmentIds", "Environment", "All environments");
+      toggleDashboardFilterAll("approvals", "environmentIds", "All environments");
       cy.get(approvalSelector.row(request.id)).should("be.visible");
     });
   });

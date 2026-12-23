@@ -281,7 +281,7 @@ export const dashboardFilterSelector = {
   chipRemove: (id) => `[data-cy="filter-chip-remove-${id}"]`,
   chips: '[data-cy="filter-chips"]',
   chip: (id) => `[data-cy="filter-chip-${id}"]`,
-  anyChip: '[data-cy^="filter-chip-"]:not([data-cy="filter-chips"])',
+  anyChip: '[data-cy^="filter-chip-"]:not([data-cy^="filter-chip-remove-"])',
   clearAll: '[data-cy="filter-clear-all"]',
 };
 
