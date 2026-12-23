@@ -3,12 +3,7 @@ id: marketplace-plugin-smartsheet
 title: Smartsheet
 ---
 
-The Smartsheet plugin connects ToolJet to the Smartsheet REST API. After you connect, you can:
-
-- Read and update sheets, rows and columns.
-- Attach files and links to sheets and rows.
-- Get reports, folders, workspaces and users.
-- Search sheets and manage webhooks.
+The Smartsheet plugin connects ToolJet to the Smartsheet REST API. After you connect, you can read and update sheets, rows and columns, and attach files and links to sheets and rows. You can also get reports, folders, workspaces and users, search sheets, and manage webhooks.
 
 :::info NOTE
 Before you follow this guide, complete the steps in [Using Marketplace plugins](/docs/marketplace/marketplace-overview#configuring-plugins).
@@ -25,8 +20,6 @@ Select the **Region** of your Smartsheet account: **US**, **EU** or **AU**. Then
 | **OAuth 2.0** | The client ID and client secret of a Smartsheet app. |
 | **API Access Token** | A Smartsheet API access token. |
 
-<!-- TODO screenshot: Smartsheet connection form in ToolJet with OAuth 2.0 selected, showing Region, Client ID, Client Secret, Scope(s) and Redirect URI -->
-
 ### OAuth 2.0
 
 1. Create an app in the [Smartsheet Developer Portal](https://developers.smartsheet.com).
@@ -35,6 +28,8 @@ Select the **Region** of your Smartsheet account: **US**, **EU** or **AU**. Then
 4. Edit the **Scope(s)** field to match the scopes of your Smartsheet app. Separate the scopes with spaces.
 5. Click **Connect to Smartsheet**, and approve access on the Smartsheet consent screen.
 6. Click **Save data source**.
+
+<!-- TODO screenshot: Smartsheet connection form with OAuth 2.0 selected, showing Region, Client ID, Client secret, Scope(s) and Redirect URI -->
 
 The **Scope(s)** field is prefilled with these scopes:
 
@@ -48,9 +43,11 @@ To make each user of the application sign in with their own Smartsheet account, 
 
 ### API Access Token
 
-1. Generate an API access token in your Smartsheet account.
+1. In [Smartsheet](https://app.smartsheet.com), go to **Personal Settings > API Access** and click **Generate new access token**. For the detailed steps, see [Generate an API access token](https://help.smartsheet.com/articles/2482389-generate-API-key).
 2. Paste it into the **API Access Token** field.
 3. Click **Save**.
+
+<!-- TODO screenshot: Smartsheet connection form with API Access Token selected, showing Region and the token field -->
 
 ## Querying Smartsheet
 
@@ -82,6 +79,8 @@ The **Operation** list contains the full Smartsheet REST API. The table lists th
 | GET | `/search` | Searches all sheets that the user can access. |
 | GET | `/workspaces` | Returns all workspaces that the user can access. |
 | GET | `/webhooks` | Returns the webhooks that the user owns. |
+
+## Examples
 
 ### Add a Column
 
@@ -143,12 +142,3 @@ Use `POST /sheets/{sheetId}/attachments` for a sheet, or `POST /sheets/{sheetId}
 | **Missing OAuth scope** | The OAuth token doesn't have a scope that the operation needs. Add the scope to your Smartsheet app and to **Scope(s)**, then connect again. |
 | **OAuth token expired or invalid** | ToolJet couldn't refresh the token. Click **Connect to Smartsheet** again. |
 | **Rate limited** | Smartsheet limited the number of requests. Wait, then run the query again. |
-
-<br/>
----
-
-## Need Help?
-
-- Reach out via our [Slack Community](https://join.slack.com/t/tooljet/shared_invite/zt-2rk4w42t0-ZV_KJcWU9VL1BBEjnSHLCA)
-- Or email us at [support@tooljet.com](mailto:support@tooljet.com)
-- Found a bug? Please report it via [GitHub Issues](https://github.com/ToolJet/ToolJet/issues)
