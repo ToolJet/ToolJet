@@ -136,6 +136,7 @@ export interface CreateGroupPermissionParams {
   dataSourceDelete?: boolean;
   workflowCreate?: boolean;
   workflowDelete?: boolean;
+  tjdbCRUD?: boolean;
 }
 
 export interface PermissionFlags {

@@ -1,4 +1,4 @@
-import { findSqlDropTargets } from '@modules/tooljet-db/helpers/sql-drop-targets';
+import { findRefusedSqlDrop, findSqlDropTargets } from '@modules/tooljet-db/helpers/sql-drop-targets';
 
 describe('SQL drop targets', () => {
   it('should scan standalone statements and every target in a qualified, quoted list', () => {
@@ -48,5 +48,25 @@ describe('SQL drop targets', () => {
       { schema: undefined, name: '{{self}}' },
       { schema: 'tenant', name: '{{table.sibling}}' },
     ]);
+  });
+
+  it.each([
+    ['DROP OWNED BY CURRENT_USER', 'DROP OWNED'],
+    ['SELECT 1; drop /* c */ owned by current_user', 'DROP OWNED'],
+    ['DROP TABLE "{{self}}" CASCADE', 'DROP TABLE ... CASCADE'],
+    ['DROP TABLE IF EXISTS a, b cascade;', 'DROP TABLE ... CASCADE'],
+    ['DROP TABLE a CASCADE; DROP OWNED BY CURRENT_USER', 'DROP OWNED'],
+  ])('should refuse %s', (sql, statement) => {
+    expect(findRefusedSqlDrop(sql)).toBe(statement);
+  });
+
+  it.each([
+    'DROP TABLE "CASCADE"',
+    'DROP TABLE a RESTRICT',
+    "SELECT 'DROP OWNED BY x'; -- DROP TABLE a CASCADE",
+    'ALTER TABLE a DROP COLUMN b CASCADE',
+    'DROP TABLE a; ALTER TABLE b DROP CONSTRAINT c CASCADE',
+  ])('should allow %s', (sql) => {
+    expect(findRefusedSqlDrop(sql)).toBeNull();
   });
 });

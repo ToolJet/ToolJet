@@ -48,11 +48,27 @@ function identifierName(token: string): string {
   return token.startsWith('{{') ? token : token.toLowerCase();
 }
 
-export function findSqlDropTargets(sql: string): SqlDropTarget[] {
-  const tokens =
+function sqlWords(sql: string): string[] {
+  return (
     stripSqlCommentsAndStrings(sql).match(
       /"(?:[^"]|"")*"|\{\{[\w.-]+\}\}|[a-zA-Z_\u0080-\uffff][\w$\u0080-\uffff]*|[^\s]/g
-    ) || [];
+    ) || []
+  );
+}
+
+// Statements that drop tables without naming them: everything a role owns, or what inherits from a named table.
+export function findRefusedSqlDrop(sql: string): 'DROP OWNED' | 'DROP TABLE ... CASCADE' | null {
+  const words = sqlWords(sql).map((word) => word.toUpperCase());
+  const statements = words.join(' ').split(' ; ');
+  if (statements.some((statement) => statement.startsWith('DROP OWNED '))) return 'DROP OWNED';
+  const cascades = statements.some(
+    (statement) => statement.startsWith('DROP TABLE ') && statement.split(' ').includes('CASCADE')
+  );
+  return cascades ? 'DROP TABLE ... CASCADE' : null;
+}
+
+export function findSqlDropTargets(sql: string): SqlDropTarget[] {
+  const tokens = sqlWords(sql);
   const targets: SqlDropTarget[] = [];
   for (let index = 0; index < tokens.length; index++) {
     if (index !== 0 && tokens[index - 1] !== ';') continue;

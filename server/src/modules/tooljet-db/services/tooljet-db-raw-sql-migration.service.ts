@@ -18,7 +18,7 @@ import { StructuredMigrationPayload, TooljetDbMigrationRecorderService } from '.
 import { TooljetDbTableOperationsService } from './tooljet-db-table-operations.service';
 import { RawSqlMigrationDto } from '../dto/raw-sql-migration.dto';
 import { tablePlaceholderNames } from '../helpers/sql-placeholders';
-import { findSqlDropTargets, stripSqlCommentsAndStrings } from '../helpers/sql-drop-targets';
+import { findRefusedSqlDrop, findSqlDropTargets, stripSqlCommentsAndStrings } from '../helpers/sql-drop-targets';
 import { RevertMigrationDto } from '../dto/revert-migration.dto';
 import { TooljetDbMigrationSqlCompilerService } from './tooljet-db-migration-sql-compiler.service';
 
@@ -99,6 +99,9 @@ export class TooljetDbRawSqlMigrationService {
         relation.environmentId,
         relation.branchId
       );
+
+      const refused = findRefusedSqlDrop(sql);
+      if (refused) throw new BadRequestException(`${refused} is not allowed. Drop each table by name.`);
 
       await this.tableOperationsService.assertSqlDropTargetsNotInUse(
         organizationId,

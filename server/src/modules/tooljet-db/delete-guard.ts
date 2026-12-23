@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { EntityManager } from 'typeorm';
 import { findTableDependents, findTableUsageScope, TableDependentItem } from './dependents';
-import { findSqlDropTargets } from './helpers/sql-drop-targets';
+import { findRefusedSqlDrop, findSqlDropTargets } from './helpers/sql-drop-targets';
 
 // A drop removes the table from every branch and environment, so the guard reads the dependents lookup at every-branch
 // scope: it refuses exactly when `GET .../table/:tableId/dependents?scope=all` lists something. Stubs and other
@@ -48,6 +48,10 @@ export async function assertSqlDropTargetsNotInUse(
   sql: string,
   tablesByRelationId: ReadonlyMap<string, { id: string; tableName: string }>
 ): Promise<void> {
+  // `CASCADE` is refused only when a migration is written: one already recorded must still replay.
+  if (findRefusedSqlDrop(sql) === 'DROP OWNED') {
+    throw new BadRequestException('DROP OWNED is not allowed. Drop each table by name.');
+  }
   const checked = new Set<string>();
   for (const { schema, name } of findSqlDropTargets(sql)) {
     if (schema && schema !== tenantSchema) continue;
