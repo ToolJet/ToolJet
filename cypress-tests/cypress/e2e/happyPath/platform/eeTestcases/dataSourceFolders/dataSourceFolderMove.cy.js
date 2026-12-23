@@ -102,7 +102,7 @@ describe('Data Source Folders — Moving Data Sources Between Folders', () => {
         cy.get(itemsDashboardSelector.selectionBar).should('not.exist');
 
         [two, three].forEach((name) => selectDashboardRow(name));
-        cy.get(itemsDashboardSelector.selectionBar).contains('button', 'Clear').click();
+        cy.get(itemsDashboardSelector.selectionBarClear).click();
         [two, three].forEach((name) => expectRowChecked(name, false));
 
         uiSelectItems([two, three], '2 datasources selected');

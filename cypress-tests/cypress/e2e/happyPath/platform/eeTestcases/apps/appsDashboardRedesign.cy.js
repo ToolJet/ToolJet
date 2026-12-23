@@ -95,8 +95,8 @@ describe("Apps dashboard - view, pins, bulk delete and loading (Redesign 2.0)", 
     selectDashboardRow(a);
     selectDashboardRow(b);
     cy.get(itemsDashboardSelector.selectionBarDelete).click();
-    cy.get('[role="dialog"]').contains(/Delete selected apps\?/i).should("be.visible");
-    cy.get('[role="dialog"]').contains(/delete 2 apps/i).should("be.visible");
+    cy.get('[role="dialog"] h6').should("have.text", "Delete selected apps?");
+    cy.get(itemsDashboardSelector.dialogMessage).should("contain.text", "delete 2 apps");
     cy.get(itemsDashboardSelector.bulkDeleteButton).click();
     cy.get('[role="dialog"]').should("not.exist");
     cy.get(itemsDashboardSelector.row(a)).should("not.exist");

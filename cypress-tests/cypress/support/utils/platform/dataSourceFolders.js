@@ -24,7 +24,7 @@ export const openDataSourcesList = () => {
   cy.visit(`/${Cypress.env("workspaceSlug")}`);
   cy.get(commonSelectors.globalDataSourceIcon, { timeout: 50000 }).click();
   cy.wait("@dataSourceList").its("response.statusCode").should("eq", 200);
-  cy.contains(commonSelectors.pageSectionHeader, "Data sources", { timeout: 50000 }).should("be.visible");
+  cy.get(commonSelectors.pageSectionHeader, { timeout: 50000 }).should("be.visible").and("contain.text", "Data sources");
   cy.get("main").should(($main) => {
     const rows = [...$main.find('[role="row"]')];
     expect(rows.every((row) => row.innerText.trim().length > 0), "no skeleton rows left").to.equal(true);

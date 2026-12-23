@@ -430,8 +430,8 @@ export const uiSelectItems = (itemNames, selectedLabel) => {
  * @tjUsage  uiOpenBulkMove()
  */
 export const uiOpenBulkMove = () => {
-  cy.get(itemsDashboardSelector.selectionBar).contains('button', 'Folder').click();
-  cy.contains(itemsDashboardSelector.rowMenuItem, /^Move to folder$/).click();
+  cy.get(itemsDashboardSelector.selectionBarFolder).click();
+  cy.get(itemsDashboardSelector.selectionBarFolderMove).click();
   cy.get(itemsDashboardSelector.folderPicker).should('be.visible');
 };
 

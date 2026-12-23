@@ -1,5 +1,13 @@
 import { dashboardCyName } from "Selectors/common";
 
+const ROW_ACTION_IDS = {
+  "Customize icon": "customize-icon",
+  "View analytics": "usage-analytics",
+  "Remove from folder": "remove-from-folder",
+  "Move to folder": "move",
+};
+// Other row menu ids are the label's first word: "Rename app" is rename, "Unpin app" is pin.
+const rowActionId = (label) => ROW_ACTION_IDS[label] || label.split(" ")[0].toLowerCase().replace("unpin", "pin");
 
 // Rows, pins, menus and the selection bar carry data-cy built from item names; the pin and expand toggles share one hook for both states, so their state is read from aria attributes.
 /**
@@ -26,6 +34,7 @@ export const itemsDashboardSelector = {
   bulkRemoveButton: '[data-cy="bulk-remove-button"]',
   bulkDeleteButton: '[data-cy="bulk-delete-button"]',
   selectionBarDelete: '[data-cy="selection-bar-delete-button"]',
+  selectionBarClear: '[data-cy="selection-bar-clear-button"]',
   selectionBarFolder: '[data-cy="selection-bar-folder-button"]',
   selectionBarFolderMove: '[data-cy="selection-bar-folder-move"]',
   selectionBarFolderRemove: '[data-cy="selection-bar-folder-remove"]',
@@ -36,8 +45,8 @@ export const itemsDashboardSelector = {
   anyExpandToggle: '[data-cy$="-expand-toggle"]',
   expandFolderButton: (name) => `[data-cy="${dashboardCyName(name)}-expand-toggle"][aria-expanded="false"]`,
   collapseFolderButton: (name) => `[data-cy="${dashboardCyName(name)}-expand-toggle"][aria-expanded="true"]`,
-  // Menu entries are found by role and text: the same helpers serve apps, modules, workflows and folders.
   rowMenuItem: '[role="menuitem"]',
+  rowMenuAction: (label) => `[role="menu"] [data-cy$="-menu-${rowActionId(label)}"]`,
   // Row quick actions (shown on hover). A module's View button has no hook, so it is found by its text.
   rowEditButton: '[data-cy$="-edit-button"]',
   rowLaunchButton: '[data-cy$="-launch-button"]',
@@ -226,7 +235,7 @@ export const openRowMenu = (name) => {
  */
 export const chooseRowAction = (name, label) => {
   openRowMenu(name);
-  cy.contains(itemsDashboardSelector.rowMenuItem, new RegExp(`^${label}$`)).click();
+  cy.get(itemsDashboardSelector.rowMenuAction(label)).click();
 };
 
 /**
