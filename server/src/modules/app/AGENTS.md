@@ -45,6 +45,7 @@ Controller wiring (`src/modules/folders/controller.ts`):
 
 ## Invariants & gotchas
 
+- Document responses deny framing by default. `APP_EMBED_ALLOWED_ORIGINS` opts individual released apps into framing on trusted origins. Keep app authentication routes out of that exception. Template previews permit same-origin framing. The sandboxed custom component shell also permits configured embed origins because CSP checks every ancestor in a nested frame.
 - `getImportPath` maps **both** EE and Cloud to `ee/` — Cloud has no separate module tree; differentiate with runtime checks (`getTooljetEdition()`, `CloudFeatureGuard`).
 - CE and EE files loaded via `getProviders` must export identical class names — imports are merged with `Object.assign`, so a renamed EE export silently drops the CE provider override.
 - Every `@InitFeature` key must exist in `MODULE_INFO[module]`, else `AbilityGuard` throws 404 `Feature X not found in module Y` at request time. New feature = add to the module's `constants/features.ts` (wired into `module-info.ts`).

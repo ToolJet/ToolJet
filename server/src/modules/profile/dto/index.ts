@@ -1,6 +1,6 @@
 import { sanitizeInput } from '@helpers/utils.helper';
 import { IsString, IsOptional, IsNotEmpty, MaxLength, Length, IsBoolean } from 'class-validator';
-import { Transform } from 'class-transformer';
+import { Exclude, Expose, Transform } from 'class-transformer';
 
 export class ProfileUpdateDto {
   @IsString()
@@ -14,6 +14,15 @@ export class ProfileUpdateDto {
   @Transform(({ value }) => sanitizeInput(value))
   @MaxLength(500)
   last_name: string;
+}
+
+@Exclude()
+export class ProfileAvatarResponseDto {
+  @Expose()
+  id: string;
+
+  @Expose()
+  filename: string;
 }
 
 export class ProfilePreferencesDto {

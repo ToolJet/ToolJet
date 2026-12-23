@@ -51,6 +51,7 @@ logic is in `server/ee/git-sync/`.
 
 ## Invariants & gotchas
 
+- Hydration swaps are serialised per app and resolved branch by `pg_advisory_xact_lock` using `HYDRATION_LOCK_NAMESPACE` in `hydration-lock.ts`. Force reimports and tag pulls skip the post-lock tree SHA recheck. The advisory lock wait uses a 45s `lock_timeout` and returns HTTP 409 on timeout.
 - `co_relation_id` is the cross-branch/cross-instance identity for app entities; adapter
   auto-generates missing git-ids on push and rewrites *all* UUID references (including UUIDs embedded
   inside strings) via `replaceEmbeddedUUIDsInAllStrings`. Breaking this mapping orphans entities on pull.
@@ -152,6 +153,7 @@ logic is in `server/ee/git-sync/`.
 - Pull / create-branch clone the default `organization_git_sync_branches` row's `branch_name`, not the
   configured branch. Env config keeps it in sync via `reconcileDefaultBranchName` (`ee/git-sync/default-branch.util.ts`)
   on restart hydration and on toggle; renames must also invalidate `RemoteBranchCacheService`.
+- Environment config is switched on again at every server restart for each workspace that maps one, so a dev-server restart changes which provider is active. In env mode the stored provider's `is_enabled` is not authoritative; the in-memory provider state is. Restart between steps of a manual git-sync test, and turn the env toggle off before testing UI-config flows such as deleting a stored config.
 - Testing: don't extend the monolithic git-sync lifecycle `it()` block in the e2e suite — write standalone specs instead (see `server/docs/testing.md`, Determinism).
 - **Workspace pull reports where its time went.** `POST /workspace-branches/pull` returns `diagnostics`
   (stage `request`; also on the 409/400 error body of a blocked or failed pull) and the `git-pull-branch` job puts the same shape (stage `job`) in its notification
@@ -172,3 +174,17 @@ logic is in `server/ee/git-sync/`.
   `ImportExportResourcesService` (`ee/import-export-resources/service.ts`).
 - `apps` / `versions`: imported by `module.ts`; version entities are what get pushed/pulled.
 - `tooljet-db`, `plugins`: workspace serialization covers internal tables and marketplace plugin installs.
+
+### Provider activation and branch visibility
+
+- Provider config saves and stored-provider activation reconcile the configured base through `reconcileDefaultBranchName` to keep the workspace default ID. If reconciliation would overwrite unsynced work, the stored-provider transaction fails.
+- The workspace Switch branch lists and PR actions use the active remote branch inventory. Database-only rows can retain workspace work across connection changes and stay out of the remote picker.
+- Remote branch cache entries are scoped by provider, repository, and workspace default branch identity. Provider status and config writes invalidate the workspace cache.
+
+### Repository switch guard
+
+- A repository switch is refused while a non-default branch holds its own unsynced app or data source work, because that work cannot be tied to the new repository. Unsynced work on the default branch alone does not block, and content a branch inherited or pulled does not count. A data source version counts only when it was created on the branch and never pushed, or edited since its last push; a pushed one does not, and neither does one deleted on the branch (no push clears a deleted version's dirty flag, so counting it would block the switch for good).
+- Every entry point that can change the connected repository runs the check: saving a provider config (UI and external API), enabling a stored provider, turning environment config on, deleting a provider config, and turning a provider off (including turning its environment config off) while another provider has a saved config (turning it back on would count as a switch, so refusing the turn-off keeps the workspace from being locked out). Deleting skips the check only when another provider stays enabled. Any new way to save, enable or remove a provider config must call it too.
+- A save of a disabled provider counts as a switch while another provider is enabled, because the save enables it, even when the repository URL is unchanged.
+- Known limits: a repository change made through environment variables and a server restart is not checked, and a branch with the same name in both repositories is matched by name.
+
