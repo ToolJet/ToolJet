@@ -24,6 +24,7 @@ import { WorkspaceBranch } from 'src/entities/workspace_branch.entity';
 import { Page } from 'src/entities/page.entity';
 import { Component } from 'src/entities/component.entity';
 import { v4 as uuidv4 } from 'uuid';
+import { SelectQueryBuilder } from 'typeorm';
 
 // initTestApp() can exceed 60s when Jest restarts the worker to free memory
 jest.setTimeout(120_000);
@@ -342,6 +343,68 @@ describe('AppsRepository', () => {
       expect(response.statusCode).toBe(200);
       expect(response.body.organizationId).toBe(manyVersionsApp.organizationId);
       expect(getDetailsSpy).not.toHaveBeenCalled();
+    });
+
+    // Regression: every logged-out app link calls this endpoint. Joining all versions onto every
+    // version row that carries the slug read N×M rows (each with a full definition), so apps
+    // with many versions never answered and the viewer spun forever instead of showing login.
+    describe('GET /api/apps/app-authentication-config/:slug | Logged-out app link', () => {
+      let versionRowsRead: number[];
+      let getRawAndEntitiesSpy: jest.SpyInstance;
+
+      beforeEach(() => {
+        versionRowsRead = [];
+        const original = SelectQueryBuilder.prototype.getRawAndEntities;
+        getRawAndEntitiesSpy = jest
+          .spyOn(SelectQueryBuilder.prototype, 'getRawAndEntities')
+          .mockImplementation(async function (this: SelectQueryBuilder<AppVersion>, ...args: []) {
+            const result = await original.apply(this, args);
+            if (this.expressionMap.mainAlias?.name === 'av') versionRowsRead.push(result.raw.length);
+            return result;
+          });
+      });
+
+      afterEach(() => {
+        getRawAndEntitiesSpy.mockRestore();
+      });
+
+      it('should return the login config of an app with many versions', async () => {
+        const response = await request(nestApp.getHttpServer()).get(
+          `/api/apps/app-authentication-config/${sharedSlug}`
+        );
+
+        expect(response.statusCode).toBe(200);
+        expect(response.body).toMatchObject({
+          name: expect.any(String),
+          slug: sharedSlug,
+          isPublic: expect.any(Boolean),
+          organizationId: manyVersionsApp.organizationId,
+        });
+      });
+
+      it('should read a single version row however many versions the app has', async () => {
+        await request(nestApp.getHttpServer()).get(`/api/apps/app-authentication-config/${sharedSlug}`).expect(200);
+
+        expect(versionRowsRead.length).toBeGreaterThan(0);
+        expect(Math.max(...versionRowsRead)).toBe(1);
+      });
+
+      it('should return the login config when the link uses the app id', async () => {
+        const response = await request(nestApp.getHttpServer()).get(
+          `/api/apps/app-authentication-config/${manyVersionsApp.id}`
+        );
+
+        expect(response.statusCode).toBe(200);
+        expect(response.body).toMatchObject({ organizationId: manyVersionsApp.organizationId });
+      });
+
+      it('should 404 when the slug matches no app', async () => {
+        const response = await request(nestApp.getHttpServer()).get(
+          '/api/apps/app-authentication-config/no-such-app-slug'
+        );
+
+        expect(response.statusCode).toBe(404);
+      });
     });
 
     // These callers (app-auth / private-app-auth / valid-app guards) keep afterLoad hydration, so
