@@ -2,6 +2,7 @@ import { commonSelectors, commonWidgetSelector } from "Selectors/common";
 import { dashboardSelector } from "Selectors/platform/dashboard";
 import { multiEnvSelector, versionModalSelector } from "Selectors/platform/eeCommon";
 import { moduleSelectors } from "Selectors/platform/modules";
+import { dashboardRow, itemsDashboardSelector } from "Support/utils/platform/itemsDashboard";
 import {
   createFolder,
   verifyModal,
@@ -17,7 +18,7 @@ import {
   renameModuleFromList,
 } from "Support/utils/platform/modules";
 import { commonText } from "Texts/common";
-import { dashboardText } from "Texts/platform/dashboard";
+import { dashboardText, moduleText } from "Texts/platform/dashboard";
 
 describe(
   "Modules — Empty State, Creation & Card Operations",
@@ -60,37 +61,18 @@ describe(
         "contain.text",
         "Modules",
       );
-      cy.get(commonSelectors.buttonSelector("create new modules")).should(
-        "be.visible",
-      );
-      cy.get('[data-cy="import-dropdown-menu"]').should("be.visible");
-      cy.get('[data-cy="create-new-folder-button"]').should("be.visible");
-      cy.get(moduleSelectors.allModulesLink)
-        .should("be.visible")
-        .and("have.text", "All modules");
+      cy.get(itemsDashboardSelector.headerMoreActions).should("be.visible");
+      cy.get(itemsDashboardSelector.addNewFolderButton).should("be.visible");
 
-      // Empty-state illustration, copy, and its own "Create module" CTA.
-      cy.get(".empty-module-container").should("be.visible");
-      cy.get(".empty-module-container").should(
-        "contain.text",
-        "Create reusable groups of components and queries via modules.",
-      );
-      cy.contains(".empty-module-container a", "Check out our guide")
+      cy.get(moduleSelectors.modulesEmptyState)
         .should("be.visible")
-        .and(
-          "have.attr",
-          "href",
-          "https://docs.tooljet.com/docs/app-builder/modules/overview",
-        );
-      cy.get(".empty-module-container").should(
-        "contain.text",
-        "on creating modules.",
-      );
-      cy.get('[data-cy="button-import-an-app"]').should("be.visible");
-      cy.get('[data-cy="create-module"]').should(
-        "contain.text",
-        "Create new module",
-      );
+        .and("contain.text", moduleText.emptyStateTitle)
+        .and("contain.text", moduleText.emptyStateDescription)
+        .and("contain.text", moduleText.emptyStateHint);
+      cy.get(commonSelectors.appCreateButton)
+        .should("be.visible")
+        .and("contain.text", moduleText.addNewModule);
+      cy.get(moduleSelectors.buildWithAiButton).should("be.visible");
     });
 
     it("creates a module via UI, drags a component onto the canvas, and shows version/environment/sidebar details", () => {
@@ -118,12 +100,10 @@ describe(
       defineModuleContract();
 
       openModulesList();
-      cy.get(commonSelectors.appCard(moduleName)).should("be.visible");
+      dashboardRow(moduleName).should("be.visible");
 
       // Duplicate name rejection.
-      cy.get(commonSelectors.buttonSelector("create new modules"))
-        .first()
-        .click();
+      cy.get(commonSelectors.appCreateButton).click();
       cy.get(moduleSelectors.moduleNameInput).type(moduleName);
       cy.get(moduleSelectors.createModuleSubmitButton).click();
       cy.get(moduleSelectors.moduleNameErrorLabel).verifyVisibleElement(

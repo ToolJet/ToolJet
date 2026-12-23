@@ -44,17 +44,21 @@ for (const [key, value] of Object.entries(_testEnvVars)) {
 let _defaultDataSource: TypeOrmDataSource;
 let _tooljetDbDataSource: TypeOrmDataSource;
 
+/** Reports a teardown failure without failing the spec. jest-setup.ts silences console.error. */
+function logTeardownError(what: string, error: unknown) {
+  process.stderr.write(`[test teardown] ${what}: ${error instanceof Error ? error.stack : String(error)}\n`);
+}
+
 /**
- * Destroy all known TypeORM DataSources (closes pool connections).
- * Lighter than closeAllCachedApps() — skips NestJS lifecycle hooks that
- * can create new handles during teardown. Use for clean process exit.
+ * Destroy all known TypeORM DataSources (closes pool connections) without running
+ * NestJS lifecycle hooks. Use after closeAllCachedApps(), for pools it left open.
  */
 export async function destroyAllDataSources() {
   if (_defaultDataSource?.isInitialized) {
-    await _defaultDataSource.destroy().catch(() => {});
+    await _defaultDataSource.destroy().catch((e) => logTeardownError('default DataSource', e));
   }
   if (_tooljetDbDataSource?.isInitialized) {
-    await _tooljetDbDataSource.destroy().catch(() => {});
+    await _tooljetDbDataSource.destroy().catch((e) => logTeardownError('tooljetDb DataSource', e));
   }
 }
 
@@ -84,7 +88,7 @@ export function getTooljetDbDataSource(): TypeOrmDataSource | undefined {
 }
 
 // ---------------------------------------------------------------------------
-// App context cache — one slot per edition, no eviction.
+// App context cache — one slot per edition in each spec file, no eviction.
 // `plan` reconfigures the mock, not the app.
 // ---------------------------------------------------------------------------
 
@@ -98,18 +102,16 @@ const _cache: Record<string, CachedAppSlot> = {};
 /**
  * Closes all cached NestJS apps so DB connections are released gracefully.
  *
- * Called automatically via a deferred timer in jest-transaction-setup.ts's
- * afterAll. The timer fires after the last spec file in the worker — if
- * another spec starts, beforeEach cancels the timer and apps stay alive.
- * A globalTeardown can't help because it runs in the main Jest process,
- * not the worker where the cache lives.
+ * Called by the test environment after all hooks in each spec file complete.
+ * A globalTeardown runs in the Jest parent, outside the spec's module runtime.
  */
 export async function closeAllCachedApps(): Promise<void> {
   for (const [key, slot] of Object.entries(_cache)) {
     try {
       await slot.realClose();
-    } catch {
-      // Best-effort — process is exiting anyway
+    } catch (error) {
+      // Continue closing the remaining cached apps.
+      logTeardownError(`closing the ${key} app`, error);
     }
     delete _cache[key];
   }
@@ -121,8 +123,8 @@ function isCachedApp(app: INestApplication): boolean {
 
 /**
  * Closes the NestJS test application and releases DataSource references.
- * Cached apps (shared across files) are NOT closed — they live for the entire
- * suite. Real close() is stored and called at process exit.
+ * Cached apps are shared within a spec file. Real close() is stored and called
+ * by the test environment after the spec finishes.
  */
 export async function closeTestApp(app: INestApplication | undefined): Promise<void> {
   if (!app || isCachedApp(app)) return;
@@ -499,8 +501,8 @@ export async function initTestApp(options?: InitTestAppOptions): Promise<InitTes
   await beginSuiteTransaction();
   configurePlanMock(app, plan);
 
-  // Cache the app for reuse by subsequent files with the same edition.
-  // Store real close() for process-exit cleanup; override to no-op so
+  // Cache the app for reuse within this spec file with the same edition.
+  // Store real close() for spec teardown; override to no-op so
   // spec files that call app.close() directly can't destroy the shared app.
   if (cacheKey) {
     const realClose = app.close.bind(app);
@@ -562,7 +564,7 @@ export async function resetDB() {
   }
 
   if (tables.length > 0) {
-    // With context caching, the pg-pool is shared across files.
+    // With context caching, the pg pool is shared across tests in the spec.
     // Do NOT call pg_terminate_backend — it kills connections from our own pool,
     // corrupting the shared pool and causing "Connection terminated" errors.
     // The zombie fixes (no ScheduleModule, no ioredis reconnection) eliminate

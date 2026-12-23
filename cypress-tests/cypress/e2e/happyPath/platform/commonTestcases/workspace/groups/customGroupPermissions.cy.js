@@ -1,6 +1,7 @@
 import { fake } from "Fixtures/fake";
 import { commonSelectors, commonWidgetSelector } from "Selectors/common";
 import { dataSourceSelector } from "Selectors/marketplace/dataSource";
+import { dataSourceFolderSelectors } from "Selectors/platform/dataSourceFolders";
 import { groupsSelector } from "Selectors/platform/manageGroups";
 import { navigateToManageGroups } from "Support/utils/common";
 import {
@@ -206,15 +207,13 @@ describe("Custom Group Permissions", () => {
 
     cy.ifEnv("Enterprise", () => {
       cy.get(commonSelectors.globalWorkFlowsIcon).click();
-      cy.get('[data-cy="create-new-workflows-button"]').should("exist");
+      cy.get(commonSelectors.appCreateButton).should("exist");
       cy.get(commonSelectors.appCard(workflowName1)).should("not.exist");
 
       cy.get(commonSelectors.globalDataSourceIcon).click();
-      cy.get(dataSourceSelector.dataSourceNameButton(datasourceName1)).should(
-        "exist"
-      );
-      cy.get(dataSourceSelector.commonDsLabelAndCount).click();
-      cy.get('[data-cy="rest-api-add-button"]').should("be.enabled");
+      cy.get(dataSourceFolderSelectors.dataSourceRow(datasourceName1)).should("exist");
+      // The redesigned page has no catalogue to open; the Add new data source button is shown only with create access.
+      cy.get(dataSourceSelector.addNewDataSourceButton).should("be.enabled");
     });
   });
 });

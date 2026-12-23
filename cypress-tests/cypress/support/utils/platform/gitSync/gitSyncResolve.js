@@ -56,7 +56,7 @@ export const getAppSyncStateViaAPI = (appId, branchId) =>
   });
 
 /**
- * Push an unsynced app from its dashboard card to a NEW branch through the
+ * Push an unsynced app from its dashboard row to a NEW branch through the
  * "Push unsynced apps to GitHub" modal. Does not wait for the result — callers assert
  * the toast. The modal creates the branch off the default branch, pushes the app's
  * default-branch draft, pulls the new branch and switches to it
@@ -64,10 +64,10 @@ export const getAppSyncStateViaAPI = (appId, branchId) =>
  * @tjType gitSyncUI.pushUnsyncedApp
  * @tjBlock gitSync
  * @tjUsage pushUnsyncedAppViaUI(appName, `${ctx.prefix}-push`)
- * @tjDom [data-cy="<app>-card"] hover → [data-cy="unsynced-badge"] → [data-cy="push-apps-branch-input"] → [data-cy="push-apps-create-branch"] → [data-cy="push-apps-submit"]
+ * @tjDom [data-cy="<app>-row"] → button "Click to push app to git" → [data-cy="push-apps-branch-input"] → [data-cy="push-apps-create-branch"] → [data-cy="push-apps-submit"]
  */
 export const pushUnsyncedAppViaUI = (appName, branchName) => {
-  cy.get(GS.appCard(appName), { timeout: 30000 }).should("be.visible").realHover();
+  cy.get(GS.appCard(appName), { timeout: 30000 }).should("be.visible");
   cy.get(GS.appCard(appName)).find(GS.unsyncedBadge).should("be.visible").click();
   cy.get(GS.pushAppsModalTitle, { timeout: 30000 })
     .should("be.visible")

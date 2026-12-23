@@ -21,6 +21,7 @@ import {
   requestedWorkspaceIds,
   sessionQueryWorkspaceIds,
 } from '@helpers/custom-domain-origins.helper';
+import { getEmbeddedAppSlug, parseAppEmbedOrigins, setFrameAncestors } from '@helpers/frame-protection';
 
 /**
  * Creates a logger instance with a specific context
@@ -576,11 +577,11 @@ export function setSecurityHeaders(app: NestExpressApplication, configService: C
               'www.googletagmanager.com',
             ].concat(cspWhitelistedDomains),
             'connect-src': ['ws://' + domain, "'self'", '*', 'data:'],
-            'frame-ancestors': ['*'],
+            'frame-ancestors': ["'none'"],
             'frame-src': ['*'],
           },
         },
-        frameguard: configService.get<string>('DISABLE_APP_EMBED') !== 'true' ? false : { action: 'deny' },
+        frameguard: { action: 'deny' },
         hidePoweredBy: true,
         referrerPolicy: {
           policy: 'no-referrer',
@@ -588,9 +589,33 @@ export function setSecurityHeaders(app: NestExpressApplication, configService: C
       })
     );
 
-    logger.log(`Frame embedding ${configService.get('DISABLE_APP_EMBED') !== 'true' ? 'enabled' : 'disabled'}`);
-
     const subPath = configService.get<string>('SUB_PATH');
+    // Version compare frames released-app pages from this same origin.
+    const viewerPrefix = `${(subPath || '').replace(/\/$/, '')}/applications/`;
+    app.use((req: Request, res: Response, next: NextFunction) => {
+      if (req.path.startsWith(viewerPrefix)) {
+        setFrameAncestors(res, ["'self'"]);
+        res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+      }
+      next();
+    });
+
+    const embedOrigins = configService.get<string>('APP_EMBED_ALLOWED_ORIGINS');
+    if (configService.get<string>('DISABLE_APP_EMBED') !== 'true' && embedOrigins) {
+      const originsByApp = parseAppEmbedOrigins(embedOrigins);
+      if (originsByApp.size === 0) logger.warn('APP_EMBED_ALLOWED_ORIGINS contains no valid app origins');
+      const prefix = (subPath || '').replace(/\/$/, '');
+
+      app.use((req: Request, res: Response, next: NextFunction) => {
+        if (req.path.startsWith(`${prefix}/`)) {
+          const slug = getEmbeddedAppSlug(req.path.slice(prefix.length), req.query);
+          const origins = originsByApp.get(slug);
+          // Modern browsers enforce CSP. X-Frame-Options keeps older browsers closed to cross-origin framing.
+          if (origins) setFrameAncestors(res, origins);
+        }
+        next();
+      });
+    }
 
     // Custom headers middleware
     app.use((req, res, next) => {
@@ -690,7 +715,6 @@ export function logStartupInfo(configService: ConfigService, logger: any) {
   logger.log(`CSP Whitelisted Domains: ${configService.get('CSP_WHITELISTED_DOMAINS') || 'None'}`);
   logger.log(`CORS Enabled: ${corsEnabled}`);
   logger.log(`global HTTP proxy: ${configService.get<string>('TOOLJET_HTTP_PROXY') || 'Not configured'}`);
-  logger.log(`Frame embedding: ${configService.get<string>('DISABLE_APP_EMBED') !== 'true' ? 'enabled' : 'disabled'}`);
   logger.log(`Metrics Enabled: ${configService.get('ENABLE_METRICS') === 'true'}`);
 
   const otelEnabled = configService.get('ENABLE_OTEL') === 'true';

@@ -2,6 +2,7 @@ import { commonSelectors } from "Selectors/common";
 import { commonEeSelectors } from "Selectors/platform/eeCommon";
 import { importSelectors } from "Selectors/platform/exportImport";
 import { licenseSelectors } from "Selectors/platform/license";
+import { workspaceConstantsSelectors } from "Selectors/platform/workspaceConstants";
 import { fillUserInviteForm } from "Support/utils/manageUsers";
 import { createAndUpdateConstant } from "Support/utils/workspaceConstants";
 import { licenseText } from "Texts/platform/license";
@@ -235,6 +236,10 @@ export const handleFeatureBanner = (type, expectedHeading) => {
   });
 };
 
+// The Limits tab labels are stored lower-case; the committed capitalised keys are stale, so read the live one first.
+const readStoredLimit = (currentLimits, key) =>
+  currentLimits[key.toLowerCase()] ?? currentLimits[key];
+
 export const getResourceKey = (type) => {
   const map = {
     builders: "Builders",
@@ -348,7 +353,7 @@ export const verifyResourceLimit = (
   }
 
   cy.fixture(`license/${outputFile}`).then((currentLimits) => {
-    const currentValue = currentLimits[resourceKey];
+    const currentValue = readStoredLimit(currentLimits, resourceKey);
     cy.fixture("license/license.json").then((licenseData) => {
       const plan = licenseData[planName.toLowerCase()];
       const planLimit = plan?.[resourceKey];
@@ -408,7 +413,7 @@ export const verifyTotalLimitsWithPlan = (
       resources.forEach((resource) => {
         const lowerRes = resource.toLowerCase();
         const key = keyMap[lowerRes] || resource;
-        const current = currentLimits[key] ?? currentLimits[key.toLowerCase()];
+        const current = readStoredLimit(currentLimits, key);
         const limit = plan[key];
         const expectedLabel = labelMap[lowerRes] || resource.toUpperCase();
 
@@ -758,6 +763,8 @@ export const openInviteUserModal = (name, email, role) => {
  */
 export const multiEnvAppSetup = (appName) => {
   cy.get(importSelectors.dropDownMenu).should("be.visible").click();
+  // the More actions item closes the menu before the file is picked
+  cy.get(importSelectors.importOptionLabel).click();
   cy.get(importSelectors.importOptionInput)
     .eq(0)
     .selectFile(
@@ -855,3 +862,133 @@ export const closeUpgradePlanModal = () => {
  */
 export const navBarLicenseButton = (text) =>
   cy.get(cloudLicenseSelectors.navBarActions).contains("button", text);
+
+// Redesign 2.0 shows a resource limit inside the create dialog: near the limit a "<current>/<total> • Upgrade" indicator, at the limit an alert dialog.
+/**
+ * @tjType   limitIndicator.verify
+ * @tjBlock  licensing
+ * @tjUsage  verifyLimitIndicator("2/3")
+ */
+export const verifyLimitIndicator = (usage) => {
+  cy.get('[data-cy="limit-indicator-usage"]').verifyVisibleElement("have.text", usage);
+  cy.get('[data-cy="limit-indicator-upgrade-button"]').verifyVisibleElement("have.text", "Upgrade");
+};
+
+/**
+ * @tjType   limitReachedDialog.verify
+ * @tjBlock  licensing
+ * @tjUsage  verifyLimitReachedDialog("app", "3/3")
+ */
+export const verifyLimitReachedDialog = (resource, usage) => {
+  const label = resource.charAt(0).toUpperCase() + resource.slice(1);
+  // The closing sentence depends on the plan and the user's role.
+  const reached = new RegExp(
+    `^You’ve reached your limit for ${resource}s \\(${usage}\\)\\. (Upgrade your plan (to continue building|for more)|Contact (super )?admin to know more)\\.?$`
+  );
+
+  cy.get(commonSelectors.modalHeader).verifyVisibleElement("have.text", `${label} limit reached`);
+  cy.get(resource === "workspace" ? '[data-cy="modal-description"]' : commonSelectors.modalMessage)
+    .should("be.visible")
+    .invoke("text")
+    .should("match", reached);
+  cy.get('[data-cy="upgrade-button"]').should("be.visible");
+  cy.get('[data-cy="not-now-button"]').should("be.visible");
+};
+
+// the usage indicator takes the Cancel slot, so the dialog is closed with the icon-only X in its header
+/**
+ * @tjType   usageDialog.close
+ * @tjBlock  licensing
+ * @tjUsage  closeUsageDialog()
+ */
+export const closeUsageDialog = () => {
+  cy.get('[data-cy="modal-close-button"]').click();
+  cy.get(commonSelectors.modalComponent).should("not.exist");
+};
+
+// opens a resource's create dialog and expects the state the Limits tab numbers imply (limit reached, nearing it, or below it)
+/**
+ * @tjType   resourceLimitDialog.verify
+ * @tjBlock  licensing
+ * @tjUsage  verifyResourceLimitDialog("apps", "basic", () => cy.get(commonSelectors.appCreateButton).click())
+ */
+export const verifyResourceLimitDialog = (
+  resourceType,
+  planName,
+  openCreateDialog,
+  outputFile = "currentLimits.json"
+) => {
+  const type = resourceType.toLowerCase().trim();
+  const resource = type.replace(/s$/, "");
+  const resourceKey = getResourceKey(type);
+
+  cy.fixture(`license/${outputFile}`).then((currentLimits) => {
+    cy.fixture("license/license.json").then((licenseData) => {
+      const current = Number(readStoredLimit(currentLimits, resourceKey));
+      const planLimit = licenseData[planName.toLowerCase()]?.[resourceKey];
+      const total = planLimit === "Unlimited" ? Infinity : Number(planLimit);
+      const usage = `${current}/${total}`;
+
+      openCreateDialog();
+
+      if (current >= total) {
+        verifyLimitReachedDialog(resource, usage);
+        dismissLimitDialog();
+        return;
+      }
+
+      cy.get(`[data-cy="create-${resource}-title"]`).should("be.visible");
+      if ((current / total) * 100 >= 90 || (total <= 10 && current === total - 1)) {
+        verifyLimitIndicator(usage);
+        closeUsageDialog();
+      } else {
+        cy.get('[data-cy="limit-indicator"]').should("not.exist");
+        cy.get(`${commonSelectors.modalComponent} ${commonSelectors.cancelButton}`).click();
+        cy.get(commonSelectors.modalComponent).should("not.exist");
+      }
+    });
+  });
+};
+
+/**
+ * @tjType   limitDialog.dismiss
+ * @tjBlock  licensing
+ * @tjUsage  dismissLimitDialog()
+ */
+export const dismissLimitDialog = () => {
+  cy.get('[data-cy="not-now-button"]').click();
+  cy.get('[role="dialog"]').should("not.exist");
+};
+
+const constantsEnvSelect = workspaceConstantsSelectors.environmentSelect;
+const constantsEnvOption = (envName) => cy.get(workspaceConstantsSelectors.environmentOption(envName));
+
+/**
+ * @tjType   constantsEnvironment.verifyLocked
+ * @tjBlock  licensing
+ * @tjUsage  verifyConstantsEnvironmentLocked(["staging", "production"], "Multi-environments are available only in paid plans")
+ */
+export const verifyConstantsEnvironmentLocked = (envNames, message) => {
+  cy.get(constantsEnvSelect).click({ force: true });
+  [].concat(envNames).forEach((envName) => {
+    constantsEnvOption(envName).should("have.attr", "aria-disabled", "true");
+    constantsEnvOption(envName).parent().trigger("pointermove", { force: true }).trigger("mouseover", { force: true });
+    cy.get('[data-cy="environment-option-disabled-tooltip"]').verifyVisibleElement("contain.text", message);
+  });
+  cy.get(constantsEnvSelect).click({ force: true });
+  [].concat(envNames).forEach((envName) => constantsEnvOption(envName).should("not.exist"));
+  cy.get("body").should("not.have.attr", "data-scroll-locked");
+};
+
+/**
+ * @tjType   constantsEnvironment.verifyOpens
+ * @tjBlock  licensing
+ * @tjUsage  verifyConstantsEnvironmentOpens("staging")
+ */
+export const verifyConstantsEnvironmentOpens = (envName) => {
+  cy.get(constantsEnvSelect).click({ force: true });
+  constantsEnvOption(envName).should("not.have.attr", "aria-disabled", "true").click({ force: true });
+  cy.get(constantsEnvSelect).invoke("text").should("match", new RegExp(envName, "i"));
+  constantsEnvOption(envName).should("not.exist");
+  cy.get(workspaceConstantsSelectors.addNewConstantButton).should("be.enabled");
+};

@@ -43,6 +43,36 @@ import { OnboardingStatus } from '@modules/onboarding/constants';
 import { RequestContext } from '@modules/request-context/service';
 import { SessionType } from '@modules/external-apis/constants';
 
+const DEFAULT_IDLE_MINUTES = 14400;
+const TWO_YEARS_MS = 2 * 365 * 24 * 60 * 60 * 1000;
+const MAX_TRACKED_UA_SESSIONS = 10000;
+const MAX_MINUTES = 2 * 365 * 24 * 60; // longer than the cookie's 2-year ceiling, and a valid Date
+
+const warnedEnvVars = new Set<string>();
+const uaChangeReportedSessions = new Set<string>();
+
+// Positive number of minutes, capped at two years. Undefined (with one warning per process) when unset/invalid.
+function parseMinutes(name: string, raw: unknown): number | undefined {
+  if (raw === undefined || raw === null || raw === '') return undefined;
+  const value = Number(raw);
+  if (Number.isFinite(value) && value > 0 && value <= MAX_MINUTES) return value;
+  const tooLarge = value > MAX_MINUTES;
+  if (!warnedEnvVars.has(name)) {
+    warnedEnvVars.add(name);
+    console.warn(
+      tooLarge
+        ? `${name} is above the 2 year maximum; using 2 years.`
+        : `${name} is not a positive number of minutes; ignoring it and using the default.`
+    );
+  }
+  return tooLarge ? MAX_MINUTES : undefined;
+}
+
+function uaFromDevice(device?: string): string | undefined {
+  const ua = device?.split(' UA: ')[1];
+  return ua && ua !== 'unknown' ? ua : undefined;
+}
+
 @Injectable()
 export class SessionUtilService {
   @Inject(McpOAuthService)
@@ -60,6 +90,16 @@ export class SessionUtilService {
     protected readonly encryptionService: EncryptionService,
     protected readonly jwtService: JwtService
   ) {}
+
+  /** The live (unexpired) session row of this user, or null. */
+  async getLiveSession(sessionId: string, userId: string): Promise<UserSessions | null> {
+    const session = await dbTransactionWrap((manager: EntityManager) =>
+      manager.findOne(UserSessions, { where: { id: sessionId, userId, expiry: MoreThanOrEqual(new Date()) } })
+    );
+    const absoluteMinutes = this.getAbsoluteMinutes();
+    if (session && absoluteMinutes && session.createdAt.getTime() + absoluteMinutes * 60000 <= Date.now()) return null;
+    return session;
+  }
 
   async terminateAllSessions(userId: string, exceptSessionId?: string, manager?: EntityManager): Promise<void> {
     await dbTransactionWrap(async (manager: EntityManager) => {
@@ -117,7 +157,8 @@ export class SessionUtilService {
             request?.headers['user-agent'] || 'unknown'
           }`,
           manager,
-          user.passwordExpiry
+          user.passwordExpiry,
+          extraData?.sessionCreatedAt
         );
         sessionId = session.id;
       }
@@ -130,6 +171,8 @@ export class SessionUtilService {
         oauthAuthenticationMfaVerified,
         oauthAuthenticationReset: explicitReset,
         ssoOrganizationId: loginSsoOrganizationId,
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars -- stripped so it is never echoed to the client
+        sessionCreatedAt,
         ...publicExtraData
       } = extraData || {};
       // Each SSO login sets or clears it; re-issues keep the session's value.
@@ -186,20 +229,7 @@ export class SessionUtilService {
         await manager.update(Organization, { id: organization.id }, { lastAccessedAt: new Date() });
       }
 
-      const cookieOptions: CookieOptions = {
-        secure: isHttpsEnabled(),
-        httpOnly: true,
-        sameSite: 'strict',
-        maxAge: 2 * 365 * 24 * 60 * 60 * 1000, // maximum expiry 2 years
-      };
-
-      if (this.configService.get<string>('ENABLE_PRIVATE_APP_EMBED') === 'true') {
-        // disable cookie security
-        cookieOptions.sameSite = 'none';
-        cookieOptions.secure = true;
-      }
-
-      applyCustomDomainCookieOptions(cookieOptions, this.configService);
+      const cookieOptions = this.authCookieOptions();
       let signedPat;
       if (isPatLogin) {
         signedPat = this.sign(JWTPayload);
@@ -413,15 +443,16 @@ export class SessionUtilService {
     userId: string,
     device: string,
     manager?: EntityManager,
-    passwordExpiry?: Date | null
+    passwordExpiry?: Date | null,
+    signedInAt: Date = new Date()
   ): Promise<UserSessions> {
     return await dbTransactionWrap(async (manager: EntityManager) => {
       const session = await manager.save(
         manager.create(UserSessions, {
           userId,
           device,
-          createdAt: new Date(),
-          expiry: this.getSessionExpiry(passwordExpiry),
+          createdAt: signedInAt,
+          expiry: this.getSessionExpiry(passwordExpiry, signedInAt),
           lastLoggedIn: new Date(),
         })
       );
@@ -430,18 +461,44 @@ export class SessionUtilService {
     }, manager);
   }
 
-  getSessionExpiry(passwordExpiry?: Date | null): Date {
-    // default expiry 10 days (14400 minutes)
-    const now = new Date();
-    const expiry = new Date(
-      now.getTime() +
-        (this.configService.get<string>('USER_SESSION_EXPIRY')
-          ? this.configService.get<number>('USER_SESSION_EXPIRY')
-          : 14400) *
-          60000
+  private getIdleMinutes(): number {
+    return (
+      parseMinutes('USER_SESSION_EXPIRY', this.configService.get<string>('USER_SESSION_EXPIRY')) ?? DEFAULT_IDLE_MINUTES
     );
+  }
+
+  // Optional hard cap on a session's total life, measured from sign-in. Unset = sessions only expire when idle.
+  protected getAbsoluteMinutes(): number | undefined {
+    return parseMinutes('USER_SESSION_ABSOLUTE_EXPIRY', this.configService.get<string>('USER_SESSION_ABSOLUTE_EXPIRY'));
+  }
+
+  // Earliest of: idle window, sign-in time + absolute limit, password expiry.
+  getSessionExpiry(passwordExpiry?: Date | null, createdAt: Date = new Date()): Date {
+    let expiryMs = Date.now() + this.getIdleMinutes() * 60000;
+    const absoluteMinutes = this.getAbsoluteMinutes();
+    if (absoluteMinutes) {
+      expiryMs = Math.min(expiryMs, createdAt.getTime() + absoluteMinutes * 60000);
+    }
+    const expiry = new Date(expiryMs);
     // A session must never outlive the user's password. Users without a password expiry are uncapped.
     return passwordExpiry && passwordExpiry < expiry ? passwordExpiry : expiry;
+  }
+
+  protected authCookieOptions(): CookieOptions {
+    const absoluteMinutes = this.getAbsoluteMinutes();
+    const cookieOptions: CookieOptions = {
+      httpOnly: true,
+      secure: isHttpsEnabled(),
+      sameSite: 'strict',
+      maxAge: absoluteMinutes ? absoluteMinutes * 60000 : TWO_YEARS_MS,
+    };
+    if (this.configService.get<string>('ENABLE_PRIVATE_APP_EMBED') === 'true') {
+      // disable cookie security
+      cookieOptions.sameSite = 'none';
+      cookieOptions.secure = true;
+    }
+    applyCustomDomainCookieOptions(cookieOptions, this.configService);
+    return cookieOptions;
   }
 
   async generateInviteSignupPayload(
@@ -473,20 +530,7 @@ export class SessionUtilService {
       isPasswordLogin: source === 'signup',
     };
 
-    const cookieOptions: CookieOptions = {
-      httpOnly: true,
-      secure: isHttpsEnabled(),
-      sameSite: 'strict',
-      maxAge: 2 * 365 * 24 * 60 * 60 * 1000, // maximum expiry 2 years
-    };
-
-    if (this.configService.get<string>('ENABLE_PRIVATE_APP_EMBED') === 'true') {
-      // disable cookie security
-      cookieOptions.sameSite = 'none';
-      cookieOptions.secure = true;
-    }
-
-    applyCustomDomainCookieOptions(cookieOptions, this.configService);
+    const cookieOptions = this.authCookieOptions();
     response.cookie('tj_auth_token', this.sign(JWTPayload), cookieOptions);
 
     return decamelizeKeys({
@@ -633,6 +677,8 @@ export class SessionUtilService {
     organizationId?: string,
     options?: { fixedExpiry?: boolean }
   ): Promise<void> {
+    // TypeORM ignores undefined where-values, so a token without these would match any live session
+    if (!userId || !sessionId) throw new UnauthorizedException();
     await dbTransactionWrap(async (manager: EntityManager) => {
       const session: UserSessions = await manager.findOne(UserSessions, {
         where: {
@@ -682,7 +728,14 @@ export class SessionUtilService {
           throw new UnauthorizedException('Password expired');
         }
 
-        session.expiry = this.getSessionExpiry(passwordExpiry ? new Date(passwordExpiry) : null);
+        const absoluteMinutes = this.getAbsoluteMinutes();
+        if (absoluteMinutes && session.createdAt.getTime() + absoluteMinutes * 60000 <= now.getTime()) {
+          throw new UnauthorizedException('User session reached its maximum lifetime');
+        }
+
+        this.reportUserAgentChange(session);
+
+        session.expiry = this.getSessionExpiry(passwordExpiry ? new Date(passwordExpiry) : null, session.createdAt);
       }
 
       // Update last_logged_in
@@ -697,6 +750,17 @@ export class SessionUtilService {
         this.organizationRepository.touchLastAccessedAt(organizationId);
       }
     });
+  }
+
+  // Detection only: a changed User-Agent never blocks the request. Logs the event name, no user or session data.
+  private reportUserAgentChange(session: UserSessions): void {
+    const currentUa = RequestContext?.currentContext?.req?.headers?.['user-agent'];
+    const originalUa = uaFromDevice(session.device);
+    if (!currentUa || !originalUa || currentUa === originalUa) return;
+    if (uaChangeReportedSessions.has(session.id)) return;
+    if (uaChangeReportedSessions.size >= MAX_TRACKED_UA_SESSIONS) uaChangeReportedSessions.clear();
+    uaChangeReportedSessions.add(session.id);
+    console.warn('session_ua_changed');
   }
 
   findOrganization(slug: string, manager?: EntityManager): Promise<Organization> {

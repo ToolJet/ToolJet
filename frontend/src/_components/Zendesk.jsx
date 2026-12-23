@@ -1,9 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useContext } from 'react';
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import Input from '@/_ui/Input';
 import Radio from '@/_ui/Radio';
 import Button from '@/_ui/Button';
+import { createPortal } from 'react-dom';
+import { Button as RocketButton } from '@/components/ui/Button/Button';
+import { DataSourcePageActionsContext } from '@/modules/dataSources/components/DataSourceManager/DataSourcePageActionsContext';
 import EncryptedFieldWrapper from './EncyrptedFieldWrapper';
 import { retrieveWhiteLabelText } from '@white-label/whiteLabelling';
 
@@ -20,6 +23,7 @@ const Zendesk = ({
 }) => {
   const [whiteLabelText, setWhiteLabelText] = useState('');
   const [authStatus, setAuthStatus] = useState(null);
+  const pageActionsSlot = useContext(DataSourcePageActionsContext);
   useEffect(() => {
     async function fetchLabel() {
       const text = await retrieveWhiteLabelText();
@@ -130,31 +134,59 @@ const Zendesk = ({
           </div>
         </div>
       </div>
-      <div className="row mt-3">
-        <center>
-          {authStatus === 'waiting_for_token' && (
-            <div>
-              <Button
-                className={`m2 ${isSaving ? ' loading' : ''}`}
+      {pageActionsSlot &&
+        createPortal(
+          <>
+            {authStatus === 'waiting_for_token' && (
+              <RocketButton
+                variant="primary"
+                isLoading={isSaving}
                 disabled={isSaving || isDisabled}
                 onClick={() => saveDataSource()}
               >
                 {isSaving ? 'Saving...' : 'Save data source'}
-              </Button>
-            </div>
-          )}
+              </RocketButton>
+            )}
+            {(!authStatus || authStatus === 'waiting_for_url') && (
+              <RocketButton
+                variant="primary"
+                isLoading={authStatus === 'waiting_for_url'}
+                disabled={isSaving || isDisabled}
+                onClick={() => authZendesk()}
+              >
+                {selectedDataSource?.id ? 'Reconnect' : 'Connect'} to Zendesk
+              </RocketButton>
+            )}
+          </>,
+          pageActionsSlot
+        )}
+      {!pageActionsSlot && (
+        <div className="row mt-3">
+          <center>
+            {authStatus === 'waiting_for_token' && (
+              <div>
+                <Button
+                  className={`m2 ${isSaving ? ' loading' : ''}`}
+                  disabled={isSaving || isDisabled}
+                  onClick={() => saveDataSource()}
+                >
+                  {isSaving ? 'Saving...' : 'Save data source'}
+                </Button>
+              </div>
+            )}
 
-          {(!authStatus || authStatus === 'waiting_for_url') && (
-            <Button
-              className={`m2 ${authStatus === 'waiting_for_url' ? ' btn-loading' : ''}`}
-              disabled={isSaving || isDisabled}
-              onClick={() => authZendesk()}
-            >
-              {selectedDataSource?.id ? 'Reconnect' : 'Connect'} to Zendesk
-            </Button>
-          )}
-        </center>
-      </div>
+            {(!authStatus || authStatus === 'waiting_for_url') && (
+              <Button
+                className={`m2 ${authStatus === 'waiting_for_url' ? ' btn-loading' : ''}`}
+                disabled={isSaving || isDisabled}
+                onClick={() => authZendesk()}
+              >
+                {selectedDataSource?.id ? 'Reconnect' : 'Connect'} to Zendesk
+              </Button>
+            )}
+          </center>
+        </div>
+      )}
     </div>
   );
 };

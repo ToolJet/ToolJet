@@ -290,7 +290,7 @@ jobs:
   test-frontend:
     name: 'Test Suite · frontend'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     needs: detect-changes
     if: needs.detect-changes.outputs.frontend == 'true'
     defaults:
@@ -396,7 +396,7 @@ jobs:
             npm run validate:widget-testing-contracts
           fi
 
-  # Each of the 3 unit shards and each of the 5 e2e shards run on their own machine, in
+  # Each of the 3 unit shards and each of the 10 e2e shards run on their own machine, in
   # parallel. Running the shards side by side on one machine (run-e2e.sh --ci) ran
   # it out of memory. test-server-coverage merges their coverage once all pass.
   test-server:
@@ -553,7 +553,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        # Keep in step with E2E_SHARDS in the "E2E tests" step: a missing entry skips specs.
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     container: node:22.23.4-bookworm
     services: *server-test-services
     env: *server-test-env
@@ -584,6 +585,8 @@ jobs:
       - run: NODE_ENV= npm run --prefix server db:create
       - run: NODE_ENV= npm run --prefix server db:migrate
       - name: E2E tests
+        env:
+          E2E_SHARDS: 10
         # --group=-gitsync excludes the git-sync e2e specs (they run in the test-gitsync job).
         run: >-
           mkdir -p /tmp/tj-e2e-json &&

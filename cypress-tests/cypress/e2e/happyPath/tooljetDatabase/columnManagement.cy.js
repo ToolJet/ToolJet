@@ -25,13 +25,13 @@ describe('ToolJet Database - column management', () => {
   const openColumnMenu = (columnName) => {
     cy.get(tooljetDatabaseSelectors.columnHeader(columnName))
       .closest('[role="columnheader"]')
-      .find('.tjdb-menu-icon')
+      .find(tooljetDatabaseSelectors.columnMenuIcon)
       .click({ force: true });
   };
 
   const chooseDataType = (label) => {
     cy.get(tooljetDatabaseSelectors.dataTypeDropdown).click();
-    cy.contains(tooljetDatabaseSelectors.dropdownOption, new RegExp(`^${label}`)).click();
+    cy.get(tooljetDatabaseSelectors.option(label)).click();
   };
 
   // every schema change needs a migration confirmation

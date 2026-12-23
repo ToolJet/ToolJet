@@ -4,7 +4,7 @@ import { User } from '@entities/user.entity';
 import { dbTransactionWrap, getConnectionInstance } from '@helpers/database.helper';
 import { skipAppEditingVersionHydration } from './subscribers/apps.subscriber';
 import { DataBaseConstraints } from '@helpers/db_constraints.constants';
-import { appVersionOnBranch, nullBranchLast, onBranch } from '@helpers/branch_scope.helper';
+import { appVersionOnBranch, nullBranchLast, onBranch, singleAppVersionOnBranch } from '@helpers/branch_scope.helper';
 import { catchDbException, cleanObject } from '@helpers/utils.helper';
 import {
   BadRequestException,
@@ -1066,12 +1066,7 @@ export class AppsUtilService implements IAppsUtilService {
     branchId: string | undefined,
     isGetAll: boolean
   ): void {
-    const branchPick = `appVersions.id = (
-      SELECT av_pick.id FROM app_versions av_pick
-      WHERE av_pick.app_id = apps.id AND ${onBranch('av_pick.branch_id', 'branchId')}
-      ORDER BY ${nullBranchLast('av_pick.branch_id')}, av_pick.is_stub ASC, av_pick.updated_at DESC
-      LIMIT 1
-    )`;
+    const branchPick = singleAppVersionOnBranch();
     if (type === APP_TYPES.MODULE) {
       if (branchId) {
         qb.innerJoinAndSelect('apps.appVersions', 'appVersions', branchPick, { branchId });
@@ -1346,6 +1341,26 @@ export class AppsUtilService implements IAppsUtilService {
       type,
       branchId
     ).getCount();
+  }
+
+  // Dashboard v2 reuses the v1 root-list visibility rule (incl. EE override) as an id list.
+  // ponytail: materialises ids; switch to a subquery if orgs reach ~10k apps per type.
+  async findVisibleAppIds(
+    user: User,
+    type: APP_TYPES,
+    permissions: UserPermissions,
+    manager: EntityManager
+  ): Promise<string[]> {
+    const resourceType = PERMISSION_RESOURCE_BY_APP_TYPE[type] ?? DEFAULT_PERMISSION_RESOURCE;
+    const apps = await this.viewableAppsQueryUsingPermissions(
+      user,
+      permissions[resourceType],
+      manager,
+      undefined,
+      ['id'],
+      type
+    ).getMany();
+    return apps.map((app) => app.id);
   }
 
   mergeDefaultComponentData(pages) {

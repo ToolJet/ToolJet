@@ -24,6 +24,8 @@ describe('ToolJet Database - seed data with SQL', () => {
   const selectEnvironment = (name) => {
     cy.get(tooljetDatabaseSelectors.switcherButton).click();
     cy.get(tooljetDatabaseSelectors.environmentOption(name)).click();
+    // a click while the menu is still closing does not reopen it
+    cy.get(tooljetDatabaseSelectors.environmentMenu).should('not.exist');
     cy.get(tooljetDatabaseSelectors.switcherButton).should(
       'contain.text',
       name.charAt(0).toUpperCase() + name.slice(1)

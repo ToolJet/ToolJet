@@ -28,7 +28,7 @@
 | content background | default | background/inverse | tw-bg-background-inverse |
 | content text | default | text/on-solid | tw-text-text-on-solid |
 | arrow fill | default | background/inverse | tw-fill-background-inverse |
-| content shadow | default | Elevations/400 | tw-shadow-elevation-400 |
+| content shadow | default | Elevations/300 | tw-shadow-elevation-300 |
 
 ## Typography
 
@@ -38,7 +38,7 @@
 ## Dimensions
 
 - Border radius: 8px → `tw-rounded-lg`
-- Padding: 12px → `tw-p-3`
+- Padding: 12px sides, 10px top and bottom → `tw-px-3 tw-py-2.5` (the simple `content` wrapper no longer overrides it or the 12px text size)
 - Content gap: 4px → `tw-gap-1`
 - Arrow sideOffset: 4px (default)
 - Max width: ~293px → `tw-max-w-xs`

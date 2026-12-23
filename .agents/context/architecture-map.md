@@ -30,6 +30,7 @@ graph LR
 |---|---|
 | `frontend/src/index.jsx` | Browser bootstrap and Sentry-wrapped React root. |
 | `frontend/src/RootRouter.jsx::RootRouter` | Root bundle split: `/applications/*` and `/embed-apps/*` load `ViewerApp`; other routes load the main app. |
+| `server/src/helpers/bootstrap.helper.ts::setSecurityHeaders` | Document responses deny framing by default. A configured app and trusted parent origin can opt into embedding on released-app and embed entry routes. |
 | `frontend/src/App/App.jsx::AppComponent` | Dashboard/editor/settings router and instance/workspace initialization. |
 | `frontend/src/AppBuilder/` | Zustand-based visual editor and viewer runtime: canvas, component rendering, expression resolution, events, actions, and query state. |
 | `frontend/src/ViewerApp.jsx` | Lightweight released/embedded-app router and app-scoped authentication routes. |
@@ -104,6 +105,8 @@ Library queries (kind `library`) take a variant of this path: the browser resolv
 `TooljetDbController` exposes guarded table/column/foreign-key/bulk-upload operations. Row operations enter `/tooljet-db/proxy/*` or `PostgrestProxyService.perform`; the service maps opaque table IDs to workspace tables, creates a scoped Postgres JWT/profile header, validates JSONB input, and calls PostgREST. PostgREST performs the SQL against ToolJet DB PostgreSQL and returns representations/count metadata.
 
 Raw SQL and seed-data migrations (`TooljetDbRawSqlMigrationService`) let an authenticated org member run arbitrary SQL against a table's tenant schema; the SQL commit (tenant DB) and the migration-record commit (main DB) are two independent transactions, so a crash between them is a known, currently-undetected gap (main DB's migration row can end up confirmed for tenant-DB SQL that never committed). Environment promote/replay walks these recorded migrations across environments in sequence.
+
+On the frontend, the database page (`frontend/src/TooljetDatabase/`) keeps its open-table tabs in React state (`useOpenTabs`) and mirrors them to browser `localStorage` (`tjdb-open-tabs:<workspaceId>`) and the `?table=<id>` query param; there is no server-side tab state.
 
 ### 5. Queue and execute background work
 

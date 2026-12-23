@@ -27,6 +27,7 @@ Owns personal access tokens (PATs) and their exchange for workspace sessions.
 - Viewer = revoker or `patCreate`; the controller passes it as `canViewAll` to list, which then returns every non-service token of the request workspace. Users with neither list only their own. Deleting anything else is a 404, including another workspace's token and a service token that is not the caller's.
 - PAT page access = non-end-user and (admin, `patCreate`, `patRevoke` or owns a non-service workspace token). The ownership leg is `hasOwnPats` in `getPermissionDataToAuthorize` (`has_own_pats` on the session); it is only queried for users with neither flag who are not end-users, and is `false` otherwise.
 - Browser sessions and embed sessions (`patScope='app'`) are exempt from this workspace ceiling; embed sessions go through `embedSessionDenial`.
+- `PatAuthGuard` requires the token owner to be an active user and an active member of the token's workspace on every request.
 
 ## Session kinds
 

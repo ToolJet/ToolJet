@@ -13,7 +13,7 @@ import {
   visitExecutions,
   openApprovalRequest,
   openHumanSettings,
-  pickSelectOption,
+  filterApprovalsByStatus,
 } from "Support/utils/workflows/workflowApprovals";
 
 const SLOW_API = {
@@ -104,12 +104,9 @@ describe("Workflows - Human step timeout", SLOW_API, () => {
       cy.apiWaitForExecutionStatus("failure");
 
       visitApprovals();
-      pickSelectOption(
-        `${approvalSelector.filterStatus} .react-select__control`,
-        "Expired"
-      );
+      filterApprovalsByStatus("Expired");
       openApprovalRequest(request.id);
-      cy.get(approvalSelector.detailOutcome).should("contain.text", "expired");
+      cy.get(approvalSelector.detailOutcome).should("contain.text", "Expired");
       cy.get(approvalSelector.anyOutcomeButton).should("not.exist");
 
       visitExecutions();
@@ -143,10 +140,7 @@ describe("Workflows - Human step timeout", SLOW_API, () => {
         .should("equal", false);
 
       visitApprovals();
-      pickSelectOption(
-        `${approvalSelector.filterStatus} .react-select__control`,
-        "Resolved"
-      );
+      filterApprovalsByStatus("Resolved");
       openApprovalRequest(request.id);
       cy.get(approvalSelector.detailOutcome)
         .should("contain.text", "Reject")

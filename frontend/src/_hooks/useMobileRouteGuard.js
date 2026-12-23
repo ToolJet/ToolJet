@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 import { isMobileDevice } from '@/_helpers/appUtils';
+import { useIsMobileView } from '@/_hooks/useIsMobileView';
 
 /**
  * Hook to determine if a route should block mobile access
@@ -8,9 +9,12 @@ import { isMobileDevice } from '@/_helpers/appUtils';
  */
 export const useMobileRouteGuard = () => {
   const location = useLocation();
+  // The one definition of "mobile": a mobile device, or a window narrower than the tablet breakpoint.
+  const isNarrowViewport = useIsMobileView();
+  const isMobile = isMobileDevice() || isNarrowViewport;
 
   const shouldBlockMobile = useMemo(() => {
-    if (!isMobileDevice()) {
+    if (!isMobile) {
       return false; // Desktop users always allowed
     }
 
@@ -32,10 +36,10 @@ export const useMobileRouteGuard = () => {
 
     // Allow mobile access to all other routes
     return false;
-  }, [location.pathname]);
+  }, [location.pathname, isMobile]);
 
   return {
     shouldBlockMobile,
-    isMobile: isMobileDevice(),
+    isMobile,
   };
 };

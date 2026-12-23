@@ -1,5 +1,5 @@
 import { fake } from "Fixtures/fake";
-import { dsCommonSelector } from "Selectors/marketplace/common";
+import { uiOpenDataSource } from "Support/utils/platform/dataSourceFolders";
 import { verifyConnectionFormUI } from "Support/utils/marketplace/dataSource/dataSourceFormUIHelpers";
 import { fillDSConnectionForm, verifyDSConnection } from "Support/utils/marketplace/dataSource/dataSourceFormFillHelpers";
 import { couchdbUIConfig, couchdbFormConfig } from "Constants/constants/marketplace/datasources/couchdb";
@@ -36,8 +36,7 @@ describe("CouchDB", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        cy.waitForElement(dsCommonSelector.dataSourceNameButton(couchdbDataSourceName));
-        cy.get(dsCommonSelector.dataSourceNameButton(couchdbDataSourceName)).click();
+        uiOpenDataSource(couchdbDataSourceName);
         verifyConnectionFormUI(couchdbUIConfig.defaultFields);
     });
 
@@ -56,8 +55,7 @@ describe("CouchDB", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        cy.waitForElement(dsCommonSelector.dataSourceNameButton(couchdbDataSourceName));
-        cy.get(dsCommonSelector.dataSourceNameButton(couchdbDataSourceName)).click();
+        uiOpenDataSource(couchdbDataSourceName);
 
         fillDSConnectionForm(couchdbFormConfig, []);
 
@@ -79,8 +77,7 @@ describe("CouchDB", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        cy.waitForElement(dsCommonSelector.dataSourceNameButton(couchdbDataSourceName));
-        cy.get(dsCommonSelector.dataSourceNameButton(couchdbDataSourceName)).click();
+        uiOpenDataSource(couchdbDataSourceName);
 
         verifyConnectionFormUI(couchdbUIConfig.defaultFields);
 
