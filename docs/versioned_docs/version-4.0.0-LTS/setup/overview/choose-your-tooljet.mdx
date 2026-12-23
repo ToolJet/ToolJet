@@ -39,7 +39,7 @@ export const Card = ({ className = '', href, children, isExternal }) => {
 
 export const HorizontalCard = ({ iconId, title, description, href }) => (
     <Card href={href} isExternal={true} className="transition-all duration-300 ease-in-out hover:shadow-lg cursor-pointer group relative">
-        <div style={{ padding: '16px 20px', display: 'flex', alignItems: 'center', gap: '16px' }}>
+        <div style={{ padding: '16px 20px', display: 'flex', alignItems: 'center', gap: '16px', paddingRight: '16px' }}>
             <div className="w-10 h-10 shrink-0 rounded-lg shadow-md flex items-center justify-center bg-gray-100 dark:bg-gray-700">
                 <img src={`/img/setup/icons/${iconId}.svg`} alt={title} style={{ width: '22px', height: '22px', boxShadow: 'none', borderRadius: '0' }} />
             </div>
@@ -47,7 +47,7 @@ export const HorizontalCard = ({ iconId, title, description, href }) => (
                 <span className="text-sm font-semibold text-black dark:text-white" style={{ textDecoration: 'none' }}>{title}</span>
                 <span className="text-xs text-gray-500 dark:text-gray-400" style={{ textDecoration: 'none' }}>{description}</span>
             </div>
-            <svg xmlns="http://www.w3.org/2000/svg" className="ml-auto shrink-0 text-gray-400 group-hover:text-blue-500 transition-colors" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+            <svg xmlns="http://www.w3.org/2000/svg" className="shrink-0 text-gray-400 group-hover:text-blue-500 transition-colors" style={{ marginLeft: 'auto', alignSelf: 'flex-start' }} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
         </div>
     </Card>
 );
@@ -58,7 +58,7 @@ ToolJet versions are categorized into two main types: **Long-Term Support (LTS)*
 
 We highly recommend using LTS versions for most users. These versions are prioritized for bug fixes, updates, and overall stability, ensuring a reliable experience. LTS versions are ideal for production environments where stability and consistent performance are crucial.
 
-<div style={{ marginTop: '1rem', marginBottom: '1.5rem' }}>
+<div style={{ width: 'fit-content', maxWidth: '100%', marginTop: '1rem', marginBottom: '1.5rem' }}>
     <HorizontalCard iconId="docker" title="Docker Hub — LTS Versions" description="Browse all available LTS tags for ToolJet on Docker Hub." href="https://hub.docker.com/r/tooljet/tooljet/tags?page_size=&ordering=&name=ee-lts" />
 </div>
 
