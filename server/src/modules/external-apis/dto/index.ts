@@ -1,5 +1,6 @@
 import {
   IsUUID,
+  IsIn,
   IsString,
   IsEmail,
   IsEnum,
@@ -783,6 +784,42 @@ export class ListWorkspaceAppUsersV2ResponseDto {
   pagination: PaginationV2ResponseDto;
 }
 
+export class WorkspaceUserGroupSelectorV2Dto {
+  @ValidateIf((o) => o.id !== undefined || !o.name)
+  @IsUUID()
+  id?: string;
+
+  @ValidateIf((o) => o.name !== undefined || !o.id)
+  @IsString()
+  @IsNotEmpty()
+  name?: string;
+}
+
+export class AddWorkspaceUserV2Dto {
+  @ValidateIf((o) => !o.userId)
+  @IsEmail()
+  email?: string;
+
+  @ValidateIf((o) => !o.email)
+  @IsUUID()
+  userId?: string;
+
+  @IsOptional()
+  @IsEnum(USER_ROLE)
+  role?: USER_ROLE;
+
+  @IsOptional()
+  @IsIn([Status.INVITED, Status.ACTIVE])
+  status?: Status;
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @IsObject({ each: true })
+  @Type(() => WorkspaceUserGroupSelectorV2Dto)
+  groups?: WorkspaceUserGroupSelectorV2Dto[];
+}
+
 export class UpdateWorkspaceUserV2Dto {
   @IsOptional()
   @IsArray()
@@ -819,6 +856,15 @@ export class ListWorkspaceUsersV2QueryDto {
 }
 
 @Exclude()
+export class WorkspaceUserGroupV2ResponseDto {
+  @Expose()
+  id: string;
+
+  @Expose()
+  name: string;
+}
+
+@Exclude()
 export class WorkspaceUserV2ResponseDto {
   @Expose()
   id: string;
@@ -838,6 +884,13 @@ export class WorkspaceUserV2ResponseDto {
   @Expose({ name: 'userDetails' })
   @Type(() => UserDetailKeyValueDto)
   userDetails: UserDetailKeyValueDto[];
+
+  @Expose()
+  inviteUrl: string | null;
+
+  @Expose()
+  @Type(() => WorkspaceUserGroupV2ResponseDto)
+  groups: WorkspaceUserGroupV2ResponseDto[];
 }
 
 @Exclude()

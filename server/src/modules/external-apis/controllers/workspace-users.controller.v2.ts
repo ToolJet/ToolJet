@@ -3,13 +3,21 @@ import { InitModule } from '@modules/app/decorators/init-module';
 import { Controller, UseGuards, UseInterceptors, ClassSerializerInterceptor } from '@nestjs/common';
 import { FeatureAbilityGuard } from '../ability/guard';
 import { IExternalApisWorkspaceUsersControllerV2 } from '../Interfaces/IController';
-import { UpdateWorkspaceUserV2Dto, ListWorkspaceUsersV2QueryDto } from '../dto';
+import {
+  AddWorkspaceUserV2Dto,
+  UpdateWorkspaceUserV2Dto,
+  ListWorkspaceUsersV2QueryDto,
+  WorkspaceUserV2ResponseDto,
+} from '../dto';
 
 @Controller({ path: 'ext', version: '2' })
 @InitModule(MODULES.EXTERNAL_APIS)
 @UseGuards(FeatureAbilityGuard)
 @UseInterceptors(ClassSerializerInterceptor)
 export class ExternalApisWorkspaceUsersControllerV2 implements IExternalApisWorkspaceUsersControllerV2 {
+  addWorkspaceUser(workspaceIdentifier: string, dto: AddWorkspaceUserV2Dto): Promise<WorkspaceUserV2ResponseDto> {
+    throw new Error('Method not implemented.');
+  }
   listWorkspaceUsers(workspaceIdentifier: string, query: ListWorkspaceUsersV2QueryDto): Promise<any> {
     throw new Error('Method not implemented.');
   }
