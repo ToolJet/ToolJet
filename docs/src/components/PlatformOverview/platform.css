@@ -59,7 +59,7 @@ a.po-chip, a.po-node, .po-stages a, a.po-link { text-decoration: none !important
 .po-chip:focus-visible { outline: 2px solid #4fd1b5; outline-offset: 2px; }
 
 /* ---------- stage tracker ---------- */
-.po-stages { position: sticky; top: var(--ifm-navbar-height, 60px); z-index: 5; margin: 8px 0 28px; padding: 6px 0; background: var(--ifm-background-color); }
+.po-stages { position: sticky; top: var(--ifm-navbar-height, 60px); z-index: 5; margin: 8px 0 28px; padding: 16px 0 8px; background: var(--ifm-background-color); }
 .po-stages ol { display: flex; align-items: center; margin: 0; padding: 6px 10px; border: 1px solid var(--ifm-color-emphasis-200); border-radius: 12px; background: var(--ifm-color-emphasis-100); list-style: none; }
 .po-stages li, .markdown .po-stages li + li { display: flex; flex: 1 1 auto; align-items: center; min-width: 0; margin: 0; padding: 0; }
 .po-stages li:last-child { flex: none; }
