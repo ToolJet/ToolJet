@@ -14,9 +14,19 @@ jest.mock('@modules/git-sync-configs/guards/git-sync-edit-guard', () => ({
   assertGitSyncCreateAllowedForOrg: jest.fn(),
 }));
 
-import { GitSyncDataSourceEditGuard } from '@modules/data-sources/guards/git-sync-datasource.guard';
-import { WorkspaceBranch } from '@entities/workspace_branch.entity';
-import { DataSourceVersion } from '@entities/data_source_version.entity';
+// Test setup already loads the data-sources module graph, so load the guard (and the entities it
+// compares against) in a fresh registry where the mocks above apply.
+let GitSyncDataSourceEditGuard: typeof import('@modules/data-sources/guards/git-sync-datasource.guard').GitSyncDataSourceEditGuard;
+let WorkspaceBranch: unknown;
+let DataSourceVersion: unknown;
+jest.isolateModules(() => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  ({ GitSyncDataSourceEditGuard } = require('@modules/data-sources/guards/git-sync-datasource.guard'));
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  ({ WorkspaceBranch } = require('@entities/workspace_branch.entity'));
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  ({ DataSourceVersion } = require('@entities/data_source_version.entity'));
+});
 
 const ORG = 'org-1';
 const DS = 'ds-1';

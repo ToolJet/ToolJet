@@ -1,8 +1,14 @@
 import { fake } from "Fixtures/fake";
-import { commonSelectors, commonWidgetSelector } from "Selectors/common";
+import { commonSelectors } from "Selectors/common";
 import { dashboardSelector } from "Selectors/platform/dashboard";
 import { inviteUser } from "Support/utils/manageUsers";
 import { resolveHost } from "Support/utils/apps";
+
+const modalCloseButton = '[data-cy="modal-close-button"]';
+
+// The validation message is replaced once the uniqueness check answers, so it is queried again on each retry.
+const expectValidationText = (selector, text) =>
+    cy.get(selector).should("be.visible").and("have.text", text);
 
 const data = {};
 const host = resolveHost();
@@ -18,12 +24,10 @@ describe("Workspace", () => {
     it("Should verify create and edit workspace modal and flow", () => {
         cy.get(commonSelectors.workspaceName).click();
         cy.get(commonSelectors.addWorkspaceButton).click();
-        cy.get(dashboardSelector.createWorkspaceTitle).verifyVisibleElement(
-            "have.text",
-            "Create workspace"
-        );
+        // The dialog title renders "{icon} {title}", so its text starts with a space.
+        cy.get(dashboardSelector.createWorkspaceTitle).should("be.visible").invoke("text").invoke("trim").should("eq", "Create workspace");
 
-        cy.get(commonWidgetSelector.modalCloseButton).should("be.visible");
+        cy.get(modalCloseButton).should("be.visible");
         cy.get(dashboardSelector.workspaceNameLabel).verifyVisibleElement(
             "have.text",
             "Workspace name"
@@ -77,20 +81,14 @@ describe("Workspace", () => {
         );
 
         cy.get(dashboardSelector.createWorkspaceButton).should("be.disabled");
-        cy.get(commonWidgetSelector.modalCloseButton).click();
+        cy.get(modalCloseButton).click();
         cy.get(commonSelectors.workspaceName).click();
         cy.get(commonSelectors.addWorkspaceButton).click();
         cy.get(commonSelectors.workspaceNameinput).type(" ").clear();
-        cy.get(dashboardSelector.workspaceErrorLabel).verifyVisibleElement(
-            "have.text",
-            "Workspace name can't be empty"
-        );
+        expectValidationText(dashboardSelector.workspaceErrorLabel, "Workspace name can't be empty");
 
         cy.clearAndType(commonSelectors.workspaceNameinput, "My workspace");
-        cy.get(dashboardSelector.workspaceErrorLabel).verifyVisibleElement(
-            "have.text",
-            "Workspace name already exists"
-        );
+        expectValidationText(dashboardSelector.workspaceErrorLabel, "Workspace name already exists");
 
         // Verify that the slug input derived from the workspace name is correct.
 
@@ -104,38 +102,23 @@ describe("Workspace", () => {
         cy.get(commonSelectors.workspaceNameinput).clear();
         cy.get(dashboardSelector.workspaceSlugInputField).type(" ").clear();
         cy.get(dashboardSelector.createWorkspaceButton).should("be.disabled");
-        cy.get(dashboardSelector.inputLabelError).verifyVisibleElement(
-            "have.text",
-            "Workspace slug can't be empty"
-        );
+        expectValidationText(dashboardSelector.inputLabelError, "Workspace slug can't be empty");
 
         cy.clearAndType(dashboardSelector.workspaceSlugInputField, " test");
-        cy.get(dashboardSelector.inputLabelError).verifyVisibleElement(
-            "have.text",
-            "Cannot contain spaces"
-        );
+        expectValidationText(dashboardSelector.inputLabelError, "Cannot contain spaces");
 
         cy.clearAndType(dashboardSelector.workspaceSlugInputField, "!@#$%_^");
-        cy.get(dashboardSelector.inputLabelError).verifyVisibleElement(
-            "have.text",
-            "Special characters are not accepted."
-        );
+        expectValidationText(dashboardSelector.inputLabelError, "Special characters are not accepted.");
 
         cy.clearAndType(dashboardSelector.workspaceSlugInputField, "my-workspace");
-        cy.get(dashboardSelector.inputLabelError).verifyVisibleElement(
-            "have.text",
-            "Workspace slug already exists"
-        );
+        expectValidationText(dashboardSelector.inputLabelError, "Workspace slug already exists");
 
         cy.clearAndType(
             dashboardSelector.workspaceSlugInputField,
             data.workspaceSlug
         );
 
-        cy.get(dashboardSelector.slugSuccessLabel).verifyVisibleElement(
-            "have.text",
-            "Slug accepted!"
-        );
+        expectValidationText(dashboardSelector.slugSuccessLabel, "Slug accepted!");
 
         cy.get(dashboardSelector.slugField).verifyVisibleElement(
             "have.text",
@@ -177,7 +160,7 @@ describe("Workspace", () => {
             .clear()
             .type(data.workspaceSlug);
         cy.wait(1000);
-        cy.intercept({ method: "GET", pathname: "/api/apps" }).as("workspaceApps");
+        cy.intercept({ method: "GET", pathname: "/api/v2/apps" }).as("workspaceApps");
         cy.get(dashboardSelector.createWorkspaceButton)
             .should("be.enabled")
             .click();
@@ -190,21 +173,11 @@ describe("Workspace", () => {
 
         cy.url().should("eq", `${Cypress.config("baseUrl")}/${data.workspaceSlug}`);
         cy.get(commonSelectors.workspaceName).click();
-        cy.get(
-            `[data-cy="${data.workspaceName.toLowerCase()}-name-selector"] > span`
-        )
-            .closest('.align-items-center')
-            .realHover()
-            .within(() => {
-                cy.get('[data-cy="current-org-indicator"]').click({ force: true });
-            });
+        cy.get('[data-cy="edit-workspace-button"]').click();
 
-        cy.get(dashboardSelector.editWorkspaceTitle).verifyVisibleElement(
-            "have.text",
-            "Edit workspace"
-        );
+        cy.get(dashboardSelector.editWorkspaceTitle).should("be.visible").invoke("text").invoke("trim").should("eq", "Edit workspace");
 
-        cy.get(commonWidgetSelector.modalCloseButton).should("be.visible");
+        cy.get(modalCloseButton).should("be.visible");
         cy.get(dashboardSelector.workspaceNameLabel).verifyVisibleElement(
             "have.text",
             "Workspace name"
@@ -257,58 +230,29 @@ describe("Workspace", () => {
 
         cy.get(commonSelectors.saveButton).should("be.disabled");
         cy.get(commonSelectors.workspaceNameinput).clear();
-        cy.get(dashboardSelector.workspaceErrorLabel).verifyVisibleElement(
-            "have.text",
-            "Workspace name can't be empty"
-        );
+        expectValidationText(dashboardSelector.workspaceErrorLabel, "Workspace name can't be empty");
 
         cy.clearAndType(commonSelectors.workspaceNameinput, "My workspace");
-        cy.get(dashboardSelector.workspaceErrorLabel).verifyVisibleElement(
-            "have.text",
-            "Workspace name already exists"
-        );
+        expectValidationText(dashboardSelector.workspaceErrorLabel, "Workspace name already exists");
 
         cy.get(dashboardSelector.workspaceSlugInputField).clear();
-        cy.get(dashboardSelector.inputLabelError).verifyVisibleElement(
-            "have.text",
-            "Workspace slug can't be empty"
-        );
+        expectValidationText(dashboardSelector.inputLabelError, "Workspace slug can't be empty");
 
         cy.clearAndType(dashboardSelector.workspaceSlugInputField, " test");
-        cy.get(dashboardSelector.inputLabelError).verifyVisibleElement(
-            "have.text",
-            "Cannot contain spaces"
-        );
+        expectValidationText(dashboardSelector.inputLabelError, "Cannot contain spaces");
 
         cy.clearAndType(dashboardSelector.workspaceSlugInputField, "!@#$%_^");
-        cy.get(dashboardSelector.inputLabelError).verifyVisibleElement(
-            "have.text",
-            "Special characters are not accepted."
-        );
+        expectValidationText(dashboardSelector.inputLabelError, "Special characters are not accepted.");
 
         cy.clearAndType(dashboardSelector.workspaceSlugInputField, "my-workspace");
-        cy.get(dashboardSelector.inputLabelError).verifyVisibleElement(
-            "have.text",
-            "Workspace slug already exists"
-        );
+        expectValidationText(dashboardSelector.inputLabelError, "Workspace slug already exists");
 
         cy.get(dashboardSelector.workspaceSlugInputField).clear();
         cy.get(commonSelectors.cancelButton).click();
         cy.wait(3000);
 
         cy.get(commonSelectors.workspaceName).click();
-        cy.get(
-            `[data-cy="${data.workspaceName.toLowerCase()}-name-selector"] > span`
-        )
-            .parents('[class*="align-items-center"]')
-            .realHover()
-            .trigger("hover")
-            .then(() => {
-                cy.wait(500);
-                cy.hideTooltip();
-                cy.wait(500);
-                cy.get('[data-cy="current-org-indicator"]').eq(0).click();
-            });
+        cy.get('[data-cy="edit-workspace-button"]').click();
 
         cy.get(commonSelectors.workspaceNameinput).verifyVisibleElement(
             "have.value",

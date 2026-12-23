@@ -9,16 +9,17 @@ import {
   apiGrantFolderTier,
   apiPublishV1,
   apiRemoveItemFromFolder,
+  expectFolderEmpty,
   expectFolderListed,
-  expectFolderMenuAbsent,
+  expectFolderNotManageable,
   loginAs,
   loginAsAdmin,
   openAll,
   openAppEditor,
   openEditorExpectingRestricted,
-  openModuleEditorExpectingReadOnly,
   openFolder,
   openList,
+  openModuleEditorExpectingReadOnly,
   phase,
   uiCreateDraftVersion,
 } from 'Support/utils/platform/folderPermissions';
@@ -116,7 +117,7 @@ describe('Modules — Folder Permission Tiers', { retries: 0 }, () => {
 
         phase('Build with modules: listed, editor read-only, folder not manageable');
         expectListedInFolder(ctx.folderName, ctx.insideName);
-        expectFolderMenuAbsent(ctx.folderName);
+        expectFolderNotManageable(ctx.folderName);
         expectReadOnly(ctx.insideId);
         expectNotListed(ctx.outsideName);
 
@@ -125,7 +126,7 @@ describe('Modules — Folder Permission Tiers', { retries: 0 }, () => {
         expectEditable(ctx.insideId);
         uiCreateDraftVersion('v2-edit-modules');
         openList(R);
-        expectFolderMenuAbsent(ctx.folderName);
+        expectFolderNotManageable(ctx.folderName);
         expectRestricted(ctx.outsideId);
 
         phase('Edit folder: cascades Edit modules');
@@ -153,7 +154,7 @@ describe('Modules — Folder Permission Tiers', { retries: 0 }, () => {
       expectFolderListed(authorizedName);
       expectFolderListed(unauthorizedName, false);
       openFolder(authorizedName);
-      cy.get(commonSelectors.empytyFolderImage).should('be.visible');
+      expectFolderEmpty(authorizedName);
     });
   });
 

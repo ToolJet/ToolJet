@@ -3,27 +3,28 @@ export const cyParamName = (paramName = "") => {
 };
 
 export const workflowSelector = {
-  deleteWorkFlowOption: "[data-cy=delete-workflow-card-option]",
+  // Delete confirm in the workflow dialog; the row menu items carry no data-cy.
+  deleteWorkflowButton: '[data-cy="delete-workflow-button"]',
   globalWorkFlowsIcon: '[data-cy="icon-workflows"]',
-  createWorkFlowsButton: '[data-cy="create-workflow"]',
-  workflowsCreateButton: "[data-cy='create-new-workflows-button']",
+  createWorkFlowsButton: '[data-cy="create-workflow-button"]',
+  workflowsCreateButton: '[data-cy="add-new-blank-app"]',
   workflowRunButton: '[data-cy="workflow-run-button"]',
   workflowLogs: '[data-cy="Logs"] .text span',
   startNode: '[data-cy="start-node"]',
   startNodeHandleRight: '[data-cy="start-node-handle-right"]',
   optionsColumn: '[data-cy="options-column"]',
-  importWorkFlowsOption: '[data-cy="import-dropdown-menu"]',
-  importWorkFlowsLabel: '[data-cy="import-option-label"]',
-  importWorkFlowsButton: '[data-cy="import-workflow"]',
+  importWorkFlowsOption: '[data-cy="page-header-more-actions"]',
+  importWorkFlowsLabel: '[data-cy="more-actions-import-from-device"]',
+  importWorkFlowsInput: '[data-cy="import-option-input"]',
+  importWorkFlowsButton: '[data-cy="import-workflow-button"]',
   runjsInputField:
     '[data-cy="runjs-input-field"] .cm-content[contenteditable="true"]',
   pgsqlQueryInputField: '[data-cy="query-input-field"]',
   parametersInputField: '[data-cy="parameters-input-field"]',
   restapiUrlInputField: '[data-cy="url-input-field"]',
   workFlowNameInputField: '[data-cy="workflow-name-input"]',
-  // Rename modal submit. The modal derives this from its action label, so it is
-  // `rename-workflow` here and `rename-app` on the apps dashboard.
-  renameWorkflowButton: '[data-cy="rename-workflow"]',
+  // Dialog submits are `<action>-<app type>-button`: rename-workflow-button here, rename-front-end-button for apps.
+  renameWorkflowButton: '[data-cy="rename-workflow-button"]',
   responseNodeOutput: '[data-cy="response1-node-name"]',
   workflowWebhookIcon: '[data-cy="icon-webhook"]',
   workflowScheduleIcon: '[data-cy="icon-schedule"]',
@@ -59,10 +60,6 @@ export const workflowSelector = {
   // Rows of the selected run in the logs panel; failed rows carry .log-red.
   workflowLogErrorRow: '[data-cy="options-column"] .log-red',
 
-  // The shared card-menu popover body. Needed to assert an option is ABSENT —
-  // appCardOptions(text) builds a per-option selector, which cannot express
-  // "no clone control exists".
-  cardOptions: '[data-cy="card-options"]',
   workflowEnableToggle: '[data-cy="workflow-enable-toggle"] input',
   versionLockBanner: '[data-cy="version-lock-banner"]',
   versionLockInfoText: '[data-cy="version-lock-info-text"]',
@@ -129,37 +126,33 @@ export const approvalSelector = {
   executionsTab: '[data-cy="executions-tab"]',
   workflowsTab: '[data-cy="workflows-tab"]',
   tabs: '[data-cy="workflows-page-tabs"]',
-  page: '[data-cy="approvals-page"]',
+  page: '[data-cy="approvals-tab"][data-state="active"]',
   table: '[data-cy="approvals-table"]',
   empty: '[data-cy="approvals-empty"]',
-  loading: '[data-cy="approvals-loading"]',
   row: (id) => `[data-cy="approvals-row-${id}"]`,
-  anyRow: '[data-cy^="approvals-row-"]',
-  filterWorkflow: '[data-cy="approvals-filter-workflow"]',
-  filterEnvironment: '[data-cy="approvals-environment-select"]',
-  filterStatus: '[data-cy="approvals-filter-status"]',
-  filterApprover: '[data-cy="approvals-filter-approver"]',
-  filterFrom: '[data-cy="approvals-filter-from"]',
-  filterTo: '[data-cy="approvals-filter-to"]',
-  detail: '[data-cy="approval-detail-panel"]',
+  anyRow: '[data-cy^="approvals-row-"]:not([data-cy^="approvals-row-open-"])',
+  filterTrigger: '[data-cy="approvals-filter-trigger"]',
+  detail: '[data-cy="approval-detail-modal"]',
   detailApprovers: '[data-cy="approval-detail-approvers"]',
   detailReadonly: '[data-cy="approval-detail-readonly"]',
   detailOutcome: '[data-cy="approval-detail-outcome"]',
+  detailValue: (label) => `[data-cy="approval-detail-${cyParamName(label)}-value"]`,
   inputForm: '[data-cy="approval-input-form"]',
   input: (name) => `[data-cy="approval-input-${name}"]`,
   outcomeButton: (key) => `[data-cy="approval-outcome-${key}"]`,
   anyOutcomeButton: '[data-cy^="approval-outcome-"]',
   cancel: '[data-cy="approval-cancel"]',
   cancelConfirm: '[data-cy="approval-cancel-confirm"]',
-  pageIndicator: '[data-cy="approvals-page-indicator"]',
 };
 
 export const executionsSelector = {
-  page: '[data-cy="executions-page"]',
+  page: '[data-cy="executions-tab"][data-state="active"]',
   table: '[data-cy="executions-table"]',
   row: (id) => `[data-cy="executions-row-${id}"]`,
+  cell: '[data-cy$="-cell"]',
+  cellOf: (column) => `[data-cy="${column}-cell"]`,
   stop: (id) => `[data-cy="executions-stop-${id}"]`,
-  refresh: '[data-cy="executions-refresh"]',
+  refresh: (id) => `[data-cy="executions-refresh-${id}"]`,
 };
 
 export const inputsSelector = {
@@ -260,33 +253,34 @@ export const usedBySelector = {
 
 export const upcomingSelector = {
   panel: '[data-cy="upcoming-runs"]',
-  toggle: '[data-cy="upcoming-runs-toggle"]',
-  count: '[data-cy="upcoming-runs-count"]',
+  card: '[data-cy="upcoming-run-card"]',
+  viewAll: '[data-cy="upcoming-runs-view-all"]',
+  sheet: '[data-cy="upcoming-runs-sheet"]',
   empty: '[data-cy="upcoming-runs-empty"]',
-  error: '[data-cy="upcoming-runs-error"]',
   row: '[data-cy="upcoming-run-row"]',
-  times: '[data-cy="upcoming-run-times"]',
-  time: ".upcoming-run-time",
-  unregistered: '[data-cy="upcoming-run-unregistered"]',
-  unresolvable: '[data-cy="upcoming-run-unresolvable"]',
+  environmentToggle: (name) => `[data-cy="upcoming-runs-env-${name}"]`,
+  sheetEmpty: '[data-cy="upcoming-runs-sheet-empty"]',
 };
 
 export const executionsFilterSelector = {
-  environment: '[data-cy="executions-environment-select"]',
-  workflow: '[data-cy="executions-workflow-select"]',
   trigger: '[data-cy="executions-filter-trigger"]',
-  count: '[data-cy="executions-filter-count"]',
-  apply: '[data-cy="executions-filter-apply"]',
-  reset: '[data-cy="executions-filter-reset"]',
-  category: (key) => `[data-cy="executions-filter-category-${key}"]`,
-  status: (value) => `[data-cy="executions-filter-status-${value}"]`,
-  triggerType: (value) => `[data-cy="executions-filter-trigger-${value}"]`,
-  from: '[data-cy="executions-filter-from"]',
-  to: '[data-cy="executions-filter-to"]',
   empty: '[data-cy="executions-empty"]',
-  recordCount: '[data-cy="executions-record-count"]',
   anyRow: '[data-cy^="executions-row-"]',
-  refresh: '[data-cy="executions-refresh"]',
+};
+
+export const dashboardFilterSelector = {
+  category: (id) => `[data-cy="filter-category-${id}"]`,
+  anyCategory: '[data-cy^="filter-category-"]',
+  optionGroup: (categoryId) => `[data-cy="filter-options-${categoryId}"]`,
+  option: (categoryId, label) => `[data-cy="filter-option-${categoryId}-${optionName(label)}"]`,
+  allOption: (categoryId) => `[data-cy="filter-option-${categoryId}-all"]`,
+  dateFrom: '[data-cy="filter-date-from"]',
+  dateTo: '[data-cy="filter-date-to"]',
+  chipRemove: (id) => `[data-cy="filter-chip-remove-${id}"]`,
+  chips: '[data-cy="filter-chips"]',
+  chip: (id) => `[data-cy="filter-chip-${id}"]`,
+  anyChip: '[data-cy^="filter-chip-"]:not([data-cy="filter-chips"])',
+  clearAll: '[data-cy="filter-clear-all"]',
 };
 
 export const webhookPanelSelector = {

@@ -1,21 +1,13 @@
-import { commonSelectors, cyParamName } from "Selectors/common";
+import { commonSelectors, cyParamName, dashboardCyName } from "Selectors/common";
 import { dataSourceSelector } from "Selectors/marketplace/dataSource";
 
 export const dataSourceFolderSelectors = {
-  createFolderIcon: '[data-cy="create-datasource-folder-icon"]',
+  createFolderIcon: '[data-cy="add-new-folder"]',
   emptyDataSourcePageText: '[data-cy="empty-ds-page-text"]',
 
-  folderRow: (folderName) =>
-    `[data-cy="datasource-folder-${cyParamName(folderName)}"]`,
-
-  folderMenuButton: (folderId) =>
-    `[data-cy="datasource-folder-menu-btn-${folderId}"]`,
-  folderRenameOption: (folderId) =>
-    `[data-cy="datasource-folder-rename-btn-${folderId}"]`,
-  folderDeleteOption: (folderId) =>
-    `[data-cy="datasource-folder-delete-btn-${folderId}"]`,
-  folderEmptyText: (folderId) =>
-    `[data-cy="datasource-folder-empty-${folderId}"]`,
+  folderRow: (folderName) => `[data-cy="${dashboardCyName(folderName)}-row"]`,
+  folderMembers: (folderName) => `[data-cy="${dashboardCyName(folderName)}-folder-items"]`,
+  anyFolderMembers: '[data-cy$="-folder-items"]',
 
   modalTitle: '[data-cy="modal-title"]',
   folderModalTitle: (title) => `[data-cy="${cyParamName(title)}-title"]`,
@@ -26,41 +18,19 @@ export const dataSourceFolderSelectors = {
   errorModalClose: '.edit-role-modal [data-cy="close-button"]',
   roleConflictModalClose: '.role-change-modal-content [data-cy="modal-close-button"]',
   modalCloseButton: '[data-cy="modal-close-button"]',
-  folderNamePlaceholder: 'Enter folder name..',
-  // A foldered row lives in .datasource-folder-contents, a loose one in the stray zone.
-  folderContents: '.datasource-folder-contents',
-
+  folderNamePlaceholder: 'Folder name',
   folderNameInput: '[data-cy="datasource-folder-name-input"]',
-  createFolderButton: '[data-cy="create-datasource-folder-button"]',
-  renameFolderButton: '[data-cy="rename-datasource-folder-button"]',
-  // The inline validation label under the name input has no data-cy.
-  folderNameError: '.modal-content .tj-input-error',
+  createFolderButton: '[data-cy="create-folder-button"]',
+  renameFolderButton: '[data-cy="rename-folder-button"]',
+  folderNameError: '[data-cy="folder-name-error-label"]',
 
-  moveToFolderButton: '[data-cy="move-datasource-to-folder-button"]',
-  moveModalDataSourceSelect: '.react-select__control:has(+ * [id*="react-select"])',
-  moveModalFolderSelectPlaceholder: 'Select folder',
-  moveModalDataSourceSelectPlaceholder: 'Select data sources..',
-  // Both react-selects share classNamePrefix="move-ds-select" and carry no data-cy; scope a control by its field label (.move-ds-field) before using these.
-  moveModalControl: '.move-ds-select__control',
-  moveModalOption: '.move-ds-select__option',
-  moveModalSelectedDataSource: '.move-ds-select__multi-value__label',
-  moveModalRemoveDataSource: '.move-ds-select__multi-value__remove',
-  moveModalSelectedFolder: '.move-ds-select__single-value',
+  moveToFolderButton: '[data-cy="move-datasource-button"]',
+  dataSourceToMove: '[data-cy="datasource-to-move"]',
+  removeFromFolderButton: '[data-cy="remove-from-folder-button"]',
+  dialog: '[role="dialog"]',
 
-  strayDropZone: '.datasource-stray-zone',
-  // dnd-kit DragOverlay: shows the dragged row's name, or "N data sources".
-  dragOverlay: '.datasource-drag-overlay',
-
-  dataSourceRow: (dataSourceName) =>
-    `[data-cy="${cyParamName(dataSourceName)}-button"]`,
-  dataSourceMenuButton: (dataSourceName) =>
-    `[data-cy="${cyParamName(dataSourceName)}-menu-btn"]`,
-  // The menu option label is slugged into the selector, so it changes with the copy.
-  dataSourceMenuItem: (dataSourceName, optionLabel) =>
-    `[data-cy="${cyParamName(dataSourceName)}-${cyParamName(optionLabel)}-menu-item"]`,
-  // Only rendered for STRAY rows.
-  strayDataSourceDeleteButton: (dataSourceName) =>
-    `[data-cy="${cyParamName(dataSourceName)}-delete-button"]`,
+  dataSourceRow: (dataSourceName) => `[data-cy="${dashboardCyName(dataSourceName)}-row"]`,
+  strayDataSourceRow: (dataSourceName) => `[data-cy="${dashboardCyName(dataSourceName)}-row"][aria-level="1"]`,
 
   pickerFolderHeader: (folderName) =>
     `[data-cy="ds-folder-${cyParamName(folderName)}"]`,
@@ -75,10 +45,6 @@ export const dataSourceFolderSelectors = {
   queryRunButton: dataSourceSelector.queryCreateAndRunButton,
 
   cancelButton: commonSelectors.cancelButton,
-  confirmDialogYesButton: commonSelectors.yesButton,
-  sidebarContainer: dataSourceSelector.datasourceLabelOnList,
-  searchIcon: dataSourceSelector.addedDsSearchIcon,
-  searchBar: dataSourceSelector.AddedDsSearchBar,
 };
 
 export const dataSourceFolderPermissionSelectors = {

@@ -1,25 +1,26 @@
 import { commonSelectors } from 'Selectors/common';
-import { dashboardSelector } from 'Selectors/platform/dashboard';
 import { apiCreateGroup } from 'Support/utils/manageGroups';
 import {
   TIERS,
   apiGetItemIdsInFolder,
+  expectFolderEmpty,
   loginAs,
   openAllApps,
   openAppsDashboard,
   openFolder,
   uiAddItemToFolder,
+  uiExpectFolderOptions,
   uiOpenAddToFolder,
+  uiOpenBulkMove,
   uiPickFolder,
+  uiSelectItems,
   uiSubmitAddToFolder,
+  uiSubmitBulkMove,
 } from 'Support/utils/platform/folderPermissions';
+import { itemsDashboardSelector } from 'Support/utils/platform/itemsDashboard';
 
 describe('Apps — Moving Apps Between Folders', { retries: 0 }, () => {
   let workspaceId, wsName, wsSlug;
-
-  // The apps menu portals to document.body and is multi-select, so it stays open after a pick and overlays the folder select below; clicking the control again toggles it shut.
-  const toggleAppsPicker = () => cy.get(dashboardSelector.bulkMoveAppsSelect).click();
-  const pickApp = (appName) => cy.contains(dashboardSelector.bulkMoveAppOption, appName).click();
 
   const setupEditor = (label, folderIds) => {
     const attemptId = Date.now();
@@ -64,11 +65,9 @@ describe('Apps — Moving Apps Between Folders', { retries: 0 }, () => {
 
         openAppsDashboard();
         uiOpenAddToFolder(appName);
-        cy.get(dashboardSelector.selectFolder).click();
-        cy.get(commonSelectors.folderList).should('contain.text', editableFolderName);
-        cy.get(commonSelectors.folderList).should('not.contain.text', inaccessibleFolderName);
-        cy.get(commonSelectors.folderList).contains(editableFolderName).click();
-        uiSubmitAddToFolder(editableFolderName);
+        uiExpectFolderOptions({ offered: editableFolderName, hidden: inaccessibleFolderName });
+        uiPickFolder(editableFolderName);
+        uiSubmitAddToFolder();
 
         openFolder(editableFolderName);
         cy.get(commonSelectors.appCard(appName)).should('be.visible');
@@ -87,21 +86,15 @@ describe('Apps — Moving Apps Between Folders', { retries: 0 }, () => {
       setupEditor('Bulk', [folder.id]).then((userEmail) => {
         loginAs(userEmail);
         appNames.forEach((appName) => cy.apiCreateApp(appName));
+        // left unselected: with every row selected the bar has no Folder menu
+        cy.apiCreateApp(`Bulk Unselected App ${attemptId}`);
 
         openAppsDashboard();
-        uiOpenAddToFolder(appNames[0]);
-
-        toggleAppsPicker();
-        pickApp(appNames[1]);
-        pickApp(appNames[2]);
-        toggleAppsPicker();
-        cy.get(dashboardSelector.bulkMoveSelectedValue).should('contain.text', '3 apps selected');
-
-        cy.get(dashboardSelector.selectFolder).click();
-        cy.get(commonSelectors.folderList).should('contain.text', editableFolderName);
-        cy.get(commonSelectors.folderList).should('not.contain.text', inaccessibleFolderName);
-        cy.get(commonSelectors.folderList).contains(editableFolderName).click();
-        uiSubmitAddToFolder(editableFolderName);
+        uiSelectItems(appNames, '3 apps selected');
+        uiOpenBulkMove();
+        uiExpectFolderOptions({ offered: editableFolderName, hidden: inaccessibleFolderName });
+        uiPickFolder(editableFolderName);
+        uiSubmitBulkMove(3, editableFolderName);
 
         apiGetItemIdsInFolder(folder.id).then((ids) => expect(ids).to.have.length(3));
         openFolder(editableFolderName);
@@ -110,7 +103,7 @@ describe('Apps — Moving Apps Between Folders', { retries: 0 }, () => {
     });
   });
 
-  it('should bulk move every app the user can see with the "All apps" option', () => {
+  it('should show the select-all state without a Folder menu, so a move needs a partial selection', () => {
     const attemptId = Date.now();
     const folderName = `Bulk All Folder ${attemptId}`;
     const appNames = [`Bulk All App A ${attemptId}`, `Bulk All App B ${attemptId}`];
@@ -121,17 +114,12 @@ describe('Apps — Moving Apps Between Folders', { retries: 0 }, () => {
         appNames.forEach((appName) => cy.apiCreateApp(appName));
 
         openAppsDashboard();
-        uiOpenAddToFolder(appNames[0]);
-        toggleAppsPicker();
-        cy.contains(dashboardSelector.bulkMoveAppOption, 'All apps').click();
-        toggleAppsPicker();
-        cy.get(dashboardSelector.bulkMoveSelectedValue).should('contain.text', 'All apps');
-
-        uiPickFolder(folderName);
-        uiSubmitAddToFolder(folderName);
-
+        uiSelectItems(appNames, 'All 2 apps on this page selected');
+        // With every row selected the bar drops its Folder menu; the move itself is covered by the partial selections above.
+        cy.get(itemsDashboardSelector.selectionBarFolder).should('not.exist');
         openFolder(folderName);
-        appNames.forEach((appName) => cy.get(commonSelectors.appCard(appName)).should('be.visible'));
+        expectFolderEmpty(folderName);
+        apiGetItemIdsInFolder(folder.id).then((ids) => expect(ids).to.be.empty);
       });
     });
   });
@@ -182,7 +170,7 @@ describe('Apps — Moving Apps Between Folders', { retries: 0 }, () => {
           );
           openAllApps();
           openFolder(sourceFolderName);
-          cy.get(commonSelectors.empytyFolderImage).should('be.visible');
+          expectFolderEmpty(sourceFolderName);
         });
       });
     });

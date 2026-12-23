@@ -60,6 +60,8 @@ describe("App Export", () => {
     cy.get(importSelectors.dropDownMenu, { timeout: 20000 })
       .should("be.visible")
       .click();
+    // the More actions item closes the menu before the file is picked
+    cy.get(importSelectors.importOptionLabel).click();
     cy.get(importSelectors.importOptionInput)
       .eq(0)
       .selectFile(TEST_DATA.appFiles.multiVersion, { force: true });
@@ -111,7 +113,8 @@ describe("App Export", () => {
       data.appName,
       commonSelectors.appCardOptions(commonText.exportAppOption)
     );
-    cy.get(exportAppModalSelectors.versionRadioButton("v3")).check();
+    cy.get(exportAppModalSelectors.versionRadioButton("v3")).click();
+    cy.get(exportAppModalSelectors.versionRadioButton("v3")).should("have.attr", "aria-checked", "true");
     cy.get(
       commonSelectors.buttonSelector(exportAppModalText.exportSelectedVersion)
     ).click();

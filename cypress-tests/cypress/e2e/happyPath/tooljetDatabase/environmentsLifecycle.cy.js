@@ -11,6 +11,7 @@ import {
   apiPromotePreview,
   apiDropTables,
 } from 'Support/utils/tooljetDatabase/tooljetDatabaseApi';
+import { hideQueryDevtools } from 'Support/utils/platform/itemsDashboard';
 
 describe('ToolJet Database environments - UI lifecycle', () => {
   let envs;
@@ -36,6 +37,8 @@ describe('ToolJet Database environments - UI lifecycle', () => {
   const selectEnvironment = (name) => {
     cy.get(tooljetDatabaseSelectors.switcherButton).click();
     cy.get(tooljetDatabaseSelectors.environmentOption(name)).click();
+    // a click while the menu is still closing does not reopen it
+    cy.get(tooljetDatabaseSelectors.environmentMenu).should('not.exist');
     cy.get(tooljetDatabaseSelectors.switcherButton).should(
       'contain.text',
       name.charAt(0).toUpperCase() + name.slice(1)
@@ -44,6 +47,8 @@ describe('ToolJet Database environments - UI lifecycle', () => {
 
   beforeEach(() => {
     tableNames = [];
+    // the dev build's query devtools badge sits over the drawer's Run button
+    hideQueryDevtools();
     cy.apiLogin();
     cy.skipWalkthrough();
     getEnvironmentIds().then((ids) => {
@@ -91,7 +96,7 @@ describe('ToolJet Database environments - UI lifecycle', () => {
         .and('contain.text', `Create table "${name}"`);
 
       // production has no copy of the table yet, so its tab is not usable
-      cy.contains(tooljetDatabaseSelectors.drawerTab, 'Production').should('have.class', 'disabled');
+      cy.contains(tooljetDatabaseSelectors.drawerTab, 'Production').should('be.disabled');
 
       cy.contains(tooljetDatabaseSelectors.drawerTab, 'Staging').click();
       cy.get(tooljetDatabaseSelectors.drawerStatus).should(
@@ -113,7 +118,9 @@ describe('ToolJet Database environments - UI lifecycle', () => {
 
       // the history drawer also has role="dialog", so the confirmation is found by its text
       cy.contains('The following 2 migrations will be applied to the staging table.').should('be.visible');
-      cy.contains('it is recommended to download backup before proceeding').should('be.visible');
+      cy.get(tooljetDatabaseSelectors.migrationBackupWarning)
+        .should('be.visible')
+        .and('contain.text', 'Migrations can cause loss of data. Download a backup before proceeding.');
       cy.contains('button', 'Download backup').should('be.visible');
       cy.contains('button', 'Cancel').should('be.visible');
 
@@ -140,7 +147,7 @@ describe('ToolJet Database environments - UI lifecycle', () => {
       cy.get(tooljetDatabaseSelectors.addTableButton).should('not.be.disabled');
       selectEnvironment('staging');
       cy.get(tooljetDatabaseSelectors.addTableButton).should('be.disabled');
-      cy.contains('button', 'Add new data').should('not.be.disabled');
+      cy.get(tooljetDatabaseSelectors.addNewDataButton).should('not.be.disabled');
     });
   });
 

@@ -22,13 +22,16 @@ const PopoverContent = forwardRef(function PopoverContent(
         className={cn(
           'tw-z-50 tw-w-72 tw-flex tw-flex-col tw-gap-2.5',
           'tw-bg-background-surface-layer-01',
-          'tw-shadow-elevation-400',
+          'tw-shadow-[shadow:var(--elevation-400-box-shadow)]',
+          localStorage.getItem('darkMode') === 'true' && 'dark-theme theme-dark',
           'tw-rounded-lg',
           'tw-border-solid tw-border tw-border-border-weak',
           'tw-p-3',
           'tw-outline-none',
           'tw-origin-[var(--radix-popover-content-transform-origin)]',
           'data-[state=open]:tw-animate-in data-[state=closed]:tw-animate-out',
+          // Exit is shorter than the enter and ease-out, so a dismissal feels immediate.
+          'data-[state=open]:tw-duration-200 data-[state=closed]:tw-duration-100 data-[state=closed]:tw-ease-out',
           'data-[state=open]:tw-fade-in-0 data-[state=closed]:tw-fade-out-0',
           'data-[state=open]:tw-zoom-in-95 data-[state=closed]:tw-zoom-out-95',
           'data-[side=bottom]:tw-slide-in-from-top-2 data-[side=top]:tw-slide-in-from-bottom-2',

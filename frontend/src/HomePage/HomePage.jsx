@@ -56,9 +56,9 @@ import {
   AppActionModal,
   OrganizationList,
   ConsultationBanner,
-  SsrfNoticeBanner,
   AppTypeTab,
 } from '@/modules/dashboard/components';
+import SsrfNoticeBanner from '@/pages/shared/components/SsrfNoticeBanner';
 import SolidIcon from '@/_ui/Icon/SolidIcons';
 import { isWorkflowsFeatureEnabled } from '@/modules/common/helpers/utils';
 import EmptyModuleSvg from '../../assets/images/icons/empty-modules.svg';

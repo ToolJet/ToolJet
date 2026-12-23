@@ -26,14 +26,14 @@ describe('ToolJet Database environments - authoring schema changes in the UI', (
   const openEditColumn = (columnName) => {
     cy.get(tooljetDatabaseSelectors.columnHeader(columnName))
       .closest('[role="columnheader"]')
-      .find('.tjdb-menu-icon')
+      .find(tooljetDatabaseSelectors.columnMenuIcon)
       .click({ force: true });
     cy.get(tooljetDatabaseSelectors.editColumnOption).click();
   };
 
   const chooseDataType = (label) => {
     cy.get(tooljetDatabaseSelectors.dataTypeDropdown).click();
-    cy.contains(tooljetDatabaseSelectors.dropdownOption, new RegExp(`^${label}`)).click();
+    cy.get(tooljetDatabaseSelectors.option(label)).click();
   };
 
   const confirmMigration = () => {
@@ -93,7 +93,9 @@ describe('ToolJet Database environments - authoring schema changes in the UI', (
   const changeAgeToBigint = () => {
     openTable(table.name);
     openEditColumn('age');
-    cy.contains('Editing the column could break queries and apps connected with this table.').should('be.visible');
+    cy.get(tooljetDatabaseSelectors.drawerFooterNote)
+      .should('be.visible')
+      .and('contain.text', 'Queries and apps using this table aren’t updated automatically.');
     chooseDataType('bigint');
     cy.get(tooljetDatabaseSelectors.saveChangesButton).click();
 
@@ -130,18 +132,23 @@ describe('ToolJet Database environments - authoring schema changes in the UI', (
 
     openEditColumn('name');
     cy.get(tooljetDatabaseSelectors.dataTypeDropdown).click();
-    // the footer also carries a tooltip that lists the conversions that are not offered
+    // the footer's tooltip (its title) lists the conversions that are not offered
     cy.get(tooljetDatabaseSelectors.omittedTypesFooter)
       .should('contain.text', 'Not seeing the type you need? Some conversions')
-      .and('contain.text', 'need SQL migration')
-      .and('contain.text', 'Auto-incrementing columns')
-      .and('contain.text', 'Date conversions');
+      .and('contain.text', 'need a SQL migration');
+    cy.get(tooljetDatabaseSelectors.omittedTypesFooter)
+      .invoke('attr', 'title')
+      .should('contain', 'Auto-incrementing columns')
+      .and('contain', 'Date conversions');
     // a varchar column can be changed to these, and to nothing else
     ['varchar', 'jsonb', 'int', 'bigint', 'float', 'boolean'].forEach((label) => {
-      cy.contains(tooljetDatabaseSelectors.dropdownOption, new RegExp(`^${label}`)).should('exist');
+      cy.get(tooljetDatabaseSelectors.option(label)).should('exist');
     });
 
     // leaving without saving records no migration
+    // the open type list covers the drawer footer, so it is closed first
+    cy.focused().type('{esc}');
+    cy.get(tooljetDatabaseSelectors.dropdownOption).should('not.exist');
     cy.contains('button', 'Cancel').click();
     apiMigrations(table.id).its('body.result.migrations').should('have.length', 1);
   });

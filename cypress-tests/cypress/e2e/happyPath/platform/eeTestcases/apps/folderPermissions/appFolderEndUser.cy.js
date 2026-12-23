@@ -5,8 +5,9 @@ import { apiCreateGroup } from 'Support/utils/manageGroups';
 import { openGroupGranularAccess, uiAddUserToGroup } from 'Support/utils/platform/dataSourceFolders';
 import {
   TIERS,
+  apiReleaseV1,
   expectFolderListed,
-  expectFolderMenuAbsent,
+  expectFolderNotManageable,
   loginAs,
   loginAsAdmin,
   openAppsDashboard,
@@ -60,18 +61,32 @@ describe('Apps — Folder Permissions: End User Role', { retries: 0 }, () => {
     const groupName = `QA EndUser View ${testId}`;
     const email = `app-enduser-view-${testId}@example.com`;
 
+    let appId;
+
     cy.apiDeleteGranularPermission('end-user', ['app', 'folder']);
     cy.apiCreateAppFolder(otherFolderName);
     cy.apiCreateAppFolder(folderName).then((folder) => {
-      cy.apiCreateApp(appName).then(() => cy.apiAddAppToFolder(folder.id, Cypress.env('appId')));
+      cy.apiCreateApp(appName).then(() => {
+        appId = Cypress.env('appId');
+        cy.apiAddAppToFolder(folder.id, appId);
+      });
       apiCreateGroup(groupName);
       cy.apiCreateGranularPermission(groupName, `${groupName} perm`, 'folder', TIERS.viewItems, [folder.id], false);
     });
     cy.apiFullUserOnboarding('QA EndUser', email, 'end-user', 'password', wsName, {}, [groupName]);
 
+    // An end user only sees released apps, so the folder stays hidden until its app is released.
     loginAs(email);
     openAppsDashboard();
-    expectFolderMenuAbsent(folderName);
+    expectFolderListed(folderName, false);
+    expectFolderListed(otherFolderName, false);
+
+    loginAsAdmin();
+    cy.then(() => apiReleaseV1(appId, appName));
+
+    loginAs(email);
+    openAppsDashboard();
+    expectFolderNotManageable(folderName);
     expectFolderListed(otherFolderName, false);
     openFolder(folderName);
     cy.get(commonSelectors.appCard(appName)).should('be.visible');

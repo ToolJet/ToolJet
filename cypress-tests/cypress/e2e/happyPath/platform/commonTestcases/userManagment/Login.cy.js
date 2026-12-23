@@ -50,8 +50,8 @@ describe("Login functionality", () => {
 
   it("Should be able to login with valid credentials", () => {
     cy.appUILogin(user.email, user.password);
-    cy.get(commonSelectors.settingsIcon).click();
-    cy.get(dashboardSelector.logoutLink);
+    cy.get(commonSelectors.profileMenuTrigger).click();
+    cy.get(dashboardSelector.logoutLink).should("be.visible");
   });
 
   it("Should not be able to login with invalid credentials", () => {

@@ -1,12 +1,22 @@
-import { commonSelectors, cyParamName } from 'Selectors/common';
-import { dashboardSelector } from 'Selectors/platform/dashboard';
+import { commonSelectors, dashboardCyName } from 'Selectors/common';
 import { groupsSelector } from 'Selectors/platform/manageGroups';
 import { versionModalSelector } from 'Selectors/platform/eeCommon';
 import { versionSwitcherSelectors } from 'Selectors/platform/version';
 import { workflowSelector } from 'Selectors/platform/workflows';
-import { viewFolderCardOptions } from 'Support/utils/common';
+import {
+  chooseRowAction,
+  createDashboardFolder,
+  dashboardRow,
+  deleteDashboardFolder,
+  expandDashboardFolder,
+  itemsDashboardSelector,
+  openFolderPicker,
+  pickDashboardFolder,
+  removeItemFromFolder,
+  rowMenuLabels,
+  selectDashboardRow,
+} from 'Support/utils/platform/itemsDashboard';
 import { commonText } from 'Texts/common';
-import { dashboardText } from 'Texts/platform/dashboard';
 
 export const RESOURCES = {
   app: {
@@ -15,7 +25,6 @@ export const RESOURCES = {
     granularType: 'folder',
     itemGrantType: 'app',
     listPath: '',
-    allLink: dashboardSelector.allApplicationsLink,
     coarse: { create: 'folderCreate', delete: 'folderDelete' },
     coarseCreateCheck: groupsSelector.foldersCreateCheck,
     labels: { editFolder: 'Edit folder', editItems: 'Edit apps', viewItems: 'View apps' },
@@ -27,7 +36,6 @@ export const RESOURCES = {
     granularType: 'workflow_folder',
     itemGrantType: 'workflow',
     listPath: '/workflows',
-    allLink: workflowSelector.allWorkflowsLink,
     coarse: { create: 'workflowFolderCreate', delete: 'workflowFolderDelete' },
     coarseCreateCheck: groupsSelector.workflowFolderCreateCheck,
     labels: { editFolder: 'Edit folder', editItems: 'Edit workflows', viewItems: 'Execute workflows' },
@@ -39,7 +47,6 @@ export const RESOURCES = {
     granularType: 'module_folder',
     itemGrantType: 'module',
     listPath: '/modules',
-    allLink: dashboardSelector.allModulesLink,
     coarse: { create: 'moduleFolderCreate', delete: 'moduleFolderDelete' },
     coarseCreateCheck: groupsSelector.moduleFolderCreateCheck,
     labels: { editFolder: 'Edit folder', editItems: 'Edit modules', viewItems: 'Build with modules' },
@@ -146,6 +153,28 @@ export const apiPublishV1 = (itemId) =>
   });
 
 /**
+ * @tjType   v1.release
+ * @tjBlock  shared
+ * @tjUsage  apiReleaseV1(appId, appName)
+ */
+export const apiReleaseV1 = (appId, appName) =>
+  cy.getAuthHeaders().then((headers) =>
+    cy
+      .request({ method: 'GET', url: `${Cypress.env('server_host')}/api/apps/${appId}`, headers })
+      .then(({ body }) => {
+        Cypress.env('appId', appId);
+        Cypress.env('editingVersionId', body.editing_version.id);
+        Cypress.env('environmentId', body.editorEnvironment.id);
+      })
+      .then(() => {
+        cy.apiPublishDraftVersion('v1');
+        cy.apiPromoteAppVersion(Cypress.env('environmentId'), appId);
+        cy.then(() => cy.apiPromoteAppVersion(Cypress.env('stagingEnvId'), appId));
+        cy.apiReleaseApp(appName);
+      })
+  );
+
+/**
  * @tjType   itemIds.get
  * @tjBlock  shared
  * @tjUsage  apiGetItemIdsInFolder(folder.id, R.folderType)
@@ -184,12 +213,16 @@ export const apiGetGranularPermissions = (groupId) =>
       })
   );
 
-// The folder section renders for every viewer, so it is the readiness signal once the folder list has loaded.
-const openDashboard = (path) => {
-  cy.intercept('GET', '/api/folder-apps*').as('dashboardFolders');
-  cy.visit(`/${Cypress.env('workspaceSlug')}${path}`);
-  cy.wait('@dashboardFolders', { timeout: 50000 });
-  cy.get(dashboardSelector.folderLabel, { timeout: 50000 }).should('be.visible');
+// The list is ready once the dashboard's own request has answered and no skeleton (empty) row is left.
+const openDashboard = (resource) => {
+  cy.intercept({ method: 'GET', pathname: '/api/v2/apps', query: { type: resource.folderType } }).as('dashboardItems');
+  cy.visit(`/${Cypress.env('workspaceSlug')}${resource.listPath}`);
+  cy.wait('@dashboardItems', { timeout: 50000 }).its('response.statusCode').should('eq', 200);
+  cy.get(commonSelectors.pageSectionHeader, { timeout: 50000 }).should('be.visible');
+  cy.get('main').should(($main) => {
+    const rows = [...$main.find('[role="row"]')];
+    expect(rows.every((row) => row.innerText.trim().length > 0), 'no skeleton rows left').to.equal(true);
+  });
 };
 
 /**
@@ -197,7 +230,7 @@ const openDashboard = (path) => {
  * @tjBlock  shared
  * @tjUsage  openList(R)
  */
-export const openList = (resource) => openDashboard(resource.listPath);
+export const openList = (resource) => openDashboard(resource);
 
 /**
  * @tjType   appsDashboard.open
@@ -213,22 +246,14 @@ export const openWorkflowsList = () => openList(RESOURCES.workflow);
  * @tjBlock  shared
  * @tjUsage  openFolder(folderName)
  */
-export const openFolder = (folderName) => {
-  cy.intercept('GET', '/api/apps*').as('folderContents');
-  cy.get(dashboardSelector.folderName(folderName)).click();
-  cy.wait('@folderContents');
-};
+export const openFolder = (folderName) => expandDashboardFolder(folderName);
 
 /**
  * @tjType   all.open
  * @tjBlock  shared
  * @tjUsage  openAll(R)
  */
-export const openAll = (resource) => {
-  cy.intercept('GET', '/api/apps*').as('allItems');
-  cy.get(resource.allLink).click({ force: true });
-  cy.wait('@allItems');
-};
+export const openAll = (resource) => openList(resource);
 
 /**
  * @tjType   allApps.open
@@ -238,6 +263,18 @@ export const openAll = (resource) => {
 export const openAllApps = () => openAll(RESOURCES.app);
 
 /**
+ * @tjType   folderEmpty.expect
+ * @tjBlock  shared
+ * @tjUsage  expectFolderEmpty(folderName)
+ */
+export const expectFolderEmpty = (folderName) =>
+  cy
+    .get(`[data-cy="${dashboardCyName(folderName)}-folder-items"]`)
+    .should('be.visible')
+    .invoke('text')
+    .should('match', /^No (apps|modules|workflows) in this folder$/);
+
+/**
  * @tjType   folderListed.expect
  * @tjBlock  shared
  * @tjUsage  expectFolderListed(ctx.folderName, false)
@@ -245,15 +282,23 @@ export const openAllApps = () => openAll(RESOURCES.app);
 export const expectFolderListed = (folderName, listed = true) =>
   cy.get(commonSelectors.folderListcard(folderName)).should(listed ? 'exist' : 'not.exist');
 
-// Asserts the folder is listed and has no menu, so it can never pass vacuously.
+// Pinning is open to every viewer, so a folder the user cannot manage may still have a menu, without Rename or Delete.
 /**
- * @tjType   folderMenuAbsent.expect
+ * @tjType   folderNotManageable.expect
  * @tjBlock  shared
- * @tjUsage  expectFolderMenuAbsent(ctx.folderName)
+ * @tjUsage  expectFolderNotManageable(folderName)
  */
-export const expectFolderMenuAbsent = (folderName) => {
+export const expectFolderNotManageable = (folderName) => {
   expectFolderListed(folderName);
-  cy.get(commonSelectors.folderCardOptions(folderName)).should('not.exist');
+  dashboardRow(folderName).then(($row) => {
+    if (!$row.find(itemsDashboardSelector.rowMenuButton(folderName)).length) {
+      cy.get(itemsDashboardSelector.rowMenuButton(folderName)).should('not.exist');
+      return;
+    }
+    rowMenuLabels(folderName).should('not.include.members', ['Rename folder']).and('not.include.members', ['Delete folder']);
+    cy.get('body').type('{esc}');
+    cy.get('[role="menu"]').should('not.exist');
+  });
 };
 
 /**
@@ -262,10 +307,12 @@ export const expectFolderMenuAbsent = (folderName) => {
  * @tjUsage  expectFolderMenuOptions(folderName, { rename: true, remove: false })
  */
 export const expectFolderMenuOptions = (folderName, { rename, remove }) => {
-  viewFolderCardOptions(folderName);
-  cy.get(commonSelectors.editFolderOption(folderName)).should(rename ? 'exist' : 'not.exist');
-  cy.get(commonSelectors.deleteFolderOption(folderName)).should(remove ? 'exist' : 'not.exist');
+  rowMenuLabels(folderName).then((labels) => {
+    expect(labels.includes('Rename folder'), 'Rename folder offered').to.equal(rename);
+    expect(labels.includes('Delete folder'), 'Delete folder offered').to.equal(remove);
+  });
   cy.get('body').type('{esc}');
+  cy.get('[role="menu"]').should('not.exist');
 };
 
 /**
@@ -274,13 +321,8 @@ export const expectFolderMenuOptions = (folderName, { rename, remove }) => {
  * @tjUsage  uiCreateFolder(folderName)
  */
 export const uiCreateFolder = (folderName) => {
-  cy.intercept('POST', '/api/folders').as('createFolder');
-  cy.get(commonSelectors.createNewFolderButton).click();
-  cy.clearAndType(commonSelectors.folderNameInput, folderName);
-  cy.get(commonSelectors.createFolderButton).click();
-  cy.wait('@createFolder');
+  createDashboardFolder(folderName);
   cy.verifyToastMessage(commonSelectors.toastMessage, commonText.folderCreatedToast);
-  expectFolderListed(folderName);
 };
 
 /**
@@ -289,10 +331,9 @@ export const uiCreateFolder = (folderName) => {
  * @tjUsage  uiRenameFolder(folderName, renamed)
  */
 export const uiRenameFolder = (folderName, newName) => {
-  viewFolderCardOptions(folderName);
-  cy.get(commonSelectors.editFolderOption(folderName)).click();
+  chooseRowAction(folderName, 'Rename folder');
   cy.clearAndType(commonSelectors.folderNameInput, newName);
-  cy.get(commonSelectors.buttonSelector('update folder')).click();
+  cy.get(itemsDashboardSelector.renameFolderButton).click();
   cy.verifyToastMessage(commonSelectors.toastMessage, 'Folder has been updated.');
   expectFolderListed(newName);
   expectFolderListed(folderName, false);
@@ -304,51 +345,12 @@ export const uiRenameFolder = (folderName, newName) => {
  * @tjUsage  uiDeleteFolder(folderName)
  */
 export const uiDeleteFolder = (folderName) => {
-  cy.intercept('DELETE', '/api/folders/*').as('folderDeleted');
-  viewFolderCardOptions(folderName);
-  cy.get(commonSelectors.deleteFolderOption(folderName)).click();
-  cy.get(commonSelectors.yesButton).click();
-  cy.wait('@folderDeleted');
+  deleteDashboardFolder(folderName);
   cy.verifyToastMessage(commonSelectors.toastMessage, commonText.folderDeletedToast);
   expectFolderListed(folderName, false);
 };
 
-/**
- * @tjBlock  shared
- * @tjUsage  stubCardIntersection()
- */
-export const stubCardIntersection = () => {
-  cy.on('window:before:load', (win) => {
-    win.IntersectionObserver = class {
-      constructor(callback) {
-        this.callback = callback;
-      }
-      observe(target) {
-        this.callback([{ isIntersecting: true, intersectionRatio: 1, target }], this);
-      }
-      unobserve() {}
-      disconnect() {}
-    };
-  });
-};
-
-const openItemCardMenu = (itemName) => {
-  const open = (attempts) => {
-    cy.contains('.homepage-app-card', itemName, { timeout: 20000 }).within(() => {
-      cy.get(`[data-cy="${cyParamName(itemName)}-card"]`).trigger('mouseover');
-      cy.get('[data-cy="app-card-menu-icon"]').click({ force: true });
-    });
-    cy.get('body').then(($body) => {
-      if (!$body.find('[data-cy$="-card-option"]').length && attempts > 0) {
-        cy.wait(300);
-        open(attempts - 1);
-      }
-    });
-  };
-
-  cy.waitForElement('[data-cy="icon-home"]', 10000);
-  open(5);
-};
+const expectFolderMoveToast = (pattern) => cy.contains(commonSelectors.toastMessage, pattern).should('be.visible');
 
 /**
  * @tjType   addToFolder.open
@@ -356,9 +358,8 @@ const openItemCardMenu = (itemName) => {
  * @tjUsage  uiOpenAddToFolder(names[0])
  */
 export const uiOpenAddToFolder = (itemName) => {
-  openItemCardMenu(itemName);
-  cy.get(commonSelectors.appCardOptions(commonText.addToFolderOption)).click();
-  cy.get(commonSelectors.modalComponent).should('be.visible');
+  chooseRowAction(itemName, 'Move to folder');
+  cy.get(itemsDashboardSelector.folderPicker).should('be.visible');
 };
 
 /**
@@ -366,21 +367,30 @@ export const uiOpenAddToFolder = (itemName) => {
  * @tjBlock  shared
  * @tjUsage  uiPickFolder(folderName)
  */
-export const uiPickFolder = (folderName) => {
-  cy.get(dashboardSelector.selectFolder).click();
-  cy.get(commonSelectors.folderList).contains(folderName).click();
+export const uiPickFolder = (folderName) => pickDashboardFolder(folderName);
+
+/**
+ * @tjType   folderOptions.expect
+ * @tjBlock  shared
+ * @tjUsage  uiExpectFolderOptions({ offered: ownFolder, hidden: otherFolder })
+ */
+export const uiExpectFolderOptions = ({ offered, hidden }) => {
+  openFolderPicker();
+  cy.get(itemsDashboardSelector.folderOption(offered)).should('be.visible');
+  if (hidden) cy.get(itemsDashboardSelector.folderOption(hidden)).should('not.exist');
 };
 
 /**
  * @tjType   addToFolder.submit
  * @tjBlock  shared
- * @tjUsage  uiSubmitAddToFolder(folderName)
+ * @tjUsage  uiSubmitAddToFolder()
  */
-export const uiSubmitAddToFolder = (folderName) => {
+export const uiSubmitAddToFolder = () => {
   cy.intercept('POST', '/api/folder-apps*').as('addToFolder');
-  cy.get(dashboardSelector.addToFolderButton).click();
-  cy.wait('@addToFolder');
-  cy.verifyToastMessage(commonSelectors.toastMessage, dashboardText.bulkMoveSuccessToast(folderName), false);
+  cy.get(itemsDashboardSelector.moveToFolderButton).should('be.enabled').click();
+  cy.wait('@addToFolder').its('response.statusCode').should('be.oneOf', [200, 201]);
+  expectFolderMoveToast(/^(App|Module|Workflow) added to folder successfully!$/);
+  cy.get('[role="dialog"]').should('not.exist');
 };
 
 /**
@@ -391,10 +401,10 @@ export const uiSubmitAddToFolder = (folderName) => {
 export const uiAddItemToFolder = (itemName, folderName) => {
   uiOpenAddToFolder(itemName);
   uiPickFolder(folderName);
-  uiSubmitAddToFolder(folderName);
+  uiSubmitAddToFolder();
 };
 
-// Must be called from inside the folder the item sits in.
+// Must be called with the item's folder expanded.
 /**
  * @tjType   item.remove
  * @tjBlock  shared
@@ -402,27 +412,44 @@ export const uiAddItemToFolder = (itemName, folderName) => {
  */
 export const uiRemoveItemFromFolder = (itemName) => {
   cy.intercept('PUT', '/api/folder-apps/*').as('removeFromFolder');
-  openItemCardMenu(itemName);
-  cy.get(commonSelectors.appCardOptions('Remove from folder')).click();
-  cy.get(commonSelectors.yesButton).click();
-  cy.wait('@removeFromFolder');
-  cy.verifyToastMessage(commonSelectors.toastMessage, 'Application removed from folder successfully!');
+  removeItemFromFolder(itemName);
+  cy.wait('@removeFromFolder').its('response.statusCode').should('eq', 200);
+  expectFolderMoveToast(/^(App|Module|Workflow) removed from folder successfully!$/);
 };
 
-// The apps multi-select is shared by every resource and stays open after a pick, so clicking it again closes it.
 /**
- * @tjType   itemsPicker.toggle
+ * @tjType   items.select
  * @tjBlock  shared
- * @tjUsage  toggleItemsPicker()
+ * @tjUsage  uiSelectItems(names, "2 apps selected")
  */
-export const toggleItemsPicker = () => cy.get(dashboardSelector.bulkMoveAppsSelect).click();
+export const uiSelectItems = (itemNames, selectedLabel) => {
+  itemNames.forEach((itemName) => selectDashboardRow(itemName));
+  cy.get(itemsDashboardSelector.selectionBar).should('contain.text', selectedLabel);
+};
 
 /**
- * @tjType   item.pick
+ * @tjType   bulkMove.open
  * @tjBlock  shared
- * @tjUsage  pickItem(names[1])
+ * @tjUsage  uiOpenBulkMove()
  */
-export const pickItem = (itemName) => cy.contains(dashboardSelector.bulkMoveAppOption, itemName).click();
+export const uiOpenBulkMove = () => {
+  cy.get(itemsDashboardSelector.selectionBarFolder).click();
+  cy.get(itemsDashboardSelector.selectionBarFolderMove).click();
+  cy.get(itemsDashboardSelector.folderPicker).should('be.visible');
+};
+
+/**
+ * @tjType   bulkMove.submit
+ * @tjBlock  shared
+ * @tjUsage  uiSubmitBulkMove(2, folderName)
+ */
+export const uiSubmitBulkMove = (count, folderName) => {
+  cy.intercept('POST', '/api/v2/folder-apps/bulk-move*').as('bulkMove');
+  cy.get(itemsDashboardSelector.bulkMoveButton).should('be.enabled').click();
+  cy.wait('@bulkMove').its('response.statusCode').should('be.oneOf', [200, 201]);
+  expectFolderMoveToast(new RegExp(`^${count} (apps|modules|workflows) moved to ${folderName}\\.$`));
+  cy.get('[role="dialog"]').should('not.exist');
+};
 
 // The editor and the restricted redirect are both decided after a chain of boot calls, so each open waits on a readiness signal.
 const EDITOR_BOOT_TIMEOUT = 120000;

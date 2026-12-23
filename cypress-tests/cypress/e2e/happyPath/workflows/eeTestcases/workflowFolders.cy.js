@@ -1,15 +1,13 @@
 import { fake } from "Fixtures/fake";
-import { commonSelectors } from "Selectors/common";
-import { dashboardSelector } from "Selectors/platform/dashboard";
-import { workflowSelector } from "Selectors/platform/workflows";
 import {
-  cancelModal,
-  closeModal,
-  createFolder,
-  deleteFolder,
-  verifyModal,
-  viewFolderCardOptions,
-} from "Support/utils/common";
+  chooseRowAction,
+  createDashboardFolder,
+  dashboardRow,
+  deleteDashboardFolder,
+  expandDashboardFolder,
+  itemsDashboardSelector,
+  visitItemsDashboard,
+} from "Support/utils/platform/itemsDashboard";
 import {
   cleanupFolders,
   cleanupWorkflows,
@@ -17,10 +15,14 @@ import {
   openWorkflowsDashboard,
   removeWorkflowFromFolder,
 } from "Support/utils/workflows/workFlows";
-import { commonText } from "Texts/common";
 import { workflowsText } from "Texts/platform/workflows";
 
 const data = {};
+
+const noRow = (name) => cy.get(itemsDashboardSelector.rowCheckbox(name)).should("not.exist");
+const emptyFolderRowSelector = '[data-cy="folder-empty-row"]';
+const emptyFolderRow = () =>
+  cy.get(emptyFolderRowSelector).should("contain.text", workflowsText.emptyWorkflowFolderText);
 
 describe("Workflows - folders and folder movement", () => {
   beforeEach(() => {
@@ -33,7 +35,6 @@ describe("Workflows - folders and folder movement", () => {
     cy.intercept("DELETE", "/api/folders/*").as("folderDeleted");
   });
 
-
   afterEach(() => {
     cleanupWorkflows([data.workflowName]);
     cleanupFolders([data.folderName, data.updatedFolderName], ["workflow", "front-end"]);
@@ -41,204 +42,165 @@ describe("Workflows - folders and folder movement", () => {
 
   it("A workflow folder can be created and is listed on the workflows dashboard", () => {
     openWorkflowsDashboard();
-    createFolder(data.folderName);
+    createDashboardFolder(data.folderName);
 
-    cy.get(dashboardSelector.folderName(data.folderName)).should("be.visible");
+    dashboardRow(data.folderName).should("be.visible");
 
     cy.reload();
-    cy.get(dashboardSelector.folderName(data.folderName)).should("exist");
+    dashboardRow(data.folderName).should("exist");
   });
 
-  it("Closing or cancelling the create-folder modal creates nothing", () => {
+  it("Cancelling the create-folder modal creates nothing", () => {
     openWorkflowsDashboard();
 
-    // Close path.
-    cy.get(commonSelectors.createNewFolderButton).click();
-    verifyModal(
-      commonText.createFolder,
-      commonText.createFolderButton,
-      commonSelectors.folderNameInput
-    );
-    closeModal(commonText.closeButton);
-    cy.contains(data.folderName).should("not.exist");
-
-    // Cancel path, with a name typed in.
-    cy.get(commonSelectors.createNewFolderButton).click();
-    cy.clearAndType(commonSelectors.folderNameInput, data.folderName);
-    cancelModal(commonText.cancelButton);
-    cy.contains(data.folderName).should("not.exist");
+    cy.get(itemsDashboardSelector.addNewFolderButton).click();
+    cy.get('[data-cy="create-folder-title"]')
+      .invoke("text")
+      .then((title) => expect(title.trim()).to.eq("Create folder"));
+    cy.get(itemsDashboardSelector.folderNameInput).should("be.visible");
+    cy.get(itemsDashboardSelector.createFolderButton).should("be.disabled");
+    cy.get(itemsDashboardSelector.folderNameInput).type(data.folderName);
+    cy.get(itemsDashboardSelector.dialogCancelButton).click();
+    cy.get('[role="dialog"]').should("not.exist");
+    noRow(data.folderName);
   });
 
   it("A workflow folder can be renamed and the new name persists", () => {
     openWorkflowsDashboard();
-    createFolder(data.folderName);
+    createDashboardFolder(data.folderName);
 
     // Cancelling the edit must not rename.
-    viewFolderCardOptions(data.folderName);
-    cy.get(commonSelectors.editFolderOption(data.folderName)).click();
-    cy.clearAndType(commonSelectors.folderNameInput, data.updatedFolderName);
-    cancelModal(commonText.cancelButton);
-    cy.get(dashboardSelector.folderName(data.updatedFolderName)).should(
-      "not.exist"
-    );
+    chooseRowAction(data.folderName, "Rename folder");
+    cy.get(itemsDashboardSelector.folderNameInput).clear().type(data.updatedFolderName);
+    cy.get(itemsDashboardSelector.dialogCancelButton).click();
+    cy.get('[role="dialog"]').should("not.exist");
+    noRow(data.updatedFolderName);
 
     // Submitting renames and persists.
-    viewFolderCardOptions(data.folderName);
-    cy.get(commonSelectors.editFolderOption(data.folderName)).click();
-    cy.clearAndType(commonSelectors.folderNameInput, data.updatedFolderName);
-    cy.get(
-      commonSelectors.buttonSelector(commonText.updateFolderButton)
-    ).click();
-    cy.get(commonSelectors.modalComponent).should("not.exist");
-    cy.get(dashboardSelector.folderName(data.updatedFolderName)).should(
-      "be.visible"
-    );
+    chooseRowAction(data.folderName, "Rename folder");
+    cy.get(itemsDashboardSelector.folderNameInput).clear().type(data.updatedFolderName);
+    cy.get(itemsDashboardSelector.renameFolderButton).should("be.enabled").click();
+    cy.get('[role="dialog"]').should("not.exist");
+    dashboardRow(data.updatedFolderName).should("be.visible");
+    cy.reload();
+    dashboardRow(data.updatedFolderName).should("be.visible");
+    noRow(data.folderName);
   });
 
   it("Deleting a workflow folder asks for confirmation and removes it on confirm", () => {
     openWorkflowsDashboard();
-    createFolder(data.folderName);
+    createDashboardFolder(data.folderName);
 
-    viewFolderCardOptions(data.folderName);
-    cy.get(commonSelectors.deleteFolderOption(data.folderName)).click();
-    cy.get(commonSelectors.modalComponent)
+    chooseRowAction(data.folderName, "Delete folder");
+    cy.get('[role="dialog"]')
       .should("be.visible")
-      .and("contain.text", workflowsText.folderDeleteMessage(data.folderName));
+      .and("contain.text", workflowsText.folderDeleteTitle(data.folderName));
+    cy.get(itemsDashboardSelector.dialogMessage).should("contain.text", workflowsText.folderDeleteBody);
 
     // Cancelling keeps the folder.
-    cancelModal(commonText.cancelButton);
-    cy.get(dashboardSelector.folderName(data.folderName)).should("be.visible");
+    cy.get(itemsDashboardSelector.dialogCancelButton).click();
+    cy.get('[role="dialog"]').should("not.exist");
+    dashboardRow(data.folderName).should("be.visible");
 
     // Confirming removes it.
-    deleteFolder(data.folderName);
-    cy.get(dashboardSelector.folderName(data.folderName)).should("not.exist");
+    deleteDashboardFolder(data.folderName);
+    noRow(data.folderName);
   });
 
   it("Deleting a folder does not delete the workflows inside it", () => {
     cy.apiCreateWorkflow(data.workflowName);
     openWorkflowsDashboard();
-    createFolder(data.folderName);
+    createDashboardFolder(data.folderName);
     moveWorkflowToFolder(data.workflowName, data.folderName);
 
-    deleteFolder(data.folderName);
+    deleteDashboardFolder(data.folderName);
 
-    // The workflow must survive its folder.
-    cy.get(workflowSelector.allWorkflowsLink).click();
-    cy.wait(2000);
-    cy.get(commonSelectors.appCard(data.workflowName)).should("exist");
+    noRow(data.folderName);
+    dashboardRow(data.workflowName).should("have.attr", "aria-level", "1");
+    cy.reload();
+    dashboardRow(data.workflowName).should("exist");
   });
 
   it("A workflow can be moved into a folder and appears inside it", () => {
     cy.apiCreateWorkflow(data.workflowName);
     openWorkflowsDashboard();
-    createFolder(data.folderName);
+    createDashboardFolder(data.folderName);
 
     moveWorkflowToFolder(data.workflowName, data.folderName);
 
-    // The folder count reflects the single member.
-    cy.get(dashboardSelector.folderName(data.folderName)).should(
-      "contain.text",
-      `${data.folderName} (1)`
-    );
-
-    // Opening the folder lists the workflow.
-    cy.get(dashboardSelector.folderName(data.folderName)).click();
-    cy.wait(2000);
-    cy.get(commonSelectors.appCard(data.workflowName)).should("exist");
+    expandDashboardFolder(data.folderName);
+    dashboardRow(data.workflowName).should("have.attr", "aria-level", "2");
+    cy.reload();
+    expandDashboardFolder(data.folderName);
+    dashboardRow(data.workflowName).should("have.attr", "aria-level", "2");
   });
 
   it("A workflow can be removed from a folder and returns to the unfiled list", () => {
     cy.apiCreateWorkflow(data.workflowName);
     openWorkflowsDashboard();
-    createFolder(data.folderName);
+    createDashboardFolder(data.folderName);
     moveWorkflowToFolder(data.workflowName, data.folderName);
 
-    // Remove from folder only renders while a folder is open, so open it first.
-    cy.get(dashboardSelector.folderName(data.folderName)).click();
-    cy.wait(2000);
+    expandDashboardFolder(data.folderName);
     removeWorkflowFromFolder(data.workflowName);
 
-    cy.get(commonSelectors.empytyFolderImage).should("be.visible");
-
-    cy.get(workflowSelector.allWorkflowsLink).click();
-    cy.wait(2000);
-    cy.get(commonSelectors.appCard(data.workflowName)).should("exist");
+    emptyFolderRow().should("be.visible");
+    dashboardRow(data.workflowName).should("have.attr", "aria-level", "1");
   });
 
-  it("An empty folder shows the empty-folder message and counts reflect membership", () => {
+  it("An empty folder shows the empty-folder message and membership is listed under it", () => {
     cy.apiCreateWorkflow(data.workflowName);
     openWorkflowsDashboard();
-    createFolder(data.folderName);
+    createDashboardFolder(data.folderName);
 
-    // Empty folder: count absent from the label, empty state shown.
-    cy.get(dashboardSelector.folderName(data.folderName)).should(
-      "not.contain.text",
-      "(1)"
-    );
-    cy.get(dashboardSelector.folderName(data.folderName)).click();
-    cy.get(commonSelectors.empytyFolderImage).should("be.visible");
-    cy.get(commonSelectors.emptyFolderText).verifyVisibleElement(
-      "have.text",
-      commonText.emptyFolderText
-    );
+    expandDashboardFolder(data.folderName);
+    emptyFolderRow().should("be.visible");
+    dashboardRow(data.workflowName).should("have.attr", "aria-level", "1");
 
-    // The folder view lists only its own workflows, so go back to the full list.
-    // The hovered folder's tooltip covers the link; clicking the empty-folder image dismisses it.
-    cy.get(commonSelectors.empytyFolderImage).click();
-    cy.get(".tooltip-inner").should("not.exist");
-    cy.get(workflowSelector.allWorkflowsLink).click();
-    cy.get(commonSelectors.appCard(data.workflowName)).should("exist");
     moveWorkflowToFolder(data.workflowName, data.folderName);
-    cy.get(dashboardSelector.folderName(data.folderName)).should(
-      "contain.text",
-      `${data.folderName} (1)`
-    );
+    expandDashboardFolder(data.folderName);
+    dashboardRow(data.workflowName).should("have.attr", "aria-level", "2");
+    cy.get(emptyFolderRowSelector).should("not.exist");
   });
 
-  it("Deleting a workflow inside a folder decrements the folder count", () => {
+  it("Deleting a workflow inside a folder leaves the folder empty", () => {
     cy.apiCreateWorkflow(data.workflowName);
     openWorkflowsDashboard();
-    createFolder(data.folderName);
+    createDashboardFolder(data.folderName);
     moveWorkflowToFolder(data.workflowName, data.folderName);
-    cy.get(dashboardSelector.folderName(data.folderName)).should(
-      "contain.text",
-      `${data.folderName} (1)`
-    );
+    expandDashboardFolder(data.folderName);
+    dashboardRow(data.workflowName).should("have.attr", "aria-level", "2");
 
     // Delete the workflow itself, not just its membership.
     cy.apiDeleteWorkflow(data.workflowName);
     cy.reload();
-    cy.wait(3000);
 
-    cy.get(dashboardSelector.folderName(data.folderName)).should(
-      "not.contain.text",
-      "(1)"
-    );
+    expandDashboardFolder(data.folderName);
+    emptyFolderRow().should("be.visible");
+    noRow(data.workflowName);
   });
 
   it("Workflow folders and app folders do not appear in each other's dashboards", () => {
     // Folder listing is scoped by type, so a scoping regression would cross-list
     // folders between the two dashboards.
     openWorkflowsDashboard();
-    createFolder(data.folderName);
+    createDashboardFolder(data.folderName);
 
-    cy.visit("/my-workspace");
-    cy.wait(3000);
-    cy.get(dashboardSelector.folderName(data.folderName)).should("not.exist");
+    visitItemsDashboard("front-end");
+    noRow(data.folderName);
 
     openWorkflowsDashboard();
-    cy.get(dashboardSelector.folderName(data.folderName)).should("exist");
+    dashboardRow(data.folderName).should("exist");
   });
 
   it("An app folder and a workflow folder may share the same name", () => {
     // Folder-name uniqueness is scoped per type, so the same name is legal
     // across apps and workflows and must not be rejected.
-    cy.visit("/my-workspace");
-    cy.wait(3000);
-    createFolder(data.folderName);
+    visitItemsDashboard("front-end");
+    createDashboardFolder(data.folderName);
 
     openWorkflowsDashboard();
-    createFolder(data.folderName);
-    cy.get(dashboardSelector.folderName(data.folderName)).should("be.visible");
+    createDashboardFolder(data.folderName);
+    dashboardRow(data.folderName).should("be.visible");
   });
 });

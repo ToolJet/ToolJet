@@ -22,7 +22,7 @@ export const verifyElementsOfExportModal = (
 ) => {
   cy.get(
     commonSelectors.modalTitle(exportAppModalText.selectVersionTitle)
-  ).verifyVisibleElement("have.text", exportAppModalText.selectVersionTitle);
+  ).should("be.visible").invoke("text").invoke("trim").should("eq", exportAppModalText.selectVersionTitle);
   cy.get(exportAppModalSelectors.currentVersionLabel).verifyVisibleElement(
     "have.text",
     exportAppModalText.currentVersionLabel
@@ -39,7 +39,7 @@ export const verifyElementsOfExportModal = (
     } else {
       cy.get('[data-cy="other-version-label"]').verifyVisibleElement(
         "have.text",
-        "Other Versions"
+        "Older versions"
       );
       otherVersionName.forEach((elements) => {
         cy.get(
@@ -47,7 +47,7 @@ export const verifyElementsOfExportModal = (
         ).verifyVisibleElement("have.text", elements);
         cy.get(
           exportAppModalSelectors.versionRadioButton(elements)
-        ).verifyVisibleElement("not.be.checked");
+        ).verifyVisibleElement("have.attr", "aria-checked", "false");
         cy.get(exportAppModalSelectors.versionCreatedTime(elements)).should(
           "be.visible"
         );
@@ -61,10 +61,10 @@ export const verifyElementsOfExportModal = (
     commonSelectors.buttonSelector(exportAppModalText.exportSelectedVersion)
   ).verifyVisibleElement("have.text", exportAppModalText.exportSelectedVersion);
   cy.get(exportAppModalSelectors.modalCloseButton).should("be.visible");
-  cy.get('input[type="checkbox"]')
+  cy.get(exportAppModalSelectors.exportTableSchemaCheckbox)
+    .should("be.visible")
     .parent()
-    .contains("Export ToolJet table schema")
-    .should("be.visible");
+    .should("contain.text", "Export ToolJet table schema");
 };
 
 export const createNewVersion = (newVersion = [], version) => {
@@ -122,7 +122,7 @@ export const exportAllVersionsAndVerify = (
   cy.get(exportAppModalSelectors.currentVersionSection).should("be.visible");
   cy.get(
     exportAppModalSelectors.versionRadioButton(currentVersionName)
-  ).verifyVisibleElement("be.checked");
+  ).verifyVisibleElement("have.attr", "aria-checked", "true");
   cy.get(exportAppModalSelectors.otherVersionSection).then(($ele) => {
     if ($ele.text().includes(exportAppModalText.noOtherVersionText)) {
       cy.get(exportAppModalSelectors.noOtherVersionText).verifyVisibleElement(
@@ -136,7 +136,7 @@ export const exportAllVersionsAndVerify = (
         ).verifyVisibleElement("have.text", elements);
         cy.get(exportAppModalSelectors.versionRadioButton(elements))
           .should("be.visible")
-          .and(isChecked ? "be.checked" : "not.be.checked");
+          .and("have.attr", "aria-checked", String(Boolean(isChecked)));
       });
     }
     clickOnExportButtonAndVerify(exportAppModalText.exportAll, appName);
@@ -149,6 +149,8 @@ export const exportAllVersionsAndVerify = (
  * @tjUsage  importAndVerifyApp(TEST_DATA.toolJetImage, importText.couldNotImportAppToastMessage)
  */
 export const importAndVerifyApp = (filePath, expectedToast) => {
+  // the More actions item closes the menu before the file is picked
+  cy.get(importSelectors.importOptionLabel).click();
   cy.get(importSelectors.importOptionInput)
     .eq(0)
     .selectFile(filePath, { force: true });
@@ -158,9 +160,7 @@ export const importAndVerifyApp = (filePath, expectedToast) => {
     cy.verifyToastMessage(commonSelectors.toastMessage, expectedToast);
   } else {
     cy.get(importSelectors.importAppButton).click();
-    cy.get(commonSelectors.toastMessage)
-      .should("be.visible")
-      .and("have.text", importText.appImportedToastMessage);
+    cy.contains(commonSelectors.toastMessage, importText.appImportedToastPattern).should("be.visible");
   }
 };
 
@@ -170,10 +170,8 @@ export const importAndVerifyApp = (filePath, expectedToast) => {
  * @tjUsage  verifyImportModalElements("three-versions")
  */
 export const verifyImportModalElements = (expectedAppName) => {
-  cy.get(importSelectors.importAppTitle).verifyVisibleElement(
-    "have.text",
-    "Import app"
-  );
+  // The dialog title renders "{icon} {title}", so its text starts with a space.
+  cy.get(importSelectors.importAppTitle).should("be.visible").invoke("text").invoke("trim").should("eq", "Import app");
   cy.get(commonSelectors.appNameLabel).verifyVisibleElement(
     "have.text",
     "App name"
