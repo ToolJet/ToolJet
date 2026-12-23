@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { EntityManager, In, SelectQueryBuilder } from 'typeorm';
 import { FolderDataSource } from '@entities/folder_data_source.entity';
 import { Folder } from '@entities/folder.entity';
+import { DataSourceVersion } from '@entities/data_source_version.entity';
 import { DATA_SOURCE_FOLDER_TYPE } from '@modules/folders/constants';
 import { dbTransactionWrap, getConnectionInstance } from '@helpers/database.helper';
 import { IFolderDataSourcesUtilService } from './interfaces/IUtilService';
@@ -128,7 +129,9 @@ export class FolderDataSourcesUtilService implements IFolderDataSourcesUtilServi
       if (existing) await manager.delete(FolderDataSource, { id: existing.id });
 
       const row = manager.create(FolderDataSource, { folderId, dataSourceId, branchId });
-      return manager.save(FolderDataSource, row);
+      const saved = await manager.save(FolderDataSource, row);
+      await this.markUncommitted([dataSourceId], branchId, manager);
+      return saved;
     });
   }
 
@@ -151,19 +154,29 @@ export class FolderDataSourcesUtilService implements IFolderDataSourcesUtilServi
       const rows = toCreate.map((dataSourceId) =>
         manager.create(FolderDataSource, { folderId, dataSourceId, branchId })
       );
-      return manager.save(FolderDataSource, rows);
+      const saved = await manager.save(FolderDataSource, rows);
+      await this.markUncommitted(toCreate, branchId, manager);
+      return saved;
     });
   }
 
   async bulkRemove(dataSourceIds: string[], branchId: string): Promise<void> {
     await dbTransactionWrap(async (manager: EntityManager) => {
-      await manager.delete(FolderDataSource, { dataSourceId: In(dataSourceIds), branchId });
+      const existing = await manager.find(FolderDataSource, { where: { dataSourceId: In(dataSourceIds), branchId } });
+      if (existing.length === 0) return;
+      await manager.delete(FolderDataSource, { id: In(existing.map((r) => r.id)) });
+      await this.markUncommitted(
+        existing.map((r) => r.dataSourceId),
+        branchId,
+        manager
+      );
     });
   }
 
   async remove(folderId: string, dataSourceId: string, branchId: string): Promise<void> {
     await dbTransactionWrap(async (manager: EntityManager) => {
-      await manager.delete(FolderDataSource, { folderId, dataSourceId, branchId });
+      const { affected } = await manager.delete(FolderDataSource, { folderId, dataSourceId, branchId });
+      if (affected) await this.markUncommitted([dataSourceId], branchId, manager);
     });
   }
 
@@ -172,6 +185,17 @@ export class FolderDataSourcesUtilService implements IFolderDataSourcesUtilServi
     // manager rather than opening its own. Scoped to this branch only — the same data source may
     // stay foldered on other branches.
     await manager.delete(FolderDataSource, { dataSourceId, branchId });
+  }
+
+  // The folder is part of the data source's path in git, so a placement change needs a commit. Same
+  // criteria as GitDirtyFlagInterceptor: a data source never pushed has nothing to be uncommitted
+  // against, so this is a no-op without git sync.
+  private async markUncommitted(dataSourceIds: string[], branchId: string, manager: EntityManager): Promise<void> {
+    await manager.update(
+      DataSourceVersion,
+      { dataSourceId: In(dataSourceIds), branchId, isSynced: true, hasUncommittedChanges: false },
+      { hasUncommittedChanges: true }
+    );
   }
 
   protected getManager(): EntityManager {
