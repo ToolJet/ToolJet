@@ -23,4 +23,6 @@ export const importText = {
   appImportedToastMessage: "App imported successfully.",
   // the dashboards build this toast from the lowercase item type
   appImportedToastPattern: /^app imported successfully\.$/i,
+  moduleImportedToastPattern: /^module imported successfully\.$/i,
+  moduleCreatedToastPattern: /^module created successfully!$/i,
 };

@@ -125,7 +125,8 @@ describe('Data Source Folders — Moving Data Sources Between Folders', () => {
 
         uiEnsureFolderExpanded(alpha);
         uiOpenMoveDataSourceModal(two);
-        cy.get(dsFolder.dialog).should('contain.text', 'Move to folder').and('contain.text', two).and('contain.text', alpha);
+        cy.get(dsFolder.folderModalTitle('Move to folder')).should('be.visible').invoke('text').invoke('trim').should('eq', 'Move to folder');
+        cy.get(dsFolder.dataSourceToMove).should('be.visible').and('contain.text', two).and('contain.text', alpha);
         cy.get(dsFolder.moveToFolderButton).should('have.text', 'Move to folder').and('be.disabled');
         // the folder it is already in is not offered
         uiExpectFolderOptions({ offered: beta, hidden: alpha });

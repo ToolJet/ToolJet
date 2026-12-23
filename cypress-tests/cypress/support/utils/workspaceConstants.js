@@ -14,7 +14,7 @@ import { commonEeSelectors, multiEnvSelector, versionModalSelector } from "Selec
 export const contantsNameValidation = (value, error) => {
   cy.get(workspaceConstantsSelectors.constantNameInput).click();
   cy.clearAndType(workspaceConstantsSelectors.constantNameInput, value);
-  cy.get(workspaceConstantsSelectors.nameErrorText).should("contain.text", error);
+  cy.get(workspaceConstantsSelectors.nameErrorText).verifyVisibleElement("have.text", error);
   cy.get(workspaceConstantsSelectors.saveConstantButton).should("be.disabled");
 };
 
@@ -94,17 +94,19 @@ export const verifyConstantFormUI = () => {
     "Create constant"
   );
   [
-    "Name",
-    workspaceConstantsText.nameFieldHelperText,
-    "Type",
-    "Global constants",
-    workspaceConstantsText.globalConstHelperText,
-    "Secrets",
-    workspaceConstantsText.secretsConstHelperText,
-    "Values",
-    workspaceConstantsText.valuesHelperText,
-    "Name and type cannot be edited post-creation",
-  ].forEach((text) => {
+    [workspaceConstantsSelectors.nameFieldLabel, "Name"],
+    [workspaceConstantsSelectors.nameFieldHelperText, workspaceConstantsText.nameFieldHelperText],
+    [workspaceConstantsSelectors.typeLabel, "Type"],
+    [workspaceConstantsSelectors.globalConstLabel, "Global constants"],
+    [workspaceConstantsSelectors.globalConstHelperText, workspaceConstantsText.globalConstHelperText],
+    [workspaceConstantsSelectors.secretsConstLabel, "Secrets"],
+    [workspaceConstantsSelectors.secretsConstHelperText, workspaceConstantsText.secretsConstHelperText],
+    [workspaceConstantsSelectors.valueLabel, "Values"],
+  ].forEach(([selector, text]) => {
+    cy.get(selector).verifyVisibleElement("have.text", text);
+  });
+  // These two lines have no hook of their own.
+  [workspaceConstantsText.valuesHelperText, "Name and type cannot be edited post-creation"].forEach((text) => {
     cy.get(commonSelectors.modalComponent).should("contain.text", text);
   });
   cy.get(workspaceConstantsSelectors.addEnvironmentButton).should("be.visible");
@@ -202,6 +204,15 @@ export const VerifyConstantsFormInputValidation = () => {
   );
   cy.get(workspaceConstantsSelectors.nameErrorText).should("not.exist");
   cy.get(workspaceConstantsSelectors.saveConstantButton).should("be.disabled");
+
+  // A value box left empty is flagged once it loses focus.
+  cy.get(workspaceConstantsSelectors.addEnvironmentValueButton("Production")).click();
+  cy.get(workspaceConstantsSelectors.constantValueInput("Production")).focus().blur();
+  cy.get(workspaceConstantsSelectors.constantValueError("Production")).verifyVisibleElement(
+    "have.text",
+    workspaceConstantsText.valueRequiredError
+  );
+  cy.get(workspaceConstantsSelectors.saveConstantButton).should("be.disabled");
   cy.get(commonSelectors.cancelButton).click();
   cy.get(commonSelectors.modalComponent).should("not.exist");
 };
@@ -212,7 +223,6 @@ export const VerifyConstantsFormInputValidation = () => {
 export const constantsCRUDAndValidations = (data) => {
   const isSecret = data.constantType === "Secrets";
   const kind = isSecret ? "Secret" : "Global";
-  const row = workspaceConstantsSelectors.constantTableRow(data.constName);
 
   cy.get(commonSelectors.homePageIcon).click();
   cy.wait(500);
@@ -253,7 +263,10 @@ export const constantsCRUDAndValidations = (data) => {
     cy.get(workspaceConstantsSelectors.saveConstantButton).should("be.enabled").click();
     cy.verifyToastMessage(commonSelectors.toastMessage, workspaceConstantsText.constantUpdatedToast);
     waitForDialogClosed(data.envName, data.constantType);
-    cy.get(row).invoke("text").should("match", /\*{4,}/);
+    cy.get(workspaceConstantsSelectors.constantValue(data.constName)).verifyVisibleElement(
+      "have.text",
+      workspaceConstantsText.secretMask
+    );
     cy.get(workspaceConstantsSelectors.constantRevealButton(data.constName)).should("not.exist");
   } else {
     cy.get(workspaceConstantsSelectors.constantValueInput(data.envName)).should("have.value", data.constName);
@@ -263,13 +276,16 @@ export const constantsCRUDAndValidations = (data) => {
     cy.verifyToastMessage(commonSelectors.toastMessage, workspaceConstantsText.constantUpdatedToast);
     waitForDialogClosed(data.envName, data.constantType);
     cy.get(workspaceConstantsSelectors.constantRevealButton(data.constName)).click();
-    cy.get(row).should("contain.text", data.newConstvalue);
+    cy.get(workspaceConstantsSelectors.constantValue(data.constName)).verifyVisibleElement(
+      "have.text",
+      data.newConstvalue
+    );
   }
 
   openConstantRowMenu(data.constName);
   cy.get(workspaceConstantsSelectors.constDeleteButton(data.constName)).realClick();
-  cy.get(commonSelectors.modalMessage).should(
-    "contain.text",
+  cy.get(commonSelectors.modalMessage).verifyVisibleElement(
+    "have.text",
     workspaceConstantsText.deleteConstantText(data.constName)
   );
   cy.get(commonSelectors.cancelButton).realClick();

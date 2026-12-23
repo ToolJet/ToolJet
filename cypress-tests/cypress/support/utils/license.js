@@ -881,13 +881,16 @@ export const verifyLimitIndicator = (usage) => {
  */
 export const verifyLimitReachedDialog = (resource, usage) => {
   const label = resource.charAt(0).toUpperCase() + resource.slice(1);
-  const reached = `reached your limit for ${resource}s (${usage})`;
-
-  cy.get(commonSelectors.modalHeader).verifyVisibleElement("contain.text", `${label} limit reached`);
-  cy.get(resource === "workspace" ? '[data-cy="modal-description"]' : commonSelectors.modalMessage).should(
-    "contain.text",
-    reached
+  // The closing sentence depends on the plan and the user's role.
+  const reached = new RegExp(
+    `^You’ve reached your limit for ${resource}s \\(${usage}\\)\\. (Upgrade your plan (to continue building|for more)|Contact (super )?admin to know more)\\.?$`
   );
+
+  cy.get(commonSelectors.modalHeader).verifyVisibleElement("have.text", `${label} limit reached`);
+  cy.get(resource === "workspace" ? '[data-cy="modal-description"]' : commonSelectors.modalMessage)
+    .should("be.visible")
+    .invoke("text")
+    .should("match", reached);
   cy.get('[data-cy="upgrade-button"]').should("be.visible");
   cy.get('[data-cy="not-now-button"]').should("be.visible");
 };

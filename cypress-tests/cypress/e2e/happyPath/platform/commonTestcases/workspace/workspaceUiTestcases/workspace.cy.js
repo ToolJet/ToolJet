@@ -24,10 +24,8 @@ describe("Workspace", () => {
     it("Should verify create and edit workspace modal and flow", () => {
         cy.get(commonSelectors.workspaceName).click();
         cy.get(commonSelectors.addWorkspaceButton).click();
-        cy.get(dashboardSelector.createWorkspaceTitle).verifyVisibleElement(
-            "contain.text",
-            "Create workspace"
-        );
+        // The dialog title renders "{icon} {title}", so its text starts with a space.
+        cy.get(dashboardSelector.createWorkspaceTitle).should("be.visible").invoke("text").invoke("trim").should("eq", "Create workspace");
 
         cy.get(modalCloseButton).should("be.visible");
         cy.get(dashboardSelector.workspaceNameLabel).verifyVisibleElement(
@@ -177,10 +175,7 @@ describe("Workspace", () => {
         cy.get(commonSelectors.workspaceName).click();
         cy.get('[data-cy="edit-workspace-button"]').click();
 
-        cy.get(dashboardSelector.editWorkspaceTitle).verifyVisibleElement(
-            "contain.text",
-            "Edit workspace"
-        );
+        cy.get(dashboardSelector.editWorkspaceTitle).should("be.visible").invoke("text").invoke("trim").should("eq", "Edit workspace");
 
         cy.get(modalCloseButton).should("be.visible");
         cy.get(dashboardSelector.workspaceNameLabel).verifyVisibleElement(

@@ -117,6 +117,8 @@ describe('Apps — Moving Apps Between Folders', { retries: 0 }, () => {
         uiSelectItems(appNames, 'All 2 apps on this page selected');
         // With every row selected the bar drops its Folder menu; the move itself is covered by the partial selections above.
         cy.get(itemsDashboardSelector.selectionBarFolder).should('not.exist');
+        openFolder(folderName);
+        expectFolderEmpty(folderName);
         apiGetItemIdsInFolder(folder.id).then((ids) => expect(ids).to.be.empty);
       });
     });

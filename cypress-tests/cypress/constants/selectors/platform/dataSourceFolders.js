@@ -25,6 +25,7 @@ export const dataSourceFolderSelectors = {
   folderNameError: '[data-cy="folder-name-error-label"]',
 
   moveToFolderButton: '[data-cy="move-datasource-button"]',
+  dataSourceToMove: '[data-cy="datasource-to-move"]',
   removeFromFolderButton: '[data-cy="remove-from-folder-button"]',
   dialog: '[role="dialog"]',
 

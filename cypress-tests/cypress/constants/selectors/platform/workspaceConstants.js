@@ -56,6 +56,7 @@ export const workspaceConstantsSelectors = {
     constantRevealButton: (constName) => `[data-cy="${cyParamName(constName)}-constant-visibility"]`,
     constantTypeRadio: (kind) => `[data-cy="${/^secret/i.test(kind) ? "secrets" : "global"}-constants-input"]`,
     constantValueInput: (env) => `[data-cy="${cyParamName(env)}-value-input"]`,
+  constantValueError: (env) => `[data-cy="${cyParamName(env)}-value-error-text"]`,
     saveConstantButton: '[data-cy="save-constant-button"]',
     deleteConstantButton: '[data-cy="delete-constant-button"]',
     constantRow: (constName) => `[data-cy="${cyParamName(constName)}-select-checkbox"]`,

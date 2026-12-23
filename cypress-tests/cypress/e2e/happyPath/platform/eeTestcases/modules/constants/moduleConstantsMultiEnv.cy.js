@@ -3,6 +3,7 @@ import { Environments } from 'Constants/constants/multiEnv';
 import { commonSelectors, commonWidgetSelector } from 'Selectors/common';
 import { commonEeSelectors, multiEnvSelector } from 'Selectors/platform/eeCommon';
 import { importSelectors } from 'Selectors/platform/exportImport';
+import { importText } from 'Texts/platform/exportImport';
 import { moduleSelectors } from 'Selectors/platform/modules';
 import { dragModuleIntoCanvas, openModulesList } from 'Support/utils/platform/modules';
 import { closeVersionMenu } from 'Support/utils/platform/multiEnv';
@@ -61,7 +62,7 @@ describe('Modules — Workspace Constants Across Environments', () => {
     cy.get(importSelectors.importOptionInput).eq(0).selectFile(moduleFile, { force: true });
     cy.wait(2000);
     cy.get('[data-cy="import-module-button"]').click();
-    // The toast can expire before the editor loads, so the editor URL confirms the import.
+    cy.contains(commonSelectors.toastMessage, importText.moduleImportedToastPattern, { timeout: 30000 }).should('be.visible');
     cy.url({ timeout: 30000 }).should('include', '/apps/');
 
     cy.url().then((url) => {

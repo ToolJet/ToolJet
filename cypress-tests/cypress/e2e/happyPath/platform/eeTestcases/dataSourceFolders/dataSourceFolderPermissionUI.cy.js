@@ -115,7 +115,7 @@ describe('Data Source Folders — Permission and Modal UI', () => {
     openDataSourcesList();
 
     cy.get(dsFolder.createFolderIcon).click();
-    cy.get(dsFolder.dialog).should('contain.text', 'Create folder');
+    cy.get(dsFolder.folderModalTitle('Create folder')).should('be.visible').invoke('text').invoke('trim').should('eq', 'Create folder');
     cy.get(dsFolder.folderNameInput)
       .should('be.visible')
       .and('have.attr', 'placeholder', dsFolder.folderNamePlaceholder);
@@ -147,7 +147,7 @@ describe('Data Source Folders — Permission and Modal UI', () => {
 
     cy.apiGetDataSourceFolderId(folderName).then(() => {
       chooseRowAction(folderName, 'Rename folder');
-      cy.get(dsFolder.dialog).should('contain.text', 'Rename folder');
+      cy.get(dsFolder.folderModalTitle('Rename folder')).should('be.visible').invoke('text').invoke('trim').should('eq', 'Rename folder');
       cy.get(dsFolder.folderNameInput).should('have.value', folderName);
       cy.get(dsFolder.renameFolderButton).should('be.disabled');
 

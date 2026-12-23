@@ -2,6 +2,7 @@ import { commonSelectors, commonWidgetSelector, cyParamName } from 'Selectors/co
 import { moduleSelectors } from 'Selectors/platform/modules';
 import { chooseRowAction } from 'Support/utils/platform/itemsDashboard';
 import { versionModalSelector } from 'Selectors/platform/eeCommon';
+import { importText } from 'Texts/platform/exportImport';
 
 /**
  * @tjType   modulesList.open
@@ -39,7 +40,7 @@ export const createModuleViaUI = (moduleName) => {
   cy.get(commonSelectors.appCreateButton).click();
   cy.get(moduleSelectors.moduleNameInput).type(moduleName);
   cy.get(moduleSelectors.createModuleSubmitButton).click();
-  // The toast shows after the editor route loads and can expire first, so the editor opening confirms the module was created.
+  cy.contains(commonSelectors.toastMessage, importText.moduleCreatedToastPattern, { timeout: 30000 }).should('be.visible');
   cy.url({ timeout: 30000 }).should('match', /\/apps\/[0-9a-f-]{36}/);
   cy.get(moduleSelectors.blankModuleContent, { timeout: 30000 }).should('be.visible');
 };

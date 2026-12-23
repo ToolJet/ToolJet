@@ -291,7 +291,10 @@ export const expectFolderListed = (folderName, listed = true) =>
 export const expectFolderNotManageable = (folderName) => {
   expectFolderListed(folderName);
   dashboardRow(folderName).then(($row) => {
-    if (!$row.find(itemsDashboardSelector.rowMenuButton(folderName)).length) return;
+    if (!$row.find(itemsDashboardSelector.rowMenuButton(folderName)).length) {
+      cy.get(itemsDashboardSelector.rowMenuButton(folderName)).should('not.exist');
+      return;
+    }
     rowMenuLabels(folderName).should('not.include.members', ['Rename folder']).and('not.include.members', ['Delete folder']);
     cy.get('body').type('{esc}');
     cy.get('[role="menu"]').should('not.exist');

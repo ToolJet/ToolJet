@@ -66,9 +66,10 @@ describe("Workspace constants", () => {
 
         switchToConstantTab("Secrets");
         cy.get(workspaceConstantsSelectors.constantRevealButton("headerValue")).should("not.exist");
-        cy.get(workspaceConstantsSelectors.constantTableRow("headerValue"))
-            .invoke("text")
-            .should("match", /Not stored in ToolJet|\*+/);
+        cy.get(workspaceConstantsSelectors.constantValue("headerValue")).verifyVisibleElement(
+            "have.text",
+            workspaceConstantsText.notStoredInToolJet
+        );
         cy.get(workspaceConstantsSelectors.constantEditButton("headerValue")).should("be.disabled");
         openConstantRowMenu("headerValue");
         cy.get(workspaceConstantsSelectors.constDeleteButton("headerValue")).should("have.attr", "aria-disabled", "true");
