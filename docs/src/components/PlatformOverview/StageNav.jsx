@@ -52,6 +52,7 @@ export default function StageNav() {
               <b>{i + 1}</b>
               <span>{label}</span>
             </a>
+            {i < STAGES.length - 1 && <i className="po-stages__line" data-done={i < active || undefined} aria-hidden="true" />}
           </li>
         ))}
       </ol>

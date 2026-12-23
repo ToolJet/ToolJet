@@ -60,14 +60,20 @@ a.po-chip, a.po-node, .po-stages a, a.po-link { text-decoration: none !important
 
 /* ---------- stage tracker ---------- */
 .po-stages { position: sticky; top: var(--ifm-navbar-height, 60px); z-index: 5; margin: 8px 0 28px; padding: 6px 0; background: var(--ifm-background-color); }
-.po-stages ol { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin: 0; padding: 4px; border: 1px solid var(--ifm-color-emphasis-200); border-radius: 12px; background: var(--ifm-color-emphasis-100); list-style: none; }
-.po-stages li { margin: 0; }
-.po-stages a { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 7px 6px; border-radius: 8px; font-size: 13.5px; font-weight: 500; color: var(--ifm-color-emphasis-700); white-space: nowrap; transition: background 0.2s, color 0.2s; }
-.po-stages a:hover { text-decoration: none; color: var(--ifm-font-color-base); }
-.po-stages b { display: grid; flex: none; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--ifm-color-emphasis-300); font-size: 11px; color: var(--ifm-color-emphasis-800); transition: background 0.2s; }
+.po-stages ol { display: flex; align-items: center; margin: 0; padding: 6px 10px; border: 1px solid var(--ifm-color-emphasis-200); border-radius: 12px; background: var(--ifm-color-emphasis-100); list-style: none; }
+.po-stages li, .markdown .po-stages li + li { display: flex; flex: 1 1 auto; align-items: center; min-width: 0; margin: 0; padding: 0; }
+.po-stages li:last-child { flex: none; }
+.po-stages a { display: flex; flex: none; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; font-size: 13.5px; font-weight: 500; line-height: 20px; color: var(--ifm-color-emphasis-700); white-space: nowrap; transition: background 0.2s, color 0.2s; }
+.po-stages a:hover { color: var(--ifm-font-color-base); }
+.po-stages b { display: grid; flex: none; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--ifm-color-emphasis-300); font-size: 11px; line-height: 1; color: var(--ifm-color-emphasis-800); transition: background 0.2s; }
 .po-stages a[data-done] b { background: #12a594; color: #fff; }
 .po-stages a[aria-current] { background: var(--ifm-background-surface-color, #fff); box-shadow: 0 1px 3px rgba(20, 25, 40, 0.14); color: var(--ifm-color-primary); }
 .po-stages a[aria-current] b { background: var(--ifm-color-primary); color: #fff; }
+/* The connector between two stages: a line ending in an arrowhead. */
+.po-stages__line { position: relative; flex: 1; min-width: 16px; height: 1.5px; margin: 0 6px 0 2px; background: var(--ifm-color-emphasis-300); transition: background 0.3s; }
+.po-stages__line::after { content: ''; position: absolute; top: 50%; right: 0; width: 7px; height: 7px; border: solid var(--ifm-color-emphasis-300); border-width: 1.5px 1.5px 0 0; transform: translateY(-50%) rotate(45deg); transition: border-color 0.3s; }
+.po-stages__line[data-done] { background: #12a594; }
+.po-stages__line[data-done]::after { border-color: #12a594; }
 [data-theme='dark'] .po-stages ol { border-color: #2a2d36; background: #16181e; }
 [data-theme='dark'] .po-stages a[aria-current] { background: #2b2f3a; color: #a9b8ff; }
 
@@ -199,9 +205,9 @@ a.po-chip, a.po-node, .po-stages a, a.po-link { text-decoration: none !important
 
 /* ---------- narrow screens ---------- */
 @media (max-width: 760px) {
-  .po-stages ol { position: relative; display: flex; overflow-x: auto; scrollbar-width: none; }
-  .po-stages li { flex: none; }
-  .po-stages a { padding: 7px 10px; }
+  .po-stages ol { position: relative; overflow-x: auto; scrollbar-width: none; }
+  .po-stages li, .markdown .po-stages li + li { flex: none; }
+  .po-stages__line { flex: none; width: 24px; }
   .po-build, .po-build--code, .po-data, .po-access { grid-template-columns: minmax(0, 1fr); }
   .po-build__parts { display: none; }
   .po-code { font-size: 11px; line-height: 18px; }
