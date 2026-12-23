@@ -532,6 +532,17 @@ describe('DataQueriesUtilService', () => {
       expect(result).toMatchObject({ [field]: expected, query_params: [] });
     });
 
+    it('should escape by the rules of the data source the query runs on', async () => {
+      const { parsedQueryOptions } = await service.fetchServiceAndParsedParams(
+        { kind: 'postgresql', options: {} },
+        { options: { mode: 'sql', query: select } },
+        { '{{name}}': injection },
+        'org-id'
+      );
+
+      expect(parsedQueryOptions).toMatchObject({ query: doubled });
+    });
+
     it('should bind what cannot be written as text, after the parameters the query already has', async () => {
       const result = await service.parseQueryOptions(
         { mode: 'sql', query: 'SELECT * FROM t WHERE id = :id AND flag = {{flag}}', query_params: [['id', '1']] },
