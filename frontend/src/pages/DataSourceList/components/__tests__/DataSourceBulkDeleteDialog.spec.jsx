@@ -73,8 +73,8 @@ describe('DataSourceBulkDeleteDialog', () => {
 
     expect(await screen.findByText("1 of 3 datasources can't be deleted")).toBeInTheDocument();
     expect(screen.getByText('users_db')).toBeInTheDocument();
-    // A blocked call wrote nothing, so the list doesn't refetch yet.
-    expect(queryClient.invalidateQueries).not.toHaveBeenCalled();
+    // Some items may already be gone when one is refused, so the list refetches.
+    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['dataSourcesV2'] });
 
     await userEvent.click(screen.getByRole('button', { name: 'Delete remaining (2)' }));
 

@@ -210,7 +210,7 @@ export function useReorderDataSourcePins() {
   });
 }
 
-// The caller shows the blocked items. A blocked response wrote nothing, so the list refetches only after one that went through.
+// The caller shows the blocked items. The list refetches even then: a bulk delete can remove some items before one is refused.
 function useBulkDataSourceMutation<TVariables>(
   send: (variables: TVariables, branchId: string | null) => Promise<DataSourceBulkResponse>,
   errorMessage: string
@@ -223,8 +223,7 @@ function useBulkDataSourceMutation<TVariables>(
     onError: (error) => {
       toast.error(error?.error || errorMessage);
     },
-    onSuccess: (response) => {
-      if (response?.blocked_ids?.length) return;
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: DATA_SOURCES_QUERY_KEY });
     },
   });

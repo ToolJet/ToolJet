@@ -1,6 +1,7 @@
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
+import { useQueryClient } from '@tanstack/react-query';
 
 import { BreadCrumbContext } from '@/App/BreadCrumbContext';
 import { appendBranchName } from '@/_helpers/active-branch';
@@ -82,6 +83,7 @@ function useIsWorkspaceBranchLocked() {
 export default function DataSourceDetail({ darkMode }: DataSourceDetailProps) {
   const { selectedId: dataSourceId } = useParams<{ selectedId: string }>();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { updateSidebarNAV } = useContext(BreadCrumbContext) as BreadCrumbContextValue;
 
   const [dataSource, setDataSource] = useState<DataSourceManagerDataSource | null>(null);
@@ -217,8 +219,9 @@ export default function DataSourceDetail({ darkMode }: DataSourceDetailProps) {
             selectedDataSource={dataSource}
             darkMode={darkMode}
             hideModal={reloadDataSource}
-            // No-op: the form calls `hideModal` right before this, which already reloads.
-            dataSourcesChanged={() => {}}
+            // Fires on a successful save. `hideModal`, called right before, already reloads this page; the list's
+            // cached pages are dropped so it can't show the old values on the way back.
+            dataSourcesChanged={() => queryClient.removeQueries({ queryKey: ['dataSourcesV2'] })}
             environments={environments}
             currentEnvironment={currentEnvironment}
             environmentChanged={handleEnvironmentChange}

@@ -1,6 +1,7 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
 
 import { appendBranchName } from '@/_helpers/active-branch';
 import { canCreateDataSource } from '@/_helpers/global-datasources';
@@ -14,6 +15,7 @@ import SelectDataSourceDialog from './SelectDataSourceDialog';
 
 export default function AddNewDataSourceButton() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   const isSelectDataSourceOpen = useDataSourcesDashboardStore((state) => state.isSelectDataSourceOpen);
   const setSelectDataSourceOpen = useDataSourcesDashboardStore((state) => state.setSelectDataSourceOpen);
@@ -28,6 +30,7 @@ export default function AddNewDataSourceButton() {
   const handleDataSourceCreated = (dataSource: unknown) => {
     const id = (dataSource as { id?: string } | null)?.id;
     if (!id) return;
+    queryClient.removeQueries({ queryKey: ['dataSourcesV2'] });
     navigate(appendBranchName(`/${getWorkspaceId()}/data-sources/${id}`));
   };
 
