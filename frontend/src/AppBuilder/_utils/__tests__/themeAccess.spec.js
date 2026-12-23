@@ -1,4 +1,4 @@
-import { canUseTheme, appliedThemeDefinition } from '../themeAccess';
+import { canUseTheme, appliedThemeDefinition, appliedThemeName } from '../themeAccess';
 import { baseTheme } from '@/AppBuilder/_stores/utils';
 
 // The themes ToolJet ships work on every plan, like the basic theme; custom themes need the custom themes license.
@@ -52,5 +52,13 @@ describe('theme access', () => {
     expect(appliedThemeDefinition(custom, true)).toBe(custom.definition);
     expect(appliedThemeDefinition(navy, true)).toBe(navy.definition);
     expect(appliedThemeDefinition(undefined, true)).toEqual({});
+  });
+
+  // {{globals.theme.themeName}}: the name of the theme the app's colours come from.
+  it("names the theme the app's colours come from, the basic one when the plan cannot use the app's theme", () => {
+    expect(appliedThemeName(custom, true)).toBe('Acme brand');
+    expect(appliedThemeName(navy, false)).toBe('ToolJet Navy');
+    expect(appliedThemeName(custom, false)).toBe('ToolJet');
+    expect(appliedThemeName(undefined, true)).toBe('ToolJet');
   });
 });

@@ -10,6 +10,7 @@ import { NO_OF_GRIDS, PROGRESS_LABEL_KEYS, isTabsType, isModalType } from './app
 import { computeComponentName, getAllChildComponents } from './appCanvasUtils';
 import { utilityFuncForNameSeed } from '@/_helpers/utils';
 import { isSdkComponentType } from '@/AppBuilder/_helpers/sdkComponentTypes';
+import { dropNewDropOnlyStyles } from '@tooljet/widget-definitions';
 import * as pageRoots from '@ee/modules/CodeMode/AppBuilder/_hooks/codePageRoot';
 
 const withoutCodePageRoots = pageRoots.withoutCodePageRoots ?? ((ids) => ids || []);
@@ -361,6 +362,15 @@ export async function pasteComponents(targetParentId, copiedComponentObj) {
 
     const componentMeta = componentTypes.find((comp) => comp.component === component?.component?.component);
     const componentData = _.merge({}, componentMeta, component.component);
+    // A widget saved before theme styles keeps its own radius / shadow, as on load (appUtils.js).
+    ['styles', 'generalStyles'].forEach((group) => {
+      if (!componentData.definition?.[group]) return;
+      componentData.definition[group] = dropNewDropOnlyStyles(
+        componentData.component,
+        componentData.definition[group],
+        component.component?.definition?.[group]
+      );
+    });
     // Lodash deep-merges arrays by index, which leaks seed column properties (columnSize, objectFit, etc.)
     // from the default Table widget config into the user's pasted columns. Override the columns array.
     const pastedColumns = component.component?.definition?.properties?.columns;

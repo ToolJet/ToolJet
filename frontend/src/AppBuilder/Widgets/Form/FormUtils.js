@@ -1,4 +1,5 @@
 import { componentTypes } from '@/AppBuilder/WidgetManager';
+import { dropNewDropOnlyStyles } from '@tooljet/widget-definitions';
 import {
   resolveGeneralProperties,
   resolveGeneralStyles,
@@ -64,6 +65,13 @@ const getComponentDefinition = (componentType) => {
     resolvedComponentTypes[componentType] = resolveDefinition(data);
     data.definition = structuredClone(resolvedComponentTypes[componentType]);
   }
+  // Generated children are never saved or loaded, so the load step that keeps the new-drop theme style defaults
+  // (borderRadiusStyle: 'large', ...) off saved widgets never runs for them: drop them here, so the schema's own
+  // radius and shadow apply, as before theme styles.
+  ['styles', 'generalStyles'].forEach((group) => {
+    if (data.definition?.[group])
+      data.definition[group] = dropNewDropOnlyStyles(componentType, data.definition[group], {});
+  });
   return data;
 };
 

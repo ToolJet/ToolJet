@@ -128,3 +128,94 @@ export const dropNewContainerDefaults = (componentType, mergedProperties, savedP
   });
   return properties;
 };
+
+// Style defaults only a new widget gets: the theme border radius / box shadow choice (borderRadiusStyle /
+// boxShadowStyle). Both load merges (the frontend's buildComponentMetaDefinition, the server's on every load) would
+// stamp them onto every saved widget and switch it from its own radius and shadow to the theme's; a saved widget
+// without them keeps its own values (an absent key renders as custom).
+const THEME_STYLE_KEYS = ['borderRadiusStyle', 'boxShadowStyle'];
+// Fields whose radius control is `fieldBorderRadius` (the inspector saves its theme choice as `<control>Style`).
+const FIELD_THEME_STYLE_KEYS = ['fieldBorderRadiusStyle', 'boxShadowStyle'];
+const SHADOW_THEME_STYLE_KEYS = ['boxShadowStyle'];
+export const NEW_DROP_ONLY_STYLES = {
+  Button: THEME_STYLE_KEYS,
+  ButtonGroupV2: THEME_STYLE_KEYS,
+  PopoverMenu: THEME_STYLE_KEYS,
+  FileButton: THEME_STYLE_KEYS,
+  KeyValuePair: THEME_STYLE_KEYS,
+  Table: THEME_STYLE_KEYS,
+  Chart: THEME_STYLE_KEYS,
+  Form: THEME_STYLE_KEYS,
+  Container: THEME_STYLE_KEYS,
+  Accordion: THEME_STYLE_KEYS,
+  Tabs: THEME_STYLE_KEYS,
+  Listview: THEME_STYLE_KEYS,
+  Calendar: THEME_STYLE_KEYS,
+  TextInput: THEME_STYLE_KEYS,
+  EmailInput: THEME_STYLE_KEYS,
+  PasswordInput: THEME_STYLE_KEYS,
+  TextArea: THEME_STYLE_KEYS,
+  NumberInput: THEME_STYLE_KEYS,
+  PhoneInput: THEME_STYLE_KEYS,
+  CurrencyInput: THEME_STYLE_KEYS,
+  RichTextEditor: THEME_STYLE_KEYS,
+  StarRating: THEME_STYLE_KEYS,
+  FileInput: THEME_STYLE_KEYS,
+  DaterangePicker: THEME_STYLE_KEYS,
+  DropdownV2: FIELD_THEME_STYLE_KEYS,
+  MultiselectV2: FIELD_THEME_STYLE_KEYS,
+  TagsInput: FIELD_THEME_STYLE_KEYS,
+  Cascader: FIELD_THEME_STYLE_KEYS,
+  DatePickerV2: FIELD_THEME_STYLE_KEYS,
+  TimePicker: FIELD_THEME_STYLE_KEYS,
+  DatetimePickerV2: FIELD_THEME_STYLE_KEYS,
+  Checkbox: SHADOW_THEME_STYLE_KEYS,
+  ToggleSwitchV2: SHADOW_THEME_STYLE_KEYS,
+  TreeSelect: SHADOW_THEME_STYLE_KEYS,
+  Image: THEME_STYLE_KEYS,
+  PDF: THEME_STYLE_KEYS,
+  AudioRecorder: THEME_STYLE_KEYS,
+  Camera: THEME_STYLE_KEYS,
+  Text: THEME_STYLE_KEYS,
+  Tags: THEME_STYLE_KEYS,
+  Statistics: THEME_STYLE_KEYS,
+  JSONExplorer: THEME_STYLE_KEYS,
+  CustomComponent: THEME_STYLE_KEYS,
+  FilePicker: THEME_STYLE_KEYS,
+  ColorPicker: THEME_STYLE_KEYS,
+  JSONEditor: THEME_STYLE_KEYS,
+  CodeEditor: ['borderRadiusStyle'],
+  // Chat's Box shadow control is a colour (`boxShadowContainer`).
+  Chat: ['borderRadiusStyle', 'boxShadowContainerStyle'],
+  Icon: SHADOW_THEME_STYLE_KEYS,
+  SvgImage: SHADOW_THEME_STYLE_KEYS,
+  CircularProgressBar: SHADOW_THEME_STYLE_KEYS,
+  ProgressBar: SHADOW_THEME_STYLE_KEYS,
+  Divider: SHADOW_THEME_STYLE_KEYS,
+  VerticalDivider: SHADOW_THEME_STYLE_KEYS,
+  Timeline: SHADOW_THEME_STYLE_KEYS,
+  Timer: SHADOW_THEME_STYLE_KEYS,
+  Spinner: SHADOW_THEME_STYLE_KEYS,
+  Html: SHADOW_THEME_STYLE_KEYS,
+  IFrame: SHADOW_THEME_STYLE_KEYS,
+  QrScanner: SHADOW_THEME_STYLE_KEYS,
+  Map: SHADOW_THEME_STYLE_KEYS,
+};
+
+/**
+ * Takes the new-drop-only style defaults back out of a saved widget's merged styles when the saved styles did not have
+ * them.
+ * @param {string} componentType
+ * @param {Record<string, unknown>} mergedStyles  the widget's default styles merged with the saved ones
+ * @param {Record<string, unknown> | undefined} savedStyles
+ * @returns {Record<string, unknown>} a copy of mergedStyles without the keys the saved widget did not have
+ */
+export const dropNewDropOnlyStyles = (componentType, mergedStyles, savedStyles) => {
+  const keys = NEW_DROP_ONLY_STYLES[componentType];
+  if (!keys || !mergedStyles) return mergedStyles;
+  const styles = { ...mergedStyles };
+  keys.forEach((key) => {
+    if (savedStyles?.[key] === undefined) delete styles[key];
+  });
+  return styles;
+};

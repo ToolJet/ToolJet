@@ -103,6 +103,15 @@ export const richtextareaConfig = {
       displayName: 'Box shadow',
       validation: { schema: { type: 'union', schemas: [{ type: 'string' }, { type: 'number' }] } },
       defaultValue: '0px 0px 0px 0px #00000040',
+      // A dropdown of the app theme's shadows + Custom (this shadow); the choice is styles.boxShadowStyle.
+      themeTokens: 'shadows',
+    },
+    borderRadius: {
+      type: 'numberInput',
+      displayName: 'Border radius',
+      // A dropdown of the app theme's radii + Custom (this number); the choice is styles.borderRadiusStyle.
+      themeTokens: 'borderRadius',
+      validation: { schema: { type: 'union', schemas: [{ type: 'string' }, { type: 'number' }] }, defaultValue: 0 },
     },
   },
   exposedVariables: {
@@ -149,6 +158,11 @@ export const richtextareaConfig = {
     events: [],
     styles: {
       boxShadow: { value: '0px 0px 0px 0px #00000040' },
+      // Square, as editors saved before the control; new drops follow the theme's Large radius and None shadow, a
+      // saved editor without these keys keeps its own values (NEW_DROP_ONLY_STYLES in ../utils.js).
+      borderRadius: { value: '0' },
+      borderRadiusStyle: { value: 'large' },
+      boxShadowStyle: { value: 'none' },
     },
   },
 };

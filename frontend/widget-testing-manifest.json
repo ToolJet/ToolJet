@@ -24,11 +24,13 @@
     },
     {
       "componentType": "Table",
-      "status": "not-started"
+      "status": "partial",
+      "contract": "ee/test/app-builder/widgets/Table/TESTING.md"
     },
     {
       "componentType": "Chart",
-      "status": "not-started"
+      "status": "partial",
+      "contract": "ee/test/app-builder/widgets/Chart/TESTING.md"
     },
     {
       "componentType": "KeyValuePair",
@@ -37,7 +39,8 @@
     },
     {
       "componentType": "Form",
-      "status": "not-started"
+      "status": "partial",
+      "contract": "ee/test/app-builder/widgets/Form/TESTING.md"
     },
     {
       "componentType": "ModalV2",
@@ -46,7 +49,8 @@
     },
     {
       "componentType": "Container",
-      "status": "not-started"
+      "status": "partial",
+      "contract": "ee/test/app-builder/widgets/Container/TESTING.md"
     },
     {
       "componentType": "FlexContainer",
@@ -54,7 +58,8 @@
     },
     {
       "componentType": "Accordion",
-      "status": "not-started"
+      "status": "partial",
+      "contract": "ee/test/app-builder/widgets/Accordion/TESTING.md"
     },
     {
       "componentType": "Tabs",
@@ -63,7 +68,8 @@
     },
     {
       "componentType": "Listview",
-      "status": "not-started"
+      "status": "partial",
+      "contract": "ee/test/app-builder/widgets/Listview/TESTING.md"
     },
     {
       "componentType": "Calendar",
@@ -136,7 +142,8 @@
     },
     {
       "componentType": "TagsInput",
-      "status": "not-started"
+      "status": "partial",
+      "contract": "ee/test/app-builder/widgets/TagsInput/TESTING.md"
     },
     {
       "componentType": "Checkbox",
@@ -145,7 +152,8 @@
     },
     {
       "componentType": "ToggleSwitchV2",
-      "status": "not-started"
+      "status": "partial",
+      "contract": "ee/test/app-builder/widgets/ToggleSwitchV2/TESTING.md"
     },
     {
       "componentType": "RadioButtonV2",
@@ -284,7 +292,8 @@
     },
     {
       "componentType": "Timer",
-      "status": "not-started"
+      "status": "partial",
+      "contract": "ee/test/app-builder/widgets/Timer/TESTING.md"
     },
     {
       "componentType": "Spinner",
@@ -317,7 +326,8 @@
     },
     {
       "componentType": "IFrame",
-      "status": "not-started"
+      "status": "partial",
+      "contract": "ee/test/app-builder/widgets/IFrame/TESTING.md"
     },
     {
       "componentType": "FilePicker",
@@ -346,7 +356,8 @@
     },
     {
       "componentType": "Chat",
-      "status": "not-started"
+      "status": "partial",
+      "contract": "ee/test/app-builder/widgets/Chat/TESTING.md"
     },
     {
       "componentType": "ReorderableList",

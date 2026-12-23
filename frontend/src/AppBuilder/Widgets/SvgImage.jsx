@@ -4,6 +4,7 @@ import Loader from '@/ToolJetUI/Loader/Loader';
 import { useDynamicHeight } from '@/_hooks/useDynamicHeight';
 import { useHeightObserver } from '@/_hooks/useHeightObserver';
 import './svgImage.scss';
+import { themedShadow } from '@/AppBuilder/_helpers/themeStyles';
 
 export const SvgImage = function SvgImage({
   properties,
@@ -18,7 +19,9 @@ export const SvgImage = function SvgImage({
   currentMode,
   subContainerIndex,
 }) {
-  const { boxShadow, alignment } = styles;
+  const { boxShadow: savedBoxShadow, boxShadowStyle, alignment } = styles;
+  // The theme shadow (or this widget's own) as CSS.
+  const boxShadow = themedShadow(boxShadowStyle, savedBoxShadow);
   const { data, loadingState, disabledState } = properties;
   // visibility lives in properties. The old styles place is dropped on load (MOVED_COMPONENT_KEYS).
   const resolvedVisibility = properties.visibility ?? true;

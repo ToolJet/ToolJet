@@ -93,6 +93,18 @@ const tokensSetOn = (host) => {
   return tokens;
 };
 
+describe('theme colour classes in a code component', () => {
+  beforeEach(() => loadLibraryModule.mockResolvedValue({ Card, List }));
+  afterEach(() => loadLibraryModule.mockReset());
+
+  test('[PackComponent-THEME-COLOURS] its shadow root has the tj-color/bg/border-<group>-<token> classes', async () => {
+    const { card } = await renderListInCard({ listThemed: false });
+    const css = [...card.shadowRoot.querySelectorAll('style')].map((s) => s.textContent).join('\n');
+    expect(css).toContain('.tj-bg-brand-secondary { background-color: var(--cc-secondary-brand); }');
+    expect(css.match(/^\.tj-(color|bg|border)-/gm)).toHaveLength(45);
+  });
+});
+
 describe('pack theme tokens in a container', () => {
   beforeEach(() => {
     loadLibraryModule.mockResolvedValue({ Card, List });
