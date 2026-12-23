@@ -331,8 +331,24 @@ export class TooljetDbDataOperationsService implements QueryService {
     queryOptions,
     _dataSourceCacheId,
     _dataSourceCacheUpdatedAt,
-    context
+    runContext
   ): Promise<QueryResult> {
+    // Compat opt-in: data queries use the workspace default environment instead of the app's,
+    // like the HTTP proxy does under TOOLJET_DB_PROXY_LEGACY_COMPAT. Server-wide, so every caller
+    // of run() follows it.
+    const context =
+      process.env.TOOLJET_DB_DATA_QUERY_LEGACY_COMPAT === 'true'
+        ? {
+            ...runContext,
+            app: {
+              ...runContext.app,
+              environment_id: await this.relationResolverService.defaultEnvironmentIdFor(
+                runContext.app.organization_id
+              ),
+            },
+          }
+        : runContext;
+
     switch (queryOptions.operation) {
       case 'list_rows':
         return this.listRows(queryOptions, context);

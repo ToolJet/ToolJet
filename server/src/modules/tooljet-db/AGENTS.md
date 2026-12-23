@@ -77,6 +77,9 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   to development in the standard path. When `TOOLJET_DB_PROXY_LEGACY_COMPAT=true`, the HTTP proxy
   admits signed-in workspace members (and the table list, limits and single-table schema reads) and uses the workspace default for omitted `environment_id`
   when multi-environment is licensed. Unlicensed workspaces resolve to development.
+  `TOOLJET_DB_DATA_QUERY_LEGACY_COMPAT=true` is a separate, server-wide switch: `run()` replaces
+  `context.app.environment_id` with the workspace default for every operation, so data queries
+  (including workflow and AI callers) ignore the app's environment. `seedDataSqlExecution` bypasses `run()`.
 
   | Seam | Where | Reached by |
   |---|---|---|

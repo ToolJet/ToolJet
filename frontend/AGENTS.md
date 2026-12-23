@@ -95,6 +95,10 @@ Use `pickEditionSpecificComponent({ ce, ee, cloud, cloudSameAsEE })` (`modules/c
 - One `get_design_context` per node returns code, screenshot and variable defs. Never `get_metadata` on a page or canvas frame: it returns megabytes
 - Build from the node the user linked. A page-level mock that adds elements the component frame lacks is not the spec: follow the component frame and ask
 
+### Service errors
+
+A rejected service call (anything through `handleResponse`) carries `{ error, data, statusCode }`; the server's message is `err.error`. Show that, with a generic fallback. `extractErrorMessage` (`frontend/src/_helpers/messages.js`) is not for this: it decodes the JSON-encoded payloads some handlers put inside the message string, and returns the object unchanged for a service rejection.
+
 ## App Builder architecture
 
 ### Backward compatibility (CRITICAL)
