@@ -1,5 +1,6 @@
 import React, { type ReactNode } from 'react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/Rocket/Select/Select';
+import { generateCypressDataCy } from '@/modules/common/helpers/cypressHelpers.js';
 import { dataTypes } from '../../constants';
 
 type TypeSelectProps = {
@@ -34,7 +35,7 @@ export function TypeSelect({ value, onChange, disabled, className, icon, types =
       </SelectTrigger>
       <SelectContent>
         {types.map((type) => (
-          <SelectItem key={type.value} value={type.value}>
+          <SelectItem key={type.value} value={type.value} data-cy={`${generateCypressDataCy(type.label)}-option`}>
             <span className="tw-flex tw-items-center tw-gap-2">
               {type.icon}
               <span className="tw-text-text-default">{type.label}</span>

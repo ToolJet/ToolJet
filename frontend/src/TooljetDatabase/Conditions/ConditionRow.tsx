@@ -2,6 +2,7 @@ import React, { type ReactNode } from 'react';
 import { Trash } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
+import { generateCypressDataCy } from '@/modules/common/helpers/cypressHelpers.js';
 import { Button } from '@/components/ui/Rocket/Button/Button';
 import { Input, type InputProps } from '@/components/ui/Rocket/Input/Input';
 import {
@@ -90,7 +91,12 @@ export function ConditionSelect({
       </SelectTrigger>
       <SelectContent>
         {options.map((option) => (
-          <SelectItem key={option.value} value={option.value} className="tw-gap-1.5">
+          <SelectItem
+            key={option.value}
+            value={option.value}
+            className="tw-gap-1.5"
+            data-cy={`${generateCypressDataCy(option.label)}-option`}
+          >
             {option.icon}
             <SelectItemText>{option.label}</SelectItemText>
           </SelectItem>

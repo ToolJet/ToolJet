@@ -83,6 +83,7 @@ function GridRowComponent({
       role="row"
       aria-selected={isSelected}
       data-testid={`grid-row-${row.id}`}
+      data-cy={`id-${row.original.id}-row`}
       className="tw-group/row tw-absolute tw-left-0 tw-top-0 tw-flex tw-w-full"
       style={{ height: ROW_HEIGHT, transform: `translateY(${start}px)` }}
     >
@@ -125,6 +126,7 @@ function GridRowComponent({
             {isSelect ? (
               <Checkbox
                 aria-label="Select row"
+                data-cy={`id-${row.original.id}-select-checkbox`}
                 checked={isSelected}
                 disabled={!canSelect}
                 onCheckedChange={(checked) => row.toggleSelected(checked === true)}
