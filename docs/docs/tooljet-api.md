@@ -530,10 +530,10 @@ Provide exactly one of `email` or `userId`. The user must already have an accoun
 }
 ```
 
-The same workspace-user fields appear in list, get, and metadata update responses. The `groups` array contains custom groups in the workspace. The `inviteUrl` is null when there is no outstanding invitation. Accounts that have completed setup receive a workspace invitation link (`/organization-invitations/<workspace-token>?oid=<workspace-id>`) and must sign in to accept it. Accounts that have never completed setup receive an account-setup link (`/invitations/<account-token>/workspaces/<workspace-token>?oid=<workspace-id>`). In SSO-only workspaces where form login is disabled, the invitation sign-in flow may be unavailable. Setting `status: "active"` grants workspace access immediately and returns a null invitation link. This assumes the user can already authenticate. Activating a membership leaves account setup to the user.
+The same workspace-user fields appear in list, get, and metadata update responses. The `groups` array contains custom groups in the workspace. The `inviteUrl` is null when there is no outstanding invitation. Accounts that have completed setup receive a workspace invitation link (`/organization-invitations/<workspace-token>?oid=<workspace-id>`) and must sign in to accept it. Accounts that have never completed setup receive an account-setup link (`/invitations/<account-token>/workspaces/<workspace-token>?oid=<workspace-id>`). In SSO-only workspaces where form login is disabled, the invitation sign-in flow may be unavailable. Setting `status: "active"` grants workspace access immediately and returns a null invitation link. The user must have completed account setup. Otherwise the request is rejected with `400`; add them as `invited` to get an account setup link.
 
 - **Error Responses:**
-    - `400 Bad Request`: Invalid input, inactive workspace, archived account, invalid group assignment, or restoring an app owner in the workspace as an end user before transferring ownership.
+    - `400 Bad Request`: Invalid input, inactive workspace, archived account, invalid group assignment, or adding or restoring a user who owns apps in the workspace as an end user (the default role) before transferring ownership.
     - `403 Forbidden`: Token or feature access is not allowed.
     - `404 Not Found`: User or workspace does not exist.
     - `409 Conflict`: User is already an active or invited member of the workspace, or membership was modified concurrently. Retry the request after a concurrent modification.
