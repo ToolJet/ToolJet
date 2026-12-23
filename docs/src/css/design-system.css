@@ -527,6 +527,7 @@ a.card:hover,
   gap: var(--tj-s-4);
 }
 .pagination-nav__link {
+  padding: var(--tj-s-4) var(--tj-s-5);
   border-radius: var(--tj-r-md);
   border-color: var(--tj-hairline);
   background-color: var(--tj-surface);
