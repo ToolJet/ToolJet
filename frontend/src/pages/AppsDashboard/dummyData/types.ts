@@ -72,6 +72,42 @@ export interface AppItem {
   pinned: boolean;
   git: GitInfo | null;
   actions: AppActions;
+  /** Modules only: distinct apps and modules embedding it on the listed branch. */
+  used_in_count?: number;
+}
+
+/* ---------- Module dependents (GET /modules/:id/dependents) ---------- */
+
+export type ModuleDependentType = 'app' | 'module';
+
+export interface ModuleDependent {
+  id: string;
+  slug: string;
+  name: string;
+  type: ModuleDependentType;
+  branch_id: string;
+  owner: UserRef | null;
+  has_access: boolean;
+  in_released_version: boolean;
+  /** As stored on the embed; `name` is null for draft and unpinned. */
+  uses_version: { kind: 'version' | 'draft' | 'unpinned'; name: string | null };
+}
+
+export interface ModuleVersionOption {
+  name: string;
+  reference_id: string | null;
+  released: boolean;
+  count: number;
+}
+
+export interface ModuleDependentsResponse {
+  resource: { id: string; name: string };
+  /** `unhydrated`: git-synced apps not loaded yet, counted but not listed. */
+  summary: { total: number; versions: number; unhydrated: number };
+  version_options: ModuleVersionOption[];
+  items: ModuleDependent[];
+  page: number;
+  page_size: number;
 }
 
 /* ---------- Discriminated union ---------- */
