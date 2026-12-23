@@ -14,7 +14,8 @@ export type AppDialogType =
   | 'import'
   | 'import-anyway'
   | 'import-from-git'
-  | 'build-with-ai';
+  | 'build-with-ai'
+  | 'view-dependencies';
 
 export type FolderDialogType =
   | ''
