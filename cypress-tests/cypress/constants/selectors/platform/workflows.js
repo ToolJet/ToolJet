@@ -1,3 +1,5 @@
+import { dashboardCyName } from "Selectors/common";
+
 export const cyParamName = (paramName = "") => {
   return String(paramName).toLowerCase().replace(/\s+/g, "-");
 };
@@ -272,7 +274,7 @@ export const dashboardFilterSelector = {
   category: (id) => `[data-cy="filter-category-${id}"]`,
   anyCategory: '[data-cy^="filter-category-"]',
   optionGroup: (categoryId) => `[data-cy="filter-options-${categoryId}"]`,
-  option: (categoryId, label) => `[data-cy="filter-option-${categoryId}-${optionName(label)}"]`,
+  option: (categoryId, label) => `[data-cy="filter-option-${categoryId}-${dashboardCyName(label)}"]`,
   allOption: (categoryId) => `[data-cy="filter-option-${categoryId}-all"]`,
   dateFrom: '[data-cy="filter-date-from"]',
   dateTo: '[data-cy="filter-date-to"]',
