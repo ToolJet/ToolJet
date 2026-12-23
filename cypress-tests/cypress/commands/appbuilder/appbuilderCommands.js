@@ -5,6 +5,7 @@ import {
 } from "Selectors/common";
 import { commonText } from "Texts/common";
 import { selectAppCardOption } from "Support/utils/common";
+import { itemsDashboardSelector } from "Support/utils/platform/itemsDashboard";
 
 /**
  * @tjCmd   canvas · drop a widget onto the editor canvas by its display name and target coordinates
@@ -398,7 +399,7 @@ Cypress.Commands.add("createApp", (appName) => {
     .scrollIntoView()
     .click({ force: true }); //workaround for cypress dashboard click issue
   cy.clearAndType('[data-cy="app-name-input"]', appName);
-  cy.get('[data-cy="create-app"]').click();
+  cy.get(commonSelectors.createAppButton).click();
   cy.waitForAppLoad();
   cy.skipEditorPopover();
 });
@@ -413,11 +414,8 @@ Cypress.Commands.add("deleteApp", (appName) => {
     appName,
     commonSelectors.appCardOptions(commonText.deleteAppOption)
   );
-  cy.get(commonSelectors.buttonSelector(commonText.modalYesButton)).click();
-  cy.verifyToastMessage(
-    commonSelectors.toastMessage,
-    commonText.appDeletedToast
-  );
+  cy.get(commonSelectors.deleteAppButton).click();
+  cy.contains(commonSelectors.toastMessage, /^app deleted successfully\.$/i).should("be.visible");
   cy.wait("@appDeleted");
 });
 
@@ -426,11 +424,6 @@ Cypress.Commands.add("deleteApp", (appName) => {
  * @tjUsage cy.renameApp('Renamed App')
  */
 Cypress.Commands.add("renameApp", (appName) => {
-  // Renaming is now modal-driven (frontend/src/AppBuilder/Header/EditAppName.jsx):
-  // the editor header shows a button `edit-app-name-button` that opens an
-  // AppModal. The rename input (`app-name-input`) and submit button
-  // (`rename-app`, from generateCypressDataCy("Rename app")) only exist once
-  // that modal is open, so click the header button first.
   cy.get(commonSelectors.editAppNameButton).click();
   cy.get(commonSelectors.appNameInput).type(
     `{selectAll}{backspace}${appName}`,
@@ -448,8 +441,8 @@ Cypress.Commands.add("renameApp", (appName) => {
  * @tjUsage cy.createAppFromTemplate('Ecommerce')
  */
 Cypress.Commands.add("createAppFromTemplate", (appName) => {
-  cy.get('[data-cy="import-dropdown-menu"]').click();
-  cy.get('[data-cy="choose-from-template-button"]').click();
+  cy.get(itemsDashboardSelector.headerMoreActions).click();
+  cy.get(commonSelectors.chooseFromTemplateButton).click();
   cy.get(`[data-cy="${appName}-list-item"]`).click();
   cy.get('[data-cy="create-application-from-template-button"]').click();
   cy.get('[data-cy="app-name-label"]').should("have.text", "App Name");

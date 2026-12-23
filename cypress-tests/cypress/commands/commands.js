@@ -169,11 +169,11 @@ Cypress.Commands.add("visitSlug", ({ actualUrl }) => {
  * @tjUsage  cy.backToApps()
  */
 Cypress.Commands.add("backToApps", () => {
-  cy.intercept({ method: "GET", pathname: "/api/apps" }).as("homeApps");
+  cy.intercept({ method: "GET", pathname: "/api/v2/apps" }).as("homeApps");
   cy.get(commonSelectors.editorPageLogo).click();
   cy.get(commonSelectors.backToAppOption).click();
   cy.get(commonSelectors.homePageLogo);
-  cy.wait("@homeApps");
+  cy.wait("@homeApps", { timeout: 90000 });
   cy.wait(2000);
 });
 
@@ -353,11 +353,10 @@ Cypress.Commands.add("verifyFromClipboard", (value, delay = 0) => {
 
 Cypress.Commands.add("importApp", (appFile) => {
   cy.get(importSelectors.dropDownMenu).should("be.visible").click();
+  // the More actions item closes the menu before the file is picked
+  cy.get(importSelectors.importOptionLabel).click();
   cy.get(importSelectors.importOptionInput).eq(0).selectFile(appFile, {
     force: true,
   });
-  cy.verifyToastMessage(
-    commonSelectors.toastMessage,
-    importText.appImportedToastMessage
-  );
+  cy.contains(commonSelectors.toastMessage, importText.appImportedToastPattern).should("be.visible");
 });

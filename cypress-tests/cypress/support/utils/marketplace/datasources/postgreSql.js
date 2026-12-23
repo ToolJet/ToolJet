@@ -6,6 +6,7 @@ import {
 import { commonWidgetText } from "Texts/common";
 import { openAccordion, openEditorSidebar } from "Support/utils/commonWidget";
 import { postgreSqlSelector } from "Selectors/marketplace/postgreSql";
+import { dataSourceSelector } from "Selectors/marketplace/dataSource";
 import { postgreSqlText } from "Texts/marketplace/postgreSql";
 import { closeDSModal } from "Support/utils/marketplace/datasources/dataSource";
 
@@ -52,40 +53,25 @@ export const selectAndAddDataSource = (
   dataSource,
   dataSourceName
 ) => {
+  const name = cyParamName(`cypress-${dataSourceName}-${dataSource}`);
   cy.get(commonSelectors.globalDataSourceIcon).click();
-  cy.wait(1000);
-  cy.get(`[data-cy="${cyParamName(dscategory)}-datasource-button"]`).click();
-  cy.wait(500);
-  cy.get(postgreSqlSelector.dataSourceSearchInputField).type(dataSource);
-  cy.get(`[data-cy="data-source-${dataSource.toLowerCase()}"]`)
-    .parent()
-    .within(() => {
-      cy.get(
-        `[data-cy="data-source-${dataSource.toLowerCase()}"]>>>.datasource-card-title`
-      ).realHover("mouse");
-      cy.get(
-        `[data-cy="${cyParamName(dataSource).toLowerCase()}-add-button"]`
-      ).click();
-    });
-
-  cy.get(postgreSqlSelector.buttonSave).should("be.disabled");
-  cy.clearAndType(
-    '[data-cy="data-source-name-input-field"]',
-    cyParamName(`cypress-${dataSourceName}-${dataSource}`)
-  );
-  cy.get(postgreSqlSelector.buttonSave).click();
+  // The dialog lists every category on one page, so `dscategory` no longer picks a tab.
+  cy.get(dataSourceSelector.addNewDataSourceButton).click();
+  cy.get(dataSourceSelector.dataSourceDialogSearch).type(dataSource);
+  cy.get(dataSourceSelector.connectButton(dataSource)).click();
   cy.verifyToastMessage(
     commonSelectors.toastMessage,
     postgreSqlText.toastDSAdded
   );
-  cy.get(
-    `[data-cy="cypress-${cyParamName(dataSourceName)}-${cyParamName(
-      dataSource
-    )}-button"]`
-  ).verifyVisibleElement(
-    "have.text",
-    `cypress-${cyParamName(dataSourceName)}-${cyParamName(dataSource)}`
+
+  cy.get(postgreSqlSelector.buttonSave).should("be.disabled");
+  cy.clearAndType('[data-cy="data-source-name-input-field"]', name);
+  cy.get(postgreSqlSelector.buttonSave).should("be.enabled").click();
+  cy.verifyToastMessage(
+    commonSelectors.toastMessage,
+    postgreSqlText.toastDSSaved
   );
+  cy.get('[data-cy="data-source-name-input-field"]').should("have.value", name);
 };
 
 export const fillConnectionForm = (data, toggle = "") => {

@@ -3,6 +3,7 @@ import { commonSelectors } from "Selectors/common";
 import { restAPISelector } from "Selectors/marketplace/restAPI";
 import { restAPIText } from "Texts/marketplace/restAPI";
 import { createAndRunRestAPIQuery } from "Support/utils/marketplace/dataSource/restAPI";
+import { uiOpenDataSource } from "Support/utils/platform/dataSourceFolders";
 
 const data = {};
 const authenticationDropdownSelector =
@@ -73,11 +74,7 @@ describe("Data source Rest API", () => {
       ]
     );
     cy.reload();
-    cy.get(`[data-cy="cypress-${data.dataSourceName}-restapi-button"]`)
-      .first()
-      .scrollIntoView()
-      .should("be.visible")
-      .click();
+    uiOpenDataSource(`cypress-${data.dataSourceName}-restapi`);
     cy.get(restAPISelector.inputField("data-source-name")).should(
       "have.value",
       `cypress-${data.dataSourceName}-restapi`
@@ -319,7 +316,7 @@ describe("Data source Rest API", () => {
     );
     cy.get(restAPISelector.readDocumentationLinkText).should(
       "have.text",
-      "Read documentation"
+      "Read the setup guide."
     );
     cy.contains("Save").click();
     cy.verifyToastMessage(commonSelectors.toastMessage, "Data Source Saved", true, 50000);

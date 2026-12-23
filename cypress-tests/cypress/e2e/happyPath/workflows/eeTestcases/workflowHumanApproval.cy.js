@@ -66,7 +66,7 @@ describe("Workflows - Human step approvals", SLOW_API, () => {
       cy.get(approvalSelector.row(request.id))
         .should("contain.text", data.workflowName)
         .and("contain.text", "human1")
-        .and("contain.text", "pending");
+        .and("contain.text", "Pending");
 
       visitExecutions();
       cy.get(executionsSelector.row(request.executionId))
@@ -250,7 +250,7 @@ describe("Workflows - Human step approvals", SLOW_API, () => {
     );
 
     visitApprovals();
-    cy.get(approvalSelector.page).should("not.contain.text", data.workflowName);
+    cy.contains(approvalSelector.anyRow, data.workflowName).should("not.exist");
     visitExecutions();
     cy.then(() => {
       cy.get(executionsSelector.row(Cypress.env("executionId"))).should(

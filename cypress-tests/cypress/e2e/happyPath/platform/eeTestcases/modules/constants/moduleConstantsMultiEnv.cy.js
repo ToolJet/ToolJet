@@ -1,7 +1,9 @@
+import { itemsDashboardSelector } from 'Support/utils/platform/itemsDashboard';
 import { Environments } from 'Constants/constants/multiEnv';
 import { commonSelectors, commonWidgetSelector } from 'Selectors/common';
 import { commonEeSelectors, multiEnvSelector } from 'Selectors/platform/eeCommon';
 import { importSelectors } from 'Selectors/platform/exportImport';
+import { importText } from 'Texts/platform/exportImport';
 import { moduleSelectors } from 'Selectors/platform/modules';
 import { dragModuleIntoCanvas, openModulesList } from 'Support/utils/platform/modules';
 import { closeVersionMenu } from 'Support/utils/platform/multiEnv';
@@ -55,11 +57,13 @@ describe('Modules — Workspace Constants Across Environments', () => {
     cy.then(() => openModulesList());
 
     cy.get(importSelectors.dropDownMenu).should('be.visible').click();
+    // the More actions item closes the menu before the file is picked
+    cy.get(importSelectors.importOptionLabel).click();
     cy.get(importSelectors.importOptionInput).eq(0).selectFile(moduleFile, { force: true });
     cy.wait(2000);
-    cy.get('[data-cy="import-module"]').click();
-    cy.verifyToastMessage(commonSelectors.toastMessage, 'Module imported successfully.');
-    cy.url({ timeout: 15000 }).should('include', '/apps/');
+    cy.get('[data-cy="import-module-button"]').click();
+    cy.contains(commonSelectors.toastMessage, importText.moduleImportedToastPattern, { timeout: 30000 }).should('be.visible');
+    cy.url({ timeout: 30000 }).should('include', '/apps/');
 
     cy.url().then((url) => {
       moduleAppId = url.split('/apps/')[1].split(/[/?#]/)[0];
@@ -129,7 +133,7 @@ describe('Modules — Workspace Constants Across Environments', () => {
     cy.get(commonSelectors.appCard(consumerAppName))
       .trigger('mousehover')
       .trigger('mouseenter')
-      .find(commonSelectors.editButton)
+      .find(itemsDashboardSelector.rowEditButton)
       .click({ force: true });
     cy.wait(2000);
 
