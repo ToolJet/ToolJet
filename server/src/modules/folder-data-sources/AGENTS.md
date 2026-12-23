@@ -30,6 +30,7 @@ Owns the membership between a **Data source folder** (a `folders` row with `type
 - **`resolveViewableDataSourceIds()` returns `null` for "no restriction"** (admins, and users with blanket usable/configurable access) — not an empty array. An empty array means "nothing visible". Mirrors `DataSourcesRepository.allGlobalDS`.
 - **Coarse and granular are additive, not fallback.** A holder of `dataSourceFolderCreate` may move data sources into any folder, including one revealed only by its contents. Deliberate, and matches app folders.
 - **Two listing paths exist and must not drift.** `getFolders()` backs the global Data sources page; `getFoldersWithDataSourceIds()` backs the app-builder query panel (getForApp) and already drops folders with no permitted data source. They previously disagreed on the direct-grant case.
+- **A placement change is an uncommitted change.** The folder is part of the data source's path in git, so `util.service.ts` sets `has_uncommitted_changes` on the branch's `data_source_versions` row for every data source whose folder changed (add, bulk add, move, remove). The dashboard's "Uncommitted changes" tag and the pull guard read it; without it a later pull silently reverts the move. Any new write path must go through these methods.
 - `branch_id` is NOT NULL on `folder_data_sources` (unlike `folder_apps`), so there is no legacy `IS NULL` case. Branch presence is enforced by the inner join to an active `data_source_versions` row.
 
 ## Related modules
