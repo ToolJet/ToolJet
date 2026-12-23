@@ -140,9 +140,7 @@ describe("Workflows - Approvals tab", SLOW_API, () => {
           });
 
         openDashboardFilter("approvals", "created");
-        cy.get(dashboardFilterSelector.optionGroup("Created at"))
-          .contains("label", "Custom range")
-          .click();
+        cy.get(dashboardFilterSelector.option("created", "Custom range")).click();
         setDashboardFilterDates("approvals", "created", { from: isoDay(1) });
         cy.get(approvalSelector.row(mine.id)).should("not.exist");
         setDashboardFilterDates("approvals", "created", { from: isoDay(-1) });

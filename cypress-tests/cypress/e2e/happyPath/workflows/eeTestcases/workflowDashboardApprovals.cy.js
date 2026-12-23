@@ -79,7 +79,10 @@ describe("Workflows dashboard - Workflows tab and Approvals (Redesign 2.0)", SLO
       cy.contains(workflowDashboardText.workflowsEmptyTitle).should("be.visible");
       cy.contains(workflowDashboardText.workflowsEmptyDescriptionStart).should("be.visible");
       cy.contains(workflowDashboardText.workflowsEmptyDescriptionEnd).should("be.visible");
-      cy.contains("button", workflowDashboardText.addNewWorkflow).should("be.enabled").click();
+      cy.get('[data-cy="dashboard-no-apps"] [data-cy="add-new-blank-app"]')
+        .should("contain.text", workflowDashboardText.addNewWorkflow)
+        .and("be.enabled")
+        .click();
       cy.get('[role="dialog"]').should("be.visible");
       cy.get("body").type("{esc}");
     });
@@ -105,7 +108,7 @@ describe("Workflows dashboard - Workflows tab and Approvals (Redesign 2.0)", SLO
         cy.get(dashboardFilterSelector.chip("environmentIds")).should("contain.text", "Environment: development");
         cy.get(dashboardFilterSelector.anyChip).should("have.length", 3);
 
-        cy.get('button[aria-label="Remove Workflow filter"]').click();
+        cy.get(dashboardFilterSelector.chipRemove("workflowIds")).click();
         cy.get(dashboardFilterSelector.anyChip).should("have.length", 2);
         cy.get(dashboardFilterSelector.chip("workflowIds")).should("not.exist");
         cy.location("search").should("not.include", "workflow=");
@@ -153,7 +156,7 @@ describe("Workflows dashboard - Workflows tab and Approvals (Redesign 2.0)", SLO
             .should("contain.text", "Approval request")
             .and("contain.text", "Pending")
             .and("contain.text", `${workflow} · step human1`);
-          const detailRow = (label) => cy.get(approvalSelector.detail).contains("dt", new RegExp(`^${label}$`)).next("dd");
+          const detailRow = (label) => cy.get(approvalSelector.detailValue(label));
           detailRow("Environment").should("have.text", "development");
           detailRow("Raised").should("have.text", formatted(listed.createdAt));
           expect(listed.expiresAt, "deadline set").to.be.ok;

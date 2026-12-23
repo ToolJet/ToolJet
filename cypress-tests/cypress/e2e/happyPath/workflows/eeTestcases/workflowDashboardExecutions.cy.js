@@ -65,7 +65,7 @@ const everyMinute = (workflow) => {
 };
 
 const statusCellOf = (name) =>
-  cy.contains(executionsFilterSelector.anyRow, name).find(executionsSelector.cell).eq(1);
+  cy.contains(executionsFilterSelector.anyRow, name).find(executionsSelector.cellOf("status"));
 
 describe("Workflows dashboard - Executions tab (Redesign 2.0)", SLOW_API, () => {
   beforeEach(() => {
@@ -143,8 +143,9 @@ describe("Workflows dashboard - Executions tab (Redesign 2.0)", SLOW_API, () => 
           cy.get(upcomingSelector.sheet)
             .should("be.visible")
             .and("contain.text", workflowDashboardText.upcomingDrawerTitle);
-          cy.get(upcomingSelector.sheet).contains("button", new RegExp(`^All ${count}$`)).should("be.visible");
-          cy.get(upcomingSelector.sheet).contains("button", /^development \(\d+\)$/).then(($toggle) => {
+          cy.get(upcomingSelector.environmentToggle("all")).verifyVisibleElement("have.text", `All ${count}`);
+          cy.get(upcomingSelector.environmentToggle("development")).then(($toggle) => {
+            expect($toggle.text(), "development toggle").to.match(/^development \(\d+\)$/);
             expect(Number($toggle.text().match(/\((\d+)\)/)[1]), "development count").to.be.at.least(1);
             cy.wrap($toggle).click();
           });
@@ -159,8 +160,8 @@ describe("Workflows dashboard - Executions tab (Redesign 2.0)", SLOW_API, () => 
       everyMinute(workflow);
       visitExecutions(`?workflow=${workflow.id}`);
       cy.get(upcomingSelector.viewAll).click();
-      cy.get(upcomingSelector.sheet).contains("button", /^staging \(0\)$/).click();
-      cy.get(upcomingSelector.sheet).should("contain.text", workflowDashboardText.noUpcomingInEnvironment);
+      cy.get(upcomingSelector.environmentToggle("staging")).should("have.text", "staging (0)").click();
+      cy.get(upcomingSelector.sheetEmpty).verifyVisibleElement("have.text", workflowDashboardText.noUpcomingInEnvironment);
       cy.get(upcomingSelector.row).should("not.exist");
       cy.get("body").type("{esc}");
       cy.get(upcomingSelector.sheet).should("not.exist");
@@ -185,8 +186,7 @@ describe("Workflows dashboard - Executions tab (Redesign 2.0)", SLOW_API, () => 
       visitExecutions(`?workflow=${workflow.id}`);
       cy.contains(executionsFilterSelector.anyRow, RUN)
         .should("have.css", "height", "40px")
-        .find(executionsSelector.cell)
-        .first()
+        .find(executionsSelector.cellOf("name"))
         .find("span")
         .filter((_, element) => element.textContent === longName)
         .last()

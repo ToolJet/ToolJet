@@ -256,8 +256,6 @@ export const deleteApproverUsers = (emails) =>
       }
     });
 
-const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
 /**
  * @tjType   dashboardFilter.open
  * @tjBlock  workflows
@@ -292,9 +290,7 @@ export const closeDashboardFilter = () => {
  */
 export const toggleDashboardFilterOption = (tab, categoryId, categoryLabel, optionLabel) => {
   openDashboardFilter(tab, categoryId);
-  cy.get(dashboardFilterSelector.optionGroup(categoryLabel), { timeout: 20000 })
-    .contains("label", new RegExp(`^${escapeRegExp(optionLabel)}$`, "i"))
-    .click();
+  cy.get(dashboardFilterSelector.option(categoryId, optionLabel), { timeout: 20000 }).click();
   closeDashboardFilter();
 };
 
@@ -305,18 +301,15 @@ export const toggleDashboardFilterOption = (tab, categoryId, categoryLabel, opti
  */
 export const setOnlyDashboardFilterOption = (tab, categoryId, categoryLabel, allLabel, optionLabel) => {
   openDashboardFilter(tab, categoryId);
-  cy.get(dashboardFilterSelector.optionGroup(categoryLabel)).within(() => {
-    // The "All" row selects every value unless all are picked, then clears them; end on cleared.
-    const allLabelRow = () => cy.contains("label", new RegExp(`^${escapeRegExp(allLabel)}$`));
-    const allCheckbox = () => allLabelRow().parent().find('[role="checkbox"]');
-    allCheckbox().then(($box) => {
-      if ($box.attr("aria-checked") !== "true") allLabelRow().click();
-    });
-    allCheckbox().should("have.attr", "aria-checked", "true");
-    allLabelRow().click();
-    allCheckbox().should("have.attr", "aria-checked", "false");
-    cy.contains("label", new RegExp(`^${escapeRegExp(optionLabel)}$`, "i")).click();
+  // The "All" row selects every value unless all are picked, then clears them; end on cleared.
+  const allCheckbox = () => cy.get(dashboardFilterSelector.allOption(categoryId));
+  allCheckbox().then(($box) => {
+    if ($box.attr("aria-checked") !== "true") allCheckbox().click();
   });
+  allCheckbox().should("have.attr", "aria-checked", "true");
+  allCheckbox().click();
+  allCheckbox().should("have.attr", "aria-checked", "false");
+  cy.get(dashboardFilterSelector.option(categoryId, optionLabel)).click();
   closeDashboardFilter();
 };
 
@@ -328,9 +321,9 @@ export const setOnlyDashboardFilterOption = (tab, categoryId, categoryLabel, all
 export const setDashboardFilterDates = (tab, categoryId, { from, to } = {}) => {
   openDashboardFilter(tab, categoryId);
   if (from !== undefined)
-    cy.get(dashboardFilterSelector.dateInput).eq(0).clear().type(from);
+    cy.get(dashboardFilterSelector.dateFrom).clear().type(from);
   if (to !== undefined)
-    cy.get(dashboardFilterSelector.dateInput).eq(1).clear().type(to);
+    cy.get(dashboardFilterSelector.dateTo).clear().type(to);
   closeDashboardFilter();
 };
 

@@ -20,7 +20,9 @@ import { workflowsText } from "Texts/platform/workflows";
 const data = {};
 
 const noRow = (name) => cy.get(itemsDashboardSelector.rowCheckbox(name)).should("not.exist");
-const emptyFolderRow = () => cy.contains('[role="row"]', workflowsText.emptyWorkflowFolderText);
+const emptyFolderRowSelector = '[data-cy="folder-empty-row"]';
+const emptyFolderRow = () =>
+  cy.get(emptyFolderRowSelector).should("contain.text", workflowsText.emptyWorkflowFolderText);
 
 describe("Workflows - folders and folder movement", () => {
   beforeEach(() => {
@@ -158,7 +160,7 @@ describe("Workflows - folders and folder movement", () => {
     moveWorkflowToFolder(data.workflowName, data.folderName);
     expandDashboardFolder(data.folderName);
     dashboardRow(data.workflowName).should("have.attr", "aria-level", "2");
-    cy.contains('[role="row"]', workflowsText.emptyWorkflowFolderText).should("not.exist");
+    cy.get(emptyFolderRowSelector).should("not.exist");
   });
 
   it("Deleting a workflow inside a folder leaves the folder empty", () => {
