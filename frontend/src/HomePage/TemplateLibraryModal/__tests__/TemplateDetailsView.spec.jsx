@@ -8,8 +8,8 @@ const custom = toGalleryTemplate({
   id: 'c1',
   name: 'Sales Dashboard',
   description: 'Weekly numbers',
-  visibility: 'workspace',
   created_by_name: 'Dana Lee',
+  updated_by_name: 'Sam Roy',
   can_manage: true,
   updated_at: '2026-12-01T00:00:00.000Z',
   metadata: { dataSources: ['restapi'], widgets: ['Table'], pages: ['Home'], tables: ['orders'] },
@@ -35,10 +35,10 @@ describe('TemplateDetailsView for a custom template', () => {
     expect(screen.getByText('Visual mode')).toBeInTheDocument();
   });
 
-  it('shows who saved it', () => {
+  it('shows who saved it and who last updated it', () => {
     renderDetails(custom);
 
-    expect(screen.getByText(/Saved by Dana Lee/)).toBeInTheDocument();
+    expect(screen.getByText(/Saved by Dana Lee · Updated by Sam Roy/)).toBeInTheDocument();
   });
 
   it('asks for a second click before deleting', async () => {

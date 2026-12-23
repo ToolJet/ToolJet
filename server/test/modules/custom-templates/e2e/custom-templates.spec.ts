@@ -1,6 +1,5 @@
 import * as request from 'supertest';
 import { INestApplication } from '@nestjs/common';
-import * as utilsHelper from '@helpers/utils.helper';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { dbTransactionWrap } from '@helpers/database.helper';
@@ -32,7 +31,6 @@ describe('CustomTemplatesController', () => {
   let app: INestApplication;
   let admin: { orgId: string; cookie: string[]; appId: string; versionId: string; user: User };
   let otherOrg: { orgId: string; cookie: string[]; appId: string; versionId: string; user: User };
-  let superAdmin: { orgId: string; cookie: string[]; appId: string; versionId: string; user: User };
 
   const as = (who: { orgId: string; cookie: string[] }, req: request.Test) =>
     req.set('tj-workspace-id', who.orgId).set('Cookie', who.cookie);
@@ -50,7 +48,6 @@ describe('CustomTemplatesController', () => {
     app_id: who.appId,
     version_id: who.versionId,
     name: 'Sales Dashboard',
-    visibility: 'workspace',
     include_tjdb_schema: false,
     ...extra,
   });
@@ -59,7 +56,6 @@ describe('CustomTemplatesController', () => {
     ({ app } = await initTestApp({ edition: 'ce' }));
     admin = await seedUser('ct-admin@tooljet.io');
     otherOrg = await seedUser('ct-other@tooljet.io');
-    superAdmin = await seedUser('ct-super@tooljet.io', 'instance');
   });
 
   afterAll(async () => {
@@ -75,7 +71,6 @@ describe('CustomTemplatesController', () => {
         id: expect.any(String),
         name: 'Sales Dashboard',
         handle: 'sales-dashboard',
-        visibility: 'workspace',
         tooljet_version: expect.any(String),
         can_manage: true,
         metadata: expect.objectContaining({ buildMode: 'visual' }),
@@ -91,12 +86,6 @@ describe('CustomTemplatesController', () => {
       expect(res.body.handle).toBe('sales-dashboard-2');
     });
 
-    it('should reject an instance template from a non super admin', async () => {
-      const res = await as(admin, http().post('/api/custom_templates')).send(body(admin, { visibility: 'instance' }));
-
-      expect(res.statusCode).toBe(403);
-    });
-
     it('should return 404 for an app of another workspace', async () => {
       const res = await as(admin, http().post('/api/custom_templates')).send(body(otherOrg));
 
@@ -107,46 +96,6 @@ describe('CustomTemplatesController', () => {
       const res = await as(admin, http().post('/api/custom_templates')).send(body(admin, { name: 'x'.repeat(91) }));
 
       expect(res.statusCode).toBe(400);
-    });
-  });
-
-  describe('instance templates', () => {
-    const saveInstanceTemplate = async () => {
-      const res = await as(superAdmin, http().post('/api/custom_templates')).send(
-        body(superAdmin, { name: 'Company Starter', visibility: 'instance' })
-      );
-      expect(res.statusCode).toBe(201);
-      return res.body.id as string;
-    };
-
-    it('should let a super admin save one', async () => {
-      await saveInstanceTemplate();
-    });
-
-    it('should list it in every workspace, but only manageable by the super admin', async () => {
-      const instanceId = await saveInstanceTemplate();
-      const asAdmin = await as(admin, http().get('/api/custom_templates'));
-      const asSuper = await as(superAdmin, http().get('/api/custom_templates'));
-
-      expect(asAdmin.body.custom_templates).toContainEqual(
-        expect.objectContaining({ id: instanceId, visibility: 'instance', can_manage: false })
-      );
-      expect(asSuper.body.custom_templates).toContainEqual(
-        expect.objectContaining({ id: instanceId, can_manage: true })
-      );
-    });
-
-    it('should forbid a workspace admin from updating or deleting it', async () => {
-      const instanceId = await saveInstanceTemplate();
-      const update = await as(admin, http().put(`/api/custom_templates/${instanceId}`)).send({
-        app_id: admin.appId,
-        version_id: admin.versionId,
-        include_tjdb_schema: false,
-      });
-      const del = await as(admin, http().delete(`/api/custom_templates/${instanceId}`));
-
-      expect(update.statusCode).toBe(403);
-      expect(del.statusCode).toBe(403);
     });
   });
 
@@ -165,7 +114,7 @@ describe('CustomTemplatesController', () => {
   });
 
   describe('PUT /api/custom_templates/:id', () => {
-    it('should replace the stored copy and keep id, handle and visibility', async () => {
+    it('should replace the stored copy and keep id and handle', async () => {
       const created = await as(admin, http().post('/api/custom_templates')).send(body(admin, { name: 'To Update' }));
       const before = created.body;
 
@@ -180,7 +129,6 @@ describe('CustomTemplatesController', () => {
       expect(res.body).toMatchObject({
         id: before.id,
         handle: before.handle,
-        visibility: 'workspace',
         description: 'Updated',
       });
     });
@@ -245,14 +193,6 @@ describe('CustomTemplatesController', () => {
       expect(second.body.app[0].id).not.toBe(first.body.app[0].id);
     });
 
-    it('should create an app in another workspace from an instance template', async () => {
-      const id = await saveTemplate(superAdmin, { name: 'Shared Starter', visibility: 'instance' });
-
-      const res = await createApp(otherOrg, id, 'Instance based');
-
-      expect(res.statusCode).toBe(201);
-    });
-
     it('should return 404 for a workspace template of another workspace', async () => {
       const id = await saveTemplate();
 
@@ -288,44 +228,6 @@ describe('CustomTemplatesController', () => {
       const res = await createApp(admin, id, '');
 
       expect(res.statusCode).toBe(400);
-    });
-  });
-
-  describe('on the cloud edition', () => {
-    afterEach(() => jest.restoreAllMocks());
-    const asCloud = () => jest.spyOn(utilsHelper, 'getTooljetEdition').mockReturnValue('cloud');
-
-    it('should refuse to save an instance template, even for a super admin', async () => {
-      asCloud();
-
-      const res = await as(superAdmin, http().post('/api/custom_templates')).send(
-        body(superAdmin, { name: 'Cloud Starter', visibility: 'instance' })
-      );
-
-      expect(res.statusCode).toBe(403);
-    });
-
-    it('should hide existing instance templates from the list and from creating apps', async () => {
-      const saved = await as(superAdmin, http().post('/api/custom_templates')).send(
-        body(superAdmin, { name: 'Shared Starter', visibility: 'instance' })
-      );
-      asCloud();
-
-      const list = await as(otherOrg, http().get('/api/custom_templates'));
-      const create = await as(otherOrg, http().post(`/api/custom_templates/${saved.body.id}/apps`)).send({
-        appName: 'Nope',
-      });
-
-      expect(list.body.custom_templates.map((t: { id: string }) => t.id)).not.toContain(saved.body.id);
-      expect(create.statusCode).toBe(404);
-    });
-
-    it('should still allow workspace templates', async () => {
-      asCloud();
-
-      const res = await as(admin, http().post('/api/custom_templates')).send(body(admin, { name: 'Cloud Workspace' }));
-
-      expect(res.statusCode).toBe(201);
     });
   });
 
@@ -384,6 +286,10 @@ describe('CustomTemplatesController', () => {
 
     const seedBuilder = async (email: string, workspace: Parameters<typeof createBuilder>[2]['workspace']) => {
       const { user, workspace: org, cookie } = await createBuilder(app, email, { workspace });
+      // Seeded users all share one name, so give each builder their own to tell who saved and who updated
+      await dbTransactionWrap((manager: EntityManager) =>
+        manager.update(User, user.id, { firstName: email.split('@')[0], lastName: 'Builder' })
+      );
       const appEntity = await createApplication(app, { name: `${email} app`, user });
       const version = await createApplicationVersion(app, appEntity);
       return { orgId: org.id, cookie, appId: appEntity.id, versionId: version.id };
@@ -421,15 +327,29 @@ describe('CustomTemplatesController', () => {
       expect([update.statusCode, del.statusCode]).toEqual([200, 204]);
     });
 
-    it('should forbid another builder from updating or deleting it, though they can see it', async () => {
+    it('should let another builder update it and show who saved and who updated it', async () => {
       const id = await saveAs(creator);
 
-      const list = await as(colleague, http().get('/api/custom_templates'));
       const update = await updateAs(colleague, id);
+      const list = await as(colleague, http().get('/api/custom_templates'));
+
+      expect(update.statusCode).toBe(200);
+      expect(list.body.custom_templates).toContainEqual(
+        expect.objectContaining({
+          id,
+          created_by_name: 'ct-builder-1 Builder',
+          updated_by_name: 'ct-builder-2 Builder',
+          can_manage: false,
+        })
+      );
+    });
+
+    it('should forbid another builder from deleting it', async () => {
+      const id = await saveAs(creator);
+
       const del = await as(colleague, http().delete(`/api/custom_templates/${id}`));
 
-      expect(list.body.custom_templates).toContainEqual(expect.objectContaining({ id, can_manage: false }));
-      expect([update.statusCode, del.statusCode]).toEqual([403, 403]);
+      expect(del.statusCode).toBe(403);
     });
 
     it('should let the workspace admin update and delete a builder’s template', async () => {

@@ -1,4 +1,4 @@
-import { buildSavePayload, manageableTemplates, pickDefaultVersionId, versionLabel } from '../saveAsTemplate';
+import { buildSavePayload, pickDefaultVersionId, versionLabel } from '../saveAsTemplate';
 
 describe('pickDefaultVersionId', () => {
   const versions = [
@@ -33,16 +33,6 @@ describe('versionLabel', () => {
   });
 });
 
-describe('manageableTemplates', () => {
-  it('keeps only templates the caller can update', () => {
-    const rows = [
-      { id: 'a', can_manage: true },
-      { id: 'b', can_manage: false },
-    ];
-    expect(manageableTemplates(rows).map((r) => r.id)).toEqual(['a']);
-  });
-});
-
 describe('buildSavePayload', () => {
   const base = {
     appId: 'app-1',
@@ -50,7 +40,6 @@ describe('buildSavePayload', () => {
     name: ' Sales ',
     description: ' ',
     includeTjdb: true,
-    visibility: 'workspace',
   };
 
   it('sends an empty description when an update clears it, so the server drops the old text', () => {
@@ -64,12 +53,11 @@ describe('buildSavePayload', () => {
       app_id: 'app-1',
       version_id: 'v1',
       name: 'Sales',
-      visibility: 'workspace',
       include_tjdb_schema: true,
     });
   });
 
-  it('sends no visibility when updating, because it is fixed after creation', () => {
+  it('sends the description on an update', () => {
     const payload = buildSavePayload({ ...base, mode: 'update', description: 'Weekly' });
 
     expect(payload).toEqual({

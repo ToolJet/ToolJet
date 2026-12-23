@@ -24,7 +24,6 @@ const customRow = {
   id: 'c1',
   name: 'Sales Dashboard',
   description: 'Weekly numbers',
-  visibility: 'workspace',
   can_manage: false,
   metadata: { dataSources: [], widgets: [], pages: ['Home'], tables: [] },
 };
@@ -52,7 +51,7 @@ describe('TemplateLibraryModal with custom templates', () => {
     expect(screen.getByText('Inventory tracker')).toBeInTheDocument();
     expect(screen.getByText('Custom template')).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'This workspace' })).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: 'Instance' })).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'Instance' })).not.toBeInTheDocument();
     // They have no category, so they add nothing to the Category group
     expect(screen.queryByRole('checkbox', { name: 'Instance templates' })).not.toBeInTheDocument();
   });

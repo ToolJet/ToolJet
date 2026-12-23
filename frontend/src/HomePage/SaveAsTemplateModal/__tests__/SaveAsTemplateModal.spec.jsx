@@ -54,7 +54,6 @@ describe('SaveAsTemplateModal saving a new template', () => {
         app_id: 'app-1',
         version_id: 'v2',
         name: 'Sales app',
-        visibility: 'workspace',
         include_tjdb_schema: true,
       })
     );
@@ -62,14 +61,13 @@ describe('SaveAsTemplateModal saving a new template', () => {
   });
 
   it('records a save_custom_template event without the template name or description', async () => {
-    customTemplateService.create.mockResolvedValue({ id: 't1', visibility: 'workspace', warnings: ['w'] });
+    customTemplateService.create.mockResolvedValue({ id: 't1', warnings: ['w'] });
     await open();
 
     await userEvent.click(screen.getByRole('button', { name: 'Save template' }));
 
     await waitFor(() =>
       expect(trackTemplateEvent).toHaveBeenCalledWith('save_custom_template', {
-        scope: 'workspace',
         include_tjdb_schema: true,
         has_secret_warnings: true,
       })
@@ -129,35 +127,33 @@ describe('SaveAsTemplateModal when the template list fails to load', () => {
 });
 
 describe('SaveAsTemplateModal scope', () => {
-  it('offers only this workspace to a user who is not a super admin', async () => {
+  it('has no scope choice, because a template always belongs to the workspace', async () => {
     await open();
 
     expect(screen.queryByLabelText('Every workspace on this instance')).not.toBeInTheDocument();
+    expect(screen.queryByRole('radiogroup', { name: 'Template scope' })).not.toBeInTheDocument();
   });
 
-  it('lets a super admin save an instance template', async () => {
-    authenticationService.currentSessionValue = { super_admin: true };
+  it('sends no visibility when saving', async () => {
     await open();
 
-    await userEvent.click(screen.getByLabelText('Every workspace on this instance'));
     await userEvent.click(screen.getByRole('button', { name: 'Save template' }));
 
-    await waitFor(() =>
-      expect(customTemplateService.create).toHaveBeenCalledWith(expect.objectContaining({ visibility: 'instance' }))
-    );
+    await waitFor(() => expect(customTemplateService.create).toHaveBeenCalled());
+    expect(customTemplateService.create.mock.calls[0][0]).not.toHaveProperty('visibility');
   });
 });
 
 describe('SaveAsTemplateModal updating an existing template', () => {
-  it('disables updating when the user manages no template', async () => {
+  it('disables updating when the workspace has no template', async () => {
     await open();
 
     expect(screen.getByLabelText('Update existing template')).toBeDisabled();
   });
 
-  it('shows the overwrite warning and requires confirmation before it can replace', async () => {
+  it('lets any builder pick a template saved by someone else, with the overwrite warning and a confirmation', async () => {
     customTemplateService.list.mockResolvedValue({
-      custom_templates: [{ id: 't1', name: 'Old', description: 'Old text', visibility: 'workspace', can_manage: true }],
+      custom_templates: [{ id: 't1', name: 'Old', description: 'Old text', can_manage: false }],
     });
     await open();
 

@@ -5,7 +5,6 @@ const row = (overrides = {}) => ({
   name: 'Sales Dashboard',
   handle: 'sales-dashboard',
   description: 'Weekly numbers',
-  visibility: 'workspace',
   created_by_name: 'Dana Lee',
   can_manage: true,
   updated_at: '2026-12-01T00:00:00.000Z',
@@ -25,13 +24,14 @@ describe('toGalleryTemplate', () => {
       isCustom: true,
       canManage: true,
       createdByName: 'Dana Lee',
+      updatedByName: null,
       sources: [{ id: 'restapi', name: 'restapi' }],
       metadata: { pages: ['Home'], widgets: ['Table'], tables: ['orders'] },
     });
   });
 
-  it('maps an instance template to the instance scope', () => {
-    expect(toGalleryTemplate(row({ visibility: 'instance' })).scope).toBe('instance');
+  it('keeps who last updated the template', () => {
+    expect(toGalleryTemplate(row({ updated_by_name: 'Sam Roy' })).updatedByName).toBe('Sam Roy');
   });
 
   it('tags a Code mode template as code, and anything else as visual', () => {
@@ -66,8 +66,7 @@ describe('mergeTemplates', () => {
 });
 
 describe('scopeLabel', () => {
-  it('names the two scopes', () => {
+  it('names the scope', () => {
     expect(scopeLabel('workspace')).toBe('This workspace');
-    expect(scopeLabel('instance')).toBe('Instance');
   });
 });
