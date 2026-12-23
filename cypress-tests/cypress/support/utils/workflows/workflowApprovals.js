@@ -295,6 +295,18 @@ export const toggleDashboardFilterOption = (tab, categoryId, categoryLabel, opti
 };
 
 /**
+ * @tjType   dashboardFilterAll.toggle
+ * @tjBlock  workflows
+ * @tjUsage  toggleDashboardFilterAll("approvals", "statuses", "All statuses")
+ */
+export const toggleDashboardFilterAll = (tab, categoryId, allLabel) => {
+  openDashboardFilter(tab, categoryId);
+  cy.get(dashboardFilterSelector.optionGroup(categoryId)).should("contain.text", allLabel);
+  cy.get(dashboardFilterSelector.allOption(categoryId), { timeout: 20000 }).click();
+  closeDashboardFilter();
+};
+
+/**
  * @tjType   dashboardFilterOption.setOnly
  * @tjBlock  workflows
  * @tjUsage  setOnlyDashboardFilterOption("approvals", "status", "Status", "All", "Pending")

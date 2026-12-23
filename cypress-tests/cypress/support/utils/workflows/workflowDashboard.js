@@ -50,6 +50,8 @@ export const withEmptyWorkspace = (name, block) => {
   const slug = name.toLowerCase();
   cy.apiCreateWorkspace(name, slug).then((response) => {
     const workspace = { id: response.body.organization_id || response.body.id, slug };
+    // Leave the open page first: its late requests get a 401 once the session moves to the new workspace, and the app reloads on a 401.
+    cy.window().then((win) => win.location.replace("about:blank"));
     cy.apiLogin("dev@tooljet.io", "password", workspace.id);
     cy.then(() => block(workspace));
     cy.apiLogin();

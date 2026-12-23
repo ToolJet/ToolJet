@@ -15,6 +15,7 @@ import {
   fillCreateBranchViaUI,
   switchBranchViaUI,
   visitGitSyncPage,
+  workspaceLockBanner,
 } from "Support/utils/platform/gitSync/gitSyncUI";
 import { pollUntil } from "Support/utils/platform/gitSync/poll";
 import {
@@ -87,14 +88,14 @@ describe("Git Sync — Branches", () => {
 
   it("should show the lock banner on the default branch and drop it on a feature branch", () => {
     visitGitSyncPage(ctx, { branch: ctx.baseBranch });
-    cy.get(GS.lockedBanner).should("be.visible").and("contain.text", gitSyncText.lockBanner(ctx.baseBranch, "apps"));
+    workspaceLockBanner().should("be.visible").and("have.text", gitSyncText.lockBanner(ctx.baseBranch, "apps"));
     cy.get(GS.wsCommitButton).should("not.exist");
 
     const name = `${ctx.prefix}-unlocked`;
     createBranchViaAPI(name);
     visitGitSyncPage(ctx, { branch: name });
     cy.get(GS.wsCurrentBranch).should("contain.text", name);
-    cy.get(GS.lockedBanner).should("not.exist");
+    workspaceLockBanner().should("not.exist");
     cy.get(GS.wsPullButton).should("be.visible");
   });
 
@@ -121,7 +122,7 @@ describe("Git Sync — Branches", () => {
     listAppsOnBranchViaAPI(ctx.defaultBranch.id).then((before) => {
       entryPoints.forEach(({ label, open }) => {
         visitGitSyncPage(ctx, { branch: ctx.baseBranch });
-        cy.get(GS.lockedBanner).should("be.visible");
+        workspaceLockBanner().should("be.visible");
         open();
         cy.log(`entry point: ${label}`);
         cy.contains(gitSyncText.switchBranchLocked).should("be.visible");

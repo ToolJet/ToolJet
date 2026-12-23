@@ -21,6 +21,7 @@ import {
   visitExecutions,
   filterExecutionsByWorkflow,
   openWorkflowEditor,
+  toggleDashboardFilterAll,
   toggleDashboardFilterOption,
   setOnlyDashboardFilterOption,
   setDashboardFilterDates,
@@ -191,7 +192,7 @@ describe("Workflows - Executions tab", SLOW_API, () => {
         filterExecutionsByWorkflow(ok.name);
         rowOf(ok).should("exist");
         rowOf(failing).should("not.exist");
-        pickWorkflowOption(executionsText.allWorkflows);
+        toggleDashboardFilterAll("executions", "workflowIds", executionsText.allWorkflows);
 
         filterByStatus("Failed");
         rowOf(failing).should("contain.text", executionsText.statusFailed);
@@ -207,7 +208,7 @@ describe("Workflows - Executions tab", SLOW_API, () => {
         filterExecutionsByWorkflow(ok.name);
         filterByTrigger("Schedule");
         cy.get(executionsFilterSelector.empty).should("be.visible");
-        pickWorkflowOption(executionsText.allWorkflows);
+        toggleDashboardFilterAll("executions", "workflowIds", executionsText.allWorkflows);
         clearFilters();
         rowOf(ok).should("exist");
 
@@ -222,7 +223,7 @@ describe("Workflows - Executions tab", SLOW_API, () => {
         rowOf(ok).should("exist");
         pickEnvironmentOption("staging");
         cy.get(executionsFilterSelector.empty).should("be.visible");
-        pickEnvironmentOption("all environments");
+        toggleDashboardFilterAll("executions", "environmentIds", "All environments");
         rowOf(ok).should("exist");
       });
     });
@@ -433,8 +434,8 @@ describe("Workflows - Executions tab", SLOW_API, () => {
 
         pickEnvironmentOption("staging");
         cy.get(upcomingSelector.empty).should("contain.text", executionsText.noSchedulesScoped);
-        pickEnvironmentOption("all environments");
-        pickWorkflowOption(executionsText.allWorkflows);
+        toggleDashboardFilterAll("executions", "environmentIds", "All environments");
+        toggleDashboardFilterAll("executions", "workflowIds", executionsText.allWorkflows);
         openUpcomingSheet()
           .should("contain.text", first.name)
           .and("contain.text", second.name);

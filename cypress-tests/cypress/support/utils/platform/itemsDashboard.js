@@ -49,6 +49,7 @@ export const itemsDashboardSelector = {
   selectionBarFolderRemove: '[data-cy="selection-bar-folder-remove"]',
   grid: '[data-cy="items-list"]',
   gridList: '[data-cy="grid-list"]',
+  emptyState: '[data-cy="dashboard-no-apps"]',
   rowMenuButton: (name) => `[data-cy="${dashboardCyName(name)}-row-menu-button"]`,
   rowViewButton: (name) => `[data-cy="${dashboardCyName(name)}-open-button"]`,
   anyExpandToggle: '[data-cy$="-expand-toggle"]',
@@ -88,8 +89,9 @@ export const visitItemsDashboard = (appType = "front-end", search = "") => {
   cy.intercept({ method: "GET", pathname: "/api/v2/apps", query: { type: appType } }).as(`items-${appType}`);
   cy.visit(`/${Cypress.env("workspaceId")}${DASHBOARD_PATH[appType]}${search}`);
   cy.wait(`@items-${appType}`, { timeout: 90000 }).its("response.statusCode").should("eq", 200);
-  // List view: the table stops being busy and its rows have text. Grid view: the card grid is rendered.
+  // List view: the table stops being busy and its rows have text. Grid view: the card grid is rendered. No items: the empty state.
   cy.get("body").should(($body) => {
+    if ($body.find(itemsDashboardSelector.emptyState).length) return;
     const cards = $body.find(itemsDashboardSelector.gridList);
     const table = $body.find(itemsDashboardSelector.grid)[0];
     const listLoaded = table && table.getAttribute("aria-busy") === "false";

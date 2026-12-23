@@ -10,6 +10,7 @@ import {
   dashboardRow,
   expandDashboardFolder,
   itemsDashboardSelector,
+  openRowMenu,
   pickDashboardFolder,
 } from "Support/utils/platform/itemsDashboard";
 import { openQueriesPanel } from "Support/utils/appBuilder/querymanager/queries";
@@ -111,7 +112,8 @@ export const uiOpenDataSource = (dataSourceName) => {
  * @tjUsage  uiOpenMoveDataSourceModal(two)
  */
 export const uiOpenMoveDataSourceModal = (dataSourceName) => {
-  chooseRowAction(dataSourceName, "Move to folder");
+  openRowMenu(dataSourceName);
+  cy.get(dsFolder.rowMenuMoveToFolder).click();
   cy.get(itemsDashboardSelector.folderPicker).should("be.visible");
 };
 

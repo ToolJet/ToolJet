@@ -1,7 +1,10 @@
 
+import { dashboardCyName } from "Selectors/common";
+
 export const gitSyncSelectors = {
   wsBranchHeader: '[data-cy="workspace-branch-dropdown-header"]',
-  wsCurrentBranch: '[data-cy="workspace-current-branch-name"]',
+  // The dropdown button itself shows the current branch name.
+  wsCurrentBranch: '[data-cy="workspace-branch-dropdown-header"]',
   wsBranchPopover: '[data-cy="workspace-branch-dropdown-popover"]',
   wsCreateBranchBtn: '[data-cy="workspace-create-branch-btn"]',
   wsSwitchBranchBtn: '[data-cy="workspace-switch-branch-btn"]',
@@ -41,9 +44,10 @@ export const gitSyncSelectors = {
   createVersionSaveBtn: '[data-cy="create-version-save-button"]',
   workflowVersionSelect: '[data-cy="workflow-version-select"]',
 
-  appCard: (name) => `[data-cy="${name.toLowerCase().replace(/\s+/g, "-")}-card"]`,
-  unsyncedBadgeIdle: '[data-cy="unsynced-badge-idle"]',
-  unsyncedBadge: '[data-cy="unsynced-badge"]',
+  appCard: (name) => `[data-cy="${dashboardCyName(name)}-row"]`,
+  rowEditButton: '[data-cy$="-edit-button"]',
+  // The row's push-to-git button has no data-cy.
+  unsyncedBadge: 'button[aria-label="Click to push app to git"]',
   versionLockBanner: '[data-cy="version-lock-banner"]',
 
   pushAppsModal: ".git-sync-modal",
@@ -60,10 +64,12 @@ export const gitSyncSelectors = {
   conflictItem: ".conflict-item",
   conflictSyncSelectedBtn: '[data-cy="conflict-sync-selected-button"]',
 
-  createNewAppButton: '[data-cy="create-new-apps-button"]',
-  importDropdownToggle: '[data-cy="import-dropdown-menu"]',
-  chooseFromTemplateButton: '[data-cy="choose-from-template-button"]',
-  importFromDeviceOption: '[data-cy="import-option-label"]',
+  createNewAppButton: '[data-cy="add-new-blank-app"]',
+  importDropdownToggle: '[data-cy="page-header-more-actions"]',
+  chooseFromTemplateButton: '[data-cy="more-actions-create-from-template"]',
+  importFromDeviceOption: '[data-cy="more-actions-import-from-device"]',
+  importFromGitOption: '[data-cy="more-actions-import-from-git"]',
+  dashboardSearchInput: '[data-cy="search-input"]',
 
   workflowRunButton: '[data-cy="workflow-run-button"]',
   workflowGitButton: '[data-cy="workflow-git-commit-button"]',
