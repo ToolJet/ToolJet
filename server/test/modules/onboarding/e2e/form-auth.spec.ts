@@ -398,6 +398,133 @@ describe('OnboardingController', () => {
     });
   });
 
+  describe('POST /api/onboarding | Invites of archived workspace members', () => {
+    const seedMembership = async (email: string, userStatus: 'active' | 'invited') => {
+      const { organization } = await createUser(app, { email: `admin-${email}`, status: 'active' });
+      const { user } = await createUser(app, { email, status: userStatus });
+      const token = uuidv4();
+      const membership = await orgUserRepository.save(
+        orgUserRepository.create({
+          userId: user.id,
+          organizationId: organization.id,
+          invitationToken: token,
+          status: 'archived',
+          role: 'all_users',
+        })
+      );
+      return { user, organization, token, membership };
+    };
+    const statusOf = async (id: string) => (await orgUserRepository.findOneByOrFail({ id })).status;
+
+    it('should reject accept-invite and keep the member archived', async () => {
+      const { user, token, membership } = await seedMembership('archived-accept@tooljet.com', 'active');
+      const session = await login(app, user.email);
+
+      const response = await request(app.getHttpServer())
+        .post('/api/onboarding/accept-invite')
+        .send({ token })
+        .set('Cookie', session.tokenCookie);
+
+      expect(response.status).toBe(400);
+      expect(response.body.message).toBe('Invalid invitation link');
+      expect(await statusOf(membership.id)).toBe('archived');
+    });
+
+    it('should reject accept-invite without a session', async () => {
+      const { token, membership } = await seedMembership('archived-anonymous@tooljet.com', 'active');
+
+      await request(app.getHttpServer()).post('/api/onboarding/accept-invite').send({ token }).expect(403);
+
+      expect(await statusOf(membership.id)).toBe('archived');
+    });
+
+    it('should reject account setup with the workspace token of an archived membership', async () => {
+      const { user, token, membership } = await seedMembership('archived-setup@tooljet.com', 'invited');
+      const accountToken = uuidv4();
+      await userRepository.update(user.id, { invitationToken: accountToken });
+
+      await request(app.getHttpServer())
+        .post('/api/onboarding/setup-account-from-token')
+        .send({ token: accountToken, organizationToken: token, password: 'Password@123' })
+        .expect(400);
+
+      expect(await statusOf(membership.id)).toBe('archived');
+      expect((await userRepository.findOneByOrFail({ id: user.id })).invitationToken).toBe(accountToken);
+    });
+
+    it('should reject account setup when the default workspace membership is archived', async () => {
+      const { user } = await createUser(app, { email: 'archived-default@tooljet.com', status: 'invited' });
+      const accountToken = uuidv4();
+      await userRepository.update(user.id, { invitationToken: accountToken });
+      await orgUserRepository.update({ userId: user.id }, { status: 'archived', invitationToken: null });
+
+      await request(app.getHttpServer())
+        .post('/api/onboarding/setup-account-from-token')
+        .send({ token: accountToken, password: 'Password@123' })
+        .expect(400);
+
+      expect((await orgUserRepository.findOneByOrFail({ userId: user.id })).status).toBe('archived');
+    });
+
+    it('should set up the account through another invite without restoring the archived default membership', async () => {
+      const { user, token, membership } = await seedMembership('archived-setup-other@tooljet.com', 'invited');
+      const accountToken = uuidv4();
+      await userRepository.update(user.id, { invitationToken: accountToken });
+      await orgUserRepository.update({ userId: user.id }, { status: 'archived' });
+      await orgUserRepository.update(membership.id, { status: 'invited' });
+
+      await request(app.getHttpServer())
+        .post('/api/onboarding/setup-account-from-token')
+        .send({ token: accountToken, organizationToken: token, password: 'Password@123' })
+        .expect(201);
+
+      expect(await statusOf(membership.id)).toBe('active');
+      const others = await orgUserRepository.findBy({ userId: user.id, organizationId: user.defaultOrganizationId });
+      expect(others.map((ou) => ou.status)).toEqual(['archived']);
+    });
+
+    it('should reject account setup when the account is archived', async () => {
+      const { user } = await createUser(app, { email: 'archived-account@tooljet.com', status: 'invited' });
+      const accountToken = uuidv4();
+      await userRepository.update(user.id, { invitationToken: accountToken, status: 'archived' });
+
+      await request(app.getHttpServer())
+        .post('/api/onboarding/setup-account-from-token')
+        .send({ token: accountToken, password: 'Password@123' })
+        .expect(400);
+
+      expect((await userRepository.findOneByOrFail({ id: user.id })).status).toBe('archived');
+    });
+
+    it('should reject account activation with the workspace token of an archived membership', async () => {
+      const { user, token, membership } = await seedMembership('archived-activate@tooljet.com', 'invited');
+
+      await request(app.getHttpServer())
+        .post('/api/onboarding/activate-account-with-token')
+        .send({ email: user.email, password: 'Password@123', organizationToken: token })
+        .expect(400);
+
+      expect(await statusOf(membership.id)).toBe('archived');
+    });
+
+    it('should keep an archived default workspace membership archived when activating through another invite', async () => {
+      const { user, token, membership } = await seedMembership('archived-other@tooljet.com', 'invited');
+      await orgUserRepository.update(membership.id, { status: 'invited' });
+      const archived = await orgUserRepository.findOneByOrFail({
+        userId: user.id,
+        organizationId: user.defaultOrganizationId,
+      });
+      await orgUserRepository.update(archived.id, { status: 'archived' });
+
+      await request(app.getHttpServer())
+        .post('/api/onboarding/activate-account-with-token')
+        .send({ email: user.email, password: 'Password@123', organizationToken: token })
+        .expect(201);
+
+      expect(await statusOf(archived.id)).toBe('archived');
+    });
+  });
+
   describe('POST /api/onboarding/activate-account-with-token | Invite token handling', () => {
     it('should preserve org-user invitationToken when invited org equals default org', async () => {
       const { user: admin, organization: orgA } = await createUser(app, {

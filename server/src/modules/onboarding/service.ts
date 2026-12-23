@@ -239,6 +239,10 @@ export class OnboardingService implements IOnboardingService {
         });
       }
 
+      if (user?.status === USER_STATUS.ARCHIVED || organizationUser?.status === WORKSPACE_USER_STATUS.ARCHIVED) {
+        throw new BadRequestException('Invalid invitation link');
+      }
+
       if (!password && source === URL_SSO_SOURCE) {
         /* For SSO we don't need password. let us set uuid as a password. */
         password = uuid.v4();
@@ -257,14 +261,20 @@ export class OnboardingService implements IOnboardingService {
           validatePasswordServer(password);
         }
 
-        const activateDefaultWorkspace =
-          (defaultWorkspace && defaultWorkspace.id === user.defaultOrganizationId) || allowPersonalWorkspace;
-        if (activateDefaultWorkspace) {
-          // Getting default workspace
-          const defaultOrganizationUser: OrganizationUser = user.organizationUsers.find(
-            (ou) => ou.organizationId === user.defaultOrganizationId
-          );
+        // Getting default workspace
+        const defaultOrganizationUser: OrganizationUser = user.organizationUsers.find(
+          (ou) => ou.organizationId === user.defaultOrganizationId
+        );
+        const isArchivedInDefaultWorkspace = defaultOrganizationUser?.status === WORKSPACE_USER_STATUS.ARCHIVED;
+        // Another workspace's invite can still complete the setup, without restoring the archived membership
+        if (isArchivedInDefaultWorkspace && !organizationUser) {
+          throw new BadRequestException('Invalid invitation link');
+        }
 
+        const activateDefaultWorkspace =
+          !isArchivedInDefaultWorkspace &&
+          ((defaultWorkspace && defaultWorkspace.id === user.defaultOrganizationId) || allowPersonalWorkspace);
+        if (activateDefaultWorkspace) {
           if (!defaultOrganizationUser) {
             throw new BadRequestException('Invalid invitation link');
           }
@@ -390,7 +400,7 @@ export class OnboardingService implements IOnboardingService {
         relations: ['user', 'organization'],
       });
 
-      if (!organizationUser?.user) {
+      if (!organizationUser?.user || organizationUser.status === WORKSPACE_USER_STATUS.ARCHIVED) {
         throw new BadRequestException('Invalid invitation link');
       }
 
@@ -594,6 +604,7 @@ export class OnboardingService implements IOnboardingService {
          If they are the same org, the token must be preserved so the accept-invite page can use it. */
       if (
         defaultOrganizationUser &&
+        defaultOrganizationUser.status !== WORKSPACE_USER_STATUS.ARCHIVED &&
         invitedUser.source !== SOURCE.SIGNUP &&
         defaultOrganizationUser.organizationId !== invitedUser['invitedOrganizationId']
       ) {

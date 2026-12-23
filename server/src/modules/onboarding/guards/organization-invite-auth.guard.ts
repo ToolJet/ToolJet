@@ -24,7 +24,7 @@ export class OrganizationInviteAuthGuard extends AuthGuard('jwt') {
     }
 
     const organizationUser = await this.organizationUserRepository.findByInvitationToken(request.body.token);
-    if (organizationUser.source === WORKSPACE_USER_SOURCE.SIGNUP) {
+    if (organizationUser?.source === WORKSPACE_USER_SOURCE.SIGNUP) {
       return true;
     }
 
