@@ -497,6 +497,74 @@ describe('OnboardingController', () => {
     });
   });
 
+  describe('POST /api/onboarding/accept-invite | Activation of the default workspace', () => {
+    // The invitee created their own workspace (first member) but is not active in any workspace yet
+    const acceptInvite = async (key: string, ownStatus: 'invited' | 'archived', otherMembershipId?: string) => {
+      const { user, organization: own } = await createUser(app, { email: `${key}@tooljet.com`, status: 'active' });
+      const { user: other } = await createUser(app, { email: `${key}-other@tooljet.com`, status: 'active' });
+      const { user: admin, organization: target } = await createUser(app, {
+        email: `${key}-admin@tooljet.com`,
+        status: 'active',
+      });
+      const session = await login(app, user.email);
+      // Rows in one test transaction share created_at, so set it to decide who is the first member
+      await orgUserRepository.update(
+        { userId: user.id, organizationId: own.id },
+        { status: ownStatus, createdAt: new Date(0) }
+      );
+      await orgUserRepository.update({ userId: admin.id, organizationId: target.id }, { createdAt: new Date(0) });
+      if (otherMembershipId) {
+        await orgUserRepository.insert({
+          id: otherMembershipId,
+          userId: other.id,
+          organizationId: own.id,
+          status: 'archived',
+          role: 'all_users',
+        });
+      }
+      const token = uuidv4();
+      await orgUserRepository.insert({
+        userId: user.id,
+        organizationId: target.id,
+        invitationToken: token,
+        status: 'invited',
+        role: 'all_users',
+      });
+
+      await request(app.getHttpServer())
+        .post('/api/onboarding/accept-invite')
+        .send({ token })
+        .set('Cookie', session.tokenCookie)
+        .expect(201);
+
+      const statusOf = async (userId: string, organizationId: string) =>
+        (await orgUserRepository.findOneBy({ userId, organizationId }))?.status;
+      return {
+        invited: await statusOf(user.id, target.id),
+        own: await statusOf(user.id, own.id),
+        other: await statusOf(other.id, own.id),
+      };
+    };
+
+    it("should activate only the invitee's membership when another member's id sorts first", async () => {
+      const statuses = await acceptInvite('default-ws-first', 'invited', '00000000-0000-4000-8000-000000000001');
+
+      expect(statuses).toEqual({ invited: 'active', own: 'active', other: 'archived' });
+    });
+
+    it("should activate only the invitee's membership when another member's id sorts last", async () => {
+      const statuses = await acceptInvite('default-ws-last', 'invited', 'ffffffff-ffff-4fff-bfff-ffffffffffff');
+
+      expect(statuses).toEqual({ invited: 'active', own: 'active', other: 'archived' });
+    });
+
+    it('should keep the invitee archived in their default workspace', async () => {
+      const statuses = await acceptInvite('default-ws-archived', 'archived');
+
+      expect(statuses).toEqual({ invited: 'active', own: 'archived', other: undefined });
+    });
+  });
+
   afterAll(async () => {
     await closeTestApp(app);
   }, 60000);

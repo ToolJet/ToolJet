@@ -4,6 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { createUser, initTestApp, getEntityRepository, ensureInstanceSSOConfigs, closeTestApp } from 'test-helper';
 import { OAuth2Client } from 'google-auth-library';
 import { Repository } from 'typeorm';
+import { v4 as uuidv4 } from 'uuid';
 import { User } from '@entities/user.entity';
 import { OrganizationUser } from '@entities/organization_user.entity';
 
@@ -198,6 +199,84 @@ describe('OAuthController', () => {
           audience: 'google-client-id',
         });
       });
+    });
+  });
+
+  describe('POST /api/oauth/sign-in/common/google | Default workspace of an invitee completing signup', () => {
+    beforeEach(() => {
+      jest
+        .spyOn(configService, 'get')
+        .mockImplementation((key: string) =>
+          key === 'SSO_GOOGLE_OAUTH2_CLIENT_ID' ? 'google-client-id' : process.env[key]
+        );
+    });
+
+    // The invitee has a workspace of their own, has not set up the account, and signs up through an invite with SSO
+    const signUpThroughInvite = async (key: string, ownStatus?: 'invited' | 'archived') => {
+      const email = `${key}@tooljet.io`;
+      const { user, organization: own } = await createUser(app, {
+        email,
+        status: 'invited',
+        invitationToken: uuidv4(),
+      });
+      const { user: other } = await createUser(app, { email: `${key}-other@tooljet.io` });
+      const { organization: target } = await createUser(app, { email: `${key}-admin@tooljet.io` });
+      await orgUserRepository.insert({
+        userId: other.id,
+        organizationId: own.id,
+        status: 'archived',
+        role: 'all_users',
+      });
+      const ownMembership = { userId: user.id, organizationId: own.id };
+      if (ownStatus) await orgUserRepository.update(ownMembership, { status: ownStatus });
+      else await orgUserRepository.delete(ownMembership);
+      const invitationToken = uuidv4();
+      await orgUserRepository.insert({
+        userId: user.id,
+        organizationId: target.id,
+        invitationToken,
+        status: 'invited',
+        role: 'all_users',
+      });
+      jest.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockImplementation(() => ({
+        getPayload: () => ({ sub: 'someSSOId', email, name: 'SSO User', email_verified: true, hd: 'tooljet.io' }),
+      }));
+
+      const signIn = await request(app.getHttpServer())
+        .post('/api/oauth/sign-in/common/google')
+        .send({ token, signupOrganizationId: target.id, invitationToken })
+        .expect(201);
+      await request(app.getHttpServer())
+        .post('/api/onboarding/accept-invite')
+        .send({ token: invitationToken })
+        .set('Cookie', signIn.headers['set-cookie'])
+        .expect(201);
+
+      const statusOf = async (userId: string, organizationId: string) =>
+        (await orgUserRepository.findOneBy({ userId, organizationId }))?.status;
+      return {
+        invited: await statusOf(user.id, target.id),
+        own: await statusOf(user.id, own.id),
+        other: await statusOf(other.id, own.id),
+      };
+    };
+
+    it("should activate the invitee's membership and leave other members alone", async () => {
+      const statuses = await signUpThroughInvite('sso-default-ws', 'invited');
+
+      expect(statuses).toEqual({ invited: 'active', own: 'active', other: 'archived' });
+    });
+
+    it('should keep the invitee archived in their default workspace', async () => {
+      const statuses = await signUpThroughInvite('sso-default-ws-archived', 'archived');
+
+      expect(statuses).toEqual({ invited: 'active', own: 'archived', other: 'archived' });
+    });
+
+    it('should leave other members alone when the invitee has left their default workspace', async () => {
+      const statuses = await signUpThroughInvite('sso-default-ws-left');
+
+      expect(statuses).toEqual({ invited: 'active', own: undefined, other: 'archived' });
     });
   });
 });
