@@ -2,6 +2,7 @@ import { SqlParams } from '@modules/apps/dashboard/sql-params';
 import { assertSortAllowed } from '@modules/apps/dashboard/sort';
 import { BadRequestException, HttpException, NotFoundException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import { plainToInstance } from 'class-transformer';
 import { DataSource, EntityManager } from 'typeorm';
 import { DataSource as DataSourceEntity } from '@entities/data_source.entity';
 import { User } from '@entities/user.entity';
@@ -11,12 +12,15 @@ import type { AbilityService } from '@modules/ability/interfaces/IService';
 import { UserPermissions } from '@modules/ability/types';
 import type { AppEnvironmentUtilService } from '@modules/app-environments/util.service';
 import { MODULES } from '@modules/app/constants/modules';
+import { APP_TYPES } from '@modules/apps/constants';
+import { canEditInBuilder } from '@modules/apps/dashboard/actions';
 import { skipAppEditingVersionHydration } from '@modules/apps/subscribers/hydration-context';
 import type { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
 import { assertGitSyncCreateAllowedForOrg } from '@modules/git-sync-configs/guards/git-sync-edit-guard';
 import { LICENSE_FIELD } from '@modules/licensing/constants';
 import type { LicenseTermsService } from '@modules/licensing/interfaces/IService';
 import { FEATURE_KEY } from '../constants';
+import { DataSourcesRepository } from '../repository';
 import { FEATURES } from '../constants/feature';
 import { assertDataSourceEditAllowed } from '../guards/data-source-edit-rule';
 import { redactEncryptedOptions } from '../audit-redaction';
@@ -43,12 +47,24 @@ import {
   ListDataSourcesV2ResponseDto,
   RefDto,
 } from './dto/list.dto';
+import { DependentType, ListDependentsQueryDto, ListDependentsResponseDto } from './dto/dependents.dto';
 import { SaveAllDataSourceEnvironmentsDto, SaveDataSourceEnvironmentDto } from './dto/save-all.dto';
 
 type Counts = { pinned: number; folders: number; data_sources: number };
 
 type UserNameRow = { id: string; first_name: string | null; last_name: string | null };
 type NameRow = { id: string; name: string };
+
+const DEPENDENT_APP_TYPE: Record<DependentType, APP_TYPES> = {
+  app: APP_TYPES.FRONT_END,
+  module: APP_TYPES.MODULE,
+  workflow: APP_TYPES.WORKFLOW,
+};
+const DEPENDENT_TYPE_BY_APP_TYPE: Record<string, DependentType> = {
+  [APP_TYPES.FRONT_END]: 'app',
+  [APP_TYPES.MODULE]: 'module',
+  [APP_TYPES.WORKFLOW]: 'workflow',
+};
 
 const displayName = (u: UserNameRow) => [u.first_name, u.last_name].filter(Boolean).join(' ');
 
@@ -120,6 +136,73 @@ export class DataSourcesDashboardService {
     return new Set((await this.run<{ id: string }>(visibleIdsQuery(scope, ids))).map((row) => row.id));
   }
 
+  // Apps, modules and workflows using the data source. The caller's branch (default when absent), or every
+  // branch with `scope=all`, which is the scope a delete without a branch checks.
+  async dependents(
+    user: User,
+    dataSourceId: string,
+    query: ListDependentsQueryDto
+  ): Promise<ListDependentsResponseDto> {
+    const { organizationId } = user;
+    await this.assertBranchInWorkspace(user, query.branch_id);
+    const defaultBranchId = (await this.gitSyncConfigsUtilService.getDetails(organizationId)).options.defaultBranch.id;
+    const branchId = query.branch_id ?? defaultBranchId;
+    const dataSourceRow = await this.dataSource.manager.findOneOrFail(DataSourceEntity, {
+      where: { id: dataSourceId, organizationId },
+      select: ['id', 'name'],
+    });
+    const permissions = await skipAppEditingVersionHydration.run(true, () =>
+      this.abilityService.resourceActionsPermission(user, {
+        deferFolderAppPermissions: true,
+        resources: [
+          { resource: MODULES.APP },
+          { resource: MODULES.MODULES },
+          { resource: MODULES.WORKFLOWS },
+          { resource: MODULES.FOLDER },
+          { resource: MODULES.MODULE_FOLDER },
+          { resource: MODULES.WORKFLOW_FOLDER },
+        ],
+        organizationId,
+      })
+    );
+    const allBranches = !query.branch_id && query.scope === 'all';
+    const { total, unhydrated, rows } = await DataSourcesRepository.findDependents(this.dataSource.manager, {
+      dataSourceId,
+      organizationId,
+      branchId,
+      defaultBranchId,
+      allBranches,
+      checkReleased: allBranches || branchId === defaultBranchId,
+      types: (query.type ? [query.type] : (Object.keys(DEPENDENT_APP_TYPE) as DependentType[])).map(
+        (t) => DEPENDENT_APP_TYPE[t]
+      ),
+      search: query.search,
+      limit: query.page_size,
+      offset: (query.page - 1) * query.page_size,
+    });
+    return plainToInstance(ListDependentsResponseDto, {
+      resource: { id: dataSourceRow.id, name: dataSourceRow.name },
+      summary: { total, unhydrated },
+      items: rows.map((r) => ({
+        id: r.id,
+        slug: r.slug,
+        name: r.name,
+        type: DEPENDENT_TYPE_BY_APP_TYPE[r.type],
+        branch_id: r.use_branch_id,
+        owner: r.owner_id
+          ? {
+              id: r.owner_id,
+              name: displayName({ id: r.owner_id, first_name: r.owner_first_name, last_name: r.owner_last_name }),
+            }
+          : null,
+        has_access: canEditInBuilder(permissions, r.type as APP_TYPES, r.id, r.folder_id),
+        in_released_version: r.in_released_version,
+      })),
+      page: query.page,
+      page_size: query.page_size,
+    });
+  }
+
   async kinds(user: User, branchId?: string): Promise<string[]> {
     const { scope } = await this.resolveScope(user, branchId);
     const p = new SqlParams();
@@ -135,6 +218,7 @@ export class DataSourcesDashboardService {
     assertSortAllowed(query.sort, ctx.permissions.isEndUser);
     ctx.scope.sort = query.sort;
     ctx.scope.kind = query.kind;
+    ctx.scope.usedIn = query.used_in;
     if (query.search) return this.search(ctx, query);
     if (query.folder_id) return this.folder(ctx, query);
     return this.root(ctx, query);
@@ -375,6 +459,8 @@ export class DataSourcesDashboardService {
         isSynced: !!r.is_synced,
         isDummy: !!r.is_dummy,
         coRelationId: r.co_relation_id,
+        // null for the sample data source, which cannot be deleted
+        usedInCount: r.used_in_count ?? undefined,
         folder: ref(folders, r.folder_id),
         actions: dataSourceActions(permissions, r.id, r.data_source_type),
       });

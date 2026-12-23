@@ -16,6 +16,7 @@ import { FeatureAbilityFactory } from './ability';
 import { SubModule } from '@modules/app/sub-module';
 import { AppEnvironmentsModule } from '@modules/app-environments/module';
 import { InternalTableRepository } from './repository';
+import { TooljetDbDependentsService } from './dependents.service';
 
 export class TooljetDbModule extends SubModule {
   constructor(
@@ -80,6 +81,7 @@ export class TooljetDbModule extends SubModule {
         AbilityUtilService,
         RolesRepository,
         InternalTableRepository,
+        TooljetDbDependentsService,
         TooljetDbTableOperationsService,
         TooljetDbBulkUploadService,
         TooljetDbUtilService,

@@ -766,6 +766,7 @@ export class TooljetDbDataOperationsService implements QueryService {
     }
 
     const internalTableInfo = [];
+    let checkingDropTargets = false;
 
     try {
       // Operation AllowList check
@@ -788,11 +789,13 @@ export class TooljetDbDataOperationsService implements QueryService {
       // "table doesn't exist" error message, and resolveTable's own NotFoundException (thrown by
       // its internal findOne, redone below) would replace that message with a worse one.
       await this.verifyTablesExistInWorkspace(tablesUsedInQuery, organizationId);
+      const tablesByRelationId = new Map<string, InternalTable>();
       const internalTableNameToRelationIdMap = await this.resolveTableNameToRelationIdMap(
         tablesUsedInQuery,
         organizationId,
         environmentId,
-        internalTableInfo
+        internalTableInfo,
+        tablesByRelationId
       );
 
       await this.validateSchemaAndTablePrivileges(
@@ -805,6 +808,10 @@ export class TooljetDbDataOperationsService implements QueryService {
 
       this.parseTableNameInAST(ast, internalTableNameToRelationIdMap);
       const validSql = sqlParser.sqlify(ast);
+
+      checkingDropTargets = true;
+      await this.tableOperationsService.assertSqlDropTargetsNotInUse(organizationId, validSql, tablesByRelationId);
+      checkingDropTargets = false;
 
       if (!containsInsert) {
         const results = await tooljetDbTenantConnection.query(validSql);
@@ -843,6 +850,7 @@ export class TooljetDbDataOperationsService implements QueryService {
         await queryRunner.release();
       }
     } catch (error) {
+      if (checkingDropTargets) throw error;
       const modifiedErrorObj = modifyTjdbErrorObject(error);
       const errorObj = new QueryFailedError(error, [], new PostgrestError(modifiedErrorObj));
       const tjdbErrorObj = new TooljetDatabaseError(
@@ -984,22 +992,25 @@ export class TooljetDbDataOperationsService implements QueryService {
    * @param internalTableInfo - accumulator mutated in place with { id: relationId, tableName } as
    *   each table resolves, so it is populated for TooljetDatabaseError's error-translation context
    *   even if resolution fails partway through the list
+   * @param tablesByRelationId - logical tables from the same resolution as their physical names
    * @returns display name -> relation id
    */
   protected async resolveTableNameToRelationIdMap(
     tablesUsedInQuery: Array<string>,
     organizationId: string,
     environmentId: string | undefined,
-    internalTableInfo: Array<{ id: string; tableName: string }>
+    internalTableInfo: Array<{ id: string; tableName: string }>,
+    tablesByRelationId?: Map<string, InternalTable>
   ): Promise<Record<string, string>> {
     const internalTableNameToRelationIdMap: Record<string, string> = {};
     for (const tableName of tablesUsedInQuery) {
-      const { relation } = await this.tableOperationsService.resolveTable(
+      const { internalTable, relation } = await this.tableOperationsService.resolveTable(
         organizationId,
         tableName,
         environmentId,
         this.manager
       );
+      tablesByRelationId?.set(relation.id, internalTable);
       internalTableInfo.push({ id: relation.id, tableName });
       internalTableNameToRelationIdMap[tableName] = relation.id;
     }
@@ -1013,17 +1024,10 @@ export class TooljetDbDataOperationsService implements QueryService {
    */
   protected checkCommandAllowlist(parsedSqlAst: AST[] | AST): boolean {
     const allowList = ['select', 'insert', 'update', 'delete', 'transaction'];
-    let isValidCommand = true;
-    if (Array.isArray(parsedSqlAst)) {
-      parsedSqlAst.forEach((sqlExpression) => {
-        if (!allowList.includes(sqlExpression.type)) isValidCommand = false;
-      });
-    }
-
-    if (!Array.isArray(parsedSqlAst) && parsedSqlAst.type) {
-      if (!allowList.includes(parsedSqlAst.type)) isValidCommand = false;
-    }
-    return isValidCommand;
+    const statements = Array.isArray(parsedSqlAst) ? parsedSqlAst : [parsedSqlAst];
+    return statements.every(
+      (statement) => allowList.includes(statement.type) || (statement.type === 'drop' && statement.keyword === 'table')
+    );
   }
 
   /**

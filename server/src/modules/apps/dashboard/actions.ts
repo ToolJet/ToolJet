@@ -103,8 +103,13 @@ function launchAction(p: UserPermissions, type: APP_TYPES, app: ActionApp): Laun
   return { enabled: true, reason: null };
 }
 
+// True when the caller may open the app, module or workflow in the builder.
+export function canEditInBuilder(p: UserPermissions, type: APP_TYPES, appId: string, folderId: string | null): boolean {
+  return isAdmin(p) || editableByGroup(p, type, appId) || editableViaFolder(p, type, folderId);
+}
+
 export function appActions(p: UserPermissions, type: APP_TYPES, userId: string, app: ActionApp): AppActions {
-  const edit = isAdmin(p) || editableByGroup(p, type, app.id) || editableViaFolder(p, type, app.folderId);
+  const edit = canEditInBuilder(p, type, app.id, app.folderId);
   const del = deletable(p, type, userId, app);
   return { launch: launchAction(p, type, app), edit, delete: del, pin: true };
 }

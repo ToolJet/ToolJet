@@ -169,6 +169,61 @@ describe('constants list calculation', () => {
       });
     });
 
+    describe('used in filter', () => {
+      const rows = [
+        row({ name: 'used', usedInCount: 2 }),
+        row({ name: 'unused', usedInCount: 0 }),
+        row({ name: 'env', source: ConstantSource.ENV, usedInCount: null }),
+        row({ name: 'secret_used', type: SECRET, usedInCount: 1 }),
+      ];
+
+      it('should keep only constants with a dependent for used', () => {
+        const result = buildConstantsPage(rows, query({ usedIn: 'used' }));
+
+        expect(names(result.items)).toEqual(['used']);
+        expect(result.total).toBe(1);
+      });
+
+      it('should keep only constants with none for unused', () => {
+        const result = buildConstantsPage(rows, query({ usedIn: 'unused' }));
+
+        expect(names(result.items)).toEqual(['unused']);
+      });
+
+      it('should match neither filter for a row with no count, as an env constant has none', () => {
+        expect(names(buildConstantsPage(rows, query({ usedIn: 'used' })).items)).not.toContain('env');
+        expect(names(buildConstantsPage(rows, query({ usedIn: 'unused' })).items)).not.toContain('env');
+      });
+
+      it('should make the tab counts follow the filter', () => {
+        const result = buildConstantsPage(rows, query({ usedIn: 'used' }));
+
+        expect(result.counts).toEqual({ secrets: 1, globals: 1, pinned: 0 });
+      });
+    });
+
+    describe('used in sort', () => {
+      const rows = [
+        row({ name: 'b', usedInCount: 1 }),
+        row({ name: 'a', usedInCount: 1 }),
+        row({ name: 'c', usedInCount: 3 }),
+        row({ name: 'z', usedInCount: 0 }),
+        row({ name: 'env', source: ConstantSource.ENV, usedInCount: null }),
+      ];
+
+      it('should put the most used first on used_in_desc, then by name, with no count last', () => {
+        const result = buildConstantsPage(rows, query({ sort: ConstantListSort.USED_IN_DESC }));
+
+        expect(names(result.items)).toEqual(['c', 'a', 'b', 'z', 'env']);
+      });
+
+      it('should put the least used first on used_in_asc, then by name, with no count still last', () => {
+        const result = buildConstantsPage(rows, query({ sort: ConstantListSort.USED_IN_ASC }));
+
+        expect(names(result.items)).toEqual(['z', 'a', 'b', 'c', 'env']);
+      });
+    });
+
     describe('paging', () => {
       const rows = ['a', 'b', 'c', 'd', 'e'].map((name) => row({ name }));
 

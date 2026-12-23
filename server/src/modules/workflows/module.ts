@@ -50,6 +50,9 @@ import { WORKFLOW_APPROVAL_TIMEOUT_QUEUE } from './constants';
 const WORKFLOW_SCHEDULE_QUEUE = 'workflow-schedule-queue';
 const WORKFLOW_EXECUTION_QUEUE = 'workflow-execution-queue';
 import { OrganizationRepository } from '@modules/organizations/repository';
+import { DataSource } from 'typeorm';
+import { AbilityService } from '@modules/ability/interfaces/IService';
+import { WorkflowsDependentsService } from './dependents.service';
 export class WorkflowsModule extends SubModule {
   static async register(configs?: { IS_GET_CONTEXT: boolean }, isMainImport?: boolean): Promise<DynamicModule> {
     const cacheKey = this.buildCacheKey(configs, isMainImport);
@@ -138,6 +141,7 @@ export class WorkflowsModule extends SubModule {
     );
 
     const { OrganizationConstantsService } = await this.getProviders(configs, 'organization-constants', ['service']);
+    const { GitSyncConfigsUtilService } = await this.getProviders(configs, 'git-sync-configs', ['util.service']);
 
     return this.cacheModule(cacheKey, {
       module: WorkflowsModule,
@@ -249,6 +253,12 @@ export class WorkflowsModule extends SubModule {
         WorkflowExecutionRepository,
         WorkflowApprovalsService,
         WorkflowApprovalTimeoutService,
+        {
+          provide: WorkflowsDependentsService,
+          useFactory: (dataSource, abilityService, gitSyncConfigsUtilService) =>
+            new WorkflowsDependentsService(dataSource, abilityService, gitSyncConfigsUtilService),
+          inject: [DataSource, AbilityService, GitSyncConfigsUtilService],
+        },
         ...(isMainImport
           ? [
               WorkflowStreamService,

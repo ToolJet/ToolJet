@@ -5,9 +5,15 @@ const orders = {
   last_modified: 'last_modified_at DESC NULLS LAST, LOWER(name), id',
   name_asc: 'LOWER(name), id',
   name_desc: 'LOWER(name) DESC, id',
+  used_in_desc: 'used_in_count DESC NULLS LAST, LOWER(name), id',
+  used_in_asc: 'used_in_count ASC NULLS LAST, LOWER(name), id',
 };
 export type DashboardSort = keyof typeof orders;
-export const DASHBOARD_SORTS = Object.keys(orders);
+// Sorts by usage need a `used_in_count` column, so only lists that compute one accept them.
+export const USED_IN_SORTS = ['used_in_desc', 'used_in_asc'];
+export const DASHBOARD_SORTS = Object.keys(orders).filter((sort) => !USED_IN_SORTS.includes(sort));
+export const USED_IN_FILTERS = ['used', 'unused'] as const;
+export type UsedInFilter = (typeof USED_IN_FILTERS)[number];
 export const APP_FILTERS = ['public', 'private', 'released'] as const;
 export type AppFilter = (typeof APP_FILTERS)[number];
 
@@ -21,13 +27,15 @@ const groupOrders = {
   last_modified: 'group_modified_at DESC NULLS LAST, group_name, folder_id',
   name_asc: 'group_name, folder_id',
   name_desc: 'group_name DESC, folder_id',
+  used_in_desc: 'group_name, folder_id',
+  used_in_asc: 'group_name, folder_id',
 };
 
 export function groupOrder(sort: DashboardSort = 'recent_activity'): string {
   return groupOrders[sort];
 }
 
-export function assertSortAllowed(sort: DashboardSort | undefined, isEndUser: boolean): void {
+export function assertSortAllowed(sort: string | undefined, isEndUser: boolean): void {
   if (isEndUser && sort === 'last_modified') throw new BadRequestException('Only builders can sort by last_modified');
 }
 

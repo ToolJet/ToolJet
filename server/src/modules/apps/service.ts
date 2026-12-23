@@ -1,5 +1,7 @@
 import { User } from '@entities/user.entity';
 import { dbTransactionWrap } from '@helpers/database.helper';
+import { findModuleConsumerNames } from '@modules/modules/delete-guard';
+import { assertWorkflowNotInUse } from '@modules/workflows/delete-guard';
 import {
   BadRequestException,
   ForbiddenException,
@@ -73,8 +75,6 @@ import {
   assertGitSyncEditAllowedForOrg,
 } from '@modules/git-sync-configs/guards/git-sync-edit-guard';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
-import { Component } from '@entities/component.entity';
-import { Page } from '@entities/page.entity';
 import { FolderApp } from '@entities/folder_app.entity';
 import { decamelizeKeysKeepingVariableMaps } from '@helpers/variable-map-keys.helper';
 
@@ -545,23 +545,23 @@ export class AppsService implements IAppsService {
       { branchId: version?.branchId, status: version?.status, isSynced: version?.isSynced },
       app.type === APP_TYPES.MODULE ? 'module' : 'app'
     );
-    if (app.type === APP_TYPES.MODULE) {
-      await dbTransactionWrap(async (manager: EntityManager) => {
-        const refCount = await manager
-          .createQueryBuilder(Component, 'component')
-          .innerJoin(Page, 'page', 'page.id = component.page_id')
-          .innerJoin(AppVersion, 'appVersion', 'appVersion.id = page.app_version_id')
-          .where("component.type = 'ModuleViewer'")
-          .andWhere("component.properties::jsonb -> 'moduleAppId' ->> 'value' = :moduleId", { moduleId: app.id })
-          .andWhere('appVersion.app_id != :appId', { appId: app.id })
-          .getCount();
-        if (refCount > 0) {
-          throw new BadRequestException(
-            'This module is currently used in one or more apps. Remove its dependencies before deleting it.'
-          );
-        }
-      });
+    if (app.type === APP_TYPES.MODULE) await this.assertModuleNotInUse(app);
+    if (app.type === APP_TYPES.WORKFLOW) await this.assertWorkflowNotInUse(app);
+  }
+
+  // This delete removes the module from every branch, so a consumer on any branch blocks it.
+  protected async assertModuleNotInUse(app: App): Promise<void> {
+    const consumers = await dbTransactionWrap((manager: EntityManager) => findModuleConsumerNames(manager, app));
+    if (consumers.length > 0) {
+      throw new BadRequestException(
+        'This module is currently used in one or more apps. Remove its dependencies before deleting it.'
+      );
     }
+  }
+
+  // This delete removes the workflow from every branch, so a caller on any branch blocks it.
+  protected async assertWorkflowNotInUse(app: App): Promise<void> {
+    await dbTransactionWrap((manager: EntityManager) => assertWorkflowNotInUse(manager, app));
   }
 
   async delete(app: App, user: User, branchId?: string) {

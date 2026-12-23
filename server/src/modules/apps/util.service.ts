@@ -2,6 +2,7 @@ import { App } from '@entities/app.entity';
 import { Page } from '@entities/page.entity';
 import { User } from '@entities/user.entity';
 import { dbTransactionWrap, getConnectionInstance } from '@helpers/database.helper';
+import { capNames, findModuleConsumerNames } from '@modules/modules/delete-guard';
 import { skipAppEditingVersionHydration } from './subscribers/apps.subscriber';
 import { DataBaseConstraints } from '@helpers/db_constraints.constants';
 import { appVersionOnBranch, nullBranchLast, onBranch } from '@helpers/branch_scope.helper';
@@ -1753,85 +1754,18 @@ export class AppsUtilService implements IAppsUtilService {
     return false;
   }
 
+  // The delete removes the module's rows on `branchId`, or on every branch when it is absent; the check covers what it
+  // removes, through the dependents lookup (correlation id, workspace, hydrated versions, current names).
   async checkModuleInUseByApps(moduleApp: App, manager: EntityManager, branchId?: string): Promise<void> {
-    if (!moduleApp?.co_relation_id) return;
     try {
-      // co_relation_id = stable module identity across branches AND git-cloned workspaces.
-      // The delete only removes the module's version on the current branch, so only consumers
-      // on THAT branch would break — scope the check to branchId to match (this also pins the
-      // workspace, since a branch belongs to one). Without it the check swept every branch and
-      // every git-cloned workspace. Fall back to organizationId when no branch is in play.
-      // app.name is the legacy name column — NULL for apps created/pulled after names moved to
-      // app_versions — so read the branch-scoped app_versions.app_name (its NULL dropped only
-      // older apps, listing stale names and silently skipping newer consumers). Self-ref
-      // excluded so a module can reference itself without blocking its own deletion.
-      const query = manager
-        .createQueryBuilder(Component, 'component')
-        .innerJoin('component.page', 'page')
-        .innerJoin('page.appVersion', 'appVersion')
-        .innerJoin(App, 'app', 'app.id = appVersion.appId')
-        .select('DISTINCT COALESCE(appVersion.app_name, app.name)', 'appName')
-        .where('component.type = :type', { type: 'ModuleViewer' })
-        .andWhere(`(component.properties::jsonb -> 'moduleAppId' ->> 'value') = :coRel`, {
-          coRel: moduleApp.co_relation_id,
-        })
-        .andWhere('app.id != :selfId', { selfId: moduleApp.id });
-
-      if (branchId) {
-        query.andWhere('appVersion.branchId = :branchId', { branchId });
-      } else {
-        query.andWhere('app.organizationId = :orgId', { orgId: moduleApp.organizationId });
-      }
-
-      const consumingApps = await query.getRawMany();
-
-      const appNames = consumingApps.map((r) => r.appName).filter(Boolean);
+      const appNames = await findModuleConsumerNames(manager, moduleApp, branchId);
       if (appNames.length > 0) {
-        throw new BadRequestException(`Cannot delete this module.\nUsed by:\n${appNames.join('\n')}`);
+        throw new BadRequestException(`Cannot delete this module.\nUsed by:\n${capNames(appNames).join('\n')}`);
       }
     } catch (error) {
       if (error instanceof BadRequestException) throw error;
       console.error('Failed to check if module is in use', error?.stack || error);
       throw new BadRequestException('Failed to validate module references');
-    }
-  }
-
-  /** Twin of checkModuleInUseByApps, scoped the same way, naming the consuming apps for workflow-node DataQuery references. */
-  async checkWorkflowInUseByApps(workflowApp: App, manager: EntityManager, branchId?: string): Promise<void> {
-    if (!workflowApp?.co_relation_id) return;
-    try {
-      // Self-ref excluded so a workflow can reference itself without blocking its own
-      // deletion — mirrors checkModuleInUseByApps.
-      const query = manager
-        .createQueryBuilder(DataQuery, 'dq')
-        .innerJoin('dq.dataSource', 'dataSource')
-        .innerJoin('dq.appVersion', 'appVersion')
-        .innerJoin(App, 'app', 'app.id = appVersion.appId')
-        .select('DISTINCT COALESCE(appVersion.app_name, app.name)', 'appName')
-        .where('dataSource.kind = :kind', { kind: 'workflows' })
-        .andWhere(`COALESCE(dq.options::jsonb ->> 'workflowId', dq.options::jsonb ->> 'workflow_id') IN (:...ids)`, {
-          ids: [workflowApp.id, workflowApp.co_relation_id],
-        })
-        .andWhere('app.id != :selfId', { selfId: workflowApp.id });
-
-      if (branchId) {
-        query.andWhere('appVersion.branchId = :branchId', { branchId });
-      } else {
-        query.andWhere('app.organizationId = :orgId', { orgId: workflowApp.organizationId });
-      }
-
-      const consumingApps = await query.getRawMany();
-
-      const appNames = consumingApps.map((r) => r.appName).filter(Boolean);
-      if (appNames.length > 0) {
-        throw new BadRequestException(
-          `Cannot delete workflow "${workflowApp.name}" — it is referenced by: ${appNames.join(', ')}. Remove the workflow queries before deleting.`
-        );
-      }
-    } catch (error) {
-      if (error instanceof BadRequestException) throw error;
-      console.error('Failed to check if workflow is in use', error?.stack || error);
-      throw new BadRequestException('Failed to validate workflow references');
     }
   }
 

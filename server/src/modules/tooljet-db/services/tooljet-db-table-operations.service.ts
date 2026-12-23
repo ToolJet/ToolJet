@@ -72,6 +72,7 @@ import { InternalTableMigration } from 'src/entities/internal_table_migration.en
 import { InternalTableMigrationApplication } from 'src/entities/internal_table_migration_application.entity';
 import { computeMigrationSync } from '../helpers/migration-sync';
 import { InternalTableRepository } from '../repository';
+import { assertSqlDropTargetsNotInUse, assertTableNotInUse } from '../delete-guard';
 
 enum AggregateFunctions {
   sum = 'SUM',
@@ -863,36 +864,33 @@ export class TooljetDbTableOperationsService {
     }
   }
 
+  async assertSqlDropTargetsNotInUse(
+    organizationId: string,
+    sql: string,
+    tablesByRelationId: ReadonlyMap<string, { id: string; tableName: string }>
+  ): Promise<void> {
+    await assertSqlDropTargetsNotInUse(
+      this.manager,
+      this.tooljetDbManager,
+      organizationId,
+      findTenantSchema(organizationId),
+      sql,
+      tablesByRelationId
+    );
+  }
+
   protected async dropTable(organizationId: string, params) {
     const { table_name: tableName } = params;
     const { internalTable, relation } = await this.normalizeDropTable(organizationId, tableName);
 
-    // A promoted table owns one physical table per environment; the drop removes all of them, so a
-    // foreign key into any of them blocks it. Same check the /dependents route reports as a soft
-    // warning. The migration itself is still recorded against `relation` (development).
+    // A promoted table owns one physical table per environment and the drop removes all of them, so anything using
+    // the table on any branch or environment refuses it. Nothing is recorded or dropped before this passes.
+    await assertTableNotInUse(this.manager, this.tooljetDbManager, organizationId, internalTable);
+
     const relationIds = await this.internalTableRepository.findRelationIds(organizationId, internalTable.id);
     const otherRelations = await this.manager.findBy(InternalTableRelation, {
       id: In(relationIds.filter((id) => id !== relation.id)),
     });
-    const [{ count: dependentCount }, foreignKeyTables] = await Promise.all([
-      this.internalTableRepository.findDependents(internalTable.id, organizationId),
-      this.internalTableRepository.findForeignKeyDependents(organizationId, relationIds, this.tooljetDbManager),
-    ]);
-
-    if (dependentCount) {
-      throw new BadRequestException(
-        `Table can't be deleted, ${dependentCount} resource${dependentCount === 1 ? '' : 's'} ${
-          dependentCount === 1 ? 'depends' : 'depend'
-        } on this table. Remove those references first.`
-      );
-    }
-    if (foreignKeyTables.length) {
-      throw new BadRequestException(
-        `Table can't be deleted, it has a foreign key referencing it from: ${foreignKeyTables
-          .map((table) => table.name)
-          .join(', ')}. Remove those foreign keys first.`
-      );
-    }
 
     await this.migrationRecorderService.adjudicatePending(internalTable, relation);
     const migration = await this.migrationRecorderService.record(
@@ -3312,6 +3310,17 @@ export class TooljetDbTableOperationsService {
       payload.sql
     );
     const sql = this.resolvePlaceholders(payload.sql, resolvedIdByPlaceholder, sourceMigration.id);
+
+    // A table can gain users after the drop was recorded.
+    const relations = await appManager.find(InternalTableRelation, {
+      where: { id: In([...resolvedIdByPlaceholder.values()]) },
+      relations: ['internalTable'],
+    });
+    await this.assertSqlDropTargetsNotInUse(
+      organizationId,
+      sql,
+      new Map(relations.map((relation) => [relation.id, relation.internalTable]))
+    );
 
     const tjdbTenantConfigs = await appManager.findOne(OrganizationTjdbConfigurations, { where: { organizationId } });
     if (!tjdbTenantConfigs) throw new NotFoundException(`Tooljet database schema configuration doesn't exist`);

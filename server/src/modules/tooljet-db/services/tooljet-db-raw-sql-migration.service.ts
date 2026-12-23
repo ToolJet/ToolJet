@@ -18,6 +18,7 @@ import { StructuredMigrationPayload, TooljetDbMigrationRecorderService } from '.
 import { TooljetDbTableOperationsService } from './tooljet-db-table-operations.service';
 import { RawSqlMigrationDto } from '../dto/raw-sql-migration.dto';
 import { tablePlaceholderNames } from '../helpers/sql-placeholders';
+import { findRefusedSqlDrop, findSqlDropTargets, stripSqlCommentsAndStrings } from '../helpers/sql-drop-targets';
 import { RevertMigrationDto } from '../dto/revert-migration.dto';
 import { TooljetDbMigrationSqlCompilerService } from './tooljet-db-migration-sql-compiler.service';
 
@@ -46,8 +47,7 @@ type UnsupportedColumn = { name: string; dataType: string; tableLabel?: string }
 
 /**
  * Records a raw SQL migration step: substitutes `{{placeholders}}`, runs the statement as the
- * workspace's own tenant role (never the TJDB admin - `sqlExecution`'s DML-only allow-list stays
- * untouched, this is a separate, already-gated authoring path), reconciles column identity, then
+ * workspace's own tenant role, reconciles column identity, then
  * records the migration after success. No pending window: there is no adjudication predicate for
  * arbitrary SQL, so this never leaves a state `adjudicatePending` could wrongly resolve.
  */
@@ -98,6 +98,18 @@ export class TooljetDbRawSqlMigrationService {
         relation.id,
         relation.environmentId,
         relation.branchId
+      );
+
+      const refused = findRefusedSqlDrop(sql);
+      if (refused) throw new BadRequestException(`${refused} is not allowed. Drop each table by name.`);
+
+      await this.tableOperationsService.assertSqlDropTargetsNotInUse(
+        organizationId,
+        sql,
+        new Map([
+          [relation.id, internalTable],
+          ...siblingRelations.map((sibling) => [sibling.id, sibling.internalTable] as const),
+        ])
       );
 
       // Bare, unqualified `{{placeholders}}` (e.g. the architecture doc's own
@@ -387,20 +399,15 @@ export class TooljetDbRawSqlMigrationService {
     return { sql, siblingRelations: Array.from(siblingRelationById.values()), tableRefs };
   }
 
-  /**
-   * Every `CREATE|ALTER|DROP TABLE` target must be an exact `{{self}}`/`{{table.<name>}}` token -
-   * a literal table name (or a hardcoded uuid) is rejected here instead of left to fail at
-   * execution or, worse, silently succeed against a table `assertNoUnsupportedColumnTypes` never
-   * inspected. A token check, not a DDL parser: the only positions inspected are exact keyword
-   * matches, so a placeholder-shaped token inside a string literal or comment isn't validated -
-   * same accepted boundary as this file's placeholder substitution itself.
-   */
   private assertTableDdlTargetsAreTemplated(sql: string): void {
-    const targetPattern = /\b(?:CREATE|ALTER|DROP)\s+TABLE\s+(?:IF\s+(?:NOT\s+)?EXISTS\s+)?("?[^\s(;]+)/gi;
+    // The column type gate can only inspect self and resolved sibling relations.
+    const targetPattern = /\b(?:CREATE|ALTER)\s+TABLE\s+(?:IF\s+(?:NOT\s+)?EXISTS\s+)?("?[^\s(;]+)/gi;
     const templatedPattern = /^"?\{\{(?:self|table\.[\w-]+)\}\}"?$/;
-
-    for (const match of sql.matchAll(targetPattern)) {
-      const target = match[1];
+    const targets = [
+      ...Array.from(stripSqlCommentsAndStrings(sql).matchAll(targetPattern), (match) => match[1]),
+      ...findSqlDropTargets(sql).map(({ name }) => name),
+    ];
+    for (const target of targets) {
       if (!templatedPattern.test(target)) {
         throw new BadRequestException(
           `Table DDL must target "{{self}}" or "{{table.<name>}}", found literal identifier "${target}"`

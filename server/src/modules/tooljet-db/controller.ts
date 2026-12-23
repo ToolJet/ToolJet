@@ -18,12 +18,12 @@ import {
   UseFilters,
   Put,
   ParseUUIDPipe,
+  ClassSerializerInterceptor,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '@modules/session/guards/jwt-auth.guard';
 import { OrganizationValidateGuard } from '@modules/app/guards/organization-validate.guard';
 import { TableCountGuard } from '@modules/licensing/guards/table.guard';
 import { decamelizeKeys } from 'humps';
-import { decamelizeKeysExcept } from 'src/helpers/utils.helper';
 import { plainToInstance, instanceToPlain } from 'class-transformer';
 import { TableMigrationsResponseDto } from './dto/table-migrations-response.dto';
 
@@ -45,6 +45,8 @@ import { TooljetDbPromoteService } from './services/tooljet-db-promote.service';
 import { TooljetDbEnvironmentAssignmentService } from './services/tooljet-db-environment-assignment.service';
 import { TooljetDbRawSqlMigrationService } from './services/tooljet-db-raw-sql-migration.service';
 import { TooljetDbDataOperationsService } from './services/tooljet-db-data-operations.service';
+import { TooljetDbDependentsService } from './dependents.service';
+import { ListTableDependentsQueryDto, ListTablesQueryDto } from './dto/dependents.dto';
 import { User } from '@modules/app/decorators/user.decorator';
 import { User as UserEntity } from '@entities/user.entity';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -63,6 +65,7 @@ import { FeatureAbilityGuard } from './ability/guard';
 @Controller('tooljet-db')
 @UseFilters(TooljetDbExceptionFilter)
 @InitModule(MODULES.TOOLJET_DATABASE)
+@UseInterceptors(ClassSerializerInterceptor)
 export class TooljetDbController {
   protected readonly pinoLogger: Logger;
   protected MAX_CSV_FILE_SIZE;
@@ -75,7 +78,8 @@ export class TooljetDbController {
     protected readonly environmentAssignmentService: TooljetDbEnvironmentAssignmentService,
     protected readonly rawSqlMigrationService: TooljetDbRawSqlMigrationService,
     protected readonly dataOperationsService: TooljetDbDataOperationsService,
-    protected readonly logger: Logger
+    protected readonly logger: Logger,
+    protected readonly dependentsService: TooljetDbDependentsService
   ) {
     this.pinoLogger = logger;
     this.MAX_CSV_FILE_SIZE =
@@ -95,8 +99,9 @@ export class TooljetDbController {
   @InitFeature(FEATURE_KEY.VIEW_TABLES)
   @Get('/organizations/:organizationId/tables')
   @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard)
-  async tables(@Param('organizationId') organizationId) {
-    const result = await this.tableOperationsService.perform(organizationId, 'view_tables', {}, undefined);
+  async tables(@Param('organizationId') organizationId, @Query() query: ListTablesQueryDto) {
+    const tables = await this.tableOperationsService.perform(organizationId, 'view_tables', {}, undefined);
+    const result = await this.dependentsService.withUsedIn(organizationId, tables, query);
     return decamelizeKeys({ result });
   }
 
@@ -356,16 +361,16 @@ export class TooljetDbController {
     return decamelizeKeys({ result: whitelisted });
   }
 
-  // A floor, not a "will break" count - only finds query references, in any non-stub version.
-  // See InternalTableRepository.findDependents.
+  // A floor, not a "will break" count: only query references and foreign keys are found. See `findTableDependents`.
   @InitFeature(FEATURE_KEY.TABLE_DEPENDENTS)
   @Get('/organizations/:organizationId/table/:tableId/dependents')
   @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard)
-  async tableDependents(@Param('organizationId') organizationId: string, @Param('tableId') tableId: string) {
-    const result = await this.environmentAssignmentService.getDependents(tableId, organizationId);
-    // foreignKeyTables rides through as-is - the frontend's dependents warning reads it camelCase,
-    // unlike every other key on this response.
-    return decamelizeKeysExcept({ result }, ['foreignKeyTables']);
+  async tableDependents(
+    @User() user: UserEntity,
+    @Param('tableId', ParseUUIDPipe) tableId: string,
+    @Query() query: ListTableDependentsQueryDto
+  ) {
+    return this.dependentsService.dependents(user, tableId, query);
   }
 
   // Keys on :tableId, not :tableName like its neighbours, same reason promote does — this is an
@@ -396,7 +401,7 @@ export class TooljetDbController {
   }
 
   // Naming mirrors the sibling migrations/sql route, minus "migrations" — this isn't one: it's a
-  // one-off DML action against whatever environment is currently open, not a tracked schema
+  // one-off SQL action against whatever environment is currently open, not a tracked schema
   // migration step. Unlike Query Manager's SQL mode (also sqlExecution, unrestricted), this route
   // is locked to the table named in the URL — the SQL must address it as "{{self}}"; any other
   // table reference is rejected by seedDataSqlExecution.

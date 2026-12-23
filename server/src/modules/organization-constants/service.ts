@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { isUUID } from 'class-validator';
-import { DeleteResult, EntityManager } from 'typeorm';
+import { DeleteResult, EntityManager, In } from 'typeorm';
 import { CreateOrganizationConstantDto, UpdateOrganizationConstantDto } from '@modules/organization-constants/dto';
 import { dbTransactionWrap } from '@helpers/database.helper';
 import { OrganizationConstant } from '@entities/organization_constants.entity';
@@ -10,6 +10,8 @@ import { IOrganizationConstantsService } from './interfaces/IService';
 import { OrganizationConstantsUtilService } from './util.service';
 import { ConstantSource, OrganizationConstantType, SECRET_VALUE_MASK } from './constants';
 import { OrganizationConstantRepository } from './repository';
+import { referencePrefix } from './helpers/constant-references';
+import { assertConstantsUnused, assertConstantUnused } from './delete-guard';
 import {
   BulkDeleteConstantsPayload,
   ConstantDetailPayload,
@@ -53,7 +55,14 @@ function toListItemPayload(row: PinnedConstantListRow, value: string | null): Co
     actions: { edit: isEditable, delete: isEditable },
     pinned: row.pinned,
     pin_position: row.pinPosition,
+    used_in_count: row.usedInCount ?? null,
   };
+}
+
+// Dependents of a workspace constant; a Server constant is never scanned, so it has none.
+function usedInCountOf(counts: Map<string, number>, type: OrganizationConstantType, name: string): number {
+  const prefix = referencePrefix(type);
+  return prefix ? (counts.get(`${prefix}:${name}`) ?? 0) : 0;
 }
 
 @Injectable()
@@ -67,6 +76,15 @@ export class OrganizationConstantsService implements IOrganizationConstantsServi
   // Edition seam: `.env` constants exist only in the enterprise edition, so CE has none.
   protected async listEnvironmentConstants(organizationId: string): Promise<ConstantWithEnvironmentValues[]> {
     return [];
+  }
+
+  // Refuses to delete a constant something references. An unknown id passes: the delete reports it as not found.
+  protected async assertUnused(constantId: string, organizationId: string): Promise<void> {
+    const constant = await this.organizationConstantRepository.findOne({
+      where: { id: constantId, organizationId },
+      select: ['id', 'constantName', 'type'],
+    });
+    if (constant) await assertConstantUnused(this.organizationConstantRepository, organizationId, constant);
   }
 
   // Edition seam: whether each environment can hold its own value. Used by the write paths.
@@ -84,13 +102,24 @@ export class OrganizationConstantsService implements IOrganizationConstantsServi
       throw new BadRequestException('environment_id is not an environment of this workspace');
     }
 
-    const [records, envConstants, pinnedIds] = await Promise.all([
+    // Every branch unless the caller names one: a delete is workspace-wide, so the count matches what blocks it.
+    const usageScope = await this.organizationConstantRepository.findUsageScope(organizationId, {
+      branchId: query.branch_id,
+      allBranches: true,
+    });
+    if (!usageScope) throw new NotFoundException('Branch not found');
+
+    const [records, envConstants, pinnedIds, usedIn] = await Promise.all([
       this.organizationConstantRepository.findWithValuesAndUsers(organizationId),
       this.listEnvironmentConstants(organizationId),
       this.organizationConstantRepository.findPinnedIds(userId, organizationId, query.type),
+      this.organizationConstantRepository.countDependents(usageScope),
     ]);
     // A workspace constant is listed in every environment; one with no value there is marked, not left out.
-    const workspaceRows = records.map((record) => toWorkspaceConstantRow(record, query.environment_id));
+    const workspaceRows = records.map((record) => ({
+      ...toWorkspaceConstantRow(record, query.environment_id),
+      usedInCount: usedInCountOf(usedIn, record.type, record.constantName),
+    }));
     // An .env constant exists only where its variable is set, and only then hides a database one.
     const envRows = envConstants
       .map((constant) => toEnvironmentConstantRow(constant, query.environment_id))
@@ -101,6 +130,7 @@ export class OrganizationConstantsService implements IOrganizationConstantsServi
       search: query.search,
       sources: query.source,
       sort: query.sort,
+      usedIn: query.used_in,
       page: query.page,
       perPage: query.per_page,
       pinnedIds,
@@ -232,6 +262,13 @@ export class OrganizationConstantsService implements IOrganizationConstantsServi
 
   async bulkDeleteConstants(organizationId: string, ids: string[]): Promise<BulkDeleteConstantsPayload> {
     const candidateIds = ids.filter((id) => isUUID(id));
+    if (candidateIds.length) {
+      const found = await this.organizationConstantRepository.find({
+        where: { id: In(candidateIds), organizationId },
+        select: ['id', 'constantName', 'type'],
+      });
+      await assertConstantsUnused(this.organizationConstantRepository, organizationId, found, ids);
+    }
     const deletedRows: { id: string }[] = candidateIds.length
       ? await dbTransactionWrap(
           async (manager: EntityManager) =>
@@ -425,12 +462,17 @@ export class OrganizationConstantsService implements IOrganizationConstantsServi
     }
 
     return await dbTransactionWrap(async (manager: EntityManager) => {
-      const constantToUpdate = await this.organizationConstantRepository.findOne({
+      const constantToUpdate = await manager.findOne(OrganizationConstant, {
         where: { id: constantId, organizationId },
+        lock: { mode: 'pessimistic_write' },
       });
 
       if (!constantToUpdate) {
         throw new Error('Constant not found');
+      }
+
+      if (constant_name && constant_name !== constantToUpdate.constantName) {
+        await assertConstantUnused(this.organizationConstantRepository, organizationId, constantToUpdate, 'rename');
       }
 
       if (constant_name) {
@@ -472,6 +514,8 @@ export class OrganizationConstantsService implements IOrganizationConstantsServi
     userId: string,
     environmentId?: string
   ): Promise<DeleteResult> {
+    // The CE route never passes an environment, so every CE delete removes the constant whole.
+    await this.assertUnused(constantId, organizationId);
     return await this.organizationConstantsUtilService.deleteOrgEnvironmentConstant(
       constantId,
       organizationId,

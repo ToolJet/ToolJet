@@ -1,10 +1,17 @@
 import { Injectable } from '@nestjs/common';
-import { ResourcePermissionQueryObject, ResourcesItem, UserAppsPermissions, EnvironmentPermissionSet } from './types';
+import {
+  ResourcePermissionQueryObject,
+  ResourcesItem,
+  UserAppsPermissions,
+  EnvironmentPermissionSet,
+  UserPermissions,
+} from './types';
 import { Brackets, EntityManager, SelectQueryBuilder } from 'typeorm';
 import { GroupPermissions } from '@entities/group_permissions.entity';
 import { MODULES } from '@modules/app/constants/modules';
 import { GranularPermissions } from '@entities/granular_permissions.entity';
 import { AppBase } from '@entities/app_base.entity';
+import { Folder } from '@entities/folder.entity';
 import { FolderApp } from '@entities/folder_app.entity';
 import { User } from '@entities/user.entity';
 import { dbTransactionWrap, getConnectionInstance } from '@helpers/database.helper';
@@ -194,7 +201,8 @@ export class AbilityUtilService {
     user: User,
     manager: EntityManager,
     appType: APP_TYPES = APP_TYPES.FRONT_END,
-    ownerGetsViewAccess = false
+    ownerGetsViewAccess = false,
+    deferFolderAppPermissions = false
   ): Promise<UserAppsPermissions> {
     const appsOwnedByUser = await dbTransactionWrap(async (manager: EntityManager) => {
       return manager
@@ -209,6 +217,8 @@ export class AbilityUtilService {
       appsOwnedByUser.map((app) => app.id),
       ownerGetsViewAccess
     );
+
+    if (deferFolderAppPermissions) return userAppsPermissions;
 
     // Resolve folder-level permissions (owned folders + granular folder permissions) into app IDs.
     // Folders are environment-agnostic: any folder-derived access — edit or view — grants full
@@ -462,7 +472,8 @@ export class AbilityUtilService {
     moduleGranularPermissions: GranularPermissions[],
     moduleFolderGranularPermissions: GranularPermissions[],
     user: User,
-    manager: EntityManager
+    manager: EntityManager,
+    deferFolderAppPermissions = false
   ): Promise<UserAppsPermissions> {
     return this.createUserAppsPermissions(
       moduleGranularPermissions,
@@ -470,8 +481,31 @@ export class AbilityUtilService {
       user,
       manager,
       APP_TYPES.MODULE,
-      true
+      true,
+      deferFolderAppPermissions
     );
+  }
+
+  async addOwnedFolderEditPermissions(permissions: UserPermissions, user: User, manager: EntityManager): Promise<void> {
+    const folders = await manager.find(Folder, {
+      where: { createdBy: user.id, organizationId: user.organizationId },
+      select: ['id', 'type'],
+      loadEagerRelations: false,
+    });
+    const resources = [
+      { type: APP_TYPES.FRONT_END, resource: MODULES.FOLDER },
+      { type: APP_TYPES.WORKFLOW, resource: MODULES.WORKFLOW_FOLDER },
+      { type: APP_TYPES.MODULE, resource: MODULES.MODULE_FOLDER },
+    ] as const;
+    for (const { type, resource } of resources) {
+      const folderPermissions = permissions[resource];
+      if (!folderPermissions || (type === APP_TYPES.MODULE && !permissions.isBuilder)) continue;
+      const ownedIds = folders.filter((folder) => folder.type === type).map((folder) => folder.id);
+      permissions[resource] = {
+        ...folderPermissions,
+        editAppsInFoldersId: [...new Set([...folderPermissions.editAppsInFoldersId, ...ownedIds])],
+      };
+    }
   }
 
   async isBuilder(user: User): Promise<boolean> {

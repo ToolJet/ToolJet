@@ -1,5 +1,5 @@
 import { measureDashboardList, measureDashboardPhase } from '@otel/dashboard-metrics';
-import { assertSortAllowed } from '@modules/apps/dashboard/sort';
+import { assertSortAllowed, USED_IN_SORTS } from '@modules/apps/dashboard/sort';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { User } from '@entities/user.entity';
@@ -129,6 +129,12 @@ export class DashboardService {
     assertSortAllowed(query.sort, permissions.isEndUser);
     scope.sort = query.sort;
     scope.filter = query.filter;
+    if (query.type === APP_TYPES.MODULE || query.type === APP_TYPES.WORKFLOW) {
+      scope.withUsage = true;
+      scope.usedIn = query.used_in;
+    } else if (query.used_in || (query.sort && USED_IN_SORTS.includes(query.sort))) {
+      throw new BadRequestException('used_in applies to modules and workflows only');
+    }
 
     const folderId = query.search ? undefined : query.folder_id?.toLowerCase();
     const rows = await measureDashboardPhase('page', () =>
@@ -215,6 +221,7 @@ export class DashboardService {
       return Object.assign(new DashboardEntryDto(), {
         ...common,
         createdAt: r.created_at,
+        ...(scope.withUsage && { usedInCount: r.used_in_count }),
         git,
         slug: r.slug,
         icon: r.icon,

@@ -1,4 +1,13 @@
-import { DASHBOARD_SORTS, DashboardSort, multiSelect, APP_FILTERS, AppFilter } from '@modules/apps/dashboard/sort';
+import {
+  DASHBOARD_SORTS,
+  DashboardSort,
+  multiSelect,
+  APP_FILTERS,
+  AppFilter,
+  USED_IN_FILTERS,
+  USED_IN_SORTS,
+  UsedInFilter,
+} from '@modules/apps/dashboard/sort';
 import { Exclude, Expose, Transform, Type } from 'class-transformer';
 import { IsEnum, IsIn, IsArray, IsInt, IsOptional, IsString, IsUUID, Length, Max, Min } from 'class-validator';
 import { APP_TYPES } from '@modules/apps/constants';
@@ -6,8 +15,13 @@ import { AppActions, AppGitState, FolderActions } from '../actions';
 
 export class ListAppsV2QueryDto {
   @IsOptional()
-  @IsIn(DASHBOARD_SORTS)
+  @IsIn([...DASHBOARD_SORTS, ...USED_IN_SORTS])
   sort?: DashboardSort;
+
+  // Modules and workflows only.
+  @IsOptional()
+  @IsIn(USED_IN_FILTERS)
+  used_in?: UsedInFilter;
 
   @IsOptional()
   @Transform(({ value }) => multiSelect(value))
@@ -71,6 +85,10 @@ export class DashboardEntryDto {
   @Expose() actions: AppActions | FolderActions;
   @Expose({ name: 'created_at' }) createdAt?: Date | null;
   @Expose() git?: AppGitState | null;
+  // Modules and workflows only: the apps, modules and workflows that embed this module or call this workflow on the
+  // listed branch.
+  // Absent (not null) when the count does not apply to this entry.
+  @Expose({ name: 'used_in_count' }) usedInCount?: number;
 }
 
 @Exclude()

@@ -68,6 +68,11 @@ export class ConstantListItemDto {
   // Index in the pinned group (database pins, then this device's `.env` pins); null when not pinned.
   @Expose({ name: 'pin_position' })
   pinPosition: number | null;
+
+  // Apps, modules, workflows and data sources that reference the constant, in every environment. Null for a
+  // `.env` constant, which is not scanned.
+  @Expose({ name: 'used_in_count' })
+  usedInCount: number | null;
 }
 
 @Exclude()
