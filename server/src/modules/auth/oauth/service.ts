@@ -307,9 +307,14 @@ export class OauthService implements IOAuthService {
             signupOrganizationId !== defaultOrganizationId;
           let personalWorkspace: Organization;
           if (shouldActivatePersonalWorkspace) {
-            const defaultOrganizationUser =
-              await this.organizationUsersRepository.getOrganizationUser(defaultOrganizationId);
-            await this.organizationUsersUtilService.activateOrganization(defaultOrganizationUser, manager);
+            const defaultOrganizationUser = await this.organizationUsersRepository.getOrganizationUser(
+              userDetails.id,
+              defaultOrganizationId,
+              manager
+            );
+            if (defaultOrganizationUser && defaultOrganizationUser.status !== WORKSPACE_USER_STATUS.ARCHIVED) {
+              await this.organizationUsersUtilService.activateOrganization(defaultOrganizationUser, manager);
+            }
           }
 
           if (defaultOrganizationId) {
