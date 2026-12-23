@@ -6,7 +6,9 @@ description: How an application is built, connected to data, automated, released
 
 import { PlatformMap, StageNav, Links, BuildScene, DataScene, AutomateScene, ReleaseScene, AccessScene } from '@site/src/components/PlatformOverview';
 
-ToolJet is an AI-native platform for building internal applications, AI agents and automated workflows. This page follows one application through the platform: how it is built, where its data comes from, what runs around it, how it reaches users, and who can do what along the way.
+ToolJet is an AI-native platform for building internal applications, AI agents and automated workflows. Teams use it to create the tools they rely on every day, such as support desks, approval flows, admin panels and dashboards, without having to build each one from scratch.
+
+This page walks you through the platform by following a single application from start to finish. You'll see how it's built, how it connects to your data, how the work around it can be automated, how it reaches your users, and how you stay in control of who can do what. Each stage links to the pages that cover it in more detail.
 
 <PlatformMap />
 
@@ -14,7 +16,9 @@ ToolJet is an AI-native platform for building internal applications, AI agents a
 
 ## 1. Build the application {#build}
 
-ToolJet has two ways to build applications: visually, or in React code. Either way, you can build by hand or start with AI: describe the application to [ToolJet AI](/docs/build-with-ai/generate-applications) on the Home page, or to a coding agent such as Claude Code or Codex through [ToolJet MCP](/docs/build-with-ai/mcp/overview).
+ToolJet gives you two ways to build an application: visually, by arranging components on a canvas, or in code, by writing it in React. You can pick whichever suits you and your team best.
+
+With either builder, you can build by hand or let AI create the first version for you. To start with AI, describe the application to [ToolJet AI](/docs/build-with-ai/generate-applications) on the Home page, or to a coding agent such as Claude Code or Codex through [ToolJet MCP](/docs/build-with-ai/mcp/overview). You can then keep refining what it builds, by hand or by asking for more changes.
 
 <BuildScene />
 
@@ -24,7 +28,7 @@ ToolJet has two ways to build applications: visually, or in React code. Either w
 | **Build by** | Dragging components onto a canvas | Writing React and TypeScript |
 | **Edit in** | ToolJet | ToolJet or a local code editor |
 
-Either way, the application uses the same data sources, permissions and release process.
+Whichever builder you choose, your application uses the same data sources, permissions and release process, so everything else on this page applies to both.
 
 <Links items={[
   ['/docs/getting-started/quickstart-guide', 'Quickstart', 'Generate, modify and release an application.'],
@@ -36,7 +40,9 @@ Either way, the application uses the same data sources, permissions and release 
 
 ## 2. Connect it to data {#connect}
 
-An application reads and writes data through queries. A query runs against a data source: one of more than 100 databases, APIs and services, or ToolJet Database, which stores tables in ToolJet with no external database to set up.
+An application is only as useful as the data behind it. In ToolJet, applications read and write data through queries, and each query runs against a data source. You can connect to more than 100 databases, APIs and services, so your application can work with the systems your team already uses.
+
+If you don't have a database yet, or want somewhere simple to keep your application's data, ToolJet Database lets you create tables right inside ToolJet, with nothing extra to set up. In the example below, select a data source to see how the same query looks for each one.
 
 <DataScene />
 
@@ -51,7 +57,9 @@ An application reads and writes data through queries. A query runs against a dat
 
 <PlanBadge type="self-hosted" />
 
-Workflows run multi-step processes on their own. They start from an application, a webhook or a schedule. Each node does one step: run a query, branch on a condition, run JavaScript or Python, wait for a person's approval, or hand the task to an AI agent that decides which tools to use.
+Not every task needs someone to click a button. Workflows let you automate multi-step processes so they run on their own, whether they're started from an application, by a webhook from another system, or on a schedule.
+
+A workflow is made up of nodes, and each node takes care of one step. A node can run a query, branch on a condition, run JavaScript or Python, pause until a person approves, or hand a task to an AI agent that works out which tools to use. The example below checks for overdue tickets every hour and lets the team know about the urgent ones.
 
 <AutomateScene />
 
@@ -64,7 +72,9 @@ Workflows run multi-step processes on their own. They start from an application,
 
 ## 4. Release it to users {#release}
 
-Changes are made in a draft version. A saved version moves from development to staging to production, and is then released. Users only see the released version, and an earlier version can be released again to roll back.
+When your application is ready to share, ToolJet helps you release it with confidence. You make changes in a draft version, and save it when you're happy with them. The saved version then moves from development to staging to production, so it can be tested along the way before anyone relies on it.
+
+Your users only ever see the released version, so work in progress never gets in their way. And if something isn't right after a release, you can roll back by releasing an earlier version again.
 
 <ReleaseScene />
 
@@ -79,7 +89,9 @@ Changes are made in a draft version. A saved version moves from development to s
 
 ## 5. Control who can do what {#control}
 
-Every user has a role: Admin, Builder or End user. Groups decide which applications, data sources and workflows each person can build with or use. Users sign in through single sign-on, and audit logs record what they do.
+As more people build and use applications, you'll want a clear say in who can do what. Every user in ToolJet has a role: Admin, Builder or End user. On top of roles, groups let you decide exactly which applications, data sources and workflows each person can build with or use.
+
+Users can sign in through your existing single sign-on provider, and audit logs keep a record of activity in the workspace, so you always know what has changed and who changed it. Select a role below to see what it can do by default.
 
 <AccessScene />
 
@@ -92,6 +104,8 @@ Every user has a role: Admin, Builder or End user. Groups decide which applicati
 ]} />
 
 ## Next steps {#next-steps}
+
+Ready to try it yourself? The Quickstart takes you through building and releasing your first application, and the setup guides help you run ToolJet on your own infrastructure.
 
 <Links items={[
   ['/docs/getting-started/quickstart-guide', 'Quickstart', 'Build and release your first application.'],
