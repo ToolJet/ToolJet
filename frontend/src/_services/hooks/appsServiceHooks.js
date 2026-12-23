@@ -76,6 +76,17 @@ export const appsV2QueryOptions = ({
   });
 };
 
+// First page (50) of a module's dependents; `version` and `type` are omitted for "all".
+export const moduleDependentsQueryOptions = ({ moduleId, version, type, branchId = getActiveBranchId() }) => {
+  const queryParams = { moduleId, branchId, version, type, page: 1, pageSize: 50 };
+
+  return queryOptions({
+    queryKey: ['moduleDependents', queryParams],
+    queryFn: ({ signal }) => appsService.getModuleDependents(queryParams, { signal }),
+    enabled: !!moduleId,
+  });
+};
+
 // A folder's apps loaded page by page, for the list view's expanded folders.
 // The `'infinite'` suffix keeps it apart from a `useQuery` entry with the same params; the prefix keeps `appsV2` invalidation covering it.
 export const appsV2InfiniteQueryOptions = ({

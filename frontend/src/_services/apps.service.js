@@ -14,6 +14,7 @@ export const appsService = {
   setSlug,
   getAll,
   getWorkflowConsumers,
+  getModuleDependents,
   getAllAddableApps,
   createApp,
   cloneApp,
@@ -184,6 +185,15 @@ function getWorkflowConsumers(workflowId) {
   return fetch(appendBranchParam(`${config.apiUrl}/workflows/${workflowId}/consumers`), requestOptions).then(
     handleResponse
   );
+}
+
+// Apps and modules that embed this module, on the given branch; `version` filters by the pinned version.
+function getModuleDependents({ moduleId, branchId, version, type, page, pageSize }, { signal } = {}) {
+  const query = buildSearchParams({ branch_id: branchId, version, type, page, page_size: pageSize });
+  return fetch(`${config.apiUrl}/modules/${moduleId}/dependents${query ? `?${query}` : ''}`, {
+    ...getAuthRequestOptions(),
+    signal,
+  }).then(handleResponse);
 }
 
 function createWorkflow(requestOptions) {
