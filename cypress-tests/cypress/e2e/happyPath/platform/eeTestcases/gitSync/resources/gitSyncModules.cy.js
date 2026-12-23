@@ -1,3 +1,4 @@
+import { gitSyncSelectors as GS } from "Selectors/platform/gitSyncSelectors";
 import { listGitResources } from "Support/utils/platform/gitSync/gitRepoReader";
 import {
   attemptRenameAppViaAPI,
@@ -16,7 +17,6 @@ import { visitGitSyncPage } from "Support/utils/platform/gitSync/gitSyncUI";
 import { pollUntil } from "Support/utils/platform/gitSync/poll";
 import { createBranchViaAPI } from "Support/utils/platform/gitSync/workspaceBranch";
 
-const CARD = '[data-cy$="-card"]';
 
 describe("Git Sync — Modules", () => {
   let ctx;
@@ -55,7 +55,7 @@ describe("Git Sync — Modules", () => {
 
   // Visit the default branch's Modules page once its list has loaded.
   const visitModulesOnDefault = () => {
-    cy.intercept("GET", "**/api/apps?page=*").as("dashboardList");
+    cy.intercept({ method: "GET", pathname: "/api/v2/apps", query: { type: "module" } }).as("dashboardList");
     visitGitSyncPage(ctx, { branch: ctx.baseBranch, page: "modules" });
     cy.wait("@dashboardList");
   };
@@ -130,8 +130,8 @@ describe("Git Sync — Modules", () => {
       });
 
     visitModulesOnDefault();
-    cy.contains(CARD, newName, { timeout: 30000 }).should("be.visible");
-    cy.contains(CARD, oldName).should("not.exist");
+    cy.get(GS.appCard(newName), { timeout: 30000 }).should("be.visible");
+    cy.get(GS.appCard(oldName)).should("not.exist");
   });
 
   it("should remove a module from default after its deletion on a branch is merged and pulled", () => {
@@ -160,6 +160,6 @@ describe("Git Sync — Modules", () => {
       });
 
     visitModulesOnDefault();
-    cy.contains(CARD, moduleName).should("not.exist");
+    cy.get(GS.appCard(moduleName)).should("not.exist");
   });
 });

@@ -51,7 +51,7 @@ describe("Git Sync — Unsynced Apps", () => {
 
     visitGitSyncPage(ctx, { branch: ctx.baseBranch });
     cy.get(GS.appCard(editableApp), { timeout: 30000 })
-      .find(GS.unsyncedBadgeIdle)
+      .find(GS.unsyncedBadge)
       .should("be.visible");
 
     openAppFromDashboardViaUI(ctx, ctx.baseBranch, editableApp);
@@ -86,7 +86,7 @@ describe("Git Sync — Unsynced Apps", () => {
       });
       visitGitSyncPage(ctx, { branch: ctx.baseBranch });
       cy.get(GS.appCard(pushedApp), { timeout: 30000 })
-        .find(GS.unsyncedBadgeIdle)
+        .find(GS.unsyncedBadge)
         .should("be.visible");
 
       mergeBranchViaAPI(pushBranch, ctx.baseBranch);
@@ -107,7 +107,6 @@ describe("Git Sync — Unsynced Apps", () => {
 
       visitGitSyncPage(ctx, { branch: ctx.baseBranch });
       cy.get(GS.appCard(pushedApp), { timeout: 30000 }).should("be.visible");
-      cy.get(GS.appCard(pushedApp)).find(GS.unsyncedBadgeIdle).should("not.exist");
       cy.get(GS.appCard(pushedApp)).find(GS.unsyncedBadge).should("not.exist");
     });
   });
