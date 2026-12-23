@@ -39,37 +39,33 @@ describe("Apps dashboard - view, pins, bulk delete and loading (Redesign 2.0)", 
     cleanupRunItems("module");
   });
 
-  it("should show the app as a card in Grid view and keep Grid view after a reload", () => {
-    const app = `${RUN}-grid`;
-    cy.apiCreateApp(app);
+  it("should keep Grid view per dashboard, pin and unpin an app, and bulk delete from the selection bar", () => {
+    const gridApp = `${RUN}-grid`;
+    const first = `${RUN}-pin1`;
+    const second = `${RUN}-pin2`;
+    const [a, b, keep] = ["del-a", "del-b", "del-keep"].map((suffix) => `${RUN}-${suffix}`);
+    // The view tabs only render when the list has items, so the Modules dashboard gets one run item too.
+    [gridApp, first, second, a, b, keep].forEach((name) => cy.apiCreateApp(name));
+    cy.apiCreateModule(`${RUN}-view-mod`);
+
+    cy.log("Grid view shows cards and survives a reload");
     visitItemsDashboard("front-end");
     chooseDashboardView("Grid view");
     cy.get(itemsDashboardSelector.viewPanel.grid).should("have.attr", "data-state", "active");
-    cy.get(itemsDashboardSelector.card(app)).should("be.visible");
+    cy.get(itemsDashboardSelector.card(gridApp)).should("be.visible");
     cy.get(itemsDashboardSelector.viewPanel.grid).find(itemsDashboardSelector.anyRow).should("not.exist");
     cy.reload();
     cy.get(itemsDashboardSelector.viewTab["Grid view"]).should("have.attr", "data-state", "active");
-    cy.get(itemsDashboardSelector.card(app)).should("be.visible");
-  });
+    cy.get(itemsDashboardSelector.card(gridApp)).should("be.visible");
 
-  it("should keep the Modules dashboard in List view after Apps switches to Grid view", () => {
-    // The view tabs only render when the list has items, so each dashboard gets one run item.
-    cy.apiCreateApp(`${RUN}-view`);
-    cy.apiCreateModule(`${RUN}-view-mod`);
-    visitItemsDashboard("front-end");
-    chooseDashboardView("Grid view");
+    cy.log("Modules stays in List view while Apps is in Grid view");
     visitItemsDashboard("module");
     cy.get(itemsDashboardSelector.viewTab["List view"]).should("have.attr", "data-state", "active");
     visitItemsDashboard("front-end");
     cy.get(itemsDashboardSelector.viewTab["Grid view"]).should("have.attr", "data-state", "active");
-  });
 
-  it("should pin an app from its row, keep it pinned after a reload, and unpin it", () => {
-    const first = `${RUN}-pin1`;
-    const second = `${RUN}-pin2`;
-    cy.apiCreateApp(first);
-    cy.apiCreateApp(second);
-    visitItemsDashboard("front-end");
+    cy.log("Pin from the row, keep after a reload, unpin");
+    chooseDashboardView("List view");
     cy.get(itemsDashboardSelector.row(second)).trigger("mouseover");
     cy.get(itemsDashboardSelector.pinButton(second)).click({ force: true });
     cy.get(itemsDashboardSelector.unpinButton(second)).should("exist");
@@ -87,12 +83,8 @@ describe("Apps dashboard - view, pins, bulk delete and loading (Redesign 2.0)", 
     cy.get(itemsDashboardSelector.unpinButton(second)).click({ force: true });
     cy.get(itemsDashboardSelector.pinButton(second)).should("exist");
     isPinned(second).should("equal", false);
-  });
 
-  it("should delete two selected apps from the selection bar and keep the unselected one", () => {
-    const [a, b, keep] = ["del-a", "del-b", "del-keep"].map((suffix) => `${RUN}-${suffix}`);
-    [a, b, keep].forEach((name) => cy.apiCreateApp(name));
-    visitItemsDashboard("front-end");
+    cy.log("Bulk delete two selected apps and keep the unselected one");
     selectDashboardRow(a);
     selectDashboardRow(b);
     cy.get(itemsDashboardSelector.selectionBarDelete).click();
