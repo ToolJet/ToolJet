@@ -63,7 +63,22 @@ To attribute a request to the person who triggered it, send their user ID or ema
 
 When calling the API from a ToolJet app, set the header in the REST API query to `{{globals.server.currentUser.email}}`. The value is resolved on the server, so app users cannot change it. Do not use `{{globals.currentUser.email}}`, which is resolved in the browser.
 
-With `EXTERNAL_API_AUDIT_READS=true`, these read requests are also recorded, as `EXTERNAL_API_READ`: get user by ID, get all workspaces, get user metadata, get workspace users by groups, list and get groups, get all workspace apps, export a ToolJet Database table, and list and get workspace users (v2). Get all workspaces is recorded only when `tj-on-behalf-of` is sent, under that user's default workspace.
+With `EXTERNAL_API_AUDIT_READS=true`, these read requests are also recorded, each under its own action:
+
+| Request | Action |
+| --- | --- |
+| Get user by ID | `GET_USER` |
+| Get all workspaces | `GET_ALL_WORKSPACES` |
+| Get user metadata | `GET_USER_METADATA` |
+| Get workspace users by groups | `GET_WORKSPACE_USERS_BY_GROUPS` |
+| List groups | `LIST_GROUPS` |
+| Get group | `GET_GROUP` |
+| Get all workspace apps | `GET_ALL_WORKSPACE_APPS` |
+| Export a ToolJet Database table | `EXPORT_TJDB_TABLE_AS_CSV` |
+| List workspace users (v2) | `LIST_WORKSPACE_USERS_V2` |
+| Get workspace user (v2) | `GET_WORKSPACE_USER_V2` |
+
+Get all workspaces is recorded only when `tj-on-behalf-of` is sent, under that user's default workspace.
 
 ## API Endpoints
 

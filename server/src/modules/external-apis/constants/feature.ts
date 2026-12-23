@@ -1,6 +1,6 @@
 import { MODULES } from '@modules/app/constants/modules';
 import { LICENSE_FIELD } from '@modules/licensing/constants';
-import { EXTERNAL_API_READ_AUDIT_KEY, FEATURE_KEY } from '.';
+import { FEATURE_KEY } from '.';
 import { FeaturesConfig } from '../types';
 
 export const FEATURES: FeaturesConfig = {
@@ -12,7 +12,7 @@ export const FEATURES: FeaturesConfig = {
     [FEATURE_KEY.GET_USER]: {
       license: LICENSE_FIELD.EXTERNAL_API,
       isPublic: true,
-      auditLogsKey: EXTERNAL_API_READ_AUDIT_KEY,
+      auditLogsKey: FEATURE_KEY.GET_USER,
     },
     [FEATURE_KEY.CREATE_USER]: {
       license: LICENSE_FIELD.EXTERNAL_API,
@@ -33,7 +33,7 @@ export const FEATURES: FeaturesConfig = {
     [FEATURE_KEY.GET_ALL_WORKSPACES]: {
       license: LICENSE_FIELD.EXTERNAL_API,
       isPublic: true,
-      auditLogsKey: EXTERNAL_API_READ_AUDIT_KEY,
+      auditLogsKey: FEATURE_KEY.GET_ALL_WORKSPACES,
     },
     [FEATURE_KEY.UPDATE_USER_ROLE]: {
       license: LICENSE_FIELD.EXTERNAL_API,
@@ -42,7 +42,7 @@ export const FEATURES: FeaturesConfig = {
     [FEATURE_KEY.GET_ALL_WORKSPACE_APPS]: {
       license: LICENSE_FIELD.EXTERNAL_API,
       isPublic: true,
-      auditLogsKey: EXTERNAL_API_READ_AUDIT_KEY,
+      auditLogsKey: FEATURE_KEY.GET_ALL_WORKSPACE_APPS,
     },
     [FEATURE_KEY.IMPORT_APP]: {
       license: LICENSE_FIELD.EXTERNAL_API,
@@ -59,7 +59,7 @@ export const FEATURES: FeaturesConfig = {
     [FEATURE_KEY.GET_USER_METADATA]: {
       license: LICENSE_FIELD.EXTERNAL_API,
       isPublic: true,
-      auditLogsKey: EXTERNAL_API_READ_AUDIT_KEY,
+      auditLogsKey: FEATURE_KEY.GET_USER_METADATA,
     },
     [FEATURE_KEY.PULL_NEW_APP]: {
       license: LICENSE_FIELD.EXTERNAL_API,
@@ -104,12 +104,12 @@ export const FEATURES: FeaturesConfig = {
     [FEATURE_KEY.LIST_GROUPS]: {
       license: LICENSE_FIELD.EXTERNAL_API,
       isPublic: true,
-      auditLogsKey: EXTERNAL_API_READ_AUDIT_KEY,
+      auditLogsKey: FEATURE_KEY.LIST_GROUPS,
     },
     [FEATURE_KEY.GET_GROUP]: {
       license: LICENSE_FIELD.EXTERNAL_API,
       isPublic: true,
-      auditLogsKey: EXTERNAL_API_READ_AUDIT_KEY,
+      auditLogsKey: FEATURE_KEY.GET_GROUP,
     },
     [FEATURE_KEY.DELETE_GROUP]: {
       license: LICENSE_FIELD.EXTERNAL_API,
@@ -130,7 +130,7 @@ export const FEATURES: FeaturesConfig = {
     [FEATURE_KEY.EXPORT_TJDB_TABLE_AS_CSV]: {
       license: LICENSE_FIELD.EXTERNAL_API,
       isPublic: true,
-      auditLogsKey: EXTERNAL_API_READ_AUDIT_KEY,
+      auditLogsKey: FEATURE_KEY.EXPORT_TJDB_TABLE_AS_CSV,
     },
     [FEATURE_KEY.IMPORT_TJDB_TABLE_AS_CSV]: {
       license: LICENSE_FIELD.EXTERNAL_API,
@@ -163,7 +163,7 @@ export const FEATURES: FeaturesConfig = {
     [FEATURE_KEY.GET_WORKSPACE_USERS_BY_GROUPS]: {
       license: LICENSE_FIELD.EXTERNAL_API,
       isPublic: true,
-      auditLogsKey: EXTERNAL_API_READ_AUDIT_KEY,
+      auditLogsKey: FEATURE_KEY.GET_WORKSPACE_USERS_BY_GROUPS,
     },
     [FEATURE_KEY.LIST_WORKSPACE_USER_APPS_V2]: {
       license: LICENSE_FIELD.EXTERNAL_API,
@@ -176,12 +176,12 @@ export const FEATURES: FeaturesConfig = {
     [FEATURE_KEY.LIST_WORKSPACE_USERS_V2]: {
       license: LICENSE_FIELD.EXTERNAL_API,
       isPublic: true,
-      auditLogsKey: EXTERNAL_API_READ_AUDIT_KEY,
+      auditLogsKey: FEATURE_KEY.LIST_WORKSPACE_USERS_V2,
     },
     [FEATURE_KEY.GET_WORKSPACE_USER_V2]: {
       license: LICENSE_FIELD.EXTERNAL_API,
       isPublic: true,
-      auditLogsKey: EXTERNAL_API_READ_AUDIT_KEY,
+      auditLogsKey: FEATURE_KEY.GET_WORKSPACE_USER_V2,
     },
     [FEATURE_KEY.UPDATE_WORKSPACE_USER_V2]: {
       license: LICENSE_FIELD.EXTERNAL_API,
