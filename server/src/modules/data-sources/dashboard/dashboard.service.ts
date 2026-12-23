@@ -124,7 +124,7 @@ export class DataSourcesDashboardService {
     const { scope } = await this.resolveScope(user, branchId);
     const p = new SqlParams();
     const rows = await this.run<{ data_source_kind: string }>({
-      sql: `${dashboardCtes(scope, p)} SELECT DISTINCT data_source_kind FROM visible_data_sources WHERE data_source_kind IS NOT NULL ORDER BY data_source_kind`,
+      sql: `${dashboardCtes(scope, p, undefined, false)} SELECT DISTINCT data_source_kind FROM visible_data_sources WHERE data_source_kind IS NOT NULL ORDER BY data_source_kind`,
       params: p.values,
     });
     return rows.map((row) => row.data_source_kind);

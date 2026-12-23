@@ -53,7 +53,8 @@ const FOLDER_COLUMNS = `'folder' AS kind, vf.id, vf.name, NULL::varchar AS data_
 // visible_data_sources: one row per visible data source on the branch — its active row on the branch,
 // else (no row at all there) the default branch's active row, as DataSourcesRepository.allGlobalDS.
 // visible_folders: data-source folders passing folder access, with summaries over visible data sources only.
-export function dashboardCtes(s: DataSourceDashboardScope, p: SqlParams, folderId?: string): string {
+// activity=false is for reads that only count or check visibility: who edited or viewed a data source never changes either.
+export function dashboardCtes(s: DataSourceDashboardScope, p: SqlParams, folderId?: string, activity = true): string {
   const branch = p.add(s.branchId);
   const defaultBranch = p.add(s.defaultBranchId);
   const user = p.add(s.userId);
@@ -64,6 +65,18 @@ export function dashboardCtes(s: DataSourceDashboardScope, p: SqlParams, folderI
   const visibleFilter = s.visibleDataSourceIds
     ? `AND (source.type = ${p.add(DataSourceTypes.SAMPLE)} OR source.id = ANY(${p.add(s.visibleDataSourceIds)}::uuid[]))`
     : '';
+  const editorJoin = activity
+    ? `LEFT JOIN LATERAL (
+      SELECT ue.user_id, ue.last_edited_at FROM user_data_source_activity ue
+      WHERE ue.data_source_id = source.id AND ue.branch_id = ${branch} AND ue.last_edited_at IS NOT NULL
+      ORDER BY ue.last_edited_at DESC, ue.user_id
+      LIMIT 1
+    ) editor ON true`
+    : 'CROSS JOIN (SELECT NULL::uuid AS user_id, NULL::timestamp AS last_edited_at) editor';
+  const viewerJoin = activity
+    ? `LEFT JOIN user_data_source_activity ua
+      ON ua.user_id = ${user} AND ua.data_source_id = source.id AND ua.branch_id = ${branch}`
+    : 'CROSS JOIN (SELECT NULL::timestamp AS last_viewed_at) ua';
   return `WITH accessible_data_sources AS (
     SELECT source.id, source.kind AS data_source_kind, source.plugin_id, source.type::text AS data_source_type, dsv.is_synced,
            source.is_dummy, source.co_relation_id, source.created_by AS owner_id, dsv.name,
@@ -83,15 +96,9 @@ export function dashboardCtes(s: DataSourceDashboardScope, p: SqlParams, folderI
       ORDER BY (v.branch_id = ${branch}) DESC
       LIMIT 1
     ) dsv ON true
-    LEFT JOIN LATERAL (
-      SELECT ue.user_id, ue.last_edited_at FROM user_data_source_activity ue
-      WHERE ue.data_source_id = source.id AND ue.branch_id = ${branch} AND ue.last_edited_at IS NOT NULL
-      ORDER BY ue.last_edited_at DESC, ue.user_id
-      LIMIT 1
-    ) editor ON true
+    ${editorJoin}
     LEFT JOIN folder_data_sources fds ON fds.data_source_id = source.id AND fds.branch_id = ${branch}
-    LEFT JOIN user_data_source_activity ua
-      ON ua.user_id = ${user} AND ua.data_source_id = source.id AND ua.branch_id = ${branch}
+    ${viewerJoin}
     WHERE source.organization_id = ${org}
       AND source.scope = ${p.add(DataSourceScopes.GLOBAL)}
       AND source.type <> ${p.add(DataSourceTypes.STATIC)}
@@ -164,14 +171,14 @@ export function rootPageQuery(s: DataSourceDashboardScope, limit: number, offset
 // counts.folders / counts.data_sources are unpinned only; total = pinned + folders + data sources.
 export function rootCountsQuery(s: DataSourceDashboardScope): BuiltQuery {
   const p = new SqlParams();
-  const sql = `${dashboardCtes(s, p)}, ${ROOT_ENTRIES}
+  const sql = `${dashboardCtes(s, p, undefined, false)}, ${ROOT_ENTRIES}
     SELECT ${COUNTS} FROM root_entries`;
   return { sql, params: p.values };
 }
 
 export function folderHeaderQuery(s: DataSourceDashboardScope, folderId: string): BuiltQuery {
   const p = new SqlParams();
-  const ctes = dashboardCtes(s, p, folderId);
+  const ctes = dashboardCtes(s, p, folderId, false);
   const sql = `${ctes}
     SELECT vf.id, vf.name, c.total, c.pinned
     FROM visible_folders vf
@@ -236,7 +243,7 @@ export function searchPageQuery(
 // counts.folders / counts.data_sources are unpinned only; total = pinned + folders + data sources.
 export function searchCountsQuery(s: DataSourceDashboardScope, search: string): BuiltQuery {
   const p = new SqlParams();
-  const sql = `${dashboardCtes(s, p)}, ${searchMatchesCte(search, p)}
+  const sql = `${dashboardCtes(s, p, undefined, false)}, ${searchMatchesCte(search, p)}
     SELECT ${COUNTS} FROM matches`;
   return { sql, params: p.values };
 }
@@ -247,7 +254,7 @@ export type PinIds = Record<PinKind, string[]>;
 // Data source and folder ids never collide (uuids), so one id column serves both kinds.
 export function visibleIdsQuery(s: DataSourceDashboardScope, ids: PinIds): BuiltQuery {
   const p = new SqlParams();
-  const sql = `${dashboardCtes(s, p)}
+  const sql = `${dashboardCtes(s, p, undefined, false)}
     SELECT id FROM visible_data_sources WHERE id = ANY(${p.add(ids.data_source)}::uuid[])
     UNION ALL
     SELECT id FROM visible_folders WHERE id = ANY(${p.add(ids.folder)}::uuid[])`;
