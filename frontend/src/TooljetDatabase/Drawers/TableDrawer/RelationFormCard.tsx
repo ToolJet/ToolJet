@@ -5,6 +5,7 @@ import { Field, FieldLabel } from '@/components/ui/Rocket/Field/Field';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/Rocket/Select/Select';
 import { Separator } from '@/components/ui/Rocket/Separator/Separator';
 import { Tag } from '@/components/ui/Rocket/Tag/Tag';
+import { generateCypressDataCy } from '@/modules/common/helpers/cypressHelpers.js';
 import { useTooljetDatabaseContext } from '../../TooljetDatabaseContext';
 import { useTjdbActions } from '../../_stores/tjdbStore';
 import { canHaveRelation } from './columnRules';
@@ -156,7 +157,14 @@ export function RelationFormCard({
           </span>
           <Tag variant="outline">Single</Tag>
         </div>
-        <Button variant="ghost" iconOnly size="medium" aria-label="Discard relation" onClick={onCancel}>
+        <Button
+          variant="ghost"
+          iconOnly
+          size="medium"
+          aria-label="Discard relation"
+          onClick={onCancel}
+          data-cy="relation-discard-button"
+        >
           <X />
         </Button>
       </div>
@@ -168,7 +176,7 @@ export function RelationFormCard({
 
         <Labelled label="Table" disabled>
           <Select value={tableName} disabled>
-            <SelectTrigger className="!tw-shadow-none" aria-label="Source table">
+            <SelectTrigger className="!tw-shadow-none" aria-label="Source table" data-cy="relation-source-table-select">
               <SelectValue>{tableName}</SelectValue>
             </SelectTrigger>
             <SelectContent />
@@ -184,12 +192,16 @@ export function RelationFormCard({
               set({ targetTable: { name, id: table?.id }, targetColumn: '' });
             }}
           >
-            <SelectTrigger className="!tw-shadow-none" aria-label="Target table">
+            <SelectTrigger className="!tw-shadow-none" aria-label="Target table" data-cy="relation-target-table-select">
               <SelectValue placeholder="Select table" />
             </SelectTrigger>
             <SelectContent className={LIST}>
               {targetTables.map((table) => (
-                <SelectItem key={table.table_name} value={table.table_name}>
+                <SelectItem
+                  key={table.table_name}
+                  value={table.table_name}
+                  data-cy={`${generateCypressDataCy(table.table_name)}-option`}
+                >
                   {table.table_name}
                 </SelectItem>
               ))}
@@ -206,12 +218,20 @@ export function RelationFormCard({
               set({ sourceColumn: name, sourceType: source?.data_type ?? null, targetColumn: '' });
             }}
           >
-            <SelectTrigger className="!tw-shadow-none" aria-label="Source column">
+            <SelectTrigger
+              className="!tw-shadow-none"
+              aria-label="Source column"
+              data-cy="relation-source-column-select"
+            >
               <SelectValue placeholder="Select column" />
             </SelectTrigger>
             <SelectContent className={LIST}>
               {sourceOptions.map((column) => (
-                <SelectItem key={column.id} value={column.column_name}>
+                <SelectItem
+                  key={column.id}
+                  value={column.column_name}
+                  data-cy={`${generateCypressDataCy(column.column_name)}-option`}
+                >
                   {column.column_name}
                 </SelectItem>
               ))}
@@ -228,12 +248,20 @@ export function RelationFormCard({
             disabled={targetColumnDisabled}
             onValueChange={(name) => set({ targetColumn: name })}
           >
-            <SelectTrigger className="!tw-shadow-none" aria-label="Target column">
+            <SelectTrigger
+              className="!tw-shadow-none"
+              aria-label="Target column"
+              data-cy="relation-target-column-select"
+            >
               <SelectValue placeholder="Select column" />
             </SelectTrigger>
             <SelectContent className={LIST}>
               {compatible.map((column) => (
-                <SelectItem key={column.name} value={column.name}>
+                <SelectItem
+                  key={column.name}
+                  value={column.name}
+                  data-cy={`${generateCypressDataCy(column.name)}-option`}
+                >
                   {column.name}
                 </SelectItem>
               ))}
@@ -249,12 +277,12 @@ export function RelationFormCard({
         <div className="tw-grid tw-grid-cols-2 tw-gap-3">
           <Labelled label="On update">
             <Select value={form.onUpdate} onValueChange={(value) => set({ onUpdate: value })}>
-              <SelectTrigger className="!tw-shadow-none" aria-label="On update">
+              <SelectTrigger className="!tw-shadow-none" aria-label="On update" data-cy="relation-on-update-select">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent className={LIST}>
                 {RELATION_ACTIONS.map((action) => (
-                  <SelectItem key={action} value={action}>
+                  <SelectItem key={action} value={action} data-cy={`${generateCypressDataCy(action)}-option`}>
                     {action}
                   </SelectItem>
                 ))}
@@ -263,12 +291,12 @@ export function RelationFormCard({
           </Labelled>
           <Labelled label="On remove">
             <Select value={form.onDelete} onValueChange={(value) => set({ onDelete: value })}>
-              <SelectTrigger className="!tw-shadow-none" aria-label="On remove">
+              <SelectTrigger className="!tw-shadow-none" aria-label="On remove" data-cy="relation-on-remove-select">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent className={LIST}>
                 {RELATION_ACTIONS.map((action) => (
-                  <SelectItem key={action} value={action}>
+                  <SelectItem key={action} value={action} data-cy={`${generateCypressDataCy(action)}-option`}>
                     {action}
                   </SelectItem>
                 ))}
@@ -279,10 +307,15 @@ export function RelationFormCard({
       </div>
 
       <div className="tw-flex tw-justify-end tw-gap-2">
-        <Button variant="ghost" onClick={onCancel}>
+        <Button variant="ghost" onClick={onCancel} data-cy="relation-cancel-button">
           Cancel
         </Button>
-        <Button variant="secondary" disabled={!canSaveRelation(form)} onClick={() => onSave(toRelationPayload(form))}>
+        <Button
+          variant="secondary"
+          disabled={!canSaveRelation(form)}
+          onClick={() => onSave(toRelationPayload(form))}
+          data-cy="relation-save-button"
+        >
           {isEditing ? 'Save relation' : 'Add relation'}
         </Button>
       </div>

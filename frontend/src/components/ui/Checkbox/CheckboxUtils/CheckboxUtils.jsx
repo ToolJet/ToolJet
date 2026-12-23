@@ -17,13 +17,14 @@ export const CheckboxLabel = ({ className, label, size, disabled }) => {
   );
 };
 
-export const HelperText = ({ className, helper, size, disabled }) => {
+export const HelperText = ({ className, helper, size, disabled, dataCy }) => {
   return (
     <Label
       htmlFor="helper"
       type="helper"
       size={size || 'default'}
       className={cn('tw-font-normal', className, { '!tw-text-text-disabled': disabled })}
+      data-cy={dataCy}
     >
       {helper}
     </Label>

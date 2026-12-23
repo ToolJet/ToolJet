@@ -92,7 +92,13 @@ const Checkbox = React.forwardRef(({ className, type, size, intermediate, align,
     {props.label && (
       <div className={`tw-flex tw-flex-col ${props.helper && props.size === 'large' && 'tw-space-y-[2px]'}`}>
         <CheckboxLabel className={classes?.checkboxLabel} label={props.label} size={size} disabled={props.disabled} />
-        <HelperText className={classes?.helperText} helper={props.helper} size={size} disabled={props.disabled} />
+        <HelperText
+          className={classes?.helperText}
+          helper={props.helper}
+          size={size}
+          disabled={props.disabled}
+          dataCy={props['data-cy'] ? `${props['data-cy']}-helper-text` : undefined}
+        />
       </div>
     )}
   </div>

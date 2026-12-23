@@ -49,6 +49,7 @@ export function GridHeader({
           >
             <Checkbox
               aria-label="Select all rows"
+              data-cy="select-all-rows-checkbox"
               checked={allSelected ? true : someSelected ? 'indeterminate' : false}
               disabled={!canSelectRows || rowCount === 0}
               // Partly selected clears, like a mail list: Radix would report `true` and select the rest.
