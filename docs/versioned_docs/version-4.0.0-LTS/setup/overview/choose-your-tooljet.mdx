@@ -39,7 +39,7 @@ export const Card = ({ className = '', href, children, isExternal }) => {
 
 export const HorizontalCard = ({ iconId, title, description, href }) => (
     <Card href={href} isExternal={true} className="transition-all duration-300 ease-in-out hover:shadow-lg cursor-pointer group relative">
-        <div style={{ padding: '16px 20px', display: 'flex', alignItems: 'center', gap: '16px' }}>
+        <div style={{ padding: '16px 20px', display: 'flex', alignItems: 'center', gap: '16px', paddingRight: '16px' }}>
             <div className="w-10 h-10 shrink-0 rounded-lg shadow-md flex items-center justify-center bg-gray-100 dark:bg-gray-700">
                 <img src={`/img/setup/icons/${iconId}.svg`} alt={title} style={{ width: '22px', height: '22px', boxShadow: 'none', borderRadius: '0' }} />
             </div>
@@ -47,7 +47,7 @@ export const HorizontalCard = ({ iconId, title, description, href }) => (
                 <span className="text-sm font-semibold text-black dark:text-white" style={{ textDecoration: 'none' }}>{title}</span>
                 <span className="text-xs text-gray-500 dark:text-gray-400" style={{ textDecoration: 'none' }}>{description}</span>
             </div>
-            <svg xmlns="http://www.w3.org/2000/svg" className="ml-auto shrink-0 text-gray-400 group-hover:text-blue-500 transition-colors" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+            <svg xmlns="http://www.w3.org/2000/svg" className="shrink-0 text-gray-400 group-hover:text-blue-500 transition-colors" style={{ marginLeft: 'auto', alignSelf: 'flex-start' }} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
         </div>
     </Card>
 );
@@ -58,7 +58,7 @@ ToolJet versions are categorized into two main types: **Long-Term Support (LTS)*
 
 We highly recommend using LTS versions for most users. These versions are prioritized for bug fixes, updates, and overall stability, ensuring a reliable experience. LTS versions are ideal for production environments where stability and consistent performance are crucial.
 
-<div style={{ marginTop: '1rem', marginBottom: '1.5rem' }}>
+<div style={{ width: 'fit-content', maxWidth: '100%', marginTop: '1rem', marginBottom: '1.5rem' }}>
     <HorizontalCard iconId="docker" title="Docker Hub — LTS Versions" description="Browse all available LTS tags for ToolJet on Docker Hub." href="https://hub.docker.com/r/tooljet/tooljet/tags?page_size=&ordering=&name=ee-lts" />
 </div>
 
@@ -70,21 +70,23 @@ To use the ToolJet AI feature, you will have to upgrade to **`v3.20.00-ee-lts`**
 
 | Version | Release Date | Docker Pull Command |
 |---------|--------------|----------------------|
-| [v3.20.256-lts](https://hub.docker.com/layers/tooljet/tooljet/v3.20.256-lts/images/sha256-5a18d8ab80fdbc93dad1238f8076adf3ddd6fbbc0933ca9e494016d5a832fe78?context=explore) | November  6, 2026 | `docker pull tooljet/tooljet:v3.20.256-lts` |
-| [v3.20.255-lts](https://hub.docker.com/layers/tooljet/tooljet/v3.20.255-lts/images/sha256-2230beed4ea7616190ad91ab024d234906d9e6cad69865f7c9bf891f6a8c5eec?context=explore) | November  4, 2026 | `docker pull tooljet/tooljet:v3.20.255-lts` |
-| [v3.20.254-lts](https://hub.docker.com/layers/tooljet/tooljet/v3.20.254-lts/images/sha256-f516e9612a0c7ce04ac57d2de69ba5f0130521461af903ba4c637fac68e44ba2?context=explore) | November  4, 2026 | `docker pull tooljet/tooljet:v3.20.254-lts` |
-| [v3.20.253-lts](https://hub.docker.com/layers/tooljet/tooljet/v3.20.253-lts/images/sha256-6d531f0d6475d8d12195d1acec20dcaa422853ac2bc55abfd6f82da7d394bd5f?context=explore) | November  3, 2026 | `docker pull tooljet/tooljet:v3.20.253-lts` |
-| [v3.20.252-lts](https://hub.docker.com/layers/tooljet/tooljet/v3.20.252-lts/images/sha256-17fcfcc385386528f65163bb069192afded2ceebbb2e6c0192266047f3b5fd1d?context=explore) | October 30, 2026 | `docker pull tooljet/tooljet:v3.20.252-lts` |
-| [v3.20.251-lts](https://hub.docker.com/layers/tooljet/tooljet/v3.20.251-lts/images/sha256-94cf04921a5ecd8e4a0faea93205e153b0e9c47825f4599dded8c81a512a5d8c?context=explore) | October 27, 2026 | `docker pull tooljet/tooljet:v3.20.251-lts` |
+| [v4.0.17-lts](https://hub.docker.com/layers/tooljet/tooljet/v4.0.17-lts/images/sha256-585492dbcbf2132d39255fb3a8c8181361b3b54a3d7482ed2171ca59a83c5605) | December 23, 2026 | `docker pull tooljet/tooljet:v4.0.17-lts` |
+| [v4.0.16-lts](https://hub.docker.com/layers/tooljet/tooljet/v4.0.16-lts/images/sha256-a4cc037e9b70914fa1345383bc2a86a4f9684920049f0f86b3820d9502c808b7) | December 18, 2026 | `docker pull tooljet/tooljet:v4.0.16-lts` |
+| [v4.0.15-lts](https://hub.docker.com/layers/tooljet/tooljet/v4.0.15-lts/images/sha256-0eca986110c89b80c81f538f50dba98e9a2c026f96ee3ca7daf1ccb706a6b457) | December 16, 2026 | `docker pull tooljet/tooljet:v4.0.15-lts` |
+| [v4.0.14-lts](https://hub.docker.com/layers/tooljet/tooljet/v4.0.14-lts/images/sha256-0033f203b1c7f6f343c69b40c6e5db179ee92c6d0703652df343b800b6d97d4d) | December 15, 2026 | `docker pull tooljet/tooljet:v4.0.14-lts` |
+| [v3.21.106-lts](https://hub.docker.com/layers/tooljet/tooljet/v3.21.106-lts/images/sha256-c8a35cdc0326292988ce3b8dc8a9deec15f87270f0a43053a639cd469c74331b) | December 23, 2026 | `docker pull tooljet/tooljet:v3.21.106-lts` |
+| [v3.20.259-lts](https://hub.docker.com/layers/tooljet/tooljet/v3.20.259-lts/images/sha256-db5cab4bcb5aad40170efdc27744a11fe3866c90b6e870834438ea2d70e58368) | November 30, 2026 | `docker pull tooljet/tooljet:v3.20.259-lts` |
 | [v3.16.33-lts](https://hub.docker.com/layers/tooljet/tooljet/v3.16.33-lts/images/sha256-1ab63fe65a7194b69baaad373fcd911d0f1a8934f09ad0c4e19f3e44e4fd8a15) | September 19, 2025    | `docker pull tooljet/tooljet:v3.16.33-lts`    |
 | [v3.5.77-ee-lts](https://hub.docker.com/layers/tooljet/tooljet/v3.5.77-ee-lts/images/sha256-f389b5e03a084a8ed0723f871584b4f8701a8ed8d616dd5cbf0b14abacb454de) | September 23, 2025 | `docker pull tooljet/tooljet:v3.5.77-ee-lts`  |
 | [v3.0.24-ee-lts](https://hub.docker.com/layers/tooljet/tooljet/v3.0.24-ee-lts/images/sha256-33494c8ee72c440ce0ded925cdeb15507cd87f2b7c3fe172dd1cbee790e3b96f?context=explore) | January 3, 2025   | `docker pull tooljet/tooljet:v3.0.24-ee-lts` |
+
 ### Base Versions
 
 | Version | Release Date | Docker Pull Command |
 | ------- | ----------------- | -------------------------------------------- |
 | Latest EE-LTS | N/A               | `docker pull tooljet/tooljet:ee-lts-latest`  |
-| [v3.20.0-lts](https://hub.docker.com/layers/tooljet/tooljet/v3.20.0-lts/images/sha256-bd711c4f2ac97da39dcbd42f679f5153381e474535c355f7e0f8d428b537f7f4) | September 23, 2025    | `docker pull tooljet/tooljet:v3.16.0-lts`    |
+| [v4.0.6-lts](https://hub.docker.com/layers/tooljet/tooljet/v4.0.6-lts/images/sha256-20b3a4823c15d6864e264be06949dcf02360c5e2e7a2eaaad57dda432fd8dcc9) | November 30, 2026 | `docker pull tooljet/tooljet:v4.0.6-lts` |
+| [v3.20.0-lts](https://hub.docker.com/layers/tooljet/tooljet/v3.20.0-lts/images/sha256-bd711c4f2ac97da39dcbd42f679f5153381e474535c355f7e0f8d428b537f7f4) | September 23, 2025    | `docker pull tooljet/tooljet:v3.20.0-lts`    |
 | [v3.16.0-lts](https://hub.docker.com/layers/tooljet/tooljet/v3.16.0-lts/images/sha256-626a6463504f74659e1468a69edbdacc264eded5867ae159a18358fc43d47b48) | August 3, 2025    | `docker pull tooljet/tooljet:v3.16.0-lts`    |
 | [v3.5.0-ee-lts](https://hub.docker.com/layers/tooljet/tooljet/v3.5.0-ee-lts/images/sha256-9580d2377d17ce0c26fca0535eca51bce899015f26bfc81769d032b4b15a5da5)                   | February 12, 2025 | `docker pull tooljet/tooljet:v3.5.0-ee-lts`  |
 | [v3.0.0-ee-lts](https://hub.docker.com/layers/tooljet/tooljet/v3.0.0-ee-lts/images/sha256-989f1370c502e97555dd7e669f896ef6ba2ad1d4f317c53335105bf937b5b189?context=explore)   | November 12, 2024 | `docker pull tooljet/tooljet:v3.0.0-ee-lts`  |
