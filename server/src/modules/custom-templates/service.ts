@@ -15,10 +15,10 @@ import { AppVersion, AppVersionStatus } from '@entities/app_version.entity';
 import { DataQuery } from '@entities/data_query.entity';
 import { DataQueryFolder } from '@entities/data_query_folder.entity';
 import { DataQueryFolderMapping } from '@entities/data_query_folder_mapping.entity';
-import { CustomTemplate, CUSTOM_TEMPLATE_VISIBILITY } from '@entities/custom_template.entity';
+import { CustomTemplate } from '@entities/custom_template.entity';
 import { CustomTemplateDefinition } from '@entities/custom_template_definition.entity';
 import { dbTransactionWrap } from '@helpers/database.helper';
-import { getTooljetEdition, isSuperAdmin, isVersionGreaterThan } from '@helpers/utils.helper';
+import { isSuperAdmin, isVersionGreaterThan } from '@helpers/utils.helper';
 import { MODULES } from '@modules/app/constants/modules';
 import { AbilityService } from '@modules/ability/interfaces/IService';
 import { ImportExportResourcesService } from '@modules/import-export-resources/service';
@@ -28,7 +28,7 @@ import { CodeModeSourceService } from '@modules/code-mode-source/service';
 import { CreateAppFromCustomTemplateDto, CreateCustomTemplateDto, UpdateCustomTemplateDto } from './dto';
 import { buildMetadata, CustomTemplateBundle, findSecretWarnings, toHandle } from './template-metadata';
 
-export type TemplateMentionSource = 'builtin' | 'workspace' | 'instance';
+export type TemplateMentionSource = 'builtin' | 'workspace';
 interface ResolvedTemplate {
   id: string;
   name: string;
@@ -37,8 +37,12 @@ interface ResolvedTemplate {
 
 export interface CustomTemplateRow extends CustomTemplate {
   createdByName: string | null;
+  updatedByName: string | null;
   canManage: boolean;
 }
+
+const fullName = (person?: User): string | null =>
+  person ? [person.firstName, person.lastName].filter(Boolean).join(' ') || null : null;
 
 interface Roles {
   isWorkspaceAdmin: boolean;
@@ -60,22 +64,15 @@ export class CustomTemplatesService {
     return (this.codeModeSourceService ?? new CodeModeSourceService()).effectiveBuildMode(app, versionId);
   }
 
-  /** Workspace templates of the caller's workspace plus every instance template. Never loads definitions. */
+  /** Templates of the caller's workspace. Never loads definitions. */
   async list(user: User): Promise<CustomTemplateRow[]> {
     const roles = await this.getRoles(user);
     const rows = await dbTransactionWrap((manager: EntityManager) =>
       manager
         .createQueryBuilder(CustomTemplate, 'template')
         .leftJoinAndMapOne('template.creator', User, 'creator', 'creator.id = template.createdBy')
-        .where(
-          '(template.visibility = :instance OR (template.visibility = :workspace AND template.organizationId = :organizationId))',
-          {
-            // Cloud hosts many customers on one instance, so nothing is shared across workspaces there
-            instance: this.isInstanceScopeEnabled() ? CUSTOM_TEMPLATE_VISIBILITY.INSTANCE : null,
-            workspace: CUSTOM_TEMPLATE_VISIBILITY.WORKSPACE,
-            organizationId: user.organizationId,
-          }
-        )
+        .leftJoinAndMapOne('template.updater', User, 'updater', 'updater.id = template.updatedBy')
+        .where('template.organizationId = :organizationId', { organizationId: user.organizationId })
         .orderBy('template.name', 'ASC')
         .getMany()
     );
@@ -85,11 +82,6 @@ export class CustomTemplatesService {
 
   async create(user: User, dto: CreateCustomTemplateDto): Promise<{ template: CustomTemplateRow; warnings: string[] }> {
     const roles = await this.getRoles(user);
-    if (dto.visibility === CUSTOM_TEMPLATE_VISIBILITY.INSTANCE) {
-      if (!this.isInstanceScopeEnabled()) throw new ForbiddenException('Instance templates are not available on Cloud');
-      if (!roles.superAdmin) throw new ForbiddenException('Only a super admin can create an instance template');
-    }
-
     const { bundle, tooljetVersion, buildMode } = await this.exportBundle(
       user,
       roles,
@@ -102,10 +94,9 @@ export class CustomTemplatesService {
       const created = await manager.save(
         manager.create(CustomTemplate, {
           name: dto.name,
-          handle: await this.uniqueHandle(manager, user, dto.visibility, dto.name),
+          handle: await this.uniqueHandle(manager, user, dto.name),
           description: dto.description ?? null,
           category: dto.category ?? null,
-          visibility: dto.visibility,
           organizationId: user.organizationId,
           createdBy: user.id,
           updatedBy: user.id,
@@ -134,7 +125,8 @@ export class CustomTemplatesService {
     dto: UpdateCustomTemplateDto
   ): Promise<{ template: CustomTemplateRow; warnings: string[] }> {
     const roles = await this.getRoles(user);
-    const existing = await this.getManageable(user, id, roles);
+    // Any builder who can save a template can replace one; the byline shows who saved and who last updated it
+    const existing = await this.getVisible(user, id);
     const { bundle, tooljetVersion, buildMode } = await this.exportBundle(
       user,
       roles,
@@ -332,12 +324,7 @@ export class CustomTemplatesService {
     const template = await dbTransactionWrap((manager: EntityManager) =>
       manager.findOne(CustomTemplate, { where: { id } })
     );
-    const visible =
-      template &&
-      (template.visibility === CUSTOM_TEMPLATE_VISIBILITY.INSTANCE
-        ? this.isInstanceScopeEnabled()
-        : template.organizationId === user.organizationId);
-    if (!visible) throw new NotFoundException('Template not found');
+    if (template?.organizationId !== user.organizationId) throw new NotFoundException('Template not found');
     return template;
   }
 
@@ -355,10 +342,6 @@ export class CustomTemplatesService {
     return { ...row.definition, tooljet_version: template.tooljetVersion };
   }
 
-  private isInstanceScopeEnabled(): boolean {
-    return getTooljetEdition() !== 'cloud';
-  }
-
   private async getRoles(user: User): Promise<Roles> {
     const permissions = await this.abilityService.resourceActionsPermission(user, {
       organizationId: user.organizationId,
@@ -366,9 +349,8 @@ export class CustomTemplatesService {
     return { isWorkspaceAdmin: !!permissions?.isAdmin, superAdmin: isSuperAdmin(user) };
   }
 
-  /** Builder: own workspace templates. Workspace admin: any template of the workspace. Super admin: instance templates. */
+  /** Deleting: the builder who saved the template, or a workspace or super admin. Updating is open to any builder. */
   private canManage(template: CustomTemplate, user: User, roles: Roles): boolean {
-    if (template.visibility === CUSTOM_TEMPLATE_VISIBILITY.INSTANCE) return roles.superAdmin;
     if (template.organizationId !== user.organizationId) return false;
     return roles.isWorkspaceAdmin || roles.superAdmin || (!!template.createdBy && template.createdBy === user.id);
   }
@@ -380,9 +362,10 @@ export class CustomTemplatesService {
   }
 
   private toRow(template: CustomTemplate, user: User, roles: Roles): CustomTemplateRow {
-    const creator = (template as CustomTemplate & { creator?: User }).creator;
+    const { creator, updater } = template as CustomTemplate & { creator?: User; updater?: User };
     return Object.assign(template, {
-      createdByName: creator ? [creator.firstName, creator.lastName].filter(Boolean).join(' ') || null : null,
+      createdByName: fullName(creator),
+      updatedByName: fullName(updater),
       canManage: this.canManage(template, user, roles),
     });
   }
@@ -435,21 +418,15 @@ export class CustomTemplatesService {
     return sourceApp;
   }
 
-  private async uniqueHandle(
-    manager: EntityManager,
-    user: User,
-    visibility: CUSTOM_TEMPLATE_VISIBILITY,
-    name: string
-  ): Promise<string> {
+  private async uniqueHandle(manager: EntityManager, user: User, name: string): Promise<string> {
     const base = toHandle(name);
-    const scope =
-      visibility === CUSTOM_TEMPLATE_VISIBILITY.INSTANCE
-        ? { visibility }
-        : { visibility, organizationId: user.organizationId };
     const taken = new Set(
       (
         await manager.find(CustomTemplate, {
-          where: { ...scope, handle: In([base, ...Array.from({ length: 50 }, (_, i) => `${base}-${i + 2}`)]) },
+          where: {
+            organizationId: user.organizationId,
+            handle: In([base, ...Array.from({ length: 50 }, (_, i) => `${base}-${i + 2}`)]),
+          },
           select: ['handle'],
         })
       ).map((row) => row.handle)

@@ -116,7 +116,11 @@ export default function TemplateDetailsView({ template, categoryTitle, darkMode,
         </div>
         {template.isCustom && (
           <p className="tw-m-0 tw-font-body-default tw-text-text-placeholder" data-cy="custom-template-byline">
-            {[template.createdByName && `Saved by ${template.createdByName}`, formatDate(template.updatedAt)]
+            {[
+              template.createdByName && `Saved by ${template.createdByName}`,
+              template.updatedByName && `Updated by ${template.updatedByName}`,
+              formatDate(template.updatedAt),
+            ]
               .filter(Boolean)
               .join(' · ')}
           </p>

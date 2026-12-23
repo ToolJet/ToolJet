@@ -1,6 +1,5 @@
 import { Exclude, Expose, Type } from 'class-transformer';
-import { IsArray, IsBoolean, IsEnum, IsIn, IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
-import { CUSTOM_TEMPLATE_VISIBILITY } from '@entities/custom_template.entity';
+import { IsArray, IsBoolean, IsIn, IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
 import { MAX_CUSTOM_TEMPLATE_NAME_LENGTH } from '../constants';
 
 export class CreateCustomTemplateDto {
@@ -23,14 +22,11 @@ export class CreateCustomTemplateDto {
   @IsString()
   category?: string;
 
-  @IsEnum(CUSTOM_TEMPLATE_VISIBILITY)
-  visibility: CUSTOM_TEMPLATE_VISIBILITY;
-
   @IsBoolean()
   include_tjdb_schema: boolean;
 }
 
-/** `visibility` and `handle` are fixed after creation, so mentions and links keep working. */
+/** `handle` is fixed after creation, so mentions and links keep working. */
 export class UpdateCustomTemplateDto {
   @IsUUID()
   app_id: string;
@@ -63,10 +59,10 @@ export class CustomTemplateResponseDto {
   @Expose() handle: string;
   @Expose() description: string | null;
   @Expose() category: string | null;
-  @Expose() visibility: CUSTOM_TEMPLATE_VISIBILITY;
   @Expose() organization_id: string;
   @Expose() created_by: string | null;
   @Expose() created_by_name: string | null;
+  @Expose() updated_by_name: string | null;
   @Expose() source_app_id: string | null;
   @Expose() source_version_id: string | null;
   @Expose() tooljet_version: string;
@@ -121,7 +117,7 @@ export class CustomTemplatePluginsResponseDto {
   @Expose() plugins_detail_by_id: unknown;
 }
 
-export const TEMPLATE_SOURCES = ['builtin', 'workspace', 'instance'] as const;
+export const TEMPLATE_SOURCES = ['builtin', 'workspace'] as const;
 
 export class ApplyTemplateToAppDto {
   // A built-in template is identified by its folder name, a custom one by its uuid

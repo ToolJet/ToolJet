@@ -7,7 +7,7 @@ stay in `templates/` (see `../templates/AGENTS.md`); this module owns only the d
 ## Domain terms
 
 - **Custom template** — a row in `custom_templates` (metadata) plus one in `custom_template_definitions` (the bundle).
-- **Scope** (`visibility`) — `workspace` (one workspace) or `instance` (every workspace; super admin only, off on Cloud).
+- **Scope** — a template always belongs to one workspace; there is no instance-wide scope (keeps Cloud simple).
 - **Build mode** — `metadata.buildMode`, `visual` or `code`, copied from the source app; drives the gallery tag.
 
 ## Key files
@@ -30,13 +30,13 @@ stay in `templates/` (see `../templates/AGENTS.md`); this module owns only the d
 ## Invariants & gotchas
 
 - The template is a copy. Updating it replaces the bundle and metadata (no history); apps already created are untouched.
-  `id`, `handle` and `visibility` never change on update.
+  `id` and `handle` never change on update. `updated_by` records the last builder to replace it.
 - Rows are never edited in place otherwise. `tooljet_version` is stored with the bundle and put back before import, so
   the importer upgrades old bundles like built-in ones; a bundle from a newer version is refused on save and on create.
 - Only table structure is stored (`include_tjdb_schema`), never rows. Credentials are never exported.
-- Manage rules: creator for workspace templates, workspace admin for any in their workspace, super admin for instance
-  templates (`canManage`). Saving needs edit access to the source app; `created_by` null means admins only.
-- Cloud (`getTooljetEdition() === 'cloud'`): instance templates cannot be saved, listed or used.
+- Update: any builder of the workspace (the ability gate) with edit access to the source app, so the list shows
+  `created_by_name` and `updated_by_name`. Delete (`canManage`): the creator or a workspace or super admin;
+  `created_by` null means admins only.
 - Build mode is `CodeModeSourceService.effectiveBuildMode`, not the app row: in EE a version with stored code is Code mode
   even when the app row says visual (a CLI `--source` upload). It decides the saved template's `buildMode` and whether
   a template may be applied.

@@ -15,7 +15,6 @@ export class CreateCustomTemplates1796000000000 implements MigrationInterface {
         handle varchar NOT NULL,
         description text,
         category varchar,
-        visibility varchar NOT NULL DEFAULT 'workspace' CHECK (visibility IN ('workspace', 'instance')),
         organization_id uuid NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
         created_by uuid REFERENCES users(id) ON DELETE SET NULL,
         updated_by uuid REFERENCES users(id) ON DELETE SET NULL,
@@ -36,19 +35,10 @@ export class CreateCustomTemplates1796000000000 implements MigrationInterface {
       )
     `);
 
-    await queryRunner.query(
-      `CREATE INDEX IF NOT EXISTS custom_templates_org_visibility_idx ON custom_templates (organization_id, visibility)`
-    );
-    await queryRunner.query(
-      `CREATE INDEX IF NOT EXISTS custom_templates_visibility_idx ON custom_templates (visibility)`
-    );
+    await queryRunner.query(`CREATE INDEX IF NOT EXISTS custom_templates_organization_idx ON custom_templates (organization_id)`);
     await queryRunner.query(`
-      CREATE UNIQUE INDEX IF NOT EXISTS custom_templates_workspace_handle_uq
-      ON custom_templates (organization_id, handle) WHERE visibility = 'workspace'
-    `);
-    await queryRunner.query(`
-      CREATE UNIQUE INDEX IF NOT EXISTS custom_templates_instance_handle_uq
-      ON custom_templates (handle) WHERE visibility = 'instance'
+      CREATE UNIQUE INDEX IF NOT EXISTS custom_templates_organization_handle_uq
+      ON custom_templates (organization_id, handle)
     `);
   }
 

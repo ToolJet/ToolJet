@@ -108,7 +108,7 @@ App-definition imports reject malformed declared-variable maps, reserved names, 
 - Feature availability may be constrained by edition, license terms, and resource-count guards (`server/src/modules/licensing/`; `AbilityGuard`).
 - Usage analytics counts only logged-in users opening a released app through its released link; editor, preview and anonymous visits to public apps never count (signed-in members on a public app do), and days are UTC for every workspace (`server/src/modules/app-usage-analytics/AGENTS.md`).
 
-- A custom template is a copy: updating it replaces the stored bundle for future apps only, instance scope is super-admin only and disabled on Cloud, and only table structure (never rows or credentials) is stored (`server/src/modules/custom-templates/AGENTS.md`).
+- A custom template is a copy: updating it replaces the stored bundle for future apps only, templates are workspace-only, any builder can update one (the gallery shows who saved and who last updated it), and only table structure (never rows or credentials) is stored (`server/src/modules/custom-templates/AGENTS.md`).
 
 ## Inferences
 

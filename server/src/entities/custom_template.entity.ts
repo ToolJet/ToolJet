@@ -10,11 +10,6 @@ import {
 } from 'typeorm';
 import { CustomTemplateDefinition } from './custom_template_definition.entity';
 
-export enum CUSTOM_TEMPLATE_VISIBILITY {
-  WORKSPACE = 'workspace',
-  INSTANCE = 'instance',
-}
-
 @Entity({ name: 'custom_templates' })
 export class CustomTemplate extends BaseEntity {
   @PrimaryGeneratedColumn('uuid')
@@ -31,9 +26,6 @@ export class CustomTemplate extends BaseEntity {
 
   @Column({ type: 'varchar', nullable: true })
   category: string | null;
-
-  @Column({ type: 'varchar', default: CUSTOM_TEMPLATE_VISIBILITY.WORKSPACE })
-  visibility: CUSTOM_TEMPLATE_VISIBILITY;
 
   @Column({ name: 'organization_id' })
   organizationId: string;

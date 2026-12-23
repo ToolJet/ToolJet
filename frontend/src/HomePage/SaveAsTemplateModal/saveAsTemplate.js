@@ -11,9 +11,7 @@ export function pickDefaultVersionId(versions, currentVersionId) {
   return (open ?? released ?? current ?? versions[versions.length - 1]).id;
 }
 
-export const manageableTemplates = (rows) => rows.filter((row) => row.can_manage);
-
-export function buildSavePayload({ mode, appId, versionId, name, description, includeTjdb, visibility }) {
+export function buildSavePayload({ mode, appId, versionId, name, description, includeTjdb }) {
   const trimmedDescription = description?.trim();
   return {
     app_id: appId,
@@ -24,8 +22,6 @@ export function buildSavePayload({ mode, appId, versionId, name, description, in
     ...(mode === 'update'
       ? { description: trimmedDescription ?? '' }
       : trimmedDescription && { description: trimmedDescription }),
-    // Scope is fixed when a template is created, so mentions and links keep working after an update
-    ...(mode === 'new' && { visibility }),
     include_tjdb_schema: includeTjdb,
   };
 }

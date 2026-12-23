@@ -22,21 +22,18 @@ import {
   Textarea,
 } from '@/components/ui/Rocket';
 import { cn } from '@/lib/utils';
-import { appsService, authenticationService, customTemplateService } from '@/_services';
-import { fetchEdition } from '@/modules/common/helpers/utils';
+import { appsService, customTemplateService } from '@/_services';
 import { trackTemplateEvent } from '../TemplateLibraryModal/analytics';
-import { buildSavePayload, manageableTemplates, pickDefaultVersionId, versionLabel } from './saveAsTemplate';
+import { buildSavePayload, pickDefaultVersionId, versionLabel } from './saveAsTemplate';
 
 const MAX_NAME_LENGTH = 90;
 
 /**
  * Saves one version of an app as a custom template, either as a new template or by replacing an existing one.
- * Replacing keeps the template's id, handle and scope; apps already created from it do not change.
+ * Replacing keeps the template's id, handle and workspace; apps already created from it do not change.
  */
 export default function SaveAsTemplateModal({ show, app, closeModal, darkMode, defaultVersionId }) {
   const appId = app?.appId || app?.id;
-  // Instance scope spans every workspace; Cloud hosts many customers on one instance, so it is off there
-  const canSaveToInstance = !!authenticationService.currentSessionValue?.super_admin && fetchEdition() !== 'cloud';
 
   const [loading, setLoading] = useState(true);
   const [versions, setVersions] = useState([]);
@@ -47,7 +44,6 @@ export default function SaveAsTemplateModal({ show, app, closeModal, darkMode, d
   const [name, setName] = useState(app?.name ?? '');
   const [description, setDescription] = useState('');
   const [includeTjdb, setIncludeTjdb] = useState(true);
-  const [visibility, setVisibility] = useState('workspace');
   const [confirmedReplace, setConfirmedReplace] = useState(false);
   const [saving, setSaving] = useState(false);
   const [warnings, setWarnings] = useState(null);
@@ -69,7 +65,7 @@ export default function SaveAsTemplateModal({ show, app, closeModal, darkMode, d
         const loadedVersions = versionResult?.versions ?? [];
         setVersions(loadedVersions);
         setVersionId((current) => current ?? pickDefaultVersionId(loadedVersions, app?.current_version_id));
-        setTemplates(manageableTemplates(templateResult?.custom_templates ?? []));
+        setTemplates(templateResult?.custom_templates ?? []);
         setLoading(false);
       })
       .catch(() => {
@@ -91,7 +87,6 @@ export default function SaveAsTemplateModal({ show, app, closeModal, darkMode, d
     if (template) {
       setName(template.name);
       setDescription(template.description ?? '');
-      setVisibility(template.visibility);
     }
     setConfirmedReplace(false);
   };
@@ -101,7 +96,6 @@ export default function SaveAsTemplateModal({ show, app, closeModal, darkMode, d
     setConfirmedReplace(false);
     if (next === 'new') {
       setTemplateId('');
-      setVisibility('workspace');
     }
   };
 
@@ -116,14 +110,13 @@ export default function SaveAsTemplateModal({ show, app, closeModal, darkMode, d
   const save = async () => {
     setSaving(true);
     try {
-      const payload = buildSavePayload({ mode, appId, versionId, name, description, includeTjdb, visibility });
+      const payload = buildSavePayload({ mode, appId, versionId, name, description, includeTjdb });
       const result =
         mode === 'new'
           ? await customTemplateService.create(payload)
           : await customTemplateService.update(templateId, payload);
       toast.success(mode === 'new' ? 'Template saved' : 'Template updated', { position: 'top-center' });
       trackTemplateEvent(mode === 'new' ? 'save_custom_template' : 'update_custom_template', {
-        scope: result?.visibility ?? visibility,
         include_tjdb_schema: includeTjdb,
         has_secret_warnings: !!result?.warnings?.length,
       });
@@ -180,7 +173,6 @@ export default function SaveAsTemplateModal({ show, app, closeModal, darkMode, d
                       {templates.map((template) => (
                         <SelectItem key={template.id} value={template.id}>
                           {template.name}
-                          {template.visibility === 'instance' ? ' (instance)' : ''}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -230,28 +222,6 @@ export default function SaveAsTemplateModal({ show, app, closeModal, darkMode, d
                 />
                 <Label htmlFor="save-template-tjdb">Include ToolJet Database tables (structure only, no rows)</Label>
               </div>
-
-              {canSaveToInstance && (
-                <div className="tw-flex tw-flex-col tw-gap-2">
-                  <Label>Who can use it</Label>
-                  <RadioGroup
-                    value={visibility}
-                    onValueChange={setVisibility}
-                    disabled={mode === 'update'}
-                    className="tw-flex tw-gap-6"
-                    aria-label="Template scope"
-                  >
-                    <div className="tw-flex tw-items-center tw-gap-2">
-                      <RadioGroupItem value="workspace" id="scope-workspace" />
-                      <Label htmlFor="scope-workspace">This workspace</Label>
-                    </div>
-                    <div className="tw-flex tw-items-center tw-gap-2">
-                      <RadioGroupItem value="instance" id="scope-instance" />
-                      <Label htmlFor="scope-instance">Every workspace on this instance</Label>
-                    </div>
-                  </RadioGroup>
-                </div>
-              )}
 
               {mode === 'update' && (
                 <div className="tw-flex tw-flex-col tw-gap-3">

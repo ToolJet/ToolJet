@@ -26,7 +26,7 @@ function list() {
   return fetch(url(), request('GET')).then(handleResponse);
 }
 
-/** body: { app_id, version_id, name, description?, category?, visibility, include_tjdb_schema } */
+/** body: { app_id, version_id, name, description?, category?, include_tjdb_schema } */
 function create(body) {
   return fetch(url(), request('POST', body)).then(handleResponse);
 }
@@ -66,7 +66,7 @@ function applyMode() {
 
 /**
  * Applies a custom or built-in template to an existing app.
- * body: { template_id, source: 'builtin' | 'workspace' | 'instance', app_id, version_id, confirm_replace? }
+ * body: { template_id, source: 'builtin' | 'workspace', app_id, version_id, confirm_replace? }
  * Resolves with { app_id, version_id, mode }.
  */
 function apply(body) {
