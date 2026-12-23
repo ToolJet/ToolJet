@@ -7,6 +7,7 @@ import {
   FileUp,
   FolderInput,
   FolderOutput,
+  Network,
   PencilRuler,
   Pin,
   PinOff,
@@ -241,6 +242,14 @@ export default function ItemActionsMenu({ appType, itemKind, itemDetails }: Item
           label: `Export ${appTypeToDisplayNameMapping[appType]}`,
           icon: <FileUp size={MENU_ICON_SIZE} />,
           onSelect: handleExportClick,
+        },
+      // Read-only, so it skips the locked-branch switch; the server limits it to users who can edit the module.
+      appType === 'module' &&
+        canEditApp && {
+          id: 'view-dependencies',
+          label: 'View dependencies',
+          icon: <Network size={MENU_ICON_SIZE} />,
+          onSelect: () => setAppDialogState({ type: 'view-dependencies', appDetails: itemDetails }, true),
         },
       canDeleteApp && {
         id: 'delete',

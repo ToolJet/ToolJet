@@ -12,6 +12,7 @@ import TemplateLibraryModal from '@/HomePage/TemplateLibraryModal';
 import ChangeIconDialog from './ChangeIconDialog';
 import BuildWithAIDialog from './BuildWithAIDialog';
 import ExportAppDialog from '@/pages/components/ExportAppDialog';
+import ModuleDependenciesDrawer from './ModuleDependenciesDrawer';
 
 export default function Dialogs({
   appType,
@@ -67,6 +68,7 @@ export default function Dialogs({
   const isChooseFromTemplateDialogOpen = appDialogState.type === 'choose-from-template';
 
   const isBuildWithAIDialogOpen = appDialogState.type === 'build-with-ai';
+  const isDependenciesDrawerOpen = appType === 'module' && appDialogState.type === 'view-dependencies';
   // Listed explicitly so a new dialog type never opens this one by default.
   const isAppCRUDDialogOpen = [
     'create',
@@ -105,6 +107,10 @@ export default function Dialogs({
           onClose={resetAppDialogState}
           appDetails={appDialogState.appDetails}
         />
+      )}
+
+      {isDependenciesDrawerOpen && (
+        <ModuleDependenciesDrawer moduleDetails={appDialogState.appDetails} onClose={resetAppDialogState} />
       )}
 
       {isFolderActionDialogOpen && <FolderActionsDialog open={isFolderActionDialogOpen} defaultAppType={appType} />}
