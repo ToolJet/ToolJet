@@ -701,7 +701,7 @@ describe('styles', () => {
   test('[TextArea-STYLE-005] radius, background, border and shadow reach the field, with legacy fallbacks', async () => {
     harness.render({
       styles: {
-        // Pinned to Custom: the registered definition now seeds new drops onto the theme (D-03).
+        // Pinned to Custom: the registered definition now seeds new drops onto the theme (D-10).
         borderRadiusStyle: binding('custom'),
         boxShadowStyle: binding('custom'),
         borderRadius: binding('{{14}}'),
@@ -1011,7 +1011,7 @@ describe('read-only', () => {
   test('[TextArea-RO-008] Disable wins over Read-only', ro.disableWins);
 });
 
-// Theme border radius / box shadow (contract D-03; Button's D-03..D-06 transferred).
+// Theme border radius / box shadow (contract D-10; Button's D-03..D-06 transferred).
 describe('TextArea: theme border radius and box shadow', () => {
   const themedBox = () => document.querySelector('[data-cy="textarea1-actionable-section"]');
 

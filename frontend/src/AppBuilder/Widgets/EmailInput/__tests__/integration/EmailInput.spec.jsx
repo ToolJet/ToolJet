@@ -935,7 +935,7 @@ describe('styles', () => {
   test('[EmailInput-STYLE-005] radius, background, border and shadow reach the field, with legacy fallbacks', async () => {
     harness.render({
       styles: {
-        // Pinned to Custom: the registered definition now seeds new drops onto the theme (D-05).
+        // Pinned to Custom: the registered definition now seeds new drops onto the theme (D-12).
         borderRadiusStyle: binding('custom'),
         boxShadowStyle: binding('custom'),
         borderRadius: binding('{{14}}'),
@@ -1125,7 +1125,7 @@ describe('read-only', () => {
   test('[EmailInput-RO-009] the Clear button is hidden while read-only', ro.hidesClearButton);
 });
 
-// Theme border radius / box shadow (contract D-05; Button's D-03..D-06 transferred).
+// Theme border radius / box shadow (contract D-12; Button's D-03..D-06 transferred).
 describe('EmailInput: theme border radius and box shadow', () => {
   const themedBox = () => document.querySelector('[data-cy="emailinput1-actionable-section"]');
 

@@ -817,7 +817,7 @@ describe('styles reach the rendered field', () => {
   test('[TextInput-STYLE-005] radius, background, border and shadow reach the field, with legacy fallbacks', async () => {
     harness.render({
       styles: {
-        // Pinned to Custom: the registered definition now seeds new drops onto the theme (D-08).
+        // Pinned to Custom: the registered definition now seeds new drops onto the theme (D-15).
         borderRadiusStyle: binding('custom'),
         boxShadowStyle: binding('custom'),
         borderRadius: binding('{{14}}'),
@@ -1093,7 +1093,7 @@ describe('read-only', () => {
   test('[TextInput-RO-009] the Clear button is hidden while read-only', ro.hidesClearButton);
 });
 
-// Theme border radius / box shadow (contract D-08; Button's D-03..D-06 transferred).
+// Theme border radius / box shadow (contract D-15; Button's D-03..D-06 transferred).
 describe('TextInput: theme border radius and box shadow', () => {
   const themedBox = () => document.querySelector('[data-cy="textinput1-actionable-section"]');
 

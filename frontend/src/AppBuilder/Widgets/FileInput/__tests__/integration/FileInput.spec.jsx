@@ -782,7 +782,7 @@ describe('FileInput: icon', () => {
   });
 });
 
-// Theme border radius / box shadow (contract D-05; Button's D-03..D-06 transferred).
+// Theme border radius / box shadow (contract D-06; Button's D-03..D-06 transferred).
 describe('FileInput: theme border radius and box shadow', () => {
   beforeEach(() => widget.setup());
   afterEach(() => widget.teardown());

@@ -903,7 +903,7 @@ describe('Statistics: icon visibility', () => {
   });
 });
 
-// Theme border radius and box shadow (contract D-08; Button's D-03..D-06 transferred).
+// Theme border radius and box shadow (contract D-09; Button's D-03..D-06 transferred).
 describe('Statistics: theme border radius and box shadow', () => {
   beforeEach(() => widget.setup());
   afterEach(() => widget.teardown());

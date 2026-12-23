@@ -1996,7 +1996,7 @@ describe('DropdownV2 read-only', () => {
   });
 });
 
-// Theme border radius / box shadow (contract D-19; Button's D-03..D-06 transferred).
+// Theme border radius / box shadow (contract D-26; Button's D-03..D-06 transferred).
 describe('DropdownV2: theme border radius and box shadow', () => {
   beforeEach(() => widget.setup());
   afterEach(() => widget.teardown());
