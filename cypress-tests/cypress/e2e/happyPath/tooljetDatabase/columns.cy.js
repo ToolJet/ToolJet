@@ -33,7 +33,7 @@ describe('ToolJet Database - columns', () => {
 
   const chooseDataType = (label) => {
     cy.get(tooljetDatabaseSelectors.dataTypeDropdown).click();
-    cy.contains(tooljetDatabaseSelectors.dropdownOption, new RegExp(`^${label}`)).click();
+    cy.get(tooljetDatabaseSelectors.option(label)).click();
   };
 
   // every schema change needs a migration confirmation
@@ -119,11 +119,14 @@ describe('ToolJet Database - columns', () => {
 
     openEditColumn('name');
     cy.get(tooljetDatabaseSelectors.dataTypeDropdown).click();
-    cy.get(tooljetDatabaseSelectors.omittedTypesFooter).should('contain.text', 'need SQL migration');
+    cy.get(tooljetDatabaseSelectors.omittedTypesFooter).should('contain.text', 'need a SQL migration');
     ['varchar', 'jsonb', 'int', 'bigint', 'float', 'boolean'].forEach((label) => {
-      cy.contains(tooljetDatabaseSelectors.dropdownOption, new RegExp(`^${label}`)).should('exist');
+      cy.get(tooljetDatabaseSelectors.option(label)).should('exist');
     });
 
+    // the open type list covers the drawer footer, so it is closed first
+    cy.focused().type('{esc}');
+    cy.get(tooljetDatabaseSelectors.dropdownOption).should('not.exist');
     cy.contains('button', 'Cancel').click();
     apiMigrations(table.id).its('body.result.migrations').should('have.length', 1);
   });
