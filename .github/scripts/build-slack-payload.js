@@ -11,9 +11,9 @@ const path = require("path");
 const env = process.env;
 const SUMMARY_DIR = "summaries";
 
-// Collect each cell's summary.json (one per artifact subdirectory). Missing or
-// malformed files are skipped — the overall headline still reflects reality
-// via the OVERALL job result.
+// Collect each cell's summary.json (one per artifact subdirectory, or straight
+// in summaries/ when only one artifact matched). Missing or malformed files are
+// skipped — the overall headline still reflects reality via the OVERALL job result.
 function loadCells() {
   const cells = [];
   let entries = [];
@@ -22,8 +22,11 @@ function loadCells() {
   } catch {
     return cells;
   }
-  for (const entry of entries) {
-    const file = path.join(SUMMARY_DIR, entry, "summary.json");
+  const files = [
+    path.join(SUMMARY_DIR, "summary.json"),
+    ...entries.map((entry) => path.join(SUMMARY_DIR, entry, "summary.json")),
+  ];
+  for (const file of files) {
     try {
       cells.push(JSON.parse(fs.readFileSync(file, "utf8")));
     } catch {

@@ -18,10 +18,10 @@ jobs:
   Build-Image:
     name: 'Build image · tooljet database'
     runs-on: ubuntu-22.04
+    # Label runs follow the label that was just added, not every label on the PR.
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository
-      && (contains(github.event.pull_request.labels.*.name, 'run-cypress')
-      || contains(github.event.pull_request.labels.*.name, 'run-cypress-tooljet-database-ee'))
+      && contains(fromJSON('["run-cypress","run-cypress-tooljet-database-ee"]'), github.event.label.name)
     outputs:
       digest: ${{ steps.build.outputs.digest }}
     steps:
@@ -339,7 +339,7 @@ jobs:
     # Run after the test job whenever it actually ran (not skipped — avoids
     # posting on unrelated labels).
     if: >-
-      always() && github.event.pull_request.head.repo.full_name == github.repository
+      always() && !cancelled() && github.event.pull_request.head.repo.full_name == github.repository
       && needs.Cypress-ToolJet-Database.result != 'skipped'
     runs-on: ubuntu-latest
     steps:
@@ -361,7 +361,7 @@ jobs:
           # Suite name rendered in the Slack headline (e.g. "❌ Cypress ToolJet Database Failed").
           SUITE: ToolJet Database
           OVERALL: >-
-            ${{ needs.Cypress-ToolJet-Database.result == 'failure' && 'failure' || 'success' }}
+            ${{ needs.Cypress-ToolJet-Database.result == 'success' && 'success' || 'failure' }}
           REPO: ${{ github.repository }}
           ACTOR: ${{ github.actor }}
           # Normalise pull_request_target → pull_request so the script renders PR context.
