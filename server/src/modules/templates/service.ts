@@ -12,13 +12,16 @@ import { TooljetDbBulkUploadService } from '@modules/tooljet-db/services/tooljet
 import { User } from '@entities/user.entity';
 import { AppsRepository } from '@modules/apps/repository';
 import { AppBase } from '@entities/app_base.entity';
-import { Like } from 'typeorm';
+import { EntityManager, Like } from 'typeorm';
 import { ImportExportResourcesService } from '@modules/import-export-resources/service';
 import { PluginsService } from '@modules/plugins/service';
 import { LicenseTermsService } from '@modules/licensing/interfaces/IService';
 import { LICENSE_FIELD } from '@modules/licensing/constants';
 import { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
-import { assertGitSyncCreateAllowedForOrg } from '@modules/git-sync-configs/guards/git-sync-edit-guard';
+import {
+  assertGitSyncCreateAllowedForOrg,
+  assertGitSyncEditAllowedForOrg,
+} from '@modules/git-sync-configs/guards/git-sync-edit-guard';
 import { defaultThemeName, TJDefaultTheme } from '@modules/organization-themes/constants';
 import { TemplateAppManifests } from 'src/../templates';
 import { AppVersion } from '@entities/app_version.entity';
@@ -42,6 +45,23 @@ export class TemplatesService {
     protected gitSyncConfigsUtilService: GitSyncConfigsUtilService
   ) {}
 
+  /** Throws when the workspace is plan-locked, or git sync makes this version read-only. */
+  async assertGitSyncAllowsEdit(
+    organizationId: string,
+    version: Pick<AppVersion, 'branchId' | 'isSynced' | 'status'>
+  ): Promise<void> {
+    await assertGitSyncEditAllowedForOrg(
+      this.gitSyncConfigsUtilService,
+      organizationId,
+      { branchId: version.branchId, isSynced: version.isSynced, status: version.status },
+      'version'
+    );
+  }
+
+  async isGitSyncEnabled(organizationId: string): Promise<boolean> {
+    return (await this.gitSyncConfigsUtilService.getDetails(organizationId)).isEnabled;
+  }
+
   async perform(
     currentUser: User,
     identifier: string,
@@ -49,21 +69,50 @@ export class TemplatesService {
     dependentPlugins: Array<string>,
     shouldAutoImportPlugin: boolean
   ) {
+    return this.performFromDefinition(
+      currentUser,
+      this.findTemplateDefinition(identifier),
+      appName,
+      dependentPlugins,
+      shouldAutoImportPlugin,
+      identifier
+    );
+  }
+
+  /**
+   * Creates an app from an already-loaded definition. Built-in templates load it from disk and pass their `identifier`
+   * (needed to seed sample rows); custom templates load it from the database and pass none.
+   */
+  async performFromDefinition(
+    currentUser: User,
+    definition: any,
+    appName: string,
+    dependentPlugins: Array<string>,
+    shouldAutoImportPlugin: boolean,
+    identifier?: string,
+    existingAppId?: string,
+    manager?: EntityManager
+  ) {
+    // Adding a version to an app that exists is not creating an app, so the create guard does not apply to it
+    if (!existingAppId) {
+      await assertGitSyncCreateAllowedForOrg(
+        this.gitSyncConfigsUtilService,
+        currentUser.organizationId,
+        currentUser.branchId,
+        'template app'
+      );
+    }
     // user.branchId is resolved server-side (explicit branch_id param, else the default branch) and checked against
     // the workspace, so a request that arrives before the client knows its branch still lands on the default branch
     // and is rejected here rather than creating an app on it.
-    await assertGitSyncCreateAllowedForOrg(
-      this.gitSyncConfigsUtilService,
-      currentUser.organizationId,
-      currentUser.branchId,
-      'template app'
-    );
-    let templateDefinition = this.findTemplateDefinition(identifier);
+    let templateDefinition = definition;
     if (!(await this.licenseTermsService.getLicenseTerms(LICENSE_FIELD.CUSTOM_THEMES, currentUser.organizationId)))
       templateDefinition = this.withThemeColours(templateDefinition);
-    if (dependentPlugins.length)
+    if (dependentPlugins?.length)
       await this.pluginsService.autoInstallPluginsForTemplates(dependentPlugins, shouldAutoImportPlugin);
-    return this.importTemplate(currentUser, templateDefinition, appName, identifier, currentUser.branchId);
+    // The extra arguments only exist when adding a version to an app that exists
+    const target: [string?, EntityManager?] = existingAppId ? [existingAppId, manager] : [];
+    return this.importTemplate(currentUser, templateDefinition, appName, identifier, currentUser.branchId, ...target);
   }
 
   // Free plans ignore app themes: write in their light colours (icons use placeholder text), keep the default theme
@@ -131,7 +180,9 @@ export class TemplatesService {
     templateDefinition: any,
     appName: string,
     identifier?: string,
-    branchId?: string
+    branchId?: string,
+    existingAppId?: string,
+    manager?: EntityManager
   ) {
     templateDefinition = this.withFreshTableIds(templateDefinition);
     const importDto = new ImportResourcesDto();
@@ -148,7 +199,9 @@ export class TemplatesService {
         importDto,
         false,
         false,
-        true
+        true,
+        manager,
+        existingAppId
       );
 
       const tableNameMapping: {
@@ -165,7 +218,8 @@ export class TemplatesService {
           (table: Record<string, any>) => table.id === tableIdFromDefinition
         );
 
-        if (tableDetails) {
+        // Only built-in templates ship sample rows; custom templates carry table structure only
+        if (tableDetails && identifier) {
           const tableNameAsPerDefinition = tableDetails.table_name;
           // Seed one table at a time, in definition order: foreign keys already exist at this point,
           // so a referencing table must wait until the table it points to has its rows.
@@ -189,7 +243,7 @@ export class TemplatesService {
   }
 
   // Only known template ids reach the file system: the id becomes part of a file path
-  protected findManifest(identifier: string): TemplateManifest {
+  findManifest(identifier: string): TemplateManifest {
     const manifest = (TemplateAppManifests as TemplateManifest[]).find((m) => m.id === identifier);
     if (!manifest) throw new BadRequestException('App definition not found');
     return manifest;
@@ -208,7 +262,10 @@ export class TemplatesService {
   // Names are unique per (branch, app type), so look on the branch the app will be created on. The workspace filter
   // also keeps a branchId from another workspace from revealing that workspace's app names.
   async getDefaultAppName(user: User, identifier: string, branchId?: string): Promise<string> {
-    const { name } = this.findManifest(identifier);
+    return this.nextFreeAppName(user, this.findManifest(identifier).name, branchId);
+  }
+
+  async nextFreeAppName(user: User, name: string, branchId?: string): Promise<string> {
     const manager = this.appsRepository.manager;
     const targetBranchId =
       branchId ??
@@ -264,7 +321,10 @@ export class TemplatesService {
   }
 
   async findDepedentPluginsFromTemplateDefinition(identifier: string) {
-    const templateDefinition = this.findTemplateDefinition(identifier);
+    return this.findDependentPluginsInDefinition(this.findTemplateDefinition(identifier));
+  }
+
+  async findDependentPluginsInDefinition(templateDefinition: any) {
     const importDto = new ImportResourcesDto();
     importDto.app = templateDefinition.app || templateDefinition.appV2;
 

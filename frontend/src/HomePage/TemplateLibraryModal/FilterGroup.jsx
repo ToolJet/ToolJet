@@ -13,6 +13,7 @@ export default function FilterGroup({
   dataCySuffix,
   rowDataCy,
   noMatchText,
+  compact = false,
 }) {
   const { t } = useTranslation();
   const [search, setSearch] = useState('');
@@ -20,7 +21,8 @@ export default function FilterGroup({
   const noMatches = !!search.trim() && !visible.length;
 
   return (
-    <section className="tw-flex tw-min-h-0 tw-flex-1 tw-flex-col tw-gap-3">
+    // A short list (the two custom template scopes) sizes to its content instead of sharing the sidebar height
+    <section className={`tw-flex tw-min-h-0 tw-flex-col tw-gap-3 ${compact ? 'tw-flex-none' : 'tw-flex-1'}`}>
       <h4 className="tw-m-0 tw-font-title-default tw-text-text-default">{title}</h4>
       <Input
         value={search}

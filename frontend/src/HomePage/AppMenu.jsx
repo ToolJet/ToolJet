@@ -15,6 +15,7 @@ export const AppMenu = function AppMenu({
   appUserId,
   deleteApp,
   exportApp,
+  saveAsTemplate,
   canCreateApp,
   canDeleteApp,
   canUpdateApp,
@@ -166,6 +167,9 @@ export const AppMenu = function AppMenu({
                       onClick={() => openAppActionModal('clone-app')}
                     />
                     <Field text={appType === 'module' ? 'Export module' : 'Export app'} onClick={exportApp} />
+                    {appType === 'front-end' && saveAsTemplate && (
+                      <Field text={t('homePage.appCard.saveAsTemplate', 'Save as template')} onClick={saveAsTemplate} />
+                    )}
                   </>
                 )}
                 {canUpdateApp && canCreateApp && appType === 'workflow' && (

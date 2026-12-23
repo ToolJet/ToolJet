@@ -65,6 +65,7 @@ The "Also appears as" column maps only names that genuinely occur in code, docs,
 | **Released version (library query)** | The one library query version marked Released (`library_query_states.released_version_id`); an app can release only when each direct pin is that version. Distinct from an app's released version | — |
 | **Draft pin** | A Query Library consumer whose `options.libraryQueryVersionId` is the exact UUID of a live `LibraryQueryDraft`, for Development testing; the literal `'draft'` sentinel is invalid; it blocks releasing or promoting the app, module or workflow until it is pinned to a saved (and for release, Released) version | — |
 | **Template** | A pre-built app sample that users can clone as a starting point; the set and its categories are defined in `server/templates` | — |
+| **Custom Template** | A template a user saves from an app version; a stored copy of its export bundle scoped to its workspace, shown in the template gallery and tagged visual or code mode. Apps made from it never change when it is updated (`server/src/modules/custom-templates/`) | Template (the built-in files in `server/templates`) |
 | **Conditional Styling** | Dynamic styles applied to components based on runtime conditions | — |
 | **Custom CSS** | User-defined free-form CSS applied at component or app level | Custom Styling (related but different — see Flagged Ambiguities) |
 | **Theme** | A workspace-wide color and font scheme (EE feature) | — |
