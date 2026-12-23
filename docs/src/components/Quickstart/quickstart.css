@@ -3,22 +3,23 @@
 /* A little wider than other docs, so the screens stay readable. */
 @media (min-width: 997px) {
   .docs-doc-id-getting-started\/quickstart-guide article { padding-left: 32px; padding-right: 32px; }
+  .docs-doc-id-getting-started\/quickstart-guide .pagination-nav { margin-left: 32px; margin-right: 32px; }
 }
 
 /* ---------- React Builder / Visual Builder ---------- */
-/* Stays in reach while reading. Headings stop below it. */
-.qs-switch { position: sticky; top: var(--ifm-navbar-height, 60px); z-index: 5; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 20px 0; padding: 4px; border: 1px solid var(--ifm-color-emphasis-200); border-radius: 12px; background: var(--ifm-color-emphasis-100); }
+/* Stays in reach while reading. Headings stop below it. Floats over the text; the shadow hides text in the gap above. */
+.qs-switch { position: sticky; top: calc(var(--ifm-navbar-height, 60px) + 12px); z-index: 5; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 20px 0; padding: 4px; border: 1px solid var(--ifm-color-emphasis-200); border-radius: 12px; background: var(--ifm-color-emphasis-100); box-shadow: 0 -16px 0 var(--tj-bg); }
 .qs-switch button { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 0 8px; padding: 8px 12px; border: 0; border-radius: 8px; background: transparent; font: inherit; font-size: 14px; line-height: 1.4; color: var(--ifm-color-emphasis-700); cursor: pointer; }
 .qs-switch strong { font-weight: 600; }
 .qs-switch span { font-size: 13px; }
-.qs-switch button[aria-pressed='true'] { background: var(--ifm-background-surface-color, #fff); box-shadow: 0 1px 3px rgba(20, 25, 40, 0.14); }
+.qs-switch button[aria-pressed='true'] { background: var(--ifm-background-surface-color, #fff); box-shadow: 0 0 0 1px var(--ifm-color-emphasis-200); }
 .qs-switch button[aria-pressed='true'] strong { color: var(--ifm-color-primary); }
 [data-theme='dark'] .qs-switch { border-color: #2a2d36; background: #16181e; }
 [data-theme='dark'] .qs-switch button { color: #a3a8b4; }
 [data-theme='dark'] .qs-switch button[aria-pressed='true'] { background: #2b2f3a; }
 [data-theme='dark'] .qs-switch button[aria-pressed='true'] strong { color: #a9b8ff; }
 .qs-switch button:focus-visible { outline: 2px solid var(--ifm-color-primary); outline-offset: 1px; }
-.docs-doc-id-getting-started\/quickstart-guide article h2 { scroll-margin-top: calc(var(--ifm-navbar-height, 60px) + 76px); }
+.docs-doc-id-getting-started\/quickstart-guide article h2 { scroll-margin-top: calc(var(--ifm-navbar-height, 60px) + 88px); }
 
 .qs-frame { border: 1px solid var(--ifm-color-emphasis-200); border-radius: 12px; overflow: hidden; }
 

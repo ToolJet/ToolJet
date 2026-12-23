@@ -89,7 +89,8 @@
 
 
 .pagination-nav {
-  margin: 0 67px;
+  /* Same as the article padding, so the buttons line up with the text. */
+  margin: 0 7%;
   margin-top: 36px !important;
 }
 
