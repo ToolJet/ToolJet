@@ -439,6 +439,8 @@ export class GroupPermissionsRepository extends Repository<GroupPermissions> {
       .where('group.name = :name', { name: 'admin' })
       .andWhere('group.organizationId = :organizationId', { organizationId })
       .andWhere('user.status != :archived', { archived: USER_STATUS.ARCHIVED })
+      .orderBy('user.createdAt', 'ASC')
+      .addOrderBy('user.id', 'ASC')
       .limit(1)
       .getOne();
     return result ?? null;

@@ -35,6 +35,7 @@ By default, the ToolJet API is disabled. To enable the API, add these variables 
 | :-----------------------: | :---------------------------------------------: |
 |    ENABLE_EXTERNAL_API    |                `true` or `false`                |
 | EXTERNAL_API_ACCESS_TOKEN | `<access_token>` (To authenticate API requests) |
+| EXTERNAL_API_AUDIT_READS  | `true` or `false` (default `false`). Records read requests in the audit log |
 
 ## Security
 
@@ -53,6 +54,16 @@ curl -X GET 'https://your-tooljet-instance.com/api/ext/users' \
 ```
 
 </details>
+
+## Audit Logs
+
+Requests that change users, roles, groups or user metadata are recorded in the audit log. By default the entry is attributed to the oldest active admin of the workspace, because the access token does not identify a person.
+
+To attribute a request to the person who triggered it, send their user ID or email in the `tj-on-behalf-of` header. The entry is then recorded against that user, and its metadata shows that it came through the ToolJet API. The header only changes who the entry is attributed to; it does not change permissions. An unknown user returns `400`.
+
+When calling the API from a ToolJet app, set the header in the REST API query to `{{globals.server.currentUser.email}}`. The value is resolved on the server, so app users cannot change it. Do not use `{{globals.currentUser.email}}`, which is resolved in the browser.
+
+With `EXTERNAL_API_AUDIT_READS=true`, these read requests are also recorded, as `EXTERNAL_API_READ`: get user by ID, get all workspaces, get user metadata, get workspace users by groups, list and get groups, get all workspace apps, export a ToolJet Database table, and list and get workspace users (v2). Get all workspaces is recorded only when `tj-on-behalf-of` is sent, under that user's default workspace.
 
 ## API Endpoints
 

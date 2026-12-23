@@ -12,6 +12,7 @@ import { FeatureConfig } from '../types';
 import { AUDIT_LOGS_REQUEST_CONTEXT_KEY } from '../constants';
 import { cloneDeep } from 'lodash';
 import * as requestIp from 'request-ip';
+import { applyExternalApiActor, RequestWithExternalApiActor } from '@modules/external-apis/helpers/audit-actor';
 
 @Injectable()
 export class ResponseInterceptor implements NestInterceptor {
@@ -62,6 +63,10 @@ export class ResponseInterceptor implements NestInterceptor {
             oauthClientId: request.user.oauthClientId,
           };
         }
+        Object.assign(
+          logsData,
+          applyExternalApiActor(logsData, (request as RequestWithExternalApiActor).tj_external_api_actor)
+        );
         if (response.locals?.tj_transactionId) {
           logsData.metadata = {
             ...logsData.metadata,
