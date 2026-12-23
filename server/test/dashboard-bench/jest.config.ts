@@ -8,7 +8,7 @@ const projects = (e2e.projects as Config.InitialProjectOptions[]).map((project) 
   globalTeardown: undefined,
   setupFiles: [...project.setupFiles, '<rootDir>/test/dashboard-bench/isolate.ts'],
   roots: ['<rootDir>/test/dashboard-bench'],
-  testRegex: 'apps\\.bench\\.ts$',
+  testRegex: '\\.bench\\.ts$',
 }));
 
-export default { rootDir: '../..', projects, testTimeout: 900000 };
+export default { rootDir: '../..', projects, testTimeout: 3600000 };

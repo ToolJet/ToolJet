@@ -21,3 +21,7 @@ The benchmark uses real Nest HTTP requests, independent logins and the actual co
 - `BENCH_GROWTH=1` runs each size before and after manual ANALYZE. Autovacuum can refresh statistics independently. Inspect estimated and actual rows with `BENCH_PLANS=1` to confirm planner behavior. Plans use a separate read-only EXPLAIN ANALYZE outside timed batches. Keep raw logs local because plans contain fixture identifiers.
 
 Filter the log for lines starting with `DASHBOARD `. Timings are milliseconds. SQL calls include guards and session work. Peak checked-out connections show overlap and can exceed client count because one request can issue parallel reads. Throughput includes client-side validation. Response bytes are uncompressed. The mixed-client folder metric includes expected denials. This is an in-process regression control with Jest overhead. It cannot establish production capacity or browser rendering speed.
+
+## Data Sources
+
+`BENCH_FILE=data-sources server/test/dashboard-bench/run.sh ee` measures `GET /api/v2/data-sources` (root, search, folder) with the same clone and load loop. `BENCH_SIZES` and `BENCH_CLIENTS` as above; `BENCH_SAMPLES` (default 100) is the observations per case. `BENCH_NOISE` adds that many sources in another workspace, `BENCH_QUERIES` adds that many data queries per source, `BENCH_PLANS=1` prints the plans. `BENCH_DROP_INDEX=idx_name` drops that index in the clone, for a without-index run.

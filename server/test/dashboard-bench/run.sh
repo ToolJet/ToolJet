@@ -12,4 +12,4 @@ createdb -T "$main" "$DASHBOARD_BENCH_DB"
 trap 'dropdb "$DASHBOARD_BENCH_DB"' EXIT
 createdb -T "$secondary" "${DASHBOARD_BENCH_DB}_tjdb"
 trap 'dropdb "${DASHBOARD_BENCH_DB}_tjdb"; dropdb "$DASHBOARD_BENCH_DB"' EXIT
-node_modules/.bin/jest --config test/dashboard-bench/jest.config.ts --selectProjects "$1" --runInBand --forceExit
+node_modules/.bin/jest --config test/dashboard-bench/jest.config.ts --selectProjects "$1" --runInBand --forceExit --testPathPatterns "/${BENCH_FILE:-apps}\.bench"
