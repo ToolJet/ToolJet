@@ -90,6 +90,7 @@ const backslashStrings = { doubleQuotedStrings: always, backslashEscapes: always
 
 export const SQL_PARAMETERIZED_PLUGINS: Record<string, SqlParamConfig> = {
   postgresql: postgresSqlMode,
+  fujitsupostgres: postgresSqlMode,
   oracledb: { ...knexSqlMode, noBooleanLiteral: true },
   mysql: mysqlSqlMode,
   mariadb: mysqlSqlMode,

@@ -525,6 +525,7 @@ describe('DataQueriesUtilService', () => {
     // Each plugin keeps its SQL under its own option key and mode; sql-param-binding.spec covers the rules.
     it.each([
       ['postgresql', { mode: 'sql', query: select }, 'query', doubled],
+      ['fujitsupostgres', { mode: 'sql', query: select }, 'query', doubled],
       ['mysql', { mode: 'sql', query: select }, 'query', doubled],
       ['mssql', { mode: 'sql', query: select }, 'query', doubled],
       ['oracledb', { mode: 'sql', query: select }, 'query', doubled],
