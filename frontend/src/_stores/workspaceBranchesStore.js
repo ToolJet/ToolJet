@@ -17,6 +17,7 @@ const initialState = {
   lastDatasourcePushAt: null,
   pullingModuleComponentId: null,
   remoteBranches: [],
+  remoteBranchFetchFailed: false,
   visibleCount: 10,
   hasMoreRemote: false,
   isDeletingBranch: false,
@@ -191,8 +192,10 @@ export const useWorkspaceBranchesStore = create(
         },
 
         async fetchBranches() {
+          const config = get().orgGitConfig;
           try {
             const data = await workspaceBranchesService.list();
+            if (config !== get().orgGitConfig) return;
             const branches = data?.branches || [];
             const serverActiveBranchId = data?.active_branch_id || data?.activeBranchId || null;
             // Mirror initialize: only resolve/stamp a branch when git sync is actually configured.
@@ -368,17 +371,23 @@ export const useWorkspaceBranchesStore = create(
         },
 
         async fetchRemoteBranches() {
+          const config = get().orgGitConfig;
           try {
             const result = await workspaceBranchesService.listRemoteBranches();
+            if (config !== get().orgGitConfig) return [];
             const branches = result?.branches || [];
             set({
               remoteBranches: branches,
+              remoteBranchFetchFailed: false,
               visibleCount: 10,
               hasMoreRemote: branches.length > 10,
             });
             return branches;
           } catch (error) {
-            console.error('Failed to fetch remote branches:', error);
+            if (config === get().orgGitConfig) {
+              set({ remoteBranches: [], remoteBranchFetchFailed: true, visibleCount: 10, hasMoreRemote: false });
+              console.error('Failed to fetch remote branches:', error);
+            }
             return [];
           }
         },
@@ -400,7 +409,7 @@ export const useWorkspaceBranchesStore = create(
         },
 
         resetRemoteBranches() {
-          set({ remoteBranches: [], visibleCount: 10, hasMoreRemote: false });
+          set({ remoteBranches: [], remoteBranchFetchFailed: false, visibleCount: 10, hasMoreRemote: false });
         },
 
         resetDeleteState() {
