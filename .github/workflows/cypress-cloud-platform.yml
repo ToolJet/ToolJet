@@ -16,8 +16,9 @@ on:
 permissions:
   contents: read
 
+# A run started by another label only skips; its own group keeps it from cancelling a cloud run in progress.
 concurrency:
-  group: cypress-cloud-${{ github.event.pull_request.number || github.ref }}
+  group: cypress-cloud-${{ github.event.pull_request.number || github.ref }}${{ github.event.action == 'labeled' && github.event.label.name != 'run-cypress-cloud' && format('-skip-{0}', github.run_id) || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request_target' }}
 
 jobs:
@@ -275,8 +276,9 @@ jobs:
 
   notify-slack:
     needs: Cypress-Cloud-Platform
+    # Not for a run that was cancelled (replaced by a newer one): it has no result to report.
     if: >-
-      always() && needs.Cypress-Cloud-Platform.result != 'skipped'
+      always() && !cancelled() && needs.Cypress-Cloud-Platform.result != 'skipped'
       && (github.event_name != 'pull_request_target'
           || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
@@ -296,7 +298,7 @@ jobs:
         env:
           CHANNEL: ${{ secrets.SLACK_CHANNEL_ID }}
           SUITE: Cloud Platform
-          OVERALL: ${{ needs.Cypress-Cloud-Platform.result == 'failure' && 'failure' || 'success' }}
+          OVERALL: ${{ needs.Cypress-Cloud-Platform.result == 'success' && 'success' || 'failure' }}
           REPO: ${{ github.repository }}
           ACTOR: ${{ github.actor }}
           EVENT: ${{ github.event_name == 'pull_request_target' && 'pull_request' || github.event_name }}
