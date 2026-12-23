@@ -381,7 +381,10 @@ const PromotePreviewView = ({
               </span>{' '}
               will be applied to the {environment.name} table.
             </p>
-            <div className="tw-flex tw-items-start tw-gap-1.5 tw-rounded-md tw-border tw-border-solid tw-border-border-weak tw-px-3 tw-py-2">
+            <div
+              className="tw-flex tw-items-start tw-gap-1.5 tw-rounded-md tw-border tw-border-solid tw-border-border-weak tw-px-3 tw-py-2"
+              data-cy="migration-backup-warning"
+            >
               <TriangleAlert aria-hidden className="tw-mt-px tw-size-4 tw-shrink-0 tw-text-icon-warning" />
               <p className="tw-m-0 tw-font-body-default tw-text-text-default">
                 Migrations can cause loss of data. Download a backup before proceeding.

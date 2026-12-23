@@ -44,6 +44,7 @@ export function FolderStatusRow({ variant, appType, onRetry, className, style })
     <DataTableStatusRow
       className={className}
       style={style}
+      data-cy={`folder-${variant}-row`}
       dockedCellProps={{ 'aria-colspan': columnCount, 'aria-live': 'polite' }}
       dockedCellClassName={cn(
         'tw-gap-1.5 tw-pl-[58px]',
@@ -56,7 +57,7 @@ export function FolderStatusRow({ variant, appType, onRetry, className, style })
           {variant === 'loading' && <Spinner aria-hidden className="tw-size-3.5 tw-text-icon-accent" />}
           {getMessage(variant, appType)}
           {variant === 'error' && (
-            <Button variant="ghostBrand" size="small" onClick={onRetry}>
+            <Button variant="ghostBrand" size="small" onClick={onRetry} data-cy="folder-retry-button">
               Retry
             </Button>
           )}
