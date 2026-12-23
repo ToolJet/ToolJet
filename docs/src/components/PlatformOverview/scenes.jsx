@@ -1,8 +1,8 @@
 import React from 'react';
 import { m } from 'motion/react';
 import {
-  Bot, Check, CircleMinus, Clock, CodeXml, Database, GitBranch, Globe, LayoutDashboard, LoaderCircle,
-  MessageSquare, MousePointerClick, Play, Plus, Sheet, Split, Table, Webhook,
+  ArrowDownToLine, Bot, Check, CircleMinus, Clock, CodeXml, Database, GitBranch, GitFork, Globe, LayoutDashboard,
+  LoaderCircle, MousePointerClick, Play, Plus, Settings, Sheet, Slack, Split, Table, Zap,
 } from 'lucide-react';
 import usePlay from './usePlay';
 import Caption from './Caption';
@@ -149,55 +149,133 @@ export function DataScene() {
 
 /* ---------- 3. Automate ---------- */
 
-const FLOW = [
-  [Clock, 'Schedule', 'Every hour'],
-  [Database, 'Query', 'getOverdueTickets'],
-  [Split, 'If', 'Priority is High'],
-  [Bot, 'AI agent', 'Draft a reply'],
-  [MessageSquare, 'Slack', 'Notify the team'],
+// Drawn after the workflow editor: dotted canvas, white nodes named in camelCase, curved connectors.
+const WF_W = 772;
+const WF_H = 196;
+const WF_NODES = [
+  { id: 'start', label: 'Start', Icon: Zap, tone: 'start', x: 10, y: 82, w: 84 },
+  { id: 'get', label: 'getOverdueTickets', Icon: Database, tone: 'db', x: 122, y: 82, w: 168 },
+  { id: 'if', label: 'checkPriority', Icon: GitFork, tone: 'if', x: 318, y: 82, w: 140, branch: true },
+  { id: 'agent', label: 'draftReply', Icon: Bot, tone: 'agent', x: 494, y: 24, w: 118 },
+  { id: 'slack', label: 'notifySlack', Icon: Slack, tone: 'slack', x: 638, y: 24, w: 116 },
+  { id: 'resp', label: 'response1', Icon: ArrowDownToLine, tone: 'start', x: 494, y: 140, w: 118 },
 ];
+// [from, to, which output of an If node]
+const WF_EDGES = [['start', 'get'], ['get', 'if'], ['if', 'agent', 'true'], ['agent', 'slack'], ['if', 'resp', 'false']];
+const WF_ORDER = ['start', 'get', 'if', 'agent', 'slack'];
+const WF_LOG = {
+  start: ['scheduleTrigger', 'Execution started'],
+  get: ['getOverdueTickets', 'Execution succeeded'],
+  if: ['checkPriority', 'If condition evaluated to true'],
+  agent: ['draftReply', 'Execution succeeded'],
+  slack: ['notifySlack', 'Execution succeeded'],
+};
 const FLOW_SAY = [
-  'A workflow starts from an application, a webhook or a schedule. This one runs every hour.',
-  'The schedule starts a run.',
-  'A query finds tickets that are overdue.',
-  'An If node keeps the high-priority tickets.',
-  'An AI agent drafts a reply to each one.',
-  'A Slack node tells the team.',
-  'The run is complete.',
+  'A workflow can start from an application, a webhook or a schedule. This one is scheduled to run every hour.',
+  'The schedule starts a run at the Start node.',
+  'A query node fetches the tickets that are overdue.',
+  'An If node checks their priority. High-priority tickets take the true branch.',
+  'An AI agent node drafts a reply to each ticket.',
+  'A Slack node lets the team know.',
+  'The run is complete. Every step is recorded in the logs.',
 ];
-const FLOW_HOLDS = [2200, 1100, 1300, 1300, 1600, 1200];
+const FLOW_HOLDS = [2400, 1200, 1400, 1600, 1700, 1400];
+const byId = Object.fromEntries(WF_NODES.map((n) => [n.id, n]));
+
+function edgePath([from, to, out]) {
+  const a = byId[from];
+  const b = byId[to];
+  const x1 = a.x + a.w + 6;
+  const y1 = a.y + 17 + (out === 'true' ? -6 : out === 'false' ? 6 : 0);
+  const x2 = b.x - 4;
+  const y2 = b.y + 17;
+  const c = Math.max(24, (x2 - x1) / 2);
+  return `M${x1} ${y1}C${x1 + c} ${y1} ${x2 - c} ${y2} ${x2} ${y2}`;
+}
+
+function useFit(width, min) {
+  const ref = React.useRef(null);
+  const [scale, setScale] = React.useState(1);
+  React.useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(([e]) => setScale(Math.max(min, Math.min(1, e.contentRect.width / width))));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [width, min]);
+  return [ref, scale];
+}
 
 export function AutomateScene() {
-  const { ref, step, ended, replay } = usePlay(FLOW.length + 1, FLOW_HOLDS);
-  const state = (i) => {
-    if (step > i + 1) return 'done';
-    if (step === i + 1) return 'run';
+  const { ref, step, ended, replay } = usePlay(WF_ORDER.length + 1, FLOW_HOLDS);
+  const [fitRef, scale] = useFit(WF_W, 0.62);
+  const state = (id) => {
+    const k = WF_ORDER.indexOf(id);
+    if (k < 0) return ended ? 'skip' : undefined;
+    if (step > k + 1) return 'done';
+    if (step === k + 1) return 'run';
     return undefined;
   };
+  const log = WF_ORDER.filter((id) => state(id)).map((id, k) => {
+    const [who, what] = WF_LOG[id];
+    const done = state(id) === 'done';
+    return { id, t: `09:00:0${k}`, who, what: done || id === 'start' ? what : 'Started execution', ok: done };
+  });
+  if (ended) log.push({ id: 'resp', t: '09:00:05', who: 'response1', what: 'Skipped' });
   return (
-    <figure ref={ref} className="po-scene" aria-label="A workflow run, node by node">
-      <Win title="Escalate overdue tickets · Workflow">
-        <div className="po-flow">
-          <div className="po-flow__triggers">
-            <small>Starts from</small>
-            <span><MousePointerClick size={12} aria-hidden="true" /> Application</span>
-            <span><Webhook size={12} aria-hidden="true" /> Webhook</span>
-            <span data-on><Clock size={12} aria-hidden="true" /> Schedule</span>
+    <figure ref={ref} className="po-scene" aria-label="A scheduled workflow run, node by node">
+      <Win title="Workflows">
+        <div className="po-wf">
+          <div className="po-wf__head">
+            <b>Escalate Overdue Tickets</b>
+            <span className="po-wf__saved">All changes saved</span>
+            <span className="po-wf__env"><small>Env</small> Development</span>
+            <span className="po-wf__toggle" data-on>Enable <i /></span>
+            <span className="po-wf__run"><Play size={11} aria-hidden="true" /> Run</span>
           </div>
-          <ol className="po-flow__nodes">
-            {FLOW.map(([Icon, kind, what], i) => (
-              <li key={kind} data-state={state(i)}>
-                <i><Icon size={16} aria-hidden="true" /></i>
-                <span><small>{kind}</small><b>{what}</b></span>
-                <em aria-hidden="true">
-                  {state(i) === 'done' && <Check size={13} />}
-                  {state(i) === 'run' && <LoaderCircle size={13} className="po-spin" />}
-                </em>
-              </li>
-            ))}
-          </ol>
-          <div className="po-flow__log" data-done={ended || undefined}>
-            {ended ? <><Check size={13} aria-hidden="true" /> Run completed · 5 of 5 nodes</> : step > 0 ? <><LoaderCircle size={13} className="po-spin" aria-hidden="true" /> Running</> : 'Next run in 12 minutes'}
+          <div className="po-wf__main">
+            <div className="po-wf__rail" aria-hidden="true">
+              <i data-on><Zap size={14} /></i>
+              <i><Database size={14} /></i>
+              <i><Settings size={14} /></i>
+            </div>
+            <div className="po-wf__canvas" ref={fitRef}>
+              <div className="po-wf__fit" style={{ width: WF_W * scale, height: WF_H * scale }}>
+                <div className="po-wf__world" style={{ width: WF_W, height: WF_H, transform: `scale(${scale})` }}>
+                  <svg className="po-wf__edges" viewBox={`0 0 ${WF_W} ${WF_H}`} aria-hidden="true">
+                    {WF_EDGES.map((e) => {
+                      const on = state(e[0]) === 'done' && ['run', 'done'].includes(state(e[1]));
+                      return <path key={e.join()} d={edgePath(e)} data-on={on || undefined} />;
+                    })}
+                  </svg>
+                  {WF_NODES.map(({ id, label, Icon, tone, x, y, w, branch }) => (
+                    <div key={id} className="po-wf__node" data-state={state(id)} style={{ left: x, top: y, width: w }}>
+                      {id !== 'start' && <i className="po-wf__in" />}
+                      <span className="po-wf__icon" data-tone={tone}><Icon size={13} aria-hidden="true" /></span>
+                      <span className="po-wf__label">{label}</span>
+                      <em aria-hidden="true">
+                        {state(id) === 'done' && <Check size={10} />}
+                        {state(id) === 'run' && <LoaderCircle size={13} className="po-spin" />}
+                      </em>
+                      {branch ? <><i className="po-wf__out" data-b="true" /><i className="po-wf__out" data-b="false" /></>
+                        : !['slack', 'resp'].includes(id) && <i className="po-wf__out" />}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+          <div className="po-wf__logs">
+            <div className="po-wf__tab">Logs</div>
+            <div className="po-wf__lines">
+              {log.length === 0 && <p className="po-wf__idle"><Clock size={12} aria-hidden="true" /> Scheduled to run every hour. Next run at 09:00.</p>}
+              {log.map((l) => (
+                <p key={l.id + l.what} data-ok={l.ok || undefined} data-skip={l.id === 'resp' || undefined} className="po-fade">
+                  <span className="po-wf__tick">{l.ok && <Check size={9} aria-hidden="true" />}</span>
+                  <span className="po-wf__time">[{l.t}]</span> <b>{l.who}:</b> {l.what}
+                </p>
+              ))}
+            </div>
           </div>
         </div>
       </Win>
