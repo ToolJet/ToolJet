@@ -16,9 +16,6 @@ jest.mock('@/_services/globalDatasource.service', () => ({
     deleteDataSource: (...args) => mockDelete(...args),
   },
 }));
-jest.mock('@/_ui/WorkspaceBranchDropdown/SwitchBranchModal', () => ({
-  WorkspaceSwitchBranchModal: () => <div>switch-branch-modal</div>,
-}));
 jest.mock('react-hot-toast', () => ({ toast: { success: jest.fn(), error: jest.fn() } }));
 
 const renderDialog = (target) => {
@@ -60,17 +57,6 @@ describe('DataSourceDeleteDialog', () => {
 
     await waitFor(() => expect(mockDelete).toHaveBeenCalledWith('ds-1'));
     await waitFor(() => expect(useDataSourcesDashboardStore.getState().dataSourceDeleteTarget).toBeNull());
-  });
-
-  it('asks to switch branch first for a synced data source on the default branch', async () => {
-    useWorkspaceBranchesStore.setState({
-      orgGitConfig: { is_branching_enabled: true },
-      currentBranch: { isDefault: true },
-    });
-    renderDialog(target);
-
-    expect(await screen.findByText('switch-branch-modal')).toBeInTheDocument();
-    expect(mockGetLinkedQueries).not.toHaveBeenCalled();
   });
 
   it('closes a confirmation opened on a previous branch', async () => {

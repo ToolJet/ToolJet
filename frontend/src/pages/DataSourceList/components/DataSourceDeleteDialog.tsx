@@ -8,7 +8,6 @@ import { useDeleteDataSource } from '@/_services/globalDatasource.mutations';
 import { useDataSourcesDashboardStore } from '@/_stores/dataSourcesDashboardStore';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { useDataSourceSessionScope } from '@/_hooks/useDataSourceSessionScope';
-import { WorkspaceSwitchBranchModal } from '@/_ui/WorkspaceBranchDropdown/SwitchBranchModal';
 import ActionDialog from '@/pages/AppsDashboard/components/ActionDialog';
 import type { IDataSourceDeleteTarget } from '@/_stores/types/dataSourcesDashboardStore';
 import type { IWorkspaceBranchesStore } from '@/_stores/types/workspaceBranchesStore';
@@ -21,30 +20,24 @@ interface DataSourceDeleteFlowProps {
 const BRANCHING_MESSAGE =
   "Deleting this data source will only apply changes to the selected branch. To reflect these changes on master, you'll need to push and commit your changes, then merge them.";
 
-// Same steps as the old list: switch off a synced default branch, refuse while queries use it, confirm, delete.
+// Same steps as the old list: refuse while queries use it, confirm, delete. The branch switch happens before this opens.
 function DataSourceDeleteFlow({ target, onClose }: DataSourceDeleteFlowProps) {
   const isBranchingEnabled = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => {
     if (!state.isInitialized || !state.orgGitConfig) return false;
     return Boolean(state.orgGitConfig.is_branching_enabled);
   });
-  const isOnDefaultBranch = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) =>
-    Boolean(state.currentBranch?.isDefault)
-  );
   const activeBranchId = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => state.activeBranchId);
   const scope = useDataSourceSessionScope();
-  const [targetBranchId, setTargetBranchId] = useState(activeBranchId);
-  // Fixed on mount: the branch switch itself flips the flags, which must not re-open the modal.
-  const [needsBranchSwitch, setNeedsBranchSwitch] = useState(
-    isBranchingEnabled && isOnDefaultBranch && target.isSynced
-  );
+  // Fixed on mount: a confirmation belongs to the branch it was opened on.
+  const [targetBranchId] = useState(activeBranchId);
   const { mutate: deleteDataSource, isPending: isDeleting } = useDeleteDataSource();
-  const branchChanged = !needsBranchSwitch && targetBranchId !== activeBranchId;
+  const branchChanged = targetBranchId !== activeBranchId;
 
   const { data, error } = useQuery({
     queryKey: ['dataSourceDependentQueries', { ...scope, branchId: targetBranchId, dataSourceId: target.id }],
     queryFn: () =>
       globalDatasourceService.getQueriesLinkedToDatasource(target.id) as Promise<{ dependent_queries?: unknown }>,
-    enabled: !needsBranchSwitch && !branchChanged,
+    enabled: !branchChanged,
     // Queries can be added any time, so each open asks again.
     gcTime: 0,
     retry: false,
@@ -59,19 +52,6 @@ function DataSourceDeleteFlow({ target, onClose }: DataSourceDeleteFlowProps) {
     toast.error((error as { error?: string })?.error || 'Could not check the datasource for dependent queries.');
     onClose();
   }, [error, onClose]);
-
-  if (needsBranchSwitch) {
-    return (
-      <WorkspaceSwitchBranchModal
-        show
-        onClose={onClose}
-        onBranchSwitch={(branch: { id: string }) => {
-          setTargetBranchId(branch.id);
-          setNeedsBranchSwitch(false);
-        }}
-      />
-    );
-  }
 
   // Still checking for dependent queries.
   if (branchChanged || !data || error) return null;

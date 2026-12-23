@@ -5,12 +5,17 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { toast } from 'react-hot-toast';
 
+import { useLicenseStore } from '@/_stores/licenseStore';
 import ItemActionsMenu from '../ItemActionsMenu';
 
 const mockSetAppDialogState = jest.fn();
 const mockPin = jest.fn();
 const mockUnpin = jest.fn();
 let mockIsPinning = false;
+let mockBranchState = { orgGitConfig: null, isInitialized: true, currentBranch: null };
+let mockIsGitSyncLicenseLocked = false;
+const mockToggleSwitchBranchModal = jest.fn();
+const mockSetFolderDialogState = jest.fn();
 
 jest.mock('@/_services/hooks/appsServiceHooks', () => ({
   usePinResources: () => ({ mutate: mockPin }),
@@ -26,12 +31,15 @@ jest.mock('@/_stores/appsStore', () => ({
   useAppsStore: (selector) =>
     selector({
       setAppDialogState: mockSetAppDialogState,
-      setFolderDialogState: jest.fn(),
-      toggleSwitchBranchModal: jest.fn(),
+      setFolderDialogState: mockSetFolderDialogState,
+      toggleSwitchBranchModal: mockToggleSwitchBranchModal,
     }),
 }));
+jest.mock('../../hooks/useIsWorkspaceBranchLocked', () => ({
+  useIsWorkspaceBranchLocked: () => ({ isGitSyncLicenseLocked: mockIsGitSyncLicenseLocked }),
+}));
 jest.mock('@/_stores/workspaceBranchesStore', () => ({
-  useWorkspaceBranchesStore: (selector) => selector({ orgGitConfig: null, isInitialized: true, currentBranch: null }),
+  useWorkspaceBranchesStore: (selector) => selector(mockBranchState),
 }));
 jest.mock('@/modules/common/helpers/utils', () => ({
   ...jest.requireActual('@/modules/common/helpers/utils'),
@@ -154,5 +162,125 @@ describe('ItemActionsMenu pin', () => {
     expect(item).toHaveAttribute('aria-disabled', 'true');
     await user.click(item);
     expect(mockPin).not.toHaveBeenCalled();
+  });
+});
+
+describe('ItemActionsMenu modules lock', () => {
+  const renderModuleMenu = () =>
+    render(
+      <MemoryRouter>
+        <ItemActionsMenu appType="module" itemKind="app" itemDetails={app()} />
+      </MemoryRouter>
+    );
+
+  afterEach(() => useLicenseStore.setState({ featureAccess: {} }));
+
+  test('disables the trigger while the license does not include modules', () => {
+    useLicenseStore.setState({ featureAccess: { modulesEnabled: false } });
+    renderModuleMenu();
+
+    expect(screen.getByRole('button', { name: /more actions for orders/i })).toBeDisabled();
+  });
+
+  test('does not open the menu even when `disabled` is removed from the DOM', async () => {
+    useLicenseStore.setState({ featureAccess: { modulesEnabled: false } });
+    renderModuleMenu();
+    const trigger = screen.getByRole('button', { name: /more actions for orders/i });
+    trigger.removeAttribute('disabled');
+
+    await userEvent.setup().click(trigger);
+
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
+  test('opens the menu once modules are enabled', async () => {
+    useLicenseStore.setState({ featureAccess: { modulesEnabled: true } });
+    renderModuleMenu();
+
+    await userEvent.setup().click(screen.getByRole('button', { name: /more actions for orders/i }));
+
+    expect(await screen.findByRole('menu')).toBeInTheDocument();
+  });
+});
+
+describe('ItemActionsMenu folder moves on a locked branch', () => {
+  const lockedBranch = {
+    orgGitConfig: { is_branching_enabled: true },
+    isInitialized: true,
+    currentBranch: { is_default: true },
+  };
+  const appInFolder = (synced) => ({ ...app({ synced }), folder: { id: 'f1', name: 'Sales' } });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockBranchState = lockedBranch;
+  });
+  afterAll(() => {
+    mockBranchState = { orgGitConfig: null, isInitialized: true, currentBranch: null };
+  });
+
+  const clickItem = async (itemDetails, name) => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <ItemActionsMenu appType="front-end" itemKind="app" itemDetails={itemDetails} />
+      </MemoryRouter>
+    );
+    await user.click(screen.getByRole('button', { name: /more actions for/i }));
+    await user.click(await screen.findByRole('menuitem', { name }));
+  };
+
+  test.each([
+    ['Move to folder', 'add-to-folder'],
+    ['Remove from folder', 'remove-app-from-folder'],
+  ])('%s on a synced app opens the switch branch modal and resumes the folder dialog', async (name, type) => {
+    await clickItem(appInFolder(true), name);
+    expect(mockSetFolderDialogState).not.toHaveBeenCalled();
+    expect(mockToggleSwitchBranchModal).toHaveBeenCalledWith({
+      open: true,
+      postSwitchFolderDialog: expect.objectContaining({ type }),
+    });
+  });
+
+  test('an unsynced app opens the folder dialog directly', async () => {
+    await clickItem(appInFolder(false), 'Move to folder');
+    expect(mockToggleSwitchBranchModal).not.toHaveBeenCalled();
+    expect(mockSetFolderDialogState).toHaveBeenCalledWith(expect.objectContaining({ type: 'add-to-folder' }));
+  });
+});
+
+describe('ItemActionsMenu git license lock', () => {
+  beforeEach(() => {
+    mockIsGitSyncLicenseLocked = true;
+  });
+  afterAll(() => {
+    mockIsGitSyncLicenseLocked = false;
+  });
+
+  const renderMenu = (itemKind, itemDetails) =>
+    render(
+      <MemoryRouter>
+        <ItemActionsMenu appType="front-end" itemKind={itemKind} itemDetails={itemDetails} />
+      </MemoryRouter>
+    );
+
+  test('disables an app row menu and keeps it closed even if `disabled` is removed', async () => {
+    renderMenu('app', app());
+    const trigger = screen.getByRole('button', { name: /more actions for orders/i });
+    expect(trigger).toBeDisabled();
+    trigger.removeAttribute('disabled');
+    await userEvent.click(trigger);
+    expect(screen.queryByRole('menuitem')).not.toBeInTheDocument();
+  });
+
+  test('leaves a folder row menu enabled', () => {
+    renderMenu('folder', {
+      kind: 'folder',
+      id: 'f1',
+      name: 'Sales',
+      pinned: false,
+      actions: { rename: true, delete: true, pin: true },
+    });
+    expect(screen.getByRole('button', { name: /more actions for sales/i })).toBeEnabled();
   });
 });

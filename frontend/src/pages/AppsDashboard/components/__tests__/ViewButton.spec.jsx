@@ -146,6 +146,7 @@ describe('ViewButton', () => {
   test('module View opens the editor with the active branch, without needing environment access', () => {
     setSession({ development: false, staging: false, production: false, released: false });
     authenticationService.currentSessionValue.module_group_permissions = { is_all_viewable: true };
+    useLicenseStore.setState({ featureAccess: { modulesEnabled: true } });
     useWorkspaceBranchesStore.setState({ currentBranch: { name: 'feature-x' } });
     render(<ViewButton appDetails={app()} appType="module" />);
 
@@ -153,6 +154,26 @@ describe('ViewButton', () => {
 
     expect(setHref).toHaveBeenCalledWith('/ws/apps/orders?branch=feature-x');
     expect(open).not.toHaveBeenCalled();
+  });
+
+  test('module View is disabled while the license does not include modules', () => {
+    authenticationService.currentSessionValue.module_group_permissions = { is_all_viewable: true };
+    useLicenseStore.setState({ featureAccess: { modulesEnabled: false } });
+    render(<ViewButton appDetails={app()} appType="module" />);
+
+    expect(screen.getByRole('button', { name: /view/i })).toBeDisabled();
+  });
+
+  test('module View does nothing when `disabled` is removed from the DOM', () => {
+    authenticationService.currentSessionValue.module_group_permissions = { is_all_viewable: true };
+    useLicenseStore.setState({ featureAccess: { modulesEnabled: false } });
+    render(<ViewButton appDetails={app()} appType="module" />);
+    const button = screen.getByRole('button', { name: /view/i });
+    button.removeAttribute('disabled');
+
+    fireEvent.click(button);
+
+    expect(setHref).not.toHaveBeenCalled();
   });
 
   test('module View is hidden without read permission on the module', () => {

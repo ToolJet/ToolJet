@@ -1,5 +1,7 @@
 import React from 'react';
+import { Plus } from 'lucide-react';
 
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/Button/Button';
 import { useAppsStore } from '@/_stores/appsStore';
 import { useLicenseStore } from '@/_stores/licenseStore';
@@ -36,13 +38,12 @@ export default function AddNewAppButton({ appType }: { appType: TAppType }) {
 
   return (
     <Button
-      isLucid
       variant="secondary"
-      leadingIcon="plus"
       data-cy="add-new-blank-app"
       disabled={isCreationDisabled}
       onClick={handleOpenCreateAppDialog}
     >
+      <Plus size={14} className={cn('tw-text-icon-accent', { 'tw-text-icon-disabled': isCreationDisabled })} />
       Add new {appTypeToDisplayNameMapping[appType]}
     </Button>
   );

@@ -6,6 +6,7 @@ import NoResultFoundIllustration from '../illustrations/NoResultsFound';
 import { hasCreatePermissionForAppType, isEndUser, staticContentMappingByAppType, type TAppType } from '../helper';
 import AddNewAppButton from './AddNewAppButton';
 import BuildWithAIButton from './BuildWithAIButton';
+import PlanTag from '@ee/pages/shared/components/PlanTag';
 
 interface NoAppsExistProps {
   icon: React.ReactNode;
@@ -34,12 +35,14 @@ export function DashboardEmptyState({ appType }: { appType: TAppType }) {
   const endUserCopy = isEndUser(authenticationService.currentSessionValue?.role) ? content.endUser : undefined;
   return (
     <NoAppsExist {...content.emptyState} {...endUserCopy?.emptyState}>
-      {hasCreatePermissionForAppType(appType) && (
-        <>
-          <AddNewAppButton appType={appType} />
-          <BuildWithAIButton appType={appType} />
-        </>
-      )}
+      <PlanTag feature={appType} plan="team">
+        {hasCreatePermissionForAppType(appType) && (
+          <>
+            <AddNewAppButton appType={appType} />
+            <BuildWithAIButton appType={appType} />
+          </>
+        )}
+      </PlanTag>
     </NoAppsExist>
   );
 }

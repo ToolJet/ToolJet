@@ -7,6 +7,7 @@ import DataSourceSelectionBar from '../DataSourceSelectionBar';
 const mockPin = jest.fn();
 const mockClearSelection = jest.fn();
 let mockIsBranchLocked = false;
+let mockIsGitSyncLicenseLocked = false;
 let mockSession = { role: { name: 'builder' } };
 
 jest.mock('@/_services/authentication.service', () => ({
@@ -23,7 +24,10 @@ jest.mock('@/_stores/dataSourcesDashboardStore', () => ({
   useDataSourcesDashboardStore: (selector) => selector({ clearSelection: mockClearSelection }),
 }));
 jest.mock('@/pages/AppsDashboard/hooks/useIsWorkspaceBranchLocked', () => ({
-  useIsWorkspaceBranchLocked: () => ({ isBranchLocked: mockIsBranchLocked }),
+  useIsWorkspaceBranchLocked: () => ({
+    isBranchLocked: mockIsBranchLocked,
+    isGitSyncLicenseLocked: mockIsGitSyncLicenseLocked,
+  }),
 }));
 // The dialogs have their own specs; here only whether the bar opens them matters.
 jest.mock('../DataSourceBulkDeleteDialog', () => ({ kind }) => <div role="dialog" aria-label={`Delete ${kind}`} />);
@@ -52,6 +56,7 @@ const renderBar = (props = {}) =>
 beforeEach(() => {
   jest.clearAllMocks();
   mockIsBranchLocked = false;
+  mockIsGitSyncLicenseLocked = false;
   mockSession = { role: { name: 'builder' } };
 });
 
@@ -98,13 +103,28 @@ describe('DataSourceSelectionBar', () => {
     expect(screen.getByRole('dialog', { name: 'Delete data_source' })).toBeInTheDocument();
   });
 
-  test('disables delete, move and remove on a locked branch', () => {
+  test('disables Folder and Delete on a locked branch', () => {
     mockIsBranchLocked = true;
     renderBar();
     expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Move to folder' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Remove from folder' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Folder' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Move to folder' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Pin' })).toBeEnabled();
+  });
+
+  test('disables Folder and Delete, and ignores clicks once `disabled` is removed, when the git license is locked', async () => {
+    mockIsGitSyncLicenseLocked = true;
+    renderBar();
+    const folder = screen.getByRole('button', { name: 'Folder' });
+    const del = screen.getByRole('button', { name: 'Delete' });
+    expect(folder).toBeDisabled();
+    expect(del).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Move to folder' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pin' })).toBeEnabled();
+
+    del.removeAttribute('disabled');
+    await userEvent.click(del);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   test.each([

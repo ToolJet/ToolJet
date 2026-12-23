@@ -67,6 +67,8 @@ export interface IFolderDialogState {
 export interface ISwitchBranchModal {
   open: boolean;
   postSwitchActionDetails?: Partial<IAppDialogState> | null;
+  /** Folder dialog (move / remove from folder) to open after the switch; takes precedence over `postSwitchActionDetails`. */
+  postSwitchFolderDialog?: Partial<IFolderDialogState> | null;
 }
 
 export interface IAppsStore {

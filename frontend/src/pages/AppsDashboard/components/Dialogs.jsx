@@ -28,6 +28,7 @@ export default function Dialogs({
   const resetAppDialogState = useAppsStore((state) => state.resetAppDialogState);
 
   const folderDialogState = useAppsStore((state) => state.folderDialogState);
+  const setFolderDialogState = useAppsStore((state) => state.setFolderDialogState);
 
   const switchBranchModal = useAppsStore((state) => state.switchBranchModal);
   const toggleSwitchBranchModal = useAppsStore((state) => state.toggleSwitchBranchModal);
@@ -46,12 +47,17 @@ export default function Dialogs({
     setAppDialogState(payload);
   };
 
-  const handleCloseSwitchBranchModal = () => toggleSwitchBranchModal({ open: false, postSwitchActionDetails: null });
+  const handleCloseSwitchBranchModal = () =>
+    toggleSwitchBranchModal({ open: false, postSwitchActionDetails: null, postSwitchFolderDialog: null });
 
   const handleOnBranchSwitch = () => {
-    const postSwitchActionDetails = switchBranchModal.postSwitchActionDetails;
+    const { postSwitchActionDetails, postSwitchFolderDialog } = switchBranchModal;
 
     handleCloseSwitchBranchModal();
+    if (postSwitchFolderDialog) {
+      setFolderDialogState(postSwitchFolderDialog);
+      return;
+    }
     setAppDialogState(postSwitchActionDetails);
   };
 

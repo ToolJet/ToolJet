@@ -25,6 +25,8 @@ export interface IDataSourceMoveTarget {
   /** The folder it sits in now (hidden from the picker); null for a stray data source. */
   folderId: string | null;
   folderName: string | null;
+  /** Drives whether a default branch asks to switch branch first. */
+  isSynced: boolean;
 }
 
 export interface IDataSourceRemoveTarget {
@@ -32,9 +34,32 @@ export interface IDataSourceRemoveTarget {
   name: string;
   folderId: string;
   folderName: string;
+  /** Drives whether a default branch asks to switch branch first. */
+  isSynced: boolean;
+}
+
+// What to resume once the user has switched off the locked default branch. Plain ids and names only: the list refetches after a switch.
+export type DataSourcePostSwitchAction =
+  | { type: 'create' }
+  | { type: 'delete'; target: IDataSourceDeleteTarget }
+  | { type: 'move'; target: IDataSourceMoveTarget }
+  | { type: 'remove'; target: IDataSourceRemoveTarget };
+
+export interface IDataSourceSwitchBranchModal {
+  open: boolean;
+  postSwitchAction: DataSourcePostSwitchAction | null;
 }
 
 export interface IDataSourcesDashboardStore {
+  /** Whether the "Add new data source" catalogue dialog is open. */
+  isSelectDataSourceOpen: boolean;
+  setSelectDataSourceOpen: (open: boolean) => void;
+  switchBranchModal: IDataSourceSwitchBranchModal;
+  /** Runs the action, or asks to switch branch first when the default branch is locked for it. */
+  requestDataSourceAction: (action: DataSourcePostSwitchAction) => void;
+  closeSwitchBranchModal: () => void;
+  /** Closes the switch modal and runs the action that was waiting for it. */
+  completeBranchSwitch: () => void;
   /** The data source a row's "Remove from folder" opened the confirmation for; null = closed. */
   dataSourceRemoveTarget: IDataSourceRemoveTarget | null;
   setDataSourceRemoveTarget: (target: IDataSourceRemoveTarget | null) => void;
@@ -56,7 +81,13 @@ export interface IDataSourcesDashboardStore {
 
 export type IDataSourcesDashboardStoreInitialState = Pick<
   IDataSourcesDashboardStore,
-  'folderDialogState' | 'rowSelection' | 'dataSourceDeleteTarget' | 'dataSourceMoveTarget' | 'dataSourceRemoveTarget'
+  | 'folderDialogState'
+  | 'rowSelection'
+  | 'dataSourceDeleteTarget'
+  | 'dataSourceMoveTarget'
+  | 'dataSourceRemoveTarget'
+  | 'isSelectDataSourceOpen'
+  | 'switchBranchModal'
 >;
 
 // Mirrors createZustandStoreWithImmer, which wraps the creator as devtools(immer(...)).

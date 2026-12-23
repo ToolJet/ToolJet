@@ -11,7 +11,7 @@ export const REVEAL_ON_ROW_HOVER_CLASS =
 export function AppQuickActions({ appDetails, appType }) {
   return (
     <div className={`tw-hidden tw-gap-[7px] ${REVEAL_ON_ROW_HOVER_CLASS}`}>
-      <EditButton appDetails={appDetails} />
+      <EditButton appDetails={appDetails} appType={appType} />
 
       <ViewButton appDetails={appDetails} appType={appType} />
 
