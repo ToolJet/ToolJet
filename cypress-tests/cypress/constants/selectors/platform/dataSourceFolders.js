@@ -1,12 +1,13 @@
-import { commonSelectors, cyParamName } from "Selectors/common";
+import { commonSelectors, cyParamName, dashboardCyName } from "Selectors/common";
 import { dataSourceSelector } from "Selectors/marketplace/dataSource";
 
 export const dataSourceFolderSelectors = {
   createFolderIcon: '[data-cy="add-new-folder"]',
   emptyDataSourcePageText: '[data-cy="empty-ds-page-text"]',
 
-  folderRow: (folderName) => `[role="row"]:has([aria-label="Select ${folderName}"])`,
-  folderMembers: (folderName) => `[role="rowgroup"][aria-label="Data sources in ${folderName}"]`,
+  folderRow: (folderName) => `[data-cy="${dashboardCyName(folderName)}-row"]`,
+  folderMembers: (folderName) => `[data-cy="${dashboardCyName(folderName)}-folder-items"]`,
+  anyFolderMembers: '[data-cy$="-folder-items"]',
 
   modalTitle: '[data-cy="modal-title"]',
   folderModalTitle: (title) => `[data-cy="${cyParamName(title)}-title"]`,
@@ -27,9 +28,8 @@ export const dataSourceFolderSelectors = {
   removeFromFolderButton: '[data-cy="remove-from-folder-button"]',
   dialog: '[role="dialog"]',
 
-  dataSourceRow: (dataSourceName) => `[role="row"]:has([aria-label="Select ${dataSourceName}"])`,
-  strayDataSourceRow: (dataSourceName) =>
-    `[role="row"][aria-level="1"]:has([aria-label="Select ${dataSourceName}"])`,
+  dataSourceRow: (dataSourceName) => `[data-cy="${dashboardCyName(dataSourceName)}-row"]`,
+  strayDataSourceRow: (dataSourceName) => `[data-cy="${dashboardCyName(dataSourceName)}-row"][aria-level="1"]`,
 
   pickerFolderHeader: (folderName) =>
     `[data-cy="ds-folder-${cyParamName(folderName)}"]`,

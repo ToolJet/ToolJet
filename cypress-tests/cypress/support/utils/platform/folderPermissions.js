@@ -1,4 +1,4 @@
-import { commonSelectors } from 'Selectors/common';
+import { commonSelectors, dashboardCyName } from 'Selectors/common';
 import { groupsSelector } from 'Selectors/platform/manageGroups';
 import { versionModalSelector } from 'Selectors/platform/eeCommon';
 import { versionSwitcherSelectors } from 'Selectors/platform/version';
@@ -269,7 +269,7 @@ export const openAllApps = () => openAll(RESOURCES.app);
  */
 export const expectFolderEmpty = (folderName) =>
   cy
-    .get(`[role="rowgroup"][aria-label="Apps in ${folderName}"]`)
+    .get(`[data-cy="${dashboardCyName(folderName)}-folder-items"]`)
     .should('be.visible')
     .invoke('text')
     .should('match', /^No (apps|modules|workflows) in this folder$/);

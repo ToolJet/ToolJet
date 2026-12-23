@@ -2,6 +2,7 @@ import { commonSelectors } from "Selectors/common";
 import { commonEeSelectors } from "Selectors/platform/eeCommon";
 import { importSelectors } from "Selectors/platform/exportImport";
 import { licenseSelectors } from "Selectors/platform/license";
+import { workspaceConstantsSelectors } from "Selectors/platform/workspaceConstants";
 import { fillUserInviteForm } from "Support/utils/manageUsers";
 import { createAndUpdateConstant } from "Support/utils/workspaceConstants";
 import { licenseText } from "Texts/platform/license";
@@ -869,9 +870,8 @@ export const navBarLicenseButton = (text) =>
  * @tjUsage  verifyLimitIndicator("2/3")
  */
 export const verifyLimitIndicator = (usage) => {
-  cy.get('[role="dialog"]')
-    .should("contain.text", usage)
-    .and("contain.text", "Upgrade");
+  cy.get('[data-cy="limit-indicator-usage"]').verifyVisibleElement("have.text", usage);
+  cy.get('[data-cy="limit-indicator-upgrade-button"]').verifyVisibleElement("have.text", "Upgrade");
 };
 
 /**
@@ -883,13 +883,11 @@ export const verifyLimitReachedDialog = (resource, usage) => {
   const label = resource.charAt(0).toUpperCase() + resource.slice(1);
   const reached = `reached your limit for ${resource}s (${usage})`;
 
-  if (resource === "workspace") {
-    cy.get('[data-cy="modal-header"]').should("contain.text", `${label} limit reached`);
-    cy.get('[data-cy="modal-description"]').should("contain.text", reached);
-  } else {
-    cy.contains('[role="dialog"] h6', `${label} limit reached`).should("be.visible");
-    cy.get('[data-cy="modal-message"]').should("contain.text", reached);
-  }
+  cy.get(commonSelectors.modalHeader).verifyVisibleElement("contain.text", `${label} limit reached`);
+  cy.get(resource === "workspace" ? '[data-cy="modal-description"]' : commonSelectors.modalMessage).should(
+    "contain.text",
+    reached
+  );
   cy.get('[data-cy="upgrade-button"]').should("be.visible");
   cy.get('[data-cy="not-now-button"]').should("be.visible");
 };
@@ -901,8 +899,8 @@ export const verifyLimitReachedDialog = (resource, usage) => {
  * @tjUsage  closeUsageDialog()
  */
 export const closeUsageDialog = () => {
-  cy.get('[role="dialog"] button:has(svg.lucide-x)').click();
-  cy.get('[role="dialog"]').should("not.exist");
+  cy.get('[data-cy="modal-close-button"]').click();
+  cy.get(commonSelectors.modalComponent).should("not.exist");
 };
 
 // opens a resource's create dialog and expects the state the Limits tab numbers imply (limit reached, nearing it, or below it)
@@ -941,9 +939,9 @@ export const verifyResourceLimitDialog = (
         verifyLimitIndicator(usage);
         closeUsageDialog();
       } else {
-        cy.get('[role="dialog"]').should("not.contain.text", "Upgrade");
-        cy.get('[role="dialog"] [data-cy="cancel-button"]').click();
-        cy.get('[role="dialog"]').should("not.exist");
+        cy.get('[data-cy="limit-indicator"]').should("not.exist");
+        cy.get(`${commonSelectors.modalComponent} ${commonSelectors.cancelButton}`).click();
+        cy.get(commonSelectors.modalComponent).should("not.exist");
       }
     });
   });
@@ -959,8 +957,8 @@ export const dismissLimitDialog = () => {
   cy.get('[role="dialog"]').should("not.exist");
 };
 
-const constantsEnvSelect = 'button[aria-label$=" environment"]';
-const constantsEnvOption = (envName) => cy.contains('[role="menuitemcheckbox"]', new RegExp(envName, "i"));
+const constantsEnvSelect = workspaceConstantsSelectors.environmentSelect;
+const constantsEnvOption = (envName) => cy.get(workspaceConstantsSelectors.environmentOption(envName));
 
 /**
  * @tjType   constantsEnvironment.verifyLocked
@@ -972,10 +970,10 @@ export const verifyConstantsEnvironmentLocked = (envNames, message) => {
   [].concat(envNames).forEach((envName) => {
     constantsEnvOption(envName).should("have.attr", "aria-disabled", "true");
     constantsEnvOption(envName).parent().trigger("pointermove", { force: true }).trigger("mouseover", { force: true });
-    cy.contains('[data-state="delayed-open"], [data-state="instant-open"]', message).should("be.visible");
+    cy.get('[data-cy="environment-option-disabled-tooltip"]').verifyVisibleElement("contain.text", message);
   });
   cy.get(constantsEnvSelect).click({ force: true });
-  cy.get('[role="menuitemcheckbox"]').should("not.exist");
+  [].concat(envNames).forEach((envName) => constantsEnvOption(envName).should("not.exist"));
   cy.get("body").should("not.have.attr", "data-scroll-locked");
 };
 
@@ -988,6 +986,6 @@ export const verifyConstantsEnvironmentOpens = (envName) => {
   cy.get(constantsEnvSelect).click({ force: true });
   constantsEnvOption(envName).should("not.have.attr", "aria-disabled", "true").click({ force: true });
   cy.get(constantsEnvSelect).invoke("text").should("match", new RegExp(envName, "i"));
-  cy.get('[role="menuitemcheckbox"]').should("not.exist");
-  cy.contains("button", "Create constant").should("be.enabled");
+  constantsEnvOption(envName).should("not.exist");
+  cy.get(workspaceConstantsSelectors.addNewConstantButton).should("be.enabled");
 };

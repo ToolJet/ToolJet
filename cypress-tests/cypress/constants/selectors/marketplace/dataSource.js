@@ -13,7 +13,7 @@ export const dataSourceSelector = {
   pluginsLabelAndCount: '[data-cy="plugins-datasource-button"]',
   dataSourceSearchInputField: '[data-cy="home-page-search-bar"]',
   addNewDataSourceButton: '[data-cy="add-new-blank-app"]',
-  dataSourceDialogSearch: '[role="dialog"] input[aria-label="Search data sources"]',
+  dataSourceDialogSearch: '[data-cy="add-data-source-search"]',
   connectButton: (name) => `[data-cy="${cyParamName(name)}-connect-button"]`,
 
   postgresDataSource: "[data-cy='data-source-postgresql']",

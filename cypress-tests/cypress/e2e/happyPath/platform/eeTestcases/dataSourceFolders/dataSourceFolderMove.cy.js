@@ -47,7 +47,7 @@ describe('Data Source Folders — Moving Data Sources Between Folders', () => {
 
   const expectUnFoldered = (dataSourceName) => {
     cy.get(dsFolder.strayDataSourceRow(dataSourceName)).should('be.visible');
-    cy.get(`[role="rowgroup"] ${dsFolder.dataSourceRow(dataSourceName)}`).should('not.exist');
+    cy.get(`${dsFolder.anyFolderMembers} ${dsFolder.dataSourceRow(dataSourceName)}`).should('not.exist');
   };
 
   const expectRowChecked = (dataSourceName, checked) =>

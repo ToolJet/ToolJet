@@ -6,6 +6,14 @@ const ROW_ACTION_IDS = {
   "Remove from folder": "remove-from-folder",
   "Move to folder": "move",
 };
+const SORT_OPTION_IDS = {
+  "A → Z": "name-asc",
+  "Z → A": "name-desc",
+  "Newest first": "modified-desc",
+  "Oldest first": "modified-asc",
+  "Latest first": "activity-desc",
+  "Earliest first": "activity-asc",
+};
 // Other row menu ids are the label's first word: "Rename app" is rename, "Unpin app" is pin.
 const rowActionId = (label) => ROW_ACTION_IDS[label] || label.split(" ")[0].toLowerCase().replace("unpin", "pin");
 
@@ -27,7 +35,8 @@ export const itemsDashboardSelector = {
   viewTabs: '[data-cy="view-tabs"]',
   viewTab: { "List view": '[data-cy="view-tab-list"]', "Grid view": '[data-cy="view-tab-grid"]' },
   viewPanel: { list: '[data-cy="view-panel-list"]', grid: '[data-cy="view-panel-grid"]' },
-  sortTrigger: 'button[aria-label="Sort"]',
+  sortTrigger: '[data-cy="sort-menu-button"]',
+  sortOption: (label) => `[data-cy="sort-option-${SORT_OPTION_IDS[label]}"]`,
   folderPicker: '[data-cy="folder-picker-input"]',
   folderOption: (name) => `[data-cy="folder-option-${dashboardCyName(name)}"]`,
   bulkMoveButton: '[data-cy="bulk-move-button"]',
@@ -41,17 +50,17 @@ export const itemsDashboardSelector = {
   grid: '[data-cy="items-list"]',
   gridList: '[data-cy="grid-list"]',
   rowMenuButton: (name) => `[data-cy="${dashboardCyName(name)}-row-menu-button"]`,
-  rowViewButton: (name) => `[aria-label="View ${name}"], [aria-label="Edit ${name}"]`,
+  rowViewButton: (name) => `[data-cy="${dashboardCyName(name)}-open-button"]`,
   anyExpandToggle: '[data-cy$="-expand-toggle"]',
   expandFolderButton: (name) => `[data-cy="${dashboardCyName(name)}-expand-toggle"][aria-expanded="false"]`,
   collapseFolderButton: (name) => `[data-cy="${dashboardCyName(name)}-expand-toggle"][aria-expanded="true"]`,
   rowMenuItem: '[role="menuitem"]',
   rowMenuAction: (label) => `[role="menu"] [data-cy$="-menu-${rowActionId(label)}"]`,
-  // Row quick actions (shown on hover). A module's View button has no hook, so it is found by its text.
+  // Row quick actions (shown on hover).
   rowEditButton: '[data-cy$="-edit-button"]',
   rowLaunchButton: '[data-cy$="-launch-button"]',
   rowPreviewButton: '[data-cy="preview-button"]',
-  rowModuleViewButton: 'button:contains("View")',
+  rowModuleViewButton: '[data-cy$="-view-button"]',
   searchInput: '[data-cy="search-input"]',
   addNewItemButton: '[data-cy="add-new-blank-app"]',
   addNewFolderButton: '[data-cy="add-new-folder"]',
@@ -109,7 +118,9 @@ export const chooseDashboardView = (label) => {
  */
 export const chooseDashboardSort = (label) => {
   cy.get(itemsDashboardSelector.sortTrigger).click();
-  cy.contains('[role="menuitemradio"], [role="menuitem"], button', new RegExp(`^${label}$`)).click();
+  // "Reset" is the menu header's action and has no hook.
+  if (SORT_OPTION_IDS[label]) cy.get(itemsDashboardSelector.sortOption(label)).click();
+  else cy.contains("button", new RegExp(`^${label}$`)).click();
   cy.get("body").then(($body) => {
     if ($body.find('[role="menu"]').length) cy.get("body").type("{esc}");
   });

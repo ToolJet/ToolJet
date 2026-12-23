@@ -34,7 +34,7 @@ export const exportAppModalSelectors = {
     return `[data-cy="${cyParamName(versionText)}-radio-button"]`;
   },
   versionCreatedTime: (versionText) => {
-    return `div:has(> [data-cy="${cyParamName(versionText)}-radio-button"]) :contains("Created on"):last`;
+    return `[data-cy="${cyParamName(versionText)}-radio-button-helper-text"]`;
   }
 };
 

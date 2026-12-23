@@ -53,13 +53,11 @@ describe("Workspace constants", () => {
        // Show envconstant details
         switchToConstantTab("Global");
         cy.get(workspaceConstantsSelectors.constantRevealButton("envConstant")).click();
-        cy.get(workspaceConstantsSelectors.constantTableRow("envConstant"))
-            .contains(/^globalUI$/)
-            .should("be.visible");
+        cy.get(workspaceConstantsSelectors.constantValue("envConstant")).verifyVisibleElement("have.text", "globalUI");
 
         cy.get(workspaceConstantsSelectors.constantEditButton("envConstant")).should("be.disabled");
         openConstantRowMenu("envConstant");
-        cy.contains('[role="menuitem"]', /^Delete/).should("have.attr", "aria-disabled", "true");
+        cy.get(workspaceConstantsSelectors.constDeleteButton("envConstant")).should("have.attr", "aria-disabled", "true");
         cy.get("body").type("{esc}");
         assertTooltipText(
             workspaceConstantsSelectors.constantEditButton("envConstant"),
@@ -73,7 +71,7 @@ describe("Workspace constants", () => {
             .should("match", /Not stored in ToolJet|\*+/);
         cy.get(workspaceConstantsSelectors.constantEditButton("headerValue")).should("be.disabled");
         openConstantRowMenu("headerValue");
-        cy.contains('[role="menuitem"]', /^Delete/).should("have.attr", "aria-disabled", "true");
+        cy.get(workspaceConstantsSelectors.constDeleteButton("headerValue")).should("have.attr", "aria-disabled", "true");
         cy.get("body").type("{esc}");
         assertTooltipText(
             workspaceConstantsSelectors.constantEditButton("headerValue"),

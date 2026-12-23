@@ -226,7 +226,7 @@ export const commonSelectors = {
   appHeaderLable: '[data-cy="app-header-label"]',
 
   folderListcard: (folderName) => {
-    return `[role="row"]:has([aria-label="Select ${folderName}"])`;
+    return `[data-cy="${dashboardCyName(folderName)}-row"]`;
   },
 
   appCard: (appName) => {

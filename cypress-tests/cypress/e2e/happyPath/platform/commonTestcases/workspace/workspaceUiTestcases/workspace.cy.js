@@ -4,8 +4,7 @@ import { dashboardSelector } from "Selectors/platform/dashboard";
 import { inviteUser } from "Support/utils/manageUsers";
 import { resolveHost } from "Support/utils/apps";
 
-const modalCloseButton =
-    '[data-cy="modal-close-button"], [data-cy="modal-component"] button[aria-label="Close"]';
+const modalCloseButton = '[data-cy="modal-close-button"]';
 
 // The validation message is replaced once the uniqueness check answers, so it is queried again on each retry.
 const expectValidationText = (selector, text) =>
